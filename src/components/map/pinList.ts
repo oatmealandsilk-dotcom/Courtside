@@ -1,11 +1,11 @@
 import type { User } from '@/data/types';
 import type { CanvasMarker } from '@/components/map/pinEngine';
-import { HIT_LIFT, PLAYING_CLASS, agoShort, courtPinHtml, discSize, hitPinHtml, litCourtPinHtml, litFootprint, litHalf, mePinHtml, PLAYED_FAR, pileFaceHtml, playedSize, playerPinClass, playerPinHtml, tagFootprint } from '@/components/map/markers';
+import { HIT_LIFT, OPEN_CLASS, PLAYING_CLASS, agoShort, courtPinHtml, discSize, hitPinHtml, litCourtPinHtml, litFootprint, litHalf, mePinHtml, PLAYED_FAR, pileFaceHtml, playedSize, playerPinHtml, tagFootprint } from '@/components/map/markers';
 import type { CourtGlow } from '@/features/places/lightUp';
 import { playedAge, playedFade, playedWords, type PlayedDay } from '@/features/places/playedToday';
 import { milesBetween } from '@/features/players/geo';
 import { hitShort } from '@/features/hits/format';
-import { COURTS_MIN_ZOOM, type MapModel, type Placed } from '@/features/players/mapModel';
+import { COURTS_MIN_ZOOM, listedUp, type MapModel, type Placed } from '@/features/players/mapModel';
 import { isOpenToHit } from '@/features/players/openToHit';
 import { surfaceAdjective, surfaceKind } from '@/features/places/courtSurface';
 import { LESS_AI_COURTS } from '@/theme/look';
@@ -30,7 +30,7 @@ function nameWidths(first: string, { ago, open, court }: { ago?: string; open?: 
 
 /** A player's pin as the full map draws it (headingTweaks MAP_ALIVE: the card keeps room for it before placing courts): its face's size and its name's widths. */
 export function playerPinReach(p: Placed): { ds: number; fw: number; fws: number } {
-  return { ds: discSize(34), ...nameWidths(p.user.name.split(' ')[0], { ago: agoShort(p.seenAt), open: isOpenToHit(p.user), court: !!p.court }) };
+  return { ds: discSize(34), ...nameWidths(p.user.name.split(' ')[0], { ago: agoShort(p.seenAt), open: listedUp(p), court: !!p.court }) };
 }
 
 /**
@@ -41,7 +41,7 @@ export function playerPinReach(p: Placed): { ds: number; fw: number; fws: number
  * hides when they were last seen after.
  */
 const playerRank = (p: Placed, now: number) =>
-  (isOpenToHit(p.user) ? 0 : 2e9) + (p.mutual ? 0 : 1e9) + (p.seenAt ? Math.max(0, now - Date.parse(p.seenAt)) / 60_000 : 1e8);
+  (listedUp(p) ? 0 : 2e9) + (p.mutual ? 0 : 1e9) + (p.seenAt ? Math.max(0, now - Date.parse(p.seenAt)) / 60_000 : 1e8);
 
 /**
  * Everything the map draws, as one list for the pin engine (pinEngine): the
@@ -51,10 +51,12 @@ const playerRank = (p: Placed, now: number) =>
  * never gather into anyone (whoever crowds you shows as "+N" beside you);
  * a picked court or hit never gathers at all.
  */
-export function mapMarkers({ model, expanded, me, shown, selectedId, selectedCourtId, selectedHitId, hidden = false, playing = null, glow = null, today = null, meHold = null, land = 0 }: {
+export function mapMarkers({ model, expanded, me, shown, selectedId, selectedCourtId, selectedHitId, hidden = false, checkedIn = false, playing = null, glow = null, today = null, meHold = null, land = 0 }: {
   model: MapModel; expanded: boolean; me: User; shown: Placed[]; selectedId: string | null; selectedCourtId: string | null; selectedHitId: string | null;
   /** You chose "Only me": your own pin says so. */
   hidden?: boolean;
+  /** Up to hit is on for you: your pin wears the ring friends see. */
+  checkedIn?: boolean;
   /**
    * The check-in zoom (checkInZoom) on its way down to you: your pin waits to land until the camera
    * settles. 'keep': it stays as it was before the tap ("You · Hidden"); 'out': it is not on the map yet.
@@ -214,13 +216,13 @@ export function mapMarkers({ model, expanded, me, shown, selectedId, selectedCou
     const size = on ? 42 : 34;
     // Open to hit is a class on the pin (cls), so it eases on and off in place rather than redrawing;
     // an open player stands above the plain ones beside them, so a neighbour never covers their ring.
-    const widths = expanded ? nameWidths(p.user.name.split(' ')[0], { ago: agoShort(p.seenAt), open: isOpenToHit(p.user), court: !!p.court }) : { fw: discSize(size), fws: discSize(size) };
+    const widths = expanded ? nameWidths(p.user.name.split(' ')[0], { ago: agoShort(p.seenAt), open: listedUp(p), court: !!p.court }) : { fw: discSize(size), fws: discSize(size) };
     list.push({
       ...widths,
       id: `p:${p.user.id}`, lat: p.at.lat, lng: p.at.lng,
       html: playerPinHtml(p.user, { size, on, label: expanded, seenAt: p.seenAt, atCourt: !!p.court }),
-      cls: playerPinClass(p.user), anchor: expanded ? 'top' : 'center', offsetY: expanded ? -discSize(size) / 2 : 0,
-      z: on ? 5 : isOpenToHit(p.user) ? 4 : 3, k: 'p', r: playerRank(p, now), sel: on, ds: discSize(size), g: 'p',
+      cls: listedUp(p) ? OPEN_CLASS : '', anchor: expanded ? 'top' : 'center', offsetY: expanded ? -discSize(size) / 2 : 0,
+      z: on ? 5 : listedUp(p) ? 4 : 3, k: 'p', r: playerRank(p, now), sel: on, ds: discSize(size), g: 'p',
       // Checked in at a court: only players at one court ring round it (pinEngine). Their face alone, for a face-stack.
       at: !expanded ? undefined : p.court ? `c:${p.court.id}` : p.rough ? undefined : courtUnder(p.at), fh: expanded ? pileFaceHtml(p.user) : undefined,
       // On the still card the whole card is the one button; the pins only name who is there.
@@ -234,10 +236,12 @@ export function mapMarkers({ model, expanded, me, shown, selectedId, selectedCou
   const meHidden = hidden || meHold === 'keep';
   // Hung by its top, the face on your spot; Open to hit switches its class, so the green ring draws in behind your card.
   // Never gathered: players crowding your spot gather into a "+N" beside you (fix).
-  // Your tag: "You", with "· Playing now · <court>", "· Open to hit" or "· Hidden" when they show.
+  // Your tag: "You", with "· Playing now · <court>", "· Up to hit" or "· Hidden" when they show.
   const nowWords = playing ? ` · Playing now · ${playing.courtName.slice(0, 18)}` : '';
-  const meWidths = nameWidths(`You${nowWords}${isOpenToHit(me) ? ' · Open to hit' : ''}${meHidden ? ' · Hidden' : ''}`, { open: isOpenToHit(me) || !!playing });
-  const meClass = [playerPinClass(me), playing ? PLAYING_CLASS : ''].filter(Boolean).join(' ');
+  // Your ring, or Up to hit itself: friends see you up either way, so your own pin says so too.
+  const meUp = isOpenToHit(me) || (checkedIn && !meHidden);
+  const meWidths = nameWidths(`You${nowWords}${meUp ? ' · Up to hit' : ''}${meHidden ? ' · Hidden' : ''}`, { open: meUp || !!playing });
+  const meClass = [meUp ? OPEN_CLASS : '', playing ? PLAYING_CLASS : ''].filter(Boolean).join(' ');
   // Standing on a court (the one you are playing at first): players checked in at it ring round you.
   if (mine) list.push({ ...meWidths, at: courtUnder(mine, playing?.courtId), id: 'me', lat: mine.lat, lng: mine.lng, html: mePinHtml(me, ME_SIZE, meHidden, playing ? playing.courtName : undefined), cls: meClass, anchor: 'top', offsetY: -discSize(ME_SIZE) / 2, z: 6, k: 'p', fix: true, r: -1, ds: discSize(ME_SIZE), g: 'p', role: 'button', label: 'You', up: !meHidden, rc: colors.brand, ...(land && !meHidden ? { land } : {}) });
   return list;

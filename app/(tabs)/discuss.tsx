@@ -68,6 +68,7 @@ import { notKnownAdult } from '@/features/players/age';
 import { canChooseVisibility, onTeenMap } from '@/features/players/mapPrivacy';
 import { isTourOpen, useTourOpen, useTourTarget } from '@/features/tour/tourStore';
 import { setMapLead, type MapLead } from '@/features/tour/mapLead';
+import { checkInMinute } from '@/features/players/checkIn';
 import { IN_TOWN_MILES, measureFrom } from '@/features/players/mapModel';
 import { agoLabel } from '@/components/map/markers';
 import { confirmUnfollow } from '@/lib/confirm';
@@ -519,6 +520,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   const teen = onTeenMap(currentUser, teenMap);
   const showUpToday = !!currentUser && (!notKnownAdult(currentUser) || teen);
   const toggleOpen = useOpenToHitToggle();
+  const upUntil = checkInMinute(lastSeen, currentUserId);
   // Nobody sharing a spot within 30 miles (once the spots have come down): the map fills up with the people you already play with.
   // Only somewhere we know: with no spot and no city, "early here" would be a guess.
   // Only for a known adult: a teen sees only friends who follow each other
@@ -807,7 +809,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
       <View collapsable={false} onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== stripRows) setStripRows(h); }}>
         <AtCourtPrompt onMap active={!previewSection || section === 'players'} />
         <View collapsable={false}>
-          <UpToday compact ringRef={early || friendsEarly ? undefined : leadRef} me={currentUser} people={upToday} fill={upFill} fillTitle={homeCityName ? `Most active in ${homeCityName}` : undefined} teen={teen} locationOn={location.locationOn} checkedIn={checkIn.on} finding={location.locationOn && !ownSpot} onLocation={ownSpot || location.locationOn ? undefined : location.toggle} onCheckIn={checkIn.on ? undefined : checkIn.press} onToggle={toggleOpen} />
+          <UpToday compact ringRef={early || friendsEarly ? undefined : leadRef} me={currentUser} people={upToday} fill={upFill} fillTitle={homeCityName ? `Most active in ${homeCityName}` : undefined} teen={teen} locationOn={location.locationOn} checkedIn={checkIn.on} checkedInUntil={upUntil} onCheckOut={checkIn.on ? checkIn.press : undefined} finding={location.locationOn && !ownSpot} onLocation={ownSpot || location.locationOn ? undefined : location.toggle} onCheckIn={checkIn.on ? undefined : checkIn.press} onToggle={toggleOpen} />
         </View>
       </View>
     </View>
@@ -821,7 +823,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
       <AtCourtPrompt onMap active={!previewSection || section === 'players'} />
       <View collapsable={false} onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== homeRowsH) setHomeRowsH(h); }}>
         {/* (headingTweaks 2B: the first FEWER_FACES faces after yours, then "+N more".) */}
-        <UpToday compact belowMap ringRef={early || friendsEarly ? undefined : leadRef} calm={OPEN_TO_HIT_CALM} saysPlayers={DISCOVER} cap={HEADING_FEWER_FACES ? FEWER_FACES : undefined} town={lineTown} townIsMap={MAP_OLD_MIDDLE && !!cardTown} me={currentUser} people={upToday} fill={upFill} fillTitle={homeFillTitle} teen={teen} locationOn={location.locationOn} checkedIn={checkIn.on} finding={location.locationOn && !ownSpot} onLocation={ownSpot || location.locationOn ? undefined : location.toggle} onCheckIn={checkIn.on ? undefined : checkIn.press} onToggle={toggleOpen} />
+        <UpToday compact belowMap ringRef={early || friendsEarly ? undefined : leadRef} calm={OPEN_TO_HIT_CALM} saysPlayers={DISCOVER} cap={HEADING_FEWER_FACES ? FEWER_FACES : undefined} town={lineTown} townIsMap={MAP_OLD_MIDDLE && !!cardTown} me={currentUser} people={upToday} fill={upFill} fillTitle={homeFillTitle} teen={teen} locationOn={location.locationOn} checkedIn={checkIn.on} checkedInUntil={upUntil} onCheckOut={checkIn.on ? checkIn.press : undefined} finding={location.locationOn && !ownSpot} onLocation={ownSpot || location.locationOn ? undefined : location.toggle} onCheckIn={checkIn.on ? undefined : checkIn.press} onToggle={toggleOpen} />
       </View>
     </View>
   ) : null;
@@ -927,7 +929,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
           <View style={[styles.playerBody, styles.playerFollowBody, index > 0 && styles.playerLine]}>
             <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
               <View style={styles.playerTop}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playerName} numberOfLines={1}>{user.name}</Text><OfficialCheck userId={user.id} size={14} style={{ marginLeft: -4 }} /><LevelPill profile={user.profile} userId={user.id} small /></View>
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playerMeta} numberOfLines={1}>{[formatSpotMiles(miles, rough), seenAt ? agoLabel(seenAt) : null, isOpenToHitNow(user) ? 'open to hit' : null].filter(Boolean).join(' · ')}</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playerMeta} numberOfLines={1}>{[formatSpotMiles(miles, rough), seenAt ? agoLabel(seenAt) : null, isOpenToHitNow(user) ? 'up to hit' : null].filter(Boolean).join(' · ')}</Text>
             </View>
             <FollowPill small soft={LESS_AI_ROUND2} following={followingIds.includes(user.id)} userId={user.id} onPress={() => followRow(user.id)} name={user.name.split(' ')[0]} />
           </View>
@@ -940,7 +942,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
           <View style={[styles.playerBody, styles.playerFollowBody, (index > 0 || nearPlayers.length > 0) && styles.playerLine]}>
             <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
               <View style={styles.playerTop}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playerName} numberOfLines={1}>{user.name}</Text><OfficialCheck userId={user.id} size={14} style={{ marginLeft: -4 }} /><LevelPill profile={user.profile} userId={user.id} small /></View>
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playerMeta} numberOfLines={1}>{[town, isOpenToHitNow(user) ? 'open to hit' : null].filter(Boolean).join(' · ')}</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playerMeta} numberOfLines={1}>{[town, isOpenToHitNow(user) ? 'up to hit' : null].filter(Boolean).join(' · ')}</Text>
             </View>
             <FollowPill small soft={LESS_AI_ROUND2} following={followingIds.includes(user.id)} userId={user.id} onPress={() => followRow(user.id)} name={user.name.split(' ')[0]} />
           </View>
@@ -1095,7 +1097,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
           // this row and points at it (ringRef; Dec 15, fix 4), not the whole row.
           <FirstReveal order={0}><View collapsable={false}>
             {/* "Turn on Location" only while it is off: with it on and no spot yet, the row waits for one (the switch would have turned it off). */}
-            <UpToday ringRef={early || friendsEarly ? undefined : leadRef} me={currentUser} people={upToday} fill={upFill} fillTitle={homeCityName ? `Most active in ${homeCityName}` : undefined} teen={teen} locationOn={location.locationOn} checkedIn={checkIn.on} finding={location.locationOn && !ownSpot} onLocation={ownSpot || location.locationOn ? undefined : location.toggle} onCheckIn={checkIn.on ? undefined : checkIn.press} onToggle={toggleOpen} />
+            <UpToday ringRef={early || friendsEarly ? undefined : leadRef} me={currentUser} people={upToday} fill={upFill} fillTitle={homeCityName ? `Most active in ${homeCityName}` : undefined} teen={teen} locationOn={location.locationOn} checkedIn={checkIn.on} checkedInUntil={upUntil} onCheckOut={checkIn.on ? checkIn.press : undefined} finding={location.locationOn && !ownSpot} onLocation={ownSpot || location.locationOn ? undefined : location.toggle} onCheckIn={checkIn.on ? undefined : checkIn.press} onToggle={toggleOpen} />
           </View></FirstReveal>
         ) : null}
         {/* People you may know (admins first, Oct 28): people who follow you to follow back, then people you may know.

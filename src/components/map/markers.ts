@@ -1,7 +1,6 @@
 import type { HitRequest, User } from '@/data/types';
 import { hitShort } from '@/features/hits/format';
 import { isClosedCourt, type Court } from '@/features/players/courts';
-import { isOpenToHit } from '@/features/players/openToHit';
 import { initials } from '@/lib/format';
 import { colors, surfaceColorFor, withAlpha } from '@/theme';
 import { LESS_AI } from '@/theme/look';
@@ -275,8 +274,6 @@ export const OPEN_CLASS = 'cs-open';
 export const JUST_OPEN_CLASS = 'cs-just-open';
 /** How long the pop lasts, with a little to spare. */
 export const POP_MS = 650;
-/** The classes a player's pin wears: "cs-open" while they are open to hit today. */
-export const playerPinClass = (user: User) => (isOpenToHit(user) ? OPEN_CLASS : '');
 /**
  * Worn by your own pin while you are playing a live session checked in at a
  * court (Oct 6): the same green ring and breathing halo as the courts with
@@ -322,7 +319,7 @@ function disc(user: User, size: number): string {
 /**
  * A player: their face in a clean white ring; on the full map, their first
  * name and when they were last there. Open to hit today (their marker wears
- * playerPinClass), a green ring draws round them with a slow soft pulse, and
+ * OPEN_CLASS), a green ring draws round them with a slow soft pulse, and
  * a green dot leads their name. The canvases hang it by its top, `discSize(size) / 2` up, so the face sits on the spot.
  */
 export function playerPinHtml(user: User, { size, label, seenAt, atCourt = false }: { size: number; on?: boolean; label: boolean; seenAt?: string; /** On a court right now (migration 63): a small court before the name. */ atCourt?: boolean }): string {
@@ -336,14 +333,14 @@ export function playerPinHtml(user: User, { size, label, seenAt, atCourt = false
 /**
  * You: calm when you are not open to hit — your face in the same white ring
  * as everyone, with a small "You" under it to find yourself by. Open to hit
- * (the marker wears playerPinClass(you)), the green ring draws round you,
+ * (the marker wears OPEN_CLASS), the green ring draws round you,
  * the halo starts to breathe, and your tag says so the way everyone else's
- * does: a green dot slides in before "You", and "· Open to hit" after it,
+ * does: a green dot slides in before "You", and "· Up to hit" after it,
  * on the same page-coloured pill (never a solid green one, which is a
  * posted hit's flag). Hung by its top like the players' pins.
  */
 export function mePinHtml(me: User, size: number, hidden = false, playing?: string): string {
-  const open = `<span class="cs-tag-open"><span style="color:${colors.textMuted};font-weight:500">&nbsp;· </span>Open to hit</span>`;
+  const open = `<span class="cs-tag-open"><span style="color:${colors.textMuted};font-weight:500">&nbsp;· </span>Up to hit</span>`;
   // "Only me" (migration 63): nobody else sees this pin, and the tag says so.
   const alone = hidden ? `<span style="color:${colors.textMuted};font-weight:500">&nbsp;· Hidden</span>` : '';
   // Playing a live session, checked in at a court (Oct 6): a steady green dot, "Playing now" and the court.

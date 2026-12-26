@@ -1542,7 +1542,7 @@ const STEPS = [
       if (await page.find({ text: 'Use my location' })) throw new Error('the guest Community screen still shows a second Use my location button');
       if (await page.find({ label: MAP_CARD, any: true })) throw new Error('a guest sees the players map');
       if (await page.find({ label: 'Up to hit', any: true }) || await page.find({ text: 'Up to hit', any: true })) throw new Error('a guest sees Up to hit');
-      if (await page.find({ text: 'Open to hit', any: true })) throw new Error('a guest sees who is open to hit');
+      if (await page.find({ text: 'Up to hit', any: true })) throw new Error('a guest sees who is up to hit');
       await guestShowsOnlyAdults(page);
       // The first open hit sits under the map now: scrolled up to it, as a thumb would.
       await page.reveal({ label: 'I’m in' });
@@ -1665,8 +1665,8 @@ const STEPS = [
         throw new Error('the map card says "Map didn’t load", though the map server answered');
       }
       // Oct 28: with People you may know and the city board for everyone, Open hits sits further down: check what is
-      // on screen first (Open to hit, the card's Up to hit), then scroll to Open hits.
-      await page.waitFor({ text: 'Open to hit' }, 20000);
+      // on screen first (the Up to hit row, the card's Up to hit), then scroll to Open hits.
+      await page.waitFor({ text: 'Up to hit' }, 20000);
       await page.waitFor({ label: /^Up to hit\. Friends who follow you back see you / }, 20000);
       await page.reveal({ text: 'Open hits' }, 20000);
     },
@@ -1692,7 +1692,7 @@ const STEPS = [
       if (!shown.canvas && !shown.failed) throw new Error('after a search, the map card has neither its map nor "Map didn’t load"');
       if (marked && !shown.kept) throw new Error('clearing the search built a new map instead of keeping the one already drawn');
     },
-    expect: [{ text: 'Open to hit' }],
+    expect: [{ text: 'Up to hit' }],
   },
   // (Only while Community has its two sections: with Discussions under the Feed alone, community-one-page below.)
   ...(ONE_COMMUNITY ? [] : [{
@@ -1845,8 +1845,8 @@ const STEPS = [
       await sleep(400);
     },
     // Oct 28: with People you may know and the city board for everyone, Open hits is below the screen at the top of
-    // Find Players; Open to hit (just under the map) shows the page came back.
-    expect: [{ text: 'Find Players' }, { text: 'Open to hit', any: true }],
+    // Find Players; Up to hit (just under the map) shows the page came back.
+    expect: [{ text: 'Find Players' }, { text: 'Up to hit', any: true }],
   }]),
   {
     name: 'feed',
@@ -2071,7 +2071,7 @@ const STEPS = [
       const kept = await page.eval(`!!document.querySelector('canvas.maplibregl-canvas[data-smoke-swiped]')?.checkVisibility()`);
       if (marked && !kept) throw new Error('the swipe back to Community built a new map instead of showing the one already drawn');
     },
-    expect: [{ text: 'Open to hit' }, { label: 'Community' }],
+    expect: [{ text: 'Up to hit' }, { label: 'Community' }],
   }] : []),
   {
     name: 'coaching',
@@ -2470,23 +2470,23 @@ const STEPS = [
   },
   {
     name: 'open-to-hit',
-    title: 'Open to hit: hold your ring',
+    title: 'Up to hit: hold your ring',
     async run(page) {
-      // Your own ring, off ("I’m free") or on ("You’re open to hit…"); a hold opens its sheet.
-      await page.hold({ label: /^I’m free\. Turn on open to hit$|^You’re open to hit.*Turn off$/ });
+      // Your own ring, off ("Up to hit") or on ("You’re up to hit…"); a hold opens its sheet.
+      await page.hold({ label: /^Up to hit\. Turn on$|^You’re up to hit.*Turn off$/ });
     },
-    // The button says what it does: "I’m free till …" with your ring off, "Save" with it on.
-    expect: [{ text: 'Open until' }, { text: /^Save$|^I’m free till / }],
-    after: async (page) => { await page.tap({ label: 'Close' }); await page.gone({ text: 'Open until' }); },
+    // The button says what it does: "Up to hit till …" with your ring off, "Save" with it on.
+    expect: [{ text: 'Until' }, { text: /^Save$|^Up to hit till / }],
+    after: async (page) => { await page.tap({ label: 'Close' }); await page.gone({ text: 'Until' }); },
   },
   {
     // The same hold with the row high on the screen, the page scrolled: in a browser the lifted
     // finger's click landed on the new sheet's backdrop and closed it at once (Oct 5).
     name: 'open-to-hit-scrolled',
-    title: 'Open to hit: hold your ring, page scrolled',
+    title: 'Up to hit: hold your ring, page scrolled',
     async run(page) {
       await page.waitUntil(() => page.call(() => {
-        const el = document.querySelector('[aria-label^="I’m free. Turn on open to hit"], [aria-label^="You’re open to hit"]');
+        const el = document.querySelector('[aria-label^="Up to hit. Turn on"], [aria-label^="You’re up to hit"]');
         if (!el) return false;
         // About a quarter of the way down the screen, clear of the header: where the new sheet's backdrop will be.
         let scroller = el.parentElement;
@@ -2494,11 +2494,11 @@ const STEPS = [
         if (!scroller) return false;
         scroller.scrollTop += el.getBoundingClientRect().top - window.innerHeight * 0.27;
         return true;
-      }), 15000, 'your ring in Open to hit');
-      await page.hold({ label: /^I’m free\. Turn on open to hit$|^You’re open to hit.*Turn off$/ });
+      }), 15000, 'your ring in Up to hit');
+      await page.hold({ label: /^Up to hit\. Turn on$|^You’re up to hit.*Turn off$/ });
     },
-    expect: [{ text: 'Open until' }, { text: /^Save$|^I’m free till / }],
-    after: async (page) => { await page.tap({ label: 'Close' }); await page.gone({ text: 'Open until' }); },
+    expect: [{ text: 'Until' }, { text: /^Save$|^Up to hit till / }],
+    after: async (page) => { await page.tap({ label: 'Close' }); await page.gone({ text: 'Until' }); },
   },
   {
     // Oct 25, owner: "an option to put like TBD … basically like we don't have to choose a court right now".
