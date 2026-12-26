@@ -405,8 +405,8 @@ export default function FirstMove() {
             count={setupCount}
             step={picks === null ? 'people' : empty ? 'empty' : 'people'}
             share={0.34}
-            title={empty ? (adult ? 'Bring your hitting partners' : FRIENDS_TITLE) : adult ? 'Fill the other side' : 'People you may know'}
-            lead={empty ? emptyLine : adult ? 'Follow people you’d actually hit with, not pros you’ll never meet.' : 'Follow your friends and your feed is people you actually know.'}
+            title={empty ? (adult ? 'Bring your hitting partners' : FRIENDS_TITLE) : adult ? 'Players near you' : 'People you may know'}
+            lead={empty ? emptyLine : adult ? 'Follow the ones you’d hit with.' : 'Follow your friends to see their tennis.'}
             foot={(under) => <SetupFooter edge={under} quietPrimary={plainInvite} primary={{ label: finishLabel, onPress: () => done(null) }} />}
           >
             {people}

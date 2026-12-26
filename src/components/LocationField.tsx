@@ -52,11 +52,13 @@ function PlacesList({ cap, children }: { cap?: number; children: React.ReactNode
     </ScrollView>
   );
 }
-export function LocationField({ value, onChange, onSettle, row = false }: {
+export function LocationField({ value, onChange, onSettle, onOpen, row = false }: {
   value: string;
   onChange: (next: string, at: At | null) => void;
   /** The town is settled: the box was left, or "Use my location" was tapped (sign-up's live card shows a town only then). */
   onSettle?: () => void;
+  /** The box was tapped: the keyboard is on its way up. */
+  onOpen?: () => void;
   /**
    * Drawn as one row of an inset list (sign-up's Name and Town, ONBOARDING_V2): "Town" beside the box, the places
    * and "Use my location" as further rows of the same list under it, each on a hairline.
@@ -66,6 +68,13 @@ export function LocationField({ value, onChange, onSettle, row = false }: {
   const styles = useThemedStyles(styleDefinitions);
   const { locationEnabled, detectedLocation, detectedCoords } = useApp();
   const [focused, setFocused] = useState(false);
+  // A finger on one of the places takes the focus from the box: the list stays until that tap is through, however slow
+  // the phone or the finger. Closed on a timer alone, it could go from under the tap, leaving half a town's name.
+  const pressing = useRef(false);
+  const lift = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const pressIn = () => { clearTimeout(lift.current); pressing.current = true; };
+  const pressOut = () => { lift.current = setTimeout(() => { pressing.current = false; }, 400); };
+  const leave = () => { setTimeout(() => { if (pressing.current) { leave(); return; } setFocused(false); onSettle?.(); }, 150); };
   const [remote, setRemote] = useState<CityHit[]>([]);
   // The world's towns arrive a beat after typing stops; a newer search cancels an older one.
   useEffect(() => {
@@ -126,8 +135,8 @@ export function LocationField({ value, onChange, onSettle, row = false }: {
               placeholder="Search your town"
               value={value}
               onChangeText={(next) => { setFocused(true); onChange(next, null); }}
-              onFocus={() => setFocused(true)}
-              onBlur={() => setTimeout(() => { setFocused(false); onSettle?.(); }, 150)}
+              onFocus={() => { setFocused(true); onOpen?.(); }}
+              onBlur={leave}
               autoCapitalize="words"
               autoCorrect={false}
               maxLength={80}
@@ -142,6 +151,8 @@ export function LocationField({ value, onChange, onSettle, row = false }: {
                 accessibilityRole="button"
                 accessibilityLabel={`Use ${place.name}`}
                 onPress={() => { onChange(place.name, { lat: place.lat, lng: place.lng }); setFocused(false); }}
+                onPressIn={pressIn}
+                onPressOut={pressOut}
                 onLayout={measureRow(index)}
                 style={({ pressed }) => [styles.rowOption, pressed && { backgroundColor: colors.surfaceAlt }]}
               >
@@ -172,7 +183,7 @@ export function LocationField({ value, onChange, onSettle, row = false }: {
           value={value}
           onChangeText={(next) => { setFocused(true); onChange(next, null); }}
           onFocus={() => setFocused(true)}
-          onBlur={() => setTimeout(() => setFocused(false), 150)}
+          onBlur={leave}
           autoCapitalize="words"
           autoCorrect={false}
           maxLength={80}
@@ -188,6 +199,8 @@ export function LocationField({ value, onChange, onSettle, row = false }: {
                   accessibilityRole="button"
                   accessibilityLabel={`Use ${place.name}`}
                   onPress={() => { onChange(place.name, { lat: place.lat, lng: place.lng }); setFocused(false); }}
+                  onPressIn={pressIn}
+                  onPressOut={pressOut}
                   onLayout={measureRow(index)}
                   style={({ pressed }) => [styles.option, pressed && { backgroundColor: colors.surfaceAlt }]}
                 >

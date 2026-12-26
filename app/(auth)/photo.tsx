@@ -74,9 +74,9 @@ export default function PhotoStep() {
         scene={{ ...courtSoFar(currentUser), big: true }}
         count={setupCount}
         step={has ? 'has' : 'ask'}
-        share={0.52}
-        title={has ? 'Looking good' : 'Put a face to the name'}
-        lead={has ? 'Now your partner can spot you at court 4 instead of texting “which one are you?”' : 'So your partner can spot you at court 4 instead of texting “which one are you?”'}
+        share={0.7}
+        title={has ? 'Looking good' : 'Add a photo'}
+        lead={has ? 'You can change it any time on your profile.' : 'So people know who to look for at the courts.'}
         foot={(under) => (
           <>
             {/* The picker's own row and its photo sheet; the button under it opens it. */}

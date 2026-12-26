@@ -68,16 +68,18 @@ const jobs = new Map<string, Job>();
  * `zoom`: how close in (a chat's card shows the streets around, Start a
  * session the court's own block).
  */
-export function CourtMapThumb({ lat, lng, width, height, zoom = THUMB_ZOOM, draw = true, onShown }: {
+export function CourtMapThumb({ lat, lng, width, height, zoom = THUMB_ZOOM, draw = true, names = false, onShown }: {
   lat: number; lng: number; width: number; height: number; zoom?: number;
   /** False: only a picture kept from before shows (else the stand-in); nothing new is drawn until it turns true. */
   draw?: boolean;
+  /** With the towns' names on it (the still card has none): sign-up's map, which stands in for a whole map. */
+  names?: boolean;
   /** Told whether the real picture is showing (true once it has loaded), or the stand-in (false): a card shows the map's credit only over a real map. */
   onShown?: (shown: boolean) => void;
 }) {
   const { theme } = useTheme();
-  const key = thumbKey(theme, lat, lng, width, height, zoom);
-  const look = useMemo(() => thumbLook(lookFor(themes[theme])), [theme]);
+  const key = thumbKey(theme, lat, lng, width, height, zoom, names);
+  const look = useMemo(() => (names ? lookFor(themes[theme]) : thumbLook(lookFor(themes[theme]))), [theme, names]);
   // A picture kept from before (this session, or in the cache folder from an earlier one) shows at once; one that
   // arrives while the card is up fades in over the stand-in, which stays under it until the picture covers it (taking
   // it away first showed the card's ground through the fade). Read before `shot`, so a kept one is there in the first frame.

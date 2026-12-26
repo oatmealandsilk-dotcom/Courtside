@@ -24,8 +24,9 @@ import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale } from '@/theme/textScale';
 import { colors, font, radius, spacing } from '@/theme';
-import { setupLook } from '@/components/setup/SetupBits';
-import { CourtStage, courtSoFar, noteInviter, useStageHeight } from '@/features/onboarding/court/CourtStage';
+import { SetupFooter, setupLook } from '@/components/setup/SetupBits';
+import { SHEET_MOST, SheetGlow } from '@/features/onboarding/court/SheetGlow';
+import { CourtStage, LAP, courtSoFar, noteInviter, useStageHeight } from '@/features/onboarding/court/CourtStage';
 import { COURT_SETUP } from '@/features/onboarding/court/switch';
 
 type Found = InviteMatch;
@@ -161,10 +162,12 @@ export function InvitedBy({ initial, search, preview, claim, onDone }: {
 
   return (
     <View style={styles.page} accessibilityViewIsModal>
+      {COURT_SETUP ? <SheetGlow top={stage - LAP} /> : null}
       {COURT_SETUP ? <CourtStage height={stage} scene={{ ...courtSoFar(null), across: found ? [standing(found)] : [] }} /> : <CourtGlowBand bleed={0} />}
       <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         {COURT_SETUP ? <View style={{ height: stage - 26 }} pointerEvents="none" /> : null}
         <View style={[styles.body, COURT_SETUP ? styles.sheet : { paddingTop: insets.top + spacing.xxl }]}>
+          {COURT_SETUP ? <SheetGlow top={stage - LAP} inside /> : null}
           {/* The court draws itself as the screen opens: CourtSide's mark, the one moment that moves on its own. Kept
               through both states, so nothing slides when it saves. */}
           {COURT_SETUP ? null : <View style={styles.mark} accessible={false} importantForAccessibility="no-hide-descendants">
@@ -183,7 +186,7 @@ export function InvitedBy({ initial, search, preview, claim, onDone }: {
                 Who invited you?
               </Animated.Text>
               <Animated.Text entering={still ? undefined : FadeInDown.delay(110).duration(620).easing(Easing.out(Easing.exp))} maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>
-                Type their code. They get the credit.
+                Add their code or @username.
               </Animated.Text>
             </Animated.View>
           )}
@@ -260,12 +263,21 @@ export function InvitedBy({ initial, search, preview, claim, onDone }: {
           </View>
         </View>
 
+        {COURT_SETUP ? (
+          <View style={saved && styles.footGone} pointerEvents={saved ? 'none' : 'auto'}>
+            <SetupFooter
+              primary={{ label, disabled: !canSave, loading: saving, onPress: () => void confirm() }}
+              link={{ label: 'No one invited me', onPress: () => { haptics.tap(); onDone(null); } }}
+            />
+          </View>
+        ) : (
         <View style={[styles.foot, { paddingBottom: Math.max(insets.bottom, spacing.lg) + spacing.sm }, saved && styles.footGone]} pointerEvents={saved ? 'none' : 'auto'}>
           <Button label={label} onPress={() => void confirm()} disabled={!canSave} loading={saving} full />
           <Pressable accessibilityRole="button" accessibilityLabel="No one invited me" hitSlop={8} onPress={() => { haptics.tap(); onDone(null); }} style={({ pressed }) => [styles.skip, pressed && styles.skipPressed]}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.skipText}>No one invited me</Text>
           </Pressable>
         </View>
+        )}
       </KeyboardAvoidingView>
     </View>
   );
@@ -279,9 +291,9 @@ const styleDefinitions = StyleSheet.create({
   // from the top, so the list opening under the box never moves anything above it.
   body: { flex: 1, paddingHorizontal: spacing.xl, paddingBottom: spacing.xl, maxWidth: 460, width: '100%', alignSelf: 'center' },
   // On the court: the question on a sheet lapping up over it, as every page after this one.
-  sheet: { paddingTop: spacing.xl, backgroundColor: colors.bg, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, maxWidth: 508 },
+  sheet: { paddingTop: spacing.xl, backgroundColor: colors.bg, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, maxWidth: SHEET_MOST },
   mark: { marginBottom: spacing.xl, alignSelf: 'flex-start' },
-  title: { ...setupLook.title },
+  title: { ...setupLook.title, ...(COURT_SETUP ? { fontSize: 26, lineHeight: 31 } : null) },
   lead: { ...setupLook.lead, marginTop: spacing.sm },
   field: { marginTop: setupLook.sectionGap },
   fieldDone: { opacity: 0.6 },

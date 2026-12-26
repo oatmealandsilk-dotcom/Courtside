@@ -172,8 +172,8 @@ export default function AutoLog() {
           count={setupCount}
           step="auto-log"
           share={0.26}
-          title="Your tennis, logged for you"
-          lead="Connect once. Your past week comes in first, then every hit logs itself."
+          title="Log tennis automatically"
+          lead="Connect once. Your past week comes in first."
           foot={footer}
         >
           <SessionCard session={sample} width={contentW} height={Math.round(Math.max(170, Math.min(250, win.height * 0.25)))} author={firstName} eyebrow="EXAMPLE · TODAY" showSource play countDelay={COUNT_AFTER - 120} people={[]} accessibilityHint="An example, not a real session" />
