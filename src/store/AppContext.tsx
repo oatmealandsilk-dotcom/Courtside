@@ -164,7 +164,7 @@ import { notePlayerSurface } from '@/features/players/courts';
 import type { VotedSurface } from '@/features/places/courtSurface';
 import { HIDDEN_WORDS_MAX, HIDDEN_WORD_LENGTH, cleanWords, defaultHiddenWords } from '@/features/hiddenWords/hiddenWords';
 import { canScore, scoreNotKept, setsWinner } from '@/features/activity/score';
-import { mapWords } from '@/features/players/mapPeople';
+import { seenWords } from '@/features/players/mapPeople';
 import { hashtagsIn } from '@/features/feed/tags';
 import { shownName } from '@/features/people/shownName';
 
@@ -413,6 +413,20 @@ const EARLY_PIN_MS = 2 * 60_000;
  * still needs forgetting, kept on this device until a forget goes through.
  */
 const FORGET_KEY = 'courtside-location-forget';
+/** You, out of every court on this phone: what the court pages, your courts and a live session say. */
+const outOfCourts = (prev: AppState): Pick<AppState, 'courtNow' | 'followedCourts' | 'liveSession'> => ({
+  courtNow: Object.fromEntries(Object.entries(prev.courtNow).map(([id, row]) => [id, { ...row, youHere: false }])),
+  followedCourts: prev.followedCourts?.map((c) => ({ ...c, youHere: false })) ?? null,
+  liveSession: prev.liveSession?.checkedIn ? { ...prev.liveSession, checkedIn: false } : prev.liveSession,
+});
+/**
+ * Location off, on the server: your spots (forget_last_seen) and any "I'm playing here" (check_out_of_court; the first
+ * leaves it alone since migration 209). False when either did not go through, so both are tried again (loadLastSeen).
+ */
+const forgetWhereYouAre = async (): Promise<boolean> => {
+  const done = await Promise.all([remote.forgetLastSeen().catch(() => false), remote.checkOutOfCourt().catch(() => false)]);
+  return done.every(Boolean);
+};
 async function readForgetPending(): Promise<string | null> {
   try {
     return Platform.OS === 'web' ? localStorage.getItem(FORGET_KEY) : await AsyncStorage.getItem(FORGET_KEY);
@@ -4492,7 +4506,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const showing = !s.lastSeenLoaded || !!s.lastSeen[me!] || !!s.liveSession?.checkedIn
       || Object.values(s.courtNow).some((row) => row.youHere) || !!s.followedCourts?.some((c) => c.youHere);
     if (!showing) return Promise.resolve();
-    // (Up to hit off leaves a court's "I'm playing here" to run out since migration 209; signing out still ends it.)
+    // (Two calls, as in checkOutOfMap: the server's check_out_of_map leaves a court's check-in alone, migration 209.)
     return Promise.race([
       Promise.all([
         remote.checkOutOfMap().then(() => undefined, () => undefined),
@@ -5110,7 +5124,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // goes through, your own row stays off your map, as the switch says.
     let stillShown = false;
     if (!stateRef.current.locationEnabled && (await readForgetPending()) === me) {
-      if (await remote.forgetLastSeen().catch(() => false)) {
+      if (await forgetWhereYouAre()) {
         writeForgetPending(null);
         spotGen.current += 1;
         seenInView.current = Object.fromEntries(Object.entries(seenInView.current).filter(([, r]) => r.mutual));
@@ -5190,9 +5204,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         ...prev,
         // Not now: your check-in goes too (the server drops it, migration 189).
         lastSeen: me && prev.lastSeen[me] ? Object.fromEntries(Object.entries(prev.lastSeen).filter(([id]) => id !== me)) : prev.lastSeen,
-        courtNow: Object.fromEntries(Object.entries(prev.courtNow).map(([id, row]) => [id, { ...row, youHere: false }])),
-        followedCourts: prev.followedCourts?.map((c) => ({ ...c, youHere: false })) ?? null,
-        liveSession: prev.liveSession?.checkedIn ? { ...prev.liveSession, checkedIn: false } : prev.liveSession,
+        ...outOfCourts(prev),
       }));
     };
     if (!live(me)) {
@@ -5317,7 +5329,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const got = await remote.checkInOnMap(fix.lat, fix.lng, place.name, ends);
     if ('error' in got) {
       if (pinEarly) { early = true; undoEarly(); }
-      return got.error === 'ask_first' ? mapWords('Say yes to friends seeing you on the map first.', 'Say yes to friends seeing where you play first.')
+      return got.error === 'ask_first' ? seenWords('Say yes to friends seeing you on the map first.', 'Say yes to friends seeing where you play first.')
         : got.error === 'missing' ? 'Up to hit isn’t available yet. Update the app and try again.'
           : 'That didn’t go through. Try again.';
     }
@@ -5336,17 +5348,32 @@ export function AppProvider({ children }: { children: ReactNode }) {
     forgetPlaces(me);
     delete seenAround.current[me];
     delete seenInView.current[me];
-    // Gone from this phone's map at once. An "I'm playing here" rides on till its own time runs out (migration 209; owner,
-    // Oct 30: "it should let whatever you put previously ride until it's gone"): "I'm done" on the court ends that.
+    // Gone from this phone's map at once, and an "I'm playing here" with it (owner, Dec 25: Turn off ends everything
+    // friends can see, for Apple's review; from Oct 30 it had run on till its own time, migration 209).
+    const wasAt = Object.keys(stateRef.current.courtNow).filter((id) => stateRef.current.courtNow[id]?.youHere);
     setState((prev) => ({
       ...prev,
+      ...outOfCourts(prev),
       lastSeen: prev.lastSeen[me] ? Object.fromEntries(Object.entries(prev.lastSeen).filter(([id]) => id !== me)) : prev.lastSeen,
-      liveSession: prev.liveSession?.checkedIn ? { ...prev.liveSession, checkedIn: false } : prev.liveSession,
     }));
     if (!live(me)) return;
     spotGen.current += 1;
-    if (!(await remote.checkOutOfMap().catch(() => false))) {
-      showToast({ title: 'Couldn’t turn it off yet', body: mapWords('Friends may still see your pin. Try again.', 'Friends may still see you’re up to hit. Try again.'), icon: 'cloud-offline-outline' });
+    // Two calls: the server's own check_out_of_map leaves a court's check-in alone (migration 209).
+    const [offMap, offCourt] = await Promise.all([
+      remote.checkOutOfMap().catch(() => false),
+      remote.checkOutOfCourt().catch(() => false),
+    ]);
+    if (stateRef.current.currentUserId !== me) return;
+    // Still at the court on the server: the court says so again, so "I'm done" is there to try.
+    if (!offCourt && wasAt.length && !Object.values(stateRef.current.courtNow).some((r) => r.youHere)) {
+      setState((prev) => ({
+        ...prev,
+        courtNow: Object.fromEntries(Object.entries(prev.courtNow).map(([id, row]) => [id, wasAt.includes(id) ? { ...row, youHere: true } : row])),
+        followedCourts: prev.followedCourts?.map((c) => (wasAt.includes(c.courtId) ? { ...c, youHere: true } : c)) ?? null,
+      }));
+    }
+    if (!offMap || !offCourt) {
+      showToast({ title: 'Couldn’t turn it off yet', body: seenWords('Friends may still see your pin. Try again.', 'Friends may still see you’re up to hit. Try again.'), icon: 'cloud-offline-outline' });
       return;
     }
     void loadLastSeen();
@@ -10172,7 +10199,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       remember(false);
       // Location off: kept pictures of the map card with people on them go (cardShot).
       dropPeopleShots();
-      // Location off means off: the spot others saw goes too, and with it any "I'm playing here" (the server drops both).
+      // Location off means off: the spot others saw goes too, and with it any "I'm playing here" (forgetWhereYouAre).
       // Your own pin goes from this phone's map at once as well, and where your card was, with its pictures.
       const self = stateRef.current.currentUserId;
       if (self) forgetPlaces(self);
@@ -10180,7 +10207,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setState((prev) => ({
         ...prev, locationEnabled: false, locationAsked: true, detectedLocation: null, detectedCoords: null,
         lastSeen: self && prev.lastSeen[self] ? Object.fromEntries(Object.entries(prev.lastSeen).filter(([id]) => id !== self)) : prev.lastSeen,
-        // (An "I'm playing here" rides on till its time runs out: migration 209, owner Oct 30.)
+        // An "I'm playing here" ends with it (owner, Dec 25; from Oct 30 it had run on till its time, migration 209).
+        ...outOfCourts(prev),
       }));
       if (live(self)) {
         // Since migration 98 nobody counts as near someone with no spot of
@@ -10191,7 +10219,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         // load asked for before the server forgot is dropped when it lands.
         // Kept on this device until the server has it, so a failed forget is tried again (loadLastSeen).
         writeForgetPending(self);
-        void remote.forgetLastSeen().catch(() => false).then((ok) => {
+        void forgetWhereYouAre().then((ok) => {
           if (stateRef.current.currentUserId !== self || stateRef.current.locationEnabled) return;
           if (!ok) {
             showToast({ title: 'Couldn’t hide your spot yet', body: 'Others may still see it. We’ll keep trying.', icon: 'cloud-offline-outline' });

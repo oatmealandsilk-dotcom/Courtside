@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AppState, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Redirect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Screen, Toggle } from '@/components/ui';
@@ -8,9 +9,9 @@ import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { notKnownAdult } from '@/features/players/age';
-import { mapWords } from '@/features/players/mapPeople';
+import { seenWords } from '@/features/players/mapPeople';
 import {
-  LIGHT_AFTER_MIN, LOG_AFTER_MIN, askCourtAlerts, askCourtLocation, detectMode, onCourtDetectChange, readCourtDetect, saveCourtDetect,
+  COURT_DETECT_ON, LIGHT_AFTER_MIN, LOG_AFTER_MIN, askCourtAlerts, askCourtLocation, detectMode, onCourtDetectChange, readCourtDetect, saveCourtDetect,
   type CourtDetectPrefs, type DetectMode,
 } from '@/features/places/courtDetect';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -24,6 +25,11 @@ import { corner } from '@/theme/look';
  * says what it does in a line; the line under them says how it works on this phone now, and how to change that.
  */
 export default function CourtDetectScreen() {
+  // Switched off for everyone (COURT_DETECT_ON): an old link lands on the Privacy center.
+  return COURT_DETECT_ON ? <CourtDetect /> : <Redirect href="/privacy-center" />;
+}
+
+function CourtDetect() {
   const styles = useThemedStyles(styleDefinitions);
   const { currentUser, mapVisibility } = useApp();
   const [prefs, setPrefs] = useState<CourtDetectPrefs | null>(null);
@@ -54,7 +60,7 @@ export default function CourtDetectScreen() {
       return;
     }
     if (key === 'lightUp' && mapVisibility === 'none') {
-      showToast({ title: mapWords('You chose No one on the map', 'You chose No one'), body: 'Change it in Privacy first, then turn this on.', icon: 'information-circle-outline' });
+      showToast({ title: seenWords('You chose No one on the map', 'You chose No one'), body: 'Change it in Privacy first, then turn this on.', icon: 'information-circle-outline' });
       return;
     }
     setBusy(true);

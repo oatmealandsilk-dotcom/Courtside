@@ -7,7 +7,7 @@ import { router } from 'expo-router';
 import type { CourtAccess, MapVisibility, User } from '@/data/types';
 import { isDemo } from '@/features/activity/flags';
 import { notKnownAdult } from '@/features/players/age';
-import { mapWords } from '@/features/players/mapPeople';
+import { seenWords } from '@/features/players/mapPeople';
 
 /*
  * "Who can see you on the map?" (migration 63; a plain yes or no since
@@ -32,8 +32,8 @@ import { mapWords } from '@/features/players/mapPeople';
  * (app/map-visibility, Dec 15, fix 6: short lines, every promise kept).
  */
 export const CONSENT_CHOICES: { value: MapVisibility; label: string; line: string }[] = [
-  { value: 'mutuals', label: 'Friends · people you both follow', line: mapWords('They see your pin on the map, only when you tap Up to hit.', 'They see you in Open to hit, only when you tap Up to hit.') },
-  { value: 'none', label: 'No one', line: mapWords('You never show on the map.', 'No one sees when you’re up to hit.') },
+  { value: 'mutuals', label: 'Friends · people you both follow', line: seenWords('They see your pin on the map, only when you tap Up to hit.', 'They see you in Open to hit, only when you tap Up to hit.') },
+  { value: 'none', label: 'No one', line: seenWords('You never show on the map.', 'No one sees when you’re up to hit.') },
 ];
 
 /**
@@ -45,7 +45,7 @@ export const CONSENT_CHOICES: { value: MapVisibility; label: string; line: strin
 export const FIRST_YES = 'Turn on';
 
 /** What a teen is told the first time, before anything is shared (the owner's words). */
-export const TEEN_NOTICE = mapWords('Only friends who follow you back can see where you are. Tap Turn off on the map anytime to hide.', 'Only friends who follow you back can see when you’re up to hit. Tap Turn off on the map anytime to hide.');
+export const TEEN_NOTICE = seenWords('Only friends who follow you back can see where you are. Tap Turn off on the map anytime to hide.', 'Only friends who follow you back can see when you’re up to hit. Tap Turn off on the map anytime to hide.');
 
 /** Whether friends may see your check-ins: a yes ('mutuals', or 'nearby' from before migration 189). */
 export const saidYes = (v: MapVisibility | null | undefined) => v === 'mutuals' || v === 'nearby';
