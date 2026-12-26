@@ -107,8 +107,9 @@ export default function LookStep() {
         scene={courtSoFar(currentUser)}
         count={setupCount}
         step="look"
-        title={now === 'dark' ? 'Night match' : now === 'light' ? 'Day match' : 'Day or night match?'}
-        lead="Light, dark, or the same as your phone. You can change it any time in Settings."
+        share={0.5}
+        title="Light or dark?"
+        lead="You can change it any time in Settings."
         foot={(under) => <SetupFooter edge={under} primary={{ label: 'Continue', onPress: onward }} />}
       >
         {choices}

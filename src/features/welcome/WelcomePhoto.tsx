@@ -54,7 +54,7 @@ export function WelcomePhoto({ photo, onCreate, onLogIn, still = false }: { phot
             <Text allowFontScaling={false} style={styles.wordmark}>CourtSide</Text>
           </Animated.View>
           <Animated.Text entering={rise(1)} accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={styles.headline}>Find someone{'\n'}to hit with.</Animated.Text>
-          <Animated.Text entering={rise(2)} maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>Open hits near you, every session logged, and your tennis people in one place.</Animated.Text>
+          <Animated.Text entering={rise(2)} maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>See who’s playing near you, and join in.</Animated.Text>
           <View style={styles.air} />
           <Animated.View entering={rise(3)}>
             <PlainActions align="start" style={styles.actions}>

@@ -144,3 +144,12 @@ export function wideView(): { center: LatLng; zoom: number } {
   const city = placeForTimeZone();
   return city ? { center: { lat: city.lat, lng: city.lng }, zoom: 4.5 } : { center: { lat: 25, lng: 0 }, zoom: 1.5 };
 }
+
+/**
+ * The same view pulled back until it fits a picture `width` points across: a phone's card at the full map's zoom
+ * showed only the blank middle of the country, with no coast to know it by.
+ */
+export function wideOn(width: number): { center: LatLng; zoom: number } {
+  const view = wideView();
+  return { ...view, zoom: Math.min(view.zoom, Math.max(1, Math.log2((width * 360) / (62 * 512)))) };
+}

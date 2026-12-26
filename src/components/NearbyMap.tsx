@@ -9,13 +9,14 @@ import Reanimated, { Easing, FadeOut, cancelAnimation, runOnJS, useAnimatedStyle
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { CardCredit, ChipsNoteLine, CitylessCard, CourtSheet, CourtsZoomNote, FilterChips, HitSheet, HitsSheet, ListCrown, PIN_FIT_TOP, YouSheet, MapButtons, MapTopBar, PlaceSheet, PlayerSheet, PlayersPill, PlayersSheet, PreviewOverlay, WhereCard } from '@/components/map/MapChrome';
+import { CardCredit, ChipsNoteLine, CourtSheet, CourtsZoomNote, FilterChips, HitSheet, HitsSheet, ListCrown, PIN_FIT_TOP, YouSheet, MapButtons, MapTopBar, PlaceSheet, PlayerSheet, PlayersPill, PlayersSheet, PreviewOverlay, WhereCard } from '@/components/map/MapChrome';
 import { CardStage } from '@/components/map/CardStage';
 import { warmMapEngine } from '@/components/map/engineCopy';
 import { MapCanvas, type CanvasMarker, type MapCanvasHandle, type MapLoadStatus, type MapVeil } from '@/components/map/MapCanvas';
 import { MAP_LOADING, softShotAllowed, MAP_REVEAL_MS, MapCardFailed, MapCardLoading, MapLoadPill } from '@/components/map/MapLoadState';
 import { MIN_SHOT_BYTES, cardCaptureBroken, cardHint, hasCardShot, hashText, loadCardShots, peekCardShot, peekPlaceShot, saveCardShot, saveStreetsShot, setCardHint, shotKey, useCardShots, forgetPlaces, type CardHint } from '@/components/map/cardShot';
 import { useCardOnScreen, useHeldCardPlace } from '@/components/map/cardHold';
+import { NoCityMap } from '@/components/map/NoCityMap';
 import { CARD_HEIGHT, CARD_ZOOM, liftedCenter, onCard } from '@/components/map/cardFit';
 import { STYLE, cardLook, lookFor } from '@/components/map/look';
 import { MAP_PIN_CSS, clusterTemplates, courtLift, youLift } from '@/components/map/markers';
@@ -1342,8 +1343,8 @@ export function NearbyMap(props: NearbyMapProps) {
   // same holder with edge (Open to hit there or not), so the card's map is never built again when it comes or goes.
   const withFoot = (card: React.ReactElement) => (edge ? <View>{card}{cardFoot}</View> : card);
   if (!expanded && !model.city) {
-    // A city still being looked up holds the card's place, looking as the map will while it loads; no city at all asks for one.
-    return model.cityPending ? withFoot(<View style={[styles.card, cardHeight ? { height: cardHeight } : null, edge && styles.cardEdge]}><MapCardLoading /></View>) : <CitylessCard onOpenMap={onExpand} />;
+    // A city still being looked up holds the card's place, looking as the map will while it loads; no city at all keeps the card, on no town (NoCityMap).
+    return model.cityPending ? withFoot(<View style={[styles.card, cardHeight ? { height: cardHeight } : null, edge && styles.cardEdge]}><MapCardLoading /></View>) : withFoot(<NoCityMap cardStyle={[styles.card, cardHeight ? { height: cardHeight } : null, edge && styles.cardEdge]} onOpenMap={onExpand} />);
   }
   if (!expanded) {
     // Given up on, the card is one button that tries again; otherwise it opens the full map (a tap only, when the page

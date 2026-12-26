@@ -4,7 +4,7 @@ import { router, useLocalSearchParams, type Href } from 'expo-router';
 
 import { BrandMark } from '@/components/BrandMark';
 import { Button } from '@/components/ui';
-import { QuietButton, SetupProgress, setupLook } from '@/components/setup/SetupBits';
+import { QuietButton, SetupFooter, SetupProgress, setupLook } from '@/components/setup/SetupBits';
 import { useSetupCount } from '@/features/onboarding/setupCount';
 import { ONBOARDING_V2 } from '@/features/onboarding/onboardingV2';
 import { AdultBlock, AgeLine, AgeReadout, AnswerCard, AnswerList, AnswerRow, FooterFade, NoBirthdayBlock, PrivacyLine, ProtectionsCard, Rise, UnlockCard } from '@/components/age/AgeBits';
@@ -193,26 +193,21 @@ export default function Birthday() {
           step={step}
           share={short ? 0.2 : 0.29}
           title={skipping ? 'Are you 13 or older?' : 'When’s your birthday?'}
-          lead={skipping ? 'No birthday needed. Just pick one.' : 'Optional. It keeps younger players safe, and it’s never shown on your profile.'}
-          foot={() => (
-            <View style={[styles.footer, { paddingBottom: space.footer }]}>
+          lead={skipping ? undefined : 'Optional. It keeps younger players safe.'}
+          foot={(under) => (
+            // Skip for now stays as plain to see as Continue, beside it (Apple, 5.1.1(v)).
+            <SetupFooter
+              edge={under}
+              // Under 13 needs no tick: they are turned away, not signed up.
+              primary={skipping
+                ? { label: 'Continue', loading: busy, disabled: !answer || (answer === 'over' && termsHold), onPress: () => { if (answer === 'over') void over13(); else if (answer === 'under') void under13(); } }
+                : { label: 'Continue', loading: busy, disabled: !ready || termsHold, onPress: () => { void submit(); } }}
+              link={skipping
+                ? { label: 'Add my birthday', disabled: busy, onPress: () => { setStep('date'); setError(''); setAnswer(null); } }
+                : { label: 'Skip for now', disabled: busy, onPress: () => { setStep('skip'); setError(''); } }}
+            >
               {asksTerms ? <TermsCheck checked={agreed} onChange={setAgreed} onGuidelines={() => router.push('/guidelines')} /> : null}
-              {skipping ? (
-                <>
-                  {/* Under 13 needs no tick: they are turned away, not signed up. */}
-                  <Button label="Continue" loading={busy} disabled={!answer || (answer === 'over' && termsHold)} onPress={() => { if (answer === 'over') void over13(); else if (answer === 'under') void under13(); }} full />
-                  <Pressable accessibilityRole="button" disabled={busy} onPress={() => { setStep('date'); setError(''); setAnswer(null); }} hitSlop={10} style={[styles.linkWrap, LINK_HIT]}>
-                    <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkV2}>Add my birthday instead</Text>
-                  </Pressable>
-                </>
-              ) : (
-                <>
-                  <Button label="Continue" loading={busy} disabled={!ready || termsHold} onPress={() => { void submit(); }} full />
-                  {/* As plain to see as Continue (Apple, 5.1.1(v)). */}
-                  <QuietButton label="Skip for now" disabled={busy} onPress={() => { setStep('skip'); setError(''); }} />
-                </>
-              )}
-            </View>
+            </SetupFooter>
           )}
         >
           {skipping ? (
