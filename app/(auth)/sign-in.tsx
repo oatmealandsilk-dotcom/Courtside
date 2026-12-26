@@ -29,10 +29,9 @@ import { KEYBOARD_ROOM, useKeyboardRoom } from '@/lib/keyboardRoom';
 import { useAndroidBack } from '@/lib/androidBack';
 import { StatusShade } from '@/components/StatusShade';
 import { Welcome } from '@/features/welcome/Welcome';
-import { buttonShape, colors, lift, radius, spacing, typography, font } from '@/theme';
+import { buttonShape, colors, radius, spacing, typography, font } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { preloadNearbyMap } from '@/components/NearbyMap';
-import { corner } from '@/theme/look';
 import { InkButton, PLAIN_ABOVE, PLAIN_BELOW, PlainActions, TextAction, plainText } from '@/components/plain/Plain';
 import { forced } from '@/features/noBoxes/demoForce';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
@@ -569,7 +568,7 @@ export default function SignIn() {
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the page opens
   }, []);
-  const line = chooser ? 'Pick an account to carry on.' : mode === 'sign-up' && !secondHalf ? joining : null;
+  const line = chooser ? 'Pick an account to carry on.' : mode !== 'sign-up' ? null : secondHalf ? 'How other players will find you.' : joining;
 
   // The first visit: one big court with the name on it, one line, two ways in (src/features/welcome).
   // Each is a layer of its own, so one fades out while the other fades in.
@@ -731,13 +730,12 @@ export default function SignIn() {
                         </View>
                         {switching === account.id
                           ? <ActivityIndicator size="small" color={colors.brand} />
-                          : <View style={styles.go}><Ionicons name="arrow-forward" size={16} color={colors.textMuted} /></View>}
+                          : <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />}
                       </Pressable>
                     </Animated.View>
                   ))}
                   {error || providerError ? <Text style={styles.error}>{error ?? providerError}</Text> : null}
-                  <Pressable accessibilityRole="button" onPress={() => setUseAnother(true)} style={({ pressed }) => [styles.secondary, { marginTop: spacing.sm }, pressed && styles.pressed]}>
-                    <Ionicons name="add" size={18} color={colors.text} />
+                  <Pressable accessibilityRole="button" onPress={() => setUseAnother(true)} style={({ pressed }) => [styles.secondary, styles.google, { marginTop: spacing.xl }, pressed && styles.pressed]}>
                     <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.secondaryText}>Use another account</Text>
                   </Pressable>
                   <Pressable accessibilityRole="button" onPress={() => { setUseAnother(true); setMode('sign-up'); }} style={styles.switch}>
@@ -919,12 +917,11 @@ const styleDefinitions = StyleSheet.create({
   // One line's room for "Invited by @handle", kept while the server checks the handle.
   invitedRoom: { height: 23 },
   invitedHandle: { ...typography.bodyStrong, fontSize: 16, lineHeight: 23, color: colors.text },
-  // Each remembered account is its own soft card, like the app's own cards.
-  accounts: { gap: spacing.md },
-  account: { ...lift, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: spacing.lg, paddingVertical: 14, borderRadius: corner(20), backgroundColor: colors.surface },
+  // Each remembered account is a plain row on a hairline.
+  accounts: { gap: 0 },
+  account: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   accountName: { ...typography.bodyStrong, fontSize: 16, color: colors.text },
   accountMeta: { ...typography.small, color: colors.textMuted },
-  go: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.bgElevated, alignItems: 'center', justifyContent: 'center' },
   pressed: { transform: [{ scale: 0.99 }], opacity: 0.9 },
   secondary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, minHeight: 48, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.surface },
   secondaryText: { ...typography.bodyStrong, fontSize: 16, color: colors.text },

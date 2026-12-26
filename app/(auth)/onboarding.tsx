@@ -57,7 +57,7 @@ import type {
   SkillSystem,
   SurfacePreference,
 } from '@/data/types';
-import { colors, font, radius, spacing, typography } from '@/theme';
+import { buttonShape, colors, font, radius, spacing, typography } from '@/theme';
 import { PRESS_DIM } from '@/theme/press';
 import { TextScale } from '@/theme/textScale';
 
@@ -817,7 +817,11 @@ function OnboardingSteps() {
         <View style={[styles.v2Section, styles.v2InvitedRow]}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2Note} accessibilityLabel={`Invited by @${inviter.handle}`}>Invited by @{inviter.handle}</Text>
           {followOffer ? (
-            <Button label={`Follow @${followOffer.handle}`} variant="secondary" onPress={() => { actions.toggleFollow(followOffer.id); setFollowOffer(null); }} />
+            onePage ? (
+              <Pressable accessibilityRole="button" accessibilityLabel={`Follow @${followOffer.handle}`} hitSlop={6} onPress={() => { actions.toggleFollow(followOffer.id); setFollowOffer(null); }} style={({ pressed }) => [styles.askFollow, pressed && { opacity: PRESS_DIM }]}>
+                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.askFollowText}>Follow</Text>
+              </Pressable>
+            ) : <Button label={`Follow @${followOffer.handle}`} variant="secondary" onPress={() => { actions.toggleFollow(followOffer.id); setFollowOffer(null); }} />
           ) : null}
         </View>
       ) : asksInviter && inviter?.canSet ? (
@@ -930,11 +934,14 @@ function OnboardingSteps() {
   if (onePage) {
     const teen = !!currentUser && notKnownAdult(currentUser);
     const near = cardTown.split(',')[0].trim();
+    // By the name just given, on a line of its own from the page after it (left out where it would crowd the map: a very long one, the smallest phones).
+    const first = name.trim().split(/\s+/)[0] ?? '';
+    const hi = first && first.length <= 14 && windowWidth >= 350 ? `Hi ${first}.\n` : '';
     const words = [
       { title: 'Pick your court', lead: 'The surface you play on most.' },
       { title: 'What’s your name?', lead: teen ? 'Your friends find you by it.' : 'It’s how other players know you.' },
       // The town on a map, with its courts, as it is asked for (Dec 25, owner: "push the city more in the sign up to show the map").
-      { title: 'Where do you play?', lead: !near ? 'Your map opens on your town.' : townCourts?.length ? `${townCourts.length === 1 ? '1 place' : `${townCourts.length} places`} to play around ${near}.` : `Your map opens on ${near}.` },
+      { title: `${hi}Where do you play?`, lead: !near ? 'See the courts and players near you.' : townCourts?.length ? `${townCourts.length === 1 ? '1 place' : `${townCourts.length} places`} to play around ${near}.` : `Your map opens on ${near}.` },
       { title: 'What’s your level?', lead: teen ? 'Your friends see it on your profile.' : 'We match you with players around it.' },
       { title: 'How do you play?', lead: 'All optional. It shows on your profile.' },
     ][beat];
@@ -1025,8 +1032,7 @@ function OnboardingSteps() {
     if (page === 'court') {
       return (
         <View style={styles.root}>
-          <CourtPick count={setupCount} title={words.title} lead={words.lead} options={SURFACES} value={surface} onChange={pick(setSurface)}
-            foot={<SetupFooter primary={{ label: 'Continue', onPress: () => void beatOn() }} />} />
+          <CourtPick count={setupCount} title={words.title} lead={words.lead} options={SURFACES} value={surface} onChange={pick(setSurface)} onContinue={() => void beatOn()} />
           {invitedBy}
         </View>
       );
@@ -1513,6 +1519,8 @@ const styleDefinitions = StyleSheet.create({
   askChip: { minHeight: 40, paddingHorizontal: 14, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, justifyContent: 'center' },
   askChipOn: { borderColor: colors.text },
   askChipText: { ...typography.body, lineHeight: 20, color: colors.textMuted },
+  askFollow: { minHeight: 36, minWidth: 92, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', borderRadius: buttonShape.smallRadius, borderWidth: 1, borderColor: colors.borderStrong },
+  askFollowText: { ...typography.smallStrong, fontSize: 14, color: colors.text },
   askMap: { flex: 1, overflow: 'hidden' },
   // The sign-up redraw (ONBOARDING_V2), joining only.
   v2Narrow: { maxWidth: 460 },

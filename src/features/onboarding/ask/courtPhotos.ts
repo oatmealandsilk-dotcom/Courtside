@@ -3,13 +3,14 @@ import type { ImageSourcePropType } from 'react-native';
 import type { SurfacePreference } from '@/data/types';
 
 /**
- * The four courts on "Pick your court". Made for the app (a 3D scene drawn with real sizes, light and ground textures),
- * not photographs of a real club, so there is no one's name or sponsor in them. `view`: from the service line to the
- * net. `sample`: the ground close up, with a line across it.
+ * The four courts on "Pick your court", each in a place of its own: hard under palms at dusk, clay on a terrace over the
+ * sea, grass in front of a club house, and a hall with a timber roof. Made for the app (3D scenes with real sizes, light
+ * and ground textures), not photographs of real clubs, so there is no one's name or sponsor in them. All four are seen
+ * from the same spot, so the lines stay where they are as one turns into the next.
  */
-export const COURT_PHOTOS: Record<SurfacePreference, { view: ImageSourcePropType; sample: ImageSourcePropType }> = {
-  hard: { view: require('../../../../assets/courts/hard.jpg'), sample: require('../../../../assets/courts/hard-sample.jpg') },
-  clay: { view: require('../../../../assets/courts/clay.jpg'), sample: require('../../../../assets/courts/clay-sample.jpg') },
-  grass: { view: require('../../../../assets/courts/grass.jpg'), sample: require('../../../../assets/courts/grass-sample.jpg') },
-  indoor: { view: require('../../../../assets/courts/indoor.jpg'), sample: require('../../../../assets/courts/indoor-sample.jpg') },
+export const COURT_PHOTOS: Record<SurfacePreference, ImageSourcePropType> = {
+  hard: require('../../../../assets/courts/hard.jpg'),
+  clay: require('../../../../assets/courts/clay.jpg'),
+  grass: require('../../../../assets/courts/grass.jpg'),
+  indoor: require('../../../../assets/courts/indoor.jpg'),
 };

@@ -1,68 +1,88 @@
-import React, { useEffect, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import Animated, { FadeInDown, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { StatusBar } from 'expo-status-bar';
+import Animated, { Easing, FadeInDown, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
-import { FullFoot } from '@/components/setup/SetupBits';
+import { plainFoot } from '@/components/plain/Plain';
 import { AskProgress, ASK_MEASURE } from '@/features/onboarding/ask/AskPage';
 import { COURT_PHOTOS } from '@/features/onboarding/ask/courtPhotos';
 import type { SetupCount } from '@/features/onboarding/setupCount';
 import type { SurfacePreference } from '@/data/types';
 import { useGateSpace } from '@/lib/useGateSpace';
 import { useReducedMotion } from '@/lib/useReducedMotion';
-import { colors, font, spacing, typography } from '@/theme';
+import { buttonShape, font, spacing, typography } from '@/theme';
 import { EASE_OUT } from '@/theme/motion';
 import { PRESS_DIM } from '@/theme/press';
 import { TextScale } from '@/theme/textScale';
-import { useThemedStyles } from '@/theme/ThemeProvider';
+
+/** A sideways drag this long goes on to the next court. */
+const DRAG = 44;
+/** Each court opens this much closer and settles back while it fades in. */
+const CLOSER = 1.05;
 
 /**
- * "Pick your court", sign-up's first question: the court itself fills the top of the page, seen from the service line,
- * and turns into the one picked. All four are the same view in the same light, so only the ground changes underfoot.
+ * "Pick your court", sign-up's first question: a court fills the whole screen and turns into the one picked, by its name
+ * or with a sideways swipe. Each surface has a place of its own. The words stand on the near end of the court, where the
+ * picture is one plain colour, so the place above them is left alone.
  */
-export function CourtPick({ count, title, lead, options, value, onChange, foot }: {
+export function CourtPick({ count, title, lead, options, value, onChange, onContinue }: {
   count: SetupCount | null;
   title: string;
   lead: string;
   options: { value: SurfacePreference; label: string }[];
   value: SurfacePreference | undefined;
   onChange: (next: SurfacePreference) => void;
-  foot: React.ReactNode;
+  onContinue: () => void;
 }) {
-  const styles = useThemedStyles(styleDefinitions);
   const space = useGateSpace();
   const still = useReducedMotion();
-  const { height } = useWindowDimensions();
   const shown = value ?? 'hard';
-  const rise = (i: number) => (still ? undefined : FadeInDown.delay(i * 60).duration(420).easing(EASE_OUT));
+  const rise = (i: number) => (still ? undefined : FadeInDown.delay(120 + i * 70).duration(480).easing(EASE_OUT));
+
+  const go = useRef((_by: 1 | -1) => {});
+  go.current = (by) => {
+    const next = options[options.findIndex((o) => o.value === shown) + by];
+    if (next) onChange(next.value);
+  };
+  const drag = useRef(PanResponder.create({
+    onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+    onPanResponderRelease: (_e, g) => { if (Math.abs(g.dx) > DRAG) go.current(g.dx < 0 ? 1 : -1); },
+  })).current;
+
   return (
-    <View style={styles.root}>
+    <View style={styles.root} {...drag.panHandlers}>
+      {/* The phone's own clock and battery, in white over the sky. */}
+      <StatusBar style="light" animated />
+      <View style={StyleSheet.absoluteFill} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+        {options.map((o) => <Place key={o.value} surface={o.value} on={o.value === shown} />)}
+        <LinearGradient colors={['rgba(0,0,0,0.42)', 'rgba(0,0,0,0)']} style={styles.shadeTop} />
+        <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.36)', 'rgba(0,0,0,0.7)']} locations={[0, 0.48, 1]} style={styles.shadeFoot} />
+      </View>
       <ScrollView style={styles.fill} contentContainerStyle={styles.scroll} bounces={false} showsVerticalScrollIndicator={false}>
-        <View style={[styles.view, { minHeight: Math.min(260, height * 0.36) }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
-          {options.map((o) => <Ground key={o.value} surface={o.value} on={o.value === shown} />)}
-          <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0.34)', 'rgba(0,0,0,0)']} style={styles.shade} />
-        </View>
-        <View style={styles.column}>
+        <View style={[styles.column, { paddingTop: space.header + 60, paddingBottom: plainFoot(space.footer - spacing.md) }]}>
           <Animated.View entering={rise(0)}>
             <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>{title}</Text>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>{lead}</Text>
           </Animated.View>
-          <Animated.View entering={rise(1)} style={styles.samples} accessibilityRole="radiogroup" aria-label="Surface">
+          <Animated.View entering={rise(1)} style={styles.choices} accessibilityRole="radiogroup" aria-label="Surface">
             {options.map((o) => {
               const on = o.value === value;
               return (
-                <Pressable key={o.value} accessibilityRole="radio" accessibilityState={{ checked: on, selected: on }} aria-checked={on} accessibilityLabel={o.label} onPress={() => onChange(o.value)} style={({ pressed }) => [styles.choice, pressed && { opacity: PRESS_DIM }]}>
-                  <View style={[styles.ring, on && styles.ringOn]}>
-                    <Image source={COURT_PHOTOS[o.value].sample} style={styles.sample} resizeMode="cover" />
-                  </View>
+                <Pressable key={o.value} accessibilityRole="radio" accessibilityState={{ checked: on, selected: on }} aria-checked={on} accessibilityLabel={o.label} onPress={() => onChange(o.value)} style={({ pressed }) => [styles.choice, on && styles.choiceOn, pressed && { opacity: PRESS_DIM }]}>
                   <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={[styles.label, on && styles.labelOn]}>{o.label}</Text>
                 </Pressable>
               );
             })}
           </Animated.View>
+          <Animated.View entering={rise(2)}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Continue" onPress={onContinue} style={({ pressed }) => [styles.go, pressed && { opacity: PRESS_DIM }]}>
+              <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.goText}>Continue</Text>
+            </Pressable>
+          </Animated.View>
         </View>
       </ScrollView>
-      <FullFoot.Provider value>{foot}</FullFoot.Provider>
       {/* How far along, over the picture. */}
       <View style={[styles.bar, { top: space.header - spacing.sm }]} pointerEvents="none">
         {count ? <AskProgress count={count} onPhoto /> : null}
@@ -71,37 +91,44 @@ export function CourtPick({ count, title, lead, options, value, onChange, foot }
   );
 }
 
-/** One of the courts, fading in over the last. Loaded once it has been asked for, then kept. */
-function Ground({ surface, on }: { surface: SurfacePreference; on: boolean }) {
+/** One of the courts, fading in over the last and settling as it does. */
+function Place({ surface, on }: { surface: SurfacePreference; on: boolean }) {
   const still = useReducedMotion();
   const [ready, setReady] = useState(false);
   const seen = useSharedValue(0);
+  const near = useSharedValue(1);
   const show = on && ready;
-  useEffect(() => { seen.value = withTiming(show ? 1 : 0, { duration: still ? 0 : 520, easing: EASE_OUT }); }, [show, still, seen]);
-  const style = useAnimatedStyle(() => ({ opacity: seen.value }));
+  useEffect(() => {
+    seen.value = withTiming(show ? 1 : 0, { duration: still ? 0 : 560, easing: EASE_OUT });
+    if (show && !still) { near.value = CLOSER; near.value = withTiming(1, { duration: 1800, easing: Easing.out(Easing.cubic) }); }
+  }, [show, still, seen, near]);
+  const style = useAnimatedStyle(() => ({ opacity: seen.value, transform: [{ scale: near.value }] }));
   return (
     <Animated.View style={[StyleSheet.absoluteFill, style]}>
-      <Image source={COURT_PHOTOS[surface].view} onLoad={() => setReady(true)} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+      {/* A shorter or wider screen loses the near end of the court, never the place behind it. */}
+      <Image source={COURT_PHOTOS[surface]} onLoad={() => setReady(true)} style={styles.photo} contentFit="cover" contentPosition={{ top: '30%', left: '50%' }} priority={on ? 'high' : 'normal'} />
     </Animated.View>
   );
 }
 
-const styleDefinitions = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
+// White on the picture in every theme: the picture is the page here, not the theme's own ground.
+const WHITE = '#FFFFFF';
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: '#1B2226', overflow: 'hidden' },
   fill: { flex: 1 },
-  scroll: { flexGrow: 1 },
-  view: { flexGrow: 1, flexShrink: 0, overflow: 'hidden', backgroundColor: colors.surfaceAlt },
-  shade: { position: 'absolute', left: 0, right: 0, top: 0, height: 110 },
+  photo: { width: '100%', height: '100%' },
+  shadeTop: { position: 'absolute', left: 0, right: 0, top: 0, height: 130 },
+  shadeFoot: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '52%' },
   bar: { position: 'absolute', left: 0, right: 0, height: 40, flexDirection: 'row', alignItems: 'center', width: '100%', maxWidth: ASK_MEASURE, marginHorizontal: 'auto', paddingHorizontal: spacing.xl + 44 },
-  column: { width: '100%', maxWidth: ASK_MEASURE, alignSelf: 'center', paddingHorizontal: spacing.xl, paddingTop: spacing.xl, paddingBottom: spacing.lg },
-  title: { ...typography.display, fontSize: 30, lineHeight: 36, color: colors.text },
-  lead: { ...typography.body, fontSize: 16, lineHeight: 23, color: colors.textMuted, marginTop: spacing.xs },
-  // The rings reach out past the words' edge, so the samples themselves line up with it.
-  samples: { flexDirection: 'row', gap: spacing.xs, marginTop: spacing.lg, marginHorizontal: -4 },
-  choice: { flex: 1, alignItems: 'center', gap: 6 },
-  ring: { alignSelf: 'stretch', padding: 3, borderWidth: 1.5, borderColor: 'transparent', borderRadius: 13 },
-  ringOn: { borderColor: colors.text },
-  sample: { width: '100%', height: 60, borderRadius: 9 },
-  label: { ...typography.body, fontSize: 15, lineHeight: 20, color: colors.textMuted },
-  labelOn: { ...font('600'), color: colors.text },
+  scroll: { flexGrow: 1 },
+  column: { flexGrow: 1, justifyContent: 'flex-end', width: '100%', maxWidth: ASK_MEASURE, alignSelf: 'center', paddingHorizontal: spacing.xl },
+  title: { ...typography.display, fontSize: 34, lineHeight: 40, color: WHITE },
+  lead: { ...typography.body, fontSize: 16, lineHeight: 23, color: 'rgba(255,255,255,0.86)', marginTop: spacing.xs },
+  choices: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xl, marginBottom: spacing.md },
+  choice: { flex: 1, minHeight: 46, alignItems: 'center', justifyContent: 'center', borderRadius: buttonShape.radius, borderWidth: 1, borderColor: 'rgba(255,255,255,0.36)', backgroundColor: 'rgba(0,0,0,0.16)' },
+  choiceOn: { borderWidth: 2, borderColor: WHITE },
+  label: { ...typography.body, fontSize: 16, lineHeight: 21, color: 'rgba(255,255,255,0.88)' },
+  labelOn: { ...font('600'), color: WHITE },
+  go: { minHeight: 50, alignItems: 'center', justifyContent: 'center', borderRadius: buttonShape.radius, backgroundColor: WHITE },
+  goText: { ...font('600'), fontSize: 16, lineHeight: 21, color: '#101418' },
 });

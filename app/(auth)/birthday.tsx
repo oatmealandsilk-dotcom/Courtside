@@ -28,6 +28,7 @@ import { colors, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { webHitArea } from '@/lib/webHitArea';
 import { TermsCheck } from '@/components/TermsCheck';
+import { AskPick } from '@/features/onboarding/ask/AskBits';
 import { AskPage } from '@/features/onboarding/ask/AskPage';
 import { ASK_PAGES } from '@/features/onboarding/ask/switch';
 
@@ -209,10 +210,8 @@ export default function Birthday() {
         >
           {skipping ? (
             <View style={styles.answers}>
-              <AnswerList>
-                <AnswerRow first title="I’m 13 or older" detail="13 or older today" selected={answer === 'over'} disabled={busy} onPress={() => { setAnswer('over'); setError(''); }} />
-                <AnswerRow title="I’m under 13" detail="12 or younger today" selected={answer === 'under'} disabled={busy} onPress={() => { setAnswer('under'); setError(''); }} />
-              </AnswerList>
+              <AskPick<'over' | 'under' | ''> label="Are you 13 or older?" value={answer ?? ''} onChange={(next) => { if (next && !busy) { setAnswer(next); setError(''); } }}
+                options={[{ value: 'over', label: 'I’m 13 or older' }, { value: 'under', label: 'I’m under 13' }]} />
               {error ? <Text style={styles.error}>{error}</Text> : null}
             </View>
           ) : (
