@@ -684,7 +684,7 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
   const spin = useRef(new RNAnimated.Value(0)).current;
   useEffect(() => {
     if (reduced) { spin.setValue(turns * 90); return; }
-    RNAnimated.spring(spin, { toValue: turns * 90, useNativeDriver: true, damping: 16, stiffness: 180 }).start();
+    RNAnimated.spring(spin, { toValue: turns * 90, useNativeDriver: true, damping: 27, stiffness: 180 }).start();
   }, [turns, spin, reduced]);
   // How the post is framed in the feed: Portrait (the post's own portrait
   // shape) or Landscape (16:9). Picked from the picture's own shape, or

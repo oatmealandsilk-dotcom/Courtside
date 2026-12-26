@@ -1,4 +1,5 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
+import { plainList } from '@/components/plain/settingsCard';
 import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -9,7 +10,6 @@ import type { AutoLogAudience } from '@/data/types';
 import { AUDIENCES, AUDIENCE_LABEL, AUDIENCE_LINE, friendsAtMost } from '@/features/activity/autoLogSharing';
 import { useApp } from '@/store/AppContext';
 import { colors, spacing, typography } from '@/theme';
-import { corner } from '@/theme/look';
 
 /**
  * Settings → "Sessions that log themselves" (migration 193; owner, Oct 27:
@@ -93,8 +93,8 @@ const FACTS = [
 
 const styleDefinitions = StyleSheet.create({
   // Quiet, the way Settings and Privacy read: short labels, flat grouped lists with a hairline edge.
-  lead: { ...typography.small, color: colors.textMuted, paddingHorizontal: spacing.sm, paddingTop: spacing.md, paddingBottom: spacing.sm, lineHeight: 19 },
-  card: { borderRadius: corner(16), backgroundColor: colors.surface, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  lead: { ...typography.small, color: colors.textMuted, paddingTop: spacing.md, paddingBottom: spacing.sm, lineHeight: 19 },
+  card: plainList,
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 10, minHeight: 56 },
   rowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   rowLabel: { ...typography.body, fontSize: 15, color: colors.text },
@@ -104,6 +104,6 @@ const styleDefinitions = StyleSheet.create({
   radioDot: { width: 12, height: 12, borderRadius: 6, backgroundColor: colors.brand },
   error: { ...typography.small, color: colors.danger, paddingHorizontal: spacing.sm, paddingTop: spacing.sm },
   facts: { gap: spacing.sm, paddingTop: spacing.md },
-  note: { ...typography.small, color: colors.textFaint, paddingHorizontal: spacing.sm, lineHeight: 19 },
+  note: { ...typography.small, color: colors.textFaint, lineHeight: 19 },
   after: { paddingTop: spacing.sm },
 });

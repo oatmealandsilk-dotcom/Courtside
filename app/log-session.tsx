@@ -42,7 +42,7 @@ import { show as showToast } from '@/lib/toast';
 import { sessionHref, useSessionNudge } from '@/features/activity/sessionNudge';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { colors, font, lift, spacing, typography, buttonShape } from '@/theme';
+import { colors, font, spacing, typography, buttonShape } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { corner } from '@/theme/look';
 import { goBack } from '@/lib/goBack';
@@ -892,7 +892,7 @@ const styleDefinitions = StyleSheet.create({
   secondText: { ...typography.bodyStrong, fontSize: 16, color: colors.text },
   pressed: { opacity: PRESS_DIM },
   // The tracker's sessions waiting to be logged, as Your sessions lists them: how long, big, with the tracker's tag; what; the day and times.
-  group: { ...lift, borderRadius: corner(20), backgroundColor: colors.surface, overflow: 'hidden', paddingHorizontal: spacing.lg },
+  group: { borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden', paddingHorizontal: spacing.lg },
   pickRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, paddingVertical: 14 },
   pickLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   pickIcon: { width: 22, height: 32, alignItems: 'center', justifyContent: 'center' },

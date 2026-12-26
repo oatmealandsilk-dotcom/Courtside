@@ -44,7 +44,7 @@ export function GroupInviteCard({ groupId, name: named, sentAt, onLongPress }: {
   const look = mine?.look ?? card?.look;
   const count = mine ? mine.members.length : card?.memberCount;
   const gone = card === null && !mine;
-  const meta = gone ? 'This group isn’t here any more'
+  const meta = gone ? 'This group isn’t here anymore'
     : count === undefined ? (failed ? 'Group · tap to open' : 'Group')
     : `${count} ${count === 1 ? 'member' : 'members'} · ${(mine?.ask ?? card?.ask) ? 'Ask to join' : 'Open'}`;
   const cta = mine ? 'Open group' : card?.requested ? 'Asked to join' : 'View group';

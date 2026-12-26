@@ -25,7 +25,7 @@ import { show as showToast } from '@/lib/toast';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useApp } from '@/store/AppContext';
 import { ABOUT_MAX, MAX_GROUPS, NAME_MAX, NAME_MIN, tidyGroupName } from '@/store/feedGroups';
-import { colors, font, lift, spacing, typography } from '@/theme';
+import { colors, font, spacing, typography } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { corner } from '@/theme/look';
 import { PLAIN_CENTER_MEASURE, plainText } from '@/components/plain/Plain';
@@ -417,7 +417,7 @@ export default function GroupForm() {
     />
   );
   const lookPart = looksOn ? (
-    <Section title="Look" hint="A colour and an emoji or its initials, or a photo.">
+    <Section title="Look" hint="A color with an icon or its initials, or a photo.">
       <LookPicker name={clean} look={look} onChange={setLook} />
     </Section>
   ) : null;
@@ -435,7 +435,7 @@ export default function GroupForm() {
     body = <View style={styles.center}><ActivityIndicator color={colors.textFaint} /><Text style={styles.gateBody}>{isEdit ? 'Opening the group…' : 'Checking your groups…'}</Text></View>;
   } else if (gate) {
     const g = {
-      gone: { icon: 'help-circle-outline', title: 'This group isn’t here any more', line: 'It may have been changed by another admin, or you’re no longer its admin.' },
+      gone: { icon: 'help-circle-outline', title: 'This group isn’t here anymore', line: 'It may have been changed by another admin, or you’re no longer its admin.' },
       off: { icon: 'cloud-offline-outline', title: 'Groups didn’t load', line: 'Check your connection and try again.' },
       full: { icon: 'people-outline', title: `You’re in ${MAX_GROUPS} groups`, line: `That’s the most anyone can be in. Leave one to start another.` },
     }[gate];
@@ -536,8 +536,8 @@ const styleDefinitions = StyleSheet.create({
   centred: { flexGrow: 1, justifyContent: 'center', paddingBottom: spacing.xxxl },
   nameWrap: { gap: 6 },
   nameBox: {
-    ...lift, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 62, paddingLeft: spacing.lg, paddingRight: spacing.md,
-    borderRadius: corner(20), backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.surface,
+    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 62, paddingLeft: spacing.lg, paddingRight: spacing.md,
+    borderRadius: corner(20), backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
   },
   nameBoxIssue: { borderColor: colors.danger },
   // Dec 22 polish: 500, not 600: the name is set large (21), and nothing above 17px is heavier than 500 (DESIGN, Medium Top).

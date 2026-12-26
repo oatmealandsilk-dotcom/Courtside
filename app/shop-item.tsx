@@ -53,8 +53,8 @@ export default function MerchItemSheet() {
           <>
             <Picture key={item.id} item={item} />
             {colours.length > 1 ? (
-              <Section title="Colour">
-                <Chips soft fill label="Colour" value={item.id} onChange={(v) => { if (v) setChosen(v); }} options={colours.map((c) => ({ value: c.id, label: c.colour }))} />
+              <Section title="Color">
+                <Chips soft fill label="Color" value={item.id} onChange={(v) => { if (v) setChosen(v); }} options={colours.map((c) => ({ value: c.id, label: c.colour }))} />
               </Section>
             ) : null}
             <Submit label="Buy" disabled={!forSale} waiting="Coming soon" onPress={() => { if (item.buyUrl) openMerchBuy(item.buyUrl); }} />
@@ -96,7 +96,7 @@ function Picture({ item }: { item: MerchItem }) {
   const one = (uri: string | undefined, i: number) => {
     const label = count > 1 ? `${item.name} in ${item.colour}, picture ${i + 1} of ${count}` : `${item.name} in ${item.colour}`;
     return (
-      <View key={uri ?? i} style={{ width, height }}>
+      <View key={uri ?? i} style={[{ width, height }, (!uri || broken[uri]) && { backgroundColor: colors.surfaceAlt }]}>
         {uri && !broken[uri]
           ? <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} accessibilityIgnoresInvertColors
               accessible accessibilityLabel={label}

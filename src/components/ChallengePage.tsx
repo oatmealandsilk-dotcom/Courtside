@@ -85,7 +85,7 @@ export function ChallengePage({ challenge, snug = false }: { challenge: Challeng
               onPress={() => enterChallenge(challenge)}
               style={({ pressed }) => [styles.primary, posting && styles.primaryBusy, pressed && { opacity: PRESS_DIM }]}
             >
-              <Ionicons name={posting ? 'cloud-upload-outline' : 'add'} size={18} color={colors.brandInk} />
+              <Ionicons name={posting ? 'cloud-upload-outline' : 'add'} size={18} color={colors.bg} />
               <Text style={styles.primaryText} numberOfLines={1}>{posting ? 'Your entry is posting…' : 'Enter with a clip'}</Text>
             </Pressable>
             {entries.length ? (
@@ -119,9 +119,9 @@ const styleDefinitions = StyleSheet.create({
   actions: { flexDirection: 'row', gap: spacing.sm },
   // The answer a generous step under the words (the column's 16 and 8 more), the words a tight group above it.
   plainActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.sm },
-  primary: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 48, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.brand },
+  primary: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 48, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.text },
   primaryBusy: { opacity: 0.6 },
-  primaryText: { ...typography.bodyStrong, color: colors.brandInk },
+  primaryText: { ...typography.bodyStrong, color: colors.bg },
   secondary: { height: 48, paddingHorizontal: 20, borderRadius: buttonShape.radius, ...buttonShape.curve, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
   secondaryText: { ...typography.bodyStrong, color: colors.text },
   last: { ...typography.caption, color: colors.textFaint, textAlign: 'center', letterSpacing: 0 },

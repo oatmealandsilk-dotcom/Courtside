@@ -548,7 +548,7 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
     updated.setValue(0);
     Animated.sequence([
       Animated.delay(180),
-      Animated.spring(updated, { toValue: 1, useNativeDriver: true, damping: 20, stiffness: 320, overshootClamping: true }),
+      Animated.spring(updated, { toValue: 1, useNativeDriver: true, damping: 36, stiffness: 320, overshootClamping: true }),
       Animated.delay(900),
       Animated.timing(updated, { toValue: 0, duration: 220, useNativeDriver: true }),
     ]).start();

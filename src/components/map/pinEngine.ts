@@ -658,7 +658,7 @@ return function(map,ml,o){
   function land(k,made){var c=child(k),it=k.it||{};if(!c||!c.animate)return;var mid=(it.ds||48)/2;
     try{
       c.style.transformOrigin='50% '+mid+'px';
-      if(made)c.animate([{transform:'translateY(-16px) scale(.55)',opacity:0},{opacity:1,offset:.3},{transform:'translateY(0) scale(1)',opacity:1}],{duration:480,easing:'cubic-bezier(.3,1.45,.5,1)'});
+      if(made)c.animate([{transform:'translateY(-16px) scale(.55)',opacity:0},{opacity:1,offset:.3},{transform:'translateY(0) scale(1)',opacity:1}],{duration:480,easing:'cubic-bezier(.2,.8,.2,1)'});
       else c.animate([{transform:'scale(1)'},{transform:'scale(1.1)',offset:.35},{transform:'scale(1)'}],{duration:380,easing:'cubic-bezier(.3,.7,.4,1)'});
       var d=c.querySelector('.cs-disc');if(!d||!it.rc)return;
       var r=document.createElement('i');r.setAttribute('aria-hidden','true');

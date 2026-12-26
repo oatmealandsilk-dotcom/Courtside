@@ -1,4 +1,5 @@
 import { PRESS_DIM } from '@/theme/press';
+import { plainList } from '@/components/plain/settingsCard';
 import React, { useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -16,7 +17,6 @@ import { showUndo } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
-import { corner } from '@/theme/look';
 
 type Kind = 'limit' | 'goal' | 'achievements';
 type IconName = keyof typeof Ionicons.glyphMap;
@@ -227,7 +227,7 @@ function Sheet({ kind, id }: { kind: Kind; id?: string }) {
 const styleDefinitions = StyleSheet.create({
   grid: { paddingTop: spacing.xs },
   menuBody: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xxl },
-  options: { borderRadius: corner(16), backgroundColor: colors.surface, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  options: plainList,
   option: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, paddingLeft: spacing.lg },
   // The row's height and right padding are the words', so their hairline runs from the label to the list's edge.
   optionWords: { flex: 1, minWidth: 0, minHeight: 54, justifyContent: 'center', paddingRight: spacing.lg },

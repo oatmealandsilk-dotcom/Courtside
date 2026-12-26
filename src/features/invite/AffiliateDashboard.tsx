@@ -1,4 +1,5 @@
 import { PRESS_DIM } from '@/theme/press';
+import { plainList } from '@/components/plain/settingsCard';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -13,7 +14,7 @@ import type { AffiliateStats, Invitee, LinkDownloads } from '@/data/types';
 import * as haptics from '@/lib/haptics';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
-import { colors, font, lift, radius, spacing, typography, buttonShape } from '@/theme';
+import { colors, font, radius, spacing, typography, buttonShape } from '@/theme';
 import { LINK_CAP_PER_PLAYER, LINK_RATE_CENTS, REWARDS, centsWord, dollars, ladderCount, moneyTotals, nextReward, notCountedReason, playersWord, wontCount, type Reward } from './affiliate';
 import { corner } from '@/theme/look';
 import { InkButton, PlainActions, PlainWords, TextAction } from '@/components/plain/Plain';
@@ -135,7 +136,7 @@ export function AffiliateDashboard({ stats, people, peopleAsked, userId, code, l
         ) : (
         <View style={styles.actions}>
           <Pressable accessibilityRole="button" accessibilityLabel="Share your invite link" onPress={onShare} style={({ pressed }) => [styles.primary, pressed && { opacity: PRESS_DIM }]}>
-            <Ionicons name="paper-plane-outline" size={16} color={colors.brandInk} />
+            <Ionicons name="paper-plane-outline" size={16} color={colors.bg} />
             <Text style={styles.primaryText}>Share link</Text>
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Copy your invite link" onPress={onCopy} style={({ pressed }) => [styles.secondary, pressed && { opacity: PRESS_DIM }]}>
@@ -282,8 +283,8 @@ function Strip({ cells, look, calm = false }: { cells: { key: string; figure: st
     <View style={[styles.strip, { borderTopColor: look.lines }]}>
       {cells.map((c, i) => (
         <View key={c.key} style={[styles.cell, i > 0 && { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: look.lines, paddingLeft: 12 }]}>
-          <Text numberOfLines={1} maxFontSizeMultiplier={1.25} style={[styles.cellFigure, calm && styles.cellFigureCalm, styles.tabular, { color: look.figure }]}>{c.figure}</Text>
           <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={[styles.cellLabel, { color: look.muted }]}>{c.label}</Text>
+          <Text numberOfLines={1} maxFontSizeMultiplier={1.25} style={[styles.cellFigure, calm && styles.cellFigureCalm, styles.tabular, { color: look.figure }]}>{c.figure}</Text>
         </View>
       ))}
     </View>
@@ -639,7 +640,7 @@ const styleDefinitions = StyleSheet.create({
   sumLine: { borderTopColor: colors.borderStrong },
 
   // A card on the sheet: the grouped list's (Archive, Change handle).
-  card: { ...lift, borderRadius: corner(20), backgroundColor: colors.surface, padding: spacing.lg },
+  card: { paddingTop: spacing.xl, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
   cardTitle: { ...typography.heading, color: colors.text },
   cardCount: { ...typography.smallStrong, color: colors.textMuted, fontVariant: ['tabular-nums'] },
@@ -674,8 +675,8 @@ const styleDefinitions = StyleSheet.create({
   codeText: { ...typography.smallStrong, color: colors.text },
   actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
   plainActions: { marginTop: spacing.md },
-  primary: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: buttonShape.height, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.brand },
-  primaryText: { ...typography.bodyStrong, color: colors.brandInk },
+  primary: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: buttonShape.height, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.text },
+  primaryText: { ...typography.bodyStrong, color: colors.bg },
   secondary: { height: buttonShape.height, paddingHorizontal: 20, borderRadius: buttonShape.radius, ...buttonShape.curve, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
   secondaryText: { ...typography.bodyStrong, color: colors.text },
   tools: { marginTop: spacing.sm },
@@ -693,8 +694,8 @@ const styleDefinitions = StyleSheet.create({
   claimRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 56, paddingVertical: spacing.sm, paddingHorizontal: spacing.xs, borderRadius: radius.md },
   claimWords: { flex: 1, minWidth: 0, gap: 1 },
   claimTitle: { ...typography.bodyStrong, color: colors.text },
-  sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, paddingHorizontal: spacing.xs },
-  list: { ...lift, borderRadius: corner(20), backgroundColor: colors.surface, overflow: 'hidden' },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
+  list: plainList,
   person: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, paddingLeft: spacing.lg },
   personPressed: { backgroundColor: colors.surfaceAlt },
   // Level with the name's line (the words carry the row's padding, so their hairline runs from the name).

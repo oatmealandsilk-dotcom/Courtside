@@ -6,6 +6,7 @@ import { RisingSheet } from '@/components/RisingSheet';
 import { MenuSheet } from '@/components/MenuSheet';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/goBack';
+import { wayOn } from '@/lib/wayOn';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Reanimated, { Easing, FadeIn, FadeOut, LayoutAnimationConfig } from 'react-native-reanimated';
 import { GlideHeight } from '@/components/ui/GlideHeight';
@@ -137,7 +138,7 @@ export default function CoachQuestionDetail() {
             ? <EmptyState icon="alert-circle-outline" title="Your question didn’t post" body={kept ? 'Your words are kept.' : undefined} action={kept ? { label: 'Ask again', onPress: () => router.replace('/ask-coach') } : undefined} />
           : failed
             ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load this question" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { setLooked(''); setTries((n) => n + 1); } }} />
-          : <EmptyState icon="alert-circle-outline" title="This question is gone" body="Whoever asked it may have deleted it." />}
+          : <EmptyState icon="alert-circle-outline" title="This question is gone" body="Whoever asked it may have deleted it." action={wayOn.seeQuestions} />}
       </Screen>
     );
   }

@@ -1,4 +1,5 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
+import { plainList } from '@/components/plain/settingsCard';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
@@ -10,8 +11,7 @@ import { FaceLink } from '@/components/FaceLink';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { relativeTime } from '@/lib/format';
 import { useApp } from '@/store/AppContext';
-import { colors, font, lift, radius, spacing, typography } from '@/theme';
-import { corner } from '@/theme/look';
+import { colors, font, radius, spacing, typography } from '@/theme';
 
 /** For a coach: every open question, the ones with no reply yet at the top. */
 export default function CoachInbox() {
@@ -57,7 +57,7 @@ export function QuestionsPanel() {
 
 const styleDefinitions = StyleSheet.create({
   // The same grouped card as the bookings, so the studio's tabs read alike.
-  group: { ...lift, borderRadius: corner(20), backgroundColor: colors.surface, overflow: 'hidden' },
+  group: plainList,
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.lg },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   title: { ...typography.bodyStrong, color: colors.text },

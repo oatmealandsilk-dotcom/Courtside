@@ -299,7 +299,7 @@ export function refusalWords(code: string, who?: Named): string {
   const first = who?.first ?? 'They';
   switch (code) {
     case 'self': return 'That’s you.';
-    case 'missing': return 'That player isn’t on CourtSide any more.';
+    case 'missing': return 'That player isn’t on CourtSide anymore.';
     case 'suspended': return 'Your account can’t tag players right now.';
     case 'signed_out': case 'not signed in': return 'Log in to tag players.';
     case 'blocked': return who ? `You can’t tag ${who.first}.` : 'You can’t tag that player.';

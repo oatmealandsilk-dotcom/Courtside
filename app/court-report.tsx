@@ -18,7 +18,7 @@ import { show as showToast } from '@/lib/toast';
 import * as haptics from '@/lib/haptics';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { colors, font, lift, radius, spacing, typography } from '@/theme';
+import { colors, font, radius, spacing, typography } from '@/theme';
 import { trackCorner } from '@/theme/look';
 import { PRESS_DIM } from '@/theme/press';
 import { TextScale, oneLine } from '@/theme/textScale';
@@ -288,7 +288,7 @@ const styleDefinitions = StyleSheet.create({
   gridLabel: { width: 78, ...typography.small, color: colors.textMuted },
   gridHead: { flex: 1, textAlign: 'center', ...typography.caption, letterSpacing: 0, color: colors.textFaint },
   // The busy grid's cells: the sheet's lifted tiles, filled with ink once picked, the way its chips are.
-  cell: { ...lift, flex: 1, height: 38, borderRadius: radius.md, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  cell: { flex: 1, height: 38, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   cellOn: { backgroundColor: colors.text },
   cellDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.bg },
   error: { ...typography.small, color: colors.danger, ...font('500') },
@@ -299,7 +299,7 @@ const styleDefinitions = StyleSheet.create({
   caps: { paddingHorizontal: spacing.lg },
   inset: { ...setupLook.inset },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingHorizontal: spacing.lg, paddingVertical: 4 },
-  rowLabel: { ...typography.body, color: colors.textMuted, width: 80 },
+  rowLabel: { ...typography.body, color: colors.textMuted, width: 88 },
   hairline: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginLeft: spacing.lg },
   track: { flex: 1, flexDirection: 'row', padding: 3, gap: 3, borderRadius: trackCorner(3), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.bg },
   seg: { flex: 1, minHeight: 32, paddingHorizontal: 4, borderRadius: radius.chip, alignItems: 'center', justifyContent: 'center' },
@@ -310,13 +310,13 @@ const styleDefinitions = StyleSheet.create({
   // Its labels and cells start where the rows' labels and switches above them do.
   busyCard: { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, gap: spacing.sm },
   busyRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  busyLabel: { width: 80 - spacing.sm, ...typography.body, fontSize: 15, color: colors.textMuted },
+  busyLabel: { width: 88 - spacing.sm, ...typography.body, fontSize: 15, color: colors.textMuted },
   busyHead: { flex: 1, textAlign: 'center', ...typography.small, ...font('500'), color: colors.textMuted },
   // A real cell: the page's shade inside the card, a hairline round it; ticked, the brand's green.
   busyCell: { flex: 1, height: 36, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.borderStrong, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
   busyCellOn: { backgroundColor: colors.brand, borderColor: colors.brand },
   // "Never seen it busy" starts under the cells, not the Weekdays/Weekends labels, so the card reads as one grid.
-  neverRow: { flexDirection: 'row', paddingTop: spacing.xs, paddingLeft: 80 },
+  neverRow: { flexDirection: 'row', paddingTop: spacing.xs, paddingLeft: 88 },
   chip: { ...setupLook.chip, minHeight: 40 },
   chipOn: { ...setupLook.chipOn },
   chipText: { ...setupLook.chipText },

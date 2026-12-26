@@ -81,7 +81,7 @@ const styleDefinitions = StyleSheet.create({
   title: { ...typography.smallStrong, color: colors.text },
   sub: { ...typography.caption, letterSpacing: 0, textTransform: 'none', color: colors.textMuted },
   // Compact: a subtitle that fits a 390 iPhone beside it (Nov 27, the guest Community screen's option C).
-  get: { height: buttonShape.smallHeight, justifyContent: 'center', paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brand },
-  getText: { ...typography.smallStrong, color: colors.brandInk },
+  get: { height: buttonShape.smallHeight, justifyContent: 'center', paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.text },
+  getText: { ...typography.smallStrong, color: colors.bg },
   pressed: { opacity: PRESS_DIM },
 });

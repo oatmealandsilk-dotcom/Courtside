@@ -26,6 +26,18 @@ export function FlowHeader({ title, line, onClose, onBack, step, closeDisabled }
       <Ionicons name={icon} size={icon === 'close' ? 18 : 20} color={colors.textMuted} />
     </Pressable>
   );
+  // Nothing to go back to and no steps (Edit group, Invite people): the title sits beside Close, as on every other sheet.
+  if (title && !onBack && step === undefined) {
+    return (
+      <View style={[styles.head, styles.flat]}>
+        <View style={[styles.titles, styles.grow]}>
+          <Text style={styles.title} accessibilityRole="header">{title}</Text>
+          {line ? <Text style={styles.line} numberOfLines={2}>{line}</Text> : null}
+        </View>
+        {round('close', 'Close', onClose, closeDisabled)}
+      </View>
+    );
+  }
   return (
     <View style={styles.head}>
       <View style={styles.topRow}>
@@ -45,6 +57,8 @@ export function FlowHeader({ title, line, onClose, onBack, step, closeDisabled }
 
 const styleDefinitions = StyleSheet.create({
   head: { paddingHorizontal: spacing.lg, paddingBottom: spacing.sm, gap: spacing.md },
+  flat: { flexDirection: 'row', alignItems: 'flex-start' },
+  grow: { flex: 1 },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   round: { ...lift, width: 34, height: 34, borderRadius: 17, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   roundSpace: { width: 34, height: 34 },

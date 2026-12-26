@@ -1,6 +1,6 @@
 import { StyleSheet } from 'react-native';
 
-import { colors } from '@/theme';
+import { colors, spacing } from '@/theme';
 import { corner } from '@/theme/look';
 
 /**
@@ -16,3 +16,10 @@ export const settingsCard = {
   backgroundColor: colors.surface,
   overflow: 'hidden',
 } as const;
+
+/**
+ * A list as plain rows on the page (Dec 26, owner: "run through ui sweep again ... looking at latent and strava"): no box,
+ * no tint, only the hairlines its rows already draw. The rows keep their own 16 at each side and the list reaches back over
+ * the page's gutter by the same 16, so their words start on the page's edge and a pressed row lights up edge to edge.
+ */
+export const plainList = { marginHorizontal: -spacing.lg } as const;

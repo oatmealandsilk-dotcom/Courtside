@@ -248,15 +248,15 @@ export function Arrive({ mode: firstMode, mine, children }: { mode: ArriveMode; 
   return <Reanimated.View style={[look, mode !== 'none' && { transformOrigin: mine ? 'right bottom' : 'left bottom' }]}>{children}</Reanimated.View>;
 }
 
-/** A double tap's reaction bursting over the bubble (Instagram's heart): it pops up, holds a beat, and floats away. */
+/** A double tap's reaction bursting over the bubble (Instagram's heart): it comes up, holds a beat, and lifts away. */
 export function Burst({ emoji, onDone }: { emoji: string; onDone: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
-  const s = useSharedValue(0.3);
+  const s = useSharedValue(0.7);
   const o = useSharedValue(0);
   const y = useSharedValue(0);
   useEffect(() => {
     o.value = withSequence(withTiming(1, { duration: 90 }), withDelay(380, withTiming(0, { duration: 260 }, (done) => { if (done) runOnJS(onDone)(); })));
-    s.value = withSequence(withSpring(1.25, { damping: 9, stiffness: 320 }), withTiming(1, { duration: 140 }));
+    s.value = withTiming(1, { duration: 200, easing: Easing.out(Easing.cubic) });
     y.value = withDelay(420, withTiming(-26, { duration: 300, easing: Easing.in(Easing.quad) }));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

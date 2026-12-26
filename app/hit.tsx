@@ -81,8 +81,8 @@ function Hit() {
       return;
     }
     haptics.tap();
-    pulse.setValue(1.25);
-    Animated.spring(pulse, { toValue: 1, useNativeDriver: true, speed: 20, bounciness: 6 }).start();
+    pulse.setValue(1.08);
+    Animated.spring(pulse, { toValue: 1, useNativeDriver: true, speed: 20, bounciness: 0 }).start();
     const timer = setTimeout(() => setCount((c) => (c === null ? null : c - 1)), 1000);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -201,7 +201,7 @@ function Hit() {
             <View style={styles.hours}><Ionicons name="time-outline" size={13} color="rgba(255,255,255,0.85)" /><Text style={styles.hoursText}>On the feed for 24 hours</Text></View>
             <Pressable accessibilityRole="button" accessibilityLabel="Post Instant" accessibilityState={{ disabled: posting }} disabled={posting} onPress={post} style={({ pressed }) => [styles.post, pressed && { opacity: PRESS_DIM }, posting && { opacity: 0.6 }]}>
               <Text style={styles.postText}>Post</Text>
-              <Ionicons name="arrow-forward" size={17} color={colors.brandInk} />
+              <Ionicons name="arrow-forward" size={17} color={colors.bg} />
             </Pressable>
           </View>
         </View>
@@ -277,6 +277,6 @@ const styleDefinitions = StyleSheet.create({
   actions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   discard: { paddingVertical: spacing.md, paddingHorizontal: spacing.sm },
   discardText: { ...typography.bodyStrong, color: 'white' },
-  post: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 14, paddingHorizontal: 22, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.brand },
-  postText: { ...typography.bodyStrong, color: colors.brandInk },
+  post: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 14, paddingHorizontal: 22, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.text },
+  postText: { ...typography.bodyStrong, color: colors.bg },
 });

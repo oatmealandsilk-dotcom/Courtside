@@ -1,4 +1,4 @@
-import { PRESS_DIM } from '@/theme/press';
+import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
@@ -28,9 +28,9 @@ const PRETTY_WEB = Platform.OS === 'web' ? ({ textWrap: 'pretty' } as unknown as
  */
 const ActionsSide = React.createContext<'end' | 'start' | null>(null);
 
-type Tone = 'ink' | 'danger' | 'brand';
+type Tone = 'ink' | 'danger' | 'brand' | 'quiet';
 
-/** The one filled button: ink, sized to its word. `danger` for an answer that deletes or cuts someone off; `brand` is the app's green. */
+/** The one filled button: ink, sized to its word. `danger` for an answer that deletes or cuts someone off; `brand` is the app's green; `quiet` for one that repeats down a list. */
 export function InkButton({ label, onPress, onPressIn, tone = 'ink', small = false, loading = false, disabled = false, quietOff = false, accessibilityLabel, style, nativeRef }: {
   label: string;
   onPress: () => void;
@@ -49,7 +49,7 @@ export function InkButton({ label, onPress, onPressIn, tone = 'ink', small = fal
   const off = disabled || loading;
   const light = quietOff && disabled && !loading;
   // Words on a red button are read from the colours when drawing (theme's onDanger note: white is also a page colour).
-  const labelColor = tone === 'danger' ? { color: colors.onDanger } : tone === 'brand' ? { color: colors.brandInk } : null;
+  const labelColor = tone === 'danger' ? { color: colors.onDanger } : tone === 'brand' ? { color: colors.brandInk } : tone === 'quiet' ? { color: colors.text } : null;
   return (
     <Pressable
       ref={nativeRef}
@@ -60,9 +60,9 @@ export function InkButton({ label, onPress, onPressIn, tone = 'ink', small = fal
       onPress={onPress}
       onPressIn={onPressIn}
       hitSlop={small ? buttonShape.smallSlop : 0}
-      style={({ pressed }) => [styles.ink, small ? styles.inkSmall : styles.inkFull, tone === 'danger' && styles.danger, tone === 'brand' && styles.green, off && (light ? styles.lightOff : styles.off), pressed && styles.pressed, style]}
+      style={({ pressed }) => [styles.ink, small ? styles.inkSmall : styles.inkFull, tone === 'danger' && styles.danger, tone === 'brand' && styles.green, tone === 'quiet' && styles.quiet, off && (light ? styles.lightOff : styles.off), pressed && styles.dip, style]}
     >
-      {loading ? <ActivityIndicator size="small" color={tone === 'danger' ? colors.onDanger : tone === 'brand' ? colors.brandInk : colors.bg} /> : (
+      {loading ? <ActivityIndicator size="small" color={tone === 'danger' ? colors.onDanger : tone === 'brand' ? colors.brandInk : tone === 'quiet' ? colors.text : colors.bg} /> : (
         // Two lines before it ever cuts a word off (a long label, a small phone, large text).
         <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={2} style={[styles.inkText, small && styles.inkTextSmall, labelColor, light && styles.lightOffText]}>{label}</Text>
       )}
@@ -300,6 +300,8 @@ export const plainText = {
 
 const styleDefinitions = StyleSheet.create({
   pressed: { opacity: PRESS_DIM },
+  // A filled button shrinks slightly, as every other does (theme/press); only words and icons dim.
+  dip: { transform: [{ scale: PRESS_SHRINK }] },
   off: { opacity: 0.45 },
   lightOff: { backgroundColor: colors.surfaceAlt },
   lightOffText: { color: colors.textMuted },
@@ -308,6 +310,7 @@ const styleDefinitions = StyleSheet.create({
   inkSmall: { minHeight: buttonShape.smallHeight, paddingHorizontal: spacing.lg, borderRadius: radius.sm },
   danger: { backgroundColor: colors.danger },
   green: { backgroundColor: colors.brand },
+  quiet: { backgroundColor: colors.surfaceAlt },
   inkText: { ...font('600'), fontSize: buttonShape.label, color: colors.bg, textAlign: 'center' },
   inkTextSmall: { fontSize: buttonShape.smallLabel },
   link: { flexShrink: 1, alignItems: 'center', justifyContent: 'center' },

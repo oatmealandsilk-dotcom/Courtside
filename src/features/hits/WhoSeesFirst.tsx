@@ -8,7 +8,7 @@ import type { HitAudience, ID, User } from '@/data/types';
 import { chatLockNote, named } from '@/features/messages/groups';
 import * as haptics from '@/lib/haptics';
 import { useApp } from '@/store/AppContext';
-import { colors, font, lift, radius, spacing, typography } from '@/theme';
+import { colors, font, radius, spacing, typography } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { RisingSheet } from '@/components/RisingSheet';
 import { useModalSheetBottom } from '@/lib/modalSheet';
@@ -150,7 +150,7 @@ export function GroupsCard({ on, onChange, count }: { on: boolean; onChange: (on
 
 const styleDefinitions = StyleSheet.create({
   // My groups' card: one white box on the page's soft shadow.
-  group: { ...lift, borderRadius: radius.lg, backgroundColor: colors.surface, overflow: 'hidden' },
+  group: { borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' },
   option: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingLeft: spacing.md + 2 },
   optionBody: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, paddingRight: spacing.md + 2, minHeight: 60 },
   rule: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },

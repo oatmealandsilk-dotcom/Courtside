@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { plainList } from '@/components/plain/settingsCard';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
@@ -13,7 +14,6 @@ import { confirm } from '@/lib/confirm';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
-import { corner } from '@/theme/look';
 import { TextScale } from '@/theme/textScale';
 
 const shownRating = (system: string, rating: number) => `${system} ${system === 'ITF' ? Math.round(rating) : rating.toFixed(1)}`;
@@ -118,7 +118,7 @@ const styleDefinitions = StyleSheet.create({
   lead: { ...typography.small, lineHeight: 19, color: colors.textMuted, marginBottom: spacing.md },
   wait: { paddingVertical: 48, alignItems: 'center' },
   error: { ...typography.small, color: colors.danger, marginBottom: spacing.md },
-  group: { borderRadius: corner(20), backgroundColor: colors.surface, overflow: 'hidden' },
+  group: plainList,
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 60, paddingVertical: spacing.md, paddingHorizontal: spacing.lg },
   name: { ...typography.body, ...font('600'), color: colors.text },
