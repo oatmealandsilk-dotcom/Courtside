@@ -53,12 +53,12 @@ export function CourtPick({ count, title, lead, options, value, onChange, onCont
 
   return (
     <View style={styles.root} {...drag.panHandlers}>
-      {/* The phone's own clock and battery, in white over the sky. */}
+      {/* The phone's own clock and battery, light over the sky. */}
       <StatusBar style="light" animated />
       <View style={StyleSheet.absoluteFill} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
         {options.map((o) => <Place key={o.value} surface={o.value} on={o.value === shown} />)}
-        <LinearGradient colors={['rgba(0,0,0,0.42)', 'rgba(0,0,0,0)']} style={styles.shadeTop} />
-        <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.36)', 'rgba(0,0,0,0.7)']} locations={[0, 0.48, 1]} style={styles.shadeFoot} />
+        <LinearGradient colors={['rgba(16,34,25,0.28)', 'rgba(16,34,25,0)']} style={styles.shadeTop} />
+        <LinearGradient colors={['rgba(16,34,25,0)', 'rgba(16,34,25,0.36)', 'rgba(16,34,25,0.84)']} locations={[0, 0.48, 1]} style={styles.shadeFoot} />
       </View>
       <ScrollView style={styles.fill} contentContainerStyle={styles.scroll} bounces={false} showsVerticalScrollIndicator={false}>
         <View style={[styles.column, { paddingTop: space.header + 60, paddingBottom: plainFoot(space.footer - spacing.md) }]}>
@@ -111,10 +111,11 @@ function Place({ surface, on }: { surface: SurfacePreference; on: boolean }) {
   );
 }
 
-// White on the picture in every theme: the picture is the page here, not the theme's own ground.
-const WHITE = '#FFFFFF';
+// CourtSide's cream on its deep green, in every theme: the picture is the page here, not the theme's own ground.
+const CREAM = '#FFFDF6';
+const DEEP = '#1C3527';
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#1B2226', overflow: 'hidden' },
+  root: { flex: 1, backgroundColor: DEEP, overflow: 'hidden' },
   fill: { flex: 1 },
   photo: { width: '100%', height: '100%' },
   shadeTop: { position: 'absolute', left: 0, right: 0, top: 0, height: 130 },
@@ -122,13 +123,13 @@ const styles = StyleSheet.create({
   bar: { position: 'absolute', left: 0, right: 0, height: 40, flexDirection: 'row', alignItems: 'center', width: '100%', maxWidth: ASK_MEASURE, marginHorizontal: 'auto', paddingHorizontal: spacing.xl + 44 },
   scroll: { flexGrow: 1 },
   column: { flexGrow: 1, justifyContent: 'flex-end', width: '100%', maxWidth: ASK_MEASURE, alignSelf: 'center', paddingHorizontal: spacing.xl },
-  title: { ...typography.display, fontSize: 34, lineHeight: 40, color: WHITE },
-  lead: { ...typography.body, fontSize: 16, lineHeight: 23, color: 'rgba(255,255,255,0.86)', marginTop: spacing.xs },
+  title: { ...typography.display, fontSize: 34, lineHeight: 40, color: CREAM },
+  lead: { ...typography.body, fontSize: 16, lineHeight: 23, color: 'rgba(255,253,246,0.86)', marginTop: spacing.xs },
   choices: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xl, marginBottom: spacing.md },
-  choice: { flex: 1, minHeight: 46, alignItems: 'center', justifyContent: 'center', borderRadius: buttonShape.radius, borderWidth: 1, borderColor: 'rgba(255,255,255,0.36)', backgroundColor: 'rgba(0,0,0,0.16)' },
-  choiceOn: { borderWidth: 2, borderColor: WHITE },
-  label: { ...typography.body, fontSize: 16, lineHeight: 21, color: 'rgba(255,255,255,0.88)' },
-  labelOn: { ...font('600'), color: WHITE },
-  go: { minHeight: 50, alignItems: 'center', justifyContent: 'center', borderRadius: buttonShape.radius, backgroundColor: WHITE },
-  goText: { ...font('600'), fontSize: 16, lineHeight: 21, color: '#101418' },
+  choice: { flex: 1, minHeight: 46, alignItems: 'center', justifyContent: 'center', borderRadius: buttonShape.radius, borderWidth: 1, borderColor: 'rgba(255,253,246,0.36)', backgroundColor: 'rgba(16,34,25,0.22)' },
+  choiceOn: { borderWidth: 2, borderColor: CREAM },
+  label: { ...typography.body, fontSize: 16, lineHeight: 21, color: 'rgba(255,253,246,0.88)' },
+  labelOn: { ...font('600'), color: CREAM },
+  go: { minHeight: 50, alignItems: 'center', justifyContent: 'center', borderRadius: buttonShape.radius, backgroundColor: CREAM },
+  goText: { ...font('600'), fontSize: 16, lineHeight: 21, color: DEEP },
 });
