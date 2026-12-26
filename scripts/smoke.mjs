@@ -2845,7 +2845,10 @@ const STEPS = [
     name: 'referral-claim',
     title: 'Who did you bring?: an affiliate claims a new player',
     async run(page) {
-      await page.goto('/invite-claim?as=you');
+      // From the affiliate page's own button (Dec 25: near its top, with how many joined without a code).
+      await page.goto('/invite?as=you');
+      await page.waitFor({ text: /^\d+ joined without a code$/ }, 45000);
+      await page.tap({ label: 'Claim someone who joined without your code' });
       await page.waitFor({ text: 'Who did you bring?' }, 45000);
       await page.waitFor({ label: /^I brought / }, 20000);
       await page.tap({ label: /^I brought / });
