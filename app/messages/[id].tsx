@@ -68,9 +68,11 @@ import { MAX_CHAT_PHOTOS, useChatPhotosReady, useSendProgress } from '@/features
 import { pickPhotos, takePhoto } from '@/components/MediaPicker';
 import { Tappable, useDoubleTap } from '@/components/Tappable';
 import { chatStamp, chatStampParts, chatTime } from '@/lib/format';
-import { firstLink, isOnlyLink } from '@/lib/links';
+import { firstLink } from '@/lib/links';
 import { LINK_CARD_W, LinkCard, linkCardShows } from '@/features/messages/LinkCard';
 import { useLinkPreview } from '@/features/messages/linkPreview';
+import { cardOnlyLink, profileInLink, withoutLink } from '@/features/messages/profileLink';
+import { PROFILE_CARD_W, ProfileCard } from '@/features/messages/ProfileCard';
 import { useDragDownDismiss, useKeyboardLift } from '@/features/messages/keyboardLift';
 import { useAndroidBack } from '@/lib/androidBack';
 import { phoneSaysCopied } from '@/lib/copied';
@@ -2003,13 +2005,29 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalBlock
         </Row>
       </>
     );
+  } else if (message.kind === 'profile' && message.sharedId) {
+    const card = { userId: message.sharedId, mine, width: Math.min(PROFILE_CARD_W, reach(gutter)), sentAt };
+    body = (
+      <Row {...rowProps}>
+        <HoldArea hover={hover} onHold={(rect) => openMenu({ message, mine, rect, copy: <ProfileCard {...card} still /> })} style={[styles.cardArea, { opacity: message.sending ? 0.82 : 1 }, held && styles.heldAway]}>
+          {(hold) => (
+            <>
+              <ProfileCard {...card} onLongPress={hold} />
+              {failedMark}
+            </>
+          )}
+        </HoldArea>
+        {notSent}
+        <Reactions message={message} me={me} mine={mine} styles={styles} onOpen={call.openReactions} inline />
+      </Row>
+    );
   } else if (message.kind !== 'text' && message.sharedId) {
     body = (
       <Row {...rowProps}>
-        <HoldArea hover={hover} onHold={(rect) => openMenu({ message, mine, rect, copy: <SharedCard message={message} posts={ctx.posts} questions={ctx.questions} users={ctx.users} sentAt={sentAt} onLongPress={() => {}} onMissingPost={() => {}} styles={styles} /> })} style={[styles.sharedCardArea, held && styles.heldAway]}>
+        <HoldArea hover={hover} onHold={(rect) => openMenu({ message, mine, rect, copy: <SharedCard message={message} posts={ctx.posts} questions={ctx.questions} sentAt={sentAt} onLongPress={() => {}} onMissingPost={() => {}} styles={styles} /> })} style={[styles.sharedCardArea, held && styles.heldAway]}>
           {(hold) => (
             <>
-              <SharedCard message={message} posts={ctx.posts} questions={ctx.questions} users={ctx.users} sentAt={sentAt} onLongPress={hold} onMissingPost={ctx.call.loadPost} styles={styles} />
+              <SharedCard message={message} posts={ctx.posts} questions={ctx.questions} sentAt={sentAt} onLongPress={hold} onMissingPost={ctx.call.loadPost} styles={styles} />
               {failedMark}
             </>
           )}
@@ -2131,26 +2149,25 @@ function Reactions({ message, me, mine, styles, onOpen, inline = false }: { mess
   );
 }
 
-/** A shared clip, discussion or profile: a small card that opens it (a clip with its picture). */
-function SharedCard({ message, posts, questions, users, sentAt, onLongPress, onMissingPost, styles }: {
-  message: Message; posts: Post[]; questions: Question[]; users: User[]; sentAt: string; onLongPress: () => void;
+/** A shared clip or discussion: a small card that opens it (a clip with its picture). A profile is ProfileCard's. */
+function SharedCard({ message, posts, questions, sentAt, onLongPress, onMissingPost, styles }: {
+  message: Message; posts: Post[]; questions: Question[]; sentAt: string; onLongPress: () => void;
   onMissingPost: (postId: ID) => void; styles: any;
 }) {
   const post = message.kind === 'post' ? posts.find((p) => p.id === message.sharedId) : undefined;
-  const person = message.kind === 'profile' ? users.find((u) => u.id === message.sharedId) : undefined;
   const question = message.kind === 'question' ? questions.find((q) => q.id === message.sharedId) : undefined;
-  const there = post ?? person ?? question;
+  const there = post ?? question;
   // A clip or thread this phone hasn't loaded (an older one, say) is very likely
   // still there: its page fetches it, so the card opens it, and a clip is
-  // fetched here too so its card can show it. Only a profile that isn't here is gone.
+  // fetched here too so its card can show it.
   const opens = !!there || ((message.kind === 'post' || message.kind === 'question') && !!message.sharedId);
   useEffect(() => { if (message.kind === 'post' && !post && message.sharedId) onMissingPost(message.sharedId); }, [message.kind, message.sharedId, post, onMissingPost]);
   // A post is named for what it is (a session sent from "Send to" is a session, never a "Clip"): postWord. One not
   // loaded yet is only "Post" until it arrives.
   const what = post ? postWord(post) : 'Post';
-  const label = person ? person.name : question ? question.title : post ? (post.body || `A ${what.toLowerCase()}`)
+  const label = question ? question.title : post ? (post.body || `A ${what.toLowerCase()}`)
     : message.kind === 'post' ? 'A post' : message.kind === 'question' ? 'A discussion' : 'This item was removed';
-  const kindWord = message.kind === 'profile' ? 'Profile' : message.kind === 'post' ? what : 'Discussion';
+  const kindWord = message.kind === 'post' ? what : 'Discussion';
   const thumb = post ? clipPicture(post) : undefined;
   // Only a post with a picture has the square: a session posted with none is words only, as its card in the feed is
   // (Dec 15 sweep loop, #6: an empty green-blue square looked like a photo that failed to load).
@@ -2161,7 +2178,7 @@ function SharedCard({ message, posts, questions, users, sentAt, onLongPress, onM
       accessibilityLabel={`${kindWord}: ${label}, sent ${sentAt}`}
       scaleTo={0.97}
       onLongPress={onLongPress}
-      onPress={() => (!opens ? undefined : message.kind === 'post' ? openPost(post, message.sharedId) : router.push(message.kind === 'profile' ? `/user/${message.sharedId}` : `/question/${message.sharedId}`))}
+      onPress={() => (!opens ? undefined : message.kind === 'post' ? openPost(post, message.sharedId) : router.push(`/question/${message.sharedId}`))}
       style={[styles.sharedCard, pictured && styles.sharedCardClip]}
     >
       {pictured ? (
@@ -2174,7 +2191,7 @@ function SharedCard({ message, posts, questions, users, sentAt, onLongPress, onM
       ) : null}
       <View style={styles.sharedWords}>
         <View style={styles.sharedHead}>
-          <Ionicons name={message.kind === 'profile' ? 'person-outline' : message.kind === 'post' ? (what === 'Clip' ? 'play-circle-outline' : what === 'Photo' ? 'image-outline' : 'document-text-outline') : 'chatbubbles-outline'} size={16} color={colors.brand} />
+          <Ionicons name={message.kind === 'post' ? (what === 'Clip' ? 'play-circle-outline' : what === 'Photo' ? 'image-outline' : 'document-text-outline') : 'chatbubbles-outline'} size={16} color={colors.brand} />
           <Text style={styles.sharedKind}>{kindWord}</Text>
         </View>
         <Text maxFontSizeMultiplier={TextScale.BODY} numberOfLines={3} style={styles.sharedBody}>{label}</Text>
@@ -2262,25 +2279,31 @@ function Bubble({ message, rowProps, joinBottom, ctx, cardWidth, held = false, q
   };
   const tap = useDoubleTap(react);
   const reactions = message.reactions ?? {};
-  const only = useMemo(() => (message.replyToId ? null : isOnlyLink(message.body)), [message.body, message.replyToId]);
+  const only = useMemo(() => (message.replyToId ? null : cardOnlyLink(message.body)), [message.body, message.replyToId]);
   const link = useMemo(() => only ?? firstLink(message.body), [only, message.body]);
   // Words with a link: its card only once it has something to show (read from the same store the card reads).
-  const preview = useLinkPreview(link && !only ? link.url : null);
-  const showCard = !!link && (!!only || linkCardShows(link.url, preview));
+  const preview = useLinkPreview(link && !only && !profileInLink(link.url) ? link.url : null);
+  // A CourtSide profile's link is that player's card, never a web page's.
+  const profileId = link ? profileInLink(link.url) : null;
+  const showCard = !!link && (!!only || !!profileId || linkCardShows(link.url, preview));
   const reacted = Object.keys(reactions).length > 0;
   const joinTop = gap === 'run';
   // Corners: small on the sender's side where it joins the message above or below (or its own card under it).
   const corners = [mine ? styles.mine : styles.theirs, joinTop && (mine ? styles.joinMine : styles.joinTheirs), (joinBottom || showCard) && (mine ? styles.joinBelowMine : styles.joinBelowTheirs)];
+  // The player's card stands in for their link's address, so the words go without it.
+  const said = profileId && link ? withoutLink(message.body, link) : message.body;
   const words = (hold?: () => void) => (
     <RichText
       style={[styles.bubbleText, mine && { color: colors.brandInk }]}
       mentionStyle={mine ? { color: colors.brandInk, textDecorationLine: 'underline' } : undefined}
       links={{ style: mine ? styles.linkMine : styles.linkTheirs, onLongPress: hold }}
     >
-      {message.body}
+      {said}
     </RichText>
   );
-  const card = (still: boolean, hold?: () => void) => (link ? (
+  const card = (still: boolean, hold?: () => void) => (profileId ? (
+    <ProfileCard userId={profileId} mine={mine} width={Math.min(cardWidth, PROFILE_CARD_W)} sentAt={time} onLongPress={hold} onReact={canReact ? react : undefined} still={still} />
+  ) : link ? (
     <LinkCard url={link.url} mine={mine} width={cardWidth} joinTop={!only || joinTop} joinBottom={joinBottom} sentAt={time ?? ''} onLongPress={hold} onReact={canReact ? react : undefined} still={still} />
   ) : null);
   // What the menu lifts while a message with a card (or a quote) is held: the same thing, bright, taking no taps.
@@ -2634,7 +2657,7 @@ function MessageMenu({ target, me, styles, canReply, canReact, pending, canDelet
   const caption = message.kind === 'photo' && !!message.body.trim();
   // A message with a link offers its address on its own; one that is only a link offers just that.
   const link = text || caption ? firstLink(message.body) : null;
-  const onlyLink = text && !!isOnlyLink(message.body);
+  const onlyLink = text && !!cardOnlyLink(message.body);
   const actionRows = [
     ...(canReply && !pending && message.kind !== 'system' ? [{ key: 'reply', label: 'Reply', icon: 'arrow-undo-outline' as const, run: onReply }] : []),
     ...((text || caption) && !onlyLink ? [{ key: 'copy', label: caption ? 'Copy caption' : 'Copy', icon: 'copy-outline' as const, run: onCopy }] : []),
