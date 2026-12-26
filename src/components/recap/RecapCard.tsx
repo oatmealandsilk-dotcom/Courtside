@@ -12,7 +12,7 @@ import { RECORD_ICON, RECORD_LABEL, recordValue } from '@/features/records/recor
 import { CardWash, type CardLook } from '@/components/session/SessionCard';
 import { duration } from '@/lib/format';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { TextScale, colors, font, lift, radius, spacing, typography, withAlpha, wordmarkFont } from '@/theme';
+import { TextScale, colors, font, radius, spacing, typography, withAlpha, wordmarkFont } from '@/theme';
 import { LESS_AI, LESS_AI_SESSIONS, corner } from '@/theme/look';
 
 const DAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
@@ -52,7 +52,7 @@ function matchStat(recap: Pick<WeekRecap, 'won' | 'lost'>): { value: string; lab
  * lockup and courtsidebase.com along its foot, as the session pictures
  * have. Nothing on it but your own numbers.
  */
-export function RecapCard({ recap, label = 'LAST WEEK', story = false }: { recap: WeekRecap; label?: string; /** The Instagram picture's tighter card, with the lockup at its foot. */ story?: boolean }) {
+export function RecapCard({ recap, label = 'Last week', story = false }: { recap: WeekRecap; label?: string; /** The Instagram picture's tighter card, with the lockup at its foot. */ story?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const [hours, minutes] = bigLength(recap.minutes);
   const compare = compareLine(recap);
@@ -217,7 +217,7 @@ function shortCompare(r: Pick<WeekRecap, 'minutes' | 'prevMinutes' | 'prevSessio
  * jumbled"; then "they need the wash"): one of the session boxes, its look
  * and wash from cardLook (cream with the shirt's fade on the CourtSide court,
  * the court's colour on a city court), the figure in the box's figure ink. Its
- * small line says which week ("LAST WEEK · SEP 28 – OCT 4", or "THIS WEEK"),
+ * small line says which week ("Last week · Sep 28 – Oct 4", or "This week"),
  * then the week's time on court big, then its sessions and how it compares,
  * with the week's bars small on the right. Last week's (the in-app recap,
  * Monday to Wednesday) opens the whole recap and × puts it away for that
@@ -227,7 +227,7 @@ function shortCompare(r: Pick<WeekRecap, 'minutes' | 'prevMinutes' | 'prevSessio
  */
 export function WeekSummary({ recap, label, look, onOpen, onClose, extra, children }: {
   recap: WeekRecap;
-  /** The small line over the figure: "LAST WEEK · SEP 28 – OCT 4", "THIS WEEK". */
+  /** The small line over the figure: "Last week · Sep 28 – Oct 4", "This week". */
   label: string;
   /** The session boxes' look (cardLook): their ground, wash and inks, so the summary is one of them. */
   look: CardLook;
@@ -299,11 +299,11 @@ export function WeekSummary({ recap, label, look, onOpen, onClose, extra, childr
 
 const styleDefinitions = StyleSheet.create({
   pressed: { opacity: PRESS_DIM },
-  card: { ...lift, borderRadius: corner(24), backgroundColor: colors.surface, padding: spacing.xl, paddingBottom: spacing.lg },
+  card: { borderRadius: corner(24), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, padding: spacing.xl, paddingBottom: spacing.lg },
   // The Instagram picture's card: a little tighter, so what stood out and the lockup fit above Instagram's own buttons.
   cardStory: { paddingTop: 18, paddingBottom: 12 },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  label: { ...typography.caption, fontSize: 12, letterSpacing: 1.4, color: colors.brand },
+  label: { ...typography.smallStrong, color: colors.brand },
   mark: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   markText: { ...wordmarkFont('600'), fontSize: 13, color: colors.brand },
   bigRow: { flexDirection: 'row', alignItems: 'baseline', gap: 6, marginTop: spacing.sm },
@@ -332,7 +332,7 @@ const styleDefinitions = StyleSheet.create({
   statLine: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.border, paddingLeft: spacing.md },
   statValue: { ...font('600'), fontSize: 24, letterSpacing: -0.4, color: colors.text, fontVariant: ['tabular-nums'] },
   statLabel: { ...typography.small, color: colors.textMuted },
-  highlights: { ...lift, borderRadius: corner(20), backgroundColor: colors.surface, overflow: 'hidden' },
+  highlights: { borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' },
   highlight: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 14 },
   highlightCompact: { paddingVertical: 9 },
   highlightLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
@@ -352,7 +352,7 @@ const styleDefinitions = StyleSheet.create({
   summary: { borderRadius: corner(22), marginTop: spacing.sm, overflow: 'hidden' },
   sumMain: { paddingHorizontal: spacing.lg + 2, paddingTop: spacing.lg, paddingBottom: spacing.lg, gap: 6 },
   sumTop: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingRight: 36 },
-  sumLabel: { ...typography.caption, fontSize: 11.5, letterSpacing: 1.1, flexShrink: 1 },
+  sumLabel: { ...typography.smallStrong, flexShrink: 1 },
   sumRow: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.lg },
   sumWords: { flex: 1, minWidth: 0, gap: 4 },
   sumBig: { ...font('600'), fontSize: 38, lineHeight: 44, letterSpacing: -0.8, color: colors.brand, fontVariant: ['tabular-nums'] },

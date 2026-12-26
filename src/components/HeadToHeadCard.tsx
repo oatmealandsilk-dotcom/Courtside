@@ -10,7 +10,7 @@ import { startRematch } from '@/features/hits/rematch';
 import { Collapse } from '@/components/ui/Collapse';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { buttonShape, colors, font, lift, radius, spacing, typography } from '@/theme';
+import { buttonShape, colors, font, radius, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
 import { PROFILE_POLISH } from '@/features/profile/profilePolish';
 
@@ -82,7 +82,7 @@ export function HeadToHeadCard({ userId, name }: { userId: ID; name: string }) {
 }
 
 const styleDefinitions = StyleSheet.create({
-  card: { ...lift, flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: 16, borderRadius: corner(20), backgroundColor: colors.surface },
+  card: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: 16, borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface },
   // The profile polish (profilePolish): the hairline edge the Tennis profile card under it and your own Coach studio / Saved list have.
   cardPolished: { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   // The space under the card, inside the fold, so it opens and closes with it.

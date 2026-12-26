@@ -413,7 +413,7 @@ const styleDefinitions = StyleSheet.create({
   notice: { ...typography.small, color: colors.success, paddingBottom: spacing.sm },
   // Quiet, the way Settings reads: short labels, the value at the right,
   // flat grouped lists with a hairline edge instead of a raised shadow.
-  sectionTitle: { ...typography.small, color: colors.textFaint, paddingHorizontal: spacing.sm, paddingTop: spacing.xl, paddingBottom: 6 },
+  sectionTitle: { ...typography.smallStrong, color: colors.textMuted, paddingHorizontal: spacing.sm, paddingTop: spacing.xl, paddingBottom: 6 },
   // Dec 22 polish: Settings' own card and row (settingsCard; its 26-wide icon column, 50-tall rows and 16 at the right), so
   // the chevrons and values line up with the page this one opens from instead of sitting 4 further right.
   card: settingsCard,

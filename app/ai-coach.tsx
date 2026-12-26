@@ -33,7 +33,7 @@ import { playingFor } from '@/features/players/tennisProfile';
 import { healthSignal, withoutSource } from '@/lib/integrations';
 import { useApp } from '@/store/AppContext';
 import type { AiMessage, PlayerProfile, TrainingBlockKind, TrainingPlan } from '@/data/types';
-import { colors, lift, spacing, typography, buttonShape } from '@/theme';
+import { colors, spacing, typography, buttonShape } from '@/theme';
 import { InkButton, PlainActions, TextAction, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { forced } from '@/features/noBoxes/demoForce';
@@ -241,7 +241,7 @@ const introDefinitions = StyleSheet.create({
   itemText: { ...typography.body, color: colors.text, flex: 1, lineHeight: 22 },
   link: { ...typography.smallStrong, color: colors.brand },
   error: { ...typography.small, color: colors.danger, textAlign: 'center' },
-  card: { ...lift, alignItems: 'center', gap: spacing.md, padding: spacing.xl, borderRadius: corner(20), backgroundColor: colors.surface, marginTop: spacing.lg },
+  card: { alignItems: 'center', gap: spacing.md, padding: spacing.xl, borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, marginTop: spacing.lg },
   mark: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },
   title: { ...typography.heading, color: colors.text, textAlign: 'center' },
   body: { ...typography.body, color: colors.textMuted, textAlign: 'center', lineHeight: 22 },

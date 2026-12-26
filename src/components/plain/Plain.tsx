@@ -1,4 +1,4 @@
-import { PRESS_DIM } from '@/theme/press';
+import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
@@ -57,7 +57,7 @@ export function InkButton({ label, onPress, onPressIn, tone = 'ink', small = fal
       onPress={onPress}
       onPressIn={onPressIn}
       hitSlop={small ? buttonShape.smallSlop : 0}
-      style={({ pressed }) => [styles.ink, small ? styles.inkSmall : styles.inkFull, tone === 'danger' && styles.danger, tone === 'brand' && styles.green, off && styles.off, pressed && styles.pressed, style]}
+      style={({ pressed }) => [styles.ink, small ? styles.inkSmall : styles.inkFull, tone === 'danger' && styles.danger, tone === 'brand' && styles.green, off && styles.off, pressed && styles.dip, style]}
     >
       {loading ? <ActivityIndicator size="small" color={tone === 'danger' ? colors.onDanger : tone === 'brand' ? colors.brandInk : colors.bg} /> : (
         // Two lines before it ever cuts a word off (a long label, a small phone, large text).
@@ -297,6 +297,8 @@ export const plainText = {
 
 const styleDefinitions = StyleSheet.create({
   pressed: { opacity: PRESS_DIM },
+  // A filled button shrinks slightly, as every other does (theme/press); only words and icons dim.
+  dip: { transform: [{ scale: PRESS_SHRINK }] },
   off: { opacity: 0.45 },
   ink: { flexShrink: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.text, ...buttonShape.curve },
   inkFull: { minHeight: buttonShape.height, paddingHorizontal: spacing.xl, borderRadius: radius.md },

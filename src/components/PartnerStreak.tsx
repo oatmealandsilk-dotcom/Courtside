@@ -1,5 +1,6 @@
 import React, { type RefObject, useEffect, useRef, useState } from 'react';
 import { AppState, Dimensions, StyleSheet, Text, View } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import Animated, { type SharedValue, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 
@@ -43,7 +44,7 @@ export function PartnerStreakLine({ userId, gap = 0, name, left = false }: {
   userId: ID;
   /** The page's own gap between its lines: the line carries it inside its fold, so while closed it takes no room at all. */
   gap?: number;
-  /** Their name: the line then reads "🔥 2-week streak with Dev". Not on their own page, which says "with you" (it named Dev on Dev's page). */
+  /** Their name: the line then reads "2-week streak with Dev". Not on their own page, which says "with you" (it named Dev on Dev's page). */
   name?: string;
   /** Set at the left, under a left-aligned profile's counts. */
   left?: boolean;
@@ -57,7 +58,10 @@ export function PartnerStreakLine({ userId, gap = 0, name, left = false }: {
       <Collapse open={!!p} unclip>
         {p ? (
           <View style={{ paddingTop: gap }}>
-            <Text style={[styles.line, left && styles.lineLeft]} accessibilityLabel={`Partner streak: ${said}`}>🔥 {said}</Text>
+            <View accessible accessibilityLabel={`Partner streak: ${said}`} style={[styles.lineRow, left && styles.lineRowLeft]}>
+              <Ionicons name="flame" size={14} color={colors.clay} />
+              <Text style={styles.line}>{said}</Text>
+            </View>
           </View>
         ) : null}
       </Collapse>
@@ -139,7 +143,7 @@ function useCelebration(p: PartnerStreak | undefined, ref: RefObject<View | null
   return showing;
 }
 
-/** The flame (the same 🔥 as the reminder) in its round tile; on a milestone the tile turns green and the flame pops in with a few sparks. */
+/** The flame (the app's own drawn one, StreakFlame's) in its round tile; on a milestone the tile turns green and the flame pops in with a few sparks. */
 function Flame({ size = 40, celebrate = false }: { size?: number; celebrate?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const pop = useSharedValue(celebrate ? 0.4 : 1);
@@ -155,7 +159,7 @@ function Flame({ size = 40, celebrate = false }: { size?: number; celebrate?: bo
     <View style={[styles.flameTile, { width: size, height: size, borderRadius: size / 2 }, celebrate && styles.flameTileOn]}>
       {celebrate ? sparks.map((i) => <Spark key={i} index={i} of={sparks.length} burst={burst} radius={size * 0.62} />) : null}
       <Animated.View style={flameStyle}>
-        <Text style={{ fontSize: Math.round(size * 0.48), lineHeight: Math.round(size * 0.62) }} accessible={false}>🔥</Text>
+        <Ionicons name="flame" size={Math.round(size * 0.52)} color={celebrate ? colors.brandInk : colors.clay} />
       </Animated.View>
     </View>
   );
@@ -267,7 +271,7 @@ function StreakRow({ p, first }: { p: PartnerStreak; first: boolean }) {
             {/* One flame a streak (item 10): on a milestone the lead is the flame, so the title goes without its own. */}
             {/* Dec 22 polish: the title's own flame comes after the words, held to the name by a no-break space, so every
                 row's title starts at the same x whether its lead is a face or the milestone flame. */}
-            {`${p.weeks}-week streak with ${name}`}{LESS_AI_ROUND2 && party ? null : <Text style={styles.rowFlame}>{'\u00A0🔥'}</Text>}
+            {`${p.weeks}-week streak with ${name}`}{LESS_AI_ROUND2 && party ? null : <Text style={styles.rowFlame}>{'\u00A0'}<Ionicons name="flame" size={14} color={colors.clay} /></Text>}
           </Text>
         }
         sub={
@@ -303,8 +307,9 @@ const styleDefinitions = StyleSheet.create({
   rowFlame: { fontSize: 15 },
   rowSub: { ...typography.small, color: colors.textMuted, marginTop: 2 },
   rowSubOn: { ...font('600'), color: colors.brand },
-  line: { ...typography.small, color: colors.textMuted, textAlign: 'center', marginTop: spacing.xs },
-  lineLeft: { textAlign: 'left', marginTop: 0 },
+  lineRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, marginTop: spacing.xs },
+  lineRowLeft: { justifyContent: 'flex-start', marginTop: 0 },
+  line: { ...typography.small, color: colors.textMuted, flexShrink: 1 },
   // The streak line's fold spans the page, so its words sit centred under the follower counts.
   lineFold: { alignSelf: 'stretch' },
 });

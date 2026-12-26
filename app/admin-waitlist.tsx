@@ -106,6 +106,8 @@ export default function AdminWaitlist() {
     <Screen title="Waitlist" compactTitle onBack={() => goBack()}>
       <View style={styles.tabs}>
         <SegmentedControl<Tab>
+          slide
+          calm
           value={tab}
           onChange={setTab}
           segments={[

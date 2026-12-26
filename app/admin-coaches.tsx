@@ -92,7 +92,7 @@ export default function AdminCoaches() {
         {payments && payments !== 'off' && !payments.webhook ? <Button label="Finish" onPress={finishStripe} loading={busy === 'stripe'} /> : null}
       </View>
 
-      <SegmentedControl segments={[{ value: 'waiting', label: waiting.length ? `Waiting · ${waiting.length}` : 'Waiting' }, { value: 'decided', label: 'Decided' }]} value={tab} onChange={setTab} />
+      <SegmentedControl slide calm segments={[{ value: 'waiting', label: waiting.length ? `Waiting · ${waiting.length}` : 'Waiting' }, { value: 'decided', label: 'Decided' }]} value={tab} onChange={setTab} />
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {apps === null ? <View style={styles.wait}><CourtSpinner size={28} /></View> : list.length === 0 ? (
         <EmptyState icon="ribbon-outline" title={tab === 'waiting' ? 'No applications waiting' : 'Nothing decided yet'} body="New applications arrive here." />

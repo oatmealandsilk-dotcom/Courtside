@@ -10,7 +10,7 @@ import { money, relativeTime } from '@/lib/format';
 import { dueText, isOpen, isOverdue, statusLabel } from '@/features/coaching/bookings';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { colors, font, lift, spacing, typography } from '@/theme';
+import { colors, font, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
 
 /**
@@ -76,7 +76,7 @@ export function BookingsPanel() {
 
 const styleDefinitions = StyleSheet.create({
   earned: { ...typography.small, color: colors.textMuted, marginTop: spacing.md },
-  group: { ...lift, marginTop: spacing.lg, borderRadius: corner(20), backgroundColor: colors.surface, overflow: 'hidden' },
+  group: { marginTop: spacing.lg, borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.lg },
   words: { flex: 1, gap: 3, minWidth: 0 },

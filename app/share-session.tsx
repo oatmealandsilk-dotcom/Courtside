@@ -21,6 +21,7 @@ import { INSTAGRAM_NOTE, STICKER_COPY, exportStory, stageSize, stickerDensity, s
 import { closedWithoutSharing, sharedFromScreen } from '@/features/share/afterPost';
 import { mixHex } from '@/features/activity/zones';
 import { HOME, goBack } from '@/lib/goBack';
+import { wayOn } from '@/lib/wayOn';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { setUploadAside, useUploadState } from '@/lib/uploads';
@@ -482,7 +483,7 @@ export default function ShareSession() {
       <Screen {...header} compactTitle bar={false}>
         {/* Opened from a link while the app is still loading: wait for it before saying it is gone. */}
         {!ready ? <View style={styles.wait}><CourtSpinner size={28} /></View> : (
-          <EmptyState icon="image-outline" title="This session is not here any more" body="It may have been deleted, or it is not yours to share." />
+          <EmptyState icon="image-outline" title="This session is not here any more" body="It may have been deleted, or it is not yours to share." action={wayOn.seeSessions} />
         )}
       </Screen>
     );

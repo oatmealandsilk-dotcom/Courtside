@@ -4,7 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import type { GroupLook } from '@/data/types';
 import { GroupTile } from '@/features/groups/GroupTile';
 import { lookWords } from '@/features/groups/look';
-import { colors, font, lift, radius, spacing, typography, buttonShape } from '@/theme';
+import { colors, font, radius, spacing, typography, buttonShape } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { corner } from '@/theme/look';
 
@@ -32,7 +32,7 @@ export function GroupPreview({ name, look, ask, listed, about, members = 1 }: {
       accessibilityRole="summary"
       accessibilityLabel={`Preview, ${listed ? 'in Find groups' : 'on its invite link'}. ${shown}, ${meta}, with ${lookWords(look)}.${line ? ` ${line}` : ''}`}
     >
-      <Text style={styles.caption}>{listed ? 'HOW IT SHOWS IN FIND GROUPS' : 'HOW ITS INVITE LINK SHOWS IT'}</Text>
+      <Text style={styles.caption}>{listed ? 'How it shows in Find groups' : 'How its invite link shows it'}</Text>
       <View style={styles.row}>
         <GroupTile name={shown} look={look} size={44} />
         <View style={styles.words}>
@@ -49,8 +49,8 @@ export function GroupPreview({ name, look, ask, listed, about, members = 1 }: {
 }
 
 const styleDefinitions = StyleSheet.create({
-  card: { ...lift, borderRadius: corner(20), backgroundColor: colors.surface, paddingHorizontal: spacing.md, paddingTop: 10, paddingBottom: spacing.md, gap: 8 },
-  caption: { ...typography.caption, fontSize: 10, letterSpacing: 0.8, color: colors.textFaint },
+  card: { borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, paddingHorizontal: spacing.md, paddingTop: 10, paddingBottom: spacing.md, gap: 8 },
+  caption: { ...typography.caption, color: colors.textFaint },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   words: { flex: 1, minWidth: 0, gap: 1 },
   name: { ...typography.body, ...font('600'), color: colors.text },

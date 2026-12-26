@@ -58,6 +58,8 @@ export function Button({
   const palette = paletteFor(variant);
   const inactive = disabled || loading;
   const faded = inactive || dim;
+  // A main button waiting for the form is the sheets' quiet grey (Submit), not a washed-out green: one look for "not yet".
+  const waiting = variant === 'primary' && !loading && faded;
 
   return (
     <Tappable
@@ -65,7 +67,7 @@ export function Button({
       onPress={onPress}
       // A wide button travelling as far as a small icon looks wobbly.
       scaleTo={PRESS_SHRINK}
-      hoverTo={1.04}
+      hoverTo={full ? 1.01 : 1.03}
       accessibilityLabel={accessibilityLabel ?? label}
       hitSlop={size === 'sm' ? buttonShape.smallSlop : undefined}
       style={[
@@ -73,14 +75,14 @@ export function Button({
         size === 'sm' && styles.small,
         variant === 'primary' && !faded && (pageIsDark() ? styles.liftDark : styles.lift),
         full && styles.full,
-        { backgroundColor: palette.bg, borderColor: palette.border, opacity: faded ? 0.5 : 1 },
+        { backgroundColor: waiting ? colors.surfaceAlt : palette.bg, borderColor: palette.border, opacity: loading ? 0.92 : faded && !waiting ? 0.5 : 1 },
         style,
       ]}
     >
-      {variant === 'primary' ? <BrandWash radius={size === 'sm' ? buttonShape.smallRadius : buttonShape.radius} curve /> : null}
+      {variant === 'primary' && !waiting ? <BrandWash radius={size === 'sm' ? buttonShape.smallRadius : buttonShape.radius} curve /> : null}
       <View style={styles.inner}>
         {loading ? <CourtSpinner size={size === 'sm' ? 15 : 18} ink={palette.fg} /> : null}
-        <Text {...(size === 'sm' ? oneLine(TextScale.TITLE, 0.8) : single ? oneLine(TextScale.TITLE) : { maxFontSizeMultiplier: TextScale.TITLE })} style={[styles.label, size === 'sm' && styles.smallLabel, single && styles.singleLabel, { color: palette.fg }]} {...(size === 'sm' ? { numberOfLines: 1 } : null)}>{label}</Text>
+        <Text {...(size === 'sm' ? oneLine(TextScale.TITLE, 0.8) : single ? oneLine(TextScale.TITLE) : { maxFontSizeMultiplier: TextScale.TITLE })} style={[styles.label, size === 'sm' && styles.smallLabel, single && styles.singleLabel, { color: waiting ? colors.textMuted : palette.fg }]} {...(size === 'sm' ? { numberOfLines: 1 } : null)}>{label}</Text>
       </View>
     </Tappable>
   );

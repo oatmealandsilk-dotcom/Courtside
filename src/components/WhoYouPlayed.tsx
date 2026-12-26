@@ -317,7 +317,7 @@ const styleDefinitions = StyleSheet.create({
   quickChip: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingLeft: 8, paddingRight: 12, paddingVertical: 6, borderRadius: radius.pill, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.brand },
   quickName: { ...typography.smallStrong, color: colors.brand },
   // The names: a white card on the sheet, rows parted by a hairline, the grouped lists' look.
-  list: { ...lift, borderRadius: corner(20), backgroundColor: colors.surface, overflow: 'hidden', paddingHorizontal: spacing.md },
+  list: { borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden', paddingHorizontal: spacing.md },
   // Each row reaches the card's edges, so a finger or the mouse lights the whole of it.
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 56, paddingVertical: 9, marginHorizontal: -spacing.md, paddingHorizontal: spacing.md },
   rowLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },

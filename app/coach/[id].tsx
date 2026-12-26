@@ -6,6 +6,7 @@ import { useMessageReady } from '@/features/messages/useMessageReady';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/goBack';
+import { wayOn } from '@/lib/wayOn';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Reanimated, { Easing, FadeIn, LayoutAnimationConfig } from 'react-native-reanimated';
 
@@ -26,7 +27,7 @@ import { show as showToast } from '@/lib/toast';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
 import { afterReport } from '@/features/moderation/reportThanks';
 import { confirmBlock, confirmReport } from '@/lib/confirm';
-import { colors, font, radius, spacing, typography, lift, buttonShape, useLargeText } from '@/theme';
+import { colors, font, radius, spacing, typography, buttonShape, useLargeText } from '@/theme';
 import { LESS_AI, corner } from '@/theme/look';
 import { CoachPage } from '@/features/coaching/coachesFirst/page/CoachPage';
 import { useCoachesFirst } from '@/features/coaching/coachesFirst/reach';
@@ -81,7 +82,7 @@ function CoachDetail() {
       <Screen title="Coach" compactTitle onBack={() => goBack()}>
         {loading
           ? <View style={styles.wait}><CourtSpinner size={28} /></View>
-          : <EmptyState icon="alert-circle-outline" title="Coach not found" body="They may have paused their listing." />}
+          : <EmptyState icon="alert-circle-outline" title="Coach not found" body="They may have paused their listing." action={wayOn.toCoaching} />}
       </Screen>
     );
   }
@@ -497,7 +498,7 @@ const styleDefinitions = StyleSheet.create({
   link: { ...typography.smallStrong, color: colors.brand },
   muted: { ...typography.small, color: colors.textMuted, lineHeight: 19, marginTop: spacing.sm },
   // One grouped list: a shade off the page, hairlines between, no outline.
-  group: { ...lift, borderRadius: corner(20), backgroundColor: colors.surface, overflow: 'hidden' },
+  group: { borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   service: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.lg },
   radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center', marginTop: 2 },

@@ -224,6 +224,8 @@ export default function AdminReports() {
     <Screen title="Reports" compactTitle onBack={() => goBack()} onRefresh={load}>
       <View style={styles.tabs}>
         <SegmentedControl<Tab>
+          slide
+          calm
           value={tab}
           onChange={setTab}
           segments={[{ value: 'open', label: `Open${open.length ? ` (${open.length})` : ''}` }, { value: 'done', label: 'Done' }]}

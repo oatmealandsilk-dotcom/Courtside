@@ -187,7 +187,7 @@ export default function EditProfile() {
             onPress={saveAll}
             style={({ pressed }) => [styles.save, saveOff && styles.saveOff, pressed && { opacity: PRESS_DIM }]}
           >
-            {checking ? <CourtSpinner size={14} ink={colors.brandInk} /> : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.saveText}>Save</Text>}
+            {checking ? <CourtSpinner size={14} ink={colors.brandInk} /> : <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.saveText, saveOff && styles.saveTextOff]}>Save</Text>}
           </Pressable>
         ) : undefined}
       >
@@ -349,6 +349,7 @@ const styleDefinitions = StyleSheet.create({
   level: { ...typography.small, color: colors.textMuted, paddingLeft: spacing.lg + 88, paddingRight: spacing.lg, marginTop: -4 },
   linkText: { flex: 1, ...typography.body, color: colors.text },
   save: { minWidth: 64, paddingHorizontal: 14, minHeight: 32, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
-  saveOff: { opacity: 0.4 },
+  saveOff: { backgroundColor: colors.surfaceAlt },
   saveText: { ...typography.smallStrong, color: colors.brandInk },
+  saveTextOff: { color: colors.textMuted },
 });

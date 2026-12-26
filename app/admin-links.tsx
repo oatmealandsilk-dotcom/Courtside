@@ -149,6 +149,8 @@ export default function AdminLinks() {
 
       <View style={styles.range}>
         <SegmentedControl<Range>
+          slide
+          calm
           value={range}
           onChange={setRange}
           accessibilityLabel="How far back"

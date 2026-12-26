@@ -146,7 +146,7 @@ export default function AdminRemoved() {
       ) : items === 'not_ready' ? (
         <EmptyState icon="construct-outline" title="Not switched on yet" body="Check back soon." />
       ) : items === 'failed' ? (
-        <EmptyState icon="cloud-offline-outline" title="Couldn’t load the list" body="Check your connection, then pull down to try again." />
+        <EmptyState icon="cloud-offline-outline" title="Couldn’t load the list" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { void load(); } }} />
       ) : items.length === 0 ? (
         <EmptyState icon="eye-off-outline" title="Nothing taken down" body="Use “Take down” in the … menu of a post, clip or Instant, or hold a comment or reply." />
       ) : (

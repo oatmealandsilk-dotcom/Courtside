@@ -17,7 +17,7 @@ import { KeyboardScrollContext, useFormKeyboard } from '@/lib/keyboardScroll';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { colors, font, lift, radius, spacing, typography } from '@/theme';
+import { colors, font, radius, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
 import { goBack } from '@/lib/goBack';
 
@@ -148,7 +148,7 @@ export default function ReviewRequestSheet() {
 }
 
 const styleDefinitions = StyleSheet.create({
-  target: { ...lift, flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: corner(20), backgroundColor: colors.surface },
+  target: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface },
   thumb: { width: 40, height: 50, borderRadius: radius.sm, backgroundColor: colors.surfaceAlt },
   noThumb: { alignItems: 'center', justifyContent: 'center' },
   kind: { ...typography.smallStrong, color: colors.textMuted },

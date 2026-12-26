@@ -11,6 +11,7 @@ import { inviteLink } from '@/features/invite/referral';
 import { useOpenOutside } from '@/features/share/openOutside';
 import { INSTAGRAM_NOTE, exportStory, stageSize, storyNoteOk, warmStory, type StoryAction } from '@/features/share/storyImage';
 import { goBack } from '@/lib/goBack';
+import { wayOn } from '@/lib/wayOn';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
@@ -75,7 +76,7 @@ export default function ShareCardScreen() {
     return (
       <Screen title="Share as image" compactTitle onBack={() => goBack()} bar={false}>
         {!post ? (
-          <EmptyState icon="image-outline" title="This post is not here any more" body="It may have been deleted or archived." />
+          <EmptyState icon="image-outline" title="This post is not here any more" body="It may have been deleted or archived." action={wayOn.browseFeed} />
         ) : open === null ? (
           <View style={styles.wait}><CourtSpinner size={28} /></View>
         ) : (

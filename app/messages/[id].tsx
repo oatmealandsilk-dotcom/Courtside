@@ -44,6 +44,7 @@ import { joinedCount } from '@/features/hits/audience';
 import { hitWhen } from '@/features/hits/format';
 import { isFlexibleHit, placeLabel } from '@/features/hits/flexible';
 import { goBack, isHitPageOf, isProfilePageOf, openOrReturn } from '@/lib/goBack';
+import { wayOn } from '@/lib/wayOn';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { Bone } from '@/components/Skeleton';
 import { ChatShape } from '@/features/inspo/ChatShape';
@@ -798,7 +799,7 @@ export default function Thread() {
             <Ionicons name="chevron-back" size={24} color={colors.text} />
           </Pressable>
         </View>
-        {gone ? <EmptyState inset title="Conversation not found" body="It may have been removed." />
+        {gone ? <EmptyState inset title="Conversation not found" body="It may have been removed." action={wayOn.toMessages} />
           : failed ? <EmptyState inset icon="cloud-offline-outline" title="This chat didn’t load" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { if (conversation) { person.retry(); return; } setSynced(null); setSyncTries((n) => n + 1); } }} />
           : <View style={styles.coming}><CourtSpinner /></View>}
       </View>

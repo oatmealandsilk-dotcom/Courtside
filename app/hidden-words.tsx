@@ -175,7 +175,7 @@ export default function HiddenWordsPage() {
             />
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel="Add" accessibilityState={{ disabled: !canAdd }} disabled={!canAdd} onPress={add} hitSlop={6} style={({ pressed }) => [styles.addButton, !canAdd && styles.addButtonOff, pressed && { opacity: PRESS_DIM }]}>
-            <Text style={styles.addText}>Add</Text>
+            <Text style={[styles.addText, !canAdd && styles.addTextOff]}>Add</Text>
           </Pressable>
         </View>
         {addNote ? <Text style={styles.addNote}>{addNote}</Text> : null}
@@ -227,8 +227,9 @@ const styleDefinitions = StyleSheet.create({
   note: { ...typography.small, color: colors.textFaint, paddingHorizontal: spacing.sm, paddingTop: spacing.sm, lineHeight: 19 },
   addRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingTop: spacing.md },
   addButton: { height: 44, paddingHorizontal: 18, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
-  addButtonOff: { opacity: 0.4 },
+  addButtonOff: { backgroundColor: colors.surfaceAlt },
   addText: { ...typography.smallStrong, color: colors.brandInk },
+  addTextOff: { color: colors.textMuted },
   addNote: { ...typography.small, color: colors.textMuted, paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
   words: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingHorizontal: spacing.md, paddingTop: spacing.md },
   word: { flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '100%', paddingLeft: 12, paddingRight: 6, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.border },

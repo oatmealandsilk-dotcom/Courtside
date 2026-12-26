@@ -9,7 +9,7 @@ import { groupInitials } from '@/features/groups/GroupTile';
 import { GROUP_EMOJI, colorChoices, tileColors } from '@/features/groups/look';
 import { useGroupPhotoPick } from '@/features/groups/create/useGroupPhotoPick';
 import * as haptics from '@/lib/haptics';
-import { colors, font, lift, radius, spacing, typography } from '@/theme';
+import { colors, font, radius, spacing, typography } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { corner } from '@/theme/look';
 
@@ -93,7 +93,7 @@ export function LookPicker({ name, look, onChange }: { name: string; look: Group
               accessibilityState={{ checked: on }}
               accessibilityLabel={e ?? `Initials, ${letters}`}
               onPress={() => { if (!on) { haptics.tap(); onChange({ ...look, emoji: e ?? undefined }); } }}
-              style={({ pressed }) => [styles.cell, { width: cell, height: cell }, on && [styles.cellOn, { backgroundColor: ground, borderColor: ink }], pressed && styles.pressed]}
+              style={({ pressed }) => [styles.cell, { width: cell, height: cell }, on && { backgroundColor: ground, borderColor: ink }, pressed && styles.pressed]}
             >
               {e ? <Text style={[styles.emoji, { fontSize: Math.round(cell * 0.46), lineHeight: Math.round(cell * 0.6) }]}>{e}</Text> : <Text style={[styles.letters, { color: on ? ink : colors.textMuted }]} numberOfLines={1}>{letters}</Text>}
             </Pressable>
@@ -124,13 +124,12 @@ const styleDefinitions = StyleSheet.create({
   swatch: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
   cell: {
-    ...lift, width: CELL, height: CELL, borderRadius: corner(14), backgroundColor: colors.surface,
-    alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: colors.surface,
+    width: CELL, height: CELL, borderRadius: corner(14), backgroundColor: colors.surface,
+    alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border,
   },
-  cellOn: { boxShadow: 'none' },
   emoji: { fontSize: 22, lineHeight: 28, textAlign: 'center' },
   letters: { ...font('700'), fontSize: 14, letterSpacing: -0.1 },
-  card: { ...lift, borderRadius: corner(18), backgroundColor: colors.surface },
+  card: { borderRadius: corner(18), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface },
   upload: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, height: 56, paddingHorizontal: spacing.md },
   uploadIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },
   uploadText: { ...typography.body, ...font('600'), color: colors.text, flex: 1 },

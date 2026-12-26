@@ -10,7 +10,7 @@ import { FaceLink } from '@/components/FaceLink';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { relativeTime } from '@/lib/format';
 import { useApp } from '@/store/AppContext';
-import { colors, font, lift, radius, spacing, typography } from '@/theme';
+import { colors, font, radius, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
 
 /** For a coach: every open question, the ones with no reply yet at the top. */
@@ -57,7 +57,7 @@ export function QuestionsPanel() {
 
 const styleDefinitions = StyleSheet.create({
   // The same grouped card as the bookings, so the studio's tabs read alike.
-  group: { ...lift, borderRadius: corner(20), backgroundColor: colors.surface, overflow: 'hidden' },
+  group: { borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.lg },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   title: { ...typography.bodyStrong, color: colors.text },

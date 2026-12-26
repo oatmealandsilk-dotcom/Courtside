@@ -11,7 +11,7 @@ import { goBack } from '@/lib/goBack';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale } from '@/theme/textScale';
-import { colors, lift, radius, spacing, typography } from '@/theme';
+import { colors, radius, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
 
 /**
@@ -99,7 +99,7 @@ const styleDefinitions = StyleSheet.create({
   // Dec 22 polish: the page's one muted line at the size every other admin page uses for it (Ratings, Removed, Links).
   lead: { ...typography.small, lineHeight: 19, color: colors.textMuted },
   error: { ...typography.small, color: colors.danger },
-  list: { ...lift, borderRadius: corner(20), backgroundColor: colors.surface, overflow: 'hidden' },
+  list: { borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' },
   person: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, paddingLeft: spacing.lg },
   pressed: { backgroundColor: colors.surfaceAlt },
   avatar: { marginTop: 12 },

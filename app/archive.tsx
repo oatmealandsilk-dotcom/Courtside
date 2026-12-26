@@ -22,7 +22,7 @@ import { useApp } from '@/store/AppContext';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { usePostsOf } from '@/features/posts/useLoads';
 import { openGridTile } from '@/features/posts/openTile';
-import { buttonShape, colors, font, radius, spacing, typography, lift } from '@/theme';
+import { buttonShape, colors, font, radius, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
 import { spokenKind } from '@/features/posts/postWord';
 
@@ -269,7 +269,7 @@ const styleDefinitions = StyleSheet.create({
   storyTile: { borderRadius: radius.sm, overflow: 'hidden', backgroundColor: colors.surfaceAlt, justifyContent: 'flex-end', padding: 8 },
   pressed: { opacity: PRESS_DIM },
   // One grouped list, a shade off the page, hairlines between.
-  list: { ...lift, borderRadius: corner(20), backgroundColor: colors.surface, overflow: 'hidden' },
+  list: { borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   postRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.lg },
   postBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md },

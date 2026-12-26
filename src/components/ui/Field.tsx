@@ -2,7 +2,7 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, TextInput, View, useWindowDimensions, type KeyboardTypeOptions } from 'react-native';
 
-import { colors, font, lift, radius, spacing, typography } from '@/theme';
+import { colors, font, radius, spacing, typography } from '@/theme';
 import { MentionSuggestions } from '@/components/MentionSuggestions';
 import { useMentionCandidates } from '@/features/mentions/useMentionCandidates';
 import { activeMention, applyMention } from '@/lib/mentions';
@@ -48,7 +48,7 @@ interface Props {
   flush?: boolean;
   /** Typing "@" offers people to mention, following first. */
   mentions?: boolean;
-  /** The soft look of the app's own ask boxes: white, lifted on a shadow, no outline. Used in sheets. */
+  /** The soft look of the app's own ask boxes: rounder, on a hairline like every other box. Used in sheets. */
   soft?: boolean;
   /** With `soft`: a thin outline in the theme's border colour as well (Ask the room on Clean, Nov 3, owner: "almost invisible"). */
   edged?: boolean;
@@ -303,10 +303,10 @@ const styleDefinitions = StyleSheet.create({
   row: { backgroundColor: 'transparent', borderWidth: 0, borderRadius: 0, paddingHorizontal: 0, paddingVertical: 0, height: 48, fontSize: 15, ...font('500') },
   // A fixed height and no top/bottom padding: iPhone then centres the words and the grey example
   // text itself. With padding, the example sat a line low, half under the box (Oct 6, owner).
-  softLine: { ...lift, borderWidth: 0, borderRadius: inputCorner(radius.pill), height: 52, paddingVertical: 0, fontSize: 16 },
-  softArea: { ...lift, borderWidth: 0, borderRadius: inputCorner(20), paddingVertical: 14, fontSize: 16, lineHeight: 22 },
+  softLine: { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, borderRadius: inputCorner(radius.pill), height: 52, paddingVertical: 0, fontSize: 16 },
+  softArea: { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, borderRadius: inputCorner(20), paddingVertical: 14, fontSize: 16, lineHeight: 22 },
   // The one-line box that grows (growTo): one line as tall as softLine, its corner never rounder than half of that.
-  softGrow: { ...lift, borderWidth: 0, borderRadius: Math.min(inputCorner(radius.pill), SOFT_HEIGHT / 2), minHeight: SOFT_HEIGHT, fontSize: 16, lineHeight: SOFT_LINE, textAlignVertical: 'top' },
+  softGrow: { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, borderRadius: Math.min(inputCorner(radius.pill), SOFT_HEIGHT / 2), minHeight: SOFT_HEIGHT, fontSize: 16, lineHeight: SOFT_LINE, textAlignVertical: 'top' },
   edged: { borderWidth: 1, borderColor: colors.border },
   well: { backgroundColor: colors.surfaceAlt, borderColor: 'transparent', borderRadius: inputCorner(14) },
   insideRight: { position: 'absolute', right: 0, bottom: 0 },

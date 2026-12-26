@@ -25,7 +25,7 @@ import { show as showToast } from '@/lib/toast';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useApp } from '@/store/AppContext';
 import { ABOUT_MAX, MAX_GROUPS, NAME_MAX, NAME_MIN, tidyGroupName } from '@/store/feedGroups';
-import { colors, font, lift, spacing, typography } from '@/theme';
+import { colors, font, spacing, typography } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { corner } from '@/theme/look';
 import { PLAIN_CENTER_MEASURE, plainText } from '@/components/plain/Plain';
@@ -536,8 +536,8 @@ const styleDefinitions = StyleSheet.create({
   centred: { flexGrow: 1, justifyContent: 'center', paddingBottom: spacing.xxxl },
   nameWrap: { gap: 6 },
   nameBox: {
-    ...lift, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 62, paddingLeft: spacing.lg, paddingRight: spacing.md,
-    borderRadius: corner(20), backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.surface,
+    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 62, paddingLeft: spacing.lg, paddingRight: spacing.md,
+    borderRadius: corner(20), backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
   },
   nameBoxIssue: { borderColor: colors.danger },
   // Dec 22 polish: 500, not 600: the name is set large (21), and nothing above 17px is heavier than 500 (DESIGN, Medium Top).

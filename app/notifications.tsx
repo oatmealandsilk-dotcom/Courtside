@@ -613,7 +613,7 @@ function NotificationsBody() {
       if (now) return now.verb;
     }
     // "Your week on court 6h 15m, 4 sessions — up 2h. Best streak yet.": the server's line, as the phone alert said it.
-    if (group.kind === 'weekly-recap') return (LESS_AI && group.preview ? group.preview.replace(/\.\s.*$/, '.') : group.preview) ?? 'is ready';
+    if (group.kind === 'weekly-recap') return (LESS_AI && group.preview ? group.preview.replace(/\.\s.*$/, '.') : group.preview)?.replace(' — ', ', ') ?? 'is ready';
     // Someone who joined through a link you shared (migration 68).
     if (group.kind === 'follow' && group.preview === INVITE_LINE) return 'joined CourtSide from your link';
     if (group.kind === 'follow-request' && group.preview === INVITE_LINE) return 'joined CourtSide from your link and asked to follow you';

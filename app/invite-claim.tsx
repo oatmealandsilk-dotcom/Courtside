@@ -13,7 +13,7 @@ import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale } from '@/theme/textScale';
-import { colors, lift, radius, spacing, typography } from '@/theme';
+import { colors, radius, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
 
 /**
@@ -136,7 +136,7 @@ const styleDefinitions = StyleSheet.create({
   // body size with no line height its three lines sat cramped under the title.
   lead: { ...typography.small, lineHeight: 20, color: colors.textMuted },
   // The affiliate page's own list (AffiliateDashboard's "Your players"): one card, rows with a hairline from the name.
-  list: { ...lift, borderRadius: corner(20), backgroundColor: colors.surface, overflow: 'hidden' },
+  list: { borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' },
   person: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingLeft: spacing.lg },
   personAvatar: { marginVertical: 12 },
   personBody: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, alignSelf: 'stretch', paddingVertical: 10, paddingRight: spacing.md },

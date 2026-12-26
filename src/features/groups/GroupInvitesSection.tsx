@@ -13,7 +13,7 @@ import { popUp } from '@/features/notifications/whereTo';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { MAX_GROUPS } from '@/store/feedGroups';
-import { buttonShape, colors, font, lift, radius, spacing, typography } from '@/theme';
+import { buttonShape, colors, font, radius, spacing, typography } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { LESS_AI as LESS_AI_LOOK, corner } from '@/theme/look';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
@@ -199,8 +199,8 @@ export function GroupInvitesSection({ onOpen, hideManage = false, invites }: {
 const styleDefinitions = StyleSheet.create({
   part: { gap: spacing.sm },
   section: { ...typography.smallStrong, color: colors.textMuted, paddingHorizontal: spacing.xs },
-  // No boxes: the same surface as "Your groups" under it, no 1px edge of its own.
-  card: { ...(LESS_AI_LOOK ? { borderWidth: 1, borderColor: colors.border } : lift), borderRadius: corner(20), backgroundColor: colors.surface, overflow: 'hidden' },
+  // No boxes: the same surface as "Your groups" under it, on the same hairline.
+  card: { ...(LESS_AI_LOOK ? { borderWidth: 1, borderColor: colors.border } : { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border }), borderRadius: corner(20), backgroundColor: colors.surface, overflow: 'hidden' },
   groupLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   joinSoft: { height: 32, minWidth: 64, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },
   joinSoftText: { color: colors.brand },

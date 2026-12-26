@@ -18,6 +18,7 @@ import { autoPostPhotoPage, takePicked } from '@/features/posts/addPhotos';
 import { hasMedia, type PostMediaChange } from '@/features/posts/postMedia';
 import { confirm } from '@/lib/confirm';
 import { goBack } from '@/lib/goBack';
+import { wayOn } from '@/lib/wayOn';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -156,7 +157,7 @@ export default function PostPhotos() {
       <Screen title="Photos" compactTitle onBack={leave}>
         {post && !mine ? <EmptyState icon="lock-closed-outline" title="Only the person who posted this can change it" />
           : looked === 'failed' && !post ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load this post" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => setLooked(null) }} />
-          : looked && !post ? <EmptyState icon="lock-closed-outline" title="This post isn’t available" body="It may have been deleted." />
+          : looked && !post ? <EmptyState icon="lock-closed-outline" title="This post isn’t available" body="It may have been deleted." action={wayOn.browseFeed} />
           : <View style={styles.wait}><CourtSpinner size={28} /></View>}
       </Screen>
     );

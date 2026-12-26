@@ -20,10 +20,11 @@ import { openGroupFeed } from '@/features/groups/openGroupFeed';
 import { reportGroup } from '@/features/groups/reportGroup';
 import { confirm } from '@/lib/confirm';
 import { goBack } from '@/lib/goBack';
+import { wayOn } from '@/lib/wayOn';
 import { publicRoute } from '@/features/share/publicRoute';
 import { useApp } from '@/store/AppContext';
 import { MAX_GROUPS } from '@/store/feedGroups';
-import { colors, font, lift, radius, spacing, typography, buttonShape } from '@/theme';
+import { colors, font, radius, spacing, typography, buttonShape } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { corner } from '@/theme/look';
 import { InkButton, PLAIN_ABOVE, PLAIN_BELOW, PLAIN_MEASURE, PlainActions, TextAction, plainText } from '@/components/plain/Plain';
@@ -144,7 +145,7 @@ function GroupPage() {
   if (!group && card === undefined && cardFailed) {
     return (
       <Screen title="Group" compactTitle onBack={() => goBack('/groups')}>
-        <EmptyState spot={27} icon="cloud-offline-outline" title="This group didn’t load" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { setCardFailed(false); void readCard(); } }} />
+        <EmptyState icon="cloud-offline-outline" title="This group didn’t load" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { setCardFailed(false); void readCard(); } }} />
       </Screen>
     );
   }
@@ -154,7 +155,7 @@ function GroupPage() {
   if (!group && !card) {
     return (
       <Screen title="Group" compactTitle onBack={() => goBack('/groups')}>
-        <EmptyState spot={27} icon="people-outline" title="This group isn’t here" body="The link may be wrong, or the group has gone." />
+        <EmptyState icon="people-outline" title="This group isn’t here" body="The link may be wrong, or the group has gone." action={wayOn.findGroups} />
       </Screen>
     );
   }
@@ -405,7 +406,7 @@ const styleDefinitions = StyleSheet.create({
   headMeta: { ...typography.small, color: colors.textFaint, textAlign: 'center', marginTop: 2 },
   // Feed, Post, Invite: three small tiles in a row, an icon over a word.
   actions: { flexDirection: 'row', gap: spacing.sm },
-  action: { ...lift, flex: 1, height: 68, borderRadius: radius.lg, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', gap: 4 },
+  action: { flex: 1, height: 68, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', gap: 4 },
   actionText: { ...typography.smallStrong, color: colors.text },
   joinBox: { gap: spacing.sm },
   // No boxes: the group's head (picture, name, facts; what it is under them) tight, then a step (24) to who vouches
@@ -431,7 +432,7 @@ const styleDefinitions = StyleSheet.create({
   note: { ...typography.small, color: colors.textMuted, textAlign: 'center', marginTop: spacing.md },
   section: { ...typography.smallStrong, color: colors.textMuted, paddingHorizontal: spacing.xs, paddingTop: spacing.xl, paddingBottom: spacing.sm },
   // The grouped list of Settings: a shade off the page, rows on hairlines.
-  card: { ...lift, borderRadius: corner(20), backgroundColor: colors.surface, overflow: 'hidden' },
+  card: { borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' },
   // Too narrow for the name and the buttons side by side (a small phone, big text): the buttons wrap under it, at the
   // right, rather than squeezing the name out of sight; it keeps room for a few letters (sweep Dec 15). Wide enough
   // (any phone at its usual text size): one line, exactly as before.
@@ -461,6 +462,6 @@ const styleDefinitions = StyleSheet.create({
   edit: { paddingHorizontal: 12, height: buttonShape.smallHeight, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },
   editText: { ...typography.smallStrong, color: colors.brand },
   // Leave: one plain red row at the end, the way a chat group's info page closes.
-  leave: { ...lift, marginTop: spacing.xl, height: 50, borderRadius: corner(20), alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
+  leave: { marginTop: spacing.xl, height: 50, borderRadius: corner(20), alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface },
   leaveText: { ...typography.bodyStrong, color: colors.danger },
 });

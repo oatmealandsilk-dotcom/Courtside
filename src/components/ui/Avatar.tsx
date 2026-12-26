@@ -11,6 +11,19 @@ import { colors, inkOn, radius, font } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 
 /**
+ * An accent as a face's fill: a shade deeper where white letters fall just short on it (Clean's clay), so a row of
+ * faces keeps one ink. A colour too bright for that (New York's yellow) stays as it is, with dark letters.
+ */
+function faceTint(accent: string): string {
+  if (inkOn(accent) === '#FFFFFF' || !/^#[0-9a-f]{6}$/i.test(accent)) return accent;
+  for (const k of [0.95, 0.9, 0.85, 0.8]) {
+    const deeper = `#${[1, 3, 5].map((i) => Math.round(parseInt(accent.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('')}`;
+    if (inkOn(deeper) === '#FFFFFF') return deeper;
+  }
+  return accent;
+}
+
+/**
  * A default picture takes one of the theme's own accents, chosen by the
  * person's seed so it never changes between visits — but it does change
  * with the court, so Roland Garros avatars are clay and Wimbledon's are grass.
@@ -19,7 +32,7 @@ export function tintFor(seed: string): string {
   const palette = [colors.brand, colors.court, colors.hard, colors.clay, colors.grass, colors.borderStrong];
   let hash = 0;
   for (let i = 0; i < seed.length; i += 1) hash = (hash * 31 + seed.charCodeAt(i)) % 100000;
-  return palette[hash % palette.length];
+  return faceTint(palette[hash % palette.length]);
 }
 
 /**

@@ -17,7 +17,7 @@ import { relativeTime } from '@/lib/format';
 import { show as showToast } from '@/lib/toast';
 import { confirmUnfollow } from '@/lib/confirm';
 import { useApp } from '@/store/AppContext';
-import { colors, radius, spacing, typography, lift } from '@/theme';
+import { colors, radius, spacing, typography } from '@/theme';
 import { PRESS_DIM } from '@/theme/press';
 import { corner } from '@/theme/look';
 
@@ -247,7 +247,7 @@ const styleDefinitions = StyleSheet.create({
   numLabel: { ...typography.small, color: colors.textMuted, lineHeight: 18 },
   numFoot: { ...typography.caption, letterSpacing: 0, color: colors.textFaint, marginTop: 2 },
   picks: { ...typography.small, color: colors.textMuted },
-  card: { ...lift, borderRadius: corner(20), backgroundColor: colors.surface, overflow: 'hidden' },
+  card: { borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
   rowLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   // minWidth 0 so a long name truncates instead of pushing Say hi off the row.

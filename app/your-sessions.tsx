@@ -329,11 +329,11 @@ export default function YourSessions() {
       {groups.length && recap && thisWeek && (!recapUp || recapAway !== null) ? (
         <Reanimated.View key={summaryKey} entering={summaryLate.current ? FadeIn.duration(220) : undefined}>
         {showRecap ? (
-          <WeekSummary recap={recap} look={look} label={`Last week · ${weekRange(recap.week)}`.toUpperCase()} onOpen={() => router.push({ pathname: '/weekly-recap', params: { week: recap.week } })} onClose={putRecapAway}>
+          <WeekSummary recap={recap} look={look} label={`Last week · ${weekRange(recap.week)}`} onOpen={() => router.push({ pathname: '/weekly-recap', params: { week: recap.week } })} onClose={putRecapAway}>
             {recordsRow}
           </WeekSummary>
         ) : (
-          <WeekSummary recap={thisWeek} look={look} label="THIS WEEK" extra={streakNow > 1 ? `${streakNow}-day streak` : null}>
+          <WeekSummary recap={thisWeek} look={look} label="This week" extra={streakNow > 1 ? `${streakNow}-day streak` : null}>
             {recordsRow}
           </WeekSummary>
         )}
@@ -768,7 +768,7 @@ function Logged({ session: s, people, onOpen, openWord, hideNote = false, source
 
 const styleDefinitions = StyleSheet.create({
   // A card of rows (To do, a week of sessions): the Share card's cream and a lighter lay of its wash (SoftCard), no shadow, rows parted by a hairline.
-  group: { borderRadius: corner(20), overflow: 'hidden', paddingHorizontal: spacing.lg },
+  group: { borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, overflow: 'hidden', paddingHorizontal: spacing.lg },
   notTennis: { alignSelf: 'flex-start', paddingLeft: LEAD + spacing.md, paddingTop: 4, paddingBottom: spacing.sm },
   notTennisText: { ...typography.small, color: colors.textMuted },
   sectionTitle: { ...typography.smallStrong, color: colors.textMuted, paddingHorizontal: spacing.sm, paddingTop: spacing.xxl, paddingBottom: spacing.sm },

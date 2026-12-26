@@ -130,7 +130,7 @@ const styleDefinitions = StyleSheet.create({
   fill: { flex: 1, minHeight: 0 },
   body: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xl },
   center: { alignItems: 'center', gap: spacing.md, paddingVertical: 60 },
-  note: { ...typography.body, color: colors.textMuted, paddingVertical: spacing.xl, textAlign: 'center' },
+  note: { ...typography.body, color: colors.textMuted, paddingVertical: spacing.md },
   foot: { ...typography.small, color: colors.textMuted, textAlign: 'center', paddingBottom: spacing.sm },
   footer: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, backgroundColor: colors.bg },
 });

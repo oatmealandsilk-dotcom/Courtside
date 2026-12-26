@@ -14,7 +14,7 @@ import { goBack } from '@/lib/goBack';
 import { usePracticeGroup } from '@/features/practiceGroup/usePracticeGroup';
 import { useApp } from '@/store/AppContext';
 import { MAX_GROUPS } from '@/store/feedGroups';
-import { colors, font, lift, radius, spacing, typography } from '@/theme';
+import { colors, font, radius, spacing, typography } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { LESS_AI, corner } from '@/theme/look';
 import { InkButton } from '@/components/plain/Plain';
@@ -165,7 +165,7 @@ const styleDefinitions = StyleSheet.create({
   sectionCount: { ...typography.small, color: colors.textFaint },
   sectionAlone: { paddingHorizontal: spacing.xs, paddingTop: spacing.xl, paddingBottom: spacing.sm },
   // The grouped list of Settings: a shade off the page, rows on hairlines.
-  card: { ...(LESS_AI ? { borderWidth: 1, borderColor: colors.border } : lift), borderRadius: corner(20), backgroundColor: colors.surface, overflow: 'hidden' },
+  card: { ...(LESS_AI ? { borderWidth: 1, borderColor: colors.border } : { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border }), borderRadius: corner(20), backgroundColor: colors.surface, overflow: 'hidden' },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.lg, minHeight: 72 },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   pressed: { backgroundColor: colors.surfaceAlt },

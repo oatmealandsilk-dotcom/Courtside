@@ -49,6 +49,7 @@ import { evaluateAchievements, surfaceLabel } from '@/lib/badges';
 import { confirm } from '@/lib/confirm';
 import { relativeTime } from '@/lib/format';
 import { goBack } from '@/lib/goBack';
+import { wayOn } from '@/lib/wayOn';
 import * as haptics from '@/lib/haptics';
 import { useStillLoading } from '@/lib/useStillLoading';
 import { useApp } from '@/store/AppContext';
@@ -115,7 +116,7 @@ export default function TennisProfile() {
   const shell = (children: React.ReactNode, right?: React.ReactNode) => <Screen title="Tennis profile" compactTitle onBack={() => goBack()} offsetY={offsetY} scrollRef={scrollRef} right={right}>{children}</Screen>;
 
   if (!user) {
-    return shell(loading ? <View style={styles.wait}><CourtSpinner size={28} /></View> : <EmptyState icon="person-outline" title="No such player" />);
+    return shell(loading ? <View style={styles.wait}><CourtSpinner size={28} /></View> : <EmptyState icon="person-outline" title="No such player" action={wayOn.findPlayers} />);
   }
   const first = firstName(user.name);
   // The same doors as their profile page (user/[id]): blocked or suspended shows nothing.
@@ -848,7 +849,7 @@ const styleDefinitions = StyleSheet.create({
   // The next tournament: an eyebrow and its chip, the days to go as the tab's one big figure, then the name and when.
   hero: { paddingTop: 14, paddingBottom: 16 },
   heroTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, minHeight: 24 },
-  eyebrow: { ...typography.caption, letterSpacing: 0.6, textTransform: 'uppercase', color: colors.textMuted },
+  eyebrow: { ...typography.smallStrong, color: colors.textMuted },
   heroCount: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 6 },
   heroFigure: { ...font('600'), fontSize: 44, lineHeight: 50, letterSpacing: -1.1, fontVariant: ['tabular-nums'] },
   heroUnit: { ...typography.body, ...font('500'), color: colors.textMuted },

@@ -11,7 +11,7 @@ import { useAiCoachConsent } from '@/features/aiCoach/consent';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { relativeTime } from '@/lib/format';
 import { confirm } from '@/lib/confirm';
-import { colors, radius, spacing, typography, lift } from '@/theme';
+import { colors, radius, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
 import { PlainPage, TextAction } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
@@ -146,7 +146,7 @@ const styleDefinitions = StyleSheet.create({
   plainLead: { ...typography.body, lineHeight: 22, paddingTop: spacing.sm, paddingBottom: 0 },
   plainFoot: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, paddingTop: spacing.sm, paddingBottom: spacing.lg },
   plainStop: { alignSelf: 'flex-start', paddingHorizontal: 0, alignItems: 'flex-start' },
-  card: { ...lift, padding: spacing.lg, borderRadius: corner(20), backgroundColor: colors.surface, gap: spacing.sm, marginBottom: spacing.lg },
+  card: { padding: spacing.lg, borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, gap: spacing.sm, marginBottom: spacing.lg },
   cardTitle: { ...typography.smallStrong, color: colors.textMuted, paddingBottom: spacing.xs },
   error: { ...typography.small, color: colors.danger, textAlign: 'center', paddingBottom: spacing.sm },
   summary: { ...typography.body, color: colors.text, lineHeight: 22 },

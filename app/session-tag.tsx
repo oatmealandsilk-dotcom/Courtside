@@ -19,7 +19,7 @@ import { isSupabaseConfigured } from '@/lib/supabase';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { buttonShape, colors, font, lift, spacing, typography } from '@/theme';
+import { buttonShape, colors, font, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
 import { openPost } from '@/features/navigation/openPost';
 import { goBack } from '@/lib/goBack';
@@ -265,7 +265,7 @@ const styleDefinitions = StyleSheet.create({
   notice: { ...typography.bodyStrong, color: colors.text },
   hint: { ...typography.small, color: colors.textMuted, marginTop: -spacing.sm },
   // Who tagged you: the sheet's white card on a soft shadow.
-  who: { ...lift, flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, paddingRight: spacing.lg, borderRadius: corner(20), backgroundColor: colors.surface },
+  who: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, paddingRight: spacing.lg, borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface },
   whoWords: { flex: 1, minWidth: 0, gap: 2 },
   whoName: { ...typography.body, ...font('600'), color: colors.text },
   whoSub: { ...typography.small, color: colors.textMuted },
