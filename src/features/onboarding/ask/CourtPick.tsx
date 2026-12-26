@@ -106,7 +106,7 @@ function Place({ surface, on }: { surface: SurfacePreference; on: boolean }) {
   return (
     <Animated.View style={[StyleSheet.absoluteFill, style]}>
       {/* A shorter or wider screen loses the near end of the court, never the place behind it. */}
-      <Image source={COURT_PHOTOS[surface]} onLoad={() => setReady(true)} style={styles.photo} contentFit="cover" contentPosition={{ top: '30%', left: '50%' }} priority={on ? 'high' : 'normal'} />
+      <Image source={COURT_PHOTOS[surface]} onLoad={() => setReady(true)} style={styles.photo} contentFit="cover" contentPosition={{ top: '41%', left: '50%' }} priority={on ? 'high' : 'normal'} />
     </Animated.View>
   );
 }
