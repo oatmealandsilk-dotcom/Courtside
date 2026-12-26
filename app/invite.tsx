@@ -198,7 +198,7 @@ export default function Invite() {
           </View>
           <View style={styles.actions}>
             <Pressable accessibilityRole="button" accessibilityLabel="Share your invite link" onPress={share} style={({ pressed }) => [styles.primary, pressed && { opacity: PRESS_DIM }]}>
-              <Ionicons name="paper-plane-outline" size={16} color={colors.brandInk} />
+              <Ionicons name="paper-plane-outline" size={16} color={colors.bg} />
               <Text style={styles.primaryText}>Share link</Text>
             </Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel="Copy your invite link" onPress={copy} style={({ pressed }) => [styles.secondary, pressed && { opacity: PRESS_DIM }]}>
@@ -246,8 +246,8 @@ const styleDefinitions = StyleSheet.create({
   linkBox: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, height: 44, borderRadius: radius.md, backgroundColor: colors.surfaceAlt },
   link: { ...typography.small, color: colors.text, flex: 1 },
   actions: { flexDirection: 'row', gap: spacing.sm },
-  primary: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: buttonShape.height, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.brand },
-  primaryText: { ...typography.bodyStrong, color: colors.brandInk },
+  primary: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: buttonShape.height, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.text },
+  primaryText: { ...typography.bodyStrong, color: colors.bg },
   secondary: { height: buttonShape.height, paddingHorizontal: 20, borderRadius: buttonShape.radius, ...buttonShape.curve, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
   secondaryText: { ...typography.bodyStrong, color: colors.text },
   more: { gap: 0 },

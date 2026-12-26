@@ -4,7 +4,7 @@ import { useAutoLog } from '@/features/activity/autoLog';
 import { peekShareTarget } from '@/features/invite/referral';
 import { TERMS_VERSION } from '@/lib/legal';
 import { useApp } from '@/store/AppContext';
-import { COURT_SETUP } from '@/features/onboarding/court/switch';
+import { ASK_PAGES } from '@/features/onboarding/ask/switch';
 import { threeAsks } from '@/features/three/three';
 
 /*
@@ -46,10 +46,10 @@ export function useSetupCount(page: SetupPage, inSetup: boolean): SetupCount | n
   const afterSetup = !hasPosted && !peekShareTarget();
   const pages: SetupPage[] = [];
   if (here('birthday') || (!onboardingComplete && !!currentUser && !currentUser.ageGroup && !currentUser.birthdaySkipped && !passed.has('agree'))) pages.push('birthday');
-  // On the court (COURT_SETUP) the birthday page has the terms' tick, so the rules' own page is not met after it.
-  if (here('agree') || (!(COURT_SETUP && pages.length) && !onboardingComplete && termsVersion !== undefined && termsVersion !== TERMS_VERSION)) pages.push('agree');
-  // On the court, one question a page: the surface, your name, your town on the map, your level, how you hit it.
-  if (COURT_SETUP) pages.push('court', 'about', 'town', 'level', 'game');
+  // One question a page (ASK_PAGES) the birthday page has the terms' tick, so the rules' own page is not met after it.
+  if (here('agree') || (!(ASK_PAGES && pages.length) && !onboardingComplete && termsVersion !== undefined && termsVersion !== TERMS_VERSION)) pages.push('agree');
+  // One question a page: your court, your name, your town on the map, your level, how you hit it.
+  if (ASK_PAGES) pages.push('court', 'about', 'town', 'level', 'game');
   else pages.push('about', 'game');
   // The photo page (Dec 22): opens only for someone with no photo yet, on the way to the pages after it.
   if (here('photo') || (afterSetup && !currentUser?.avatarUrl && !passed.has('auto-log') && !passed.has('first-move') && page !== 'auto-log' && page !== 'first-move')) pages.push('photo');

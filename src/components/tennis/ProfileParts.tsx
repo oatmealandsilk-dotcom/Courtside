@@ -8,7 +8,7 @@ import { tierColor } from '@/lib/badges';
 import { show as showToast } from '@/lib/toast';
 import { mixHex } from '@/features/activity/zones';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
-import { colors, font, lift, spacing, typography, withAlpha } from '@/theme';
+import { colors, font, spacing, typography, withAlpha } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { LESS_AI, corner } from '@/theme/look';
 
@@ -365,7 +365,7 @@ const styleDefinitions = StyleSheet.create({
   onlyYou: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.bgElevated, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   onlyYouText: { ...font('600'), fontSize: 11, lineHeight: 14, color: colors.textMuted },
   // The house's grouped box (Your sessions, Log a session): white on the page, radius 20, the soft lift.
-  box: { ...lift, borderRadius: corner(20), backgroundColor: colors.surface, overflow: 'hidden', paddingHorizontal: spacing.lg, paddingVertical: spacing.xs },
+  box: { borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden', paddingHorizontal: spacing.lg, paddingVertical: spacing.xs },
   boxPadded: { paddingVertical: spacing.lg },
   next: { gap: 8, paddingTop: 12, paddingBottom: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, marginTop: 6 },
   nextRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
@@ -390,8 +390,8 @@ const styleDefinitions = StyleSheet.create({
   tileBrand: { backgroundColor: colors.brandDim },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 },
   chipText: { ...font('600'), fontSize: 12, lineHeight: 15, letterSpacing: 0 },
-  // A card's eyebrow ("Next up", "1 of 3 done"): small capitals in the muted ink, the one label style in the Game tab.
-  eyebrow: { ...typography.caption, letterSpacing: 0.6, textTransform: 'uppercase', color: colors.textMuted },
+  // A card's eyebrow ("Next up", "1 of 3 done"): a quiet line in the muted ink, the one label style in the Game tab.
+  eyebrow: { ...typography.smallStrong, color: colors.textMuted },
   summary: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingTop: 14, paddingBottom: 6 },
   summaryTrack: { flex: 1, height: 4, borderRadius: 2, backgroundColor: colors.surfaceAlt, overflow: 'hidden' },
   summaryFill: { height: 4, borderRadius: 2 },

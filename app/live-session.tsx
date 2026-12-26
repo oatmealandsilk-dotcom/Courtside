@@ -169,7 +169,7 @@ export default function LiveSessionPage() {
           <CardWash look={look} radius={corner(28)} />
           <CourtLines color={look.lines} />
           <View style={styles.boxTop}>
-            <Text style={[styles.boxEyebrow, { color: look.eyebrow }]} numberOfLines={1}>{`${KIND_LABEL[s.kind]} · started ${startClock(s)}`.toUpperCase()}</Text>
+            <Text style={[styles.boxEyebrow, { color: look.eyebrow }]} numberOfLines={1}>{`${KIND_LABEL[s.kind]} · started ${startClock(s)}`}</Text>
             {state === 'running' ? null : <View style={[styles.boxPill, { backgroundColor: look.pillFill }]}><Text style={[styles.boxPillText, { color: look.pillInk }]}>{state === 'paused' ? 'Paused' : 'Finished'}</Text></View>}
           </View>
           <View>
@@ -255,7 +255,7 @@ const styleDefinitions = StyleSheet.create({
   // The session box: the logged session card's colours and court, 28 round, the clock its headline.
   box: { borderRadius: corner(28), overflow: 'hidden', paddingHorizontal: 22, paddingTop: 20, paddingBottom: 22, gap: 6, minHeight: 210, justifyContent: 'space-between' },
   boxTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 22 },
-  boxEyebrow: { ...font('600'), fontSize: 11.5, letterSpacing: 1.1, flex: 1 },
+  boxEyebrow: { ...typography.smallStrong, flex: 1 },
   // A fixed size that fits the box up to '10:00:00' (sessions stop at 10 hours). Shrink-to-fit drew it as a dot on iPhone (Oct 7, owner).
   clock: { ...font('600'), fontSize: 60, lineHeight: 68, letterSpacing: -1.5, fontVariant: ['tabular-nums'], marginTop: spacing.sm, alignSelf: 'stretch' },
   clockPaused: { opacity: 0.55 },

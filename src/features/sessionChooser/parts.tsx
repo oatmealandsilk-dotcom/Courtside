@@ -68,7 +68,7 @@ export function StartHero({ court, onPress }: { court: { name: string; why: stri
       <CardWash look={look} radius={corner(24)} />
       <View style={styles.heroTop}>
         <LiveDot size={8} color={look.figure} />
-        <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.eyebrow, { color: look.eyebrow }]}>START A SESSION</Text>
+        <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.eyebrow, { color: look.eyebrow }]}>Start a session</Text>
       </View>
       <View style={styles.heroMiddle}>
         <View style={{ flex: 1, minWidth: 0 }}>
@@ -185,7 +185,7 @@ export function WeekStrip({ minutes, streak, days }: { minutes: number; streak: 
     <View style={styles.strip} accessible accessibilityRole="summary" accessibilityLabel={spoken}>
       <View style={styles.stripInner} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
         <View style={styles.stripTop}>
-          <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.eyebrow, { color: eyebrow }]}>THIS WEEK</Text>
+          <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.eyebrow, { color: eyebrow }]}>This week</Text>
           {shownStreak ? (
             <View style={[styles.streak, styles.streakStrip]}>
               <Ionicons name="flame" size={14} color={colors.clay} />
@@ -231,7 +231,7 @@ const styleDefinitions = StyleSheet.create({
   pressedCard: { transform: [{ scale: PRESS_SHRINK }] },
   hero: { ...lift, borderRadius: corner(24), borderWidth: 1, padding: spacing.lg, paddingBottom: 14, gap: 10, overflow: 'hidden' },
   heroTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  eyebrow: { ...font('600'), fontSize: 11, letterSpacing: 0.9 },
+  eyebrow: { ...typography.smallStrong },
   heroMiddle: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   clock: { ...font('600'), fontSize: 30, lineHeight: 36, letterSpacing: -1.2, fontVariant: ['tabular-nums'] },
   heroNote: { ...typography.small, marginTop: 2 },
@@ -254,7 +254,7 @@ const styleDefinitions = StyleSheet.create({
   logIt: { minHeight: 36, paddingHorizontal: 16, borderRadius: radius.pill, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   logItText: { ...font('600'), fontSize: 14, color: colors.brandInk },
 
-  byHand: { ...lift, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 14, paddingHorizontal: spacing.lg, borderRadius: corner(20), backgroundColor: colors.surface },
+  byHand: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 14, paddingHorizontal: spacing.lg, borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface },
   byHandIcon: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
   byHandTitle: { ...typography.bodyStrong, color: colors.text },
   byHandNote: { ...typography.small, color: colors.textMuted },

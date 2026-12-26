@@ -37,16 +37,16 @@ import { useReducedMotion } from '@/lib/useReducedMotion';
 /** How far a button squeezes under the finger. */
 export const RAIL_SQUEEZE = 0.85;
 /** How far a like or a save pops past full size. */
-const POP = 1.2;
+const POP = 1.1;
 const SQUEEZE = { duration: 80, easing: Easing.out(Easing.quad) };
 /** The longest a squeeze is held, finger down or not, before it lets go by itself (see above). */
 const SQUEEZE_HOLD = 520;
 /** Back from a squeeze: stiff and lightly damped (ζ ≈ 0.57), in about 150 ms with one 2% overshoot. */
-const RELEASE = { stiffness: 700, damping: 30, mass: 1 };
+const RELEASE = { stiffness: 700, damping: 53, mass: 1 };
 /** Up to the pop: quick, slowing into its top. */
 const POP_UP = { duration: 120, easing: Easing.out(Easing.cubic) };
 /** Down from the pop: one small dip under full size (ζ ≈ 0.53), then still, about 250 ms. */
-const POP_SETTLE = { stiffness: 520, damping: 24, mass: 1 };
+const POP_SETTLE = { stiffness: 520, damping: 46, mass: 1 };
 /** Taking a like back: a small, soft dip and back, no bounce. */
 const DIP = 0.9;
 const DIP_DOWN = { duration: 90, easing: Easing.out(Easing.quad) };

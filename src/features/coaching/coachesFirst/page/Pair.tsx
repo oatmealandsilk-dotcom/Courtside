@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { Tappable } from '@/components/Tappable';
-import { colors, font, spacing, typography } from '@/theme';
+import { buttonShape, colors, font, spacing, typography } from '@/theme';
 import { TextScale, oneLine } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { even, evenWeb } from '../even';
@@ -49,11 +49,11 @@ export function Pair({ first, onAsk, onMessage, messaging = false }: { first: st
 const styleDefinitions = StyleSheet.create({
   pair: { flexDirection: 'row', gap: spacing.sm, paddingTop: spacing.lg, maxWidth: 440 },
   half: { flex: 1 },
-  button: { height: 44, borderRadius: 22, paddingHorizontal: SIDE, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceAlt },
-  go: { backgroundColor: colors.brand },
+  button: { height: buttonShape.height, borderRadius: buttonShape.radius, ...buttonShape.curve, paddingHorizontal: SIDE, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceAlt },
+  go: { backgroundColor: colors.text },
   inner: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, maxWidth: '100%' },
   shrink: { flexShrink: 1 },
   word: { ...font('600'), fontSize: SIZE, letterSpacing: -0.2, color: colors.text },
-  goWord: { color: colors.brandInk },
+  goWord: { color: colors.bg },
   fine: { ...typography.small, lineHeight: 18, color: colors.textMuted, paddingTop: spacing.sm },
 });

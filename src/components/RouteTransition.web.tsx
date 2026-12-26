@@ -2,7 +2,7 @@ import React, { useLayoutEffect, useRef } from 'react';
 import { usePathname, useGlobalSearchParams } from 'expo-router';
 
 import { isDesktopBrowser } from '@/lib/browserDevice';
-import { COURT_SETUP } from '@/features/onboarding/court/switch';
+import { ASK_PAGES } from '@/features/onboarding/ask/switch';
 import { reduceMotionNow } from '@/lib/useReducedMotion';
 import { takeSwipeLanding } from '@/features/navigation/swipeLanding';
 
@@ -10,8 +10,8 @@ import { takeSwipeLanding } from '@/features/navigation/swipeLanding';
 const TABS = new Set(['/', '/discuss', '/coaches', '/profile']);
 /** Splash → sign-in → setup → home: a fade in and out, never a slide (setup's pages fade into one another on the phone too). */
 const AUTH = new Set(['/sign-in', '/onboarding', '/birthday', '/agree', '/photo', '/look', '/auto-log', '/first-move', '/three', '/need-group']);
-/** Setup's pages on the court (COURT_SETUP): the court stays where it is from one to the next, and only their words fade. */
-const COURT = new Set(COURT_SETUP ? ['/birthday', '/onboarding', '/photo', '/look', '/auto-log', '/first-move'] : []);
+/** Sign-up's pages (ASK_PAGES): the page stays where it is from one to the next, and only its words change. */
+const COURT = new Set(ASK_PAGES ? ['/birthday', '/onboarding', '/photo', '/look', '/auto-log', '/first-move'] : []);
 // "Let your watch log it" before a session (features/activity/sessionNudge) fades as setup's own watch page does.
 AUTH.add('/watch-nudge');
 /**

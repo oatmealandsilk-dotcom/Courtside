@@ -8,7 +8,7 @@ import { CourtSpinner } from '@/components/CourtSpinner';
 import { DragSheet } from '@/components/DragSheet';
 import { FormRow } from '@/components/FormRow';
 import { SheetTitle, Submit, formBody } from '@/components/sheet/SheetForm';
-import { Avatar, BrandWash, Toggle } from '@/components/ui';
+import { Avatar, Toggle } from '@/components/ui';
 import { SessionStrip } from '@/components/session/SessionStrip';
 import type { SessionTag } from '@/data/types';
 import { KIND_LABEL, shortDay } from '@/features/activity/format';
@@ -19,7 +19,7 @@ import { isSupabaseConfigured } from '@/lib/supabase';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { buttonShape, colors, font, lift, spacing, typography } from '@/theme';
+import { buttonShape, colors, font, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
 import { openPost } from '@/features/navigation/openPost';
 import { goBack } from '@/lib/goBack';
@@ -249,7 +249,7 @@ export default function SessionTagSheet() {
                   onPress={() => { void answer(true); }}
                   style={({ pressed }) => [styles.answer, styles.accept, pressed && styles.pressed, !!busy && busy !== 'accept' && styles.off]}
                 >
-                  {busy === 'accept' ? <ActivityIndicator size="small" color={colors.brandInk} /> : <><BrandWash radius={buttonShape.radius} curve /><Text style={[styles.secondText, styles.acceptText]}>Accept</Text></>}
+                  {busy === 'accept' ? <ActivityIndicator size="small" color={colors.bg} /> : <><Text style={[styles.secondText, styles.acceptText]}>Accept</Text></>}
                 </Pressable>
               </View>
             </>
@@ -265,7 +265,7 @@ const styleDefinitions = StyleSheet.create({
   notice: { ...typography.bodyStrong, color: colors.text },
   hint: { ...typography.small, color: colors.textMuted, marginTop: -spacing.sm },
   // Who tagged you: the sheet's white card on a soft shadow.
-  who: { ...lift, flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, paddingRight: spacing.lg, borderRadius: corner(20), backgroundColor: colors.surface },
+  who: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, paddingRight: spacing.lg, borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface },
   whoWords: { flex: 1, minWidth: 0, gap: 2 },
   whoName: { ...typography.body, ...font('600'), color: colors.text },
   whoSub: { ...typography.small, color: colors.textMuted },
@@ -280,8 +280,8 @@ const styleDefinitions = StyleSheet.create({
   answer: { flex: 1, flexDirection: 'row', gap: 8, height: 54, borderRadius: buttonShape.radius, ...buttonShape.curve, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   decline: { borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.surface },
   // Accept: the sheet's Save button, filled with the court's colour.
-  accept: { backgroundColor: colors.brand },
-  acceptText: { color: colors.brandInk },
+  accept: { backgroundColor: colors.text },
+  acceptText: { color: colors.bg },
   // The quieter button: Save's size and shape, outlined rather than filled (the log sheet's "Save and post").
   second: { flexDirection: 'row', gap: 10, height: 54, borderRadius: buttonShape.radius, ...buttonShape.curve, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.surface },
   secondText: { ...typography.bodyStrong, fontSize: 16, color: colors.text },

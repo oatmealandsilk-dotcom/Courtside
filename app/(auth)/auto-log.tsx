@@ -23,9 +23,8 @@ import { useGateSpace } from '@/lib/useGateSpace';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, lift, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
-import { CourtPage } from '@/features/onboarding/court/CourtPage';
-import { courtSoFar } from '@/features/onboarding/court/CourtStage';
-import { COURT_SETUP } from '@/features/onboarding/court/switch';
+import { AskPage } from '@/features/onboarding/ask/AskPage';
+import { ASK_PAGES } from '@/features/onboarding/ask/switch';
 import { corner } from '@/theme/look';
 // The iPhone has no Activities page with Discover in the Feed's place: its watch card is on Profile (sweep, Nov 30).
 import { DISCOVER } from '@/features/community/communityMapLook';
@@ -165,20 +164,18 @@ export default function AutoLog() {
         link={askFirst || (Platform.OS === 'ios' && !auto.known) ? undefined : { label: 'Not now', onPress: onward, disabled: !!busy }}
       />
     );
-    if (COURT_SETUP) {
+    if (ASK_PAGES) {
       return (
-        <CourtPage
-          scene={courtSoFar(currentUser)}
+        <AskPage
           count={setupCount}
           step="auto-log"
-          share={0.26}
           title="Log tennis automatically"
-          lead="Connect once. Your past week comes in first."
+          lead="Your past week comes in first."
           foot={footer}
         >
           <SessionCard session={sample} width={contentW} height={Math.round(Math.max(170, Math.min(250, win.height * 0.25)))} author={firstName} eyebrow="EXAMPLE · TODAY" showSource play countDelay={COUNT_AFTER - 120} people={[]} accessibilityHint="An example, not a real session" />
           {said}
-        </CourtPage>
+        </AskPage>
       );
     }
     return (

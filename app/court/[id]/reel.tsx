@@ -8,6 +8,7 @@ import { EmptyState, Screen } from '@/components/ui';
 import { parseCourtParams } from '@/features/places/court';
 import { useCourtPosts } from '@/features/places/useCourtPosts';
 import { goBack } from '@/lib/goBack';
+import { wayOn } from '@/lib/wayOn';
 import { useStillLoading } from '@/lib/useStillLoading';
 import { useApp } from '@/store/AppContext';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -45,7 +46,7 @@ export default function CourtReel() {
       <Screen title="Court" compactTitle onBack={() => goBack()}>
         {loading
           ? <View style={styles.waitInline}><CourtSpinner size={28} /></View>
-          : <EmptyState icon="location-outline" title="This court isn’t available" body="The link is missing where it is." />}
+          : <EmptyState icon="location-outline" title="This court isn’t available" body="The link is missing where it is." action={wayOn.openMap} />}
       </Screen>
     );
   }

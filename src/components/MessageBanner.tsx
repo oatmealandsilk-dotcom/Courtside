@@ -46,7 +46,7 @@ const SCREEN_READER_MAX_MS = 15000;
 /** A breath between one banner leaving and the next arriving, so they read as two. */
 const GAP_MS = 140;
 /** A gentle drop: settles with the faintest give, no bounce. */
-const SPRING = { damping: 22, stiffness: 260, mass: 0.9, reduceMotion: ReduceMotion.Never };
+const SPRING = { damping: 31, stiffness: 260, mass: 0.9, reduceMotion: ReduceMotion.Never };
 /**
  * TOP_ALERT_LOOK 'new' (features/topAlert): down on a plain ease-out, as the iPhone's own banner comes in, and back
  * under a finger let go short of a flick the same way. No spring, so nothing settles or gives.

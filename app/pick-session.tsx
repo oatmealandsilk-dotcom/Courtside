@@ -119,12 +119,15 @@ export default function PickSession() {
               const people = pick.session ? peopleWords(pick.session, sessionTags, users) : null;
               const title = `${pickTitle(pick)}${people ? ` ${peopleText(people)}` : ''}`;
               // Not logged yet is part of what the row says, not a label in the +'s place: it can be picked like the rest.
-              const line = needsLogging(pick) ? `${pickLine(pick)} · Not logged yet` : pickLine(pick);
+              // When on the first line, how long and where from on the second: as one run it wrapped with a dot at the start.
+              const [when, ...facts] = pickLine(pick).split(' · ');
+              if (needsLogging(pick)) facts.push('Not logged');
+              const line = `${when}\n${facts.join(' · ')}`;
               return (
                 <Pressable
                   key={key}
                   accessibilityRole="button"
-                  accessibilityLabel={used ? `${title}, ${line}. Already posted` : `${title}, ${line}`}
+                  accessibilityLabel={used ? `${title}, ${line.replace('\n', ', ')}. Already posted` : `${title}, ${line.replace('\n', ', ')}`}
                   accessibilityState={{ disabled: used, busy: busy === key }}
                   disabled={used || !!busy}
                   onPress={() => { void choose(pick); }}

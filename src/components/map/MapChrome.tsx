@@ -1179,7 +1179,7 @@ function TrayFace({ placed: p, onPress }: { placed: Listed; onPress: () => void 
     <Pressable accessibilityRole="button" accessibilityLabel={`${said}. ${town !== null ? 'Open profile' : 'Show on the map'}`} onPress={onPress} style={({ pressed }) => [styles.trayFace, pressed && styles.listPressed]}>
       <OpenRing open={open} size={TRAY_FACE} halo="small"><Avatar name={p.user.name} seed={p.user.avatarSeed} size={TRAY_FACE} ring={p.user.isCoach} /></OpenRing>
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.trayName} numberOfLines={1}>{p.user.name.split(' ')[0]}</Text>
-      <LevelPill profile={p.user.profile} userId={p.user.id} small style={styles.trayLevel} />
+      <LevelPill profile={p.user.profile} userId={p.user.id} small stacked style={styles.trayLevel} />
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.trayMeta} numberOfLines={1}>{[far, ago].filter(Boolean).join(' · ')}</Text>
     </Pressable>
   );
@@ -1268,7 +1268,7 @@ function useDragToClose(onClose: () => void, sideways = false) {
     .onUpdate((e) => { y.value = Math.max(0, e.translationY); })
     .onEnd((e) => {
       if (e.translationY > 60 || e.velocityY > 600) { sheetFling.value = 1; runOnJS(onClose)(); }
-      else y.value = withSpring(0, { damping: 18, stiffness: 240 });
+      else y.value = withSpring(0, { damping: 31, stiffness: 240 });
     });
   const style = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
   return { gesture, style };
@@ -2478,7 +2478,7 @@ const styleDefinitions = StyleSheet.create({
   trayStrip: { position: 'absolute', left: 0, right: 0, top: 0 },
   // The faces' row: the sheet's margin at either end, and a little room above for the open ring's breath.
   trayRow: { paddingHorizontal: TRAY_PAD, paddingTop: 6, paddingBottom: 6, gap: TRAY_GAP, alignItems: 'flex-start' },
-  // One player: 6 + (64 + 13) + 2 + 16 + 3 + 19 + 2 + 14 + 6 = TRAY_BODY_H, the face's ring and its words.
+  // One player: 6 + (64 + 13) + 2 + 16 + 3 + 19 + 2 + 14 + 6 = TRAY_BODY_H, the face's ring and its words (a rating's "Not verified" adds its line; the row is measured).
   trayFace: { width: TRAY_ITEM_W, alignItems: 'center' },
   trayName: { ...typography.smallStrong, color: colors.text, marginTop: 2, maxWidth: TRAY_ITEM_W },
   trayLevel: { alignSelf: 'center', marginTop: 3 },

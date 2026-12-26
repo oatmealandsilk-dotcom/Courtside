@@ -227,7 +227,7 @@ function LikeBurst({ token, played }: { token: number; played: { current: number
     scale.setValue(0.5);
     opacity.setValue(1);
     Animated.parallel([
-      Animated.spring(scale, { toValue: 1, useNativeDriver: true, speed: 60, bounciness: 12 }),
+      Animated.spring(scale, { toValue: 1, useNativeDriver: true, speed: 60, bounciness: 0 }),
       Animated.sequence([
         Animated.delay(220),
         Animated.timing(opacity, { toValue: 0, duration: 160, useNativeDriver: true }),

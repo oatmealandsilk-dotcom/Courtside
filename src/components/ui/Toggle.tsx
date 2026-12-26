@@ -9,7 +9,7 @@ import { KNOB_COLOR, KNOB_SHADOW, TOGGLE, TRAVEL, trackOff, trackOn } from './to
 
 const { W, H, KNOB, PAD, STRETCH } = TOGGLE;
 /** A gentle spring: the knob glides over and settles, with only a breath of overshoot. */
-const GLIDE = { damping: 18, stiffness: 260, mass: 0.75 } as const;
+const GLIDE = { damping: 28, stiffness: 260, mass: 0.75 } as const;
 
 /**
  * The switch, drawn by us so it reads the same in every theme: off is a

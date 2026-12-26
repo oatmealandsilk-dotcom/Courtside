@@ -2835,9 +2835,10 @@ const STEPS = [
     after: async (page) => {
       await page.tap({ text: 'That’s Sam' });
       await page.waitFor({ text: 'You’re in with Sam.' }, 10000);
-      // On the court (COURT_SETUP) the surface is asked first, then the name's page says who invited them.
+      // Your court first (ASK_PAGES), then the name's page says who invited them.
       await page.waitFor({ text: 'Pick your court' }, 15000);
       await page.tap({ text: 'Continue' });
+      await page.waitFor({ text: 'What’s your name?' }, 15000);
       await page.waitFor({ text: 'Invited by @samhits' }, 15000);
       // Every step after this one plays an account that has already said.
       await page.eval("sessionStorage.removeItem('courtside-demo-invite'); true");
@@ -2899,8 +2900,8 @@ const STEPS = [
     title: 'Setup: "How did you find CourtSide?" is optional',
     async run(page) {
       await page.goto('/onboarding?as=you');
-      // Setup on the court (Dec 25, features/onboarding/court): one question a page. A surface paints the court, then the
-      // name, the level (a step, or the number typed), and how they hit it, with this question under it.
+      // One question a page (Dec 25, features/onboarding/ask): the court, the name, the town on a map, the level (one of the list, or
+      // the number typed), and how they hit it, with this question under it.
       await page.waitFor({ text: 'Pick your court' }, 45000);
       await page.tap({ label: 'Clay' });
       await page.tap({ text: 'Continue' });
@@ -2910,7 +2911,7 @@ const STEPS = [
       if (!(await page.eval("[...document.querySelectorAll('input')].some((i) => i.value.trim().length > 1)"))) { await page.tap({ label: 'Name' }); await page.type('Alex Rivera'); }
       await page.tap({ text: 'Continue' });
       // The town has its own page, on the map (Dec 25, owner: "push the city more in the sign up to show the map").
-      await page.waitFor({ text: 'Where do you play?' });
+      await page.waitFor({ text: /Where do you play\?$/ });
       if (!(await page.eval("[...document.querySelectorAll('input')].some((i) => i.value.includes('Los Angeles'))"))) { await page.tap({ label: 'Town' }); await page.type('Los Ang'); await page.waitFor({ label: 'Use Los Angeles, CA' }); await page.tap({ label: 'Use Los Angeles, CA' }); }
       // Its courts are counted under the question.
       await page.waitFor({ text: /places to play around Los Angeles/ }, 15000);
