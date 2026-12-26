@@ -4,7 +4,7 @@ import { router, useLocalSearchParams, type Href } from 'expo-router';
 
 import { BrandMark } from '@/components/BrandMark';
 import { Button } from '@/components/ui';
-import { QuietButton, SetupProgress, setupLook } from '@/components/setup/SetupBits';
+import { QuietButton, SetupFooter, SetupProgress, setupLook } from '@/components/setup/SetupBits';
 import { useSetupCount } from '@/features/onboarding/setupCount';
 import { ONBOARDING_V2 } from '@/features/onboarding/onboardingV2';
 import { AdultBlock, AgeLine, AgeReadout, AnswerCard, AnswerList, AnswerRow, FooterFade, NoBirthdayBlock, PrivacyLine, ProtectionsCard, Rise, UnlockCard } from '@/components/age/AgeBits';
@@ -27,6 +27,10 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { webHitArea } from '@/lib/webHitArea';
+import { TermsCheck } from '@/components/TermsCheck';
+import { CourtPage } from '@/features/onboarding/court/CourtPage';
+import { courtSoFar } from '@/features/onboarding/court/CourtStage';
+import { COURT_SETUP } from '@/features/onboarding/court/switch';
 
 /**
  * Dec 22 polish: "Add my birthday instead" is a 13pt word on 4pt of padding; a browser ignores its hitSlop, so on the
@@ -84,6 +88,14 @@ export default function Birthday() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [blocked, setBlocked] = useState(false);
+  // On the court (COURT_SETUP; Dec 25, owner: "put community guidelines just somewhere where people just check a small box"):
+  // an account that has not agreed yet (a Google or Apple sign-up) ticks the terms here, and skips the rules' own page.
+  const onCourt = COURT_SETUP && v2;
+  const asksTerms = onCourt && !isGuest && isSupabaseConfigured && remoteLoaded && termsVersion !== TERMS_VERSION;
+  const [agreed, setAgreed] = useState(false);
+  const termsHold = asksTerms && !agreed;
+  /** Saves the tick, before the age: the app moves on by itself as soon as the age is on file. */
+  const saveTerms = async () => { if (asksTerms && agreed) await actions.acceptTerms(); };
   // Android's Back leaves the app, as on any first page (see agree.tsx): this
   // is the age check every new account is shown. From Settings it goes back
   // there; on the 13-or-older question it goes back to the birthday.
@@ -119,9 +131,12 @@ export default function Birthday() {
     if (!birthDate) { setError('Enter a real date, like 04 17 2008.'); return; }
     // A visitor with no account: under 13 is told what anyone under 13 is told, never asked to join; anyone else is.
     if (isGuest) { if (yearsOld(birthDate) < 13) setBlocked(true); else askToJoin(); return; }
+    if (termsHold) return;
     setBusy(true);
     setError('');
     try {
+      // Someone under 13 is turned away: nothing is agreed to on their behalf.
+      if (yearsOld(birthDate) >= 13) await saveTerms();
       const result = await actions.confirmBirthDate(birthDate);
       if (result === 'under13') { setBlocked(true); return; }
       done();
@@ -132,10 +147,11 @@ export default function Birthday() {
     }
   };
   const over13 = async () => {
-    if (busy || askToJoin()) return;
+    if (busy || termsHold || askToJoin()) return;
     setBusy(true);
     setError('');
     try {
+      await saveTerms();
       await actions.skipBirthday();
       leave(() => router.replace(next.current));
     } catch {
@@ -164,6 +180,55 @@ export default function Birthday() {
           : <Button label="Back to log in" variant="ghost" onPress={() => router.replace('/sign-in')} />}
         {curtain}
       </View>
+    );
+  }
+
+  if (onCourt) {
+    const skipping = step === 'skip';
+    return (
+      <>
+        <CourtPage
+          scene={courtSoFar(currentUser)}
+          count={setupCount}
+          step={step}
+          share={short ? 0.2 : 0.29}
+          title={skipping ? 'Are you 13 or older?' : 'When’s your birthday?'}
+          lead={skipping ? undefined : 'Optional. It keeps younger players safe.'}
+          foot={(under) => (
+            // Skip for now stays as plain to see as Continue, beside it (Apple, 5.1.1(v)).
+            <SetupFooter
+              edge={under}
+              // Under 13 needs no tick: they are turned away, not signed up.
+              primary={skipping
+                ? { label: 'Continue', loading: busy, disabled: !answer || (answer === 'over' && termsHold), onPress: () => { if (answer === 'over') void over13(); else if (answer === 'under') void under13(); } }
+                : { label: 'Continue', loading: busy, disabled: !ready || termsHold, onPress: () => { void submit(); } }}
+              link={skipping
+                ? { label: 'Add my birthday', disabled: busy, onPress: () => { setStep('date'); setError(''); setAnswer(null); } }
+                : { label: 'Skip for now', disabled: busy, onPress: () => { setStep('skip'); setError(''); } }}
+            >
+              {asksTerms ? <TermsCheck checked={agreed} onChange={setAgreed} onGuidelines={() => router.push('/guidelines')} /> : null}
+            </SetupFooter>
+          )}
+        >
+          {skipping ? (
+            <View style={styles.answers}>
+              <AnswerList>
+                <AnswerRow first title="I’m 13 or older" detail="13 or older today" selected={answer === 'over'} disabled={busy} onPress={() => { setAnswer('over'); setError(''); }} />
+                <AnswerRow title="I’m under 13" detail="12 or younger today" selected={answer === 'under'} disabled={busy} onPress={() => { setAnswer('under'); setError(''); }} />
+              </AnswerList>
+              {error ? <Text style={styles.error}>{error}</Text> : null}
+            </View>
+          ) : (
+            <>
+              {look === 'a'
+                ? <DateWheel plain value={wheel} onChange={(next) => { setWheel(next); setError(''); }} rowHeight={short ? 32 : 36} label="Birthday (optional)" />
+                : <BirthdaySegments value={date} onChange={(next) => { setDate(next); setError(''); }} onSubmit={() => { if (ready) void submit(); }} />}
+              <AgeLine {...parts} error={error} />
+            </>
+          )}
+        </CourtPage>
+        {curtain}
+      </>
     );
   }
 

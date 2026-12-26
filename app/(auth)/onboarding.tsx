@@ -1,6 +1,6 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Keyboard, Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/goBack';
 import { useAndroidBack } from '@/lib/androidBack';
@@ -16,6 +16,13 @@ import { Wash } from '@/components/Wash';
 import { InvitedBy } from '@/components/setup/InvitedBy';
 import { useSetupCount } from '@/features/onboarding/setupCount';
 import { ONBOARDING_V2 } from '@/features/onboarding/onboardingV2';
+import { CourtMapSnapshots } from '@/components/map/CourtMapThumb';
+import { CourtPage } from '@/features/onboarding/court/CourtPage';
+import { TownMap, useTownCourts } from '@/features/onboarding/court/TownMap';
+import { useMyCity } from '@/features/players/useMyCity';
+import { courtSoFar } from '@/features/onboarding/court/CourtStage';
+import { LevelSteps, SurfacePicks } from '@/features/onboarding/court/Picks';
+import { COURT_SETUP } from '@/features/onboarding/court/switch';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { SCALES } from '@/features/players/ratingScales';
 import { linkNeededFor, proofLinkOk } from '@/features/players/ratingProof';
@@ -142,6 +149,9 @@ const COACH_STEPS = [3, 4];
  */
 const FOUND_VIA_STEP: number = 1;
 
+/** Setup's questions on the court, in order. */
+const BEATS = ['court', 'about', 'town', 'level', 'game'] as const;
+
 const round = (n: number, decimals: number) => Number(n.toFixed(decimals));
 
 /** How long after Continue, Finish or Skip moves on that another tap on them is let go (a double tap's second). */
@@ -220,7 +230,11 @@ function OnboardingSteps() {
   const firstHere = position <= 0 || (editing && step === openedOn);
   // Joining (not changing saved answers): one step count across all of setup, and setup's shared buttons (Oct 20 sweep).
   const setupRun = !editing && !forCoach && params.from !== 'profile';
-  const setupCount = useSetupCount(step === 0 ? 'about' : 'game', setupRun);
+  // On the court (COURT_SETUP), joining is four questions, one a page, over the same two steps: the first three are
+  // About you's, the last is Your game's.
+  const onCourt = COURT_SETUP && ONBOARDING_V2 && setupRun;
+  const [beat, setBeat] = useState(0);
+  const setupCount = useSetupCount(onCourt ? BEATS[beat] : step === 0 ? 'about' : 'game', setupRun);
   // The sign-up redraw (ONBOARDING_V2): only while joining. Game details, Edit rating, the coach's
   // setup and the profile's "finish setting up" stay exactly as they are.
   const v2 = ONBOARDING_V2 && setupRun;
@@ -241,6 +255,10 @@ function OnboardingSteps() {
 
   const existing = currentUser?.profile;
   const [name, setName] = useState(currentUser?.name ?? '');
+  // Joining, the page can open a moment before the account is here: its name goes in the box then, unless one is being typed.
+  const named = useRef(!!currentUser?.name);
+  const nameSoFar = setupRun ? currentUser?.name : undefined;
+  useEffect(() => { if (named.current || !nameSoFar) return; named.current = true; setName((typed) => typed || nameSoFar); }, [nameSoFar]);
   const [location, setLocation] = useState(currentUser?.location ?? '');
   const [cityAt, setCityAt] = useState(currentUser?.cityAt ?? null);
   // The live card's town (round 2 review): only a picked town, or what is in the box once it is left, never each keystroke ("Los Ang").
@@ -252,7 +270,12 @@ function OnboardingSteps() {
   // The narrowest phones (320): "Your game"'s switches keep the plain look's smaller words, and Hand and Backhand share
   // the row evenly, or a browser cuts them short ("Ri…", "Indo…").
   const narrow = windowWidth < 350;
-  const changeTown = (next: string, at: { lat: number; lng: number } | null) => { setLocation(next); setCityAt(at); typedTown.current = next; if (at) setCardTown(next); };
+  const changeTown = (next: string, at: { lat: number; lng: number } | null) => { setLocation(next); setCityAt(at); typedTown.current = next; if (at) { setCardTown(next); setTownOpen(false); if (onCourt) Keyboard.dismiss(); } };
+  // The town's own page of setup on the court: the map lies over the court, and gives way to the keyboard while a town is typed.
+  const [townOpen, setTownOpen] = useState(false);
+  const [mapUp, setMapUp] = useState(false);
+  const { city: mapTown } = useMyCity(onCourt && currentUser && cardTown.trim() ? { ...currentUser, location: cardTown.trim(), cityAt: cityAt && location === cardTown ? cityAt : undefined } : null);
+  const townCourts = useTownCourts(onCourt ? mapTown : null);
   const [skillSystem, setSkillSystem] = useState<'NTRP' | 'UTR'>(existing?.skillSystem === 'UTR' ? 'UTR' : 'NTRP');
   // Joining, the rating starts empty (Oct 5): it used to start at 3.5, and
   // beginners kept it and were matched at the wrong level. "Not sure?" under
@@ -604,10 +627,25 @@ function OnboardingSteps() {
       moving.current = false;
     }
   };
+  /** Setup on the court: on to the next question, saving as the old steps did once each is left. */
+  const beatOn = async () => {
+    if (settling() || askToJoin()) return;
+    if (beat === BEATS.length - 1) { finish(); return; }
+    moving.current = true;
+    try {
+      if (beat === 1 && asksInviter && !(await claimCode())) return;
+      haptics.tap();
+      setBeat(beat + 1);
+      moveTo(BEATS[beat + 1] === 'game' ? 1 : 0);
+    } finally {
+      moving.current = false;
+    }
+  };
+  const beatBack = () => { setBeat(beat - 1); setStep(0); };
   const back = () => setStep(order[position - 1] ?? step - 1);
   // Android's Back goes back a step, as the Back button on the page does. At
   // sign-up this is the only page, so before, it left the app and lost the steps.
-  useAndroidBack(() => { if (firstHere) return false; back(); return true; });
+  useAndroidBack(() => { if (onCourt) { if (!beat) return false; beatBack(); return true; } if (firstHere) return false; back(); return true; });
   // Setup for joining, open for an account the server says is set up already (owner, Oct 20: "It's
   // making me reinput everything and my account basically got reset"): it leaves for the start page,
   // in place of this one, and the form is never shown, so its blank boxes can never be saved over
@@ -692,82 +730,96 @@ function OnboardingSteps() {
   const inviteShown = inviteOpen || !!prefilled || !!inviteCode || !!inviteNote;
 
   // About you, redrawn: who you are, your rating on one row, years playing, and "Invited by" only when wanted.
-  const aboutV2 = (
+  // In parts, since setup on the court (COURT_SETUP) asks them a page at a time.
+  const townBlock = (
+    <View style={[styles.v2You, styles.v2Inset]}>
+      <LocationField row value={location} onChange={changeTown} onOpen={() => setTownOpen(true)} onSettle={() => { setCardTown(typedTown.current); setTownOpen(false); }} />
+    </View>
+  );
+  const youBlock = (
+    <View style={styles.v2You}>
+      {/* Name and town as one inset list, each label beside its box (round 2: two boxes with labels over them took about 40pt more). */}
+      <View style={styles.v2Inset}>
+        <View style={styles.v2FieldRow}>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2FieldLabel}>Name</Text>
+          <View style={styles.v2FieldBox}>
+            <Field row accessibilityLabel="Name" placeholder="Your name" value={name} onChangeText={setName} autoCapitalize="words" maxLength={60} />
+          </View>
+        </View>
+        {onCourt ? null : (
+          <>
+            <View style={styles.v2Hairline} />
+            <LocationField row value={location} onChange={changeTown} onSettle={() => setCardTown(typedTown.current)} />
+          </>
+        )}
+      </View>
+      {currentUser?.ageGroup === 'teen' ? (
+        <View style={[styles.v2Inset, styles.v2PrivRow]}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.privacyTitle}>Private account</Text>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2Note}>{currentUser.isPrivate ? 'Only people you approve see your posts.' : 'Anyone can see your posts.'}</Text>
+          </View>
+          <Toggle value={!!currentUser.isPrivate} onChange={actions.setPrivateAccount} accessibilityLabel="Private account" />
+        </View>
+      ) : null}
+    </View>
+  );
+  const ratingBlock = (
+    <View style={styles.v2Section}>
+      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2SmallLabel}>Rating</Text>
+      <View style={styles.v2RatingRow}>
+        <View style={{ flex: 1 }}>
+          <Field accessibilityLabel="Rating" value={ratingText} onChangeText={typeRating} placeholder={skillSystem === 'UTR' ? 'e.g. 6.0' : 'e.g. 3.5'} keyboardType="decimal-pad" selectTextOnFocus />
+        </View>
+        <View style={styles.v2System}>
+          <SegmentedControl<'NTRP' | 'UTR'> calm accessibilityLabel="Rating system" value={skillSystem} onChange={changeSystem} segments={[{ value: 'NTRP', label: 'NTRP' }, { value: 'UTR', label: 'UTR' }]} />
+        </View>
+      </View>
+      <View style={styles.v2NoteRow}>
+        {/* On the court the steps over the box say the level in words already. */}
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.v2Note, { flex: 1 }]}>{ratingValid ? (onCourt ? '' : band.label) : ratingText.trim() ? `Enter ${scale.min.toFixed(1)}–${scale.max.toFixed(1)}` : ''}</Text>
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: levelsOpen }} accessibilityLabel="Not sure of your rating? Pick your level" hitSlop={NOT_SURE_SLOP} style={NOT_SURE_HIT} onPress={() => { haptics.tap(); setLevelsOpen((o) => !o); }}>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2NotSure}>{levelsOpen ? 'Close' : 'Not sure?'}</Text>
+        </Pressable>
+      </View>
+      {/* Dec 22 polish: a shut Collapse still takes the section's 8pt gap, so the two shut ones under "Not sure?"
+          left 16pt of air nobody could see the reason for (Years playing sat further down than Rating sat under
+          Town). Held together with the gap taken back, each fold carries its own 8 inside it: open, the spacing is
+          exactly as before; shut, nothing. */}
+      <View style={styles.v2Folds}>
+        <Collapse open={proofShown}>
+          <View style={styles.v2FoldIn}>
+            <RatingProofField value={proofLink} onChangeText={setProofLink} claim={existing?.ratingClaim} />
+          </View>
+        </Collapse>
+        <Collapse open={levelsOpen}>
+          <View style={styles.v2FoldIn}>
+            <View style={[styles.v2Inset, styles.v2Levels]}>
+              {levels.map((l, i) => (
+                <Row key={l.label} check label={l.label} detail={`${skillSystem} ${l.value.toFixed(1)}`} selected={ratingValid && rating === l.value} first={i === 0} onPress={() => pickLevel(l.value)} />
+              ))}
+            </View>
+          </View>
+        </Collapse>
+      </View>
+    </View>
+  );
+  const yearsBlock = (
+    <View style={styles.v2Section}>
+      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2SmallLabel}>Years playing</Text>
+      <View style={styles.v2YearsRow}>
+        <View style={styles.v2YearBox}>
+          <Field accessibilityLabel="How many years have you played?" placeholder="e.g. 5" value={yearsText} onChangeText={typeYears} keyboardType="number-pad" selectTextOnFocus />
+        </View>
+        <Pressable accessibilityRole="button" accessibilityState={{ selected: underOne }} accessibilityLabel="Less than 1 year" onPress={pickUnderOne} style={[styles.v2Chip, underOne && styles.v2ChipOn]}>
+          <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.v2ChipText, underOne && { color: colors.brandInk }]}>Less than 1</Text>
+        </Pressable>
+      </View>
+      {yearNoteV2 ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2Note} accessibilityLiveRegion="polite">{yearNoteV2}</Text> : null}
+    </View>
+  );
+  const invitedBlock = (
     <>
-      {liveCard(false)}
-      <View style={styles.v2You}>
-        {/* Name and town as one inset list, each label beside its box (round 2: two boxes with labels over them took about 40pt more). */}
-        <View style={styles.v2Inset}>
-          <View style={styles.v2FieldRow}>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2FieldLabel}>Name</Text>
-            <View style={styles.v2FieldBox}>
-              <Field row accessibilityLabel="Name" placeholder="Your name" value={name} onChangeText={setName} autoCapitalize="words" maxLength={60} />
-            </View>
-          </View>
-          <View style={styles.v2Hairline} />
-          <LocationField row value={location} onChange={changeTown} onSettle={() => setCardTown(typedTown.current)} />
-        </View>
-        {currentUser?.ageGroup === 'teen' ? (
-          <View style={[styles.v2Inset, styles.v2PrivRow]}>
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.privacyTitle}>Private account</Text>
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2Note}>{currentUser.isPrivate ? 'Only people you approve see your posts.' : 'Anyone can see your posts.'}</Text>
-            </View>
-            <Toggle value={!!currentUser.isPrivate} onChange={actions.setPrivateAccount} accessibilityLabel="Private account" />
-          </View>
-        ) : null}
-      </View>
-      <View style={styles.v2Section}>
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2SmallLabel}>Rating</Text>
-        <View style={styles.v2RatingRow}>
-          <View style={{ flex: 1 }}>
-            <Field accessibilityLabel="Rating" value={ratingText} onChangeText={typeRating} placeholder={skillSystem === 'UTR' ? 'e.g. 6.0' : 'e.g. 3.5'} keyboardType="decimal-pad" selectTextOnFocus />
-          </View>
-          <View style={styles.v2System}>
-            <SegmentedControl<'NTRP' | 'UTR'> calm accessibilityLabel="Rating system" value={skillSystem} onChange={changeSystem} segments={[{ value: 'NTRP', label: 'NTRP' }, { value: 'UTR', label: 'UTR' }]} />
-          </View>
-        </View>
-        <View style={styles.v2NoteRow}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.v2Note, { flex: 1 }]}>{ratingValid ? band.label : ratingText.trim() ? `Enter ${scale.min.toFixed(1)}–${scale.max.toFixed(1)}` : ''}</Text>
-          <Pressable accessibilityRole="button" accessibilityState={{ expanded: levelsOpen }} accessibilityLabel="Not sure of your rating? Pick your level" hitSlop={NOT_SURE_SLOP} style={NOT_SURE_HIT} onPress={() => { haptics.tap(); setLevelsOpen((o) => !o); }}>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2NotSure}>{levelsOpen ? 'Close' : 'Not sure?'}</Text>
-          </Pressable>
-        </View>
-        {/* Dec 22 polish: a shut Collapse still takes the section's 8pt gap, so the two shut ones under "Not sure?"
-            left 16pt of air nobody could see the reason for (Years playing sat further down than Rating sat under
-            Town). Held together with the gap taken back, each fold carries its own 8 inside it: open, the spacing is
-            exactly as before; shut, nothing. */}
-        <View style={styles.v2Folds}>
-          <Collapse open={proofShown}>
-            <View style={styles.v2FoldIn}>
-              <RatingProofField value={proofLink} onChangeText={setProofLink} claim={existing?.ratingClaim} />
-            </View>
-          </Collapse>
-          <Collapse open={levelsOpen}>
-            <View style={styles.v2FoldIn}>
-              <View style={[styles.v2Inset, styles.v2Levels]}>
-                {levels.map((l, i) => (
-                  <Row key={l.label} check label={l.label} detail={`${skillSystem} ${l.value.toFixed(1)}`} selected={ratingValid && rating === l.value} first={i === 0} onPress={() => pickLevel(l.value)} />
-                ))}
-              </View>
-            </View>
-          </Collapse>
-        </View>
-      </View>
-      <View style={styles.v2Section}>
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2SmallLabel}>Years playing</Text>
-        <View style={styles.v2YearsRow}>
-          <View style={styles.v2YearBox}>
-            <Field accessibilityLabel="How many years have you played?" placeholder="e.g. 5" value={yearsText} onChangeText={typeYears} keyboardType="number-pad" selectTextOnFocus />
-          </View>
-          <Pressable accessibilityRole="button" accessibilityState={{ selected: underOne }} accessibilityLabel="Less than 1 year" onPress={pickUnderOne} style={[styles.v2Chip, underOne && styles.v2ChipOn]}>
-            <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.v2ChipText, underOne && { color: colors.brandInk }]}>Less than 1</Text>
-          </Pressable>
-        </View>
-        {yearNoteV2 ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2Note} accessibilityLiveRegion="polite">{yearNoteV2}</Text> : null}
-      </View>
-      {/* Round 2 review: the page's spare height goes here, so "Invited by" sits just over Continue with no empty middle (none on an SE). */}
-      {asksInviter && (inviter?.handle || inviter?.canSet) ? <View style={styles.v2Spring} /> : null}
       {asksInviter && inviter?.handle && !inviter.canSet ? (
         <View style={[styles.v2Section, styles.v2InvitedRow]}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2Note} accessibilityLabel={`Invited by @${inviter.handle}`}>Invited by @{inviter.handle}</Text>
@@ -799,40 +851,57 @@ function OnboardingSteps() {
       ) : null}
     </>
   );
+  const aboutV2 = (
+    <>
+      {liveCard(false)}
+      {youBlock}
+      {ratingBlock}
+      {yearsBlock}
+      {/* Round 2 review: the page's spare height goes here, so "Invited by" sits just over Continue with no empty middle (none on an SE). */}
+      {asksInviter && (inviter?.handle || inviter?.canSet) ? <View style={styles.v2Spring} /> : null}
+      {invitedBlock}
+    </>
+  );
 
   // Your game, redrawn: the style as one pop-up row, hand and backhand side by side, the surface, then the optional question.
+  const styleBlock = (
+    <View style={[styles.v2Inset, styles.v2GameFirst]}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: styleOpen }} accessibilityLabel="Style of play" onPress={() => setStyleOpen((o) => !o)} style={({ pressed }) => [styles.v2StyleRow, pressed && { backgroundColor: colors.surfaceAlt }]}>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2StyleLabel}>Style</Text>
+        <View style={styles.v2StyleValue}>
+          {/* None picked yet: said as not set, in the boxes' own placeholder ink, until one is tapped below. */}
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.v2StyleNow, !styleNow && styles.notSet]} numberOfLines={1}>{styleNow ? styleNow.label : 'Not set'}</Text>
+          <Animated.View style={{ transform: [{ rotate: chevronTurn.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '180deg'] }) }] }}>
+            <Ionicons name="chevron-down" size={16} color={colors.textMuted} />
+          </Animated.View>
+        </View>
+      </Pressable>
+      <Collapse open={styleOpen}>
+        {PLAY_STYLES.filter((p) => p.value !== playStyle).map((p) => (
+          <Row key={p.value} check label={p.label} detail={p.detail} selected={false} first={false} onPress={() => { pick(setPlayStyle)(p.value); setStyleOpen(false); }} />
+        ))}
+      </Collapse>
+    </View>
+  );
+  const handBlock = (
+    <View style={[styles.twoCol, styles.v2GameRow]}>
+      <View style={{ flex: 1 }}>
+        <Group label="Hand">
+          <SegmentedControl<Handedness> calm={!narrow} value={handedness ?? null} onChange={pick(setHandedness)} segments={[{ value: 'right', label: 'Right' }, { value: 'left', label: 'Left' }]} />
+        </Group>
+      </View>
+      <View style={{ flex: 1 }}>
+        <Group label="Backhand">
+          <SegmentedControl<Backhand> calm={!narrow} value={backhand ?? null} onChange={pick(setBackhand)} segments={[{ value: 'two-handed', label: 'Two' }, { value: 'one-handed', label: 'One' }]} />
+        </Group>
+      </View>
+    </View>
+  );
   const gameV2 = (
     <>
       {liveCard(true)}
-      <View style={[styles.v2Inset, styles.v2GameFirst]}>
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: styleOpen }} accessibilityLabel="Style of play" onPress={() => setStyleOpen((o) => !o)} style={({ pressed }) => [styles.v2StyleRow, pressed && { backgroundColor: colors.surfaceAlt }]}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2StyleLabel}>Style</Text>
-          <View style={styles.v2StyleValue}>
-            {/* None picked yet: said as not set, in the boxes' own placeholder ink, until one is tapped below. */}
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.v2StyleNow, !styleNow && styles.notSet]} numberOfLines={1}>{styleNow ? styleNow.label : 'Not set'}</Text>
-            <Animated.View style={{ transform: [{ rotate: chevronTurn.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '180deg'] }) }] }}>
-              <Ionicons name="chevron-down" size={16} color={colors.textMuted} />
-            </Animated.View>
-          </View>
-        </Pressable>
-        <Collapse open={styleOpen}>
-          {PLAY_STYLES.filter((p) => p.value !== playStyle).map((p) => (
-            <Row key={p.value} check label={p.label} detail={p.detail} selected={false} first={false} onPress={() => { pick(setPlayStyle)(p.value); setStyleOpen(false); }} />
-          ))}
-        </Collapse>
-      </View>
-      <View style={[styles.twoCol, styles.v2GameRow]}>
-        <View style={{ flex: 1 }}>
-          <Group label="Hand">
-            <SegmentedControl<Handedness> calm={!narrow} value={handedness ?? null} onChange={pick(setHandedness)} segments={[{ value: 'right', label: 'Right' }, { value: 'left', label: 'Left' }]} />
-          </Group>
-        </View>
-        <View style={{ flex: 1 }}>
-          <Group label="Backhand">
-            <SegmentedControl<Backhand> calm={!narrow} value={backhand ?? null} onChange={pick(setBackhand)} segments={[{ value: 'two-handed', label: 'Two' }, { value: 'one-handed', label: 'One' }]} />
-          </Group>
-        </View>
-      </View>
+      {styleBlock}
+      {handBlock}
       <View style={[styles.v2Section, styles.v2GameRow]}>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.groupLabel}>Surface</Text>
         <SegmentedControl<SurfacePreference> calm={!narrow} value={surface ?? null} onChange={pick(setSurface)} segments={SURFACES} />
@@ -843,6 +912,90 @@ function OnboardingSteps() {
 
   const v2Leads = currentUser && notKnownAdult(currentUser) ? V2_TEEN_LEADS : V2_LEADS;
   if (setUpAlready) return <View style={[styles.root, styles.waiting]}><CourtSpinner size={28} /></View>;
+  const invitedBy = asksWhoFirst ? (
+    <InvitedBy
+      initial={prefilled}
+      search={actions.searchInviteCodes}
+      preview={actions.previewInviteCode}
+      claim={actions.claimInviteCode}
+      onDone={(claimed, typed) => {
+        setWhoAnswered(true);
+        if (claimed && typed) noteTypedInviter(currentUserId);
+        if (claimed) {
+          setInviter({ id: claimed.id, handle: claimed.handle, canSet: false });
+          setInviteNote(undefined);
+          // Not followed automatically (an adult and a teen): the Follow button waits under "Invited by".
+          if (!claimed.followed) setFollowOffer({ id: claimed.id, handle: claimed.handle });
+        } else {
+          // "No one invited me": nothing is saved for them on Continue either.
+          setInviteCode('');
+          setPrefilled(null);
+        }
+      }}
+    />
+  ) : null;
+  if (onCourt) {
+    const teen = !!currentUser && notKnownAdult(currentUser);
+    const words = [
+      { title: 'Pick your court', lead: 'The surface you play on most.' },
+      { title: 'What’s your name?', lead: teen ? 'Your friends find you by it.' : 'It’s how other players know you.' },
+      // The town on a map, with its courts, before it is asked for (Dec 25, owner: "push the city more in the sign up to show the map").
+      { title: 'Where do you play?', lead: !cardTown.trim() ? 'Your map opens on your town.' : townCourts?.length ? `${townCourts.length === 1 ? '1 place' : `${townCourts.length} places`} to play around ${cardTown.split(',')[0].trim()}.` : `Your map opens on ${cardTown.split(',')[0].trim()}.` },
+      { title: 'What’s your level?', lead: teen ? 'Your friends see it on your profile.' : 'We match you with players around it.' },
+      { title: 'How do you play?', lead: 'It shows on your profile.' },
+    ][beat];
+    const soFar = courtSoFar(currentUser);
+    const firstName = name.trim().split(/\s+/)[0];
+    const page = BEATS[beat];
+    const noTown = page === 'town' && !location.trim();
+    const ready = page === 'about' ? name.trim().length > 0 && !claiming : page === 'town' ? !noTown : page === 'level' ? ratingValid && proofHolds && yearValid : true;
+    return (
+      <View style={styles.root}>
+        {/* Where a phone draws the town page's map pictures: first, so the page covers it. */}
+        {page === 'town' ? <CourtMapSnapshots /> : null}
+        <CourtPage
+          scene={{
+            ...soFar,
+            surface: surface ?? soFar.surface,
+            // They walk on once they put their name to it.
+            me: draft && beat > 0 ? { ...draft, name: name.trim() || draft.name } : null,
+            plate: firstName ? { name: firstName, line: (ratingValid && beat > 2 ? `${skillSystem} ${rating.toFixed(1)}` : cardTown.split(',')[0].trim()) || undefined } : null,
+            side: handedness === 'left' ? 'left' : 'right',
+            rally: page === 'game',
+          }}
+          count={setupCount}
+          over={page === 'town' ? (tall) => <TownMap height={tall} at={mapTown} courts={townCourts} onUp={setMapUp} /> : undefined}
+          overUp={mapUp}
+          raise={page === 'town' && townOpen}
+          step={page}
+          share={page === 'town' ? 0.64 : page === 'court' ? 0.56 : page === 'about' ? 0.44 : 0.34}
+          title={words.title}
+          lead={words.lead}
+          foot={(under) => (
+            <SetupFooter
+              edge={under}
+              primary={{ label: page === 'game' && (!setupCount || setupCount.index === setupCount.total - 1) ? 'Finish' : 'Continue', disabled: !ready, loading: claiming, onPress: () => void beatOn() }}
+              // Asked for, never required: with no town yet the way past it is its own words, and Continue waits for one.
+              secondary={noTown ? { label: 'Skip for now', onPress: () => void beatOn() } : undefined}
+              link={beat > 0 ? { label: 'Back', onPress: beatBack } : undefined}
+            />
+          )}
+        >
+          {page === 'court' ? <SurfacePicks value={surface} onChange={pick(setSurface)} />
+            : page === 'about' ? <View style={styles.courtFirst}>{youBlock}{invitedBlock}</View>
+            : page === 'town' ? <View style={styles.courtFirst}>{townBlock}</View>
+            : page === 'level' ? (
+              <>
+                <LevelSteps levels={levels} value={ratingValid ? rating : null} system={skillSystem} onChange={pickLevel} />
+                {ratingBlock}
+                {yearsBlock}
+              </>
+            ) : <View style={styles.courtFirst}>{handBlock}{styleBlock}{asksFoundVia ? foundViaBlockV2 : null}</View>}
+        </CourtPage>
+        {invitedBy}
+      </View>
+    );
+  }
   return (
     <KeyboardScrollContext.Provider value={Platform.OS === 'web' ? null : keyboard.reveal}>
     <View style={[styles.root, { paddingTop: space.header }]}>
@@ -1159,28 +1312,7 @@ function OnboardingSteps() {
       )}
       {/* What scrolls up stops at the status bar, painted like the page behind it. */}
       {v2 ? <StatusShade wash={setupLook.wash} /> : null}
-      {asksWhoFirst ? (
-        <InvitedBy
-          initial={prefilled}
-          search={actions.searchInviteCodes}
-          preview={actions.previewInviteCode}
-          claim={actions.claimInviteCode}
-          onDone={(claimed, typed) => {
-            setWhoAnswered(true);
-            if (claimed && typed) noteTypedInviter(currentUserId);
-            if (claimed) {
-              setInviter({ id: claimed.id, handle: claimed.handle, canSet: false });
-              setInviteNote(undefined);
-              // Not followed automatically (an adult and a teen): the Follow button waits under "Invited by".
-              if (!claimed.followed) setFollowOffer({ id: claimed.id, handle: claimed.handle });
-            } else {
-              // "No one invited me": nothing is saved for them on Continue either.
-              setInviteCode('');
-              setPrefilled(null);
-            }
-          }}
-        />
-      ) : null}
+      {invitedBy}
     </View>
     </KeyboardScrollContext.Provider>
   );
@@ -1295,6 +1427,8 @@ const styleDefinitions = StyleSheet.create({
   skip: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
   skipText: { ...typography.smallStrong, color: colors.textMuted },
 
+  // On the court: the page's own gap is over the first block already.
+  courtFirst: { marginTop: -spacing.md },
   // The sign-up redraw (ONBOARDING_V2), joining only.
   v2Narrow: { maxWidth: 460 },
   // The title 24pt under the bar (the head's own 4pt gap and this).

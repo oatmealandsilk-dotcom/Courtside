@@ -1,8 +1,8 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { Wash } from '@/components/Wash';
 import React, { useEffect, useRef, useState } from 'react';
 import { BirthDateField } from '@/components/BirthDateField';
 import { OldEnoughCheck } from '@/components/OldEnoughCheck';
+import { SheetGlow } from '@/features/onboarding/court/SheetGlow';
 import { blockDevice, carryBirthDate, dropCarriedBirthDate, isDeviceBlocked, toBirthDate, yearsOld } from '@/features/age/ageCheck';
 import { readableInk } from '@/lib/badges';
 import { ActivityIndicator, AppState, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -12,7 +12,6 @@ import * as AppleAuthentication from 'expo-apple-authentication';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { BrandMark } from '@/components/BrandMark';
 import { TermsCheck } from '@/components/TermsCheck';
 import { Avatar, Button, Field } from '@/components/ui';
 import { isSupabaseConfigured } from '@/lib/supabase';
@@ -238,6 +237,13 @@ export default function SignIn() {
   // What a new account still needs, said on the grey button itself once something has been typed, in the form's own
   // order (a missed tick can be off the screen with the keyboard up). Never asks for the birthday, which is optional
   // (Apple 5.1.1(v)); a phone already turned away for age keeps "Create account", as nothing can be added there.
+  // Create account in two short halves (Dec 25, owner: "even cleaner, a bit less AI"): how they log in, then who they are.
+  // Only the drawing is split; everything typed stays, and nothing is sent until the second half's button.
+  const [half, setHalf] = useState<'login' | 'you'>('login');
+  const firstHalf = isSupabaseConfigured && mode === 'sign-up' && half === 'login';
+  const secondHalf = isSupabaseConfigured && mode === 'sign-up' && half === 'you';
+  const loginTyped = email.includes('@') && password.length >= 6;
+  const toYou = () => { if (!loginTyped || busy || via) return; setError(null); setNotice(null); setHalf('you'); };
   const anyTyped = !!name || handleTyped || !birthBlank || over13 || !!email || !!password || agreed;
   const missing = !isSupabaseConfigured || mode !== 'sign-up' || ageBlocked || !anyTyped ? undefined
     : !name.trim() ? 'Add your name'
@@ -489,7 +495,7 @@ export default function SignIn() {
   // Back from the inbox panel: the form fades back in (on the page's first draw it simply shows, with the page).
   const [leftInbox, setLeftInbox] = useState(false);
   // To the form they came from: "Wrong email?" after signing up is Create account again, with what they typed.
-  const backToForm = () => { if (sent?.from === 'sign-up') setMode('sign-up'); setLeftInbox(true); setSent(null); setError(null); setNotice(null); setCode(''); triedCode.current = null; };
+  const backToForm = () => { if (sent?.from === 'sign-up') { setMode('sign-up'); setHalf('login'); } setLeftInbox(true); setSent(null); setError(null); setNotice(null); setCode(''); triedCode.current = null; };
   // The welcome fading out on the web (see WEB above): kept on screen, untouchable, until its fade ends.
   // Then it is drawn as nothing for one moment ('hidden') before it goes (sweep Dec 15): its headline and pictures each
   // leave with a fade of their own, and the browser's copy of each, put in the nearest box on the page, was lifted out
@@ -512,13 +518,14 @@ export default function SignIn() {
   // The form's back arrow: to the saved accounts, from "another account" or
   // from Account center's Add account (which has already logged you out);
   // otherwise to the welcome. An iPhone has no other way back from these.
-  const showBack = (started && !chooser) || useAnother || !!add;
+  const showBack = (started && !chooser) || useAnother || !!add || secondHalf;
   // The website, opened with ?mode= (a visitor's Sign up or Log in, a join pop-up, an invite): the arrow goes back the
   // way the browser's would, to the posts they were reading (or the Feed when this page is the first), never to the
   // app's first-launch welcome, which has no tabs and no way back to them (sweep Dec 15, round 2). The iPhone app
   // reaches this form from its welcome, so there the arrow still goes to the welcome.
   const goBackHere = () => {
-    if (useAnother) backToAccounts();
+    if (secondHalf) { setHalf('login'); setError(null); }
+    else if (useAnother) backToAccounts();
     else if (add) { setMode('sign-in'); setError(null); setProviderError(null); router.replace('/sign-in'); }
     else if (WEB && asked) { if (router.canGoBack()) router.back(); else router.replace('/'); }
     else backToWelcome();
@@ -535,7 +542,7 @@ export default function SignIn() {
     if (WEB) { welcomeFade.value = withTiming(0, { duration: WELCOME_OUT_MS }); setLeaving('fading'); }
     setMode(next); setStarted(true); setError(null); setProviderError(null);
   };
-  const title = chooser ? 'Welcome back' : mode === 'sign-up' ? 'Create your account' : 'Log in';
+  const title = chooser ? 'Welcome back' : secondHalf ? 'About you' : mode === 'sign-up' ? 'Create your account' : 'Log in';
   // Came from "I'm in" on the peek (Oct 17): the form says what it is for, "Make a free account to join Sam's hit at 6pm".
   const [joining] = useState(() => { const t = peekShareTarget(); return t?.joinHit && t.label ? t.label : null; });
   // Website: the shared thing waiting for this sign-up goes into the page's address too, so "open this page in
@@ -562,7 +569,7 @@ export default function SignIn() {
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the page opens
   }, []);
-  const line = chooser ? 'Pick an account to carry on.' : mode === 'sign-up' ? (joining ?? 'Free, and it takes a minute.') : 'Tennis clips, people to hit with, and real coaches.';
+  const line = chooser ? 'Pick an account to carry on.' : mode === 'sign-up' && !secondHalf ? joining : null;
 
   // The first visit: one big court with the name on it, one line, two ways in (src/features/welcome).
   // Each is a layer of its own, so one fades out while the other fades in.
@@ -582,7 +589,7 @@ export default function SignIn() {
       {welcome ? null : (
     <Animated.View key="form" entering={formWithPage.current ? undefined : PAGE_IN} exiting={PAGE_OUT} style={StyleSheet.absoluteFill}>
     <KeyboardScrollContext.Provider value={keyboard.reveal}>
-      <Wash height={420} strength={0.85} />
+      <SheetGlow top={0} />
       <ScrollView
         ref={keyboard.scroller}
         onScroll={keyboard.onScroll}
@@ -691,11 +698,10 @@ export default function SignIn() {
                 </Pressable>
               ) : null}
               <View style={styles.hero}>
-                <BrandMark size={42} />
                 <View style={{ gap: 6 }}>
                   <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>{title}</Text>
-                  <Text style={styles.line}>{line}</Text>
-                  {!chooser && mode === 'sign-up' && inviteRoom ? (
+                  {line ? <Text style={styles.line}>{line}</Text> : null}
+                  {!chooser && firstHalf && inviteRoom ? (
                     <View style={styles.invitedRoom}>
                       {invitedBy ? (
                         <Animated.Text entering={FadeIn.duration(280)} numberOfLines={1} style={styles.line}>
@@ -742,7 +748,7 @@ export default function SignIn() {
                 // Each part below a change glides to its new place (item 29), nested so every
                 // box that comes or goes moves only what is under it.
                 <Animated.View layout={GLIDE} style={styles.form}>
-                  {isSupabaseConfigured ? (
+                  {isSupabaseConfigured && !secondHalf ? (
                     <>
               {/* Apple and Google first, full width and the same size, Apple on
                   top (App Review wants it at least as easy to find as any other
@@ -783,16 +789,19 @@ export default function SignIn() {
                   <Animated.View layout={GLIDE} style={styles.form}>
                   {isSupabaseConfigured ? (
                     <>
+                      {secondHalf ? null : (
                       <View style={styles.divider}>
                         <View style={styles.rule} />
-                        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.dividerText}>or {mode === 'sign-up' ? 'sign up' : 'log in'} with email</Text>
+                        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.dividerText}>or</Text>
                         <View style={styles.rule} />
                       </View>
-              {mode === 'sign-up' ? (
+                      )}
+              {secondHalf ? (
                 <Animated.View key="new" entering={BOXES_IN} exiting={BOXES_OUT} style={styles.form}>
-                  <Field soft value={name} onChangeText={setName} placeholder="Name" autoCapitalize="words" autoComplete={fill('name')} />
+                  <Field soft edged value={name} onChangeText={setName} placeholder="Name" autoCapitalize="words" autoComplete={fill('name')} />
                   <Field
                     soft
+                    edged
                     value={handle}
                     onChangeText={(t) => { setHandleTyped(true); setHandle(t); }}
                     placeholder="Username"
@@ -820,15 +829,19 @@ export default function SignIn() {
                   <Animated.View layout={GLIDE} style={styles.form}>
                   {isSupabaseConfigured ? (
                     <>
-                      <Field soft value={email} onChangeText={setEmail} placeholder="Email" autoCapitalize="none" keyboardType="email-address" autoComplete={fill('email')} />
-                      <Field soft value={password} onChangeText={setPassword} placeholder={mode === 'sign-up' ? 'Password, at least 6 characters' : 'Password'} autoCapitalize="none" secureTextEntry onSubmitEditing={submit} autoComplete={fill(mode === 'sign-up' ? 'new-password' : 'password')} />
+                      {secondHalf ? null : (
+                        <>
+                      <Field soft edged value={email} onChangeText={setEmail} placeholder="Email" autoCapitalize="none" keyboardType="email-address" autoComplete={fill('email')} />
+                      <Field soft edged value={password} onChangeText={setPassword} placeholder={mode === 'sign-up' ? 'Password, at least 6 characters' : 'Password'} autoCapitalize="none" secureTextEntry onSubmitEditing={firstHalf ? toYou : submit} autoComplete={fill(mode === 'sign-up' ? 'new-password' : 'password')} />
+                        </>
+                      )}
                       {mode === 'sign-in' ? (
                         <Animated.View key="forgot" entering={BOXES_IN} exiting={BOXES_OUT} style={styles.forgot}>
                           <Pressable accessibilityRole="button" accessibilityLabel="Forgot password" onPress={forgot} hitSlop={8} style={styles.forgotTap}>
                             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.link}>{resetting ? 'Sending…' : 'Forgot password?'}</Text>
                           </Pressable>
                         </Animated.View>
-                      ) : (
+                      ) : firstHalf ? null : (
                         <Animated.View key="terms" entering={BOXES_IN} exiting={BOXES_OUT}>
                           <TermsCheck checked={agreed} onChange={setAgreed} />
                         </Animated.View>
@@ -846,12 +859,14 @@ export default function SignIn() {
                   <Animated.View layout={GLIDE} style={styles.form}>
                   {error ? <Text style={styles.error}>{error}</Text> : null}
                   {notice ? <Text style={styles.notice}>{notice}</Text> : null}
-                  <Submit page label={!isSupabaseConfigured ? 'Enter' : mode === 'sign-in' ? 'Log in' : 'Create account'} busyLabel={mode === 'sign-up' ? 'Creating your account…' : 'Logging in…'} onPress={() => { void submit(); }} disabled={!ready} waiting={missing} busy={busy} />
-                  {isSupabaseConfigured ? (
+                  {firstHalf
+                    ? <Submit label="Continue" onPress={toYou} disabled={!loginTyped} waiting={!email && !password ? undefined : !email.includes('@') ? 'Add your email' : password.length < 6 ? 'Password needs 6 characters' : undefined} />
+                    : <Submit label={!isSupabaseConfigured ? 'Enter' : mode === 'sign-in' ? 'Log in' : 'Create account'} busyLabel={mode === 'sign-up' ? 'Creating your account…' : 'Logging in…'} onPress={() => { void submit(); }} disabled={!ready} waiting={missing} busy={busy} />}
+                  {secondHalf ? null : isSupabaseConfigured ? (
                     <>
                       <Pressable
                         accessibilityRole="button"
-                        onPress={() => { setMode(mode === 'sign-in' ? 'sign-up' : 'sign-in'); setError(null); setProviderError(null); setNotice(null); }}
+                        onPress={() => { setHalf('login'); setMode(mode === 'sign-in' ? 'sign-up' : 'sign-in'); setError(null); setProviderError(null); setNotice(null); }}
                         style={styles.switch}
                       >
                         <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.switchText}>
@@ -874,7 +889,7 @@ export default function SignIn() {
         {PLAIN && sent ? <View style={styles.plainBelow} /> : null}
         {KEYBOARD_ROOM ? <Animated.View pointerEvents="none" style={keyboardRoom} /> : null}
       </ScrollView>
-      <StatusShade wash={{ height: 420, strength: 0.85 }} />
+      <StatusShade />
     </KeyboardScrollContext.Provider>
     </Animated.View>
       )}
@@ -892,12 +907,14 @@ const styleDefinitions = StyleSheet.create({
   // The website's welcome, faded out, for the moment before it goes (see `leaving`).
   welcomeGone: { display: 'none' },
   // The top and bottom padding come from useGateSpace, so they clear the status bar and the home bar.
-  scroll: { flexGrow: 1, paddingHorizontal: spacing.xl, justifyContent: 'center' },
-  column: { width: '100%', maxWidth: 420, alignSelf: 'center', gap: spacing.xxl },
+  scroll: { flexGrow: 1, paddingHorizontal: spacing.xl, justifyContent: 'flex-start' },
+  column: { width: '100%', maxWidth: 420, alignSelf: 'center', gap: spacing.xl },
   hero: { gap: spacing.lg },
-  back: { width: 36, height: 36, borderRadius: 18, marginBottom: -spacing.lg, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, ...lift },
+  // The chevron alone, its point on the words' left edge.
+  back: { width: 36, height: 36, marginLeft: -9, alignItems: 'center', justifyContent: 'center' },
   // Dec 22 polish: the display size every other gate page uses (30, DESIGN.md: never above 30 on a screen title); was 32.
-  title: { ...typography.display, color: colors.text },
+  // The size of every setup page's title after it.
+  title: { ...typography.display, fontSize: 26, lineHeight: 31, color: colors.text },
   line: { ...typography.body, fontSize: 16, color: colors.textMuted, lineHeight: 23 },
   // One line's room for "Invited by @handle", kept while the server checks the handle.
   invitedRoom: { height: 23 },
@@ -909,12 +926,12 @@ const styleDefinitions = StyleSheet.create({
   accountMeta: { ...typography.small, color: colors.textMuted },
   go: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.bgElevated, alignItems: 'center', justifyContent: 'center' },
   pressed: { transform: [{ scale: 0.99 }], opacity: 0.9 },
-  secondary: { ...lift, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, minHeight: 48, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.surface },
+  secondary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, minHeight: 48, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.surface },
   secondaryText: { ...typography.bodyStrong, fontSize: 16, color: colors.text },
   form: { gap: spacing.md },
   forgot: { alignSelf: 'flex-end' },
   forgotTap: { paddingVertical: 2 },
-  link: { ...typography.smallStrong, fontSize: 14, color: colors.brand },
+  link: { ...typography.smallStrong, fontSize: 14, color: colors.text },
   quietLink: { ...typography.small, fontSize: 14, color: colors.textMuted },
   linkButton: { alignSelf: 'center', paddingVertical: spacing.sm },
   error: { ...typography.small, color: colors.danger },
@@ -930,7 +947,7 @@ const styleDefinitions = StyleSheet.create({
   appleNote: { ...typography.small, lineHeight: 19, color: colors.textMuted, textAlign: 'center' },
   switch: { alignSelf: 'center', paddingVertical: spacing.sm },
   switchText: { ...typography.small, fontSize: 14, color: colors.textMuted },
-  switchLink: { ...typography.smallStrong, fontSize: 14, color: colors.brand },
+  switchLink: { ...typography.smallStrong, fontSize: 14, color: colors.text },
   footnote: { ...typography.small, color: colors.textFaint, textAlign: 'center' },
   // The inbox panel: an envelope, where it went, what to do next.
   inbox: { gap: spacing.lg, alignItems: 'flex-start' },

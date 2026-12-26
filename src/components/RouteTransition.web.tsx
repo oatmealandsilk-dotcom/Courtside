@@ -2,13 +2,16 @@ import React, { useLayoutEffect, useRef } from 'react';
 import { usePathname, useGlobalSearchParams } from 'expo-router';
 
 import { isDesktopBrowser } from '@/lib/browserDevice';
+import { COURT_SETUP } from '@/features/onboarding/court/switch';
 import { reduceMotionNow } from '@/lib/useReducedMotion';
 import { takeSwipeLanding } from '@/features/navigation/swipeLanding';
 
 /** The four tab roots. Moving between them is a swipe, so they only fade. */
 const TABS = new Set(['/', '/discuss', '/coaches', '/profile']);
 /** Splash → sign-in → setup → home: a fade in and out, never a slide (setup's pages fade into one another on the phone too). */
-const AUTH = new Set(['/sign-in', '/onboarding', '/birthday', '/agree', '/auto-log', '/first-move', '/three', '/need-group']);
+const AUTH = new Set(['/sign-in', '/onboarding', '/birthday', '/agree', '/photo', '/look', '/auto-log', '/first-move', '/three', '/need-group']);
+/** Setup's pages on the court (COURT_SETUP): the court stays where it is from one to the next, and only their words fade. */
+const COURT = new Set(COURT_SETUP ? ['/birthday', '/onboarding', '/photo', '/look', '/auto-log', '/first-move'] : []);
 // "Let your watch log it" before a session (features/activity/sessionNudge) fades as setup's own watch page does.
 AUTH.add('/watch-nudge');
 /**
@@ -112,6 +115,7 @@ export function RouteTransition({ children }: { children: React.ReactNode }) {
     // Swiped to: the page has already slid into place, and a fade on top played after it had landed (Dec 15 sweep).
     // A tap on the bar still fades.
     if (tabToTab && swiped) return giveTaps;
+    if (COURT.has(pathname) && COURT.has(beforePath) && !from && !beforeFrom) return giveTaps;
     const slide = tabToTab || auth ? 0 : wentBack ? -24 : 36;
     // Like the phone (Oct 20 sweep: "pages fade in from blank and sign-in fades more slowly than
     // on the phone"): a page slides in from a light fade (0.65, as tab to tab), never from blank,

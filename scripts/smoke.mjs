@@ -1307,7 +1307,7 @@ const STEPS = [
       await page.waitFor({ text: /^Optional\. It keeps younger players safe/ });
       await page.tap({ text: 'Skip for now' });
     },
-    expect: [{ text: 'Are you 13 or older?' }, { label: 'I’m 13 or older' }, { label: 'I’m under 13' }, { text: 'Add my birthday instead' }],
+    expect: [{ text: 'Are you 13 or older?' }, { label: 'I’m 13 or older' }, { label: 'I’m under 13' }, { text: 'Add my birthday' }],
   },
   // The peek (Oct 17, owner: "Build the peek"): open hits before an account.
   // Only public adults' hits: never Ella's (a teen) or Tomás's (no age on file).
@@ -2830,6 +2830,9 @@ const STEPS = [
     after: async (page) => {
       await page.tap({ text: 'That’s Sam' });
       await page.waitFor({ text: 'You’re in with Sam.' }, 10000);
+      // On the court (COURT_SETUP) the surface is asked first, then the name's page says who invited them.
+      await page.waitFor({ text: 'Pick your court' }, 15000);
+      await page.tap({ text: 'Continue' });
       await page.waitFor({ text: 'Invited by @samhits' }, 15000);
       // Every step after this one plays an account that has already said.
       await page.eval("sessionStorage.removeItem('courtside-demo-invite'); true");
@@ -2891,14 +2894,28 @@ const STEPS = [
     title: 'Setup: "How did you find CourtSide?" is optional',
     async run(page) {
       await page.goto('/onboarding?as=you');
-      await page.waitFor({ text: 'About you' }, 45000);
+      // Setup on the court (Dec 25, features/onboarding/court): one question a page. A surface paints the court, then the
+      // name, the level (a step, or the number typed), and how they hit it, with this question under it.
+      await page.waitFor({ text: 'Pick your court' }, 45000);
+      await page.tap({ label: 'Clay' });
+      await page.tap({ text: 'Continue' });
+      await page.waitFor({ text: 'What’s your name?' });
       await sleep(600);
       // The name box is filled from the account once it loads; typed only if it is still empty.
       if (!(await page.eval("[...document.querySelectorAll('input')].some((i) => i.value.trim().length > 1)"))) { await page.tap({ label: 'Name' }); await page.type('Alex Rivera'); }
-      await page.tap({ label: 'Rating' });
-      await page.type('3.5');
       await page.tap({ text: 'Continue' });
-      await page.waitFor({ text: 'Your game' });
+      // The town has its own page, on the map (Dec 25, owner: "push the city more in the sign up to show the map").
+      await page.waitFor({ text: 'Where do you play?' });
+      if (!(await page.eval("[...document.querySelectorAll('input')].some((i) => i.value.includes('Los Angeles'))"))) { await page.tap({ label: 'Town' }); await page.type('Los Ang'); await page.waitFor({ label: 'Use Los Angeles, CA' }); await page.tap({ label: 'Use Los Angeles, CA' }); }
+      // Its courts are counted under the question.
+      await page.waitFor({ text: /places to play around Los Angeles/ }, 15000);
+      await sleep(600);
+      await page.tap({ text: 'Continue' });
+      await page.waitFor({ text: 'What’s your level?' });
+      await page.tap({ label: 'Dependable strokes, NTRP 3.5' });
+      await sleep(600);
+      await page.tap({ text: 'Continue' });
+      await page.waitFor({ text: 'How do you play?' });
     },
     expect: [{ text: 'How did you find CourtSide?' }, { text: 'Optional' }, { label: 'Instagram' }, { label: 'A friend' }, { label: 'App Store' }, { text: 'Finish' }],
     // Finish with whatever is picked (or nothing): setup closes and the app opens.
@@ -3105,7 +3122,7 @@ const STEPS = [
     title: 'Setup: two friends join and the app opens',
     async run(page) {
       await page.goto('/onboarding?as=you&three=1');
-      await page.waitFor({ text: 'About you' }, 45000);
+      await page.waitFor({ text: 'Pick your court' }, 45000);
       await page.goto('/coaches');
       await page.waitUntil(() => page.call(() => location.pathname === '/three'), 30000, 'a new account to wait for two friends');
       await page.waitFor({ text: '0 of 2 joined' });
@@ -3132,7 +3149,7 @@ const STEPS = [
     title: 'Setup: a friend’s link gets you straight in',
     async run(page) {
       await page.goto('/onboarding?as=you&three=1');
-      await page.waitFor({ text: 'About you' }, 45000);
+      await page.waitFor({ text: 'Pick your court' }, 45000);
       await page.eval("localStorage.removeItem('courtside-three-in-you'); localStorage.setItem('courtside-share-target', JSON.stringify({ href: '/g/g-silverlake', at: Date.now() })); true");
       await page.goto('/discuss');
       await page.waitUntil(() => page.call(() => location.pathname === '/g/g-silverlake'), 30000, 'the friend’s group to open');

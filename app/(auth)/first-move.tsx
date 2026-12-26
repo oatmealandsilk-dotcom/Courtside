@@ -55,6 +55,9 @@ import { InkButton, PlainActions, TextAction, plainText } from '@/components/pla
 import { forced } from '@/features/noBoxes/demoForce';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { mapWords } from '@/features/players/mapPeople';
+import { CourtPage } from '@/features/onboarding/court/CourtPage';
+import { courtSoFar } from '@/features/onboarding/court/CourtStage';
+import { COURT_SETUP } from '@/features/onboarding/court/switch';
 
 /** No boxes (features/noBoxes): nobody to suggest reads as plain words and one ink button, no card or tile. */
 const PLAIN = noBoxes(22);
@@ -349,6 +352,69 @@ export default function FirstMove() {
         </Pressable>
       </>
     );
+    const people = (
+      <>
+        {contacts && !adult ? contactsRow : null}
+        {picks === null ? (
+          // Room kept for three people, so the page does not jump when they arrive.
+          <View style={styles.v2Waiting}><ActivityIndicator color={colors.textFaint} /></View>
+        ) : picks.length ? (
+          <Animated.View entering={FadeIn.duration(220)}>
+            {canFollowAll ? (
+              <View style={styles.v2AllRow}>
+                <Pressable accessibilityRole="button" accessibilityLabel={`Follow all ${notYet.length}`} hitSlop={8} onPress={followAll} style={({ pressed }) => [styles.v2All, pressed && { opacity: PRESS_DIM }]}>
+                  <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2AllText}>Follow all</Text>
+                </Pressable>
+              </View>
+            ) : null}
+            {picks.map(({ user, meta, section }, i) => {
+              // A filled group's small label over its first row (Most active in Raleigh, Coaches); real picks have none.
+              const label = section && picks[i - 1]?.section !== section ? sectionLabel(section) : null;
+              return (
+              <React.Fragment key={user.id}>
+              {label ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2Section}>{label}</Text> : null}
+              <View style={styles.v2Person}>
+                <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={44} ring={user.isCoach} />
+                <View style={[styles.v2PersonWords, i > 0 && !label && styles.v2PersonLine]}>
+                  <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                    <View style={styles.v2NameLine}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personName} numberOfLines={1}>{user.name}</Text><OfficialCheck userId={user.id} size={15} /></View>
+                    <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personMeta} numberOfLines={1}>{meta}</Text>
+                  </View>
+                  <FollowPill small soft following={followingIds.includes(user.id)} userId={user.id} onPress={() => follow(user)} name={user.name.split(' ')[0]} />
+                </View>
+              </View>
+              </React.Fragment>
+              );
+            })}
+            {ways}
+          </Animated.View>
+        ) : (
+          <Animated.View entering={FadeIn.duration(220)}>{ways}</Animated.View>
+        )}
+      </>
+    );
+    if (COURT_SETUP) {
+      // Whoever they follow walks on over the net, beside whoever invited them.
+      const soFar = courtSoFar(currentUser);
+      const followed = (picks ?? []).filter((p) => followingIds.includes(p.user.id)).map((p) => p.user);
+      const across = [...(soFar.across ?? []), ...followed.filter((u) => !soFar.across?.some((a) => a.id === u.id))];
+      return (
+        <>
+          <CourtPage
+            scene={{ ...soFar, across, rally: across.length > 0 }}
+            count={setupCount}
+            step={picks === null ? 'people' : empty ? 'empty' : 'people'}
+            share={0.34}
+            title={empty ? (adult ? 'Bring your hitting partners' : FRIENDS_TITLE) : adult ? 'Players near you' : 'People you may know'}
+            lead={empty ? emptyLine : adult ? 'Follow the ones you’d hit with.' : 'Follow your friends to see their tennis.'}
+            foot={(under) => <SetupFooter edge={under} quietPrimary={plainInvite} primary={{ label: finishLabel, onPress: () => done(null) }} />}
+          >
+            {people}
+          </CourtPage>
+          {curtain}
+        </>
+      );
+    }
     return (
       <View style={styles.root}>
         <Wash height={setupLook.wash.height} strength={setupLook.wash.strength} />
@@ -360,43 +426,7 @@ export default function FirstMove() {
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2Lead}>{empty ? emptyLine : adult ? 'Follow a few and your feed is people you’d actually hit with, not pros you’ll never meet.' : 'Follow your friends and your feed is people you actually know.'}</Text>
           </Animated.View>
           <Animated.View entering={enter(1)} style={styles.v2Body}>
-            {contacts && !adult ? contactsRow : null}
-            {picks === null ? (
-              // Room kept for three people, so the page does not jump when they arrive.
-              <View style={styles.v2Waiting}><ActivityIndicator color={colors.textFaint} /></View>
-            ) : picks.length ? (
-              <Animated.View entering={FadeIn.duration(220)}>
-                {canFollowAll ? (
-                  <View style={styles.v2AllRow}>
-                    <Pressable accessibilityRole="button" accessibilityLabel={`Follow all ${notYet.length}`} hitSlop={8} onPress={followAll} style={({ pressed }) => [styles.v2All, pressed && { opacity: PRESS_DIM }]}>
-                      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2AllText}>Follow all</Text>
-                    </Pressable>
-                  </View>
-                ) : null}
-                {picks.map(({ user, meta, section }, i) => {
-                  // A filled group's small label over its first row (Most active in Raleigh, Coaches); real picks have none.
-                  const label = section && picks[i - 1]?.section !== section ? sectionLabel(section) : null;
-                  return (
-                  <React.Fragment key={user.id}>
-                  {label ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2Section}>{label}</Text> : null}
-                  <View style={styles.v2Person}>
-                    <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={44} ring={user.isCoach} />
-                    <View style={[styles.v2PersonWords, i > 0 && !label && styles.v2PersonLine]}>
-                      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                        <View style={styles.v2NameLine}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personName} numberOfLines={1}>{user.name}</Text><OfficialCheck userId={user.id} size={15} /></View>
-                        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personMeta} numberOfLines={1}>{meta}</Text>
-                      </View>
-                      <FollowPill small soft following={followingIds.includes(user.id)} userId={user.id} onPress={() => follow(user)} name={user.name.split(' ')[0]} />
-                    </View>
-                  </View>
-                  </React.Fragment>
-                  );
-                })}
-                {ways}
-              </Animated.View>
-            ) : (
-              <Animated.View entering={FadeIn.duration(220)}>{ways}</Animated.View>
-            )}
+            {people}
           </Animated.View>
         </ScrollView>
         <Animated.View entering={enter(2)}>

@@ -1822,6 +1822,8 @@ export interface CourtRightNow {
 /** "6 players follow this court": a count, never names (court_follow_counts). */
 export interface CourtFollowCount { courtId: string; followers: number; following: boolean }
 
+/** A court lit on the map, wherever it is (played on lately, or someone there now), to draw it far from the courts loaded round you. */
+export interface LitCourt { id: ID; name: string; lat: number; lng: number; lit?: boolean; surface?: string; access?: CourtAccess }
 /** A court ring on the map: a real court with a post or open hit there in the last 7 days that you may see (court_rings). */
 export interface CourtRing { courtId: string; name?: string; lat: number; lng: number; posts: number; hits: number; lastAt: string }
 /**

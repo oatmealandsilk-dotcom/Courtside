@@ -23,6 +23,9 @@ import { useGateSpace } from '@/lib/useGateSpace';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, lift, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
+import { CourtPage } from '@/features/onboarding/court/CourtPage';
+import { courtSoFar } from '@/features/onboarding/court/CourtStage';
+import { COURT_SETUP } from '@/features/onboarding/court/switch';
 import { corner } from '@/theme/look';
 // The iPhone has no Activities page with Discover in the Feed's place: its watch card is on Profile (sweep, Nov 30).
 import { DISCOVER } from '@/features/community/communityMapLook';
@@ -129,6 +132,55 @@ export default function AutoLog() {
     const first = (u: User) => u.name.split(' ')[0];
     const facesLine = loggers.length === 3 ? `${first(loggers[0])}, ${first(loggers[1])} and ${first(loggers[2])} log this way.` : loggers.length === 2 ? `${first(loggers[0])} and ${first(loggers[1])} log this way.` : '';
     const ready = shown || offering;
+    const said = (
+      <>
+        {loggers.length ? (
+          <Animated.View entering={enter(2)} style={styles.v2Faces} accessible accessibilityLabel={facesLine}>
+            <View style={styles.v2Stack}>
+              {loggers.map((u, i) => (
+                <View key={u.id} style={[styles.v2Face, i > 0 && styles.v2FaceOver]}>
+                  <Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={28} />
+                </View>
+              ))}
+            </View>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2FacesText} numberOfLines={1}>{facesLine}</Text>
+          </Animated.View>
+        ) : null}
+        {ready ? (
+          <Animated.Text entering={enter(2)} style={styles.v2Who}>
+            {consentLine(auto.seenBy(auto.apple ? 'apple-health' : 'whoop'), currentUser, autoLogSharing)} Other workouts only you see until you post one.{auto.apple ? ' Also adds sleep, steps and food to your Health page.' : ''}
+          </Animated.Text>
+        ) : <View style={styles.v2WhoWaiting}><ActivityIndicator color={colors.textFaint} /></View>}
+      </>
+    );
+    const footer = (under: boolean) => (
+      <SetupFooter
+        edge={under}
+        primary={askFirst
+          ? { label: busy === 'apple-health' ? 'Connecting…' : 'Continue', loading: busy === 'apple-health' || !ready, disabled: !!busy, onPress: () => { void connect('apple-health'); } }
+          : auto.apple || !auto.whoop
+          ? { label: busy === 'apple-health' ? 'Connecting…' : 'Connect Apple Health', loading: busy === 'apple-health' || !ready, disabled: !!busy || !auto.apple, onPress: () => { void connect('apple-health'); } }
+          : { label: busy === 'whoop' ? 'Connecting…' : 'Connect WHOOP', loading: busy === 'whoop', disabled: !!busy, onPress: () => { void connect('whoop'); } }}
+        secondary={!askFirst && auto.apple && auto.whoop ? { label: busy === 'whoop' ? 'Connecting…' : 'Connect WHOOP', loading: busy === 'whoop', disabled: !!busy, onPress: () => { void connect('whoop'); } } : undefined}
+        link={askFirst || (Platform.OS === 'ios' && !auto.known) ? undefined : { label: 'Not now', onPress: onward, disabled: !!busy }}
+      />
+    );
+    if (COURT_SETUP) {
+      return (
+        <CourtPage
+          scene={courtSoFar(currentUser)}
+          count={setupCount}
+          step="auto-log"
+          share={0.26}
+          title="Log tennis automatically"
+          lead="Connect once. Your past week comes in first."
+          foot={footer}
+        >
+          <SessionCard session={sample} width={contentW} height={Math.round(Math.max(170, Math.min(250, win.height * 0.25)))} author={firstName} eyebrow="EXAMPLE · TODAY" showSource play countDelay={COUNT_AFTER - 120} people={[]} accessibilityHint="An example, not a real session" />
+          {said}
+        </CourtPage>
+      );
+    }
     return (
       <View style={styles.root}>
         <Wash height={setupLook.wash.height} strength={setupLook.wash.strength} />
@@ -141,39 +193,14 @@ export default function AutoLog() {
           <Animated.View entering={enter(1)} style={[styles.v2Card, { maxHeight: cardMax }]} onLayout={(e) => setRoom(e.nativeEvent.layout.height)}>
             <SessionCard session={sample} width={contentW} height={cardH} author={firstName} eyebrow="EXAMPLE · TODAY" showSource play countDelay={COUNT_AFTER - 120} people={[]} accessibilityHint="An example, not a real session" />
           </Animated.View>
-          {loggers.length ? (
-            <Animated.View entering={enter(2)} style={styles.v2Faces} accessible accessibilityLabel={facesLine}>
-              <View style={styles.v2Stack}>
-                {loggers.map((u, i) => (
-                  <View key={u.id} style={[styles.v2Face, i > 0 && styles.v2FaceOver]}>
-                    <Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={28} />
-                  </View>
-                ))}
-              </View>
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2FacesText} numberOfLines={1}>{facesLine}</Text>
-            </Animated.View>
-          ) : null}
-          {ready ? (
-            <Animated.Text entering={enter(2)} style={styles.v2Who}>
-              {consentLine(auto.seenBy(auto.apple ? 'apple-health' : 'whoop'), currentUser, autoLogSharing)} Other workouts only you see until you post one.{auto.apple ? ' Also adds sleep, steps and food to your Health page.' : ''}
-            </Animated.Text>
-          ) : <View style={styles.v2WhoWaiting}><ActivityIndicator color={colors.textFaint} /></View>}
+          {said}
           {/* Dec 22 polish: on a tall phone the card's slot grew past the card's own 4:5 height, and the spare
               opened up between the card and the line that belongs under it. The slot now stops at the card's
               most (maxHeight above) and the rest settles here, at the foot, over the buttons. */}
           <View style={styles.v2Spare} />
         </ScrollView>
         <Animated.View entering={enter(3)}>
-          <SetupFooter
-            edge={foot.under}
-            primary={askFirst
-              ? { label: busy === 'apple-health' ? 'Connecting…' : 'Continue', loading: busy === 'apple-health' || !ready, disabled: !!busy, onPress: () => { void connect('apple-health'); } }
-              : auto.apple || !auto.whoop
-              ? { label: busy === 'apple-health' ? 'Connecting…' : 'Connect Apple Health', loading: busy === 'apple-health' || !ready, disabled: !!busy || !auto.apple, onPress: () => { void connect('apple-health'); } }
-              : { label: busy === 'whoop' ? 'Connecting…' : 'Connect WHOOP', loading: busy === 'whoop', disabled: !!busy, onPress: () => { void connect('whoop'); } }}
-            secondary={!askFirst && auto.apple && auto.whoop ? { label: busy === 'whoop' ? 'Connecting…' : 'Connect WHOOP', loading: busy === 'whoop', disabled: !!busy, onPress: () => { void connect('whoop'); } } : undefined}
-            link={askFirst || (Platform.OS === 'ios' && !auto.known) ? undefined : { label: 'Not now', onPress: onward, disabled: !!busy }}
-          />
+          {footer(foot.under)}
         </Animated.View>
         <StatusShade wash={setupLook.wash} />
       </View>

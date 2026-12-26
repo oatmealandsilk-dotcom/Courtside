@@ -249,7 +249,7 @@ var BADGE='<'+'!--cs-badge-->',STACK='<'+'!--cs-stack-->';
 var GLIDES=40,FOLD_BELOW=12,CHIP_W=44,FAN_W=104,FAN_H=80,FAN_COLS=3,WAVE_MS=595,POP_IN_MS=340;
 // Courts with something on (solo: lit, or a hit there) never gather, so zoomed out lit ones may land on one spot (room()): one that
 // would touch another (any of its court, faces or words) steps aside to stand LIT_GAP px clear of it, at most LIT_REACH px from its spot.
-var LIT_GAP=4,LIT_REACH=160,LIT_STEPS=24,LIT_GRID=12;
+var LIT_GAP=4,LIT_REACH=160,LIT_STEPS=24,LIT_GRID=12,OUT=10;
 // Faces on the full map: two players gather only once their white discs (about 40 across) are nearer than FACE_MERGE of one across
 // (24 px), so faces overlap a little before they gather and split about half a zoom step sooner (Oct 7, owner: "you keep thinking
 // it will split but you keep scrolling in"). FACE_IN: how far a ring's room may overlap another pin's, and "on one spot" for a ring.
@@ -418,13 +418,13 @@ return function(map,ml,o){
       var pl=null;
       if(k==='p'&&FULL&&g.sp!=null&&g.sp-lvl<=PILE_STEPS){pl=pile(lead,m,g.sp-lvl,false);
         if(pl&&!roomy(g,lead,pl,per[lvl],peeks)){pl=pile(lead,m,g.sp-lvl,true);if(pl&&!roomy(g,lead,pl,per[lvl],peeks))pl=null}}
-      if(pl)html=pl.html;
+      var pf=0;if(pl)html=pl.html;
       else if(k==='p'||k==='h')html=lead.html.replace(BADGE,tpl.badge.replace('{n}','+'+(m.length-1))).replace(STACK,k==='p'?tpl.stack:'');
-      else{var total=m.reduce(function(t,id){return t+((items[id]&&items[id].n)||1)},0),pf=m.reduce(function(f,id){var x=items[id]&&items[id].pf;return x&&x>f?x:f},0);
+      else{var total=m.reduce(function(t,id){return t+((items[id]&&items[id].n)||1)},0);pf=m.reduce(function(f,id){var x=items[id]&&items[id].pf;return x&&x>f?x:f},0);
         // Any court in it played on in the last days: the crowd shows its gold, as fresh as the freshest one (Dec 17, owner).
         html=(pf&&tpl.courtLit?tpl.courtLit.split('{o}').join(pf.toFixed(2)).split('{g}').join((0.65*pf).toFixed(2)):tpl.court).replace('{n}',String(total))}
       // A court crowd is wider than a court (cw: half its width), so room for players' faces and names counts all of it.
-      out[cid]={id:cid,lat:lead.lat,lng:lead.lng,html:html,anchor:lead.anchor,offsetY:lead.offsetY,z:lead.z,cls:k==='p'?lead.cls:'',g:lead.g,k:k,ds:lead.ds,fw:k==='p'?lead.fw:undefined,fws:k==='p'?lead.fws:undefined,r:lead.r,cw:k==='c'?Math.round((30+7.2*String(total).length)/2):undefined,
+      out[cid]={id:cid,lat:lead.lat,lng:lead.lng,html:html,anchor:lead.anchor,offsetY:lead.offsetY,z:lead.z,cls:k==='p'?lead.cls:'',g:lead.g,k:k,ds:lead.ds,pf:k==='c'&&pf?pf:undefined,fw:k==='p'?lead.fw:undefined,fws:k==='p'?lead.fws:undefined,r:lead.r,cw:k==='c'?Math.round((30+7.2*String(total).length)/2):undefined,
         pv:pl?pl.pv:undefined,po:pl?pl.po:undefined,
         role:o.quiet?undefined:'button',label:o.quiet?undefined:(k==='p'?(lead.label||'A player')+' and '+(m.length-1)+' more here':k==='h'?m.length+' open hits here':m.length+' places to play here')+'. Show them',cl:{k:k,m:m}};
       m.forEach(function(id){own[id]=cid});
@@ -582,7 +582,8 @@ return function(map,ml,o){
       else if(!it.sel){
         // Off a player's face or name first, as any court, where that is clear of players.
         var a=aside({x:x,y:y},cw);if(a.shift&&!onPlayer(x+a.shift,y,cw))dx=a.shift;
-        if(hid(dx,0)){var F=here(dx,0),sp,pick=null,i;
+        // Seen from far out (below OUT), never left under a player's face or name either: it steps out beside them (Dec 26, owner).
+        if(hid(dx,0)||zoomOf(lvl)<OUT&&meets(here(dx,0),pb,0)){var F=here(dx,0),sp,pick=null,i;
           L1=within(lb,F);L2=within(lb2,there(dx,0));P=within(pb,F);T=within(tb,F);sp=besides(F,L1.concat(P,T),LIT_GAP);
           for(i=0;i<sp.length&&!pick;i++){var F1=here(dx+sp[i][0],sp[i][1]);if(!hid(dx+sp[i][0],sp[i][1])&&!meets(F1,P,0)&&!meets(F1,T,0))pick=sp[i]}
           for(i=0;i<sp.length&&!pick;i++)if(!hid(dx+sp[i][0],sp[i][1]))pick=sp[i];
@@ -603,17 +604,19 @@ return function(map,ml,o){
       if(anchored(id,c)){anchor(id);if(hits)foot(ext(it,{lb:null}),c.x+fx0,c.y+y0).forEach(function(b){hb.push(b)});continue}
       c={x:c.x+fx0,y:c.y+y0};
       // A court crowd (cw) counts its whole width; on a player's very spot it moves aside rather than up.
-      var a=aside(c,cw,e);lift=a.lift;shift=a.shift;
-      if(a.gone&&zoomOf(lvl)<15&&!it.solo){delete out[id];delete cs[id];continue}
+      // Played on lately (gold: pf), or a crowd with such a court in it: never folded away for a player's face or name; it steps out
+      // beside them (Dec 26, owner: "Should be able to see lit courts from this far away", his own pin on top of his town's).
+      var a=aside(c,cw,e),gold=!!it.pf,must=false;lift=a.lift;shift=a.shift;
+      if(a.gone&&zoomOf(lvl)<15&&!it.solo){if(!gold){delete out[id];delete cs[id];continue}shift=0;must=true}
       // Moved aside only into clear room; with none, zoomed out it folds away until there is room (closer in it stays, under the name).
-      if(shift&&(!clear(id,c.x+shift,c.y+lift)||onPlayer(c.x+shift,c.y+lift,cw,e))){shift=0;if(zoomOf(lvl)<14&&!it.solo){delete out[id];delete cs[id];continue}}
+      if(shift&&(!clear(id,c.x+shift,c.y+lift)||onPlayer(c.x+shift,c.y+lift,cw,e))){shift=0;if(zoomOf(lvl)<14&&!it.solo){if(!gold){delete out[id];delete cs[id];continue}must=true}}
       var F=foot(it,c.x+shift,c.y+lift),under=function(G){return meets(G,lb,2)||!hits&&meets(G,hb,0)},words=true;
-      if(under(F)){var ways=besides(F,lb.concat(hb,pb),LIT_GAP),way=null;
+      if(must||under(F)){var ways=besides(F,lb.concat(hb,pb),LIT_GAP),way=null;
         for(var wi=0;wi<ways.length&&!way;wi++){var tx=c.x+shift+ways[wi][0],ty=c.y+lift+ways[wi][1],G=foot(it,tx,ty);
           if(!under(G)&&!meets(G,hits?hb:[],0)&&clear(id,tx,ty)&&!meets(G,pb,0))way=ways[wi]}
         if(way){shift+=way[0];lift+=way[1]}
         else if(hits){words=false;out[id]=ext(out[id],{cls:((out[id].cls||'')+' cs-notag').trim()})}
-        else if(zoomOf(lvl)<14&&!it.cl){delete out[id];delete cs[id];continue}}
+        else if(zoomOf(lvl)<14&&!it.cl&&!gold){delete out[id];delete cs[id];continue}}
       if(hits)foot(words?it:ext(it,{lb:null}),c.x+shift,c.y+lift).forEach(function(b){hb.push(b)});
       if(lift||shift){out[id]=ext(out[id],{fx:fx0+shift,offsetY:y0+lift});cs[id]={x:c.x+shift,y:c.y+lift}}}});
     // A flag (about 92 wide, 26 tall, hung above its spot) overlapping a court or a player (their disc and name): zoomed out it folds in as a dot; closer, it lifts clear above the highest of them.

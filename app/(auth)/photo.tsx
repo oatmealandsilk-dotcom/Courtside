@@ -20,6 +20,9 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
 import { EASE_OUT } from '@/theme/motion';
 import { TextScale } from '@/theme/textScale';
+import { CourtPage } from '@/features/onboarding/court/CourtPage';
+import { courtSoFar } from '@/features/onboarding/court/CourtStage';
+import { COURT_SETUP } from '@/features/onboarding/court/switch';
 
 const enter = (i: number) => FadeInDown.delay(80 + i * 80).duration(420).easing(EASE_OUT);
 /** The face, big enough to be the page: on an SE it still leaves the words and the buttons room. */
@@ -64,6 +67,37 @@ export default function PhotoStep() {
     </View>
   );
 
+  if (COURT_SETUP) {
+    // They stand on their court, large: the photo lands on the face there as it is chosen.
+    return (
+      <CourtPage
+        scene={{ ...courtSoFar(currentUser), big: true }}
+        count={setupCount}
+        step={has ? 'has' : 'ask'}
+        share={0.7}
+        title={has ? 'Looking good' : 'Add a photo'}
+        lead={has ? 'You can change it any time on your profile.' : 'So people know who to look for at the courts.'}
+        foot={(under) => (
+          <>
+            {/* The picker's own row and its photo sheet; the button under it opens it. */}
+            <View style={styles.pickerAway}>
+              <ProfilePhotoPicker inline openRef={pick} name={currentUser.name} value={currentUser.avatarUrl}
+                accessibilityLabel={has ? 'Change profile photo' : 'Add a profile photo'}
+                onChange={(uri) => { haptics.commit(); setChose(true); actions.updateIdentity({ avatarUrl: uri }); }}
+                preview={<View />}
+              />
+            </View>
+            <SetupFooter
+              edge={under}
+              primary={has ? { label: 'Continue', onPress: onward } : { label: 'Choose a photo', onPress: () => { haptics.tap(); pick.current?.(); } }}
+              link={has ? { label: 'Change photo', onPress: () => pick.current?.() } : { label: 'Not now', onPress: onward }}
+            />
+          </>
+        )}
+      />
+    );
+  }
+
   return (
     <View style={styles.root}>
       <Wash height={setupLook.wash.height} strength={setupLook.wash.strength} />
@@ -106,6 +140,7 @@ export default function PhotoStep() {
 }
 
 const styleDefinitions = StyleSheet.create({
+  pickerAway: { alignItems: 'center' },
   root: { flex: 1, backgroundColor: colors.bg },
   page: { flex: 1, paddingHorizontal: spacing.xl, maxWidth: 460, width: '100%', alignSelf: 'center' },
   bar: { marginBottom: setupLook.titleGap },

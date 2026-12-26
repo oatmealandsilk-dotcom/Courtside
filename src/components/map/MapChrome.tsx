@@ -616,7 +616,7 @@ export function CourtsZoomNote() {
   return (
     <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(140)} pointerEvents="none" style={styles.zoomNote}>
       <CourtGlyph size={12} color={colors.textMuted} />
-      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.zoomNoteText}>Zoom in to see courts</Text>
+      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.zoomNoteText}>Zoom in to see all courts</Text>
     </Animated.View>
   );
 }
@@ -2248,34 +2248,6 @@ export function PreviewOverlay({ onNameRoom, cityName, count, placeCount = 0, hi
 }
 
 /**
- * The Find Players card when the profile has no city: it asks for one
- * rather than guessing a place you may be nowhere near. The full map is
- * still a tap away, for anyone who would rather share their location.
- */
-export function CitylessCard({ onOpenMap }: { onOpenMap?: () => void }) {
-  const styles = useThemedStyles(styleDefinitions);
-  // No boxes: left as it is today (owner, Nov 28: "keep 24").
-  return (
-    <View style={styles.cityless}>
-      <View style={styles.citylessDisc}><Ionicons name="location-outline" size={20} color={colors.brand} /></View>
-      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.citylessTitle}>Where do you play?</Text>
-      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.citylessBody}>Add your city to see the courts and players in your town.</Text>
-      <View style={styles.citylessActions}>
-        <Pressable accessibilityRole="button" onPress={() => router.push('/edit-profile')} hitSlop={buttonShape.smallSlop} style={({ pressed }) => [styles.primary, pressed && styles.glassPressed]}>
-          <BrandWash radius={buttonShape.smallRadius} curve />
-          <Text {...oneLine(TextScale.TITLE, 0.8)} style={styles.primaryText}>Add my city</Text>
-        </Pressable>
-        {onOpenMap ? (
-          <Pressable accessibilityRole="button" onPress={onOpenMap} hitSlop={buttonShape.smallSlop} style={({ pressed }) => [styles.secondary, pressed && styles.glassPressed]}>
-            <Text {...oneLine(TextScale.TITLE, 0.8)} style={styles.secondaryText}>Open the map</Text>
-          </Pressable>
-        ) : null}
-      </View>
-    </View>
-  );
-}
-
-/**
  * The one tip after "Who can see you on the map?" and the device's prompt,
  * hung under the location button it points at: "Tap here any time to hide
  * yourself." (or, for someone who chose Only me and is hidden already, "Tap
@@ -2423,7 +2395,7 @@ const styleDefinitions = StyleSheet.create({
   chipPill: { position: 'absolute', left: 0, top: 6, height: 32, borderRadius: radius.pill, backgroundColor: colors.brand },
   chipText: { ...typography.smallStrong, color: colors.text },
   chipTextOn: { color: colors.brandInk },
-  // "Zoom in to see courts": a quiet pill under the chips, never in the way, a touch smaller than they are.
+  // "Zoom in to see all courts": a quiet pill under the chips, never in the way, a touch smaller than they are.
   zoomNote: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, minHeight: 28, borderRadius: radius.pill, backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   zoomNoteText: { ...typography.small, color: colors.textMuted },
   weather: { marginLeft: 6, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.pill, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
@@ -2471,7 +2443,7 @@ const styleDefinitions = StyleSheet.create({
   searchWeather: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 44 },
   searchWeatherRule: { width: StyleSheet.hairlineWidth, height: 18, marginRight: 4, backgroundColor: colors.borderStrong },
   searchWeatherText: { ...typography.smallStrong, fontSize: 14, color: colors.textMuted, fontVariant: ['tabular-nums'] },
-  // Zoomed out, the line under the chips that holds "Zoom in to see courts".
+  // Zoomed out, the line under the chips that holds "Zoom in to see all courts".
   noteLine: { flexDirection: 'row', paddingHorizontal: spacing.md },
   credit: { padding: 2, opacity: 0.7 },
   // The map's buttons riding on the players list (ListCrown): taps pass through around them, in a browser too (a compiled style).
@@ -2698,11 +2670,6 @@ const styleDefinitions = StyleSheet.create({
   mapHitMuted: { color: colors.textMuted },
   hitsEmpty: { paddingHorizontal: spacing.lg, paddingBottom: spacing.sm, gap: spacing.md },
   hitsEmptyText: { ...typography.body, color: colors.textMuted },
-  cityless: { borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center', paddingVertical: spacing.xl, paddingHorizontal: spacing.lg, gap: 4 },
-  citylessDisc: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.sm },
-  citylessTitle: { ...typography.heading, color: colors.text, textAlign: 'center' },
-  citylessBody: { ...typography.small, color: colors.textMuted, textAlign: 'center', lineHeight: 19 },
-  citylessActions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
   // No boxes, the full map's "Where do you play?": a sheet's headline, its line 8 under it, the answers 24 under that.
   plainWhereTitle: { ...plainText.titleLg },
   plainWhereBody: { ...plainText.bodyLg },
