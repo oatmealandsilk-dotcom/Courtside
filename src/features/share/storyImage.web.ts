@@ -159,7 +159,7 @@ export interface StorySticker { view: View | null; density: number }
  * file Copy falls back to where a browser cannot copy pictures). Save, More
  * and Stories are the whole story as ever.
  */
-export async function exportStory(view: View | null, action: StoryAction, title: string, look?: StoryLook, link?: string, sticker?: StorySticker): Promise<string | null> {
+export async function exportStory(view: View | null, action: StoryAction, title: string, look?: StoryLook, link?: string, sticker?: StorySticker, _preview?: View | null): Promise<string | null> {
   // The drawing holds the page for a moment: first the tapped button's busy look (its press, its spinner) is let on
   // screen, so the tap shows it was taken.
   await afterPaint();

@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { Image, StyleSheet, Text, View, type TextStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 
-import { SessionCard } from '@/components/session/SessionCard';
+import { SessionCard, cardLook } from '@/components/session/SessionCard';
 import { FullPhotoStory } from '@/components/share/FullPhotoStory';
 import { SessionStamp } from '@/components/share/SessionStamp';
 import { HeartRateOverlay, heartRateOf } from '@/components/share/HeartRateOverlay';
@@ -34,21 +34,14 @@ export const STORY_DESIGNS: { key: StoryDesign; label: string }[] = [
 ];
 
 /**
- * The designs laid over a story of your own as a see-through sticker:
- * everything but Photo, Story and Card, and Card too when the Clear colour dot is
- * picked (`clear`: it has nothing filled then).
+ * What is behind a design's words, the same choice for every one (Dec 26, owner: "All of these should be the same
+ * showing background and then option to switch it off"):
+ *
+ * - 'photo': your photo, edge to edge, white words straight on it (where the screen starts);
+ * - 'color': a court's colour filling the story in the photo's place;
+ * - 'none': nothing at all, a see-through sticker to lay over a story of your own.
  */
-export const seeThrough = (design: StoryDesign, clear = false, bare = false) => (onPhoto(design) ? bare : clear);
-
-/** The designs with your photo behind them, which offer "Choose a photo": Photo and Story. */
-export const onPhoto = (design: StoryDesign) => design === 'photo' || design === 'story';
-
-/**
- * The designs drawn in a court's colours, which the share screen's colour dots change: all of them (Dec 22, owner:
- * "toggling off see through should be like first two"): with See-through off, Overlay and Heart rate fill the
- * story in the court's colour as Photo and Card do.
- */
-export const themed = (_design: StoryDesign) => true;
+export type StoryGround = 'photo' | 'color' | 'none';
 
 /**
  * The designs offered for this session: the four, and "Heart rate"
@@ -63,53 +56,35 @@ export function storyDesigns(story: SessionStory | null): { key: StoryDesign; la
 
 /**
  * A session as an Instagram story, 9:16, drawn at any width (everything
- * scales with it). All three are the session card the composer shows (the
- * brand's colour on this court, its wash and faint court lines, the time as
- * the headline), with the CourtSide lockup and courtsidebase.com on it:
+ * scales with it), with the CourtSide lockup on it:
  *
- * - 'photo': your post's photo (or clip's cover, or one you choose) edge to
- *   edge, the card small over its lower left, clear of Instagram's buttons;
- * - 'story': the same photo with no card on it: the post's title, the
- *   score or the time big, and the heart rate zones as a thin bar, straight on it (FullPhotoStory.tsx);
- * - 'card':  the card itself filling the story;
- * - 'sticker': the card alone on a see-through ground, to lay over a story
- *   of your own;
- * - 'overlay': the numbers and the logo alone, white on nothing;
- * - 'heart': the time and calories over one bar per heart-rate zone, white
- *   on nothing like the Overlay, only for a post that shares its zones and
+ * - 'photo': the session's small stamp in the picture's lower left, clear of Instagram's buttons;
+ * - 'story': the post's title, the score or the time big, and the heart rate zones as a thin bar (FullPhotoStory.tsx);
+ * - 'card':  the session card's own layout, filling the story;
+ * - 'sticker': the stamp alone in the middle (not offered since Dec 22);
+ * - 'overlay': the numbers and the logo alone;
+ * - 'heart': the time and calories over one bar per heart-rate zone, only for a post that shares its zones and
  *   heart rate (HeartRateOverlay.tsx).
  *
- * `clear` is the share screen's Clear colour dot (Oct 15, owner: "make clear
- * also a dot, and make it the first one", where the screen now starts): Photo,
- * Card and Sticker with nothing filled and in no court's colours, white words
- * and the mark in CourtSide's bright green. Each stays its own shape, so no
- * two pictures are the same (owner: "there should not be multiple of same
- * formats"): the Card's whole-story layout, the Sticker's small stamp, the
- * stamp in the corner of the photo.
- *
- * `bare` is the share screen's "See-through background" (Dec 19, owner: "the first two are not able to be
- * transparent, though should also be able to be transparent ... select on that page whether you want it to be
- * transparent or not in the background"): Photo and Story without the photo or anything behind them, so what is
- * left (Photo's stamp in its corner, Story's words) is a sticker for a story of your own.
+ * `ground` is what is behind the words (StoryGround above). On the photo and on nothing the words are white, in no
+ * court's colours, with the mark in CourtSide's bright green (Oct 15, owner).
  *
  * Only what `story` carries is drawn: its maker (sessionStory.ts) has
  * already left out health numbers that were not shared and a teen's court.
  */
-export function SessionStoryArt({ design, story, width, photo, hidden = [], onPhotoLoad, clear = false, bare = false }: {
+export function SessionStoryArt({ design, story, width, photo, hidden = [], onPhotoLoad, ground }: {
   design: StoryDesign;
   story: SessionStory;
   width: number;
-  /** The background for 'photo': the post's own, or one picked here. */
+  /** The photo behind the words: the post's own, or one picked here. */
   photo?: string;
   hidden?: ID[];
   /** Told when the photo has drawn (or failed), so the picture waits for it. */
   onPhotoLoad?: (ok: boolean) => void;
-  /** "See-through background": Photo and Story with no photo and nothing behind them. */
-  bare?: boolean;
-  /** The Clear colour dot: Photo, Card and Sticker with nothing filled. */
-  clear?: boolean;
+  /** What is behind the words. */
+  ground: StoryGround;
 }) {
-  useTheme();
+  const { theme } = useTheme();
   // Fixed-point shadows grow with a sharper copy (density.ts), so it looks the same.
   const d = useShareDensity();
   // One source object per photo: a new one each draw makes a browser load it again.
@@ -117,23 +92,44 @@ export function SessionStoryArt({ design, story, width, photo, hidden = [], onPh
   const height = Math.round((width * 16) / 9);
   const common = { session: story.session, author: story.author, eyebrow: story.eyebrow, place: story.place, hidden, brand: true, play: false, picture: true } as const;
 
-  if (design === 'story') return <FullPhotoStory story={story} width={width} photo={bare ? undefined : photo} onPhotoLoad={onPhotoLoad} bare={bare} />;
+  // White words in no court's colours: on the photo, and on nothing.
+  const clear = ground !== 'color';
+  /** Card, Overlay and Heart rate on whichever ground is picked. */
+  const grounded = (words: React.ReactElement) => {
+    if (ground === 'none') return words;
+    if (ground === 'color') return <Filled width={width} height={height}>{words}</Filled>;
+    return (
+      <View collapsable={false} style={{ width, height, overflow: 'hidden', backgroundColor: colors.court }}>
+        <PhotoGround source={source} onPhotoLoad={onPhotoLoad} />
+        {/* Their words run the whole height, so one even shade over all of it rather than Photo's low down. */}
+        <View style={[StyleSheet.absoluteFill, styles.dim]} />
+        {words}
+      </View>
+    );
+  };
+
+  if (design === 'story') {
+    const full = <FullPhotoStory story={story} width={width} photo={ground === 'photo' ? photo : undefined} onPhotoLoad={onPhotoLoad} bare={ground !== 'photo'} />;
+    return ground === 'color' ? <Filled width={width} height={height}>{full}</Filled> : full;
+  }
 
   if (design === 'card') {
-    return (
+    const card = (
       <View collapsable={false} style={{ width, height }}>
         {/* Instagram's own buttons cover roughly the top 13% and the bottom 17%: the numbers keep clear of both. */}
         {/* The session's saved score is on it by itself (Oct 6): added or changed in the session's edit, never here. */}
         <SessionCard {...common} width={width} aspect={9 / 16} radius={0} scale={1.14} inset={{ top: Math.round(height * 0.12), bottom: Math.round(height * 0.11) }} clear={clear} />
       </View>
     );
+    // In a court's colour the card brings its own fill, wash and court lines.
+    return ground === 'color' ? card : grounded(card);
   }
 
   if (design === 'heart') {
     // The zones as bars under the time and calories (Oct 10, owner): only when the post shares them;
     // else (never offered then, but asked for anyway) the Overlay below.
     const hr = heartRateOf(story.session);
-    if (hr) return clear ? <HeartRateOverlay hr={hr} width={width} /> : <Filled width={width} height={height}><HeartRateOverlay hr={hr} width={width} /></Filled>;
+    if (hr) return grounded(<HeartRateOverlay hr={hr} width={width} />);
   }
 
   if (design === 'overlay' || design === 'heart') {
@@ -180,8 +176,7 @@ export function SessionStoryArt({ design, story, width, photo, hidden = [], onPh
         </View>
       </View>
     );
-    // See-through off: the numbers on the court's own colour, filling the story like Card (Dec 22, owner).
-    return clear ? numbers : <Filled width={width} height={height}>{numbers}</Filled>;
+    return grounded(numbers);
   }
 
   if (clear && design === 'sticker') {
@@ -207,27 +202,19 @@ export function SessionStoryArt({ design, story, width, photo, hidden = [], onPh
     );
   }
 
-  // Small in the corner: the photo is the story, the card is the signature (Oct 3, owner).
-  const cardW = Math.round(width * 0.58);
+  // Small in the corner: the photo is the story, the stamp is the signature (Oct 3, owner). With nothing filled, a
+  // little bigger so its words carry; in a court's colour, on that same colour, so the two read as one.
+  const stamp = (
+    <View style={[styles.corner, { left: Math.round(width * 0.06), bottom: Math.round(height * 0.17) }]}>
+      <SessionStamp session={story.session} author={story.author} eyebrow={story.eyebrow} place={story.place} hidden={hidden} width={Math.round(width * 0.68)} clear={clear} />
+    </View>
+  );
   return (
-    <View collapsable={false} style={{ width, height, overflow: 'hidden', backgroundColor: bare ? undefined : colors.court }}>
-      {bare ? null : source ? (
-        <Image source={source} resizeMode="cover" style={StyleSheet.absoluteFill} onLoad={() => onPhotoLoad?.(true)} onError={() => onPhotoLoad?.(false)} />
-      ) : (
-        <LinearGradient colors={[colors.court, colors.brand]} start={{ x: 0, y: 0 }} end={{ x: 0.4, y: 1 }} style={StyleSheet.absoluteFill} />
-      )}
-      {/* A soft shade low down, so the card reads on a bright photo too. */}
-      {bare ? null : <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.22)']} style={[styles.shade, { height: height * 0.35 }]} />}
-      {clear ? (
-        // The Clear dot: the stamp with nothing filled straight on the photo, a little bigger so its words carry.
-        <View style={[styles.corner, { left: Math.round(width * 0.06), bottom: Math.round(height * 0.17) }]}>
-          <SessionStamp session={story.session} author={story.author} eyebrow={story.eyebrow} place={story.place} hidden={hidden} width={Math.round(width * 0.68)} clear />
-        </View>
-      ) : (
-        <View style={[styles.sticker, { left: Math.round(width * 0.06), bottom: Math.round(height * 0.17), borderRadius: Math.round(20 * (cardW / 300)) }]}>
-          <SessionStamp session={story.session} author={story.author} eyebrow={story.eyebrow} place={story.place} hidden={hidden} width={cardW} />
-        </View>
-      )}
+    <View collapsable={false} style={{ width, height, overflow: 'hidden', backgroundColor: ground === 'none' ? undefined : ground === 'color' ? cardLook(theme).fill : colors.court }}>
+      {ground === 'photo' ? <PhotoGround source={source} onPhotoLoad={onPhotoLoad} /> : null}
+      {/* A soft shade low down, so the words read on a bright photo too. */}
+      {ground === 'photo' ? <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.22)']} style={[styles.shade, { height: height * 0.35 }]} /> : null}
+      {stamp}
     </View>
   );
 }
@@ -252,9 +239,19 @@ const styles = StyleSheet.create({
   shade: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   sticker: { position: 'absolute', boxShadow: '0px 6px 22px rgba(0, 0, 0, 0.32)' },
   corner: { position: 'absolute' },
+  dim: { backgroundColor: 'rgba(0,0,0,0.34)' },
 });
 
-/** A story's whole ground in the court's colour, as Card's is (SessionCard's fill): Overlay and Heart rate with See-through off. */
+/** The photo edge to edge, or the court's own colours until there is one. */
+function PhotoGround({ source, onPhotoLoad }: { source?: { uri: string }; onPhotoLoad?: (ok: boolean) => void }) {
+  return source ? (
+    <Image source={source} resizeMode="cover" style={StyleSheet.absoluteFill} onLoad={() => onPhotoLoad?.(true)} onError={() => onPhotoLoad?.(false)} />
+  ) : (
+    <LinearGradient colors={[colors.court, colors.brand]} start={{ x: 0, y: 0 }} end={{ x: 0.4, y: 1 }} style={StyleSheet.absoluteFill} />
+  );
+}
+
+/** A story's whole ground in the court's colour, as Card's is (SessionCard's fill): Story, Overlay and Heart rate in a colour. */
 function Filled({ width, height, children }: { width: number; height: number; children: React.ReactNode }) {
   return <View collapsable={false} style={{ width, height, backgroundColor: colors.brand }}>{children}</View>;
 }

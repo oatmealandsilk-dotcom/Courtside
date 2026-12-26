@@ -519,7 +519,7 @@ export function SessionCard({ session, width, height, play = false, people, hidd
         ) : null}
       </View>
       <Reanimated.View layout={picture ? undefined : LinearTransition.duration(220)} style={[styles.middle, { justifyContent: health && !tall ? 'flex-start' : 'center', paddingTop: health && !tall ? 18 * k : 0 }]}>
-        <Duration minutes={session.minutes} size={96 * k} color={look.figure} unitColor={look.muted} play={play} delay={countDelay + 120} duration={700} textStyle={{ ...FIGURE_WEIGHT, ...shade }} />
+        <Duration still={picture} minutes={session.minutes} size={96 * k} color={look.figure} unitColor={look.muted} play={play} delay={countDelay + 120} duration={700} textStyle={{ ...FIGURE_WEIGHT, ...shade }} />
         <Text style={{ ...font('500'), fontSize: small(14, 10), color: look.muted, marginTop: 2 * k, ...shade }} maxFontSizeMultiplier={1.2}>{onCourtWord(session)}</Text>
         {score ? (
           // The ScoreBoard (T1, Oct 22) in the box's own lettering: the box already says Won or Lost.
@@ -529,7 +529,7 @@ export function SessionCard({ session, width, height, play = false, people, hidd
         ) : null}
         {far ? (
           <View style={{ marginTop: 8 * k }}>
-            <Figure value={far.value} part={far.value < 10 ? 'dec1' : 'int'} unit={far.unit} baseline size={30 * k} color={look.figure} unitColor={look.muted} unitScale={0.46} play={play} delay={countDelay + 160} textStyle={{ ...FIGURE_WEIGHT, ...shade }} />
+            <Figure still={picture} value={far.value} part={far.value < 10 ? 'dec1' : 'int'} unit={far.unit} baseline size={30 * k} color={look.figure} unitColor={look.muted} unitScale={0.46} play={play} delay={countDelay + 160} textStyle={{ ...FIGURE_WEIGHT, ...shade }} />
           </View>
         ) : null}
         {place ? (
@@ -542,15 +542,15 @@ export function SessionCard({ session, width, height, play = false, people, hidd
           <Reanimated.View entering={picture ? undefined : FadeIn.duration(220)} exiting={picture ? undefined : FadeOut.duration(160)} style={{ marginTop: 20 * k }}>
             {hr || avg ? (
               <View style={[styles.hrRow, { columnGap: 26 * k, rowGap: 6 * k }]}>
-                {hr ? <Figure value={session.maxHr!} unit="max bpm" size={38 * k} color={look.figure} unitColor={look.muted} unitScale={0.33} play={play} delay={countDelay + 200} textStyle={{ ...FIGURE_WEIGHT, ...shade }} /> : null}
-                {avg ? <Figure value={avg} unit={hr ? 'avg' : 'avg bpm'} size={38 * k} color={look.figure} unitColor={look.muted} unitScale={0.33} play={play} delay={countDelay + 200} textStyle={{ ...FIGURE_WEIGHT, ...shade }} /> : null}
+                {hr ? <Figure still={picture} value={session.maxHr!} unit="max bpm" size={38 * k} color={look.figure} unitColor={look.muted} unitScale={0.33} play={play} delay={countDelay + 200} textStyle={{ ...FIGURE_WEIGHT, ...shade }} /> : null}
+                {avg ? <Figure still={picture} value={avg} unit={hr ? 'avg' : 'avg bpm'} size={38 * k} color={look.figure} unitColor={look.muted} unitScale={0.33} play={play} delay={countDelay + 200} textStyle={{ ...FIGURE_WEIGHT, ...shade }} /> : null}
               </View>
             ) : null}
             {zones ? <ZoneBar zones={zones} colors={look.zones} height={10 * k} play={play} delay={countDelay + 200} duration={600} style={{ marginTop: hr || avg ? 14 * k : 0 }} /> : null}
             {strain != null || kcal ? (
               <View style={[styles.hrRow, { columnGap: 22 * k, rowGap: 6 * k, marginTop: hr || avg || zones ? 12 * k : 0 }]}>
-                {strain != null ? <Figure value={strain} part="dec1" baseline unit="Strain" size={24 * k} color={look.figure} unitColor={look.muted} unitScale={0.46} play={play} delay={countDelay + 260} textStyle={{ ...FIGURE_WEIGHT, ...shade }} /> : null}
-                {kcal ? <Figure value={kcal} baseline unit="cal" size={24 * k} color={look.figure} unitColor={look.muted} unitScale={0.46} play={play} delay={countDelay + 260} textStyle={{ ...FIGURE_WEIGHT, ...shade }} /> : null}
+                {strain != null ? <Figure still={picture} value={strain} part="dec1" baseline unit="Strain" size={24 * k} color={look.figure} unitColor={look.muted} unitScale={0.46} play={play} delay={countDelay + 260} textStyle={{ ...FIGURE_WEIGHT, ...shade }} /> : null}
+                {kcal ? <Figure still={picture} value={kcal} baseline unit="cal" size={24 * k} color={look.figure} unitColor={look.muted} unitScale={0.46} play={play} delay={countDelay + 260} textStyle={{ ...FIGURE_WEIGHT, ...shade }} /> : null}
               </View>
             ) : null}
           </Reanimated.View>

@@ -4,7 +4,7 @@ import { PixelRatio, Platform, StyleSheet, Text, View, type StyleProp, type Text
 import { durationParts, spokenDuration } from '@/features/activity/format';
 import { font } from '@/theme';
 import { CountUp, type CountPlay } from './CountUp';
-import { countText } from './countFormat';
+import { countText, type CountPart } from './countFormat';
 
 /**
  * How far to lift a small unit so it sits on its figure's baseline, both
@@ -43,12 +43,21 @@ const seatedUnit = (size: number, line: number, unit: number, maxGrow: number): 
   : { lineHeight: undefined, marginBottom: ((size - unit) * FONT_DESCENT + (line - FONT_LINE * size) / 2) * grown(maxGrow) });
 
 /**
+ * A number in a picture made to share: plain words on one line. The counting
+ * figure is a text box on a phone, which measured itself a hair narrow at a
+ * small picture's sizes and broke "26" and "1759" onto a second line (Dec 26).
+ */
+function StillFigure({ value, part, style }: { value: number; part: CountPart; style: StyleProp<TextStyle> }) {
+  return <Text allowFontScaling={false} numberOfLines={1} ellipsizeMode="clip" style={[styles.still, style]}>{countText(value, part)}</Text>;
+}
+
+/**
  * A session's time as the headline: big figures, small units ("1h 24m"),
  * the figures counting up when `play` turns on. Figures at weight 600 and
  * pulled tight; units 0.4 of their size, weight 500, in a quieter ink.
  * One sentence for a screen reader ("1 hour 24 minutes").
  */
-export function Duration({ minutes, size, color, unitColor, play = false, delay = 0, duration = 700, style, maxGrow = 1.2, unitScale, seated = false, textStyle }: {
+export function Duration({ minutes, size, color, unitColor, play = false, delay = 0, duration = 700, style, maxGrow = 1.2, unitScale, seated = false, still = false, textStyle }: {
   minutes: number;
   size: number;
   color: string;
@@ -62,6 +71,8 @@ export function Duration({ minutes, size, color, unitColor, play = false, delay 
   unitScale?: number;
   /** Units on the figures' baseline, and the first figure's ink on the left edge (above). */
   seated?: boolean;
+  /** In a picture made to share: never counts (StillFigure). */
+  still?: boolean;
   /** Laid over the figures' and units' own look: the Clear share's soft shadow (SessionStamp). */
   textStyle?: TextStyle;
 }) {
@@ -77,25 +88,29 @@ export function Duration({ minutes, size, color, unitColor, play = false, delay 
   const figureSeat = seated ? seatedLine(size, line, maxGrow) : null;
   const unitSeat = seated ? seatedUnit(size, line, unit, maxGrow) : null;
   const between = unitScale == null ? Math.round(size * 0.12) : size >= 17 ? Math.round(size * 0.3) : Math.round(size * 0.2);
+  const part = (u: string): CountPart => (parts.length === 1 ? 'int' : u === 'h' ? 'clockHours' : 'clockMinutes2');
+  const figureStyle = (i: number) => [figure, figureSeat, i > 0 ? { marginLeft: between } : null, textStyle];
   return (
     <View style={[styles.row, seated && styles.seated, seated && { marginLeft: inkPull(parts[0]?.n ?? '', size, maxGrow) }, style]} accessible accessibilityRole="text" accessibilityLabel={spokenDuration(minutes)}>
       {parts.map((p, i) => (
         <React.Fragment key={p.u}>
-          <CountUp
-            // Hours and minutes count as one clock rolling forward from the
-            // first hour (Oct 6, owner): "2h 04m" runs 1h 00m → 1h 59m → 2h 00m
-            // → 2h 04m, so there is something to watch. Under an hour it is
-            // just the minutes counting up.
-            value={Math.round(minutes)}
-            from={parts.length === 1 ? 0 : 60}
-            part={parts.length === 1 ? 'int' : p.u === 'h' ? 'clockHours' : 'clockMinutes2'}
-            play={play}
-            delay={delay}
-            duration={parts.length === 1 ? duration : Math.max(duration, 1100)}
-            style={[figure, figureSeat, i > 0 ? { marginLeft: between } : null, textStyle]}
-            maxFontSizeMultiplier={maxGrow}
-          />
-          <Text style={[unitStyle, unitSeat]} maxFontSizeMultiplier={maxGrow}>{p.u}</Text>
+          {still ? <StillFigure value={Math.round(minutes)} part={part(p.u)} style={figureStyle(i)} /> : (
+            <CountUp
+              // Hours and minutes count as one clock rolling forward from the
+              // first hour (Oct 6, owner): "2h 04m" runs 1h 00m → 1h 59m → 2h 00m
+              // → 2h 04m, so there is something to watch. Under an hour it is
+              // just the minutes counting up.
+              value={Math.round(minutes)}
+              from={parts.length === 1 ? 0 : 60}
+              part={part(p.u)}
+              play={play}
+              delay={delay}
+              duration={parts.length === 1 ? duration : Math.max(duration, 1100)}
+              style={figureStyle(i)}
+              maxFontSizeMultiplier={maxGrow}
+            />
+          )}
+          <Text allowFontScaling={!still} numberOfLines={still ? 1 : undefined} style={[unitStyle, unitSeat]} maxFontSizeMultiplier={maxGrow}>{p.u}</Text>
         </React.Fragment>
       ))}
     </View>
@@ -103,7 +118,7 @@ export function Duration({ minutes, size, color, unitColor, play = false, delay 
 }
 
 /** A plain figure with its small unit after it ("171 bpm"), counting up like the time. */
-export function Figure({ value, unit, size, color, unitColor, play = false, delay = 0, duration = 700, part = 'int', maxGrow = 1.2, unitScale = 0.4, baseline = false, seated = false, textStyle }: {
+export function Figure({ value, unit, size, color, unitColor, play = false, delay = 0, duration = 700, part = 'int', maxGrow = 1.2, unitScale = 0.4, baseline = false, seated = false, still = false, textStyle }: {
   value: number;
   unit?: string;
   size: number;
@@ -119,6 +134,8 @@ export function Figure({ value, unit, size, color, unitColor, play = false, dela
   baseline?: boolean;
   /** As Duration's. */
   seated?: boolean;
+  /** As Duration's. */
+  still?: boolean;
   /** Laid over the figure's and unit's own look, as Duration's. */
   textStyle?: TextStyle;
 }) {
@@ -126,16 +143,17 @@ export function Figure({ value, unit, size, color, unitColor, play = false, dela
   const u = Math.round(Math.max(Math.min(10, size * 0.6), size * unitScale));
   const line = Math.round(size * 1.1);
   const uLine = Math.round(u * 1.25);
+  const figureStyle: TextStyle = { ...font('600'), fontSize: size, lineHeight: line, letterSpacing: -0.04 * size, color, ...(seated ? seatedLine(size, line, maxGrow) : null), ...textStyle };
   return (
     <View style={[styles.row, seated && styles.seated, seated && { marginLeft: inkPull(countText(value, part), size, maxGrow) }]}>
-      <CountUp value={value} part={part} play={play} delay={delay} duration={duration} maxFontSizeMultiplier={maxGrow}
-        style={{ ...font('600'), fontSize: size, lineHeight: line, letterSpacing: -0.04 * size, color, ...(seated ? seatedLine(size, line, maxGrow) : null), ...textStyle }} />
-      {unit ? <Text maxFontSizeMultiplier={maxGrow} style={{ ...font('500'), fontSize: u, lineHeight: uLine, color: unitColor, marginLeft: baseline ? Math.max(3, Math.round(size * 0.2)) : Math.max(3, Math.round(size * 0.1)), marginBottom: baseline ? lift(size, line, u, uLine) : Math.round(size * 0.1), ...(seated ? seatedUnit(size, line, u, maxGrow) : null), ...textStyle }}>{unit}</Text> : null}
+      {still ? <StillFigure value={value} part={part} style={figureStyle} /> : <CountUp value={value} part={part} play={play} delay={delay} duration={duration} maxFontSizeMultiplier={maxGrow} style={figureStyle} />}
+      {unit ? <Text allowFontScaling={!still} numberOfLines={still ? 1 : undefined} maxFontSizeMultiplier={maxGrow} style={{ ...font('500'), fontSize: u, lineHeight: uLine, color: unitColor, marginLeft: baseline ? Math.max(3, Math.round(size * 0.2)) : Math.max(3, Math.round(size * 0.1)), marginBottom: baseline ? lift(size, line, u, uLine) : Math.round(size * 0.1), ...(seated ? seatedUnit(size, line, u, maxGrow) : null), ...textStyle }}>{unit}</Text> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  still: { fontVariant: ['tabular-nums'], flexShrink: 0 },
   row: { flexDirection: 'row', alignItems: 'flex-end' },
   seated: Platform.OS === 'web' ? { alignItems: 'baseline' } : {},
 });
