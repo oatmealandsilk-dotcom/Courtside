@@ -38,7 +38,7 @@ import { Platform } from 'react-native';
 import { noteThemedStatusStyle } from '@/lib/statusBarStyle';
 import { buttonShape, colors, font, lightColors, radius, spacing } from '@/theme';
 import { BrandMark } from '@/components/BrandMark';
-import { LaunchMark, launchGround, useLaunchDark } from '@/components/LaunchMark';
+import { LaunchFade, LaunchMark, launchGround, useLaunchDark } from '@/components/LaunchMark';
 import { NEW_LAUNCH_LIGHT, NEW_SPLASH } from '@/lib/splashLook';
 import { installCrashReporting, reportError } from '@/lib/crashReporting';
 import { isDesktopBrowser } from '@/lib/browserDevice';
@@ -120,6 +120,7 @@ export default function RootLayout() {
   if (!fontsReady) {
     return (
       <View style={[{ flex: 1, backgroundColor: lightColors.bg }, launchGround(launchIsDark)]}>
+        <LaunchFade dark={launchIsDark} />
         {NEW_SPLASH ? <LaunchMark ink={lightColors.brand} faint={lightColors.launchLine} dark={launchIsDark} /> : null}
       </View>
     );

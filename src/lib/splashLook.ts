@@ -50,8 +50,11 @@ export const NEW_SPLASH: boolean =
  * and drawing switch together.
  */
 
+/** One launch look's colours: the ground's top and bottom (the same when it is one flat colour), the mark, the line. */
+export type LaunchColors = { ground: string; groundBottom: string; mark: string; line: string };
+
 /** The light launch look on builds made before Nov 27 (assets/splash-c.png until then): white, the old green, Clean's grey. */
-export const OLD_LIGHT_LOOK = { ground: '#FFFFFF', green: '#2E7E4B', line: '#536471' } as const;
+export const OLD_LIGHT_LOOK: LaunchColors = { ground: '#FFFFFF', groundBottom: '#FFFFFF', mark: '#2E7E4B', line: '#536471' };
 /** The last iPhone store build whose launch picture has OLD_LIGHT_LOOK. */
 export const LAST_OLD_LIGHT_IOS_BUILD = 29;
 /** The last Android build whose launch screen has OLD_LIGHT_LOOK. */
@@ -75,10 +78,33 @@ function androidBuild(): number {
 }
 
 /**
- * True when this app's own launch picture is the green one (Nov 27), so its drawn copy should be too;
- * false: the white one (OLD_LIGHT_LOOK). No build number (Expo Go, a failed read) keeps the white one.
+ * True when this app's own launch picture is newer than the white one: the green one (Nov 27) or, with
+ * BEIGE_LAUNCH below, the beige one. False: the white one (OLD_LIGHT_LOOK). No build number (Expo Go, a failed read) keeps the white one.
  */
 export const NEW_LAUNCH_LIGHT: boolean =
   Platform.OS === 'web' ||
   (Platform.OS === 'ios' && iosBuild() > LAST_OLD_LIGHT_IOS_BUILD) ||
   (Platform.OS === 'android' && androidBuild() > LAST_OLD_LIGHT_ANDROID_BUILD);
+
+/*
+ * Beige (Dec 26, owner: "Make a new loading screen I don't like green", "Do a beige and then a gradient
+ * beige"): a dark brown mark on beige, and on a dark phone the same dark ground with the mark in beige
+ * instead of green (SPLASH_C_COLORS, SPLASH_C_DARK_COLORS, scripts/make-splash-c.py). Like the looks before
+ * it, the app draws it only on builds whose own launch picture has it, so no launch goes from one colour to
+ * another: builds up to the two numbers below keep the green look they were built with. Should another
+ * build be made before this look is in it, raise its number here. The website has switched already.
+ */
+
+/** The green look (Nov 27) and its dark one (Oct 25), for the builds that carry them. */
+export const GREEN_LIGHT_LOOK: LaunchColors = { ground: '#1C5835', groundBottom: '#1C5835', mark: '#F6EFE4', line: '#D5D8CA' };
+export const GREEN_DARK_LOOK: LaunchColors = { ground: '#0F1412', groundBottom: '#0F1412', mark: '#6FB483', line: '#A6B1AB' };
+/** The last iPhone store build whose launch picture is the green one. */
+export const LAST_GREEN_IOS_BUILD = 32;
+/** The last Android build made before the beige look (none was made with the green one; versionCode 1 is white). */
+export const LAST_GREEN_ANDROID_BUILD = 1;
+
+/** True when this app's own launch picture is the beige one. No build number (Expo Go, a failed read): false. */
+export const BEIGE_LAUNCH: boolean =
+  Platform.OS === 'web' ||
+  (Platform.OS === 'ios' && iosBuild() > LAST_GREEN_IOS_BUILD) ||
+  (Platform.OS === 'android' && androidBuild() > LAST_GREEN_ANDROID_BUILD);

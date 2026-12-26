@@ -11,7 +11,7 @@ import { preloadNearbyMap } from '@/components/NearbyMap';
 import { useLaunchUpdate } from '@/lib/instantUpdates';
 
 import { LAUNCH_FADE_MS, LAUNCH_MAX_MS, hideLaunch, launchShowing } from '@/lib/launchSplash';
-import { LaunchMark, launchGround, launchStatusStyle, useLaunchDark } from '@/components/LaunchMark';
+import { LaunchFade, LaunchMark, launchGround, launchStatusStyle, useLaunchDark } from '@/components/LaunchMark';
 import { NEW_SPLASH } from '@/lib/splashLook';
 import { BrandMark } from '@/components/BrandMark';
 import { useApp } from '@/store/AppContext';
@@ -229,6 +229,7 @@ export default function Index() {
 
   return (
     <Animated.View onLayout={fromLaunch ? onThemedLayout : undefined} style={[styles.splash, { opacity }, launchGround(launchIsDark)]}>
+      <LaunchFade dark={launchIsDark} />
       {NEW_SPLASH && Platform.OS !== 'web' ? <StatusBar style={launchStatusStyle(launchIsDark)} /> : null}
       {Platform.OS !== 'web' || NEW_SPLASH ? (
         // On a phone the themed screen is the launch picture's own logo and line, cut from it
@@ -251,6 +252,7 @@ export default function Index() {
         // Coming here later (a sign-in, a switch of account): the cream drawn copy, faded once laid out.
         <Animated.View pointerEvents="none" onLayout={startCoverFade} style={[StyleSheet.absoluteFill, styles.splash, launchStyles.launch, { opacity: cover }, launchGround(launchIsDark)]}>
           <StatusBar style={launchStatusStyle(launchIsDark)} />
+          <LaunchFade dark={launchIsDark} />
           <LaunchMark ink={lightColors.brand} faint={lightColors.launchLine} dark={launchIsDark} />
         </Animated.View>
       ) : null}
