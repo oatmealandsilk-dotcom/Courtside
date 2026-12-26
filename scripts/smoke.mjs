@@ -3078,10 +3078,13 @@ const STEPS = [
       await pickFeedSection(page, 'Posts', 20000);
       await page.waitFor({ label: 'Sam\'s clip, Demo clip 1' }, 20000);
       await clipPlaysByItself(page, 1, { still: 'a-first.jpg', ground: 'blue' });
-      // The speaker turns its sound off and on again (it never opens the reel), as Instagram's does.
-      for (let flip = 0; flip < 2; flip += 1) {
+      // It starts silent (Dec 26, owner: "Videos should auto play with volume feature like instagram").
+      if (!(await page.eval('window.__smokeClips.cards[1].silent'))) throw new Error('Demo clip 1 started with its sound on: a video in a list is silent until its speaker is tapped (src/features/feed/sound.ts)');
+      // The speaker turns its sound on, off and on again (it never opens the reel), as Instagram's does.
+      for (let flip = 0; flip < 3; flip += 1) {
         const was = await page.eval('window.__smokeClips.cards[1].speaker');
         const off = was === 'Mute video';
+        await page.reveal({ label: was }, 10000);
         await page.tap({ label: was });
         await page.waitFor({ label: off ? 'Unmute video' : 'Mute video' }, 5000);
         await page.waitUntil(async () => (await page.eval('window.__smokeClips.cards[1].silent')) === off, 5000, `demo clip 1's sound to go ${off ? 'off' : 'on'} with its speaker`);
@@ -3089,8 +3092,42 @@ const STEPS = [
       }
       await page.reveal({ label: 'June\'s clip, Demo clip 2' }, 20000);
       await clipPlaysByItself(page, 2, { still: 'b-first.jpg', ground: 'green' });
+      if (await page.eval('window.__smokeClips.cards[2].silent')) throw new Error('Demo clip 2 is silent though the sound was turned on at clip 1: it stays on for the next video (src/features/feed/sound.ts)');
+      // A carousel's videos play the same way (the owner's screenshot, Dec 26: a still with a big play mark): its first
+      // page, nothing on the photo's, then its third; a tap on one turns its sound off, and never opens anything.
+      const now = () => page.eval(`(() => {
+        const v = [...document.querySelectorAll('video')].filter((x) => !x.paused);
+        const slide = v[0]?.closest('[aria-label^="Demo carousel, video"]');
+        return { playing: v.length, slide: slide?.getAttribute('aria-label') ?? null, silent: v[0]?.muted ?? null };
+      })()`);
+      const until = (want, what) => page.waitUntil(async () => { const c = await now(); return Object.entries(want).every(([k, x]) => c[k] === x); }, 10000, what);
+      const turnTo = (i) => page.waitUntil(() => page.eval(`(() => {
+        // (The Feed under this page may hold the same card, out of sight.)
+        const box = [...document.querySelectorAll('[aria-label="June\\'s photo, Demo carousel, 3 photos"] div')].find((el) => {
+          const r = el.getBoundingClientRect();
+          return el.scrollWidth > el.clientWidth + 10 && /auto|scroll/.test(getComputedStyle(el).overflowX) && r.width > 0 && r.left > -10 && r.left < 10 && el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+        });
+        if (!box) return false;
+        if (Math.round(box.scrollLeft / box.clientWidth) === ${i}) return true;
+        box.scrollLeft = box.clientWidth * ${i};
+        return false;
+      })()`), 10000, 'the carousel to turn to its next page');
+      await page.reveal({ label: /^June Park, .*ago/ }, 10000);
+      await page.tap({ label: /^June Park, .*ago/ });
+      await page.waitFor({ label: /^Open .*Demo carousel/, any: true }, 20000);
+      await page.reveal({ label: /^Open .*Demo carousel/ }, 10000);
+      await page.tap({ label: /^Open .*Demo carousel/ });
+      await page.waitFor({ label: 'Demo carousel, video 1 of 3' }, 20000);
+      await until({ playing: 1, slide: 'Demo carousel, video 1 of 3', silent: false }, 'the carousel\'s first video to play by itself, with the sound left on');
+      await turnTo(1);
+      await page.waitUntil(async () => !(await now()).slide, 10000, 'the carousel\'s video to stop on its photo\'s page');
+      await turnTo(2);
+      await until({ playing: 1, slide: 'Demo carousel, video 3 of 3', silent: false }, 'the carousel\'s third page, a video, to play by itself');
+      await page.tap({ label: 'Demo carousel, video 3 of 3' });
+      await until({ playing: 1, slide: 'Demo carousel, video 3 of 3', silent: true }, 'a tap on the carousel\'s video to turn its sound off');
+      await page.waitFor({ label: 'Unmute video' }, 5000);
     },
-    expect: [{ label: 'June\'s clip, Demo clip 2' }],
+    expect: [{ label: 'Demo carousel, video 3 of 3' }],
     after: async (page) => {
       // No clips for anything after this: the next visit has the demo's posts alone.
       await page.eval("window.__smokeClips = null; sessionStorage.removeItem('courtside-demo-clips'); true");
