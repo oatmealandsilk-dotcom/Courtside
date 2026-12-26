@@ -393,8 +393,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const createMenu = useCreateMenuState();
   const createBoxUp = pathname === '/compose' && createMenu !== 'closed';
   // A guest on the website (guest mode, Oct 17) has the same bar: every tab reads, the + asks to join.
+  // A friend's group link is an invite with one thing to do (features/three): no tab bar there either.
   // The peek and the join page are their own pages with their own sign-up bar: no tab bar there.
-  const guestOwnPage = isGuest && (pathname === '/peek' || pathname === '/join');
+  const guestOwnPage = isGuest && (pathname === '/peek' || pathname === '/join' || /^\/g\/[^/]+\/?$/.test(pathname));
   const barWanted = (!!currentUserId || isGuest) && !hideEverywhere && !onSplash && !guestOwnPage;
   // The check-in zoom's grow (mapGrow): the Community page pushes in toward the full map from the frame you are found, a
   // moment before the full map is the page (on the phone it opens over the push-in part way): the bar goes as it starts.

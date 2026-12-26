@@ -3167,13 +3167,13 @@ const STEPS = [
       await page.waitFor({ text: 'Pick your court' }, 45000);
       await page.goto('/coaches');
       await page.waitUntil(() => page.call(() => location.pathname === '/three'), 30000, 'a new account to wait for two friends');
-      await page.waitFor({ text: '0 of 2 joined' });
+      await page.waitFor({ label: 'Invite friend 1' });
       // What players did today (or this week, when today is quiet) lands over the glass.
       await page.waitFor({ text: /^(Today|This week) on CourtSide$/ }, 15000);
       // A stand-in for the share sheet, which nobody is here to close.
       await page.eval("navigator.share = async () => undefined; true");
       await page.tap({ label: 'Share my invite link' });
-      await page.waitFor({ text: '1 of 2 joined' }, 15000);
+      await page.waitFor({ text: /is in\. One more friend/ }, 15000);
       await page.tap({ label: 'Invite friend 2' });
       await page.waitFor({ text: 'You’re all in' }, 15000);
     },
