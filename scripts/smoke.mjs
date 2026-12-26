@@ -1015,8 +1015,7 @@ const showFirstSession = (page) => page.waitUntil(() => page.call(() => {
   return true;
 }), 15000, 'a session in Your sessions');
 
-/** The page colours of the Paris court and the default court (Clean since Oct 24), as the browser writes them (src/theme). */
-const PARIS_BG = 'rgb(248, 240, 233)';
+/** The page colour of the default court (Clean since Oct 24), as the browser writes it (src/theme). */
 // Clean's page is #FFFFFE (one step off pure white, so it never reads as "white over a picture": ThemeProvider cleanColors).
 const DEFAULT_BG = 'rgb(255, 255, 254)';
 /** The Night court's page colour (src/theme/ThemeProvider.tsx darkColors.bg). */
@@ -2189,28 +2188,29 @@ const STEPS = [
   },
   {
     // Oct 16, owner: "changing themes in settings has a slight delay in animation, lets make it instant".
-    // Profile → ☰ → Theme (Theme left Settings on Oct 24), tap Paris: its check moves and the page turns
-    // Paris's clay-dust colour. How long each took is written down (--verbose), not judged: a busy test
+    // Profile → ☰ → Theme (Theme left Settings on Oct 24), tap Night: its check moves and the page turns
+    // Night's colour. The website offers Clean and Night only (Dec 24). How long each took is written down (--verbose), not judged: a busy test
     // machine is slow, the app is not.
     name: 'theme-pick',
-    title: 'Theme: pick Paris',
+    title: 'Theme: pick Night',
     async run(page) {
       await page.tap({ label: 'Go back' });
       await page.waitFor({ text: 'Edit profile' });
       await page.tap({ label: /^Menu: groups, theme and settings/ });
       await page.tap({ label: /^Theme, / });
-      await page.waitForStill({ label: 'Paris theme' });
-      await page.call(watchThemeChange, 'Paris theme', PARIS_BG);
-      await page.tap({ label: 'Paris theme' });
+      await page.waitForStill({ label: 'Night theme' });
+      if (await page.call(() => !!document.querySelector('[aria-label="Paris theme"]'))) throw new Error('the website offers a city court (want Clean and Night only)');
+      await page.call(watchThemeChange, 'Night theme', NIGHT_BG);
+      await page.tap({ label: 'Night theme' });
       const took = await page.waitUntil(() => page.call(() => {
         const t = window.__themeTiming;
         return t && t.ring != null && t.page != null ? t : null;
-      }), 10000, 'the Paris check and the Paris page colour');
+      }), 10000, 'the Night check and the Night page colour');
       log(`theme: check moved ${took.ring} ms after the tap, page colour ${took.page} ms`);
       await themeFadeDone(page);
     },
-    // This browser started fresh, a new player: Match phone is on (Oct 25, owner: "Match phone. On for new users").
-    expect: [{ css: '[aria-label="Paris theme"][aria-checked="true"]' }, { css: '[aria-label="Clean theme"][aria-checked="false"]' }, { css: '[aria-label="Match phone"][aria-checked="true"]' }],
+    // Match phone was on (the website's default); picking Night turns it off, so Night stays whatever the device does.
+    expect: [{ css: '[aria-label="Night theme"][aria-checked="true"]' }, { css: '[aria-label="Clean theme"][aria-checked="false"]' }, { css: '[aria-label="Match phone"][aria-checked="false"]' }],
     // Back to the default court, so every later step sees the app as it always was.
     after: async (page) => {
       await page.call(watchThemeChange, 'Clean theme', DEFAULT_BG);
@@ -2229,12 +2229,12 @@ const STEPS = [
     // storage), each with the screen dark: a fresh one (a new player: Match phone on, so the app
     // opens on Night, still on after a reload, and back on Clean when the screen turns light), one
     // that came through a link (the landing page's marks only: still new, on Night), and one that
-    // has used the app before (an old saved thing there and Melbourne picked: Match phone off, saved
-    // "0", and Melbourne kept, but signed out the app shows Night in a dark browser: Oct 29, owner:
-    // "Clean or night for people who open link without based off of if their phone is dark or light mode").
+    // has used the app before (an old saved thing there, Melbourne picked and Match phone off): the
+    // website follows the device for them too (Dec 24, owner: "clean dark or whatever it default phone
+    // is"), Melbourne left saved but not shown.
     // The run's own page is not touched.
     name: 'match-phone',
-    title: 'Match phone: on for a new player, off for one who used the app before',
+    title: 'Match phone: on for a new player, and for one who used the website before',
     async run(page) {
       const number = String(STEPS.findIndex((s) => s.name === 'match-phone') + 1).padStart(2, '0');
       const fresh = await matchPhoneCheck(page, null, path.join(OPTS.out, `${number}-match-phone-new.png`));
@@ -2248,8 +2248,8 @@ const STEPS = [
       const linked = await matchPhoneCheck(page, { 'courtside-visitor': '00000000-0000-4000-8000-000000000000', 'courtside-seen-fb': new Date().toDateString() }, path.join(OPTS.out, `${number}-match-phone-link.png`));
       if (linked.saved !== '1' || linked.theme !== 'night' || linked.page !== NIGHT_BG) throw new Error(`a new player who came through a link (the landing page's marks saved), in a dark browser: Match phone saved "${linked.saved}", app on ${linked.theme}, page ${linked.page} (want "1", night, ${NIGHT_BG}: keep src/lib/usedBefore.ts LINK_MARKS in step with public/waitlist.html)`);
       if (linked.afterReload !== 'night') throw new Error(`a new player who came through a link, opened again: the app is on ${linked.afterReload} (want night)`);
-      const used = await matchPhoneCheck(page, { 'courtside.tips.done.v2': '["theme"]', 'courtside-theme': 'ao' }, path.join(OPTS.out, `${number}-match-phone-used.png`));
-      if (used.saved !== '0' || used.savedCourt !== 'ao' || used.theme !== 'night' || used.page !== NIGHT_BG) throw new Error(`someone who used the app before with Melbourne picked, signed out in a dark browser: Match phone saved "${used.saved}", court saved ${used.savedCourt}, app on ${used.theme}, page ${used.page} (want "0", ao kept, night, ${NIGHT_BG}: signed out is Clean or Night by the screen)`);
+      const used = await matchPhoneCheck(page, { 'courtside.tips.done.v2': '["theme"]', 'courtside-theme': 'ao', 'courtside-theme-auto-dark': '0' }, path.join(OPTS.out, `${number}-match-phone-used.png`));
+      if (used.saved !== '1' || used.savedCourt !== 'ao' || used.theme !== 'night' || used.page !== NIGHT_BG) throw new Error(`someone who used the app before with Melbourne picked, signed out in a dark browser: Match phone saved "${used.saved}", court saved ${used.savedCourt}, app on ${used.theme}, page ${used.page} (want "1", ao kept, night, ${NIGHT_BG}: signed out is Clean or Night by the screen)`);
       if (used.afterReload !== 'night') throw new Error(`someone who used the app before, signed out, opened again: the app is on ${used.afterReload} (want night)`);
     },
     expect: [{ text: 'Edit profile' }],
@@ -3087,10 +3087,13 @@ const STEPS = [
       await pickFeedSection(page, 'Posts', 20000);
       await page.waitFor({ label: 'Sam\'s clip, Demo clip 1' }, 20000);
       await clipPlaysByItself(page, 1, { still: 'a-first.jpg', ground: 'blue' });
-      // The speaker turns its sound off and on again (it never opens the reel), as Instagram's does.
-      for (let flip = 0; flip < 2; flip += 1) {
+      // It starts silent (Dec 26, owner: "Videos should auto play with volume feature like instagram").
+      if (!(await page.eval('window.__smokeClips.cards[1].silent'))) throw new Error('Demo clip 1 started with its sound on: a video in a list is silent until its speaker is tapped (src/features/feed/sound.ts)');
+      // The speaker turns its sound on, off and on again (it never opens the reel), as Instagram's does.
+      for (let flip = 0; flip < 3; flip += 1) {
         const was = await page.eval('window.__smokeClips.cards[1].speaker');
         const off = was === 'Mute video';
+        await page.reveal({ label: was }, 10000);
         await page.tap({ label: was });
         await page.waitFor({ label: off ? 'Unmute video' : 'Mute video' }, 5000);
         await page.waitUntil(async () => (await page.eval('window.__smokeClips.cards[1].silent')) === off, 5000, `demo clip 1's sound to go ${off ? 'off' : 'on'} with its speaker`);
@@ -3098,8 +3101,42 @@ const STEPS = [
       }
       await page.reveal({ label: 'June\'s clip, Demo clip 2' }, 20000);
       await clipPlaysByItself(page, 2, { still: 'b-first.jpg', ground: 'green' });
+      if (await page.eval('window.__smokeClips.cards[2].silent')) throw new Error('Demo clip 2 is silent though the sound was turned on at clip 1: it stays on for the next video (src/features/feed/sound.ts)');
+      // A carousel's videos play the same way (the owner's screenshot, Dec 26: a still with a big play mark): its first
+      // page, nothing on the photo's, then its third; a tap on one turns its sound off, and never opens anything.
+      const now = () => page.eval(`(() => {
+        const v = [...document.querySelectorAll('video')].filter((x) => !x.paused);
+        const slide = v[0]?.closest('[aria-label^="Demo carousel, video"]');
+        return { playing: v.length, slide: slide?.getAttribute('aria-label') ?? null, silent: v[0]?.muted ?? null };
+      })()`);
+      const until = (want, what) => page.waitUntil(async () => { const c = await now(); return Object.entries(want).every(([k, x]) => c[k] === x); }, 10000, what);
+      const turnTo = (i) => page.waitUntil(() => page.eval(`(() => {
+        // (The Feed under this page may hold the same card, out of sight.)
+        const box = [...document.querySelectorAll('[aria-label="June\\'s photo, Demo carousel, 3 photos"] div')].find((el) => {
+          const r = el.getBoundingClientRect();
+          return el.scrollWidth > el.clientWidth + 10 && /auto|scroll/.test(getComputedStyle(el).overflowX) && r.width > 0 && r.left > -10 && r.left < 10 && el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+        });
+        if (!box) return false;
+        if (Math.round(box.scrollLeft / box.clientWidth) === ${i}) return true;
+        box.scrollLeft = box.clientWidth * ${i};
+        return false;
+      })()`), 10000, 'the carousel to turn to its next page');
+      await page.reveal({ label: /^June Park, .*ago/ }, 10000);
+      await page.tap({ label: /^June Park, .*ago/ });
+      await page.waitFor({ label: /^Open .*Demo carousel/, any: true }, 20000);
+      await page.reveal({ label: /^Open .*Demo carousel/ }, 10000);
+      await page.tap({ label: /^Open .*Demo carousel/ });
+      await page.waitFor({ label: 'Demo carousel, video 1 of 3' }, 20000);
+      await until({ playing: 1, slide: 'Demo carousel, video 1 of 3', silent: false }, 'the carousel\'s first video to play by itself, with the sound left on');
+      await turnTo(1);
+      await page.waitUntil(async () => !(await now()).slide, 10000, 'the carousel\'s video to stop on its photo\'s page');
+      await turnTo(2);
+      await until({ playing: 1, slide: 'Demo carousel, video 3 of 3', silent: false }, 'the carousel\'s third page, a video, to play by itself');
+      await page.tap({ label: 'Demo carousel, video 3 of 3' });
+      await until({ playing: 1, slide: 'Demo carousel, video 3 of 3', silent: true }, 'a tap on the carousel\'s video to turn its sound off');
+      await page.waitFor({ label: 'Unmute video' }, 5000);
     },
-    expect: [{ label: 'June\'s clip, Demo clip 2' }],
+    expect: [{ label: 'Demo carousel, video 3 of 3' }],
     after: async (page) => {
       // No clips for anything after this: the next visit has the demo's posts alone.
       await page.eval("window.__smokeClips = null; sessionStorage.removeItem('courtside-demo-clips'); true");

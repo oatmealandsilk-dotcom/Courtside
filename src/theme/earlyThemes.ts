@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 import type { ThemeName } from '@/theme/ThemeProvider';
 
 /**
@@ -60,10 +62,10 @@ export function joinedAfterCutoff(joinedAt: string | undefined | null): boolean 
   return !Number.isNaN(cutoff) && !Number.isNaN(joined) && joined >= cutoff;
 }
 
-/** Whether this account may pick this court. */
+/** Whether this account may pick this court. The website has Clean and Night only, for everyone (Dec 24; ThemeProvider's WEB_LOOK_KEY). */
 export const themeAllowed = (name: ThemeName, joinedAt: string | undefined | null): boolean =>
-  hasEveryTheme(joinedAt) || NEW_PLAYER_THEMES.includes(name);
+  (Platform.OS !== 'web' && hasEveryTheme(joinedAt)) || NEW_PLAYER_THEMES.includes(name);
 
 /** Whether the quiet "Early member" line shows for this account. */
 export const showEarlyMemberNote = (joinedAt: string | undefined | null): boolean =>
-  EARLY_MEMBER_NOTE && !!EARLY_THEMES_CUTOFF && hasEveryTheme(joinedAt);
+  Platform.OS !== 'web' && EARLY_MEMBER_NOTE && !!EARLY_THEMES_CUTOFF && hasEveryTheme(joinedAt);

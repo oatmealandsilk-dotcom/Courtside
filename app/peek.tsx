@@ -43,7 +43,7 @@ function whenInWords(startsAt: string): string {
   const parts = hitShort(startsAt).split(' ');
   const time = parts.pop() ?? '';
   const day = parts.join(' ');
-  return `${day === 'Today' ? 'today' : day === 'Tomorrow' ? 'tomorrow' : `on ${day}`} at ${time}`;
+  return `${day === 'Today' ? 'today' : day === 'Tomorrow' ? 'tomorrow' : `on ${day}`}${time === 'anytime' ? '' : ' at'} ${time}`;
 }
 
 const spotsText = (n: number) => (n === 1 ? '1 spot left' : `${n} spots left`);

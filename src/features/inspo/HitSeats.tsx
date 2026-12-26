@@ -8,7 +8,8 @@ import { FaceLink } from '@/components/FaceLink';
 import { CourtMapThumb } from '@/components/map/CourtMapThumb';
 import { surfaceTint } from '@/components/place/SurfaceTag';
 import type { HitRequest, User } from '@/data/types';
-import { audienceLine, isHitOpen, joinedCount } from '@/features/hits/audience';
+import { audienceLine, isHitOpen, joinedCount, savedSpots, spotsFor, spotsWords } from '@/features/hits/audience';
+import { canLeaveHit, useLeaveHit } from '@/features/hits/useLeaveHit';
 import { FLEXIBLE_COURT, FLEXIBLE_LINE, isFlexibleHit } from '@/features/hits/flexible';
 import { FORMAT_LABEL, hitWhen, levelText } from '@/features/hits/format';
 import { afterReport } from '@/features/moderation/reportThanks';
@@ -22,7 +23,7 @@ import { learned } from '@/features/tips/tips';
 import { levelLabel } from '@/lib/badges';
 import { confirm, confirmReport } from '@/lib/confirm';
 import { agoInWords } from '@/lib/format';
-import { dropPagesUnder, goBack, isChatOf, isChatPageOf, isHitPageOf, openOrReturn } from '@/lib/goBack';
+import { goBack, isChatOf, openOrReturn } from '@/lib/goBack';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { showHitAgeRefusal } from '@/features/share/hitAgeRefusal';
@@ -60,9 +61,11 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
     .map((id) => users.find((u) => u.id === id)).filter((u): u is User => !!u);
   const mine = hit.authorId === currentUserId;
   const inIt = !!currentUserId && hit.joinedIds.includes(currentUserId);
-  const canLeave = inIt && !mine && Date.parse(hit.startsAt) > Date.now() - 3_600_000;
+  const canLeave = canLeaveHit(hit, currentUserId);
   const total = joinedCount(hit);
-  const left = Math.max(0, hit.spots - total);
+  const left = spotsFor(hit, currentUserId);
+  // Kept for invited players a while ("Save a spot").
+  const saved = savedSpots(hit);
   const full = left === 0;
   const quiet = full && !mine && !inIt;
   const canJoin = !mine && !inIt && !full;
@@ -120,29 +123,17 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
     if (result.conversationId) router.push(`/messages/${result.conversationId}`);
     else showToast({ title: 'You’re in', body: `${author?.name.split(' ')[0] ?? 'They'} will see it.`, icon: 'checkmark-circle-outline' });
   };
-  const cantMakeIt = () => confirm({
-    title: 'Free your spot?',
-    message: `${posterFirst} gets a note, and you leave the hit’s chat.`,
-    confirmLabel: 'Can’t make it',
-    destructive: true,
-    onConfirm: async () => {
-      const chat = hit.conversationId;
-      const ok = await actions.leaveHit(hit.id);
-      // Its chat (and Details) under this page are gone for you now: off the stack, so Back comes here, not to two empty pages.
-      // So is an earlier copy of this same hit's page (the one you joined from): Back goes to where you were before it.
-      if (ok) dropPagesUnder((r) => (!!chat && isChatPageOf(chat)(r)) || isHitPageOf(hit.id)(r));
-      showToast(ok
-        ? { title: 'Your spot is free', body: `${posterFirst} knows you can’t make it.`, icon: 'checkmark-circle-outline' }
-        : { title: 'That didn’t go through. You’re still in.', icon: 'alert-circle-outline' });
-    },
-  });
+  const cantMakeIt = useLeaveHit(hit);
   const callOff = () => confirm({ title: 'Call off this hit?', message: total ? `It comes off Open hits, and ${total === 1 ? 'the player who’s in gets' : `the ${total} players who are in get`} a note.` : 'It comes off Open hits.', confirmLabel: 'Call it off', destructive: true, onConfirm: () => actions.cancelHit(hit.id) });
 
   const seats: { user: User; sub: string | null }[] = [
     ...(author ? [{ user: author, sub: isOfficial(author.id) ? null : levelLabel(author.profile) }] : []),
     ...joined.map((user) => ({ user, sub: isOfficial(user.id) ? null : levelLabel(user.profile) })),
   ];
-  const seatCount = seats.length + left;
+  // Every seat not taken: the free ones, then the ones saved for someone else (an invited player's own is theirs to take).
+  const savedSeats = canJoin && !!currentUserId && !!hit.invitedIds?.includes(currentUserId) ? 0 : saved;
+  const empty = Math.max(0, hit.spots - total);
+  const seatCount = seats.length + empty;
 
   return (
     <View style={styles.page}>
@@ -198,7 +189,7 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
       {line ? (
         <View style={styles.audience}>
           <View style={styles.audienceRow}>
-            <Ionicons name={hit.audience === 'invite_only' ? 'lock-closed-outline' : 'time-outline'} size={15} color={colors.brand} />
+            <Ionicons name={hit.audience === 'invite_only' ? 'lock-closed-outline' : saved ? 'bookmark-outline' : 'time-outline'} size={15} color={colors.brand} />
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.audienceText}>{line}</Text>
           </View>
           {invitedText ? (
@@ -208,10 +199,10 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.invitedText} numberOfLines={1}>{invitedText}</Text>
             </View>
           ) : null}
-          {mine && hit.audience === 'invite_first' && left > 0 ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Open to everyone now" onPress={() => confirm({ title: 'Open to everyone now?', message: 'It shows at its court, in Open hits and on the map, for everyone, not just the people you invited.', confirmLabel: 'Open it', onConfirm: () => { void actions.openHitNow(hit.id); } })} style={({ pressed }) => [styles.openNow, pressed && styles.shrink]}>
+          {mine && ((hit.audience === 'invite_first' && left > 0) || saved > 0) ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={saved ? 'Let anyone take it now' : 'Open to everyone now'} onPress={() => confirm({ ...(saved ? { title: 'Let anyone take it now?', message: 'The spot is no longer saved. The people you invited can still join if there’s room.', confirmLabel: 'Let anyone take it' } : { title: 'Open to everyone now?', message: 'It shows at its court, in Open hits and on the map, for everyone, not just the people you invited.', confirmLabel: 'Open it' }), onConfirm: () => { void actions.openHitNow(hit.id); } })} style={({ pressed }) => [styles.openNow, pressed && styles.shrink]}>
               <Ionicons name="earth-outline" size={15} color={colors.text} />
-              <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.openNowText}>Open to everyone now</Text>
+              <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.openNowText}>{saved ? 'Let anyone take it now' : 'Open to everyone now'}</Text>
             </Pressable>
           ) : null}
         </View>
@@ -222,7 +213,7 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
       {/* Players, as seats: who's in, then each spot still open. */}
       <View style={styles.playersHead}>
         <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={styles.section}>Players</Text>
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>{full ? 'Full' : `${left} ${left === 1 ? 'spot' : 'spots'} open`}</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>{mine && saved ? spotsWords({ ...hit, authorId: '' }, null) : spotsWords(hit, currentUserId)}</Text>
       </View>
       <View style={[styles.seats, seatCount >= 4 && styles.seatsTight]}>
         {seats.map(({ user, sub }) => {
@@ -235,14 +226,15 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
             </Pressable>
           );
         })}
-        {Array.from({ length: left }, (_, i) => {
+        {Array.from({ length: empty }, (_, i) => {
           const yours = canJoin && i === 0;
+          const kept = i >= empty - savedSeats;
           const seat = (
             <>
               <View style={styles.openRing}>
-                <Ionicons name="add" size={28} color={colors.brand} />
+                <Ionicons name={kept ? 'bookmark-outline' : 'add'} size={kept ? 22 : 28} color={colors.brand} />
               </View>
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.seatName, styles.seatYou, !yours && styles.seatOpen]} numberOfLines={1}>{yours ? 'You?' : 'Open spot'}</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.seatName, styles.seatYou, !yours && styles.seatOpen]} numberOfLines={1}>{yours ? 'You?' : kept ? 'Saved' : 'Open spot'}</Text>
               {yours ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.seatSub} numberOfLines={1}>Open spot</Text> : null}
             </>
           );
@@ -252,7 +244,7 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
               {seat}
             </Pressable>
           ) : (
-            <View key={`open-${i}`} accessible accessibilityLabel="Open spot" style={styles.seat}>{seat}</View>
+            <View key={`open-${i}`} accessible accessibilityLabel={kept ? 'Spot saved for an invited player' : 'Open spot'} style={styles.seat}>{seat}</View>
           );
         })}
       </View>

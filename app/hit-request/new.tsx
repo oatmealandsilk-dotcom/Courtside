@@ -8,7 +8,7 @@ import { CourtSearch, type CourtsState } from '@/components/CourtSearch';
 import { DottedRule, Field } from '@/components/ui';
 import { ChipStrip, Chips, Fine, Section, SheetTitle, Submit, Tiles, formBody } from '@/components/sheet/SheetForm';
 import type { HitAudience, HitRequest, ID } from '@/data/types';
-import { EVERYONE_FRIENDS_LINE, joinedCount, opensAtFor } from '@/features/hits/audience';
+import { EVERYONE_FRIENDS_LINE, opensAtFor, savedUntilFor, spotsFor } from '@/features/hits/audience';
 import { FLEXIBLE_COURT, FLEXIBLE_LINE, FLEXIBLE_TITLE, flexiblePlace, nearWord } from '@/features/hits/flexible';
 import { markJustPosted } from '@/features/hits/hitTips';
 import { AudienceMenu, AudienceSettingRow, GroupsCard, InviteRow, nameOf } from '@/features/hits/WhoSeesFirst';
@@ -24,6 +24,7 @@ import { CourtMapSnapshots } from '@/components/map/CourtMapThumb';
 import { HeightGlide } from '@/components/ui/HeightGlide';
 import { CourtHeader, CourtStrip, FlexibleRow, brandOn, FormRowE, GamePick, GroupsLine, HalfSwitch, HereHint, HourGrid, PillsE, StepperE, WeekRow, WhenHeading } from '@/components/hits/HitFormE';
 import { GamePanel, JoinInstead, Line, WhenPanel, WhereList, WhoPanel, whoTitle, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
+import { anytimeOn, dayMoment, isAnytime } from '@/features/hits/anytime';
 import type { WheelItem } from '@/components/hits/WhenWheel';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { lastHitNow, loadLastHit, saveLastHit, type LastHit } from '@/features/hits/lastHit';
@@ -126,9 +127,10 @@ export default function NewHit() {
     const d = new Date(params.at);
     if (!Number.isFinite(d.getTime()) || d.getTime() < Date.now() + LEAD_MS) return null;
     const ahead = daysAhead(d, new Date());
+    if (isAnytime(d) && ahead < WHEEL_DAYS) return { day: ahead, mins: 18 * 60, anytime: true };
     const m = d.getHours() * 60 + d.getMinutes();
     if (ahead < 0 || ahead >= WHEEL_DAYS || m < FIRST_MIN || m > LAST_MIN || m % STEP_MIN) return null;
-    return { day: ahead, mins: m };
+    return { day: ahead, mins: m, anytime: false };
   });
   // Look 1: today is on the day wheel while one of its times is still ahead.
   const todayOpen1 = WHEEL_TIMES.some(aheadTodayAt);
@@ -136,6 +138,8 @@ export default function NewHit() {
   const [day, setDay] = useState(look === '1' ? (seed1?.day ?? 1) : seedAt && (seedAt.day > 0 || todayOpen) ? seedAt.day : todayOpen ? 0 : 1);
   // Look 1: the start as minutes after midnight, on the wheel's 15 minutes (the first guess replaces it as the sheet fills in).
   const [mins, setMins] = useState(seed1?.mins ?? 18 * 60);
+  // Look 1: the day alone, with no start time (features/hits/anytime).
+  const [anytime, setAnytime] = useState(seed1?.anytime ?? false);
   // Left open past 9pm on Today: on to tomorrow.
   useEffect(() => { if (!todayHas && day === 0) setDay(1); }, [todayHas, day]);
   const nextHour = HOURS.find((h) => aheadToday(h, false)) ?? 9;
@@ -149,7 +153,7 @@ export default function NewHit() {
   const askedNames = namesOf(asked);
   // Who sees it first: everyone (as before), or the people you invite first, or only them.
   // A rematch starts as an invite for the one player (any of the three can still be picked).
-  const [audience, setAudience] = useState<HitAudience>(params.audience === 'invite_first' || params.audience === 'invite_only' ? params.audience : 'everyone');
+  const [audience, setAudience] = useState<HitAudience>(params.audience === 'save_spot' || params.audience === 'invite_first' || params.audience === 'invite_only' ? params.audience : 'everyone');
   const inviting = audience !== 'everyone';
   const askedIds = useMemo(() => asked.map((u) => u.id), [asked]);
   const [picked, setPicked] = useState<ID[]>([]);
@@ -163,7 +167,8 @@ export default function NewHit() {
   // teen rules let see it (hits/visible), never a whole group of strangers,
   // so a teen isn't offered a switch that says it would.
   const groupCount = currentUser && !notKnownAdult(currentUser) ? feedGroups.length : 0;
-  const groupsOn = inviting && withGroups && groupCount > 0;
+  // A saved spot is for someone by name, never a whole group.
+  const groupsOn = inviting && audience !== 'save_spot' && withGroups && groupCount > 0;
   // Who gets the hit's card in your chat: the ticked when inviting, the asked otherwise.
   const recipients = inviting ? pickedUsers : asked;
   const recipientNames = namesOf(recipients);
@@ -243,7 +248,7 @@ export default function NewHit() {
   // The sheet goes once: a hand closing it while "Scheduled" shows, or a second close, never runs what follows twice.
   const finished = useRef(false);
 
-  const start = look === '1' ? atMinutes(days[day], mins) : new Date(days[day]); if (look !== '1') start.setHours(hour, half ? 30 : 0, 0, 0);
+  const start = look === '1' ? (anytime ? anytimeOn(days[day]) : atMinutes(days[day], mins)) : new Date(days[day]); if (look !== '1') start.setHours(hour, half ? 30 : 0, 0, 0);
   const past = start.getTime() < Date.now() - 30 * 60_000;
   // Only a chosen court, or a place you chose to use as typed: half a word in the box is not a place yet.
   const where = place;
@@ -254,11 +259,15 @@ export default function NewHit() {
   // Starting within 3 hours, that time has already passed: it is in Open hits straight away (as the server opens it).
   const opensNow = !!opensAt && opensAt.getTime() <= Date.now() + 60_000;
   // "at 5:30pm" today, "Sat at 5:30pm" another day: the same words as the times above.
-  const opensText = opensAt ? `${opensAt.toDateString() === new Date().toDateString() ? '' : `${opensAt.toLocaleDateString([], { weekday: 'short' })} `}at ${clockWords(opensAt)}` : '';
+  const atWords = (d: Date) => `${d.toDateString() === new Date().toDateString() ? '' : `${d.toLocaleDateString([], { weekday: 'short' })} `}at ${clockWords(d)}`;
+  const opensText = opensAt ? atWords(opensAt) : '';
+  const savedText = audience === 'save_spot' ? atWords(new Date(savedUntilFor(start.toISOString()))).replace(/^at /, '').replace(' at ', ' ') : '';
   // The invite as it will read, updated as you choose.
   const dayWord = day === 0 ? 'Today' : day === 1 ? 'Tomorrow' : days[day].toLocaleDateString([], { weekday: 'long' });
   // One short line under Post that adds only what "Who sees it" doesn't say.
-  const fine = audience === 'invite_only'
+  const fine = audience === 'save_spot'
+    ? `${recipients.length ? `${recipientNames} ${recipients.length === 1 ? 'has' : 'have'}` : 'They have'} until ${savedText}. Then anyone can take a saved spot.`
+    : audience === 'invite_only'
     ? `Only ${recipients.length ? recipientNames : 'the people you invite'}${groupsOn ? ' and your groups' : ''} can see it.`
     : audience === 'invite_first'
       ? (opensNow ? 'It starts within 3 hours, so it opens to everyone now.' : `If a spot’s left ${opensText}, it opens to everyone.`)
@@ -348,7 +357,8 @@ export default function NewHit() {
       const chat = one && me ? findDirectChat(conversations, me, one.id)?.id : undefined;
       showToast({
         title: to.length ? `Sent to ${namesOf(to)}` : 'Your hit is scheduled',
-        body: audience === 'invite_only' ? 'Only the people you invited can see it'
+        body: audience === 'save_spot' ? (forFriends ? EVERYONE_FRIENDS_LINE : `Everyone can see it. Saved until ${savedText}`)
+          : audience === 'invite_only' ? 'Only the people you invited can see it'
           : audience === 'invite_first' ? (opensNow ? 'It’s in Open hits too' : `It opens to everyone ${opensText}`)
           : 'It’s in Open hits too',
         icon: 'paper-plane-outline',
@@ -414,7 +424,7 @@ export default function NewHit() {
   const inviteBlock = inviting ? (
     <Section title="Invite" hint={pickedUsers.length ? `${pickedUsers.length} picked · each gets it in your chat` : 'Tick who gets it in your chat'}>
       <InviteRow picked={picked} onPicked={setPicked} first={askedIds} />
-      {groupCount ? <GroupsCard on={withGroups} onChange={setWithGroups} count={groupCount} /> : null}
+      {groupCount && audience !== 'save_spot' ? <GroupsCard on={withGroups} onChange={setWithGroups} count={groupCount} /> : null}
     </Section>
   ) : null;
   const noteField = <Field soft value={note} onChangeText={(v) => setNote(v.slice(0, 280))} placeholder="Add a note (optional)" multiline minHeight={56} />;
@@ -466,7 +476,7 @@ export default function NewHit() {
     if (!mine.length) return null;
     const h = mine.reduce((a, b) => (a.createdAt > b.createdAt ? a : b));
     const at = new Date(h.startsAt);
-    return { place: h.place, minutes: at.getHours() * 60 + at.getMinutes(), format: h.format, spots: h.spots };
+    return { place: h.place, minutes: isAnytime(h.startsAt) ? 18 * 60 : at.getHours() * 60 + at.getMinutes(), format: h.format, spots: h.spots };
   }, [look, meId, hitRequests]);
   const last1 = memory ?? mineLast;
   const returning = !!last1;
@@ -606,7 +616,8 @@ export default function NewHit() {
     const onTime = (i: number) => { setGuessWhen(false); setMins(WHEEL_TIMES[Math.max(timeMin, i)]); };
     const ahead = daysAhead(start, now);
     const dayWord1 = ahead === 0 ? 'Today' : ahead === 1 ? 'Tomorrow' : ahead < 7 ? start.toLocaleDateString([], { weekday: 'long' }) : start.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
-    const whenTitle = `${dayWord1} at ${clockWords(start)}`;
+    const whenTitle = anytime ? `${dayWord1}, anytime` : `${dayWord1} at ${clockWords(start)}`;
+    const onAnytime = (on: boolean) => { haptics.untap(); setGuessWhen(false); setAnytime(on); };
     const whenSub = guessWhen ? `The next free evening · ${start.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}` : start.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
 
     // Where: your court and the nearest ones, each with how far, how many courts and lights, then Flexible.
@@ -652,6 +663,7 @@ export default function NewHit() {
     // Who can join, and who is ticked.
     const whoSub = audience === 'everyone' ? (forFriends ? EVERYONE_FRIENDS_LINE.replace(/\.$/, '') : 'Shows in Open hits and on the map')
       : needsInvite ? 'Pick who to invite'
+        : audience === 'save_spot' ? `Saved for ${recipientNames}, ${forFriends ? 'followers' : 'everyone'} can see it`
         : audience === 'invite_first' ? `${recipients.length ? recipientNames : 'Your groups'}${recipients.length && groupsOn ? ' and your groups' : ''} first, then everyone`
           : `Only ${recipients.length ? recipientNames : 'your groups'}${recipients.length && groupsOn ? ' and your groups' : ''}`;
     const pickWho = (v: HitAudience) => {
@@ -659,10 +671,12 @@ export default function NewHit() {
       if (v === 'everyone') fold();
     };
 
-    // Someone's hit already up at this court within an hour of the time picked, the same game and a spot free: join it instead.
+    // Someone's hit already up at this court within an hour of the time picked (or that day, when either is Anytime), the
+    // same game and a spot free: join it instead.
+    const near1 = (x: HitRequest) => (anytime || isAnytime(x.startsAt) ? daysAhead(dayMoment(x.startsAt), now) === day : Math.abs(Date.parse(x.startsAt) - startMs) <= 3_600_000);
     const startMs = start.getTime();
     const twin1 = spotE ? hereHits
-      .filter((x) => x.authorId !== me && !(me && x.joinedIds.includes(me)) && x.spots - joinedCount(x) > 0 && x.format === format && Math.abs(Date.parse(x.startsAt) - startMs) <= 3_600_000)
+      .filter((x) => x.authorId !== me && !(me && x.joinedIds.includes(me)) && spotsFor(x, me) > 0 && x.format === format && near1(x))
       .sort((a, b) => Math.abs(Date.parse(a.startsAt) - startMs) - Math.abs(Date.parse(b.startsAt) - startMs))[0] : undefined;
     // Not while the wheel turns (it would come and go under your thumb): once the time is set.
     const showJoin = !!twin1 && openLine !== 'when' && !scheduled;
@@ -686,7 +700,7 @@ export default function NewHit() {
             <>
               <Line name="When" state={lineState('when')} onToggle={() => toggle('when')} done onLayout={placed('when')}
                 icon={(c) => <Ionicons name="calendar-clear-outline" size={21} color={c} />} title={whenTitle} sub={whenSub} nudged={nudged === 'when'}>
-                <WhenPanel days={dayItems} day={Math.max(0, day - dayOffset)} onDay={onDay} times={timeItems} time={Math.max(0, WHEEL_TIMES.indexOf(mins))} onTime={onTime} timeMin={timeMin} />
+                <WhenPanel days={dayItems} day={Math.max(0, day - dayOffset)} onDay={onDay} times={timeItems} time={Math.max(0, WHEEL_TIMES.indexOf(mins))} onTime={onTime} timeMin={timeMin} anytime={anytime} onAnytime={onAnytime} />
               </Line>
               <Line name="Where" state={lineState('where')} onToggle={() => toggle('where')} rule={ruleAbove('where', 'when')} onLayout={placed('where')}
                 icon={whereIcon} title={whereTitle} sub={place ? metaOf(place, false) : farLine} muted={!place} nudged={nudged === 'where'}>
@@ -700,14 +714,14 @@ export default function NewHit() {
                 <GamePanel format={format} onFormat={(f) => pickFormat(f)} level={level} onLevel={(v) => pickLevel(v)} rating={rating} levelHint={levelHint1} spots={spots} onStep={nudge} />
               </Line>
               <Line name="Who can join" state={lineState('who')} onToggle={() => toggle('who')} rule={ruleAbove('who', 'game')} onLayout={placed('who')}
-                icon={(c) => <Ionicons name={audience === 'everyone' ? 'globe-outline' : audience === 'invite_first' ? 'people-outline' : 'lock-closed-outline'} size={21} color={c} />}
+                icon={(c) => <Ionicons name={audience === 'everyone' ? 'globe-outline' : audience === 'save_spot' ? 'bookmark-outline' : audience === 'invite_first' ? 'people-outline' : 'lock-closed-outline'} size={21} color={c} />}
                 title={whoTitle(audience, forFriends)} sub={whoSub} nudged={nudged === 'invite'}>
                 <WhoPanel value={audience} onChange={pickWho} forFriends={forFriends}>
                   {inviting ? (
                     <View style={styles.eInvite}>
                       <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.rowHint, nudged === 'invite' && [styles.eNudgedLine, { color: brandOn(colors.bgElevated) }]]}>{pickedUsers.length ? `${pickedUsers.length} picked · each gets it in your chat` : 'Tick who gets it in your chat'}</Text>
                       <InviteRow picked={picked} onPicked={setPicked} first={askedIds} />
-                      {groupCount ? <GroupsLine on={withGroups} onChange={setWithGroups} count={groupCount} /> : null}
+                      {groupCount && audience !== 'save_spot' ? <GroupsLine on={withGroups} onChange={setWithGroups} count={groupCount} /> : null}
                     </View>
                   ) : null}
                 </WhoPanel>
@@ -751,7 +765,7 @@ export default function NewHit() {
     // minute and the same game, someone else's, a spot free), then one you could join at its own minute or game, else
     // any (yours, one you're in, a full one).
     const atPick = onDay.filter((x) => new Date(x.startsAt).getHours() === hour);
-    const joinable = (x: HitRequest) => x.authorId !== me && !(me && x.joinedIds.includes(me)) && x.spots - joinedCount(x) > 0;
+    const joinable = (x: HitRequest) => x.authorId !== me && !(me && x.joinedIds.includes(me)) && spotsFor(x, me) > 0;
     const twin = atPick.find((x) => joinable(x) && new Date(x.startsAt).getTime() === start.getTime() && x.format === format);
     const hint = twin ?? atPick.find(joinable) ?? atPick[0] ?? null;
     const poster = hint ? users.find((u) => u.id === hint.authorId) : undefined;
@@ -850,7 +864,7 @@ export default function NewHit() {
                     <View style={styles.eInvite}>
                       <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.rowHint, nudged === 'invite' && [styles.eNudgedLine, { color: brandOn(colors.bg) }]]}>{pickedUsers.length ? `${pickedUsers.length} picked · each gets it in your chat` : 'Tick who gets it in your chat'}</Text>
                       <InviteRow picked={picked} onPicked={setPicked} first={askedIds} />
-                      {groupCount ? <GroupsLine on={withGroups} onChange={setWithGroups} count={groupCount} /> : null}
+                      {groupCount && audience !== 'save_spot' ? <GroupsLine on={withGroups} onChange={setWithGroups} count={groupCount} /> : null}
                     </View>
                   ) : null}
                   {noteOpen || note.trim() ? (
@@ -1042,7 +1056,7 @@ export default function NewHit() {
           {inviting ? (
             <Section strong title="Invite" hint={pickedUsers.length ? `${pickedUsers.length} picked · each gets it in your chat` : 'Tick who gets it in your chat'}>
               <InviteRow picked={picked} onPicked={setPicked} first={askedIds} />
-              {groupCount ? <GroupsCard on={withGroups} onChange={setWithGroups} count={groupCount} /> : null}
+              {groupCount && audience !== 'save_spot' ? <GroupsCard on={withGroups} onChange={setWithGroups} count={groupCount} /> : null}
               {/* When it opens to everyone is said once, under Post, where it stays in sight (it was also said here, word for word). */}
             </Section>
           ) : null}
