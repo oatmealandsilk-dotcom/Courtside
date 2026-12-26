@@ -28,7 +28,9 @@ module.exports = {
   expo: {
     name: label ? `CourtSide ${label}` : 'CourtSide',
     slug: 'courtside',
-    version: '1.0.0',
+    // What the App Store shows. 1.0 was released on Dec 16, so the next store build needs a higher number (Dec 25).
+    // Instant updates do not follow it: see runtimeVersion, below.
+    version: '1.0.1',
     orientation: 'portrait',
     scheme: 'courtside',
     // The app follows the phone's light or dark mode (Oct 25), for two things: Match phone on
@@ -238,20 +240,24 @@ module.exports = {
     experiments: { baseUrl },
     // Instant updates: a build asks Expo for newer app code when it opens and
     // uses it from the next launch. A build only takes code made for the same
-    // version, so bump `version` above whenever something native changes (a new
-    // package with phone code, a permission, a plugin) and make a new build.
+    // runtimeVersion, so bump it whenever the app's code starts to need something
+    // native that older builds lack (a new package with phone code, say) and make
+    // a new build. Phones on older builds then get no more updates until they
+    // install it from the store. It is kept apart from `version` (Dec 25), so a
+    // new App Store version number alone never cuts the phones already out there
+    // off. Every build up to 32 has 1.0.0.
     // The iPhone and Android builds share it (1.0.0), and `npm run update` sends
     // both the same code (Oct 5). So: make the first Android build from main
     // once this Android work is merged (an update from main would otherwise take
     // its Android fixes away), and if a package with phone code is ever added for
-    // one platform only (Health Connect, say), bump `version` and build both, or
+    // one platform only (Health Connect, say), bump it and build both, or
     // the other platform's older build would be sent code that needs it.
     // Once iPhone build 15 (modules/workout-watch) is out, never roll back to or
     // republish an update made before that module's code was merged: that older
     // code never tells the module when sessions are turned off, so its "Workout
     // detected" alerts would carry on (the module drops switches the app has not
     // confirmed for 30 days, as a backstop only).
-    runtimeVersion: { policy: 'appVersion' },
+    runtimeVersion: '1.0.0',
     // The phone opens at once on the version it already has; a newer one downloads in the
     // background and is used from the next open (Oct 6, owner: the loading screen was too long).
     // Builds 11 to this one waited up to 3 s for it on every open; that wait only goes with a new
