@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Post } from '@/data/types';
 import { notePlayRefused } from '@/features/feed/clipsPlay';
 import { forgetHeld, holdUntilBack, pageAway } from '@/features/feed/pauseWhenHidden';
-import { setSoundMuted, useSoundMuted } from '@/features/feed/sound';
+import { setSoundMuted, useCardSoundMuted } from '@/features/feed/sound';
 import { noteClipLoad } from '@/lib/netSpeed';
 
 /** A frame this close to the first kept one is that frame (players land a hair before or after where they are sent). */
@@ -11,7 +11,7 @@ const NEAR_S = 0.05;
 
 /**
  * A clip playing in its card, in a browser: one plain video over the card's still, with its sound as Instagram's feed
- * plays it (the one switch every clip shares, features/feed/sound, the card's speaker button; the author's own level;
+ * plays it (silent until the switch every clip shares is turned on, features/feed/sound, the card's speaker button; the author's own level;
  * silent if it was posted without sound, and while it is not the one playing). A browser that will not start it with
  * sound (no tap on the page yet, as every browser asks) starts it silent and turns the switch off, as Instagram's
  * website does, so the speaker shows it is off until it is tapped. It fills the card exactly as the
@@ -35,7 +35,7 @@ export function WebCardClip({ post, live, ahead, onShown, onFailed }: { post: Po
   const liveNow = useRef(live);
   liveNow.current = live;
   const up = drawn && played;
-  const [soundOff] = useSoundMuted();
+  const [soundOff] = useCardSoundMuted();
   const quiet = soundOff || !!post.muted || !live;
   const quietNow = useRef(quiet);
   quietNow.current = quiet;
