@@ -5,7 +5,8 @@ import { StyleSheet, Text, View } from 'react-native';
 import { InkButton, TextAction } from '@/components/plain/Plain';
 import { ChipStrip, Chips } from '@/components/sheet/SheetForm';
 import type { HitRequest } from '@/data/types';
-import { EVERYONE_FRIENDS_LINE, joinedCount } from '@/features/hits/audience';
+import { EVERYONE_FRIENDS_LINE, spotsFor } from '@/features/hits/audience';
+import { anytimeOn } from '@/features/hits/anytime';
 import { FORMAT_LABEL, hitShort } from '@/features/hits/format';
 import { markJustPosted } from '@/features/hits/hitTips';
 import { useJoinHit } from '@/features/hits/useJoinHit';
@@ -22,6 +23,8 @@ const LEAD_MS = 10 * 60_000;
 /** Another day: the times people book most, morning to evening; 6pm first picked. */
 const LATER = [8, 10, 12, 17, 18, 19];
 const LATER_PICK = 18;
+/** The time row's "Anytime": the day alone, the time settled in the hit's chat (features/hits/anytime). */
+const ANYTIME = -1;
 /** Today: the next few hours still ahead. */
 const TODAY_COUNT = 5;
 const FORMATS: HitRequest['format'][] = ['singles', 'doubles', 'hit'];
@@ -60,17 +63,17 @@ export function useQuickHit({ place, here, onPosted, onCancel, onMore }: { place
   const [error, setError] = useState('');
   const rating = currentUser?.profile.rating;
   const teen = !!currentUser && notKnownAdult(currentUser);
-  const start = new Date(days[day]); start.setHours(hour, 0, 0, 0);
+  const start = hour === ANYTIME ? anytimeOn(days[day]) : new Date(days[day]); if (hour !== ANYTIME) start.setHours(hour, 0, 0, 0);
   const when = hitShort(start.toISOString());
   // Someone else's hit here at the same hour and game with a spot free: joining it beats posting a twin.
   const twin = here.find((h) => new Date(h.startsAt).getTime() === start.getTime() && h.format === format
-    && h.authorId !== currentUserId && !(currentUserId && h.joinedIds.includes(currentUserId)) && joinedCount(h) < h.spots);
+    && h.authorId !== currentUserId && !(currentUserId && h.joinedIds.includes(currentUserId)) && spotsFor(h, currentUserId ?? null) > 0);
   const dayLabel = (i: number) => (i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : days[i].toLocaleDateString([], { weekday: 'short' }));
   const pickDay = (v: string | undefined) => {
     const i = Number(v);
     if (v === undefined || i === day) return;
     haptics.untap(); setDay(i); setError('');
-    if (!timesFor(i).includes(hour)) setHour(pickFor(i));
+    if (hour !== ANYTIME && !timesFor(i).includes(hour)) setHour(pickFor(i));
   };
   const pickTime = (v: number | 'other') => {
     if (v === 'other') { onMore(format, start.toISOString()); return; }
@@ -111,7 +114,7 @@ export function useQuickHit({ place, here, onPosted, onCancel, onMore }: { place
       <Chips soft label="Day" value={String(day)} onChange={pickDay}
         options={days.flatMap((d, i) => (i === 0 && !today.length ? [] : [{ value: String(i), label: dayLabel(i), a11y: i > 1 ? d.toLocaleDateString([], { weekday: 'long' }) : undefined }]))} />
       <ChipStrip<number | 'other'> soft inCard reveal label="Start time" value={hour} onChange={pickTime}
-        options={[...timesFor(day).map((h) => ({ value: h as number | 'other', label: hourWords(h) })), { value: 'other', label: 'Other time…', a11y: 'Other time: opens the full hit form' }]} />
+        options={[...timesFor(day).map((h) => ({ value: h as number | 'other', label: hourWords(h) })), { value: ANYTIME, label: 'Anytime', a11y: 'Anytime that day' }, { value: 'other', label: 'Other time…', a11y: 'Other time: opens the full hit form' }]} />
       <Chips soft fill label="Game" value={format} onChange={pickFormat} options={FORMATS.map((f) => ({ value: f, label: FORMAT_LABEL[f] }))} />
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.fine}>{`${levelWords} · ${format === 'doubles' ? '3 players' : '1 player'} needed${teen ? `. ${EVERYONE_FRIENDS_LINE}` : ''}`}</Text>
       {twin ? <Twin hit={twin} /> : null}

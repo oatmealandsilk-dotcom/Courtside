@@ -13,7 +13,7 @@ import { InkButton } from '@/components/plain/Plain';
 import { PEEK_CARD_W, PeekCardBody } from '@/components/place/CourtsNearPeek';
 import { surfaceTint } from '@/components/place/SurfaceTag';
 import type { HitRequest, User } from '@/data/types';
-import { joinedCount } from '@/features/hits/audience';
+import { spotsFor } from '@/features/hits/audience';
 import { FLEXIBLE_LINE, FLEXIBLE_TITLE } from '@/features/hits/flexible';
 import { FORMAT_LABEL, hitShort, levelText } from '@/features/hits/format';
 import { useJoinHit } from '@/features/hits/useJoinHit';
@@ -352,7 +352,7 @@ function HereHit({ hit, poster, me, start, format, onJoined }: { hit: HitRequest
   const { join, busy } = useJoinHit(hit, { then: onJoined });
   const mine = hit.authorId === me;
   const inIt = !!me && hit.joinedIds.includes(me);
-  const left = hit.spots - joinedCount(hit);
+  const left = spotsFor(hit, me);
   const first = poster?.name.split(' ')[0] ?? 'Someone';
   const what = `${FORMAT_LABEL[hit.format]} · ${hitShort(hit.startsAt)}`;
   const at = new Date(hit.startsAt);
@@ -364,7 +364,7 @@ function HereHit({ hit, poster, me, start, format, onJoined }: { hit: HitRequest
   const need = [sameGame ? null : FORMAT_LABEL[hit.format], sameTime ? null : clockWords(at)].filter(Boolean).join(' at ');
   const spotsLeft = `${left} ${left === 1 ? 'spot' : 'spots'} left`;
   // The heading over the week already says the day and time: the title says only what is up then.
-  const title = mine ? 'You already have a hit here then' : inIt ? `You’re in ${first}’s hit here then` : left <= 0 ? `${first}’s hit here then is full`
+  const title = mine ? 'You already have a hit here then' : inIt ? `You’re in ${first}’s hit here then` : left <= 0 ? `${first}’s hit here then has no spot free`
     : `Already up here: ${FORMAT_LABEL[hit.format]}${sameTime ? '' : ` at ${clockWords(at)}`}`;
   const line = mine || inIt ? what
     : canJoin || left <= 0 ? [first, levelText(hit, poster?.profile.skillSystem), left > 0 ? spotsLeft : null].filter(Boolean).join(' · ')
