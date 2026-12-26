@@ -1308,7 +1308,7 @@ const STEPS = [
       await page.waitFor({ text: /^Optional\. It keeps younger players safe/ });
       await page.tap({ text: 'Skip for now' });
     },
-    expect: [{ text: 'Are you 13 or older?' }, { label: 'I’m 13 or older' }, { label: 'I’m under 13' }, { text: 'Add my birthday instead' }],
+    expect: [{ text: 'Are you 13 or older?' }, { label: 'I’m 13 or older' }, { label: 'I’m under 13' }, { text: 'Add my birthday' }],
   },
   // The peek (Oct 17, owner: "Build the peek"): open hits before an account.
   // Only public adults' hits: never Ella's (a teen) or Tomás's (no age on file).
@@ -2904,16 +2904,23 @@ const STEPS = [
       await page.waitFor({ text: 'Pick your court' }, 45000);
       await page.tap({ label: 'Clay' });
       await page.tap({ text: 'Continue' });
-      await page.waitFor({ text: 'Put your name on it' });
+      await page.waitFor({ text: 'What’s your name?' });
       await sleep(600);
       // The name box is filled from the account once it loads; typed only if it is still empty.
       if (!(await page.eval("[...document.querySelectorAll('input')].some((i) => i.value.trim().length > 1)"))) { await page.tap({ label: 'Name' }); await page.type('Alex Rivera'); }
       await page.tap({ text: 'Continue' });
-      await page.waitFor({ text: 'How good are you?' });
+      // The town has its own page, on the map (Dec 25, owner: "push the city more in the sign up to show the map").
+      await page.waitFor({ text: 'Where do you play?' });
+      if (!(await page.eval("[...document.querySelectorAll('input')].some((i) => i.value.includes('Los Angeles'))"))) { await page.tap({ label: 'Town' }); await page.type('Los Ang'); await page.waitFor({ label: 'Use Los Angeles, CA' }); await page.tap({ label: 'Use Los Angeles, CA' }); }
+      // Its courts are counted under the question.
+      await page.waitFor({ text: /places to play around Los Angeles/ }, 15000);
+      await sleep(600);
+      await page.tap({ text: 'Continue' });
+      await page.waitFor({ text: 'What’s your level?' });
       await page.tap({ label: 'Dependable strokes, NTRP 3.5' });
       await sleep(600);
       await page.tap({ text: 'Continue' });
-      await page.waitFor({ text: 'How do you hit it?' });
+      await page.waitFor({ text: 'How do you play?' });
     },
     expect: [{ text: 'How did you find CourtSide?' }, { text: 'Optional' }, { label: 'Instagram' }, { label: 'A friend' }, { label: 'App Store' }, { text: 'Finish' }],
     // Finish with whatever is picked (or nothing): setup closes and the app opens.
