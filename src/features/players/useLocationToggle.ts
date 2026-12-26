@@ -14,7 +14,7 @@ import { learned } from '@/features/tips/tips';
 import { afterLanding, swoopAsks, swoopFinding, swoopFound } from '@/features/players/checkInZoom';
 import type { LatLng } from '@/features/players/positions';
 import { appleLocationFirst, locationAllowed } from '@/lib/geo';
-import { mapPeopleOn, mapWords } from '@/features/players/mapPeople';
+import { seenOnMap, seenWords } from '@/features/players/mapPeople';
 import { askForAlertsAt } from '@/features/push/alertsWhy';
 
 /**
@@ -207,7 +207,7 @@ export function useCheckIn(where: TipSpot = 'card', zoom?: CheckInZoomHooks): Ch
       // The round arrow: "Up to hit?" first, every time (the first time, the question above was it).
       const yes = await new Promise<boolean>((resolve) => confirm({
         title: 'Up to hit?',
-        message: mapWords(`Friends who follow you back see where you are ${litSpan()}.`, `Friends who follow you back see you’re up to hit ${litSpan()}.`),
+        message: seenWords(`Friends who follow you back see where you are ${litSpan()}.`, `Friends who follow you back see you’re up to hit ${litSpan()}.`),
         confirmLabel: 'Up to hit',
         cancelLabel: 'Not now',
         onConfirm: () => resolve(true),
@@ -265,13 +265,13 @@ export function useCheckIn(where: TipSpot = 'card', zoom?: CheckInZoomHooks): Ch
       const lit = spot ? await lightUpCourtHere(spot, { me: currentUser, accessOf: (id) => courtFacts[id]?.access, checkIn: actions.checkInAtCourt }) : null;
       // People on the map off (mapPeople): a court shows others only a count, once 2 or more are there (court-now's own words),
       // so "Rowena Courts shows you’re here too" is not true then. The note says what it says anywhere else.
-      const court = mapPeopleOn ? lit : null;
+      const court = seenOnMap ? lit : null;
       const say = () => {
         if (turn.current !== tap) return;
         const span = litSpan();
         showToast({
           title: litLine(span),
-          body: court ? `${court} shows you’re here too.` : mapWords('Friends who follow you back can see you on the map.', 'Friends who follow you back see you in Open to hit.'),
+          body: court ? `${court} shows you’re here too.` : seenWords('Friends who follow you back can see you on the map.', 'Friends who follow you back see you in Open to hit.'),
           // The one-line look's words, should he pick it (theme/look TOAST_LOOK): "Up to hit till 10pm · friends can see you".
           line: court ? `Up to hit ${span} · ${court} shows you too` : `Up to hit ${span} · friends can see you`,
           about: 'up-to-hit',

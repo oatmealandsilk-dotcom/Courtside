@@ -85,7 +85,7 @@ import { isOfficial } from '@/features/players/official';
 import { appleWouldAsk, appleWouldAskLast } from '@/lib/geo';
 import { InkButton, PlainActions, TextAction, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
-import { mapPeopleOn, mapWords } from '@/features/players/mapPeople';
+import { mapPeopleOn, mapWords, seenWords } from '@/features/players/mapPeople';
 import { MAP_HITS_TAB } from '@/features/hits/openHitsPlaces';
 import type { ListedHit } from '@/features/hits/listed';
 import { isFlexibleHit, placeLabel } from '@/features/hits/flexible';
@@ -1490,7 +1490,7 @@ export function YouSheet({ me, open, teen = false, onToggle, onProfile, onClose,
   // The map is friends only, at any age, and only on a check-in (migration 189; Oct 27 audit #8): no yes, no one.
   const ringNote = !saidYes(seenBy)
     ? 'Only you see your ring on the map.'
-    : mapWords(`Friends who follow you back see your green ring ${till} while you’re up to hit.`, `Friends who follow you back see you in Open to hit ${till} while you’re up to hit.`);
+    : seenWords(`Friends who follow you back see your green ring ${till} while you’re up to hit.`, `Friends who follow you back see you in Open to hit ${till} while you’re up to hit.`);
   return (
     <GestureDetector gesture={pull.gesture}>
     <Animated.View style={[styles.sheet, pull.style]}>
@@ -1518,7 +1518,7 @@ export function YouSheet({ me, open, teen = false, onToggle, onProfile, onClose,
           {/* Both sentences hold the same place (the longer one keeps the room), so the card never changes height as they hand over. */}
           <View>
             <Animated.Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.openNote, noteOn]} aria-hidden={!open} accessibilityElementsHidden={!open} importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}>{ringNote}</Animated.Text>
-            <Animated.Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.openNote, styles.noteOver, noteOff]} aria-hidden={open} accessibilityElementsHidden={open} importantForAccessibility={open ? 'no-hide-descendants' : 'auto'}>{mapWords('Wear a green ring on the map until midnight.', 'Wear a green ring until midnight.')}</Animated.Text>
+            <Animated.Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.openNote, styles.noteOver, noteOff]} aria-hidden={open} accessibilityElementsHidden={open} importantForAccessibility={open ? 'no-hide-descendants' : 'auto'}>{seenWords('Wear a green ring on the map until midnight.', 'Wear a green ring until midnight.')}</Animated.Text>
           </View>
         </View>
         {/* Green like the ring it puts on, not the court's colour: the one switch in the app that is (see DESIGN.md, Open Green). */}
@@ -2289,7 +2289,7 @@ function UpToHitTip({ ready, span }: { ready: boolean; span: string }) {
     // Shown once: gone off the card meanwhile (the map opened, another tab) still counts as seen.
     return () => { clearTimeout(t); close.current(); };
   }, [tip.shown]);
-  return <TipBubble tip="up-to-hit" words={`Tap Up to hit · friends see you ${mapWords('on the map', 'in Open to hit')} ${span}.`} shown={tip.shown} onClose={tip.close} pointer="up" pointerRight={UTH_TIP_POINTER} style={{ top: 48, right: 8, left: 24, alignItems: 'flex-end' }} />;
+  return <TipBubble tip="up-to-hit" words={`Tap Up to hit · friends see you ${seenWords('on the map', 'in Open to hit')} ${span}.`} shown={tip.shown} onClose={tip.close} pointer="up" pointerRight={UTH_TIP_POINTER} style={{ top: 48, right: 8, left: 24, alignItems: 'flex-end' }} />;
 }
 /**
  * The No one re-ask (noOneReask), in the same place and bubble as Up to hit's tip: "Friends can see you when you tap
