@@ -118,4 +118,4 @@ Attach it in App Store Connect → App Review Information → **Attachment**.
 
 - **App Privacy** (the "nutrition label"): make sure **Precise Location** is listed as *Linked to you*, used for
   *App Functionality*, and *not* used for tracking.
-- **Version number:** stays 1.0.0 unless App Store Connect says that version is already approved.
+- **Version number:** 1.0 is already released, so the next one is 1.0.1 (`version` in `app.config.js`). Leave `runtimeVersion` at 1.0.0, or phones on older builds stop getting instant updates.

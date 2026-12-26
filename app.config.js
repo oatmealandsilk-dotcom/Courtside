@@ -28,7 +28,9 @@ module.exports = {
   expo: {
     name: label ? `CourtSide ${label}` : 'CourtSide',
     slug: 'courtside',
-    version: '1.0.0',
+    // What the App Store shows. 1.0 was released on Dec 16, so the next store build needs a higher number (Dec 25).
+    // Instant updates do not follow it: see runtimeVersion, below.
+    version: '1.0.1',
     orientation: 'portrait',
     scheme: 'courtside',
     // The app follows the phone's light or dark mode (Oct 25), for two things: Match phone on
@@ -39,11 +41,11 @@ module.exports = {
     // (after 18; src/lib/phoneAppearance.ts). Android: below.
     userInterfaceStyle: 'automatic',
     // The root behind the app (expo-system-ui): the launch screen's own light ground (white from Oct 25;
-    // dark green from Nov 27, the icon reversed), so a frame between the launch screen and the app's first
-    // draw is never a third colour. Native: the next store build (iPhone after 29, Android after 1). Once
+    // dark green from Nov 27, the icon reversed; the top of the beige from Dec 26), so a frame between the launch screen and the app's first
+    // draw is never a third colour. Native: the next store build. Once
     // running, the app sets it back: the theme's own on Android, white (as before) on the iPhone
     // (ThemedStatusBar in app/_layout.tsx).
-    backgroundColor: '#1C5835',
+    backgroundColor: '#FCF9F3',
     // Android only reads this (its "primary" colour: the app's card in the recent-apps
     // view, and the edge glow on older phones), which was Expo's default navy. The
     // brand's green, as on the icon (Oct 5). The iPhone app and the website ignore it.
@@ -60,7 +62,7 @@ module.exports = {
     // Nov 29 (owner: "make it deeper green"): the mark in the loading screen's #1C5835 (icon-a.png, the
     // Android foreground and CourtSideIcon.icon); only the green changed. Next store build.
     icon: green ? './assets/icon.png' : './assets/icon-a.png',
-    splash: { image: './assets/splash-c.png', resizeMode: 'cover', backgroundColor: '#1C5835' },
+    splash: { image: './assets/splash-c.png', resizeMode: 'cover', backgroundColor: '#FCF9F3' },
     newArchEnabled: true,
     ios: {
       supportsTablet: false,
@@ -144,7 +146,7 @@ module.exports = {
     },
     web: { bundler: 'metro', output: 'single', name: 'CourtSide' },
     plugins: [
-      // The status-bar icons on the launch screen: light, on both its looks since Nov 27 (dark green and dark),
+      // The status-bar icons on the launch screen: dark on the beige look, light on the dark one (Dec 26),
       // so they do not flip when the app takes over; once the app runs, ThemedStatusBar sets them per theme.
       // Replaces expo-status-bar's plugin (fixed dark, Oct 24). Listed before expo-splash-screen: plugins'
       // style edits run last-listed first, so this one runs after expo-splash-screen writes its launch theme.
@@ -170,10 +172,13 @@ module.exports = {
       // then of four dark greens "between 2 and 3"): the icon's cream mark on #1C5835, the line in the cream
       // with 15% of the ground in it. Next store build (iPhone after 29, Android after versionCode 1); the
       // app draws it only on those (src/lib/splashLook.ts, NEW_LAUNCH_LIGHT). The dark look is unchanged.
+      // Dec 26: beige (owner: "I don't like green"): the icon's green mark on a soft cream; the dark look is unchanged.
+      // backgroundColor is the beige's top colour (the launch-look module checks the picture's corner against it).
+      // Next store build (iPhone after 32); the app draws it only on those (BEIGE_LAUNCH).
       ['expo-splash-screen', {
-        image: './assets/splash-c.png', backgroundColor: '#1C5835', resizeMode: 'cover', enableFullScreenImage_legacy: true,
+        image: './assets/splash-c.png', backgroundColor: '#FCF9F3', resizeMode: 'cover', enableFullScreenImage_legacy: true,
         dark: { image: './assets/splash-c-dark.png', backgroundColor: '#0F1412' },
-        android: { image: './assets/splash-c-android.png', imageWidth: 288, resizeMode: 'contain', backgroundColor: '#1C5835', dark: { image: './assets/splash-c-android-dark.png', backgroundColor: '#0F1412' } },
+        android: { image: './assets/splash-c-android.png', imageWidth: 288, resizeMode: 'contain', backgroundColor: '#FCF9F3', dark: { image: './assets/splash-c-android-dark.png', backgroundColor: '#0F1412' } },
       }],
       // iOS 27 needs the scene start-up or the app stops at launch (Xcode 27 builds, Oct 29):
       // Expo's own ExpoAppSceneDelegate makes the window (plugins/withSceneLifecycle.js).
@@ -238,20 +243,24 @@ module.exports = {
     experiments: { baseUrl },
     // Instant updates: a build asks Expo for newer app code when it opens and
     // uses it from the next launch. A build only takes code made for the same
-    // version, so bump `version` above whenever something native changes (a new
-    // package with phone code, a permission, a plugin) and make a new build.
+    // runtimeVersion, so bump it whenever the app's code starts to need something
+    // native that older builds lack (a new package with phone code, say) and make
+    // a new build. Phones on older builds then get no more updates until they
+    // install it from the store. It is kept apart from `version` (Dec 25), so a
+    // new App Store version number alone never cuts the phones already out there
+    // off. Every build up to 32 has 1.0.0.
     // The iPhone and Android builds share it (1.0.0), and `npm run update` sends
     // both the same code (Oct 5). So: make the first Android build from main
     // once this Android work is merged (an update from main would otherwise take
     // its Android fixes away), and if a package with phone code is ever added for
-    // one platform only (Health Connect, say), bump `version` and build both, or
+    // one platform only (Health Connect, say), bump it and build both, or
     // the other platform's older build would be sent code that needs it.
     // Once iPhone build 15 (modules/workout-watch) is out, never roll back to or
     // republish an update made before that module's code was merged: that older
     // code never tells the module when sessions are turned off, so its "Workout
     // detected" alerts would carry on (the module drops switches the app has not
     // confirmed for 30 days, as a backstop only).
-    runtimeVersion: { policy: 'appVersion' },
+    runtimeVersion: '1.0.0',
     // The phone opens at once on the version it already has; a newer one downloads in the
     // background and is used from the next open (Oct 6, owner: the loading screen was too long).
     // Builds 11 to this one waited up to 3 s for it on every open; that wait only goes with a new
