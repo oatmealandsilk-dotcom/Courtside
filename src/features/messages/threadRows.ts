@@ -1,5 +1,6 @@
 import type { ID, Message, User } from '@/data/types';
-import { firstLink, isOnlyLink } from '@/lib/links';
+import { firstLink } from '@/lib/links';
+import { cardOnlyLink } from './profileLink';
 
 /*
  * A chat's messages as the rows its list draws, worked out in one pass:
@@ -53,7 +54,7 @@ const runsOn = (a?: Message, b?: Message) =>
   && Date.parse(b.createdAt) - Date.parse(a.createdAt) <= GROUP_GAP_MS;
 
 /** Drawn as a card alone, edge to edge with what is joined to it: a court, or a message that is only a link. */
-const isFlushCard = (m: Message) => !m.hiddenByWords && ((m.kind === 'court' && !!m.place) || (m.kind === 'text' && !m.replyToId && !!isOnlyLink(m.body)));
+const isFlushCard = (m: Message) => !m.hiddenByWords && ((m.kind === 'court' && !!m.place) || (m.kind === 'text' && !m.replyToId && !!cardOnlyLink(m.body)));
 /** Drawn with a card (a court, or words with a link's card under them). */
 const hasCard = (m: Message) => (m.kind === 'court' && !!m.place) || (m.kind === 'text' && !!firstLink(m.body));
 
