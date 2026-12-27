@@ -68,8 +68,9 @@ export function handleFromText(text: string): string {
  * coming from muse"): courtsidebase.com/?ref=muse. Whoever comes with one was invited, and credits the account the code
  * belongs to (affiliate_codes, migration 157); their visit and sign-up are also counted under the code itself in Admin →
  * Links, apart from that account's own invites. A new one goes here and in affiliate_codes, never in CAMPAIGNS.
+ * robertzchen: the owner's username, and before that the label on the owner's Instagram link, so it stays counted too.
  */
-const TRACKED_CODES: readonly string[] = ['muse'];
+const TRACKED_CODES: readonly string[] = ['muse', 'robertzchen'];
 export const isTrackedCode = (code: string) => TRACKED_CODES.includes(code);
 
 const TRACKED_KEY = 'courtside-ref-tracked';

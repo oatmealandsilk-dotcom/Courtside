@@ -92,7 +92,7 @@ export async function noteCampaignSignup() {
  * Campaign labels: a link's ?ref= that names where it was posted, not a person. Keep in step with
  * public/waitlist.html's CAMPAIGNS (and welcome.html's list, and the server's campaign_label, migration 161).
  */
-export const CAMPAIGNS: readonly string[] = ['instagram', 'ig', 'insta', 'courtsidebase', 'courtside', 'reddit', 'tiktok', 'facebook', 'fb', 'fbdm', 'fbgroup', 'twitter', 'threads', 'youtube', 'snapchat', 'whatsapp', 'discord', 'linktree', 'linkinbio', 'bio', 'email', 'newsletter', 'qr', 'flyer', 'poster', 'google', 'share', 'web', 'app', 'testflight', 'beta', 'robertzchen', 'robchzn', 'gipsperformance'];
+export const CAMPAIGNS: readonly string[] = ['instagram', 'ig', 'insta', 'courtsidebase', 'courtside', 'reddit', 'tiktok', 'facebook', 'fb', 'fbdm', 'fbgroup', 'twitter', 'threads', 'youtube', 'snapchat', 'whatsapp', 'discord', 'linktree', 'linkinbio', 'bio', 'email', 'newsletter', 'qr', 'flyer', 'poster', 'google', 'share', 'web', 'app', 'testflight', 'beta', 'robchzn', 'gipsperformance'];
 
 const LANDING_LABEL = /^[a-z0-9_]{2,24}$/;
 const CODE = /^[0-9a-f]{8}$/;
