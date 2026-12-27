@@ -9,8 +9,9 @@ on:
     branches: [claude/project-thread-j0zshg]
     paths: ['.github/map-video/**', '.github/workflows/map-video.yml']
 
+# write: only to put the sealed files on a draft release, which is deleted when the video is done.
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: map-video
@@ -82,9 +83,10 @@ jobs:
           mkdir -p out && tar czf all.tgz out
           openssl cms -encrypt -binary -aes256 -outform DER -in all.tgz -out sealed.bin .github/map-video/seal.pem
 
-      - uses: actions/upload-artifact@v4
+      # On a draft release (seen only by people who can change this repository), one per run.
+      - name: Hand the sealed files over
         if: always()
-        with:
-          name: sealed
-          path: sealed.bin
-          retention-days: 3
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "map-video-$GITHUB_RUN_ID" sealed.bin --draft --title "Map video, sealed (run $GITHUB_RUN_ID)" --notes "Working files for Apple's map video. Never published; deleted when done."
