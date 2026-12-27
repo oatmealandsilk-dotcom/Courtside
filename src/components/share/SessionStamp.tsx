@@ -78,7 +78,7 @@ export function SessionStamp({ session, width, eyebrow, place, hidden = [], clea
           </View>
         ) : null}
       </View>
-      <Duration minutes={session.minutes} size={68 * u} color={look.figure} unitColor={look.muted} style={{ marginTop: 6 * u }} textStyle={shade} />
+      <Duration still minutes={session.minutes} size={68 * u} color={look.figure} unitColor={look.muted} style={{ marginTop: 6 * u }} textStyle={shade} />
       {/* The ScoreBoard (T1, Oct 22) in the stamp's own lettering; the pill above says the result. */}
       {score ? (
         <View style={{ marginTop: 4 * u }}>
@@ -87,7 +87,7 @@ export function SessionStamp({ session, width, eyebrow, place, hidden = [], clea
       ) : null}
       {far ? (
         <View style={{ marginTop: 2 * u }}>
-          <Figure value={far.value} part={far.value < 10 ? 'dec1' : 'int'} unit={far.unit} baseline size={24 * u} unitScale={0.5} color={look.figure} unitColor={look.muted} textStyle={shade} />
+          <Figure still value={far.value} part={far.value < 10 ? 'dec1' : 'int'} unit={far.unit} baseline size={24 * u} unitScale={0.5} color={look.figure} unitColor={look.muted} textStyle={shade} />
         </View>
       ) : null}
       {place ? (
@@ -103,7 +103,7 @@ export function SessionStamp({ session, width, eyebrow, place, hidden = [], clea
             {stats.map((st) => (
               <View key={st.label} style={{ gap: 2 * u }}>
                 <Text maxFontSizeMultiplier={TextScale.CHROME} style={{ ...font('500'), fontSize: 10.5 * u, color: look.muted, ...shade }}>{st.label}</Text>
-                <Figure value={st.value} unit={st.unit} baseline size={21 * u} unitScale={0.5} color={look.figure} unitColor={look.muted} textStyle={shade} />
+                <Figure still value={st.value} unit={st.unit} baseline size={21 * u} unitScale={0.5} color={look.figure} unitColor={look.muted} textStyle={shade} />
               </View>
             ))}
           </View>
