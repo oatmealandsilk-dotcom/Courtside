@@ -39,13 +39,12 @@ export function onTheMinute(at: Date | number | string): Date {
 /** Whether this moment (already on the minute) is 12am, where the phone is: the one-tap end of today, or 12am itself. */
 const isMidnight = (d: Date) => d.getHours() === 0 && d.getMinutes() === 0;
 
-/** "8pm", "8:30pm", "noon" or "midnight": a clock time the way people say it. */
+/** "8pm", "8:30pm", "12pm" or "midnight": a clock time the way people say it (12pm, never "noon": Dec 27, owner). */
 export function clockWords(at: Date): string {
   const d = onTheMinute(at);
   if (isMidnight(d)) return 'midnight';
   const h = d.getHours();
   const m = d.getMinutes();
-  if (h === 12 && m === 0) return 'noon';
   return `${h % 12 || 12}${m ? `:${String(m).padStart(2, '0')}` : ''}${h < 12 ? 'am' : 'pm'}`;
 }
 
