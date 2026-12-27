@@ -44,7 +44,7 @@ import { goBack } from '@/lib/goBack';
 
 const HOURS = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21];
 /**
- * "6pm", "6:30pm", "noon": a time the way people say it, and the way its
+ * "6pm", "6:30pm", "12pm": a time the way people say it, and the way its
  * sibling sheet, Open to hit (opened from the same map), writes its times.
  */
 const timeLabel = (h: number, half = false) => { const d = new Date(); d.setHours(h, half ? 30 : 0, 0, 0); return clockWords(d); };
