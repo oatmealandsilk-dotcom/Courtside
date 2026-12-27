@@ -1,0 +1,7 @@
+appId: co.courtside.app
+---
+- launchApp:
+    clearState: true
+- waitForAnimationToEnd:
+    timeout: 15000
+- takeScreenshot: 01-open
