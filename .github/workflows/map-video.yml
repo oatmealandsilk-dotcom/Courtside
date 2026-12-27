@@ -1,6 +1,6 @@
 # Records the friends-map video for Apple's review (Dec 27, owner: "You record the phone version"): the real app in an
 # iPhone simulator on GitHub's Mac, with the two demo accounts, their logins kept in the repository's secrets
-# (DEMO_A_EMAIL, DEMO_A_PASSWORD, DEMO_B_EMAIL, DEMO_B_PASSWORD). The repository is public, so everything the run saves,
+# (DEMO_LOGINS, four lines: @reviewdemo1's email and password, then @reviewdemo2's). The repository is public, so everything the run saves,
 # its logs included, is sealed with seal.pem before it is uploaded. Runs only when .github/map-video changes on its branch.
 name: Map video for Apple
 
@@ -33,7 +33,7 @@ jobs:
       # The app is built once for the same code; a change to the steps only does not build it again.
       - name: The built app, if this code was built before
         id: app
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: built
           key: map-video-app-1-${{ hashFiles('package.json', 'app.config.js', 'app/**', 'src/**', 'modules/**', 'plugins/**', 'patches/**') }}
@@ -53,6 +53,14 @@ jobs:
           cp -R dd/Build/Products/Release-iphonesimulator/*.app built/
           plutil -p built/*.app/Info.plist | grep -E "CFBundleVersion|ShortVersion"
 
+      # Kept straight away, so a run that fails later never builds it again.
+      - name: Keep the built app
+        if: steps.app.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: built
+          key: ${{ steps.app.outputs.cache-primary-key }}
+
       - name: Install Maestro, which does the taps
         run: |
           curl -fsSL -o /tmp/maestro.zip https://github.com/mobile-dev-inc/maestro/releases/latest/download/maestro.zip
@@ -61,13 +69,11 @@ jobs:
           echo "JAVA_HOME=$JAVA_HOME_17_arm64" >> "$GITHUB_ENV"
 
       - name: Record
+        timeout-minutes: 30
         env:
           MAESTRO_CLI_NO_ANALYTICS: '1'
           MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000'
-          DEMO_A_EMAIL: ${{ secrets.DEMO_A_EMAIL }}
-          DEMO_A_PASSWORD: ${{ secrets.DEMO_A_PASSWORD }}
-          DEMO_B_EMAIL: ${{ secrets.DEMO_B_EMAIL }}
-          DEMO_B_PASSWORD: ${{ secrets.DEMO_B_PASSWORD }}
+          DEMO_LOGINS: ${{ secrets.DEMO_LOGINS }}
         run: bash .github/map-video/record.sh
 
       - name: Seal what was saved
