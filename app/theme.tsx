@@ -19,7 +19,9 @@ import { useNavigation } from 'expo-router';
 import { useApp } from '@/store/AppContext';
 import { joinedAfterCutoff, showEarlyMemberNote, themeAllowed } from '@/theme/earlyThemes';
 
-const LEAD = 'Applies everywhere straight away. Pick the court you would rather be on.';
+const LEAD = Platform.OS === 'web'
+  ? 'Applies everywhere straight away.'
+  : 'Applies everywhere straight away. Pick the court you would rather be on.';
 /**
  * Match phone (Oct 25): asked for as "a toggle where you can do like automatic dark mode … it
  * automatically turned dark mode when your phone does", named by the owner the same day ("Match
@@ -69,7 +71,11 @@ export default function ThemePage() {
   useEffect(() => { opened.current = true; }, []);
   const onPick = useCallback((name: ThemeName) => {
     const leaving = liveTheme();
-    if (name === leaving) return;
+    if (name === leaving) {
+      // On the website, picking the look already on show keeps it, whatever the device does next.
+      if (Platform.OS === 'web') setTheme(name);
+      return;
+    }
     haptics.tap();
     // One go, one redraw: the old look's copies go on as the page turns to the new court.
     begin(leaving);
@@ -163,7 +169,7 @@ type Styles = ReturnType<typeof useThemedStyles<typeof styleDefinitions>>;
 const AutoDarkRow = memo(function AutoDarkRow({ onChange, styles, fade }: { onChange: (on: boolean) => void; styles: Styles; fade: FadeStore }) {
   const on = useAutoDark();
   useTheme(); // drawn again with each change of court
-  const light = themes[pickedTheme()];
+  const light = themes[Platform.OS === 'web' ? 'clean' : pickedTheme()];
   const night = themes.night;
   // The whole card is the switch, as Settings' rows are: a press anywhere on it flips it, with the switch's tick, and the
   // switch drawn in it only shows it (tapping the words did nothing, sweep Dec 15).

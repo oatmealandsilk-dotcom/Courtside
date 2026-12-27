@@ -13,6 +13,7 @@ import type { Post } from '../types';
  *   1  trimmed (its file's first second is cut), with a picked cover; a session, so the Feed's Activities has it too
  *   2  whole, with a picked cover
  *   3  whole, its cover its own first frame (as most clips, and every older one)
+ *   4  not a clip but a carousel: a video, a photo, another video
  */
 const KEPT = 'courtside-demo-clips';
 function asked(): boolean {
@@ -47,5 +48,7 @@ export function demoClips(): Post[] {
     clip(1, 'u-sam', 'a', { session: { focus: 'Practice', minutes: 45, drills: [], kind: 'practice', day: localDay(new Date()) }, trimStart: 1, trimEnd: 3.6, thumbnailUrl: `${files}/a-cover.jpg`, firstFrameUrl: `${files}/a-first.jpg` }),
     clip(2, 'u-june', 'b', { thumbnailUrl: `${files}/b-cover.jpg`, firstFrameUrl: `${files}/b-first.jpg` }),
     clip(3, 'u-sam', 'b', { thumbnailUrl: `${files}/b-first.jpg` }),
+    { ...clip(4, 'u-june', 'a', {}), id: 'p-demo-carousel', kind: 'note', body: 'Demo carousel.', mediaLabel: 'Demo carousel', videoUrl: undefined, orientation: undefined,
+      imageUrl: `${files}/a-first.jpg?n=4`, imageUrls: [`${files}/a-first.jpg?n=4`, `${files}/a-cover.jpg?n=4`, `${files}/b-first.jpg?n=4`], slideVideos: [`${files}/a.webm?n=4`, '', `${files}/b.webm?n=4`] },
   ];
 }

@@ -257,7 +257,7 @@ export function MapCardFailed() {
  * On the full map: "Loading map…" once it has taken longer than a normal
  * load (so a quick one shows nothing new), or "Map didn't load · Tap to try
  * again", which tries again. It goes in the column of bars along the top,
- * just under the filter chips (where "Zoom in to see courts" sits), not in
+ * just under the filter chips (where "Zoom in to see all courts" sits), not in
  * the middle of the map, where the pins around you gather (Oct 5 review).
  */
 export function MapLoadPill({ status, onRetry }: { status: MapLoadStatus; onRetry: () => void }) {

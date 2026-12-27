@@ -27,7 +27,7 @@ import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, radius, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
-import { mapWords, mapPeopleOn } from '@/features/players/mapPeople';
+import { mapPeopleOn, mapWords, seenWords } from '@/features/players/mapPeople';
 
 const FACE = 52;
 /** Every face's slot, yours included, so the faces sit on one even rhythm (yours used to be wider). Wide enough for "Free today" and its dot. */
@@ -255,7 +255,7 @@ export const UpToday = memo(function UpToday({ me, people, teen = false, locatio
         if (turn.current !== tap) return;
         upNote.current = showToast({
           title: 'You’re open to hit',
-          body: mapWords('Friends see it on the map once you tap Up to hit.', openToHitNote(me)),
+          body: seenWords('Friends see it on the map once you tap Up to hit.', openToHitNote(me)),
           icon: 'navigate-outline',
           ...(leads && onCheckIn ? { action: { label: 'Up to hit', onPress: onCheckIn } } : {}),
         });

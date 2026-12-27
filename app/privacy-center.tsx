@@ -16,8 +16,8 @@ import { audienceValue } from '@/features/activity/autoLogSharing';
 import { cityBoardOn } from '@/features/cityBoard/flag';
 import { notKnownAdult } from '@/features/players/age';
 import { colors, spacing, typography } from '@/theme';
-import { settingsCard } from '@/components/plain/settingsCard';
-import { mapWords } from '@/features/players/mapPeople';
+import { plainList } from '@/components/plain/settingsCard';
+import { seenWords } from '@/features/players/mapPeople';
 import { COURT_DETECT_ON } from '@/features/places/courtDetect';
 
 // At /privacy-center, never /privacy: on the website /privacy is the policy's own page (public/privacy.html), so a
@@ -114,7 +114,7 @@ export default function PrivacyCentre() {
           </View>
         )) : null}
         {/* Who sees your check-ins on the map (migration 189): Friends or No one. A teen too (78, 119). */}
-        {canChooseVisibility(mapLive, currentUser, teenMap) ? link('location-outline', mapWords('Who can see you on the map', 'Who can see where you play'), visibilityLabel(mapVisibility, onTeenMap(currentUser, teenMap)), () => { void askWhoSeesYou('manage'); }) : null}
+        {canChooseVisibility(mapLive, currentUser, teenMap) ? link('location-outline', seenWords('Who can see you on the map', 'Who can see where you play'), visibilityLabel(mapVisibility, onTeenMap(currentUser, teenMap)), () => { void askWhoSeesYou('manage'); }) : null}
         {/* Court detection (Dec 22): light up courts you're at, offer to log sessions. iPhone app only (COURT_DETECT_ON). */}
         {COURT_DETECT_ON && currentUser ? link('locate-outline', 'Court detection', undefined, () => router.push('/court-detect')) : null}
         {link('close-circle-outline', 'Blocked', String(blockedCount || 'None'), () => router.push('/blocked'))}
@@ -133,7 +133,7 @@ export default function PrivacyCentre() {
           <View style={styles.rowBody}>
             <View style={styles.rowText}>
               <Text style={styles.rowLabel}>“I’m playing here” is kept for 2 days</Text>
-              <Text style={styles.rowDetail}>So friends who were at the same court that day can see you in Flyby. Never a time, only morning, afternoon or evening. Location off, or {mapWords('No one on the map', 'Who can see where you play set to No one')}, it’s gone; activity status off, it isn’t shown. After that, a court’s visit count on city boards may hold one more, with no name.</Text>
+              <Text style={styles.rowDetail}>So friends who were at the same court that day can see you in Flyby. Never a time, only morning, afternoon or evening. Location off, or {seenWords('No one on the map', 'Who can see where you play set to No one')}, it’s gone; activity status off, it isn’t shown. After that, a court’s visit count on city boards may hold one more, with no name.</Text>
             </View>
           </View>
         </View>
@@ -151,8 +151,8 @@ const styleDefinitions = StyleSheet.create({
   // Dec 22 polish: Settings' grouped list exactly (app/settings.tsx): its section heads, its card, its rows with the
   // hairline inset past the icons, its value at the right. The page had drifted into a look of its own (square-ish
   // 16 corners, regular-weight heads, full-width rules, a 14pt line under each label that sat off the type scale).
-  sectionTitle: { ...typography.smallStrong, color: colors.textMuted, paddingHorizontal: spacing.sm, paddingTop: spacing.lg, paddingBottom: spacing.sm },
-  card: settingsCard,
+  sectionTitle: { ...typography.bodyStrong, color: colors.text, paddingTop: spacing.xxl, paddingBottom: spacing.xs },
+  card: plainList,
   row: { flexDirection: 'row', alignItems: 'stretch', paddingLeft: spacing.lg },
   rowPressed: { backgroundColor: colors.surfaceAlt },
   lead: { width: 26, alignItems: 'center', justifyContent: 'center', marginRight: spacing.md },

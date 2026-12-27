@@ -3,6 +3,7 @@ import React, { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/goBack';
+import { wayOn } from '@/lib/wayOn';
 
 import Home from '../(tabs)/index';
 import { EmptyState, Screen } from '@/components/ui';
@@ -30,7 +31,7 @@ export default function PlayerPosts() {
   if (!users.some((u) => u.id === userId)) {
     return (
       <Screen title="Posts" compactTitle onBack={() => goBack()}>
-        {loading ? <View style={{ paddingVertical: 60, alignItems: 'center' }}><CourtSpinner size={28} /></View> : <EmptyState icon="person-outline" title="No such player" />}
+        {loading ? <View style={{ paddingVertical: 60, alignItems: 'center' }}><CourtSpinner size={28} /></View> : <EmptyState icon="person-outline" title="No such player" action={wayOn.findPlayers} />}
       </Screen>
     );
   }

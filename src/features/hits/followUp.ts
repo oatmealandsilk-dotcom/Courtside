@@ -7,6 +7,7 @@ import { isTennisActivity } from '@/features/activity/workouts';
 import type { TennisFlags } from '@/features/activity/flags';
 import { localDay } from '@/features/practice/stats';
 import { isMapCourtId } from '@/features/places/courtName';
+import { dayMoment, earliestStart, isAnytime } from '@/features/hits/anytime';
 import { placeForLog } from '@/features/hits/flexible';
 
 /*
@@ -17,12 +18,14 @@ import { placeForLog } from '@/features/hits/flexible';
  * by hand or from your tracker.
  */
 
-/** A hit has no end of its own: it is taken to be over this long after it starts. */
+/** A hit has no end of its own: it is taken to be over this long after it starts (one set for Anytime, when its day is). */
 export const HIT_MINUTES = 90;
 /** Past this, a hit is old news and is not asked about (an older one can still be logged by hand, on its day). */
 const STALE_MS = 36 * 3_600_000;
 
-export const hitEnd = (h: HitRequest) => Date.parse(h.startsAt) + HIT_MINUTES * 60_000;
+export const hitEnd = (h: HitRequest) => Date.parse(h.startsAt) + (isAnytime(h.startsAt) ? 0 : HIT_MINUTES * 60_000);
+/** How long after its start a hit may still be going: three hours, or not past its day when set for Anytime. */
+const latest = (h: HitRequest) => Date.parse(h.startsAt) + (isAnytime(h.startsAt) ? 0 : 3 * 3_600_000);
 
 /** You played it: your own hit someone joined, or one you joined. */
 const played = (h: HitRequest, me: ID) => (h.authorId === me ? h.joinedIds.some((id) => id !== me) : h.joinedIds.includes(me));
@@ -36,8 +39,8 @@ const played = (h: HitRequest, me: ID) => (h.authorId === me ? h.joinedIds.some(
  * one is what "Log it" logs.
  */
 export function trackerFor(h: HitRequest, { me, activities, flags }: { me: ID; activities: DetectedActivity[]; flags: TennisFlags }): DetectedActivity | undefined {
-  const from = Date.parse(h.startsAt) - 30 * 60_000;
-  const to = Date.parse(h.startsAt) + 3 * 3_600_000;
+  const from = earliestStart(h.startsAt) - 30 * 60_000;
+  const to = latest(h);
   // Tennis only: a run that morning is not the hit (Oct 5).
   return activities.find((a) => a.userId === me && isTennisActivity(a) && (a.status === 'new' || a.status === 'logged') && sourceOn(a, flags)
     && Date.parse(a.startedAt) < to && Date.parse(a.endedAt) > from);
@@ -53,8 +56,7 @@ export function trackerFor(h: HitRequest, { me, activities, flags }: { me: ID; a
 export function liveCovers(h: HitRequest, live: LiveSession | null | undefined, me: ID, now = Date.now()): boolean {
   if (!live || live.userId !== me) return false;
   const { from, to } = liveSpan(live, now);
-  const start = Date.parse(h.startsAt);
-  return from < start + 3 * 3_600_000 && to > start - 30 * 60_000;
+  return from < latest(h) && to > earliestStart(h.startsAt) - 30 * 60_000;
 }
 
 /**
@@ -70,14 +72,14 @@ export function dueHits(hits: HitRequest[], { me, sessions, activities, flags, a
       if (h.cancelled || asked.has(h.id) || !played(h, me)) return false;
       const end = hitEnd(h);
       if (end > now || now - end > STALE_MS) return false;
-      const day = localDay(h.startsAt);
+      const day = localDay(dayMoment(h.startsAt));
       if (!days.includes(day)) return false;
       const tracked = trackerFor(h, { me, activities, flags });
       // Logged by the server for you (migration 185) is still yours to fill in: asked, and the tap opens its post page.
       const auto = tracked?.status === 'logged' ? sessions.find((s) => s.id === tracked.sessionId && s.autoLogged) : undefined;
       if (tracked?.status === 'logged' && !auto) return false;
       if (liveCovers(h, live, me, now)) return false;
-      return !sessions.some((s) => s.userId === me && s.day === day && s !== auto && Date.parse(s.createdAt) >= Date.parse(h.startsAt));
+      return !sessions.some((s) => s.userId === me && s.day === day && s !== auto && Date.parse(s.createdAt) >= earliestStart(h.startsAt));
     })
     .sort((a, b) => b.startsAt.localeCompare(a.startsAt));
 }
@@ -152,7 +154,7 @@ export function prefillFor(h: HitRequest, me: ID, users: User[]): HitPrefill {
   const others = [h.authorId, ...h.joinedIds].filter((id, i, all) => id !== me && all.indexOf(id) === i);
   const names = others.map((id) => users.find((u) => u.id === id)?.name.split(' ')[0]).filter((n): n is string => !!n);
   return {
-    hitId: h.id, kind: h.format === 'hit' ? 'practice' : 'match', minutes: HIT_MINUTES, day: localDay(h.startsAt), place: placeForLog(h.place),
+    hitId: h.id, kind: h.format === 'hit' ? 'practice' : 'match', minutes: HIT_MINUTES, day: localDay(dayMoment(h.startsAt)), place: placeForLog(h.place),
     ...(isMapCourtId(h.place.id) ? { placeId: h.place.id } : {}),
     who: namesOf(names), playerIds: others.filter((id) => users.some((u) => u.id === id)),
   };

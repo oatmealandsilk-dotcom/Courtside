@@ -4,8 +4,9 @@ import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } fro
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Field } from '@/components/ui';
+import { AskInput } from '@/features/onboarding/ask/AskBits';
 import { PLACES, searchPlaces } from '@/data/locations';
-import { searchCitiesRemote, type CityHit } from '@/features/places/search';
+import { finishTown, searchCitiesRemote, type CityHit } from '@/features/places/search';
 import { useApp } from '@/store/AppContext';
 import { currentKeyboardHeight, useRevealOnFocus } from '@/lib/keyboardScroll';
 import { colors, radius, spacing, typography, font } from '@/theme';
@@ -52,20 +53,41 @@ function PlacesList({ cap, children }: { cap?: number; children: React.ReactNode
     </ScrollView>
   );
 }
-export function LocationField({ value, onChange, onSettle, row = false }: {
+export function LocationField({ value, onChange, onSettle, onOpen, row: inRow = false, big = false }: {
   value: string;
   onChange: (next: string, at: At | null) => void;
   /** The town is settled: the box was left, or "Use my location" was tapped (sign-up's live card shows a town only then). */
   onSettle?: () => void;
+  /** The box was tapped: the keyboard is on its way up. */
+  onOpen?: () => void;
   /**
    * Drawn as one row of an inset list (sign-up's Name and Town, ONBOARDING_V2): "Town" beside the box, the places
    * and "Use my location" as further rows of the same list under it, each on a hairline.
    */
   row?: boolean;
+  /** The whole answer of its own page (sign-up, ASK_PAGES): large type on a line, the places as plain rows under it. */
+  big?: boolean;
 }) {
+  const row = inRow || big;
   const styles = useThemedStyles(styleDefinitions);
   const { locationEnabled, detectedLocation, detectedCoords } = useApp();
   const [focused, setFocused] = useState(false);
+  // A finger on one of the places takes the focus from the box: the list stays until that tap is through, however slow
+  // the phone or the finger. Closed on a timer alone, it could go from under the tap, leaving half a town's name.
+  const pressing = useRef(false);
+  const lift = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const pressIn = () => { clearTimeout(lift.current); pressing.current = true; };
+  const pressOut = () => { lift.current = setTimeout(() => { pressing.current = false; }, 400); };
+  const leave = () => { setTimeout(() => { if (pressing.current) { leave(); return; } inBox.current = false; setFocused(false); onSettle?.(); if (row) finish(); }, 150); };
+  // Sign-up: left with half a town's name (the tap on a place missed, or nobody tapped one), the name is finished for
+  // them. Also when the page has moved on by then: the answer still goes to the page's own state.
+  const inBox = useRef(false);
+  const now = useRef({ value, onChange });
+  now.current = { value, onChange };
+  const finish = () => {
+    const typed = now.current.value;
+    void finishTown(typed, detectedCoords).then((hit) => { if (hit && !inBox.current && now.current.value === typed) now.current.onChange(hit.name, { lat: hit.lat, lng: hit.lng }); });
+  };
   const [remote, setRemote] = useState<CityHit[]>([]);
   // The world's towns arrive a beat after typing stops; a newer search cancels an older one.
   useEffect(() => {
@@ -117,7 +139,21 @@ export function LocationField({ value, onChange, onSettle, row = false }: {
   if (row) {
     return (
       <View>
-        <View ref={head} collapsable={false} style={styles.rowLine}>
+        <View ref={head} collapsable={false}>
+          {big ? (
+            <AskInput
+              accessibilityLabel="Town"
+              placeholder="Search your town"
+              value={value}
+              onChangeText={(next) => { setFocused(true); onChange(next, null); }}
+              onFocus={() => { inBox.current = true; setFocused(true); onOpen?.(); }}
+              onBlur={leave}
+              autoCapitalize="words"
+              autoCorrect={false}
+              maxLength={80}
+            />
+          ) : (
+          <View style={styles.rowLine}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowLabel}>Town</Text>
           <View style={styles.rowBox}>
             <Field
@@ -126,13 +162,15 @@ export function LocationField({ value, onChange, onSettle, row = false }: {
               placeholder="Search your town"
               value={value}
               onChangeText={(next) => { setFocused(true); onChange(next, null); }}
-              onFocus={() => setFocused(true)}
-              onBlur={() => setTimeout(() => { setFocused(false); onSettle?.(); }, 150)}
+              onFocus={() => { inBox.current = true; setFocused(true); onOpen?.(); }}
+              onBlur={leave}
               autoCapitalize="words"
               autoCorrect={false}
               maxLength={80}
             />
           </View>
+          </View>
+          )}
         </View>
         {open ? (
           <PlacesList cap={cap}>
@@ -142,8 +180,10 @@ export function LocationField({ value, onChange, onSettle, row = false }: {
                 accessibilityRole="button"
                 accessibilityLabel={`Use ${place.name}`}
                 onPress={() => { onChange(place.name, { lat: place.lat, lng: place.lng }); setFocused(false); }}
+                onPressIn={pressIn}
+                onPressOut={pressOut}
                 onLayout={measureRow(index)}
-                style={({ pressed }) => [styles.rowOption, pressed && { backgroundColor: colors.surfaceAlt }]}
+                style={({ pressed }) => [styles.rowOption, big && styles.bigOption, pressed && { backgroundColor: colors.surfaceAlt }]}
               >
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.optionText} numberOfLines={1}>
                   <Text style={styles.match}>{place.name.slice(0, matchLength(place.name, value))}</Text>
@@ -154,7 +194,7 @@ export function LocationField({ value, onChange, onSettle, row = false }: {
           </PlacesList>
         ) : null}
         {showDetected ? (
-          <Pressable accessibilityRole="button" onPress={useDetected} style={({ pressed }) => [styles.rowOption, pressed && { backgroundColor: colors.surfaceAlt }]}>
+          <Pressable accessibilityRole="button" onPress={useDetected} style={({ pressed }) => [styles.rowOption, big && styles.bigOption, pressed && { backgroundColor: colors.surfaceAlt }]}>
             <Ionicons name="navigate" size={15} color={colors.brand} />
             <Text style={styles.detectedText} numberOfLines={1}>Use my location · {detectedLocation}</Text>
           </Pressable>
@@ -172,7 +212,7 @@ export function LocationField({ value, onChange, onSettle, row = false }: {
           value={value}
           onChangeText={(next) => { setFocused(true); onChange(next, null); }}
           onFocus={() => setFocused(true)}
-          onBlur={() => setTimeout(() => setFocused(false), 150)}
+          onBlur={leave}
           autoCapitalize="words"
           autoCorrect={false}
           maxLength={80}
@@ -188,6 +228,8 @@ export function LocationField({ value, onChange, onSettle, row = false }: {
                   accessibilityRole="button"
                   accessibilityLabel={`Use ${place.name}`}
                   onPress={() => { onChange(place.name, { lat: place.lat, lng: place.lng }); setFocused(false); }}
+                  onPressIn={pressIn}
+                  onPressOut={pressOut}
                   onLayout={measureRow(index)}
                   style={({ pressed }) => [styles.option, pressed && { backgroundColor: colors.surfaceAlt }]}
                 >
@@ -240,4 +282,5 @@ const styleDefinitions = StyleSheet.create({
   rowLabel: { ...typography.body, color: colors.textMuted, width: 88 },
   rowBox: { flex: 1, minWidth: 0 },
   rowOption: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, paddingLeft: spacing.lg + 88, paddingRight: spacing.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  bigOption: { minHeight: 48, paddingLeft: 0, paddingRight: 0 },
 });

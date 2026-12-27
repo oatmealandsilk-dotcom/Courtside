@@ -13,8 +13,11 @@ Nov 27: the light look reversed, to match the icon (owner: "Make this screen mat
 app logo", "maybe make one green and then beige so reverse", "can we do like hte darkest green", then of
 four greens, "between 2 and 3"): the icon's cream mark on a dark green ground (#1C5835, between
 #1F5F39 and #1A5232), the line in the cream with 15% of the ground in it. The dark look is unchanged.
+Dec 26: soft cream (owner: "Make a new loading screen I don't like green", "Do a beige and then a gradient
+beige", then of four gradients "Soft cream is best"): the icon's green mark on a cream that warms to beige
+at the foot, the line in a soft brown. The dark look is unchanged.
 The phone's own picture only changes with a store build, so the app draws this look only on builds
-made with it (src/lib/splashLook.ts: NEW_LAUNCH_LIGHT); older builds keep the white one.
+made with it (src/lib/splashLook.ts: BEIGE_LAUNCH); older builds keep the look they were built with.
 
 Writes, from one set of shapes, so the phone's launch picture and the app's drawn copy of it
 are the same pixels:
@@ -47,16 +50,17 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FONT = os.environ.get('INTER_SEMIBOLD') or os.path.join(ROOT, 'node_modules/@expo-google-fonts/inter/600SemiBold/Inter_600SemiBold.ttf')
 
 ICON_CREAM = (0xF6, 0xEF, 0xE4)  # the icon's cream (assets/icon-thin.png): only to measure the mark against the icon
-# The light look (Nov 27, owner: "between 2 and 3" of four dark greens, #1F5F39 and #1A5232): the ground
-# a dark green, the mark the icon's cream, so the look is the icon's own two colours reversed.
-GROUND = (0x1C, 0x58, 0x35)  # the launch screen's ground: dark green
-GREEN = ICON_CREAM           # the mark: the icon's cream (named GREEN as the mark's colour everywhere else)
+# The light look (Dec 26, owner, of four gradients: "Soft cream is best"): top to bottom. After changing
+# it, run this script, then put the top colour it prints in app.config.js (every backgroundColor but the
+# dark ones) and both colours in public/index.html (outside its launch block).
+GROUND_TOP, GROUND_BOTTOM = (0xFC, 0xF9, 0xF3), (0xEA, 0xDC, 0xC3)
+MARK_INK = (0x1C, 0x58, 0x35)  # the mark: the icon's green
 THIN_ICON_GREEN = (0x2E, 0x7E, 0x4B)  # assets/icon-thin.png's green: only to measure the mark against that picture
-LINE_INK = (0xD5, 0xD8, 0xCA)  # the quiet line: the cream with 15% of the ground mixed in (quiet, still readable)
+LINE_INK = (0x5E, 0x4D, 0x38)  # the quiet line: a softer brown (5:1 or better on either ground)
 # The dark look (Oct 25): the Night theme's ground, its green (brand) and its muted ink (textMuted),
 # src/theme/ThemeProvider.tsx darkColors.
 DARK_GROUND = (0x0F, 0x14, 0x12)
-DARK_GREEN = (0x6F, 0xB4, 0x83)
+DARK_MARK_INK = (0x6F, 0xB4, 0x83)
 DARK_LINE_INK = (0xA6, 0xB1, 0xAB)
 PIC_W, PIC_H = 1284, 2778
 MARK_FRAC = 0.22             # the mark's width, as a share of the screen's
@@ -256,6 +260,13 @@ def paint(img, polys, box, ink):
     img.paste(Image.fromarray(np.round(out).astype(np.uint8)), (x0, y0))
 
 
+def ground_picture(top, bottom):
+    """The ground: one colour, or an even fade from top to bottom."""
+    down = ((np.arange(PIC_H, dtype=np.float32) + 0.5) / PIC_H)[:, None]
+    rows = np.round(np.array(top, np.float32) * (1 - down) + np.array(bottom, np.float32) * down).astype(np.uint8)
+    return Image.fromarray(np.repeat(rows[:, None, :], PIC_W, axis=1))
+
+
 def main():
     shapes = thin_mark(0)
     x0, y0, x1, y1 = bbox(shapes)
@@ -278,9 +289,9 @@ def main():
     lw = max(PIC_W / 2 - line_box[0], line_box[0] + line_box[2] - PIC_W / 2)
     line_view = [PIC_W / 2 - lw, line_box[1], 2 * lw, line_box[3]]
 
-    for ground, green, ink, name in ((GROUND, GREEN, LINE_INK, 'splash-c.png'), (DARK_GROUND, DARK_GREEN, DARK_LINE_INK, 'splash-c-dark.png')):
-        pic = Image.new('RGB', (PIC_W, PIC_H), ground)
-        paint(pic, mark_poly, mark_box, green)
+    for top_ink, bottom_ink, mark_ink, ink, name in ((GROUND_TOP, GROUND_BOTTOM, MARK_INK, LINE_INK, 'splash-c.png'), (DARK_GROUND, DARK_GROUND, DARK_MARK_INK, DARK_LINE_INK, 'splash-c-dark.png')):
+        pic = ground_picture(top_ink, bottom_ink)
+        paint(pic, mark_poly, mark_box, mark_ink)
         paint(pic, line_poly, line_box, ink)
         pic.save(os.path.join(ROOT, 'assets', name), optimize=True)
 
@@ -291,13 +302,13 @@ def main():
     asx = aw / (x1 - x0); ah = (y1 - y0) * asx
     ap = [[(512 - aw / 2 + (x - x0) * asx, 512 - ah / 2 + (y - y0) * asx) for x, y in polygon_of(sh)] for sh in shapes]
     cov = raster(ap, 1024, 1024, 4)
-    for green, name in ((GREEN, 'splash-c-android.png'), (DARK_GREEN, 'splash-c-android-dark.png')):
-        rgba = np.zeros((1024, 1024, 4), np.uint8); rgba[..., :3] = green; rgba[..., 3] = np.round(cov * 255).astype(np.uint8)
+    for mark_ink, name in ((MARK_INK, 'splash-c-android.png'), (DARK_MARK_INK, 'splash-c-android-dark.png')):
+        rgba = np.zeros((1024, 1024, 4), np.uint8); rgba[..., :3] = mark_ink; rgba[..., 3] = np.round(cov * 255).astype(np.uint8)
         Image.fromarray(rgba, 'RGBA').save(os.path.join(ROOT, 'assets', name), optimize=True)
 
     hexc = lambda c: '#%02X%02X%02X' % c
-    ts = TS.format(W=PIC_W, H=PIC_H, ground=hexc(GROUND), green=hexc(GREEN), line=hexc(LINE_INK),
-                   dground=hexc(DARK_GROUND), dgreen=hexc(DARK_GREEN), dline=hexc(DARK_LINE_INK),
+    ts = TS.format(W=PIC_W, H=PIC_H, top=hexc(GROUND_TOP), bottom=hexc(GROUND_BOTTOM), mark=hexc(MARK_INK), line=hexc(LINE_INK),
+                   dground=hexc(DARK_GROUND), dmark=hexc(DARK_MARK_INK), dline=hexc(DARK_LINE_INK),
                    mbox=[round(v, 2) for v in mark_view], mw=f'{mw:.2f}', cx=PIC_W / 2, cy=PIC_H / 2, md=mark_d,
                    text=LINE_TEXT, size=f'{LINE_SIZE:g}', track=LINE_TRACK, base=f'{LINE_BASELINE:g}',
                    lbox=[round(v, 2) for v in line_view], ld=line_d, apt=ANDROID_PT, apx=f'{aw:.2f}')
@@ -306,13 +317,13 @@ def main():
 
     # The website's own loader (public/index.html), shown before any of the app's code has run: the same
     # shapes, sized as the app's web splash sizes them (WebLaunchMarkC: the mark 22% of the width, at most
-    # 96 px), so the app's first screen replaces it with nothing moving. Green, or dark when the browser
+    # 96 px), so the app's first screen replaces it with nothing moving. Beige, or dark when the browser
     # (the phone or computer it runs on) is in dark mode: the app's first screen picks the same way.
     vb = lambda v: ' '.join(f'{x:g}' for x in (round(t, 2) for t in v))
     u = f'calc(min({MARK_FRAC * 100:g}vw, 96px) / {mw:.2f})'
     looks = (
-        f'#cs-launch{{background:{hexc(GROUND)}}}#cs-launch .cs-mark{{fill:{hexc(GREEN)}}}#cs-launch .cs-line{{fill:{hexc(LINE_INK)}}}'
-        f'@media (prefers-color-scheme: dark){{#cs-launch{{background:{hexc(DARK_GROUND)}}}#cs-launch .cs-mark{{fill:{hexc(DARK_GREEN)}}}#cs-launch .cs-line{{fill:{hexc(DARK_LINE_INK)}}}}}')
+        f'#cs-launch{{background:linear-gradient({hexc(GROUND_TOP)},{hexc(GROUND_BOTTOM)})}}#cs-launch .cs-mark{{fill:{hexc(MARK_INK)}}}#cs-launch .cs-line{{fill:{hexc(LINE_INK)}}}'
+        f'@media (prefers-color-scheme: dark){{#cs-launch{{background:{hexc(DARK_GROUND)}}}#cs-launch .cs-mark{{fill:{hexc(DARK_MARK_INK)}}}#cs-launch .cs-line{{fill:{hexc(DARK_LINE_INK)}}}}}')
     block = (
         '<!-- launch:start (written by scripts/make-splash-c.py; src/lib/webLoader.web.ts takes it away) -->\n'
         f'      <div id="cs-launch" role="img" aria-label="CourtSide" style="position:fixed;inset:0;z-index:2147483000;--u:{u}">\n'
@@ -328,6 +339,7 @@ def main():
     a, b = html.index('<!-- launch:start'), html.index('<!-- launch:end -->') + len('<!-- launch:end -->')
     with open(page, 'w') as fh:
         fh.write(html[:a] + block + html[b:])
+    print('top colour, for app.config.js and public/index.html:', hexc(GROUND_TOP))
     print('mark', [round(v, 1) for v in (left, top, mw, mh)], 'line box', line_box)
 
 
@@ -342,17 +354,16 @@ TS = '''/*
 export const PICTURE_C = {{ width: {W}, height: {H} }};
 
 /**
- * The light look's colours (Nov 27, the icon's colours reversed): the ground (dark green), the mark (`green`:
- * the mark's colour, here the icon's cream) and the quiet line (the cream with 15% of the ground in it).
- * Drawn only on builds whose own launch picture has them (src/lib/splashLook.ts, NEW_LAUNCH_LIGHT).
+ * The light look's colours (Dec 26, soft cream): the ground's top and bottom, the mark (the icon's green)
+ * and the quiet line. Drawn only on builds whose own launch picture has them (src/lib/splashLook.ts, BEIGE_LAUNCH).
  */
-export const SPLASH_C_COLORS = {{ ground: '{ground}', green: '{green}', line: '{line}' }};
+export const SPLASH_C_COLORS = {{ ground: '{top}', groundBottom: '{bottom}', mark: '{mark}', line: '{line}' }};
 
 /**
  * The dark look (Oct 25, assets/splash-c-dark.png), shown when the phone is in dark mode: the Night
  * theme's ground, its green and its muted grey.
  */
-export const SPLASH_C_DARK_COLORS = {{ ground: '{dground}', green: '{dgreen}', line: '{dline}' }};
+export const SPLASH_C_DARK_COLORS = {{ ground: '{dground}', groundBottom: '{dground}', mark: '{dmark}', line: '{dline}' }};
 
 /** The mark: its box (x, y, width, height), its own width, the middle it is centred on, and its outline (even-odd: the windows are holes). */
 export const MARK_C = {{

@@ -49,11 +49,11 @@ export {
  * that shows. With one other person left it is just their face, and with
  * nobody else a plain people mark.
  *
- * `quiet` (the Send to sheet only): the faces take Avatar's quiet tones, and
+ * `quiet` (every page, unless it says no): the faces take Avatar's quiet tones, and
  * two people are Instagram's group face, two equal faces corner to corner with
  * the front one ringed in the page colour.
  */
-export function GroupAvatar({ people, size, photoUrl, name, quiet = false }: { people: User[]; size: number; photoUrl?: string; name?: string; quiet?: boolean }) {
+export function GroupAvatar({ people, size, photoUrl, name, quiet = true }: { people: User[]; size: number; photoUrl?: string; name?: string; quiet?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const clipId = `gbite${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   if (photoUrl) return <Avatar name={name ?? 'Group'} seed={photoUrl} uri={photoUrl} size={size} quiet={quiet} />;

@@ -10,9 +10,10 @@ import { LevelPill } from '@/components/LevelPill';
 import { Avatar, EmptyState, Screen } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
 import type { HitRequest } from '@/data/types';
-import { joinedCount } from '@/features/hits/audience';
+import { joinedCount, spotsFor } from '@/features/hits/audience';
 import { hitWhen } from '@/features/hits/format';
 import { goBack } from '@/lib/goBack';
+import { wayOn } from '@/lib/wayOn';
 import { useStillLoading } from '@/lib/useStillLoading';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -85,7 +86,7 @@ function HitRequestPage() {
           <HitCard hit={hit} linked={false} />
           <WhosIn hit={hit} />
         </View>
-      ) : loading ? <View style={{ paddingVertical: 60, alignItems: 'center' }}><CourtSpinner size={28} /></View> : <EmptyState glyph={<HitGlyph size={28} color={colors.textFaint} />} title="This hit is over" body="It has been played, or called off." />}
+      ) : loading ? <View style={{ paddingVertical: 60, alignItems: 'center' }}><CourtSpinner size={28} /></View> : <EmptyState glyph={<HitGlyph size={28} color={colors.textFaint} />} title="This hit is over" body="It has been played, or called off." action={wayOn.seeHits} />}
     </Screen>
     </View>
   );
@@ -106,7 +107,7 @@ function WhosIn({ hit }: { hit: HitRequest }) {
     .map((uid) => users.find((u) => u.id === uid)).filter((u): u is NonNullable<typeof u> => !!u);
   const total = joinedCount(hit);
   const unnamed = Math.max(0, total - joined.length);
-  const left = Math.max(0, hit.spots - total);
+  const left = spotsFor(hit, currentUserId);
   const rows = [...(author ? [{ user: author, role: 'Scheduled the hit' }] : []), ...joined.map((user) => ({ user, role: 'In' }))];
   if (!rows.length) return null;
   return (

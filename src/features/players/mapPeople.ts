@@ -9,16 +9,36 @@
  * friends see you in Open to hit, not on the map. Words that promised people on the map say what is true instead
  * (mapWords). An alert about a friend opens their profile rather than the map on them.
  *
- * 'on' (now, from Dec 22): exactly as before Dec 6.
+ * 'on' (now, from Dec 22): exactly as before Dec 6, except on iPhone builds Apple has not reviewed it in (below).
  */
+import { Platform } from 'react-native';
+
+import { iosBuild } from '@/lib/splashLook';
+
 export type MapPeople = 'on' | 'off';
 
 // Back on (Dec 22, owner: "This new build will have the map correct, where mutuals can see each other's locations"):
 // every pin is still one tap each time (Up to hit, I'm playing here), only to people you both follow, till 10pm.
 export const MAP_PEOPLE = 'on' as MapPeople;
 
-/** Whether other people may be drawn on a map. */
-export const mapPeopleOn = MAP_PEOPLE === 'on';
+/**
+ * The last iPhone build that never draws other people on a map (Dec 25, owner's yes to hiding them "until Apple approves
+ * it"). Build 33 (1.0.1) is the one sent to Apple with the friends map on, so it draws them, and so does the website.
+ * The build number is the installed app's own (iosBuild), which an instant update cannot change.
+ */
+export const LAST_IOS_BUILD_WITHOUT_PEOPLE = 32;
 
-/** The words for each setting: `on` as they were, `off` with no promise of people on the map. */
+/** Whether this app draws other people on a map. */
+export const mapPeopleOn = MAP_PEOPLE === 'on' && !(Platform.OS === 'ios' && iosBuild() <= LAST_IOS_BUILD_WITHOUT_PEOPLE);
+
+/** Whether friends can see you on a map anywhere: on the website or a newer build, even when this app draws nobody. */
+export const seenOnMap = MAP_PEOPLE === 'on';
+
+/** The words about who you see on the map here: `off` promises no people on it. */
 export const mapWords = (on: string, off: string): string => (mapPeopleOn ? on : off);
+
+/**
+ * The words about who sees you. Never by mapPeopleOn: an iPhone that draws nobody still puts your pin on friends' maps
+ * elsewhere when you tap Up to hit, so it must say so.
+ */
+export const seenWords = (on: string, off: string): string => (seenOnMap ? on : off);

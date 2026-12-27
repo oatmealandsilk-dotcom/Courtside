@@ -12,8 +12,9 @@ import { brandShadow } from '@/theme/fillMode';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { TipBubble } from '@/components/TipBubble';
 import type { HitRequest } from '@/data/types';
-import { audienceLine, isHitOpen, joinedCount } from '@/features/hits/audience';
+import { audienceLine, isHitOpen, joinedCount, savedSpots, spotsFor, spotsWords } from '@/features/hits/audience';
 import { FORMAT_LABEL, hitWhen, levelText } from '@/features/hits/format';
+import { canLeaveHit, useLeaveHit } from '@/features/hits/useLeaveHit';
 import { FLEXIBLE_COURT, isFlexibleHit, placeLabel } from '@/features/hits/flexible';
 import type { HitTip } from '@/features/hits/hitTips';
 import { learned, tipWaiting, useTip } from '@/features/tips/tips';
@@ -23,7 +24,7 @@ import { useOnScreen } from '@/lib/useOnScreen';
 import { openCourt } from '@/features/players/courtLink';
 import { formatMiles, formatSpotMiles } from '@/features/players/geo';
 import { confirm, confirmReport } from '@/lib/confirm';
-import { dropPagesUnder, goBack, isChatOf, isChatPageOf, isHitPageOf, openOrReturn } from '@/lib/goBack';
+import { goBack, isChatOf, openOrReturn } from '@/lib/goBack';
 import { show as showToast } from '@/lib/toast';
 import { showHitAgeRefusal } from '@/features/share/hitAgeRefusal';
 import { afterReport } from '@/features/moderation/reportThanks';
@@ -111,11 +112,16 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
   // "Can't make it" while the hit is still on the lists (until an hour after its start, openHits),
   // the same window in which the server tells the poster. A hit already played, opened on its
   // own page, keeps just its chat.
-  const canLeave = inIt && !mine && Date.parse(hit.startsAt) > Date.now() - 3_600_000;
+  const canLeave = canLeaveHit(hit, currentUserId);
   // Everyone in takes a spot, those this account is not shown included (joinedCount).
   const total = joinedCount(hit);
-  const left = Math.max(0, hit.spots - total);
+  const left = spotsFor(hit, currentUserId);
+  // Kept for invited players a while ("Save a spot").
+  const saved = savedSpots(hit);
   const full = left === 0;
+  // The foot's line-up: its spots not taken, the last of them the ones saved for someone else (an invited player's own is theirs to take).
+  const empty = Math.max(0, Math.min(3, hit.spots - total));
+  const keptSpots = currentUserId && hit.invitedIds?.includes(currentUserId) ? 0 : saved;
   // Full, and neither yours nor one you are in: nothing to do here but look, so it reads that way.
   const quiet = full && !mine && !inIt;
   // Yours with people in it (Chat, Call off), or one you are in (Chat, Can't make it): two things to do, so the foot takes two lines (see the foot).
@@ -180,23 +186,8 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
     // (On the hit's own page there is nowhere else to go.)
     else showToast({ title: 'You’re in', body: `${author?.name.split(' ')[0] ?? 'They'} will see it.`, icon: 'checkmark-circle-outline', href: linked ? popUp.inHit(hit.id) : undefined });
   };
-  // "Can't make it": your spot back, out of the chat, and a note to the poster (see leaveHit).
-  const cantMakeIt = () => confirm({
-    title: 'Free your spot?',
-    message: `${posterFirst} gets a note, and you leave the hit’s chat.`,
-    confirmLabel: 'Can’t make it',
-    destructive: true,
-    onConfirm: async () => {
-      const chat = hit.conversationId;
-      const ok = await actions.leaveHit(hit.id);
-      // Its chat (and Details) under this page are gone for you now: off the stack, so Back comes here, not to two empty pages.
-      // So is an earlier copy of this same hit's page (the one you joined from): Back goes to where you were before it.
-      if (ok) dropPagesUnder((r) => (!!chat && isChatPageOf(chat)(r)) || isHitPageOf(hit.id)(r));
-      showToast(ok
-        ? { title: 'Your spot is free', body: `${posterFirst} knows you can’t make it.`, icon: 'checkmark-circle-outline' }
-        : { title: 'That didn’t go through. You’re still in.', icon: 'alert-circle-outline' });
-    },
-  });
+  // "Can't make it": your spot back, out of the chat, and a note to the poster (see useLeaveHit).
+  const cantMakeIt = useLeaveHit(hit);
   return (
     <SwipePressable ref={cardRef} accessible={linked} accessibilityRole={linked ? 'link' : undefined} disabled={!linked} onPress={linked ? () => router.push(`/hit-request/${hit.id}`) : undefined} style={({ pressed }) => [styles.card, fill && styles.cardFill, flat && styles.cardFlat, pressed && { opacity: PRESS_DIM }]}>
       {/* Who, with the paper plane and the flag beside the name; when, under it, across the
@@ -240,7 +231,7 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
             <Text style={styles.detailsFormat}>{FORMAT_LABEL[hit.format]}</Text>{` · ${levelText(hit, author?.profile.skillSystem)}`}
           </Text>
           <View style={[styles.tag, full && styles.tagFull]}>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.tagText, full && styles.tagTextFull]}>{full ? 'Full' : `${left} ${left === 1 ? 'spot' : 'spots'} left`}</Text>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.tagText, full && styles.tagTextFull]}>{spotsWords(hit, currentUserId)}</Text>
           </View>
         </View>
       </View>
@@ -248,7 +239,7 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
       {line ? (
         <View style={styles.audience}>
           <View style={styles.audienceRow}>
-            <Ionicons name={hit.audience === 'invite_only' ? 'lock-closed-outline' : 'time-outline'} size={15} color={colors.brand} />
+            <Ionicons name={hit.audience === 'invite_only' ? 'lock-closed-outline' : saved ? 'bookmark-outline' : 'time-outline'} size={15} color={colors.brand} />
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.audienceText}>{line}</Text>
           </View>
           {invitedText ? (
@@ -259,10 +250,10 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.invitedText} numberOfLines={1}>{invitedText}</Text>
             </View>
           ) : null}
-          {mine && hit.audience === 'invite_first' && left > 0 ? (
-            <SwipePressable accessibilityRole="button" accessibilityLabel="Open to everyone now" onPress={(e) => { e.stopPropagation?.(); confirm({ title: 'Open to everyone now?', message: 'It shows at its court, in Open hits and on the map, for everyone, not just the people you invited.', confirmLabel: 'Open it', onConfirm: () => { void actions.openHitNow(hit.id); } }); }} style={({ pressed }) => [styles.openNow, pressed && { opacity: PRESS_DIM }]}>
+          {mine && ((hit.audience === 'invite_first' && left > 0) || saved > 0) ? (
+            <SwipePressable accessibilityRole="button" accessibilityLabel={saved ? 'Let anyone take it now' : 'Open to everyone now'} onPress={(e) => { e.stopPropagation?.(); confirm({ ...(saved ? { title: 'Let anyone take it now?', message: 'The spot is no longer saved. The people you invited can still join if there’s room.', confirmLabel: 'Let anyone take it' } : { title: 'Open to everyone now?', message: 'It shows at its court, in Open hits and on the map, for everyone, not just the people you invited.', confirmLabel: 'Open it' }), onConfirm: () => { void actions.openHitNow(hit.id); } }); }} style={({ pressed }) => [styles.openNow, pressed && { opacity: PRESS_DIM }]}>
               <Ionicons name="earth-outline" size={15} color={colors.text} />
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.openNowText}>Open to everyone now</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.openNowText}>{saved ? 'Let anyone take it now' : 'Open to everyone now'}</Text>
             </SwipePressable>
           ) : null}
         </View>
@@ -277,13 +268,19 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
           names nor a button is ever squeezed (review, Oct 7: "Sam and …" on a 375pt phone). */}
       <View style={[styles.foot, twoLine && styles.footTwoLine, fill && styles.footFill]}>
         <View style={styles.joined}>
-          {joined.length ? (
+          {joined.length || empty ? (
             <View style={styles.faces}>
               {/* Each face its own way to that player's profile; the overlap and stacking sit on the View round each, so the first stays on top. */}
-              {joined.slice(0, 3).map((u, i) => <View key={u.id} style={{ marginLeft: i ? -10 : 0, zIndex: 3 - i }}><FaceLink userId={u.id} name={u.name}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={26} style={styles.face} /></FaceLink></View>)}
+              {joined.slice(0, 3).map((u, i) => <View key={u.id} style={{ marginLeft: i ? -10 : 0, zIndex: 3 - i }}><FaceLink userId={u.id} name={u.name}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={FACE} style={styles.face} /></FaceLink></View>)}
+              {/* Then the spots not taken, so the hit reads as a line-up with room in it (Dec 25, owner: "find a way to show the people in more"). The tag above says the number. */}
+              {Array.from({ length: empty }, (_, i) => (
+                <View key={`open-${i}`} accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden aria-hidden style={[styles.openSpot, { marginLeft: i || joined.length ? -6 : 0 }]}>
+                  <Ionicons name={i >= empty - keptSpots ? 'bookmark' : 'add'} size={i >= empty - keptSpots ? 14 : 19} color={colors.brand} />
+                </View>
+              ))}
             </View>
           ) : null}
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.joinedText, inIt && styles.joinedTextMine]} numberOfLines={2}>{whoIsIn(joined, total, currentUserId, twoLine)}</Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.joinedText, inIt && styles.joinedTextMine]} numberOfLines={2}>{!total && !mine && left > 0 ? 'Be the first in' : whoIsIn(joined, total, currentUserId, twoLine)}</Text>
         </View>
         {mine ? (
           <View style={[styles.actions, twoLine && styles.actionsTwoLine]}>
@@ -357,6 +354,8 @@ function CardTip({ tip, ready: asked, at, cardRef }: { tip: HitTip; ready: boole
 const JOIN_POINTER = 38;
 /** About what the tip adds to the card while it shows (TipBubble inline: its bubble, the pointer and the room round them). */
 const TIP_ROOM = 72;
+/** A face in the foot's line-up of who's in (26 until Dec 25). */
+const FACE = 40;
 
 /**
  * Who's in, in words, you first: "You’re in", "Sam is in", "You and Sam are
@@ -430,7 +429,8 @@ const styleDefinitions = StyleSheet.create({
   foot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, paddingTop: spacing.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   joined: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1, minWidth: 0 },
   faces: { flexDirection: 'row', alignItems: 'center' },
-  face: { borderWidth: 2, borderColor: colors.surface, borderRadius: 15 },
+  face: { borderWidth: 2, borderColor: colors.surface, borderRadius: FACE / 2 },
+  openSpot: { width: FACE - 4, height: FACE - 4, borderRadius: FACE / 2, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.brand, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },
   joinedText: { ...typography.small, color: colors.textMuted, flexShrink: 1 },
   joinedTextMine: { ...font('600'), color: colors.text },
   actions: { flexDirection: 'row', gap: spacing.sm },

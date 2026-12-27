@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { plainList } from '@/components/plain/settingsCard';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -149,6 +150,8 @@ export default function AdminLinks() {
 
       <View style={styles.range}>
         <SegmentedControl<Range>
+          slide
+          calm
           value={range}
           onChange={setRange}
           accessibilityLabel="How far back"
@@ -238,7 +241,7 @@ const styleDefinitions = StyleSheet.create({
   section: { ...typography.heading, color: colors.text, paddingBottom: spacing.sm },
   error: { ...typography.small, color: colors.danger, paddingBottom: spacing.md },
   loading: { paddingVertical: spacing.xxl, alignItems: 'center' },
-  list: { borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' },
+  list: plainList,
   linkRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.lg },
   rowLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   words: { flex: 1, gap: 1, minWidth: 0 },

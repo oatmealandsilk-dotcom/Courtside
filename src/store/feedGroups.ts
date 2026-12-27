@@ -145,7 +145,7 @@ export function groupSentence(word: string): string {
     case 'group_limit': return `You’re in ${MAX_GROUPS} groups already. Leave one to join another.`;
     case 'their_limit': return `They’re in ${MAX_GROUPS} groups already, the most anyone can be in.`;
     case 'not_admin': return 'Only the group’s admin can do that.';
-    case 'not_found': return 'This group doesn’t exist any more.';
+    case 'not_found': return 'This group doesn’t exist anymore.';
     case 'name_needed': return 'Give the group a name.';
     case 'slow_down': return 'That’s a lot of groups at once. Try again tomorrow.';
     case 'not_ready': return 'Groups aren’t switched on yet.';
@@ -544,7 +544,7 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
     if (!live(you)) when = demoPickDays(id, days);
     else {
       try { when = await remote.setPracticeDays(id, weekKey(), days); } catch (e) {
-        throw new Error(e instanceof Error && e.message === 'not_member' ? 'You’re not in this group any more.' : groupSentence(e instanceof Error ? e.message : ''));
+        throw new Error(e instanceof Error && e.message === 'not_member' ? 'You’re not in this group anymore.' : groupSentence(e instanceof Error ? e.message : ''));
       }
     }
     haptics.commit();

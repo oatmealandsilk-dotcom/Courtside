@@ -50,7 +50,7 @@ export function usePullDisc(): PullDiscState {
     arm: () => {
       'worklet';
       armed.value = withTiming(1, { duration: 90, easing: Easing.out(Easing.quad) });
-      pop.value = withSequence(withTiming(1.12, { duration: 90, easing: Easing.out(Easing.quad) }), withSpring(1, { mass: 1, stiffness: 420, damping: 24 }));
+      pop.value = withSequence(withTiming(1.05, { duration: 90, easing: Easing.out(Easing.quad) }), withSpring(1, { mass: 1, stiffness: 420, damping: 41 }));
     },
     disarm: () => {
       'worklet';

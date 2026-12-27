@@ -61,7 +61,7 @@ export function OpenRing({ open, size, hairline = false, halo = 'full', children
       on.value = open
         ? withTiming(1, { duration: 750, easing: Easing.bezier(0.65, 0, 0.35, 1) })
         : withTiming(0, { duration: 420, easing: Easing.bezier(0.4, 0, 0.2, 1) });
-      if (open) pop.value = withSequence(withTiming(1.08, { duration: 170, easing: Easing.out(Easing.quad) }), withSpring(1, { damping: 12, stiffness: 220 }));
+      if (open) pop.value = withSequence(withTiming(1.08, { duration: 170, easing: Easing.out(Easing.quad) }), withSpring(1, { damping: 30, stiffness: 220 }));
     }
   }, [open, reduce]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {

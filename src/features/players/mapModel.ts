@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'r
 
 import { nearestPlace } from '@/data/locations';
 import type { CourtRing, HitRequest, TaggedCourt, User } from '@/data/types';
+import { useLitCourts } from '@/features/places/litCourts';
 import { NEAR_HIT_MILES, canSeeHitAt, hitSpot, openHits } from '@/features/hits/visible';
 import { inListOrder, nearAndFurther, type ListedHit } from '@/features/hits/listed';
 import { sameCourt } from '@/features/places/court';
@@ -54,7 +55,7 @@ const CARD_FLAGS = 3;
  * Courts load for where the map comes to rest only this close in (a city or
  * nearer), and court pins show only this close in too (pinList): zoomed out
  * on a country, a few dozen pins would say nothing, every pan there would
- * ask again, and the map says "Zoom in to see courts" instead.
+ * ask again, and the map says "Zoom in to see all courts" instead.
  */
 export const COURTS_MIN_ZOOM = 10;
 
@@ -406,8 +407,11 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
   // toward it ("Springfield" here before one across the country), and a
   // rough area is all it is ever told (places/geocode roughBias).
   const [viewArea, setViewArea] = useState<LatLng | null>(null);
+  // Lit courts wherever the map looks, at any zoom (litCourts).
+  const { courts: litCourts, look: loadLitIn } = useLitCourts(!card);
   const loadPlayersIn = useCallback((b: ViewBounds) => {
     if (card) return;
+    loadLitIn(b);
     const midLatNow = Math.round(((b.minLat + b.maxLat) / 2) * 10) / 10;
     const midLngNow = Math.round(((b.minLng + b.maxLng) / 2) * 10) / 10;
     setViewArea((was) => (was && was.lat === midLatNow && was.lng === midLngNow ? was : { lat: midLatNow, lng: midLngNow }));
@@ -421,7 +425,7 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
     lastArea.current = area;
     // An answer that failed (or was overtaken) lets the next small pan here ask again.
     void actions.loadLastSeen(area).catch(() => false).then((ok) => { if (!ok && lastArea.current === area) lastArea.current = null; });
-  }, [card, actions.loadLastSeen]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [card, loadLitIn, actions.loadLastSeen]); // eslint-disable-line react-hooks/exhaustive-deps
   // People on the map off (mapPeople, Dec 6, Apple 5.1.2(i)): nobody is placed, so no pin, face, "+N", card friend,
   // tray row by distance or player card is ever made from a spot; lastSeen still feeds Open to hit (a list, not a map).
   const ranked = useMemo<Placed[]>(
@@ -497,11 +501,15 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
     [placeCourts.rows, courts],
   );
   const pins = useMemo<Court[]>(() => {
-    const all = listed.length ? [...courts, ...listed] : courts;
+    const near = listed.length ? [...courts, ...listed] : courts;
+    // Lit courts from anywhere the map has looked (litCourts), each once: a court loaded with its area keeps its own fuller copy.
+    const have = new Set(near.map((c) => c.id));
+    const further = courtsOn ? litCourts.filter((c) => !have.has(c.id)) : [];
+    const all = further.length ? [...near, ...further] : near;
     const extra = courtRings.filter((r) => !all.some((c) => sameCourt(c, { id: r.courtId, lat: r.lat, lng: r.lng }))).map(ringCourt);
     if (courtsOn) return [...all, ...extra];
     return [...all.filter((c) => ringFor(c)), ...extra];
-  }, [courts, listed, courtRings, courtsOn, ringFor]);
+  }, [courts, listed, litCourts, courtRings, courtsOn, ringFor]);
   const ringed = useMemo(() => new Set(pins.filter((c) => ringFor(c)).map((c) => c.id)), [pins, ringFor]);
   const selectedCourt = useMemo(() => pins.find((c) => c.id === selectedCourtId) ?? null, [pins, selectedCourtId]);
   const selectCourt = useCallback((id: string | null) => { setSelectedCourtId(id); if (id) { setSelectedId(null); setSelectedHitId(null); } }, []);
@@ -559,7 +567,11 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
     if (!at) return;
     loadRings(at);
     if (courtsOn) void loadCourts(at);
-  }, [courtsOn, card, focus, hitAt, focusSpot, focusPlace, homeKnown, home, loadCourts, loadRings]);
+    // Lit courts for the country round it too, so they are there as the map is zoomed out.
+    // (From a rough square, to a tenth of a degree: never your exact spot.)
+    const [lat, lng] = [Math.round(at.lat * 10) / 10, Math.round(at.lng * 10) / 10];
+    loadLitIn({ minLat: lat - 2, maxLat: lat + 2, minLng: lng - 2.5, maxLng: lng + 2.5 });
+  }, [loadLitIn, courtsOn, card, focus, hitAt, focusSpot, focusPlace, homeKnown, home, loadCourts, loadRings]);
   // The tagged court's card comes up as soon as the courts around it are in. It is
   // the same court if it is the same id or stands within a few hundred feet of it;
   // if the courts list has nothing there, the tag itself stands in for it.

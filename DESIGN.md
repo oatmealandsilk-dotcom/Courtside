@@ -78,8 +78,8 @@ spacing:
   xxxl: "48px"
 components:
   button-primary:
-    backgroundColor: "{colors.brand}"
-    textColor: "{colors.brand-ink}"
+    backgroundColor: "{colors.text}"
+    textColor: "{colors.bg}"
     typography: "{typography.body-strong}"
     rounded: "{rounded.pill}"
     padding: "14px 24px"
@@ -174,8 +174,8 @@ the loudest thing on most screens.
   tight tracking; no black weights. Inter survives only in the CourtSide wordmark (since Oct 22)
 - Warm paper neutrals; never pure white or pure black in the default palette
 - Hairlines separate; boxes are for the few things that are genuinely a card
-- One coloured shadow on the page, in the brand's own colour, under the primary action only; grouped
-  lists and cards sit on the faint neutral `lift`
+- One coloured shadow on the page, in the brand's own colour, under the round create button and round
+  arrow buttons only; the few genuine cards get a hairline edge
 - The wash: clay low-left, brand high-right, feathered to nothing, at a screen's opening or inside a card
 - Dotted rules for section breaks, drawn in strong tan at 70%
 - Six complete palettes, one authored source, no literal hex in a component
@@ -189,8 +189,8 @@ of the same slots, and the wash, the mark, the lift shadow and the dotted rule a
 slots so each court arrives in its own colours.
 
 ### Primary
-- **Club Green** (`brand`): the primary pill, the round create button, the arrow on the ask field,
-  the sent message bubble, selected chips, the mark, the live dot, the lift shadow. Muted club
+- **Club Green** (`brand`): Start and anything live, the round create button, Follow, the arrow on the ask field,
+  the sent message bubble, ticks and switches that are on, the mark, the live dot. Muted club
   signage, not sports-brand green.
 - **Green Ink** (`brand-ink`): the only colour set on Club Green. Warm off-white in the default
   palette so a filled pill stays in the paper world.
@@ -301,7 +301,12 @@ container appears only when the thing is genuinely a card (tip, end, apply, a re
 
 ### Named Rules
 **The Rows-Not-Boxes Rule.** A list item is a row on a hairline. Wrapping list items in bordered
-cards is the previous world.
+cards is the previous world. On a page with side padding, `plainList`
+(`src/components/plain/settingsCard.ts`) lets the rows' lines run to the edge while their words start
+on the page's own margin. A section's title is Body Strong in ink, not small and grey.
+
+**The Label-Above Rule.** A figure sits under its small grey label, about three across, no tile
+behind it.
 
 **The One Column Rule.** Past the column cap, extra width stays empty or becomes the rail; it never
 widens the reading measure.
@@ -309,9 +314,8 @@ widens the reading measure.
 ## Elevation & Depth
 
 Flat, with one exception. Depth on the page is a hairline and a half-step of surface warmth. The
-exception is the primary action, which lifts on a soft shadow in its own colour: `shadowColor:
-brand, opacity 0.28, radius 12, offset 0/6` on the primary pill, and the same recipe at radius 10
-and offset 0/5 on the round create button, the ask field's arrow and the thread's send button.
+exception lifts on a soft shadow in its own colour (`shadowColor: brand, opacity 0.28, radius 10,
+offset 0/5`): the round create button, the ask field's arrow and the thread's send button.
 Because the shadow is the brand colour, it recolours with the palette and reads as a glow rather
 than a drop.
 
@@ -328,7 +332,6 @@ long-press menu, a control over video) keep a neutral black shadow, as before; t
 not page elements.
 
 ### Shadow Vocabulary
-- **Lift** (`0 6px 12px {brand} @ 0.28`, elevation 3): the primary pill. The one shadow on the page.
 - **Lift, small** (`0 5px 10px {brand} @ 0.28`): the round create button and round arrow buttons.
 - **Grouped-list lift** (`lift`: `0 2px 10px rgba(42, 36, 24, 0.045)`): grouped lists (the Settings
   look) and genuine cards. Neutral and barely there; the page's only non-brand shadow.
@@ -336,8 +339,8 @@ not page elements.
   elements.
 
 ### Named Rules
-**The One Shadow Rule.** On the page, only the primary action casts a coloured shadow, and it
-casts it in its own colour. A grouped list or a genuine card may sit on the shared `lift` and
+**The One Shadow Rule.** On the page, only the round create and arrow buttons cast a coloured
+shadow. The primary button is flat ink. A grouped list or a genuine card may sit on the shared `lift` and
 nothing heavier; rows, fields and secondary pills get a hairline. Any other shadow on a card to
 make it look important is a defect.
 
@@ -364,8 +367,10 @@ one and never a band of surface colour.
 ### Buttons
 - **Shape:** fully round, 14px vertical and 24px horizontal padding, 1px border in every variant
   so all four share a silhouette.
-- **Primary:** Club Green fill, Green Ink label, the lift shadow. Disabled sits at 50% opacity and
-  keeps the shadow at that opacity.
+- **Primary:** ink: Court Ink fill, page-colour label, no shadow. One per screen. Disabled is a quiet
+  grey fill, not a faded button. Green is kept for Start and live, Follow, and things that are on.
+- **Repeated in a list** ("Log it", "Join", "Connect"): Warm Sand alt fill, Court Ink label. Never a
+  column of filled ink buttons.
 - **Secondary:** Warm Sand alt fill, Court Ink label, Strong Tan border, no shadow.
 - **Ghost:** transparent, Muted Ink label. Also appears as a bare Small Strong link ("Back to the
   top", "See everyone's tips and vote →") centred under a primary pill.

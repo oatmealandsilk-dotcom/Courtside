@@ -1,12 +1,12 @@
 import type { HitRequest, ID } from '@/data/types';
-import { joinedCount } from './audience';
+import { spotsFor } from './audience';
 
 /** Whether this account posted the hit or is in it. */
 export const isMyHit = (hit: Pick<HitRequest, 'authorId' | 'joinedIds'>, me: ID | null): boolean =>
   !!me && (hit.authorId === me || hit.joinedIds.includes(me));
 
-/** Whether every spot is taken (counting the people this account is not shown). */
-export const isHitFull = (hit: Pick<HitRequest, 'spots' | 'joinedIds' | 'hiddenJoins'>): boolean => joinedCount(hit) >= hit.spots;
+/** Whether there is no spot this account could take (counting the people it is not shown, and spots saved for others). */
+export const isHitFull = (hit: HitRequest, me: ID | null): boolean => spotsFor(hit, me) <= 0;
 
 /**
  * The order a list of hit cards is shown in (Oct 7, audit items 18 and 19):
@@ -22,7 +22,7 @@ export function hitListOrder<T>(items: T[], hitOf: (item: T) => HitRequest, me: 
   const full: T[] = [];
   for (const item of items) {
     const hit = hitOf(item);
-    (isMyHit(hit, me) ? mine : isHitFull(hit) ? full : open).push(item);
+    (isMyHit(hit, me) ? mine : isHitFull(hit, me) ? full : open).push(item);
   }
   mine.sort((a, b) => hitOf(a).startsAt.localeCompare(hitOf(b).startsAt));
   return [...mine, ...open, ...full];

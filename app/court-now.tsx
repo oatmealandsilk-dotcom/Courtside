@@ -19,9 +19,9 @@ import { getPosition, recentPosition } from '@/lib/geo';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
-import { TextScale, colors, font, lift, radius, spacing, typography } from '@/theme';
+import { TextScale, colors, font, radius, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
-import { mapPeopleOn, mapWords } from '@/features/players/mapPeople';
+import { mapPeopleOn, seenWords } from '@/features/players/mapPeople';
 import { goBack } from '@/lib/goBack';
 
 const CHOICES: CourtNow[] = ['free', 'wait', 'full', 'wet', 'locked'];
@@ -45,8 +45,8 @@ const MISSED: Record<Missed, string> = {
  * answer). Under it, for adults, at any court but someone's home (a club's
  * too since Oct 29: "if your playing there your playing there"),
  * "I'm playing here": for as long as "How long are you here?" says (30
- * minutes to 4 hours, CourtTimeHost; the switch opens it), riding on till
- * its time runs out even with Location off (migration 209); people
+ * minutes to 4 hours, CourtTimeHost; the switch opens it), or until
+ * I'm done, Turn off on the map or Location off (owner, Dec 25); people
  * who follow each other with you see your name, anyone else only a count,
  * and only once two or more are there. It needs a yes to "Who can see you on
  * the map?" (migration 191): with no answer yet, turning it on asks first,
@@ -122,11 +122,11 @@ export default function CourtNowSheet() {
   const hereWhy = playingHere.why && !here ? playingHere.why : null;
   const hereNote = hereWhy ? `${hereWhy}.`
     // On: until when, as you chose it.
-    : here ? `You’re here${playingHere.till ? ` · ${playingHere.till}` : ''}. ${mapWords('Friends who follow you back see your name.', 'Friends who follow you back get an alert.')}`
+    : here ? `You’re here${playingHere.till ? ` · ${playingHere.till}` : ''}. ${seenWords('Friends who follow you back see your name.', 'Friends who follow you back get an alert.')}`
     : !locationEnabled ? 'Pick how long you’re here. Switching it on turns on Location too.'
-    : seenBy === 'none' ? mapWords('You chose No one on the map, so no one sees you here.', 'You chose No one, so no one sees you here.')
+    : seenBy === 'none' ? seenWords('You chose No one on the map, so no one sees you here.', 'You chose No one, so no one sees you here.')
       // Since migration 189: names only to friends; anyone else only a count, never a face.
-      : mapWords('Pick how long you’re here. Friends who follow you back see your name; others only see a count, once 2 or more are here.',
+      : seenWords('Pick how long you’re here. Friends who follow you back see your name; others only see a count, once 2 or more are here.',
         'Pick how long you’re here. Friends who follow you back get an alert; the court shows only a count, once 2 or more are here.');
 
   /** Saves the answer, with where you are when known (`at`); `why`: what to say if it does not light the court. */
@@ -258,7 +258,7 @@ export default function CourtNowSheet() {
 const styleDefinitions = StyleSheet.create({
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   // Five lifted tiles, the sheet's own: the picked one filled with ink, the way its chips are.
-  choice: { ...lift, flexGrow: 1, flexBasis: '30%', minWidth: 92, height: 64, borderRadius: corner(18), backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', gap: 4 },
+  choice: { flexGrow: 1, flexBasis: '30%', minWidth: 92, height: 64, borderRadius: corner(18), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', gap: 4 },
   choiceEdge: { borderWidth: 1, borderColor: colors.border },
   choiceOn: { backgroundColor: colors.text, borderColor: colors.text },
   choiceText: { ...typography.smallStrong, color: colors.text },

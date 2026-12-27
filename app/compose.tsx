@@ -414,7 +414,7 @@ function Compose() {
   // The Create box rises and grows into place with a small spring when it
   // opens, and plays that backwards when it closes, instead of only fading.
   const pop = useSharedValue(0);
-  useEffect(() => { pop.value = withSpring(1, { damping: 15, stiffness: 190, mass: 0.8 }); }, [pop]);
+  useEffect(() => { pop.value = withSpring(1, { damping: 25, stiffness: 190, mass: 0.8 }); }, [pop]);
   // Closing is its own motion, not the opening played backwards: from the
   // first frame the box starts fading, sinks a little and shrinks slightly,
   // and the dimmed page behind it fades with it, so everything leaves as one.
@@ -2474,7 +2474,7 @@ function Compose() {
                       {feedGroups.map((g) => <Chip key={g.id} label={`Only ${g.name}`} selected={shareTo === g.id} onPress={() => setShareTo(g.id)} />)}
                     </View>
                     {groupWaiting ? <Text style={styles.shareToNote}>Checking your groups…</Text>
-                      : groupGone ? <Text style={styles.shareToNote}>You’re not in that group any more. Pick Everyone or one of your groups to share.</Text>
+                      : groupGone ? <Text style={styles.shareToNote}>You’re not in that group anymore. Pick Everyone or one of your groups to share.</Text>
                       : shareTo ? <Text style={styles.shareToNote}>Only people in {feedGroups.find((g) => g.id === shareTo)?.name ?? 'the group'} will see this.</Text>
                       : feedGroups.length ? <Text style={styles.shareToNote}>{`Everyone · also shows in ${alsoShowsIn(feedGroups)}`}</Text> : null}
                   </View>

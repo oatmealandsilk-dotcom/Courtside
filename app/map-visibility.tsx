@@ -23,7 +23,7 @@ import { BIRTHDAY_OPENS_IT, ageUnknown } from '@/features/players/age';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale, buttonShape, colors, font, lift, radius, spacing, typography, withAlpha } from '@/theme';
-import { mapPeopleOn, mapWords } from '@/features/players/mapPeople';
+import { seenOnMap, seenWords } from '@/features/players/mapPeople';
 
 /**
  * "Who can see you on the map?" (migration 189, after Apple's 5.1.2(i)
@@ -280,7 +280,7 @@ function FirstAsk({ upToHit }: { upToHit: boolean }) {
  * phone's usual text size, and wraps by itself as a sentence does when larger.
  */
 function askTitle(upToHit: boolean): string {
-  return upToHit || !mapPeopleOn ? 'Let friends see you’re up to hit?' : 'Let friends see where you are?';
+  return upToHit || !seenOnMap ? 'Let friends see you’re up to hit?' : 'Let friends see where you are?';
 }
 
 /**
@@ -308,12 +308,13 @@ function endsWords(now: Date = new Date()): string {
  * by itself, each on its own clock. A teen's line is their rule, only friends
  * who follow you back and only the rough area (no birthday on file: the same
  * rule, said why), and that it ends by itself. Each one says who sees you,
- * and that no one else does.
+ * and that no one else does. Friends may get an
+ * alert, so each says that too (Dec 25, for Apple's review).
  */
 function askLine(upToHit: boolean, teen: boolean, noBirthday: boolean): string {
-  if (teen) return `${noBirthday ? 'No birthday yet, so only' : 'Under 18, only'} friends who follow you back see your rough area. Ends by itself.`;
-  if (upToHit) return `Only friends who follow you back, only when you tap. Ends by itself ${endsWords()}.`;
-  return 'Only friends who follow you back, only when you share. Ends by itself.';
+  if (teen) return `${noBirthday ? 'No birthday yet, so only' : 'Under 18, only'} friends who follow you back see your rough area, and may get an alert. Ends by itself.`;
+  if (upToHit) return `Only friends who follow you back, only when you tap. They may get an alert. Ends by itself ${endsWords()}.`;
+  return 'Only friends who follow you back, only when you share. They may get an alert. Ends by itself.';
 }
 
 /**
@@ -478,7 +479,7 @@ function ManageSheet() {
       onDismissed={() => { router.back(); settleWhoSeesYou(settled()); }}
       // A touch smaller than other sheets' titles, so the question stays on one line on a phone. Under it, the promise
       // that matters most, in one short line (Dec 15, fix 6).
-      header={<SheetTitle title={mapWords('Who can see you on the map?', 'Who can see where you play?')} titleSize={21} line="Strangers never see where you are." lines={2} onClose={close} />}
+      header={<SheetTitle title={seenWords('Who can see you on the map?', 'Who can see where you play?')} titleSize={21} line="Strangers never see where you are." lines={2} onClose={close} />}
     >
       <ScrollView
         ref={scroll}

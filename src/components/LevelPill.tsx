@@ -31,7 +31,7 @@ const SYSTEM_INK: Record<string, { light: string; dark: string; media: string }>
  * system ("UTR") set small and the number set bold, so the number is what
  * reads. Over a clip it is the frosted dark chip every reels feed uses.
  */
-export const LevelPill = React.memo(function LevelPill({ profile, userId, small = false, onMedia = false, plain = false, neutral = false, style }: { profile: PlayerProfile; /** Whose level: an official CourtSide account shows none (features/players/official). */ userId?: string; small?: boolean; onMedia?: boolean; /** The quieter Profile (features/profile/profileQuiet): the same words as plain text on the page, no tinted tag. */ plain?: boolean; /** The Profile looks in between (profileQuiet mid2/mid3): the tag in the page's grey, its words in ink, no system colour. */ neutral?: boolean; style?: StyleProp<ViewStyle> }) {
+export const LevelPill = React.memo(function LevelPill({ profile, userId, small = false, onMedia = false, plain = false, neutral = false, stacked = false, style }: { profile: PlayerProfile; /** Whose level: an official CourtSide account shows none (features/players/official). */ userId?: string; small?: boolean; onMedia?: boolean; /** The quieter Profile (features/profile/profileQuiet): the same words as plain text on the page, no tinted tag. */ plain?: boolean; /** The Profile looks in between (profileQuiet mid2/mid3): the tag in the page's grey, its words in ink, no system colour. */ neutral?: boolean; /** In a narrow column (the map's tray, a small card): the word after the number ("Not verified") goes on its own line under the tag, which would otherwise run into the next player's. */ stacked?: boolean; style?: StyleProp<ViewStyle> }) {
   // Without this the pill keeps the colours of whichever theme it first drew in.
   useTheme();
   if (isOfficial(userId)) return null;
@@ -45,6 +45,14 @@ export const LevelPill = React.memo(function LevelPill({ profile, userId, small 
   // mark for everyone (migration 250): "Not verified" until an admin approves it, then "✓ Verified".
   const mark = ratingMark(profile);
   const said = mark ? `${badge.label}, ${markSaid(mark)}` : badge.label;
+  if (stacked && mark) {
+    return (
+      <View accessible accessibilityLabel={said} style={[styles.stack, style]}>
+        <LevelPill profile={unmarked(profile)} userId={userId} small={small} onMedia={onMedia} plain={plain} neutral={neutral} style={styles.stackPill} />
+        <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={[styles.mark, styles.markUnder, { color: onMedia ? MARK_ON_MEDIA : colors.textMuted }]}>{markWords(mark, 10, onMedia ? MARK_ON_MEDIA : colors.textMuted)}</Text>
+      </View>
+    );
+  }
   if (plain) {
     return (
       <Text accessibilityLabel={said} maxFontSizeMultiplier={TextScale.CARD} style={[styles.plain, { color: colors.text }]}>
@@ -79,6 +87,11 @@ export const LevelPill = React.memo(function LevelPill({ profile, userId, small 
     </View>
   );
 });
+
+/** The same rating with no word after it, for the tag whose word is drawn under it. */
+function unmarked(profile: PlayerProfile): PlayerProfile {
+  return { ...profile, ratingCheck: undefined, ratingClaim: undefined, ratingUnverified: undefined, ratingVerified: undefined };
+}
 
 /** The small word after the number over a picture: white, a step back from the number's. */
 const MARK_ON_MEDIA = 'rgba(255, 255, 255, 0.82)';
@@ -122,5 +135,9 @@ const styles = StyleSheet.create({
   // Your own number's check (migration 241), or a high UTR's Not verified / Verified (250): the word after it, quieter
   // than the number, at the system's size.
   mark: { ...font('500'), fontSize: 10.5, letterSpacing: 0.2, marginLeft: 1 },
+  // Stacked: the tag, and its word centred under it, never wider than the column it stands in.
+  stack: { alignItems: 'center', maxWidth: '100%' },
+  stackPill: { alignSelf: 'center' },
+  markUnder: { marginLeft: 0, marginTop: 2 },
   markPlain: { ...font('400'), fontSize: 14 },
 });

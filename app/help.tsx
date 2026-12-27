@@ -5,7 +5,7 @@ import { router } from 'expo-router';
 import { goBack } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { settingsCard } from '@/components/plain/settingsCard';
+import { plainList } from '@/components/plain/settingsCard';
 import { Screen } from '@/components/ui';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { replayTour } from '@/features/tour/tourStore';
@@ -132,7 +132,7 @@ export default function Help() {
 
 const styleDefinitions = StyleSheet.create({
   lead: { ...typography.small, color: colors.textMuted, lineHeight: 20, paddingBottom: spacing.lg },
-  card: settingsCard,
+  card: plainList,
   links: { marginTop: spacing.xl },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, minHeight: 52 },
   rowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },

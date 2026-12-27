@@ -68,6 +68,13 @@ const clip = (text, n) => {
   return s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s;
 };
 
+// "NTRP 4.0", or nothing: a rating still waiting for its check comes under another name (migration 250) and is left out.
+function level(profile) {
+  const { skillSystem: system, rating } = profile || {};
+  if (!system || typeof rating !== 'number') return '';
+  return `${system} ${system === 'ITF' ? Math.round(rating) : rating.toFixed(1)}`;
+}
+
 async function describe(kind, id) {
   if (!UUID.test(id)) return null;
   if (kind === 'post') {
@@ -90,7 +97,8 @@ async function describe(kind, id) {
     if (!person) return null;
     return {
       title: `${person.name || 'A player'} (@${person.handle}) on CourtSide`,
-      description: clip(got.profile && got.profile.bio, 200) || [person.location, 'Tennis on CourtSide'].filter(Boolean).join(' · '),
+      // "NTRP 4.0 · Austin, TX · Looking for morning hits": the same things the player's card in a chat shows.
+      description: clip([level(got.profile), person.location, got.profile && got.profile.bio].filter(Boolean).join(' · '), 200) || 'Tennis on CourtSide',
       image: person.avatarUrl || FALLBACK.image,
       large: !person.avatarUrl,
     };

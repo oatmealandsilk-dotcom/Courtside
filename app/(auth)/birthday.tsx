@@ -4,7 +4,7 @@ import { router, useLocalSearchParams, type Href } from 'expo-router';
 
 import { BrandMark } from '@/components/BrandMark';
 import { Button } from '@/components/ui';
-import { QuietButton, SetupProgress, setupLook } from '@/components/setup/SetupBits';
+import { QuietButton, SetupFooter, SetupProgress, setupLook } from '@/components/setup/SetupBits';
 import { useSetupCount } from '@/features/onboarding/setupCount';
 import { ONBOARDING_V2 } from '@/features/onboarding/onboardingV2';
 import { AdultBlock, AgeLine, AgeReadout, AnswerCard, AnswerList, AnswerRow, FooterFade, NoBirthdayBlock, PrivacyLine, ProtectionsCard, Rise, UnlockCard } from '@/components/age/AgeBits';
@@ -28,9 +28,9 @@ import { colors, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { webHitArea } from '@/lib/webHitArea';
 import { TermsCheck } from '@/components/TermsCheck';
-import { CourtPage } from '@/features/onboarding/court/CourtPage';
-import { courtSoFar } from '@/features/onboarding/court/CourtStage';
-import { COURT_SETUP } from '@/features/onboarding/court/switch';
+import { AskPick } from '@/features/onboarding/ask/AskBits';
+import { AskPage } from '@/features/onboarding/ask/AskPage';
+import { ASK_PAGES } from '@/features/onboarding/ask/switch';
 
 /**
  * Dec 22 polish: "Add my birthday instead" is a 13pt word on 4pt of padding; a browser ignores its hitSlop, so on the
@@ -88,9 +88,9 @@ export default function Birthday() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [blocked, setBlocked] = useState(false);
-  // On the court (COURT_SETUP; Dec 25, owner: "put community guidelines just somewhere where people just check a small box"):
+  // One question a page (ASK_PAGES; Dec 25, owner: "put community guidelines just somewhere where people just check a small box"):
   // an account that has not agreed yet (a Google or Apple sign-up) ticks the terms here, and skips the rules' own page.
-  const onCourt = COURT_SETUP && v2;
+  const onCourt = ASK_PAGES && v2;
   const asksTerms = onCourt && !isGuest && isSupabaseConfigured && remoteLoaded && termsVersion !== TERMS_VERSION;
   const [agreed, setAgreed] = useState(false);
   const termsHold = asksTerms && !agreed;
@@ -187,40 +187,31 @@ export default function Birthday() {
     const skipping = step === 'skip';
     return (
       <>
-        <CourtPage
-          scene={courtSoFar(currentUser)}
+        <AskPage
           count={setupCount}
           step={step}
-          share={short ? 0.2 : 0.29}
           title={skipping ? 'Are you 13 or older?' : 'When’s your birthday?'}
-          lead={skipping ? 'No birthday needed. Just pick one.' : 'Optional. It keeps younger players safe, and it’s never shown on your profile.'}
-          foot={() => (
-            <View style={[styles.footer, { paddingBottom: space.footer }]}>
+          lead={skipping ? undefined : 'Optional. It keeps younger players safe.'}
+          foot={(under) => (
+            // Skip for now stays as plain to see as Continue, beside it (Apple, 5.1.1(v)).
+            <SetupFooter
+              edge={under}
+              // Under 13 needs no tick: they are turned away, not signed up.
+              primary={skipping
+                ? { label: 'Continue', loading: busy, disabled: !answer || (answer === 'over' && termsHold), onPress: () => { if (answer === 'over') void over13(); else if (answer === 'under') void under13(); } }
+                : { label: 'Continue', loading: busy, disabled: !ready || termsHold, onPress: () => { void submit(); } }}
+              link={skipping
+                ? { label: 'Add my birthday', disabled: busy, onPress: () => { setStep('date'); setError(''); setAnswer(null); } }
+                : { label: 'Skip for now', disabled: busy, onPress: () => { setStep('skip'); setError(''); } }}
+            >
               {asksTerms ? <TermsCheck checked={agreed} onChange={setAgreed} onGuidelines={() => router.push('/guidelines')} /> : null}
-              {skipping ? (
-                <>
-                  {/* Under 13 needs no tick: they are turned away, not signed up. */}
-                  <Button label="Continue" loading={busy} disabled={!answer || (answer === 'over' && termsHold)} onPress={() => { if (answer === 'over') void over13(); else if (answer === 'under') void under13(); }} full />
-                  <Pressable accessibilityRole="button" disabled={busy} onPress={() => { setStep('date'); setError(''); setAnswer(null); }} hitSlop={10} style={[styles.linkWrap, LINK_HIT]}>
-                    <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkV2}>Add my birthday instead</Text>
-                  </Pressable>
-                </>
-              ) : (
-                <>
-                  <Button label="Continue" loading={busy} disabled={!ready || termsHold} onPress={() => { void submit(); }} full />
-                  {/* As plain to see as Continue (Apple, 5.1.1(v)). */}
-                  <QuietButton label="Skip for now" disabled={busy} onPress={() => { setStep('skip'); setError(''); }} />
-                </>
-              )}
-            </View>
+            </SetupFooter>
           )}
         >
           {skipping ? (
             <View style={styles.answers}>
-              <AnswerList>
-                <AnswerRow first title="I’m 13 or older" detail="13 or older today" selected={answer === 'over'} disabled={busy} onPress={() => { setAnswer('over'); setError(''); }} />
-                <AnswerRow title="I’m under 13" detail="12 or younger today" selected={answer === 'under'} disabled={busy} onPress={() => { setAnswer('under'); setError(''); }} />
-              </AnswerList>
+              <AskPick<'over' | 'under' | ''> label="Are you 13 or older?" value={answer ?? ''} onChange={(next) => { if (next && !busy) { setAnswer(next); setError(''); } }}
+                options={[{ value: 'over', label: 'I’m 13 or older' }, { value: 'under', label: 'I’m under 13' }]} />
               {error ? <Text style={styles.error}>{error}</Text> : null}
             </View>
           ) : (
@@ -231,7 +222,7 @@ export default function Birthday() {
               <AgeLine {...parts} error={error} />
             </>
           )}
-        </CourtPage>
+        </AskPage>
         {curtain}
       </>
     );

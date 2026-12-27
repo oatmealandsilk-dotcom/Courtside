@@ -14,7 +14,7 @@ import { awayWords, milesBetween } from '@/features/players/geo';
 import type { LatLng } from '@/features/players/positions';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { colors, lift, radius, spacing, typography } from '@/theme';
+import { colors, radius, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { FirstReveal } from '@/features/feed/FirstReveal';
 
@@ -106,7 +106,7 @@ const styleDefinitions = StyleSheet.create({
   count: { ...typography.small, color: colors.textMuted },
   scroller: { flexGrow: 0 },
   row: { gap: spacing.sm, paddingTop: spacing.xs, paddingBottom: spacing.lg },
-  card: { ...lift, width: CARD, padding: spacing.md, gap: 4, borderRadius: radius.lg, backgroundColor: colors.surface },
+  card: { width: CARD, padding: spacing.md, gap: 4, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface },
   cardPressed: { transform: [{ scale: PRESS_SHRINK }] },
   top: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },
   tile: { width: 36, height: 36, borderRadius: 11, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },

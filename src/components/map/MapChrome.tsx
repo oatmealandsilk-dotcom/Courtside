@@ -27,7 +27,7 @@ import { HitGlyph } from '@/components/HitGlyph';
 import type { HitRequest, Post } from '@/data/types';
 import { MediaPlaceholder } from '@/components/MediaPlaceholder';
 import { PLAYED_TODAY_GLOW, playedAge, playedClip, playedDot, playedFade, playedWords, type PlayedDay } from '@/features/places/playedToday';
-import { joinedCount } from '@/features/hits/audience';
+import { spotsFor, spotsWords } from '@/features/hits/audience';
 import { FORMAT_LABEL, hitShort, hitWhen, levelText } from '@/features/hits/format';
 import { isMapCourtId, labelOf } from '@/features/places/courtName';
 import { useCourtHits } from '@/features/places/useCourtHits';
@@ -85,7 +85,7 @@ import { isOfficial } from '@/features/players/official';
 import { appleWouldAsk, appleWouldAskLast } from '@/lib/geo';
 import { InkButton, PlainActions, TextAction, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
-import { mapPeopleOn, mapWords } from '@/features/players/mapPeople';
+import { mapPeopleOn, mapWords, seenWords } from '@/features/players/mapPeople';
 import { MAP_HITS_TAB } from '@/features/hits/openHitsPlaces';
 import type { ListedHit } from '@/features/hits/listed';
 import { isFlexibleHit, placeLabel } from '@/features/hits/flexible';
@@ -616,7 +616,7 @@ export function CourtsZoomNote() {
   return (
     <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(140)} pointerEvents="none" style={styles.zoomNote}>
       <CourtGlyph size={12} color={colors.textMuted} />
-      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.zoomNoteText}>Zoom in to see courts</Text>
+      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.zoomNoteText}>Zoom in to see all courts</Text>
     </Animated.View>
   );
 }
@@ -1179,7 +1179,7 @@ function TrayFace({ placed: p, onPress }: { placed: Listed; onPress: () => void 
     <Pressable accessibilityRole="button" accessibilityLabel={`${said}. ${town !== null ? 'Open profile' : 'Show on the map'}`} onPress={onPress} style={({ pressed }) => [styles.trayFace, pressed && styles.listPressed]}>
       <OpenRing open={open} size={TRAY_FACE} halo="small"><Avatar name={p.user.name} seed={p.user.avatarSeed} size={TRAY_FACE} ring={p.user.isCoach} /></OpenRing>
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.trayName} numberOfLines={1}>{p.user.name.split(' ')[0]}</Text>
-      <LevelPill profile={p.user.profile} userId={p.user.id} small style={styles.trayLevel} />
+      <LevelPill profile={p.user.profile} userId={p.user.id} small stacked style={styles.trayLevel} />
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.trayMeta} numberOfLines={1}>{[far, ago].filter(Boolean).join(' · ')}</Text>
     </Pressable>
   );
@@ -1268,7 +1268,7 @@ function useDragToClose(onClose: () => void, sideways = false) {
     .onUpdate((e) => { y.value = Math.max(0, e.translationY); })
     .onEnd((e) => {
       if (e.translationY > 60 || e.velocityY > 600) { sheetFling.value = 1; runOnJS(onClose)(); }
-      else y.value = withSpring(0, { damping: 18, stiffness: 240 });
+      else y.value = withSpring(0, { damping: 31, stiffness: 240 });
     });
   const style = useAnimatedStyle(() => ({ transform: [{ translateY: y.value }] }));
   return { gesture, style };
@@ -1490,7 +1490,7 @@ export function YouSheet({ me, open, teen = false, onToggle, onProfile, onClose,
   // The map is friends only, at any age, and only on a check-in (migration 189; Oct 27 audit #8): no yes, no one.
   const ringNote = !saidYes(seenBy)
     ? 'Only you see your ring on the map.'
-    : mapWords(`Friends who follow you back see your green ring ${till} while you’re up to hit.`, `Friends who follow you back see you in Open to hit ${till} while you’re up to hit.`);
+    : seenWords(`Friends who follow you back see your green ring ${till} while you’re up to hit.`, `Friends who follow you back see you in Open to hit ${till} while you’re up to hit.`);
   return (
     <GestureDetector gesture={pull.gesture}>
     <Animated.View style={[styles.sheet, pull.style]}>
@@ -1518,7 +1518,7 @@ export function YouSheet({ me, open, teen = false, onToggle, onProfile, onClose,
           {/* Both sentences hold the same place (the longer one keeps the room), so the card never changes height as they hand over. */}
           <View>
             <Animated.Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.openNote, noteOn]} aria-hidden={!open} accessibilityElementsHidden={!open} importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}>{ringNote}</Animated.Text>
-            <Animated.Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.openNote, styles.noteOver, noteOff]} aria-hidden={open} accessibilityElementsHidden={open} importantForAccessibility={open ? 'no-hide-descendants' : 'auto'}>{mapWords('Wear a green ring on the map until midnight.', 'Wear a green ring until midnight.')}</Animated.Text>
+            <Animated.Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.openNote, styles.noteOver, noteOff]} aria-hidden={open} accessibilityElementsHidden={open} importantForAccessibility={open ? 'no-hide-descendants' : 'auto'}>{seenWords('Wear a green ring on the map until midnight.', 'Wear a green ring until midnight.')}</Animated.Text>
           </View>
         </View>
         {/* Green like the ring it puts on, not the court's colour: the one switch in the app that is (see DESIGN.md, Open Green). */}
@@ -1710,10 +1710,9 @@ function CourtSheetToday({ court, miles, ringed = false, played, onClose }: Cour
   // The ones the card has no room for (always said beside the plain rows; COURT_CARD_MORE_HITS): its last row says how many, and opens the page.
   const moreHits = COURT_CARD_MORE_HITS || !boxes ? allHits.length - hits.length : 0;
   const hitLine = (h: HitRequest) => {
-    const left = Math.max(0, h.spots - joinedCount(h));
     // People on the map off (mapPeople): a hit over the map says its time, never whose it is (only "You" for your own).
     const who = h.authorId === currentUserId ? 'You' : mapPeopleOn ? users.find((u) => u.id === h.authorId)?.name.split(' ')[0] : undefined;
-    return [hitShort(h.startsAt), FORMAT_LABEL[h.format], left ? `${left} ${left === 1 ? 'spot' : 'spots'} left` : 'Full', who].filter(Boolean).join(' · ');
+    return [hitShort(h.startsAt), FORMAT_LABEL[h.format], spotsWords(h, currentUserId), who].filter(Boolean).join(' · ');
   };
   // The ring plays the court's newest post, the way a story ring does; without one to play, the disc opens the page.
   const lead = here[0];
@@ -1938,8 +1937,7 @@ export function PlaceSheet({ place, rows, loading, failed, onPickCourt, onRetry,
 function AnonymousHitRow({ hit, miles }: { hit: HitRequest; miles?: number }) {
   const styles = useThemedStyles(styleDefinitions);
   const { currentUserId } = useApp();
-  const left = Math.max(0, hit.spots - joinedCount(hit));
-  const words = [hitShort(hit.startsAt), FORMAT_LABEL[hit.format], left ? `${left} ${left === 1 ? 'spot' : 'spots'} left` : 'Full', hit.authorId === currentUserId ? 'You' : null].filter(Boolean).join(' · ');
+  const words = [hitShort(hit.startsAt), FORMAT_LABEL[hit.format], spotsWords(hit, currentUserId), hit.authorId === currentUserId ? 'You' : null].filter(Boolean).join(' · ');
   const far = miles === undefined ? null : isFlexibleHit(hit) ? formatSpotMiles(miles, true) : formatMiles(miles);
   const where = [placeLabel(hit.place), far].filter(Boolean).join(' · ');
   return (
@@ -2039,8 +2037,8 @@ export function HitsSheet({ hits: list, near, cityName, onClose }: { /** In orde
 function MapHitCard({ hit, miles }: { hit: HitRequest; miles?: number }) {
   const styles = useThemedStyles(styleDefinitions);
   const { currentUserId, users } = useApp();
-  const left = Math.max(0, hit.spots - joinedCount(hit));
-  const spots = left ? `${left} ${left === 1 ? 'spot' : 'spots'} left` : 'Full';
+  const left = spotsFor(hit, currentUserId);
+  const spots = spotsWords(hit, currentUserId);
   const far = miles === undefined ? null : isFlexibleHit(hit) ? formatSpotMiles(miles, true) : formatMiles(miles);
   const what = `${FORMAT_LABEL[hit.format]} · ${levelText(hit, users.find((u) => u.id === hit.authorId)?.profile.skillSystem)}`;
   const mine = hit.authorId === currentUserId;
@@ -2250,34 +2248,6 @@ export function PreviewOverlay({ onNameRoom, cityName, count, placeCount = 0, hi
 }
 
 /**
- * The Find Players card when the profile has no city: it asks for one
- * rather than guessing a place you may be nowhere near. The full map is
- * still a tap away, for anyone who would rather share their location.
- */
-export function CitylessCard({ onOpenMap }: { onOpenMap?: () => void }) {
-  const styles = useThemedStyles(styleDefinitions);
-  // No boxes: left as it is today (owner, Nov 28: "keep 24").
-  return (
-    <View style={styles.cityless}>
-      <View style={styles.citylessDisc}><Ionicons name="location-outline" size={20} color={colors.brand} /></View>
-      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.citylessTitle}>Where do you play?</Text>
-      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.citylessBody}>Add your city to see the courts and players in your town.</Text>
-      <View style={styles.citylessActions}>
-        <Pressable accessibilityRole="button" onPress={() => router.push('/edit-profile')} hitSlop={buttonShape.smallSlop} style={({ pressed }) => [styles.primary, pressed && styles.glassPressed]}>
-          <BrandWash radius={buttonShape.smallRadius} curve />
-          <Text {...oneLine(TextScale.TITLE, 0.8)} style={styles.primaryText}>Add my city</Text>
-        </Pressable>
-        {onOpenMap ? (
-          <Pressable accessibilityRole="button" onPress={onOpenMap} hitSlop={buttonShape.smallSlop} style={({ pressed }) => [styles.secondary, pressed && styles.glassPressed]}>
-            <Text {...oneLine(TextScale.TITLE, 0.8)} style={styles.secondaryText}>Open the map</Text>
-          </Pressable>
-        ) : null}
-      </View>
-    </View>
-  );
-}
-
-/**
  * The one tip after "Who can see you on the map?" and the device's prompt,
  * hung under the location button it points at: "Tap here any time to hide
  * yourself." (or, for someone who chose Only me and is hidden already, "Tap
@@ -2319,7 +2289,7 @@ function UpToHitTip({ ready, span }: { ready: boolean; span: string }) {
     // Shown once: gone off the card meanwhile (the map opened, another tab) still counts as seen.
     return () => { clearTimeout(t); close.current(); };
   }, [tip.shown]);
-  return <TipBubble tip="up-to-hit" words={`Tap Up to hit · friends see you ${mapWords('on the map', 'in Open to hit')} ${span}.`} shown={tip.shown} onClose={tip.close} pointer="up" pointerRight={UTH_TIP_POINTER} style={{ top: 48, right: 8, left: 24, alignItems: 'flex-end' }} />;
+  return <TipBubble tip="up-to-hit" words={`Tap Up to hit · friends see you ${seenWords('on the map', 'in Open to hit')} ${span}.`} shown={tip.shown} onClose={tip.close} pointer="up" pointerRight={UTH_TIP_POINTER} style={{ top: 48, right: 8, left: 24, alignItems: 'flex-end' }} />;
 }
 /**
  * The No one re-ask (noOneReask), in the same place and bubble as Up to hit's tip: "Friends can see you when you tap
@@ -2425,7 +2395,7 @@ const styleDefinitions = StyleSheet.create({
   chipPill: { position: 'absolute', left: 0, top: 6, height: 32, borderRadius: radius.pill, backgroundColor: colors.brand },
   chipText: { ...typography.smallStrong, color: colors.text },
   chipTextOn: { color: colors.brandInk },
-  // "Zoom in to see courts": a quiet pill under the chips, never in the way, a touch smaller than they are.
+  // "Zoom in to see all courts": a quiet pill under the chips, never in the way, a touch smaller than they are.
   zoomNote: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, minHeight: 28, borderRadius: radius.pill, backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   zoomNoteText: { ...typography.small, color: colors.textMuted },
   weather: { marginLeft: 6, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.pill, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
@@ -2473,7 +2443,7 @@ const styleDefinitions = StyleSheet.create({
   searchWeather: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 44 },
   searchWeatherRule: { width: StyleSheet.hairlineWidth, height: 18, marginRight: 4, backgroundColor: colors.borderStrong },
   searchWeatherText: { ...typography.smallStrong, fontSize: 14, color: colors.textMuted, fontVariant: ['tabular-nums'] },
-  // Zoomed out, the line under the chips that holds "Zoom in to see courts".
+  // Zoomed out, the line under the chips that holds "Zoom in to see all courts".
   noteLine: { flexDirection: 'row', paddingHorizontal: spacing.md },
   credit: { padding: 2, opacity: 0.7 },
   // The map's buttons riding on the players list (ListCrown): taps pass through around them, in a browser too (a compiled style).
@@ -2508,7 +2478,7 @@ const styleDefinitions = StyleSheet.create({
   trayStrip: { position: 'absolute', left: 0, right: 0, top: 0 },
   // The faces' row: the sheet's margin at either end, and a little room above for the open ring's breath.
   trayRow: { paddingHorizontal: TRAY_PAD, paddingTop: 6, paddingBottom: 6, gap: TRAY_GAP, alignItems: 'flex-start' },
-  // One player: 6 + (64 + 13) + 2 + 16 + 3 + 19 + 2 + 14 + 6 = TRAY_BODY_H, the face's ring and its words.
+  // One player: 6 + (64 + 13) + 2 + 16 + 3 + 19 + 2 + 14 + 6 = TRAY_BODY_H, the face's ring and its words (a rating's "Not verified" adds its line; the row is measured).
   trayFace: { width: TRAY_ITEM_W, alignItems: 'center' },
   trayName: { ...typography.smallStrong, color: colors.text, marginTop: 2, maxWidth: TRAY_ITEM_W },
   trayLevel: { alignSelf: 'center', marginTop: 3 },
@@ -2700,11 +2670,6 @@ const styleDefinitions = StyleSheet.create({
   mapHitMuted: { color: colors.textMuted },
   hitsEmpty: { paddingHorizontal: spacing.lg, paddingBottom: spacing.sm, gap: spacing.md },
   hitsEmptyText: { ...typography.body, color: colors.textMuted },
-  cityless: { borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center', paddingVertical: spacing.xl, paddingHorizontal: spacing.lg, gap: 4 },
-  citylessDisc: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.sm },
-  citylessTitle: { ...typography.heading, color: colors.text, textAlign: 'center' },
-  citylessBody: { ...typography.small, color: colors.textMuted, textAlign: 'center', lineHeight: 19 },
-  citylessActions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
   // No boxes, the full map's "Where do you play?": a sheet's headline, its line 8 under it, the answers 24 under that.
   plainWhereTitle: { ...plainText.titleLg },
   plainWhereBody: { ...plainText.bodyLg },

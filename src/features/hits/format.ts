@@ -1,9 +1,10 @@
 import type { HitRequest } from '@/data/types';
+import { dayMoment, isAnytime } from '@/features/hits/anytime';
 import { CLOCK_TIME, SHORT_DATE, SHORT_WEEKDAY, inWords } from '@/lib/format';
 
 const DAY = 86_400_000;
 // From kept formatters (see inWords): every hit card says when, each time its list is drawn.
-const time = (d: Date) => inWords(d, CLOCK_TIME);
+const clock = (d: Date) => inWords(d, CLOCK_TIME);
 
 /**
  * Calendar days from `now`'s day to `d`'s: 0 today, 1 tomorrow, -1 yesterday. Counted midnight to midnight, so a day of
@@ -15,9 +16,10 @@ export function daysAhead(d: Date, now: Date): number {
   return Math.round((to.getTime() - from.getTime()) / DAY);
 }
 
-/** "Today 6:30 PM", "Tomorrow 9:00 AM", "Sat 9:00 AM", or a date further out. */
+/** "Today 6:30 PM", "Tomorrow 9:00 AM", "Sat 9:00 AM", or a date further out. With no time set: "Sat anytime". */
 export function hitWhen(startsAt: string, now = new Date()): string {
-  const d = new Date(startsAt);
+  const d = dayMoment(startsAt);
+  const time = isAnytime(startsAt) ? () => 'anytime' : clock;
   const days = daysAhead(d, now);
   if (days === 0) return `Today ${time(d)}`;
   if (days === 1) return `Tomorrow ${time(d)}`;
@@ -40,7 +42,7 @@ export function levelText(h: Pick<HitRequest, 'levelMin' | 'levelMax'>, scale?: 
 }
 
 /** "6pm" or "6:30pm": as short as a pin or a badge wants. */
-const shortTime = (d: Date) => {
+const shortClock = (d: Date) => {
   const h = d.getHours() % 12 || 12;
   const m = d.getMinutes();
   return `${h}${m ? `:${String(m).padStart(2, '0')}` : ''}${d.getHours() < 12 ? 'am' : 'pm'}`;
@@ -48,7 +50,8 @@ const shortTime = (d: Date) => {
 
 /** "Today 6pm", "Tomorrow 9am", "Sat 9am", or "Oct 9 9am" further out: for a map flag, a badge, a one-line row. */
 export function hitShort(startsAt: string, now = new Date()): string {
-  const d = new Date(startsAt);
+  const d = dayMoment(startsAt);
+  const shortTime = isAnytime(startsAt) ? () => 'anytime' : shortClock;
   const days = daysAhead(d, now);
   if (days === 0) return `Today ${shortTime(d)}`;
   if (days === 1) return `Tomorrow ${shortTime(d)}`;

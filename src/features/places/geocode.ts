@@ -39,7 +39,7 @@ interface PhotonProps {
 }
 interface PhotonFeature { properties: PhotonProps; geometry?: { coordinates?: [number, number] } }
 
-/** Too big to look for courts in: the map would only say "Zoom in to see courts". */
+/** Too big to look for courts in: the map would only say "Zoom in to see all courts". */
 const TOO_BIG = new Set(['state', 'country']);
 /** Things on the map nobody plays near: stations, shops, offices, pylons. */
 const NOT_PLACES = new Set(['railway', 'public_transport', 'shop', 'office', 'craft', 'power', 'aeroway', 'waterway', 'man_made', 'emergency', 'telecom', 'healthcare', 'historic']);

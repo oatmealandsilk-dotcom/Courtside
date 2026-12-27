@@ -73,7 +73,7 @@ export default function AdminPushedDown() {
       ) : items === 'not_ready' ? (
         <EmptyState icon="construct-outline" title="Not switched on yet" body="The server needs a quick update first. Check back soon." />
       ) : items === 'failed' ? (
-        <EmptyState icon="cloud-offline-outline" title="Couldn’t load the list" body="Check your connection, then pull down to try again." />
+        <EmptyState icon="cloud-offline-outline" title="Couldn’t load the list" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { void load(); } }} />
       ) : items.length === 0 ? (
         <EmptyState icon="arrow-down-circle-outline" title="Nothing pushed down" body="Use “Push to bottom” in the … menu of a post or clip." />
       ) : (

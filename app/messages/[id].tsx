@@ -40,10 +40,12 @@ import { FaceLink } from '@/components/FaceLink';
 import { useRestKey } from '@/components/ui/restMotion';
 import { GROUP_CAP, GroupAvatar, eventText, groupName, isGroupChat, isMuted, leaveGroupMessage, othersIn, sharesReceipts } from '@/features/messages/groups';
 import { HitGlyph } from '@/components/HitGlyph';
-import { joinedCount } from '@/features/hits/audience';
+import { spotsWords } from '@/features/hits/audience';
 import { hitWhen } from '@/features/hits/format';
+import { canLeaveHit, useLeaveHit } from '@/features/hits/useLeaveHit';
 import { isFlexibleHit, placeLabel } from '@/features/hits/flexible';
 import { goBack, isHitPageOf, isProfilePageOf, openOrReturn } from '@/lib/goBack';
+import { wayOn } from '@/lib/wayOn';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { Bone } from '@/components/Skeleton';
 import { ChatShape } from '@/features/inspo/ChatShape';
@@ -68,9 +70,11 @@ import { MAX_CHAT_PHOTOS, useChatPhotosReady, useSendProgress } from '@/features
 import { pickPhotos, takePhoto } from '@/components/MediaPicker';
 import { Tappable, useDoubleTap } from '@/components/Tappable';
 import { chatStamp, chatStampParts, chatTime } from '@/lib/format';
-import { firstLink, isOnlyLink } from '@/lib/links';
+import { firstLink } from '@/lib/links';
 import { LINK_CARD_W, LinkCard, linkCardShows } from '@/features/messages/LinkCard';
 import { useLinkPreview } from '@/features/messages/linkPreview';
+import { cardOnlyLink, profileInLink, withoutLink } from '@/features/messages/profileLink';
+import { PROFILE_CARD_W, ProfileCard } from '@/features/messages/ProfileCard';
 import { useDragDownDismiss, useKeyboardLift } from '@/features/messages/keyboardLift';
 import { useAndroidBack } from '@/lib/androidBack';
 import { phoneSaysCopied } from '@/lib/copied';
@@ -494,17 +498,27 @@ export default function Thread() {
   // (Dec 15 sweep loop, #3: after I'm in, the chat never said when or where the hit is).
   const chatHit = useMemo(() => (conversation?.id ? hitRequests.find((h) => h.conversationId === conversation.id && !h.cancelled
     && Date.parse(h.startsAt) > Date.now() - 3_600_000) : undefined), [hitRequests, conversation?.id]);
+  // Out of it from here: the chat goes with the spot, so back to the page it was opened from.
+  const cantMakeIt = useLeaveHit(chatHit, { close: () => goBack('/messages') });
   // (Drawn while the chat is on its way too, so nothing under it moves when the chat arrives.)
   // Back to the hit's page when that is the page under this chat (I'm in opened it from there), never a second copy.
   const hitLine = chatHit && canWrite ? (
-    <Pressable accessibilityRole="link" accessibilityLabel={`${hitWhen(chatHit.startsAt)}, ${placeLabel(chatHit.place)}. Open the hit`} onPress={() => openOrReturn(`/hit-request/${chatHit.id}`, isHitPageOf(chatHit.id))} style={({ pressed }) => [styles.hitLine, headerSide > 0 && { paddingLeft: spacing.lg + headerSide, paddingRight: spacing.lg + headerSide }, pressed && styles.hitLinePressed]}>
-      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.hitLineText} numberOfLines={1}>
-        <Text style={styles.hitLineWhen}>{hitWhen(chatHit.startsAt)}</Text>
-        <Text style={styles.hitLineDot}>{'  ·  '}</Text>
-        {placeLabel(chatHit.place)}
-      </Text>
-      <Ionicons name="chevron-forward" size={17} color={colors.textMuted} />
-    </Pressable>
+    <View style={[styles.hitLine, headerSide > 0 && { paddingLeft: spacing.lg + headerSide, paddingRight: spacing.lg + headerSide }]}>
+      <Pressable accessibilityRole="link" accessibilityLabel={`${hitWhen(chatHit.startsAt)}, ${placeLabel(chatHit.place)}. Open the hit`} onPress={() => openOrReturn(`/hit-request/${chatHit.id}`, isHitPageOf(chatHit.id))} style={({ pressed }) => [styles.hitLineOpen, pressed && styles.hitLinePressed]}>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.hitLineText} numberOfLines={1}>
+          <Text style={styles.hitLineWhen}>{hitWhen(chatHit.startsAt)}</Text>
+          <Text style={styles.hitLineDot}>{'  ·  '}</Text>
+          {placeLabel(chatHit.place)}
+        </Text>
+        <Ionicons name="chevron-forward" size={17} color={colors.textMuted} />
+      </Pressable>
+      {/* You joined it: the way back out, here where "I'm in" brought you (Dec 25, owner: "Should be able to take yourself out of a hit"). */}
+      {canLeaveHit(chatHit, currentUserId) ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Can’t make it. Free your spot in this hit" hitSlop={6} onPress={cantMakeIt} style={({ pressed }) => [styles.hitLeave, pressed && styles.hitLinePressed]}>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.hitLeaveText}>Can’t make it</Text>
+        </Pressable>
+      ) : null}
+    </View>
   ) : null;
   // Its poster also has Set court there (Oct 25): once it's agreed in the chat, the hit is at that court.
   const setCourtId = flexHit && flexHit.authorId === currentUserId ? flexHit.id : undefined;
@@ -796,7 +810,7 @@ export default function Thread() {
             <Ionicons name="chevron-back" size={24} color={colors.text} />
           </Pressable>
         </View>
-        {gone ? <EmptyState inset title="Conversation not found" body="It may have been removed." />
+        {gone ? <EmptyState inset title="Conversation not found" body="It may have been removed." action={wayOn.toMessages} />
           : failed ? <EmptyState inset icon="cloud-offline-outline" title="This chat didn’t load" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { if (conversation) { person.retry(); return; } setSynced(null); setSyncTries((n) => n + 1); } }} />
           : <View style={styles.coming}><CourtSpinner /></View>}
       </View>
@@ -990,7 +1004,7 @@ export default function Thread() {
     toNewest(awayRef.current);
   };
   // A new chat's first hello, one tap from the empty chat (Instagram's wave).
-  const sayHi = () => { void actions.sendMessage(conversation.id, 'Hi 👋'); };
+  const sayHi = () => { void actions.sendMessage(conversation.id, 'Hi'); };
   // Answering a message: the strip over the box, and the keyboard up to type.
   // Not one still on its way (or not sent): the server would drop the quote.
   const startReply = (message: Message) => {
@@ -1213,7 +1227,7 @@ export default function Thread() {
             {canWrite ? (
               <View style={styles.helloActions}>
                 <Tappable accessibilityLabel="Say hi" onPress={sayHi} hitSlop={HELLO_SLOP} areaStyle={HELLO_AREA} style={styles.helloChip}>
-                  <Text style={styles.helloWave}>👋</Text>
+                  <Ionicons name="chatbubble-outline" size={15} color={colors.text} />
                   <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.helloChipText}>Say hi</Text>
                 </Tappable>
                 <Tappable accessibilityLabel="Send a court" onPress={openCourtPicker} hitSlop={HELLO_SLOP} areaStyle={HELLO_AREA} style={styles.helloChip}>
@@ -1682,7 +1696,7 @@ function KeyboardGlyph({ size, color }: { size: number; color: string }) {
 /** The "+" in the box, turning a quarter into a cross while what it holds is open. */
 function PlusGlyph({ open }: { open: boolean }) {
   const turn = useSharedValue(open ? 1 : 0);
-  useEffect(() => { turn.value = withSpring(open ? 1 : 0, { damping: 16, stiffness: 260 }); }, [open, turn]);
+  useEffect(() => { turn.value = withSpring(open ? 1 : 0, { damping: 33, stiffness: 260 }); }, [open, turn]);
   const look = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 45}deg` }] }));
   return (
     <Reanimated.View style={look}>
@@ -1945,7 +1959,6 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalBlock
     // many spots are left; it opens the hit. Once it is gone (called
     // off, or over), the card says so.
     const hit = ctx.hitRequests.find((h) => h.id === message.sharedId && !h.cancelled);
-    const left = hit ? Math.max(0, hit.spots - joinedCount(hit)) : 0;
     // Held, the menu draws a copy lifted and bright above the dimmed chat, so this one steps out of sight.
     const hitCard = (onLongPress?: () => void) => (
       <Tappable
@@ -1963,7 +1976,7 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalBlock
         {hit ? (
           <>
             <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.courtName}>{hitWhen(hit.startsAt)}</Text>
-            <Text maxFontSizeMultiplier={TextScale.BODY} numberOfLines={2} style={styles.sharedBody}>{hit.place.name} · {left ? `${left} ${left === 1 ? 'spot' : 'spots'} left` : 'Full'}</Text>
+            <Text maxFontSizeMultiplier={TextScale.BODY} numberOfLines={2} style={styles.sharedBody}>{hit.place.name} · {spotsWords(hit, ctx.me)}</Text>
           </>
         ) : (
           // Gone (played or called off): a quiet card that says so, not a live-looking one.
@@ -2003,13 +2016,29 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalBlock
         </Row>
       </>
     );
+  } else if (message.kind === 'profile' && message.sharedId) {
+    const card = { userId: message.sharedId, mine, width: Math.min(PROFILE_CARD_W, reach(gutter)), sentAt };
+    body = (
+      <Row {...rowProps}>
+        <HoldArea hover={hover} onHold={(rect) => openMenu({ message, mine, rect, copy: <ProfileCard {...card} still /> })} style={[styles.cardArea, { opacity: message.sending ? 0.82 : 1 }, held && styles.heldAway]}>
+          {(hold) => (
+            <>
+              <ProfileCard {...card} onLongPress={hold} />
+              {failedMark}
+            </>
+          )}
+        </HoldArea>
+        {notSent}
+        <Reactions message={message} me={me} mine={mine} styles={styles} onOpen={call.openReactions} inline />
+      </Row>
+    );
   } else if (message.kind !== 'text' && message.sharedId) {
     body = (
       <Row {...rowProps}>
-        <HoldArea hover={hover} onHold={(rect) => openMenu({ message, mine, rect, copy: <SharedCard message={message} posts={ctx.posts} questions={ctx.questions} users={ctx.users} sentAt={sentAt} onLongPress={() => {}} onMissingPost={() => {}} styles={styles} /> })} style={[styles.sharedCardArea, held && styles.heldAway]}>
+        <HoldArea hover={hover} onHold={(rect) => openMenu({ message, mine, rect, copy: <SharedCard message={message} posts={ctx.posts} questions={ctx.questions} sentAt={sentAt} onLongPress={() => {}} onMissingPost={() => {}} styles={styles} /> })} style={[styles.sharedCardArea, held && styles.heldAway]}>
           {(hold) => (
             <>
-              <SharedCard message={message} posts={ctx.posts} questions={ctx.questions} users={ctx.users} sentAt={sentAt} onLongPress={hold} onMissingPost={ctx.call.loadPost} styles={styles} />
+              <SharedCard message={message} posts={ctx.posts} questions={ctx.questions} sentAt={sentAt} onLongPress={hold} onMissingPost={ctx.call.loadPost} styles={styles} />
               {failedMark}
             </>
           )}
@@ -2131,26 +2160,25 @@ function Reactions({ message, me, mine, styles, onOpen, inline = false }: { mess
   );
 }
 
-/** A shared clip, discussion or profile: a small card that opens it (a clip with its picture). */
-function SharedCard({ message, posts, questions, users, sentAt, onLongPress, onMissingPost, styles }: {
-  message: Message; posts: Post[]; questions: Question[]; users: User[]; sentAt: string; onLongPress: () => void;
+/** A shared clip or discussion: a small card that opens it (a clip with its picture). A profile is ProfileCard's. */
+function SharedCard({ message, posts, questions, sentAt, onLongPress, onMissingPost, styles }: {
+  message: Message; posts: Post[]; questions: Question[]; sentAt: string; onLongPress: () => void;
   onMissingPost: (postId: ID) => void; styles: any;
 }) {
   const post = message.kind === 'post' ? posts.find((p) => p.id === message.sharedId) : undefined;
-  const person = message.kind === 'profile' ? users.find((u) => u.id === message.sharedId) : undefined;
   const question = message.kind === 'question' ? questions.find((q) => q.id === message.sharedId) : undefined;
-  const there = post ?? person ?? question;
+  const there = post ?? question;
   // A clip or thread this phone hasn't loaded (an older one, say) is very likely
   // still there: its page fetches it, so the card opens it, and a clip is
-  // fetched here too so its card can show it. Only a profile that isn't here is gone.
+  // fetched here too so its card can show it.
   const opens = !!there || ((message.kind === 'post' || message.kind === 'question') && !!message.sharedId);
   useEffect(() => { if (message.kind === 'post' && !post && message.sharedId) onMissingPost(message.sharedId); }, [message.kind, message.sharedId, post, onMissingPost]);
   // A post is named for what it is (a session sent from "Send to" is a session, never a "Clip"): postWord. One not
   // loaded yet is only "Post" until it arrives.
   const what = post ? postWord(post) : 'Post';
-  const label = person ? person.name : question ? question.title : post ? (post.body || `A ${what.toLowerCase()}`)
+  const label = question ? question.title : post ? (post.body || `A ${what.toLowerCase()}`)
     : message.kind === 'post' ? 'A post' : message.kind === 'question' ? 'A discussion' : 'This item was removed';
-  const kindWord = message.kind === 'profile' ? 'Profile' : message.kind === 'post' ? what : 'Discussion';
+  const kindWord = message.kind === 'post' ? what : 'Discussion';
   const thumb = post ? clipPicture(post) : undefined;
   // Only a post with a picture has the square: a session posted with none is words only, as its card in the feed is
   // (Dec 15 sweep loop, #6: an empty green-blue square looked like a photo that failed to load).
@@ -2161,7 +2189,7 @@ function SharedCard({ message, posts, questions, users, sentAt, onLongPress, onM
       accessibilityLabel={`${kindWord}: ${label}, sent ${sentAt}`}
       scaleTo={0.97}
       onLongPress={onLongPress}
-      onPress={() => (!opens ? undefined : message.kind === 'post' ? openPost(post, message.sharedId) : router.push(message.kind === 'profile' ? `/user/${message.sharedId}` : `/question/${message.sharedId}`))}
+      onPress={() => (!opens ? undefined : message.kind === 'post' ? openPost(post, message.sharedId) : router.push(`/question/${message.sharedId}`))}
       style={[styles.sharedCard, pictured && styles.sharedCardClip]}
     >
       {pictured ? (
@@ -2174,7 +2202,7 @@ function SharedCard({ message, posts, questions, users, sentAt, onLongPress, onM
       ) : null}
       <View style={styles.sharedWords}>
         <View style={styles.sharedHead}>
-          <Ionicons name={message.kind === 'profile' ? 'person-outline' : message.kind === 'post' ? (what === 'Clip' ? 'play-circle-outline' : what === 'Photo' ? 'image-outline' : 'document-text-outline') : 'chatbubbles-outline'} size={16} color={colors.brand} />
+          <Ionicons name={message.kind === 'post' ? (what === 'Clip' ? 'play-circle-outline' : what === 'Photo' ? 'image-outline' : 'document-text-outline') : 'chatbubbles-outline'} size={16} color={colors.brand} />
           <Text style={styles.sharedKind}>{kindWord}</Text>
         </View>
         <Text maxFontSizeMultiplier={TextScale.BODY} numberOfLines={3} style={styles.sharedBody}>{label}</Text>
@@ -2262,25 +2290,31 @@ function Bubble({ message, rowProps, joinBottom, ctx, cardWidth, held = false, q
   };
   const tap = useDoubleTap(react);
   const reactions = message.reactions ?? {};
-  const only = useMemo(() => (message.replyToId ? null : isOnlyLink(message.body)), [message.body, message.replyToId]);
+  const only = useMemo(() => (message.replyToId ? null : cardOnlyLink(message.body)), [message.body, message.replyToId]);
   const link = useMemo(() => only ?? firstLink(message.body), [only, message.body]);
   // Words with a link: its card only once it has something to show (read from the same store the card reads).
-  const preview = useLinkPreview(link && !only ? link.url : null);
-  const showCard = !!link && (!!only || linkCardShows(link.url, preview));
+  const preview = useLinkPreview(link && !only && !profileInLink(link.url) ? link.url : null);
+  // A CourtSide profile's link is that player's card, never a web page's.
+  const profileId = link ? profileInLink(link.url) : null;
+  const showCard = !!link && (!!only || !!profileId || linkCardShows(link.url, preview));
   const reacted = Object.keys(reactions).length > 0;
   const joinTop = gap === 'run';
   // Corners: small on the sender's side where it joins the message above or below (or its own card under it).
   const corners = [mine ? styles.mine : styles.theirs, joinTop && (mine ? styles.joinMine : styles.joinTheirs), (joinBottom || showCard) && (mine ? styles.joinBelowMine : styles.joinBelowTheirs)];
+  // The player's card stands in for their link's address, so the words go without it.
+  const said = profileId && link ? withoutLink(message.body, link) : message.body;
   const words = (hold?: () => void) => (
     <RichText
       style={[styles.bubbleText, mine && { color: colors.brandInk }]}
       mentionStyle={mine ? { color: colors.brandInk, textDecorationLine: 'underline' } : undefined}
       links={{ style: mine ? styles.linkMine : styles.linkTheirs, onLongPress: hold }}
     >
-      {message.body}
+      {said}
     </RichText>
   );
-  const card = (still: boolean, hold?: () => void) => (link ? (
+  const card = (still: boolean, hold?: () => void) => (profileId ? (
+    <ProfileCard userId={profileId} mine={mine} width={Math.min(cardWidth, PROFILE_CARD_W)} sentAt={time} onLongPress={hold} onReact={canReact ? react : undefined} still={still} />
+  ) : link ? (
     <LinkCard url={link.url} mine={mine} width={cardWidth} joinTop={!only || joinTop} joinBottom={joinBottom} sentAt={time ?? ''} onLongPress={hold} onReact={canReact ? react : undefined} still={still} />
   ) : null);
   // What the menu lifts while a message with a card (or a quote) is held: the same thing, bright, taking no taps.
@@ -2611,8 +2645,8 @@ function MessageMenu({ target, me, styles, canReply, canReact, pending, canDelet
   const landed = useCallback(() => { setMenuRest(true); blurLanded(); }, [blurLanded]);
   useEffect(() => {
     if (still) return;
-    p.value = withSpring(1, { damping: 22, stiffness: 340, mass: 0.7 }, (done) => { 'worklet'; if (done) runOnJS(landed)(); });
-    lift.value = withSequence(withTiming(1.055, { duration: 120, easing: Easing.out(Easing.quad) }), withSpring(1.03, { damping: 13, stiffness: 280 }));
+    p.value = withSpring(1, { damping: 31, stiffness: 340, mass: 0.7 }, (done) => { 'worklet'; if (done) runOnJS(landed)(); });
+    lift.value = withSequence(withTiming(1.055, { duration: 120, easing: Easing.out(Easing.quad) }), withSpring(1.03, { damping: 34, stiffness: 280 }));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const leaving = useRef(false);
@@ -2634,7 +2668,7 @@ function MessageMenu({ target, me, styles, canReply, canReact, pending, canDelet
   const caption = message.kind === 'photo' && !!message.body.trim();
   // A message with a link offers its address on its own; one that is only a link offers just that.
   const link = text || caption ? firstLink(message.body) : null;
-  const onlyLink = text && !!isOnlyLink(message.body);
+  const onlyLink = text && !!cardOnlyLink(message.body);
   const actionRows = [
     ...(canReply && !pending && message.kind !== 'system' ? [{ key: 'reply', label: 'Reply', icon: 'arrow-undo-outline' as const, run: onReply }] : []),
     ...((text || caption) && !onlyLink ? [{ key: 'copy', label: caption ? 'Copy caption' : 'Copy', icon: 'copy-outline' as const, run: onCopy }] : []),
@@ -2856,10 +2890,10 @@ function SendOrMic({ showSend, ready, editing, recording, holding, slide, onSend
   const live = useSharedValue(ready ? 1 : 0);
   const grow = useSharedValue(0);
   useEffect(() => {
-    shown.value = showSend ? withSpring(1, { damping: 15, stiffness: 300, mass: 0.8 }) : withTiming(0, { duration: 140, easing: Easing.out(Easing.quad) });
+    shown.value = showSend ? withSpring(1, { damping: 31, stiffness: 300, mass: 0.8 }) : withTiming(0, { duration: 140, easing: Easing.out(Easing.quad) });
   }, [showSend, shown]);
   useEffect(() => { live.value = withTiming(ready ? 1 : 0, { duration: 140 }); }, [ready, live]);
-  useEffect(() => { grow.value = holding ? withSpring(1, { damping: 14, stiffness: 260 }) : withTiming(0, { duration: 160 }); }, [holding, grow]);
+  useEffect(() => { grow.value = holding ? withSpring(1, { damping: 32, stiffness: 260 }) : withTiming(0, { duration: 160 }); }, [holding, grow]);
   const micLook = useAnimatedStyle(() => ({ opacity: 1 - shown.value, transform: [{ translateX: Math.max(-40, slide.value * 0.25) }, { scale: (1 - 0.4 * shown.value) * (1 + 0.22 * grow.value) }] }));
   const holdDisc = useAnimatedStyle(() => ({ opacity: grow.value, transform: [{ translateX: Math.max(-40, slide.value * 0.25) }, { scale: 0.6 + 0.5 * grow.value }] }));
   const sendLook = useAnimatedStyle(() => ({ opacity: Math.min(1, shown.value) * (0.45 + 0.55 * live.value), transform: [{ scale: 0.4 + 0.6 * shown.value }] }));
@@ -2881,7 +2915,7 @@ function SendOrMic({ showSend, ready, editing, recording, holding, slide, onSend
       if (dx < -CANCEL_AT && !thrown.current) { thrown.current = true; latest.current.onMicCancel(); }
     })
     .onFinalize(() => {
-      slide.value = withSpring(0, { damping: 18, stiffness: 260 });
+      slide.value = withSpring(0, { damping: 33, stiffness: 260 });
       if (thrown.current) return;
       latest.current.onMicUp(Date.now() - downAt.current);
     }), [micOn, slide]);
@@ -2931,7 +2965,7 @@ function ReactionChip({ emoji, count, mine, fresh, onPress, style }: {
   const springs = fresh && !still;
   const scale = useRef(new Animated.Value(springs ? 0 : 1)).current;
   useEffect(() => {
-    if (springs) Animated.spring(scale, { toValue: 1, useNativeDriver: Platform.OS !== 'web', speed: 20, bounciness: 12 }).start();
+    if (springs) Animated.spring(scale, { toValue: 1, useNativeDriver: Platform.OS !== 'web', speed: 20, bounciness: 0 }).start();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Animated.View style={{ transform: [{ scale }] }}>
@@ -3208,12 +3242,14 @@ const styleDefinitions = StyleSheet.create({
   helloProfileText: { ...typography.smallStrong, color: colors.brand },
   helloActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: spacing.sm, marginTop: spacing.xl },
   helloChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, minHeight: 38, borderRadius: radius.pill, backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.borderStrong },
-  helloWave: { fontSize: 16 },
   helloChipText: { ...typography.smallStrong, color: colors.text },
   // A hit with no court yet: one quiet line under the header, its Send a court beside it.
   noCourt: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, backgroundColor: colors.bg, maxWidth: 700, width: '100%', alignSelf: 'center' },
   // The hit's when and where, a grey band the chat's full width under its header (#3): no fixed height, so larger text grows it.
-  hitLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, paddingHorizontal: spacing.lg, paddingVertical: 10, backgroundColor: colors.bgElevated, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  hitLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, paddingHorizontal: spacing.lg, backgroundColor: colors.bgElevated, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+  hitLineOpen: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, paddingVertical: 10 },
+  hitLeave: { minHeight: 44, justifyContent: 'center', paddingLeft: spacing.sm },
+  hitLeaveText: { ...typography.smallStrong, color: colors.danger },
   hitLinePressed: { opacity: PRESS_DIM },
   hitLineText: { ...typography.small, fontSize: 15, color: colors.textMuted, flex: 1, minWidth: 0 },
   hitLineWhen: { ...font('600'), color: colors.text },

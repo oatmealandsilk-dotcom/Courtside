@@ -21,7 +21,7 @@ import { goBack } from '@/lib/goBack';
 import * as haptics from '@/lib/haptics';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { colors, font, lift, radius, spacing, typography } from '@/theme';
+import { colors, font, radius, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
 import { PlainNote } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
@@ -84,7 +84,7 @@ export default function WeeklyRecap() {
   };
 
   const title = 'Your week';
-  const label = week === lastWeekStart() ? 'LAST WEEK' : weekRange(week).toUpperCase();
+  const label = week === lastWeekStart() ? 'Last week' : weekRange(week);
   // A week with nothing to show: the hit mark, what it was, and one way back on court ("Find a hit").
   // The same card for a rest week and an empty one. Never "Log a session" here: that logs today, not the week on screen.
   const restCard = (heading: string, words: string) => (
@@ -179,7 +179,7 @@ const styleDefinitions = StyleSheet.create({
   actionsPlain: { marginTop: 30 - 12 },
   friendsPlain: { marginTop: spacing.lg },
   // A rest week's card.
-  rest: { ...lift, borderRadius: corner(24), backgroundColor: colors.surface, padding: spacing.xl, alignItems: 'center', gap: spacing.sm },
+  rest: { borderRadius: corner(24), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, padding: spacing.xl, alignItems: 'center', gap: spacing.sm },
   restDisc: { width: 56, height: 56, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.brandDim },
   // The card's title at the title size's own medium weight (DESIGN.md, the Medium Top Rule).
   restTitle: { ...typography.title, color: colors.text, marginTop: spacing.xs },

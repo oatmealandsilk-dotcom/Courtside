@@ -86,7 +86,7 @@ export function mapMarkers({ model, expanded, me, shown, selectedId, selectedCou
   // Full court pins only on the full map (the model draws none on the card either).
   // A court played on this week wears the green story ring (courts only, never a random spot).
   // Courts show only from about a city in (COURTS_MIN_ZOOM, the same zoom they load from):
-  // zoomed out on a country they fade away (the map says "Zoom in to see courts"), and
+  // zoomed out on a country they fade away (the map says "Zoom in to see all courts"), and
   // none of them is drawn there. The picked court stays with its card.
   // What is on at each court right now, its glow and its label (Oct 6, owner): players standing
   // on it ("3 playing"), else its soonest open hit ("Hit 6pm"), whose flag then folds into it.

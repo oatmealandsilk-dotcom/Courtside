@@ -159,7 +159,7 @@ function Tick({ pop }: { pop: boolean }) {
   const reduced = useReducedMotion();
   const scale = useSharedValue(pop && !reduced ? 0.4 : 1);
   useEffect(() => {
-    if (scale.value !== 1) scale.value = withSpring(1, { damping: 11, stiffness: 260, mass: 0.6 });
+    if (scale.value !== 1) scale.value = withSpring(1, { damping: 25, stiffness: 260, mass: 0.6 });
   }, [scale]);
   const look = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   return (

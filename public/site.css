@@ -1,8 +1,8 @@
 /* The terms, privacy and support pages: the same face, palettes and edges as
    the home page (welcome.html), so they read as one site. The palettes are
    CourtSide's own (src/theme/ThemeProvider.tsx) and match welcome.html's;
-   keep the three in step. Nothing chosen is CourtSide's cream; a court picked
-   on the home page carries over here. */
+   keep the three in step. Clean and Night only: look.js picks the one
+   chosen on the home page or in the app, else the device's own. */
 @font-face {
   font-family: "Inter var";
   font-style: normal;
@@ -14,56 +14,19 @@
 }
 
 :root {
-  --bg: #F8F7F2; --bg-el: #F1EFE6; --surface: #FFFEFA; --surface-alt: #E9E6DA;
-  --border: #DCD6C8; --border-strong: #B8AF9D;
-  --text: #24251F; --muted: #5D584C; --faint: #6C665A;
-  --brand: #3F7049; --brand-ink: #FAF8F0; --brand-dim: #E3E7D9;
-  --brand-fill: var(--brand); --brand-text: var(--brand);
-  color-scheme: light;
-  --sans: "Inter var", system-ui, -apple-system, "SF Pro Text", Roboto, "Segoe UI", sans-serif;
-}
-:root[data-theme="clean"] {
   --bg: #FFFFFF; --bg-el: #F7F8F8; --surface: #FAFAFA; --surface-alt: #F0F1F1;
   --border: #E6E7E8; --border-strong: #C7CACC;
   --text: #0F1419; --muted: #536471; --faint: #5F6871;
   --brand: #1C5835; --brand-ink: #FFFFFF; --brand-dim: #E8F3EC;
+  --brand-fill: var(--brand); --brand-text: var(--brand);
   color-scheme: light;
+  --sans: "Inter var", system-ui, -apple-system, "SF Pro Text", Roboto, "Segoe UI", sans-serif;
 }
 :root[data-theme="night"] {
   --bg: #0F1412; --bg-el: #161D19; --surface: #1A221E; --surface-alt: #232C27;
   --border: #2C3832; --border-strong: #46554D;
   --text: #EDF1EE; --muted: #A6B1AB; --faint: #8A948F;
   --brand: #6FB483; --brand-ink: #0C1710; --brand-dim: #1F2E25;
-  color-scheme: dark;
-}
-:root[data-theme="ao"] {
-  --bg: #EBF5FC; --bg-el: #D7E9F4; --surface: #F8FCFF; --surface-alt: #C8DEEE;
-  --border: #AECFE5; --border-strong: #6394BC;
-  --text: #0D2B43; --muted: #34566E; --faint: #496273;
-  --brand: #2E85BF; --brand-ink: #FFFFFF; --brand-dim: #CFE4F2;
-  --brand-fill: #2471A6; --brand-text: #1F6696;
-  color-scheme: light;
-}
-:root[data-theme="roland-garros"] {
-  --bg: #F8F0E9; --bg-el: #EFDFD1; --surface: #FFFAF5; --surface-alt: #E6D2C0;
-  --border: #D6BCA2; --border-strong: #B08A66;
-  --text: #33201A; --muted: #664836; --faint: #6D5745;
-  --brand: #AD4E2E; --brand-ink: #FFF6F0; --brand-dim: #ECD9CB;
-  --brand-text: #9A4528;
-  color-scheme: light;
-}
-:root[data-theme="wimbledon"] {
-  --bg: #F2F6EC; --bg-el: #E4EDD8; --surface: #FBFDF7; --surface-alt: #D7E3C9;
-  --border: #C4D5B3; --border-strong: #8CA37B;
-  --text: #18291A; --muted: #485943; --faint: #586552;
-  --brand: #256B3A; --brand-ink: #FFFFFF; --brand-dim: #D9E6D4;
-  color-scheme: light;
-}
-:root[data-theme="us-open"] {
-  --bg: #14283D; --bg-el: #1B3350; --surface: #1F3A5A; --surface-alt: #2A4A6E;
-  --border: #32557A; --border-strong: #5C82AC;
-  --text: #E9F0F8; --muted: #BDCDDE; --faint: #A9B9CA;
-  --brand: #F5D547; --brand-ink: #1B1A0A; --brand-dim: #4A4A2C;
   color-scheme: dark;
 }
 

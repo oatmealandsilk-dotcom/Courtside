@@ -29,9 +29,9 @@ public class LaunchLookModule: Module {
     }
 
     // The app is up (Nov 27): the root behind it goes back to white, as it always was, from the launch
-    // screen's dark green (app.config.js backgroundColor, Info.plist RCTRootViewBackgroundColor). Never
+    // screen's own ground (app.config.js backgroundColor, Info.plist RCTRootViewBackgroundColor). Never
     // saved (expo-system-ui's setBackgroundColorAsync would save it and paint every later launch white),
-    // so each launch starts on the green again. Builds after 29 only, the ones with the green launch look.
+    // so each launch starts on that ground again. Builds after 29 only (green to 32, then beige).
     Function("whiteRoot") {
       DispatchQueue.main.async {
         LaunchLook.whiteRoot()

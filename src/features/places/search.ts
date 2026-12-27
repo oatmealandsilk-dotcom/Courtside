@@ -93,6 +93,32 @@ export const US_STATES: Record<string, string> = {
   Vermont: 'VT', Virginia: 'VA', Washington: 'WA', 'West Virginia': 'WV', Wisconsin: 'WI', Wyoming: 'WY',
 };
 
+/** How long a town left half typed waits for the world's towns before the built-in list alone decides. */
+const FINISH_WAIT = 2500;
+
+/**
+ * The town a half-typed name was on its way to ("Los Ang" is Los Angeles, CA), or null when what is typed is a town as it
+ * stands (Orland is a town, not half of Orlando) or could be several. The world's towns are asked, so a small one is known.
+ */
+export async function finishTown(typed: string, near?: LatLng | null): Promise<CityHit | null> {
+  const start = plain(typed);
+  if (start.length < 3) return null;
+  const control = new AbortController();
+  const late = setTimeout(() => control.abort(), FINISH_WAIT);
+  const world = await searchCitiesRemote(typed, near, control.signal).catch(() => [] as CityHit[]);
+  clearTimeout(late);
+  const all: CityHit[] = [...PLACES, ...world];
+  if (all.some((p) => plain(p.name) === start || plain(p.name.split(',')[0]) === start)) return null;
+  // Only when it can be one town: "San" could be a dozen, so it is left for them to finish. The big cities decide first.
+  const only = (from: CityHit[]) => {
+    const on = from.filter((p) => plain(p.name).startsWith(start));
+    return { any: on.length > 0, hit: new Set(on.map((p) => plain(p.name.split(',')[0]))).size === 1 ? on[0] : null };
+  };
+  const big = only(PLACES);
+  const hit = big.any ? big.hit : only(world).hit;
+  return hit ? { name: hit.name, lat: hit.lat, lng: hit.lng } : null;
+}
+
 /** A town anywhere, with where it is: what a profile's city is. */
 export interface CityHit { name: string; lat: number; lng: number }
 

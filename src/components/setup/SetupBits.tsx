@@ -134,6 +134,9 @@ export function CapsLabel({ children }: { children: string }) {
   return <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.caps}>{children}</Text>;
 }
 
+/** Whether the page draws its answers across the foot (AskPage): one button the page's width, the other way on as words over it. */
+export const FullFoot = React.createContext(false);
+
 interface Action { label: string; onPress: () => void; disabled?: boolean; loading?: boolean; dim?: boolean }
 
 /**
@@ -157,6 +160,26 @@ export function SetupFooter({ primary, secondary, link, children, quietPrimary =
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const space = useGateSpace();
+  const full = React.useContext(FullFoot);
+  if (full) {
+    // The words above the button, so the button stands on the same line on every page, with a second way on or without.
+    return (
+      <View style={edge && styles.plainEdge}>
+        <View style={[styles.footer, styles.fullFoot, { paddingBottom: plainFoot(space.footer - spacing.md) }]}>
+          {children}
+          {link || secondary ? (
+            <View style={styles.fullWords}>
+              {link ? <TextAction label={link.label} accessibilityLabel={link.accessibilityLabel} tone="muted" disabled={link.disabled} onPress={link.onPress} /> : null}
+              {secondary ? <TextAction label={secondary.label} disabled={secondary.disabled || secondary.loading} onPress={secondary.onPress} /> : null}
+            </View>
+          ) : null}
+          {quietPrimary
+            ? <TextAction label={primary.label} onPress={primary.onPress} disabled={primary.disabled || primary.loading} style={styles.fullQuiet} />
+            : <InkButton label={primary.label} onPress={primary.onPress} disabled={primary.disabled} loading={primary.loading} quietOff style={[styles.fullInk, primary.dim && styles.plainDim]} />}
+        </View>
+      </View>
+    );
+  }
   // No boxes: the ways on as words, the main one an ink button at the right sized to its word.
   if (noBoxes(21)) {
     return (
@@ -243,6 +266,10 @@ const styleDefinitions = StyleSheet.create({
   plainRow: { marginTop: spacing.xs, minHeight: FOOT_ROOM, alignContent: 'flex-end' },
   plainDim: { opacity: 0.45 },
   plainStack: { marginTop: spacing.xs, minHeight: FOOT_ROOM, alignContent: 'flex-end' },
+  fullFoot: { gap: spacing.sm },
+  fullWords: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: spacing.lg },
+  fullInk: { alignSelf: 'stretch', minHeight: 50 },
+  fullQuiet: { alignSelf: 'center', minHeight: 50 },
   plainEdge: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   plainQuiet: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44 },
   plainQuietText: { ...typography.bodyStrong, color: colors.text },

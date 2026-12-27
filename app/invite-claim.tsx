@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { plainList } from '@/components/plain/settingsCard';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -13,8 +14,7 @@ import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale } from '@/theme/textScale';
-import { colors, lift, radius, spacing, typography } from '@/theme';
-import { corner } from '@/theme/look';
+import { colors, radius, spacing, typography } from '@/theme';
 
 /**
  * "Who did you bring?" (Dec 22, owner; migration 263). Affiliates only: the adults who joined CourtSide in the last 3
@@ -109,7 +109,7 @@ export default function InviteClaim() {
                         style={({ pressed }) => [styles.claim, (pressed || (!!busy && busy !== p.id)) && styles.claimDim]}
                       >
                         <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.claimText, busy === p.id && styles.hidden]}>I brought them</Text>
-                        {busy === p.id ? <View style={styles.spinOver}><ActivityIndicator size="small" color={colors.brandInk} /></View> : null}
+                        {busy === p.id ? <View style={styles.spinOver}><ActivityIndicator size="small" color={colors.text} /></View> : null}
                       </Pressable>
                     )}
                   </View>
@@ -136,7 +136,7 @@ const styleDefinitions = StyleSheet.create({
   // body size with no line height its three lines sat cramped under the title.
   lead: { ...typography.small, lineHeight: 20, color: colors.textMuted },
   // The affiliate page's own list (AffiliateDashboard's "Your players"): one card, rows with a hairline from the name.
-  list: { ...lift, borderRadius: corner(20), backgroundColor: colors.surface, overflow: 'hidden' },
+  list: plainList,
   person: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingLeft: spacing.lg },
   personAvatar: { marginVertical: 12 },
   personBody: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, alignSelf: 'stretch', paddingVertical: 10, paddingRight: spacing.md },
@@ -144,9 +144,9 @@ const styleDefinitions = StyleSheet.create({
   personWords: { flex: 1, minWidth: 0, gap: 1 },
   personName: { ...typography.bodyStrong, color: colors.text },
   personNote: { ...typography.small, color: colors.textMuted },
-  claim: { height: 32, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
+  claim: { height: 32, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   claimDim: { opacity: 0.6 },
-  claimText: { ...typography.smallStrong, color: colors.brandInk },
+  claimText: { ...typography.smallStrong, color: colors.text },
   hidden: { opacity: 0 },
   spinOver: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 28, paddingHorizontal: 10, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border },

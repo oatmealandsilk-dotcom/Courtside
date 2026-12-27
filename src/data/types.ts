@@ -1822,6 +1822,8 @@ export interface CourtRightNow {
 /** "6 players follow this court": a count, never names (court_follow_counts). */
 export interface CourtFollowCount { courtId: string; followers: number; following: boolean }
 
+/** A court lit on the map, wherever it is (played on lately, or someone there now), to draw it far from the courts loaded round you. */
+export interface LitCourt { id: ID; name: string; lat: number; lng: number; lit?: boolean; surface?: string; access?: CourtAccess }
 /** A court ring on the map: a real court with a post or open hit there in the last 7 days that you may see (court_rings). */
 export interface CourtRing { courtId: string; name?: string; lat: number; lng: number; posts: number; hits: number; lastAt: string }
 /**
@@ -2117,10 +2119,16 @@ export interface HitRequest {
    * before. 'invite_first': only the players invited (and, with
    * includeGroups, the people in the poster's groups) until opensAt, then
    * everyone, unless it is full by then. 'invite_only': never anyone else.
+   * 'save_spot' (migration 267): everyone sees it, as 'everyone' (which is what the database calls it), with a spot kept for
+   * each player invited until savedUntil.
    */
   audience?: HitAudience;
   /** When an invite-first hit opens to everyone: the earlier of an hour after posting and three hours before it starts. The server's. */
   opensAt?: string;
+  /** 'save_spot': until when the invited players' spots are kept. The server's. */
+  savedUntil?: string;
+  /** 'save_spot': how many invited players have not joined yet. Each keeps a spot while one is free (savedSpots). */
+  savedFor?: number;
   /** The people in the poster's groups (Groups, migration 67) see it too. */
   includeGroups?: boolean;
   /** Who was invited. The poster has the whole list; an invited player only themselves. */
@@ -2128,7 +2136,7 @@ export interface HitRequest {
 }
 
 /** Who sees a hit first: 'everyone' is the same as leaving it out. */
-export type HitAudience = 'everyone' | 'invite_first' | 'invite_only';
+export type HitAudience = 'everyone' | 'save_spot' | 'invite_first' | 'invite_only';
 
 /* ------------------------------ Shared links ----------------------------- */
 
