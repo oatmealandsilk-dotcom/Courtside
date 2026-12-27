@@ -58,7 +58,7 @@ import { canSetLength, statsWithLength, withLength } from '@/features/activity/s
 import { keptAvgHr, keptKcal } from '@/features/activity/manualStats';
 import { OPPONENT_MAX, REFUSALS, maxTagsFor, canTagKind, firstName, isActive, localRefusal, mirrorCopy, nameFor, patchWith, reconcileWith, refusalWords, roleOn, tagsOnSession, withEntry, withOnNewPost } from '@/features/activity/sessionTags';
 import { duration } from '@/lib/format';
-import { forgetReferrer, isWaitlistCode, peekReferrer } from '@/features/invite/referral';
+import { forgetReferrer, handleFromText, isTrackedCode, isWaitlistCode, peekReferrer } from '@/features/invite/referral';
 import { asHitMiles, endOfToday } from '@/features/players/openToHit';
 import { proofLinkKept, proofLinkOk, shownUnverified, withClaim } from '@/features/players/ratingProof';
 import { pickNutritionExport } from '@/features/health/cronometer';
@@ -11132,6 +11132,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const claimInviteCode = useCallback(async (code: string): Promise<InviteCodeResult> => {
     if (!live(stateRef.current.currentUserId)) return demoApi.demoInviteOpen() ? demoApi.demoClaimInvite(code) : { error: 'offline' };
     const r = await remote.claimInviteCode(code).catch((): InviteCodeResult => ({ error: 'offline' }));
+    // A code counted on its own (referral.ts), typed rather than tapped: its sign-up counted too, once per account.
+    const typed = handleFromText(code);
+    if (r.ok && isTrackedCode(typed)) void remote.noteSignupSource(typed);
     if (r.ok && r.followed) showInviterFollow(r.id, r.handle);
     return r;
   }, []);

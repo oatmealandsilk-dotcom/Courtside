@@ -133,7 +133,8 @@ export function InvitedBy({ initial, search, preview, claim, skipLabel = 'No one
 
   const confirm = async () => {
     // Exactly the account they tapped; only an older server with no list at all goes by the typed code.
-    const code = found ? found.handle : blind ? handleFromText(text) : '';
+    // (By their code when that is what was typed, so a code counted on its own is; it belongs to the same account.)
+    const code = found ? (found.code && found.code === handleFromText(text) ? found.code : found.handle) : blind ? handleFromText(text) : '';
     if (!code || saving) return;
     setSaving(true);
     const r = await claim(code);
