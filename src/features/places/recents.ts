@@ -1,6 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import type { TaggedCourt } from '@/data/types';
+import { milesBetween } from '@/features/players/geo';
+import { plain } from '@/features/search/words';
 
 /**
  * The places you tagged posts with before, kept on this device for each
@@ -28,6 +30,22 @@ const valid = (r: unknown): r is RecentPlace => {
   return !c || (typeof c.id === 'string' && typeof c.name === 'string' && typeof c.lat === 'number' && typeof c.lng === 'number');
 };
 
+/**
+ * One club can be two entries on the map (The Raleigh Raquet Club is), and
+ * which of them stands for it depends on where you are. So two courts are
+ * the same place by id, or by the same name within a mile and a half, the
+ * way the court lists read them (courtRows in players/courts).
+ */
+export const sameCourtPlace = (a: TaggedCourt, b: TaggedCourt) =>
+  a.id === b.id || (plain(a.name) === plain(b.name) && milesBetween(a, b) <= 1.5);
+
+const sameRecent = (a: RecentPlace, b: RecentPlace) => (a.court && b.court
+  ? sameCourtPlace(a.court, b.court)
+  : !a.court && !b.court && a.value.toLowerCase() === b.value.toLowerCase());
+
+/** Each place once, its newest kept: lists saved before one club's two entries counted as one hold it twice. */
+const eachOnce = (list: RecentPlace[]) => list.filter((r, i) => !list.slice(0, i).some((newer) => sameRecent(newer, r)));
+
 /** Reads the lists from the device. Started as Add location opens, so they are there by its first frame. */
 export function warmRecentPlaces(): Promise<void> {
   if (all) return Promise.resolve();
@@ -38,7 +56,7 @@ export function warmRecentPlaces(): Promise<void> {
         const out: Record<string, RecentPlace[]> = {};
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
           for (const [account, list] of Object.entries(parsed as Record<string, unknown>)) {
-            if (Array.isArray(list)) out[account] = list.filter(valid).slice(0, KEEP);
+            if (Array.isArray(list)) out[account] = eachOnce(list.filter(valid)).slice(0, KEEP);
           }
         }
         all = out;
@@ -58,10 +76,9 @@ export function recentPlaces(accountId: string): RecentPlace[] | null {
 export function rememberPlace(accountId: string, value: string, court?: TaggedCourt): void {
   const v = value.trim();
   if (!v) return;
-  const same = (r: RecentPlace) => (court ? r.court?.id === court.id : !r.court && r.value.toLowerCase() === v.toLowerCase());
   const save = () => {
     const mine = all?.[accountId] ?? [];
-    all = { ...(all ?? {}), [accountId]: [{ value: v, court, at: Date.now() }, ...mine.filter((r) => !same(r))].slice(0, KEEP) };
+    all = { ...(all ?? {}), [accountId]: eachOnce([{ value: v, court, at: Date.now() }, ...mine]).slice(0, KEEP) };
     AsyncStorage.setItem(KEY, JSON.stringify(all)).catch(() => { /* kept for this visit only */ });
   };
   // Never write over lists not read yet.

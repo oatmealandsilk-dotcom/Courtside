@@ -2,10 +2,10 @@ import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } f
 import { Keyboard, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type TextInput } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { MentionSuggestions } from '@/components/MentionSuggestions';
+import { MentionDrop } from '@/components/session/MentionDrop';
 import { TextBox } from '@/components/ui/TextBox';
-import { useMentionCandidates, type MentionCandidate } from '@/features/mentions/useMentionCandidates';
-import { useRevealOnFocus } from '@/lib/keyboardScroll';
+import { useMentionCandidates } from '@/features/mentions/useMentionCandidates';
+import { useRevealOnFocus, type Measurable } from '@/lib/keyboardScroll';
 import { activeMention, applyMention } from '@/lib/mentions';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale, colors, font, spacing, typography } from '@/theme';
@@ -16,13 +16,10 @@ import { TextScale, colors, font, spacing, typography } from '@/theme';
  * written where they will show, in the post's preview: no boxes, borders or labels around them (what made the old
  * page "feel too much like a google doc"), big comfortable type, the caret in the brand's green. A tap on the title or
  * on "How did it go?" puts you straight into writing; Return on the title goes on to the description. The page shows
- * Done in its top corner while you write (`onWriting`), and the names for an @ just over the keyboard (`onMentioning`,
- * drawn by MentionDock), so nothing on the page moves while you type.
+ * Done in its top corner while you write (`onWriting`), and the names for an @ drop down right under the words
+ * (MentionDrop; owner, Dec 26: "@ here should drop down not go over").
  */
 export const DESCRIPTION_HINT = 'How did it go? Use @ to tag someone.';
-
-/** The @ names to offer, and what a tap on one does; null while no @name is being typed. */
-export type Mentioning = { candidates: MentionCandidate[]; pick: (handle: string) => void } | null;
 
 export interface PostWritingHandle {
   /** Done: puts the keyboard away. */
@@ -45,7 +42,6 @@ export const PostWriting = forwardRef<PostWritingHandle, {
   onBody: (next: string) => void;
   bodyMax: number;
   onWriting: (writing: boolean) => void;
-  onMentioning: (mentioning: Mentioning) => void;
   /**
    * Posting as steps, step 2 (features/compose/postFlow; owner, Dec 14 round 2: "make the post so that it looks like the
    * real post how it would"): the words in the feed card's own type, at its own sizes and gaps, so the post typed into is
@@ -70,7 +66,7 @@ export const PostWriting = forwardRef<PostWritingHandle, {
   bodyLabel?: string;
   /** With `look`: the most lines the card shows of the description. */
   bodyLines?: number;
-}>(function PostWriting({ title, onTitle, titleHint, titleMax, body, onBody, bodyMax, onWriting, onMentioning, look, noTitle = false, between, middle, bodyHint, bodyLabel = 'Description', bodyLines }, ref) {
+}>(function PostWriting({ title, onTitle, titleHint, titleMax, body, onBody, bodyMax, onWriting, look, noTitle = false, between, middle, bodyHint, bodyLabel = 'Description', bodyLines }, ref) {
   const styles = useThemedStyles(styleDefinitions);
   const titleBox = useRef<TextInput>(null);
   const bodyBox = useRef<TextInput>(null);
@@ -90,21 +86,27 @@ export const PostWriting = forwardRef<PostWritingHandle, {
 
   const mention = focus === 'body' ? activeMention(body, caret) : null;
   const candidates = mention ? candidatesFor(mention.query) : [];
-  const offered = mention && candidates.length ? `${mention.start}|${mention.query}|${caret}|${candidates.map((c) => c.user.id).join(',')}` : '';
-  useEffect(() => {
-    if (!mention || !candidates.length) { onMentioning(null); return; }
-    onMentioning({
-      candidates,
-      pick: (handle) => {
-        const next = applyMention(body, mention.start, caret, handle);
-        onBody(next.text);
-        setCaret(next.caret);
-        // The caret after the name, once the new words have landed.
-        setTimeout(() => bodyBox.current?.setNativeProps?.({ selection: { start: next.caret, end: next.caret } }), 0);
-      },
-    });
-  }, [offered]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => onMentioning(null), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const pick = (handle: string) => {
+    if (!mention) return;
+    const next = applyMention(body, mention.start, caret, handle);
+    onBody(next.text);
+    setCaret(next.caret);
+    // The caret after the name, once the new words have landed. (A browser takes it on the box itself.)
+    setTimeout(() => {
+      if (WEB) (bodyBox.current as unknown as HTMLTextAreaElement | null)?.setSelectionRange?.(next.caret, next.caret);
+      else bodyBox.current?.setNativeProps?.({ selection: { start: next.caret, end: next.caret } });
+    }, WEB ? 16 : 0);
+  };
+  // What stays in sight over the names: from about the line the @ is on to the end of the description, so a long one
+  // still leaves the list room.
+  const spot = useRef(0);
+  spot.current = mention && body.length ? mention.start / body.length : 0;
+  const typingLine = useRef<Measurable>({
+    measureInWindow: (cb) => bodyBox.current?.measureInWindow((x, y, w, h) => {
+      const keep = Math.min(h, h * (1 - spot.current) + BODY_LINE);
+      cb(x, y + h - keep, w, keep);
+    }),
+  }).current;
 
   // On an iPhone or Android, the box is kept clear of the keyboard if the keys would cover it (it sits high on the
   // page, so they seldom do). A browser does that itself: asked to as well, it moved the page.
@@ -182,55 +184,11 @@ export const PostWriting = forwardRef<PostWritingHandle, {
           <Text numberOfLines={bodyLines} maxFontSizeMultiplier={TextScale.BODY} style={[styles.restText, score && styles.scoreRestText]}>{restWords}</Text>
         </View>
       ) : null}
+      <MentionDrop candidates={candidates} typed={mention?.query ?? ''} onPick={pick} line={typingLine} />
       </View>
     </View>
   );
 });
-
-/** The @ names, docked just over the keyboard (Instagram's), so the words being typed never move to make room. */
-export function MentionDock({ mentioning }: { mentioning: Mentioning }) {
-  const styles = useThemedStyles(styleDefinitions);
-  const lift = useKeyboardLift();
-  // In a browser, pressing a name would first take the caret out of the description (and with it the names): the
-  // press is kept from moving the focus, so the name goes in and you write on. (A phone keeps the keyboard up itself.)
-  const dock = useRef<View>(null);
-  const shown = !!mentioning;
-  useEffect(() => {
-    const node = dock.current as unknown as HTMLElement | null;
-    if (!WEB || !shown || !node?.addEventListener) return undefined;
-    const keep = (e: Event) => e.preventDefault();
-    node.addEventListener('mousedown', keep);
-    return () => node.removeEventListener('mousedown', keep);
-  }, [shown]);
-  if (!mentioning) return null;
-  return (
-    <View ref={dock} style={[styles.dock, { bottom: lift }]}>
-      <MentionSuggestions candidates={mentioning.candidates} onPick={mentioning.pick} maxHeight={188} />
-    </View>
-  );
-}
-
-/** How far the keyboard's top is from the foot of the page: its height on a phone, the browser's own keys on the web. */
-function useKeyboardLift(): number {
-  const [lift, setLift] = useState(0);
-  useEffect(() => {
-    if (WEB) {
-      const vv = typeof window !== 'undefined' ? window.visualViewport : null;
-      if (!vv) return undefined;
-      const set = () => setLift(Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)));
-      set();
-      vv.addEventListener('resize', set);
-      vv.addEventListener('scroll', set);
-      return () => { vv.removeEventListener('resize', set); vv.removeEventListener('scroll', set); };
-    }
-    const ios = Platform.OS === 'ios';
-    const up = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', (e) => setLift(e.endCoordinates.height));
-    const down = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setLift(0));
-    if (Keyboard.isVisible()) setLift(Keyboard.metrics()?.height ?? 0);
-    return () => { up.remove(); down.remove(); };
-  }, []);
-  return lift;
-}
 
 const styleDefinitions = StyleSheet.create({
   wrap: { marginTop: spacing.sm },
@@ -258,5 +216,4 @@ const styleDefinitions = StyleSheet.create({
   scoreDescription: { marginTop: 0 },
   scoreBody: { fontSize: 15, lineHeight: SCORE_LINE, minHeight: SCORE_LINE },
   scoreRestText: { fontSize: 15, lineHeight: SCORE_LINE },
-  dock: { position: 'absolute', left: 0, right: 0, paddingHorizontal: spacing.md, paddingBottom: spacing.sm },
 });

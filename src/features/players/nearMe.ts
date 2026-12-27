@@ -25,7 +25,7 @@ import { useApp } from '@/store/AppContext';
 export const townLabel = (location: string | undefined) => (location ?? '').split(',')[0].trim();
 
 /** A player in your town, by the town on their profile only. */
-export interface TownPlayer { user: User; town: string }
+export interface TownPlayer { user: User; town: string; /** A friend who tapped Up to hit (friendUp), whether or not their ring is on. */ up?: boolean }
 
 /**
  * The players in your town for Near me, most recently active first. Asks the

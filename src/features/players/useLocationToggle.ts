@@ -271,7 +271,7 @@ export function useCheckIn(where: TipSpot = 'card', zoom?: CheckInZoomHooks): Ch
         const span = litSpan();
         showToast({
           title: litLine(span),
-          body: court ? `${court} shows you’re here too.` : seenWords('Friends who follow you back can see you on the map.', 'Friends who follow you back see you in Open to hit.'),
+          body: court ? `${court} shows you’re here too.` : seenWords('Friends who follow you back can see you on the map.', 'Friends who follow you back see you’re up to hit.'),
           // The one-line look's words, should he pick it (theme/look TOAST_LOOK): "Up to hit till 10pm · friends can see you".
           line: court ? `Up to hit ${span} · ${court} shows you too` : `Up to hit ${span} · friends can see you`,
           about: 'up-to-hit',
