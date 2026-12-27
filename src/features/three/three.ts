@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Platform } from 'react-native';
 
 import type { FeedGroup, ID, User } from '@/data/types';
-import { peekReferrer, peekShareTarget } from '@/features/invite/referral';
+import { cameByTrackedCode, peekReferrer, peekShareTarget } from '@/features/invite/referral';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useApp } from '@/store/AppContext';
 
@@ -162,9 +162,10 @@ function useInvited(me: ID | null, ask: () => Promise<{ id?: ID } | null>): bool
     let again: ReturnType<typeof setTimeout> | undefined;
     const look = async (tries: number) => {
       // An invite link still to be claimed counts already.
-      const [who, link] = await Promise.all([ask().catch(() => null), peekReferrer()]);
+      const [who, kept, tracked] = await Promise.all([ask().catch(() => null), peekReferrer(), cameByTrackedCode()]);
+      const link = !!kept || tracked;
       if (!live) return;
-      if (who || link || !isSupabaseConfigured) setGot({ me, invited: !!who?.id || !!link });
+      if (who || link || !isSupabaseConfigured) setGot({ me, invited: !!who?.id || link });
       else if (tries) again = setTimeout(() => { void look(tries - 1); }, 2000);
       else setGot({ me, invited: true });
     };
