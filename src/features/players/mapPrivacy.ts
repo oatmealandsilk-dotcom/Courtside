@@ -32,7 +32,7 @@ import { seenWords } from '@/features/players/mapPeople';
  * (app/map-visibility, Dec 15, fix 6: short lines, every promise kept).
  */
 export const CONSENT_CHOICES: { value: MapVisibility; label: string; line: string }[] = [
-  { value: 'mutuals', label: 'Friends · people you both follow', line: seenWords('They see your pin on the map, only when you tap Up to hit.', 'They see you in Open to hit, only when you tap Up to hit.') },
+  { value: 'mutuals', label: 'Friends · people you both follow', line: seenWords('They see your pin on the map, only when you tap Up to hit.', 'They see you’re up to hit, only when you tap Up to hit.') },
   { value: 'none', label: 'No one', line: seenWords('You never show on the map.', 'No one sees when you’re up to hit.') },
 ];
 

@@ -77,7 +77,7 @@ export function FilledFace({ face, size, width, top = 2, bare = false, onPress }
       <View style={{ width: box, height: box, alignItems: 'center', justifyContent: 'center' }}>
         <Avatar name={face.user.name} seed={face.user.avatarSeed} uri={face.user.avatarUrl} size={size} ring={face.user.isCoach} />
       </View>
-      <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.fillName}>{face.user.name.split(' ')[0]}</Text>
+      <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={[styles.fillName, bare && styles.fillNameQuiet]}>{face.user.name.split(' ')[0]}</Text>
       {/* Two short lines, each kept whole: "Usually" / "evenings". */}
       {bare ? null : <View style={styles.fillLines}>
         <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.fillLine}>{face.lines[0]}</Text>
@@ -184,6 +184,8 @@ const styleDefinitions = StyleSheet.create({
   hotText: { ...font('700'), fontSize: 12, color: colors.brandInk, fontVariant: ['tabular-nums'] },
   fillItem: { alignItems: 'center', gap: 3, paddingBottom: 2 },
   fillLines: { alignSelf: 'stretch', alignItems: 'center' },
+  // Beside the people who are up, a regular's name steps back.
+  fillNameQuiet: { color: colors.textMuted },
   fillName: { ...typography.smallStrong, color: colors.text, marginTop: 2 },
   fillLine: { ...typography.caption, ...font('500'), letterSpacing: 0, color: colors.textMuted, textAlign: 'center' },
   divider: { width: StyleSheet.hairlineWidth, backgroundColor: colors.borderStrong, marginHorizontal: 6, alignSelf: 'flex-start' },

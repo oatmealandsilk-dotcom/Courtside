@@ -59,14 +59,15 @@ import { keptAvgHr, keptKcal } from '@/features/activity/manualStats';
 import { OPPONENT_MAX, REFUSALS, maxTagsFor, canTagKind, firstName, isActive, localRefusal, mirrorCopy, nameFor, patchWith, reconcileWith, refusalWords, roleOn, tagsOnSession, withEntry, withOnNewPost } from '@/features/activity/sessionTags';
 import { duration } from '@/lib/format';
 import { forgetReferrer, handleFromText, isTrackedCode, isWaitlistCode, peekReferrer } from '@/features/invite/referral';
-import { asHitMiles, endOfToday } from '@/features/players/openToHit';
+import { cleanHitNote, youAreUp, type HitNoteSaved } from '@/features/players/hitNote';
+import { asHitMiles, endOfToday, isOpenToHit } from '@/features/players/openToHit';
 import { proofLinkKept, proofLinkOk, shownUnverified, withClaim } from '@/features/players/ratingProof';
 import { pickNutritionExport } from '@/features/health/cronometer';
 import { nearestPlace } from '@/data/locations';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { appleWouldAsk, getPosition, recentPosition } from '@/lib/geo';
 import { simCheckIn, simFeedPage, simLog, simThreadFetch } from '@/lib/simDriver';
-import { checkInEnds } from '@/features/players/checkIn';
+import { checkInEnds, liveCheckIn } from '@/features/players/checkIn';
 import { shrinkPhoto } from '@/features/compose/shrinkPhoto';
 import { smallCoverOf } from '@/lib/smallCover';
 import { mediaFields, type PostMediaChange, type PostMediaFields } from '@/features/posts/postMedia';
@@ -106,6 +107,7 @@ import { noteTimeZone } from '@/features/recap/timeZone';
 import { lastWeekStart } from '@/features/recap/recap';
 import { warmRecapAway } from '@/features/recap/recapAway';
 import { learned as learnedTip } from '@/features/tips/tips';
+import { demoHitNotes } from '@/data/mock/presence';
 import { emptyCourtLife, useCourtLife, type CourtLifeActions, type CourtLifeState } from '@/store/courtLife';
 import { forgetLinkPreviews } from '@/features/messages/linkPreview';
 import { groupInviteText } from '@/features/groups/inviteMessage';
@@ -619,6 +621,10 @@ interface AppState extends Bootstrap, CourtLifeState, FeedGroupsState, LiveSessi
   lastSeen: Record<ID, LastSeen>;
   /** Whether the last spots have come down once since signing in, so an empty map is known to be empty, not still loading. */
   lastSeenLoaded: boolean;
+  /** The short notes people up to hit put by their face, yours included (migration 270). */
+  hitNotes: Record<ID, string>;
+  /** Notes can be written here: the demo, or a database that has them. */
+  hitNotesReady: boolean;
   /**
    * Whether the database has the map's round 2 (migration 63: exact pins at
    * courts and for people who follow each other, "Who can see you on the
@@ -878,7 +884,7 @@ function signedOut(prev: AppState): AppState {
   return {
     ...prev, ...withoutUnsent(prev), currentUserId: null, onboardingComplete: false, healthIsReal: false, healthHistory: [], detectedActivities: [],
     // Friends' pins on the map go too: the next account never sees the last one's friends (Oct 28 review).
-    ...emptyCourtLife, ...emptyFeedGroups, ...emptyLiveSession, lastSeen: {}, lastSeenLoaded: false, sessionTags: [], partnerStreaks: null, newOnCourtside: null, townPlayers: null, cityBoards: {}, cityPages: {}, reviewRequests: null, reviewsOff: false, reviewsFailed: false,
+    ...emptyCourtLife, ...emptyFeedGroups, ...emptyLiveSession, lastSeen: {}, lastSeenLoaded: false, hitNotes: {}, sessionTags: [], partnerStreaks: null, newOnCourtside: null, townPlayers: null, cityBoards: {}, cityPages: {}, reviewRequests: null, reviewsOff: false, reviewsFailed: false,
     mapVisibility: isSupabaseConfigured ? undefined : prev.mapVisibility, teenMap: isSupabaseConfigured ? 'off' : prev.teenMap,
     autoLogSharing: isSupabaseConfigured ? undefined : prev.autoLogSharing,
     ...freshAccountSettings(),
@@ -960,6 +966,12 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
    * distance is shown to others, never a filter.
    */
   editOpenToHit: (until: string, miles: number | null) => void;
+  /** Asks again for the notes of these people who are up to hit, and yours. */
+  loadHitNotes: (ids: ID[]) => Promise<void>;
+  /** Saves your note while you are up to hit, or takes it off (null). It goes by itself when you are no longer up. */
+  saveHitNote: (note: string | null) => Promise<HitNoteSaved>;
+  /** Reports someone's note, with its words, and takes it off your screen. */
+  reportHitNote: (userId: ID) => Promise<boolean>;
   /** Live check while typing a new handle: ok, yours, invalid, taken or held. Null if the check is not available. */
   checkHandle: (handle: string) => Promise<HandleStatus | null>;
   /** Changes your handle. Throws with a plain-English reason when it cannot. */
@@ -2089,6 +2101,12 @@ function withMapRings(users: User[], seen: Record<ID, LastSeen>, me: ID | null, 
 /** How long Find Players' own copy may stand in for the map's fresh load before it is taken back off. */
 const MAP_COPY_BRIDGE_MS = 8000;
 
+/** The notes with this person's put in, or taken out (null). */
+function withHitNote(notes: Record<ID, string>, who: ID, note: string | null): Record<ID, string> {
+  const { [who]: _was, ...rest } = notes;
+  return note ? { ...rest, [who]: note } : rest;
+}
+
 const isRefusal = (result: string): result is GroupRefusal | 'failed' => ['blocked', 'teen', 'full', 'not-admin', 'words', 'failed'].includes(result);
 
 // In a browser, WHOOP's tennis sign-in (and Fitbit's, Oura's or Polar's) comes
@@ -2989,6 +3007,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     agesOnProfiles: null,
     lastSeen: {},
     lastSeenLoaded: false,
+    hitNotes: isSupabaseConfigured ? {} : demoHitNotes,
+    hitNotesReady: !isSupabaseConfigured,
     mapLive: isSupabaseConfigured ? null : true,
     mapVisibility: isSupabaseConfigured ? undefined : readDemoVisibility(),
     autoLogSharing: isSupabaseConfigured ? undefined : readDemoAutoLogSharing(),
@@ -5262,6 +5282,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const locationTurn = useRef(0);
 
   /* Check in / Check out (migration 189): the only way your spot ever reaches the server. */
+  // Notes while up to hit (migration 270). A turn for each change to yours, so a slow load never puts back an older one;
+  // and the ones reported, which stay off this phone.
+  const hitNoteTurn = useRef(0);
+  const reportedHitNotes = useRef<Record<ID, string>>({});
+  /** You are no longer up: your note goes with it, so it is never there the next time you are up. */
+  const endHitNote = useCallback((me: ID) => {
+    if (!stateRef.current.hitNotes[me]) return;
+    hitNoteTurn.current += 1;
+    setState((prev) => ({ ...prev, hitNotes: withHitNote(prev.hitNotes, me, null) }));
+    if (live(me)) void remote.setHitNote(null).catch(() => 'failed');
+  }, []);
+  /** Up for longer than before: the server keeps a note until you were up when it was saved, so it is told again.
+   *  The same words never reach more people than they did (set_hit_note). */
+  const keepHitNote = useCallback((me: ID) => {
+    const note = stateRef.current.hitNotes[me];
+    if (note && live(me)) void remote.setHitNote(note).catch(() => 'failed');
+  }, []);
+
   const checkInOnMap = useCallback(async (onFix?: (at: { lat: number; lng: number }) => void, onAllowed?: () => void, instant = false, seen?: { early?: (at: { lat: number; lng: number }) => void; read?: (at: { lat: number; lng: number }) => void }): Promise<string | null> => {
     const me = stateRef.current.currentUserId;
     if (!me) return 'Log in first.';
@@ -5335,6 +5373,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     if (!instant) haptics.commit();
     placeMine(fix, got.until);
+    keepHitNote(me);
     void loadLastSeen();
     onFix?.({ lat: fix.lat, lng: fix.lng });
     return null;
@@ -5356,6 +5395,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ...outOfCourts(prev),
       lastSeen: prev.lastSeen[me] ? Object.fromEntries(Object.entries(prev.lastSeen).filter(([id]) => id !== me)) : prev.lastSeen,
     }));
+    if (!isOpenToHit(stateRef.current.users.find((u) => u.id === me))) endHitNote(me);
     if (!live(me)) return;
     spotGen.current += 1;
     // Two calls: the server's own check_out_of_map leaves a court's check-in alone (migration 209).
@@ -10593,12 +10633,57 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }, () => { if (!stateRef.current.users.find((u) => u.id === me)?.isPrivate) letIn(); });
   }, [requireUser, patchCurrentUser, acceptFollowRequest]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const loadHitNotes = useCallback(async (ids: ID[]) => {
+    const me = stateRef.current.currentUserId;
+    if (!live(me)) return;
+    const turn = hitNoteTurn.current;
+    const notes = await remote.fetchHitNotes([me!, ...ids]).catch(() => null);
+    if (!notes || stateRef.current.currentUserId !== me) return;
+    if (notes === 'missing') { setState((prev) => (prev.hitNotesReady ? { ...prev, hitNotesReady: false } : prev)); return; }
+    setState((prev) => {
+      const next = Object.fromEntries(Object.entries(notes).filter(([id, note]) => reportedHitNotes.current[id] !== note));
+      // Yours was changed here while this was on its way: what you just wrote stands.
+      if (turn !== hitNoteTurn.current) { delete next[me!]; if (prev.hitNotes[me!]) next[me!] = prev.hitNotes[me!]; }
+      return { ...prev, hitNotes: next, hitNotesReady: true };
+    });
+  }, []);
+
+  const saveHitNote = useCallback(async (words: string | null): Promise<HitNoteSaved> => {
+    const me = requireUser();
+    const note = cleanHitNote(words) || null;
+    if (note && !youAreUp(stateRef.current.users.find((u) => u.id === me), stateRef.current.lastSeen)) return 'not-up';
+    if (live(me)) {
+      const saved = await remote.setHitNote(note).catch(() => 'failed' as const);
+      if (saved !== 'saved') return saved;
+      if (stateRef.current.currentUserId !== me) return 'saved';
+    }
+    hitNoteTurn.current += 1;
+    setState((prev) => ({ ...prev, hitNotes: withHitNote(prev.hitNotes, me, note) }));
+    return 'saved';
+  }, [requireUser]);
+
+  const reportHitNote = useCallback((userId: ID): Promise<boolean> => {
+    const note = stateRef.current.hitNotes[userId];
+    if (!note) return Promise.resolve(false);
+    reportedHitNotes.current[userId] = note;
+    setState((prev) => ({ ...prev, hitNotes: withHitNote(prev.hitNotes, userId, null) }));
+    return reportUser(userId, `profile:${userId}`, `Up to hit note: “${note}”`).then((filed) => {
+      // Not sent: it comes back, so it can be reported again.
+      if (!filed) {
+        delete reportedHitNotes.current[userId];
+        setState((prev) => ({ ...prev, hitNotes: withHitNote(prev.hitNotes, userId, prev.hitNotes[userId] ?? note) }));
+      }
+      return filed;
+    });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const setOpenToHit = useCallback((on: boolean) => {
     const me = requireUser();
     const until = on ? endOfToday() : undefined;
     const was = stateRef.current.users.find((u) => u.id === me)?.openToHitUntil;
     // The switch that sets it gives the tap (Toggle's `haptic`), the moment it flips.
     patchCurrentUser((u) => ({ ...u, openToHitUntil: until }));
+    if (!on && !liveCheckIn(stateRef.current.lastSeen, me)) endHitNote(me);
     if (!live(me)) return;
     void remote.updateProfile(me, { openToHitUntil: until ?? null }).catch(() => false).then((ok) => {
       // Not saved: nobody else sees it, so the switch goes back (unless a later tap has changed it since) and says so.
@@ -10606,7 +10691,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (stateRef.current.users.find((u) => u.id === me)?.openToHitUntil !== until) return;
       patchCurrentUser((u) => (u.openToHitUntil === until ? { ...u, openToHitUntil: was } : u));
       haptics.untap();
-      showToast({ title: on ? 'Couldn’t turn on Open to hit today' : 'Couldn’t turn off Open to hit today', body: 'Check your connection and try again.', icon: 'cloud-offline-outline' });
+      showToast({ title: on ? 'Couldn’t turn on Up to hit today' : 'Couldn’t turn off Up to hit today', body: 'Check your connection and try again.', icon: 'cloud-offline-outline' });
     });
   }, [requireUser, patchCurrentUser]);
 
@@ -10622,6 +10707,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const untilSaved = remote.updateProfile(me, { openToHitUntil: until }).catch(() => false);
     // The distance only when it changed. Before migration 120 ('missing') it stays on this phone, and others read any distance.
     const milesSaved: Promise<boolean | 'missing'> = nextMiles === wasMiles ? Promise.resolve(true) : remote.setOpenToHitMiles(nextMiles ?? null).catch(() => false);
+    void untilSaved.then((ok) => { if (ok && stateRef.current.currentUserId === me) keepHitNote(me); });
     void Promise.all([untilSaved, milesSaved]).then(([okUntil, okMiles]) => {
       if ((okUntil && okMiles !== false) || stateRef.current.currentUserId !== me) return;
       // Not saved: put back what the server still has (unless a later change has replaced it since), and say so.
@@ -10632,7 +10718,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         ...(okMiles === false && now?.openToHitMiles === nextMiles ? { openToHitMiles: wasMiles } : {}),
       }));
       haptics.untap();
-      showToast({ title: 'Couldn’t save Open to hit', body: 'Check your connection and try again.', icon: 'cloud-offline-outline' });
+      showToast({ title: 'Couldn’t save Up to hit', body: 'Check your connection and try again.', icon: 'cloud-offline-outline' });
     });
   }, [requireUser, patchCurrentUser]);
 
@@ -11751,6 +11837,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setPrivateAccount,
       setOpenToHit,
       editOpenToHit,
+      loadHitNotes,
+      saveHitNote,
+      reportHitNote,
       checkHandle,
       changeHandle,
       wordsRefused,
@@ -12034,6 +12123,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setPrivateAccount,
       setOpenToHit,
       editOpenToHit,
+      loadHitNotes,
+      saveHitNote,
+      reportHitNote,
       checkHandle,
       changeHandle,
       wordsRefused,
