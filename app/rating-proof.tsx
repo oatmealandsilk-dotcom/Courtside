@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { Button, EmptyState, Screen } from '@/components/ui';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { RatingProofField } from '@/components/RatingProofField';
+import { goToTab } from '@/features/navigation/startTab';
 import { proofLinkKept, proofLinkOk } from '@/features/players/ratingProof';
 import { ratingText } from '@/features/players/tennisProfile';
 import { goBack } from '@/lib/goBack';
@@ -34,7 +35,7 @@ export default function RatingProof() {
   if (!claim) {
     return (
       <Screen title="Your rating link" compactTitle onBack={back}>
-        <EmptyState icon="checkmark-circle-outline" title="Nothing to check" body="Your rating shows on your profile." />
+        <EmptyState icon="checkmark-circle-outline" title="Nothing to check" body="Your rating shows on your profile." action={{ label: 'Go to your profile', onPress: () => goToTab('/profile') }} />
       </Screen>
     );
   }

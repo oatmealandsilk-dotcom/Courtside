@@ -13,6 +13,7 @@ import { openPlayer } from '@/features/navigation/openPlayer';
 import { useFindable } from '@/features/people/findable';
 import { useSuggestedPlayers, type SuggestionKind } from '@/features/people/suggestions';
 import { goBack } from '@/lib/goBack';
+import { wayOn } from '@/lib/wayOn';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
@@ -174,7 +175,7 @@ function ListOf({ ids, title }: { ids: string[]; title: string }) {
         <View style={styles.bleed}>
           {people.map((u, i) => <PersonRow key={u.id} user={u} first={i === 0} onPress={() => openPlayer(u.id, currentUserId)} />)}
         </View>
-      ) : <EmptyState icon="people-outline" title="No one to show" />}
+      ) : <EmptyState icon="people-outline" title="No one to show" action={wayOn.findPlayers} />}
     </Screen>
   );
 }

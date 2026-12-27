@@ -1,6 +1,6 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/goBack';
 import { wayOn } from '@/lib/wayOn';
@@ -31,6 +31,8 @@ import { shownName } from '@/features/people/shownName';
  */
 export default function Likes() {
   const styles = useThemedStyles(styleDefinitions);
+  // On the narrowest phones "Not verified" goes under the rating: beside it there is no room before Follow.
+  const narrow = useWindowDimensions().width < 350;
   const params = useLocalSearchParams<{ id?: string; kind?: string; set?: string }>();
   // "played": the players who accepted their tag on the post's session (migration 62), the "+2" over a clip.
   const played = params.set === 'played';
@@ -114,14 +116,14 @@ export default function Likes() {
                   <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={48} ring={user.isCoach} />
                   {/* The words own the hairline (PersonRow's way): it runs from them, above every row but the first. */}
                   <View style={[styles.body, i > 0 && styles.rule]}>
-                    <View style={{ flex: 1, gap: 3 }}>
+                    <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
                       <View style={styles.nameLine}>
                         <Text style={styles.name} numberOfLines={1}>{shownName(user)}</Text><OfficialCheck userId={user.id} size={13} />
                         <StreakFlame days={shownStreak(user, currentUserId)} />
                       </View>
                       {/* Their real name above is the only name: the @handle is on their profile (Dec 15). */}
                       <View style={styles.meta}>
-                        <LevelPill profile={user.profile} userId={user.id} small />
+                        <LevelPill profile={user.profile} userId={user.id} small stacked={narrow} style={narrow && styles.levelNarrow} />
                       </View>
                     </View>
                     {isMe ? <Text style={styles.you}>You</Text> : (
@@ -156,6 +158,7 @@ const styleDefinitions = StyleSheet.create({
   nameLine: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
   // A name in a row: 16 at medium, as PersonRow and DESIGN's rows set it.
   name: { ...font('500'), fontSize: 16, color: colors.text, flexShrink: 1 },
+  levelNarrow: { alignItems: 'flex-start' },
   meta: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   you: { ...typography.smallStrong, color: colors.textMuted, paddingHorizontal: spacing.sm },
 });

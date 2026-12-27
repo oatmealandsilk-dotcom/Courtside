@@ -132,7 +132,7 @@ export const NavBar = React.memo(function NavBar({ state, navigation, feedUnder 
   const alerts = unseenCount(withoutInstantRows(notifications.filter((n) => n.userId === currentUserId && !blockedIds.includes(n.actorId)), instantsOn), detectedActivities);
   // The sidebar's bell counts CourtSide's own welcome too, until Notifications is first opened
   // (welcomeNote). Only the bell: it never adds to Profile's number in the bar, so a new
-  // player is not met with a red badge for something nobody did.
+  // player is not met with a badge for something nobody did.
   const welcome = useWelcomeNote(currentUser);
   const unseen = alerts + (welcome.unread ? 1 : 0);
   const insets = useSafeAreaInsets();
@@ -658,7 +658,8 @@ const styleDefinitions = StyleSheet.create({
     height: 16,
     borderRadius: 8,
     paddingHorizontal: 4,
-    backgroundColor: colors.danger,
+    // The brand's green, as the count on the bottom bar and the round buttons is.
+    backgroundColor: colors.brand,
     alignItems: 'center',
     justifyContent: 'center',
   },

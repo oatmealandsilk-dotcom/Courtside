@@ -4,6 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 
 import { DragSheet } from '@/components/DragSheet';
 import { Submit } from '@/components/sheet/SheetForm';
+import { EmptyState } from '@/components/ui';
 import type { ID } from '@/data/types';
 import { FlowHeader } from '@/features/groups/create/FlowHeader';
 import { InvitePeople, useSendGroupInvites } from '@/features/groups/create/InvitePeople';
@@ -14,6 +15,7 @@ import { useApp } from '@/store/AppContext';
 import { colors, spacing, typography } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { goBack } from '@/lib/goBack';
+import { wayOn } from '@/lib/wayOn';
 
 /*
  * "Invite" on a group's page and on its empty feed: the same last step as
@@ -85,7 +87,7 @@ export default function GroupInvite() {
   if (group) body = <InvitePeople groupId={group.id} groupName={group.name} picked={picked} onPicked={setPicked} />;
   else if (loading) body = <View style={styles.center}><ActivityIndicator color={colors.textFaint} /><Text style={styles.note}>Opening the group…</Text></View>;
   else if (off) body = <Text style={styles.note}>Groups didn’t load. Check your connection and try again.</Text>;
-  else body = <Text style={styles.note}>You’re not in this group anymore.</Text>;
+  else body = <EmptyState icon="people-outline" title="You’re not in this group anymore" action={wayOn.findGroups} />;
 
   return (
     <DragSheet
