@@ -1,0 +1,73 @@
+# App Store pictures from a simulated iPhone 17 Pro Max (1320 x 2868), for the build going to Apple (Dec 27): the app at
+# the commit in .github/store-shots/commit, in demo mode (made-up players, no database, no logins). Temporary, like
+# map-video.yml: runs only when .github/store-shots changes on its branch, and is taken out when the pictures are done.
+name: Store pictures
+
+on:
+  push:
+    branches: [claude/project-thread-j0zshg]
+    paths: ['.github/store-shots/**', '.github/workflows/store-shots.yml']
+
+# write: only to put the pictures on a draft release, which is deleted afterwards.
+permissions:
+  contents: write
+
+concurrency:
+  group: store-shots
+  cancel-in-progress: true
+
+jobs:
+  shots:
+    runs-on: macos-26
+    timeout-minutes: 75
+    env:
+      EXPO_PUBLIC_SIM_DRIVER: '1'
+      EXPO_PUBLIC_SIM_SIGNED_IN: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: kit
+      - id: at
+        run: echo "commit=$(cat kit/.github/store-shots/commit)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.at.outputs.commit }}
+          path: code
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - id: app
+        uses: actions/cache/restore@v4
+        with:
+          path: built
+          key: store-shots-app-1-${{ steps.at.outputs.commit }}
+      - name: Build the demo app for the simulator
+        if: steps.app.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p out built && cd code
+          npm install --legacy-peer-deps > ../out/npm.log 2>&1
+          npx expo prebuild -p ios > ../out/prebuild.log 2>&1 || { tail -40 ../out/prebuild.log; exit 1; }
+          # Up to build 32 the map draws no friends (src/features/players/mapPeople.ts).
+          for p in ios/*/Info.plist; do /usr/libexec/PlistBuddy -c "Set :CFBundleVersion 34" "$p" || true; done
+          ws=$(ls -d ios/*.xcworkspace); scheme=$(basename "$ws" .xcworkspace)
+          xcodebuild -workspace "$ws" -scheme "$scheme" -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath dd ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGNING_ALLOWED=NO > ../out/xcodebuild.log 2>&1 || { grep "error:" ../out/xcodebuild.log | head -20; tail -20 ../out/xcodebuild.log; exit 1; }
+          cp -R dd/Build/Products/Release-iphonesimulator/*.app ../built/
+      - name: Keep the built app
+        if: steps.app.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: built
+          key: ${{ steps.app.outputs.cache-primary-key }}
+      - name: Take the pictures
+        timeout-minutes: 25
+        run: bash kit/.github/store-shots/shoot.sh
+      - name: Hand them over
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mkdir -p out && tar czf shots.tgz out
+          gh release create "store-shots-$GITHUB_RUN_ID" shots.tgz --draft --title "Store pictures (run $GITHUB_RUN_ID)" --notes "Working files, demo data only. Never published; deleted when done."
