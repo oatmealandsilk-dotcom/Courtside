@@ -9,7 +9,7 @@ import * as Clipboard from 'expo-clipboard';
 
 import { DragSheet } from '@/components/DragSheet';
 import { Avatar } from '@/components/ui';
-import type { AffiliateStats, Invitee } from '@/data/types';
+import type { AffiliateStats, Invitee, ReferralCandidate } from '@/data/types';
 import { AffiliateDashboard } from '@/features/invite/AffiliateDashboard';
 import { inviteLink, shortInviteLink } from '@/features/invite/referral';
 import { FRIENDS_LINE } from '@/features/invite/friendsWords';
@@ -76,6 +76,8 @@ export default function Invite() {
   const [copied, setCopied] = useState(false);
   const [joined, setJoined] = useState<number | null>(null);
   const [people, setPeople] = useState<Invitee[] | null>(null);
+  // For an affiliate: who joined without a code lately. Not waited for: the card keeps its size either way.
+  const [claimable, setClaimable] = useState<ReferralCandidate[] | null>(null);
   // Both asked for and answered (or failed): only then is the sheet sized to what is in it.
   const [loaded, setLoaded] = useState(false);
   const [contentH, setContentH] = useState(0);
@@ -100,6 +102,13 @@ export default function Invite() {
     ]).then(() => { if (on) setLoaded(true); });
     return () => { on = false; };
   }, [actions, onboarding, userId]);
+  const isAffiliate = !!affiliate;
+  useEffect(() => {
+    if (!isAffiliate) return undefined;
+    let on = true;
+    actions.fetchReferralCandidates().then((list) => { if (on) setClaimable(list); }, () => undefined);
+    return () => { on = false; };
+  }, [actions, isAffiliate, userId]);
   // Never kept waiting: past this the plain page shows (an affiliate's answer after it still brings the dashboard).
   useEffect(() => {
     if (affiliate !== undefined) return undefined;
@@ -187,6 +196,7 @@ export default function Invite() {
             onCopyCode={copyCode}
             onOpen={open}
             onClaim={() => router.replace('/invite-claim')}
+            claimable={claimable}
             tools={tools}
           />
         ) : mode === 'deciding' ? null : (
