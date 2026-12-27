@@ -9,7 +9,7 @@ import { ShadedMark } from '@/components/share/ShadedMark';
 import { useShareDensity } from '@/components/share/density';
 import { Duration, Figure } from '@/components/session/Duration';
 import type { ID, SessionDetail } from '@/data/types';
-import { resultWord, scoreLine } from '@/features/activity/format';
+import { headSource, resultWord, scoreLine } from '@/features/activity/format';
 import { ScoreBoard, boardSides, boxInks } from '@/components/session/ScoreBoard';
 import { sessionPeople } from '@/features/activity/sessionTags';
 import { distanceFigure } from '@/features/activity/workouts';
@@ -72,13 +72,14 @@ export function SessionStamp({ session, width, eyebrow, place, hidden = [], clea
       {clear ? null : <CardWash look={look} radius={20 * u} keepGlow />}
       <View style={styles.row}>
         <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={[styles.eyebrow, { fontSize: 10.5 * u, letterSpacing: 1.2 * u, color: look.eyebrow }, shade]}>{eyebrow}</Text>
+        {headSource(session) ? <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={{ ...font('600'), fontSize: 11.5 * u, color: look.ink, marginHorizontal: 8 * u, ...shade }}>{headSource(session)}</Text> : null}
         {result ? (
           <View style={[styles.pill, { height: 20 * u, borderRadius: 10 * u, paddingHorizontal: 8 * u, backgroundColor: look.pillFill }, clear && { borderWidth: Math.max(1, 1.6 * u), borderColor: look.ink }]}>
             <Text maxFontSizeMultiplier={TextScale.CHROME} style={{ ...font('700'), fontSize: 10.5 * u, color: look.pillInk, ...shade }}>{result}</Text>
           </View>
         ) : null}
       </View>
-      <Duration minutes={session.minutes} size={68 * u} color={look.figure} unitColor={look.muted} style={{ marginTop: 6 * u }} textStyle={shade} />
+      <Duration still minutes={session.minutes} size={68 * u} color={look.figure} unitColor={look.muted} style={{ marginTop: 6 * u }} textStyle={shade} />
       {/* The ScoreBoard (T1, Oct 22) in the stamp's own lettering; the pill above says the result. */}
       {score ? (
         <View style={{ marginTop: 4 * u }}>
@@ -87,7 +88,7 @@ export function SessionStamp({ session, width, eyebrow, place, hidden = [], clea
       ) : null}
       {far ? (
         <View style={{ marginTop: 2 * u }}>
-          <Figure value={far.value} part={far.value < 10 ? 'dec1' : 'int'} unit={far.unit} baseline size={24 * u} unitScale={0.5} color={look.figure} unitColor={look.muted} textStyle={shade} />
+          <Figure still value={far.value} part={far.value < 10 ? 'dec1' : 'int'} unit={far.unit} baseline size={24 * u} unitScale={0.5} color={look.figure} unitColor={look.muted} textStyle={shade} />
         </View>
       ) : null}
       {place ? (
@@ -103,7 +104,7 @@ export function SessionStamp({ session, width, eyebrow, place, hidden = [], clea
             {stats.map((st) => (
               <View key={st.label} style={{ gap: 2 * u }}>
                 <Text maxFontSizeMultiplier={TextScale.CHROME} style={{ ...font('500'), fontSize: 10.5 * u, color: look.muted, ...shade }}>{st.label}</Text>
-                <Figure value={st.value} unit={st.unit} baseline size={21 * u} unitScale={0.5} color={look.figure} unitColor={look.muted} textStyle={shade} />
+                <Figure still value={st.value} unit={st.unit} baseline size={21 * u} unitScale={0.5} color={look.figure} unitColor={look.muted} textStyle={shade} />
               </View>
             ))}
           </View>

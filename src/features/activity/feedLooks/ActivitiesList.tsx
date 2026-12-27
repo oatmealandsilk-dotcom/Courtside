@@ -27,7 +27,7 @@ import { PRESS_DIM } from '@/theme/press';
 import { useBarInset } from '@/features/navigation/barInset';
 import { TOP_BAND_HEIGHT, TOP_BAND_TOP } from '@/features/feed/topBand';
 import { ROW_TRAVEL, showRow } from '@/features/feed/topRowScroll';
-import { hasSessionStats, resultWord, scoreLine, whatWord } from '@/features/activity/format';
+import { hasSessionStats, headSource, resultWord, scoreLine, whatWord } from '@/features/activity/format';
 import { postHeadline, postWords } from '@/features/activity/postTitle';
 import { localDay } from '@/features/practice/stats';
 import { isSupabaseConfigured } from '@/lib/supabase';
@@ -301,8 +301,13 @@ function threeStats(s: SessionDetail): { label: string; value: string; unit?: st
 /**
  * The same two numbers as one line, Hevy's way: figures, and the words around them quieter.
  * "Won 6–3 7–5 · 1h 28m", "55m on court · 128 bpm". Each piece says whether it is a figure.
+ * A Garmin session's line starts with its name (headSource): it sits right under the title and is never the part cut off.
  */
 function inlineStats(s: SessionDetail): { text: string; figure: boolean }[] {
+  const named = headSource(s);
+  return [...(named ? [{ text: `${named} · `, figure: false }] : []), ...inlineNumbers(s)];
+}
+function inlineNumbers(s: SessionDetail): { text: string; figure: boolean }[] {
   const score = scoreLine(s);
   const time = duration(s.minutes);
   if (score) {
@@ -513,7 +518,9 @@ function GalleryHead({ post, author, ago, edited = false, menu = false, follow }
   /** "Score before the photo": the ••• at the end of this row (not of the buttons), the face and name a size up. */ menu?: boolean;
   /** A Follow at the end of the row, before any •••, for someone you can follow (CardFollow; CardProps' `follow`). */ follow?: FollowShown }) {
   const styles = useThemedStyles(styleDefinitions);
-  const place = placeOf(post, author);
+  // On the narrowest phones a Follow leaves room for a letter or two of the place ("· A"): left out there.
+  const { width: screenW } = useWindowDimensions();
+  const place = follow && screenW < 350 ? '' : placeOf(post, author);
   const when = `${ago ?? agoInWords(post.createdAt)}${edited && post.editedAt ? ' · Edited' : ''}`;
   // The court's name opens its page (Dec 17, owner: "Also the this button should take you to the location courts etc.
   // or smth"): only a court on the map (its id); a place typed in stays words. The rest of the row opens their profile.
@@ -565,9 +572,11 @@ function GalleryStats({ post, inline = false, three = false }: { post: Post; inl
   const stats = three ? threeStats(s) : twoStats(s);
   const open = openStats(post);
   const title = titleOf(post, s);
+  const named = headSource(s);
   return (
-    <Pressable onPress={open} disabled={!open} accessibilityRole={open ? 'button' : 'text'} accessibilityLabel={`${title}. ${inline ? inlineWords(s) : stats.map((x) => `${x.label} ${x.value.replace(/ /g, ' ')}${x.unit ? ` ${x.unit}` : ''}`).join(', ')}`} accessibilityHint={open ? 'Opens the session stats' : undefined} style={[styles.block, three && styles.blockScore]}>
+    <Pressable onPress={open} disabled={!open} accessibilityRole={open ? 'button' : 'text'} accessibilityLabel={`${title}. ${inline ? inlineWords(s) : `${named ? `${named}, ` : ''}${stats.map((x) => `${x.label} ${x.value.replace(/ /g, ' ')}${x.unit ? ` ${x.unit}` : ''}`).join(', ')}`}`} accessibilityHint={open ? 'Opens the session stats' : undefined} style={[styles.block, three && styles.blockScore]}>
       <Text numberOfLines={2} maxFontSizeMultiplier={TextScale.CARD} style={styles.title}>{title}</Text>
+      {named && !inline ? <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.inline}>{named}</Text> : null}
       {inline ? (
         <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.inline}>
           {inlineStats(s).map((x, i) => <Text key={i} style={x.figure ? styles.inlineFigure : null}>{x.text}</Text>)}
@@ -3897,7 +3906,8 @@ const styleDefinitions = StyleSheet.create({
   // Under the header's 4pt of tap air: 12 to the eye.
   block: { marginTop: GALLERY.gap - 4 },
   title: { ...typography.heading, lineHeight: 22, color: colors.text },
-  stats: { flexDirection: 'row', gap: spacing.xxl, marginTop: GALLERY.statsGap },
+  // A long score goes to a line of its own on a small phone, rather than being cut short.
+  stats: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.xxl, rowGap: spacing.sm, marginTop: GALLERY.statsGap },
   stat: { minWidth: 0, flexShrink: 1 },
   label: { ...typography.small, fontSize: 12, lineHeight: 16, color: colors.textMuted },
   value: { ...font('500'), fontSize: 22, lineHeight: 26, letterSpacing: -0.4, color: colors.text, fontVariant: ['tabular-nums'] },

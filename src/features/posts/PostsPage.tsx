@@ -8,6 +8,7 @@ import { useGalleryInPage, type FeedSlot, type GalleryEmpty, type GalleryPaging 
 import { useSaysPosts } from '@/features/navigation/postInFront';
 import { useSidePanel } from '@/features/feed/sidePanel';
 import { goBack } from '@/lib/goBack';
+import { usePostWide } from '@/features/feed/postWide';
 import { useApp } from '@/store/AppContext';
 import { useTheme } from '@/theme/ThemeProvider';
 import { PostsList } from './PostsList';
@@ -78,6 +79,8 @@ export function PostsPage({ title, posts, start, ready = true, paging, empty, em
   // Hears a theme change, so its own colours never lag the page's.
   useTheme();
   const { posts: all } = useApp();
+  // On a computer the posts are two side by side (postWide): the page as wide as they are, or the second is cut in half.
+  const wide = usePostWide();
   const shown = useDealt(posts, all, ready, sticky);
   // A tapped notification about a post on screen here opens no second copy of it (features/notifications/goTo).
   const saysPosts = useSaysPosts();
@@ -109,7 +112,7 @@ export function PostsPage({ title, posts, start, ready = true, paging, empty, em
     node.style.paddingRight = sidePanel ? `${sidePanel}px` : '';
   }, [sidePanel, ready, nothing]);
   return (
-    <Screen title={title} compactTitle titleLines={1} onBack={() => goBack()} scroll={false} padded={false} scrollsInside>
+    <Screen title={title} compactTitle titleLines={1} onBack={() => goBack()} scroll={false} padded={false} scrollsInside column={wide.column || undefined}>
       {!ready ? (
         <View style={styles.wait}><CourtSpinner size={28} /></View>
       ) : nothing && emptyPage ? (

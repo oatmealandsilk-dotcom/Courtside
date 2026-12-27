@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { DragSheet } from '@/components/DragSheet';
@@ -18,7 +18,7 @@ import { show as showToast } from '@/lib/toast';
 import * as haptics from '@/lib/haptics';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { colors, font, lift, radius, spacing, typography } from '@/theme';
+import { colors, font, radius, spacing, typography } from '@/theme';
 import { trackCorner } from '@/theme/look';
 import { PRESS_DIM } from '@/theme/press';
 import { TextScale, oneLine } from '@/theme/textScale';
@@ -41,6 +41,7 @@ const PARTS: { key: 'morning' | 'afternoon' | 'evening'; label: string }[] = [{ 
  */
 export default function CourtReport() {
   const styles = useThemedStyles(styleDefinitions);
+  const narrow = useWindowDimensions().width < NARROW;
   const params = useLocalSearchParams<{ id?: string; name?: string; hit?: string }>();
   // A box tapped low in the form is scrolled clear of the keyboard (and kept clear as it grows), as on a Screen.
   const keyboard = useFormKeyboard();
@@ -115,32 +116,32 @@ export default function CourtReport() {
         <ScrollView ref={keyboard.scroller} contentContainerStyle={[formBody, styles.v2Body]} keyboardShouldPersistTaps="handled" onScrollBeginDrag={keyboard.letGo} onContentSizeChange={keyboard.contentChanged}>
           {/* The court itself: three label-left rows, each a small switch. Tap the chosen side again to take it back. */}
           <View style={styles.inset}>
-            <View style={styles.row}>
-              <Text {...oneLine(TextScale.CARD)} style={styles.rowLabel}>Lights</Text>
+            <View style={[styles.row, narrow && styles.rowNarrow]}>
+              <Text {...oneLine(TextScale.CARD)} style={[styles.rowLabel, narrow && styles.rowLabelNarrow]}>Lights</Text>
               <Switch label="Lights" value={lightsValue} onChange={(v) => touch(setLights)(v === undefined ? undefined : v === 'yes')} options={[{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }]} />
             </View>
             <View style={styles.hairline} />
-            <View style={styles.row}>
-              <Text {...oneLine(TextScale.CARD)} style={styles.rowLabel}>Nets</Text>
+            <View style={[styles.row, narrow && styles.rowNarrow]}>
+              <Text {...oneLine(TextScale.CARD)} style={[styles.rowLabel, narrow && styles.rowLabelNarrow]}>Nets</Text>
               <Switch label="Nets" value={nets} onChange={touch(setNets)} options={[{ value: 'good', label: 'Good' }, { value: 'bad', label: 'Bad' }]} />
             </View>
             <View style={styles.hairline} />
-            <View style={styles.row}>
-              <Text {...oneLine(TextScale.CARD)} style={styles.rowLabel}>Surface</Text>
+            <View style={[styles.row, narrow && styles.rowNarrow]}>
+              <Text {...oneLine(TextScale.CARD)} style={[styles.rowLabel, narrow && styles.rowLabelNarrow]}>Surface</Text>
               <Switch label="Surface" value={surface} onChange={touch(setSurface)} options={[{ value: 'good', label: 'Good' }, { value: 'cracked', label: 'Cracked' }, { value: 'wet-prone', label: 'Puddles', a11y: 'Puddles after rain' }]} />
             </View>
           </View>
           {/* When it gets busy: six real cells, any number ticked, or "Never seen it busy" on its own. */}
           <View style={styles.group}>
             <View style={styles.caps}><CapsLabel>When is it busy?</CapsLabel></View>
-            <View style={[styles.inset, styles.busyCard]}>
-              <View style={styles.busyRow}>
-                <View style={styles.busyLabel} />
-                {PARTS.map((p) => <Text key={p.key} maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.busyHead}>{p.label}</Text>)}
+            <View style={[styles.inset, styles.busyCard, narrow && styles.rowNarrow]}>
+              <View style={[styles.busyRow, narrow && styles.busyRowNarrow]}>
+                <View style={[styles.busyLabel, narrow && styles.busyLabelNarrow]} />
+                {PARTS.map((p) => <Text key={p.key} maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={[styles.busyHead, narrow && styles.busyHeadNarrow]}>{p.label}</Text>)}
               </View>
               {WHEN.map((w) => (
-                <View key={w.key} style={styles.busyRow}>
-                  <Text {...oneLine(TextScale.CARD)} style={styles.busyLabel}>{w.label}</Text>
+                <View key={w.key} style={[styles.busyRow, narrow && styles.busyRowNarrow]}>
+                  <Text {...oneLine(TextScale.CARD)} style={[styles.busyLabel, narrow && styles.busyLabelNarrow]}>{w.label}</Text>
                   {PARTS.map((p) => {
                     const part = `${w.key}-${p.key}` as CourtDayPart;
                     const on = !!busy?.includes(part);
@@ -152,7 +153,7 @@ export default function CourtReport() {
                   })}
                 </View>
               ))}
-              <View style={styles.neverRow}>
+              <View style={[styles.neverRow, narrow && styles.neverRowNarrow]}>
                 <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: never }} accessibilityLabel="Never seen it busy" hitSlop={4} onPress={() => { haptics.tap(); flipNever(!never); }} style={({ pressed }) => [styles.chip, never && styles.chipOn, pressed && !never && styles.pressed]}>
                   <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={[styles.chipText, never && styles.chipTextOn]}>Never seen it busy</Text>
                 </Pressable>
@@ -266,19 +267,23 @@ export default function CourtReport() {
  */
 function Switch<T extends string>({ label, options, value, onChange }: { label: string; options: { value: T; label: string; a11y?: string }[]; value: T | undefined; onChange: (v: T | undefined) => void }) {
   const styles = useThemedStyles(styleDefinitions);
+  const narrow = useWindowDimensions().width < NARROW;
   return (
     <View style={styles.track} accessibilityRole="radiogroup" accessibilityLabel={label}>
       {options.map((o) => {
         const on = value === o.value;
         return (
-          <Pressable key={o.value} accessibilityRole="radio" accessibilityState={{ checked: on, selected: on }} accessibilityLabel={o.a11y ?? o.label} hitSlop={{ top: 6, bottom: 6 }} onPress={() => { haptics.tap(); onChange(on ? undefined : o.value); }} style={({ pressed }) => [styles.seg, on && styles.segOn, pressed && !on && styles.pressed]}>
-            <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={[styles.segText, on && styles.segTextOn]}>{o.label}</Text>
+          <Pressable key={o.value} accessibilityRole="radio" accessibilityState={{ checked: on, selected: on }} accessibilityLabel={o.a11y ?? o.label} hitSlop={{ top: 6, bottom: 6 }} onPress={() => { haptics.tap(); onChange(on ? undefined : o.value); }} style={({ pressed }) => [styles.seg, narrow && styles.segNarrow, on && styles.segOn, pressed && !on && styles.pressed]}>
+            <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={[styles.segText, narrow && styles.smallNarrow, on && styles.segTextOn]}>{o.label}</Text>
           </Pressable>
         );
       })}
     </View>
   );
 }
+
+/** Under this (the smallest iPhones) the labels and room at the sides give way, so "Cracked" and "Morning" are read whole. */
+const NARROW = 360;
 
 const styleDefinitions = StyleSheet.create({
   pair: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.lg },
@@ -288,7 +293,7 @@ const styleDefinitions = StyleSheet.create({
   gridLabel: { width: 78, ...typography.small, color: colors.textMuted },
   gridHead: { flex: 1, textAlign: 'center', ...typography.caption, letterSpacing: 0, color: colors.textFaint },
   // The busy grid's cells: the sheet's lifted tiles, filled with ink once picked, the way its chips are.
-  cell: { ...lift, flex: 1, height: 38, borderRadius: radius.md, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  cell: { flex: 1, height: 38, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   cellOn: { backgroundColor: colors.text },
   cellDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.bg },
   error: { ...typography.small, color: colors.danger, ...font('500') },
@@ -299,7 +304,7 @@ const styleDefinitions = StyleSheet.create({
   caps: { paddingHorizontal: spacing.lg },
   inset: { ...setupLook.inset },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingHorizontal: spacing.lg, paddingVertical: 4 },
-  rowLabel: { ...typography.body, color: colors.textMuted, width: 80 },
+  rowLabel: { ...typography.body, color: colors.textMuted, width: 88 },
   hairline: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginLeft: spacing.lg },
   track: { flex: 1, flexDirection: 'row', padding: 3, gap: 3, borderRadius: trackCorner(3), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.bg },
   seg: { flex: 1, minHeight: 32, paddingHorizontal: 4, borderRadius: radius.chip, alignItems: 'center', justifyContent: 'center' },
@@ -310,13 +315,21 @@ const styleDefinitions = StyleSheet.create({
   // Its labels and cells start where the rows' labels and switches above them do.
   busyCard: { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, gap: spacing.sm },
   busyRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  busyLabel: { width: 80 - spacing.sm, ...typography.body, fontSize: 15, color: colors.textMuted },
+  busyLabel: { width: 88 - spacing.sm, ...typography.body, fontSize: 15, color: colors.textMuted },
   busyHead: { flex: 1, textAlign: 'center', ...typography.small, ...font('500'), color: colors.textMuted },
   // A real cell: the page's shade inside the card, a hairline round it; ticked, the brand's green.
   busyCell: { flex: 1, height: 36, borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.borderStrong, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
   busyCellOn: { backgroundColor: colors.brand, borderColor: colors.brand },
   // "Never seen it busy" starts under the cells, not the Weekdays/Weekends labels, so the card reads as one grid.
-  neverRow: { flexDirection: 'row', paddingTop: spacing.xs, paddingLeft: 80 },
+  neverRow: { flexDirection: 'row', paddingTop: spacing.xs, paddingLeft: 88 },
+  rowNarrow: { paddingHorizontal: spacing.md },
+  rowLabelNarrow: { width: 62, fontSize: 14 },
+  busyRowNarrow: { gap: 4 },
+  busyLabelNarrow: { width: 66, fontSize: 13 },
+  neverRowNarrow: { paddingLeft: 66 + 4 },
+  segNarrow: { paddingHorizontal: 1 },
+  busyHeadNarrow: { fontSize: 12, letterSpacing: -0.1 },
+  smallNarrow: { fontSize: 13, letterSpacing: -0.1 },
   chip: { ...setupLook.chip, minHeight: 40 },
   chipOn: { ...setupLook.chipOn },
   chipText: { ...setupLook.chipText },

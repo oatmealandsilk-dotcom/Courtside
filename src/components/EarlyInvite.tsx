@@ -14,7 +14,7 @@ import { shareOutside } from '@/lib/shareOutside';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { colors, lift, spacing, typography } from '@/theme';
+import { colors, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { corner } from '@/theme/look';
 import { InkButton, plainText } from '@/components/plain/Plain';
@@ -103,7 +103,7 @@ export function EarlyInvite({ city, court, friends = false, leadRef }: { city: s
 
 const styleDefinitions = StyleSheet.create({
   // The prompt card, as "Looking for someone to play?" below it: surface, 20px corners, the soft lift, the wash inside it.
-  card: { ...lift, borderRadius: corner(20), backgroundColor: colors.surface, padding: spacing.lg, gap: spacing.sm },
+  card: { borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, padding: spacing.lg, gap: spacing.sm },
   // The wash is clipped to the card's corners by a layer of its own, so the card's lift is not clipped with it.
   washClip: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, borderRadius: corner(20), overflow: 'hidden' },
   wash: { position: 'absolute', left: 0, right: 0, top: 0 },

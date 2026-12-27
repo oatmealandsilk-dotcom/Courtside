@@ -109,6 +109,15 @@ export function sourceLabel(s: StatsSource): string {
   }
 }
 
+/**
+ * Garmin's brand rules want its name beside a screen's heading wherever its
+ * numbers show, share pictures too, never only at the foot (Dec 26). The other
+ * trackers keep their line where it was: null for them, and for a typed session.
+ */
+export function headSource(s: Pick<SessionDetail, 'activityId' | 'source'>): string | null {
+  return s.activityId && s.source === 'garmin' ? 'Garmin' : null;
+}
+
 /** "From your WHOOP", "from your Apple Watch". */
 export function fromWho(a: DetectedActivity): string {
   switch (statsSourceOf(a)) {

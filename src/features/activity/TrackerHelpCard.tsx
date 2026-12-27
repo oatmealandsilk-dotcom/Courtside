@@ -52,7 +52,7 @@ const styleDefinitions = StyleSheet.create({
   disc: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   text: { ...typography.body, lineHeight: 20, flex: 1, color: colors.text },
   name: { ...typography.bodyStrong },
-  button: { minWidth: 56, minHeight: 32, paddingHorizontal: spacing.md, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
-  buttonText: { ...typography.bodyStrong, color: colors.brandInk },
+  button: { minWidth: 56, minHeight: 32, paddingHorizontal: spacing.md, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
+  buttonText: { ...typography.bodyStrong, color: colors.bg },
   close: { width: 38, alignItems: 'center', justifyContent: 'center' },
 });

@@ -125,7 +125,7 @@ export default function CityBoard() {
   const offsetY = useSharedValue(0);
   const listY = useSharedValue(0);
   const viewTop = useSharedValue(0);
-  const { height: windowH } = useWindowDimensions();
+  const { height: windowH, width: windowW } = useWindowDimensions();
   const barInset = useBarInset();
   const reduced = useReducedMotion();
   const probe = useRef<View | null>(null);
@@ -236,7 +236,7 @@ export default function CityBoard() {
         <PinnedHead key={`${status}-${mode}`} offsetY={offsetY} viewTop={viewTop} headTop={headTop} headH={headH}>
         <View style={styles.tableHead}>
           {/* Every city listed, and how many of them are ranked (the places, and a city page's "of 15", count those only). */}
-          <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={styles.headCount}>{status === 'loading' ? ' ' : `${board.length + zeros.length} ${board.length + zeros.length === 1 ? 'city' : 'cities'} · ${board.length} ranked`}</Text>
+          <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={styles.headCount}>{status === 'loading' ? ' ' : `${board.length + zeros.length} ${board.length + zeros.length === 1 ? 'city' : 'cities'}${windowW < 350 ? '' : ` · ${board.length} ranked`}`}</Text>
           <View style={styles.sorts} accessibilityRole="tablist" accessibilityLabel="Rank cities by">
             {([['total', 'Sessions'], ['per', 'Per player']] as const).map(([value, label]) => {
               const on = mode === value;

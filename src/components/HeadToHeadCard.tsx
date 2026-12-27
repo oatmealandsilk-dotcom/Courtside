@@ -10,7 +10,7 @@ import { startRematch } from '@/features/hits/rematch';
 import { Collapse } from '@/components/ui/Collapse';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { buttonShape, colors, font, lift, radius, spacing, typography } from '@/theme';
+import { buttonShape, colors, font, radius, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
 import { PROFILE_POLISH } from '@/features/profile/profilePolish';
 
@@ -71,7 +71,7 @@ export function HeadToHeadCard({ userId, name }: { userId: ID; name: string }) {
           onPress={() => startRematch(userId, last?.sets)}
           style={({ pressed }) => [styles.rematch, pressed && styles.pressed]}
         >
-          <Ionicons name="repeat-outline" size={16} color={colors.brandInk} />
+          <Ionicons name="repeat-outline" size={16} color={colors.bg} />
           <Text style={styles.rematchText}>Rematch?</Text>
         </Pressable>
       ) : null}
@@ -82,7 +82,7 @@ export function HeadToHeadCard({ userId, name }: { userId: ID; name: string }) {
 }
 
 const styleDefinitions = StyleSheet.create({
-  card: { ...lift, flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: 16, borderRadius: corner(20), backgroundColor: colors.surface },
+  card: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: 16, borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface },
   // The profile polish (profilePolish): the hairline edge the Tennis profile card under it and your own Coach studio / Saved list have.
   cardPolished: { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   // The space under the card, inside the fold, so it opens and closes with it.
@@ -92,8 +92,8 @@ const styleDefinitions = StyleSheet.create({
   // Dec 22 polish: medium, as every title above 17pt is (DESIGN's Medium Top Rule; it was 700), tracking tightened to match.
   record: { ...font('500'), fontSize: 20, letterSpacing: -0.5, color: colors.text, fontVariant: ['tabular-nums'] },
   last: { ...typography.small, color: colors.textMuted, fontVariant: ['tabular-nums'] },
-  rematch: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brand },
+  rematch: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.text },
   // A pill's label at the app's pill weight (600; it was 700).
-  rematchText: { ...font('600'), fontSize: 14, color: colors.brandInk },
+  rematchText: { ...font('600'), fontSize: 14, color: colors.bg },
   pressed: { opacity: PRESS_DIM },
 });

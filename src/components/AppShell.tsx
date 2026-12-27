@@ -90,7 +90,7 @@ const routes = Object.keys(paths).map(name => ({ key: name, name }));
  * The comments close themselves on Escape, with their own animation (see
  * DragSheet.web), so they are not here: a second step back closed the page under them too.
  */
-const SHEETS = new Set(['/compose', '/share', '/pick-group', '/find-groups', '/group-form', '/group-invite', '/pick-court', '/set-court', '/ask', '/post-menu', '/edit-post', '/messages/new', '/log-session', '/pick-session', '/session-tag', '/hit-request/new', '/court-report', '/court-now', '/map-visibility', '/auto-log-ask', '/open-to-hit', '/tennis-sheet', '/review-request', '/start-session', '/live-session', '/new-session']);
+const SHEETS = new Set(['/compose', '/share', '/pick-group', '/find-groups', '/group-form', '/group-invite', '/pick-court', '/set-court', '/ask', '/post-menu', '/edit-post', '/messages/new', '/log-session', '/pick-session', '/session-tag', '/hit-request/new', '/court-report', '/court-now', '/map-visibility', '/auto-log-ask', '/open-to-hit', '/hit-note', '/tennis-sheet', '/review-request', '/start-session', '/live-session', '/new-session']);
 const TAB_ORDER: string[] = Object.values(paths);
 /** How often an open app looks for new workouts and new Notifications rows: just over the two minutes the Apple Health look waits between looks. */
 const LIVE_LOOK_MS = 125_000;
@@ -334,7 +334,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // keep the tab they were opened from, as pages no tab owns do (lit Coaching on Profile's settings pages, sweep Dec 15).
   else if (shown === paths.coaches || shown.startsWith('/coach/') || (shown.startsWith('/coach-') && shown !== '/coach-apply' && shown !== '/coach-memory') || shown === '/ai-coach' || shown === '/booking-done') { selected.current = TAB_ORDER.indexOf(paths.coaches); placed.current = true; }
   else if (shown === paths.profile || ownTennisProfile || ['/settings', '/edit-profile', '/change-handle', '/your-sessions', '/your-days', '/goals', '/tournaments', '/workouts', '/weekly-recap'].includes(shown)) { selected.current = TAB_ORDER.indexOf(paths.profile); placed.current = true; }
-  else if (!placed.current && (shown.startsWith('/court/') || shown.startsWith('/user/') || ['/map', '/flyby', '/notifications', '/open-to-hit'].includes(shown))) selected.current = TAB_ORDER.indexOf(paths.discuss);
+  else if (!placed.current && (shown.startsWith('/court/') || shown.startsWith('/user/') || ['/map', '/flyby', '/notifications', '/open-to-hit', '/hit-note'].includes(shown))) selected.current = TAB_ORDER.indexOf(paths.discuss);
   // Pages with their own bottom controls (a composer, an editor, a thread's
   // message box) run without the phone's floating bar. On a computer the
   // menu sits at the side, out of their way, so it stays, the way
@@ -342,7 +342,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // hide it everywhere.
   // The full map (owner, Oct 8: "without the feed community profile etc.") runs without it too:
   // the map fills the screen and its own Back (or the edge swipe) leaves it.
-  const phoneOnlyHide = ['/map', '/compose', '/edit-post', '/post-photos', '/ask', '/ask-coach', '/coach-apply', '/pick-location', '/pick-court', '/set-court', '/invite', '/comments', '/session-stats', '/who-played', '/share', '/pick-group', '/find-groups', '/group-form', '/group-invite', '/likes', '/post-menu', '/log-session', '/pick-session', '/session-tag', '/hit-request/new', '/court-report', '/court-now', '/map-visibility', '/auto-log-ask', '/open-to-hit', '/wrapped', '/health-share', '/share-session', '/share-card', '/tennis-sheet', '/flyby', '/weekly-recap', '/review-request', '/start-session', '/live-session', '/new-session', '/watch-nudge', '/shop-item'].includes(pathname) || pathname === '/messages' || pathname.startsWith('/messages/');
+  const phoneOnlyHide = ['/map', '/compose', '/edit-post', '/post-photos', '/ask', '/ask-coach', '/coach-apply', '/pick-location', '/pick-court', '/set-court', '/invite', '/comments', '/session-stats', '/who-played', '/share', '/pick-group', '/find-groups', '/group-form', '/group-invite', '/likes', '/post-menu', '/log-session', '/pick-session', '/session-tag', '/hit-request/new', '/court-report', '/court-now', '/map-visibility', '/auto-log-ask', '/open-to-hit', '/hit-note', '/wrapped', '/health-share', '/share-session', '/share-card', '/tennis-sheet', '/flyby', '/weekly-recap', '/review-request', '/start-session', '/live-session', '/new-session', '/watch-nudge', '/shop-item'].includes(pathname) || pathname === '/messages' || pathname.startsWith('/messages/');
   // The page the phone's bar sits over: the one on show, or, while a page that takes the bar away is
   // up (the Create box and a clip's comments among them, which leave the bar under them), the one it
   // was over. The quiet pill turns dark over a clip only on the Feed itself (TabBarLooks): a page
@@ -393,8 +393,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const createMenu = useCreateMenuState();
   const createBoxUp = pathname === '/compose' && createMenu !== 'closed';
   // A guest on the website (guest mode, Oct 17) has the same bar: every tab reads, the + asks to join.
+  // A friend's group link is an invite with one thing to do (features/three): no tab bar there either.
   // The peek and the join page are their own pages with their own sign-up bar: no tab bar there.
-  const guestOwnPage = isGuest && (pathname === '/peek' || pathname === '/join');
+  const guestOwnPage = isGuest && (pathname === '/peek' || pathname === '/join' || /^\/g\/[^/]+\/?$/.test(pathname));
   const barWanted = (!!currentUserId || isGuest) && !hideEverywhere && !onSplash && !guestOwnPage;
   // The check-in zoom's grow (mapGrow): the Community page pushes in toward the full map from the frame you are found, a
   // moment before the full map is the page (on the phone it opens over the push-in part way): the bar goes as it starts.
@@ -524,12 +525,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // with the app left mounted underneath. Swapping the whole app for a
   // redirect unmounted the navigator; when it came back on the page it had
   // left, the gate fired again, and the two bounced until React gave up.
-  // Three to get in (Dec 25, features/three): a new account waits for two friends on the website, never in the phone
-  // apps. A friend's group link they signed up from opens first, so they join that group rather than start their own.
+  // Two links to get in (features/three): a new account sends its link to two friends first, on the website; someone
+  // invited may skip. A friend's group link they signed up from opens before it, so they join that group.
   const three = useThree();
   // Asked on every draw, not only once the wait is known: the link is used up before then.
   const linkFirst = groupLinkWaiting(pathname);
-  const needsThree = THREE_LOCKS && !!currentUserId && !isGuest && three.waiting === true && !linkFirst && !openWhileWaiting(pathname, feedGroups);
+  const needsThree = THREE_LOCKS && !!currentUserId && !isGuest && three.waiting === true && !linkFirst && !openWhileWaiting(pathname, feedGroups, three.invited);
   // Everyone in a practice group (Dec 25, features/practiceGroup): off until NEED_GROUP_FROM is set, never in the phone apps.
   const lacksGroup = useNeedsGroup() === true && needGroupOn() && !!currentUserId && !isGuest && three.waiting === false && !linkFirst && !onSplash && !openWithoutGroup(pathname);
   const detour = mustSignIn ? '/sign-in' : needsBirthday ? '/birthday' : needsTerms ? '/agree' : needsThree ? '/three' : lacksGroup ? '/need-group' : null;

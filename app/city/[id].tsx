@@ -224,7 +224,7 @@ export default function CityPage() {
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.faces} style={styles.facesScroll}>
             {mine && currentUser ? (
-              <Pressable accessibilityRole="button" accessibilityLabel="Up to hit: tell players here you are free today" onPress={() => router.push('/open-to-hit')} style={({ pressed }) => [styles.face, pressed && { opacity: PRESS_DIM }]}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Up to hit: tell players here you are up today" onPress={() => router.push('/open-to-hit')} style={({ pressed }) => [styles.face, pressed && { opacity: PRESS_DIM }]}>
                 <OpenRing open={isOpenToHit(currentUser)} hairline size={56} halo="small">
                   <Avatar name={currentUser.name} seed={currentUser.avatarSeed} uri={currentUser.avatarUrl} size={56} />
                 </OpenRing>

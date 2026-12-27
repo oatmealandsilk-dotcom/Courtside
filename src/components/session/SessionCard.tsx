@@ -12,7 +12,7 @@ import { useShareDensity } from '@/components/share/density';
 import { Avatar, BrandWash, ShirtWash } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
 import type { ID, SessionDetail } from '@/data/types';
-import { onCourtWord, resultWord, scoreLine, sessionEyebrow, sourceLabel, spokenDuration } from '@/features/activity/format';
+import { headSource, onCourtWord, resultWord, scoreLine, sessionEyebrow, sourceLabel, spokenDuration } from '@/features/activity/format';
 import { spokenScore } from '@/features/activity/score';
 import { sessionPeople } from '@/features/activity/sessionTags';
 import { mixHex, postZones, zoneColors } from '@/features/activity/zones';
@@ -463,6 +463,9 @@ export function SessionCard({ session, width, height, play = false, people, hidd
   // the @handle it has always carried (Share → Instagram is left as it was).
   const leadWord = lead ? (picture ? `@${lead.handle}` : shownName(lead)) : '';
   const tracker = !!session.activityId;
+  // Garmin's name goes beside the heading, the others' at the foot (headSource).
+  const named = showSource ? headSource(session) : null;
+  const footSource = tracker && showSource && !named ? sourceLabel(session.source ?? 'apple-health') : null;
   const spoken = [
     shownTop.toLowerCase(),
     `${spokenDuration(session.minutes)} ${onCourtWord(session)}`,
@@ -501,7 +504,8 @@ export function SessionCard({ session, width, height, play = false, people, hidd
       lead={lead}
       more={list.length - 1}
       vs={vs}
-      source={tracker && showSource ? sourceLabel(session.source ?? 'apple-health') : null}
+      named={named}
+      source={footSource}
     />
   ) : (
     <View collapsable={false} style={[styles.card, { width, aspectRatio: aspect, borderRadius: round, padding: pad, paddingTop: inset ? inset.top : pad, paddingBottom: inset ? inset.bottom : pad, backgroundColor: look.fill, borderColor: look.border, borderWidth: look.dark && round > 0 ? 1 : 0 }]}>
@@ -512,6 +516,7 @@ export function SessionCard({ session, width, height, play = false, people, hidd
         <Reanimated.Text key={shownTop} entering={picture ? undefined : FadeIn.duration(160)} style={{ ...font('600'), fontSize: small(11.5, 9), letterSpacing: Math.max(0.8, 1.1 * k), color: look.eyebrow, flex: 1, ...shade }} numberOfLines={1} maxFontSizeMultiplier={1.2}>
           {shownTop}
         </Reanimated.Text>
+        {named ? <Text style={{ ...font('600'), fontSize: small(12, 10), color: look.ink, ...shade }} numberOfLines={1} maxFontSizeMultiplier={1.2}>{named}</Text> : null}
         {result ? (
           <Pop token={result} style={[styles.pill, { height: small(26, 20), borderRadius: small(13, 10), paddingHorizontal: small(11, 8), backgroundColor: look.pillFill }, clear && { borderWidth: Math.max(1, 1.6 * k), borderColor: look.ink }]}>
             <Text style={{ ...font('700'), fontSize: small(13, 10), color: look.pillInk, ...shade }} maxFontSizeMultiplier={1.2}>{result}</Text>
@@ -519,7 +524,7 @@ export function SessionCard({ session, width, height, play = false, people, hidd
         ) : null}
       </View>
       <Reanimated.View layout={picture ? undefined : LinearTransition.duration(220)} style={[styles.middle, { justifyContent: health && !tall ? 'flex-start' : 'center', paddingTop: health && !tall ? 18 * k : 0 }]}>
-        <Duration minutes={session.minutes} size={96 * k} color={look.figure} unitColor={look.muted} play={play} delay={countDelay + 120} duration={700} textStyle={{ ...FIGURE_WEIGHT, ...shade }} />
+        <Duration still={picture} minutes={session.minutes} size={96 * k} color={look.figure} unitColor={look.muted} play={play} delay={countDelay + 120} duration={700} textStyle={{ ...FIGURE_WEIGHT, ...shade }} />
         <Text style={{ ...font('500'), fontSize: small(14, 10), color: look.muted, marginTop: 2 * k, ...shade }} maxFontSizeMultiplier={1.2}>{onCourtWord(session)}</Text>
         {score ? (
           // The ScoreBoard (T1, Oct 22) in the box's own lettering: the box already says Won or Lost.
@@ -529,7 +534,7 @@ export function SessionCard({ session, width, height, play = false, people, hidd
         ) : null}
         {far ? (
           <View style={{ marginTop: 8 * k }}>
-            <Figure value={far.value} part={far.value < 10 ? 'dec1' : 'int'} unit={far.unit} baseline size={30 * k} color={look.figure} unitColor={look.muted} unitScale={0.46} play={play} delay={countDelay + 160} textStyle={{ ...FIGURE_WEIGHT, ...shade }} />
+            <Figure still={picture} value={far.value} part={far.value < 10 ? 'dec1' : 'int'} unit={far.unit} baseline size={30 * k} color={look.figure} unitColor={look.muted} unitScale={0.46} play={play} delay={countDelay + 160} textStyle={{ ...FIGURE_WEIGHT, ...shade }} />
           </View>
         ) : null}
         {place ? (
@@ -542,15 +547,15 @@ export function SessionCard({ session, width, height, play = false, people, hidd
           <Reanimated.View entering={picture ? undefined : FadeIn.duration(220)} exiting={picture ? undefined : FadeOut.duration(160)} style={{ marginTop: 20 * k }}>
             {hr || avg ? (
               <View style={[styles.hrRow, { columnGap: 26 * k, rowGap: 6 * k }]}>
-                {hr ? <Figure value={session.maxHr!} unit="max bpm" size={38 * k} color={look.figure} unitColor={look.muted} unitScale={0.33} play={play} delay={countDelay + 200} textStyle={{ ...FIGURE_WEIGHT, ...shade }} /> : null}
-                {avg ? <Figure value={avg} unit={hr ? 'avg' : 'avg bpm'} size={38 * k} color={look.figure} unitColor={look.muted} unitScale={0.33} play={play} delay={countDelay + 200} textStyle={{ ...FIGURE_WEIGHT, ...shade }} /> : null}
+                {hr ? <Figure still={picture} value={session.maxHr!} unit="max bpm" size={38 * k} color={look.figure} unitColor={look.muted} unitScale={0.33} play={play} delay={countDelay + 200} textStyle={{ ...FIGURE_WEIGHT, ...shade }} /> : null}
+                {avg ? <Figure still={picture} value={avg} unit={hr ? 'avg' : 'avg bpm'} size={38 * k} color={look.figure} unitColor={look.muted} unitScale={0.33} play={play} delay={countDelay + 200} textStyle={{ ...FIGURE_WEIGHT, ...shade }} /> : null}
               </View>
             ) : null}
             {zones ? <ZoneBar zones={zones} colors={look.zones} height={10 * k} play={play} delay={countDelay + 200} duration={600} style={{ marginTop: hr || avg ? 14 * k : 0 }} /> : null}
             {strain != null || kcal ? (
               <View style={[styles.hrRow, { columnGap: 22 * k, rowGap: 6 * k, marginTop: hr || avg || zones ? 12 * k : 0 }]}>
-                {strain != null ? <Figure value={strain} part="dec1" baseline unit="Strain" size={24 * k} color={look.figure} unitColor={look.muted} unitScale={0.46} play={play} delay={countDelay + 260} textStyle={{ ...FIGURE_WEIGHT, ...shade }} /> : null}
-                {kcal ? <Figure value={kcal} baseline unit="cal" size={24 * k} color={look.figure} unitColor={look.muted} unitScale={0.46} play={play} delay={countDelay + 260} textStyle={{ ...FIGURE_WEIGHT, ...shade }} /> : null}
+                {strain != null ? <Figure still={picture} value={strain} part="dec1" baseline unit="Strain" size={24 * k} color={look.figure} unitColor={look.muted} unitScale={0.46} play={play} delay={countDelay + 260} textStyle={{ ...FIGURE_WEIGHT, ...shade }} /> : null}
+                {kcal ? <Figure still={picture} value={kcal} baseline unit="cal" size={24 * k} color={look.figure} unitColor={look.muted} unitScale={0.46} play={play} delay={countDelay + 260} textStyle={{ ...FIGURE_WEIGHT, ...shade }} /> : null}
               </View>
             ) : null}
           </Reanimated.View>
@@ -572,7 +577,7 @@ export function SessionCard({ session, width, height, play = false, people, hidd
             ) : null}
           </View>
         ) : <View style={{ flex: 1 }} />}
-        {tracker && showSource ? <Text style={{ ...font('600'), fontSize: small(11, 9), color: look.faint, ...shade }} maxFontSizeMultiplier={1.2}>{sourceLabel(session.source ?? 'apple-health')}</Text> : null}
+        {footSource ? <Text style={{ ...font('600'), fontSize: small(11, 9), color: look.faint, ...shade }} maxFontSizeMultiplier={1.2}>{footSource}</Text> : null}
       </View>
       {brand ? (
         <View style={[styles.brand, { gap: 6 * k, marginTop: 14 * k, paddingTop: 12 * k, borderTopColor: look.lines }, clear && { borderTopWidth: Math.max(1, 1.5 * k) }]}>
@@ -609,7 +614,7 @@ type SidewaysStat = { key: string; value: number; part?: 'int' | 'dec1'; label: 
  * bottom. `height` is whatever the page has room for: everything is drawn
  * to the scale that fits both ways (358 wide by about 250 tall is 1).
  */
-function Sideways({ session, look, width, height, play, wait, top, result, score, stats, zones, lead, more, vs, source }: {
+function Sideways({ session, look, width, height, play, wait, top, result, score, stats, zones, lead, more, vs, named, source }: {
   session: SessionDetail;
   look: CardLook;
   width: number;
@@ -626,6 +631,8 @@ function Sideways({ session, look, width, height, play, wait, top, result, score
   lead: CardPerson | undefined;
   more: number;
   vs: string;
+  /** The tracker's name beside the heading (headSource). */
+  named: string | null;
   source: string | null;
 }) {
   const round = Math.round(20 * (width / 358));
@@ -660,6 +667,7 @@ function Sideways({ session, look, width, height, play, wait, top, result, score
         <Text style={{ ...font('600'), fontSize: small(11.5, 9), lineHeight: line(small(11.5, 9)), letterSpacing: Math.max(0.8, 1.1 * k), color: look.eyebrow, flex: 1 }} numberOfLines={1} maxFontSizeMultiplier={1.2}>
           {top}
         </Text>
+        {named ? <Text style={{ ...font('600'), fontSize: small(12, 10), lineHeight: line(small(11.5, 9)), color: look.ink }} numberOfLines={1} maxFontSizeMultiplier={1.2}>{named}</Text> : null}
         {result ? (
           <Pop token={result} style={[styles.pill, { height: small(26, 20), borderRadius: small(13, 10), paddingHorizontal: small(11, 8), backgroundColor: look.pillFill }]}>
             <Text style={{ ...font('700'), fontSize: small(13, 10), color: look.pillInk }} maxFontSizeMultiplier={1.2}>{result}</Text>

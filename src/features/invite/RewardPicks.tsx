@@ -78,7 +78,7 @@ export function useRewardPicks(counted: number): RewardPicks {
 export const stepTitle = (r: Reward, pick: RewardPick | undefined) => (pick ? pickWords(pick) : r.name);
 
 /**
- * The line under it: "50 players · pick the colour and size" before they pick;
+ * The line under it: "50 players · pick the color and size" before they pick;
  * once picked, "25 players · your pick" or "· sent", with what comes with it
  * whatever they picked ("plus the Ambassador badge").
  */
@@ -188,7 +188,7 @@ function PickSheet({ reward, pick, onClose, onSave }: {
       <View style={styles.body}>
         <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.title} accessibilityRole="header">{pick ? `Your reward at ${r.at} players` : `You reached ${r.at} players`}</Text>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>
-          {`${single ? `${REWARD_ITEMS[r.choices[0]].name}${r.extra ? `, with the ${r.extra}` : ''}: pick the colour and size` : `Pick one${r.extra ? `; the ${r.extra} comes with it` : ''}`}. You can change it until it’s sent.`}
+          {`${single ? `${REWARD_ITEMS[r.choices[0]].name}${r.extra ? `, with the ${r.extra}` : ''}: pick the color and size` : `Pick one${r.extra ? `; the ${r.extra} comes with it` : ''}`}. You can change it until it’s sent.`}
         </Text>
 
         <View style={cash && styles.faded}>
@@ -213,8 +213,8 @@ function PickSheet({ reward, pick, onClose, onSave }: {
             </View>
           )}
 
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.label}>Colour</Text>
-          <View accessibilityRole="radiogroup" accessibilityLabel="Colour" style={styles.chips}>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.label}>Color</Text>
+          <View accessibilityRole="radiogroup" accessibilityLabel="Color" style={styles.chips}>
             {REWARD_COLOURS.map((c) => (
               <Chip key={c.id} label={c.name} on={!cash && colour === c.id} onPress={() => { haptics.tick(); setCash(false); setColour(c.id); setError(''); }} />
             ))}

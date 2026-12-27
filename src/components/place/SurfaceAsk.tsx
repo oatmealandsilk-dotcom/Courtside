@@ -21,7 +21,7 @@ const DOT_STEP = 90;
 const DOT_START = 200;
 /** The chosen choice's pop: up quickly, then a crisp spring home (it starts and ends at rest, 1). */
 const POP_UP = { duration: 100, easing: Easing.out(Easing.quad) };
-const SPRING_HOME = { damping: 12, stiffness: 420, mass: 0.6 };
+const SPRING_HOME = { damping: 32, stiffness: 420, mass: 0.6 };
 
 /** What this visit's newest answer did: how many of the newest answers in a row agree, and whether it registered. */
 type Run = { surface: VotedSurface; agree: number; registered: boolean };

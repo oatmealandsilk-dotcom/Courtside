@@ -5,7 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Toggle } from '@/components/ui';
 import * as haptics from '@/lib/haptics';
-import { colors, font, lift, radius, spacing, typography } from '@/theme';
+import { colors, font, radius, spacing, typography } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { corner } from '@/theme/look';
 
@@ -84,9 +84,9 @@ export function ListedCard({ listed, onChange }: { listed: boolean; onChange: (l
 const styleDefinitions = StyleSheet.create({
   list: { gap: spacing.sm },
   card: {
-    ...lift, flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 76,
+    flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 76,
     paddingVertical: spacing.md, paddingHorizontal: spacing.lg, borderRadius: corner(20),
-    backgroundColor: colors.surface, borderWidth: 1.5, borderColor: colors.surface,
+    backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
   },
   cardOn: { borderColor: colors.brand },
   pressed: { opacity: PRESS_DIM },

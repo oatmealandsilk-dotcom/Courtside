@@ -73,8 +73,10 @@ export function TournamentRow({ t, onPress }: { t: TournamentEntry; onPress?: ()
   const place = t.location ? t.location.split(',')[0] : '';
   const status = t.registered ? 'Entered' : 'Watching';
   const far = inDays(t.startsAt);
-  const sub = [far[0].toUpperCase() + far.slice(1), eventDate(t.startsAt), t.surface ? surfaceLabel[t.surface] : '', place].filter(Boolean).join(' · ');
-  return <WordRow title={tournamentName(t.name)} sub={sub} right={status} onPress={onPress} />;
+  const when = [far[0].toUpperCase() + far.slice(1), eventDate(t.startsAt)].filter(Boolean).join(' · ');
+  const where = [t.surface ? surfaceLabel[t.surface] : '', place].filter(Boolean).join(' · ');
+  // When, then where, each on its own line: as one line it broke in the middle and left a dot at the start of the next.
+  return <WordRow title={tournamentName(t.name)} sub={[when, where].filter(Boolean).join('\n')} spoken={[tournamentName(t.name), when, where, status].filter(Boolean).join(', ')} right={status} onPress={onPress} />;
 }
 
 function gearRows(g: NonNullable<User['profile']['gear']>) {

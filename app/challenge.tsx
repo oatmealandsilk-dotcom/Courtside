@@ -14,8 +14,6 @@ import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, radius, spacing, typography, buttonShape } from '@/theme';
 import { InkButton, PlainPage } from '@/components/plain/Plain';
-import { BrandWash } from '@/components/ui/BrandWash';
-import { brandShadow } from '@/theme/fillMode';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 
 /** Every entry in this week's challenge, in its standing, with a way to enter. */
@@ -52,8 +50,7 @@ export default function ChallengeScreen() {
             onPress={() => enterChallenge(challenge)}
             style={({ pressed }) => [styles.primary, posting && styles.primaryBusy, pressed && { opacity: PRESS_DIM }]}
           >
-            <BrandWash radius={buttonShape.radius} curve />
-            <Ionicons name={posting ? 'cloud-upload-outline' : 'add'} size={18} color={colors.brandInk} />
+            <Ionicons name={posting ? 'cloud-upload-outline' : 'add'} size={18} color={colors.bg} />
             <Text style={styles.primaryText}>{posting ? 'Your entry is posting…' : 'Enter with a clip'}</Text>
           </Pressable>
           )}
@@ -78,9 +75,9 @@ const styleDefinitions = StyleSheet.create({
   lead: { ...typography.body, color: colors.textMuted, lineHeight: 22 },
   tag: { ...font('600'), color: colors.text },
   // Dec 22 polish: painted as every other filled primary (ui/Button): the soft top edge and the small lift under it.
-  primary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 48, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.brand, ...brandShadow },
+  primary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 48, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.text },
   primaryBusy: { opacity: 0.6 },
   plainRow: { alignItems: 'flex-start', marginTop: spacing.sm },
   plainBody: { flexGrow: 1, paddingBottom: 0 },
-  primaryText: { ...typography.bodyStrong, color: colors.brandInk },
+  primaryText: { ...typography.bodyStrong, color: colors.bg },
 });

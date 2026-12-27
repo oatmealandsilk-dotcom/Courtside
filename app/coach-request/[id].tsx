@@ -10,6 +10,7 @@ import { TipComposer } from '@/components/TipComposer';
 import { Avatar, Button, EmptyState, Screen } from '@/components/ui';
 import { confirm } from '@/lib/confirm';
 import { goBack, openOrReturn } from '@/lib/goBack';
+import { wayOn } from '@/lib/wayOn';
 import { askToReview } from '@/features/coaching/coachesFirst/page/reviewAsk';
 import { money, relativeTime } from '@/lib/format';
 import { dueText, isOpen, isOverdue, KIND_LABEL, statusLabel } from '@/features/coaching/bookings';
@@ -52,7 +53,7 @@ export default function Booking() {
   if (!request) {
     return (
       <Screen title="Booking" compactTitle onBack={() => goBack('/coaches')}>
-        {!looked ? <View style={styles.wait}><CourtSpinner size={28} /></View> : <EmptyState icon="alert-circle-outline" title="Booking not found" body="It may have been cancelled before it was paid for." />}
+        {!looked ? <View style={styles.wait}><CourtSpinner size={28} /></View> : <EmptyState icon="alert-circle-outline" title="Booking not found" body="It may have been cancelled before it was paid for." action={wayOn.toCoaching} />}
       </Screen>
     );
   }

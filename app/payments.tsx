@@ -1,16 +1,17 @@
 import React from 'react';
+import { plainList } from '@/components/plain/settingsCard';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { EmptyState, Screen } from '@/components/ui';
 import { goBack } from '@/lib/goBack';
+import { wayOn } from '@/lib/wayOn';
 import { formatDate, money } from '@/lib/format';
 import { statusLabel, usePaidBooking } from '@/features/coaching/bookings';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { colors, font, spacing, typography, lift } from '@/theme';
-import { corner } from '@/theme/look';
+import { colors, font, spacing, typography } from '@/theme';
 
 /**
  * Every coaching booking you have paid for, with what it cost and whether
@@ -29,7 +30,7 @@ export default function Payments() {
   if (!paidBooking && paid.length === 0) {
     return (
       <Screen title="Payments" compactTitle onBack={() => goBack('/account')}>
-        <EmptyState icon="card-outline" title="No payments" body="Coaching on CourtSide is free right now: ask a coach a question, or message a coach from their page." />
+        <EmptyState icon="card-outline" title="No payments" body="Coaching on CourtSide is free right now: ask a coach a question, or message a coach from their page." action={wayOn.toCoaching} />
       </Screen>
     );
   }
@@ -38,7 +39,7 @@ export default function Payments() {
     <Screen title="Payments" compactTitle onBack={() => goBack('/account')}>
       <Text style={styles.lead}>You pay for coaching on Stripe’s own page, so CourtSide never sees or keeps your card. Receipts come from Stripe by email.</Text>
       {paid.length === 0 ? (
-        <EmptyState icon="card-outline" title="No payments yet" body="Coaching you book shows up here." />
+        <EmptyState icon="card-outline" title="No payments yet" body="Coaching you book shows up here." action={wayOn.toCoaching} />
       ) : (
         <>
           <Text style={styles.total}>{money(spent)} spent on coaching</Text>
@@ -69,7 +70,7 @@ export default function Payments() {
 const styleDefinitions = StyleSheet.create({
   lead: { ...typography.small, color: colors.textMuted, lineHeight: 19 },
   total: { ...typography.smallStrong, color: colors.textMuted, marginTop: spacing.xl, marginBottom: spacing.sm, paddingHorizontal: spacing.xs },
-  group: { ...lift, borderRadius: corner(20), backgroundColor: colors.surface, overflow: 'hidden' },
+  group: plainList,
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.lg },
   words: { flex: 1, gap: 2, minWidth: 0 },

@@ -1,3 +1,5 @@
+import type Ionicons from '@expo/vector-icons/Ionicons';
+
 import type { GroupColor, GroupLook } from '@/data/types';
 import { colors, pageIsDark, withAlpha, type lightColors } from '@/theme';
 
@@ -40,7 +42,7 @@ export const lookTint = (look?: GroupLook | null) => colors[slotOf(look?.color)]
  * A tile's ground and the letters on it: a soft wash of the colour (the
  * accent's is the theme's own brandDim, as the tile always was) with the
  * letters in the full colour. Soft rather than solid, so a row of tiles
- * stays calm and an emoji reads on it in every theme, Night included.
+ * stays calm and an icon reads on it in every theme, Night included.
  */
 export function tileColors(look?: GroupLook | null): { ground: string; ink: string } {
   const slot = slotOf(look?.color);
@@ -68,6 +70,34 @@ export function colorChoices(): { id: GroupColor; label: string; hex: string; al
 /** Offered for a group's face: tennis first, then the moods a crew names itself by. */
 export const GROUP_EMOJI = ['🎾', '🏆', '🔥', '⚡️', '☀️', '🌙', '☕️', '🍻', '🎯', '💪', '🌴', '🏙️', '🦁', '🐐', '⭐️', '🥇', '🌮'] as const;
 
+/**
+ * How each one is drawn: a line icon in the group's own colour, never the
+ * emoji itself (Dec 26, owner: "Don't make our app look like kid like").
+ * The emoji stays what is stored, so every group keeps its choice.
+ */
+export const GROUP_ICONS: Record<(typeof GROUP_EMOJI)[number], { icon: keyof typeof Ionicons.glyphMap; label: string }> = {
+  '🎾': { icon: 'tennisball-outline', label: 'Tennis ball' },
+  '🏆': { icon: 'trophy-outline', label: 'Trophy' },
+  '🔥': { icon: 'flame-outline', label: 'Flame' },
+  '⚡️': { icon: 'flash-outline', label: 'Lightning' },
+  '☀️': { icon: 'sunny-outline', label: 'Sun' },
+  '🌙': { icon: 'moon-outline', label: 'Moon' },
+  '☕️': { icon: 'cafe-outline', label: 'Coffee' },
+  '🍻': { icon: 'beer-outline', label: 'Beer' },
+  '🎯': { icon: 'locate-outline', label: 'Target' },
+  '💪': { icon: 'barbell-outline', label: 'Barbell' },
+  '🌴': { icon: 'leaf-outline', label: 'Leaf' },
+  '🏙️': { icon: 'business-outline', label: 'City' },
+  '🦁': { icon: 'paw-outline', label: 'Paw' },
+  '🐐': { icon: 'ribbon-outline', label: 'Ribbon' },
+  '⭐️': { icon: 'star-outline', label: 'Star' },
+  '🥇': { icon: 'medal-outline', label: 'Medal' },
+  '🌮': { icon: 'restaurant-outline', label: 'Food' },
+};
+
+/** The icon for a stored emoji; undefined for one this version does not know. */
+export const groupIcon = (emoji?: string) => (emoji ? (GROUP_ICONS as Record<string, { icon: keyof typeof Ionicons.glyphMap; label: string } | undefined>)[emoji] : undefined);
+
 /** An emoji the server will take (feed_group_emoji_ok): exactly one of the app's own, nothing else. */
 export const emojiOk = (e?: string) => !e || (GROUP_EMOJI as readonly string[]).includes(e);
 
@@ -87,7 +117,7 @@ export function lookWords(look?: GroupLook | null): string {
   if (look?.photoUrl) return 'its photo';
   const found = GROUP_COLORS.find((c) => c.id === (look?.color ?? 'accent'));
   const color = found ? colorLabel(found) : 'Court green';
-  return look?.emoji ? `${look.emoji} on ${color.toLowerCase()}` : `initials on ${color.toLowerCase()}`;
+  return look?.emoji ? `${groupIcon(look.emoji)?.label ?? 'an icon'} on ${color.toLowerCase()}` : `initials on ${color.toLowerCase()}`;
 }
 
 /** A look read from the server's row (migration 73), or nothing before it runs. */

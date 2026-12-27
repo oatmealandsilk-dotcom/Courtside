@@ -180,7 +180,7 @@ const styleDefinitions = StyleSheet.create({
   bad: { color: colors.danger },
   // The rules as one quiet list, the way Settings reads. Dec 22 polish: a hairline edge, not a shadow (DESIGN's One Shadow
   // Rule: on the page only the primary action casts one; a card gets a hairline).
-  card: { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, borderRadius: corner(20), backgroundColor: colors.surface, paddingHorizontal: spacing.lg, marginTop: spacing.sm, marginBottom: spacing.md },
+  card: { marginTop: spacing.sm, marginBottom: spacing.md },
   rule: { flexDirection: 'row', gap: spacing.md, paddingVertical: spacing.md },
   ruleLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   ruleIcon: { marginTop: 1 },

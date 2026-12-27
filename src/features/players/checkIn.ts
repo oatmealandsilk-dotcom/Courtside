@@ -38,3 +38,9 @@ export function liveCheckIn(lastSeen: Record<ID, LastSeen>, me: ID | null | unde
   const until = me ? lastSeen[me]?.until : undefined;
   return until && Date.parse(until) > now ? until : null;
 }
+
+/** The same end, cut to its minute as the button says it ("till 9:25pm"), so every place that names it names one time. */
+export function checkInMinute(lastSeen: Record<ID, LastSeen>, me: ID | null | undefined): string | undefined {
+  const until = liveCheckIn(lastSeen, me);
+  return until ? new Date(Math.floor(Date.parse(until) / 60_000) * 60_000).toISOString() : undefined;
+}

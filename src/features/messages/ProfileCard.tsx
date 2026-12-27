@@ -48,7 +48,7 @@ export function ProfileCard({ userId, mine, width = PROFILE_CARD_W, sentAt, onLo
   const tap = useDoubleTap(() => onReact?.(), open);
 
   const name = user ? shownName(user) : gone ? 'Profile unavailable' : 'Player profile';
-  const under = user ? `@${user.handle}` : gone ? 'This account isn’t here any more' : state === 'failed' ? 'Tap to open' : 'Loading…';
+  const under = user ? `@${user.handle}` : gone ? 'This account isn’t here anymore' : state === 'failed' ? 'Tap to open' : 'Loading…';
   const place = user?.location.trim();
   const bio = user?.bio.trim();
 

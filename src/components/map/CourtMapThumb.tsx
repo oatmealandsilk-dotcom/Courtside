@@ -4,7 +4,7 @@ import Reanimated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } fro
 import { WebView } from 'react-native-webview';
 import { Directory, File, Paths } from 'expo-file-system';
 
-import { STYLE, lookFor, thumbLook } from '@/components/map/look';
+import { STYLE, lookFor, thumbLook, townLook } from '@/components/map/look';
 import { ENGINE_JS } from '@/components/map/engineLoader';
 import { THUMB_ZOOM, ThumbStandIn, keyName, makeQueue, thumbKey } from '@/components/map/thumbShared';
 import { themes, useTheme } from '@/theme/ThemeProvider';
@@ -72,14 +72,14 @@ export function CourtMapThumb({ lat, lng, width, height, zoom = THUMB_ZOOM, draw
   lat: number; lng: number; width: number; height: number; zoom?: number;
   /** False: only a picture kept from before shows (else the stand-in); nothing new is drawn until it turns true. */
   draw?: boolean;
-  /** With the towns' names on it (the still card has none): sign-up's map, which stands in for a whole map. */
-  names?: boolean;
+  /** With the towns' names on it (the still card has none): sign-up's map, which stands in for a whole map. 'town': in the richer look that page has to itself (townLook). */
+  names?: boolean | 'town';
   /** Told whether the real picture is showing (true once it has loaded), or the stand-in (false): a card shows the map's credit only over a real map. */
   onShown?: (shown: boolean) => void;
 }) {
   const { theme } = useTheme();
   const key = thumbKey(theme, lat, lng, width, height, zoom, names);
-  const look = useMemo(() => (names ? lookFor(themes[theme]) : thumbLook(lookFor(themes[theme]))), [theme, names]);
+  const look = useMemo(() => (names === 'town' ? townLook(themes[theme]) : names ? lookFor(themes[theme]) : thumbLook(lookFor(themes[theme]))), [theme, names]);
   // A picture kept from before (this session, or in the cache folder from an earlier one) shows at once; one that
   // arrives while the card is up fades in over the stand-in, which stays under it until the picture covers it (taking
   // it away first showed the card's ground through the fade). Read before `shot`, so a kept one is there in the first frame.
@@ -165,7 +165,7 @@ function SnapshotView({ lat, lng, zoom, width, height, lookJson, ground, onShot,
 <body><div id="m"></div><script>
 var post=function(o){window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(JSON.stringify(o))};
 var LOOK=${lookJson};
-function look(map,l){for(var id in l){if(!map.getLayer(id))continue;var r=l[id];try{if(r.hide){map.setLayoutProperty(id,'visibility','none');continue}if(r.minZoom!=null)map.setLayerZoomRange(id,r.minZoom,24);if(r.fill)map.setPaintProperty(id,id==='background'?'background-color':'fill-color',r.fill);if(r.fill&&id!=='background')map.setPaintProperty(id,'fill-outline-color',r.fill);if(r.line)map.setPaintProperty(id,'line-color',r.line);if(r.opacity!=null)map.setPaintProperty(id,'line-opacity',r.opacity);if(r.text)map.setPaintProperty(id,'text-color',r.text);if(r.halo)map.setPaintProperty(id,'text-halo-color',r.halo)}catch(e){}}}
+function look(map,l){for(var id in l){if(!map.getLayer(id))continue;var r=l[id];try{if(r.hide){map.setLayoutProperty(id,'visibility','none');continue}if(r.minZoom!=null)map.setLayerZoomRange(id,r.minZoom,24);if(r.fill)map.setPaintProperty(id,id==='background'?'background-color':'fill-color',r.fill);if(r.fill&&id!=='background')map.setPaintProperty(id,'fill-outline-color',r.fill);if(r.line)map.setPaintProperty(id,'line-color',r.line);if(r.opacity!=null)map.setPaintProperty(id,'line-opacity',r.opacity);if(r.width!=null)map.setPaintProperty(id,'line-width',r.width);if(r.size!=null)map.setLayoutProperty(id,'text-size',r.size);if(r.text)map.setPaintProperty(id,'text-color',r.text);if(r.halo)map.setPaintProperty(id,'text-halo-color',r.halo)}catch(e){}}}
 function start(){
 var map=new maplibregl.Map({container:'m',style:'${STYLE}',center:[${lng},${lat}],zoom:${zoom},interactive:false,attributionControl:false,preserveDrawingBuffer:true,fadeDuration:0,pixelRatio:2});
 map.on('load',function(){try{map.style.stylesheet.transition={duration:0,delay:0}}catch(e){}look(map,LOOK);map.once('idle',function(){try{post({type:'shot',data:map.getCanvas().toDataURL('image/jpeg',0.86)})}catch(e){post({type:'fail'})}})});

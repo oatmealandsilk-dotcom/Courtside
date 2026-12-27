@@ -468,7 +468,7 @@ export default function PostMenu() {
   const plainPanelFoot = { paddingBottom: Math.max(0, plainFoot(insets.bottom) - insets.bottom - spacing.md) };
   const body = PLAIN && !item ? (
     <View style={[styles.plainPanel, plainPanelFoot]} accessibilityLiveRegion="polite">
-      <Text style={styles.plainText}>{isHit ? 'This Instant isn’t here any more.' : 'This post isn’t here any more.'}</Text>
+      <Text style={styles.plainText}>{isHit ? 'This Instant isn’t here anymore.' : 'This post isn’t here anymore.'}</Text>
       <PlainActions style={styles.plainActions}><InkButton label="Done" onPress={close} /></PlainActions>
     </View>
   ) : PLAIN && done ? (
@@ -492,7 +492,7 @@ export default function PostMenu() {
     // Opened for something no longer loaded (an Instant that ran out, a post deleted, an old link).
     <View style={styles.panel} accessibilityLiveRegion="polite">
       <Ionicons name="time-outline" size={26} color={colors.textMuted} />
-      <Text style={styles.panelText}>{isHit ? 'This Instant isn’t here any more.' : 'This post isn’t here any more.'}</Text>
+      <Text style={styles.panelText}>{isHit ? 'This Instant isn’t here anymore.' : 'This post isn’t here anymore.'}</Text>
       <View style={styles.panelButtons}>
         <Pressable accessibilityRole="button" onPress={close} style={({ pressed }) => [styles.primary, pressed && styles.pressedButton]}><Text style={styles.primaryText}>Done</Text></Pressable>
       </View>
@@ -677,8 +677,8 @@ const styleDefinitions = StyleSheet.create({
   panelText: { ...typography.body, ...font('500'), color: colors.text, textAlign: 'center', lineHeight: 21 },
   panelNote: { ...typography.small, color: colors.textMuted, textAlign: 'center', lineHeight: 18 },
   panelButtons: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.sm },
-  primary: { minHeight: 44, minWidth: 112, paddingHorizontal: spacing.xl, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
-  primaryText: { ...typography.bodyStrong, color: colors.brandInk },
+  primary: { minHeight: 44, minWidth: 112, paddingHorizontal: spacing.xl, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
+  primaryText: { ...typography.bodyStrong, color: colors.bg },
   secondary: { minHeight: 44, minWidth: 112, paddingHorizontal: spacing.xl, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
   secondaryText: { ...typography.bodyStrong, color: colors.text },
   pressedButton: { transform: [{ scale: PRESS_SHRINK }] },

@@ -66,7 +66,7 @@ export const LevelPill = React.memo(function LevelPill({ profile, userId, small 
       <View accessible accessibilityLabel={said} style={[styles.pill, small && styles.small, { backgroundColor: colors.surfaceAlt }, style]}>
         {system ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.system, styles.systemNeutral, small && styles.systemSmall, { color: colors.textMuted }]}>{system}</Text> : null}
         <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.value, small && styles.valueSmall, { color: colors.text }]}>{value}</Text>
-        {mark ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.mark, { color: colors.textMuted }]}>{'· '}{markWords(mark, 10, colors.textMuted)}</Text> : null}
+        {mark ? <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={[styles.mark, { color: colors.textMuted }]}>{'· '}{markWords(mark, 10, colors.textMuted)}</Text> : null}
       </View>
     );
   }
@@ -83,7 +83,7 @@ export const LevelPill = React.memo(function LevelPill({ profile, userId, small 
       {onMedia ? <GlassFill radius={10} tint={tone} strength={0.18} fill="rgba(16, 18, 17, 0.38)" /> : null}
       {system ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.system, small && styles.systemSmall, { color: onMedia ? tone : ink }, onMedia && styles.systemOnMedia, onMedia && small && styles.systemOnMediaSmall]}>{system}</Text> : null}
       <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.value, small && styles.valueSmall, { color: ink }]}>{value}</Text>
-      {mark ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.mark, { color: onMedia ? MARK_ON_MEDIA : colors.textMuted }]}>{'· '}{markWords(mark, 10, onMedia ? MARK_ON_MEDIA : colors.textMuted)}</Text> : null}
+      {mark ? <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={[styles.mark, { color: onMedia ? MARK_ON_MEDIA : colors.textMuted }]}>{'· '}{markWords(mark, 10, onMedia ? MARK_ON_MEDIA : colors.textMuted)}</Text> : null}
     </View>
   );
 });
@@ -115,6 +115,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     borderRadius: radius.pill,
     alignSelf: 'flex-start',
+    // Never wider than the row it is in: the word after the number shortens instead of running under a button.
+    maxWidth: '100%',
   },
   small: { height: 19, paddingHorizontal: 7 },
   // Dark enough to hold its colours on any frame, a blue court or green grass included.
@@ -134,7 +136,7 @@ const styles = StyleSheet.create({
   plain: { ...font('500'), fontSize: 15, lineHeight: 20, letterSpacing: -0.1, fontVariant: ['tabular-nums'] },
   // Your own number's check (migration 241), or a high UTR's Not verified / Verified (250): the word after it, quieter
   // than the number, at the system's size.
-  mark: { ...font('500'), fontSize: 10.5, letterSpacing: 0.2, marginLeft: 1 },
+  mark: { ...font('500'), fontSize: 10.5, letterSpacing: 0.2, marginLeft: 1, flexShrink: 1 },
   // Stacked: the tag, and its word centred under it, never wider than the column it stands in.
   stack: { alignItems: 'center', maxWidth: '100%' },
   stackPill: { alignSelf: 'center' },

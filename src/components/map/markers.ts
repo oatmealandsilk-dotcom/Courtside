@@ -1,9 +1,9 @@
 import type { HitRequest, User } from '@/data/types';
 import { hitShort } from '@/features/hits/format';
 import { isClosedCourt, type Court } from '@/features/players/courts';
-import { isOpenToHit } from '@/features/players/openToHit';
 import { initials } from '@/lib/format';
-import { colors, surfaceColorFor, withAlpha } from '@/theme';
+import { quietTintFor } from '@/components/ui/Avatar';
+import { colors, withAlpha } from '@/theme';
 import { LESS_AI } from '@/theme/look';
 import { surfaceKind } from '@/features/places/courtSurface';
 import { PLAYED_TODAY_GLOW, playedDot, playedFade, playedLight, playedLook, playedShort, playedTodayTone, type PlayedDay, type PlayedLook } from '@/features/places/playedToday';
@@ -41,8 +41,8 @@ const safePicture = (url?: string): string => {
 
 const face = (user: User, size: number) => {
   const picture = safePicture(user.avatarUrl);
-  const fill = picture ? `background-image:url('${picture}');background-size:cover;` : `background:${surfaceColorFor(user.avatarSeed)};`;
-  return `<div style="width:${size}px;height:${size}px;border-radius:999px;${fill}color:#fff;${FONT};display:flex;align-items:center;justify-content:center">${picture ? '' : esc(initials(user.name))}</div>`;
+  const fill = picture ? `background-image:url('${picture}');background-size:cover;` : `background:${quietTintFor(user.avatarSeed)};`;
+  return `<div style="width:${size}px;height:${size}px;border-radius:999px;${fill}color:${colors.text};${FONT};display:flex;align-items:center;justify-content:center">${picture ? '' : esc(initials(user.name))}</div>`;
 };
 
 /** How long ago someone last shared where they are, as short as a map label wants: "now", "12m", "3h", "2d", "5w". */
@@ -228,7 +228,7 @@ export const MAP_PIN_CSS = `
 .cs-still .cs-just-open .cs-disc{animation:none}
 .cs-still .cs-ring circle,.cs-still .cs-open .cs-ring circle{stroke-dashoffset:0;transition:opacity .3s ease}
 .cs-move{transition:translate .4s cubic-bezier(.2,.8,.2,1),transform .15s ease-out}
-.cs-pop{animation:cs-pop-in .34s cubic-bezier(.22,.9,.32,1.18) both}
+.cs-pop{animation:cs-pop-in .34s cubic-bezier(.2,.8,.2,1) both}
 @keyframes cs-pop-in{0%{opacity:0;scale:.6}100%{opacity:1;scale:1}}
 .cs-in{animation:cs-fade-in .22s ease-out both}
 @keyframes cs-fade-in{from{opacity:0}to{opacity:1}}
@@ -248,9 +248,9 @@ export const MAP_PIN_CSS = `
 .cs-spot{pointer-events:none}
 .cs-anchor .cs-court-name,.cs-anchor .cs-court-tag{display:none}
 .cs-notag .cs-court-tag{display:none}
-.cs-pf{position:absolute;translate:calc(var(--cs-pv,17px) * var(--cs-sx,1)) calc(var(--cs-pv,17px) * var(--cs-sy,0));transition:translate .42s cubic-bezier(.3,1.45,.5,1);animation:cs-pf-in .3s cubic-bezier(.3,1.45,.5,1) both}
+.cs-pf{position:absolute;translate:calc(var(--cs-pv,17px) * var(--cs-sx,1)) calc(var(--cs-pv,17px) * var(--cs-sy,0));transition:translate .42s cubic-bezier(.2,.8,.2,1);animation:cs-pf-in .3s cubic-bezier(.2,.8,.2,1) both}
 @keyframes cs-pf-in{0%{opacity:0;scale:.6}100%{opacity:1;scale:1}}
-.cs-move.cs-spring{transition:translate .5s cubic-bezier(.3,1.42,.5,1),transform .15s ease-out;animation:cs-grow .42s cubic-bezier(.3,1.42,.5,1) both}
+.cs-move.cs-spring{transition:translate .5s cubic-bezier(.2,.8,.2,1),transform .15s ease-out;animation:cs-grow .42s cubic-bezier(.2,.8,.2,1) both}
 @keyframes cs-grow{0%{opacity:.4;scale:.74}100%{opacity:1;scale:1}}
 .cs-still .cs-pf{transition:none;animation-name:cs-fade-in}
 .cs-still .cs-spring{animation:none}
@@ -275,8 +275,6 @@ export const OPEN_CLASS = 'cs-open';
 export const JUST_OPEN_CLASS = 'cs-just-open';
 /** How long the pop lasts, with a little to spare. */
 export const POP_MS = 650;
-/** The classes a player's pin wears: "cs-open" while they are open to hit today. */
-export const playerPinClass = (user: User) => (isOpenToHit(user) ? OPEN_CLASS : '');
 /**
  * Worn by your own pin while you are playing a live session checked in at a
  * court (Oct 6): the same green ring and breathing halo as the courts with
@@ -322,7 +320,7 @@ function disc(user: User, size: number): string {
 /**
  * A player: their face in a clean white ring; on the full map, their first
  * name and when they were last there. Open to hit today (their marker wears
- * playerPinClass), a green ring draws round them with a slow soft pulse, and
+ * OPEN_CLASS), a green ring draws round them with a slow soft pulse, and
  * a green dot leads their name. The canvases hang it by its top, `discSize(size) / 2` up, so the face sits on the spot.
  */
 export function playerPinHtml(user: User, { size, label, seenAt, atCourt = false }: { size: number; on?: boolean; label: boolean; seenAt?: string; /** On a court right now (migration 63): a small court before the name. */ atCourt?: boolean }): string {
@@ -336,14 +334,14 @@ export function playerPinHtml(user: User, { size, label, seenAt, atCourt = false
 /**
  * You: calm when you are not open to hit — your face in the same white ring
  * as everyone, with a small "You" under it to find yourself by. Open to hit
- * (the marker wears playerPinClass(you)), the green ring draws round you,
+ * (the marker wears OPEN_CLASS), the green ring draws round you,
  * the halo starts to breathe, and your tag says so the way everyone else's
- * does: a green dot slides in before "You", and "· Open to hit" after it,
+ * does: a green dot slides in before "You", and "· Up to hit" after it,
  * on the same page-coloured pill (never a solid green one, which is a
  * posted hit's flag). Hung by its top like the players' pins.
  */
 export function mePinHtml(me: User, size: number, hidden = false, playing?: string): string {
-  const open = `<span class="cs-tag-open"><span style="color:${colors.textMuted};font-weight:500">&nbsp;· </span>Open to hit</span>`;
+  const open = `<span class="cs-tag-open"><span style="color:${colors.textMuted};font-weight:500">&nbsp;· </span>Up to hit</span>`;
   // "Only me" (migration 63): nobody else sees this pin, and the tag says so.
   const alone = hidden ? `<span style="color:${colors.textMuted};font-weight:500">&nbsp;· Hidden</span>` : '';
   // Playing a live session, checked in at a court (Oct 6): a steady green dot, "Playing now" and the court.
@@ -690,8 +688,8 @@ const SANS = '-apple-system,BlinkMacSystemFont,system-ui,sans-serif';
 /** A friend's face at a court: their picture, or their initials on their colour, in a rim of the page. */
 function friendDisc(user: User, px: number): string {
   const picture = safePicture(user.avatarUrl);
-  const fill = picture ? `background-image:url('${picture}');background-size:cover;background-position:center;` : `background:${surfaceColorFor(user.avatarSeed)};`;
-  return `<div style="width:${px}px;height:${px}px;border-radius:999px;box-sizing:border-box;border:2px solid ${colors.bg};${fill}color:#fff;font:700 ${Math.round(px * 0.36)}px ${SANS};letter-spacing:.2px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.26)">${picture ? '' : esc(initials(user.name))}</div>`;
+  const fill = picture ? `background-image:url('${picture}');background-size:cover;background-position:center;` : `background:${quietTintFor(user.avatarSeed)};`;
+  return `<div style="width:${px}px;height:${px}px;border-radius:999px;box-sizing:border-box;border:2px solid ${colors.bg};${fill}color:${colors.text};font:700 ${Math.round(px * 0.36)}px ${SANS};letter-spacing:.2px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.26)">${picture ? '' : esc(initials(user.name))}</div>`;
 }
 
 /**

@@ -36,6 +36,7 @@ import { isMapCourtId } from '@/features/places/courtName';
 import { flexibleName, nearWord } from '@/features/hits/flexible';
 import type { Openness } from '@/features/players/age';
 import type { RewardPick, RewardPickInput, ReferralCandidate, ReferralClaimResult, ReferralAnswerResult, AdminReferralRow } from './types';
+import type { HitNoteSaved } from '@/features/players/hitNote';
 import { asHitMiles } from '@/features/players/openToHit';
 import { lookFrom } from '@/features/groups/look';
 import { asKind, asReason } from '@/features/moderation/reasons';
@@ -1967,6 +1968,8 @@ let userStateLacksMapAlerts = false;
 let userStateLacksContactsFindable = false;
 /** A database without "Open to hit" distances (migration 120): not asked again this session. */
 let lacksOpenToHitMiles = false;
+/** This database has no notes while up to hit (migration 270). */
+let lacksHitNotes = false;
 /** A database without where a session was played (migration 130): not sent again this session. */
 let sessionsLackCourt = false;
 /** The database has no practice_sessions.lights_court yet (before migration 260). */
@@ -4913,6 +4916,25 @@ export const remote = {
     return true;
   },
   /**
+   * The short notes of these people while they are up to hit (migration 270), your own included: only those you may read,
+   * only while they last. 'missing' on a database without them (nobody is offered a note then); null when the ask failed.
+   */
+  async fetchHitNotes(ids: ID[]): Promise<Record<ID, string> | 'missing' | null> {
+    if (lacksHitNotes) return 'missing';
+    const { data, error } = await need().rpc('hit_notes', { ids: [...new Set(ids)].slice(0, 200) });
+    if (error) { if (missingFunction(error)) { lacksHitNotes = true; return 'missing'; } fail('hit notes')(error); return null; }
+    return Object.fromEntries(((data ?? []) as { user_id: ID; note: string }[]).map((r) => [r.user_id, r.note]));
+  },
+  /** Saves your note, or takes it off (null). The server keeps it only while you are up to hit. */
+  async setHitNote(note: string | null): Promise<HitNoteSaved> {
+    const { error } = await need().rpc('set_hit_note', { words: note });
+    if (!error) return 'saved';
+    if (isBlockedWords(error)) return 'blocked';
+    if (/not_up/.test(error.message)) return 'not-up';
+    fail('hit note')(error);
+    return 'failed';
+  },
+  /**
    * Settings → "Sessions that log themselves" (migration 193). Resolves with
    * what the server kept ('public' is kept as 'mutuals' for anyone not known
    * to be an adult), or null when it could not be saved.
@@ -5634,7 +5656,7 @@ export const remote = {
       }
       if (post.groupId && /group_id|not_in_group/.test(error.message)) {
         fail('group post insert')(error);
-        throw new Error(/not_in_group/.test(error.message) ? 'You are not in that group any more.' : 'Groups are not switched on yet. Share it with everyone instead.');
+        throw new Error(/not_in_group/.test(error.message) ? 'You are not in that group anymore.' : 'Groups are not switched on yet. Share it with everyone instead.');
       }
       // Refused for its words (migration 117): saying so is the whole message.
       if (isBlockedWords(error)) throw new Error(BLOCKED_WORDS_NOTE);
