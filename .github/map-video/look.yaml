@@ -5,3 +5,7 @@ appId: co.courtside.app
 - waitForAnimationToEnd:
     timeout: 15000
 - takeScreenshot: 01-open
+- tapOn: "Log in"
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: 02-log-in

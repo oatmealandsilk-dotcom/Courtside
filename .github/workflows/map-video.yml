@@ -26,33 +26,41 @@ jobs:
       EXPO_PUBLIC_SUPABASE_KEY: sb_publishable_8PesptF4vNXClY9w2cit-A_LiSY4Zjj
     steps:
       - uses: actions/checkout@v4
-
+        with:
+          path: kit
+      # The commit the build for Apple was made from.
+      - id: at
+        run: echo "commit=$(cat kit/.github/map-video/commit)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.at.outputs.commit }}
+          path: code
       - uses: actions/setup-node@v4
         with:
           node-version: 20
 
-      # The app is built once for the same code; a change to the steps only does not build it again.
-      - name: The built app, if this code was built before
+      # The app is built once for each commit; a change to the steps only does not build it again.
+      - name: The built app, if this commit was built before
         id: app
         uses: actions/cache/restore@v4
         with:
           path: built
-          key: map-video-app-1-${{ hashFiles('package.json', 'app.config.js', 'app/**', 'src/**', 'modules/**', 'plugins/**', 'patches/**') }}
+          key: map-video-app-2-${{ steps.at.outputs.commit }}
 
       - name: Build the app for the simulator
         if: steps.app.outputs.cache-hit != 'true'
         run: |
-          mkdir -p out built
-          npm install --legacy-peer-deps > out/npm.log 2>&1
-          npx expo prebuild -p ios > out/prebuild.log 2>&1 || { tail -40 out/prebuild.log; exit 1; }
+          mkdir -p out built && cd code
+          npm install --legacy-peer-deps > ../out/npm.log 2>&1
+          npx expo prebuild -p ios > ../out/prebuild.log 2>&1 || { tail -40 ../out/prebuild.log; exit 1; }
           # The number Apple's copy has: up to 32 the map draws no friends (src/features/players/mapPeople.ts).
-          for p in $(ls ios/*/Info.plist); do /usr/libexec/PlistBuddy -c "Set :CFBundleVersion 33" "$p" || true; done
+          for p in ios/*/Info.plist; do /usr/libexec/PlistBuddy -c "Set :CFBundleVersion 34" "$p" || true; done
           ws=$(ls -d ios/*.xcworkspace); scheme=$(basename "$ws" .xcworkspace)
           xcodebuild -workspace "$ws" -scheme "$scheme" -configuration Release -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath dd ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
-            CODE_SIGNING_ALLOWED=NO > out/xcodebuild.log 2>&1 || { grep -n "error:" out/xcodebuild.log | head -20; tail -20 out/xcodebuild.log; exit 1; }
-          cp -R dd/Build/Products/Release-iphonesimulator/*.app built/
-          plutil -p built/*.app/Info.plist | grep -E "CFBundleVersion|ShortVersion"
+            CODE_SIGNING_ALLOWED=NO > ../out/xcodebuild.log 2>&1 || { grep "error:" ../out/xcodebuild.log | head -20; tail -20 ../out/xcodebuild.log; exit 1; }
+          cp -R dd/Build/Products/Release-iphonesimulator/*.app ../built/
+          plutil -p ../built/*.app/Info.plist | grep -E "CFBundleVersion|ShortVersion"
 
       # Kept straight away, so a run that fails later never builds it again.
       - name: Keep the built app
@@ -75,18 +83,19 @@ jobs:
           MAESTRO_CLI_NO_ANALYTICS: '1'
           MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000'
           DEMO_LOGINS: ${{ secrets.DEMO_LOGINS }}
-        run: bash .github/map-video/record.sh
+        run: bash kit/.github/map-video/record.sh
 
       - name: Seal what was saved
         if: always()
         run: |
           mkdir -p out && tar czf all.tgz out
-          openssl cms -encrypt -binary -aes256 -outform DER -in all.tgz -out sealed.bin .github/map-video/seal.pem
+          openssl cms -encrypt -binary -aes256 -outform DER -in all.tgz -out sealed.bin kit/.github/map-video/seal.pem
 
       # On a draft release (seen only by people who can change this repository), one per run.
       - name: Hand the sealed files over
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           gh release create "map-video-$GITHUB_RUN_ID" sealed.bin --draft --title "Map video, sealed (run $GITHUB_RUN_ID)" --notes "Working files for Apple's map video. Never published; deleted when done."

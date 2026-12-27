@@ -2,7 +2,7 @@
 # Everything here writes into out/, which is sealed before it is uploaded. Only which step it is on reaches the public log.
 set -uo pipefail
 mkdir -p out
-root=$PWD/.github/map-video
+root=$PWD/kit/.github/map-video
 say() { echo "$(date +%T) $*"; }
 # within SECONDS command…: gives up on a command that hangs.
 within() { local s=$1; shift; perl -e 'alarm shift; exec @ARGV' "$s" "$@" < /dev/null; }
