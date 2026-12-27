@@ -27,17 +27,16 @@ import { useApp } from '@/store/AppContext';
  */
 
 /**
- * The whole thing. On for a few hours on Dec 25, then off (owner, that evening: "Turn off the screen for the invite only",
- * after a new player got stuck on it). Off: nobody is asked, anyone waiting is let in as the page next loads, and only
+ * The whole thing. Back on Dec 27 with the rules above (owner: "New screen is good ship it"). Off: nobody is asked, anyone waiting is let in as the page next loads, and only
  * ?three=1 shows it, in the demo. Move THREE_SINCE below before turning it on again.
  */
-export const THREE_ON: boolean = false;
+export const THREE_ON: boolean = true;
 
 /**
  * Accounts made from this moment on are asked. If it is turned off and on again, move this to the moment it goes live:
  * an earlier one would lock out people who already use CourtSide.
  */
-export const THREE_SINCE = '2026-12-25T17:45:00Z';
+export const THREE_SINCE = '2026-12-27T05:03:00Z';
 
 /** The phone apps too. Off while version 1.0.1 is with Apple; it reaches them with a phone update once this is on. */
 export const THREE_ON_PHONES: boolean = false;

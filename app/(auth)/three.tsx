@@ -8,6 +8,7 @@ import Animated, { FadeIn, FadeInDown, FadeOut } from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { plainFoot } from '@/components/plain/Plain';
+import { InvitedBy } from '@/components/setup/InvitedBy';
 import { Avatar } from '@/components/ui';
 import type { ID } from '@/data/types';
 import { inviteLink } from '@/features/invite/referral';
@@ -48,6 +49,7 @@ export default function ThreePage() {
   const { group, friends, filled, full, invited, waiting, skip } = useThree();
   const [late, setLate] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [coding, setCoding] = useState(false);
   const [written, setWritten] = useState<string | null>(null);
   const making = useRef(false);
   const news = useHappening();
@@ -109,6 +111,9 @@ export default function ThreePage() {
   useEffect(() => { if (waiting === false && !full) go(); }, [waiting, full]);
 
   if (!currentUser) return <View style={styles.root} />;
+  // Someone's code gets them in (owner, Dec 26: "If they use someone’s code as well they can get in"), for whoever passed
+  // "Who invited you?" by in setup.
+  if (coding && !full) return <InvitedBy search={actions.searchInviteCodes} preview={actions.previewInviteCode} claim={actions.claimInviteCode} skipLabel="Back" onDone={(claimed, late) => { if (claimed || late) leave(); else setCoding(false); }} />;
 
   const byId = new Map(users.map((u) => [u.id, u]));
   const nameOf = (id: ID) => byId.get(id)?.name.split(' ')[0] ?? 'A friend';
@@ -176,15 +181,25 @@ export default function ThreePage() {
           </Pressable>
           {/* The same room with nothing in it once they are in, so the button stays where it was. */}
           <View style={styles.under}>
-            {full ? null : (
-              <Pressable accessibilityRole="button" accessibilityLabel={maySkip ? 'Skip for now' : 'Settings'} hitSlop={8} onPress={maySkip ? leave : () => router.push('/settings')} style={({ pressed }) => [styles.quiet, pressed && { opacity: PRESS_DIM }]}>
-                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quietText}>{maySkip ? 'Skip for now' : 'Settings'}</Text>
-              </Pressable>
+            {full ? null : maySkip ? <Quiet label="Skip for now" onPress={leave} /> : (
+              <>
+                <Quiet label="I have a code" onPress={() => setCoding(true)} />
+                <Quiet label="Settings" onPress={() => router.push('/settings')} />
+              </>
             )}
           </View>
         </Animated.View>
       </ScrollView>
     </View>
+  );
+}
+
+/** A quieter way on, as words under the button. */
+function Quiet({ label, onPress }: { label: string; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [styles.quiet, pressed && { opacity: PRESS_DIM }]}>
+      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quietText}>{label}</Text>
+    </Pressable>
   );
 }
 
@@ -211,7 +226,7 @@ const styles = StyleSheet.create({
   written: { ...typography.small, color: CREAM, marginBottom: spacing.md },
   go: { minHeight: 50, alignItems: 'center', justifyContent: 'center', borderRadius: buttonShape.radius, backgroundColor: CREAM },
   goText: { ...font('600'), fontSize: 16, lineHeight: 21, color: DEEP },
-  under: { minHeight: 44, marginTop: spacing.xs, alignItems: 'center', justifyContent: 'center' },
+  under: { minHeight: 44, marginTop: spacing.xs, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center' },
   quiet: { minHeight: 44, paddingHorizontal: spacing.lg, justifyContent: 'center' },
   quietText: { ...typography.small, fontSize: 15, lineHeight: 20, color: 'rgba(255,253,246,0.8)' },
 });

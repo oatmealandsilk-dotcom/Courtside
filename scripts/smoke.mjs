@@ -3211,6 +3211,17 @@ const STEPS = [
       await page.waitUntil(() => page.call(() => location.pathname === '/three'), 30000, 'an invited player to be asked');
       await page.tap({ label: 'Skip for now' });
       await page.waitUntil(() => page.call(() => location.pathname === '/discuss'), 15000, 'the app to open after Skip');
+      // Someone with a player's code, who passed "Who invited you?" by in setup, uses it here.
+      await page.eval("['courtside-ref', 'courtside-three-in-u-you'].forEach((k) => localStorage.removeItem(k)); sessionStorage.setItem('courtside-demo-invite', '1'); true");
+      await page.goto('/coaches');
+      await page.waitUntil(() => page.call(() => location.pathname === '/three'), 30000, 'a new account to be asked');
+      await page.tap({ label: 'I have a code' });
+      await page.tap({ label: 'Who invited you' });
+      await page.type('mira');
+      await page.tap({ label: /^Pick Mira/ });
+      await page.tap({ label: /^That’s Mira/ });
+      await page.waitUntil(() => page.call(() => location.pathname === '/discuss'), 15000, 'the app to open after a code');
+      await page.eval("sessionStorage.removeItem('courtside-demo-invite'); true");
     },
     expect: [{ label: 'Community' }],
     after: async (page) => { await page.eval("sessionStorage.removeItem('courtside-three'); localStorage.removeItem('courtside-ref'); true"); },
