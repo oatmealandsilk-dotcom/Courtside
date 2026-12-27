@@ -51,7 +51,7 @@ jobs:
           npm install --legacy-peer-deps > ../out/npm.log 2>&1
           npx expo prebuild -p ios > ../out/prebuild.log 2>&1 || { tail -40 ../out/prebuild.log; exit 1; }
           # Up to build 32 the map draws no friends (src/features/players/mapPeople.ts).
-          for p in ios/*/Info.plist; do /usr/libexec/PlistBuddy -c "Set :CFBundleVersion 34" "$p" || true; done
+          for p in ios/*/Info.plist; do /usr/libexec/PlistBuddy -c "Set :CFBundleVersion 35" "$p" || true; done
           ws=$(ls -d ios/*.xcworkspace); scheme=$(basename "$ws" .xcworkspace)
           xcodebuild -workspace "$ws" -scheme "$scheme" -configuration Release -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath dd ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
