@@ -7,6 +7,7 @@ import { EmptyState } from '@/components/ui';
 import { reachable } from '@/features/activity/feedLooks/galleryPosts';
 import { demotedPosts } from '@/features/feed/demoted';
 import { sinkDemoted } from '@/features/feed/rankFeed';
+import { wayOn } from '@/lib/wayOn';
 import { inGroupFeed } from '@/features/groups/groupFeed';
 import { newPostLookOn } from '@/features/posts/newPostLook';
 import { keepShown } from '@/features/posts/personPosts';
@@ -83,6 +84,9 @@ function GroupPosts({ groupId }: { groupId: string }) {
       body="Check your connection and try again."
       action={{ label: 'Try again', onPress: retry }}
     />
+  ) : feedGroupsOn === true && !group ? (
+    // Your groups are read and this is not one of them (you left, or an old link): nothing to invite people to.
+    <EmptyState page icon="people-outline" title="You’re not in this group" body="This page is for its members." action={wayOn.findGroups} />
   ) : (
     <EmptyState
       page

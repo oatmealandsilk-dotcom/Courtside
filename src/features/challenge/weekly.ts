@@ -18,14 +18,14 @@ export interface Challenge {
 const PROMPTS: Omit<Challenge, 'startsAt' | 'endsAt'>[] = [
   { tag: 'bestdropshot', title: 'Best drop shot', ask: 'Your softest, sneakiest drop shot.' },
   { tag: 'secondserve', title: 'Best second serve', ask: 'Kick, slice or flat: the one you trust on break point.' },
-  { tag: 'longestrally', title: 'Longest rally', ask: 'Count the shots and put the number in the caption.' },
+  { tag: 'longestrally', title: 'Longest rally', ask: 'Count the shots and write the number.' },
   { tag: 'returnwinner', title: 'Best return winner', ask: 'Their serve, your winner.' },
   { tag: 'bestvolley', title: 'Best volley', ask: 'Get to the net and finish it.' },
   { tag: 'trickshot', title: 'Trick shot', ask: 'Tweeners, behind-the-backs, anything worth a rewatch.' },
   { tag: 'footworkdrill', title: 'Footwork drill', ask: 'The drill that keeps your feet honest.' },
   { tag: 'bestoverhead', title: 'Best overhead', ask: 'Sky-high lob, clean smash.' },
   { tag: 'slicebackhand', title: 'Slice backhand', ask: 'Low, skidding and nasty.' },
-  { tag: 'matchpoint', title: 'Match point', ask: 'The point that won it. Put the score in the caption.' },
+  { tag: 'matchpoint', title: 'Match point', ask: 'The point that won it. Add the score.' },
   { tag: 'lobwinner', title: 'Lob winner', ask: 'Over their head, on the line.' },
   { tag: 'forehandwinner', title: 'Forehand winner', ask: 'Your cleanest forehand winner.' },
 ];

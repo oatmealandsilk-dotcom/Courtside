@@ -513,7 +513,9 @@ function GalleryHead({ post, author, ago, edited = false, menu = false, follow }
   /** "Score before the photo": the ••• at the end of this row (not of the buttons), the face and name a size up. */ menu?: boolean;
   /** A Follow at the end of the row, before any •••, for someone you can follow (CardFollow; CardProps' `follow`). */ follow?: FollowShown }) {
   const styles = useThemedStyles(styleDefinitions);
-  const place = placeOf(post, author);
+  // On the narrowest phones a Follow leaves room for a letter or two of the place ("· A"): left out there.
+  const { width: screenW } = useWindowDimensions();
+  const place = follow && screenW < 350 ? '' : placeOf(post, author);
   const when = `${ago ?? agoInWords(post.createdAt)}${edited && post.editedAt ? ' · Edited' : ''}`;
   // The court's name opens its page (Dec 17, owner: "Also the this button should take you to the location courts etc.
   // or smth"): only a court on the map (its id); a place typed in stays words. The rest of the row opens their profile.
@@ -3897,7 +3899,8 @@ const styleDefinitions = StyleSheet.create({
   // Under the header's 4pt of tap air: 12 to the eye.
   block: { marginTop: GALLERY.gap - 4 },
   title: { ...typography.heading, lineHeight: 22, color: colors.text },
-  stats: { flexDirection: 'row', gap: spacing.xxl, marginTop: GALLERY.statsGap },
+  // A long score goes to a line of its own on a small phone, rather than being cut short.
+  stats: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.xxl, rowGap: spacing.sm, marginTop: GALLERY.statsGap },
   stat: { minWidth: 0, flexShrink: 1 },
   label: { ...typography.small, fontSize: 12, lineHeight: 16, color: colors.textMuted },
   value: { ...font('500'), fontSize: 22, lineHeight: 26, letterSpacing: -0.4, color: colors.text, fontVariant: ['tabular-nums'] },
