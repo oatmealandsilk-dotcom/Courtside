@@ -3,43 +3,45 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Platform } from 'react-native';
 
 import type { FeedGroup, ID, User } from '@/data/types';
-import { peekShareTarget } from '@/features/invite/referral';
+import { peekReferrer, peekShareTarget } from '@/features/invite/referral';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useApp } from '@/store/AppContext';
 
 /*
- * Three to get in (Dec 25, owner: "they can't … get past a certain thing if they don't invite three people and then
- * those people will be in their group so it'll be their hitting group so it's like CourtSide is exclusive"; the look
- * is "Locked behind glass", picked from three pictures). Later that day: "I mean like two friends so you and two other
- * people", so three is everyone in the group, not how many are invited. A new account waits on one page (app/(auth)/three) until its
- * hitting group has three people in it: them and two more. The group is an ordinary feed group, made for them, hidden
- * from Find groups and open to its link, so it needs no database change.
+ * Two links to get in (Dec 27, owner: "we make people send to two people before they get in, like their group. And as
+ * long as they send the two links then they will get in. If they were referred or clicked someone’s link then they can
+ * just get in normally. We’d still prompt them but they will get a small button in the bottom to skip"). It began on
+ * Dec 25 as a wait for two friends to JOIN, and was turned off that evening after a new player got stuck on it.
  *
- * - Someone invited is straight in (Dec 25, owner: "make the app invite only or you have to invite two people to join"):
- *   they joined a friend's group, or their account carries who invited them from a link or an affiliate's code. A
- *   @username they only typed at "Who invited you?" credits that person but does not let them in: that box lists
- *   players from three letters, so anyone could pick a stranger.
- * - A friend counts once they JOIN: an app is never told whether a text was really sent.
+ * - One page (app/(auth)/three) for a new account. Whoever joins from the link is in their hitting group: an ordinary
+ *   feed group made for them, hidden from Find groups and open to its link, so it needs no database change.
+ * - A link counts as sent when the share sheet closes without being cancelled, or the link is copied. A browser is never
+ *   told who it went to, or whether the text was really sent.
+ * - Invited: a friend's group joined, any inviter on their account (a link, a code, or a name picked at "Who invited
+ *   you?"), or an invite link opened in this browser. They see the same page once, with Skip.
+ * - Nobody may be left with no way on: a group that can't be made falls back to their own invite link, a link that can't be
+ *   shared or copied is written on the page and counts, and what can't be looked up shows Skip.
  * - Accounts made before THREE_SINCE are never asked.
- * - Only the website locks. In the phone apps the page has "Skip for now": Apple's rule 5.1.1(v) says inviting friends
- *   is not core app functionality, so a lock there risks the app being refused. Don't lock it there.
- * - Anything not known (no connection, groups not read, no joining date) lets people in, never keeps them out.
+ * - The phone apps always have Skip: Apple's rule 5.1.1(v) says inviting friends is not core app functionality, so a lock
+ *   there risks the app being refused. Don't lock it there.
  */
 
 /**
- * The whole thing. On for a few hours on Dec 25, then off (owner, that evening: "Turn off the screen for the invite only",
- * after a new player got stuck on it). Off: nobody is asked, anyone waiting is let in as the page next loads, and only
+ * The whole thing. Back on Dec 27 with the rules above (owner: "New screen is good ship it"). Off: nobody is asked, anyone waiting is let in as the page next loads, and only
  * ?three=1 shows it, in the demo. Move THREE_SINCE below before turning it on again.
  */
-export const THREE_ON: boolean = false;
+export const THREE_ON: boolean = true;
 
 /**
  * Accounts made from this moment on are asked. If it is turned off and on again, move this to the moment it goes live:
  * an earlier one would lock out people who already use CourtSide.
  */
-export const THREE_SINCE = '2026-12-25T17:45:00Z';
+export const THREE_SINCE = '2026-12-27T05:03:00Z';
 
-/** How many friends have to join. */
+/** The phone apps too. Off while version 1.0.1 is with Apple; it reaches them with a phone update once this is on. */
+export const THREE_ON_PHONES: boolean = false;
+
+/** How many links have to be sent. */
 export const FRIENDS_NEEDED = 2;
 
 const OPENED = Date.now();
@@ -61,7 +63,7 @@ export const THREE_LOCKS = Platform.OS === 'web';
 export function threeAsks(user: Pick<User, 'joinedAt'> | null | undefined): boolean {
   if (!user) return false;
   if (FORCED) return true;
-  if (!THREE_ON) return false;
+  if (!THREE_ON || (Platform.OS !== 'web' && !THREE_ON_PHONES)) return false;
   const joined = Date.parse(user.joinedAt);
   return Number.isFinite(joined) && joined >= Date.parse(THREE_SINCE);
 }
@@ -73,11 +75,12 @@ const OPEN_PAGES = new Set([
 
 /**
  * The pages open while someone waits: setup, their account (logging out, deleting it, help), a person's page (People you
- * may know opens it), and the page of a group they were invited to but have not joined.
+ * may know opens it), and the page of a group they were invited to but have not joined. Someone invited may look round any
+ * group's page: theirs has just opened, and the page that asks comes as they move on.
  */
-export function openWhileWaiting(pathname: string, groups: FeedGroup[]): boolean {
+export function openWhileWaiting(pathname: string, groups: FeedGroup[], invited = false): boolean {
   if (OPEN_PAGES.has(pathname) || pathname.startsWith('/user/')) return true;
-  return pathname.startsWith('/g/') && !groups.some((g) => pathname === `/g/${g.id}`);
+  return pathname.startsWith('/g/') && (invited || !groups.some((g) => pathname === `/g/${g.id}`));
 }
 
 /** When a friend's group link was last seen still to be opened. */
@@ -121,29 +124,51 @@ function useLetIn(me: ID | null): boolean | undefined {
   return me ? letIn.get(me) : undefined;
 }
 
-/* ------------------------------ Invited ------------------------------ */
+/* ------------------------------ Links sent ------------------------------ */
 
-const typedKey = (me: ID) => `courtside-three-typed-${me}`;
+const sentKey = (me: ID) => `courtside-three-sent-${me}`;
+const sentBy = new Map<ID, number>();
 
-/** They picked their inviter by typing a @username, not from a link or an affiliate's code: not an invite (see above). */
-export function noteTypedInviter(me: ID | null) {
-  if (me) void AsyncStorage.setItem(typedKey(me), '1').catch(() => undefined);
+/** One more link sent, kept on this phone or browser. */
+export function noteSent(me: ID | null) {
+  if (!me) return;
+  const n = (sentBy.get(me) ?? 0) + 1;
+  sentBy.set(me, n);
+  listeners.forEach((l) => l());
+  void AsyncStorage.setItem(sentKey(me), String(n)).catch(() => undefined);
 }
 
-/** Whether their account says who invited them. Undefined while it is asked, and when it cannot be (which never locks). */
-function useInvited(me: ID | null, ask: () => Promise<{ id?: ID; canSet: boolean } | null>): boolean | undefined {
+function useSent(me: ID | null): number {
+  const [, bump] = useState(0);
+  useEffect(() => {
+    const l = () => bump((n) => n + 1);
+    listeners.add(l);
+    if (me && !sentBy.has(me)) {
+      void AsyncStorage.getItem(sentKey(me)).catch(() => null).then((v) => { if (!sentBy.has(me)) sentBy.set(me, Number(v) || 0); l(); });
+    }
+    return () => { listeners.delete(l); };
+  }, [me]);
+  return (me && sentBy.get(me)) || 0;
+}
+
+/* ------------------------------ Invited ------------------------------ */
+
+/** Whether someone brought them. Undefined while it is asked; when it cannot be, true, so they can skip. */
+function useInvited(me: ID | null, ask: () => Promise<{ id?: ID } | null>): boolean | undefined {
   const [got, setGot] = useState<{ me: ID; invited: boolean } | null>(null);
   useEffect(() => {
     if (!me) return undefined;
     let live = true;
     let again: ReturnType<typeof setTimeout> | undefined;
     const look = async (tries: number) => {
-      const [who, typed] = await Promise.all([ask(), AsyncStorage.getItem(typedKey(me)).catch(() => null)]);
+      // An invite link still to be claimed counts already.
+      const [who, link] = await Promise.all([ask().catch(() => null), peekReferrer()]);
       if (!live) return;
-      if (who || !isSupabaseConfigured) setGot({ me, invited: !!who?.id && !who.canSet && typed !== '1' });
-      else if (tries) again = setTimeout(() => { void look(tries - 1); }, 3000);
+      if (who || link || !isSupabaseConfigured) setGot({ me, invited: !!who?.id || !!link });
+      else if (tries) again = setTimeout(() => { void look(tries - 1); }, 2000);
+      else setGot({ me, invited: true });
     };
-    void look(5);
+    void look(3);
     return () => { live = false; clearTimeout(again); };
   }, [me]); // eslint-disable-line react-hooks/exhaustive-deps
   return got && got.me === me ? got.invited : undefined;
@@ -180,15 +205,18 @@ export function useDemoFriends(): (groupId: ID) => ID[] {
 /* ------------------------------ Where someone stands ------------------------------ */
 
 export interface ThreeView {
-  /** Their group, or null until it is made. */
+  /** The group their link is for: their own, or the friend's they joined. Null until there is one. */
   group: FeedGroup | null;
-  /** The ids of everyone else in it, oldest first. */
+  /** Who has joined their own group, oldest first. */
   friends: ID[];
-  /** Both have joined. */
+  /** How many of the two places are taken: by a link sent, or a friend who joined. */
+  filled: number;
+  /** Both are. */
   full: boolean;
-  /** Still waiting. Undefined while it is not known, which never locks. */
+  /** Someone brought them: they may skip. */
+  invited: boolean;
+  /** Still to be asked. Undefined while it is not known, which never locks. */
   waiting: boolean | undefined;
-  /** Skip for now (the phone apps only). */
   skip: () => void;
 }
 
@@ -196,7 +224,8 @@ export function useThree(): ThreeView {
   const { currentUser, currentUserId, onboardingComplete, remoteLoaded, feedGroups, feedGroupsOn, posts, sessions, actions } = useApp();
   const asks = onboardingComplete && threeAsks(currentUser);
   const already = useLetIn(asks ? currentUserId : null);
-  const invited = useInvited(asks && already === false ? currentUserId : null, actions.myInviter);
+  const sent = useSent(asks ? currentUserId : null);
+  const brought = useInvited(asks && already === false ? currentUserId : null, actions.myInviter);
 
   // Nothing else reads the groups as the app opens; only someone who is asked needs them here.
   useEffect(() => {
@@ -206,24 +235,21 @@ export function useThree(): ThreeView {
   const [startedWith, setStartedWith] = useState<Set<ID> | null>(null);
   useEffect(() => { if (FORCED && feedGroupsOn === true && !startedWith) setStartedWith(new Set(feedGroups.map((g) => g.id))); }, [feedGroupsOn]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The fullest of their groups: one they were invited to counts as much as their own.
-  const counts = (g: FeedGroup) => new Set([...g.members.map((m) => m.id), ...(demoFriends.get(g.id) ?? [])]);
-  // (?three=1: the demo's player is in groups already, so only one made in this visit counts.)
-  const mine = FORCED ? feedGroups.filter((g) => Date.parse(g.createdAt) >= OPENED) : feedGroups;
-  const group = asks ? mine.reduce<FeedGroup | null>((best, g) => (!best || counts(g).size > counts(best).size ? g : best), null) : null;
-  const friends = group ? [...counts(group)].filter((id) => id !== currentUserId) : [];
-  const full = friends.length >= FRIENDS_NEEDED;
-  // Someone who has posted or logged tennis was in before: on a new phone or browser, whatever their group is now.
+  // Their own, the fullest first; else one a friend runs, joined from its link. (?three=1: the demo's player is in groups
+  // already, so only one made or joined in this visit counts.)
+  const runs = (g: FeedGroup) => g.members.some((m) => m.id === currentUserId && m.admin);
+  const own = asks ? feedGroups.filter((g) => runs(g) && (!FORCED || Date.parse(g.createdAt) >= OPENED)).sort((a, b) => b.members.length - a.members.length)[0] ?? null : null;
+  const theirs = asks ? feedGroups.find((g) => !runs(g) && g.members.some((m) => m.id === currentUserId) && g.members.length > 1 && (!FORCED || (!!startedWith && !startedWith.has(g.id)))) ?? null : null;
+  const friends = own ? own.members.map((m) => m.id).filter((id) => id !== currentUserId) : [];
+  const filled = Math.min(FRIENDS_NEEDED, Math.max(sent, friends.length));
+  const full = filled >= FRIENDS_NEEDED;
+  // Someone who has posted or logged tennis was in before: on a new phone or browser, whatever they sent from the old one.
   const usedIt = useMemo(() => !FORCED && asks && (posts.some((p) => p.authorId === currentUserId && !p.autoLogged) || sessions.some((s) => s.userId === currentUserId)), [asks, posts, sessions, currentUserId]);
 
-  // A group someone else runs, joined from their link. (?three=1: the demo's own groups are older than this visit, so one
-  // counts only once it is joined in it.)
-  const joinedTheirs = asks && feedGroups.some((g) => (!FORCED || (!!startedWith && !startedWith.has(g.id))) && g.members.some((m) => m.id !== currentUserId) && g.members.some((m) => m.id === currentUserId && !m.admin));
-
-  const inNow = full || usedIt || joinedTheirs || invited === true;
+  const inNow = full || usedIt;
   useEffect(() => { if (asks && inNow && currentUserId) void remember(currentUserId); }, [asks, inNow, currentUserId]);
   const skip = useCallback(() => { if (currentUserId) void remember(currentUserId); }, [currentUserId]);
 
-  const waiting = !asks || inNow || already ? false : already === undefined || invited === undefined || feedGroupsOn !== true || (isSupabaseConfigured && !remoteLoaded) ? undefined : true;
-  return { group, friends, full, waiting, skip };
+  const waiting = !asks || inNow || already ? false : already === undefined || brought === undefined || feedGroupsOn === null || (isSupabaseConfigured && !remoteLoaded) ? undefined : true;
+  return { group: own ?? theirs, friends, filled, full, invited: brought === true || !!theirs, waiting, skip };
 }

@@ -6,6 +6,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { EmptyState, Screen } from '@/components/ui';
 import { goBack } from '@/lib/goBack';
+import { wayOn } from '@/lib/wayOn';
 import { formatDate, money } from '@/lib/format';
 import { statusLabel, usePaidBooking } from '@/features/coaching/bookings';
 import { useApp } from '@/store/AppContext';
@@ -29,7 +30,7 @@ export default function Payments() {
   if (!paidBooking && paid.length === 0) {
     return (
       <Screen title="Payments" compactTitle onBack={() => goBack('/account')}>
-        <EmptyState icon="card-outline" title="No payments" body="Coaching on CourtSide is free right now: ask a coach a question, or message a coach from their page." />
+        <EmptyState icon="card-outline" title="No payments" body="Coaching on CourtSide is free right now: ask a coach a question, or message a coach from their page." action={wayOn.toCoaching} />
       </Screen>
     );
   }
@@ -38,7 +39,7 @@ export default function Payments() {
     <Screen title="Payments" compactTitle onBack={() => goBack('/account')}>
       <Text style={styles.lead}>You pay for coaching on Stripe’s own page, so CourtSide never sees or keeps your card. Receipts come from Stripe by email.</Text>
       {paid.length === 0 ? (
-        <EmptyState icon="card-outline" title="No payments yet" body="Coaching you book shows up here." />
+        <EmptyState icon="card-outline" title="No payments yet" body="Coaching you book shows up here." action={wayOn.toCoaching} />
       ) : (
         <>
           <Text style={styles.total}>{money(spent)} spent on coaching</Text>

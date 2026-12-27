@@ -56,14 +56,16 @@ const firstName = (f: Found) => (f.name?.trim().split(/\s+/)[0] || `@${f.handle}
  * Saved, the screen says so ("You're in with Gabriel") and hands over. An older server with no list: the exact match
  * alone (invite_code_preview, migration 261), or before that, the code saved on Continue.
  */
-export function InvitedBy({ initial, search, preview, claim, onDone }: {
+export function InvitedBy({ initial, search, preview, claim, skipLabel = 'No one invited me', onDone }: {
   /** A code already known (the invite link this phone opened, the waitlist's match): in the box, looked up at once. */
   initial?: string | null;
   search: (q: string) => Promise<InviteMatch[] | null>;
   preview: (code: string) => Promise<InvitePreview | null>;
   claim: (code: string) => Promise<InviteCodeResult>;
-  /** Saved (with who), or skipped (null). `typed`: picked by a typed @username, not from a link or an affiliate's code. */
-  onDone: (claimed: Claimed | null, typed?: boolean) => void;
+  /** The way on without a code. */
+  skipLabel?: string;
+  /** Saved (with who), or skipped (null). `late`: a real player's code, but no credit can be saved any more (a day on, or one is already). */
+  onDone: (claimed: Claimed | null, late?: boolean) => void;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const insets = useSafeAreaInsets();
@@ -141,11 +143,10 @@ export function InvitedBy({ initial, search, preview, claim, onDone }: {
       const name = found ? firstName(found) : `@${r.handle}`;
       setSaved({ name });
       input.current?.blur();
-      const fromLink = !!initial && handleFromText(initial) === r.handle;
-      setTimeout(() => onDone(r, !fromLink && !found?.code), still ? 600 : 1500);
+      setTimeout(() => onDone(r), still ? 600 : 1500);
       return;
     }
-    if (r.error === 'already' || r.error === 'too-late') { onDone(null); return; }
+    if (r.error === 'already' || r.error === 'too-late') { onDone(null, true); return; }
     miss(ERRORS[r.error] ?? ERRORS['not-found']);
   };
 
@@ -211,7 +212,7 @@ export function InvitedBy({ initial, search, preview, claim, onDone }: {
               <SetupFooter
                 edge={under}
                 primary={{ label, disabled: !canSave, loading: saving, onPress: () => void confirm() }}
-                link={{ label: 'No one invited me', onPress: () => { haptics.tap(); onDone(null); } }}
+                link={{ label: skipLabel, onPress: () => { haptics.tap(); onDone(null); } }}
               />
             </View>
           )}
@@ -301,8 +302,8 @@ export function InvitedBy({ initial, search, preview, claim, onDone }: {
 
         <View style={[styles.foot, { paddingBottom: Math.max(insets.bottom, spacing.lg) + spacing.sm }, saved && styles.footGone]} pointerEvents={saved ? 'none' : 'auto'}>
           <Button label={label} onPress={() => void confirm()} disabled={!canSave} loading={saving} full />
-          <Pressable accessibilityRole="button" accessibilityLabel="No one invited me" hitSlop={8} onPress={() => { haptics.tap(); onDone(null); }} style={({ pressed }) => [styles.skip, pressed && styles.skipPressed]}>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.skipText}>No one invited me</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={skipLabel} hitSlop={8} onPress={() => { haptics.tap(); onDone(null); }} style={({ pressed }) => [styles.skip, pressed && styles.skipPressed]}>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.skipText}>{skipLabel}</Text>
           </Pressable>
         </View>
       </KeyboardAvoidingView>

@@ -98,7 +98,7 @@ export default function AdminWaitlist() {
   if (!currentUser?.isAdmin) {
     return (
       <Screen title="Waitlist" compactTitle onBack={() => goBack()}>
-        <EmptyState icon="lock-closed-outline" title="Only admins can see the waitlist" body="An admin is set from Supabase." />
+        <EmptyState icon="lock-closed-outline" title="Only admins can see the waitlist" />
       </Screen>
     );
   }

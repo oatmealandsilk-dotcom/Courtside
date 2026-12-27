@@ -258,10 +258,11 @@ export function WeekSummary({ recap, label, look, onOpen, onClose, extra, childr
           {quiet ? (
             <Text style={[styles.sumQuiet, { color: look.filled ? look.ink : colors.text }]} numberOfLines={1}>{onOpen ? 'A quiet week' : 'No tennis yet'}</Text>
           ) : (
-            <Text style={[styles.sumBig, { color: look.figure }]} numberOfLines={1}>
-              {duration(recap.minutes)}
-              <Text style={[styles.sumUnit, { color: look.muted }]}> on court</Text>
-            </Text>
+            // Two pieces, so on a small phone "on court" goes under the time instead of cutting it.
+            <View style={styles.sumFigure}>
+              <Text style={[styles.sumBig, { color: look.figure }]} numberOfLines={1}>{duration(recap.minutes)}</Text>
+              <Text style={[styles.sumUnit, { color: look.muted }]}>on court</Text>
+            </View>
           )}
           <Text style={[styles.sumLine, { color: look.muted }]} numberOfLines={2}>{line}</Text>
         </View>
@@ -357,6 +358,7 @@ const styleDefinitions = StyleSheet.create({
   sumRow: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.lg },
   sumWords: { flex: 1, minWidth: 0, gap: 4 },
   sumBig: { ...font('600'), fontSize: 38, lineHeight: 44, letterSpacing: -0.8, color: colors.brand, fontVariant: ['tabular-nums'] },
+  sumFigure: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 5 },
   sumUnit: { ...font('500'), fontSize: 15, letterSpacing: 0, color: colors.textMuted },
   sumQuiet: { ...font('600'), fontSize: 22, lineHeight: 30, letterSpacing: -0.4, color: colors.text },
   sumLine: { ...typography.small, fontSize: 14, color: colors.textMuted },
