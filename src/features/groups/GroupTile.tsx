@@ -1,16 +1,17 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
+import Ionicons from '@expo/vector-icons/Ionicons';
 
 import type { GroupLook } from '@/data/types';
-import { tileColors } from '@/features/groups/look';
+import { groupIcon, tileColors } from '@/features/groups/look';
 import { colors, font } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale } from '@/theme/textScale';
 import { corner as lookCorner } from '@/theme/look';
 
 /*
- * A group's face: a soft tile in the group's colour with its emoji or its
+ * A group's face: a soft tile in the group's colour with its icon or its
  * initials, the way a chat group without a photo shows its letters, or its
  * photo (migration 73). With no look at all it is the soft green tile with
  * initials it always was. "Wakefield crew" is WC; a short name like "RRC"
@@ -31,7 +32,7 @@ export function groupInitials(name: string): string {
 
 /**
  * `picture`: the tile as the group's own picture at the head of its page (no boxes), the way a
- * contact's emoji poster fills its frame: the emoji drawn large, and no hairline round a tile of colour, so it
+ * contact's poster fills its frame: the icon drawn large, and no hairline round a tile of colour, so it
  * reads as the group's face rather than an icon set on a plate. A photo keeps its hairline (a photo's edge).
  */
 export function GroupTile({ name, size = 48, look, picture = false }: { name: string; size?: number; look?: GroupLook | null; picture?: boolean }) {
@@ -47,10 +48,11 @@ export function GroupTile({ name, size = 48, look, picture = false }: { name: st
     );
   }
   const { ground, ink } = tileColors(look);
-  if (look?.emoji) {
+  const drawn = groupIcon(look?.emoji);
+  if (drawn) {
     return (
       <View accessible={false} importantForAccessibility="no-hide-descendants" style={[styles.tile, box, { backgroundColor: ground }, bare]}>
-        <Text maxFontSizeMultiplier={TextScale.CHROME} style={{ fontSize: Math.round(size * (picture ? 0.64 : 0.5)), lineHeight: Math.round(size * (picture ? 0.8 : 0.62)), textAlign: 'center' }} numberOfLines={1}>{look.emoji}</Text>
+        <Ionicons name={drawn.icon} size={Math.round(size * (picture ? 0.5 : 0.44))} color={ink} />
       </View>
     );
   }

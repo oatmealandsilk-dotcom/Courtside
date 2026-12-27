@@ -294,11 +294,11 @@ export const NativeBar = React.memo(function NativeBar({
   const appearance = useMemo<TabsScreenAppearanceIOS>(() => ({
     stacked: {
       normal: {
-        tabBarItemIconColor: idle, tabBarItemTitleFontColor: idle, tabBarItemBadgeBackgroundColor: c.danger,
+        tabBarItemIconColor: idle, tabBarItemTitleFontColor: idle, tabBarItemBadgeBackgroundColor: c.brand,
         ...(word ? { tabBarItemTitleFontSize: word, tabBarItemTitleFontWeight: '500' as const } : null),
       },
       selected: {
-        tabBarItemIconColor: lit, tabBarItemTitleFontColor: lit, tabBarItemBadgeBackgroundColor: c.danger,
+        tabBarItemIconColor: lit, tabBarItemTitleFontColor: lit, tabBarItemBadgeBackgroundColor: c.brand,
         ...(word ? { tabBarItemTitleFontSize: word, tabBarItemTitleFontWeight: '600' as const } : null),
       },
     },

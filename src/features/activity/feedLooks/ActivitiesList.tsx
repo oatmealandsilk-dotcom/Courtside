@@ -212,17 +212,26 @@ export const GALLERY = {
   scoreFace: 42,
 };
 
-/** The website's spread (postWide): the picture `height` tall at 4:5, never more than half the card's width. */
-export const spreadFrame = (width: number, height?: number) => {
+/** A landscape picture's height for its width: 16:9, as the photo editor cuts it. */
+const WIDE = 9 / 16;
+/**
+ * Whether a post's picture is drawn wide (Dec 26, owner: "I set this as landscape why is it not displayed in landscape"):
+ * its author's own Portrait or Landscape in the photo editor. Several photos all take the first one's shape, Instagram's
+ * way, and as the post's own page has it (MediaPostPage).
+ */
+const isWide = (p: Post) => p.orientation === 'landscape';
+/** The website's spread (postWide): the picture `height` tall at 4:5 (or 16:9), never more than half the card's width. */
+export const spreadFrame = (width: number, height?: number, landscape = false) => {
+  if (landscape) return { width: Math.round(width / 2), height: Math.round((width / 2) * WIDE) };
   const tall = Math.min(height ?? 640, Math.round((width / 2) * GALLERY.portrait));
   return { width: Math.round(tall / GALLERY.portrait), height: tall };
 };
-/** A picture's frame for the column's width: 4:5, whole points. */
-export const pictureHeight = (width: number) => Math.round(width * GALLERY.portrait);
-/** The picture's frame in a card: on a phone the column's full width at 4:5; on a computer as tall as the square one was, at 4:5. */
-export const pictureSize = (column: number, computer: boolean) => (computer
+/** A picture's frame for the column's width: 4:5, or 16:9 for a landscape one, whole points. */
+export const pictureHeight = (width: number, landscape = false) => Math.round(width * (landscape ? WIDE : GALLERY.portrait));
+/** The picture's frame in a card: on a phone the column's full width at 4:5; on a computer as tall as the square one was, at 4:5. A landscape one: the column's full width at 16:9 on both. */
+export const pictureSize = (column: number, computer: boolean, landscape = false) => (computer && !landscape
   ? { width: Math.round(GALLERY.computerHeight / GALLERY.portrait), height: GALLERY.computerHeight }
-  : { width: column, height: pictureHeight(column) });
+  : { width: column, height: pictureHeight(column, landscape) });
 
 /** The photos a post's picture shows (several, or one; a cover when that is all there is), for full screen. */
 const photoUrls = (p: Post): string[] => {
@@ -1013,7 +1022,7 @@ function ReelBack({ post, onGone }: { post: Post; onGone: () => void }) {
 
 /**
  * Where, on the reel's screen (W x H), the part of the clip a card shows lies: the clip as the reel draws it (filling the
- * screen, or a landscape clip's band across it; the author's crop on top), then the card's 4:5 window from its middle,
+ * screen, or a landscape clip's band across it; the author's crop on top), then the card's window (4:5, or 16:9 for a landscape clip) from its middle,
  * as the card's cover crops it. Apple's zoom lines this up with the card, so the clip grows out of the card with no jump.
  * `aspect`: the clip's width over its height (its cover's, once in; else its orientation's).
  */
@@ -1032,8 +1041,8 @@ export function reelPictureRect(W: number, H: number, aspect: number, landscape:
     w *= crop.scale;
     h *= crop.scale;
   }
-  // The card's 4:5 window from the clip's middle.
-  const card = 1 / GALLERY.portrait;
+  // The card's window from the clip's middle.
+  const card = 1 / (landscape ? WIDE : GALLERY.portrait);
   const ww = w / h > card ? h * card : w;
   const hh = w / h > card ? h : w / card;
   return { x: cx - ww / 2, y: cy - hh / 2, width: ww, height: hh };
@@ -1349,11 +1358,11 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
   // "Score before the photo" (features/inspo/score): a session's card, but never Community's lead card with its picture
   // first (headingTweaks 2D, the owner's pick) or the New post page's preview.
   const scoreLed = scoreFirst && !!s && !pictureOnly && !(pictureFirst && !ig);
-  // The picture: square cornered, 4:5 portrait (Instagram's), cover-cropped from the centre; on a phone the column's
+  // The picture: square cornered, 4:5 portrait (Instagram's) or 16:9 when posted as landscape, cover-cropped from the centre; on a phone the column's
   // full width, on a computer as tall as the square one was, centred.
   const who = author.name?.trim().split(/\s+/)[0] || author.handle;
   const spread = wide === 'spread' && !pictureOnly;
-  const frame = spread ? spreadFrame(width, spreadH) : wide === 'tile' ? { width, height: pictureHeight(width) } : pictureSize(width, computer);
+  const frame = spread ? spreadFrame(width, spreadH, isWide(post)) : wide === 'tile' ? { width, height: pictureHeight(width, isWide(post)) } : pictureSize(width, computer, isWide(post));
   const picture = (
     <View ref={frameRef} collapsable={false} onLayout={onPictureLayout ? (e) => onPictureLayout({ y: e.nativeEvent.layout.y, h: e.nativeEvent.layout.height }) : undefined} style={[styles.photo, (!s || ig) && styles.photoUnderHead, pictureFirst && !ig && styles.photoFirst, scoreLed && styles.photoScore, frame, computer && !wide && styles.photoCentred, spread && styles.photoSpread, wide === 'tile' && styles.photoTile]}>
       {clip ? (
@@ -1604,7 +1613,7 @@ export function GalleryStepPreview({ post, author, width, writing, onEdit, onRem
   const shownAt = many ? Math.min(at, many.length - 1) : 0;
   const noLike: CardLike = { liked: false, likes: 0, onLike: noPreviewTap };
   const picture = media ? (
-    <View style={[styles.photo, ig && styles.photoUnderHead, scoreLed && styles.photoScore, pictureSize(column, computer), computer && styles.photoCentred]}>
+    <View style={[styles.photo, ig && styles.photoUnderHead, scoreLed && styles.photoScore, pictureSize(column, computer, isWide(post)), computer && styles.photoCentred]}>
       {many ? (
         <View style={styles.media}><Photos urls={many} label={post.mediaLabel ?? 'Photo'} onPage={setAt} initial={shownAt} /></View>
       ) : (

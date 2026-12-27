@@ -22,7 +22,7 @@ import { StreakFlame } from '@/components/StreakFlame';
 import { shownStreak } from '@/features/practice/streakFlame';
 import { Tappable } from '@/components/Tappable';
 import { HoldToZoomAvatar } from '@/components/HoldToZoomAvatar';
-import { Button, EmptyState, Screen, selfTint } from '@/components/ui';
+import { Button, EmptyState, Screen, quietTintFor, selfTint } from '@/components/ui';
 import { PlayerCard } from '@/components/tennis/PlayerCard';
 import { useProfileLook } from '@/features/profile/profileQuiet';
 import { tennisCardEdge, useOldTennisCard, useTennisProfileWash } from '@/features/players/makeover/tennisProfileLook';
@@ -292,7 +292,7 @@ function UserProfile() {
           // and level beside it, the bio and counts under, rather than everything centred like a landing page.
           <View style={styles.identityRow}>
             {/* Held, it grows into a big round copy of itself (Dec 17, HoldToZoomAvatar); a tap does nothing, as before. */}
-            <HoldToZoomAvatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={80} ring={user.isCoach} fill={isMe ? selfTint(user.avatarSeed) : colors.brand} />
+            <HoldToZoomAvatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={80} ring={user.isCoach} fill={isMe ? selfTint(user.avatarSeed) : quietTintFor(user.avatarSeed)} />
             <View style={styles.identityWords}>
               <View style={styles.nameLine}>
                 <PlayerName userId={user.id} style={[styles.name, styles.nameLeft, PROFILE_POLISH && styles.namePolished]}>{user.name}</PlayerName>
@@ -306,7 +306,7 @@ function UserProfile() {
             </View>
           </View>
         ) : <>
-        <HoldToZoomAvatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={92} ring={user.isCoach} fill={isMe ? selfTint(user.avatarSeed) : colors.brand} style={{ alignSelf: 'center' }} />
+        <HoldToZoomAvatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={92} ring={user.isCoach} fill={isMe ? selfTint(user.avatarSeed) : quietTintFor(user.avatarSeed)} style={{ alignSelf: 'center' }} />
         <View style={styles.nameRow}>
           {/* The name and, close after it, their streak's flame (3 days or more). */}
           <View style={styles.nameLine}>

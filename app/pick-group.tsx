@@ -109,7 +109,7 @@ export default function PickGroup() {
     >
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         {!person ? (
-          <Text style={styles.note}>This player isn’t on CourtSide any more.</Text>
+          <Text style={styles.note}>This player isn’t on CourtSide anymore.</Text>
         ) : blocked ? (
           <Text style={styles.note}>You blocked {first}. Unblock them first to add them to a group.</Text>
         ) : (

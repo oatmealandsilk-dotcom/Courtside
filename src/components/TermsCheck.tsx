@@ -8,7 +8,7 @@ import { colors, spacing, typography, font } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 
 /**
- * The terms, agreed to on purpose, on the sign-up form: a round check that
+ * The terms, agreed to on purpose, on the sign-up form: a square tick box that
  * starts empty, the documents linked inside the sentence, and the one rule
  * that matters written out underneath.
  *
@@ -36,7 +36,7 @@ export function TermsCheck({ checked, onChange, onGuidelines }: {
       hitSlop={6}
       style={styles.row}
     >
-      <Ionicons name={checked ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={checked ? colors.brand : colors.textFaint} />
+      <Ionicons name={checked ? 'checkbox' : 'square-outline'} size={22} color={checked ? colors.brand : colors.textFaint} />
       <View style={styles.words}>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.label}>
           I agree to the{' '}

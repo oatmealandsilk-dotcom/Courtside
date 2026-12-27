@@ -4,13 +4,11 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { HitGlyph } from '@/components/HitGlyph';
 import { PlayingHereNote } from '@/components/place/PlayingHere';
-import { BrandWash } from '@/components/ui';
 import type { CourtAccess } from '@/data/types';
 import type { CourtActionsLook } from '@/features/places/courtActionsLook';
 import { usePlayingHere } from '@/features/places/playingHere';
 import { playHere, postFromCourt } from '@/features/players/courtLink';
 import { directionsTo } from '@/features/players/openInMaps';
-import { brandShadow } from '@/theme/fillMode';
 import { PRESS_SHRINK } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale, buttonShape, colors, oneLine, spacing, typography } from '@/theme';
@@ -76,8 +74,7 @@ export function CourtActions({ look, court, place, mapCourt, closed, extras, acc
   const schedule = closed ? null : (
     <Pressable accessibilityRole="button" accessibilityLabel={`Schedule a hit at ${court.name}`} onPress={() => playHere(place)} hitSlop={4} onLayout={look === 'B' ? fitTo('button') : undefined}
       style={({ pressed }) => [styles.main, flush && styles.flushMain, look === 'B' && styles.mainInRow, pressed && styles.pressed]}>
-      <BrandWash radius={buttonShape.radius} curve />
-      <HitGlyph size={18} color={colors.brandInk} />
+      <HitGlyph size={18} color={colors.bg} />
       <Text {...oneLine(TextScale.TITLE, 0.8)} style={styles.mainText}>{scheduleWords}</Text>
     </Pressable>
   );
@@ -193,10 +190,10 @@ const styleDefinitions = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   pressed: { transform: [{ scale: PRESS_SHRINK }] },
   // The main button: the brand's fill, its soft top edge (BrandWash) and the page's one shadow (DESIGN.md, Lift).
-  main: { minHeight: MAIN_H, marginHorizontal: spacing.lg, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: spacing.lg, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.brand, ...brandShadow },
+  main: { minHeight: MAIN_H, marginHorizontal: spacing.lg, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: spacing.lg, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.text },
   measure: { position: 'absolute', left: 0, right: 0, top: 0, alignItems: 'flex-start', opacity: 0 },
   mainInRow: { flex: 1, minWidth: 0, marginHorizontal: 0, paddingHorizontal: 12 },
-  mainText: { ...typography.smallStrong, fontSize: buttonShape.label, color: colors.brandInk, flexShrink: 1 },
+  mainText: { ...typography.smallStrong, fontSize: buttonShape.label, color: colors.bg, flexShrink: 1 },
   // I'm playing here, in today's tint with its green dot.
   play: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 12, backgroundColor: colors.brandDim, ...buttonShape.curve },
   playSmall: { minHeight: buttonShape.smallHeight + 6, borderRadius: buttonShape.radius },

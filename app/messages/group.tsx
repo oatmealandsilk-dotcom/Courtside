@@ -1,4 +1,5 @@
 import { PRESS_DIM } from '@/theme/press';
+import { plainList } from '@/components/plain/settingsCard';
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { TextBox } from '@/components/ui/TextBox';
@@ -18,11 +19,12 @@ import { MUTE_CHOICES, mutedLabel, muteUntil } from '@/features/messages/mute';
 import { hitWhen } from '@/features/hits/format';
 import { confirm, confirmAfterMenu, confirmBlock } from '@/lib/confirm';
 import { goBack, isChatPageOf, isHitPageOf, openOrReturn } from '@/lib/goBack';
+import { wayOn } from '@/lib/wayOn';
 import { show as showToast } from '@/lib/toast';
 import { afterReport } from '@/features/moderation/reportThanks';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { colors, font, lift, spacing, typography, buttonShape } from '@/theme';
+import { colors, font, spacing, typography, buttonShape } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { corner } from '@/theme/look';
 import { shownName } from '@/features/people/shownName';
@@ -114,7 +116,7 @@ export default function ChatDetails() {
   }, [addOnly, conversation?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!conversation) {
-    return <Screen title="Details" compactTitle onBack={() => goBack('/messages')}><EmptyState icon="chatbubbles-outline" title="This chat is gone" body="You may have left it." /></Screen>;
+    return <Screen title="Details" compactTitle onBack={() => goBack('/messages')}><EmptyState icon="chatbubbles-outline" title="This chat is gone" body="You may have left it." action={wayOn.toMessages} /></Screen>;
   }
   const group = isGroupChat(conversation);
   const muted = isMuted(conversation);
@@ -660,9 +662,9 @@ const styleDefinitions = StyleSheet.create({
   removePhoto: { marginTop: -spacing.md, paddingBottom: spacing.xs },
   removePhotoText: { ...typography.smallStrong, color: colors.textMuted },
   personName: { ...typography.title, color: colors.text, marginTop: spacing.xs },
-  section: { ...typography.smallStrong, color: colors.textMuted, paddingHorizontal: spacing.sm, paddingTop: spacing.xl, paddingBottom: spacing.sm },
+  section: { ...typography.bodyStrong, color: colors.text, paddingTop: spacing.xxl, paddingBottom: spacing.xs },
   // The grouped list of Settings: a shade off the page, rows on hairlines.
-  group: { ...lift, borderRadius: corner(20), backgroundColor: colors.surface, overflow: 'hidden' },
+  group: plainList,
   gap: { marginTop: spacing.lg },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 11, paddingHorizontal: spacing.lg, minHeight: 50 },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
@@ -695,9 +697,9 @@ const styleDefinitions = StyleSheet.create({
   // Which group the add-people page adds to, and the room left in it.
   addTo: { ...typography.small, color: colors.textMuted, paddingHorizontal: spacing.sm, paddingTop: spacing.xs },
   // Add, in the add-people page's header: a small pill in the brand colour.
-  headAdd: { paddingHorizontal: 14, minHeight: 32, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
+  headAdd: { paddingHorizontal: 14, minHeight: 32, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
   headAddOff: { opacity: 0.4 },
-  headAddText: { ...typography.smallStrong, color: colors.brandInk },
+  headAddText: { ...typography.smallStrong, color: colors.bg },
   // Where the search box sits: in the column, nothing more (passed so it takes the inbox's search corner).
   searchPlace: {},
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
@@ -710,6 +712,6 @@ const styleDefinitions = StyleSheet.create({
   tickOn: { backgroundColor: colors.brand, borderColor: colors.brand },
   // Dec 22 polish: the grouped lists' own corner and row height, as a club's Leave group has it (app/g/[id]),
   // not a 24-point capsule that was the one fully round box among the rounded cards above it.
-  leave: { marginTop: spacing.xl, minHeight: 50, borderRadius: corner(20), alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, ...lift },
+  leave: { marginTop: spacing.xl, minHeight: 50, borderRadius: corner(20), alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface },
   leaveText: { ...typography.bodyStrong, color: colors.danger },
 });

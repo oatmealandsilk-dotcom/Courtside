@@ -19,7 +19,7 @@ import { getPosition, recentPosition } from '@/lib/geo';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
-import { TextScale, colors, font, lift, radius, spacing, typography } from '@/theme';
+import { TextScale, colors, font, radius, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
 import { mapPeopleOn, seenWords } from '@/features/players/mapPeople';
 import { goBack } from '@/lib/goBack';
@@ -258,7 +258,7 @@ export default function CourtNowSheet() {
 const styleDefinitions = StyleSheet.create({
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   // Five lifted tiles, the sheet's own: the picked one filled with ink, the way its chips are.
-  choice: { ...lift, flexGrow: 1, flexBasis: '30%', minWidth: 92, height: 64, borderRadius: corner(18), backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', gap: 4 },
+  choice: { flexGrow: 1, flexBasis: '30%', minWidth: 92, height: 64, borderRadius: corner(18), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', gap: 4 },
   choiceEdge: { borderWidth: 1, borderColor: colors.border },
   choiceOn: { backgroundColor: colors.text, borderColor: colors.text },
   choiceText: { ...typography.smallStrong, color: colors.text },

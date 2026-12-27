@@ -2612,7 +2612,7 @@ function closeReview(prev: AppState, kind: TakedownKind, id: ID, status: Exclude
 function demoteRefusal(result: DemoteResult, pushing: boolean): { title: string; body?: string } {
   if (result === 'refused') return { title: 'Only admins can do that' };
   if (result === 'not_ready') return { title: 'Push to bottom isn’t switched on yet', body: 'The server needs a quick update first. Nothing was changed.' };
-  if (result === 'gone') return { title: 'This post isn’t here any more' };
+  if (result === 'gone') return { title: 'This post isn’t here anymore' };
   return { title: pushing ? 'Couldn’t push it to the bottom' : 'Couldn’t undo it', body: 'Check your connection and try again.' };
 }
 

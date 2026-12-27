@@ -11,6 +11,8 @@ import { TextScale, buttonShape, colors, font, radius, spacing, typography } fro
 
 /** The feed's picture shape (ActivitiesList GALLERY.portrait): 4 wide, 5 tall. */
 const PORTRAIT = 5 / 4;
+/** A landscape cover makes every photo's frame 16:9, as the feed will draw them (ActivitiesList isWide). */
+const LANDSCAPE = 9 / 16;
 /** The room left of each photo, and so between them. */
 const GAP = 12;
 /**
@@ -32,7 +34,7 @@ const CHIP_REACH = { top: 7, bottom: 7, left: 6, right: 6 } as const;
 /**
  * Posting as steps, step 1 with several photos (features/compose/postFlow; owner, Dec 14 round 2: "if its a multi post
  * the editing page should also make it look basically like a regular instagram carousel"): the photos side by side,
- * each at the feed's 4:5 shape, swiped through with the next one peeking at the edge, as Instagram's edit screen has
+ * each at the feed's shape (4:5, or 16:9 with a landscape cover), swiped through with the next one peeking at the edge, as Instagram's edit screen has
  * them. A tap on a photo (or its Crop) opens the photo editor on that one; the × takes one out; "Make cover" puts one
  * first; the + at the end adds more. Next in the top corner goes on to the post.
  *
@@ -66,7 +68,7 @@ export function PhotosStep({ photos, startAt = 0, max, adding, onBack, onNext, o
   const [rowW, setRowW] = useState(0);
   const W = rowW || Math.min(screenW, 600);
   const photoW = Math.round(Math.min(W * SHARE, 520));
-  const photoH = Math.round(photoW * PORTRAIT);
+  const photoH = Math.round(photoW * (photos[0]?.orientation === 'landscape' ? LANDSCAPE : PORTRAIT));
   const step = photoW + GAP;
   const row = useRef<ScrollView>(null);
   const [at, setAt] = useState(Math.max(0, Math.min(photos.length - 1, startAt)));
@@ -211,8 +213,8 @@ const styleDefinitions = StyleSheet.create({
   barSide: { minWidth: 72 },
   barRight: { alignItems: 'flex-end' },
   barTitle: { ...typography.smallStrong, color: colors.onMedia },
-  next: { paddingHorizontal: spacing.lg, paddingVertical: 8, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brand },
-  nextText: { ...typography.smallStrong, color: colors.brandInk },
+  next: { paddingHorizontal: spacing.lg, paddingVertical: 8, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.text },
+  nextText: { ...typography.smallStrong, color: colors.bg },
   stage: { flex: 1, justifyContent: 'center' },
   photo: { borderRadius: radius.sm, overflow: 'hidden', backgroundColor: colors.surfaceAlt },
   chip: { height: 30, minWidth: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.overlay },

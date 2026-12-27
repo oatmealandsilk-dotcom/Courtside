@@ -415,8 +415,8 @@ function Num({ label, value, strong }: { label: string; value: string; strong?: 
   const styles = useThemedStyles(styleDefinitions);
   return (
     <View style={styles.num}>
-      <Text style={[styles.numValue, strong && styles.numStrong]}>{value}</Text>
       <Text style={styles.numLabel}>{label}</Text>
+      <Text style={[styles.numValue, strong && styles.numStrong]}>{value}</Text>
     </View>
   );
 }
@@ -458,9 +458,9 @@ const styleDefinitions = StyleSheet.create({
   numValue: { ...typography.bodyStrong, color: colors.text, fontVariant: ['tabular-nums'] },
   numStrong: { color: colors.brand },
   numLabel: { ...typography.caption, letterSpacing: 0, color: colors.textFaint },
-  pay: { marginLeft: 'auto', height: 32, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
+  pay: { marginLeft: 'auto', height: 32, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   payBusy: { opacity: PRESS_DIM },
-  payText: { ...typography.smallStrong, color: colors.brandInk },
+  payText: { ...typography.smallStrong, color: colors.text },
   settled: { marginLeft: 'auto', ...typography.small, color: colors.textFaint },
   linkBlock: { gap: 4, paddingLeft: AVATAR + spacing.md },
   linkHead: { ...typography.small, color: colors.textMuted },

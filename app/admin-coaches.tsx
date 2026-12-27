@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { plainList } from '@/components/plain/settingsCard';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -92,7 +93,7 @@ export default function AdminCoaches() {
         {payments && payments !== 'off' && !payments.webhook ? <Button label="Finish" onPress={finishStripe} loading={busy === 'stripe'} /> : null}
       </View>
 
-      <SegmentedControl segments={[{ value: 'waiting', label: waiting.length ? `Waiting · ${waiting.length}` : 'Waiting' }, { value: 'decided', label: 'Decided' }]} value={tab} onChange={setTab} />
+      <SegmentedControl slide calm segments={[{ value: 'waiting', label: waiting.length ? `Waiting · ${waiting.length}` : 'Waiting' }, { value: 'decided', label: 'Decided' }]} value={tab} onChange={setTab} />
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {apps === null ? <View style={styles.wait}><CourtSpinner size={28} /></View> : list.length === 0 ? (
         <EmptyState icon="ribbon-outline" title={tab === 'waiting' ? 'No applications waiting' : 'Nothing decided yet'} body="New applications arrive here." />
@@ -161,7 +162,7 @@ const styleDefinitions = StyleSheet.create({
   meta: { ...typography.small, color: colors.textMuted, lineHeight: 18 },
   wait: { paddingVertical: 48, alignItems: 'center' },
   error: { ...typography.small, color: colors.danger, marginTop: spacing.md },
-  group: { marginTop: spacing.lg, borderRadius: corner(20), backgroundColor: colors.surface, overflow: 'hidden' },
+  group: { ...plainList, marginTop: spacing.lg },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.lg },
   name: { ...typography.body, ...font('600'), color: colors.text },

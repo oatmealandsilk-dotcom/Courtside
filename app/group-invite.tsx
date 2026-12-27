@@ -85,7 +85,7 @@ export default function GroupInvite() {
   if (group) body = <InvitePeople groupId={group.id} groupName={group.name} picked={picked} onPicked={setPicked} />;
   else if (loading) body = <View style={styles.center}><ActivityIndicator color={colors.textFaint} /><Text style={styles.note}>Opening the group…</Text></View>;
   else if (off) body = <Text style={styles.note}>Groups didn’t load. Check your connection and try again.</Text>;
-  else body = <Text style={styles.note}>You’re not in this group any more.</Text>;
+  else body = <Text style={styles.note}>You’re not in this group anymore.</Text>;
 
   return (
     <DragSheet
@@ -130,7 +130,7 @@ const styleDefinitions = StyleSheet.create({
   fill: { flex: 1, minHeight: 0 },
   body: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xl },
   center: { alignItems: 'center', gap: spacing.md, paddingVertical: 60 },
-  note: { ...typography.body, color: colors.textMuted, paddingVertical: spacing.xl, textAlign: 'center' },
+  note: { ...typography.body, color: colors.textMuted, paddingVertical: spacing.md },
   foot: { ...typography.small, color: colors.textMuted, textAlign: 'center', paddingBottom: spacing.sm },
   footer: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, backgroundColor: colors.bg },
 });

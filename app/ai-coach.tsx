@@ -1,4 +1,3 @@
-import { brandShadow } from '@/theme/fillMode';
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale } from '@/theme/textScale';
@@ -33,7 +32,7 @@ import { playingFor } from '@/features/players/tennisProfile';
 import { healthSignal, withoutSource } from '@/lib/integrations';
 import { useApp } from '@/store/AppContext';
 import type { AiMessage, PlayerProfile, TrainingBlockKind, TrainingPlan } from '@/data/types';
-import { colors, lift, spacing, typography, buttonShape } from '@/theme';
+import { colors, spacing, typography, buttonShape } from '@/theme';
 import { InkButton, PlainActions, TextAction, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { forced } from '@/features/noBoxes/demoForce';
@@ -151,7 +150,7 @@ export default function AiCoachRoute() {
   if (!on) {
     return (
       <Screen title="AI coach" compactTitle onBack={() => goBack('/coaches')}>
-        <EmptyState icon="sparkles-outline" title="AI coach is coming soon" body="A weekly plan, and a coach to ask about your game." />
+        <EmptyState icon="chatbubble-outline" title="AI coach is coming soon" body="A weekly plan, and a coach to ask about your game." />
       </Screen>
     );
   }
@@ -241,12 +240,12 @@ const introDefinitions = StyleSheet.create({
   itemText: { ...typography.body, color: colors.text, flex: 1, lineHeight: 22 },
   link: { ...typography.smallStrong, color: colors.brand },
   error: { ...typography.small, color: colors.danger, textAlign: 'center' },
-  card: { ...lift, alignItems: 'center', gap: spacing.md, padding: spacing.xl, borderRadius: corner(20), backgroundColor: colors.surface, marginTop: spacing.lg },
+  card: { alignItems: 'center', gap: spacing.md, padding: spacing.xl, borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, marginTop: spacing.lg },
   mark: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },
   title: { ...typography.heading, color: colors.text, textAlign: 'center' },
   body: { ...typography.body, color: colors.textMuted, textAlign: 'center', lineHeight: 22 },
-  go: { alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', minHeight: buttonShape.height, paddingVertical: 10, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.brand, ...brandShadow, marginTop: spacing.sm },
-  goText: { ...typography.bodyStrong, color: colors.brandInk },
+  go: { alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center', minHeight: buttonShape.height, paddingVertical: 10, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.text, marginTop: spacing.sm },
+  goText: { ...typography.bodyStrong, color: colors.bg },
   later: { ...typography.smallStrong, color: colors.textMuted, paddingVertical: spacing.sm },
   // No boxes: a page of words to read, from the top. The page's headline, its line 8 under it; the paragraphs 12
   // apart; the answer a generous 24 under the last of them.

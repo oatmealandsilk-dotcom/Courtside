@@ -14,7 +14,7 @@ import type { LatLng } from '@/features/players/positions';
 import { plain } from '@/features/search/words';
 import { labelOf, score } from '@/features/places/courtName';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
-import { colors, font, lift, radius, spacing, typography } from '@/theme';
+import { colors, font, radius, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { corner, inputCorner } from '@/theme/look';
 
@@ -229,7 +229,7 @@ export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onCho
 
 const styleDefinitions = StyleSheet.create({
   // The same lifted pill as the Coaching page's ask box.
-  search: { ...lift, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: spacing.lg, minHeight: 50, borderRadius: inputCorner(radius.pill), backgroundColor: colors.surface },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: spacing.lg, minHeight: 50, borderRadius: inputCorner(radius.pill), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface },
   // Sized by its padding, not a fixed height (that drew the words low and cut off on an iPhone).
   searchInput: { flex: 1, minWidth: 0, fontSize: 16, color: colors.text, minHeight: 50, paddingVertical: 12, outlineStyle: 'none' } as object,
   list: { borderRadius: corner(16), backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, paddingHorizontal: spacing.md, overflow: 'hidden' },
@@ -252,7 +252,7 @@ const styleDefinitions = StyleSheet.create({
   none: { ...typography.small, color: colors.textMuted, paddingVertical: 12 },
   noteRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   noteWords: { flex: 1, minWidth: 0 },
-  chosen: { ...lift, flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, paddingRight: spacing.lg, borderRadius: corner(18), backgroundColor: colors.surface },
+  chosen: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, paddingRight: spacing.lg, borderRadius: corner(18), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface },
   chosenName: { ...typography.bodyStrong, color: colors.text },
   change: { ...typography.smallStrong, color: colors.brand },
 });

@@ -4,6 +4,7 @@ import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } fro
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Field } from '@/components/ui';
+import { AskInput } from '@/features/onboarding/ask/AskBits';
 import { PLACES, searchPlaces } from '@/data/locations';
 import { finishTown, searchCitiesRemote, type CityHit } from '@/features/places/search';
 import { useApp } from '@/store/AppContext';
@@ -52,7 +53,7 @@ function PlacesList({ cap, children }: { cap?: number; children: React.ReactNode
     </ScrollView>
   );
 }
-export function LocationField({ value, onChange, onSettle, onOpen, row = false }: {
+export function LocationField({ value, onChange, onSettle, onOpen, row: inRow = false, big = false }: {
   value: string;
   onChange: (next: string, at: At | null) => void;
   /** The town is settled: the box was left, or "Use my location" was tapped (sign-up's live card shows a town only then). */
@@ -64,7 +65,10 @@ export function LocationField({ value, onChange, onSettle, onOpen, row = false }
    * and "Use my location" as further rows of the same list under it, each on a hairline.
    */
   row?: boolean;
+  /** The whole answer of its own page (sign-up, ASK_PAGES): large type on a line, the places as plain rows under it. */
+  big?: boolean;
 }) {
+  const row = inRow || big;
   const styles = useThemedStyles(styleDefinitions);
   const { locationEnabled, detectedLocation, detectedCoords } = useApp();
   const [focused, setFocused] = useState(false);
@@ -135,7 +139,21 @@ export function LocationField({ value, onChange, onSettle, onOpen, row = false }
   if (row) {
     return (
       <View>
-        <View ref={head} collapsable={false} style={styles.rowLine}>
+        <View ref={head} collapsable={false}>
+          {big ? (
+            <AskInput
+              accessibilityLabel="Town"
+              placeholder="Search your town"
+              value={value}
+              onChangeText={(next) => { setFocused(true); onChange(next, null); }}
+              onFocus={() => { inBox.current = true; setFocused(true); onOpen?.(); }}
+              onBlur={leave}
+              autoCapitalize="words"
+              autoCorrect={false}
+              maxLength={80}
+            />
+          ) : (
+          <View style={styles.rowLine}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowLabel}>Town</Text>
           <View style={styles.rowBox}>
             <Field
@@ -151,6 +169,8 @@ export function LocationField({ value, onChange, onSettle, onOpen, row = false }
               maxLength={80}
             />
           </View>
+          </View>
+          )}
         </View>
         {open ? (
           <PlacesList cap={cap}>
@@ -163,7 +183,7 @@ export function LocationField({ value, onChange, onSettle, onOpen, row = false }
                 onPressIn={pressIn}
                 onPressOut={pressOut}
                 onLayout={measureRow(index)}
-                style={({ pressed }) => [styles.rowOption, pressed && { backgroundColor: colors.surfaceAlt }]}
+                style={({ pressed }) => [styles.rowOption, big && styles.bigOption, pressed && { backgroundColor: colors.surfaceAlt }]}
               >
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.optionText} numberOfLines={1}>
                   <Text style={styles.match}>{place.name.slice(0, matchLength(place.name, value))}</Text>
@@ -174,7 +194,7 @@ export function LocationField({ value, onChange, onSettle, onOpen, row = false }
           </PlacesList>
         ) : null}
         {showDetected ? (
-          <Pressable accessibilityRole="button" onPress={useDetected} style={({ pressed }) => [styles.rowOption, pressed && { backgroundColor: colors.surfaceAlt }]}>
+          <Pressable accessibilityRole="button" onPress={useDetected} style={({ pressed }) => [styles.rowOption, big && styles.bigOption, pressed && { backgroundColor: colors.surfaceAlt }]}>
             <Ionicons name="navigate" size={15} color={colors.brand} />
             <Text style={styles.detectedText} numberOfLines={1}>Use my location · {detectedLocation}</Text>
           </Pressable>
@@ -262,4 +282,5 @@ const styleDefinitions = StyleSheet.create({
   rowLabel: { ...typography.body, color: colors.textMuted, width: 88 },
   rowBox: { flex: 1, minWidth: 0 },
   rowOption: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, paddingLeft: spacing.lg + 88, paddingRight: spacing.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  bigOption: { minHeight: 48, paddingLeft: 0, paddingRight: 0 },
 });

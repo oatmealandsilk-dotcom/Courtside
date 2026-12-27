@@ -25,9 +25,8 @@ import { noBoxes } from '@/features/noBoxes/noBoxes';
  */
 
 /** The bar and "Step 3 of 6". Nothing when the page is not part of a setup run. */
-/** `onCourt`: over a painted court, in white. */
-export function SetupProgress({ count, onCourt = false }: { count: SetupCount | null; onCourt?: boolean }) {
-  return ONBOARDING_V2 ? <SegmentedProgress count={count} onCourt={onCourt} /> : <BarProgress count={count} />;
+export function SetupProgress({ count }: { count: SetupCount | null }) {
+  return ONBOARDING_V2 ? <SegmentedProgress count={count} /> : <BarProgress count={count} />;
 }
 
 function BarProgress({ count }: { count: SetupCount | null }) {
@@ -55,28 +54,28 @@ function BarProgress({ count }: { count: SetupCount | null }) {
  * Only the current segment moves, filling from the left as the page opens.
  * "Step 3 of 6" is said to VoiceOver, not drawn.
  */
-function SegmentedProgress({ count, onCourt }: { count: SetupCount | null; onCourt: boolean }) {
+function SegmentedProgress({ count }: { count: SetupCount | null }) {
   const styles = useThemedStyles(styleDefinitions);
   if (!count) return null;
   return (
     <View style={styles.segments} accessible accessibilityRole="progressbar" accessibilityLabel={`Step ${count.index + 1} of ${count.total}`}>
       {Array.from({ length: count.total }, (_, i) => (
-        <View key={i} style={[styles.segment, onCourt && styles.segmentCourt, i < count.index && (onCourt ? styles.segmentCourtDone : styles.segmentDone)]}>
+        <View key={i} style={[styles.segment, i < count.index && styles.segmentDone]}>
           {/* Keyed by the step, so moving on fills the new one afresh. */}
-          {i === count.index ? <SegmentFill key={count.index} onCourt={onCourt} /> : null}
+          {i === count.index ? <SegmentFill key={count.index} /> : null}
         </View>
       ))}
     </View>
   );
 }
 
-function SegmentFill({ onCourt }: { onCourt: boolean }) {
+function SegmentFill() {
   const styles = useThemedStyles(styleDefinitions);
   const fill = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     Animated.timing(fill, { toValue: 1, duration: 360, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
   }, [fill]);
-  return <Animated.View style={[styles.fill, onCourt && styles.segmentCourtDone, { transform: [{ scaleX: fill }] }]} />;
+  return <Animated.View style={[styles.fill, { transform: [{ scaleX: fill }] }]} />;
 }
 
 /**
@@ -135,6 +134,9 @@ export function CapsLabel({ children }: { children: string }) {
   return <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.caps}>{children}</Text>;
 }
 
+/** Whether the page draws its answers across the foot (AskPage): one button the page's width, the other way on as words over it. */
+export const FullFoot = React.createContext(false);
+
 interface Action { label: string; onPress: () => void; disabled?: boolean; loading?: boolean; dim?: boolean }
 
 /**
@@ -158,6 +160,26 @@ export function SetupFooter({ primary, secondary, link, children, quietPrimary =
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const space = useGateSpace();
+  const full = React.useContext(FullFoot);
+  if (full) {
+    // The words above the button, so the button stands on the same line on every page, with a second way on or without.
+    return (
+      <View style={edge && styles.plainEdge}>
+        <View style={[styles.footer, styles.fullFoot, { paddingBottom: plainFoot(space.footer - spacing.md) }]}>
+          {children}
+          {link || secondary ? (
+            <View style={styles.fullWords}>
+              {link ? <TextAction label={link.label} accessibilityLabel={link.accessibilityLabel} tone="muted" disabled={link.disabled} onPress={link.onPress} /> : null}
+              {secondary ? <TextAction label={secondary.label} disabled={secondary.disabled || secondary.loading} onPress={secondary.onPress} /> : null}
+            </View>
+          ) : null}
+          {quietPrimary
+            ? <TextAction label={primary.label} onPress={primary.onPress} disabled={primary.disabled || primary.loading} style={styles.fullQuiet} />
+            : <InkButton label={primary.label} onPress={primary.onPress} disabled={primary.disabled} loading={primary.loading} quietOff style={[styles.fullInk, primary.dim && styles.plainDim]} />}
+        </View>
+      </View>
+    );
+  }
   // No boxes: the ways on as words, the main one an ink button at the right sized to its word.
   if (noBoxes(21)) {
     return (
@@ -244,6 +266,10 @@ const styleDefinitions = StyleSheet.create({
   plainRow: { marginTop: spacing.xs, minHeight: FOOT_ROOM, alignContent: 'flex-end' },
   plainDim: { opacity: 0.45 },
   plainStack: { marginTop: spacing.xs, minHeight: FOOT_ROOM, alignContent: 'flex-end' },
+  fullFoot: { gap: spacing.sm },
+  fullWords: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: spacing.lg },
+  fullInk: { alignSelf: 'stretch', minHeight: 50 },
+  fullQuiet: { alignSelf: 'center', minHeight: 50 },
   plainEdge: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   plainQuiet: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44 },
   plainQuietText: { ...typography.bodyStrong, color: colors.text },
@@ -251,8 +277,6 @@ const styleDefinitions = StyleSheet.create({
   segments: { flexDirection: 'row', gap: 4 },
   segment: { flex: 1, height: 3, borderRadius: 1.5, backgroundColor: colors.border, overflow: 'hidden' },
   segmentDone: { backgroundColor: colors.brand },
-  segmentCourt: { backgroundColor: 'rgba(255, 255, 255, 0.34)' },
-  segmentCourtDone: { backgroundColor: colors.onMedia },
   quiet: {
     alignSelf: 'stretch', minHeight: buttonShape.height, paddingVertical: 10, paddingHorizontal: spacing.xl,
     borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt,

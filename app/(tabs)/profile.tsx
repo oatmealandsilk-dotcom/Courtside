@@ -275,7 +275,7 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
      <Ionicons name="chevron-forward" size={16} color={colors.textMuted}/>
    </Pressable>}
    {skipped.length > 0 && <Pressable accessibilityRole="link" accessibilityLabel="Finish setting up your profile" onPress={() => router.push({ pathname: '/onboarding', params: { step: String(SETUP_STEP_INDEX[skipped[0]]), from: 'profile' } })} style={({ pressed }) => [styles.setup, pressed && styles.setupPressed]}>
-     <Ionicons name="sparkles-outline" size={20} color={colors.brand}/>
+     <Ionicons name="person-circle-outline" size={20} color={colors.brand}/>
      <View style={{ flex: 1 }}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.setupTitle}>Finish setting up</Text><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>{[skipped.includes('permissions') && 'camera and photos', skipped.includes('body') && 'fitness and goals', skipped.includes('calendar') && 'your next tournament'].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase())}, about a minute.</Text></View>
      <Ionicons name="chevron-forward" size={16} color={colors.textMuted}/>
    </Pressable>}
@@ -293,7 +293,7 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
        {/* Held, it grows into a big round copy of itself (Dec 17, HoldToZoomAvatar); a tap does nothing, as before. */}
        <HoldToZoomAvatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={80} fill={selfTint(user.avatarSeed)}/>
        <View style={styles.identityWords}>
-         {/* The flame after your name is what everyone else sees there (3 days or more). A screen reader hears it once, from the streak pill under it. */}
+         {/* Your streak is said once here, on the pill under your name; everyone else sees the flame after it. */}
          {LESS_AI ? <>
            {/* The hand-made look (Oct 24): no streak or Log pills; the flame and number after the name are the way to Your sessions,
                the same number as the Tennis profile card (signed in, both come from what you logged, as Your sessions does). */}
@@ -301,7 +301,7 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
            {/* Your level stays under your name, on its own. */}
            <View style={styles.nameRow}><LevelPill profile={profile} userId={user.id} plain={quiet} neutral={greyTags} small={smallTags}/></View>
          </> : <>
-         <View style={styles.nameLine}><PlayerName userId={user.id} style={styles.name}>{user.name}</PlayerName><OfficialCheck userId={user.id} size={18}/><StreakFlame days={shownStreak(user, currentUserId)} size="large" silent/></View>
+         <View style={styles.nameLine}><PlayerName userId={user.id} style={styles.name}>{user.name}</PlayerName><OfficialCheck userId={user.id} size={18}/></View>
          {/* The streak opens your sessions (only you see them); Log beside it opens the log sheet, two taps from here to a logged session. */}
          {/* Quieter (profileQuiet): the level and the streak as plain words on the page ("NTRP 4.0 · 9-day streak"); Log keeps its pill, the one action here. */}
          {/* The streak and Log keep together: when the two don't fit beside the level (a longer one, "NTRP 5.5 · Checking", or large text) both go under it, never Log on a line of its own (walk Dec 17). */}
@@ -479,7 +479,7 @@ const MENU_FROM = 0.55;
  * (about 2%) and back, the way the phone's own menus open (Oct 24, owner: "has to be more satisfying
  * … might be too slow"; it was a softer spring that took twice as long to settle).
  */
-const MENU_SPRING = { damping: 25, stiffness: 520, mass: 0.6 };
+const MENU_SPRING = { damping: 36, stiffness: 520, mass: 0.6 };
 /** Closing: quicker than the open, a short shrink and fade, so it is out of the way at once. */
 const MENU_CLOSE_MS = 120;
 /** How far it shrinks as it closes: a little, not all the way back into the button (it is fading). */

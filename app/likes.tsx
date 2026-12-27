@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/goBack';
+import { wayOn } from '@/lib/wayOn';
 
 import { LevelPill } from '@/components/LevelPill';
 import { FollowPill } from '@/components/FollowPill';
@@ -73,7 +74,7 @@ export default function Likes() {
       ) : !item && looked === 'failed' ? (
         <EmptyState icon="cloud-offline-outline" title="Couldn’t load this post" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => setLooked(null) }} />
       ) : !item ? (
-        <EmptyState icon="lock-closed-outline" title="This post isn’t available" body="It was deleted, or it’s from a private account you don’t follow." />
+        <EmptyState icon="lock-closed-outline" title="This post isn’t available" body="It was deleted, or it’s from a private account you don’t follow." action={wayOn.browseFeed} />
       ) : (
         <>
           {/* Dec 22 polish: no "0 likes" / "0 people tagged" line over the empty state that already says so. */}

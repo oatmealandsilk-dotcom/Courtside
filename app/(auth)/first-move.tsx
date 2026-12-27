@@ -55,9 +55,8 @@ import { InkButton, PlainActions, TextAction, plainText } from '@/components/pla
 import { forced } from '@/features/noBoxes/demoForce';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { mapWords } from '@/features/players/mapPeople';
-import { CourtPage } from '@/features/onboarding/court/CourtPage';
-import { courtSoFar } from '@/features/onboarding/court/CourtStage';
-import { COURT_SETUP } from '@/features/onboarding/court/switch';
+import { AskPage } from '@/features/onboarding/ask/AskPage';
+import { ASK_PAGES } from '@/features/onboarding/ask/switch';
 
 /** No boxes (features/noBoxes): nobody to suggest reads as plain words and one ink button, no card or tile. */
 const PLAIN = noBoxes(22);
@@ -363,7 +362,7 @@ export default function FirstMove() {
             {canFollowAll ? (
               <View style={styles.v2AllRow}>
                 <Pressable accessibilityRole="button" accessibilityLabel={`Follow all ${notYet.length}`} hitSlop={8} onPress={followAll} style={({ pressed }) => [styles.v2All, pressed && { opacity: PRESS_DIM }]}>
-                  <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2AllText}>Follow all</Text>
+                  <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.v2AllText, ASK_PAGES && { color: colors.text }]}>Follow all</Text>
                 </Pressable>
               </View>
             ) : null}
@@ -374,13 +373,13 @@ export default function FirstMove() {
               <React.Fragment key={user.id}>
               {label ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2Section}>{label}</Text> : null}
               <View style={styles.v2Person}>
-                <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={44} ring={user.isCoach} />
+                <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={44} ring={user.isCoach} quiet={ASK_PAGES} />
                 <View style={[styles.v2PersonWords, i > 0 && !label && styles.v2PersonLine]}>
                   <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                     <View style={styles.v2NameLine}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personName} numberOfLines={1}>{user.name}</Text><OfficialCheck userId={user.id} size={15} /></View>
                     <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personMeta} numberOfLines={1}>{meta}</Text>
                   </View>
-                  <FollowPill small soft following={followingIds.includes(user.id)} userId={user.id} onPress={() => follow(user)} name={user.name.split(' ')[0]} />
+                  <FollowPill small soft ink={ASK_PAGES} following={followingIds.includes(user.id)} userId={user.id} onPress={() => follow(user)} name={user.name.split(' ')[0]} />
                 </View>
               </View>
               </React.Fragment>
@@ -393,24 +392,18 @@ export default function FirstMove() {
         )}
       </>
     );
-    if (COURT_SETUP) {
-      // Whoever they follow walks on over the net, beside whoever invited them.
-      const soFar = courtSoFar(currentUser);
-      const followed = (picks ?? []).filter((p) => followingIds.includes(p.user.id)).map((p) => p.user);
-      const across = [...(soFar.across ?? []), ...followed.filter((u) => !soFar.across?.some((a) => a.id === u.id))];
+    if (ASK_PAGES) {
       return (
         <>
-          <CourtPage
-            scene={{ ...soFar, across, rally: across.length > 0 }}
+          <AskPage
             count={setupCount}
             step={picks === null ? 'people' : empty ? 'empty' : 'people'}
-            share={0.34}
             title={empty ? (adult ? 'Bring your hitting partners' : FRIENDS_TITLE) : adult ? 'Players near you' : 'People you may know'}
             lead={empty ? emptyLine : adult ? 'Follow the ones you’d hit with.' : 'Follow your friends to see their tennis.'}
             foot={(under) => <SetupFooter edge={under} quietPrimary={plainInvite} primary={{ label: finishLabel, onPress: () => done(null) }} />}
           >
             {people}
-          </CourtPage>
+          </AskPage>
           {curtain}
         </>
       );

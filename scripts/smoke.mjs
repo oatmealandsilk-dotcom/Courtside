@@ -2835,9 +2835,10 @@ const STEPS = [
     after: async (page) => {
       await page.tap({ text: 'That’s Sam' });
       await page.waitFor({ text: 'You’re in with Sam.' }, 10000);
-      // On the court (COURT_SETUP) the surface is asked first, then the name's page says who invited them.
+      // Your court first (ASK_PAGES), then the name's page says who invited them.
       await page.waitFor({ text: 'Pick your court' }, 15000);
       await page.tap({ text: 'Continue' });
+      await page.waitFor({ text: 'What’s your name?' }, 15000);
       await page.waitFor({ text: 'Invited by @samhits' }, 15000);
       // Every step after this one plays an account that has already said.
       await page.eval("sessionStorage.removeItem('courtside-demo-invite'); true");
@@ -2899,8 +2900,8 @@ const STEPS = [
     title: 'Setup: "How did you find CourtSide?" is optional',
     async run(page) {
       await page.goto('/onboarding?as=you');
-      // Setup on the court (Dec 25, features/onboarding/court): one question a page. A surface paints the court, then the
-      // name, the level (a step, or the number typed), and how they hit it, with this question under it.
+      // One question a page (Dec 25, features/onboarding/ask): the court, the name, the town on a map, the level (one of the list, or
+      // the number typed), and how they hit it, with this question under it.
       await page.waitFor({ text: 'Pick your court' }, 45000);
       await page.tap({ label: 'Clay' });
       await page.tap({ text: 'Continue' });
@@ -2910,7 +2911,7 @@ const STEPS = [
       if (!(await page.eval("[...document.querySelectorAll('input')].some((i) => i.value.trim().length > 1)"))) { await page.tap({ label: 'Name' }); await page.type('Alex Rivera'); }
       await page.tap({ text: 'Continue' });
       // The town has its own page, on the map (Dec 25, owner: "push the city more in the sign up to show the map").
-      await page.waitFor({ text: 'Where do you play?' });
+      await page.waitFor({ text: /Where do you play\?$/ });
       if (!(await page.eval("[...document.querySelectorAll('input')].some((i) => i.value.includes('Los Angeles'))"))) { await page.tap({ label: 'Town' }); await page.type('Los Ang'); await page.waitFor({ label: 'Use Los Angeles, CA' }); await page.tap({ label: 'Use Los Angeles, CA' }); }
       // Its courts are counted under the question.
       await page.waitFor({ text: /places to play around Los Angeles/ }, 15000);
@@ -3161,23 +3162,29 @@ const STEPS = [
     // people"): off for everyone, so shown with ?three=1. Waiting, no other page opens; the demo has a friend join after
     // each share, and with the second the glass clears and the app opens.
     name: 'three-to-get-in',
-    title: 'Setup: two friends join and the app opens',
+    title: 'Setup: two links sent and the app opens',
     async run(page) {
       await page.goto('/onboarding?as=you&three=1');
       await page.waitFor({ text: 'Pick your court' }, 45000);
+      // Nobody brought them: they are made to send two.
+      await page.eval("['courtside-ref', 'courtside-three-in-u-you', 'courtside-three-sent-u-you'].forEach((k) => localStorage.removeItem(k)); true");
       await page.goto('/coaches');
-      await page.waitUntil(() => page.call(() => location.pathname === '/three'), 30000, 'a new account to wait for two friends');
-      await page.waitFor({ text: '0 of 2 joined' });
-      // What players did today (or this week, when today is quiet) lands over the glass.
+      await page.waitUntil(() => page.call(() => location.pathname === '/three'), 30000, 'a new account to be asked for two links');
+      await page.waitFor({ text: 'Invite two friends' });
+      // What players did today (or this week, when today is quiet) lands over the court.
       await page.waitFor({ text: /^(Today|This week) on CourtSide$/ }, 15000);
-      // A stand-in for the share sheet, which nobody is here to close.
+      // A share sheet closed without sending is not a link sent.
+      await page.eval("navigator.share = async () => { throw new DOMException('closed', 'AbortError'); }; true");
+      await page.tap({ label: 'Send my link' });
+      await sleep(600);
+      if (!(await page.call(() => document.body.innerText.includes('Invite two friends')))) throw new Error('a cancelled share was counted');
       await page.eval("navigator.share = async () => undefined; true");
-      await page.tap({ label: 'Share my invite link' });
-      await page.waitFor({ text: '1 of 2 joined' }, 15000);
+      await page.tap({ label: 'Send my link' });
+      await page.waitFor({ text: 'One more to go' }, 15000);
       await page.tap({ label: 'Invite friend 2' });
-      await page.waitFor({ text: 'You’re all in' }, 15000);
+      await page.waitFor({ text: 'You’re in' }, 15000);
     },
-    expect: [{ text: 'You’re all in' }, { label: 'Enter CourtSide' }],
+    expect: [{ text: 'You’re in' }, { label: 'Enter CourtSide' }],
     after: async (page) => {
       await page.tap({ label: 'Enter CourtSide' });
       await page.waitUntil(() => page.call(() => location.pathname === '/discuss'), 15000, 'the app to open');
@@ -3192,15 +3199,32 @@ const STEPS = [
     async run(page) {
       await page.goto('/onboarding?as=you&three=1');
       await page.waitFor({ text: 'Pick your court' }, 45000);
-      await page.eval("localStorage.removeItem('courtside-three-in-you'); localStorage.setItem('courtside-share-target', JSON.stringify({ href: '/g/g-silverlake', at: Date.now() })); true");
+      await page.eval("localStorage.removeItem('courtside-three-in-u-you'); localStorage.removeItem('courtside-three-sent-u-you'); localStorage.setItem('courtside-share-target', JSON.stringify({ href: '/g/g-silverlake', at: Date.now() })); true");
       await page.goto('/discuss');
       await page.waitUntil(() => page.call(() => location.pathname === '/g/g-silverlake'), 30000, 'the friend’s group to open');
       await page.waitFor({ text: 'This is your hitting group.' }, 15000);
       await sleep(1500);
       if (await page.call(() => location.pathname === '/three')) throw new Error('an invited player was made to wait');
+      // Someone who came from a player's link is asked too, and may skip.
+      await page.eval("localStorage.removeItem('courtside-three-in-u-you'); localStorage.removeItem('courtside-three-sent-u-you'); localStorage.setItem('courtside-ref', 'dev'); true");
+      await page.goto('/coaches');
+      await page.waitUntil(() => page.call(() => location.pathname === '/three'), 30000, 'an invited player to be asked');
+      await page.tap({ label: 'Skip for now' });
+      await page.waitUntil(() => page.call(() => location.pathname === '/discuss'), 15000, 'the app to open after Skip');
+      // Someone with a player's code, who passed "Who invited you?" by in setup, uses it here.
+      await page.eval("['courtside-ref', 'courtside-three-in-u-you'].forEach((k) => localStorage.removeItem(k)); sessionStorage.setItem('courtside-demo-invite', '1'); true");
+      await page.goto('/coaches');
+      await page.waitUntil(() => page.call(() => location.pathname === '/three'), 30000, 'a new account to be asked');
+      await page.tap({ label: 'I have a code' });
+      await page.tap({ label: 'Who invited you' });
+      await page.type('mira');
+      await page.tap({ label: /^Pick Mira/ });
+      await page.tap({ label: /^That’s Mira/ });
+      await page.waitUntil(() => page.call(() => location.pathname === '/discuss'), 15000, 'the app to open after a code');
+      await page.eval("sessionStorage.removeItem('courtside-demo-invite'); true");
     },
-    expect: [{ text: 'Silver Lake sunrise' }],
-    after: async (page) => { await page.eval("sessionStorage.removeItem('courtside-three'); true"); },
+    expect: [{ label: 'Community' }],
+    after: async (page) => { await page.eval("sessionStorage.removeItem('courtside-three'); localStorage.removeItem('courtside-ref'); true"); },
   },
   {
     // Practice groups (features/practiceGroup; Dec 25, owner: "group streaks"): from Groups to the week, a day added.

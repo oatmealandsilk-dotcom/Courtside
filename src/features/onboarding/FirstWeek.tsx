@@ -4,7 +4,7 @@ import { SwipePressable } from '@/components/SwipePressable';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { DrawnTick } from '@/components/session/DrawnTick';
 import { notKnownAdult } from '@/features/players/age';
@@ -173,19 +173,11 @@ function FirstWeekCard({ steps, done, fresh, follows, adult, onClose }: { steps:
 
 function StepRow({ title, icon, done, fresh, note, onPress }: { title: string; icon: React.ComponentProps<typeof Ionicons>['name']; done: boolean; fresh: boolean; note?: string; onPress: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
-  const reduced = useReducedMotion();
-  // A row just done: its disc pops a little as the tick draws in.
-  const pop = useSharedValue(1);
-  useEffect(() => {
-    if (!fresh || !done || reduced) return;
-    pop.value = withSequence(withTiming(1.18, { duration: 160, easing: Easing.out(Easing.cubic) }), withSpring(1, { damping: 14, stiffness: 260 }));
-  }, [fresh, done, reduced, pop]);
-  const popStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
   return (
     <SwipePressable accessibilityRole={done ? undefined : 'link'} accessibilityState={{ checked: done }} accessibilityLabel={done ? `${title}, done` : title} disabled={done} onPress={onPress} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-      <Reanimated.View style={[styles.disc, done ? styles.discDone : null, popStyle]}>
+      <View style={[styles.disc, done ? styles.discDone : null]}>
         {done ? (fresh ? <DrawnTick size={14} color={colors.brandInk} delay={120} /> : <Ionicons name="checkmark" size={14} color={colors.brandInk} />) : <Ionicons name={icon} size={14} color={colors.brand} />}
-      </Reanimated.View>
+      </View>
       <Text style={[styles.rowText, done && styles.rowDone]} numberOfLines={1}>{title}</Text>
       {note ? <Text style={styles.note}>{note}</Text> : null}
       {done ? null : <Ionicons name="chevron-forward" size={15} color={colors.textMuted} />}

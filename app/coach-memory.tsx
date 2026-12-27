@@ -11,7 +11,7 @@ import { useAiCoachConsent } from '@/features/aiCoach/consent';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { relativeTime } from '@/lib/format';
 import { confirm } from '@/lib/confirm';
-import { colors, radius, spacing, typography, lift } from '@/theme';
+import { colors, radius, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
 import { PlainPage, TextAction } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
@@ -25,7 +25,7 @@ export default function CoachMemoryRoute() {
   if (!on) {
     return (
       <Screen title="Coach memory" compactTitle onBack={() => goBack('/account')}>
-        <EmptyState spot={46} icon="sparkles-outline" title="AI coach is coming soon" body="Once it is on, whatever it keeps about you shows here, with a button to wipe it." />
+        <EmptyState spot={46} icon="document-text-outline" title="AI coach is coming soon" body="Once it is on, whatever it keeps about you shows here, with a button to wipe it." />
       </Screen>
     );
   }
@@ -87,7 +87,7 @@ function CoachMemoryScreen() {
         <PlainPage center>
           {failed
             ? <EmptyState spot={46} flush icon="cloud-offline-outline" title="Couldn’t load the notes" body="Check your connection and open this again." />
-            : <EmptyState spot={46} flush icon="sparkles-outline" title="Nothing remembered yet" body="Ask the coach something and its notes start here." />}
+            : <EmptyState spot={46} flush icon="document-text-outline" title="Nothing remembered yet" body="Ask the coach something and its notes start here." />}
         </PlainPage>
         {error ? <Text style={[styles.error, { paddingTop: spacing.md }]}>{error}</Text> : null}
         {consent.agreed ? (
@@ -107,7 +107,7 @@ function CoachMemoryScreen() {
       {memory === undefined ? <View style={{ paddingVertical: 48, alignItems: 'center' }}><CourtSpinner size={28} /></View> : failed ? (
         <EmptyState spot={46} icon="cloud-offline-outline" title="Couldn’t load the notes" body="Check your connection and open this again." />
       ) : empty ? (
-        <EmptyState spot={46} icon="sparkles-outline" title="Nothing remembered yet" body="Ask the coach something and its notes start here." />
+        <EmptyState spot={46} icon="document-text-outline" title="Nothing remembered yet" body="Ask the coach something and its notes start here." />
       ) : (
         <>
           {memory.summary ? (
@@ -146,7 +146,7 @@ const styleDefinitions = StyleSheet.create({
   plainLead: { ...typography.body, lineHeight: 22, paddingTop: spacing.sm, paddingBottom: 0 },
   plainFoot: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, paddingTop: spacing.sm, paddingBottom: spacing.lg },
   plainStop: { alignSelf: 'flex-start', paddingHorizontal: 0, alignItems: 'flex-start' },
-  card: { ...lift, padding: spacing.lg, borderRadius: corner(20), backgroundColor: colors.surface, gap: spacing.sm, marginBottom: spacing.lg },
+  card: { padding: spacing.lg, borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, gap: spacing.sm, marginBottom: spacing.lg },
   cardTitle: { ...typography.smallStrong, color: colors.textMuted, paddingBottom: spacing.xs },
   error: { ...typography.small, color: colors.danger, textAlign: 'center', paddingBottom: spacing.sm },
   summary: { ...typography.body, color: colors.text, lineHeight: 22 },

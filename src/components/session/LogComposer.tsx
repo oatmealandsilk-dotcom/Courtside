@@ -230,7 +230,7 @@ export function LogDock({ canJustLog, busy, ticked, error, onJustLog, onShare, s
   const bump = useSharedValue(1);
   useEffect(() => {
     if (!ticked || reduced) return;
-    bump.value = withSequence(withTiming(1.12, { duration: 170 }), withSpring(1, { damping: 11, stiffness: 210 }));
+    bump.value = withSequence(withTiming(1.05, { duration: 170 }), withSpring(1, { damping: 29, stiffness: 210 }));
   }, [ticked, reduced, bump]);
   const bumpStyle = useAnimatedStyle(() => ({ transform: [{ scale: bump.value }] }));
   const grew = !!streak && streak.now > streak.before;

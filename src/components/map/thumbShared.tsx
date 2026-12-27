@@ -21,8 +21,8 @@ export const THUMB_ZOOM = 15;
 const LOOK_VERSION = 2;
 
 /** One picture per spot, size, zoom and theme: a new theme (or a dark one) is a new picture. */
-export const thumbKey = (theme: string, lat: number, lng: number, width: number, height: number, zoom = THUMB_ZOOM, names = false) =>
-  `v${LOOK_VERSION}|${theme}|${lat.toFixed(5)},${lng.toFixed(5)}|${zoom}|${Math.round(width)}x${Math.round(height)}${names ? '|names' : ''}`;
+export const thumbKey = (theme: string, lat: number, lng: number, width: number, height: number, zoom = THUMB_ZOOM, names: boolean | 'town' = false) =>
+  `v${LOOK_VERSION}|${theme}|${lat.toFixed(5)},${lng.toFixed(5)}|${zoom}|${Math.round(width)}x${Math.round(height)}${names === 'town' ? '|town1' : names ? '|names' : ''}`;
 
 /** A short file-safe name for a key (a plain string hash: it only has to tell keys apart). */
 export function keyName(key: string): string {

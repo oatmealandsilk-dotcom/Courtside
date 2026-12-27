@@ -17,7 +17,7 @@ import { goBack } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar, Screen, Toggle } from '@/components/ui';
-import { settingsCard } from '@/components/plain/settingsCard';
+import { plainList } from '@/components/plain/settingsCard';
 import { useApp } from '@/store/AppContext';
 import { askWhoSeesYou, canChooseVisibility, onTeenMap } from '@/features/players/mapPrivacy';
 import { buttonShape, colors, font, radius, spacing, typography } from '@/theme';
@@ -388,10 +388,10 @@ const styleDefinitions = StyleSheet.create({
   edit: { minHeight: buttonShape.smallHeight, paddingHorizontal: 16, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
   editText: { ...typography.smallStrong, fontSize: buttonShape.smallLabel, color: colors.text },
   section: { gap: spacing.sm, paddingBottom: spacing.xl },
-  sectionTitle: { ...typography.smallStrong, color: colors.textMuted, paddingHorizontal: spacing.sm },
-  sectionNote: { ...typography.small, color: colors.textFaint, paddingHorizontal: spacing.sm },
+  sectionTitle: { ...typography.bodyStrong, color: colors.text },
+  sectionNote: { ...typography.small, color: colors.textFaint },
   // Borderless grouped list: the list is a shade off the page, rows are separated by hairlines that start past the icons.
-  card: settingsCard,
+  card: plainList,
   row: { flexDirection: 'row', alignItems: 'stretch', paddingLeft: spacing.lg },
   rowPressed: { backgroundColor: colors.surfaceAlt },
   lead: { width: 26, alignItems: 'center', justifyContent: 'center', marginRight: spacing.md },

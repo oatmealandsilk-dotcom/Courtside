@@ -5634,7 +5634,7 @@ export const remote = {
       }
       if (post.groupId && /group_id|not_in_group/.test(error.message)) {
         fail('group post insert')(error);
-        throw new Error(/not_in_group/.test(error.message) ? 'You are not in that group any more.' : 'Groups are not switched on yet. Share it with everyone instead.');
+        throw new Error(/not_in_group/.test(error.message) ? 'You are not in that group anymore.' : 'Groups are not switched on yet. Share it with everyone instead.');
       }
       // Refused for its words (migration 117): saying so is the whole message.
       if (isBlockedWords(error)) throw new Error(BLOCKED_WORDS_NOTE);

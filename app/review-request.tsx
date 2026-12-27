@@ -17,7 +17,7 @@ import { KeyboardScrollContext, useFormKeyboard } from '@/lib/keyboardScroll';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { colors, font, lift, radius, spacing, typography } from '@/theme';
+import { colors, font, radius, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
 import { goBack } from '@/lib/goBack';
 
@@ -74,7 +74,7 @@ export default function ReviewRequestSheet() {
       return;
     }
     if (result === 'already') { showToast({ title: 'You’ve already asked about this one', body: 'We’ll let you know what we decide.', icon: 'time-outline' }); close(); return; }
-    if (result === 'not_removed') { showToast({ title: 'It’s already back', body: `Your ${thing} isn’t removed any more.`, icon: 'eye-outline' }); close(); return; }
+    if (result === 'not_removed') { showToast({ title: 'It’s already back', body: `Your ${thing} isn’t removed anymore.`, icon: 'eye-outline' }); close(); return; }
     if (result === 'gone') { showToast({ title: 'It’s been deleted', icon: 'trash-outline' }); close(); return; }
     setError(result === 'not_ready' ? 'Reviews aren’t switched on yet. Try again later.' : result === 'not_yours' ? `Only whoever posted this ${thing} can ask.` : 'That didn’t send. Check your connection and try again.');
     setSending(false);
@@ -148,7 +148,7 @@ export default function ReviewRequestSheet() {
 }
 
 const styleDefinitions = StyleSheet.create({
-  target: { ...lift, flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: corner(20), backgroundColor: colors.surface },
+  target: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface },
   thumb: { width: 40, height: 50, borderRadius: radius.sm, backgroundColor: colors.surfaceAlt },
   noThumb: { alignItems: 'center', justifyContent: 'center' },
   kind: { ...typography.smallStrong, color: colors.textMuted },

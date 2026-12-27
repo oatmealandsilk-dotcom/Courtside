@@ -70,7 +70,7 @@ function LinkPhonePage() {
   };
   const remove = () => confirm({
     title: 'Remove your phone number?',
-    message: 'Friends won’t find you from their contacts by your number any more.',
+    message: 'Friends won’t find you from their contacts by your number anymore.',
     confirmLabel: 'Remove',
     destructive: true,
     onConfirm: async () => {

@@ -35,6 +35,9 @@
       html, body { height: 100%; overscroll-behavior: none; }
       body { overflow: hidden; margin: 0; -webkit-tap-highlight-color: transparent; }
       #root { display: flex; height: 100%; flex: 1; }
+      /* A wrapped line never ends on one word alone (iPhones already do this). The style only, never the text-wrap
+         shorthand: that would also switch wrapping back on for the one-line words that end in "…". */
+      [dir="auto"], [role="heading"] { text-wrap-style: pretty; }
     </style>
     <!-- The app's data and pictures come from auth.courtsidebase.com: the connection is opened while the script downloads. -->
     <link rel="preconnect" href="https://auth.courtsidebase.com" crossorigin />

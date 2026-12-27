@@ -45,6 +45,7 @@ import { hitWhen } from '@/features/hits/format';
 import { canLeaveHit, useLeaveHit } from '@/features/hits/useLeaveHit';
 import { isFlexibleHit, placeLabel } from '@/features/hits/flexible';
 import { goBack, isHitPageOf, isProfilePageOf, openOrReturn } from '@/lib/goBack';
+import { wayOn } from '@/lib/wayOn';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { Bone } from '@/components/Skeleton';
 import { ChatShape } from '@/features/inspo/ChatShape';
@@ -809,7 +810,7 @@ export default function Thread() {
             <Ionicons name="chevron-back" size={24} color={colors.text} />
           </Pressable>
         </View>
-        {gone ? <EmptyState inset title="Conversation not found" body="It may have been removed." />
+        {gone ? <EmptyState inset title="Conversation not found" body="It may have been removed." action={wayOn.toMessages} />
           : failed ? <EmptyState inset icon="cloud-offline-outline" title="This chat didn’t load" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { if (conversation) { person.retry(); return; } setSynced(null); setSyncTries((n) => n + 1); } }} />
           : <View style={styles.coming}><CourtSpinner /></View>}
       </View>
@@ -1003,7 +1004,7 @@ export default function Thread() {
     toNewest(awayRef.current);
   };
   // A new chat's first hello, one tap from the empty chat (Instagram's wave).
-  const sayHi = () => { void actions.sendMessage(conversation.id, 'Hi 👋'); };
+  const sayHi = () => { void actions.sendMessage(conversation.id, 'Hi'); };
   // Answering a message: the strip over the box, and the keyboard up to type.
   // Not one still on its way (or not sent): the server would drop the quote.
   const startReply = (message: Message) => {
@@ -1226,7 +1227,7 @@ export default function Thread() {
             {canWrite ? (
               <View style={styles.helloActions}>
                 <Tappable accessibilityLabel="Say hi" onPress={sayHi} hitSlop={HELLO_SLOP} areaStyle={HELLO_AREA} style={styles.helloChip}>
-                  <Text style={styles.helloWave}>👋</Text>
+                  <Ionicons name="chatbubble-outline" size={15} color={colors.text} />
                   <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.helloChipText}>Say hi</Text>
                 </Tappable>
                 <Tappable accessibilityLabel="Send a court" onPress={openCourtPicker} hitSlop={HELLO_SLOP} areaStyle={HELLO_AREA} style={styles.helloChip}>
@@ -1695,7 +1696,7 @@ function KeyboardGlyph({ size, color }: { size: number; color: string }) {
 /** The "+" in the box, turning a quarter into a cross while what it holds is open. */
 function PlusGlyph({ open }: { open: boolean }) {
   const turn = useSharedValue(open ? 1 : 0);
-  useEffect(() => { turn.value = withSpring(open ? 1 : 0, { damping: 16, stiffness: 260 }); }, [open, turn]);
+  useEffect(() => { turn.value = withSpring(open ? 1 : 0, { damping: 33, stiffness: 260 }); }, [open, turn]);
   const look = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 45}deg` }] }));
   return (
     <Reanimated.View style={look}>
@@ -2644,8 +2645,8 @@ function MessageMenu({ target, me, styles, canReply, canReact, pending, canDelet
   const landed = useCallback(() => { setMenuRest(true); blurLanded(); }, [blurLanded]);
   useEffect(() => {
     if (still) return;
-    p.value = withSpring(1, { damping: 22, stiffness: 340, mass: 0.7 }, (done) => { 'worklet'; if (done) runOnJS(landed)(); });
-    lift.value = withSequence(withTiming(1.055, { duration: 120, easing: Easing.out(Easing.quad) }), withSpring(1.03, { damping: 13, stiffness: 280 }));
+    p.value = withSpring(1, { damping: 31, stiffness: 340, mass: 0.7 }, (done) => { 'worklet'; if (done) runOnJS(landed)(); });
+    lift.value = withSequence(withTiming(1.055, { duration: 120, easing: Easing.out(Easing.quad) }), withSpring(1.03, { damping: 34, stiffness: 280 }));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const leaving = useRef(false);
@@ -2889,10 +2890,10 @@ function SendOrMic({ showSend, ready, editing, recording, holding, slide, onSend
   const live = useSharedValue(ready ? 1 : 0);
   const grow = useSharedValue(0);
   useEffect(() => {
-    shown.value = showSend ? withSpring(1, { damping: 15, stiffness: 300, mass: 0.8 }) : withTiming(0, { duration: 140, easing: Easing.out(Easing.quad) });
+    shown.value = showSend ? withSpring(1, { damping: 31, stiffness: 300, mass: 0.8 }) : withTiming(0, { duration: 140, easing: Easing.out(Easing.quad) });
   }, [showSend, shown]);
   useEffect(() => { live.value = withTiming(ready ? 1 : 0, { duration: 140 }); }, [ready, live]);
-  useEffect(() => { grow.value = holding ? withSpring(1, { damping: 14, stiffness: 260 }) : withTiming(0, { duration: 160 }); }, [holding, grow]);
+  useEffect(() => { grow.value = holding ? withSpring(1, { damping: 32, stiffness: 260 }) : withTiming(0, { duration: 160 }); }, [holding, grow]);
   const micLook = useAnimatedStyle(() => ({ opacity: 1 - shown.value, transform: [{ translateX: Math.max(-40, slide.value * 0.25) }, { scale: (1 - 0.4 * shown.value) * (1 + 0.22 * grow.value) }] }));
   const holdDisc = useAnimatedStyle(() => ({ opacity: grow.value, transform: [{ translateX: Math.max(-40, slide.value * 0.25) }, { scale: 0.6 + 0.5 * grow.value }] }));
   const sendLook = useAnimatedStyle(() => ({ opacity: Math.min(1, shown.value) * (0.45 + 0.55 * live.value), transform: [{ scale: 0.4 + 0.6 * shown.value }] }));
@@ -2914,7 +2915,7 @@ function SendOrMic({ showSend, ready, editing, recording, holding, slide, onSend
       if (dx < -CANCEL_AT && !thrown.current) { thrown.current = true; latest.current.onMicCancel(); }
     })
     .onFinalize(() => {
-      slide.value = withSpring(0, { damping: 18, stiffness: 260 });
+      slide.value = withSpring(0, { damping: 33, stiffness: 260 });
       if (thrown.current) return;
       latest.current.onMicUp(Date.now() - downAt.current);
     }), [micOn, slide]);
@@ -2964,7 +2965,7 @@ function ReactionChip({ emoji, count, mine, fresh, onPress, style }: {
   const springs = fresh && !still;
   const scale = useRef(new Animated.Value(springs ? 0 : 1)).current;
   useEffect(() => {
-    if (springs) Animated.spring(scale, { toValue: 1, useNativeDriver: Platform.OS !== 'web', speed: 20, bounciness: 12 }).start();
+    if (springs) Animated.spring(scale, { toValue: 1, useNativeDriver: Platform.OS !== 'web', speed: 20, bounciness: 0 }).start();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Animated.View style={{ transform: [{ scale }] }}>
@@ -3241,7 +3242,6 @@ const styleDefinitions = StyleSheet.create({
   helloProfileText: { ...typography.smallStrong, color: colors.brand },
   helloActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: spacing.sm, marginTop: spacing.xl },
   helloChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, minHeight: 38, borderRadius: radius.pill, backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.borderStrong },
-  helloWave: { fontSize: 16 },
   helloChipText: { ...typography.smallStrong, color: colors.text },
   // A hit with no court yet: one quiet line under the header, its Send a court beside it.
   noCourt: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, backgroundColor: colors.bg, maxWidth: 700, width: '100%', alignSelf: 'center' },

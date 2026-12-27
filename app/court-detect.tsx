@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { plainList } from '@/components/plain/settingsCard';
 import { AppState, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Redirect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -16,7 +17,6 @@ import {
 } from '@/features/places/courtDetect';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
-import { corner } from '@/theme/look';
 
 /*
  * Settings → Privacy center → Court detection (Dec 22; src/features/places/courtDetect). Two switches, both off until
@@ -140,8 +140,8 @@ function CourtDetect() {
 }
 
 const styleDefinitions = StyleSheet.create({
-  lead: { ...typography.body, fontSize: 15, color: colors.textMuted, paddingHorizontal: spacing.sm, paddingTop: spacing.md, paddingBottom: spacing.md },
-  card: { borderRadius: corner(16), backgroundColor: colors.surface, overflow: 'hidden', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  lead: { ...typography.body, fontSize: 15, color: colors.textMuted, paddingTop: spacing.md, paddingBottom: spacing.md },
+  card: plainList,
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 12, minHeight: 56 },
   rowIcon: { alignSelf: 'flex-start', marginTop: 2 },
   rowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
@@ -151,5 +151,5 @@ const styleDefinitions = StyleSheet.create({
   how: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, paddingHorizontal: spacing.sm, paddingTop: spacing.md },
   howText: { ...typography.small, fontSize: 13, lineHeight: 18, color: colors.textMuted },
   howLink: { ...typography.small, ...font('600'), fontSize: 13, color: colors.brand },
-  note: { ...typography.small, fontSize: 13, lineHeight: 18, color: colors.textFaint, paddingHorizontal: spacing.sm, paddingTop: spacing.lg },
+  note: { ...typography.small, fontSize: 13, lineHeight: 18, color: colors.textFaint, paddingTop: spacing.lg },
 });

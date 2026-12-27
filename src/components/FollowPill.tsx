@@ -175,14 +175,14 @@ export function FollowPill({ following, ...rest }: FollowPillProps) {
   return <FollowPillAs {...rest} stored={following ? 'following' : asked ? 'requested' : 'none'} />;
 }
 
-type FollowPillProps = { following: boolean; onPress: () => void; small?: boolean; name?: string; userId?: string; /** Fills the width it is given (a suggestion card's button). */ wide?: boolean; /** The quiet look for a list row (Oct 25, "Quiet Follow: green word with a thin outline"): no fill, a thin brand outline, the word in the brand colour (the text's where the brand does not read on the page), no wash. Same size and tap area. */ soft?: boolean; /** They follow you: says Follow back rather than Follow (Search's Players you may know, inspo/searchfirst). Same size. */ back?: boolean };
+type FollowPillProps = { following: boolean; onPress: () => void; small?: boolean; name?: string; userId?: string; /** Fills the width it is given (a suggestion card's button). */ wide?: boolean; /** The quiet look for a list row (Oct 25, "Quiet Follow: green word with a thin outline"): no fill, a thin brand outline, the word in the brand colour (the text's where the brand does not read on the page), no wash. Same size and tap area. */ soft?: boolean; /** With `soft`: the word in ink and a grey outline, no green (sign-up's plain pages). */ ink?: boolean; /** They follow you: says Follow back rather than Follow (Search's Players you may know, inspo/searchfirst). Same size. */ back?: boolean };
 
 /**
  * FollowPill, told what the app says for them (`stored`: following, asked to, or neither) rather than reading it from
  * the whole app: for a pill drawn on many cards of a long list at once (a post card's Follow, CardFollow), so a like or
  * a message elsewhere in the app does not draw every one of them again. Looks and behaves exactly as FollowPill.
  */
-export function FollowPillAs({ stored, onPress, small = false, name, userId, wide = false, soft = false, back = false }: Omit<FollowPillProps, 'following'> & { stored: FollowShown }) {
+export function FollowPillAs({ stored, onPress, small = false, name, userId, wide = false, soft = false, ink = false, back = false }: Omit<FollowPillProps, 'following'> & { stored: FollowShown }) {
   useTheme();
   // On the tap itself, with taps answering sooner (useQuickFollow); otherwise exactly what the app says.
   // The app's redraw for it waits until the colour fade below has played.
@@ -201,22 +201,22 @@ export function FollowPillAs({ stored, onPress, small = false, name, userId, wid
   // Paris orange in every other theme until the app restarted).
   const { surfaceAlt, brand, borderStrong, text, brandInk, surface } = colors;
   // Quiet: the fill is the page showing through (a see-through brand, so the colour change into Following stays smooth).
-  const softInk = readsOn(brand, surface) ? brand : text;
+  const softInk = !ink && readsOn(brand, surface) ? brand : text;
   const rest = soft ? withAlpha(brand, 0) : brand;
   const restInk = soft ? softInk : brandInk;
   // Follow is the coloured one, the thing to tap; once you follow (or have asked to), the pill
   // goes quiet, the way Instagram does it (Oct 2, William: reverse the colours).
   const pill = useAnimatedStyle(() => ({
     backgroundColor: interpolateColor(on.value, [0, 1], [rest, surfaceAlt]),
-    borderColor: interpolateColor(on.value, [0, 1], [brand, surfaceAlt]),
+    borderColor: interpolateColor(on.value, [0, 1], [ink ? borderStrong : brand, surfaceAlt]),
     transform: [{ scale: bump.value }],
-  }), [surfaceAlt, rest, brand, borderStrong]);
+  }), [surfaceAlt, rest, brand, borderStrong, ink]);
   const label = useAnimatedStyle(() => ({ color: interpolateColor(on.value, [0, 1], [restInk, text]) }), [text, restInk]);
   const wash = useAnimatedStyle(() => ({ opacity: 1 - on.value }));
 
   const press = () => {
     // A small, quick press: a slight dip and a settle with no wobble (a deeper dip and a loose spring read as a bounce).
-    if (!reduced.current) bump.value = withSequence(withTiming(0.96, { duration: 60, easing: EASE }), withSpring(1, { damping: 20, stiffness: 320 }));
+    if (!reduced.current) bump.value = withSequence(withTiming(0.96, { duration: 60, easing: EASE }), withSpring(1, { damping: 36, stiffness: 320 }));
     haptics.tap();
     quick.press();
   };
@@ -316,7 +316,7 @@ export function FollowShrink({ following, onPress, name, userId, followsYou = fa
     const now = Date.now();
     if (now - lastPress.current < 450) return;
     lastPress.current = now;
-    if (!reduced.current) bump.value = withSequence(withTiming(0.95, { duration: 60, easing: EASE }), withSpring(1, { damping: 20, stiffness: 320 }));
+    if (!reduced.current) bump.value = withSequence(withTiming(0.95, { duration: 60, easing: EASE }), withSpring(1, { damping: 36, stiffness: 320 }));
     haptics.tap();
     quick.press();
   };
