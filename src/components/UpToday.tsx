@@ -7,7 +7,7 @@ import Animated, { FadeIn, LinearTransition } from 'react-native-reanimated';
 
 import { Avatar } from '@/components/ui';
 import { OpenRing } from '@/components/map/OpenRing';
-import { NoteBubble, noteRoom } from '@/components/NoteBubble';
+import { NOTE_SHIFT, NoteBubble, noteRoom } from '@/components/NoteBubble';
 import { TipBubble } from '@/components/TipBubble';
 import type { ID, LastSeen, User } from '@/data/types';
 import { FillDivider, FilledFace } from '@/features/cityBoard/BoardBits';
@@ -311,7 +311,7 @@ export const UpToday = memo(function UpToday({ me, people, teen = false, locatio
         {people.length ? <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={belowMap ? 1 : undefined} style={[styles.count, belowMap && styles.countFit]}>{freeLine || `${people.length} near you`}</Text> : null}
       </View>
       <View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.row, compact && !belowMap && styles.rowCompact, compact && belowMap && styles.rowBelow]} style={[styles.scroll, compact && !belowMap && styles.scrollCompact]}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.row, compact && !belowMap && styles.rowCompact, compact && belowMap && styles.rowBelow, room ? { paddingRight: ROW_PAD + NOTE_SHIFT } : null]} style={[styles.scroll, compact && !belowMap && styles.scrollCompact]}>
         {/* Your own: the ring is the switch; once on, the "You · till midnight" under it opens the sheet. Two presses one above the other, never one inside the other. */}
         <View style={[styles.item, styles.mine, itemW, mineH, { paddingTop: 2 + room, minHeight: (mineH?.minHeight ?? MINE_H) + room }]}>
           {up && hitNotesReady ? <NoteBubble note={myNote} item={item} room={room} label={myNote ? `Your note: ${myNote}. Change it` : 'Add a note'} onPress={() => { haptics.tap(); router.push('/hit-note'); }} /> : null}
