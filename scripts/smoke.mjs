@@ -3211,6 +3211,17 @@ const STEPS = [
       await page.waitUntil(() => page.call(() => location.pathname === '/three'), 30000, 'an invited player to be asked');
       await page.tap({ label: 'Skip for now' });
       await page.waitUntil(() => page.call(() => location.pathname === '/discuss'), 15000, 'the app to open after Skip');
+      // The link in the DMs Muse drafts (courtsidebase.com/?ref=muse) is an invite, even once its credit is settled; and it
+      // keeps its own label, so its sign-ups are counted apart.
+      await page.eval("['courtside-ref', 'courtside-three-in-u-you'].forEach((k) => localStorage.removeItem(k)); true");
+      await page.goto('/join?ref=muse');
+      await page.waitUntil(() => page.eval("localStorage.getItem('courtside-ref') === 'muse' && /muse/.test(localStorage.getItem('courtside-campaign') || '')"), 15000, 'the muse link to be kept');
+      await page.eval("['courtside-ref', 'courtside-three-in-u-you'].forEach((k) => localStorage.removeItem(k)); true");
+      await page.goto('/coaches');
+      await page.waitUntil(() => page.call(() => location.pathname === '/three'), 30000, 'someone from the muse link to be asked');
+      await page.tap({ label: 'Skip for now' });
+      await page.waitUntil(() => page.call(() => location.pathname === '/discuss'), 15000, 'the app to open after Skip');
+      await page.eval("['courtside-ref-tracked', 'courtside-campaign'].forEach((k) => localStorage.removeItem(k)); true");
       // Someone with a player's code, who passed "Who invited you?" by in setup, uses it here.
       await page.eval("['courtside-ref', 'courtside-three-in-u-you'].forEach((k) => localStorage.removeItem(k)); sessionStorage.setItem('courtside-demo-invite', '1'); true");
       await page.goto('/coaches');

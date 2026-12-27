@@ -29,6 +29,7 @@ type Range = '7' | '30' | 'all';
  */
 const MY_LINKS: { label: string; title: string }[] = [
   { label: 'fb', title: 'Facebook' },
+  { label: 'muse', title: 'Muse DMs' },
 ];
 /**
  * The links to copy: the usual one (opens CourtSide on the web, where a guest
@@ -38,6 +39,7 @@ const MY_LINKS: { label: string; title: string }[] = [
  */
 const COPY_LINKS: { label: string; title: string; path: string }[] = [
   { label: 'fb', title: 'Facebook', path: 'courtsidebase.com/?ref=fb' },
+  { label: 'muse', title: 'Muse DMs', path: 'courtsidebase.com/?ref=muse' },
   { label: 'fb', title: 'Facebook, straight to the app', path: 'courtsidebase.com/?ref=fb&go=app' },
 ];
 

@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import { rememberCampaign } from '@/features/guest/campaignLabel';
 import { isMapCourtId } from '@/features/places/courtName';
 
 /** A court an invite can carry, so the friend who joins lands on its page. */
@@ -62,6 +63,23 @@ export function handleFromText(text: string): string {
   return t.replace(/\s/g, '').replace(/^@+/, '');
 }
 
+/**
+ * Codes for one batch of personal invites (Dec 27, owner: "Just do a generic referral code. One we can track that it's
+ * coming from muse"): courtsidebase.com/?ref=muse. Whoever comes with one was invited, and credits the account the code
+ * belongs to (affiliate_codes, migration 157); their visit and sign-up are also counted under the code itself in Admin →
+ * Links, apart from that account's own invites. A new one goes here and in affiliate_codes, never in CAMPAIGNS.
+ * robertzchen: the owner's username, and before that the label on the owner's Instagram link, so it stays counted too.
+ */
+const TRACKED_CODES: readonly string[] = ['muse', 'robertzchen'];
+export const isTrackedCode = (code: string) => TRACKED_CODES.includes(code);
+
+const TRACKED_KEY = 'courtside-ref-tracked';
+/** A tracked code's link was opened here: invited, whatever became of the credit. */
+export async function cameByTrackedCode(): Promise<boolean> {
+  if (Platform.OS === 'web') { try { return !!localStorage.getItem(TRACKED_KEY); } catch { return false; } }
+  return !!(await AsyncStorage.getItem(TRACKED_KEY).catch(() => null));
+}
+
 /** Whether handleFromText read a friend's waitlist link (r=<code>) rather than a handle. */
 export const isWaitlistCode = (read: string) => /^r=[0-9a-f]{8}$/.test(read);
 
@@ -77,6 +95,7 @@ export async function rememberReferrer(handle: string, court?: InviteCourt | nul
   const clean = handleFromText(handle);
   if (!/^[a-z0-9_]{2,24}$/.test(clean) && !isWaitlistCode(clean)) return;
   await put(KEY, clean);
+  if (isTrackedCode(clean)) { rememberCampaign(clean); await put(TRACKED_KEY, clean); }
   if (court && isMapCourtId(court.id) && Number.isFinite(court.lat) && Number.isFinite(court.lng)) {
     await put(COURT_KEY, JSON.stringify({ id: court.id, name: court.name.slice(0, 120), lat: court.lat, lng: court.lng }));
   }
