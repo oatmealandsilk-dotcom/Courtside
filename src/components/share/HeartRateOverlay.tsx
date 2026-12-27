@@ -3,6 +3,7 @@ import { StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-na
 
 import { ShadedMark } from '@/components/share/ShadedMark';
 import type { SessionDetail } from '@/data/types';
+import { headSource } from '@/features/activity/format';
 import { postShare } from '@/features/activity/healthShare';
 import { postZones, ZONE_NAMES, zoneColors } from '@/features/activity/zones';
 import { duration } from '@/lib/format';
@@ -58,6 +59,8 @@ export interface HeartNumbers {
   maxHr?: number;
   minutes: number;
   kcal?: number;
+  /** The tracker's name, for one that must be named beside the heading (headSource). */
+  named?: string;
 }
 
 export function heartRateOf(s: SessionDetail | undefined): HeartNumbers | null {
@@ -72,6 +75,7 @@ export function heartRateOf(s: SessionDetail | undefined): HeartNumbers | null {
     maxHr: s.maxHr || undefined,
     minutes: s.minutes,
     kcal: shared.includes('kcal') && s.kcal ? s.kcal : undefined,
+    named: headSource(s) ?? undefined,
   };
 }
 
@@ -168,7 +172,7 @@ export function HeartRateOverlay({ hr, width }: { hr: HeartNumbers; width: numbe
   const kcal = hr.kcal ? grouped(hr.kcal) : null;
   const beat = [hr.avgHr ? `Avg ${hr.avgHr}` : null, hr.maxHr ? `Max ${hr.maxHr}` : null].filter(Boolean).join('  ·  ') + ' bpm';
   const zoneWords = zones ? ` Heart rate zones: ${ZONE_NAMES.map((z) => { const m = zones[z.n - 1]; return `${z.name} ${m} ${m === 1 ? 'minute' : 'minutes'}`; }).join(', ')}.` : '';
-  const spoken = `${time}${kcal ? `, ${kcal} calories` : ''}.${zoneWords} ${beat.replace('bpm', 'beats a minute')}.`;
+  const spoken = `${hr.named ? `${hr.named}. ` : ''}${time}${kcal ? `, ${kcal} calories` : ''}.${zoneWords} ${beat.replace('bpm', 'beats a minute')}.`;
 
   const valueStyle: TextStyle = { ...font('700'), color: '#FFFFFF', fontSize: HEAD.value * u, lineHeight: HEAD.value * 1.16 * u, letterSpacing: -0.012 * HEAD.value * u, textAlign: 'center' };
   const labelStyle: TextStyle = { ...font('600'), color: '#FFFFFF', fontSize: HEAD.label * u, lineHeight: HEAD.label * 1.3 * u, textAlign: 'center' };
@@ -191,6 +195,7 @@ export function HeartRateOverlay({ hr, width }: { hr: HeartNumbers; width: numbe
           {stat(time, 'Time')}
           {kcal ? stat(kcal, 'Calories') : null}
         </View>
+        {hr.named ? <Words style={[small, { textAlign: 'center' }]} shadow={SMALL} u={u}>{hr.named}</Words> : null}
 
         {/* One row per zone, Peak at the top: its name, its bar on a faint track, its minutes. None without zones. */}
         {zones ? (
