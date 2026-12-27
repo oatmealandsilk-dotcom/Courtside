@@ -9,7 +9,7 @@ import { useApp } from '@/store/AppContext';
  *  - 'today': the page as it was: the post's preview, then Title and a description under their own labels, the kind as
  *    chips, "Share health data", and Save privately and Post session pinned along the foot.
  *  - 'improved': the title and "How did it go?" are written straight into the preview, where they will show on the
- *    post (big type, no boxes or labels, Done in the top corner while typing, @ names just over the keyboard); the
+ *    post (big type, no boxes or labels, Done in the top corner while typing, @ names dropping down under the words); the
  *    photos under the picture, Cover first, a + for more; the kind as Apple's switch; "Heart rate and calories";
  *    Post in the top corner, and Save privately as "Who can see it: Everyone | Only me". A session logged for you keeps
  *    its own foot (Keep private or Done).

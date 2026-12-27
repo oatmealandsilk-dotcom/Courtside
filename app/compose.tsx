@@ -101,7 +101,7 @@ import { useSessionPhotoLook } from '@/features/compose/sessionPhotoLook';
 import { PhotoPlace, PhotoRows, SessionCover, SessionPhotoTop, TOP_FRAME_MAX } from '@/features/compose/SessionPhotoTop';
 import { PhotosStep } from '@/features/compose/PhotosStep';
 import { GALLERY, GalleryStepPreview, StepNumbers, pictureSize, type StepWriting } from '@/features/activity/feedLooks/ActivitiesList';
-import { MentionDock, PostWriting, type Mentioning, type PostWritingHandle } from '@/components/session/PostWriting';
+import { PostWriting, type PostWritingHandle } from '@/components/session/PostWriting';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 
 /** The plain Create list (round 2, item 2): off until the owner says (Oct 25: "Don't change create tab yet"). */
@@ -766,7 +766,7 @@ function Compose() {
   const typedShare = chosenShare(health, availableShare(typedNumbers));
   const keysUp = useKeysUp();
   // The improved New post page (features/compose/newPostPage): admins first. Writing in place, Done while writing,
-  // the @ names over the keyboard, and Save privately as "Who can see it: Only me".
+  // the @ names under the words, and Save privately as "Who can see it: Only me".
   // Posting as steps (features/compose/postFlow): step 1 your photos, step 2 the words and the choices. It is built on
   // the improved page's writing, so it has that page too.
   const steps = usePostSteps();
@@ -814,7 +814,6 @@ function Compose() {
   const blackUp = stage === 'edit' && !!media;
   useEffect(() => (blackUp ? holdLightStatusBar() : undefined), [blackUp]);
   const [writingNow, setWritingNow] = useState(false);
-  const [mentioning, setMentioning] = useState<Mentioning>(null);
   const [onlyMe, setOnlyMe] = useState(false);
   const writer = useRef<PostWritingHandle>(null);
   const shownKind = openedLog?.kind ?? kind;
@@ -2014,7 +2013,6 @@ function Compose() {
         onBody={setBody}
         bodyMax={POST_MAX - TITLE_MAX - 1}
         onWriting={setWritingNow}
-        onMentioning={setMentioning}
         // Step 2 (postFlow): the words in the card's own type, its numbers between title and description.
         look={steps ? 'card' : undefined}
         between={steps && cardSession ? <StepNumbers session={cardSession} picture={!!media || frameOn} /> : undefined}
@@ -2255,7 +2253,6 @@ function Compose() {
             <View style={{ height: (topPost ? spacing.xxl : DOCK_ROOM) + insets.bottom }} />
           </Screen>
           </Reanimated.View>
-          {newPage ? <MentionDock mentioning={mentioning} /> : null}
           {keysUp || topPost ? null : steps && !autoOpen && !loggedOpen ? (
             // Step 2's one big button: Post (Save, for Only me), green, along the foot.
             <LogDock
@@ -2369,7 +2366,7 @@ function Compose() {
             {opened && withStats && addScoreTo ? <AddScore sessionId={addScoreTo} style={styles.addScoreStats} /> : null}
             {plainFirst ? stepPreview(
               <PostWriting ref={writer} noTitle look="card" bodyLines={2} bodyLabel="Caption" bodyHint="Write a caption…" title="" onTitle={noTitle} titleHint="" titleMax={0}
-                body={body} onBody={setBody} bodyMax={POST_MAX} onWriting={setWritingNow} onMentioning={setMentioning} />,
+                body={body} onBody={setBody} bodyMax={POST_MAX} onWriting={setWritingNow} />,
               <PhotoPlace onPhoto={() => { void openDevice('all', SEVERAL_PHOTOS_EVERYWHERE); }} busy={preparing} done={prepDone} />,
             ) : null}
             {plainFirst && pickError ? <Text style={[styles.pickError, styles.addMediaError]}>{pickError}</Text> : null}
@@ -2438,7 +2435,6 @@ function Compose() {
                       onBody={setBody}
                       bodyMax={POST_MAX}
                       onWriting={setWritingNow}
-                      onMentioning={setMentioning}
                     />,
                   )
                 ) : withThumb ? (
@@ -2544,8 +2540,6 @@ function Compose() {
           </View>
           <View style={{ height: SHARE_DOCK_ROOM }} />
         </Screen>
-        {/* Step 2's caption (PostWriting): the @ names just over the keyboard, so the words being typed never move. */}
-        {steps ? <MentionDock mentioning={mentioning} /> : null}
         {keysUp ? null : (
           <LogDock canJustLog={false} busy={checking ? 'share' : null} ticked={false} error="" onJustLog={() => undefined} onShare={submit} shareDisabled={shareOff} label={shareLabel} />
         )}
