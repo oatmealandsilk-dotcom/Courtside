@@ -3167,7 +3167,7 @@ const STEPS = [
       await page.goto('/onboarding?as=you&three=1');
       await page.waitFor({ text: 'Pick your court' }, 45000);
       // Nobody brought them: they are made to send two.
-      await page.eval("['courtside-ref', 'courtside-three-in-you', 'courtside-three-sent-you'].forEach((k) => localStorage.removeItem(k)); true");
+      await page.eval("['courtside-ref', 'courtside-three-in-u-you', 'courtside-three-sent-u-you'].forEach((k) => localStorage.removeItem(k)); true");
       await page.goto('/coaches');
       await page.waitUntil(() => page.call(() => location.pathname === '/three'), 30000, 'a new account to be asked for two links');
       await page.waitFor({ text: 'Invite two friends' });
@@ -3199,20 +3199,20 @@ const STEPS = [
     async run(page) {
       await page.goto('/onboarding?as=you&three=1');
       await page.waitFor({ text: 'Pick your court' }, 45000);
-      await page.eval("localStorage.removeItem('courtside-three-in-you'); localStorage.setItem('courtside-share-target', JSON.stringify({ href: '/g/g-silverlake', at: Date.now() })); true");
+      await page.eval("localStorage.removeItem('courtside-three-in-u-you'); localStorage.removeItem('courtside-three-sent-u-you'); localStorage.setItem('courtside-share-target', JSON.stringify({ href: '/g/g-silverlake', at: Date.now() })); true");
       await page.goto('/discuss');
       await page.waitUntil(() => page.call(() => location.pathname === '/g/g-silverlake'), 30000, 'the friend’s group to open');
       await page.waitFor({ text: 'This is your hitting group.' }, 15000);
       await sleep(1500);
       if (await page.call(() => location.pathname === '/three')) throw new Error('an invited player was made to wait');
       // Someone who came from a player's link is asked too, and may skip.
-      await page.eval("localStorage.removeItem('courtside-three-in-you'); localStorage.removeItem('courtside-three-sent-you'); localStorage.setItem('courtside-ref', 'dev'); true");
+      await page.eval("localStorage.removeItem('courtside-three-in-u-you'); localStorage.removeItem('courtside-three-sent-u-you'); localStorage.setItem('courtside-ref', 'dev'); true");
       await page.goto('/coaches');
       await page.waitUntil(() => page.call(() => location.pathname === '/three'), 30000, 'an invited player to be asked');
       await page.tap({ label: 'Skip for now' });
       await page.waitUntil(() => page.call(() => location.pathname === '/discuss'), 15000, 'the app to open after Skip');
     },
-    expect: [{ text: 'People you may know' }],
+    expect: [{ label: 'Community' }],
     after: async (page) => { await page.eval("sessionStorage.removeItem('courtside-three'); localStorage.removeItem('courtside-ref'); true"); },
   },
   {
