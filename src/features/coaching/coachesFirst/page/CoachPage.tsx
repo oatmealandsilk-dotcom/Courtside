@@ -15,6 +15,7 @@ import { useTapFast } from '@/features/navigation/pressV2';
 import { confirmBlock, confirmReport } from '@/lib/confirm';
 import { relativeTime } from '@/lib/format';
 import { goBack, isChatOf, openOrReturn } from '@/lib/goBack';
+import { wayOn } from '@/lib/wayOn';
 import { show as showToast } from '@/lib/toast';
 import { useStillLoading } from '@/lib/useStillLoading';
 import { useApp } from '@/store/AppContext';
@@ -87,7 +88,7 @@ export function CoachPage() {
       <Screen title="Coach" compactTitle onBack={() => goBack('/coaches')}>
         {loading ? <Place />
           : failed ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load this coach" body="Check your connection and try again." action={{ label: retrying ? 'Trying…' : 'Try again', onPress: retry }} />
-          : <EmptyState icon="alert-circle-outline" title="Coach not found" body="They may have paused their listing." />}
+          : <EmptyState icon="alert-circle-outline" title="Coach not found" body="They may have paused their listing." action={wayOn.toCoaching} />}
       </Screen>
     );
   }

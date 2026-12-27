@@ -6811,7 +6811,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const next = question.acceptedAnswerId === answerId ? undefined : answerId;
     haptics.commit();
     setState((prev) => ({ ...prev, questions: prev.questions.map((q) => (q.id === questionId ? { ...q, acceptedAnswerId: next } : q)) }));
-    if (live(me, questionId)) void remote.updateQuestion({ ...question, acceptedAnswerId: next });
+    if (live(me, questionId)) void remote.updateQuestion({ ...question, acceptedAnswerId: next }).catch(() => 'failed' as const).then((r) => {
+      if (!r) return;
+      // Not saved: back as it was (unless tapped again since), and said, as a coach question's "This answered it" is.
+      setState((prev) => ({ ...prev, questions: prev.questions.map((q) => (q.id === questionId && q.acceptedAnswerId === next ? { ...q, acceptedAnswerId: question.acceptedAnswerId } : q)) }));
+      if (r === 'failed') showToast({ title: 'That didn’t save. Try again.', icon: 'alert-circle-outline' });
+    });
   }, [requireUser]);
 
   // A caller that reads the store the moment an action resolves (the feed

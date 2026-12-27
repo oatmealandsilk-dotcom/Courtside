@@ -115,10 +115,11 @@ export function SessionSheet({ post, me, users, sessions, sessionTags, activitie
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const s = post.session;
-  if (!s) return null;
   const mine = !!me && post.authorId === me;
   // Tip (features/tips): the first time your own stats are open, share them like Strava.
-  const shareTip = useTip('share-session', mine && !!onShare && (BETTER || !shareInHeader(POPUP_LOOK)));
+  // Asked before the return below: a hook must run every time, also when the post loses its session while this is open.
+  const shareTip = useTip('share-session', !!s && mine && !!onShare && (BETTER || !shareInHeader(POPUP_LOOK)));
+  if (!s) return null;
   const activity = mine && s.activityId ? activities.find((a) => a.id === s.activityId && a.userId === me) : undefined;
   const logId = s.sessionId ?? activity?.sessionId;
   const log = mine && logId ? sessions.find((x) => x.id === logId && x.userId === me) : undefined;
