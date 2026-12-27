@@ -37,7 +37,7 @@ shot 11-week /weekly-recap 7; cmd back; sleep 2
 shot 12-health /health 6; cmd back; sleep 2
 shot 13-theme /theme 6; cmd back; sleep 2
 shot 14-post /post/p-mira-whoop 6; cmd back; sleep 2
-shot 15-share-card '/share-session?postId=p-mira-whoop' 7; cmd back; sleep 2
+shot 15-share-card '/share-session?post=p-mira-whoop' 7; cmd back; sleep 2
 shot 16-messages /messages 6; cmd back; sleep 2
 shot 17-days /your-days 6; cmd back
 cp "$D/sim-log.txt" out/ 2>/dev/null
