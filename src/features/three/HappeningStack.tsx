@@ -5,10 +5,11 @@ import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withDelay,
 import { Avatar } from '@/components/ui';
 import { agoInWords, relativeTime } from '@/lib/format';
 import { useReducedMotion } from '@/lib/useReducedMotion';
-import { colors, font, spacing, typography } from '@/theme';
+import { ASK_MEASURE } from '@/features/onboarding/ask/AskPage';
+import { CREAM } from '@/features/onboarding/ask/CourtPick';
+import { font, spacing, typography } from '@/theme';
 import { EASE_OUT } from '@/theme/motion';
 import { TextScale } from '@/theme/textScale';
-import { useThemedStyles } from '@/theme/ThemeProvider';
 import type { Happening } from './happening';
 
 /** How long each one is on top before the next lands. */
@@ -27,11 +28,10 @@ interface Landed { key: number; item: Happening }
 /**
  * What is happening in CourtSide, one line at a time on the glass: a new one comes in on top, the rest move down,
  * the last fades. The first few read clearly and the ones under them go behind glass, line by line, until `open` (both
- * friends are in) clears it. Lines on the page with a hairline between them, no boxes (DESIGN.md). They go round,
+ * links are sent) clears it. Lines over the court with a hairline between them, no boxes (DESIGN.md). They go round,
  * newest first; one that comes in while the page is open lands next. Still, with less motion asked for.
  */
 export function HappeningStack({ items, span, room, open }: { items: Happening[]; span: 'today' | 'week'; room: number; open: boolean }) {
-  const styles = useThemedStyles(styleDefinitions);
   const still = useReducedMotion();
   const fits = Math.max(0, Math.min(MOST_SHOWN, Math.floor((room - HEAD) / STEP), items.length));
   const latest = useRef({ items, fits });
@@ -81,7 +81,6 @@ export function HappeningStack({ items, span, room, open }: { items: Happening[]
 }
 
 function Line({ item, slot, gone, open, still }: { item: Happening; slot: number; gone: boolean; open: boolean; still: boolean }) {
-  const styles = useThemedStyles(styleDefinitions);
   const y = useSharedValue(slot * STEP);
   const seen = useSharedValue(still ? 1 : 0);
   useEffect(() => {
@@ -110,14 +109,16 @@ function Line({ item, slot, gone, open, still }: { item: Happening; slot: number
   );
 }
 
-const styleDefinitions = StyleSheet.create({
-  stack: { flex: 1, width: '100%', maxWidth: 508, alignSelf: 'center', paddingHorizontal: spacing.xl },
+// In cream over the court's picture, in every theme (as CourtPick's words are).
+const SOFT = 'rgba(255,253,246,0.74)';
+const styles = StyleSheet.create({
+  stack: { flex: 1, width: '100%', maxWidth: ASK_MEASURE, alignSelf: 'center', paddingHorizontal: spacing.xl },
   head: { height: HEAD, justifyContent: 'center' },
-  headText: { ...font('500'), fontSize: 17, lineHeight: 23, letterSpacing: -0.2, color: colors.text },
-  line: { position: 'absolute', top: HEAD, left: spacing.xl, right: spacing.xl, height: STEP, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  headText: { ...font('500'), fontSize: 17, lineHeight: 23, letterSpacing: -0.2, color: CREAM },
+  line: { position: 'absolute', top: HEAD, left: spacing.xl, right: spacing.xl, height: STEP, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,253,246,0.2)' },
   inside: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   words: { flex: 1, minWidth: 0, gap: 1 },
-  did: { ...typography.body, color: colors.text },
+  did: { ...typography.body, color: CREAM },
   name: { ...font('600') },
-  more: { ...typography.small, color: colors.textMuted, fontVariant: ['tabular-nums'] },
+  more: { ...typography.small, color: SOFT, fontVariant: ['tabular-nums'] },
 });

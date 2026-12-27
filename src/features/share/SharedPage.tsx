@@ -138,7 +138,7 @@ export function SharedPage({ kind, id }: { kind: ShareKind; id: string }) {
                 // A friend's group link is their invite (features/three): their face, and the spot it holds.
                 <>
                   <Avatar uri={sharer.avatarUrl} name={sharer.name} seed={sharer.id} size={72} style={styles.inviteFace} />
-                  <PlainWords size="xl" title={`${first(sharer)} saved you a spot`} body={THREE_ON ? `CourtSide is invite only. ${first(sharer)}’s link gets you straight in, and into their hitting group.` : `Join CourtSide from ${first(sharer)}’s link to get into their hitting group.`} />
+                  <PlainWords size="xl" title={`${first(sharer)} saved you a spot`} body={THREE_ON ? `${first(sharer)}’s link gets you straight in, and into their hitting group.` : `Join CourtSide from ${first(sharer)}’s link to get into their hitting group.`} />
                 </>
               ) : (
                 <>

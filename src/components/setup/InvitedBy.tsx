@@ -62,8 +62,8 @@ export function InvitedBy({ initial, search, preview, claim, onDone }: {
   search: (q: string) => Promise<InviteMatch[] | null>;
   preview: (code: string) => Promise<InvitePreview | null>;
   claim: (code: string) => Promise<InviteCodeResult>;
-  /** Saved (with who), or skipped (null). `typed`: picked by a typed @username, not from a link or an affiliate's code. */
-  onDone: (claimed: Claimed | null, typed?: boolean) => void;
+  /** Saved (with who), or skipped (null). */
+  onDone: (claimed: Claimed | null) => void;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const insets = useSafeAreaInsets();
@@ -141,8 +141,7 @@ export function InvitedBy({ initial, search, preview, claim, onDone }: {
       const name = found ? firstName(found) : `@${r.handle}`;
       setSaved({ name });
       input.current?.blur();
-      const fromLink = !!initial && handleFromText(initial) === r.handle;
-      setTimeout(() => onDone(r, !fromLink && !found?.code), still ? 600 : 1500);
+      setTimeout(() => onDone(r), still ? 600 : 1500);
       return;
     }
     if (r.error === 'already' || r.error === 'too-late') { onDone(null); return; }
