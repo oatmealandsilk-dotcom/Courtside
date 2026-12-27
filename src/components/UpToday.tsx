@@ -7,6 +7,7 @@ import Animated, { FadeIn, LinearTransition } from 'react-native-reanimated';
 
 import { Avatar } from '@/components/ui';
 import { OpenRing } from '@/components/map/OpenRing';
+import { NoteBubble, noteRoom, noteSlot } from '@/components/NoteBubble';
 import { TipBubble } from '@/components/TipBubble';
 import type { ID, LastSeen, User } from '@/data/types';
 import { FillDivider, FilledFace } from '@/features/cityBoard/BoardBits';
@@ -203,6 +204,7 @@ export const UpToday = memo(function UpToday({ me, people, teen = false, locatio
   /** City boards (migration 196; round 3 of the approved design): your home city's regulars after the ringed faces, so the row never looks empty. Empty while city boards are off for you. */ fill?: FillFace[];
   /** The row's title while nobody is up and the regulars fill it ("Most active in Los Angeles"). */ fillTitle?: string; /** Not known to be an adult, with the map's teen rule on: friends only. */ teen?: boolean; locationOn: boolean; /** Checked in on the map (migration 189): your ring shows there, for friends. */ checkedIn?: boolean; /** Until when Up to hit is on. */ checkedInUntil?: string | null; /** Up to hit is on: turns it off, with your ring. */ onCheckOut?: () => void; /** Location is on, but this phone has no spot yet: the row says it is looking. */ finding?: boolean; /** Location off and no spot of yours: the way to give one. */ onLocation?: () => void | Promise<void>; /** Not checked in: the "Check in" on the note that says your ring is not on the map yet. */ onCheckIn?: () => void; /** Resolves false when the ring did not go on (a teen who closed "Who can see you?" without an answer). */ onToggle: (on: boolean) => Promise<boolean> }) {
   const styles = useThemedStyles(styleDefinitions);
+  const { hitNotes, hitNotesReady } = useApp();
   // headingTweaks 2B (`cap`): the first few faces, then "+N more" until it is tapped.
   const [allShown, setAllShown] = useState(false);
   const capped = cap !== undefined && !allShown && people.length + fill.length > cap;
@@ -214,7 +216,7 @@ export const UpToday = memo(function UpToday({ me, people, teen = false, locatio
   const item = compact ? (belowMap ? B_ITEM : C_ITEM) : ITEM;
   const itemW = compact ? { width: item } : null;
   // (calm) The empty line's room: out to the page's right margin, so larger text wraps less (never under today's 210).
-  const { width: winW } = useWindowDimensions();
+  const { width: winW, fontScale } = useWindowDimensions();
   const calmWidth = Math.max(210, winW - spacing.lg - (belowMap ? B_PAD : ROW_PAD) - item - 2);
   // Your own held at a player's height: a ring and a name in the small row.
   const mineH = compact ? { minHeight: 2 + face + 13 + 3 + 2 + NAME_LINE + 3 + META_LINE + 2 } : null;
@@ -226,6 +228,10 @@ export const UpToday = memo(function UpToday({ me, people, teen = false, locatio
   const ringOn = isOpenToHit(me);
   const up = ringOn || checkedIn;
   const till = up ? tillLabel(laterUntil(ringOn ? me.openToHitUntil : undefined, checkedIn ? checkedInUntil : undefined)) : null;
+  // The short notes (hit-note): room over the faces for them only while someone has one, or you could write one.
+  const myNote = up ? hitNotes[me.id] : undefined;
+  const room = (up && hitNotesReady) || shownPeople.some((p) => hitNotes[p.user.id]) ? noteRoom(fontScale) : 0;
+  const mineW = Math.max(item, noteSlot(myNote, fontScale));
   // Each time you turn on, the rings of everyone else who is up draw themselves again, one after the other.
   const [wave, setWave] = useState(0);
   const upWas = useRef(up);
@@ -307,7 +313,8 @@ export const UpToday = memo(function UpToday({ me, people, teen = false, locatio
       <View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.row, compact && !belowMap && styles.rowCompact, compact && belowMap && styles.rowBelow]} style={[styles.scroll, compact && !belowMap && styles.scrollCompact]}>
         {/* Your own: the ring is the switch; once on, the "You · till midnight" under it opens the sheet. Two presses one above the other, never one inside the other. */}
-        <View style={[styles.item, styles.mine, itemW, mineH]}>
+        <View style={[styles.item, styles.mine, itemW, mineH, { width: mineW, paddingTop: 2 + room, minHeight: (mineH?.minHeight ?? MINE_H) + room }]}>
+          {up && hitNotesReady ? <NoteBubble note={myNote} room={room} label={myNote ? `Your note: ${myNote}. Change it` : 'Add a note'} onPress={() => { haptics.tap(); router.push('/hit-note'); }} /> : null}
           <Pressable ref={ringRef} collapsable={false} accessibilityRole="switch" accessibilityState={{ checked: up }} accessibilityLabel={up ? `You’re up to hit${till ? ` ${till}` : ''}. Turn off` : 'Up to hit. Turn on'} accessibilityHint="Hold to edit your time and distance" accessibilityActions={[{ name: 'longpress', label: 'Edit your time and distance' }]} onAccessibilityAction={(e) => { if (e.nativeEvent.actionName === 'longpress') edit(); }} onPress={flip} onLongPress={held} delayLongPress={400} style={({ pressed }) => [styles.face, pressed && styles.pressed]}>
             <View>
               <OpenRing open={up} size={face} hairline halo="small"><Avatar name={me.name} seed={me.avatarSeed} uri={me.avatarUrl} size={face} /></OpenRing>
@@ -324,20 +331,20 @@ export const UpToday = memo(function UpToday({ me, people, teen = false, locatio
             </Pressable>
           ) : null}
         </View>
-        {shownPeople.map((p, i) => <UpFace key={p.user.id} p={p} order={i} wave={wave} face={face} item={compact ? item : undefined} compact={compact} styles={styles} />)}
+        {shownPeople.map((p, i) => <UpFace key={p.user.id} p={p} note={hitNotes[p.user.id]} room={room} slot={Math.max(item, noteSlot(hitNotes[p.user.id], fontScale))} order={i} wave={wave} face={face} item={compact ? item : undefined} compact={compact} styles={styles} />)}
         {/* City boards (round 3): then your city's regulars, plain (the ring only ever means up today), each with when they usually play. A tap opens their profile. */}
-        {shownFill.length ? <FillDivider size={face} /> : null}
-        {shownFill.map((f) => <FilledFace key={f.user.id} face={f} size={face} width={compact ? (belowMap ? B_REGULAR : C_ITEM) : item} bare={compact} onPress={() => router.push(`/user/${f.user.id}`)} />)}
+        {shownFill.length ? <View style={{ paddingTop: room }}><FillDivider size={face} /></View> : null}
+        {shownFill.map((f) => <FilledFace key={f.user.id} face={f} size={face} width={compact ? (belowMap ? B_REGULAR : C_ITEM) : item} bare={compact} top={2 + room} onPress={() => router.push(`/user/${f.user.id}`)} />)}
         {/* headingTweaks 2B: the rest behind one quiet pill (a word, not another face), level with the faces' middles. */}
         {capped && moreCount > 0 ? (
-          <View style={[styles.moreSlot, { height: face + 13 + 4 }]}>
+          <View style={[styles.moreSlot, { height: face + 13 + 4, marginTop: room }]}>
             <Pressable accessibilityRole="button" accessibilityLabel={`Show ${moreCount} more`} hitSlop={8} onPress={() => { haptics.tap(); setAllShown(true); }} style={({ pressed }) => [styles.more, pressed && styles.pressed]}>
               <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={styles.moreText}>{`+${moreCount} more`}</Text>
             </Pressable>
           </View>
         ) : null}
         {!people.length && !fill.length ? (
-          <View style={[styles.empty, compact && (calm ? { height: 'auto', minHeight: face + 18, maxWidth: calmWidth } : { height: face + 18 })]}>
+          <View style={[styles.empty, compact && (calm ? { height: 'auto', minHeight: face + 18, maxWidth: calmWidth } : { height: face + 18 }), { marginTop: room }]}>
             {onLocation ? (
               <Pressable accessibilityRole="button" accessibilityLabel={`${teen ? 'See which friends are up' : 'See who’s up near you'}. ${appleNext ? 'Continue' : 'Turn on Location'}`} onPress={askLocation} hitSlop={6} style={({ pressed }) => pressed && styles.pressed}>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.emptyText, calm && styles.emptyTextCalm]}>{teen ? 'See which friends are up.' : 'See who’s up near you.'}</Text>
@@ -366,7 +373,7 @@ export const UpToday = memo(function UpToday({ me, people, teen = false, locatio
  * leaves the faces alone, so they measure themselves for their slide only when they really move (on the website each
  * measure lays the page out again, and the row stalled a scroll for a tenth of a second when a tip came up).
  */
-const UpFace = memo(function UpFace({ p, face, item, compact, order, wave, styles }: { p: Up; /** Its place in the row: the rings draw one after the other. */ order: number; /** Goes up each time you turn on. */ wave: number; face: number; /** The small row's slot width; unset on the page's row. */ item?: number; compact: boolean; styles: typeof styleDefinitions }) {
+const UpFace = memo(function UpFace({ p, note, room, slot, face, item, compact, order, wave, styles }: { p: Up; /** Their short note. */ note?: string; /** The room over every face for the notes. */ room: number; /** This one's width: a note needs more. */ slot: number; /** Its place in the row: the rings draw one after the other. */ order: number; /** Goes up each time you turn on. */ wave: number; face: number; /** The small row's slot width; unset on the page's row. */ item?: number; compact: boolean; styles: typeof styleDefinitions }) {
   const itemW = item !== undefined ? { width: item } : null;
   const theirs = tillLabel(p.until);
   // The ring draws itself in turn as the row appears, and again when you turn on (not for Reduce Motion: simply there).
@@ -381,7 +388,8 @@ const UpFace = memo(function UpFace({ p, face, item, compact, order, wave, style
   // A friend's check-in: how far. Anyone else: only the town they chose ("Raleigh"), never a distance.
   const far = p.town ? p.town : p.miles !== undefined ? formatSpotMiles(p.miles, p.rough) : null;
   return (
-    <Animated.View entering={FadeIn.duration(220)} layout={LinearTransition.duration(220)}>
+    <Animated.View entering={FadeIn.duration(220)} layout={LinearTransition.duration(220)} style={{ width: slot, paddingTop: room, alignItems: 'center' }}>
+      {note ? <NoteBubble note={note} room={room} label={`${p.user.name.split(' ')[0]}’s note: ${note}. Read it`} onPress={() => { haptics.tap(); router.push({ pathname: '/hit-note', params: { user: p.user.id } }); }} /> : null}
       <Pressable accessibilityRole="link" accessibilityLabel={p.town ? `${p.user.name}, up to hit in ${p.town}${theirs ? `, ${theirs}` : ''}. Open profile` : `${p.user.name}, up to hit${theirs ? ` ${theirs}` : ''}${far && !compact ? `, ${far}` : ''}. ${mapWords('Show on the map', 'Open profile')}`} onPress={() => (p.town || !mapPeopleOn ? router.push(`/user/${p.user.id}`) : router.push({ pathname: '/map', params: { user: p.user.id } }))} style={({ pressed }) => [styles.item, itemW, styles.face, pressed && styles.pressed]}>
         <OpenRing open={drawn} size={face} hairline halo="small"><Avatar name={p.user.name} seed={p.user.avatarSeed} uri={p.user.avatarUrl} size={face} ring={p.user.isCoach} /></OpenRing>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name} numberOfLines={1}>{p.user.name.split(' ')[0]}</Text>

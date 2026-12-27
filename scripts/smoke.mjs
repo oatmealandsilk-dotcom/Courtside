@@ -2480,6 +2480,28 @@ const STEPS = [
     after: async (page) => { await page.tap({ label: 'Close' }); await page.gone({ text: 'Until' }); },
   },
   {
+    // A short note by your face while you're up (migration 270): written, there by your face, gone once you turn off.
+    name: 'hit-note',
+    title: 'Up to hit: add a note, then turn off',
+    async run(page) {
+      const off = { label: /^Up to hit\. Turn on$/ };
+      const on = { label: /^You’re up to hit.*Turn off$/ };
+      if (await page.find(off)) await page.tap(off);
+      await page.tap({ label: 'Add a note' });
+      await page.tap({ label: 'Your note' });
+      await page.type('After 6, anyone 3.5?');
+      await page.tap({ text: 'Add note' });
+      await page.waitFor({ label: 'Your note: After 6, anyone 3.5?. Change it' });
+      await page.tap(on);
+      await page.gone({ label: /^Your note: / });
+      // On again: the old note is not back.
+      await page.tap(off);
+      await page.waitFor({ label: 'Add a note' });
+      await page.tap(on);
+    },
+    expect: [{ label: /^Up to hit\. Turn on$/ }],
+  },
+  {
     // The same hold with the row high on the screen, the page scrolled: in a browser the lifted
     // finger's click landed on the new sheet's backdrop and closed it at once (Oct 5).
     name: 'open-to-hit-scrolled',

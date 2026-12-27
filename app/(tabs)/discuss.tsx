@@ -518,6 +518,10 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // A teen (migration 78) has it too: only friends who follow each other with
   // them are in it, and only those friends see theirs. Under 16s too (migration 119), the same way.
   const teen = onTeenMap(currentUser, teenMap);
+  // Their short notes (hit-note): asked for with each load of who is up, and when who is up changes.
+  const upIds = upToday.map((u) => u.user.id).sort().join(',');
+  const { loadHitNotes } = actions;
+  useEffect(() => { if (currentUserId) void loadHitNotes(upIds ? upIds.split(',') : []); }, [upIds, lastSeen, currentUserId, loadHitNotes]);
   const showUpToday = !!currentUser && (!notKnownAdult(currentUser) || teen);
   const toggleOpen = useOpenToHitToggle();
   const upUntil = checkInMinute(lastSeen, currentUserId);
