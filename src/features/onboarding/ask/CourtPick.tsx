@@ -112,8 +112,8 @@ function Place({ surface, on }: { surface: SurfacePreference; on: boolean }) {
 }
 
 // CourtSide's cream on its deep green, in every theme: the picture is the page here, not the theme's own ground.
-const CREAM = '#FFFDF6';
-const DEEP = '#1C3527';
+export const CREAM = '#FFFDF6';
+export const DEEP = '#1C3527';
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: DEEP, overflow: 'hidden' },
   fill: { flex: 1 },
