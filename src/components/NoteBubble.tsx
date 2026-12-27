@@ -15,6 +15,11 @@ const PAD_H = 6;
 const MOST_LINES = 3;
 /** How far the bubble lies over the top of the face. */
 const OVER = 11;
+/**
+ * How far every bubble sits right of its slot, so it is on the face's top right corner (Dec 27, owner: "a bit more to the
+ * right"). All move by the same, so they never meet; the next face's ring starts further in than this.
+ */
+export const NOTE_SHIFT = 10;
 const DOT = 8;
 /** What your own says while it is empty. */
 export const EMPTY_NOTE = '+ Note';
@@ -49,7 +54,7 @@ export const noteRoom = (notes: string[], item: number) => {
 /**
  * The short note on the top corner of a face in the Up to hit row, as Instagram's notes sit (Dec 27, owner: "like
  * instagrams more in corner and maybe smaller"): a small raised bubble lying a little over the face, a dot trailing to
- * it. It keeps inside the face's own slot, so the faces stay evenly spaced with or without notes (same day: "orient it
+ * it. It is never wider than the face's own slot, so the faces stay evenly spaced with or without notes (same day: "orient it
  * so it does not have to be more spread out"): a short one on the right corner, a longer one reaching back over the
  * top. A tap opens the whole of it. With no `note`, your own empty one: "+ Note".
  */
@@ -70,7 +75,7 @@ export function NoteBubble({ note, item, room, label, onPress }: { note?: string
 }
 
 const styleDefinitions = StyleSheet.create({
-  place: { position: 'absolute', top: 0, left: 0, zIndex: 1, justifyContent: 'flex-end', alignItems: 'flex-end' },
+  place: { position: 'absolute', top: 0, left: NOTE_SHIFT, zIndex: 1, justifyContent: 'flex-end', alignItems: 'flex-end' },
   bubble: { paddingHorizontal: PAD_H, paddingVertical: PAD_V, borderRadius: 11, backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, ...lift },
   text: { ...typography.caption, ...font('500'), fontSize: FONT, letterSpacing: 0, lineHeight: LINE, color: colors.text, textAlign: 'center' },
   add: { color: colors.textMuted },
