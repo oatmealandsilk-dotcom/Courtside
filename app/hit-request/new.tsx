@@ -180,6 +180,9 @@ export default function NewHit() {
   const groupsOn = inviting && audience !== 'save_spot' && withGroups && groupCount > 0;
   // Who gets the hit's card in your chat: the ticked when inviting, the asked otherwise.
   const recipients = inviting ? pickedUsers : asked;
+  // Over the people to tick. From a chat or group each is invited; otherwise each also gets the card in your chat.
+  const inviteHint = forIds ? (pickedUsers.length ? `${pickedUsers.length} picked · each is invited` : 'Tick who to invite')
+    : pickedUsers.length ? `${pickedUsers.length} picked · each gets it in your chat` : 'Tick who gets it in your chat';
   // Exactly the people in the chat or group reads as its name; anyone left out or added, as how many.
   const others = (forIds ?? []).filter((id) => id !== currentUserId);
   const whole = !!chatName && recipients.length === others.length && recipients.every((u) => others.includes(u.id));
@@ -277,6 +280,9 @@ export default function NewHit() {
   const savedText = audience === 'save_spot' ? atWords(new Date(savedUntilFor(start.toISOString()))).replace(/^at /, '').replace(' at ', ' ') : '';
   // The invite as it will read, updated as you choose.
   const dayWord = day === 0 ? 'Today' : day === 1 ? 'Tomorrow' : days[day].toLocaleDateString([], { weekday: 'long' });
+  // For everyone, and sent to someone too: the card goes in the chat it was started from, or in yours with each one asked.
+  // Started from a group's page with no chat of yours, nothing more is sent.
+  const alsoSent = forChat ? `It goes in ${chatName} too.` : forGroup || !asked.length ? '' : `${askedNames} ${asked.length === 1 ? 'gets' : 'get'} it in your chat too.`;
   // One short line under Post that adds only what "Who sees it" doesn't say.
   const fine = audience === 'save_spot'
     ? `${recipients.length ? `${recipientNames} ${recipients.length === 1 ? 'has' : 'have'}` : 'They have'} until ${savedText}. Then anyone can take a saved spot.`
@@ -285,8 +291,8 @@ export default function NewHit() {
     : audience === 'invite_first'
       ? (opensNow ? 'It starts within 3 hours, so it opens to everyone now.' : `If a spot’s left ${opensText}, it opens to everyone.`)
       : forFriends
-        ? `${EVERYONE_FRIENDS_LINE}${asked.length ? ` ${askedNames} ${asked.length === 1 ? 'gets' : 'get'} it in your chat too.` : ''}`
-        : asked.length ? `${askedNames} ${asked.length === 1 ? 'gets' : 'get'} it in your chat too.`
+        ? `${EVERYONE_FRIENDS_LINE}${alsoSent ? ` ${alsoSent}` : ''}`
+        : alsoSent ? alsoSent
           // No court yet: the chat is where it gets picked.
           : where?.flexible ? 'Whoever joins picks the court with you in the chat.' : 'Whoever joins gets a chat with you.';
   const summary = [FORMAT_LABEL[format], `${dayWord} at ${timeLabel(hour, half)}`, where?.flexible ? FLEXIBLE_COURT : where?.name].filter(Boolean).join(' · ');
@@ -367,8 +373,10 @@ export default function NewHit() {
     const to = sentTo.current;
     // From a chat: the card is there, and pinned at its top, so the note only says it went.
     const took = forIds ? held().hitRequests?.find((h) => h.id === id)?.invitedIds : undefined;
+    // The invites didn't go: the store has already said so, and that note stays.
+    if (forIds && inviting && to.length && !took) return;
     // Fewer than you ticked (the server leaves out anyone you can't invite): said, so nobody waits for them.
-    const body = took && took.length < to.length ? `${took.length} of ${to.length} were invited. The rest can’t see it.` : undefined;
+    const body = took && took.length < to.length ? `${took.length} of ${to.length} were invited.${audience === 'invite_only' && !groupsOn ? ' The rest can’t see it.' : ''}` : undefined;
     if (forChat) { showToast({ title: `Sent to ${chatName}`, body, icon: 'paper-plane-outline', href: popUp.sent(forChat.id) }); return; }
     if (forGroup) { showToast({ title: `Your hit with ${chatName} is up`, body, icon: 'checkmark-circle-outline', href: popUp.hitUp(id) }); return; }
     if (to.length || inviting) {
@@ -442,7 +450,7 @@ export default function NewHit() {
     </View>
   );
   const inviteBlock = inviting ? (
-    <Section title="Invite" hint={pickedUsers.length ? `${pickedUsers.length} picked · each gets it in your chat` : 'Tick who gets it in your chat'}>
+    <Section title="Invite" hint={inviteHint}>
       <InviteRow picked={picked} onPicked={setPicked} first={askedIds} />
       {groupCount && audience !== 'save_spot' ? <GroupsCard on={withGroups} onChange={setWithGroups} count={groupCount} /> : null}
     </Section>
@@ -739,7 +747,7 @@ export default function NewHit() {
                 <WhoPanel value={audience} onChange={pickWho} forFriends={forFriends}>
                   {inviting ? (
                     <View style={styles.eInvite}>
-                      <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.rowHint, nudged === 'invite' && [styles.eNudgedLine, { color: brandOn(colors.bgElevated) }]]}>{pickedUsers.length ? `${pickedUsers.length} picked · each gets it in your chat` : 'Tick who gets it in your chat'}</Text>
+                      <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.rowHint, nudged === 'invite' && [styles.eNudgedLine, { color: brandOn(colors.bgElevated) }]]}>{inviteHint}</Text>
                       <InviteRow picked={picked} onPicked={setPicked} first={askedIds} />
                       {groupCount && audience !== 'save_spot' ? <GroupsLine on={withGroups} onChange={setWithGroups} count={groupCount} /> : null}
                     </View>
@@ -882,7 +890,7 @@ export default function NewHit() {
                   )} />
                   {inviting ? (
                     <View style={styles.eInvite}>
-                      <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.rowHint, nudged === 'invite' && [styles.eNudgedLine, { color: brandOn(colors.bg) }]]}>{pickedUsers.length ? `${pickedUsers.length} picked · each gets it in your chat` : 'Tick who gets it in your chat'}</Text>
+                      <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.rowHint, nudged === 'invite' && [styles.eNudgedLine, { color: brandOn(colors.bg) }]]}>{inviteHint}</Text>
                       <InviteRow picked={picked} onPicked={setPicked} first={askedIds} />
                       {groupCount && audience !== 'save_spot' ? <GroupsLine on={withGroups} onChange={setWithGroups} count={groupCount} /> : null}
                     </View>
@@ -1074,7 +1082,7 @@ export default function NewHit() {
           </View>
 
           {inviting ? (
-            <Section strong title="Invite" hint={pickedUsers.length ? `${pickedUsers.length} picked · each gets it in your chat` : 'Tick who gets it in your chat'}>
+            <Section strong title="Invite" hint={inviteHint}>
               <InviteRow picked={picked} onPicked={setPicked} first={askedIds} />
               {groupCount && audience !== 'save_spot' ? <GroupsCard on={withGroups} onChange={setWithGroups} count={groupCount} /> : null}
               {/* When it opens to everyone is said once, under Post, where it stays in sight (it was also said here, word for word). */}

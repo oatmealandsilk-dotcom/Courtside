@@ -5526,7 +5526,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
           // Up for everyone all the same, with nothing kept.
           setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hit.id ? { ...h, audience: undefined, savedUntil: undefined, savedFor: undefined, invitedIds: undefined } : h)) }));
           showToast({ title: 'Your hit is up, but the spot isn’t saved', body: 'Anyone can take it.', icon: 'alert-circle-outline', href: popUp.hitUp(hit.id) });
-        } else showToast({ title: 'Your hit is scheduled, but the invites didn’t go', body: 'Only you can see it for now. Call it off and schedule it again.', icon: 'alert-circle-outline', href: popUp.hitUp(hit.id) });
+        } else {
+          // Nobody was asked: the hit says so too, not the list that never went.
+          setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hit.id ? { ...h, invitedIds: undefined } : h)) }));
+          showToast({ title: 'Your hit is scheduled, but the invites didn’t go', body: 'Only you can see it for now. Call it off and schedule it again.', icon: 'alert-circle-outline', href: popUp.hitUp(hit.id) });
+        }
       }
       // The hit is up: someone joining it is worth an alert (the "why turn on alerts" card, off until he picks it).
       void askForAlertsAt('hit-posted');

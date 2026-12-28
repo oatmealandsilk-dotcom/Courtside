@@ -24,8 +24,9 @@ export function nextGroupHit(group: Pick<FeedGroup, 'members'>, inChat: HitReque
   const theirs = (h: HitRequest) => {
     if (h.authorId !== me && !others.has(h.authorId)) return false;
     if (h.authorId !== me && h.audience !== 'invite_only') return true;
-    // Two in the group: a hit between you is the group's.
-    return [...h.joinedIds, ...(h.invitedIds ?? [])].some((id) => id !== h.authorId && (others.has(id) || (id === me && others.size === 1)));
+    // Your own invite is the only one you can read on someone else's hit, so a singles hit in a bigger group may be between
+    // the two of you: not the group's. Any other is taken as the group's.
+    return [...h.joinedIds, ...(h.invitedIds ?? [])].some((id) => id !== h.authorId && (others.has(id) || (id === me && (others.size === 1 || h.format !== 'singles'))));
   };
   return soonest(hits.filter((h) => theirs(h) && ahead(h, now) && visible(h)));
 }

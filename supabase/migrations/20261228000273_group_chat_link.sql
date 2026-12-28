@@ -101,7 +101,7 @@ begin
   ) then
     raise exception 'teen_closed';
   end if;
-  -- An answer that rests on other people's ages counts towards the day's limit, as when adding to a group (124).
+  -- An answer that rests on other people's ages goes through the day's limit, the same way as adding to a group (124).
   select coalesce(array_agg(x), '{}') into asking from unnest(in_chat) x
     where not exists (select 1 from public.follows f where f.follower_id = x and f.following_id = me);
   if cardinality(asking) > 0 and not (asking <@ public.age_rule_budget(asking)) then raise exception 'age_rule_limit'; end if;
