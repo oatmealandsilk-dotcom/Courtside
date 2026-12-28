@@ -946,10 +946,12 @@ function NotificationsBody() {
             const special = group.unread && isSpecial(group.kind, group.preview);
             // Your week on the tint: its name, then its numbers on their own line.
             const weekTint = special && group.kind === 'weekly-recap';
-            // Your group's week on the tint: its people at the right (one fewer on a small phone, so its name keeps its room).
+            // Your group's week on the tint: words alone, set well in from the edge, and no picture before them.
+            const crewTint = special && group.kind === 'group-recap';
+            // Its people at the right (one fewer on a small phone, so its name keeps its room).
             const crew = special && weekOf ? weekOf.members.filter((m) => usersById.has(m.id)).slice(0, narrow ? CREW_FACES - 1 : CREW_FACES).map((m) => m.id) : [];
             // The time ends the line under the words ("You won · Dec 12 · 2h"), or the week's own sentence.
-            const timeInline = onRow && !(special && group.kind === 'group-recap') && (group.kind === 'weekly-recap'
+            const timeInline = onRow && !crewTint && (group.kind === 'weekly-recap'
               || (group.kind === 'session-tag' ? !!tag
                 : !!group.found || (group.kind !== 'removed' && group.kind !== 'review' && group.kind !== 'review-request' && group.kind !== 'group-invite' && group.kind !== 'friend-court' && plainPreview)));
             // The time ends the preview only while both fit on one line (measured, below). Past that it left a line that began
@@ -995,7 +997,7 @@ function NotificationsBody() {
                 style={({ pressed }) => [styles.row, onRow ? styles.rowOn : [!heading && index > 0 && styles.rowLine, group.unread && styles.rowUnread], special && styles.rowSpecial, pressed && styles.rowPressed]}
               >
                 {special ? <SpecialTint /> : null}
-                <View>
+                {crewTint ? null : <View>
                   {/* Two faces, overlapped, when more than one person did it. */}
                   {weekTint && recapHours(group.preview) ? (
                     // On the tint your week leads with its hours.
@@ -1036,9 +1038,9 @@ function NotificationsBody() {
                         : <Ionicons name={icon.name} size={11} color={colors.brandInk} />}
                     </View>
                   )}
-                </View>
+                </View>}
 
-                <View style={styles.body}>
+                <View style={[styles.body, crewTint && styles.bodyAlone]}>
                   <Text maxFontSizeMultiplier={onRow ? TextScale.BODY : undefined} style={onRow ? styles.textOn : styles.text}>
                     <Text style={onRow ? styles.whoOn : styles.who}>{onRow && group.kind === 'weekly-recap' && !weekTint ? `${who}:` : who}</Text>
                     {/* With Log it beside it, "Tap to log it." would say the button again. */}
@@ -1087,7 +1089,7 @@ function NotificationsBody() {
                     </>
                   ) : null}
                   {/* No time on a week's tint: "9h" beside your hours on court would read as more of them. */}
-                  {weekTint || (special && group.kind === 'group-recap') || (timeInline && !timeCut) ? null : <Text maxFontSizeMultiplier={onRow ? TextScale.BODY : undefined} style={onRow ? styles.timeOn : styles.time}>{when}</Text>}
+                  {weekTint || crewTint || (timeInline && !timeCut) ? null : <Text maxFontSizeMultiplier={onRow ? TextScale.BODY : undefined} style={onRow ? styles.timeOn : styles.time}>{when}</Text>}
                   {tag?.status === 'pending' && !tag.dropped && !onRow ? (
                     <View style={styles.askRow}>
                       <Pressable
@@ -1327,6 +1329,7 @@ const styleDefinitions = StyleSheet.create({
     borderColor: colors.bg,
   },
   body: { flex: 1, gap: 2 },
+  bodyAlone: { marginLeft: spacing.md },
   text: { ...typography.small, color: colors.text, lineHeight: 19 },
   who: { ...typography.smallStrong, color: colors.text },
   preview: { ...typography.small, color: colors.textMuted },
