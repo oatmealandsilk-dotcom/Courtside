@@ -469,7 +469,7 @@ function NotificationsBody() {
   const narrow = useWindowDimensions().width < 360;
   // Your group's week says its name and shows its people, from your groups: asked for once when they are not here yet.
   const recapRows = notifications.some((n) => n.kind === 'group-recap');
-  useEffect(() => { if (recapRows && feedGroupsOn === null) void actions.loadFeedGroups(); }, [recapRows, feedGroupsOn, actions]);
+  useEffect(() => { if (currentUserId && recapRows && feedGroupsOn === null) void actions.loadFeedGroups(); }, [currentUserId, recapRows, feedGroupsOn, actions]);
   // Its people this phone has not met yet, so their faces are there too.
   const recapPeople = feedGroups.filter((g) => notifications.some((n) => n.kind === 'group-recap' && n.targetId === g.id))
     .flatMap((g) => g.members.slice(0, CREW_FACES).map((m) => m.id)).filter((id) => !users.some((u) => u.id === id)).join();
