@@ -20,10 +20,11 @@ export function useMemories(groupId: ID): { memories: Post[]; ready: boolean } {
   useEffect(() => { if (currentUserId && feedGroupsOn === null) void actions.loadFeedGroups(); }, [currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
   const ready = read && feedGroupsOn !== null;
   useEffect(() => {
+    if (!currentUserId) return undefined;
     let live = true;
     void actions.loadFeedGroupPosts(groupId).catch(() => undefined).finally(() => { if (live) setRead(true); });
     return () => { live = false; };
-  }, [groupId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [groupId, currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
   const memories = useMemo(() => {
     const own = group ? posts.filter((p) => inGroupFeed(p, groupId, group) && !!pictureOf(p)) : [];
     return keepShown(own, { users, me: currentUserId, followingIds, blockedIds, mutedIds, groupId })

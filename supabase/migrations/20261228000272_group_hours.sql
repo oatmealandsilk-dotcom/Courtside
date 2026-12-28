@@ -77,13 +77,23 @@ returns table (week date, minutes int, days int) language sql stable security de
 $$;
 revoke all on function public.group_hour_weeks(uuid, date) from public, anon, authenticated;
 
--- Whether `viewer` may see the number: at least two people's hours in it, or only their own, and nobody they are blocked with.
-create or replace function public.group_hours_shown(g uuid, viewer uuid)
-returns boolean language sql stable security definer set search_path = public as $$
-  select count(*) > 0 and (count(*) >= 2 or bool_and(m.user_id = viewer)) and not coalesce(bool_or(public.is_blocked_between(viewer, m.user_id)), false)
-    from public.practice_group_members m where m.group_id = g and m.hours_on;
+-- Who has hours in the number: they said yes, and have tennis in the weeks it covers.
+create or replace function public.group_hours_people(g uuid, monday date)
+returns setof uuid language sql stable security definer set search_path = public as $$
+  select m.user_id from public.practice_group_members m
+   where m.group_id = g and m.hours_on and exists (select 1 from public.practice_sessions s
+     where s.user_id = m.user_id and s.kind <> 'fitness' and s.day >= greatest(m.counts_from, monday - 364) and s.day < monday + 7);
 $$;
-revoke all on function public.group_hours_shown(uuid, uuid) from public, anon, authenticated;
+revoke all on function public.group_hours_people(uuid, date) from public, anon, authenticated;
+
+-- Whether `viewer` may see the number: at least two people's hours in it, or only their own, and nobody who said yes is
+-- someone they are blocked with.
+create or replace function public.group_hours_shown(g uuid, monday date, viewer uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select (select count(*) >= 2 or coalesce(bool_and(p = viewer), false) from public.group_hours_people(g, monday) p)
+    and not exists (select 1 from public.practice_group_members m where m.group_id = g and m.hours_on and public.is_blocked_between(viewer, m.user_id));
+$$;
+revoke all on function public.group_hours_shown(uuid, date, uuid) from public, anon, authenticated;
 
 -- The Monday this eight weeks began: counted from the week the group was made.
 create or replace function public.group_hours_start(g uuid, monday date)
@@ -112,7 +122,7 @@ begin
   select * into mine from public.practice_group_members where user_id = me;
   if mine.user_id is null then return null; end if;
   start := public.group_hours_start(mine.group_id, monday);
-  shown := public.group_hours_shown(mine.group_id, me);
+  shown := public.group_hours_shown(mine.group_id, monday, me);
   if shown then
   with w as materialized (select * from public.group_hour_weeks(mine.group_id, monday))
   select
@@ -125,7 +135,7 @@ begin
   return jsonb_build_object(
     'groupId', mine.group_id, 'on', mine.hours_on, 'alerts', mine.alerts, 'countsFrom', mine.counts_from,
     'start', start, 'shown', shown, 'weeks', coalesce(weeks, '[]'::jsonb), 'before', before, 'bestWeek', best, 'mostDays', most,
-    'people', case when shown then (select count(*)::int from public.practice_group_members m where m.group_id = mine.group_id and m.hours_on) else 0 end);
+    'people', case when shown then (select count(*)::int from public.group_hours_people(mine.group_id, monday)) else 0 end);
 end $$;
 
 -- Your two switches in the practice group you are in; null leaves one as it is. False when you have no practice group.
@@ -196,7 +206,7 @@ begin
   if exists (select 1 from public.practice_group_members m where m.user_id = new.user_id and m.hours_on) then
     for r in select m.user_id from public.practice_group_members m
               where m.group_id = g and m.hours_on and m.alerts and m.user_id <> new.user_id
-                and public.group_hours_shown(g, m.user_id)
+                and public.group_hours_shown(g, wk, m.user_id)
                 and not exists (select 1 from public.practice_group_alerts a
                   where a.user_id = m.user_id and a.group_id = g and a.kind = 'passed' and a.starts = start)
               limit 60 loop

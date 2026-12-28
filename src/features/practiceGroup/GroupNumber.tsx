@@ -42,11 +42,11 @@ const PEOPLE = ['', '', 'the two of you', 'the three of you', 'the four of you']
 function TheNumber({ hours, memories, groupId }: { hours: GroupHours; memories: Post[]; groupId: ID }) {
   const styles = useThemedStyles(styleDefinitions);
   const total = sum(hours.weeks);
-  // (Only someone else's hours in it so far, or someone you are blocked with: no number, just the question under it.)
+  // (Only someone else's hours in it so far, or someone you are blocked with: no number, one line or the question under it, the same words whichever it is.)
   const { h, m } = split(total);
   const since = shortDay(hours.start);
   // Nobody has said yes yet, or nothing has been played: no zero to look at, just what it will be.
-  if (!hours.shown) return null;
+  if (!hours.shown) return hours.on ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quiet}>Your group’s hours show up here once more of you have played.</Text> : null;
   if (!total && !hours.before) {
     if (!hours.on) return null;
     return (
