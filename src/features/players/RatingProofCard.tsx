@@ -49,7 +49,7 @@ export function RatingProofCard() {
   const line = asks === 'declined'
     ? declinedWords(claim?.note)
     : p.skillSystem === 'UTR' ? `Your ${number} shows as “Not verified” until we check your UTR profile.`
-    : `Only you see your ${number} until we check your UTR or USTA profile.`;
+    : `Your profile doesn’t show your ${number} until we check your UTR or USTA link.`;
   return (
     <View style={styles.row}>
       <Press accessibilityRole="link" accessibilityLabel={`${title}. ${line}`} onPress={() => router.push('/rating-proof')} style={styles.rowMain}>

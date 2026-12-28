@@ -50,7 +50,7 @@ export default function RatingProof() {
       showToast({ title: 'Couldn’t send your link', body: 'Check your connection, then try again.', icon: 'alert-circle-outline' });
       return;
     }
-    showToast({ title: 'Link sent', body: system === 'UTR' ? 'We’ll check it soon. Until then, it shows as “Not verified”.' : 'We’ll check it soon. Until then, only you see your number.', icon: 'checkmark-circle-outline' });
+    showToast({ title: 'Link sent', body: system === 'UTR' ? 'We’ll check it soon. Until then, it shows as “Not verified”.' : 'We’ll check it soon. Until then, your profile doesn’t show your number.', icon: 'checkmark-circle-outline' });
     back();
   };
   const shown = claim.status === 'pending' ? 'Being checked' : claim.status === 'declined' ? 'Not approved' : 'Waiting for your link';

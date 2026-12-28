@@ -27,12 +27,12 @@ export const PROOF_LINE = { UTR: 10, NTRP: 4.5 } as const;
  */
 export const proofNote = (system: string | undefined) => (system === 'UTR'
   ? `Above ${PROOF_LINE.UTR}, your UTR shows as “Not verified” until we check your profile link.`
-  : `Above ${PROOF_LINE.NTRP}, only you see your NTRP until we check your USTA or UTR profile link.`);
+  : `Above ${PROOF_LINE.NTRP}, your profile doesn’t show your NTRP until we check your USTA or UTR link.`);
 
 /** The same said in sign-up, which asks for no link: the Profile card (RatingProofCard) asks for it later. */
 export const proofLater = (system: string | undefined) => (system === 'UTR'
   ? `Above ${PROOF_LINE.UTR}, it shows as “Not verified”. You can add your UTR link later, on your profile.`
-  : `Above ${PROOF_LINE.NTRP}, only you see the number for now. Add your USTA or UTR link later, on your profile, to show it.`);
+  : `Above ${PROOF_LINE.NTRP}, your profile won’t show the number yet. Add your USTA or UTR link there later to show it.`);
 
 /** The longest link kept (the server keeps no longer). */
 export const PROOF_LINK_MAX = 300;

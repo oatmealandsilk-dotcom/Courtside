@@ -119,7 +119,7 @@ export function TapPick({ surface, count, title, startAt, system, rating, picked
   const later = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (later.current) clearTimeout(later.current); }, []);
   const drop = () => { if (later.current) clearTimeout(later.current); later.current = null; };
-  const freshAt = useRef(0);
+  const freshAt = useRef(Date.now());
   const show = (next: 'level' | 'years') => { drop(); freshAt.current = Date.now(); setKnows(false); setAt(next); };
   const early = () => Date.now() - freshAt.current < FRESH_MS;
   const then = (next: () => void) => { drop(); later.current = setTimeout(next, still ? 120 : SEEN_MS); };

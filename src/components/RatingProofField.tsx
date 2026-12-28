@@ -29,7 +29,7 @@ export function RatingProofField({ value, onChangeText, claim, system, variant =
   const sent = !!claim?.link && typed && proofLinkKept(value) === claim.link;
   const line = bad ? PROOF_LINK_BAD
     : claim?.status === 'declined' && !typed ? `Not approved. ${declinedWords(claim.note)}`
-    : sent && claim?.status === 'pending' ? (system === 'UTR' ? 'We’re checking it. Until then, it shows as “Not verified”.' : 'We’re checking it. Until then, only you see this number.')
+    : sent && claim?.status === 'pending' ? (system === 'UTR' ? 'We’re checking it. Until then, it shows as “Not verified”.' : 'We’re checking it. Until then, your profile doesn’t show the number.')
     : proofNote(system);
   const box = (
     <Field
