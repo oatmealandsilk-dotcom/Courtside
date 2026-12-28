@@ -403,7 +403,7 @@ const ScreenBody = React.memo(function ScreenBody({
   const titleTight = Platform.OS === 'web' && !titleLines && !onBack && !!webTight && webTight.title === title;
   // What is drawn now, for its layout callback (as titleNow): the title, whether it is stepped down, its usual size.
   const tightNow = useRef({ title, tight: titleTight ? webTight : null, size: 30, narrow: false });
-  tightNow.current = { title, tight: titleTight ? webTight : null, size: (compactTitle || !isPhone ? styles.titleCompact : styles.title).fontSize ?? 22, narrow: windowWidth < 260 };
+  tightNow.current = { title, tight: titleTight ? webTight : null, size: (compactTitle || !isPhone ? styles.titleCompact : styles.title).fontSize ?? 22, narrow: windowWidth < 260 || (windowWidth < 350 && !onBack && !!right) };
   // Whether the keyboard is up. An iPhone says so as the keys start to move;
   // Android only once they have, since its "will" events never fire. Two
   // kinds of page listen. One with a pull strip on an iPhone: with the keys
@@ -785,7 +785,9 @@ const ScreenBody = React.memo(function ScreenBody({
       // A browser this narrow (a phone at 200% zoom, under ~260 CSS px) has no way to shrink the title to one line, and
       // broke "Community" mid-word: the title steps down there, and a step further under 200. Wider windows unchanged.
       style={[compactTitle || !isPhone ? styles.titleCompact : styles.title, titleSmall ? styles.titleCapped : null, titleTight ? styles.titleCompact : null,
-        Platform.OS === 'web' && windowWidth < 260 ? (windowWidth < 200 || titleSmall ? styles.titleCapped : styles.titleCompact) : null,
+        Platform.OS === 'web' && windowWidth < 260 ? (windowWidth < 200 || titleSmall ? styles.titleCapped : styles.titleCompact)
+          // A tab's title beside its three buttons on the smallest phones (320 wide): the bell sat over "Community".
+          : Platform.OS === 'web' && windowWidth < 350 && !onBack && right ? styles.titleCompact : null,
         webOneLine ? TITLE_ONE_LINE : null, titleSqueeze < 1 ? { transform: [{ scale: titleSqueeze }], transformOrigin: 'left center' } : null]}
       // A tab's short fixed title (no way back): one line that shrinks a little rather than breaking a
       // word ("Communit / y") at a large phone text size. A pushed page's title (a way back, often from

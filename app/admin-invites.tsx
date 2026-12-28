@@ -456,7 +456,7 @@ const styleDefinitions = StyleSheet.create({
   // One width whichever it says, so nothing beside it moves.
   copy: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minWidth: 104, gap: 4, height: 30, paddingHorizontal: 12, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surfaceAlt },
   copyText: { ...typography.smallStrong, color: colors.text },
-  numbers: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, paddingLeft: AVATAR + spacing.md },
+  numbers: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: spacing.lg, rowGap: spacing.sm, paddingLeft: AVATAR + spacing.md },
   num: { gap: 0 },
   numValue: { ...typography.bodyStrong, color: colors.text, fontVariant: ['tabular-nums'] },
   numStrong: { color: colors.brand },
