@@ -2128,6 +2128,27 @@ const STEPS = [
     expect: [{ text: 'Edit profile' }, { text: '@you', any: FLOAT_TOP }],
   },
   {
+    // Activity on a profile (owner, Dec 28: "All three, with a switch"): a list, a calendar and photos first, from the
+    // switch beside the month (src/components/profile/ActivityPane.tsx). Ends on the list, back on Posts, for the next step.
+    name: 'profile-activity',
+    title: 'Profile, Activity: list, calendar, photos',
+    async run(page) {
+      await page.reveal({ label: /^Activity, \d/ });
+      await page.tap({ label: /^Activity, \d/ });
+      await page.waitFor({ text: /^\d+ sessions?, / });
+      await page.reveal({ label: 'Show as a calendar' });
+      await page.tap({ label: 'Show as a calendar' });
+      await page.waitFor({ label: /^\w+, \w+ \d+, / });
+      await page.reveal({ label: 'Show photos first' });
+      await page.tap({ label: 'Show photos first' });
+      await page.waitFor({ text: /^\w{3}, \w{3} \d+$/ });
+      await page.reveal({ label: 'Show as a list' });
+      await page.tap({ label: 'Show as a list' });
+    },
+    expect: [{ label: /^Open .+, \w+, \w+ \d+, \d+ (hour|minute)/ }],
+    after: async (page) => { await page.reveal({ label: /^Posts, \d/ }); await page.tap({ label: /^Posts, \d/ }); await page.reveal({ text: 'Edit profile' }); await page.waitFor({ text: 'Edit profile' }); },
+  },
+  {
     // Carousel posts (Oct 15): the demo's three-photo post, opened from your grid, moves to its second photo.
     // Since Dec 1 (features/posts/newPostLook) it opens in the posts page, as a gallery card: the photos are turned
     // by moving the card's own sideways scroller one photo along (lands the same way every run), and the card's

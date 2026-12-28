@@ -16,6 +16,7 @@ import Reanimated from 'react-native-reanimated';
 import { useTabUnderline } from '@/features/navigation/useTabUnderline';
 import { TileCover } from '@/components/TileCover';
 import { CarouselMark } from '@/components/CarouselMark';
+import { ActivityLoading, ActivityPane } from '@/components/profile/ActivityPane';
 import { SessionTile } from '@/components/session/SessionTile';
 import { hasSessionStats, sessionOnly } from '@/features/activity/format';
 import { PlayerName } from '@/components/PlayerName';
@@ -185,9 +186,11 @@ function UserProfile() {
     const items = arrived ? lists[section] : lists[section].slice(0, firstTiles);
     return (
         <View style={{ minHeight: floor }}>
-            <View style={[styles.grid, PROFILE_POLISH && styles.gridPolished, !lists[section].length && loads.state !== 'loading' && styles.gridEmpty]} onLayout={(e) => { const w = Math.floor(e.nativeEvent.layout.width); if (w > 0 && w !== gridW) setGridW(w); }}>
+            {/* Activity (Dec 28, owner): a list, a calendar or photos first, as on your own (components/profile/ActivityPane). */}
+            {section === 'Activity' ? (lists.Activity.length ? <ActivityPane posts={lists.Activity} hidden={blockedIds} onOpen={(p) => openGridTile(p, userId ?? '', 'activity', lists.Activity, currentUserId)} /> : loads.state === 'loading' ? <ActivityLoading /> : null)
+            : <View style={[styles.grid, PROFILE_POLISH && styles.gridPolished, !lists[section].length && loads.state !== 'loading' && styles.gridEmpty]} onLayout={(e) => { const w = Math.floor(e.nativeEvent.layout.width); if (w > 0 && w !== gridW) setGridW(w); }}>
               {items.map((p, i) => (
-                <Press key={p.id} accessibilityRole="link" accessibilityLabel={`Open ${p.pinned && section !== 'Tagged' ? 'pinned ' : ''}${spokenKind(p)}: ${p.body}`} onPress={() => openGridTile(p, userId ?? '', section === 'Clips' ? 'clips' : section === 'Activity' ? 'activity' : section === 'Tagged' ? 'tagged' : 'own', lists[section], currentUserId)} style={[styles.tile, PROFILE_POLISH ? [styles.tilePolished, gridTileStyle(i, tileW, tileH)] : { width: tileW, height: tileH }]}>
+                <Press key={p.id} accessibilityRole="link" accessibilityLabel={`Open ${p.pinned && section !== 'Tagged' ? 'pinned ' : ''}${spokenKind(p)}: ${p.body}`} onPress={() => openGridTile(p, userId ?? '', section === 'Clips' ? 'clips' : section === 'Tagged' ? 'tagged' : 'own', lists[section], currentUserId)} style={[styles.tile, PROFILE_POLISH ? [styles.tilePolished, gridTileStyle(i, tileW, tileH)] : { width: tileW, height: tileH }]}>
                   <View style={[StyleSheet.absoluteFill, styles.tileBlank]}><Text numberOfLines={5} style={styles.tileText}>{p.body}</Text></View>
                   {p.thumbnailUrl ? <TileCover accessibilityIgnoresInvertColors uri={p.thumbnailUrl} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={p.id} transition={120} /> : p.session && hasSessionStats(p.session) && !p.imageUrl && !p.videoUrl ? <SessionTile session={p.session} width={tileW} /> : null}
                   {/* Several photos: the stacked mark, where a clip has its play mark. */}
@@ -203,7 +206,7 @@ function UserProfile() {
               ))}
               {/* Still on their way: quiet tiles where they will be, never "none". */}
               {!lists[section].length && loads.state === 'loading' ? [0, 1, 2, 3, 4, 5].map((i) => <View key={i} accessible={i === 0} accessibilityLabel={i === 0 ? 'Loading' : undefined} style={[styles.tile, PROFILE_POLISH ? [styles.tilePolished, gridTileStyle(i, tileW, tileH)] : { width: tileW, height: tileH }]} />) : null}
-            </View>
+            </View>}
             {!lists[section].length && loads.state === 'failed' ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load their posts" body="Check your connection and try again." action={{ label: 'Try again', onPress: loads.retry }} /> : null}
             {!lists[section].length && loads.state === 'done' && <EmptyState title={section === 'Tagged' ? 'No tagged posts yet' : section === 'Activity' ? 'No activity yet' : `No ${section.toLowerCase()} yet`} body={section === 'Activity' ? 'Hits and matches they post with their stats show up here.' : 'Their shared moments will appear here.'} />}
         </View>
@@ -212,7 +215,7 @@ function UserProfile() {
   // Built again only when what they show changes, not on every redraw of the page (a Follow, the menu).
   const panes = useMemo(
     () => TABS.map((section) => (built.has(section) ? grid(section) : <View style={{ minHeight: floor }} />)),
-    [lists, builtKey, arrived, firstTiles, gridW, tileW, tileH, styles, userId, loads.state, floor], // eslint-disable-line react-hooks/exhaustive-deps
+    [lists, builtKey, arrived, firstTiles, gridW, tileW, tileH, styles, userId, loads.state, floor, blockedIds], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   if (!user) {
