@@ -23,7 +23,7 @@ import { CourtPick } from '@/features/onboarding/ask/CourtPick';
 import { TownMap, useTownCourts } from '@/features/onboarding/ask/TownMap';
 import { useMyCity } from '@/features/players/useMyCity';
 import { AskInput, AskRow, AskWords, LevelList } from '@/features/onboarding/ask/AskBits';
-import { LevelSlide, LevelSteps, YearsSlide } from '@/features/onboarding/ask/LevelPick';
+import { LevelFour, LevelSlide, LevelSteps, LevelTiles, YearsSlide, YearsTap } from '@/features/onboarding/ask/LevelPick';
 import { ASK_PAGES } from '@/features/onboarding/ask/switch';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { SCALES } from '@/features/players/ratingScales';
@@ -968,13 +968,15 @@ function OnboardingSteps() {
     const levelAnswer = (
       <View>
         <View style={styles.askScale}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2Note}>{TRY === 'slide' ? '' : 'Pick the one that sounds like you'}</Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2Note}>{TRY === 'slide' || TRY === 'tiles' ? '' : 'Pick the one that sounds like you'}</Text>
           <AskWords<'NTRP' | 'UTR'> label="Rating system" value={skillSystem} onChange={changeSystem} options={[{ value: 'NTRP', label: 'NTRP' }, { value: 'UTR', label: 'UTR' }]} />
         </View>
         {TRY === 'slide' ? <LevelSlide key={skillSystem} system={skillSystem} scale={scale} value={ratingValid ? rating : null} onChange={(v) => { setRating(v); setRatingText(v.toFixed(1)); }} />
-          : TRY === 'steps' ? <LevelSteps levels={levels} value={ratingValid ? rating : null} system={skillSystem} onChange={pickLevel} />
+          : TRY === 'steps' ? <LevelSteps levels={levels} system={skillSystem} scale={scale} value={ratingValid ? rating : null} onChange={pickLevel} />
+          : TRY === 'tiles' ? <LevelTiles levels={levels} system={skillSystem} scale={scale} value={ratingValid ? rating : null} onChange={pickLevel} />
+          : TRY === 'four' ? <LevelFour system={skillSystem} scale={scale} value={ratingValid ? rating : null} onChange={pickLevel} />
           : <LevelList levels={levels} value={ratingValid ? rating : null} system={skillSystem} onChange={pickLevel} />}
-        {TRY === 'slide' ? null : <AskRow label={`Your exact ${skillSystem}`}>
+        {TRY ? null : <AskRow label={`Your exact ${skillSystem}`}>
           <TextInput accessibilityLabel="Rating" value={ratingText} onChangeText={typeRating} placeholder="Type it" placeholderTextColor={colors.textMuted} keyboardType="decimal-pad" selectTextOnFocus maxLength={5} maxFontSizeMultiplier={TextScale.CARD} selectionColor={colors.brand} style={[styles.askNumber, ratingText.trim() !== '' && !ratingValid && styles.askWrong]} />
         </AskRow>}
         {ratingText.trim() && !ratingValid ? <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityLiveRegion="polite" style={styles.askProblem}>{`Enter ${scale.min.toFixed(1)}–${scale.max.toFixed(1)}`}</Text> : null}
@@ -989,7 +991,8 @@ function OnboardingSteps() {
       <View>
         <AskRow first label="Hand"><AskWords<Handedness> label="Hand" value={handedness} onChange={pick(setHandedness)} options={[{ value: 'right', label: 'Right' }, { value: 'left', label: 'Left' }]} /></AskRow>
         <AskRow label="Backhand"><AskWords<Backhand> label="Backhand" value={backhand} onChange={pick(setBackhand)} options={[{ value: 'two-handed', label: 'Two hands' }, { value: 'one-handed', label: 'One' }]} /></AskRow>
-        <YearsSlide value={yearsOk ? typedYears : null} max={maxYears} onChange={(n) => setYearsText(String(n))} />
+        {TRY === 'slide' ? <YearsSlide value={yearsOk ? typedYears : null} max={maxYears} onChange={(n) => setYearsText(String(n))} />
+          : <YearsTap value={yearsOk ? typedYears : null} max={maxYears} onChange={(n) => setYearsText(n === null ? '' : String(n))} />}
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: styleOpen }} accessibilityLabel={`Style of play, ${styleNow ? styleNow.label : 'not set'}`} onPress={() => setStyleOpen((o) => !o)} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}>
           <AskRow label="Style">
             <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.askLabel, styleNow ? styles.askPicked : styles.askQuiet]} numberOfLines={1}>{styleNow ? styleNow.label : 'Choose'}</Text>

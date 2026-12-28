@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type AccessibilityActionEvent } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { FadeIn, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import type { Scale } from '@/features/players/ratingScales';
 import { tick } from '@/lib/haptics';
@@ -264,25 +264,158 @@ export function YearsSlide({ value, max, onChange }: { value: number | null; /**
   );
 }
 
-/** The levels in plain words, low to high: the one tapped opens up, with its number large and a line on what it means. */
-export function LevelSteps({ levels, value, system, onChange }: { levels: { label: string; value: number }[]; value: number | null; system: string; onChange: (next: number) => void }) {
+type LevelProps = { system: string; scale: Scale; value: number | null; onChange: (next: number) => void };
+
+const bandAt = (scale: Scale, value: number) => {
+  const i = scale.bands.findIndex((b) => value <= b.upTo);
+  return i < 0 ? scale.bands.length - 1 : i;
+};
+
+/** The exact number, a tap at a time: half a point of NTRP, a tenth of UTR. Nothing is typed. */
+function Exact({ system, scale, value, onChange, size }: LevelProps & { value: number; size?: 'big' }) {
   const styles = useThemedStyles(styleDefinitions);
-  const still = useReducedMotion();
-  const at = value === null ? -1 : levels.findIndex((l, i) => value <= l.value || i === levels.length - 1);
+  const by = system === 'UTR' ? 0.1 : 0.5;
+  const go = (way: 1 | -1) => { tick(); onChange(Number(Math.max(scale.min, Math.min(scale.max, value + way * by)).toFixed(1))); };
+  const button = (way: 1 | -1) => {
+    const end = way < 0 ? value <= scale.min : value >= scale.max;
+    return (
+      <Pressable accessibilityRole="button" accessibilityLabel={way < 0 ? 'A little lower' : 'A little higher'} accessibilityState={{ disabled: end }} disabled={end} hitSlop={4} onPress={() => go(way)} style={({ pressed }) => [styles.small, end && styles.nudgeOff, pressed && { opacity: PRESS_DIM }]}>
+        <Ionicons name={way < 0 ? 'remove' : 'add'} size={18} color={colors.text} />
+      </Pressable>
+    );
+  };
+  return (
+    <View style={styles.exact}>
+      {button(-1)}
+      <Text accessibilityLiveRegion="polite" accessibilityLabel={`${system} ${value.toFixed(1)}`} maxFontSizeMultiplier={TextScale.CHROME} style={[styles.exactNumber, size === 'big' && styles.exactBig]}>{value.toFixed(1)}</Text>
+      {button(1)}
+    </View>
+  );
+}
+
+/** The levels in plain words, low to high: the one tapped opens up, with a line on what it means and its exact number. */
+export function LevelSteps({ levels, ...props }: LevelProps & { levels: { label: string; value: number }[] }) {
+  const { system, scale, value, onChange } = props;
+  const styles = useThemedStyles(styleDefinitions);
+  const at = value === null ? -1 : bandAt(scale, value);
   return (
     <View accessibilityRole="radiogroup" aria-label="Your level" style={styles.steps}>
       {levels.map((l, i) => {
         const on = i === at;
         return (
-          <Pressable key={l.label} accessibilityRole="radio" accessibilityState={{ checked: on, selected: on }} aria-checked={on} accessibilityLabel={`${l.label}, ${system} ${l.value.toFixed(1)}. ${LEVEL_LINES[l.label] ?? ''}`} onPress={() => onChange(l.value)} style={({ pressed }) => [styles.step, on && styles.stepOn, pressed && { opacity: PRESS_DIM }]}>
-            <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.stepNumber, on && styles.stepNumberOn]}>{(on && value !== null ? value : l.value).toFixed(1)}</Text>
-            <View style={{ flex: 1 }}>
+          <View key={l.label} style={[styles.step, on && styles.stepOn]}>
+            <Pressable accessibilityRole="radio" accessibilityState={{ checked: on, selected: on }} aria-checked={on} accessibilityLabel={`${l.label}, ${system} ${l.value.toFixed(1)}. ${LEVEL_LINES[l.label] ?? ''}`} onPress={() => { if (!on) onChange(l.value); }} style={({ pressed }) => [styles.stepMain, pressed && !on && { opacity: PRESS_DIM }]}>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.stepName, on && styles.stepNameOn]}>{l.label}</Text>
-              {on ? <Animated.Text entering={still ? undefined : FadeIn.duration(220)} maxFontSizeMultiplier={TextScale.CARD} style={styles.stepLine}>{LEVEL_LINES[l.label]}</Animated.Text> : null}
-            </View>
-          </Pressable>
+              {on ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.stepLine}>{LEVEL_LINES[l.label]}</Text> : null}
+            </Pressable>
+            {on ? <Exact {...props} value={value!} /> : <Text accessibilityElementsHidden importantForAccessibility="no" aria-hidden maxFontSizeMultiplier={TextScale.CHROME} style={styles.stepNumber}>{l.value.toFixed(1)}</Text>}
+          </View>
         );
       })}
+    </View>
+  );
+}
+
+/** The numbers as tiles, for someone who knows theirs; the words for the one tapped stand large over them. */
+export function LevelTiles({ levels, ...props }: LevelProps & { levels: { label: string; value: number }[] }) {
+  const { system, scale, value, onChange } = props;
+  const styles = useThemedStyles(styleDefinitions);
+  const at = value === null ? -1 : bandAt(scale, value);
+  const name = at < 0 ? null : levels[at].label;
+  return (
+    <View>
+      <View style={styles.tilesSay}>
+        <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.tilesName, !name && styles.tilesNone]}>{name ?? 'Tap a number'}</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.line1Left}>{name ? LEVEL_LINES[name] : 'We’ll tell you what it means.'}</Text>
+      </View>
+      <View accessibilityRole="radiogroup" aria-label="Your level" style={styles.tiles}>
+        {[0, 4].map((from) => (
+          <View key={from} style={styles.tileRow}>
+            {levels.slice(from, from + 4).map((l, k) => {
+              const on = from + k === at;
+              return (
+                <Pressable key={l.label} accessibilityRole="radio" accessibilityState={{ checked: on, selected: on }} aria-checked={on} accessibilityLabel={`${system} ${l.value.toFixed(1)}, ${l.label}`} onPress={() => { if (!on) onChange(l.value); }} style={({ pressed }) => [styles.tile, on && styles.tileOn, pressed && { opacity: PRESS_DIM }]}>
+                  <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.tileText, on && styles.tileTextOn]}>{l.value.toFixed(1)}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ))}
+      </View>
+      {value === null ? null : (
+        <View style={styles.exactRow}>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.stepName}>{`Your exact ${system}`}</Text>
+          <Exact {...props} value={value} />
+        </View>
+      )}
+    </View>
+  );
+}
+
+const FOUR = [
+  { name: 'New to it', line: 'Learning, or getting back into it.', NTRP: [1.5, 2.5, 2.5], UTR: [1, 2, 3] },
+  { name: 'Rallying', line: 'You keep the ball going and play sets.', NTRP: [3, 3.5, 4], UTR: [3.1, 5, 6.5] },
+  { name: 'Strong', line: 'You control pace, spin and points.', NTRP: [4.5, 4.5, 5], UTR: [6.6, 8, 10] },
+  { name: 'Tournament', line: 'You compete, and train for it.', NTRP: [5.5, 5.5, 7], UTR: [10.1, 11, 16.5] },
+] as const;
+
+/** Four answers anyone can give in a second; the one tapped opens on its number, moved with minus and plus. */
+export function LevelFour(props: LevelProps) {
+  const { system, value, onChange } = props;
+  const styles = useThemedStyles(styleDefinitions);
+  const key = system === 'UTR' ? 'UTR' as const : 'NTRP' as const;
+  const at = value === null ? -1 : FOUR.findIndex((f) => value <= f[key][2]);
+  return (
+    <View accessibilityRole="radiogroup" aria-label="Your level" style={styles.four}>
+      {FOUR.map((f, i) => {
+        const on = i === at;
+        return (
+          <View key={f.name} style={[styles.fourCard, on && styles.fourOn]}>
+            <Pressable accessibilityRole="radio" accessibilityState={{ checked: on, selected: on }} aria-checked={on} accessibilityLabel={`${f.name}. ${f.line}`} onPress={() => { if (!on) onChange(f[key][1]); }} style={({ pressed }) => [styles.stepMain, pressed && !on && { opacity: PRESS_DIM }]}>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.fourName}>{f.name}</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.stepLine}>{f.line}</Text>
+            </Pressable>
+            {on ? <Exact {...props} value={value!} /> : null}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+const YEAR_TAPS = [0, 1, 2, 3, 5, 10, 20];
+
+/** Years playing in taps: the nearest one, then minus and plus for the exact number. Tapped again, it is taken back. */
+export function YearsTap({ value, max, onChange }: { value: number | null; max: number; onChange: (next: number | null) => void }) {
+  const styles = useThemedStyles(styleDefinitions);
+  const step = (way: 1 | -1) => { tick(); onChange(Math.max(0, Math.min(max, (value ?? 0) + way))); };
+  const button = (way: 1 | -1) => (
+    <Pressable accessibilityRole="button" accessibilityLabel={way < 0 ? 'One year less' : 'One year more'} hitSlop={4} disabled={way < 0 ? value === 0 : value === max} onPress={() => step(way)} style={({ pressed }) => [styles.small, (way < 0 ? value === 0 : value === max) && styles.nudgeOff, pressed && { opacity: PRESS_DIM }]}>
+      <Ionicons name={way < 0 ? 'remove' : 'add'} size={18} color={colors.text} />
+    </Pressable>
+  );
+  return (
+    <View style={styles.years}>
+      <View style={[styles.yearsHead, styles.yearsTapHead]}>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.stepName}>Years playing</Text>
+        {value === null ? null : (
+          <View style={styles.exact}>
+            {button(-1)}
+            <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={TextScale.CHROME} style={[styles.yearsSaid, styles.yearsNumber]}>{value === 0 ? 'Under 1' : value}</Text>
+            {button(1)}
+          </View>
+        )}
+      </View>
+      <View accessibilityRole="radiogroup" aria-label="How many years have you played?" style={styles.yearChips}>
+        {YEAR_TAPS.filter((y) => y <= max).map((y) => {
+          const on = y === value;
+          return (
+            <Pressable key={y} accessibilityRole="radio" accessibilityState={{ checked: on, selected: on }} aria-checked={on} accessibilityLabel={y === 0 ? 'Under 1 year' : y === 1 ? '1 year' : `${y} years`} onPress={() => { tick(); onChange(on ? null : y); }} style={({ pressed }) => [styles.yearChip, y === 0 && styles.yearChipWide, on && styles.yearChipOn, pressed && { opacity: PRESS_DIM }]}>
+              <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.yearChipText, on && styles.stepNameOn]}>{y === 0 ? 'Under 1' : y}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
     </View>
   );
 }
@@ -318,12 +451,38 @@ const styleDefinitions = StyleSheet.create({
   yearsTrack: { height: 4, borderRadius: 2, marginHorizontal: INSET - YEAR_GRIP / 2, overflow: 'hidden', backgroundColor: withAlpha(colors.text, 0.13) },
   yearsFill: { height: 4, borderRadius: 2, backgroundColor: colors.brand },
   yearsGrip: { position: 'absolute', left: 0, top: (44 - YEAR_GRIP) / 2, width: YEAR_GRIP, height: YEAR_GRIP, borderRadius: YEAR_GRIP / 2, backgroundColor: colors.text, borderWidth: 7, borderColor: colors.text },
+  small: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.bg },
+  exact: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  exactNumber: { ...font('600'), minWidth: 52, textAlign: 'center', fontSize: 24, lineHeight: 30, letterSpacing: -0.6, color: colors.text, fontVariant: ['tabular-nums'] },
+  exactBig: { fontSize: 34, lineHeight: 40 },
+  exactRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, marginTop: spacing.lg, minHeight: 48 },
   steps: { marginTop: spacing.sm, marginHorizontal: -spacing.md },
-  step: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, minHeight: 46, paddingHorizontal: spacing.md, borderRadius: 14 },
-  stepOn: { minHeight: 84, backgroundColor: withAlpha(colors.brand, 0.1) },
-  stepNumber: { ...font('500'), width: 62, fontSize: 18, lineHeight: 24, color: colors.textMuted, fontVariant: ['tabular-nums'] },
-  stepNumberOn: { fontSize: 36, lineHeight: 42, letterSpacing: -1.2, color: colors.brand },
+  step: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 46, paddingHorizontal: spacing.md, borderRadius: 14 },
+  stepOn: { minHeight: 82, backgroundColor: withAlpha(colors.brand, 0.1) },
+  stepMain: { flex: 1, minHeight: 46, justifyContent: 'center' },
+  stepNumber: { ...typography.body, fontSize: 16, lineHeight: 22, color: colors.textMuted, fontVariant: ['tabular-nums'] },
   stepName: { ...typography.body, fontSize: 16, lineHeight: 22, color: colors.text },
-  stepNameOn: { ...font('600') },
+  stepNameOn: { ...font('600'), color: colors.text },
   stepLine: { ...typography.small, fontSize: 14, lineHeight: 19, marginTop: 2, color: colors.textMuted },
+  tilesSay: { marginTop: spacing.lg, marginBottom: spacing.xl, minHeight: 78 },
+  tilesName: { ...typography.title, fontSize: 25, lineHeight: 31, letterSpacing: -0.5, color: colors.text },
+  tilesNone: { color: colors.textMuted },
+  line1Left: { ...typography.body, fontSize: 16, lineHeight: 22, marginTop: 4, color: colors.textMuted },
+  tiles: { gap: spacing.sm },
+  tileRow: { flexDirection: 'row', gap: spacing.sm },
+  tile: { flex: 1, height: 76, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: withAlpha(colors.text, 0.05) },
+  tileOn: { backgroundColor: colors.brand },
+  tileText: { ...font('500'), fontSize: 23, lineHeight: 29, letterSpacing: -0.5, color: colors.text, fontVariant: ['tabular-nums'] },
+  tileTextOn: { ...font('600'), color: colors.brandInk },
+  four: { gap: spacing.sm, marginTop: spacing.md },
+  fourCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 82, paddingHorizontal: spacing.lg, borderRadius: 16, borderWidth: 1.5, borderColor: withAlpha(colors.text, 0.1), backgroundColor: colors.bg },
+  fourOn: { borderColor: colors.brand, backgroundColor: withAlpha(colors.brand, 0.08) },
+  fourName: { ...font('600'), fontSize: 18, lineHeight: 24, letterSpacing: -0.2, color: colors.text },
+  yearsTapHead: { alignItems: 'center', minHeight: 36 },
+  yearsNumber: { minWidth: 58, textAlign: 'center' },
+  yearChips: { flexDirection: 'row', gap: 6, marginTop: spacing.sm, paddingBottom: spacing.lg },
+  yearChip: { flex: 1, height: 42, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border },
+  yearChipWide: { flex: 1.9 },
+  yearChipOn: { borderWidth: 1.5, borderColor: colors.text },
+  yearChipText: { ...typography.body, fontSize: 15, lineHeight: 20, color: colors.text, fontVariant: ['tabular-nums'] },
 });
