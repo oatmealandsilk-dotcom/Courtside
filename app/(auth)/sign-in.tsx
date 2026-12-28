@@ -142,6 +142,9 @@ export default function SignIn() {
   // Apple and Google sit at the top of the form, so what went wrong with them is said up there too.
   const [providerError, setProviderError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // Create account with an email that already has one: that email. The Log in form then says so at the top, and keeps
+  // saying it after a try that fails (it was one small line over the button, gone on the next tap; owner, Dec 27).
+  const [known, setKnown] = useState<string | null>(null);
 
   // Arrived from a player's invite link (the join page kept their handle):
   // say who, as the website does, on a line of its own under the title's.
@@ -377,11 +380,19 @@ export default function SignIn() {
           setMode('sign-in');
           return;
         }
-        // The email may already have an account (said no more surely than that): the Log in form, what they typed kept.
+        // The email may already have an account (said no more surely than that). No account was made, so the password
+        // just typed only works if it happens to be that account's own: tried once here, and they are in. If not, the
+        // Log in form says what happened, with the email kept and the password box empty, as that one does not work.
         if (result === 'taken') {
-          setMode('sign-in');
-          setNotice('You may already have an account with this email. Try logging in.');
-          return;
+          const opened = await actions.signIn(email, password).then(() => true, () => false);
+          if (!opened) {
+            setMode('sign-in');
+            setHalf('login');
+            setPassword('');
+            setKnown(email.trim());
+            keyboard.scroller.current?.scrollTo({ y: 0, animated: false });
+            return;
+          }
         }
       }
       leave(() => router.replace('/'));
@@ -481,7 +492,7 @@ export default function SignIn() {
       setError(err instanceof Error ? err.message : 'Could not send the email again.');
     } finally { setResending(false); }
   };
-  const chooser = remembered.length > 0 && !sent;
+  const chooser = remembered.length > 0 && !sent && !known;
   const welcome = !add && !started && !sent && !chooser && !useAnother;
   // The website, opened straight onto the form (?mode= from a visitor's Sign up or Log in, a join pop-up): the page
   // itself fades in as it opens (RouteTransition), so the form does not fade in a second time over it (sweep Dec 15).
@@ -523,6 +534,7 @@ export default function SignIn() {
   // app's first-launch welcome, which has no tabs and no way back to them (sweep Dec 15, round 2). The iPhone app
   // reaches this form from its welcome, so there the arrow still goes to the welcome.
   const goBackHere = () => {
+    setKnown(null);
     if (secondHalf) { setHalf('login'); setError(null); }
     else if (useAnother) backToAccounts();
     else if (add) { setMode('sign-in'); setError(null); setProviderError(null); router.replace('/sign-in'); }
@@ -541,7 +553,7 @@ export default function SignIn() {
     if (WEB) { welcomeFade.value = withTiming(0, { duration: WELCOME_OUT_MS }); setLeaving('fading'); }
     setMode(next); setStarted(true); setError(null); setProviderError(null);
   };
-  const title = chooser ? 'Welcome back' : secondHalf ? 'About you' : mode === 'sign-up' ? 'Create your account' : 'Log in';
+  const title = chooser ? 'Welcome back' : known ? 'You may already have an account' : secondHalf ? 'About you' : mode === 'sign-up' ? 'Create your account' : 'Log in';
   // Came from "I'm in" on the peek (Oct 17): the form says what it is for, "Make a free account to join Sam's hit at 6pm".
   const [joining] = useState(() => { const t = peekShareTarget(); return t?.joinHit && t.label ? t.label : null; });
   // Website: the shared thing waiting for this sign-up goes into the page's address too, so "open this page in
@@ -568,7 +580,9 @@ export default function SignIn() {
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the page opens
   }, []);
-  const line = chooser ? 'Pick an account to carry on.' : mode !== 'sign-up' ? null : secondHalf ? 'How other players will find you.' : joining;
+  const line = chooser ? 'Pick an account to carry on.'
+    : known ? `${known} looks like it’s already on CourtSide, so we didn’t make a new account. If you joined with ${Platform.OS === 'ios' ? 'Apple or Google' : 'Google'}, log in that way. If not, use your password, or tap Forgot password to set a new one.`
+    : mode !== 'sign-up' ? null : secondHalf ? 'How other players will find you.' : joining;
 
   // The first visit: one big court with the name on it, one line, two ways in (src/features/welcome).
   // Each is a layer of its own, so one fades out while the other fades in.
@@ -864,7 +878,7 @@ export default function SignIn() {
                     <>
                       <Pressable
                         accessibilityRole="button"
-                        onPress={() => { setHalf('login'); setMode(mode === 'sign-in' ? 'sign-up' : 'sign-in'); setError(null); setProviderError(null); setNotice(null); }}
+                        onPress={() => { setHalf('login'); setKnown(null); setMode(mode === 'sign-in' ? 'sign-up' : 'sign-in'); setError(null); setProviderError(null); setNotice(null); }}
                         style={styles.switch}
                       >
                         <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.switchText}>

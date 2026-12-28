@@ -6474,8 +6474,8 @@ const toAccountInfo = (user: AuthUser): AccountInfo => ({
 });
 
 /**
- * What went wrong logging in, signing up or asking for an email, in words that say what to do, for the two things that
- * came out as the phone's or the server's own ("Network request failed", "Request rate limit reached"). Told by kind and
+ * What went wrong logging in, signing up or asking for an email, in words that say what to do, for the things that
+ * came out as the phone's or the server's own ("Network request failed", "Request rate limit reached", "Invalid login credentials"). Told by kind and
  * code, never by the English. Everything else stays as it came: a wrong password never says whether there is an account,
  * and "Email not confirmed" is what the log in page goes by to offer that email again.
  */
@@ -6483,6 +6483,8 @@ function signInTrouble(error: { message: string; code?: string }): Error {
   if (isAuthRetryableFetchError(error)) return new Error('Could not reach CourtSide. Check your connection and try again.');
   if (error.code === 'over_email_send_rate_limit') return new Error('That’s a lot of emails at once. Wait a minute and try again.');
   if (error.code === 'over_request_rate_limit') return new Error('That’s a lot of tries. Wait a few minutes and try again.');
+  // The same words whether or not the email has an account: it may have been made with Google or Apple, with no password.
+  if (error.code === 'invalid_credentials') return new Error('That email and password don’t match. If you joined with Google or Apple, log in that way, or use Forgot password to set a new one.');
   return new Error(error.message);
 }
 
