@@ -282,6 +282,8 @@ export default function Settings() {
         { icon: 'people-outline' as const, label: 'Invites', onPress: () => router.push('/admin-invites') },
         // Affiliates' claims on new players and who said no; 5 no's flags them (migration 263).
         { icon: 'person-add-outline' as const, label: 'Referral claims', onPress: () => router.push('/admin-referrals') },
+        // Which affiliates help the app most, for their bonus (migration 278).
+        { icon: 'trophy-outline' as const, label: 'Affiliate points', onPress: () => router.push('/admin-points') },
         // What each website link brought: his Facebook links and the rest (Oct 16, migration 161).
         { icon: 'link-outline' as const, label: 'Links', onPress: () => router.push('/admin-links') },
         { icon: 'school-outline' as const, label: 'Coaches and payments', onPress: () => router.push('/admin-coaches') },

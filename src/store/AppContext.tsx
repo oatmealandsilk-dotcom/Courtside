@@ -162,7 +162,7 @@ import type {
   PlayerProfile,
   RewardPick,
   RewardPickInput,
-  MediaCrop, Tip, TaggedCourt, TrackerId, Invitee, AffiliateStats, ReferralCandidate, ReferralClaimResult, ReferralAnswerResult, AdminReferralRow, ContactMatch, HealthShareKey, HeadToHead, PartnerStreak, CourtKings, CityBoard, CityPage, CourtSurfaceAnswer, FlybyPerson, FriendStreak, MatchSet, Removed, RemovedItem, DemotedPost, DemoteResult, ReviewRequest, ReviewStatus, TakedownKind, TakedownReason, TournamentEntry, HiddenWords, HiddenWordsKind, FoundVia } from '@/data/types';
+  MediaCrop, Tip, TaggedCourt, TrackerId, Invitee, AffiliateStats, ReferralCandidate, ReferralClaimResult, ReferralAnswerResult, AdminReferralRow, AffiliatePointsMonth, ContactMatch, HealthShareKey, HeadToHead, PartnerStreak, CourtKings, CityBoard, CityPage, CourtSurfaceAnswer, FlybyPerson, FriendStreak, MatchSet, Removed, RemovedItem, DemotedPost, DemoteResult, ReviewRequest, ReviewStatus, TakedownKind, TakedownReason, TournamentEntry, HiddenWords, HiddenWordsKind, FoundVia } from '@/data/types';
 import { notePlayerSurface } from '@/features/players/courts';
 import type { VotedSurface } from '@/features/places/courtSurface';
 import { HIDDEN_WORDS_MAX, HIDDEN_WORD_LENGTH, cleanWords, defaultHiddenWords } from '@/features/hiddenWords/hiddenWords';
@@ -1439,6 +1439,8 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   fetchReferralClaimsForMe: () => Promise<{ id: string; status: string }[]>;
   /** For admins: affiliates' claims, flagged ones first. */
   fetchAdminReferralClaims: () => Promise<AdminReferralRow[]>;
+  /** For admins: which affiliates helped most in a month (its first day, YYYY-MM-01), for the bonus (migration 278). */
+  fetchAffiliatePoints: (month: string) => Promise<AffiliatePointsMonth>;
   /**
    * "How did you find CourtSide?" at setup (Oct 18, migration 166): your own answer, or null to
    * take it back. Sent and forgotten: setup never waits for it, and a failure costs nothing.
@@ -11295,6 +11297,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!isSupabaseConfigured && me) return demoApi.demoAdminReferralClaims();
     throw new Error('Sign in first.');
   }, []);
+  const fetchAffiliatePoints = useCallback(async (month: string): Promise<AffiliatePointsMonth> => {
+    const me = stateRef.current.currentUserId;
+    if (live(me)) return remote.fetchAffiliatePoints(month);
+    if (!isSupabaseConfigured && me) return demoApi.demoAffiliatePoints(month);
+    throw new Error('Sign in first.');
+  }, []);
   const searchInviteCodes = useCallback(async (q: string): Promise<InviteMatch[] | null> => {
     if (!live(stateRef.current.currentUserId)) return demoApi.demoInviteOpen() ? demoApi.demoSearchInvites(q) : null;
     return remote.searchInviteCodes(q).catch(() => []);
@@ -12001,7 +12009,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       confirmPhoneLink,
       unlinkPhone,
       myInviter,
-      claimInviteCode, previewInviteCode, searchInviteCodes, fetchReferralCandidates, claimReferralOf, answerReferralClaim, fetchReferralClaimsForMe, fetchAdminReferralClaims,
+      claimInviteCode, previewInviteCode, searchInviteCodes, fetchReferralCandidates, claimReferralOf, answerReferralClaim, fetchReferralClaimsForMe, fetchAdminReferralClaims, fetchAffiliatePoints,
       setFoundVia,
       askCoach,
       replyToCoachQuestion,
@@ -12282,7 +12290,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       confirmPhoneLink,
       unlinkPhone,
       myInviter,
-      claimInviteCode, previewInviteCode, searchInviteCodes, fetchReferralCandidates, claimReferralOf, answerReferralClaim, fetchReferralClaimsForMe, fetchAdminReferralClaims,
+      claimInviteCode, previewInviteCode, searchInviteCodes, fetchReferralCandidates, claimReferralOf, answerReferralClaim, fetchReferralClaimsForMe, fetchAdminReferralClaims, fetchAffiliatePoints,
       setFoundVia,
       askCoach,
       replyToCoachQuestion,

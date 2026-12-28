@@ -83,6 +83,8 @@ import type {
   ReferralClaimResult,
   ReferralAnswerResult,
   AdminReferralRow,
+  AffiliatePointsMonth,
+  AffiliatePointsRow,
   Post,
   PostKind,
   DemotedPost,
@@ -279,6 +281,22 @@ export async function demoAdminReferralClaims(): Promise<AdminReferralRow[]> {
     { id: b.id, handle: b.handle, name: b.name, avatarUrl: b.avatarUrl || undefined, claims: 9, accepted: 7, declined: 1, pending: 1, saidNo: handles(8, 1) },
     { id: c.id, handle: c.handle, name: c.name, avatarUrl: c.avatarUrl || undefined, claims: 3, accepted: 3, declined: 0, pending: 0, saidNo: [] },
   ];
+}
+
+/** Admin → Affiliate points in the demo: three made-up affiliates, scored as migration 278 does. */
+export async function demoAffiliatePoints(month: string): Promise<AffiliatePointsMonth> {
+  await new Promise((r) => setTimeout(r, 300));
+  const [a, b, c] = users.filter((u) => u.id !== CURRENT_USER_ID && u.handle !== 'you');
+  const now = new Date();
+  const current = month === `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+  const row = (u: typeof a, played: number, partners: number, sessions: number, hits: number, up: number, posts: number, comments: number, messages: number, likes: number, small: number): AffiliatePointsRow => {
+    const parts = { played: { n: played, points: played * 50 }, sessionPosts: { n: sessions, points: sessions * 20 }, hitsPosted: { n: hits, points: hits * 15 }, upDays: { n: up, points: up * 10 }, posts: { n: posts, points: posts * 5 } };
+    return { id: u.id, handle: u.handle, name: u.name, avatarUrl: u.avatarUrl || undefined, partners, ...parts, small: { comments, messages, likes, points: small }, points: Object.values(parts).reduce((sum, p) => sum + p.points, small) };
+  };
+  const rows = current
+    ? [row(a, 6, 4, 5, 7, 9, 3, 14, 60, 41, 104), row(b, 3, 1, 4, 4, 6, 2, 8, 22, 30, 68), row(c, 0, 0, 0, 0, 1, 1, 21, 96, 210, 120)]
+    : [row(b, 5, 3, 6, 5, 8, 1, 9, 31, 25, 74), row(a, 4, 3, 3, 4, 5, 2, 6, 40, 18, 70), row(c, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)];
+  return { values: { played: 50, sessionPost: 20, hitPosted: 15, up: 10, post: 5, comment: 2, message: 1, like: 1, hitsPerWeek: 3, smallPerWeek: 30 }, rows };
 }
 
 /** The demo's claim: kept in memory for the tab. */

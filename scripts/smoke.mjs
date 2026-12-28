@@ -2987,6 +2987,19 @@ const STEPS = [
     },
   },
   {
+    name: 'admin-points',
+    title: 'Admin: affiliate points, and what one is made of',
+    async run(page) {
+      await page.goto('/admin-points?as=you&admin=1');
+      await page.waitFor({ label: /^1\. .+ points\. Show what for$/ }, 45000);
+      await page.tap({ label: /^1\. .+ points\. Show what for$/ });
+    },
+    expect: [{ text: 'Hits played' }, { text: 'How points work' }],
+    after: async (page) => {
+      await page.eval("sessionStorage.removeItem('courtside-demo-admin'); true");
+    },
+  },
+  {
     // Oct 18 (owner: "Add the question, as long as it's for the benefit of the app and does not
     // take away"): setup's second page asks "How did you find CourtSide?" as one optional row of
     // chips, and Finish works without an answer. Opened as the demo account straight from its

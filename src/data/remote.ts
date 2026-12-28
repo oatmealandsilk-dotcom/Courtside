@@ -35,7 +35,7 @@ import { readinessOf, sessionTagNamesLive, sessionToSend, setSessionTagNamesLive
 import { isMapCourtId } from '@/features/places/courtName';
 import { flexibleName, nearWord } from '@/features/hits/flexible';
 import type { Openness } from '@/features/players/age';
-import type { RewardPick, RewardPickInput, ReferralCandidate, ReferralClaimResult, ReferralAnswerResult, AdminReferralRow } from './types';
+import type { RewardPick, RewardPickInput, ReferralCandidate, ReferralClaimResult, ReferralAnswerResult, AdminReferralRow, AffiliatePointsMonth, AffiliatePointsRow } from './types';
 import type { HitNoteSaved } from '@/features/players/hitNote';
 import { asHitMiles } from '@/features/players/openToHit';
 import { lookFrom } from '@/features/groups/look';
@@ -3338,6 +3338,14 @@ export const remote = {
     if (error) throw new Error(missingFunction(error) ? 'Run migration 263 first.' : error.message);
     return ((data ?? []) as { id: ID; handle: string; name?: string; avatar_url?: string; claims: number; accepted: number; declined: number; pending: number; flagged_at?: string; said_no?: string[] }[])
       .map((r) => ({ id: r.id, handle: r.handle, name: r.name || undefined, avatarUrl: r.avatar_url || undefined, claims: r.claims, accepted: r.accepted, declined: r.declined, pending: r.pending, flaggedAt: r.flagged_at || undefined, saidNo: r.said_no ?? [] }));
+  },
+
+  /** For admins: every affiliate's points for one month, most first (migration 278). `month` is its first day, YYYY-MM-01. */
+  async fetchAffiliatePoints(month: string): Promise<AffiliatePointsMonth> {
+    const { data, error } = await need().rpc('admin_affiliate_points', { p_month: month });
+    if (error) throw new Error(missingFunction(error) ? 'Run migration 278 first.' : error.message);
+    const got = data as { values: AffiliatePointsMonth['values']; rows: (Omit<AffiliatePointsRow, 'name' | 'avatarUrl'> & { name?: string | null; avatarUrl?: string | null })[] };
+    return { values: got.values, rows: got.rows.map((r) => ({ ...r, name: r.name || undefined, avatarUrl: r.avatarUrl || undefined })) };
   },
 
   /** "Invited by?" at setup: the inviter's @handle, claimed as an invite link would be (once, never changed). */
