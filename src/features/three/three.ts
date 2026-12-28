@@ -154,8 +154,8 @@ function useSent(me: ID | null): number {
 /* ------------------------------ Invited ------------------------------ */
 
 /** Whether someone brought them. Undefined while it is asked; when it cannot be, true, so they can skip. */
-function useInvited(me: ID | null, ask: () => Promise<{ id?: ID } | null>): boolean | undefined {
-  const [got, setGot] = useState<{ me: ID; invited: boolean } | null>(null);
+function useInvited(me: ID | null, ask: () => Promise<{ id?: ID; canSet: boolean } | null>): { invited: boolean; canSay: boolean } | undefined {
+  const [got, setGot] = useState<{ me: ID; invited: boolean; canSay: boolean } | null>(null);
   useEffect(() => {
     if (!me) return undefined;
     let live = true;
@@ -165,14 +165,14 @@ function useInvited(me: ID | null, ask: () => Promise<{ id?: ID } | null>): bool
       const [who, kept, tracked] = await Promise.all([ask().catch(() => null), peekReferrer(), cameByTrackedCode()]);
       const link = !!kept || tracked;
       if (!live) return;
-      if (who || link || !isSupabaseConfigured) setGot({ me, invited: !!who?.id || link });
+      if (who || link || !isSupabaseConfigured) setGot({ me, invited: !!who?.id || link, canSay: who?.canSet !== false });
       else if (tries) again = setTimeout(() => { void look(tries - 1); }, 2000);
-      else setGot({ me, invited: true });
+      else setGot({ me, invited: true, canSay: true });
     };
     void look(3);
     return () => { live = false; clearTimeout(again); };
   }, [me]); // eslint-disable-line react-hooks/exhaustive-deps
-  return got && got.me === me ? got.invited : undefined;
+  return got && got.me === me ? got : undefined;
 }
 
 /* ------------------------------ The demo's friends ------------------------------ */
@@ -216,6 +216,8 @@ export interface ThreeView {
   full: boolean;
   /** Someone brought them: they may skip. */
   invited: boolean;
+  /** Who invited them can still be saved: the server takes it on the day they join. */
+  canSay: boolean;
   /** Still to be asked. Undefined while it is not known, which never locks. */
   waiting: boolean | undefined;
   skip: () => void;
@@ -252,5 +254,5 @@ export function useThree(): ThreeView {
   const skip = useCallback(() => { if (currentUserId) void remember(currentUserId); }, [currentUserId]);
 
   const waiting = !asks || inNow || already ? false : already === undefined || brought === undefined || feedGroupsOn === null || (isSupabaseConfigured && !remoteLoaded) ? undefined : true;
-  return { group: own ?? theirs, friends, filled, full, invited: brought === true || !!theirs, waiting, skip };
+  return { group: own ?? theirs, friends, filled, full, invited: brought?.invited === true || !!theirs, canSay: brought?.canSay !== false, waiting, skip };
 }

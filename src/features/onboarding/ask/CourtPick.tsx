@@ -7,7 +7,7 @@ import Animated, { Easing, FadeInDown, useAnimatedStyle, useSharedValue, withTim
 
 import { plainFoot } from '@/components/plain/Plain';
 import { AskProgress, ASK_MEASURE } from '@/features/onboarding/ask/AskPage';
-import { COURT_PHOTOS } from '@/features/onboarding/ask/courtPhotos';
+import { COURT_FOCUS, COURT_PHOTOS } from '@/features/onboarding/ask/courtPhotos';
 import type { SetupCount } from '@/features/onboarding/setupCount';
 import type { SurfacePreference } from '@/data/types';
 import { useGateSpace } from '@/lib/useGateSpace';
@@ -105,8 +105,8 @@ function Place({ surface, on }: { surface: SurfacePreference; on: boolean }) {
   const style = useAnimatedStyle(() => ({ opacity: seen.value, transform: [{ scale: near.value }] }));
   return (
     <Animated.View style={[StyleSheet.absoluteFill, style]}>
-      {/* A shorter or wider screen loses the near end of the court, never the place behind it. */}
-      <Image source={COURT_PHOTOS[surface]} onLoad={() => setReady(true)} style={styles.photo} contentFit="cover" contentPosition={{ top: '41%', left: '50%' }} priority={on ? 'high' : 'normal'} />
+      {/* A shorter or wider screen loses some sky and the near end, never the court. */}
+      <Image source={COURT_PHOTOS[surface]} onLoad={() => setReady(true)} style={styles.photo} contentFit="cover" contentPosition={{ top: COURT_FOCUS[surface], left: '50%' }} priority={on ? 'high' : 'normal'} />
     </Animated.View>
   );
 }

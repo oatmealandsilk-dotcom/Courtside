@@ -3249,7 +3249,7 @@ const STEPS = [
       await page.eval("['courtside-ref', 'courtside-three-in-u-you'].forEach((k) => localStorage.removeItem(k)); sessionStorage.setItem('courtside-demo-invite', '1'); true");
       await page.goto('/coaches');
       await page.waitUntil(() => page.call(() => location.pathname === '/three'), 30000, 'a new account to be asked');
-      await page.tap({ label: 'I have a code' });
+      await page.tap({ label: /^Invited by someone/ });
       await page.tap({ label: 'Who invited you' });
       await page.type('mira');
       await page.tap({ label: /^Pick Mira/ });
@@ -3274,7 +3274,7 @@ const STEPS = [
       await page.tap({ label: '6 days' });
       // Held to promise it (owner: "like latent where you hold to keep promise"), then the promise folds away.
       await page.reveal({ label: 'Hold to promise 6 days' });
-      await page.hold({ label: 'Hold to promise 6 days' }, 2000);
+      await page.hold({ label: 'Hold to promise 6 days' }, 3500);
       await page.waitFor({ text: 'Promise made. Wakefield crew can see it.' }, 10000);
       await page.gone({ label: 'Hold to promise 6 days' });
       await page.reveal({ text: 'Log a session' });

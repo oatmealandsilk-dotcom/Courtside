@@ -446,6 +446,14 @@ Motion it appears already drawn. Sits in the 56px brand-dim tile at 30px.
 the waitlist scoreboard's "in play" mark, for anything still waiting on a person ("Awaiting a
 coach"). Still under Reduce Motion.
 
+### The Promise (signature)
+`PromiseMark`: a practice group's weekly promise, drawn at its size. Each day is a seventh of the
+ring, so only all seven close it; the disc widens 9px a day. Held to make it (`HoldToPromise`, 1s
+for one day up to 2.8s for seven, a firmer tap with each day), it finishes with one to three thin
+rings that leave it, further for more days and never over the words. The same mark shows the week
+once it is kept (`KeptPromise`). One day is a small promise, never a poor one: the days not
+promised are not drawn.
+
 ### The Open Ring (signature)
 Open to hit, on the map (`markers.ts`) and on a card (`OpenRing`): the face, a gap, then a 2.5px
 `open` ring. Switched on, the ring draws itself clockwise from the top (0.75s), the face pops once,
