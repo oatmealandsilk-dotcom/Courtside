@@ -4935,6 +4935,16 @@ export const remote = {
     return 'failed';
   },
   /**
+   * You are up for longer now, so your note is too (migration 271). Sends no words: one that ended, or was taken off on
+   * another device, stays gone. The note that is still up (null: none), or 'failed' (also a database without 271).
+   */
+  async keepHitNote(): Promise<{ note: string | null } | 'failed'> {
+    const { data, error } = await need().rpc('keep_hit_note');
+    if (!error) return { note: (data as string | null) || null };
+    if (!missingFunction(error)) fail('hit note')(error);
+    return 'failed';
+  },
+  /**
    * Settings → "Sessions that log themselves" (migration 193). Resolves with
    * what the server kept ('public' is kept as 'mutuals' for anyone not known
    * to be an adult), or null when it could not be saved.

@@ -71,6 +71,14 @@ public deploy** — flag it to the user first. The workflow sets
 `EXPO_BASE_URL=/Courtside` so assets resolve under the repo subpath, and copies
 `index.html` to `404.html` so deep links survive static hosting.
 
+## The second look
+
+A change to sign-up or sign-in, to privacy (who can see what), or to the
+database must be read by one fresh Claude subagent before it is merged to
+`main` or run on the live database. This is a standing request from the owner,
+so start that one subagent without asking. When it applies, what to give it and
+what to do with its findings are in `docs/second-look.md`.
+
 ## Architecture
 
 Data flows one way, and every layer exists so a real backend can be dropped in

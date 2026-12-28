@@ -5293,11 +5293,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setState((prev) => ({ ...prev, hitNotes: withHitNote(prev.hitNotes, me, null) }));
     if (live(me)) void remote.setHitNote(null).catch(() => 'failed');
   }, []);
-  /** Up for longer than before: the server keeps a note until you were up when it was saved, so it is told again.
-   *  The same words never reach more people than they did (set_hit_note). */
+  /** Up for longer than before: the server keeps your note until then too (migration 271), and says whether there still is one. */
   const keepHitNote = useCallback((me: ID) => {
-    const note = stateRef.current.hitNotes[me];
-    if (note && live(me)) void remote.setHitNote(note).catch(() => 'failed');
+    if (!live(me) || !stateRef.current.hitNotesReady) return;
+    const turn = hitNoteTurn.current;
+    void remote.keepHitNote().catch(() => 'failed' as const).then((kept) => {
+      if (kept === 'failed' || turn !== hitNoteTurn.current || stateRef.current.currentUserId !== me) return;
+      if ((stateRef.current.hitNotes[me] ?? null) !== kept.note) setState((prev) => ({ ...prev, hitNotes: withHitNote(prev.hitNotes, me, kept.note) }));
+    });
   }, []);
 
   const checkInOnMap = useCallback(async (onFix?: (at: { lat: number; lng: number }) => void, onAllowed?: () => void, instant = false, seen?: { early?: (at: { lat: number; lng: number }) => void; read?: (at: { lat: number; lng: number }) => void }): Promise<string | null> => {
