@@ -46,7 +46,7 @@ export default function ThreePage() {
   const space = useGateSpace();
   const still = useReducedMotion();
   const { currentUser, currentUserId, users, feedGroupsOn, actions } = useApp();
-  const { group, friends, filled, full, invited, waiting, skip } = useThree();
+  const { group, friends, filled, full, invited, canSay, waiting, skip } = useThree();
   const [late, setLate] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [coding, setCoding] = useState(false);
@@ -113,7 +113,7 @@ export default function ThreePage() {
   if (!currentUser) return <View style={styles.root} />;
   // Someone's code gets them in (owner, Dec 26: "If they use someone’s code as well they can get in"), for whoever passed
   // "Who invited you?" by in setup.
-  if (coding && !full) return <InvitedBy search={actions.searchInviteCodes} preview={actions.previewInviteCode} claim={actions.claimInviteCode} skipLabel="Back" onDone={(claimed, late) => { if (claimed || late) leave(); else setCoding(false); }} />;
+  if (coding && !full) return <InvitedBy lead="Add their code or @username and you’re in." search={actions.searchInviteCodes} preview={actions.previewInviteCode} claim={actions.claimInviteCode} skipLabel="Back" onDone={(claimed, late) => { if (claimed || late) leave(); else setCoding(false); }} />;
 
   const byId = new Map(users.map((u) => [u.id, u]));
   const nameOf = (id: ID) => byId.get(id)?.name.split(' ')[0] ?? 'A friend';
@@ -180,10 +180,11 @@ export default function ThreePage() {
             {!full && !link ? <ActivityIndicator color={DEEP} /> : <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.goText}>{full ? 'Enter CourtSide' : 'Send my link'}</Text>}
           </Pressable>
           {/* The same room with nothing in it once they are in, so the button stays where it was. */}
-          <View style={styles.under}>
+          <View style={[styles.under, !maySkip && canSay && styles.underTwo]}>
             {full ? null : maySkip ? <Quiet label="Skip for now" onPress={leave} /> : (
               <>
-                <Quiet label="I have a code" onPress={() => setCoding(true)} />
+                {/* Said where they would stop (owner, Dec 27: "a text … that says if you’re invited you don’t have to refer two people"). */}
+                {canSay ? <Quiet before="Invited by someone?" label="Add them and skip this" onPress={() => setCoding(true)} /> : null}
                 <Quiet label="Settings" onPress={() => router.push('/settings')} />
               </>
             )}
@@ -195,10 +196,10 @@ export default function ThreePage() {
 }
 
 /** A quieter way on, as words under the button. */
-function Quiet({ label, onPress }: { label: string; onPress: () => void }) {
+function Quiet({ before, label, onPress }: { /** Said first, the label then standing out from it. */ before?: string; label: string; onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [styles.quiet, pressed && { opacity: PRESS_DIM }]}>
-      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quietText}>{label}</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel={before ? `${before} ${label}` : label} onPress={onPress} style={({ pressed }) => [styles.quiet, pressed && { opacity: PRESS_DIM }]}>
+      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quietText}>{before ? <>{before} <Text style={styles.quietStrong}>{label}</Text></> : label}</Text>
     </Pressable>
   );
 }
@@ -227,6 +228,9 @@ const styles = StyleSheet.create({
   go: { minHeight: 50, alignItems: 'center', justifyContent: 'center', borderRadius: buttonShape.radius, backgroundColor: CREAM },
   goText: { ...font('600'), fontSize: 16, lineHeight: 21, color: DEEP },
   under: { minHeight: 44, marginTop: spacing.xs, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center' },
-  quiet: { minHeight: 44, paddingHorizontal: spacing.lg, justifyContent: 'center' },
-  quietText: { ...typography.small, fontSize: 15, lineHeight: 20, color: 'rgba(255,253,246,0.8)' },
+  quiet: { minHeight: 44, maxWidth: '100%', paddingHorizontal: spacing.lg, justifyContent: 'center' },
+  // Room for the line about being invited and Settings under it.
+  underTwo: { minHeight: 88 },
+  quietStrong: { ...font('600'), color: CREAM },
+  quietText: { textAlign: 'center', ...typography.small, fontSize: 15, lineHeight: 20, color: 'rgba(255,253,246,0.8)' },
 });

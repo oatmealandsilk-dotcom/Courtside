@@ -56,12 +56,14 @@ const firstName = (f: Found) => (f.name?.trim().split(/\s+/)[0] || `@${f.handle}
  * Saved, the screen says so ("You're in with Gabriel") and hands over. An older server with no list: the exact match
  * alone (invite_code_preview, migration 261), or before that, the code saved on Continue.
  */
-export function InvitedBy({ initial, search, preview, claim, skipLabel = 'No one invited me', onDone }: {
+export function InvitedBy({ initial, search, preview, claim, skipLabel = 'No one invited me', lead = 'Add their code or @username.', onDone }: {
   /** A code already known (the invite link this phone opened, the waitlist's match): in the box, looked up at once. */
   initial?: string | null;
   search: (q: string) => Promise<InviteMatch[] | null>;
   preview: (code: string) => Promise<InvitePreview | null>;
   claim: (code: string) => Promise<InviteCodeResult>;
+  /** Under the question: what to add, and what it does for them. */
+  lead?: string;
   /** The way on without a code. */
   skipLabel?: string;
   /** Saved (with who), or skipped (null). `late`: a real player's code, but no credit can be saved any more (a day on, or one is already). */
@@ -207,7 +209,7 @@ export function InvitedBy({ initial, search, preview, claim, skipLabel = 'No one
           count={null}
           step={saved ? 'saved' : 'ask'}
           title={saved ? `You’re in with ${saved.name}.` : 'Who invited you?'}
-          lead={saved ? 'They get the credit for bringing you.' : 'Add their code or @username.'}
+          lead={saved ? 'They get the credit for bringing you.' : lead}
           foot={(under) => (
             <View style={saved && styles.footGone} pointerEvents={saved ? 'none' : 'auto'}>
               <SetupFooter
@@ -267,7 +269,7 @@ export function InvitedBy({ initial, search, preview, claim, skipLabel = 'No one
                 Who invited you?
               </Animated.Text>
               <Animated.Text entering={still ? undefined : FadeInDown.delay(110).duration(620).easing(Easing.out(Easing.exp))} maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>
-                Add their code or @username.
+                {lead}
               </Animated.Text>
             </Animated.View>
           )}
