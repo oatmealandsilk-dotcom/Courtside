@@ -430,7 +430,7 @@ function StepMark({ at, fill, seen, buzz, startOn }: { at: number; fill: SharedV
       if (now === was) return;
       runOnJS(setOn)(now);
       if (!now || was !== false || at <= seen.value) return;
-      scale.value = withSequence(withTiming(1.3, { duration: 150, easing: Easing.out(Easing.quad) }), withSpring(1, { damping: 14, stiffness: 260 }));
+      scale.value = withSequence(withTiming(1.3, { duration: 150, easing: Easing.out(Easing.quad) }), withSpring(1, { damping: 33, stiffness: 260, mass: 1 }));
       if (buzz) runOnJS(tapNow)();
     },
     [at, buzz],
@@ -457,7 +457,7 @@ function RewardTile({ reward, got, isNext, picked, picks }: { reward: Reward; go
   useEffect(() => {
     if (n === was.current) return;
     was.current = n;
-    scale.value = withDelay(160, withSequence(withTiming(0.78, { duration: 110, easing: Easing.out(Easing.quad) }), withSpring(1, { damping: 11, stiffness: 240 })));
+    scale.value = withDelay(160, withSequence(withTiming(0.78, { duration: 110, easing: Easing.out(Easing.quad) }), withSpring(1, { damping: 31, stiffness: 240, mass: 1 })));
   }, [n, scale]);
   const pop = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   return (
