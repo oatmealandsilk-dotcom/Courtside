@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { Keyboard, StyleSheet, View } from 'react-native';
+import { Keyboard, Platform, StyleSheet, View, type ViewStyle } from 'react-native';
 import { Image } from 'expo-image';
 import Animated, { Easing, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 
@@ -80,9 +80,11 @@ export function CourtStage({ surface, surfaces, over, page }: {
   return (
     <Near.Provider value={near}>
       <View style={styles.root} onLayout={(e) => setHeight(e.nativeEvent.layout.height)}>
-        <Animated.View style={[StyleSheet.absoluteFill, court]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
-          {surfaces.map((s) => <Place key={s} surface={s} on={s === surface} />)}
-        </Animated.View>
+        <View style={[StyleSheet.absoluteFill, styles.clip]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+          <Animated.View style={[StyleSheet.absoluteFill, court]}>
+            {surfaces.map((s) => <Place key={s} surface={s} on={s === surface} />)}
+          </Animated.View>
+        </View>
         {showOver ? (
           <Animated.View style={[StyleSheet.absoluteFill, words]} pointerEvents={covered ? 'none' : 'auto'} accessibilityElementsHidden={covered} importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'} aria-hidden={covered}>
             <InFront.Provider value={!covered}>{over ?? last.current.over}</InFront.Provider>
@@ -118,8 +120,12 @@ function Place({ surface, on }: { surface: SurfacePreference; on: boolean }) {
   );
 }
 
+// A browser still scrolls a hidden box to bring a tapped or focused thing into view, which pushed the whole page sideways by
+// the edge of the enlarged court; a clipped one it never scrolls.
+const NEVER_SCROLLS = (Platform.OS === 'web' ? { overflow: 'clip' } : { overflow: 'hidden' }) as ViewStyle;
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: GROUND, overflow: 'hidden' },
+  root: { flex: 1, backgroundColor: GROUND, ...NEVER_SCROLLS },
+  clip: { overflow: 'hidden' },
   photo: { width: '100%', height: '100%' },
   sheet: { overflow: 'hidden' },
 });
