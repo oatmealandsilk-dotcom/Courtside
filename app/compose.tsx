@@ -95,7 +95,7 @@ import { knownTennisFlags, tennisFlags } from '@/features/activity/flags';
 import { useRevealOnFocus } from '@/lib/keyboardScroll';
 import { useAndroidBack } from '@/lib/androidBack';
 import { EASE_OUT, SHEET_CLOSE_MS, SHEET_SPRING } from '@/theme/motion';
-import { LESS_AI_ROUND2, corner } from '@/theme/look';
+import { corner } from '@/theme/look';
 import { useNewPostPage } from '@/features/compose/newPostPage';
 import { usePostSteps } from '@/features/compose/postFlow';
 import { useSessionPhotoLook } from '@/features/compose/sessionPhotoLook';
@@ -105,8 +105,8 @@ import { GALLERY, GalleryStepPreview, StepNumbers, pictureSize, type StepWriting
 import { PostWriting, type PostWritingHandle } from '@/components/session/PostWriting';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 
-/** The plain Create list (round 2, item 2): off until the owner says (Oct 25: "Don't change create tab yet"). */
-const CREATE_PLAIN = false;
+/** The + menu's icons, in their round tiles. */
+const CHOICE_ICON = 22;
 
 type Mode = 'clip' | 'post' | 'story' | 'hit';
 /** What a session was, the log sheet's three. */
@@ -430,25 +430,12 @@ function Compose() {
   const dimStyle = useAnimatedStyle(() => ({ opacity: 1 - leave.value }));
   // The Create box never runs off a short screen: it is held to the screen's
   // height (inside the notch and home bar), its title and × stay put, and
-  // the choices under them scroll if they still don't fit. On a short
-  // screen (an iPhone SE) the cards are a little tighter, and on a shorter
-  // one (a small Android) tighter again, with smaller icons, so they all fit.
-  // Since Session joined them as a fifth card (Oct 6), "short" means anything
-  // shorter than a big iPhone's screen (an everyday iPhone, 844 to 874 tall,
-  // is a little short of room for five full-size cards), so all five show
-  // without scrolling there; a big iPhone gets them full size.
-  // A challenge entry's one card is left exactly as it was.
+  // the choices under them scroll if they still don't fit. Each choice is one
+  // compact card (its icon beside its words), so they all show on a small
+  // phone without a tighter set of sizes.
   const { height: windowH, width: windowW } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const menuMaxH = Math.max(320, windowH - insets.top - insets.bottom - 40);
-  const tight = windowH < 900 && !entering;
-  const tighter = windowH < 760 && !entering;
-  const choiceIcon = tighter ? 24 : 28;
-  // The + menu as a plain list (Oct 25, "D all for less ai", item 2): a small icon at the left and one word a row,
-  // thin lines between, no boxes and no explainer sentences (a screen reader still hears them). A status (a session
-  // going, a video getting ready) still shows under its word. The challenge's one-card menu keeps its card.
-  // Held back for now (Oct 25, owner: "Don't change create tab yet"): the Create box keeps its boxes and sentences.
-  const plainMenu = CREATE_PLAIN && LESS_AI_ROUND2 && !entering;
   const navigation = useNavigation();
   const closing = useRef(false);
   const closeMenu = () => {
@@ -1725,17 +1712,16 @@ function Compose() {
   );
 
   if (stage === 'choose') stageBack.current = () => { closeMenu(); return true; };
-  const choiceStyle = (line: boolean) => (plainMenu ? [styles.choiceRow, line && styles.choiceRowLine] : [styles.choiceOption, tight && styles.choiceOptionTight, tighter && styles.choiceOptionTighter]);
-  const menuIcon = plainMenu ? 22 : choiceIcon;
-  const choiceWords = (label: string, note: string, status: string | null) => (plainMenu
-    ? <View style={styles.choiceWords}><Text style={styles.choiceRowLabel}>{label}</Text>{status ? <Text style={styles.note}>{status}</Text> : null}</View>
-    : <><Text style={styles.choiceLabel}>{label}</Text><Text style={styles.note}>{note}</Text></>);
+  // A choice (Dec 28, owner: "The create page could use a little bit of polishing on UI"): the same cards in the same order,
+  // each with its icon in a round tile beside its words, one short line under the name, so all are the same height.
+  const choiceTile = (icon: React.ReactNode, on = false) => <View style={[styles.choiceTile, on && styles.choiceTileOn]}>{icon}</View>;
+  const choiceWords = (label: string, note: string) => <View style={styles.choiceWords}><Text style={styles.choiceLabel}>{label}</Text><Text style={styles.choiceNote}>{note}</Text></View>;
   if (stage === 'choose') return <View style={styles.choiceBackdrop}>
     <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, dimStyle]}><SheetBackdrop /></Reanimated.View>
     <Pressable accessibilityRole="button" accessibilityLabel="Close create menu" onPress={closeMenu} style={StyleSheet.absoluteFill}/>
-    <Reanimated.View style={[styles.choiceSheet, tight && styles.choiceSheetTight, { maxHeight: menuMaxH }, popStyle]}>
+    <Reanimated.View style={[styles.choiceSheet, { maxHeight: menuMaxH }, popStyle]}>
       <View style={styles.choiceHeader}><Text style={styles.choiceTitle}>{entering ? challenge.title : 'Create'}</Text><Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={closeMenu} hitSlop={11} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}><Ionicons name="close" size={22} color={colors.textMuted}/></Pressable></View>
-      <ScrollView style={styles.choiceScroll} contentContainerStyle={[styles.choiceList, tight && styles.choiceListTight, plainMenu && styles.choiceListPlain]} bounces={false} showsVerticalScrollIndicator={false}>
+      <ScrollView style={styles.choiceScroll} contentContainerStyle={styles.choiceList} bounces={false} showsVerticalScrollIndicator={false}>
       {/* Session (Oct 6, owner chose "A": one card for both, so the menu stays five cards): a card like the
           others. Tapped, it opens the Session sheet (new-session.tsx; Oct 16, owner: "do a with week strip"):
           your week, Start a session, your tracker's sessions waiting to log, and Log one yourself. It took the
@@ -1745,38 +1731,38 @@ function Compose() {
         accessibilityRole="button"
         accessibilityLabel={!liveSession ? 'Session. Start one now, or log one you’ve played' : liveState(liveSession) === 'finished' ? 'Log your finished session' : 'Session in progress. Open it'}
         onPress={() => (!liveSession ? router.replace('/new-session') : liveState(liveSession) === 'finished' ? finishLive(liveSession, actions, { open: () => openLiveLog('replace') }) : router.replace('/live-session'))}
-        style={choiceStyle(false)}
+        style={styles.choiceOption}
       >
-        <Ionicons name={liveSession ? 'radio-button-on' : 'stopwatch-outline'} size={menuIcon} color={liveSession ? colors.open : colors.textMuted}/>
+        {choiceTile(<Ionicons name={liveSession ? 'radio-button-on' : 'stopwatch-outline'} size={CHOICE_ICON} color={liveSession ? colors.open : colors.text}/>, !!liveSession)}
         {(() => {
           const status = liveSession ? [liveState(liveSession) === 'finished' ? 'Finished' : `Started ${startClock(liveSession)}`, livePlace(liveSession)].filter(Boolean).join(' · ') : null;
-          return choiceWords(!liveSession ? 'Session' : liveState(liveSession) === 'finished' ? 'Log your session' : 'Session in progress', status ?? 'Start one now, or log one you’ve played.', status);
+          return choiceWords(!liveSession ? 'Session' : liveState(liveSession) === 'finished' ? 'Log your session' : 'Session in progress', status ?? 'Start one now, or log a past one.');
         })()}
       </Press></Reanimated.View>}
       {/* Schedule a hit (Dec 28, owner: "The plus button should also have another thing which allows you to add a hit or
           schedule a hit"): the same sheet Community opens. Not from a group: its page has its own "Set up a hit". */}
-      {entering || fromGroup ? null : <Reanimated.View entering={arrive(1)}><Press accessibilityRole="button" accessibilityLabel="Schedule a hit" onPress={() => router.replace('/hit-request/new')} style={choiceStyle(true)}>
-        <Ionicons name="calendar-outline" size={menuIcon} color={colors.textMuted}/>{choiceWords('Schedule a hit', 'Find someone to play. Pick when and where.', null)}
+      {entering || fromGroup ? null : <Reanimated.View entering={arrive(1)}><Press accessibilityRole="button" accessibilityLabel="Schedule a hit" onPress={() => router.replace('/hit-request/new')} style={styles.choiceOption}>
+        {choiceTile(<Ionicons name="calendar-outline" size={CHOICE_ICON} color={colors.text}/>)}{choiceWords('Schedule a hit', 'Pick a time and find a player.')}
       </Press></Reanimated.View>}
       {/* Clip is gone from the menu (Dec 19, owner: "maybe we just get rid of clip and we just only make a post and you can
           do both pictures and videos on post"): Post takes a photo or a video. Entering a challenge, which wants a video,
           keeps it as its one way in. */}
-      {!entering ? null : <Reanimated.View entering={arrive(0)}><Press accessibilityRole="button" accessibilityLabel={entering ? `Choose your clip for the ${challenge.title} challenge` : 'Create a clip'} onPress={() => { setMode('clip'); void openDevice('video'); }} style={[choiceStyle(true), entering && styles.choiceChallenge]}>
-        {preparing === 'video' ? <PreparingRing size={menuIcon} done={prepDone} /> : <Ionicons name={entering ? 'trophy-outline' : 'videocam-outline'} size={menuIcon} color={entering ? colors.brand : colors.textMuted}/>}{choiceWords(entering ? 'Choose your clip' : 'Clip', preparing === 'video' ? 'Getting your video ready — shrinking it so it posts fast.' : entering ? `A video from your phone. #${challenge.tag} is already in the caption.` : 'Share a video from your device.', preparing === 'video' ? 'Getting your video ready…' : null)}
+      {!entering ? null : <Reanimated.View entering={arrive(0)}><Press accessibilityRole="button" accessibilityLabel={entering ? `Choose your clip for the ${challenge.title} challenge` : 'Create a clip'} onPress={() => { setMode('clip'); void openDevice('video'); }} style={[styles.choiceOption, entering && styles.choiceChallenge]}>
+        {choiceTile(preparing === 'video' ? <PreparingRing size={CHOICE_ICON} done={prepDone} /> : <Ionicons name={entering ? 'trophy-outline' : 'videocam-outline'} size={CHOICE_ICON} color={entering ? colors.brand : colors.text}/>)}{choiceWords(entering ? 'Choose your clip' : 'Clip', preparing === 'video' ? 'Getting your video ready — shrinking it so it posts fast.' : entering ? `A video from your phone. #${challenge.tag} is already in the caption.` : 'Share a video from your device.')}
       </Press></Reanimated.View>}
       {/* Entering the challenge: the clip is the only way in, so nothing else is offered. */}
-      {entering ? null : <Reanimated.View entering={arrive(fromGroup ? 0 : 2)}><Press accessibilityRole="button" accessibilityLabel="Create a post" onPress={() => { setMode('post'); if (steps) setStage('form'); else void openDevice('all', true); }} style={choiceStyle(true)}>
-        {preparing === 'all' ? <PreparingRing size={menuIcon} done={prepDone} /> : <Ionicons name="images-outline" size={menuIcon} color={colors.textMuted}/>}{choiceWords('Post', preparing === 'all' || preparing === 'video' ? 'Getting it ready…' : 'A photo or a video. Add your session to it if you like.', preparing === 'all' ? 'Getting it ready…' : null)}
+      {entering ? null : <Reanimated.View entering={arrive(fromGroup ? 0 : 2)}><Press accessibilityRole="button" accessibilityLabel="Create a post" onPress={() => { setMode('post'); if (steps) setStage('form'); else void openDevice('all', true); }} style={styles.choiceOption}>
+        {choiceTile(preparing === 'all' ? <PreparingRing size={CHOICE_ICON} done={prepDone} /> : <Ionicons name="images-outline" size={CHOICE_ICON} color={colors.text}/>)}{choiceWords('Post', preparing === 'all' || preparing === 'video' ? 'Getting it ready…' : 'Share a photo or a video.')}
       </Press></Reanimated.View>}
       {pickError ? <Text style={styles.pickError}>{pickError}</Text> : null}
       {/* Order (Oct 7, owner): what we most want people to post first — a session, then a hit (Dec 28); then a post, a thread, an Instant. */}
       {/* From a group: no Thread or Instant either (they post to everyone; fromGroup above). */}
-      {entering || fromGroup ? null : <Reanimated.View entering={arrive(3)}><Press accessibilityRole="button" accessibilityLabel="Create a thread or question" onPress={() => router.replace('/ask')} style={choiceStyle(true)}>
-        <Ionicons name="chatbubbles-outline" size={menuIcon} color={colors.textMuted}/>{choiceWords(plainMenu ? 'Thread' : 'Thread or question', 'Ask the community or start a conversation.', null)}
+      {entering || fromGroup ? null : <Reanimated.View entering={arrive(3)}><Press accessibilityRole="button" accessibilityLabel="Create a thread or question" onPress={() => router.replace('/ask')} style={styles.choiceOption}>
+        {choiceTile(<Ionicons name="chatbubbles-outline" size={CHOICE_ICON} color={colors.text}/>)}{choiceWords('Thread or question', 'Ask the community anything.')}
       </Press></Reanimated.View>}
       {/* Instants are held back until the server's flag:instants says so (features/stories/instantsSwitch, owner Oct 8): no card, and no gap where it was. */}
-      {entering || fromGroup || !flagsOn.instants ? null : <Reanimated.View entering={arrive(4)}><Press accessibilityRole="button" accessibilityLabel="Take an Instant" onPress={() => router.replace('/hit')} style={choiceStyle(true)}>
-        <Ionicons name="camera-outline" size={menuIcon} color={colors.textMuted}/>{choiceWords('Instant', 'A photo after you play. Up on the feed for a day.', null)}
+      {entering || fromGroup || !flagsOn.instants ? null : <Reanimated.View entering={arrive(4)}><Press accessibilityRole="button" accessibilityLabel="Take an Instant" onPress={() => router.replace('/hit')} style={styles.choiceOption}>
+        {choiceTile(<Ionicons name="camera-outline" size={CHOICE_ICON} color={colors.text}/>)}{choiceWords('Instant', 'A photo that stays up for a day.')}
       </Press></Reanimated.View>}
       </ScrollView>
     </Reanimated.View>
@@ -2556,28 +2542,22 @@ function Compose() {
 
 const styleDefinitions = StyleSheet.create({
   choiceBackdrop: { flex: 1, backgroundColor: 'transparent', alignItems: 'center', justifyContent: 'center', padding: 20 },
-  choiceSheet: { width: '100%', maxWidth: 400, borderRadius: corner(24), padding: 20, gap: 12, backgroundColor: colors.bg },
-  choiceSheetTight: { padding: 16, gap: 10 },
+  choiceSheet: { width: '100%', maxWidth: 400, borderRadius: corner(24), padding: 16, gap: 8, backgroundColor: colors.bg },
   // Only the choices scroll, and only when the box is held shorter than they are.
   choiceScroll: { flexGrow: 0, flexShrink: 1 },
-  choiceList: { gap: 12 },
-  choiceListTight: { gap: 8 },
+  choiceList: { gap: 8 },
   // Dec 22 polish: the close is every sheet's plain × (SheetTitle's: 22, Muted Ink), not a heavier one in Court Ink; its
   // slop keeps the 44-point target.
-  choiceHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 8 },
+  choiceHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 4, paddingHorizontal: 4, paddingBottom: 8 },
   // A sheet's title: medium, not bold (DESIGN.md, the Medium Top Rule).
   choiceTitle: { ...typography.title, color: colors.text },
-  choiceOption: { padding: 20, gap: 8, borderRadius: corner(18), backgroundColor: colors.surface },
-  choiceOptionTight: { paddingVertical: 14, paddingHorizontal: 16, gap: 5 },
-  choiceOptionTighter: { paddingVertical: 12, gap: 4 },
+  choiceOption: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 76, paddingVertical: 14, paddingHorizontal: 14, borderRadius: corner(16), backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  choiceTile: { width: 44, height: 44, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceAlt },
+  choiceTileOn: { backgroundColor: colors.brandDim },
   choiceChallenge: { borderWidth: 1, borderColor: colors.brand },
-  choiceLabel: { fontSize: 16, ...font('600'), color: colors.text },
-  // The plain list (LESS_AI_ROUND2): rows with a small icon and one word, a hairline between them.
-  choiceListPlain: { gap: 0 },
-  choiceRow: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 52, paddingVertical: 12 },
-  choiceRowLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   choiceWords: { flex: 1, minWidth: 0, gap: 2 },
-  choiceRowLabel: { fontSize: 17, ...font('500'), color: colors.text },
+  choiceLabel: { fontSize: 16, lineHeight: 21, ...font('600'), color: colors.text },
+  choiceNote: { ...typography.small, lineHeight: 18, color: colors.textMuted },
   backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'transparent' },
   // What fades in as a handed-over sheet grows into the "Log it" page: everything on it, the sheet's own surface staying put.
   riseBody: { flex: 1 },
