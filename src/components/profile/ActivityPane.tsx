@@ -8,6 +8,7 @@ import { HitGlyph } from '@/components/HitGlyph';
 import { CarouselMark } from '@/components/CarouselMark';
 import { Press } from '@/components/Press';
 import { Duration } from '@/components/session/Duration';
+import { boardSides } from '@/components/session/ScoreBoard';
 import { TileCover } from '@/components/TileCover';
 import { Avatar } from '@/components/ui';
 import { ShadeGradient } from '@/components/ui/ShadeGradient';
@@ -17,10 +18,10 @@ import { sessionPeople } from '@/features/activity/sessionTags';
 import { workoutIcon } from '@/features/activity/workouts';
 import { TileRemoved } from '@/features/moderation/RemovedNote';
 import {
-  activityMonths, dayNumber, diaryRows, longDay, monthDays, placeWords, shortWeekday, spokenActivity, useActivityView, weekdayAndDate,
+  activityMonths, dayNumber, diaryRows, longDay, monthDays, placeWords, spokenActivity, useActivityView, weekdayAndDate,
   type ActivityItem, type ActivityMonth, type ActivityView,
 } from '@/features/profile/activityLayout';
-import { useUsers } from '@/store/AppContext';
+import { useMyId, useUsers } from '@/store/AppContext';
 import { duration } from '@/lib/format';
 import { localDay } from '@/features/practice/stats';
 import { colors, font, pageIsDark, spacing, typography, withAlpha } from '@/theme';
@@ -39,6 +40,8 @@ const REGULAR = { fontWeight: '400' } as const;
 /** The switch's thumb: quick, no bounce, as the app's other sliding pills. */
 const GLIDE = { duration: 220, easing: Easing.bezier(0.22, 0.61, 0.36, 1) };
 const OPTION = 42;
+/** The photo, face or drawing at the start of a line. */
+const THUMB = 44;
 /** No photo on a computer's wide column grows taller than this. */
 const TALLEST = 520;
 
@@ -121,34 +124,86 @@ function ListMonth({ month, hidden, onOpen }: { month: ActivityMonth; hidden: ID
   const styles = useThemedStyles(styleDefinitions);
   return (
     <View>
-      {month.items.map((item, i) => {
-        // A second session on the same day leaves the date to the first.
-        const sameDay = i > 0 && month.items[i - 1].day === item.day;
-        return (
-          <Press key={item.post.id} accessibilityRole="link" accessibilityLabel={spokenActivity(item)} onPress={() => onOpen(item.post)} style={styles.row}>
-            <View style={styles.date}>
-              {sameDay ? null : (
-                <>
-                  <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.dateDay}>{shortWeekday(item.day)}</Text>
-                  <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.dateNumber}>{dayNumber(item.day)}</Text>
-                </>
-              )}
-            </View>
-            <View style={[styles.rowBody, i > 0 && styles.rowLine]}>
-              <SessionWords item={item} />
+      {month.items.map((item, i) => (
+        <Press key={item.post.id} accessibilityRole="link" accessibilityLabel={spokenActivity(item)} onPress={() => onOpen(item.post)} style={i > 0 && styles.rowLine}>
+          {hasBoard(item) ? <MatchRow item={item} hidden={hidden} /> : (
+            <View style={styles.row}>
               <RowPicture item={item} hidden={hidden} />
+              <SessionWords item={item} />
+              <Duration minutes={item.session.minutes} size={22} textStyle={LIGHT} color={colors.text} unitColor={colors.textMuted} still />
             </View>
-          </Press>
-        );
-      })}
+          )}
+        </Press>
+      ))}
     </View>
   );
 }
 
-/**
- * The right end of a line, the same square on every one so the column never has holes: the photo, else the face of
- * who it was with, else a small drawing of what it was.
- */
+/** A match with its score is drawn as a scoreboard; one with no score, or taken down, is a line like any session. */
+const hasBoard = ({ post, session }: ActivityItem) => session.kind === 'match' && !!session.sets?.length && !post.removed;
+
+/** A match in the list: the date and place on top, then a line for each side with their games, the winner's in ink. */
+function MatchRow({ item, hidden }: { item: ActivityItem; hidden: ID[] }) {
+  const styles = useThemedStyles(styleDefinitions);
+  const users = useUsers();
+  const myId = useMyId();
+  const { post, session } = item;
+  const sets = session.sets ?? [];
+  const { opponents, partners } = sessionPeople(session, hidden);
+  const author = users.find((u) => u.id === post.authorId);
+  const other = opponents[0];
+  const stopped = session.ended?.how === 'stopped';
+  const won = stopped ? undefined : session.won;
+  const sides = boardSides(session, post.authorId === myId ? 'You' : author?.name ?? 'Player', hidden);
+  const rows = [
+    { name: sides.you, id: post.authorId, face: author?.name ?? 'Player', won: won === true, known: true },
+    { name: sides.them, id: other?.id ?? 'opponent', face: other?.name || other?.handle || '', won: won === false, known: !!other },
+  ];
+  // Four or five sets need the width the faces take.
+  const faces = sets.length < 4;
+  const single = !partners.length && opponents.length <= 1;
+  return (
+    <View style={styles.match}>
+      <View style={styles.matchTop}>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quiet} numberOfLines={1}>{weekdayAndDate(item.day)}{stopped ? ', unfinished' : ''}</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.quiet, styles.matchPlace]} numberOfLines={1}>{duration(Math.round(session.minutes))}{placeWords(item)}</Text>
+      </View>
+      <View style={styles.matchBody}>
+        {item.picture ? (
+          <View style={styles.matchPhoto}>
+            <TileCover accessibilityIgnoresInvertColors uri={item.picture} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={post.id} transition={120} />
+            <Marks post={post} small />
+          </View>
+        ) : null}
+        <View style={styles.sides}>
+          {rows.map((row, side) => (
+            <View key={side} style={styles.side}>
+              {faces ? row.known
+                ? <Avatar uri={users.find((u) => u.id === row.id)?.avatarUrl} name={row.face} seed={row.id} size={28} />
+                : <View style={styles.nobody}><Ionicons name="person-outline" size={15} color={colors.textMuted} /></View> : null}
+              <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.sideName, row.won && styles.sideWon]} numberOfLines={1}>{single ? row.name.split(' ')[0] : row.name}</Text>
+              {session.ended?.how === 'retired' && session.ended.side === side ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.quiet}>ret.</Text> : null}
+              <View style={styles.games}>
+                {sets.map((set, n) => {
+                  const [mine, theirs] = side ? [set[1], set[0]] : [set[0], set[1]];
+                  const took = mine > theirs && !(stopped && n === sets.length - 1);
+                  return (
+                    <View key={n} style={[styles.game, Math.max(set[0], set[1]) > 9 && styles.gameWide]}>
+                      <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.gameNumber, took && styles.gameWon]}>{mine}</Text>
+                      {set[2] !== undefined && mine < theirs ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.tiebreak}>{set[2]}</Text> : null}
+                    </View>
+                  );
+                })}
+              </View>
+            </View>
+          ))}
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/** The start of a line, the same size on every one: the photo, else the face of who it was with, else a small drawing of what it was. */
 function RowPicture({ item, hidden }: { item: ActivityItem; hidden: ID[] }) {
   const styles = useThemedStyles(styleDefinitions);
   const users = useUsers();
@@ -165,21 +220,21 @@ function RowPicture({ item, hidden }: { item: ActivityItem; hidden: ID[] }) {
   const face = who ? users.find((u) => u.id === who.id) : undefined;
   return (
     <View style={[styles.thumb, styles.thumbQuiet]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      {who ? <Avatar uri={face?.avatarUrl} name={who.name || who.handle} seed={who.id} size={36} />
-        : item.session.workout ? <Ionicons name={workoutIcon(item.session.workout)} size={24} color={colors.brand} />
-        : <HitGlyph size={28} color={colors.brand} />}
+      {who ? <Avatar uri={face?.avatarUrl} name={who.name || who.handle} seed={who.id} size={THUMB} />
+        : item.session.workout ? <Ionicons name={workoutIcon(item.session.workout)} size={20} color={colors.brand} />
+        : <HitGlyph size={24} color={colors.brand} />}
     </View>
   );
 }
 
-function SessionWords({ item, date = false }: { item: ActivityItem; /** The date in place of the time and place. */ date?: boolean }) {
+function SessionWords({ item }: { item: ActivityItem }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
     <View style={styles.words}>
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.title} numberOfLines={2}>{item.title}</Text>
       {item.post.removed
         ? <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.quiet, { color: colors.danger }]} numberOfLines={1}>Removed</Text>
-        : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quiet} numberOfLines={1}>{date ? weekdayAndDate(item.day) : <><Text style={styles.time}>{duration(Math.round(item.session.minutes))}</Text>{placeWords(item)}</>}</Text>}
+        : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quiet} numberOfLines={1}>{weekdayAndDate(item.day)}</Text>}
     </View>
   );
 }
@@ -289,7 +344,7 @@ function PhotoMonth({ month, onOpen }: { month: ActivityMonth; onOpen: Open }) {
         if (row.kind !== 'line') return <PhotoTile key={row.item.post.id} item={row.item} shape={row.kind} onOpen={onOpen} />;
         return (
           <Press key={row.item.post.id} accessibilityRole="link" accessibilityLabel={spokenActivity(row.item)} onPress={() => onOpen(row.item.post)} style={[styles.line, i > 0 && rows[i - 1].kind === 'line' && styles.rowLine]}>
-            <SessionWords item={row.item} date />
+            <SessionWords item={row.item} />
             <Duration minutes={row.item.session.minutes} size={22} textStyle={REGULAR} color={colors.text} unitColor={colors.textMuted} />
           </Press>
         );
@@ -323,8 +378,8 @@ export function ActivityLoading() {
     <View accessible accessibilityLabel="Loading" style={styles.loading}>
       {[0, 1, 2, 3].map((i) => (
         <View key={i} style={styles.row}>
-          <View style={styles.date}><View style={[styles.ghost, styles.ghostDate]} /></View>
-          <View style={styles.rowBody}><View style={styles.words}><View style={[styles.ghost, styles.ghostTitle]} /><View style={[styles.ghost, styles.ghostLine]} /></View></View>
+          <View style={[styles.ghost, styles.thumb]} />
+          <View style={styles.words}><View style={[styles.ghost, styles.ghostTitle]} /><View style={[styles.ghost, styles.ghostLine]} /></View>
         </View>
       ))}
     </View>
@@ -344,18 +399,30 @@ const styleDefinitions = StyleSheet.create({
   thumbPill: { position: 'absolute', top: 3, left: 3, width: OPTION, height: 32, borderRadius: corner(16), backgroundColor: colors.bg, boxShadow: '0px 1px 4px rgba(0, 0, 0, 0.1)' },
   // On a dark page a shade lighter than its track, where a shadow would not show.
   thumbPillDark: { backgroundColor: colors.border },
-  time: { ...font('500'), color: colors.text },
   play: { position: 'absolute', textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 },
 
-  row: { flexDirection: 'row', minHeight: 84 },
-  date: { width: 46, justifyContent: 'center' },
-  dateDay: { ...typography.small, fontSize: 12, lineHeight: 16, color: colors.textMuted },
-  dateNumber: { ...font('400'), fontSize: 22, lineHeight: 26, letterSpacing: -0.6, color: colors.text, fontVariant: ['tabular-nums'] },
-  rowBody: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 10 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 68, paddingVertical: 11 },
   rowLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
-  thumb: { width: 60, height: 60, borderRadius: corner(14), overflow: 'hidden', backgroundColor: colors.surfaceAlt },
+  thumb: { width: THUMB, height: THUMB, borderRadius: corner(12), overflow: 'hidden', backgroundColor: colors.surfaceAlt },
+  thumbQuiet: { borderRadius: THUMB / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: withAlpha(colors.brand, 0.07) },
 
-  thumbQuiet: { alignItems: 'center', justifyContent: 'center', backgroundColor: withAlpha(colors.brand, 0.07) },
+  match: { paddingTop: 14, paddingBottom: 14, gap: spacing.sm },
+  matchTop: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.md },
+  matchPlace: { flexShrink: 1 },
+  matchBody: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  matchPhoto: { width: 76, height: 76, borderRadius: corner(14), overflow: 'hidden', backgroundColor: colors.surfaceAlt },
+  sides: { flex: 1, minWidth: 0 },
+  side: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 38 },
+  nobody: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceAlt },
+  sideName: { flex: 1, minWidth: 0, ...font('400'), fontSize: 17, lineHeight: 22, letterSpacing: -0.2, color: colors.textMuted },
+  sideWon: { ...font('500'), color: colors.text },
+  games: { flexDirection: 'row', gap: 10 },
+  game: { width: 22, alignItems: 'center' },
+  gameWide: { width: 30 },
+  gameNumber: { ...font('400'), fontWeight: '300', fontSize: 23, lineHeight: 28, letterSpacing: -0.5, color: colors.textMuted, fontVariant: ['tabular-nums'] },
+  gameWon: { ...font('500'), color: colors.text },
+  // Beside the games, out of the column's way, so every set lines up with the one under it.
+  tiebreak: { position: 'absolute', right: -3, top: 0, ...font('500'), fontSize: 10, lineHeight: 13, color: colors.textMuted },
 
   week: { flexDirection: 'row', gap: 6, marginBottom: 6 },
   weekday: { flex: 1, textAlign: 'center', ...font('400'), fontSize: 12, lineHeight: 16, color: colors.textMuted },
@@ -386,7 +453,6 @@ const styleDefinitions = StyleSheet.create({
 
   loading: { paddingTop: spacing.sm },
   ghost: { backgroundColor: colors.surfaceAlt, borderRadius: corner(6) },
-  ghostDate: { width: 24, height: 24 },
   ghostTitle: { width: '55%', height: 14 },
   ghostLine: { width: '35%', height: 12, marginTop: 6 },
 });
