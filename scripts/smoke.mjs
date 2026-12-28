@@ -2591,6 +2591,14 @@ const STEPS = [
       for (let i = 0; i < 16; i += 1) await page.key('ArrowUp');
       await page.waitFor({ label: /^When: Tomorrow at 6pm/ });
       if (await page.find({ label: /^I’m in: / })) throw new Error('Join instead showed while the wheel was still open');
+      // Repeat (Dec 28): the line says it as a routine, then back to once.
+      await page.reveal({ label: 'Every week' }, 20000);
+      await page.tap({ label: 'Every week' });
+      await page.waitFor({ label: /^When: [A-Z][a-z]+days at 6pm/ });
+      await sheetSettled(page);
+      await page.reveal({ label: 'Once' }, 20000);
+      await page.tap({ label: 'Once' });
+      await page.waitFor({ label: /^When: Tomorrow at 6pm/ });
       await tapLine(page, { label: /^When: Tomorrow at 6pm/ });
       await page.reveal({ label: /^I’m in: Priya’s Singles here Tomorrow 6pm$/ }, 20000);
       await page.waitFor({ text: /^Schedule mine · Tomorrow 6pm$/ });

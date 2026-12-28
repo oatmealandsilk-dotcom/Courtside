@@ -30,6 +30,8 @@ import { GamePanel, JoinInstead, Line, WhenPanel, WhereList, type LineState, typ
 import { anytimeOn, dayMoment, isAnytime } from '@/features/hits/anytime';
 import type { DayItem } from '@/components/hits/DayStrip';
 import type { WheelItem } from '@/components/hits/WhenWheel';
+import { RepeatPicker } from '@/components/hits/RepeatPicker';
+import { repeatTitle, repeatWords, type HitRepeat } from '@/features/hits/repeat';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { lastHitNow, loadLastHit, saveLastHit, type LastHit } from '@/features/hits/lastHit';
 import { useFindable } from '@/features/people/findable';
@@ -168,6 +170,9 @@ export default function NewHit() {
   const [mins, setMins] = useState(seed1?.mins ?? 18 * 60);
   // Look 1: the day alone, with no start time (features/hits/anytime).
   const [anytime, setAnytime] = useState(seed1?.anytime ?? false);
+  // Look 1: it comes round every week or two (features/hits/repeat). Never remembered: each time it is chosen.
+  const [repeats, setRepeats] = useState<HitRepeat | null>(null);
+  const noRepeat = useRef<string | null>(null);
   // Left open past 9pm on Today: on to tomorrow.
   useEffect(() => { if (!todayHas && day === 0) setDay(1); }, [todayHas, day]);
   const nextHour = HOURS.find((h) => aheadToday(h, false)) ?? 9;
@@ -337,7 +342,8 @@ export default function NewHit() {
           // The database keeps levels from 1 to 16.5 (a UTR of 15.6 or more would go past it, and fail to post).
           levelMax: level === 'mine' && rating ? Math.min(16.5, rating + step) : undefined,
           ...(inviting ? { audience, includeGroups: groupsOn, invitedIds: pickedUsers.map((u) => u.id) } : {}),
-        }, (took) => { invited.current = took; });
+          ...(look === '1' && repeats ? { repeats } : {}),
+        }, (took) => { invited.current = took; }, (why) => { noRepeat.current = why; });
         sentTo.current = recipients;
         // Look 1 opens filled in from your last hit next time (on this phone only).
         if (look === '1' && currentUser && posted.current) saveLastHit(currentUser.id, { place: where, minutes: mins, format, spots });
@@ -402,6 +408,8 @@ export default function NewHit() {
     const took = invited.current;
     // The invites didn't go: the store has already said so, and that note stays.
     if (inviting && to.length && took === null) return;
+    // Up, but only this once: the one thing to know.
+    if (noRepeat.current) { showToast({ title: 'Your hit is scheduled, but it won’t repeat', body: noRepeat.current, icon: 'alert-circle-outline', href: popUp.hitUp(id) }); return; }
     // Fewer than you ticked (the server leaves out anyone you can't invite): said, so nobody waits for them.
     const none = !!took && !took.length && to.length > 0;
     const body = none ? `${to.length === 1 ? `${namesOf(to)} can’t` : 'The people you picked can’t'} be invited.${audience === 'invite_only' && !groupsOn ? ' Nobody else can see it.' : ''}`
@@ -679,9 +687,9 @@ export default function NewHit() {
     const onTime = (i: number) => { setGuessWhen(false); setMins(times1[Math.min(times1.length - 1, Math.max(timeMin, i))]); };
     const ahead = daysAhead(start, now);
     const dayWord1 = ahead === 0 ? 'Today' : ahead === 1 ? 'Tomorrow' : ahead < 7 ? start.toLocaleDateString([], { weekday: 'long' }) : start.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
-    const whenTitle = anytime ? `${dayWord1}, anytime` : `${dayWord1} at ${clockWords(start)}`;
+    const whenTitle = repeats ? repeatTitle(start, repeats) : anytime ? `${dayWord1}, anytime` : `${dayWord1} at ${clockWords(start)}`;
     const onAnytime = (on: boolean) => { haptics.untap(); setGuessWhen(false); setAnytime(on); };
-    const whenSub = guessWhen ? `The next free evening · ${start.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}` : start.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+    const whenSub = repeats ? `${repeatWords(repeats)}, starting ${start.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}` : guessWhen ? `The next free evening · ${start.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}` : start.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
 
     // Where: your court and the nearest ones, each with how far, how many courts and lights, then Flexible.
     const keyOf = (p: HitRequest['place']) => (p.flexible ? 'flexible' : p.id ?? `typed:${p.name}`);
@@ -763,6 +771,7 @@ export default function NewHit() {
               <Line name="When" state={lineState('when')} onToggle={() => toggle('when')} done onLayout={placed('when')}
                 icon={(c) => <Ionicons name="calendar-clear-outline" size={21} color={c} />} title={whenTitle} sub={whenSub} nudged={nudged === 'when'}>
                 <WhenPanel days={dayItems} day={Math.max(0, day - dayOffset)} onDay={onDay} times={timeItems} time={Math.max(0, times1.indexOf(mins))} onTime={onTime} timeMin={timeMin} anytime={anytime} onAnytime={onAnytime} />
+                <RepeatPicker value={repeats} onChange={(v) => { if (v !== repeats) { haptics.untap(); setRepeats(v); } }} />
               </Line>
               <Line name="Where" state={lineState('where')} onToggle={() => toggle('where')} rule={ruleAbove('where', 'when')} onLayout={placed('where')}
                 icon={whereIcon} title={whereTitle} sub={place ? metaOf(place, false) : farLine} muted={!place} nudged={nudged === 'where'}>

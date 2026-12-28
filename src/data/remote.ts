@@ -757,7 +757,7 @@ const toActivity = (r: ActivityRow): DetectedActivity => ({
 const activitiesQuery = (me: ID, days = 14, limit = 150) => need().from('detected_activities').select('*').eq('user_id', me)
   .gte('ended_at', new Date(Date.now() - days * 86_400_000).toISOString()).order('started_at', { ascending: false }).limit(limit);
 
-interface HitRow { id: string; author_id: string; starts_at: string; place: { id?: string; name?: string; lat?: number; lng?: number; flexible?: unknown; near?: unknown; area?: unknown } | null; level_min: number | null; level_max: number | null; format: HitRequest['format']; spots: number; note: string | null; conversation_id: string | null; cancelled: boolean; created_at: string; hit_joins?: { user_id: string }[]; audience?: string | null; opens_at?: string | null; include_groups?: boolean | null; joined_count?: number | null ; saved_until?: string | null; saved_for?: number | null }
+interface HitRow { id: string; author_id: string; starts_at: string; place: { id?: string; name?: string; lat?: number; lng?: number; flexible?: unknown; near?: unknown; area?: unknown } | null; level_min: number | null; level_max: number | null; format: HitRequest['format']; spots: number; note: string | null; conversation_id: string | null; cancelled: boolean; created_at: string; hit_joins?: { user_id: string }[]; audience?: string | null; opens_at?: string | null; include_groups?: boolean | null; joined_count?: number | null ; saved_until?: string | null; saved_for?: number | null; repeat_weeks?: number | null }
 /** A flexible hit's place as saved (migration 187 rebuilds it on the server): its town and its rough area, nothing else. */
 const flexibleFrom = (p: Record<string, unknown>): HitRequest['place'] => {
   const near = nearWord(p.near);
@@ -778,6 +778,8 @@ const toHit = (r: HitRow): HitRequest => {
     levelMin: r.level_min ?? undefined, levelMax: r.level_max ?? undefined, format: r.format, spots: r.spots, note: r.note ?? undefined,
     conversationId: r.conversation_id ?? undefined, cancelled: r.cancelled, createdAt: r.created_at, joinedIds,
     ...(hiddenJoins ? { hiddenJoins } : {}),
+    // It comes round again (migration 277; none without it).
+    ...(r.repeat_weeks === 1 || r.repeat_weeks === 2 ? { repeats: r.repeat_weeks } : {}),
     // Who sees it first (migration 76). A database without it sends none of these: every hit is for everyone.
     ...(r.audience === 'invite_first' || r.audience === 'invite_only'
       ? { audience: r.audience, opensAt: r.opens_at ?? undefined, includeGroups: !!r.include_groups, invitedIds: [] as ID[] }
@@ -5467,6 +5469,16 @@ export const remote = {
   async freeSavedSpots(hitId: ID) {
     const { error } = await need().rpc('free_hit_spots', { hit: hitId });
     if (error) { fail('free hit spots')(error); throw new Error('That didn’t go through. Try again.'); }
+  },
+  /** Your own hit comes round every 1 or 2 weeks, at the same time by this zone's clock (migration 277). Asked once its invites have gone: they are what repeats. */
+  async repeatHit(hitId: ID, weeks: 1 | 2, zone: string) {
+    const { error } = await need().rpc('repeat_hit', { hit: hitId, weeks, zone });
+    if (error) { fail('repeat hit')(error); throw new Error(/too_many_repeats/.test(error.message) ? 'You already have 5 repeating hits. Stop one first.' : 'Schedule it again next time, or try later.'); }
+  },
+  /** No more after the one that is up (migration 277). */
+  async stopRepeating(hitId: ID) {
+    const { error } = await need().rpc('stop_repeating', { hit: hitId });
+    if (error) { fail('stop repeating')(error); throw new Error('That didn’t go through. It still repeats.'); }
   },
   /** "Open to everyone now", on your own invite-first hit (migration 76). */
   async openHitNow(hitId: ID) {

@@ -15,6 +15,8 @@ import { TipBubble } from '@/components/TipBubble';
 import type { HitRequest } from '@/data/types';
 import { audienceLine, isHitOpen, joinedCount, savedSpots, spotsFor, spotsWords } from '@/features/hits/audience';
 import { FORMAT_LABEL, hitWhen, levelText } from '@/features/hits/format';
+import { RepeatLine } from '@/features/hits/RepeatLine';
+import { confirmCallOff } from '@/features/hits/repeat';
 import { holdInPlace, letGoOfPlace } from '@/features/hits/order';
 import { canLeaveHit, useLeaveHit } from '@/features/hits/useLeaveHit';
 import { FLEXIBLE_COURT, isFlexibleHit, placeLabel } from '@/features/hits/flexible';
@@ -244,6 +246,7 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
             <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.tagText, full && styles.tagTextFull]}>{spotsWords(hit, currentUserId)}</Text>
           </View>
         </View>
+        <RepeatLine hit={hit} />
       </View>
       {hit.note ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.note} numberOfLines={3}>{hit.note}</Text> : null}
       {line ? (
@@ -300,7 +303,7 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.secondaryText}>Chat</Text>
               </SwipePressable>
             ) : null}
-            <SwipePressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} onPress={(e) => { e.stopPropagation?.(); confirm({ title: 'Call off this hit?', message: total ? `It comes off Open hits, and ${total === 1 ? 'the player who’s in gets' : `the ${total} players who are in get`} a note.` : 'It comes off Open hits.', confirmLabel: 'Call it off', destructive: true, onConfirm: () => actions.cancelHit(hit.id) }); }} style={({ pressed }) => [styles.button, styles.quietButton, twoLine && styles.buttonWide, pressed && styles.buttonPressed]}>
+            <SwipePressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} onPress={(e) => { e.stopPropagation?.(); confirmCallOff(hit, total, actions); }} style={({ pressed }) => [styles.button, styles.quietButton, twoLine && styles.buttonWide, pressed && styles.buttonPressed]}>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.dangerText}>Call off</Text>
             </SwipePressable>
           </View>

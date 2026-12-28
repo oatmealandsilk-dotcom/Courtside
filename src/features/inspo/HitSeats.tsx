@@ -12,6 +12,8 @@ import { audienceLine, isHitOpen, joinedCount, savedSpots, spotsFor, spotsWords 
 import { canLeaveHit, useLeaveHit } from '@/features/hits/useLeaveHit';
 import { FLEXIBLE_COURT, FLEXIBLE_LINE, isFlexibleHit } from '@/features/hits/flexible';
 import { FORMAT_LABEL, hitWhen, levelText } from '@/features/hits/format';
+import { RepeatLine } from '@/features/hits/RepeatLine';
+import { confirmCallOff } from '@/features/hits/repeat';
 import { afterReport } from '@/features/moderation/reportThanks';
 import { sameCourt } from '@/features/places/court';
 import { courtSurfaceOf, surfaceAdjective, surfaceKind, surfaceLabel, type SurfaceKind } from '@/features/places/courtSurface';
@@ -123,7 +125,7 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
     // In: you stay on the hit's page, which now has your seat filled and Open chat (HitCard does the same).
   };
   const cantMakeIt = useLeaveHit(hit);
-  const callOff = () => confirm({ title: 'Call off this hit?', message: total ? `It comes off Open hits, and ${total === 1 ? 'the player who’s in gets' : `the ${total} players who are in get`} a note.` : 'It comes off Open hits.', confirmLabel: 'Call it off', destructive: true, onConfirm: () => actions.cancelHit(hit.id) });
+  const callOff = () => confirmCallOff(hit, total, actions);
 
   const seats: { user: User; sub: string | null }[] = [
     ...(author ? [{ user: author, sub: isOfficial(author.id) ? null : levelLabel(author.profile) }] : []),
@@ -153,6 +155,7 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
       </View>
 
       <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={[styles.when, quiet && styles.whenQuiet]}>{hitWhen(hit.startsAt)}</Text>
+      <RepeatLine hit={hit} />
 
       {/* The court, with its small map; a tap opens its page. Your flexible hit: Set court where the map would be.
           With no court the row is not one item, so VoiceOver on iPhone reaches its words and Set court on their own. */}
