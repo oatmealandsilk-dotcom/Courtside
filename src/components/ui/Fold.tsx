@@ -248,12 +248,14 @@ const LIFTED: ViewStyle = { position: 'absolute', top: 0, left: 0, right: 0 };
  * up rather than jumping. The rows there when the list is first drawn are
  * simply there. A row that goes is kept, folding shut, where it was.
  */
-export function FoldList<T>({ items, keyOf, render, gap = 0, duration }: {
+export function FoldList<T>({ items, keyOf, render, gap = 0, duration, empty = null }: {
   items: readonly T[];
   keyOf: (item: T) => string;
   render: (item: T, index: number) => React.ReactNode;
   gap?: number;
   duration?: number;
+  /** Shown once the last row has folded away (or straight off, for a list that starts with none): "Nobody blocked". */
+  empty?: React.ReactNode;
 }) {
   const [leaving, setLeaving] = useState<Map<string, { item: T; at: number }>>(() => new Map());
   // The rows the last drawn list had, in order (kept after each draw, never during one).
@@ -284,6 +286,7 @@ export function FoldList<T>({ items, keyOf, render, gap = 0, duration }: {
     });
   }, [goingKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const drop = useCallback((key: string) => setLeaving((m) => { if (!m.has(key)) return m; const next = new Map(m); next.delete(key); return next; }), []);
+  if (!merged.length) return <>{empty}</>;
   return (
     <>
       {merged.map(({ key, item, going }, index) => (

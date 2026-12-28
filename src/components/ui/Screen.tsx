@@ -1,10 +1,10 @@
-import { PRESS_DIM } from '@/theme/press';
 import { pageScrollHeld, pageScrolledAt } from '@/features/navigation/scrollQuiet';
 import { remapFor, themes, useThemedStyles } from '@/theme/ThemeProvider';
 import { FadeCopy, FadeSpot, FadeText, type FadeLayer, type FadeStore } from '@/theme/ThemeFade';
 import React, { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ActivityIndicator, Animated, Dimensions, Keyboard, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import * as haptics from '@/lib/haptics';
+import { Press } from '@/components/Press';
 import { PullDisc, usePullDisc } from '@/components/PullDisc';
 import { NATIVE_PULL, REFRESH_NEW } from '@/features/topAlert/topAlertLook';
 import { PULL_DISARM, PULL_DISC, PULL_GAP, PULL_LAND_SLACK, PULL_LINE, PULL_MIN_SPIN, PULL_RETURN, WEB_PULL_LINE, fingerFor, pullFetch, pullRowLift, pullRowOpacity, rubberBand } from '@/lib/pullRefresh';
@@ -819,11 +819,11 @@ const ScreenBody = React.memo(function ScreenBody({
       constrain(
         <View style={[styles.header, !isPhone && styles.headerWide, headerBelow !== undefined ? { paddingBottom: headerBelow } : null]}>
           {onBack ? (
-            <Pressable
+            <Press reach={false}
               onPress={backOnce(onBack)}
               // Dims the moment it is touched (Oct 11, owner: "the back button in top left corner" felt slow):
-              // the answer comes before the page under it is ready, the way iPhone's own back button does.
-              style={({ pressed }) => [styles.back, BACK_WEB, pressed && { opacity: PRESS_DIM }]}
+              // the answer comes before the page under it is ready, the way iPhone's own back button does, and it eases back (Press).
+              style={[styles.back, BACK_WEB]}
               hitSlop={BACK_SLOP}
               accessibilityRole="button"
               accessibilityLabel="Go back"
@@ -834,7 +834,7 @@ const ScreenBody = React.memo(function ScreenBody({
                   <FadeSpot store={themeFade} render={(layers) => layers.map((layer) => <ChevronCopy key={layer.key} op={layer.op} color={themes[layer.theme].text} />)} />
                 </View>
               ) : <Ionicons name="chevron-back" size={22} color={colors.text} />}
-            </Pressable>
+            </Press>
           ) : null}
           <View style={styles.headerText}>
             {/* Measured at the usual size: more than one line there, and it steps down, staying down for this

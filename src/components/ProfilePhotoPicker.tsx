@@ -6,6 +6,7 @@ import { CircleCrop } from './CircleCrop';
 import { colors, font } from '@/theme';
 import { useTheme } from '@/theme/ThemeProvider';
 import { afterMenu } from '@/lib/confirm';
+import { Press } from '@/components/Press';
 /**
  * A round photo with a link under it that opens your photos. Your profile
  * uses it as it is; a group chat passes its own picture (`preview`) and
@@ -46,7 +47,7 @@ export function ProfilePhotoPicker({ value, name, onChange, label = 'Change prof
     {cropping ? <CircleCrop uri={cropping} onDone={(uri) => { setCropping(null); onChange(uri); }} onCancel={() => { setCropping(null); afterMenu(() => { if (here.current) void choose(); }); }} /> : null}
     {inline
       ? <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} onPress={() => { void choose(); }} style={({ pressed }) => pressed ? { opacity: 0.6 } : null}>{preview}</Pressable>
-      : <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} style={{alignItems:'center',gap:12}} onPress={() => { void choose(); }}>{preview ?? <Avatar name={name} seed={seed} uri={value} size={88}/>}<Text style={{color:colors.brand,...font('600')}}>{label}</Text></Pressable>}
+      : <Press accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} style={{alignItems:'center',gap:12}} onPress={() => { void choose(); }}>{preview ?? <Avatar name={name} seed={seed} uri={value} size={88}/>}<Text style={{color:colors.brand,...font('600')}}>{label}</Text></Press>}
     {!!error && <Text style={{color:colors.danger, ...(inline ? { paddingHorizontal: 16, paddingBottom: 12 } : null)}}>{error}</Text>}
   </View>;
 }

@@ -1,7 +1,8 @@
 import { PRESS_DIM } from '@/theme/press';
+import { Press } from '@/components/Press';
 import { plainList } from '@/components/plain/settingsCard';
 import React, { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { SwipePressable } from '@/components/SwipePressable';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -104,11 +105,11 @@ export function GroupInvitesSection({ onOpen, hideManage = false, invites }: {
           return (
             <View style={[styles.row, i > 0 && styles.line]}>
               <View style={LESS_AI ? styles.groupLine : undefined}>
-              <SwipePressable
+              <Press
                 accessibilityRole="link"
                 accessibilityLabel={`${who} invited you to ${inv.name}, ${inv.ask ? 'Ask to join' : 'Open'}, ${members}. Open it`}
                 onPress={() => open(`/g/${inv.groupId}`)}
-                style={({ pressed }) => [styles.group, pressed && styles.pressed]}
+                style={styles.group}
               >
                 <GroupTile name={inv.name} look={inv.look} size={44} />
                 <View style={styles.words}>
@@ -116,7 +117,7 @@ export function GroupInvitesSection({ onOpen, hideManage = false, invites }: {
                   <Text style={styles.name} numberOfLines={1}>{inv.name}</Text>
                   <Text style={styles.meta} numberOfLines={1}>{inv.ask ? 'Ask to join' : 'Open'} · {members}</Text>
                 </View>
-              </SwipePressable>
+              </Press>
               {/* The hand-made look (Oct 24): a small soft Join at the row's end, Not now a text link under the words. */}
               {LESS_AI && !PLAIN ? (
                 <SwipePressable
@@ -182,10 +183,10 @@ export function GroupInvitesSection({ onOpen, hideManage = false, invites }: {
                   <Text style={styles.problemText}>{p.text}</Text>
                   {/* Not on the Groups page itself, where it opened a second Groups page over the first (sweep Dec 15). */}
                   {p.full && !hideManage ? (
-                    <Pressable accessibilityRole="link" accessibilityLabel="Manage your groups" hitSlop={MANAGE_SLOP} onPress={() => open('/groups')}>
+                    <Press reach={false} accessibilityRole="link" accessibilityLabel="Manage your groups" hitSlop={MANAGE_SLOP} onPress={() => open('/groups')}>
                       <WebHitLayer slop={MANAGE_SLOP} />
                       <Text style={styles.link}>Manage</Text>
-                    </Pressable>
+                    </Press>
                   ) : null}
                 </View>
               ) : null}
@@ -213,7 +214,6 @@ const styleDefinitions = StyleSheet.create({
   row: { paddingVertical: spacing.md, paddingHorizontal: spacing.lg, gap: spacing.sm },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   group: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, ...(LESS_AI ? { flex: 1, minWidth: 0 } : null) },
-  pressed: { opacity: PRESS_DIM },
   words: { flex: 1, minWidth: 0, gap: 1 },
   who: { ...typography.small, color: colors.textMuted },
   name: { ...typography.body, ...font('600'), color: colors.text },

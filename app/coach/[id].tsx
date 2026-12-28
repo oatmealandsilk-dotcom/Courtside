@@ -1,4 +1,4 @@
-import { PRESS_DIM } from '@/theme/press';
+import { Press } from '@/components/Press';
 import { plainList } from '@/components/plain/settingsCard';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { PlayerName } from '@/components/PlayerName';
@@ -208,11 +208,11 @@ function CoachDetail() {
         </View>
       </View>
       {isOwner ? (
-        <Pressable accessibilityRole="link" onPress={() => router.push('/coach-studio')} style={({ pressed }) => [styles.ownerNote, pressed && { opacity: PRESS_DIM }]}>
+        <Press accessibilityRole="link" onPress={() => router.push('/coach-studio')} style={styles.ownerNote}>
           <Ionicons name="eye-outline" size={16} color={colors.textMuted} />
           <Text style={styles.ownerText}>{coach.listed ? 'This is your page, as players see it.' : 'Only you can see this until you list it.'} Edit it in your studio.</Text>
           <Ionicons name="chevron-forward" size={15} color={colors.textFaint} />
-        </Pressable>
+        </Press>
       ) : null}
       {user.bio ? <Text style={styles.bio}>{user.bio}</Text> : null}
       {LESS_AI ? (() => {
@@ -292,15 +292,15 @@ function CoachDetail() {
               <View style={styles.attached}>
                 <Ionicons name="videocam" size={18} color={colors.brand} />
                 <Text style={styles.attachedText} numberOfLines={1}>{video.label || 'Video'}</Text>
-                <Pressable accessibilityRole="button" accessibilityLabel="Remove video" hitSlop={8} onPress={() => setVideo(null)}>
+                <Press accessibilityRole="button" accessibilityLabel="Remove video" hitSlop={8} onPress={() => setVideo(null)}>
                   <Ionicons name="close-circle" size={20} color={colors.textFaint} />
-                </Pressable>
+                </Press>
               </View>
             ) : (
-              <Pressable accessibilityRole="button" onPress={attach} style={({ pressed }) => [styles.attach, pressed && { opacity: PRESS_DIM }]}>
+              <Press accessibilityRole="button" onPress={attach} style={styles.attach}>
                 <Ionicons name="videocam-outline" size={18} color={colors.text} />
                 <Text style={styles.attachText}>{formService.kind === 'video-review' ? 'Add your video' : 'Add a video (optional)'}</Text>
-              </Pressable>
+              </Press>
             )
           ) : null}
           {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -345,9 +345,9 @@ function CoachDetail() {
       <View style={styles.sectionHead}>
         <Text style={styles.sectionTitle}>Results</Text>
         {isOwner ? (
-          <Pressable accessibilityRole="button" onPress={() => setAddingResult((v) => !v)} hitSlop={8}>
+          <Press accessibilityRole="button" onPress={() => setAddingResult((v) => !v)} hitSlop={8}>
             <Text style={styles.link}>{addingResult ? 'Cancel' : 'Add a result'}</Text>
-          </Pressable>
+          </Press>
         ) : null}
       </View>
       {isOwner ? (
@@ -393,9 +393,9 @@ function CoachDetail() {
               <Text style={styles.formLead}>Rate {first}</Text>
               <View style={styles.starPick}>
                 {[1, 2, 3, 4, 5].map((i) => (
-                  <Pressable key={i} accessibilityRole="radio" accessibilityState={{ selected: reviewStars === i }} accessibilityLabel={`${i} star${i > 1 ? 's' : ''}`} onPress={() => setReviewStars(i)} hitSlop={8}>
+                  <Press key={i} accessibilityRole="radio" accessibilityState={{ selected: reviewStars === i }} accessibilityLabel={`${i} star${i > 1 ? 's' : ''}`} onPress={() => setReviewStars(i)} hitSlop={8}>
                     <Ionicons name={i <= reviewStars ? 'star' : 'star-outline'} size={20} color={i <= reviewStars ? colors.warning : colors.textFaint} />
-                  </Pressable>
+                  </Press>
                 ))}
               </View>
             </View>
@@ -403,9 +403,9 @@ function CoachDetail() {
           <Text style={styles.formLead}>{first} answered you. How did it go?</Text>
           <View style={styles.starPick}>
             {[1, 2, 3, 4, 5].map((i) => (
-              <Pressable key={i} accessibilityRole="radio" accessibilityState={{ selected: reviewStars === i }} accessibilityLabel={`${i} star${i > 1 ? 's' : ''}`} onPress={() => setReviewStars(i)} hitSlop={4}>
+              <Press key={i} accessibilityRole="radio" accessibilityState={{ selected: reviewStars === i }} accessibilityLabel={`${i} star${i > 1 ? 's' : ''}`} onPress={() => setReviewStars(i)} hitSlop={4}>
                 <Ionicons name={i <= reviewStars ? 'star' : 'star-outline'} size={28} color={colors.warning} />
-              </Pressable>
+              </Press>
             ))}
           </View>
           </>}

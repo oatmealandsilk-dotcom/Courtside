@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image as ExpoImage } from 'expo-image';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { Press } from '@/components/Press';
 import { ClipVideo } from '@/components/ClipVideo';
 import { ZoomableMedia, type HomeRect, type ZoomableMediaHandle } from '@/components/ZoomableMedia';
 import { pickFromDevice } from '@/components/MediaPicker';
@@ -46,9 +47,9 @@ export function AttachButton({ onPick, disabled, color, size = 22 }: { onPick: (
     } finally { setBusy(false); }
   };
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel="Add a photo or video" hitSlop={8} disabled={disabled || busy} onPress={pick} style={{ opacity: disabled ? 0.4 : 1 }}>
+    <Press accessibilityRole="button" accessibilityLabel="Add a photo or video" hitSlop={8} disabled={disabled || busy} onPress={pick} style={{ opacity: disabled ? 0.4 : 1 }}>
       {busy ? <ActivityIndicator size="small" color={colors.brand} /> : <Ionicons name="image-outline" size={size} color={color ?? colors.brand} />}
-    </Pressable>
+    </Press>
   );
 }
 
@@ -58,9 +59,9 @@ export function AttachedPreview({ media, onRemove }: { media: ReplyAttachment; o
     <View style={styles.preview}>
       {media.thumb ? <ExpoImage source={{ uri: media.thumb }} style={StyleSheet.absoluteFill} contentFit="cover" /> : <View style={[StyleSheet.absoluteFill, styles.blank]} />}
       {media.kind === 'video' ? <View style={styles.playBadge}><Ionicons name="play" size={12} color="#FFFFFF" /></View> : null}
-      <Pressable accessibilityRole="button" accessibilityLabel="Remove the photo or video" hitSlop={8} onPress={onRemove} style={styles.remove}>
+      <Press accessibilityRole="button" accessibilityLabel="Remove the photo or video" hitSlop={8} onPress={onRemove} style={styles.remove}>
         <Ionicons name="close" size={14} color="#FFFFFF" />
-      </Pressable>
+      </Press>
     </View>
   );
 }
@@ -99,23 +100,23 @@ export function ReplyMediaView({ media, onLongPress }: { media: ReplyAttachment;
             <ZoomableMedia ref={zoom} home={home} onDismiss={() => { setFull(false); setHome(undefined); }}>
               <ExpoImage source={{ uri: media.url }} style={StyleSheet.absoluteFill} contentFit="contain" cachePolicy="memory-disk" />
             </ZoomableMedia>
-            <Pressable accessibilityRole="button" accessibilityLabel="Close full screen" onPress={close} hitSlop={4} style={[styles.fullClose, { top: insets.top + 12 }]}>
+            <Press accessibilityRole="button" accessibilityLabel="Close full screen" onPress={close} hitSlop={4} style={[styles.fullClose, { top: insets.top + 12 }]}>
               <Ionicons name="close" size={22} color="white" />
-            </Pressable>
+            </Press>
           </GestureHandlerRootView>
         </SwipeArea></Modal>
       </>
     );
   }
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={playing ? 'Pause the video' : 'Play the video'} onPress={() => setPlaying((p) => !p)} onLongPress={onLongPress} delayLongPress={350} style={styles.media}>
+    <Press accessibilityRole="button" accessibilityLabel={playing ? 'Pause the video' : 'Play the video'} onPress={() => setPlaying((p) => !p)} onLongPress={onLongPress} delayLongPress={350} style={styles.media}>
       {playing ? <ClipVideo uri={media.url} poster={media.thumb} active muted={false} fit="cover" /> : (
         <>
           {media.thumb ? (later ? null : <ExpoImage source={{ uri: media.thumb }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" />) : <View style={[StyleSheet.absoluteFill, styles.blank]} />}
           <View style={styles.bigPlay}><Ionicons name="play" size={26} color="#FFFFFF" /></View>
         </>
       )}
-    </Pressable>
+    </Press>
   );
 }
 

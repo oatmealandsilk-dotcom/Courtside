@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { Press } from '@/components/Press';
 import { PersonRow } from '@/components/PersonRow';
 import { PeopleSkeleton } from '@/components/Skeleton';
 import { EmptyState, Screen } from '@/components/ui';
@@ -17,7 +18,6 @@ import { wayOn } from '@/lib/wayOn';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
-import { PRESS_DIM } from '@/theme/press';
 import { TextScale } from '@/theme/textScale';
 
 /*
@@ -119,9 +119,9 @@ function Suggested() {
                   <PersonRow key={r.user.id} user={r.user} reason={r.reason || undefined} first={i === 0} onPress={() => openPlayer(r.user.id, currentUserId)} onFollowed={keep} back={g.key === 'follows'} />
                 ))}
                 {g.rows.length > SHOWN ? (
-                  <Pressable accessibilityRole="button" accessibilityState={{ expanded: all }} onPress={() => setOpen((o) => (all ? o.filter((k) => k !== g.key) : [...o, g.key]))} style={({ pressed }) => [styles.more, pressed && { opacity: PRESS_DIM }]}>
+                  <Press accessibilityRole="button" accessibilityState={{ expanded: all }} onPress={() => setOpen((o) => (all ? o.filter((k) => k !== g.key) : [...o, g.key]))} style={styles.more}>
                     <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.moreText}>{all ? 'Fewer' : `Show all (${g.rows.length})`}</Text>
-                  </Pressable>
+                  </Press>
                 ) : null}
               </View>
             );

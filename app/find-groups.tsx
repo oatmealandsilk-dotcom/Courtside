@@ -1,6 +1,7 @@
 import { PRESS_DIM } from '@/theme/press';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Press } from '@/components/Press';
 import { TextBox } from '@/components/ui/TextBox';
 import { router } from 'expo-router';
 import { useDragDismiss } from '@/lib/dragDismiss';
@@ -377,9 +378,9 @@ function SearchBox({ value, onChangeText }: { value: string; onChangeText: (s: s
         style={styles.searchInput}
       />
       {value ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={14} onPress={() => onChangeText('')}>
+        <Press accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={14} onPress={() => onChangeText('')}>
           <Ionicons name="close-circle" size={17} color={colors.textFaint} />
-        </Pressable>
+        </Press>
       ) : null}
     </View>
   );

@@ -6,6 +6,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, spacing, typography } from '@/theme';
+import { Press } from '@/components/Press';
 
 /**
  * A carousel post's photos, side by side (Oct 15, owner: "can you make post
@@ -141,7 +142,7 @@ export function PhotoCarousel({ uris, index, onIndex, renderPage, bottomRoom = 0
       {/* A dot for each photo; each one is also a way straight to that photo. */}
       <View pointerEvents="box-none" style={[styles.dots, { bottom: 10 + bottomRoom }]}>
         {uris.map((uri, i) => (
-          <Pressable
+          <Press
             key={`${i}:${uri}`}
             accessibilityRole="button"
             accessibilityLabel={`Show photo ${i + 1} of ${count}`}

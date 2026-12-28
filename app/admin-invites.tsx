@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { CopyMark, useCopied } from '@/components/CopyMark';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { Avatar, DottedRule, EmptyState, Screen } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
@@ -89,6 +90,7 @@ const ownRates = (rows: InviteSummaryRow[] | null) => (rows ?? [])
  */
 export default function AdminInvites() {
   const styles = useThemedStyles(styleDefinitions);
+  const { copied, say } = useCopied();
   const { currentUser } = useApp();
   const [rows, setRows] = useState<InviteSummaryRow[] | null>(null);
   const [error, setError] = useState('');
@@ -132,7 +134,7 @@ export default function AdminInvites() {
   const copyLink = async (row: InviteSummaryRow) => {
     await Clipboard.setStringAsync(inviteLink(row.handle));
     haptics.tap();
-    showToast({ title: `Copied @${row.handle}'s link`, icon: 'link-outline' });
+    say(row.id);
   };
 
   // Players (at their rate) and downloads from their link (50¢ each) in one payout.
@@ -255,9 +257,9 @@ export default function AdminInvites() {
 
   // The link pill every row ends with.
   const copyPill = (row: InviteSummaryRow) => (
-    <Pressable accessibilityRole="button" accessibilityLabel={`Copy @${row.handle}'s invite link`} hitSlop={8} onPress={() => void copyLink(row)} style={({ pressed }) => [styles.copy, pressed && styles.pressed]}>
-      <Ionicons name="link-outline" size={14} color={colors.text} />
-      <Text style={styles.copyText}>Copy link</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel={copied === row.id ? `Copied @${row.handle}'s invite link` : `Copy @${row.handle}'s invite link`} hitSlop={8} onPress={() => void copyLink(row)} style={({ pressed }) => [styles.copy, pressed && styles.pressed]}>
+      <CopyMark done={copied === row.id} icon="link-outline" color={colors.text} />
+      <Text style={styles.copyText} accessibilityLiveRegion="polite">{copied === row.id ? 'Copied' : 'Copy link'}</Text>
     </Pressable>
   );
   // Name, handle and anything flagged; pressing it shows their people. Never wraps the other buttons
@@ -451,7 +453,8 @@ const styleDefinitions = StyleSheet.create({
   meta: { ...typography.small, color: colors.textMuted, fontVariant: ['tabular-nums'] },
   flag: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', marginTop: 2 },
   flagText: { ...typography.smallStrong, color: colors.warning },
-  copy: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 30, paddingHorizontal: 12, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surfaceAlt },
+  // One width whichever it says, so nothing beside it moves.
+  copy: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minWidth: 104, gap: 4, height: 30, paddingHorizontal: 12, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surfaceAlt },
   copyText: { ...typography.smallStrong, color: colors.text },
   numbers: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, paddingLeft: AVATAR + spacing.md },
   num: { gap: 0 },

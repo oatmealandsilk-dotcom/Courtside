@@ -1,9 +1,9 @@
-import { PRESS_DIM } from '@/theme/press';
 import React, { useEffect, useMemo, useState } from 'react';
-import { AppState, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, Linking, Platform, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 
+import { Press } from '@/components/Press';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { Avatar, Button, Screen } from '@/components/ui';
 import type { ContactMatch } from '@/data/types';
@@ -133,11 +133,11 @@ export default function FindContacts() {
         <View style={styles.results}>
           {/* Not when "Let people find me from their contacts" is off (migration 89): a number would find no one to you. */}
           {PHONE_LINKING && !hasPhone && prefs.contactsFindable ? (
-            <Pressable accessibilityRole="link" onPress={() => router.push('/link-phone')} style={({ pressed }) => [styles.nudge, pressed && { opacity: PRESS_DIM }]}>
+            <Press accessibilityRole="link" onPress={() => router.push('/link-phone')} style={styles.nudge}>
               <Ionicons name="call-outline" size={18} color={colors.brand} />
               <Text style={styles.nudgeText}>Link your phone number so friends can find you too</Text>
               <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
-            </Pressable>
+            </Press>
           ) : null}
 
           <Text style={styles.section}>On CourtSide{found.length ? ` · ${found.length}` : ''}</Text>
@@ -146,14 +146,14 @@ export default function FindContacts() {
             const on = following.has(match.id);
             return (
               <View key={match.id} style={styles.row}>
-                <Pressable accessibilityRole="link" accessibilityLabel={`Open ${shownName(match)}'s profile`} onPress={() => router.push(`/user/${match.id}`)} style={styles.who}>
+                <Press accessibilityRole="link" accessibilityLabel={`Open ${shownName(match)}'s profile`} onPress={() => router.push(`/user/${match.id}`)} style={styles.who}>
                   <Avatar name={match.name || match.handle} seed={match.id} uri={match.avatarUrl} size={44} />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.name} numberOfLines={1}>{shownName(match)}</Text>
                     {/* Their real name is the only name (Dec 15: the @handle is on their profile); under it, who they are in your phone. */}
                     {contactName ? <Text style={styles.meta} numberOfLines={1}>{contactName} in your contacts</Text> : null}
                   </View>
-                </Pressable>
+                </Press>
                 {/* The pill knows about an ask sent to a private account: it reads Requested, not Follow. */}
                 <FollowPill small soft={LESS_AI_ROUND2} following={on} userId={match.id} name={match.name || match.handle} onPress={() => { const who = users.find((u) => u.id === match.id); if (on && who) confirmUnfollow(who, () => actions.toggleFollow(match.id)); else actions.toggleFollow(match.id); }} />
               </View>
@@ -170,9 +170,9 @@ export default function FindContacts() {
                   <Text style={styles.meta} numberOfLines={1}>{c.phones[0]}</Text>
                 </View>
               </View>
-              <Pressable accessibilityRole="button" accessibilityLabel={`Invite ${c.name} by text`} onPress={() => invite(c)} hitSlop={buttonShape.smallSlop} style={({ pressed }) => [styles.pill, styles.pillOff, pressed && { opacity: PRESS_DIM }]}>
+              <Press accessibilityRole="button" accessibilityLabel={`Invite ${c.name} by text`} onPress={() => invite(c)} hitSlop={buttonShape.smallSlop} style={[styles.pill, styles.pillOff]}>
                 <Text style={[styles.pillText, styles.pillTextOff]}>Invite</Text>
-              </Pressable>
+              </Press>
             </View>
           ))}
           {others.length > shown ? <Button label={`Show more (${others.length - shown})`} variant="ghost" onPress={() => setShown((n) => n + PAGE)} full /> : null}

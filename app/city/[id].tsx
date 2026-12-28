@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { Easing, interpolate, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withDelay, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 
+import { Press } from '@/components/Press';
 import { Avatar, Button, EmptyState, Screen } from '@/components/ui';
 import { Glass } from '@/components/ui/Glass';
 import { ClipVideo } from '@/components/ClipVideo';
@@ -224,21 +225,21 @@ export default function CityPage() {
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.faces} style={styles.facesScroll}>
             {mine && currentUser ? (
-              <Pressable accessibilityRole="button" accessibilityLabel="Up to hit: tell players here you are up today" onPress={() => router.push('/open-to-hit')} style={({ pressed }) => [styles.face, pressed && { opacity: PRESS_DIM }]}>
+              <Press accessibilityRole="button" accessibilityLabel="Up to hit: tell players here you are up today" onPress={() => router.push('/open-to-hit')} style={styles.face}>
                 <OpenRing open={isOpenToHit(currentUser)} hairline size={56} halo="small">
                   <Avatar name={currentUser.name} seed={currentUser.avatarSeed} uri={currentUser.avatarUrl} size={56} />
                 </OpenRing>
                 <View style={styles.plus}><Ionicons name="add" size={15} color={colors.brandInk} /></View>
                 <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.faceName}>Up to hit</Text>
                 <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.faceMeta}> </Text>
-              </Pressable>
+              </Press>
             ) : null}
             {upShown.map(({ user, till }) => (
-              <Pressable key={user.id} accessibilityRole="link" accessibilityLabel={`${user.name}, up to hit today, ${till}. Open profile`} onPress={() => openPlayer(user.id, currentUserId)} style={({ pressed }) => [styles.face, pressed && { opacity: PRESS_DIM }]}>
+              <Press key={user.id} accessibilityRole="link" accessibilityLabel={`${user.name}, up to hit today, ${till}. Open profile`} onPress={() => openPlayer(user.id, currentUserId)} style={styles.face}>
                 <OpenRing open size={56} halo="small"><Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={56} /></OpenRing>
                 <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.faceName}>{user.name.split(' ')[0]}</Text>
                 <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.faceMeta}>{till}</Text>
-              </Pressable>
+              </Press>
             ))}
             {/* Then the regulars: no ring (that means up today), and when they usually play. */}
             {fill.length && (mine || upShown.length) ? <FillDivider size={56} /> : null}
@@ -466,7 +467,7 @@ function Hero({ cityName, month, clip, post, author, height, top, playing }: { c
   const styles = useThemedStyles(styleDefinitions);
   const video = post?.videoUrl ?? null;
   return (
-    <Pressable
+    <Press
       accessibilityRole="link"
       accessibilityLabel={`Most watched clip in ${cityName}${isAllTime(month) ? '' : ' this month'}, by ${author.name}. Open clip`}
       onPress={() => openPost(post, clip.postId)}
@@ -488,7 +489,7 @@ function Hero({ cityName, month, clip, post, author, height, top, playing }: { c
         </View>
       </View>
       {video ? <View pointerEvents="none" style={styles.muted}><Ionicons name="volume-mute" size={14} color={colors.onMedia} /></View> : null}
-    </Pressable>
+    </Press>
   );
 }
 
@@ -507,13 +508,13 @@ function TopBar({ name, top, heroH, offsetY }: { name: string; top: number; hero
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.barGround, ground]} />
       <View pointerEvents="box-none" style={[styles.barRow, { marginTop: top }]}>
         {/* A press dims the chevron inside the glass, never the glass itself (on an iPhone, glass under a fading parent can turn see-through and stay so). */}
-        <Pressable accessibilityRole="button" accessibilityLabel="Go back" hitSlop={6} onPress={() => goBack()} style={styles.back}>
+        <Press accessibilityRole="button" accessibilityLabel="Go back" hitSlop={6} onPress={() => goBack()} style={styles.back}>
           {({ pressed }) => (
             <Glass radius={19} tint={dark ? colors.surfaceAlt : undefined} style={styles.backGlass}>
               <Ionicons name="chevron-back" size={21} color={colors.text} style={[styles.backGlyph, pressed && { opacity: PRESS_DIM }]} />
             </Glass>
           )}
-        </Pressable>
+        </Press>
         <Animated.Text numberOfLines={1} style={[styles.barTitle, title]}>{name}</Animated.Text>
         <View style={styles.barEnd} />
       </View>
@@ -552,7 +553,7 @@ function Rise({ at, height, listY, offsetY, seeH, clock, reduced, style, childre
 function PlayerRow({ p, line = false, sub = null, onPress }: { p: PlayerLine; line?: boolean; sub?: string | null; onPress: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
-    <Pressable accessibilityRole="link" accessibilityLabel={`${ordinal(p.rank)}, ${p.me ? 'you' : p.user.name}, ${sessionsWords(p.sessions)}`} onPress={onPress} style={({ pressed }) => [styles.playerRow, p.me ? styles.rowMine : line && styles.line, pressed && { opacity: PRESS_DIM }]}>
+    <Press accessibilityRole="link" accessibilityLabel={`${ordinal(p.rank)}, ${p.me ? 'you' : p.user.name}, ${sessionsWords(p.sessions)}`} onPress={onPress} style={[styles.playerRow, p.me ? styles.rowMine : line && styles.line]}>
       {/* 1st to 3rd on a coin of their metal (round 3). */}
       <View style={styles.rankCol}>
         {hasCoin(p.rank)
@@ -568,7 +569,7 @@ function PlayerRow({ p, line = false, sub = null, onPress }: { p: PlayerLine; li
         {sub ? <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={styles.subMine}>{sub}</Text> : null}
       </View>
       <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.value, p.me && styles.mineInk]}>{p.sessions}</Text>
-    </Pressable>
+    </Press>
   );
 }
 

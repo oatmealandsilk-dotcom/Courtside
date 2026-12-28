@@ -6,6 +6,7 @@ import { router, usePathname } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Press } from '@/components/Press';
 import { Button } from '@/components/ui';
 import { rememberShareTarget } from '@/features/invite/referral';
 import { colors, radius, spacing, typography } from '@/theme';
@@ -153,15 +154,15 @@ function XJoinSheet() {
         <Button label="Log in" variant="secondary" full style={styles.outline} onPress={() => { void go(false); }} />
       </View>
       {report ? (
-        <Pressable accessibilityRole="link" hitSlop={6} onPress={() => { void Linking.openURL(`mailto:support@courtsidebase.com?subject=${encodeURIComponent(`Report ${report}`)}`); closeJoinSheet(); }} style={styles.quiet}>
+        <Press accessibilityRole="link" hitSlop={6} onPress={() => { void Linking.openURL(`mailto:support@courtsidebase.com?subject=${encodeURIComponent(`Report ${report}`)}`); closeJoinSheet(); }} style={styles.quiet}>
           <Ionicons name="flag-outline" size={14} color={colors.textMuted} />
           <Text style={styles.quietText}>No account? <Text style={styles.quietLink}>Email us about it</Text></Text>
-        </Pressable>
+        </Press>
       ) : null}
-      <Pressable accessibilityRole="link" accessibilityLabel="Get the iPhone app" hitSlop={8} onPress={() => { noteAppTap(); void Linking.openURL(appStoreUrl()); }} style={styles.quiet}>
+      <Press accessibilityRole="link" accessibilityLabel="Get the iPhone app" hitSlop={8} onPress={() => { noteAppTap(); void Linking.openURL(appStoreUrl()); }} style={styles.quiet}>
         <Ionicons name="logo-apple" size={14} color={colors.textMuted} />
         <Text style={styles.quietText}>Get the iPhone app</Text>
-      </Pressable>
+      </Press>
     </View>
   );
 

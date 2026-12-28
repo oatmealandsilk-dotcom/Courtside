@@ -1,10 +1,10 @@
-import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { Easing, FadeIn, FadeInDown, FadeOut, LinearTransition } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 
+import { Press } from '@/components/Press';
 import { CommentRow, replyIndent } from '@/components/CommentRow';
 import { JumpFlash, useJump } from '@/components/JumpTo';
 import type { Comment, ID } from '@/data/types';
@@ -241,17 +241,17 @@ export function CommentThread({ thread, big = false, plain = false, open, onTogg
       {open ? thread.replies.map((c) => row(c, true)) : null}
       {count ? (
         <Animated.View key={`${thread.top.id}:toggle`} entering={moves && drawn.current ? TOGGLE_IN_WEB : undefined} layout={moves ? ROW_GLIDE : undefined} exiting={moves ? ROW_OUT : undefined} style={[styles.toggleWrap, { marginLeft: replyIndent(big, plain) }]}>
-        <Pressable
+        <Press
           accessibilityRole="button"
           accessibilityState={{ expanded: open }}
           accessibilityLabel={open ? 'Hide replies' : `View ${count} ${count === 1 ? 'reply' : 'replies'}`}
           hitSlop={{ top: 4, bottom: 8, left: 8, right: 24 }}
           onPress={onToggle}
-          style={({ pressed }) => [styles.toggle, pressed && { opacity: PRESS_DIM }]}
+          style={styles.toggle}
         >
           <View style={styles.dash} />
           <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.toggleText, big && styles.toggleTextBig, plain && styles.toggleTextPlain]}>{open ? 'Hide replies' : `View ${count} ${count === 1 ? 'reply' : 'replies'}`}</Text>
-        </Pressable>
+        </Press>
         </Animated.View>
       ) : null}
     </>

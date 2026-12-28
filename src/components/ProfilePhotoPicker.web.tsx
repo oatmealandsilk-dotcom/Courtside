@@ -3,6 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import { Avatar } from './ui';
 import { useTheme } from '@/theme/ThemeProvider';
 import { colors, font } from '@/theme';
+import { Press } from '@/components/Press';
 /**
  * A round photo with a link under it that opens the computer's files. Your
  * profile uses it as it is; a group chat passes its own picture (`preview`)
@@ -54,10 +55,10 @@ export function ProfilePhotoPicker({ value, name, onChange, label = 'Change prof
     }}/>
     {inline
       ? <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} onPress={() => input.current?.click()} style={({ pressed }) => pressed ? { opacity: 0.6 } : null}>{preview}</Pressable>
-      : <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} onPress={() => input.current?.click()} style={{alignItems:'center',gap:12}}>
+      : <Press accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label} onPress={() => input.current?.click()} style={{alignItems:'center',gap:12}}>
           {preview ?? <Avatar name={name} seed={seed} uri={value} size={88}/>}
           <Text style={{color:colors.brand,...font('600')}}>{label}</Text>
-        </Pressable>}
+        </Press>}
     {!!error && <Text style={{color:colors.danger, ...(inline ? { paddingHorizontal: 16, paddingBottom: 12 } : null)}}>{error}</Text>}
   </View>;
 }

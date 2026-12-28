@@ -1,8 +1,8 @@
-import { PRESS_DIM } from '@/theme/press';
 import React from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { Press } from '@/components/Press';
 import type { PickedMedia } from '@/components/MediaPicker';
 import { PreparingRing } from '@/components/PreparingRing';
 import { SEVERAL_PHOTOS_EVERYWHERE } from '@/features/compose/carousel';
@@ -31,10 +31,10 @@ export function CarouselStrip({ photos, max, onRemove, onAdd, adding = false }: 
   const plus = adding ? <PreparingRing size={22} /> : <Ionicons name="add" size={22} color={colors.textMuted} />;
   if (photos.length < 2) {
     return (
-      <Pressable accessibilityRole="button" accessibilityLabel="Add more photos" accessibilityState={{ busy: adding }} onPress={onAdd} style={({ pressed }) => [styles.first, pressed && { opacity: PRESS_DIM }]}>
+      <Press accessibilityRole="button" accessibilityLabel="Add more photos" accessibilityState={{ busy: adding }} onPress={onAdd} style={styles.first}>
         <View style={[styles.tile, styles.add]}>{plus}</View>
         <Text style={styles.firstText}>Add more photos</Text>
-      </Pressable>
+      </Press>
     );
   }
   return (
@@ -46,15 +46,15 @@ export function CarouselStrip({ photos, max, onRemove, onAdd, adding = false }: 
           <View key={photo.uri ?? i} style={styles.tile}>
             <Image accessibilityIgnoresInvertColors source={{ uri: photo.thumbnailUrl ?? photo.uri }} resizeMode="cover" style={StyleSheet.absoluteFill} accessibilityLabel={i === 0 ? 'Photo 1, the cover' : `Photo ${i + 1}`} />
             {i === 0 ? <View pointerEvents="none" style={styles.coverTag}><Text style={styles.coverText}>Cover</Text></View> : null}
-            <Pressable accessibilityRole="button" accessibilityLabel={`Remove photo ${i + 1}`} hitSlop={8} onPress={() => onRemove(i)} style={styles.remove}>
+            <Press accessibilityRole="button" accessibilityLabel={`Remove photo ${i + 1}`} hitSlop={8} onPress={() => onRemove(i)} style={styles.remove}>
               <Ionicons name="close" size={13} color={colors.onMedia} />
-            </Pressable>
+            </Press>
           </View>
         ))}
         {full ? null : (
-          <Pressable accessibilityRole="button" accessibilityLabel="Add more photos" accessibilityState={{ busy: adding }} onPress={onAdd} style={({ pressed }) => [styles.tile, styles.add, SEVERAL_PHOTOS_EVERYWHERE ? null : styles.addDashed, pressed && { opacity: PRESS_DIM }]}>
+          <Press accessibilityRole="button" accessibilityLabel="Add more photos" accessibilityState={{ busy: adding }} onPress={onAdd} style={[styles.tile, styles.add, SEVERAL_PHOTOS_EVERYWHERE ? null : styles.addDashed]}>
             {plus}
-          </Pressable>
+          </Press>
         )}
       </ScrollView>
       {full ? <Text style={styles.note}>{`${max} photos is the most a post can hold.`}</Text> : null}

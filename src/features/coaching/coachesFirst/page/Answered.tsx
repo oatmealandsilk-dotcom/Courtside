@@ -2,10 +2,9 @@ import React, { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 
-import { SwipePressable } from '@/components/SwipePressable';
+import { Press } from '@/components/Press';
 import { relativeTime } from '@/lib/format';
 import { colors, font, spacing, typography } from '@/theme';
-import { PRESS_DIM } from '@/theme/press';
 import { TextScale } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { ClipStill, useStill } from '../ClipStill';
@@ -24,11 +23,11 @@ export function Answered({ first, answer }: { first: string; answer: AnsweredYou
   const said = useMemo(() => cutToLines(answer.words, { width, size: SIZE * scale, lines: 3 }), [answer.words, width, scale]);
   const ago = relativeTime(answer.at);
   return (
-    <SwipePressable
+    <Press
       accessibilityRole="link"
       accessibilityLabel={`${first} answered you, ${ago}. ${answer.question.title}. ${answer.words}`}
       onPress={() => router.push(`/coach-question/${answer.question.id}`)}
-      style={({ pressed }) => [styles.block, pressed && styles.pressed]}
+      style={styles.block}
     >
       <View style={styles.with}>
         <View style={styles.words}>
@@ -44,13 +43,12 @@ export function Answered({ first, answer }: { first: string; answer: AnsweredYou
         {clip ? <ClipStill clip={clip} /> : null}
       </View>
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.said} numberOfLines={3}>{said.text}{said.cut ? <>… <Text style={styles.more}>more</Text></> : null}</Text>
-    </SwipePressable>
+    </Press>
   );
 }
 
 const styleDefinitions = StyleSheet.create({
   block: { paddingTop: 24, gap: spacing.xs },
-  pressed: { opacity: PRESS_DIM },
   with: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.lg },
   words: { flex: 1, minWidth: 0 },
   who: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 9, minHeight: 22 },

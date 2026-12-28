@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { Press } from '@/components/Press';
 import { plainList } from '@/components/plain/settingsCard';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
@@ -88,11 +89,11 @@ export default function InviteClaim() {
                 <View key={p.id} style={styles.person}>
                   <Avatar name={p.name || p.handle} seed={p.id} uri={p.avatarUrl} size={40} style={styles.personAvatar} />
                   <View style={[styles.personBody, i > 0 && styles.rowLine]}>
-                    <Pressable accessibilityRole="link" accessibilityLabel={`${name}, open profile`} onPress={() => router.push(`/user/${p.id}`)} style={styles.personWords}>
+                    <Press accessibilityRole="link" accessibilityLabel={`${name}, open profile`} onPress={() => router.push(`/user/${p.id}`)} style={styles.personWords}>
                       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personName} numberOfLines={1}>{name}</Text>
                       {/* The time first: on a small phone a long handle gives way, never when they joined. */}
                       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personNote} numberOfLines={1}>{`Joined ${relativeTime(p.joinedAt)}`}{p.name ? ` · @${p.handle}` : ''}</Text>
-                    </Pressable>
+                    </Press>
                     {st ? (
                       <View style={[styles.pill, st === 'accepted' && styles.pillOn, st === 'declined' && styles.pillNo]} accessible accessibilityLabel={stWord}>
                         {st === 'accepted' ? <Ionicons name="checkmark-circle" size={14} color={colors.brand} /> : null}

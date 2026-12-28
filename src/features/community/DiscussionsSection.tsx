@@ -4,6 +4,7 @@ import Reanimated, { Easing, runOnJS, useAnimatedReaction, useAnimatedStyle, use
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { Press } from '@/components/Press';
 import { Pop } from '@/components/ui/Fold';
 import { Chip, EmptyState } from '@/components/ui';
 import { QuestionCard, TOPIC_META } from '@/components/QuestionCard';
@@ -19,7 +20,6 @@ import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useApp } from '@/store/AppContext';
 import { TextScale, buttonShape, colors, lift, radius, spacing, typography } from '@/theme';
 import { LESS_AI_DISCUSS, corner } from '@/theme/look';
-import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 
 /*
@@ -243,11 +243,11 @@ export const DiscussionsSection = React.memo(function DiscussionsSection({ tab, 
           {/* Nothing here: the empty state below says so, not "0 threads" over it. */}
           <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.sortCount}>{visible.length === 0 ? '' : visible.length === 1 ? '1 thread' : `${visible.length} threads`}</Text>
           <View>
-            <Pressable accessibilityRole="button" accessibilityLabel={`Sort: ${SORT_LABEL[sort]}`} accessibilityState={{ expanded: sortOpen }} onPress={() => setSortOpen((o) => !o)} hitSlop={8} style={({ pressed }) => [styles.sortButton, pressed && { opacity: PRESS_DIM }]}>
+            <Press accessibilityRole="button" accessibilityLabel={`Sort: ${SORT_LABEL[sort]}`} accessibilityState={{ expanded: sortOpen }} onPress={() => setSortOpen((o) => !o)} hitSlop={8} style={styles.sortButton}>
               <Ionicons name="swap-vertical" size={14} color={colors.textMuted} />
               <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.sortButtonText}>{SORT_LABEL[sort]}</Text>
               <Ionicons name={sortOpen ? 'chevron-up' : 'chevron-down'} size={13} color={colors.textMuted} />
-            </Pressable>
+            </Press>
             {/* It grows out of the Sort button and shrinks back into it (Oct 22 sweep, item 12). */}
             <Pop open={sortOpen} style={styles.sortMenu}>
                 {(['new', 'hot', 'top', 'unanswered'] as const).map((key, i) => (
@@ -327,9 +327,9 @@ export const DiscussionsSection = React.memo(function DiscussionsSection({ tab, 
           ))}
           {/* The count sits once, above the list; the end of the list is just its end. */}
           {rest.length > slice.length || serverHasMore ? (
-            <Pressable ref={listEnd} accessibilityRole="button" onPress={showMore} style={({ pressed }) => [styles.more, pressed && { opacity: PRESS_DIM }]}>
+            <Press ref={listEnd} accessibilityRole="button" onPress={showMore} style={styles.more}>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.moreText}>Show more threads</Text>
-            </Pressable>
+            </Press>
           ) : null}
         </View>
       )}
