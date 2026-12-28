@@ -24,6 +24,7 @@ import { webHitArea } from '@/lib/webHitArea';
 import { TextScale } from '@/theme/textScale';
 import { earningsGlow, earningsLook } from './earningsLook';
 import { EarningsGlow } from './EarningsGlow';
+import { useMyShopSales } from '@/features/merch/codes';
 import { PickAction, stepNote, stepSpoken, stepTitle, useRewardPicks, type RewardPicks } from './RewardPicks';
 
 // The code chip's box on the website: 44 tall round the 30 chip.
@@ -150,6 +151,8 @@ export function AffiliateDashboard({ stats, people, peopleAsked, userId, code, l
       </View>
 
       <FromYourLink link={stats.link} />
+
+      <ShopSalesCard userId={userId} code={code} />
 
       {onClaim ? <ClaimRow people={claimable ?? null} onPress={onClaim} /> : null}
 
@@ -504,7 +507,32 @@ function FromYourLink({ link }: { link?: LinkDownloads }) {
   );
 }
 
-function LinkRow({ label, value, note, line }: { label: string; value: number; note?: string; line?: boolean }) {
+/**
+ * Their code in the Shop (Dec 28, migration 282): what it takes off, what they get, and what it has made. Its own
+ * money, paid apart from the players' at the top. Not there until the owner switches codes on. Never who bought.
+ */
+function ShopSalesCard({ userId, code }: { userId: string; code: string }) {
+  const styles = useThemedStyles(styleDefinitions);
+  const sales = useMyShopSales(userId);
+  if (!sales) return null;
+  return (
+    <View style={styles.card}>
+      <Text style={styles.cardTitle}>Shop sales</Text>
+      {sales.on ? (
+        <Text style={styles.cardLead}>
+          Anyone who types <Text style={styles.strong}>{code}</Text> in the Shop gets {sales.discountPercent}% off, and you get {sales.cutPercent}% of what they pay for the piece.
+        </Text>
+      ) : null}
+      <View style={styles.linkRows}>
+        <LinkRow label="Sold with your code" value={sales.sold} />
+        <LinkRow label="Paid" value={dollars(sales.paidCents)} line note={sales.lastPaidAt ? `Last paid ${shortDate(sales.lastPaidAt)}` : undefined} />
+        <LinkRow label="Owed" value={dollars(sales.owedCents)} line />
+      </View>
+    </View>
+  );
+}
+
+function LinkRow({ label, value, note, line }: { label: string; value: number | string; note?: string; line?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
     <View style={[styles.linkRow, line && styles.rowLine]} accessible accessibilityLabel={`${label}: ${value}${note ? `. ${note}` : ''}`}>

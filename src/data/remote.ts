@@ -26,7 +26,7 @@ import { blankVideoLocation } from '@/lib/videoLocation';
 import { noteStep } from '@/lib/crashReporting';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Crypto from 'expo-crypto';
-import type { AutoLogAudience, LitCourt, Answer, FriendStreak, ChatEvent, ChatPhoto, Coach, CoachResult, CoachReview, CoachService, CoachSpecialty, DailyHealth, DetectedActivity, IntegrationProvider, CoachQuestion, CoachReply, CoachingRequest, Comment, Conversation, HiddenWords, HiddenWordsKind, ID, Message, Notification, PaymentMethod, PlayerProfile, PlayerStats, Post, PracticeSession, HitRequest, CourtNote, LastSeen, MapPlace, MapVisibility, TaggedCourt, Question, Removed, RemovedItem, ReviewRequest, ReviewStatus, Story, SurfacePreference, TakedownKind, TakedownReason, Tip, TournamentEntry, User, PublicStreak, CoachApplication, RatingCheckEntry, SkillSystem, CourtAccess, CourtAccessSource, CourtDayPart, CourtFacts, CourtFollowCount, CourtNow, CourtNowSaved, CourtKings, CityBoard, CityPage, CourtRegulars, CourtReview, CourtSurfaceAnswer, CourtRightNow, CourtRing, CourtToday, FlybyPerson, FollowedCourt, SessionTag, SessionTagRefusal, SessionTagRole, FeedGroup, FeedGroupCard, FeedGroupInvite, GroupHours, PracticeGroup, GroupInviteAnswer, DiscoverGroup, GroupLook, Invitee, AffiliateStats, LinkDownloads, ContactMatch, HeadToHead, PartnerStreak, MatchSet, SessionWith, FoundVia } from './types';
+import type { ShopAdmin, ShopCode, ShopDeal, ShopSales, ShopSettings, AutoLogAudience, LitCourt, Answer, FriendStreak, ChatEvent, ChatPhoto, Coach, CoachResult, CoachReview, CoachService, CoachSpecialty, DailyHealth, DetectedActivity, IntegrationProvider, CoachQuestion, CoachReply, CoachingRequest, Comment, Conversation, HiddenWords, HiddenWordsKind, ID, Message, Notification, PaymentMethod, PlayerProfile, PlayerStats, Post, PracticeSession, HitRequest, CourtNote, LastSeen, MapPlace, MapVisibility, TaggedCourt, Question, Removed, RemovedItem, ReviewRequest, ReviewStatus, Story, SurfacePreference, TakedownKind, TakedownReason, Tip, TournamentEntry, User, PublicStreak, CoachApplication, RatingCheckEntry, SkillSystem, CourtAccess, CourtAccessSource, CourtDayPart, CourtFacts, CourtFollowCount, CourtNow, CourtNowSaved, CourtKings, CityBoard, CityPage, CourtRegulars, CourtReview, CourtSurfaceAnswer, CourtRightNow, CourtRing, CourtToday, FlybyPerson, FollowedCourt, SessionTag, SessionTagRefusal, SessionTagRole, FeedGroup, FeedGroupCard, FeedGroupInvite, GroupHours, PracticeGroup, GroupInviteAnswer, DiscoverGroup, GroupLook, Invitee, AffiliateStats, LinkDownloads, ContactMatch, HeadToHead, PartnerStreak, MatchSet, SessionWith, FoundVia } from './types';
 import { canScore, splitTiebreaks, validSets, withTiebreaks } from '@/features/activity/score';
 import { keptAvgHr, keptKcal } from '@/features/activity/manualStats';
 import { TERMS_VERSION } from '@/lib/legal';
@@ -1809,6 +1809,18 @@ async function coachPayments<T>(mode: string, body: Record<string, unknown> = {}
   return data as T;
 }
 
+/** Calls the shop-checkout function (an order with an affiliate's code), and throws its plain-English error when it has one. */
+async function shopCheckout<T>(mode: string, body: Record<string, unknown>): Promise<T> {
+  const { data, error } = await need().functions.invoke<PaymentsReply<T>>('shop-checkout', { body: { mode, ...body } });
+  if (data?.error) throw new Error(data.error);
+  if (error) {
+    const context = (error as { context?: Response }).context;
+    const said = context && typeof context.json === 'function' ? await context.json().catch(() => null) as { error?: string } | null : null;
+    throw new Error(said?.error ?? 'Payments are unavailable right now. Try again in a minute.');
+  }
+  return data as T;
+}
+
 /* --------------------------------------------------------------- writes */
 
 /**
@@ -3114,6 +3126,46 @@ export const remote = {
     return error || !data ? null : data;
   },
   checkout: (serviceId: ID, question: string, back: string, videoUrl?: string) => coachPayments<{ url: string; requestId: ID }>('checkout', { serviceId, question, back, videoUrl }),
+  /* Codes in the Shop (migration 282). Before it runs, there is no box for a code and no Shop sales. */
+  async fetchShopDeal(): Promise<ShopDeal> {
+    const { data, error } = await need().rpc('shop_code_deal');
+    const d = data as { on?: boolean; discountPercent?: number; shippingCents?: number } | null;
+    return !error && d?.on && d.discountPercent ? { on: true, discountPercent: d.discountPercent, shippingCents: d.shippingCents ?? 0 } : { on: false };
+  },
+  async checkShopCode(code: string): Promise<ShopCode | { error: string }> {
+    const { data, error } = await need().rpc('shop_code_check', { p_code: code });
+    if (error) return { error: 'offline' };
+    const d = data as ({ ok: true } & ShopCode) | { error: string };
+    return 'ok' in d ? { code: d.code, name: d.name, discountPercent: d.discountPercent } : d;
+  },
+  shopCheckout: (itemId: string, size: string, code: string, back: string) => shopCheckout<{ url: string; orderId: ID }>('checkout', { itemId, size, code, back }),
+  confirmShopOrder: (orderId: ID) => shopCheckout<{ paid: boolean }>('confirm', { orderId }),
+  async fetchMyShopSales(): Promise<ShopSales | null> {
+    const { data, error } = await need().rpc('my_shop_sales');
+    return error ? null : (data as ShopSales | null);
+  },
+  async fetchShopAdmin(): Promise<ShopAdmin> {
+    const { data, error } = await need().rpc('admin_shop');
+    if (error) throw new Error(error.code === 'PGRST202' ? 'Shop codes need their database step (282) first.' : 'Could not load the Shop.');
+    return data as ShopAdmin;
+  },
+  async saveShopSettings(s: ShopSettings): Promise<void> {
+    const { error } = await need().rpc('admin_shop_save', { p_who: s.who, p_discount: s.discountPercent, p_cut: s.cutPercent, p_shipping: s.shippingCents });
+    if (error) throw new Error(/sizes yet/.test(error.message) ? 'Add the sizes of at least one piece first.' : /all three/.test(error.message) ? 'Fill in all three amounts first.' : 'That didn’t save. Try again.');
+  },
+  /** Admin: the sizes a piece can be ordered in with a code; none, and codes don't work on it. */
+  async saveMerchSizes(itemId: string, sizes: string[]): Promise<void> {
+    const { data, error } = await need().from('merch_items').update({ sizes: sizes.length ? sizes : null }).eq('id', itemId).select('id');
+    if (error || !data?.length) throw new Error('Those sizes didn’t save. Try again.');
+  },
+  async markShopOrderPlaced(orderId: ID, placed: boolean): Promise<void> {
+    const { error } = await need().rpc('admin_shop_placed', { p_order: orderId, p_placed: placed });
+    if (error) throw new Error('That didn’t save. Try again.');
+  },
+  async markShopCutPaid(affiliateId: ID, cents: number): Promise<void> {
+    const { error } = await need().rpc('admin_shop_cut_paid', { p_affiliate: affiliateId, p_cents: cents });
+    if (error) throw new Error(/owed/.test(error.message) ? 'What is owed has changed. Pull down to refresh.' : 'That didn’t save. Try again.');
+  },
   confirmPayment: (requestId: ID) => coachPayments<{ paid: boolean }>('confirm', { requestId }),
   refundBooking: (requestId: ID) => coachPayments<{ refunded: boolean }>('refund', { requestId }),
   /** No `url` when payouts are already set up: nothing to send the coach to Stripe for. */

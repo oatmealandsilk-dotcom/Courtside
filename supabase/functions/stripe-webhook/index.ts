@@ -11,6 +11,7 @@
 //
 // Deploy:   npx supabase functions deploy stripe-webhook --no-verify-jwt
 import { accountReady, admin, cryptoProvider, LIVE, markPaid, stripe, webhookSecret } from '../_shared/coaching.ts';
+import { markShop, markShopPaid } from '../_shared/shop.ts';
 
 type Event = Awaited<ReturnType<typeof stripe.webhooks.constructEventAsync>>;
 const intentOf = (o: { payment_intent?: string | { id: string } | null }) => (typeof o.payment_intent === 'string' ? o.payment_intent : o.payment_intent?.id ?? null);
@@ -46,6 +47,12 @@ Deno.serve(async (req) => {
   try {
     if (event.type === 'checkout.session.completed' || event.type === 'checkout.session.async_payment_succeeded') {
       const session = event.data.object;
+      // A Shop order paid with an affiliate's code (shop-checkout, migration 282).
+      if (session.metadata?.shop_order_id && session.payment_status === 'paid') {
+        const filed = await markShopPaid(session);
+        // Paid with no order to go with it: said loudly rather than lost (the owner settles it in Stripe).
+        if (filed === 'missing') console.error('[stripe-webhook] a paid Shop session has no order', session.id);
+      }
       const requestId = session.metadata?.request_id;
       if (requestId && session.payment_status === 'paid') {
         const result = await markPaid(requestId, intentOf(session));
@@ -67,6 +74,7 @@ Deno.serve(async (req) => {
       const charge = event.data.object;
       // Only a full refund closes the booking; a partial one is a goodwill gesture.
       if (charge.refunded) {
+        await markShop(intentOf(charge), { refunded_at: new Date().toISOString() });
         const r = await bookingFor(charge);
         if (r && !r.refunded_at) {
           // A refund made in the app already set refunded_at, so this does
@@ -97,6 +105,7 @@ Deno.serve(async (req) => {
       // The player asked their bank for the money back. The booking is put
       // on hold (the coach can't answer it) and the admins are told.
       const dispute = event.data.object;
+      await markShop(intentOf(dispute), { disputed_at: new Date().toISOString() });
       const r = await bookingFor({ payment_intent: dispute.payment_intent, metadata: null });
       if (r && !r.disputed_at) {
         const { error } = await admin.from('coaching_requests').update({ disputed_at: new Date().toISOString() }).eq('id', r.id);
@@ -107,6 +116,8 @@ Deno.serve(async (req) => {
     } else if (event.type === 'charge.dispute.closed') {
       // Won: the booking is back on. Lost: the money went back to the player.
       const dispute = event.data.object;
+      // Won (or only an inquiry that went away): the sale stands again. Lost: it stays out for good.
+      if (dispute.status !== 'lost') await markShop(intentOf(dispute), { disputed_at: null });
       const r = await bookingFor({ payment_intent: dispute.payment_intent, metadata: null });
       if (r) {
         const won = dispute.status === 'won';
