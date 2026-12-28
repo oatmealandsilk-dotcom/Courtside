@@ -1,4 +1,7 @@
 -- Undo 273: groups no longer have a chat of their own. Chats already started stay, as ordinary group chats with the people in them.
+-- Know before running it: those chats then work like any other. Anyone in one can add people from outside the group, who can
+-- read all of it, and leaving the group no longer takes you out of its chat. Running 273 again does not tie the old chats
+-- back to their groups: each group would start a new one.
 begin;
 drop trigger if exists rename_group_chat_too on public.feed_groups;
 drop trigger if exists leave_group_chat_too on public.feed_group_members;

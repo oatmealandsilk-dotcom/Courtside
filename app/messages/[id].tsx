@@ -1127,7 +1127,7 @@ export default function Thread() {
           ) : null}
           {feedGroupId ? (
             // Said where the chat starts: who can read it.
-            <Text style={styles.helloLine}>Everyone in the group can join from its page and read all of this.</Text>
+            <Text style={styles.helloLine}>Anyone who joins the group may be able to join this chat and read all of it.</Text>
           ) : null}
           {!group && other ? (
             <Pressable accessibilityRole="link" onPress={() => openOrReturn(`/user/${other.id}`, isProfilePageOf(other.id))} hitSlop={8} style={({ pressed }) => [styles.helloProfile, pressed && styles.pressedDim]}>
@@ -1977,7 +1977,7 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalBlock
     const hitCard = (onLongPress?: () => void) => (
       <Tappable
         accessibilityRole="link"
-        accessibilityLabel={`${hit ? `Looking for a hit, ${hitWhen(hit.startsAt)}, ${hit.place.name}` : 'This hit is over'}, sent ${sentAt}`}
+        accessibilityLabel={`${hit ? `Looking for a hit, ${hitWhen(hit.startsAt)}, ${hit.place.name}` : 'This hit isn’t available'}, sent ${sentAt}`}
         scaleTo={0.97}
         onLongPress={onLongPress}
         onPress={() => (hit ? router.push(`/hit-request/${hit.id}`) : undefined)}
@@ -1993,10 +1993,10 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalBlock
             <Text maxFontSizeMultiplier={TextScale.BODY} numberOfLines={2} style={styles.sharedBody}>{hit.place.name} · {spotsWords(hit, ctx.me)}</Text>
           </>
         ) : (
-          // Gone (played or called off): a quiet card that says so, not a live-looking one.
+          // Gone (played or called off), or only for the people invited: a quiet card that says so, not a live-looking one.
           <>
-            <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={[styles.courtName, styles.overTitle]}>This hit is over</Text>
-            <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.overBody}>It was played or called off.</Text>
+            <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={[styles.courtName, styles.overTitle]}>This hit isn’t available</Text>
+            <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.overBody}>It’s over, or it’s only for the people invited.</Text>
           </>
         )}
       </Tappable>

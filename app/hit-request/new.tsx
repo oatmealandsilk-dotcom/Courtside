@@ -12,7 +12,7 @@ import { EVERYONE_FRIENDS_LINE, opensAtFor, savedUntilFor, spotsFor } from '@/fe
 import { FLEXIBLE_COURT, FLEXIBLE_LINE, FLEXIBLE_TITLE, flexiblePlace, nearWord } from '@/features/hits/flexible';
 import { markJustPosted } from '@/features/hits/hitTips';
 import { groupName } from '@/features/messages/groupRules';
-import { AudienceMenu, AudienceSettingRow, GroupsCard, InviteRow, nameOf } from '@/features/hits/WhoSeesFirst';
+import { AudienceMenu, AudienceSettingRow, GroupsCard, HIT_INVITE_MAX, InviteRow, nameOf } from '@/features/hits/WhoSeesFirst';
 import { daysAhead, hitShort, levelText } from '@/features/hits/format';
 import { useHitFormLook } from '@/features/hits/hitFormLook';
 import { findDirectChat } from '@/features/messages/groupRules';
@@ -107,9 +107,10 @@ export default function NewHit() {
   // "Set up a hit" in a chat, or on a group's page: it is for the people in that chat, and lands there as a card rather than in
   // a chat with each of them. Only they see it, unless Who sees it is changed.
   const forChat = params.chat ? conversations.find((c) => c.id === params.chat) : undefined;
-  // From a group's page when you are not in its chat: for its people, each told by the invite itself.
-  const forGroup = !forChat && params.group ? feedGroups.find((g) => g.id === params.group) : undefined;
-  const forIds = forChat?.participantIds ?? forGroup?.members.map((m) => m.id);
+  // From a group's page or its chat: for everyone in the group, each told by the invite itself, in its chat or not.
+  const groupId = params.group ?? forChat?.feedGroupId;
+  const forGroup = groupId ? feedGroups.find((g) => g.id === groupId) : undefined;
+  const forIds = forGroup?.members.map((m) => m.id) ?? forChat?.participantIds;
   // Look E: the court card's quick step hands over the day and time it had picked (?at=), within the week this sheet offers.
   const [seedAt] = useState(() => {
     if (look !== 'E' || !params.at) return null;
@@ -167,7 +168,7 @@ export default function NewHit() {
   const [picked, setPicked] = useState<ID[]>([]);
   // The players from "Ask to hit" start ticked, once they are known.
   const seeded = useRef(false);
-  useEffect(() => { if (!seeded.current && askedIds.length) { seeded.current = true; setPicked(askedIds); } }, [askedIds]);
+  useEffect(() => { if (!seeded.current && askedIds.length) { seeded.current = true; setPicked(askedIds.slice(0, HIT_INVITE_MAX)); } }, [askedIds]);
   const pickedUsers = picked.flatMap((id) => { const u = users.find((x) => x.id === id); return u ? [u] : []; });
   const [withGroups, setWithGroups] = useState(false);
   // "My groups" is for someone known to be an adult. Groups are for everyone
@@ -179,8 +180,11 @@ export default function NewHit() {
   const groupsOn = inviting && audience !== 'save_spot' && withGroups && groupCount > 0;
   // Who gets the hit's card in your chat: the ticked when inviting, the asked otherwise.
   const recipients = inviting ? pickedUsers : asked;
-  // Everyone in the chat still ticked reads as the chat itself.
-  const recipientNames = chatName && recipients.length === asked.length ? chatName : namesOf(recipients);
+  // Exactly the people in the chat or group reads as its name; anyone left out or added, as how many.
+  const others = (forIds ?? []).filter((id) => id !== currentUserId);
+  const whole = !!chatName && recipients.length === others.length && recipients.every((u) => others.includes(u.id));
+  const recipientNames = whole ? chatName : namesOf(recipients);
+  const overCap = audience === 'invite_only' && others.length > HIT_INVITE_MAX && recipients.length === HIT_INVITE_MAX;
   const [place, setPlace] = useState<HitRequest['place'] | null>(() => {
     const name = params.courtName?.trim();
     const lat = Number(params.lat); const lng = Number(params.lng);
@@ -277,7 +281,7 @@ export default function NewHit() {
   const fine = audience === 'save_spot'
     ? `${recipients.length ? `${recipientNames} ${recipients.length === 1 ? 'has' : 'have'}` : 'They have'} until ${savedText}. Then anyone can take a saved spot.`
     : audience === 'invite_only'
-    ? `Only ${recipients.length ? recipientNames : 'the people you invite'}${groupsOn ? ' and your groups' : ''} can see it.`
+    ? `Only ${recipients.length ? recipientNames : 'the people you invite'}${groupsOn ? ' and your groups' : ''} can see it.${overCap ? ` An invite goes to ${HIT_INVITE_MAX} people at most.` : ''}`
     : audience === 'invite_first'
       ? (opensNow ? 'It starts within 3 hours, so it opens to everyone now.' : `If a spot’s left ${opensText}, it opens to everyone.`)
       : forFriends
@@ -362,8 +366,11 @@ export default function NewHit() {
     markJustPosted(id);
     const to = sentTo.current;
     // From a chat: the card is there, and pinned at its top, so the note only says it went.
-    if (forChat) { showToast({ title: `Sent to ${chatName}`, icon: 'paper-plane-outline', href: popUp.sent(forChat.id) }); return; }
-    if (forGroup) { showToast({ title: `Your hit with ${chatName} is up`, icon: 'checkmark-circle-outline', href: popUp.hitUp(id) }); return; }
+    const took = forIds ? held().hitRequests?.find((h) => h.id === id)?.invitedIds : undefined;
+    // Fewer than you ticked (the server leaves out anyone you can't invite): said, so nobody waits for them.
+    const body = took && took.length < to.length ? `${took.length} of ${to.length} were invited. The rest can’t see it.` : undefined;
+    if (forChat) { showToast({ title: `Sent to ${chatName}`, body, icon: 'paper-plane-outline', href: popUp.sent(forChat.id) }); return; }
+    if (forGroup) { showToast({ title: `Your hit with ${chatName} is up`, body, icon: 'checkmark-circle-outline', href: popUp.hitUp(id) }); return; }
     if (to.length || inviting) {
       const one = to.length === 1 ? to[0] : null;
       const { conversations = [], currentUserId: me } = held();

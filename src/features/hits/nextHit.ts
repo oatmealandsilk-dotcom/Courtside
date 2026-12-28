@@ -14,13 +14,18 @@ export function nextHitIn(chat: Pick<Conversation, 'id'>, thread: Message[], hit
 }
 
 /**
- * A group's next hit: the one from its chat, else the soonest by someone in it. A hit of your own counts only once someone
- * else in the group is in it or invited (yours for everyone is not the group's). `visible` says which may show for you:
+ * A group's next hit: the one from its chat, else the soonest by someone in it. One of your own, or one only for the
+ * people invited, counts only when others in the group are in it or invited: a hit between two of you is not the group's. `visible` says which may show for you:
  * the same rule as Open hits.
  */
 export function nextGroupHit(group: Pick<FeedGroup, 'members'>, inChat: HitRequest | undefined, hits: HitRequest[], visible: (h: HitRequest) => boolean, me: ID | null, now = Date.now()): HitRequest | undefined {
   if (inChat) return inChat;
   const others = new Set<ID>(group.members.map((m) => m.id).filter((id) => id !== me));
-  const theirs = (h: HitRequest) => others.has(h.authorId) || (h.authorId === me && [...h.joinedIds, ...(h.invitedIds ?? [])].some((id) => others.has(id)));
+  const theirs = (h: HitRequest) => {
+    if (h.authorId !== me && !others.has(h.authorId)) return false;
+    if (h.authorId !== me && h.audience !== 'invite_only') return true;
+    // Two in the group: a hit between you is the group's.
+    return [...h.joinedIds, ...(h.invitedIds ?? [])].some((id) => id !== h.authorId && (others.has(id) || (id === me && others.size === 1)));
+  };
   return soonest(hits.filter((h) => theirs(h) && ahead(h, now) && visible(h)));
 }

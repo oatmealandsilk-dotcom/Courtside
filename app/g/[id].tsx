@@ -146,7 +146,7 @@ function GroupPage() {
     setChatBusy(true); setNote(null);
     try { const chatId = await actions.openGroupChat(id); router.push(`/messages/${chatId}`); } catch (e) { setNote(e instanceof Error ? e.message : 'That didn’t go through.'); } finally { setChatBusy(false); }
   };
-  const setUpHit = () => router.push({ pathname: '/hit-request/new', params: { ...(chat ? { chat: chat.id } : { group: id }), ...((group?.members.length ?? 0) > 3 ? { format: 'doubles' } : null) } });
+  const setUpHit = () => router.push({ pathname: '/hit-request/new', params: { group: id, ...(chat ? { chat: chat.id } : null), ...((group?.members.length ?? 0) > 3 ? { format: 'doubles' } : null) } });
   const join = () => act(async () => {
     const out = await actions.joinFeedGroup(id);
     if (out === 'requested') { setNote('Asked. The admin will say yes or no.'); await readCard(); }
@@ -268,7 +268,7 @@ function GroupPage() {
           ))}
         </View>
         {/* Said before the first tap: who will be able to read what they write there. */}
-        {chat ? null : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.chatFine}>Everyone in the group can join the chat and read all of it.</Text>}
+        {chat ? null : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.chatFine}>Anyone who joins this group may be able to join its chat and read all of it.</Text>}
       </Fold>
       {/* It folds away on the tiles' clock (a close runs 50 ms short of its duration: 290 → 240, the tiles' opening;
           the other way 190, their close), so what is under them moves once, one way: it went up, then back down

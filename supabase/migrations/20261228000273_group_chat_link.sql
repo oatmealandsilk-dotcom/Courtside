@@ -1,7 +1,7 @@
 -- CourtSide · migration 273: a group's own chat (Dec 28, owner picked "Groups first" for Messages).
 --
 -- NOT APPLIED: needs the owner's OK. Run it in the Supabase SQL editor as one piece: if the check fails, nothing
--- changes. Safe to run more than once. Undo: supabase/rollback/273_undo.sql. Needs 54, 67, 109 and 149.
+-- changes. Safe to run more than once. Undo: supabase/rollback/273_undo.sql. Needs 54, 67, 109, 124 and 149.
 --
 -- In plain words: a group (the kind with a feed) can have one chat of its own.
 --   * Nobody is put in it. Each person joins by tapping Join chat themselves; the first to tap starts it.
@@ -13,7 +13,8 @@
 --     says nothing about a block or anyone's age.
 --   * Its name is the group's. Renaming it, its photo and taking people out are done on the group, not in the chat.
 --   * 16 people at most, as in any chat.
--- Errors the app can rely on, word for word: 'not_member', 'suspended', 'teen_closed', 'blocked', 'group_full', and
+-- Errors the app can rely on, word for word: 'not_member', 'suspended', 'teen_closed', 'blocked', 'group_full',
+-- 'age_rule_limit', and
 -- 'linked_group' (an older app trying to add, rename or remove in the chat itself).
 --
 -- The app calls open_feed_group_chat(g). Older apps see the chat as any other group chat.
@@ -64,13 +65,15 @@ declare
   grp public.feed_groups;
   conv uuid;
   in_chat uuid[];
+  asking uuid[];
   my_role text;
 begin
   if me is null then raise exception 'not signed in'; end if;
   -- Held still, so two people starting it at once make one chat, and two last-second joins cannot both take the last place.
-  select * into grp from public.feed_groups where id = g for update;
+  select * into grp from public.feed_groups where id = g for no key update;
   if not found then raise exception 'not_member'; end if;
-  select m.role into my_role from public.feed_group_members m where m.group_id = g and m.user_id = me;
+  -- Your place in the group held too, so being taken out of it at this very moment waits, and then takes you out of the chat.
+  select m.role into my_role from public.feed_group_members m where m.group_id = g and m.user_id = me for share;
   if my_role is null then raise exception 'not_member'; end if;
   select c.id into conv from public.conversations c where c.feed_group_id = g;
   if conv is not null and exists (select 1 from public.conversation_members where conversation_id = conv and user_id = me) then
@@ -98,6 +101,10 @@ begin
   ) then
     raise exception 'teen_closed';
   end if;
+  -- An answer that rests on other people's ages counts towards the day's limit, as when adding to a group (124).
+  select coalesce(array_agg(x), '{}') into asking from unnest(in_chat) x
+    where not exists (select 1 from public.follows f where f.follower_id = x and f.following_id = me);
+  if cardinality(asking) > 0 and not (asking <@ public.age_rule_budget(asking)) then raise exception 'age_rule_limit'; end if;
   if exists (
     select 1 from unnest(in_chat) x
     where not public.known_adult(x)
@@ -170,6 +177,7 @@ create or replace function public.leave_group_chat_too()
 returns trigger language plpgsql security definer set search_path = public as $$
 declare
   conv uuid;
+  by_who uuid := auth.uid();
 begin
   select c.id into conv from public.conversations c where c.feed_group_id = old.group_id for update;
   if conv is null then return old; end if;
@@ -177,7 +185,12 @@ begin
     -- Not for an account being deleted: it has no name left to say.
     if exists (select 1 from public.profiles where id = old.user_id) then
       begin
-        perform public.post_group_event(conv, old.user_id, 'left');
+        -- Taken out by an admin who is in the chat reads that way; anything else as leaving.
+        if by_who <> old.user_id and exists (select 1 from public.conversation_members where conversation_id = conv and user_id = by_who) then
+          perform public.post_group_event(conv, by_who, 'removed', array[old.user_id]);
+        else
+          perform public.post_group_event(conv, old.user_id, 'left');
+        end if;
       exception when others then null;
       end;
     end if;

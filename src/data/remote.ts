@@ -2515,7 +2515,7 @@ export const remote = {
    */
   async openGroupChat(groupId: ID): Promise<ID> {
     const { data, error } = await need().rpc('open_feed_group_chat', { g: groupId });
-    if (error) throw new Error(missingFunction(error) ? 'not_ready' : /not_member|suspended|teen_closed|blocked|group_full/.exec(error.message)?.[0] ?? 'failed');
+    if (error) throw new Error(missingFunction(error) ? 'not_ready' : /not_member|suspended|teen_closed|blocked|group_full|age_rule_limit/.exec(error.message)?.[0] ?? 'failed');
     return data as string;
   },
 

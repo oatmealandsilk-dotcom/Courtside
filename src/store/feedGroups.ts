@@ -172,7 +172,9 @@ export function groupSentence(word: string): string {
 export function groupChatSentence(word: string): string {
   switch (word) {
     case 'not_member': return 'Join the group first, then its chat.';
-    case 'teen_closed': return 'You can join once you follow everyone in the chat.';
+    // Never "follow them to get in": following is also what lets an adult write to a teen.
+    case 'teen_closed': return 'This chat isn’t open to you right now.';
+    case 'age_rule_limit': return 'That’s a lot of new people for one day. Try again tomorrow.';
     case 'blocked': return 'You can’t join this chat right now.';
     case 'group_full': return 'This chat is full. It holds 16 people.';
     case 'not_ready': return 'Group chats aren’t switched on yet.';
