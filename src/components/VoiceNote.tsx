@@ -34,9 +34,9 @@ export function VoiceNote({ url, ms, levels, mine, sentAt }: {
   if (started) return <Playing url={url} ms={ms} bars={bars} mine={mine} onDone={() => setStarted(false)} />;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={`Play voice note, ${clock(ms)}${sentAt ? `, sent ${sentAt}` : ''}`} onPress={() => setStarted(true)} style={[styles.note, mine ? styles.mine : styles.theirs]}>
-      <Ionicons name="play" size={20} color={ink} />
+      <PlayDisc icon="play" mine={mine} />
       <Bars bars={bars} color={ink} />
-      <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.time, { color: ink }]}>{clock(ms)}</Text>
+      <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.time, mine && styles.timeMine]}>{clock(ms)}</Text>
     </Pressable>
   );
 }
@@ -93,27 +93,39 @@ function Playing({ url, ms, bars, mine, onDone }: { url: string; ms: number; bar
   const fill = useAnimatedStyle(() => ({ width: width * played.value }));
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={status.playing ? 'Pause voice note' : 'Play voice note'} onPress={() => { if (status.playing) { player.pause(); return; } nowPlaying(note); player.play(); }} style={[styles.note, mine ? styles.mine : styles.theirs]}>
-      <Ionicons name={status.playing ? 'pause' : 'play'} size={20} color={ink} />
+      <PlayDisc icon={status.playing ? 'pause' : 'play'} mine={mine} />
       <View>
         <View style={styles.ahead}><Bars bars={bars} color={ink} /></View>
         <Reanimated.View style={[styles.behind, fill]}><Bars bars={bars} color={ink} /></Reanimated.View>
       </View>
-      <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.time, { color: ink }]}>{clock(status.playing || at > 0 ? at : total)}</Text>
+      <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.time, mine && styles.timeMine]}>{clock(status.playing || at > 0 ? at : total)}</Text>
     </Pressable>
   );
 }
 
+/** Play or pause in its own soft circle (Dec 28, owner's pick, "Fine bars"). */
+function PlayDisc({ icon, mine }: { icon: 'play' | 'pause'; mine: boolean }) {
+  const styles = useThemedStyles(styleDefinitions);
+  return (
+    <View style={[styles.disc, mine && styles.discMine]}>
+      {/* The triangle's weight is on its left: nudged, it looks centered. */}
+      <Ionicons name={icon} size={17} color={mine ? colors.brandInk : colors.text} style={icon === 'play' ? styles.playNudge : null} />
+    </View>
+  );
+}
+
 /** A bar and the gap after it, and how tall the loudest one stands. */
-const BAR = 3;
+const BAR = 2;
 const GAP = 2;
-const TALLEST = 28;
+const TALLEST = 30;
 const barsWidth = (count: number) => count * (BAR + GAP) - GAP;
 const barHeight = (level: number) => BAR + (TALLEST - BAR) * level;
 
-/** The note's bars: a longer note has more of them (16 to 30, fewer on a small phone). With nothing measured, even dots. */
+/** The note's bars: a longer note has more of them (22 to 44, fewer on a small phone). With nothing measured, even dots. */
 function useBars(levels: string | undefined, measured: string | undefined, ms: number): number[] {
-  const most = useWindowDimensions().width < 360 ? 20 : 30;
-  const count = Math.min(most, Math.round(16 + ms / 1500));
+  // What a small phone has left beside the play button, the time and a group's column of faces.
+  const most = Math.min(44, Math.floor((useWindowDimensions().width - 210) / (BAR + GAP)));
+  const count = Math.min(most, Math.round(22 + ms / 800));
   return useMemo(() => {
     const read = readLevels(levels) ?? readLevels(measured);
     return read ? toBars(read, count) : Array.from({ length: count }, () => 0);
@@ -151,10 +163,13 @@ export function LiveBars({ levels }: { levels: LiveLevels }) {
 }
 
 const styleDefinitions = StyleSheet.create({
-  note: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: 14, paddingVertical: 10, borderRadius: corner(20) },
+  note: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingLeft: 8, paddingRight: 14, paddingVertical: 7, borderRadius: corner(24) },
   mine: { backgroundColor: colors.bubbleMine },
   // Theirs in their bubbles' own colour, so a voice note reads as one of their messages.
   theirs: { backgroundColor: colors.bubble },
+  disc: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
+  discMine: { backgroundColor: `${colors.brandInk}29` },
+  playNudge: { marginLeft: 2 },
   bars: { flexDirection: 'row', alignItems: 'center', gap: GAP, height: TALLEST },
   bar: { width: BAR, borderRadius: BAR / 2, flexShrink: 0 },
   // Still to play: the same bars, faded, under the ones played.
@@ -163,5 +178,6 @@ const styleDefinitions = StyleSheet.create({
   live: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: GAP, height: TALLEST, overflow: 'hidden' },
   liveBar: { backgroundColor: colors.text },
   waiting: { opacity: 0.25 },
-  time: { fontSize: 13, ...font('600'), fontVariant: ['tabular-nums'], minWidth: 34, textAlign: 'right' },
+  time: { fontSize: 13, ...font('500'), color: colors.textMuted, fontVariant: ['tabular-nums'], minWidth: 30, textAlign: 'right' },
+  timeMine: { color: colors.brandInk },
 });
