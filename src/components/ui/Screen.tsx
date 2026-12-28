@@ -108,6 +108,8 @@ interface Props {
   right?: ReactNode;
   padded?: boolean;
   onBack?: () => void;
+  /** A page that came up from the bottom closes rather than goes back: an X where the back arrow would be. */
+  closes?: boolean;
   compactTitle?: boolean;
   /**
    * A title that can run long (a court's name): at most this many lines, cut
@@ -270,6 +272,7 @@ const ScreenBody = React.memo(function ScreenBody({
   right,
   padded = true,
   onBack,
+  closes = false,
   compactTitle = false,
   titleLines,
   rail,
@@ -828,14 +831,14 @@ const ScreenBody = React.memo(function ScreenBody({
               style={[styles.back, BACK_WEB]}
               hitSlop={BACK_SLOP}
               accessibilityRole="button"
-              accessibilityLabel="Go back"
+              accessibilityLabel={closes ? 'Close' : 'Go back'}
             >
               {themeFade ? (
                 <View>
-                  <Ionicons name="chevron-back" size={22} color={colors.text} />
-                  <FadeSpot store={themeFade} render={(layers) => layers.map((layer) => <ChevronCopy key={layer.key} op={layer.op} color={themes[layer.theme].text} />)} />
+                  <Ionicons name={closes ? 'close' : 'chevron-back'} size={22} color={colors.text} />
+                  <FadeSpot store={themeFade} render={(layers) => layers.map((layer) => <ChevronCopy key={layer.key} closes={closes} op={layer.op} color={themes[layer.theme].text} />)} />
                 </View>
-              ) : <Ionicons name="chevron-back" size={22} color={colors.text} />}
+              ) : <Ionicons name={closes ? 'close' : 'chevron-back'} size={22} color={colors.text} />}
             </Press>
           ) : null}
           <View style={styles.headerText}>
@@ -1113,10 +1116,10 @@ const PageCopy = React.memo(function PageCopy({ op, theme, washStyle }: { op: Sh
 });
 
 /** The back arrow in the court being left, over the live one (ThemeFade). */
-const ChevronCopy = React.memo(function ChevronCopy({ op, color }: { op: SharedValue<number>; color: string }) {
+const ChevronCopy = React.memo(function ChevronCopy({ op, color, closes }: { op: SharedValue<number>; color: string; closes: boolean }) {
   return (
     <FadeCopy op={op} style={StyleSheet.absoluteFill}>
-      <Ionicons name="chevron-back" size={22} color={color} />
+      <Ionicons name={closes ? 'close' : 'chevron-back'} size={22} color={color} />
     </FadeCopy>
   );
 });
