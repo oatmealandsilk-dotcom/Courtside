@@ -27,19 +27,21 @@ const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString(
 
 /** What the points are made of, the most helpful things first. */
 const partsOf = (r: AffiliatePointsRow) => [
-  { label: 'Hits played', detail: r.played.n ? `${count(r.played.n, 'day')}, with ${count(r.partners, 'different person', 'different people')}` : 'None', points: r.played.points },
+  { label: 'Hits their tracker recorded', detail: r.tracker ? count(r.tracked.n, 'hit') : 'Tracker not turned on', points: r.tracked.points },
+  { label: 'Hits both players confirmed', detail: count(r.confirmed.n, 'hit'), points: r.confirmed.points },
+  { label: 'Scheduled it themselves', detail: `${r.hosted.n.toLocaleString()} of the recorded ones`, points: r.hosted.points },
   { label: 'Sessions posted', detail: count(r.sessionPosts.n, 'post'), points: r.sessionPosts.points },
-  { label: 'Hits scheduled', detail: count(r.hitsPosted.n, 'hit'), points: r.hitsPosted.points },
   { label: 'Up to hit', detail: count(r.upDays.n, 'day'), points: r.upDays.points },
   { label: 'Other posts and threads', detail: count(r.posts.n, 'post'), points: r.posts.points },
   { label: 'Comments, messages, likes', detail: `${r.small.comments.toLocaleString()}, ${r.small.messages.toLocaleString()} and ${r.small.likes.toLocaleString()}`, points: r.small.points },
 ];
 
 const rulesOf = (v: AffiliatePointValues): [string, string][] => [
-  ['Play a hit', `${v.played}`],
-  ['Post a session', `${v.sessionPost}`],
-  ['Schedule a hit', `${v.hitPosted}`],
-  ['Turn on Up to hit', `${v.up}`],
+  ['Play a hit, tracker recorded it', `${v.tracked}`],
+  ['Post that session', `${v.sessionPost}`],
+  ['Scheduled that hit', `${v.hosted}`],
+  ['Up to hit, then played', `${v.up}`],
+  ['Play a hit, both confirmed it', `${v.confirmed}`],
   ['Any other post or thread', `${v.post}`],
   ['Comment', `${v.comment}`],
   ['Message or like', `${v.message}`],
@@ -106,7 +108,7 @@ export default function AdminPoints() {
                     <Avatar name={r.name || r.handle} seed={r.id} uri={r.avatarUrl} size={40} />
                     <View style={styles.words}>
                       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name} numberOfLines={1}>{name}</Text>
-                      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.note} numberOfLines={1}>{`${count(r.played.n, 'hit')} played · ${count(r.sessionPosts.n, 'session')} posted`}</Text>
+                      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.note} numberOfLines={1}>{`${count(r.tracked.n + r.confirmed.n, 'hit')} played with ${count(r.partners, 'person', 'people')}`}</Text>
                     </View>
                     <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.points}>{r.points.toLocaleString()}</Text>
                     <Ionicons name={shown ? 'chevron-up' : 'chevron-down'} size={16} color={colors.textMuted} />
@@ -142,7 +144,7 @@ export default function AdminPoints() {
               </View>
             ))}
             <Text style={styles.foot}>
-              {`A hit counts as played when someone else joined, it wasn’t called off, and the affiliate logged the session. Playing and posting count once a day, and sessions a tracker posted by itself don’t count. Scheduled hits count ${month.values.hitsPerWeek} times a week, and Up to hit ${month.values.upPerWeek}. Comments, messages and likes stop at ${month.values.smallPerWeek} points a week. Months run on US Eastern time. Admins aren’t ranked.`}
+              {`Scheduling a hit or tapping I’m in earns nothing until it’s played. Recorded means their tracker, with a heart rate, saw at least 30 minutes of tennis at the time of a hit someone else joined. Without a tracker, both players have to log it: the same person counts once a month, ${month.values.confirmedPerWeek} hits a week at most. Other posts count ${month.values.postsPerWeek} times a week, and comments, messages and likes stop at ${month.values.smallPerWeek} points a week. Months run on US Eastern time. Admins aren’t ranked.`}
             </Text>
           </View>
         ) : null}

@@ -3348,6 +3348,17 @@ export const remote = {
     return { values: got.values, rows: got.rows.map((r) => ({ ...r, name: r.name || undefined, avatarUrl: r.avatarUrl || undefined })) };
   },
 
+  /** My yes to my tracker proving my hits (migration 278). Null: no switch to show (not an affiliate, not known to be an adult, or not there yet). */
+  async fetchTrackerProof(): Promise<boolean | null> {
+    const { data, error } = await need().rpc('my_tracker_proof');
+    return error ? null : (data as boolean | null);
+  },
+  async setTrackerProof(on: boolean): Promise<boolean> {
+    const { data, error } = await need().rpc('set_tracker_proof', { p_on: on });
+    if (error) throw new Error('That didn’t save. Try again.');
+    return data === true;
+  },
+
   /** "Invited by?" at setup: the inviter's @handle, claimed as an invite link would be (once, never changed). */
   async claimInviteCode(code: string): Promise<InviteCodeResult> {
     const { data, error } = await need().rpc('claim_invite_code', { p_code: code });

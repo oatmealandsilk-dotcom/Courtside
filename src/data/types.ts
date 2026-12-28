@@ -2355,11 +2355,17 @@ export interface AffiliatePointsRow {
   name?: string;
   avatarUrl?: string;
   points: number;
-  /** Hits played (someone else was in it, and they logged it), with how many different people. */
-  played: PointCount;
+  /** How many different people they played, tracked and confirmed together. */
   partners: number;
+  /** They said yes to their tracker proving their hits. */
+  tracker: boolean;
+  /** Hits their own tracker recorded tennis during. */
+  tracked: PointCount;
+  /** Hits with no tracker, that they and the other player both said happened. */
+  confirmed: PointCount;
+  /** The tracked ones they scheduled themselves. */
+  hosted: PointCount;
   sessionPosts: PointCount;
-  hitsPosted: PointCount;
   upDays: PointCount;
   /** Every other post, and threads started. */
   posts: PointCount;
@@ -2367,8 +2373,8 @@ export interface AffiliatePointsRow {
 }
 /** What each thing is worth, as the server says (affiliate_point_values). */
 export interface AffiliatePointValues {
-  played: number; sessionPost: number; hitPosted: number; up: number; post: number; comment: number; message: number; like: number;
-  hitsPerWeek: number; upPerWeek: number; smallPerWeek: number;
+  tracked: number; confirmed: number; hosted: number; sessionPost: number; up: number; post: number; comment: number; message: number; like: number;
+  confirmedPerWeek: number; postsPerWeek: number; smallPerWeek: number;
 }
 export interface AffiliatePointsMonth { values: AffiliatePointValues; rows: AffiliatePointsRow[] }
 

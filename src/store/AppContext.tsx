@@ -1441,6 +1441,9 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   fetchAdminReferralClaims: () => Promise<AdminReferralRow[]>;
   /** For admins: which affiliates helped most in a month (its first day, YYYY-MM-01), for the bonus (migration 278). */
   fetchAffiliatePoints: (month: string) => Promise<AffiliatePointsMonth>;
+  /** An affiliate's own switch: their tracker proves their hits (migration 278). Null: none to show. */
+  fetchTrackerProof: () => Promise<boolean | null>;
+  setTrackerProof: (on: boolean) => Promise<boolean>;
   /**
    * "How did you find CourtSide?" at setup (Oct 18, migration 166): your own answer, or null to
    * take it back. Sent and forgotten: setup never waits for it, and a failure costs nothing.
@@ -11303,6 +11306,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!isSupabaseConfigured && me) return demoApi.demoAffiliatePoints(month);
     throw new Error('Sign in first.');
   }, []);
+  const fetchTrackerProof = useCallback(async (): Promise<boolean | null> => {
+    const me = stateRef.current.currentUserId;
+    if (live(me)) return remote.fetchTrackerProof().catch(() => null);
+    return !isSupabaseConfigured && me ? demoApi.demoFetchTrackerProof() : null;
+  }, []);
+  const setTrackerProof = useCallback(async (on: boolean): Promise<boolean> => {
+    const me = stateRef.current.currentUserId;
+    if (live(me)) return remote.setTrackerProof(on);
+    if (!isSupabaseConfigured && me) return demoApi.demoSetTrackerProof(on);
+    throw new Error('Sign in first.');
+  }, []);
   const searchInviteCodes = useCallback(async (q: string): Promise<InviteMatch[] | null> => {
     if (!live(stateRef.current.currentUserId)) return demoApi.demoInviteOpen() ? demoApi.demoSearchInvites(q) : null;
     return remote.searchInviteCodes(q).catch(() => []);
@@ -12009,7 +12023,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       confirmPhoneLink,
       unlinkPhone,
       myInviter,
-      claimInviteCode, previewInviteCode, searchInviteCodes, fetchReferralCandidates, claimReferralOf, answerReferralClaim, fetchReferralClaimsForMe, fetchAdminReferralClaims, fetchAffiliatePoints,
+      claimInviteCode, previewInviteCode, searchInviteCodes, fetchReferralCandidates, claimReferralOf, answerReferralClaim, fetchReferralClaimsForMe, fetchAdminReferralClaims, fetchAffiliatePoints, fetchTrackerProof, setTrackerProof,
       setFoundVia,
       askCoach,
       replyToCoachQuestion,
@@ -12290,7 +12304,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       confirmPhoneLink,
       unlinkPhone,
       myInviter,
-      claimInviteCode, previewInviteCode, searchInviteCodes, fetchReferralCandidates, claimReferralOf, answerReferralClaim, fetchReferralClaimsForMe, fetchAdminReferralClaims, fetchAffiliatePoints,
+      claimInviteCode, previewInviteCode, searchInviteCodes, fetchReferralCandidates, claimReferralOf, answerReferralClaim, fetchReferralClaimsForMe, fetchAdminReferralClaims, fetchAffiliatePoints, fetchTrackerProof, setTrackerProof,
       setFoundVia,
       askCoach,
       replyToCoachQuestion,

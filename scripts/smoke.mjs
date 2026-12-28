@@ -2994,7 +2994,7 @@ const STEPS = [
       await page.waitFor({ label: /^1\. .+ points\. Show what for$/ }, 45000);
       await page.tap({ label: /^1\. .+ points\. Show what for$/ });
     },
-    expect: [{ text: 'Hits played' }, { text: 'How points work' }],
+    expect: [{ text: 'Hits their tracker recorded' }, { text: 'How points work' }],
     after: async (page) => {
       await page.eval("sessionStorage.removeItem('courtside-demo-admin'); true");
     },
