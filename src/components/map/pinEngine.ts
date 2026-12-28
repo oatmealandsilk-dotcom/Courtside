@@ -185,6 +185,9 @@ export interface ClusterTemplates {
   chip: string;
   /** The count at the foot of a court with something on, standing for others on its spot: "{n}" becomes "+2". */
   more: string;
+  /** The courts a face hides, zoomed out: a small court mark on the face, "{n}" how many (empty for one). Played on lately, or with something on now (`wornLit`). */
+  worn: string;
+  wornLit: string;
   /** In the middle of a ring of players at a court, only when that court's own pin is not on the map: a small court mark. */
   spot: string;
   /** A face peeking out of a face-stack (put where it says <!--cs-stack-->): "{x}", "{y}" the disc's middle, "{sx}", "{sy}" which way it fans out (a unit step), "{face}" the face. */
@@ -253,7 +256,9 @@ var GLIDES=40,FOLD_BELOW=12,CHIP_W=44,FAN_W=104,FAN_H=80,FAN_COLS=3,WAVE_MS=595,
 // move correctly"; they used to step up to 160 px aside to clear one another, which zoomed out is hundreds of miles, and changed at
 // every zoom step). Ones that would mostly cover each other (centres nearer than SOLO_BOX) show as the leading one with a "+2" at its
 // foot (tree.l). Only a face moves a court: just clear of it (FACE_GAP past its edge), the way the court really is, never further than OFF_MAX.
-var SOLO_BOX=[30,36],FACE_GAP=13,OFF_MAX=60,HIDDEN=0.5;
+// Never more than OFF_MILES on the ground either (Dec 28, owner: "I hit in Raleigh but it was in different state"): further out a court
+// stays on its exact spot, and one a face would hide shows as a small court mark on that face instead.
+var SOLO_BOX=[30,36],FACE_GAP=13,OFF_MAX=60,HIDDEN=0.5,OFF_MILES=2;
 // Faces on the full map: two players gather only once their white discs (about 40 across) are nearer than FACE_MERGE of one across
 // (24 px), so faces overlap a little before they gather and split about half a zoom step sooner (Oct 7, owner: "you keep thinking
 // it will split but you keep scrolling in"). FACE_IN: how far a ring's room may overlap another pin's, and "on one spot" for a ring.
@@ -277,7 +282,7 @@ return function(map,ml,o){
   o=o||{};
   var B=o.box||{};
   function box(k,z){if(k==='l')return SOLO_BOX;var b=k==='p'?(z<FOLD_BELOW&&B.pFar?B.pFar:B.p):B[k];return b||(k==='p'?[50,50]:k==='c'?[28,28]:[92,28])}
-  var items={},tpl={badge:'',stack:'',court:'{n}',chip:'{n}',more:'{n}',spot:'',pile:''},tree={},lvl=-1,rings=[],more={},fan=null,flying=false,ready=false,held=!!o.hold,ms={},owner={},raf=0,cullT=0,dead=false;
+  var items={},tpl={badge:'',stack:'',court:'{n}',chip:'{n}',more:'{n}',worn:'{n}',wornLit:'{n}',spot:'',pile:''},tree={},lvl=-1,rings=[],more={},fan=null,flying=false,ready=false,held=!!o.hold,ms={},owner={},raf=0,cullT=0,dead=false;
   // The full map (not the still card): room for faces, names that make way, rings.
   var FULL=!o.quiet||!!o.full;
   // The check-in zoom's push-in round this map (lens): how much bigger the page is drawn, and the zoom that makes.
@@ -530,8 +535,8 @@ return function(map,ml,o){
     // A player's half-width: half their name's width at this zoom (never less than the disc); with their name made way, the disc.
     function hw(it){return it.nn?(it.ds||48)/2:Math.max(((short?(it.fws||it.fw):it.fw)||100)/2,(it.ds||48)/2)}
     // nb: how far below the disc their name reaches (none: made way, or the "+N" beside you).
-    for(id in out){it=out[id];if(it.k==='p'||it.fix){var q=lp(it.lat,it.lng);ps.push({x:q.x+(it.fx||0),y:q.y+(it.fy||0),r:(it.ds||48)/2,w:hw(it),nb:it.nn?0:22})}
-      else if(it.k==='chip'){var qc=lp(it.lat,it.lng);ps.push({x:qc.x+(it.fx||0),y:qc.y,r:15,w:20,nb:0})}}
+    for(id in out){it=out[id];if(it.k==='p'||it.fix){var q=lp(it.lat,it.lng);ps.push({id:id,x:q.x+(it.fx||0),y:q.y+(it.fy||0),r:(it.ds||48)/2,w:hw(it),nb:it.nn?0:22})}
+      else if(it.k==='chip'){var qc=lp(it.lat,it.lng);ps.push({id:it.cl.lead,x:qc.x+(it.fx||0),y:qc.y,r:15,w:20,nb:0})}}
     // Every face and name as boxes, for a court's words to keep off.
     var pb=[];ps.forEach(function(p){pb.push([p.x-p.r+4,p.y-p.r+4,p.x+p.r-4,p.y+p.r-4]);if(p.nb)pb.push([p.x-p.w,p.y+p.r,p.x+p.w,p.y+p.r+p.nb])});
     // Whether a court's middle here is under this player: their face, or the name below it.
@@ -554,11 +559,20 @@ return function(map,ml,o){
     function anchored(id,c){return rings.some(function(r){return (r.ct||r.mid)&&r.at===id||Math.abs(r.x-c.x)<3&&Math.abs(r.y-c.y)<3})}
     function wear(id,c){out[id]=ext(out[id],{cls:((out[id].cls||'')+' '+c).trim()})}
     // Courts with something on first, the picked one, then the hotter and busier (pinList's rank); then the quiet ones and their crowds.
-    var ids=[],put=[],words=[];for(id in out)if(out[id].k==='c')ids.push(id);
+    var ids=[],put=[],words=[],worn={};for(id in out)if(out[id].k==='c')ids.push(id);
     ids.sort(function(a,b){var A=out[a],B=out[b];return ((B.sel?1:0)-(A.sel?1:0))||((B.solo?1:0)-(A.solo?1:0))||((A.r||0)-(B.r||0))||(a<b?-1:1)});
     ids.forEach(function(id){var it=out[id],q=lp(it.lat,it.lng),fx=it.fx||0,fy=it.offsetY||0,x=q.x+fx,y=q.y+fy,d=[0,0],anch=anchored(id,q);
       if(anch)wear(id,'cs-anchor');
-      else if(!it.sel)d=off(x,y);
+      else if(!it.sel){d=off(x,y);
+        // Miles to a pixel here (the map is 512 px round at zoom 0; 24,901 miles at the equator).
+        if((d[0]||d[1])&&Math.sqrt(d[0]*d[0]+d[1]*d[1])*24901*Math.cos(it.lat*Math.PI/180)/(512*Math.pow(2,zoomOf(lvl)))>OFF_MILES){d=[0,0];
+          var T0=foot(it,x,y)[0];
+          if(covered([T0],pb)>(T0[2]-T0[0])*(T0[3]-T0[1])*HIDDEN){var who=null,wd=Infinity;
+            ps.forEach(function(p){var l=(x-p.x)*(x-p.x)+(y-p.y)*(y-p.y);if(on(p,x,y)&&l<wd){wd=l;who=p.id}});
+            if(who&&out[who]){var w=worn[who]=worn[who]||{m:[],lit:false};w.lit=w.lit||!!it.lit;
+              w.m=w.m.concat(more[id]||(it.cl?it.cl.m:[id]));delete more[id];
+              for(var o1 in own)if(own[o1]===id)own[o1]='w:'+who;own[id]='w:'+who;
+              delete out[id];return}}}}
       var F=foot(it,x+d[0],y+d[1]),T=F[0],area=(T[2]-T[0])*(T[3]-T[1]),i;
       // Mostly hidden by one placed before it (two pushed to one side of a face, or a quiet court under a lit one): it folds into it,
       // a court with something on counted in its "+2". Close in, everything stays.
@@ -574,6 +588,11 @@ return function(map,ml,o){
         else W.forEach(function(b){words.push(b)})}
       put.push({id:id,b:T});
       if(d[0]||d[1])out[id]=ext(out[id],{fx:fx+Math.round(d[0]),offsetY:fy+Math.round(d[1])})});
+    // The courts a face hides, zoomed out: a small court mark on that face's top left edge, with how many when more than one. It is
+    // part of the face, so it never stands anywhere on the map a court is not. Tapped, the map zooms in until they part from the face.
+    for(id in worn){it=out[id];var wm=worn[id].m,wr=(it.ds||48)/2-4,wid='w:'+id;
+      out[wid]={id:wid,lat:it.lat,lng:it.lng,html:(worn[id].lit?tpl.wornLit:tpl.worn).replace('{n}',wm.length>1?String(wm.length):''),anchor:'center',fx:(it.fx||0)-Math.round(wr*0.76),offsetY:(it.fy||0)-Math.round(wr*0.76),z:(it.z||0)+0.5,g:'c',k:'more',
+        role:o.quiet?undefined:'button',label:o.quiet?undefined:wm.length+(wm.length===1?' court':' courts')+' played on or with something on here. Show '+(wm.length===1?'it':'them'),cl:{k:'w',m:wm,lead:id}}}
     // The "+2" on a corner of a court standing for others with something on (its foot, else whichever is clear of faces, words and who
     // is at it): tapped, the map zooms in until they part.
     for(id in more){it=out[id];if(!it||more[id].length<2)continue;var n=more[id].length-1,b=foot(ext(it,{lb:it.lb?it.lb.slice(0,4):null,lbn:null}),0,0)[0];
@@ -754,6 +773,8 @@ return function(map,ml,o){
     var key=cl.lead||cl.m[0],at=null;
     if(per)for(var li=lvl+1;li<=ZMAX*2&&at==null;li++){var g=null;per[li].forEach(function(x){if(x.m.indexOf(key)>=0)g=x});
       if(!g||ringy(g)||cl.m.some(function(id){return g.m.indexOf(id)<0}))at=zoomOf(li)}
+    // A court mark on a face: in to where courts step out beside a face again.
+    if(cl.k==='w')at=Math.max(lvl/2+0.5,Math.ceil(2*Math.log(37*24901*Math.cos(k.it.lat*Math.PI/180)/(512*OFF_MILES))/Math.LN2)/2);
     if(at==null){
       // Never one pin no longer by zooming in (courts or hit flags on the very same spot, a crowd too big to ring): fanned in rows once the map is there.
       // The level is taken then, so a zoom frame still to come does not fold the fan straight back.

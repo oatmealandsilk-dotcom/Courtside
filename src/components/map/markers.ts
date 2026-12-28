@@ -1180,6 +1180,10 @@ const PILE_DISC = PILE_FACE + 6;
 /** A player's face alone, for a face-stack (pinEngine's pile): put in the `pile` template's {face}. */
 export const pileFaceHtml = (user: User) => face(user, PILE_FACE);
 
+/** A court mark worn on a face (clusterTemplates `worn`): "{n}" beside the little court when there are several. */
+const wornMark = (fill: string, ink: string) =>
+  `<div class="cs-pin cs-reach" style="position:relative;display:flex;align-items:center;gap:2px;height:22px;min-width:18px;justify-content:center;padding:0 3px;border-radius:6px;box-sizing:border-box;background:${fill};color:${ink};border:2px solid ${colors.bg};box-shadow:0 1px 4px rgba(0,0,0,.25);white-space:nowrap;cursor:pointer;${FONT};font-size:11px">${courtGlyph(ink, 11)}{n}</div>`;
+
 /**
  * What gathered pins look like (pinEngine), in the theme's colours. A
  * crowd of players is the leading player's own pin with a second disc
@@ -1199,7 +1203,7 @@ export const pileFaceHtml = (user: User) => face(user, PILE_FACE);
  * peeking out behind it, each in a ring of the page colour (`pile`, round
  * a pileFaceHtml face), the way a likes row stacks faces.
  */
-export function clusterTemplates(): { badge: string; stack: string; court: string; courtLit: string; chip: string; more: string; spot: string; pile: string } {
+export function clusterTemplates(): { badge: string; stack: string; court: string; courtLit: string; chip: string; more: string; worn: string; wornLit: string; spot: string; pile: string } {
   const box = discSize(30);
   // A crowd of courts with one played on in the last days in it (LIT_DAYS): the same chip, its court mark the gold court a played
   // court is drawn as and a soft gold light round it, so zoomed out the yellow still shows (Dec 17, owner: "The yellow should still
@@ -1218,6 +1222,9 @@ export function clusterTemplates(): { badge: string; stack: string; court: strin
     chip: `<div class="cs-pin" style="position:relative;width:40px;height:30px;cursor:pointer"><div style="position:absolute;left:12px;top:2px;width:26px;height:26px;border-radius:999px;background:${colors.surfaceAlt};border:1.5px solid ${colors.bg};box-sizing:border-box;box-shadow:0 2px 6px rgba(0,0,0,.18)"></div><div style="position:absolute;left:0;top:2px;min-width:28px;height:26px;padding:0 7px;box-sizing:border-box;border-radius:999px;background:${colors.text};color:${colors.bg};border:2px solid ${colors.bg};display:flex;align-items:center;justify-content:center;${FONT};box-shadow:0 2px 6px rgba(0,0,0,.22)">{n}</div></div>`,
     // At the foot of a court with something on, standing for others on its spot: how many more.
     more: `<div class="cs-pin" style="position:relative;min-width:24px;height:20px;padding:0 6px;box-sizing:border-box;border-radius:999px;background:${colors.text};color:${colors.bg};border:2px solid ${colors.bg};display:flex;align-items:center;justify-content:center;${FONT};font-size:11px;box-shadow:0 1px 4px rgba(0,0,0,.2);cursor:pointer">{n}</div>`,
+    // The courts a face hides, zoomed out, as a small mark on that face: gold (played on lately), or green (something on now).
+    worn: wornMark(`linear-gradient(170deg,${mix(k.light, '#ffffff', 0.15)},${k.light})`, '#ffffff'),
+    wornLit: wornMark(`linear-gradient(170deg,${litColours(2).b},${litColours(2).a})`, litColours(2).ink),
     // In the middle of a ring of players at a court whose own pin is not on the map: a court mark, the way a court pin looks.
     spot: `<div style="width:22px;height:22px;border-radius:6px;background:${colors.bg};border:1.5px solid ${colors.court};box-sizing:border-box;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.2);pointer-events:none">${courtGlyph(colors.court)}</div>`,
     // A face peeking out of a face-stack, from the leader's disc's middle ({x},{y}) out {sx},{sy} times the pin's --cs-pv.
