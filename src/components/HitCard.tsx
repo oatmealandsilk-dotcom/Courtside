@@ -1,6 +1,6 @@
 import { PRESS_SHRINK } from '@/theme/press';
 import { usePaneRested } from '@/features/navigation/usePaneRested';
-import React, { useRef, useState, type RefObject } from 'react';
+import React, { useEffect, useRef, useState, type RefObject } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Press } from '@/components/Press';
 import { SwipePressable } from '@/components/SwipePressable';
@@ -15,12 +15,14 @@ import { TipBubble } from '@/components/TipBubble';
 import type { HitRequest } from '@/data/types';
 import { audienceLine, isHitOpen, joinedCount, savedSpots, spotsFor, spotsWords } from '@/features/hits/audience';
 import { FORMAT_LABEL, hitWhen, levelText } from '@/features/hits/format';
+import { holdInPlace, letGoOfPlace } from '@/features/hits/order';
 import { canLeaveHit, useLeaveHit } from '@/features/hits/useLeaveHit';
 import { FLEXIBLE_COURT, isFlexibleHit, placeLabel } from '@/features/hits/flexible';
 import type { HitTip } from '@/features/hits/hitTips';
 import { learned, tipWaiting, useTip } from '@/features/tips/tips';
 import { useShownAt } from '@/features/navigation/shownAt';
 import { popUp } from '@/features/notifications/whereTo';
+import { useIsFocused } from '@/lib/useIsFocused';
 import { useOnScreen } from '@/lib/useOnScreen';
 import { openCourt } from '@/features/players/courtLink';
 import { formatMiles, formatSpotMiles } from '@/features/players/geo';
@@ -170,8 +172,14 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
     afterReport(actions.reportUser(hit.authorId, `hit-request:${hit.id}`), author, actions);
     if (!linked) goBack('/discuss');
   });
+  // Joined here: the card keeps its place in the list until the page is left (features/hits/order).
+  const joinedHere = useRef(false);
+  const focused = useIsFocused();
+  useEffect(() => { if (!focused && joinedHere.current) { joinedHere.current = false; letGoOfPlace(hit.id); } }, [focused, hit.id]);
   const join = async () => {
     if (busy) return;
+    joinedHere.current = true;
+    holdInPlace(hit.id);
     // Tapping it is knowing it: the tip about it never shows now.
     learned('join-hit');
     setBusy(true);
