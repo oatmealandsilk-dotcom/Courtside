@@ -42,9 +42,11 @@ const PEOPLE = ['', '', 'the two of you', 'the three of you', 'the four of you']
 function TheNumber({ hours, memories, groupId }: { hours: GroupHours; memories: Post[]; groupId: ID }) {
   const styles = useThemedStyles(styleDefinitions);
   const total = sum(hours.weeks);
+  // (Only someone else's hours in it so far, or someone you are blocked with: no number, just the question under it.)
   const { h, m } = split(total);
   const since = shortDay(hours.start);
   // Nobody has said yes yet, or nothing has been played: no zero to look at, just what it will be.
+  if (!hours.shown) return null;
   if (!total && !hours.before) {
     if (!hours.on) return null;
     return (
@@ -162,7 +164,7 @@ function AddYours({ group }: { group: FeedGroup }) {
     <View style={styles.block}>
       <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.section}>Add your hours to the group’s number?</Text>
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quiet}>
-        {group.name} sees one total for each week, not your sessions. In a small group, people may be able to work out how many hours were yours. You can take them out any time.
+        {group.name} sees one total for each week. People in it may be able to work out how long you played. This includes the weeks since you joined its streak, and you can take your hours out any time.
       </Text>
       <View style={styles.start}><InkButton label="Add my hours" onPress={() => { void add(); }} loading={saving} disabled={saving} /></View>
     </View>

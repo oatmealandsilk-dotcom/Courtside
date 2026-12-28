@@ -13,12 +13,15 @@ export const pictureOf = (p: Post) => p.thumbnailUrl ?? p.imageUrl ?? p.firstFra
  * nothing taken down, nobody you blocked or muted). Nothing is shown here that the feed doesn't.
  */
 export function useMemories(groupId: ID): { memories: Post[]; ready: boolean } {
-  const { posts, users, currentUserId, followingIds, blockedIds, mutedIds, feedGroups, actions } = useApp();
+  const { posts, users, currentUserId, followingIds, blockedIds, mutedIds, feedGroups, feedGroupsOn, actions } = useApp();
   const group = feedGroups.find((g) => g.id === groupId);
-  const [ready, setReady] = useState(false);
+  const [read, setRead] = useState(false);
+  // A memory's page opened cold (a reload) reads your groups itself: whose posts belong isn't known without them.
+  useEffect(() => { if (currentUserId && feedGroupsOn === null) void actions.loadFeedGroups(); }, [currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ready = read && feedGroupsOn !== null;
   useEffect(() => {
     let live = true;
-    void actions.loadFeedGroupPosts(groupId).catch(() => undefined).finally(() => { if (live) setReady(true); });
+    void actions.loadFeedGroupPosts(groupId).catch(() => undefined).finally(() => { if (live) setRead(true); });
     return () => { live = false; };
   }, [groupId]); // eslint-disable-line react-hooks/exhaustive-deps
   const memories = useMemo(() => {

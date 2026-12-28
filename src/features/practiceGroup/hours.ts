@@ -5,7 +5,7 @@ import { SHORT_DATE, inWords } from '@/lib/format';
 /*
  * The group number (Dec 27, owner: "Group number is sick but also find a way to include pics and videos like
  * memories"; migration 272): the hours a practice group has played between them, over eight weeks. The server gives
- * whole weeks only, so nothing here can say what one day, or one person, came to.
+ * one total for each week, never a session or one person's hours.
  */
 
 export const WEEKS = 8;

@@ -49,11 +49,11 @@ export function demoGroupHours(me: ID, groups: FeedGroup[], sessions: PracticeSe
   const group = groups.find((g) => g.id === mine.groupId);
   if (!group) return null;
   const monday = (back: number) => { const d = weekStart(); d.setDate(d.getDate() - back * 7); return weekKey(d); };
-  const base = { groupId: group.id, on: hours.on, alerts: hours.alerts, countsFrom: monday(14) };
+  const base = { groupId: group.id, on: hours.on, alerts: hours.alerts, shown: true, countsFrom: monday(14) };
   // A group made in this visit has its first week only.
   const made = group.id === 'g-wakefield';
   const week = sessions.filter((s) => s.userId === me && s.kind !== 'fitness' && s.day >= weekKey()).reduce((n, s) => n + s.minutes, 0);
-  if (!made) return { ...base, countsFrom: mine.counts ? weekKey() : monday(-1), people: hours.on ? 1 : 0, start: weekKey(), weeks: [hours.on && mine.counts ? week : 0], before: null, bestWeek: null, mostDays: null };
+  if (!made) return { ...base, shown: hours.on, countsFrom: mine.counts ? weekKey() : monday(-1), people: hours.on ? 1 : 0, start: weekKey(), weeks: [hours.on && mine.counts ? week : 0], before: null, bestWeek: null, mostDays: null };
   const weeks = THEIRS.map((n, i) => n + (hours.on ? (i < YOURS.length ? YOURS[i] : week) : 0));
   const best = weeks.reduce((b, n, i) => (n > weeks[b] ? i : b), 0);
   return { ...base, people: hours.on ? 4 : 3, start: monday(weeks.length - 1), weeks, before: BEFORE, bestWeek: { week: monday(weeks.length - 1 - best), n: weeks[best] }, mostDays: { week: monday(2), n: 13 } };

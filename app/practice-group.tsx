@@ -21,7 +21,7 @@ import { themes, useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, radius, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 
-const RULES = 'Everyone plays their days by Sunday night and the streak goes up a week. If anyone misses, it goes back to 0. Your group sees how many days you play, never your sessions. Your hours are in the group’s number only if you add them.';
+const RULES = 'Everyone plays their days by Sunday night and the streak goes up a week. If anyone misses, it goes back to 0. Your group sees how many days you play, not your sessions. Your hours are added to the group’s only if you say so.';
 
 /**
  * Your practice group's week (features/practiceGroup): the streak, your own number of days, and everyone's days so far.

@@ -9,9 +9,12 @@
 --   * Nobody's hours are in it until that person says so (hours_on, off for everyone already in a practice group). Turned
 --     off, or the group left, they come out again, past weeks too. Moving to another practice group asks again.
 --   * Only from the Monday someone starts counting in the group (counts_from). Gym and runs don't count.
---   * The app is told whole weeks, never a day, a session or one person's hours. In a group of two the other one can work
---     yours out; the page says so before you add them.
---   * Someone you are blocked with is left out of the number you see.
+--   * The app is given one total for each week, this one as it goes, the same for everyone in the group. It is never given
+--     a session or one person's hours, but someone watching the total move may work out how long another person played.
+--     The page says so before you add yours, and that the weeks since you joined come with them.
+--   * With only one person's hours in, only that person sees the number.
+--   * Blocked either way with someone whose hours are in it: you see no number (never the total less theirs, which would
+--     give theirs away).
 --   * Photos and videos are not touched here: the page shows posts already in the group's own feed.
 -- Phone alerts, each with the person's own switch (alerts):
 --   * "You're the last one left": everyone else has played their days. Once a week.
@@ -26,6 +29,7 @@ begin
   if to_regclass('public.practice_group_members') is null
      or to_regprocedure('public.check_practice_monday(date)') is null
      or to_regprocedure('public.is_blocked_between(uuid, uuid)') is null
+     or to_regprocedure('public.is_suspended(uuid)') is null
      or to_regprocedure('public.send_push_grouped(uuid, text, text, text, text)') is null then
     raise exception 'Migration 272 stopped before changing anything: migrations 208 and 268 have to run first.';
   end if;
@@ -39,7 +43,7 @@ alter table public.practice_group_members add column if not exists alerts boolea
 create or replace function public.practice_group_moved()
 returns trigger language plpgsql set search_path = public as $$
 begin
-  if new.group_id <> old.group_id then new.hours_on := false; new.alerts := true; end if;
+  if new.group_id <> old.group_id then new.hours_on := false; end if;
   return new;
 end $$;
 revoke all on function public.practice_group_moved() from public, anon, authenticated;
@@ -60,8 +64,8 @@ alter table public.practice_group_alerts enable row level security;
 revoke all on public.practice_group_alerts from public, anon, authenticated;
 
 -- ------------------------------------------------------------------ 2. helpers (nobody can call these directly)
--- The group's weeks as `viewer` may see them, up to this one: minutes played, and days played (each person's own).
-create or replace function public.group_hour_weeks(g uuid, monday date, viewer uuid)
+-- The group's weeks up to this one: minutes played, and days played (each person's own).
+create or replace function public.group_hour_weeks(g uuid, monday date)
 returns table (week date, minutes int, days int) language sql stable security definer set search_path = public as $$
   select date_trunc('week', s.day)::date, sum(s.minutes)::int, count(distinct (s.user_id, s.day))::int
     from public.practice_group_members m
@@ -69,10 +73,17 @@ returns table (week date, minutes int, days int) language sql stable security de
    where m.group_id = g and m.hours_on
      and s.kind <> 'fitness'
      and s.day >= greatest(m.counts_from, monday - 364) and s.day < monday + 7
-     and not public.is_blocked_between(viewer, m.user_id)
    group by 1;
 $$;
-revoke all on function public.group_hour_weeks(uuid, date, uuid) from public, anon, authenticated;
+revoke all on function public.group_hour_weeks(uuid, date) from public, anon, authenticated;
+
+-- Whether `viewer` may see the number: at least two people's hours in it, or only their own, and nobody they are blocked with.
+create or replace function public.group_hours_shown(g uuid, viewer uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select count(*) > 0 and (count(*) >= 2 or bool_and(m.user_id = viewer)) and not coalesce(bool_or(public.is_blocked_between(viewer, m.user_id)), false)
+    from public.practice_group_members m where m.group_id = g and m.hours_on;
+$$;
+revoke all on function public.group_hours_shown(uuid, uuid) from public, anon, authenticated;
 
 -- The Monday this eight weeks began: counted from the week the group was made.
 create or replace function public.group_hours_start(g uuid, monday date)
@@ -90,6 +101,7 @@ declare
   me uuid := auth.uid();
   mine public.practice_group_members;
   start date;
+  shown boolean;
   weeks jsonb;
   before jsonb;
   best jsonb;
@@ -100,18 +112,20 @@ begin
   select * into mine from public.practice_group_members where user_id = me;
   if mine.user_id is null then return null; end if;
   start := public.group_hours_start(mine.group_id, monday);
-  with w as materialized (select * from public.group_hour_weeks(mine.group_id, monday, me))
+  shown := public.group_hours_shown(mine.group_id, me);
+  if shown then
+  with w as materialized (select * from public.group_hour_weeks(mine.group_id, monday))
   select
     (select jsonb_agg(coalesce(w.minutes, 0) order by i) from generate_series(0, (monday - start) / 7) i left join w on w.week = start + i * 7),
     (select case when sum(w.minutes) > 0 then jsonb_agg(coalesce(w.minutes, 0) order by i) end from generate_series(0, 7) i left join w on w.week = start - 56 + i * 7),
     (select jsonb_build_object('week', w.week, 'n', w.minutes) from w order by w.minutes desc, w.week desc limit 1),
     (select jsonb_build_object('week', w.week, 'n', w.days) from w order by w.days desc, w.week desc limit 1)
     into weeks, before, best, most;
+  end if;
   return jsonb_build_object(
     'groupId', mine.group_id, 'on', mine.hours_on, 'alerts', mine.alerts, 'countsFrom', mine.counts_from,
-    'start', start, 'weeks', weeks, 'before', before, 'bestWeek', best, 'mostDays', most,
-    'people', (select count(*)::int from public.practice_group_members m
-      where m.group_id = mine.group_id and m.hours_on and not public.is_blocked_between(me, m.user_id)));
+    'start', start, 'shown', shown, 'weeks', coalesce(weeks, '[]'::jsonb), 'before', before, 'bestWeek', best, 'mostDays', most,
+    'people', case when shown then (select count(*)::int from public.practice_group_members m where m.group_id = mine.group_id and m.hours_on) else 0 end);
 end $$;
 
 -- Your two switches in the practice group you are in; null leaves one as it is. False when you have no practice group.
@@ -154,7 +168,7 @@ begin
     join public.feed_groups f on f.id = m.group_id
     join public.profiles p on p.id = m.user_id
    where m.user_id = new.user_id and m.counts_from <= wk;
-  if g is null then return null; end if;
+  if g is null or public.is_suspended(new.user_id) then return null; end if;
 
   -- You are done, and one person is left.
   select count(*)::int, array_agg(m.user_id) filter (where public.practice_days_done(m.user_id, wk) < coalesce(public.practice_days_goal(m.user_id, g, wk), 1))
@@ -170,9 +184,9 @@ begin
       insert into public.practice_group_alerts (user_id, group_id, kind, starts) values (target, g, 'last', wk) on conflict do nothing;
       if found then
         perform public.send_push_grouped(target, group_name,
-          case when who = '' then 'Everyone else is done for the week.' else who || ' is done for the week.' end
+          case when who = '' or exists (select 1 from public.user_state u where u.user_id = target and new.user_id::text = any (coalesce(u.muted_ids, '{}'))) then 'Everyone else is done for the week.' else who || ' is done for the week.' end
             || ' You’re the last one left, with ' || togo || case when togo = 1 then ' day' else ' days' end || ' to go.',
-          '/practice-group', 'practice-' || g::text);
+          '/practice-group', 'practice-last-' || g::text);
       end if;
     end if;
   end if;
@@ -182,18 +196,18 @@ begin
   if exists (select 1 from public.practice_group_members m where m.user_id = new.user_id and m.hours_on) then
     for r in select m.user_id from public.practice_group_members m
               where m.group_id = g and m.hours_on and m.alerts and m.user_id <> new.user_id
-                and not public.is_blocked_between(new.user_id, m.user_id)
+                and public.group_hours_shown(g, m.user_id)
                 and not exists (select 1 from public.practice_group_alerts a
                   where a.user_id = m.user_id and a.group_id = g and a.kind = 'passed' and a.starts = start)
               limit 60 loop
       select coalesce(sum(w.minutes) filter (where w.week >= start), 0), coalesce(sum(w.minutes) filter (where w.week >= start - 56 and w.week < start), 0)
-        into now_sum, was_sum from public.group_hour_weeks(g, wk, r.user_id) w;
+        into now_sum, was_sum from public.group_hour_weeks(g, wk) w;
       if was_sum > 0 and now_sum > was_sum then
         insert into public.practice_group_alerts (user_id, group_id, kind, starts) values (r.user_id, g, 'passed', start) on conflict do nothing;
         if found then
           perform public.send_push_grouped(r.user_id, group_name,
             'You’ve all passed last time’s ' || case when was_sum < 120 then was_sum || ' minutes' else (was_sum / 60) || ' hours' end || '.',
-            '/practice-group', 'practice-' || g::text);
+            '/practice-group', 'practice-passed-' || g::text);
         end if;
       end if;
     end loop;
