@@ -852,7 +852,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
             label={court ? `Play at ${labelOf(court)}?` : 'Schedule a hit'}
             accessibilityLabel={court ? `Schedule a hit at ${labelOf(court)}` : 'Schedule a hit'}
             onPress={() => (court ? playHere({ id: court.id, name: labelOf(court), lat: court.lat, lng: court.lng }) : router.push('/hit-request/new'))}
-            note={listedHits.length || LESS_AI ? null : `${court ? 'Pick a time' : 'Schedule a time and place'}. ${who} can tap I’m in, and a chat opens to sort out the rest.`}
+            note={listedHits.length || LESS_AI ? null : `${court ? 'Pick a time' : 'Schedule a time and place'}. ${who} can tap I’m in, and you get a chat to sort out the rest.`}
           />
         );
       })()}

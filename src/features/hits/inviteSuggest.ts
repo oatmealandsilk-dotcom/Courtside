@@ -37,8 +37,8 @@ export function lastPlayed({ me, sessionTags, hitRequests, now = Date.now() }: {
   return at;
 }
 
-export function inviteChoices({ me, users, followingIds, blockedIds, conversations, sessionTags, hitRequests, first, today }: {
-  me: ID | null; users: User[]; followingIds: ID[]; blockedIds: ID[]; conversations: Conversation[]; sessionTags: SessionTag[]; hitRequests: HitRequest[];
+export function inviteChoices({ me, users, followingIds, findable, conversations, sessionTags, hitRequests, first, today }: {
+  me: ID | null; users: User[]; followingIds: ID[]; /** People search's own rule (useFindable): nobody blocked either way, nor suspended. */ findable: (u: User | undefined) => u is User; conversations: Conversation[]; sessionTags: SessionTag[]; hitRequests: HitRequest[];
   /** Asked by name before the sheet opened ("Ask Sam to hit"): always first. */
   first: ID[];
   /** The hit is today, so those up to hit today come before the rest. */
@@ -51,7 +51,7 @@ export function inviteChoices({ me, users, followingIds, blockedIds, conversatio
   const talked = (id: ID) => { const i = recent.indexOf(id); return i < 0 ? 9999 : i; };
   const choice = (id: ID): InviteChoice[] => {
     const user = byId.get(id);
-    if (!user || id === me || blockedIds.includes(id)) return [];
+    if (!findable(user)) return [];
     const up = isOpenToHit(user);
     const last = played.get(id);
     return [{ user, up, why: up ? 'Up to hit today' : last ? `You played ${dayGone(new Date(last))}` : null }];
@@ -67,4 +67,4 @@ export function inviteChoices({ me, users, followingIds, blockedIds, conversatio
 }
 
 /** The people of a group to invite: everyone in it you can see but you. */
-export const groupPeople = (g: FeedGroup, me: ID | null, blockedIds: ID[]): ID[] => g.members.map((m) => m.id).filter((id) => id !== me && !blockedIds.includes(id));
+export const groupPeople = (g: FeedGroup, me: ID | null, hidden: Set<ID>): ID[] => g.members.map((m) => m.id).filter((id) => id !== me && !hidden.has(id));

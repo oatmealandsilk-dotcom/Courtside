@@ -174,7 +174,7 @@ export default function NewHit() {
   const inviting = audience !== 'everyone';
   // The players from "Ask to hit" start ticked, once they are known.
   const seeded = useRef(false);
-  useEffect(() => { if (!seeded.current && askedIds.length) { seeded.current = true; setPicked(askedIds.slice(0, HIT_INVITE_MAX)); } }, [askedIds]);
+  useEffect(() => { if (!seeded.current && askedIds.length) { seeded.current = true; setPicked((p) => [...askedIds, ...p.filter((id) => !askedIds.includes(id))].slice(0, HIT_INVITE_MAX)); } }, [askedIds]);
   const pickedUsers = picked.flatMap((id) => { const u = users.find((x) => x.id === id); return u ? [u] : []; });
   const [withGroups, setWithGroups] = useState(false);
   // "My groups" is for someone known to be an adult. Groups are for everyone
@@ -378,11 +378,11 @@ export default function NewHit() {
     markJustPosted(id);
     const to = sentTo.current;
     // From a chat: the card is there, and pinned at its top, so the note only says it went.
-    const took = forIds ? held().hitRequests?.find((h) => h.id === id)?.invitedIds : undefined;
+    const took = inviting ? held().hitRequests?.find((h) => h.id === id)?.invitedIds : undefined;
     // The invites didn't go: the store has already said so, and that note stays.
-    if (forIds && inviting && to.length && !took) return;
+    if (inviting && to.length && !took) return;
     // Fewer than you ticked (the server leaves out anyone you can't invite): said, so nobody waits for them.
-    const body = took && took.length < to.length ? `${took.length} of ${to.length} were invited.${audience === 'invite_only' && !groupsOn ? ' The rest can’t see it.' : ''}` : undefined;
+    const body = took && took.length < to.length ? `${took.length ? `${took.length} of ${to.length} were` : to.length === 1 ? 'They can’t be' : 'None of them could be'} invited.${audience === 'invite_only' && !groupsOn ? ' The rest can’t see it.' : ''}` : undefined;
     if (forChat) { showToast({ title: `Sent to ${chatName}`, body, icon: 'paper-plane-outline', href: popUp.sent(forChat.id) }); return; }
     if (forGroup) { showToast({ title: `Your hit with ${chatName} is up`, body, icon: 'checkmark-circle-outline', href: popUp.hitUp(id) }); return; }
     if (to.length || inviting) {
@@ -391,10 +391,10 @@ export default function NewHit() {
       const chat = one && me ? findDirectChat(conversations, me, one.id)?.id : undefined;
       showToast({
         title: to.length ? `Sent to ${namesOf(to)}` : 'Your hit is scheduled',
-        body: audience === 'save_spot' ? (forFriends ? EVERYONE_FRIENDS_LINE : `Everyone can see it. Saved until ${savedText}`)
+        body: body ?? (audience === 'save_spot' ? (forFriends ? EVERYONE_FRIENDS_LINE : `Everyone can see it. Saved until ${savedText}`)
           : audience === 'invite_only' ? 'Only the people you invited can see it'
           : audience === 'invite_first' ? (opensNow ? 'It’s in Open hits too' : `It opens to everyone ${opensText}`)
-          : 'It’s in Open hits too',
+          : 'It’s in Open hits too'),
         icon: 'paper-plane-outline',
         // Sent to one person: your chat with them, where the hit's card is. Otherwise the hit itself.
         href: chat ? popUp.sent(chat) : popUp.hitUp(id),
@@ -701,7 +701,9 @@ export default function NewHit() {
     const whoLine = audience === 'everyone' || audience === 'save_spot'
       ? `${forFriends ? 'Friends who follow you can join.' : 'Anyone can join.'}${kept ? ` ${kept === 1 ? 'A spot is' : `${kept} spots are`} saved for ${recipientNames} until ${savedText}.` : ''}`
       : fine;
-    const fine1 = audience !== 'everyone' ? '' : where?.flexible ? fine : alsoSent;
+    // How it reaches the people picked (a card in your chat with each), or the chat it was started from.
+    const fine1 = forChat ? alsoSent : picked.length && !forGroup ? (picked.length === 1 ? `${recipientNames} gets it in your chat.` : 'Each of them gets it in your chat.')
+      : audience === 'everyone' && where?.flexible ? fine : '';
 
     // Someone's hit already up at this court within an hour of the time picked (or that day, when either is Anytime), the
     // same game and a spot free: join it instead.

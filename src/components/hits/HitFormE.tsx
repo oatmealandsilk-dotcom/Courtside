@@ -331,7 +331,7 @@ export function HereHint({ hit, poster, me, faces, start, format, onJoined }: {
   /** The start picked (ms), and the game: "I'm in" only on a hit that is the same. */
   start: number;
   format: HitRequest['format'];
-  /** "I'm in" went through: the page closes, then the hit's chat opens. */
+  /** "I'm in" went through: the page closes, then "You're in" shows, with Open chat. */
   onJoined: (say: () => void) => void;
 }) {
   const styles = useThemedStyles(styleDefinitions);

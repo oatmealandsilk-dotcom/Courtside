@@ -10,6 +10,8 @@ import { Avatar } from '@/components/ui';
 import type { FeedGroup, HitAudience, ID, User } from '@/data/types';
 import { GroupTile } from '@/features/groups/GroupTile';
 import { chatLockNote, named } from '@/features/messages/groups';
+import { useFindable } from '@/features/people/findable';
+import { notKnownAdult } from '@/features/players/age';
 import { levelLabel } from '@/lib/badges';
 import * as haptics from '@/lib/haptics';
 import { useModalSheetBottom } from '@/lib/modalSheet';
@@ -35,46 +37,57 @@ import { HIT_INVITE_MAX } from './WhoSeesFirst';
 type Picks = { picked: ID[]; onPicked: React.Dispatch<React.SetStateAction<ID[]>> };
 
 function useInvitePicks({ picked, onPicked }: Picks) {
-  const { users, actions } = useApp();
+  const { users, actions, currentUser, followEdges } = useApp();
+  const { findable } = useFindable();
   const [note, setNote] = useState<string | null>(null);
+  // Not known to be an adult: the server takes an invite only between two people who follow each other (invite_to_hit).
+  const teen = !!currentUser && notKnownAdult(currentUser);
+  const me = currentUser?.id;
+  const mutual = (id: ID) => followEdges.some((e) => e.followerId === me && e.followingId === id) && followEdges.some((e) => e.followerId === id && e.followingId === me);
+  const canInvite = (id: ID) => (!teen || mutual(id)) && actions.canMessage(id);
   // The latest picks, for a tap that finishes after waiting on the server.
   const now = useRef(picked);
   now.current = picked;
-  const set = (next: ID[]) => { now.current = next; onPicked(next); };
+  // Always worked out from the picks as they are when the change lands, never from an older list: an answer from the server
+  // can come after this list was closed and someone taken out in the sheet.
+  const add = (ids: ID[]) => onPicked((p) => [...p, ...ids.filter((id) => !p.includes(id))].slice(0, HIT_INVITE_MAX));
+  const drop = (ids: ID[]) => onPicked((p) => p.filter((x) => !ids.includes(x)));
   const full = `You can invite up to ${HIT_INVITE_MAX} people to a hit.`;
 
   const toggle = async (u: User) => {
     setNote(null);
-    if (now.current.includes(u.id)) { haptics.untap(); set(now.current.filter((x) => x !== u.id)); return; }
+    if (now.current.includes(u.id)) { haptics.untap(); drop([u.id]); return; }
+    if (teen && !mutual(u.id)) { setNote(`You and ${named(u, users).first} need to follow each other first.`); return; }
     if (!actions.canMessage(u.id) && !(await actions.reachNow(u.id))) { setNote(chatLockNote(named(u, users))); return; }
     if (now.current.includes(u.id)) return;
     if (now.current.length >= HIT_INVITE_MAX) { setNote(full); return; }
     haptics.tap();
-    set([...now.current, u.id]);
+    add([u.id]);
   };
 
   /** A whole group: everyone in it who can be asked, or, when they all are, all of them taken back out. */
   const toggleGroup = async (ids: ID[]) => {
     setNote(null);
-    const known = ids.filter((id) => users.some((u) => u.id === id));
-    const open = known.filter((id) => actions.canMessage(id));
-    if (open.length && open.every((id) => now.current.includes(id))) { haptics.untap(); set(now.current.filter((x) => !ids.includes(x))); return; }
-    const asked = await Promise.all(known.filter((id) => !open.includes(id)).map(async (id) => ((await actions.reachNow(id)) ? id : null)));
+    const known = ids.filter((id) => findable(users.find((u) => u.id === id)));
+    const open = known.filter(canInvite);
+    if (open.length && open.every((id) => now.current.includes(id))) { haptics.untap(); drop(ids); return; }
+    const asked = await Promise.all(known.filter((id) => !open.includes(id) && (!teen || mutual(id))).map(async (id) => ((await actions.reachNow(id)) ? id : null)));
     const can = [...open, ...asked.filter((id): id is ID => !!id)];
     const fresh = can.filter((id) => !now.current.includes(id));
     const room = HIT_INVITE_MAX - now.current.length;
     const left = ids.length - can.length;
-    if (fresh.length) { haptics.tap(); set([...now.current, ...fresh.slice(0, room)]); }
+    if (fresh.length) { haptics.tap(); add(fresh.slice(0, room)); }
     if (fresh.length > room) setNote(full);
     else if (left) setNote(`${left} ${left === 1 ? 'person' : 'people'} in that group can’t be invited yet.`);
   };
-  return { toggle, toggleGroup, note, setNote };
+  return { toggle, toggleGroup, canInvite, note, setNote };
 }
 
 function useChoices(first: ID[], today: boolean) {
-  const { users, followingIds, blockedIds, conversations, sessionTags, hitRequests, currentUserId } = useApp();
-  return useMemo(() => inviteChoices({ me: currentUserId, users, followingIds, blockedIds, conversations, sessionTags, hitRequests, first, today }),
-    [currentUserId, users, followingIds, blockedIds, conversations, sessionTags, hitRequests, first, today]);
+  const { users, followingIds, conversations, sessionTags, hitRequests, currentUserId } = useApp();
+  const { findable } = useFindable();
+  return useMemo(() => inviteChoices({ me: currentUserId, users, followingIds, findable, conversations, sessionTags, hitRequests, first, today }),
+    [currentUserId, users, followingIds, findable, conversations, sessionTags, hitRequests, first, today]);
 }
 
 /** One person: their face, name and why they are offered, and at the end whatever the list offers. */
@@ -99,11 +112,11 @@ export function InviteSuggestions({ picked, onPicked, first, today, rows, nudged
   first: ID[]; today: boolean; rows: number; nudged: boolean; onSearch: () => void; onSeeAll: () => void;
 }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { users, actions } = useApp();
+  const { users } = useApp();
   const { likely } = useChoices(first, today);
-  const { toggle, note } = useInvitePicks({ picked, onPicked });
+  const { toggle, canInvite, note } = useInvitePicks({ picked, onPicked });
   // The few stay where they are as you tap Invite: only someone picked elsewhere takes a place, from the last not picked.
-  const base = likely.filter((c) => picked.includes(c.user.id) || actions.canMessage(c.user.id)).slice(0, rows);
+  const base = likely.filter((c) => picked.includes(c.user.id) || canInvite(c.user.id)).slice(0, rows);
   const extra = picked.filter((id) => !base.some((c) => c.user.id === id))
     .flatMap((id) => { const known = likely.find((c) => c.user.id === id); const user = users.find((u) => u.id === id); return known ? [known] : user ? [{ user, why: null, up: false }] : []; });
   const kept = [...base];
@@ -167,9 +180,10 @@ export function InvitePlayersPage({ visible, focus, onClose, picked, onPicked, f
 
 function InviteList({ focus, onClose, picked, onPicked, first, today }: Picks & { focus: boolean; onClose: () => void; first: ID[]; today: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { users, blockedIds, currentUserId, feedGroups, feedGroupsOn, actions } = useApp();
+  const { findable, hidden } = useFindable();
+  const { users, currentUserId, feedGroups, feedGroupsOn, actions } = useApp();
   const { playWith, following } = useChoices(first, today);
-  const { toggle, toggleGroup, note, setNote } = useInvitePicks({ picked, onPicked });
+  const { toggle, toggleGroup, canInvite, note, setNote } = useInvitePicks({ picked, onPicked });
   const [query, setQuery] = useState('');
   const box = useRef<TextInput>(null);
   useEffect(() => {
@@ -190,15 +204,15 @@ function InviteList({ focus, onClose, picked, onPicked, first, today }: Picks & 
   const known = [...playWith, ...following];
   const found: InviteChoice[] = !term ? [] : [
     ...known.filter((c) => matches(c.user)),
-    ...users.filter((u) => u.id !== currentUserId && !blockedIds.includes(u.id) && matches(u) && !known.some((c) => c.user.id === u.id))
+    ...users.filter((u) => findable(u) && matches(u) && !known.some((c) => c.user.id === u.id))
       .sort((a, b) => a.name.localeCompare(b.name)).map((user) => ({ user, why: null, up: false })),
   ].slice(0, 30);
-  const groups = feedGroups.map((g) => ({ g, ids: groupPeople(g, currentUserId, blockedIds) })).filter((x) => x.ids.length && (!term || x.g.name.toLowerCase().includes(term)));
+  const groups = feedGroups.map((g) => ({ g, ids: groupPeople(g, currentUserId, hidden) })).filter((x) => x.ids.length && (!term || x.g.name.toLowerCase().includes(term)));
   const pickedUsers = picked.flatMap((id) => { const u = users.find((x) => x.id === id); return u ? [u] : []; });
 
   const row = (c: InviteChoice) => {
     const on = picked.includes(c.user.id);
-    const locked = !on && !actions.canMessage(c.user.id);
+    const locked = !on && !canInvite(c.user.id);
     return (
       <PersonRow key={c.user.id} choice={c} on={on} locked={locked} onPress={() => { void toggle(c.user); }}>
         {locked ? <Ionicons name="lock-closed" size={14} color={colors.textFaint} /> : null}
@@ -213,7 +227,7 @@ function InviteList({ focus, onClose, picked, onPicked, first, today }: Picks & 
     </View>
   ) : null);
   const groupRow = ({ g, ids }: { g: FeedGroup; ids: ID[] }) => {
-    const open = ids.filter((id) => users.some((u) => u.id === id) && actions.canMessage(id));
+    const open = ids.filter((id) => findable(users.find((u) => u.id === id)) && canInvite(id));
     const all = open.length > 0 && open.every((id) => picked.includes(id));
     return (
       <Pressable key={g.id} accessibilityRole="checkbox" accessibilityState={{ checked: all }} accessibilityLabel={`Invite everyone in ${g.name}, ${ids.length} ${ids.length === 1 ? 'player' : 'players'}`}

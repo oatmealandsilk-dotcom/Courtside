@@ -176,6 +176,7 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
   const joinedHere = useRef(false);
   const focused = useIsFocused();
   useEffect(() => { if (!focused && joinedHere.current) { joinedHere.current = false; letGoOfPlace(hit.id); } }, [focused, hit.id]);
+  useEffect(() => () => { if (joinedHere.current) letGoOfPlace(hit.id); }, [hit.id]);
   const join = async () => {
     if (busy) return;
     joinedHere.current = true;
@@ -186,6 +187,8 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
     const result = await actions.joinHit(hit.id);
     setBusy(false);
     if (result.error) {
+      joinedHere.current = false;
+      letGoOfPlace(hit.id);
       // Refused for age: why, and the one way in (a birthday, or friends for a teen), never 'follow each other'.
       if (result.reason === 'age') showHitAgeRefusal(currentUser, author?.name.split(' ')[0]);
       else showToast({ title: result.error, icon: 'alert-circle-outline' });
