@@ -89,6 +89,14 @@ export function DateWheel({ value, onChange, rowHeight = 40, label = 'Birthday',
   // A month or year with fewer days pulls the day back in (31 March → February: the 28th or 29th).
   useEffect(() => { if (value.day !== null && value.day > dayCount) onChange({ ...value, day: dayCount }); }, [dayCount, value, onChange]);
 
+  // From the latest date, not the one last drawn: two columns let go of together both count.
+  const latest = useRef(value);
+  latest.current = value;
+  const pick = (part: Partial<WheelDate>) => {
+    latest.current = { ...latest.current, ...part };
+    onChange(latest.current);
+  };
+
   const height = rowHeight * 5;
   const dark = pageIsDark();
   const band = withAlpha(colors.brand, dark ? 0.2 : 0.09);
@@ -96,11 +104,11 @@ export function DateWheel({ value, onChange, rowHeight = 40, label = 'Birthday',
     <View style={[styles.wheel, plain && styles.wheelPlain, { height }]} accessibilityRole="none" aria-label={label}>
       <View pointerEvents="none" style={[styles.band, plain && styles.bandPlain, { top: rowHeight * 2, height: rowHeight }, !plain && { backgroundColor: band }]} />
       <Column loop flex={1.55} align="left" label="Month" items={MONTHS} index={value.month} openAt={0} rowHeight={rowHeight} plain={plain}
-        onIndex={(i) => onChange({ ...value, month: i })} />
+        onIndex={(i) => pick({ month: i })} />
       <Column loop flex={0.75} align="center" label="Day" items={days} index={value.day === null ? null : Math.min(value.day, dayCount) - 1} openAt={0} rowHeight={rowHeight} plain={plain}
-        onIndex={(i) => onChange({ ...value, day: i + 1 })} />
+        onIndex={(i) => pick({ day: i + 1 })} />
       <Column flex={1} align="right" label="Year" items={years} index={yearIndex < 0 ? null : yearIndex} openAt={years.indexOf(String(START_YEAR))} rowHeight={rowHeight} plain={plain} jumpTo={typedYear}
-        onIndex={(i) => onChange({ ...value, year: Number(years[i]) })} />
+        onIndex={(i) => pick({ year: Number(years[i]) })} />
       {/* The soft fade at the top and bottom, in the card's own colour. On the page itself (plain) there is none: the
           page behind is a soft glow, not one colour, so a fade showed as a pale box with hard edges. The rows fade instead. */}
       {plain ? null : <Fade height={rowHeight * 1.8} top />}
@@ -266,15 +274,22 @@ function Column({ items, index, onIndex, label, rowHeight, flex, align, plain, l
     runOnJS(commit)(wrap(target, count, loop));
   };
   const max = last * rowHeight;
+  /** A swipe across an untouched column, not along it: it picks nothing. */
+  const sideways = (dy: number) => {
+    'worklet';
+    return untouched.value && Math.abs(dy) < 8;
+  };
   const pan = Gesture.Pan()
     .onBegin(() => { cancelAnimation(pos); start.value = pos.value; })
     .onUpdate((e) => {
+      if (sideways(e.translationY)) return;
       touch();
       const next = start.value - e.translationY;
       // Past either end it gives a little, like the phone's own wheel (a column that goes round has no ends).
       pos.value = loop ? next : next < 0 ? next / 3 : next > max ? max + (next - max) / 3 : next;
     })
     .onEnd((e) => {
+      if (sideways(e.translationY)) return;
       // Momentum like the iPhone's own picker (Oct 29, owner: "need to be able to flick and let it kinda
       // scroll. Like apples, right now you have to keep flicking it a bunch for it to move a little"):
       // a flick carries on about 0.4 s worth of its speed, so a hard flick runs through dozens of years.
