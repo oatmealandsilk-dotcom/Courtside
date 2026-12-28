@@ -259,8 +259,16 @@ function RootStack() {
       <Stack.Screen name="pick-session" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
       {/* The question page grows out of the Coaching tab's box itself (see ask-coach), so no stock animation. */}
       <Stack.Screen name="ask-coach" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
-      {/* On a computer, New message is a box over the inbox (Instagram's way); on a phone it is a page. */}
-      {desktop ? <Stack.Screen name="messages/new" options={{ presentation: 'transparentModal', animation: 'fade', contentStyle: { backgroundColor: 'transparent' } }} /> : null}
+      {/* New message (Dec 28, Robert: "When I click top right I'm not huge fan of animation", then picked "comes up from the
+          bottom"): on a phone it rises over the inbox and drops back down. In a browser the page moves itself
+          (app/messages/new.tsx), so it is see-through here, the inbox showing until it is covered; on a computer it is a
+          box over the inbox (Instagram's way). */}
+      <Stack.Screen
+        name="messages/new"
+        options={Platform.OS === 'web'
+          ? { presentation: 'transparentModal', animation: desktop ? 'fade' : 'none', contentStyle: { backgroundColor: 'transparent' } }
+          : { animation: instantExit ? 'none' : 'slide_from_bottom', animationDuration: 380 }}
+      />
       <Stack.Screen name="pick-location" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
       <Stack.Screen name="story/[id]" options={{ presentation: 'fullScreenModal', animation: 'fade' }} />
       <Stack.Screen name="group-memory" options={{ presentation: 'fullScreenModal', animation: 'fade', contentStyle: { backgroundColor: '#000' } }} />
