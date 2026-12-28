@@ -48,6 +48,7 @@ export function RatingProofCard() {
   const title = asks === 'declined' ? 'Your rating wasn’t approved' : 'Add your rating link';
   const line = asks === 'declined'
     ? declinedWords(claim?.note)
+    : p.skillSystem === 'UTR' ? `Your ${number} shows as “Not verified” until we check your UTR profile.`
     : `Only you see your ${number} until we check your UTR or USTA profile.`;
   return (
     <View style={styles.row}>

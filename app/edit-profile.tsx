@@ -77,15 +77,15 @@ export default function EditProfile() {
   const ratingEmpty = ratingText.trim() === '';
   const ratingOk = !ratingEmpty && Number.isFinite(typed) && typed >= scale.min && typed <= scale.max;
   // A rating above the line needs a UTR or USTA profile link (Dec 16, owner; features/players/ratingProof): the box
-  // shows right under the rating, starting with the link already sent for it. A new number there can't be saved
-  // without one; the number already saved and waiting for its link stays as it is.
+  // shows right under the rating, starting with the link already sent for it. It is never
+  // required (owner, Dec 28): without one the number is saved as not checked yet.
   const claim = prof?.ratingClaim;
   const [proofLink, setProofLink] = useState(claim?.status === 'pending' ? claim.link ?? '' : '');
   const proofShown = !!prof && ratingOk && linkNeededFor(prof, system, roundRating(typed, scale.decimals));
   const ratingNew = !!prof && ratingOk && (roundRating(typed, scale.decimals) !== prof.rating || system !== prof.skillSystem);
   const proofTyped = proofLink.trim() !== '';
   const proofOk = proofTyped && proofLinkOk(proofLink);
-  const proofHolds = !proofShown || (proofTyped ? proofOk : !ratingNew);
+  const proofHolds = !proofShown || !proofTyped || proofOk;
   // A link typed for the number already waiting (the Profile card's ask, answered here): a change to save on its own.
   const proofNew = proofShown && proofOk && !ratingNew && proofLinkKept(proofLink) !== claim?.link;
   // Game details (EDIT_PROFILE_V2's row) can change the rating too (Back to About you): back here, the box shows the new one, so Save never
@@ -246,7 +246,7 @@ export default function EditProfile() {
                   </View>
                   <Collapse open={proofShown}>
                     <View style={styles.hairline} />
-                    <RatingProofField variant="row" value={proofLink} onChangeText={setProofLink} claim={claim} />
+                    <RatingProofField variant="row" value={proofLink} onChangeText={setProofLink} claim={claim} system={system} />
                   </Collapse>
                   <View style={styles.hairline} />
                   {/* Plays, hand, backhand, surface: opens straight on the edit steps' Your game (step 1), not About you, which repeats this page. */}
@@ -301,7 +301,7 @@ export default function EditProfile() {
                 {ratingOk ? ratingBand(system, roundRating(typed, scale.decimals)) : ratingEmpty ? 'Add yours: it shows on your profile.' : `Enter ${scale.min.toFixed(1)}–${scale.max.toFixed(1)}`}
               </Text>
               <Collapse open={proofShown}>
-                <RatingProofField value={proofLink} onChangeText={setProofLink} claim={claim} />
+                <RatingProofField value={proofLink} onChangeText={setProofLink} claim={claim} system={system} />
               </Collapse>
             </View>
           ) : null}
