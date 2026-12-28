@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { AppState, Platform, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import type { Post } from '@/data/types';
+import { Press } from '@/components/Press';
 import { ChallengePage } from '@/components/ChallengePage';
 import { PostsSkeleton } from '@/components/Skeleton';
 import { TipPage } from '@/components/TipPage';
@@ -31,7 +32,6 @@ import { useDiscoverPeopleStrip } from '@/features/people/DiscoverPeopleStrip';
 import { useApp } from '@/store/AppContext';
 import { TextScale, colors, spacing, typography } from '@/theme';
 import { corner as lookCorner } from '@/theme/look';
-import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 
 /*
@@ -278,13 +278,13 @@ export function DiscoverPosts({ paused, preview, picture = false, onRefresh, ...
   // Each tile's ring follows the tile's own corner (GroupTile: 30% of its size, in the theme's corner look), 2 out.
   const ringCorner = lookCorner(Math.round(GROUP_TILE * 0.3)) + 2;
   const groupsRow = feedGroups.length && !preview ? (
-    <Pressable accessibilityRole="link" accessibilityLabel={`Your groups: ${groupsSaid}`} accessibilityHint="Opens your groups" onPress={openGroups} style={({ pressed }) => [styles.groups, pressed && { opacity: PRESS_DIM }]}>
+    <Press accessibilityRole="link" accessibilityLabel={`Your groups: ${groupsSaid}`} accessibilityHint="Opens your groups" onPress={openGroups} style={styles.groups}>
       <View style={styles.groupTiles}>
         {feedGroups.slice(0, 3).map((g, i) => <View key={g.id} style={[styles.groupTile, { borderRadius: ringCorner }, i > 0 && styles.groupTileOver]}><GroupTile name={g.name} look={g.look} size={GROUP_TILE} /></View>)}
       </View>
       <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.groupsText}>Your groups</Text>
       <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
-    </Pressable>
+    </Press>
   ) : null;
   // While the first deal waits (up to SEEN_WAIT_MS, or the app's first load), the cards in outline rather than a blank
   // page under the row, as Discussions shows its threads in outline (QuestionListSkeleton).

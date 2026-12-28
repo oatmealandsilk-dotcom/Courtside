@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Redirect, router } from 'expo-router';
 import { Image } from 'expo-image';
 
+import { Press } from '@/components/Press';
 import { DottedRule, EmptyState, Screen } from '@/components/ui';
 import { MediaPlaceholder } from '@/components/MediaPlaceholder';
 import type { MerchItem } from '@/data/types';
@@ -11,7 +12,6 @@ import { MERCH_NOTE, refreshMerch, useMerch } from '@/features/merch/merch';
 import { HOME, goBack } from '@/lib/goBack';
 import { colors, font, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
-import { PRESS_DIM } from '@/theme/press';
 import { TextScale } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 
@@ -73,12 +73,12 @@ function Piece({ item, width }: { item: MerchItem; width: number }) {
   const [broken, setBroken] = useState(false);
   const price = item.soon || item.price === undefined ? 'Coming soon' : merchPrice(item.price);
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       accessibilityLabel={`${item.name}, ${item.colour}, ${price}`}
       accessibilityHint="Opens its page"
       onPress={() => router.push({ pathname: '/shop-item', params: { id: item.id } })}
-      style={({ pressed }) => [{ width }, pressed && { opacity: PRESS_DIM }]}>
+      style={[{ width }]}>
       <View style={[styles.picture, { width }, (!item.imageUrl || broken) && styles.waiting]}>
         {item.imageUrl && !broken
           ? <Image source={{ uri: item.imageUrl }} style={StyleSheet.absoluteFill} contentFit="cover" transition={160} accessibilityIgnoresInvertColors onError={() => setBroken(true)} />
@@ -89,7 +89,7 @@ function Piece({ item, width }: { item: MerchItem; width: number }) {
         <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.colour}>{item.colour}</Text>
         <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={item.soon || item.price === undefined ? styles.soon : styles.price}>{price}</Text>
       </View>
-    </Pressable>
+    </Press>
   );
 }
 

@@ -26,6 +26,9 @@ export default function HealthShareSheet() {
   const [request] = useState(() => peekHealthShare());
   const [ticked, setTicked] = useState<HealthShareKey[]>(request?.ticked ?? []);
   const [closeSignal, setCloseSignal] = useState(0);
+  // As tall as what it holds: a short one (a tag that has gone) was mostly empty sheet.
+  const [contentH, setContentH] = useState(0);
+  const measure = (_: number, h: number) => setContentH(Math.ceil(h));
   const close = () => setCloseSignal((n) => n + 1);
   useEffect(() => () => { if (request) clearHealthShare(request); }, [request]);
   const flip = (k: HealthShareKey) => {
@@ -37,8 +40,8 @@ export default function HealthShareSheet() {
   // A tracker's numbers say whose they are ("Data by WHOOP"); ones you typed in have no one to name.
   const source = request?.activity.source ? sourceLabel(statsSourceOf({ source: request.activity.source, device: request.activity.device })) : '';
   return (
-    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.5} header={<SheetTitle title="Share health data" line={request ? 'Ticked numbers show on your post' : 'Open this from the post you’re writing'} onClose={close} />}>
-      <ScrollView contentContainerStyle={formBody}>
+    <DragSheet fitContent contentHeight={contentH || undefined} closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.5} header={<SheetTitle title="Share health data" line={request ? 'Ticked numbers show on your post' : 'Open this from the post you’re writing'} onClose={close} />}>
+      <ScrollView contentContainerStyle={formBody} onContentSizeChange={measure}>
         {request ? (
           <>
             <View style={styles.list}>

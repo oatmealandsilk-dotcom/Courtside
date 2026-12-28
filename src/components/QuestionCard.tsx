@@ -1,10 +1,9 @@
-import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { PlayerName } from '@/components/PlayerName';
 import React, { memo } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
-import { SwipePressable } from '@/components/SwipePressable';
+import { Press } from '@/components/Press';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { VoteControls } from './VoteControls';
@@ -138,9 +137,9 @@ function QuestionCardInner({
         {LESS_AI_DISCUSS ? (
           // On the website its own tap area (TOPIC_HIT) is the reach: no hitSlop there too, which SwipePressable would draw
           // as a second reach round it (WebHitSlop).
-          <SwipePressable accessibilityRole="button" accessibilityLabel={`${meta.label} threads`} onPress={() => openTopic(question.topic)} hitSlop={TOPIC_HIT ? undefined : 8} style={({ pressed }) => [{ marginLeft: 'auto', flexShrink: 0 }, TOPIC_HIT, pressed && { opacity: PRESS_DIM }]}>
+          <Press accessibilityRole="button" accessibilityLabel={`${meta.label} threads`} onPress={() => openTopic(question.topic)} hitSlop={TOPIC_HIT ? undefined : 8} style={[{ marginLeft: 'auto', flexShrink: 0 }, TOPIC_HIT]}>
             <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.footerText}>{meta.label}{brandCorner ? '' : ` · ${relativeTime(question.createdAt)}${question.editedAt ? ' · Edited' : ''}`}</Text>
-          </SwipePressable>
+          </Press>
         ) : brandCorner ? null : <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.footerText, { marginLeft: 'auto' }]}>{relativeTime(question.createdAt)}{question.editedAt ? ' · Edited' : ''}</Text>}
       </View>
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.title}>{question.title}</Text>
@@ -157,9 +156,9 @@ function QuestionCardInner({
       {LESS_AI_DISCUSS ? null : <View style={styles.metaRow}>
         {/* The topic is a tag ringed in its own colour: a tap shows every thread under it.
             Its words are the page's quiet ink: the topic colours alone fell short of 4.5:1 on several courts. */}
-        <SwipePressable accessibilityRole="button" accessibilityLabel={`${meta.label} threads`} onPress={() => openTopic(question.topic)} hitSlop={6} style={({ pressed }) => [styles.tag, { borderColor: topicTint(question.topic) }, pressed && { opacity: PRESS_DIM }]}>
+        <Press accessibilityRole="button" accessibilityLabel={`${meta.label} threads`} onPress={() => openTopic(question.topic)} hitSlop={6} style={[styles.tag, { borderColor: topicTint(question.topic) }]}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.tagText}>{meta.label}</Text>
-        </SwipePressable>
+        </Press>
       </View>}
 
       <View style={[styles.footer, tight && styles.footerTight]}>

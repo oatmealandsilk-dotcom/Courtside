@@ -5,6 +5,7 @@ import * as haptics from '@/lib/haptics';
 import { goBack } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { Press } from '@/components/Press';
 import { Screen, Toggle } from '@/components/ui';
 import { TOGGLE } from '@/components/ui/toggleLook';
 import { settingsCard } from '@/components/plain/settingsCard';
@@ -240,7 +241,7 @@ const ThemeCard = memo(function ThemeCard({ option, active, onPick, styles, fade
   };
   const cardStyle = useAnimatedStyle(() => ({ transform: [{ scale: push.value }] }));
   return (
-    <Pressable accessibilityRole="radio" aria-checked={active} accessibilityLabel={`${option.label} theme`} onPress={pick}>
+    <Press accessibilityRole="radio" aria-checked={active} accessibilityLabel={`${option.label} theme`} onPress={pick}>
       <Animated.View style={[styles.card, cardStyle]}>
         <FadeSpot store={fade} render={(layers) => layers.map((layer) => <FadeFill key={layer.key} op={layer.op} color={themes[layer.theme].surface} radius={settingsCard.borderRadius} testID="theme-fade-card" />)} />
         {/* Clean's white page vanished on its own white card: a firmer edge and a small mark of its green (Nov 27). */}
@@ -264,7 +265,7 @@ const ThemeCard = memo(function ThemeCard({ option, active, onPick, styles, fade
           </React.Fragment>
         ))} />
       </Animated.View>
-    </Pressable>
+    </Press>
   );
 });
 

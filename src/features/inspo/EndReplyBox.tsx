@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { Press } from '@/components/Press';
 import { Avatar } from '@/components/ui';
 import { MentionSuggestions } from '@/components/MentionSuggestions';
 import { AttachButton, AttachedPreview, type ReplyAttachment } from '@/components/ReplyMedia';
@@ -97,10 +98,10 @@ export function EndReplyBox({ me, placeholder, label, draft, setDraft, media, se
             </View>
           ) : (
             // A guest: the same field, and a tap asks them to join (as the Reply button does).
-            <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onGuest} style={({ pressed }) => [styles.field, pressed && { opacity: PRESS_DIM }]}>
+            <Press accessibilityRole="button" accessibilityLabel={label} onPress={onGuest} style={styles.field}>
               <Text maxFontSizeMultiplier={TextScale.BODY} numberOfLines={1} style={[styles.input, styles.guestWords]}>{placeholder}</Text>
               <View style={styles.photo}><Ionicons name="image-outline" size={20} color={colors.textMuted} /></View>
-            </Pressable>
+            </Press>
           )}
           {/* Cancel and Send unfold under the field as it opens, and fold away as it closes (they popped in: sweep Dec 15). */}
           <Fold open={open} gap={spacing.sm}>

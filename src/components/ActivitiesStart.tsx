@@ -1,6 +1,6 @@
-import { PRESS_DIM } from '@/theme/press';
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { Press } from '@/components/Press';
 import { SwipePressable } from '@/components/SwipePressable';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -136,9 +136,9 @@ export function ActivitiesStart({ topInset, bottomInset, nearCount, sessions = 0
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.connectLine}>{busy ? 'Connecting…' : line}</Text>
               </View>
             </SwipePressable>
-            <SwipePressable accessibilityRole="button" accessibilityLabel="Not now: connect your watch" disabled={busy} hitSlop={6} onPress={() => { haptics.tap(); close(); }} style={({ pressed }) => [styles.notNow, pressed && { opacity: PRESS_DIM }]}>
+            <Press accessibilityRole="button" accessibilityLabel="Not now: connect your watch" disabled={busy} hitSlop={6} onPress={() => { haptics.tap(); close(); }} style={styles.notNow}>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.notNowText}>Not now</Text>
-            </SwipePressable>
+            </Press>
           </View>
         ) : tip && watch.source ? (
           // Connected, nothing in from it yet: how to make a session log itself. Got it puts it away for a few days.
@@ -147,9 +147,9 @@ export function ActivitiesStart({ topInset, bottomInset, nearCount, sessions = 0
               {LESS_AI ? null : <View style={styles.tile}><Ionicons name="watch-outline" size={18} color={colors.brand} /></View>}
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.tipText}>{WATCH_TIP[watch.source]}</Text>
             </View>
-            <SwipePressable accessibilityRole="button" accessibilityLabel="Got it: watch tip" hitSlop={6} onPress={() => { haptics.tap(); watch.gotIt(); }} style={({ pressed }) => [styles.notNow, pressed && { opacity: PRESS_DIM }]}>
+            <Press accessibilityRole="button" accessibilityLabel="Got it: watch tip" hitSlop={6} onPress={() => { haptics.tap(); watch.gotIt(); }} style={styles.notNow}>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.notNowText}>Got it</Text>
-            </SwipePressable>
+            </Press>
           </View>
         ) : null}
         <SwipePressable
@@ -175,14 +175,14 @@ export function ActivitiesStart({ topInset, bottomInset, nearCount, sessions = 0
           <View style={styles.card}>
             {people.map(({ user, reason }, i) => (
               <View key={user.id} style={[styles.person, i > 0 && styles.rowLine]}>
-                <Pressable accessibilityRole="link" accessibilityLabel={`${user.name}'s profile`} onPress={() => router.push(`/user/${user.id}`)} style={styles.personTap}>
+                <Press accessibilityRole="link" accessibilityLabel={`${user.name}'s profile`} onPress={() => router.push(`/user/${user.id}`)} style={styles.personTap}>
                   <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={40} ring={user.isCoach} />
                   <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
                     {/* The name has the whole first line; the rating sits with the reason on the second, so names are not cut short. */}
                     <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personName} numberOfLines={1}>{user.name}</Text>
                     <View style={styles.personMeta}><LevelPill profile={user.profile} userId={user.id} small /><Text style={styles.reason} numberOfLines={1}>{reason}</Text></View>
                   </View>
-                </Pressable>
+                </Press>
                 <FollowPill small soft={LESS_AI_ROUND2} following={followingIds.includes(user.id)} userId={user.id} onPress={() => follow(user)} name={user.name.split(' ')[0]} />
               </View>
             ))}

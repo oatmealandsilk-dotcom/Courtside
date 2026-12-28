@@ -1,4 +1,4 @@
-import { PRESS_DIM } from '@/theme/press';
+import { Press } from '@/components/Press';
 import { PlayerName } from '@/components/PlayerName';
 import { resetTips, turnOffTips, useTipsOn } from '@/features/tips/tips';
 import * as haptics from '@/lib/haptics';
@@ -318,9 +318,9 @@ export default function Settings() {
             <PlayerName userId={currentUser.id} style={[styles.meName, styles.meNameHit]}>{currentUser.name}</PlayerName>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meHandle}>@{currentUser.handle}</Text>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Edit profile" onPress={() => router.push('/edit-profile')} hitSlop={buttonShape.smallSlop} style={({ pressed }) => [styles.edit, pressed && { opacity: PRESS_DIM }]}>
+          <Press accessibilityRole="button" accessibilityLabel="Edit profile" onPress={() => router.push('/edit-profile')} hitSlop={buttonShape.smallSlop} style={styles.edit}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.editText}>Edit</Text>
-          </Pressable>
+          </Press>
         </View>
       ) : null}
 

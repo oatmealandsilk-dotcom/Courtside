@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { AccessibilityInfo, AppState, Platform, Pressable, StyleSheet, Text, View, type AccessibilityActionEvent } from 'react-native';
+import { AccessibilityInfo, AppState, Platform, StyleSheet, Text, View, type AccessibilityActionEvent } from 'react-native';
 import Animated, { Easing, cancelAnimation, interpolate, interpolateColor, runOnJS, runOnUI, useAnimatedReaction, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { Image as ExpoImage } from 'expo-image';
@@ -9,6 +9,7 @@ import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FeedTopRow } from '@/features/groups/FeedTopRow';
+import { Press } from '@/components/Press';
 import { TipBubble } from '@/components/TipBubble';
 import { Avatar } from '@/components/ui';
 import { LevelPill } from '@/components/LevelPill';
@@ -843,7 +844,7 @@ export function FeedWindows({ feeds, current, onChoose, onPrepare, blocked, firs
           <Animated.View style={[StyleSheet.absoluteFill, fadeLook]}>
             {opened.still ? <View style={[StyleSheet.absoluteFill, { backgroundColor: deepOf() }]} /> : null}
             {/* First for a screen reader, out of sight above the cards (a tap there goes back too, as anywhere off a card). */}
-            <Pressable
+            <Press
               accessibilityRole="button"
               accessibilityLabel={`Back to ${opened.names[opened.origin] ?? 'the feed'}`}
               onPress={ctl.dismiss}

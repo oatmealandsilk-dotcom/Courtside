@@ -1,6 +1,6 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useCallback, useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { colors, radius, spacing, typography } from '@/theme';
@@ -16,6 +16,7 @@ import { CoverPage } from './CoverPage';
 import { MediaThumb } from './MediaThumb';
 import { SwipeArea } from '@/features/navigation/swipePress';
 import { corner } from '@/theme/look';
+import { Press } from '@/components/Press';
 
 export type { PickedMedia, MediaPickerProps } from './MediaPicker';
 
@@ -630,14 +631,14 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
           <Text style={styles.previewLabel} numberOfLines={1}>
             {describe(value)}
           </Text>
-          <Pressable
+          <Press
             onPress={() => inputRef.current?.click()}
             accessibilityRole="button"
             style={styles.textButton}
           >
             <Text style={styles.textButtonLabel}>Replace</Text>
-          </Pressable>
-          <Pressable
+          </Press>
+          <Press
             onPress={() => {
               revoke();
               setFrames([]);
@@ -648,7 +649,7 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
             style={styles.textButton}
           >
             <Text style={[styles.textButtonLabel, { color: colors.danger }]}>Remove</Text>
-          </Pressable>
+          </Press>
         </View>}
 
         {expanded ? (
@@ -718,7 +719,7 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
               {frames.map((frame) => {
                 const active = value.thumbnailUrl === frame.dataUrl;
                 return (
-                  <Pressable
+                  <Press
                     key={frame.time}
                     onPress={() => onChange({ ...value, thumbnailUrl: frame.dataUrl, coverFrom: frame.time })}
                     accessibilityRole="button"
@@ -730,10 +731,10 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
                       alt=""
                       style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
                     />
-                  </Pressable>
+                  </Press>
                 );
               })}
-              <Pressable
+              <Press
                 onPress={() => coverInputRef.current?.click()}
                 accessibilityRole="button"
                 accessibilityLabel="Upload your own cover image"
@@ -741,7 +742,7 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
               >
                 <Ionicons name="image-outline" size={18} color={colors.textMuted} />
                 <Text style={styles.coverUploadLabel}>Upload</Text>
-              </Pressable>
+              </Press>
             </ScrollView>
           </View>
         ) : null}
@@ -750,7 +751,7 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
   }
 
   return (
-    <Pressable
+    <Press
       onPress={() => inputRef.current?.click()}
       accessibilityRole="button"
       accessibilityLabel={label ?? 'Choose a photo or video'}
@@ -761,7 +762,7 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
         <Ionicons name={selection === 'video' ? 'videocam-outline' : 'images-outline'} size={30} color={colors.textMuted} />
       </View>
       <Text style={styles.dropTitle}>{busy ? 'Reading file…' : label ?? (compact ? 'Photo or video' : 'Select a photo or video')}</Text>
-    </Pressable>
+    </Press>
   );
 }
 

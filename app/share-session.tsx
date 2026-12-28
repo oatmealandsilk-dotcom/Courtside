@@ -7,6 +7,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import Svg, { Defs, Pattern, Rect } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Press } from '@/components/Press';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { ShareDensity } from '@/components/share/density';
 import { SessionStoryArt, storyDesigns, type StoryDesign, type StoryGround } from '@/components/share/SessionStoryArt';
@@ -537,10 +538,10 @@ export default function ShareSession() {
                 {designs.map((d, i) => {
                   const on = i === shownIndex;
                   return (
-                    <Pressable key={d.key} accessibilityRole="tab" accessibilityState={{ selected: on }} aria-selected={on} onPress={() => goTo(i)} style={[styles.design, six && { paddingHorizontal: namesPad }]}>
+                    <Press key={d.key} accessibilityRole="tab" accessibilityState={{ selected: on }} aria-selected={on} onPress={() => goTo(i)} style={[styles.design, six && { paddingHorizontal: namesPad }]}>
                       <Text maxFontSizeMultiplier={namesScale} style={[styles.designText, on && styles.designTextOn]}>{d.label}</Text>
                       <View style={[styles.designDot, on && styles.designDotOn]} />
-                    </Pressable>
+                    </Press>
                   );
                 })}
               </View>

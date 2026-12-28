@@ -1,7 +1,9 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
+import { FoldList } from '@/components/ui/Fold';
+import { Press } from '@/components/Press';
 import { plainList } from '@/components/plain/settingsCard';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { goBack } from '@/lib/goBack';
 
@@ -146,8 +148,8 @@ export default function AdminWaitlist() {
               {copied ? <Text style={styles.muted} accessibilityLiveRegion="polite">{copied}</Text> : null}
             </View>
             <View style={styles.list}>
-              {entries.map((entry, index) => (
-                <View key={entry.id} style={[styles.row, index > 0 && styles.rowDivider]}>
+              <FoldList items={entries} keyOf={(entry) => entry.id} render={(entry, index) => (
+                <View style={[styles.row, index > 0 && styles.rowDivider]}>
                   <View style={styles.rowWords}>
                     <Text style={styles.email} numberOfLines={1} selectable>{entry.email}</Text>
                     <Text style={styles.muted} numberOfLines={1}>
@@ -159,11 +161,11 @@ export default function AdminWaitlist() {
                       ].filter(Boolean).join(' · ')}
                     </Text>
                   </View>
-                  <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${entry.email} from the waitlist`} disabled={removing === entry.id} onPress={() => confirm({ title: 'Remove from the waitlist?', message: `${entry.email} comes off the list for good.`, confirmLabel: 'Remove', destructive: true, onConfirm: () => remove('waitlist', entry.id) })} hitSlop={13}>
+                  <Press accessibilityRole="button" accessibilityLabel={`Remove ${entry.email} from the waitlist`} disabled={removing === entry.id} onPress={() => confirm({ title: 'Remove from the waitlist?', message: `${entry.email} comes off the list for good.`, confirmLabel: 'Remove', destructive: true, onConfirm: () => remove('waitlist', entry.id) })} hitSlop={13}>
                     <Text style={styles.remove}>{removing === entry.id ? 'Removing…' : 'Remove'}</Text>
-                  </Pressable>
+                  </Press>
                 </View>
-              ))}
+              )} />
             </View>
           </>
         )
@@ -173,19 +175,19 @@ export default function AdminWaitlist() {
         <EmptyState icon="chatbox-ellipses-outline" title="No feedback yet" body="Notes from the waitlist page’s feedback box show up here." />
       ) : (
         <View style={styles.list}>
-          {notes.map((note, index) => (
-            <View key={note.id} style={[styles.row, index > 0 && styles.rowDivider]}>
+          <FoldList items={notes} keyOf={(note) => note.id} render={(note, index) => (
+            <View style={[styles.row, index > 0 && styles.rowDivider]}>
               <View style={styles.rowWords}>
                 <Text style={styles.body} selectable>{note.message}</Text>
                 <Text style={styles.muted} numberOfLines={1} selectable>
                   {[note.email ?? 'No email left', relativeTime(note.createdAt)].join(' · ')}
                 </Text>
               </View>
-              <Pressable accessibilityRole="button" accessibilityLabel="Remove this feedback note" disabled={removing === note.id} onPress={() => confirm({ title: 'Remove this note?', message: "It’s deleted for good.", confirmLabel: 'Remove', destructive: true, onConfirm: () => remove('site_feedback', note.id) })} hitSlop={13}>
+              <Press accessibilityRole="button" accessibilityLabel="Remove this feedback note" disabled={removing === note.id} onPress={() => confirm({ title: 'Remove this note?', message: "It’s deleted for good.", confirmLabel: 'Remove', destructive: true, onConfirm: () => remove('site_feedback', note.id) })} hitSlop={13}>
                 <Text style={styles.remove}>{removing === note.id ? 'Removing…' : 'Remove'}</Text>
-              </Pressable>
+              </Press>
             </View>
-          ))}
+          )} />
         </View>
       )}
     </Screen>

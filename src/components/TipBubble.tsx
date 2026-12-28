@@ -6,6 +6,7 @@ import { tipWords, type TipKey } from '@/features/tips/tips';
 import { colors, font, pageIsDark } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { corner } from '@/theme/look';
+import { Press } from '@/components/Press';
 
 /**
  * A just-in-time tip: a small dark bubble with one line, a little pointer,
@@ -62,10 +63,10 @@ export function TipBubble({ tip, words, shown, onClose, style, pointer = 'down',
           </Animated.View>
         </Animated.View>
       ) : (
-        <Pressable accessibilityRole="button" accessibilityLabel={`Tip: ${words ?? tipWords(tip)} Tap to close.`} onPress={(e) => { e.stopPropagation?.(); onClose(); }} style={[styles.bubble, lifted && styles.bubbleLifted]}>
+        <Press accessibilityRole="button" accessibilityLabel={`Tip: ${words ?? tipWords(tip)} Tap to close.`} onPress={(e) => { e.stopPropagation?.(); onClose(); }} style={[styles.bubble, lifted && styles.bubbleLifted]}>
           <Text style={[styles.text, lifted && styles.textLifted]}>{words ?? tipWords(tip)}</Text>
           <Text style={[styles.ok, lifted && styles.okLifted]}>Got it</Text>
-        </Pressable>
+        </Press>
       )}
       {pointer === 'down' ? <Animated.View style={[pointerStyle, styles.pointerDown, lifted && styles.pointerDownLifted]} /> : null}
     </>

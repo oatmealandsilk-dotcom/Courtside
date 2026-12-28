@@ -2,6 +2,7 @@ import { useSimTrace } from '@/lib/simTrace';
 import { useArrived } from '@/lib/useArrived';
 import { tapFastOn, useTapFast } from '@/features/navigation/pressV2';
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
+import { Press } from '@/components/Press';
 import { ThreadReply } from '@/components/ThreadReplies';
 import { MentionSuggestions } from '@/components/MentionSuggestions';
 import { useMentionDraft } from '@/features/mentions/useMentionDraft';
@@ -357,19 +358,19 @@ function QuestionDetail() {
 
   return (
     // Swiped back: Discussions, where it is (Community's, Discover's on the iPhone with DISCOVER, or the website's Feed's), its picture sliding in.
-    <SwipeSurface onSwipe={direction=>{if(direction===-1) openDiscussions(true);}} renderPreview={direction=>direction===-1 ? (DISCOVER ? <DiscoverTab previewSection="discussions"/> : DISCUSSIONS_IN_FEED ? <TabFocus active={false}><DiscoverTab previewSection="discussions"/></TabFocus> : <Discuss previewSection="discussions"/>) : null} warm={-1}><Screen title="Thread" compactTitle onBack={backFromThread} scrollRef={jump.scrollRef} onRefresh={isDesktopBrowser() ? undefined : () => loadThread(String(id)).finally(() => setOrderRound((n) => n + 1))} right={removed && !menu.length ? undefined : <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>{removed ? null : <Pressable accessibilityRole="button" accessibilityLabel="Share this thread" hitSlop={10} onPress={() => router.push(`/share?kind=question&id=${question.id}`)}><WebHitLayer slop={10} /><Ionicons name="arrow-redo-outline" size={23} color={colors.text} /></Pressable>}{menu.length ? <Pressable accessibilityRole="button" accessibilityLabel="More options" hitSlop={10} onPress={() => setMenuOpen(true)} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}><WebHitLayer slop={10} /><Ionicons name="ellipsis-horizontal" size={24} color={colors.text} /></Pressable> : null}</View>}>
+    <SwipeSurface onSwipe={direction=>{if(direction===-1) openDiscussions(true);}} renderPreview={direction=>direction===-1 ? (DISCOVER ? <DiscoverTab previewSection="discussions"/> : DISCUSSIONS_IN_FEED ? <TabFocus active={false}><DiscoverTab previewSection="discussions"/></TabFocus> : <Discuss previewSection="discussions"/>) : null} warm={-1}><Screen title="Thread" compactTitle onBack={backFromThread} scrollRef={jump.scrollRef} onRefresh={isDesktopBrowser() ? undefined : () => loadThread(String(id)).finally(() => setOrderRound((n) => n + 1))} right={removed && !menu.length ? undefined : <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>{removed ? null : <Press reach={false} accessibilityRole="button" accessibilityLabel="Share this thread" hitSlop={10} onPress={() => router.push(`/share?kind=question&id=${question.id}`)}><WebHitLayer slop={10} /><Ionicons name="arrow-redo-outline" size={23} color={colors.text} /></Press>}{menu.length ? <Pressable accessibilityRole="button" accessibilityLabel="More options" hitSlop={10} onPress={() => setMenuOpen(true)} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}><WebHitLayer slop={10} /><Ionicons name="ellipsis-horizontal" size={24} color={colors.text} /></Pressable> : null}</View>}>
       <Card style={styles.questionCard}>
         {removed ? <RemovedNote removed={removed} align="start" item={{ kind: 'question', id: question.id, authorId: question.authorId }} /> : null}
         {/* Who asked, up top and at full size — the way a reply shows its author. */}
         <View style={styles.askerRow}>
-          <Pressable accessibilityRole="link" accessibilityLabel={asker ? `Open ${asker.name}'s profile` : undefined} onPress={() => asker && openPlayer(asker.id, currentUserId)} style={styles.asker}>
+          <Press accessibilityRole="link" accessibilityLabel={asker ? `Open ${asker.name}'s profile` : undefined} onPress={() => asker && openPlayer(asker.id, currentUserId)} style={styles.asker}>
             <Avatar name={asker?.name ?? '?'} seed={asker?.avatarSeed ?? question.authorId} uri={asker?.avatarUrl} size={32} />
             <View style={{ flex: 1 }}>
               <View style={styles.askerNameLine}><Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.askerName, styles.shrink]} numberOfLines={1}>{asker ? shownName(asker) : 'Unknown'}</Text><OfficialCheck userId={asker?.id} size={13} /></View>
               {/* The name above is the only name: no @handle here (Dec 15, real names everywhere). */}
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.time}>{relativeTime(question.createdAt)}{question.editedAt ? ' · Edited' : ''}</Text>
             </View>
-          </Pressable>
+          </Press>
           {/* The hand-made look (Oct 24): the topic a muted word, not a filled chip; still a tap to its threads. */}
           {LESS_AI_DISCUSS ? (
             <Pressable accessibilityRole="button" accessibilityLabel={`${meta.label} threads`} hitSlop={10} onPress={() => openTopic(question.topic)} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}>
@@ -394,7 +395,7 @@ function QuestionDetail() {
           )))}
         </View>
         {question.source ? (
-          <Pressable
+          <Press
             accessibilityRole="link"
             accessibilityLabel={`Read the original on ${question.source.label}`}
             onPress={() => { if (/^https?:\/\//i.test(question.source!.url)) Linking.openURL(question.source!.url); }}
@@ -405,16 +406,16 @@ function QuestionDetail() {
               From {question.source.label} · by {question.source.author} · {question.source.replies} replies there
             </Text>
             <Ionicons name="open-outline" size={15} color={colors.brand} />
-          </Pressable>
+          </Press>
         ) : null}
         <View style={styles.voteRow}>
           <VoteControls item={question} userId={currentUserId} onVote={direction => actions.voteQuestion(question.id, direction)} />
           {/* The same Reply button a reply has; it opens the line to type on right here. None on a removed thread. */}
-          {removed ? null : <Pressable accessibilityRole="button" accessibilityLabel="Reply to this thread" hitSlop={buttonShape.smallSlop} onPress={() => { if (isGuest) { openJoinSheet('reply', { who: users.find(u => u.id === question.authorId)?.name }); return; } setReplying(true); setTimeout(() => replyInput.current?.focus(), 50); }} style={({ pressed }) => [styles.replyButton, pressed && { opacity: PRESS_DIM }]}>
+          {removed ? null : <Press reach={false} accessibilityRole="button" accessibilityLabel="Reply to this thread" hitSlop={buttonShape.smallSlop} onPress={() => { if (isGuest) { openJoinSheet('reply', { who: users.find(u => u.id === question.authorId)?.name }); return; } setReplying(true); setTimeout(() => replyInput.current?.focus(), 50); }} style={styles.replyButton}>
             <WebHitLayer slop={buttonShape.smallSlop} />
             <Ionicons name="chatbubble-outline" size={16} color={colors.textMuted}/>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.replyLabel}>Reply</Text>
-          </Pressable>}
+          </Press>}
         </View>
         {/* The reply box unfolds under the Reply button and folds away on Cancel or Send, so the
             replies below glide rather than jump (Oct 22 sweep, item 9). */}

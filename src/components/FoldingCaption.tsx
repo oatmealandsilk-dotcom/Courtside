@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
+import { StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
 
+import { Press } from '@/components/Press';
 import { RichText } from '@/components/RichText';
 
 /**
@@ -21,7 +22,7 @@ export function FoldingCaption({ text, lines = 2, openLines = 14, style, moreSty
   const lineHeight = StyleSheet.flatten(style)?.lineHeight ?? 19;
   const folds = fullHeight > lineHeight * lines + 2;
   return (
-    <Pressable
+    <Press
       disabled={!folds}
       onPress={() => setOpen((value) => !value)}
       accessibilityRole={folds ? 'button' : undefined}
@@ -36,7 +37,7 @@ export function FoldingCaption({ text, lines = 2, openLines = 14, style, moreSty
         </View>
       </View>
       {folds ? <Text style={moreStyle}>{open ? 'less' : 'more'}</Text> : null}
-    </Pressable>
+    </Press>
   );
 }
 

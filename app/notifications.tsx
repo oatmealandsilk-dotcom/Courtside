@@ -9,6 +9,7 @@ import { goToTab } from '@/features/navigation/startTab';
 import { goBack } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { Press } from '@/components/Press';
 import { Avatar, EmptyState, Screen } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
 import { FollowPill } from '@/components/FollowPill';
@@ -828,9 +829,9 @@ function NotificationsBody() {
             <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.preview} numberOfLines={2}>{welcomeStep.line}</Text>
           </View>
           {/* 32 drawn, 44 to the finger. */}
-          <Pressable accessibilityRole="button" accessibilityLabel={welcomeStep.label} hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }} onPress={welcomeStep.go} style={({ pressed }) => [styles.accept, pressed && { opacity: PRESS_DIM }]}>
+          <Press accessibilityRole="button" accessibilityLabel={welcomeStep.label} hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }} onPress={welcomeStep.go} style={styles.accept}>
             <Text style={styles.acceptText}>{welcomeStep.label}</Text>
-          </Pressable>
+          </Press>
         </Pressable>
       ) : null}
       {unsure.length && autoLogSharing !== undefined ? (
@@ -844,9 +845,9 @@ function NotificationsBody() {
             <Text style={styles.who}>Was this tennis?</Text>
             <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.preview} numberOfLines={2}>{`${unsure.length === 1 ? '1 session' : `${unsure.length} sessions`} from your ${unsure.every((a) => a.source === 'fitbit') ? 'Fitbit' : 'tracker'}, filed as Sport.`}</Text>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel={unsure.length === 1 ? 'Yes, this was tennis' : `Yes, these ${unsure.length} were tennis`} accessibilityState={{ busy: unsureBusy }} disabled={unsureBusy} hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }} onPress={() => { void yesAll(); }} style={({ pressed }) => [styles.accept, pressed && { opacity: PRESS_DIM }]}>
+          <Press accessibilityRole="button" accessibilityLabel={unsure.length === 1 ? 'Yes, this was tennis' : `Yes, these ${unsure.length} were tennis`} accessibilityState={{ busy: unsureBusy }} disabled={unsureBusy} hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }} onPress={() => { void yesAll(); }} style={styles.accept}>
             {unsureBusy ? <ActivityIndicator size="small" color={colors.text} /> : <Text style={styles.acceptText}>{unsure.length === 1 ? 'Yes' : `Yes, all ${unsure.length}`}</Text>}
-          </Pressable>
+          </Press>
         </Pressable>
       ) : null}
       {tracker.help ? (

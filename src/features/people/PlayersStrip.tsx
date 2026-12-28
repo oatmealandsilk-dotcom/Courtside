@@ -1,8 +1,9 @@
 import React from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { Press } from '@/components/Press';
 import { FollowPill } from '@/components/FollowPill';
 import { LevelPill } from '@/components/LevelPill';
 import { Avatar } from '@/components/ui';
@@ -13,7 +14,6 @@ import { webHitArea } from '@/lib/webHitArea';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, radius, typography } from '@/theme';
-import { PRESS_DIM } from '@/theme/press';
 import { TextScale } from '@/theme/textScale';
 
 /** On the website, where hitSlop does nothing, Not now takes a bigger tap area with nothing moving. */
@@ -50,9 +50,9 @@ export function PlayersStrip({ list, onFollowed, edge = 20, onNotNow, onHide }: 
           <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.stripSub}>Based on who you talk to and where you play.</Text>
         </View>
         {onNotNow ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="Not now" accessibilityHint="Hides players to follow for a few days" hitSlop={10} onPress={onNotNow} style={({ pressed }) => [NOT_NOW_HIT, pressed && { opacity: PRESS_DIM }]}>
+          <Press reach={false} accessibilityRole="button" accessibilityLabel="Not now" accessibilityHint="Hides players to follow for a few days" hitSlop={10} onPress={onNotNow} style={NOT_NOW_HIT}>
             <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.notNow}>Not now</Text>
-          </Pressable>
+          </Press>
         ) : null}
       </View>
       <ScrollView
@@ -67,20 +67,20 @@ export function PlayersStrip({ list, onFollowed, edge = 20, onNotNow, onHide }: 
       >
         {list.map(({ user, reason }) => (
           <View key={user.id} style={styles.stripCard}>
-            <Pressable accessibilityRole="link" accessibilityLabel={onHide ? `${user.name}, ${reason}` : undefined} onPress={() => router.push(`/user/${user.id}`)} style={styles.stripBody}>
+            <Press accessibilityRole="link" accessibilityLabel={onHide ? `${user.name}, ${reason}` : undefined} onPress={() => router.push(`/user/${user.id}`)} style={styles.stripBody}>
               <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={44} ring={user.isCoach} />
               <View style={styles.stripWords}>
                 <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.stripName} numberOfLines={1}>{user.name}</Text>
                 <Text style={styles.stripReason} numberOfLines={1}>{reason}</Text>
               </View>
               <LevelPill profile={user.profile} userId={user.id} small stacked />
-            </Pressable>
+            </Press>
             <FollowPill following={followingIds.includes(user.id)} userId={user.id} onPress={() => { onFollowed(user.id); if (followingIds.includes(user.id)) confirmUnfollow(user, () => actions.toggleFollow(user.id)); else actions.toggleFollow(user.id); }} small name={user.name} />
             {/* After the face, so a screen reader meets the person first. */}
             {onHide ? (
-              <Pressable accessibilityRole="button" accessibilityLabel={`Hide ${user.name}`} hitSlop={8} onPress={() => onHide(user.id)} style={({ pressed }) => [styles.hide, HIDE_HIT, pressed && { opacity: PRESS_DIM }]}>
+              <Press reach={false} accessibilityRole="button" accessibilityLabel={`Hide ${user.name}`} hitSlop={8} onPress={() => onHide(user.id)} style={[styles.hide, HIDE_HIT]}>
                 <Ionicons name="close" size={16} color={colors.textFaint} />
-              </Pressable>
+              </Press>
             ) : null}
           </View>
         ))}

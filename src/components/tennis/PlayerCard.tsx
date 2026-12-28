@@ -1,6 +1,7 @@
 import { PRESS_SHRINK } from '@/theme/press';
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { Press } from '@/components/Press';
 import { SwipePressable } from '@/components/SwipePressable';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -367,7 +368,7 @@ function ShownCard({ user, variant, onPress, quiet = false, between, wash = fals
     const plain: CardLook = inked ? look : { ...look, filled: false, ink: colors.text, figure: colors.text, muted: colors.textMuted, lines: colors.border };
     const muted = inked ? look.muted : colors.textMuted;
     return (
-      <SwipePressable accessibilityRole="link" accessibilityLabel={spoken} onPress={onPress} style={({ pressed }) => [styles.quiet, { borderTopColor: inked ? 'transparent' : colors.border }, pressed && styles.quietPressed]}>
+      <Press accessibilityRole="link" accessibilityLabel={spoken} onPress={onPress} style={[styles.quiet, { borderTopColor: inked ? 'transparent' : colors.border }]}>
         {/* Dec 16, owner: "a tiny bit of gradient ... edge to edge of the screen": the page's side margin is spacing.lg.
             A fade into the page (Dec 18) may reach into the profile's room above (PROFILE_ROOM_ABOVE); the rows below sit
             right under this section, so none below. */}
@@ -383,7 +384,7 @@ function ShownCard({ user, variant, onPress, quiet = false, between, wash = fals
         </View>}
         <GameLine p={p} look={plain} word={[styles.quietSmall, { color: muted }]} max={TextScale.CARD} line={styles.quietPlay} />
         {items.length ? <Strip items={items} look={plain} size={20} filled={inked && look.filled} even={PROFILE_POLISH} quiet /> : null}
-      </SwipePressable>
+      </Press>
     );
   }
 

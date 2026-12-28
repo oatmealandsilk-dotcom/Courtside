@@ -6,6 +6,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import Animated, { Easing, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 
+import { Press } from '@/components/Press';
 import { Button, EmptyState, Screen } from '@/components/ui';
 import { PAGE_WASH, PageWashContext } from '@/components/ui/pageWash';
 import { Wash } from '@/components/Wash';
@@ -241,10 +242,10 @@ export default function CityBoard() {
             {([['total', 'Sessions'], ['per', 'Per player']] as const).map(([value, label]) => {
               const on = mode === value;
               return (
-                <Pressable key={value} accessibilityRole="tab" accessibilityLabel={value === 'per' ? 'Sessions per player' : 'Sessions'} accessibilityState={{ selected: on }} hitSlop={8} onPress={() => setMode(value)} style={styles.sort}>
+                <Press key={value} accessibilityRole="tab" accessibilityLabel={value === 'per' ? 'Sessions per player' : 'Sessions'} accessibilityState={{ selected: on }} hitSlop={8} onPress={() => setMode(value)} style={styles.sort}>
                   <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.sortText, on && styles.sortOn]}>{label}</Text>
                   <View style={[styles.sortBar, on && styles.sortBarOn]} />
-                </Pressable>
+                </Press>
               );
             })}
           </View>

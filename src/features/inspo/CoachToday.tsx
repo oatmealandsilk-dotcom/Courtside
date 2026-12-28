@@ -1,12 +1,12 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import type { TournamentEntry, TrainingBlock, TrainingDay, TrainingPlan } from '@/data/types';
 import { duration } from '@/lib/format';
 import { colors, font, spacing, typography } from '@/theme';
-import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale } from '@/theme/textScale';
+import { Press } from '@/components/Press';
 
 /**
  * "AI coach opens on today" (switch: ./aitoday.ts). Today's session from your own week and tomorrow, as two plain
@@ -131,20 +131,20 @@ export function AiToday({ plan, tournaments, onOpenDay, now = new Date() }: {
         {until ? <Text style={styles.until} numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD}>{until}</Text> : null}
       </View>
       {list.map((row, i) => (
-        <Pressable
+        <Press
           key={`${row.dayIndex}-${i}`}
           accessibilityRole="button"
           accessibilityLabel={row.label}
           accessibilityHint="Opens the day in This week"
           onPress={() => onOpenDay(row.dayIndex)}
-          style={({ pressed }) => [styles.row, i > 0 && styles.between, pressed && { opacity: PRESS_DIM }]}
+          style={[styles.row, i > 0 && styles.between]}
         >
           <View style={styles.words}>
             <Text style={styles.title} maxFontSizeMultiplier={TextScale.CARD}>{row.title}</Text>
             {row.line ? <Text style={styles.line} maxFontSizeMultiplier={TextScale.CARD}>{row.line}</Text> : null}
           </View>
           <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
-        </Pressable>
+        </Press>
       ))}
       <View style={styles.rule} />
     </View>

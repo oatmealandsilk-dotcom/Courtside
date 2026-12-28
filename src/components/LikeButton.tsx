@@ -1,7 +1,8 @@
 import React, { useEffect, useLayoutEffect, useRef } from 'react';
-import { Platform, Pressable, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { Platform, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { router } from 'expo-router';
 
+import { Press } from '@/components/Press';
 import { RailCount } from '@/components/RailCount';
 import { RailPressable, useHeartSparks, useRailMotion } from '@/components/RailButton';
 import { LIKE_RED } from '@/components/Heart';
@@ -80,10 +81,10 @@ export function LikeButton({ ledgerKey, liked, count, onToggle, likesRoute, pop 
         glyph={<RailGlyph name="heart" size={size} filled={like.on} color={like.on ? LIKE_RED : ink} />}
         around={sparks.node}
       />
-      <Pressable accessibilityRole="button" accessibilityLabel={`See who liked this${thing}`} hitSlop={8} disabled={total === 0} onPress={() => router.push(likesRoute)} style={countHit}>
+      <Press reach={false} accessibilityRole="button" accessibilityLabel={`See who liked this${thing}`} hitSlop={8} disabled={total === 0} onPress={() => router.push(likesRoute)} style={countHit}>
         {/* "1.2k" past a thousand; no likes yet shows nothing, the line held so the rail never jumps. */}
         {(state) => <RailCount value={total} maxFontSizeMultiplier={1.2} style={[labelStyle, (state as { hovered?: boolean }).hovered && { textDecorationLine: 'underline' }]} />}
-      </Pressable>
+      </Press>
     </View>
   );
 }

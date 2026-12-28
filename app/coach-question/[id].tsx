@@ -1,4 +1,5 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
+import { Press } from '@/components/Press';
 import { PlayerName } from '@/components/PlayerName';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -284,9 +285,9 @@ export default function CoachQuestionDetail() {
           </Text>
           </Reanimated.View>
           {question.authorId === currentUserId && replies.length ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={question.resolved ? 'Reopen the question' : 'This answered it'} onPress={() => actions.resolveCoachQuestion(question.id)} hitSlop={8} style={{ marginLeft: 'auto' }}>
+            <Press reach={false} accessibilityRole="button" accessibilityLabel={question.resolved ? 'Reopen the question' : 'This answered it'} onPress={() => actions.resolveCoachQuestion(question.id)} hitSlop={8} style={{ marginLeft: 'auto' }}>
               {withWebReach(<Reanimated.Text key={question.resolved ? 'reopen' : 'resolve'} entering={FADE} style={[styles.meta, { color: colors.brand, ...font('600') }]}>{question.resolved ? 'Reopen' : 'This answered it'}</Reanimated.Text>, 8)}
-            </Pressable>
+            </Press>
           ) : null}
         </View>
       </View>
@@ -307,7 +308,7 @@ export default function CoachQuestionDetail() {
           <Reanimated.View key={reply.id} entering={FADE} style={styles.reply} ref={mark?.ref} onLayout={mark?.onLayout} collapsable={mark ? false : undefined}>
             {mark ? <JumpFlash lit={mark.lit} inset={8} /> : null}
             <View style={styles.replyHead}>
-            <Pressable
+            <Press
               accessibilityRole="link"
               onPress={() => (coach ? router.push(`/coach/${coach.id}`) : undefined)}
               style={[styles.authorRow, styles.grow]}
@@ -323,7 +324,7 @@ export default function CoachQuestionDetail() {
                   {coach?.credentials[0] ?? 'Verified coach'} · {relativeTime(reply.createdAt)}
                 </Text>
               </View>
-            </Pressable>
+            </Press>
             {reply.coachUserId === currentUserId ? (
               <Tappable accessibilityRole="button" accessibilityLabel="Reply options" onPress={() => setReplyMenu({ reply, open: true })} hitSlop={10} style={styles.more}>
                 <Ionicons name="ellipsis-horizontal" size={20} color={colors.textMuted} />
@@ -346,7 +347,7 @@ export default function CoachQuestionDetail() {
                   <Text style={styles.meta}>Helpful · {reply.helpfulBy.length}</Text>
                 </View>
               ) : (
-              <Pressable
+              <Press reach={false}
                 accessibilityRole="button"
                 accessibilityLabel={helpful ? 'Remove helpful' : 'Mark as helpful'}
                 onPress={() => actions.toggleReplyHelpful(reply.id)}
@@ -363,10 +364,10 @@ export default function CoachQuestionDetail() {
                   Helpful · {reply.helpfulBy.length}
                 </Text>
                 </>, ACTION_REACH)}
-              </Pressable>
+              </Press>
               )}
               {coach ? (
-                <Pressable
+                <Press reach={false}
                   accessibilityRole="link"
                   onPress={() => router.push(`/coach/${coach.id}`)}
                   hitSlop={ACTION_REACH}
@@ -376,15 +377,15 @@ export default function CoachQuestionDetail() {
                   <Ionicons name="person-circle-outline" size={16} color={colors.info} />
                   <Text style={[styles.meta, { color: colors.info }]}>Coach’s page</Text>
                   </>, ACTION_REACH)}
-                </Pressable>
+                </Press>
               ) : null}
               {signedIn && reply.coachUserId !== currentUserId ? (
-                <Pressable accessibilityRole="button" accessibilityLabel="Report this reply" onPress={() => reportReply(reply)} hitSlop={8} style={[styles.helpful, { marginLeft: 'auto' }]}>
+                <Press reach={false} accessibilityRole="button" accessibilityLabel="Report this reply" onPress={() => reportReply(reply)} hitSlop={8} style={[styles.helpful, { marginLeft: 'auto' }]}>
                   {withWebReach(<>
                   <Ionicons name="flag-outline" size={15} color={colors.textMuted} />
                   <Text style={styles.meta}>Report</Text>
                   </>, 8)}
-                </Pressable>
+                </Press>
               ) : null}
             </View>
           </Reanimated.View>
@@ -425,7 +426,7 @@ export default function CoachQuestionDetail() {
           />
         </View>
       ) : (
-        <Pressable
+        <Press
           accessibilityRole="link"
           onPress={() => router.push('/coach-apply?from=app')}
           style={styles.applyPrompt}
@@ -433,7 +434,7 @@ export default function CoachQuestionDetail() {
           <Ionicons name="ribbon-outline" size={19} color={colors.brand} />
           <Text style={styles.applyText}>Are you a coach? Apply to answer questions like this.</Text>
           <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
-        </Pressable>
+        </Press>
       )}
 
       </LayoutAnimationConfig>

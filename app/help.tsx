@@ -5,6 +5,8 @@ import { router } from 'expo-router';
 import { goBack } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { Collapse } from '@/components/ui/Collapse';
+import { FoldChevron } from '@/components/ui/FoldChevron';
 import { plainList } from '@/components/plain/settingsCard';
 import { Screen } from '@/components/ui';
 import { isSupabaseConfigured } from '@/lib/supabase';
@@ -102,9 +104,9 @@ export default function Help() {
                 style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
               >
                 <Text style={styles.question}>{topic.title}</Text>
-                <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={17} color={colors.textFaint} />
+                <FoldChevron open={expanded} size={17} />
               </Pressable>
-              {expanded ? <Text style={styles.answer}>{topic.body}</Text> : null}
+              <Collapse open={expanded}><Text style={styles.answer}>{topic.body}</Text></Collapse>
             </View>
           );
         })}

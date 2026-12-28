@@ -1,4 +1,6 @@
 import { PRESS_DIM } from '@/theme/press';
+import { CopyMark } from '@/components/CopyMark';
+import { Press } from '@/components/Press';
 import { plainList } from '@/components/plain/settingsCard';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -160,7 +162,7 @@ export function InvitePeople({ groupId, groupName, picked, onPicked }: {
         </View>
         <View style={styles.linkActions}>
           <Pressable accessibilityRole="button" accessibilityLabel={copied ? 'Link copied' : 'Copy invite link'} onPress={() => { void copy(); }} style={({ pressed }) => [styles.linkBtn, pressed && styles.pressed]}>
-            <Ionicons name={copied ? 'checkmark' : 'copy-outline'} size={16} color={colors.text} />
+            <CopyMark done={copied} size={16} color={colors.text} />
             <Text style={styles.linkBtnText}>{copied ? 'Copied' : 'Copy link'}</Text>
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="Share invite link" onPress={() => { void share(); }} style={({ pressed }) => [styles.linkBtn, pressed && styles.pressed]}>
@@ -188,9 +190,9 @@ export function InvitePeople({ groupId, groupName, picked, onPicked }: {
         <View style={styles.note} accessibilityLiveRegion="polite">
           <Ionicons name="information-circle-outline" size={16} color={colors.textMuted} />
           <Text style={styles.noteText}>{note}</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Dismiss" hitSlop={8} onPress={() => setNote(null)}>
+          <Press accessibilityRole="button" accessibilityLabel="Dismiss" hitSlop={8} onPress={() => setNote(null)}>
             <Ionicons name="close" size={15} color={colors.textFaint} />
-          </Pressable>
+          </Press>
         </View>
       ) : null}
 
