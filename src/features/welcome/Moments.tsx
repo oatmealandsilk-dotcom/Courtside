@@ -97,7 +97,7 @@ function MapMoment() {
       <View style={[styles.youHalo, { left: 140 - 14, top: 244 - 14, backgroundColor: withAlpha(colors.info, 0.16) }]} />
       <View style={[styles.you, { left: 140 - 6, top: 244 - 6 }]} />
       {HITS.map((h) => (
-        <Animated.View key={`${h.x}-${h.y}`} entering={ZoomIn.delay(h.delay).springify().damping(13)} style={[styles.pin, { left: h.x - 4, top: h.y - 40 }]}>
+        <Animated.View key={`${h.x}-${h.y}`} entering={ZoomIn.delay(h.delay).springify().damping(33).stiffness(260).mass(1)} style={[styles.pin, { left: h.x - 4, top: h.y - 40 }]}>
           <View style={styles.hitFlag}><HitGlyph size={18} color={colors.brandInk} rim={colors.brand} /></View>
         </Animated.View>
       ))}
@@ -126,7 +126,7 @@ function SessionMoment() {
   const play = useAfter(260);
   return (
     <View style={stylesStatic.center}>
-      <Animated.View entering={FadeInUp.duration(520).springify().damping(16)}>
+      <Animated.View entering={FadeInUp.duration(520).springify().damping(27).stiffness(180).mass(1)}>
         {/* Held at its start until it counts ('wait'): with false it showed the final numbers for a moment, then snapped to 0. */}
         <SessionCard session={SESSION} width={300} aspect={300 / 372} play={play ? true : 'wait'} people={[]} showSource={false} eyebrow="PRACTICE · TODAY" />
       </Animated.View>

@@ -311,7 +311,7 @@ export function MessageBanner({ enabled }: { enabled: boolean }) {
       if (e.translationY < -20 || e.velocityY < -450) {
         // It carries on at the flick's own speed, started right here on the
         // animation thread, so it never stops dead under the finger first.
-        if (!reduced) y.value = withSpring(away, { velocity: Math.min(e.velocityY, -800), stiffness: 300, damping: 30, overshootClamping: true, reduceMotion: NEVER });
+        if (!reduced) y.value = withSpring(away, { velocity: Math.min(e.velocityY, -800), stiffness: 300, damping: 30, mass: 1, overshootClamping: true, reduceMotion: NEVER });
         else y.value = away;
         runOnJS(fling)();
       } else y.value = TOP_ALERT_NEW ? withTiming(0, BACK_IN_PLACE) : withSpring(0, SPRING);

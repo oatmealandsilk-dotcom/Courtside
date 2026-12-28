@@ -168,7 +168,7 @@ export default function Index() {
     // already running, the page is already there: no curtain.)
     if (currentUserId && onboardingComplete) { if (!overTabs) raiseCurtain(); setGone(true); return; }
     // The website cuts straight on (Nov 12): the loader in public/index.html covers the page until it has drawn
-    // (webLoader.web.ts), so a fade here only ever showed a blank white beat before the page.
+    // (webLoader.web.ts) and fades off it itself, so a fade here only ever showed a blank white beat before the page.
     if (Platform.OS === 'web') { setGone(true); return; }
     Animated.timing(opacity, { toValue: 0, duration: FADE_MS, useNativeDriver: true }).start(({ finished }) => {
       if (finished) setGone(true);

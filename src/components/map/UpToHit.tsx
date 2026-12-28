@@ -209,7 +209,7 @@ export function UpToHitPill({ control, onWidths }: { control: CheckInControl; on
   const swell = useSharedValue(1);
   useEffect(() => {
     if (!tipUp || m.reduce) return;
-    swell.value = withDelay(TIP_SWELL_DELAY, withSequence(withTiming(1.07, { duration: 220, easing: Easing.out(Easing.cubic) }), withSpring(1, { damping: 27, stiffness: 180 })));
+    swell.value = withDelay(TIP_SWELL_DELAY, withSequence(withTiming(1.07, { duration: 220, easing: Easing.out(Easing.cubic) }), withSpring(1, { damping: 27, stiffness: 180, mass: 1 })));
   }, [tipUp]); // eslint-disable-line react-hooks/exhaustive-deps
   const swelled = useAnimatedStyle(() => ({ transform: [{ scale: swell.value }] }));
   return (
