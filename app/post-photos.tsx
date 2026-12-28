@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { Press } from '@/components/Press';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { MediaEditor } from '@/components/MediaEditor';
 import { pickPostMedia, type PickedMedia } from '@/components/MediaPicker';
@@ -22,7 +23,6 @@ import { wayOn } from '@/lib/wayOn';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { PRESS_DIM } from '@/theme/press';
 import { TextScale, buttonShape, colors, spacing, typography } from '@/theme';
 
 /** The feed's picture shape: 4 wide, 5 tall (as the New post page frames a photo). */
@@ -225,15 +225,15 @@ export default function PostPhotos() {
   return (
     <View style={[styles.deck, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       <View style={styles.bar}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={leave} style={styles.barSide}>
+        <Press accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={leave} style={styles.barSide}>
           <Ionicons name="chevron-back" size={26} color={colors.onMedia} />
-        </Pressable>
+        </Press>
         <Text style={styles.barTitle} maxFontSizeMultiplier={TextScale.CARD}>{title}</Text>
         <View style={[styles.barSide, styles.barRight]}>
           {had.current ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Save" hitSlop={8} onPress={savePhotos} style={({ pressed }) => [styles.save, pressed && { opacity: PRESS_DIM }]}>
+            <Press accessibilityRole="button" accessibilityLabel="Save" hitSlop={8} onPress={savePhotos} style={styles.save}>
               <Text style={styles.saveText} maxFontSizeMultiplier={TextScale.CARD}>Save</Text>
-            </Pressable>
+            </Press>
           ) : null}
         </View>
       </View>

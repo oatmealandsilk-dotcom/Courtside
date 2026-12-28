@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Reanimated from 'react-native-reanimated';
 
+import { Press } from '@/components/Press';
 import { PlayerName } from '@/components/PlayerName';
 import { Button, Collapse, Field } from '@/components/ui';
 import { Fold } from '@/components/ui/Fold';
@@ -64,9 +65,9 @@ export function Reviews({ coachId, first, reviews, canReview, rateRef }: { coach
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name}>Rate {first}</Text>
               <View style={styles.stars}>
                 {STARS.map((i) => (
-                  <Pressable key={i} accessibilityRole="radio" accessibilityState={{ selected: stars === i }} accessibilityLabel={`${i} star${i > 1 ? 's' : ''}`} onPress={() => setStars(i)} style={styles.star}>
+                  <Press key={i} accessibilityRole="radio" accessibilityState={{ selected: stars === i }} accessibilityLabel={`${i} star${i > 1 ? 's' : ''}`} onPress={() => setStars(i)} style={styles.star}>
                     <Ionicons name={i <= stars ? 'star' : 'star-outline'} size={22} color={i <= stars ? colors.text : colors.textFaint} />
-                  </Pressable>
+                  </Press>
                 ))}
               </View>
             </View>

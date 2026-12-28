@@ -4,6 +4,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { Press } from '@/components/Press';
 import { HitGlyph } from '@/components/HitGlyph';
 import { LiveDot } from '@/components/LiveDot';
 import { Tappable } from '@/components/Tappable';
@@ -156,7 +157,7 @@ export function RoundAction({ icon = 'ellipse-outline', glyph, iconOn, label, on
 }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
-    <Pressable
+    <Press
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={on === undefined ? undefined : { selected: on }}
@@ -172,7 +173,7 @@ export function RoundAction({ icon = 'ellipse-outline', glyph, iconOn, label, on
           <Text style={styles.actLabel} numberOfLines={1}>{label}</Text>
         </>
       )}
-    </Pressable>
+    </Press>
   );
 }
 

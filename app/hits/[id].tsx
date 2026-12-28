@@ -1,7 +1,7 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useRef, useState } from 'react';
 import { useIsFocused } from '@/lib/useIsFocused';
-import { Pressable, StyleSheet, Text, View, type TextInput } from 'react-native';
+import { StyleSheet, Text, View, type TextInput } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as haptics from '@/lib/haptics';
@@ -9,6 +9,7 @@ import { goBack } from '@/lib/goBack';
 import { wayOn } from '@/lib/wayOn';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { Press } from '@/components/Press';
 import { ClipPlayback } from '@/components/ClipPlayback';
 import { MediaPlaceholder } from '@/components/MediaPlaceholder';
 import { PlayerName } from '@/components/PlayerName';
@@ -116,12 +117,12 @@ function HitThread() {
       compactTitle
       onBack={() => goBack()}
       right={moderate ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={story.removed ? 'Restore this Instant' : 'Take down this Instant'} hitSlop={10} onPress={moderate}>
+        <Press accessibilityRole="button" accessibilityLabel={story.removed ? 'Restore this Instant' : 'Take down this Instant'} hitSlop={10} onPress={moderate}>
           <Ionicons name={story.removed ? 'eye-outline' : 'eye-off-outline'} size={23} color={story.removed ? colors.text : colors.danger} />
-        </Pressable>
+        </Press>
       ) : undefined}
     >
-      <Pressable accessibilityRole="button" accessibilityLabel="Open this hit full screen" onPress={() => router.push({ pathname: `/story/${author.id}`, params: { story: story.id } })} style={styles.frame}>
+      <Press accessibilityRole="button" accessibilityLabel="Open this hit full screen" onPress={() => router.push({ pathname: `/story/${author.id}`, params: { story: story.id } })} style={styles.frame}>
         {story.videoUrl ? (
           <ClipPlayback uri={story.videoUrl} poster={story.thumbnailUrl} active={focused} preload />
         ) : story.imageUrl ? (
@@ -133,18 +134,18 @@ function HitThread() {
           <Ionicons name="time-outline" size={13} color="white" />
           <Text style={styles.clockText}>INSTANT · {hitClock(story)}</Text>
         </View>
-      </Pressable>
+      </Press>
       {/* Taken down by an admin (migration 108): only its author and admins can open it. */}
       {story.removed ? <RemovedNote removed={story.removed} style={{ marginTop: spacing.md }} item={{ kind: 'hit', id: story.id, authorId: story.authorId }} /> : null}
 
       <View style={styles.authorRow}>
-        <Pressable accessibilityRole="link" onPress={() => openPlayer(author.id, currentUserId)} style={styles.author}>
+        <Press accessibilityRole="link" onPress={() => openPlayer(author.id, currentUserId)} style={styles.author}>
           <Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={36} />
           <View style={{ flex: 1 }}>
             <PlayerName userId={author.id} style={styles.name}>{shownName(author)}</PlayerName>
             <Text style={styles.meta}>{relativeTime(story.createdAt)}</Text>
           </View>
-        </Pressable>
+        </Press>
         <Tappable accessibilityLabel={liked ? 'Unlike hit. Hold to see who liked it' : 'Like hit. Hold to see who liked it'} onPress={() => actions.toggleLikeStory(story.id)} onLongPress={() => { haptics.commit(); router.push({ pathname: '/likes', params: { id: story.id, kind: 'hit' } }); }} scaleTo={0.8} style={styles.like}>
           <Ionicons name={liked ? 'heart' : 'heart-outline'} size={22} color={liked ? colors.danger : colors.text} />
           <Text style={styles.likeCount}>{story.likedBy.length}</Text>
@@ -164,9 +165,9 @@ function HitThread() {
           {replyingTo ? (
             <View style={styles.replying}>
               <Text style={styles.replyingText} numberOfLines={1}>Replying to {replyingTo.self ? 'your comment' : <Text style={styles.replyingHandle}>{replyingTo.name}</Text>}</Text>
-              <Pressable accessibilityRole="button" accessibilityLabel="Stop replying" hitSlop={10} onPress={stopReplying}>
+              <Press accessibilityRole="button" accessibilityLabel="Stop replying" hitSlop={10} onPress={stopReplying}>
                 <Ionicons name="close" size={16} color={colors.textMuted} />
-              </Pressable>
+              </Press>
             </View>
           ) : null}
           <Field inputRef={input} value={draft} onChangeText={changeDraft} placeholder={replyingTo ? (replyingTo.self ? 'Add a reply' : `Reply to ${replyingTo.name}`) : 'Add a comment'} multiline minHeight={70} onSubmitEditing={submit} mentions maxLength={COMMENT_MAX} />

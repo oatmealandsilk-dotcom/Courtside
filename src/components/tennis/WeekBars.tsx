@@ -1,10 +1,11 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
+import { StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 
 import { spokenDuration } from '@/features/activity/format';
 import type { WeekDay } from '@/features/players/tennisProfile';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, withAlpha } from '@/theme';
+import { Press } from '@/components/Press';
 
 /** The tallest bar; the busiest day of the seven reaches it. */
 const TALL = 56;
@@ -69,7 +70,7 @@ export function WeekBars({ days, selected = null, onSelect }: {
   return (
     <View style={styles.bars}>
       {days.map((d) => (
-        <Pressable
+        <Press
           key={d.day}
           style={styles.column}
           hitSlop={{ left: HALF_GAP, right: HALF_GAP, top: 8, bottom: 8 }}
@@ -84,7 +85,7 @@ export function WeekBars({ days, selected = null, onSelect }: {
           }}
         >
           {column(d)}
-        </Pressable>
+        </Press>
       ))}
     </View>
   );

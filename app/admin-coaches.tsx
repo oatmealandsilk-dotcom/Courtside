@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { Collapse } from '@/components/ui/Collapse';
+import { FoldChevron } from '@/components/ui/FoldChevron';
 import { plainList } from '@/components/plain/settingsCard';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -108,9 +110,9 @@ export default function AdminCoaches() {
                     <Text style={styles.name}>{a.fullName}</Text>
                     <Text style={styles.meta}>{[a.utr && `UTR ${a.utr}`, a.ntrp && `NTRP ${a.ntrp}`, `${a.yearsCoaching} yrs`].filter(Boolean).join(' · ')} · {relativeTime(a.createdAt)}{a.status === 'approved' ? ' · approved' : a.status === 'rejected' ? ' · declined' : ''}</Text>
                   </View>
-                  <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={colors.textFaint} />
+                  <FoldChevron open={expanded} />
                 </Pressable>
-                {expanded ? (
+                <Collapse open={expanded}>
                   <View style={styles.detail}>
                     <Detail label="Email" value={a.email} />
                     <Detail label="Phone" value={a.phone} />
@@ -135,7 +137,7 @@ export default function AdminCoaches() {
                       </>
                     ) : a.reviewNote ? <Detail label="Your note" value={a.reviewNote} /> : null}
                   </View>
-                ) : null}
+                </Collapse>
               </View>
             );
           })}

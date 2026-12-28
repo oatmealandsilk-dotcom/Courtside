@@ -1,11 +1,11 @@
-import { PRESS_DIM } from '@/theme/press';
 import React, { useEffect, useRef, useState } from 'react';
-import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Reanimated, { FadeInDown } from 'react-native-reanimated';
 import { EASE_OUT } from '@/theme/motion';
 
+import { Press } from '@/components/Press';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { LiveDot } from '@/components/LiveDot';
 import { Avatar, Button, Screen } from '@/components/ui';
@@ -151,14 +151,14 @@ export function ApplicationStatus({ application, me, justSent = false, fromApp =
 
         {status !== 'approved' ? (
           <Reanimated.View entering={enter(2)}>
-            <Pressable accessibilityRole="link" onPress={() => goToTab('/coaches')} style={({ pressed }) => [styles.meanwhile, pressed && { opacity: PRESS_DIM }]}>
+            <Press accessibilityRole="link" onPress={() => goToTab('/coaches')} style={styles.meanwhile}>
               <View style={styles.meanwhileMark}><Ionicons name="chatbubbles-outline" size={18} color={colors.brand} /></View>
               <View style={styles.whoWords}>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meanwhileTitle}>While you wait</Text>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>Players are asking questions on the Coaching tab. Once you’re approved, coaches who answer early are the ones players find first.</Text>
               </View>
               <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
-            </Pressable>
+            </Press>
           </Reanimated.View>
         ) : null}
 

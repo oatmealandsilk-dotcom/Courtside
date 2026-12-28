@@ -1,4 +1,5 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
+import { Press } from '@/components/Press';
 import { plainList } from '@/components/plain/settingsCard';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -19,7 +20,6 @@ import { show as showToast } from '@/lib/toast';
 import { confirmUnfollow } from '@/lib/confirm';
 import { useApp } from '@/store/AppContext';
 import { colors, radius, spacing, typography } from '@/theme';
-import { PRESS_DIM } from '@/theme/press';
 import { corner } from '@/theme/look';
 
 /**
@@ -89,9 +89,9 @@ export default function AdminWelcome() {
                 {done ? (
                   <View style={styles.done}><Ionicons name="checkmark" size={14} color={colors.brand} /><Text style={styles.doneText}>Said hi</Text></View>
                 ) : (
-                  <Pressable accessibilityRole="button" accessibilityLabel={`Say hi to ${author?.name ?? 'them'}`} hitSlop={6} onPress={() => router.push({ pathname: '/comments', params: { kind: 'post', id: post.id } })} style={styles.hi}>
+                  <Press accessibilityRole="button" accessibilityLabel={`Say hi to ${author?.name ?? 'them'}`} hitSlop={6} onPress={() => router.push({ pathname: '/comments', params: { kind: 'post', id: post.id } })} style={styles.hi}>
                     <Text style={styles.hiText}>Say hi</Text>
-                  </Pressable>
+                  </Press>
                 )}
               </Pressable>
             );
@@ -156,18 +156,18 @@ function NewThisWeek({ players, longer, onLonger }: { players: NewPlayer[]; long
                 ) : messaged.has(user.id) ? (
                   <View style={styles.done}><Ionicons name="checkmark" size={14} color={colors.brand} /><Text style={styles.doneText}>Said hi</Text></View>
                 ) : (
-                  <Pressable accessibilityRole="button" accessibilityLabel={`Say hi to ${user.name} in a message`} hitSlop={8} onPress={() => { void sayHi(user.id); }} style={styles.hiQuiet}>
+                  <Press accessibilityRole="button" accessibilityLabel={`Say hi to ${user.name} in a message`} hitSlop={8} onPress={() => { void sayHi(user.id); }} style={styles.hiQuiet}>
                     <Text style={styles.hiQuietText}>Say hi</Text>
-                  </Pressable>
+                  </Press>
                 )}
               </View>
             </Pressable>
           ))}
         </View>
       ) : null}
-      <Pressable accessibilityRole="button" onPress={onLonger} hitSlop={13} style={({ pressed }) => [styles.longer, pressed && { opacity: PRESS_DIM }]}>
+      <Press accessibilityRole="button" onPress={onLonger} hitSlop={13} style={styles.longer}>
         <Text style={styles.longerText}>{longer ? 'Just this week' : 'Show the last 30 days'}</Text>
-      </Pressable>
+      </Press>
     </View>
   );
 }

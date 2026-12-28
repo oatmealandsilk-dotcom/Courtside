@@ -1,7 +1,6 @@
-import { PRESS_DIM } from '@/theme/press';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { SwipePressable } from '@/components/SwipePressable';
+import { Press } from '@/components/Press';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Reanimated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 
@@ -79,7 +78,7 @@ export function PollView({ question, compact = false }: { question: Question; co
         const share = total ? Math.round((poll.counts[i] ?? 0) / total * 100) : 0;
         const mine = poll.myVote === i;
         return (
-          <SwipePressable
+          <Press
             key={i}
             accessibilityRole="button"
             accessibilityLabel={voted ? `${option}, ${share} percent${mine ? ', your vote' : ''}` : `Vote for ${option}`}
@@ -92,13 +91,13 @@ export function PollView({ question, compact = false }: { question: Question; co
               lastTap.current = { option: i, at: now };
               send((was) => (was === i ? undefined : i), () => actions.votePoll(question.id, i));
             }}
-            style={({ pressed }) => [styles.option, compact && styles.optionCompact, pressed && { opacity: PRESS_DIM }]}
+            style={[styles.option, compact && styles.optionCompact]}
           >
             <Bar share={voted ? share : 0} mine={mine} index={i} />
             <Text style={[styles.label, mine && styles.labelMine]} numberOfLines={2}>{option}</Text>
             {mine ? <Tick pop={settled.current} /> : null}
             {results ? <Share share={voted ? share : 0} mine={mine} index={i} still={!settled.current} /> : null}
-          </SwipePressable>
+          </Press>
         );
       })}
       <Text style={styles.meta}>{total === 1 ? '1 vote' : `${total} votes`}{voted ? ' · tap another to change' : ''}</Text>

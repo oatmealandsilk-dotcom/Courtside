@@ -2,6 +2,7 @@ import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Image, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Press } from '@/components/Press';
 import { TextBox } from '@/components/ui/TextBox';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -1695,28 +1696,28 @@ function Compose() {
     <View style={styles.stepPhotos}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.stepPhotoRow} keyboardShouldPersistTaps="handled">
         {stepShots.map((shot, i) => (
-          <Pressable
+          <Press
             key={shot.uri ?? i}
             accessibilityRole="button"
             accessibilityLabel={i === 0 ? (stepShots.length > 1 ? 'Edit photos. Photo 1, the cover' : media?.kind === 'video' ? 'Edit clip' : 'Edit photo') : `Edit photos. Photo ${i + 1}`}
             onPress={() => toPhotos(i)}
-            style={({ pressed }) => [styles.stepPhoto, pressed && { opacity: PRESS_DIM }]}
+            style={styles.stepPhoto}
           >
             {shot.thumbnailUrl || shot.uri ? <Image accessibilityIgnoresInvertColors source={{ uri: shot.thumbnailUrl ?? shot.uri }} resizeMode="cover" style={StyleSheet.absoluteFill} /> : null}
             {shot.kind === 'video' ? <Ionicons name="play" size={18} color={colors.onMedia} style={styles.tileBadge} /> : null}
-          </Pressable>
+          </Press>
         ))}
         {stepCanAdd ? (
-          <Pressable
+          <Press
             accessibilityRole="button"
             accessibilityLabel={media ? 'Add more photos' : 'Add photos'}
             accessibilityState={{ busy: !!preparing || adding }}
             onPress={media ? addPhotos : () => { void openDevice('all', SEVERAL_PHOTOS_EVERYWHERE); }}
-            style={({ pressed }) => [styles.stepPhoto, styles.stepAdd, pressed && { opacity: PRESS_DIM }]}
+            style={[styles.stepPhoto, styles.stepAdd]}
           >
             {preparing || adding ? <PreparingRing size={22} done={prepDone} /> : <Ionicons name={media ? 'add' : 'images-outline'} size={22} color={colors.textMuted} />}
             <Text style={styles.stepAddText} maxFontSizeMultiplier={TextScale.CARD}>{media ? 'Add more' : 'Add photos'}</Text>
-          </Pressable>
+          </Press>
         ) : null}
       </ScrollView>
       {pickError ? <Text style={styles.pickError}>{pickError}</Text> : null}
@@ -1740,7 +1741,7 @@ function Compose() {
           your week, Start a session, your tracker's sessions waiting to log, and Log one yourself. It took the
           place of a small two-row menu (Start now / Log a past one). While one is going the card opens that
           one instead, never the sheet; finished and not logged yet, its log. */}
-      {entering || fromGroup ? null : <Reanimated.View entering={arrive(0)}><Pressable
+      {entering || fromGroup ? null : <Reanimated.View entering={arrive(0)}><Press
         accessibilityRole="button"
         accessibilityLabel={!liveSession ? 'Session. Start one now, or log one you’ve played' : liveState(liveSession) === 'finished' ? 'Log your finished session' : 'Session in progress. Open it'}
         onPress={() => (!liveSession ? router.replace('/new-session') : liveState(liveSession) === 'finished' ? finishLive(liveSession, actions, { open: () => openLiveLog('replace') }) : router.replace('/live-session'))}
@@ -1751,27 +1752,27 @@ function Compose() {
           const status = liveSession ? [liveState(liveSession) === 'finished' ? 'Finished' : `Started ${startClock(liveSession)}`, livePlace(liveSession)].filter(Boolean).join(' · ') : null;
           return choiceWords(!liveSession ? 'Session' : liveState(liveSession) === 'finished' ? 'Log your session' : 'Session in progress', status ?? 'Start one now, or log one you’ve played.', status);
         })()}
-      </Pressable></Reanimated.View>}
+      </Press></Reanimated.View>}
       {/* Clip is gone from the menu (Dec 19, owner: "maybe we just get rid of clip and we just only make a post and you can
           do both pictures and videos on post"): Post takes a photo or a video. Entering a challenge, which wants a video,
           keeps it as its one way in. */}
-      {!entering ? null : <Reanimated.View entering={arrive(0)}><Pressable accessibilityRole="button" accessibilityLabel={entering ? `Choose your clip for the ${challenge.title} challenge` : 'Create a clip'} onPress={() => { setMode('clip'); void openDevice('video'); }} style={[choiceStyle(true), entering && styles.choiceChallenge]}>
+      {!entering ? null : <Reanimated.View entering={arrive(0)}><Press accessibilityRole="button" accessibilityLabel={entering ? `Choose your clip for the ${challenge.title} challenge` : 'Create a clip'} onPress={() => { setMode('clip'); void openDevice('video'); }} style={[choiceStyle(true), entering && styles.choiceChallenge]}>
         {preparing === 'video' ? <PreparingRing size={menuIcon} done={prepDone} /> : <Ionicons name={entering ? 'trophy-outline' : 'videocam-outline'} size={menuIcon} color={entering ? colors.brand : colors.textMuted}/>}{choiceWords(entering ? 'Choose your clip' : 'Clip', preparing === 'video' ? 'Getting your video ready — shrinking it so it posts fast.' : entering ? `A video from your phone. #${challenge.tag} is already in the caption.` : 'Share a video from your device.', preparing === 'video' ? 'Getting your video ready…' : null)}
-      </Pressable></Reanimated.View>}
+      </Press></Reanimated.View>}
       {/* Entering the challenge: the clip is the only way in, so nothing else is offered. */}
-      {entering ? null : <Reanimated.View entering={arrive(fromGroup ? 0 : 1)}><Pressable accessibilityRole="button" accessibilityLabel="Create a post" onPress={() => { setMode('post'); if (steps) setStage('form'); else void openDevice('all', true); }} style={choiceStyle(true)}>
+      {entering ? null : <Reanimated.View entering={arrive(fromGroup ? 0 : 1)}><Press accessibilityRole="button" accessibilityLabel="Create a post" onPress={() => { setMode('post'); if (steps) setStage('form'); else void openDevice('all', true); }} style={choiceStyle(true)}>
         {preparing === 'all' ? <PreparingRing size={menuIcon} done={prepDone} /> : <Ionicons name="images-outline" size={menuIcon} color={colors.textMuted}/>}{choiceWords('Post', preparing === 'all' || preparing === 'video' ? 'Getting it ready…' : 'A photo or a video. Add your session to it if you like.', preparing === 'all' ? 'Getting it ready…' : null)}
-      </Pressable></Reanimated.View>}
+      </Press></Reanimated.View>}
       {pickError ? <Text style={styles.pickError}>{pickError}</Text> : null}
       {/* Order (Oct 7, owner): what we most want people to post first — a session, then a clip; then a post, a thread, an Instant. */}
       {/* From a group: no Thread or Instant either (they post to everyone; fromGroup above). */}
-      {entering || fromGroup ? null : <Reanimated.View entering={arrive(2)}><Pressable accessibilityRole="button" accessibilityLabel="Create a thread or question" onPress={() => router.replace('/ask')} style={choiceStyle(true)}>
+      {entering || fromGroup ? null : <Reanimated.View entering={arrive(2)}><Press accessibilityRole="button" accessibilityLabel="Create a thread or question" onPress={() => router.replace('/ask')} style={choiceStyle(true)}>
         <Ionicons name="chatbubbles-outline" size={menuIcon} color={colors.textMuted}/>{choiceWords(plainMenu ? 'Thread' : 'Thread or question', 'Ask the community or start a conversation.', null)}
-      </Pressable></Reanimated.View>}
+      </Press></Reanimated.View>}
       {/* Instants are held back until the server's flag:instants says so (features/stories/instantsSwitch, owner Oct 8): no card, and no gap where it was. */}
-      {entering || fromGroup || !flagsOn.instants ? null : <Reanimated.View entering={arrive(3)}><Pressable accessibilityRole="button" accessibilityLabel="Take an Instant" onPress={() => router.replace('/hit')} style={choiceStyle(true)}>
+      {entering || fromGroup || !flagsOn.instants ? null : <Reanimated.View entering={arrive(3)}><Press accessibilityRole="button" accessibilityLabel="Take an Instant" onPress={() => router.replace('/hit')} style={choiceStyle(true)}>
         <Ionicons name="camera-outline" size={menuIcon} color={colors.textMuted}/>{choiceWords('Instant', 'A photo after you play. Up on the feed for a day.', null)}
-      </Pressable></Reanimated.View>}
+      </Press></Reanimated.View>}
       </ScrollView>
     </Reanimated.View>
   </View>;
@@ -1891,10 +1892,10 @@ function Compose() {
           foot={steps && mode === 'post' && source.kind === 'photo' && !several ? (
             // One photo: a small + to make it a carousel (Instagram's), the photos then side by side.
             <View style={styles.addMoreRow}>
-              <Pressable accessibilityRole="button" accessibilityLabel="Add more photos or videos" accessibilityState={{ busy: adding }} onPress={addPhotos} style={({ pressed }) => [styles.addMorePill, pressed && { opacity: PRESS_DIM }]}>
+              <Press accessibilityRole="button" accessibilityLabel="Add more photos or videos" accessibilityState={{ busy: adding }} onPress={addPhotos} style={styles.addMorePill}>
                 {adding ? <PreparingRing size={16} /> : <Ionicons name="add" size={17} color={colors.onMedia} />}
                 <Text style={styles.addMoreText} maxFontSizeMultiplier={TextScale.CARD}>Add more</Text>
-              </Pressable>
+              </Press>
             </View>
           ) : undefined}
         />
@@ -1938,7 +1939,7 @@ function Compose() {
             {bank.length ? (
               <ScrollView contentContainerStyle={styles.grid}>
                 {bank.map((item) => (
-                  <Pressable
+                  <Press
                     key={item.uri}
                     accessibilityRole="button"
                     accessibilityLabel={`Use ${item.label}`}
@@ -1953,7 +1954,7 @@ function Compose() {
                       </View>
                     )}
                     {item.kind === 'video' ? <Ionicons name="play" size={16} color="white" style={styles.tileBadge} /> : null}
-                  </Pressable>
+                  </Press>
                 ))}
               </ScrollView>
             ) : (
@@ -2040,9 +2041,9 @@ function Compose() {
             // The dock has Post session; while the keyboard hides the dock, Post is up here. The improved page: Post
             // always up here (Save when Only me), Done while writing.
             right={typing ? (
-              <Pressable accessibilityRole="button" accessibilityLabel="Done" hitSlop={10} onPress={doneWriting} style={({ pressed }) => [styles.doneWriting, pressed && { opacity: PRESS_DIM }]}>
+              <Press accessibilityRole="button" accessibilityLabel="Done" hitSlop={10} onPress={doneWriting} style={styles.doneWriting}>
                 <Text style={styles.doneWritingText} maxFontSizeMultiplier={TextScale.CARD}>Done</Text>
-              </Pressable>
+              </Press>
             ) : topPost ? (
               <Button
                 size="sm"
@@ -2238,17 +2239,17 @@ function Compose() {
             {topPost && logError ? <Text style={styles.twiceNote}>{logError}</Text> : null}
             {fromLive ? (
               // From Finish: thrown away, asked first (the log sheet's own "Discard session").
-              <Pressable accessibilityRole="button" accessibilityLabel="Discard session" hitSlop={8} onPress={hideIt} style={({ pressed }) => [styles.hideIt, pressed && { opacity: PRESS_DIM }]}>
+              <Press accessibilityRole="button" accessibilityLabel="Discard session" hitSlop={8} onPress={hideIt} style={styles.hideIt}>
                 <Text style={styles.hideItText}>Discard session</Text>
-              </Pressable>
+              </Press>
             ) : autoOpen ? (
-              <Pressable accessibilityRole="button" accessibilityLabel="Not tennis? Remove this session" hitSlop={8} onPress={removeIt} style={({ pressed }) => [styles.hideIt, pressed && { opacity: PRESS_DIM }]}>
+              <Press accessibilityRole="button" accessibilityLabel="Not tennis? Remove this session" hitSlop={8} onPress={removeIt} style={styles.hideIt}>
                 <Text style={styles.hideItText}>Not tennis? Remove</Text>
-              </Pressable>
+              </Press>
             ) : opened?.type === 'tracker' && !openedLog && opened.activity.status === 'new' ? (
-              <Pressable accessibilityRole="button" accessibilityLabel={workoutLog ? 'Hide this workout' : 'Not tennis? Hide this session'} hitSlop={8} onPress={hideIt} style={({ pressed }) => [styles.hideIt, pressed && { opacity: PRESS_DIM }]}>
+              <Press accessibilityRole="button" accessibilityLabel={workoutLog ? 'Hide this workout' : 'Not tennis? Hide this session'} hitSlop={8} onPress={hideIt} style={styles.hideIt}>
                 <Text style={styles.hideItText}>{workoutLog ? 'Hide this workout' : 'Not tennis? Hide it'}</Text>
-              </Pressable>
+              </Press>
             ) : null}
             <View style={{ height: (topPost ? spacing.xxl : DOCK_ROOM) + insets.bottom }} />
           </Screen>
@@ -2375,15 +2376,15 @@ function Compose() {
                 // No picture yet: an invitation to add one, not an empty frame to fill.
                 // It is optional only while the stats are on: without them, the picture is the post.
                 <>
-                  <Pressable
+                  <Press
                     accessibilityRole="button"
                     accessibilityLabel={withStats ? 'Add a photo or video (optional)' : 'Add a photo or video'}
                     onPress={() => { void openDevice('all', SEVERAL_PHOTOS_EVERYWHERE); }}
-                    style={({ pressed }) => [styles.addMedia, pressed && { opacity: PRESS_DIM }]}
+                    style={styles.addMedia}
                   >
                     {preparing ? <PreparingRing size={22} done={prepDone} /> : <Ionicons name="images-outline" size={22} color={colors.textMuted} />}
                     <Text style={styles.addMediaText}>{preparing ? 'Getting it ready…' : withStats ? 'Add a photo or video (optional)' : 'Add a photo or video'}</Text>
-                  </Pressable>
+                  </Press>
                   {pickError ? <Text style={[styles.pickError, styles.addMediaError]}>{pickError}</Text> : null}
                 </>
               ) : mode === 'hit' && media?.uri ? (

@@ -1,11 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image as ExpoImage } from 'expo-image';
 
 import { CarouselMark } from '@/components/CarouselMark';
+import { Press } from '@/components/Press';
 import { Duration } from '@/components/session/Duration';
-import { SwipePressable } from '@/components/SwipePressable';
 import { TileCover } from '@/components/TileCover';
 import { ShadeGradient } from '@/components/ui/ShadeGradient';
 import type { ID, Post } from '@/data/types';
@@ -19,7 +19,6 @@ import { GRID_GAP } from '@/features/profile/profilePolish';
 import { localDay } from '@/features/practice/stats';
 import { colors, font, spacing, typography, withAlpha } from '@/theme';
 import { corner } from '@/theme/look';
-import { PRESS_DIM } from '@/theme/press';
 import { TextScale } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 
@@ -72,9 +71,9 @@ function ViewSwitch({ view, onPick }: { view: ActivityView; onPick: (next: Activ
       {VIEWS.map((v) => {
         const on = v.view === view;
         return (
-          <Pressable key={v.view} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={v.label} hitSlop={{ top: 7, bottom: 7 }} onPress={() => onPick(v.view)} style={({ pressed }) => [styles.option, on && styles.optionOn, pressed && !on && styles.pressed]}>
+          <Press key={v.view} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={v.label} hitSlop={{ top: 7, bottom: 7 }} onPress={() => onPick(v.view)} style={[styles.option, on && styles.optionOn]}>
             <Ionicons name={v.icon} size={18} color={on ? colors.bg : colors.textMuted} />
-          </Pressable>
+          </Press>
         );
       })}
     </View>
@@ -104,7 +103,7 @@ function ListMonth({ month, onOpen }: { month: ActivityMonth; onOpen: Open }) {
         // A second session on the same day leaves the date to the first.
         const sameDay = i > 0 && month.items[i - 1].day === item.day;
         return (
-          <SwipePressable key={item.post.id} accessibilityRole="link" accessibilityLabel={spokenActivity(item)} onPress={() => onOpen(item.post)} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+          <Press key={item.post.id} accessibilityRole="link" accessibilityLabel={spokenActivity(item)} onPress={() => onOpen(item.post)} style={styles.row}>
             <View style={styles.date}>
               {sameDay ? null : (
                 <>
@@ -122,7 +121,7 @@ function ListMonth({ month, onOpen }: { month: ActivityMonth; onOpen: Open }) {
                 </View>
               ) : null}
             </View>
-          </SwipePressable>
+          </Press>
         );
       })}
     </View>
@@ -174,12 +173,12 @@ function CalendarMonth({ month, latest, onOpen }: { month: ActivityMonth; /** Th
             const on = day === picked;
             return (
               <View key={d} style={[styles.dayRing, on && styles.dayRingOn]}>
-                <SwipePressable
+                <Press
                   accessibilityRole="button"
                   accessibilityState={{ selected: on }}
                   accessibilityLabel={`${longDay(day)}, ${items.map((i) => i.title).join(', ')}`}
                   onPress={() => setAsked(day)}
-                  style={({ pressed }) => [styles.day, styles.dayFilled, { backgroundColor: withAlpha(colors.brand, minutes >= LONG_DAY ? 0.42 : 0.18) }, pressed && styles.pressed]}
+                  style={[styles.day, styles.dayFilled, { backgroundColor: withAlpha(colors.brand, minutes >= LONG_DAY ? 0.42 : 0.18) }]}
                 >
                   {pictured ? (
                     <>
@@ -189,7 +188,7 @@ function CalendarMonth({ month, latest, onOpen }: { month: ActivityMonth; /** Th
                   ) : null}
                   <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.dayNumber, pictured && { color: colors.onMedia }]}>{dayNumber(day)}</Text>
                   {pictured ? null : <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.dayTime} numberOfLines={1}>{tinyTime(minutes)}</Text>}
-                </SwipePressable>
+                </Press>
               </View>
             );
           })}
@@ -213,7 +212,7 @@ function tinyTime(minutes: number): string {
 function PickedSession({ item, onOpen }: { item: ActivityItem; onOpen: Open }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
-    <SwipePressable accessibilityRole="link" accessibilityLabel={spokenActivity(item)} onPress={() => onOpen(item.post)} style={({ pressed }) => [styles.picked, pressed && styles.pressed]}>
+    <Press accessibilityRole="link" accessibilityLabel={spokenActivity(item)} onPress={() => onOpen(item.post)} style={styles.picked}>
       {item.picture ? (
         <View style={styles.pickedPhoto}>
           <TileCover accessibilityIgnoresInvertColors uri={item.picture} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={item.post.id} transition={120} />
@@ -228,7 +227,7 @@ function PickedSession({ item, onOpen }: { item: ActivityItem; onOpen: Open }) {
           : item.place ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quiet} numberOfLines={1}>{item.place}</Text> : null}
       </View>
       <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
-    </SwipePressable>
+    </Press>
   );
 }
 
@@ -245,10 +244,10 @@ function PhotoMonth({ month, onOpen }: { month: ActivityMonth; onOpen: Open }) {
         }
         if (row.kind !== 'line') return <PhotoTile key={row.item.post.id} item={row.item} shape={row.kind} onOpen={onOpen} />;
         return (
-          <SwipePressable key={row.item.post.id} accessibilityRole="link" accessibilityLabel={spokenActivity(row.item)} onPress={() => onOpen(row.item.post)} style={({ pressed }) => [styles.line, i > 0 && rows[i - 1].kind === 'line' && styles.rowLine, pressed && styles.pressed]}>
+          <Press key={row.item.post.id} accessibilityRole="link" accessibilityLabel={spokenActivity(row.item)} onPress={() => onOpen(row.item.post)} style={[styles.line, i > 0 && rows[i - 1].kind === 'line' && styles.rowLine]}>
             <SessionWords item={row.item} date />
             <Duration minutes={row.item.session.minutes} size={22} color={colors.text} unitColor={colors.textMuted} />
-          </SwipePressable>
+          </Press>
         );
       })}
     </View>
@@ -259,7 +258,7 @@ function PhotoTile({ item, shape, onOpen }: { item: ActivityItem; shape: 'big' |
   const styles = useThemedStyles(styleDefinitions);
   const picture = { accessibilityIgnoresInvertColors: true, style: StyleSheet.absoluteFill, contentFit: 'cover' as const, recyclingKey: item.post.id, transition: 120 };
   return (
-    <SwipePressable accessibilityRole="link" accessibilityLabel={spokenActivity(item)} onPress={() => onOpen(item.post)} style={({ pressed }) => [styles.photo, shape === 'big' ? styles.photoBig : shape === 'wide' ? styles.photoWide : styles.photoHalf, pressed && styles.pressed]}>
+    <Press accessibilityRole="link" accessibilityLabel={spokenActivity(item)} onPress={() => onOpen(item.post)} style={[styles.photo, shape === 'big' ? styles.photoBig : shape === 'wide' ? styles.photoWide : styles.photoHalf]}>
       {/* The whole width needs the full cover; half of it, the small copy the grids use. */}
       {shape === 'half' ? <TileCover {...picture} uri={item.picture} /> : <ExpoImage {...picture} source={{ uri: item.picture }} />}
       <ShadeGradient pointerEvents="none" colors={FOOT_SHADE} style={styles.photoShade} />
@@ -269,7 +268,7 @@ function PhotoTile({ item, shape, onOpen }: { item: ActivityItem; shape: 'big' |
         <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.quiet, { color: colors.onMedia }]} numberOfLines={1}>{weekdayAndDate(item.day)}</Text>
       </View>
       <Marks post={item.post} />
-    </SwipePressable>
+    </Press>
   );
 }
 
@@ -289,7 +288,6 @@ export function ActivityLoading() {
 }
 
 const styleDefinitions = StyleSheet.create({
-  pressed: { opacity: PRESS_DIM },
   nextMonth: { marginTop: spacing.xl },
   head: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 64, paddingVertical: 10 },
   headWords: { flex: 1, minWidth: 0, gap: 1 },

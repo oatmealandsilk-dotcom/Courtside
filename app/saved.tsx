@@ -1,11 +1,11 @@
-import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { goBack, goHome } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { Press } from '@/components/Press';
 import { QuestionCard } from '@/components/QuestionCard';
 import { TileCover } from '@/components/TileCover';
 import { CarouselMark } from '@/components/CarouselMark';
@@ -53,9 +53,9 @@ export default function Saved() {
     <Screen title="Saved" compactTitle onBack={() => goBack()}>
       <View style={styles.tabs} onLayout={(e) => setTabWidth(e.nativeEvent.layout.width / 2)}>
         {([['videos', 'Posts', savedPosts.length], ['discussions', 'Discussions', savedQuestions.length]] as const).map(([value, label, n]) => (
-          <Pressable key={value} accessibilityRole="tab" accessibilityState={{ selected: tab === value }} accessibilityLabel={`${label}, ${n}`} onPress={() => setTab(value)} style={styles.tab}>
+          <Press key={value} accessibilityRole="tab" accessibilityState={{ selected: tab === value }} accessibilityLabel={`${label}, ${n}`} onPress={() => setTab(value)} style={styles.tab}>
             <Text style={[typography.body, tab === value ? { ...font('600'), color: colors.text } : { color: colors.textMuted }]}>{label}<Text style={[styles.tabCount, tab === value && { color: colors.brand }]}>  {n}</Text></Text>
-          </Pressable>
+          </Press>
         ))}
         {tabWidth > 0 ? <Reanimated.View pointerEvents="none" style={[styles.tabIndicator, { width: tabWidth }, underline.style]} /> : null}
       </View>
@@ -72,12 +72,12 @@ export default function Saved() {
               // A session post with no picture: the same session tile the profile grid shows for it.
               const sessionTile = !picture && !!post.session && hasSessionStats(post.session) && !post.videoUrl;
               return (
-                <Pressable
+                <Press
                   key={post.id}
                   accessibilityRole="link"
                   accessibilityLabel={`Open ${video ? 'video' : 'post'} by ${author?.name ?? 'a player'}: ${post.body}`}
                   onPress={() => openPost(post)}
-                  style={({ pressed }) => [styles.tile, { width: tileW, height: tileH }, pressed && { opacity: PRESS_DIM }]}
+                  style={[styles.tile, { width: tileW, height: tileH }]}
                 >
                   <View style={[StyleSheet.absoluteFill, styles.tileBlank]}>
                     <Text numberOfLines={6} style={styles.tileText}>{post.body}</Text>
@@ -88,7 +88,7 @@ export default function Saved() {
                   {picture ? <CarouselMark post={post} size={15} /> : null}
                   {/* White on a picture; on the pale text tile, the muted ink, so it still shows. */}
                   {video ? <Ionicons name="play" size={15} color={picture || sessionTile ? '#FFFFFF' : colors.textMuted} style={[styles.tileMark, !(picture || sessionTile) && styles.tileMarkFlat]} /> : null}
-                </Pressable>
+                </Press>
               );
             })}
           </View>

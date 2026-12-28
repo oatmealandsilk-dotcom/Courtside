@@ -5,6 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { FoldChevron } from '@/components/ui/FoldChevron';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { DayLead } from '@/components/tennis/ProfileParts';
 import { FlybyPill } from '@/components/flyby/FlybyPill';
@@ -305,7 +306,7 @@ export default function YourSessions() {
       <Text style={[styles.recordsWord, { color: onBrand ? look.ink : colors.text }]}>Personal records</Text>
       {freshRecord ? (onBrand ? <View style={[styles.newPill, { backgroundColor: withAlpha(look.ink, 0.16) }]}><Text style={[styles.newText, { color: look.ink }]}>New</Text></View> : <RecordPill label="New" />) : null}
       <Text style={[styles.recordsCount, { color: look.muted }]}>{recordList.length}</Text>
-      <Ionicons name={recordsOpen ? 'chevron-up' : 'chevron-down'} size={16} color={look.muted} />
+      <FoldChevron open={recordsOpen} color={look.muted} />
     </Pressable>
   ) : null;
 

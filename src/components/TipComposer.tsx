@@ -1,12 +1,12 @@
-import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useRevealOnFocus } from '@/lib/keyboardScroll';
 import { colors, font, radius, spacing, typography, buttonShape } from '@/theme';
 import { corner } from '@/theme/look';
+import { Press } from '@/components/Press';
 
 /** Tips and the AI coach box stop here; a coach's answer to a booking passes its own, longer limit. */
 const MAX = 500;
@@ -78,17 +78,17 @@ export function TipComposer({ onSubmit, onSent, initial = '', placeholder = 'You
           onFocus={() => reveal(input.current as unknown as Parameters<typeof reveal>[0])}
           style={styles.lineInput}
         />
-        <Pressable
+        <Press
           accessibilityRole="button"
           accessibilityLabel="Send"
           accessibilityState={{ disabled: !ready, busy }}
           disabled={!ready}
           onPress={send}
           hitSlop={6}
-          style={({ pressed }) => [styles.lineSend, !ready && styles.sendOff, pressed && { opacity: PRESS_DIM }]}
+          style={[styles.lineSend, !ready && styles.sendOff]}
         >
           {busy ? <ActivityIndicator size="small" color={colors.brandInk} /> : <Ionicons name="arrow-up" size={18} color={ready ? colors.brandInk : colors.textFaint} />}
-        </Pressable>
+        </Press>
       </View>
       {left ? <Text style={[styles.left, styles.lineLeft]}>{left}</Text> : null}
       {error ? <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text> : null}
@@ -111,17 +111,17 @@ export function TipComposer({ onSubmit, onSent, initial = '', placeholder = 'You
         />
         <View style={styles.foot}>
           <Text style={styles.left}>{left}</Text>
-          <Pressable
+          <Press
             accessibilityRole="button"
             accessibilityLabel="Send"
             accessibilityState={{ disabled: !ready, busy }}
             disabled={!ready}
             onPress={send}
             hitSlop={6}
-            style={({ pressed }) => [styles.send, !ready && styles.sendOff, pressed && { opacity: PRESS_DIM }]}
+            style={[styles.send, !ready && styles.sendOff]}
           >
             {busy ? <ActivityIndicator size="small" color={colors.brandInk} /> : <Text style={[styles.sendText, !ready && styles.sendTextOff]}>Send</Text>}
-          </Pressable>
+          </Press>
         </View>
       </View>
       {error ? <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text> : null}

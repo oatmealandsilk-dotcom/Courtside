@@ -4,6 +4,7 @@ import Animated, { Easing, FadeIn, FadeOut, SlideInDown, SlideOutDown } from 're
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Press } from '@/components/Press';
 import { BrandMark } from '@/components/BrandMark';
 import { Button } from '@/components/ui';
 import { appStoreUrl, noteAppTap } from '@/features/guest/campaign';
@@ -13,7 +14,6 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, lift, radius, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { corner } from '@/theme/look';
-import { PRESS_DIM } from '@/theme/press';
 import { InkButton, PlainActions, TextAction, plainFoot, plainSheet, plainText } from '@/components/plain/Plain';
 import { forced } from '@/features/noBoxes/demoForce';
 import { isAppleMobileBrowser, isDesktopBrowser } from '@/lib/browserDevice';
@@ -93,30 +93,30 @@ export function PhoneAppRow({ style }: { style?: object }) {
     return (
       <View style={[styles.plainRow, style]}>
         {/* The words are the way there (one tap target, with its ›), and the × beside them: two targets, not three. */}
-        <Pressable accessibilityRole="link" accessibilityLabel="Get the iPhone app" onPress={open} style={({ pressed }) => [styles.plainRowLink, pressed && { opacity: PRESS_DIM }]}>
+        <Press accessibilityRole="link" accessibilityLabel="Get the iPhone app" onPress={open} style={styles.plainRowLink}>
           <View style={{ flex: 1 }}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowTitle}>Get CourtSide on your iPhone ›</Text>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowMeta}>So you hear when someone wants to hit or replies to you.</Text>
           </View>
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close the iPhone app card" hitSlop={10} onPress={close} style={styles.plainRowClose}>
+        </Press>
+        <Press accessibilityRole="button" accessibilityLabel="Close the iPhone app card" hitSlop={10} onPress={close} style={styles.plainRowClose}>
           <Ionicons name="close" size={16} color={colors.textMuted} />
-        </Pressable>
+        </Press>
       </View>
     );
   }
   return (
     <View style={[styles.row, style]}>
-      <Pressable accessibilityRole="link" accessibilityLabel="Get the iPhone app" onPress={open} style={styles.rowMain}>
+      <Press accessibilityRole="link" accessibilityLabel="Get the iPhone app" onPress={open} style={styles.rowMain}>
         <Ionicons name="logo-apple" size={20} color={colors.brand} />
         <View style={{ flex: 1 }}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowTitle}>Get CourtSide on your iPhone</Text>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowMeta}>So you hear when someone wants to hit or replies to you.</Text>
         </View>
-      </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel="Close the iPhone app card" hitSlop={10} onPress={close} style={styles.rowClose}>
+      </Press>
+      <Press accessibilityRole="button" accessibilityLabel="Close the iPhone app card" hitSlop={10} onPress={close} style={styles.rowClose}>
         <Ionicons name="close" size={16} color={colors.textMuted} />
-      </Pressable>
+      </Press>
     </View>
   );
 }

@@ -1,12 +1,12 @@
-import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { colors, font, withAlpha } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { LESS_AI_DISCUSS } from '@/theme/look';
 import { useAhead } from '@/lib/useAhead';
+import { Press } from '@/components/Press';
 import { WebHitLayer } from '@/components/WebHitLayer';
 
 /** A vote (36pt tall) to 44pt: up and down only, the other vote sits 6pt beside it. */
@@ -42,14 +42,14 @@ export function VoteControls({ item, userId, onVote, compact = false }: {
     const active = vote === direction;
     const label = direction === 1 ? 'Upvote' : 'Downvote';
     const count = direction === 1 ? counts.up : counts.down;
-    return <Pressable key={direction} accessibilityRole="button" accessibilityLabel={`${label}, ${count}`}
+    return <Press reach={false} key={direction} accessibilityRole="button" accessibilityLabel={`${label}, ${count}`}
       accessibilityState={{ selected: active }} hitSlop={VOTE_SLOP} onPress={event => { event.stopPropagation(); send(was => (was === direction ? 0 : direction), () => onVote(direction)); }}
-      style={({ pressed }) => [styles.button, compact && styles.compact, active && (direction === 1 ? styles.active : styles.activeDown), pressed && { opacity: PRESS_DIM }]}>
+      style={[styles.button, compact && styles.compact, active && (direction === 1 ? styles.active : styles.activeDown)]}>
       <WebHitLayer slop={VOTE_SLOP} />
       {/* A downvote reads red, an upvote green (Oct 30, owner: "Down voting should be red"). */}
       <Ionicons name={direction === 1 ? 'arrow-up-outline' : 'arrow-down-outline'} size={18} color={active ? (direction === 1 ? colors.brand : colors.danger) : colors.textMuted}/>
       {LESS_AI_DISCUSS && !count ? null : <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.count, active && { color: direction === 1 ? colors.brand : colors.danger }]}>{count}</Text>}
-    </Pressable>;
+    </Press>;
   })}</View>;
 }
 const styleDefinitions = StyleSheet.create({

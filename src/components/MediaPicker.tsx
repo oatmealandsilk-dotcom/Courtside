@@ -7,6 +7,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { ZoomableMedia } from './ZoomableMedia';
 import { cropLayer } from '@/lib/crop';
 import type { MediaCrop } from '@/data/types';
+import { Press } from '@/components/Press';
 import { ClipVideo } from '@/components/ClipVideo';
 import { framesAt } from '@/features/compose/frames';
 import { CoverPage } from '@/components/CoverPage';
@@ -427,7 +428,7 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
       /* The box takes the media's own shape — tall for portrait, wide for
           landscape — with rounded corners on the theme's ground, so there is
           nothing black around it. The media fills it edge to edge. */
-      <Pressable accessibilityRole="button" accessibilityLabel="Open a larger preview" onPress={() => setExpanded(true)}
+      <Press accessibilityRole="button" accessibilityLabel="Open a larger preview" onPress={() => setExpanded(true)}
         style={orientation === 'landscape'
           ? { width: '100%', aspectRatio: 16 / 9, borderRadius: corner(16), overflow: 'hidden', backgroundColor: colors.surfaceAlt }
           : portraitRatio > 0.6
@@ -457,7 +458,7 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
         <View pointerEvents="none" style={{ position: 'absolute', right: 10, top: 10, width: 30, height: 30, borderRadius: 15, borderWidth: 1, borderColor: 'rgba(255,255,255,0.28)', backgroundColor: 'rgba(10,14,20,0.52)', alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name="expand-outline" size={15} color="white" />
         </View>
-      </Pressable>
+      </Press>
       )}
       {withCover ? (
         <CoverPage
@@ -486,9 +487,9 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
               : poster ? <Image source={{ uri: poster }} resizeMode="contain" style={{ width: '100%', height: '100%' }}/> : null}
           </ZoomableMedia>
           {/* Android: under the status bar or the camera cut-out whatever its height, as PostVideo's close button is. The iPhone keeps its place, 54 from the top. */}
-          <Pressable accessibilityRole="button" accessibilityLabel="Close preview" onPress={() => setExpanded(false)} style={{ position: 'absolute', top: Platform.OS === 'android' ? insets.top + 12 : 54, right: 16, width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' }}>
+          <Press accessibilityRole="button" accessibilityLabel="Close preview" onPress={() => setExpanded(false)} style={{ position: 'absolute', top: Platform.OS === 'android' ? insets.top + 12 : 54, right: 16, width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' }}>
             <Ionicons name="close" size={22} color="white" />
-          </Pressable>
+          </Press>
         </GestureHandlerRootView>
       </SwipeArea></Modal>
       {!!error && <Text style={{ color: colors.danger }}>{error}</Text>}
@@ -496,10 +497,10 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
   }
 
   return <View style={{ gap: 10 }}>
-    <Pressable accessibilityRole="button" accessibilityLabel={label ?? 'Choose a photo or video'} onPress={choose}
+    <Press accessibilityRole="button" accessibilityLabel={label ?? 'Choose a photo or video'} onPress={choose}
       style={{ padding: 20, gap: 8, borderRadius: corner(18), backgroundColor: colors.surface }}>
       {value?.uri && (
-        <Pressable
+        <Press
           accessibilityRole="button"
           accessibilityLabel="Open a larger preview"
           onPress={() => setExpanded(true)}
@@ -523,11 +524,11 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
             )}
           </View>
           <Text style={{ color: colors.textFaint, fontSize: 12, paddingTop: 8 }}>{describe(value)}</Text>
-        </Pressable>
+        </Press>
       )}
 
       <Modal visible={expandedShown} transparent animationType="none" onRequestClose={() => setExpanded(false)}><SwipeArea on={false}>
-        <Pressable
+        <Press
           accessibilityRole="button"
           accessibilityLabel="Close preview"
           onPress={() => setExpanded(false)}
@@ -543,14 +544,14 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
           <Text style={{ color: 'white', paddingTop: 14 }}>
             {value?.kind === 'video' ? 'Cover frame · tap to close' : 'Tap to close'}
           </Text>
-        </Pressable>
+        </Press>
       </SwipeArea></Modal>
       <Ionicons name={selection === 'video' ? 'videocam-outline' : 'images-outline'} size={30} color={colors.textMuted}/>
       <Text style={{ color: colors.text, fontSize: 16, ...font('600') }}>{value ? describe(value) : label ?? (compact ? 'Photo or video' : 'Select a photo or video')}</Text>
       {/* An empty box's title already says what it does; the line under it is only for a filled one. */}
       {value ? <Text style={{ color: colors.textMuted }}>Tap to replace</Text> : null}
-    </Pressable>
-    {value?.kind === 'video' && !noCover && <Pressable accessibilityRole="button" accessibilityLabel="Choose a cover image" onPress={chooseCover}
+    </Press>
+    {value?.kind === 'video' && !noCover && <Press accessibilityRole="button" accessibilityLabel="Choose a cover image" onPress={chooseCover}
       style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
       {value.thumbnailUrl
         ? <Image source={{ uri: value.thumbnailUrl }} style={{ width: 40, height: 54, borderRadius: 8 }}/>
@@ -558,8 +559,8 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
             <Ionicons name="image-outline" size={16} color={colors.textMuted}/>
           </View>}
       <Text style={{ color: colors.info, ...font('600') }}>{value.thumbnailUrl ? 'Change cover' : 'Choose a cover'}</Text>
-    </Pressable>}
-    {value && <Pressable accessibilityRole="button" onPress={() => onChange(null)}><Text style={{ color: colors.danger }}>Remove media</Text></Pressable>}
+    </Press>}
+    {value && <Press accessibilityRole="button" onPress={() => onChange(null)}><Text style={{ color: colors.danger }}>Remove media</Text></Press>}
     {!!error && <Text style={{ color: colors.danger }}>{error}</Text>}
   </View>;
 }

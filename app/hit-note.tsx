@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View, type TextInput } from 'react-native';
+import { ScrollView, StyleSheet, Text, View, type TextInput } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
+import { Press } from '@/components/Press';
 import { DragSheet } from '@/components/DragSheet';
 import { Avatar, Button, Field } from '@/components/ui';
 import { SheetTitle, Submit, formBody } from '@/components/sheet/SheetForm';
@@ -17,7 +18,6 @@ import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
-import { PRESS_DIM } from '@/theme/press';
 import { TextScale } from '@/theme/textScale';
 
 /**
@@ -123,9 +123,9 @@ function ReadNote({ who }: { who?: User }) {
 function Quiet({ label, onPress }: { label: string; onPress: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={8} onPress={onPress} style={({ pressed }) => [styles.quiet, pressed && { opacity: PRESS_DIM }]}>
+    <Press accessibilityRole="button" accessibilityLabel={label} hitSlop={8} onPress={onPress} style={styles.quiet}>
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quietText}>{label}</Text>
-    </Pressable>
+    </Press>
   );
 }
 

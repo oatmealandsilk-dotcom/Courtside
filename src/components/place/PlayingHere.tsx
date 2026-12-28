@@ -3,6 +3,7 @@ import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from '
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 
+import { Press } from '@/components/Press';
 import { RowCourtLight, RowCourtTile } from '@/components/place/CourtTile';
 import { Tappable } from '@/components/Tappable';
 import { Fold } from '@/components/ui/Fold';
@@ -16,7 +17,6 @@ import { simAction } from '@/lib/simDriver';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useIsFocused } from '@/lib/useIsFocused';
 import { useReducedMotion } from '@/lib/useReducedMotion';
-import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { buttonShape, colors, font, radius, spacing, TextScale, typography } from '@/theme';
 
@@ -256,9 +256,9 @@ function AtCourtRow({ id, name, busy, lit, till, onLight, onClose }: { id: strin
           <Reanimated.Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.lightUpText, labelLook]}>Light it up</Reanimated.Text>
           <Reanimated.View pointerEvents="none" style={[styles.lightUpSpin, spinLook]}>{busy ? <ActivityIndicator size="small" color={colors.brandInk} /> : null}</Reanimated.View>
         </Tappable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Not now" hitSlop={{ top: 9, bottom: 9, left: 2, right: 6 }} disabled={lit} onPress={onClose} style={({ pressed }) => [styles.promptClose, pressed && { opacity: PRESS_DIM }]}>
+        <Press accessibilityRole="button" accessibilityLabel="Not now" hitSlop={{ top: 9, bottom: 9, left: 2, right: 6 }} disabled={lit} onPress={onClose} style={styles.promptClose}>
           <Ionicons name="close" size={16} color={colors.textMuted} />
-        </Pressable>
+        </Press>
       </Reanimated.View>
     </View>
   );

@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { FoldList } from '@/components/ui/Fold';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { TileCover } from '@/components/TileCover';
 import { Avatar, Button, EmptyState, Screen } from '@/components/ui';
@@ -147,17 +148,15 @@ export default function AdminRemoved() {
         <EmptyState icon="construct-outline" title="Not switched on yet" body="Check back soon." />
       ) : items === 'failed' ? (
         <EmptyState icon="cloud-offline-outline" title="Couldn’t load the list" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { void load(); } }} />
-      ) : items.length === 0 ? (
-        <EmptyState icon="eye-off-outline" title="Nothing taken down" body="Use “Take down” in the … menu of a post, clip or Instant, or hold a comment or reply." />
       ) : (
-        shown.map((item) => {
+        <FoldList items={shown} keyOf={(item) => `${item.kind}:${item.id}`} empty={<EmptyState icon="eye-off-outline" title="Nothing taken down" body="Use “Take down” in the … menu of a post, clip or Instant, or hold a comment or reply." />} render={(item) => {
           const author = users.find((u) => u.id === item.authorId);
           const admin = item.removedBy ? users.find((u) => u.id === item.removedBy) : undefined;
           const byWho = item.removedBy === currentUser.id ? 'by you' : admin ? `by @${admin.handle}` : item.removedBy ? 'by an admin' : 'from Reports';
           const key = `${item.kind}:${item.id}`;
           const review = reviews.get(key);
           return (
-            <View key={key} style={[styles.card, review && styles.cardAsked]}>
+            <View style={[styles.card, review && styles.cardAsked]}>
               <View style={styles.head}>
                 <View style={styles.kind}><Text style={styles.kindText}>{KIND_LABEL[item.kind]}</Text></View>
                 {review ? (
@@ -207,7 +206,7 @@ export default function AdminRemoved() {
               </View>
             </View>
           );
-        })
+        }} />
       )}
     </Screen>
   );

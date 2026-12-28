@@ -1,5 +1,6 @@
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
+import { Press } from '@/components/Press';
 import { PlaceLine } from '@/components/PlaceLine';
 import { TaggedLine } from '@/components/TaggedLine';
 import { Wash } from '@/components/Wash';
@@ -307,7 +308,7 @@ function MediaPostPageInner({ post, author, liked, saved, active, preload = fals
      <View style={styles.column} onLayout={(e) => { const { width, height } = e.nativeEvent.layout; if (width > 0 && height > 0) setRoom({ w: width, h: height }); }}>
       {/* Who and their level, in the space above the picture. */}
       <View style={[styles.whoRow, lane]} onLayout={measured(setHead, head)}>
-        <Pressable accessibilityRole="link" accessibilityLabel={`View ${author.name}'s profile${streakWords(streak)}`} onPress={() => { actions.noteFeedSignal({ kind: 'post', id: post.id, profileTap: true }); openPlayer(author.id, currentUserId); }} style={styles.who}>
+        <Press accessibilityRole="link" accessibilityLabel={`View ${author.name}'s profile${streakWords(streak)}`} onPress={() => { actions.noteFeedSignal({ kind: 'post', id: post.id, profileTap: true }); openPlayer(author.id, currentUserId); }} style={styles.who}>
           <Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={40} />
           <View style={styles.whoWords}>
             {/* The name and its badges sit together, the badges right after the name however short it is
@@ -333,7 +334,7 @@ function MediaPostPageInner({ post, author, liked, saved, active, preload = fals
             {/* Where, on its own line under the name, as Instagram sets it: the whole place, a tap opens the court. */}
             <PlaceLine court={post.court} location={post.location} />
           </View>
-        </Pressable>
+        </Press>
       </View>
       {/* A finger on the picture belongs to the picture: no sideways page swipe from here. */}
       <View
@@ -401,9 +402,9 @@ function MediaPostPageInner({ post, author, liked, saved, active, preload = fals
             <ZoomableMedia ref={zoom} home={home} onDismiss={() => { setFull(false); setHome(undefined); }}>
               <ExpoImage accessibilityIgnoresInvertColors source={{ uri: shownPhoto }} style={StyleSheet.absoluteFill} contentFit="contain" cachePolicy="memory-disk" />
             </ZoomableMedia>
-            <Pressable accessibilityRole="button" accessibilityLabel="Close full screen" onPress={closeFull} hitSlop={4} style={[styles.fullClose, { top: insets.top + 12 }]}>
+            <Press accessibilityRole="button" accessibilityLabel="Close full screen" onPress={closeFull} hitSlop={4} style={[styles.fullClose, { top: insets.top + 12 }]}>
               <Ionicons name="close" size={22} color="white" />
-            </Pressable>
+            </Press>
           </GestureHandlerRootView>
         </SwipeArea></Modal>
       ) : null}
@@ -417,9 +418,9 @@ function MediaPostPageInner({ post, author, liked, saved, active, preload = fals
           ) : null}
           {post.body ? (
             // A tap on the words opens the comments, the whole caption at their top, as on Instagram (Oct 12, owner).
-            <Pressable accessibilityRole="button" accessibilityLabel="Open the comments, with the whole caption" onPress={onComment}>
+            <Press accessibilityRole="button" accessibilityLabel="Open the comments, with the whole caption" onPress={onComment}>
               <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={2} style={styles.caption}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.captionName}>{shownName(author)} </Text><RichText maxFontSizeMultiplier={TextScale.CARD} style={styles.caption}>{post.body}</RichText></Text>
-            </Pressable>
+            </Press>
           ) : null}
           {/* Who with, right under the words, out of the name's lines. */}
           <TaggedLine post={post} />
@@ -439,9 +440,9 @@ function MediaPostPageInner({ post, author, liked, saved, active, preload = fals
                 <Heart liked={like.on} pop={pop} size={ICON} ink={colors.text} />
               </Tappable>
               {likes > 0 ? (
-                <Pressable accessibilityRole="button" accessibilityLabel={`${likes} ${likes === 1 ? 'like' : 'likes'}, see who`} onPress={() => router.push({ pathname: '/likes', params: { id: post.id } })} style={styles.count}>
+                <Press accessibilityRole="button" accessibilityLabel={`${likes} ${likes === 1 ? 'like' : 'likes'}, see who`} onPress={() => router.push({ pathname: '/likes', params: { id: post.id } })} style={styles.count}>
                   <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.actionText}>{compactNumber(likes)}</Text>
-                </Pressable>
+                </Press>
               ) : null}
             </View>
             <Tappable onPress={onComment} dim style={styles.action} accessibilityLabel={post.commentIds.length ? `Comments, ${post.commentIds.length}` : 'Comments'}>

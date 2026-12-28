@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { Press } from '@/components/Press';
 import { PreparingRing } from '@/components/PreparingRing';
 import type { Post } from '@/data/types';
 import { CAROUSEL_MAX, photosOf } from '@/features/compose/carousel';
@@ -10,7 +11,6 @@ import { startPicture } from '@/features/feed/startPicture';
 import { confirm } from '@/lib/confirm';
 import { useUploadState } from '@/lib/uploads';
 import { useApp } from '@/store/AppContext';
-import { PRESS_DIM } from '@/theme/press';
 import { TextScale, colors, font, radius, spacing, typography } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { photosPage, pickPhotosFor } from './addPhotos';
@@ -43,7 +43,7 @@ export function EditPhotos({ post }: { post: Post }) {
     return (
       <View style={styles.wrap}>
         <Text style={styles.label} maxFontSizeMultiplier={TextScale.CARD}>Photo</Text>
-        <Pressable
+        <Press
           testID="edit-add-photo"
           accessibilityRole="button"
           accessibilityLabel="Add photo"
@@ -52,11 +52,11 @@ export function EditPhotos({ post }: { post: Post }) {
           disabled={turning}
           hitSlop={2}
           onPress={add}
-          style={({ pressed }) => [styles.addButton, pressed && { opacity: PRESS_DIM }]}
+          style={styles.addButton}
         >
           {turning ? <PreparingRing size={18} /> : <Ionicons name="camera-outline" size={18} color={colors.brand} />}
           <Text style={styles.addButtonText} maxFontSizeMultiplier={TextScale.CARD}>{going ? 'Adding to your post…' : 'Add photo'}</Text>
-        </Pressable>
+        </Press>
       </View>
     );
   }
@@ -82,42 +82,42 @@ export function EditPhotos({ post }: { post: Post }) {
             <Ionicons name="play" size={18} color={colors.onMedia} style={styles.play} />
           </View>
         ) : photos.map((uri, i) => (
-          <Pressable
+          <Press
             key={`${uri}#${i}`}
             accessibilityRole="button"
             accessibilityLabel={`Edit photos. Photo ${i + 1}${i === 0 ? ', the cover' : ''}`}
             disabled={turning}
             onPress={open}
-            style={({ pressed }) => [styles.tile, pressed && { opacity: PRESS_DIM }]}
+            style={styles.tile}
           >
             <Image accessibilityIgnoresInvertColors source={{ uri }} resizeMode="cover" style={StyleSheet.absoluteFill} />
             {i === 0 && photos.length > 1 ? <View pointerEvents="none" style={styles.coverTag}><Text style={styles.coverText} maxFontSizeMultiplier={TextScale.CARD}>Cover</Text></View> : null}
-          </Pressable>
+          </Press>
         ))}
         {!clip && photos.length < CAROUSEL_MAX ? (
-          <Pressable
+          <Press
             accessibilityRole="button"
             accessibilityLabel="Add more photos"
             accessibilityState={{ busy: turning, disabled: turning }}
             disabled={turning}
             onPress={add}
-            style={({ pressed }) => [styles.tile, styles.add, pressed && { opacity: PRESS_DIM }]}
+            style={[styles.tile, styles.add]}
           >
             {turning ? <PreparingRing size={20} /> : <Ionicons name="add" size={22} color={colors.textMuted} />}
-          </Pressable>
+          </Press>
         ) : null}
       </ScrollView>
       <View style={styles.actions}>
         {clip ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="Remove the clip" hitSlop={8} disabled={turning} onPress={removeClip} style={({ pressed }) => [styles.action, pressed && { opacity: PRESS_DIM }]}>
+          <Press accessibilityRole="button" accessibilityLabel="Remove the clip" hitSlop={8} disabled={turning} onPress={removeClip} style={styles.action}>
             <Ionicons name="trash-outline" size={15} color={colors.danger} />
             <Text style={[styles.actionText, { color: colors.danger }]} maxFontSizeMultiplier={TextScale.CARD}>Remove clip</Text>
-          </Pressable>
+          </Press>
         ) : (
-          <Pressable accessibilityRole="button" accessibilityLabel="Edit photos: order, crop, remove" hitSlop={8} disabled={turning} onPress={open} style={({ pressed }) => [styles.action, pressed && { opacity: PRESS_DIM }]}>
+          <Press accessibilityRole="button" accessibilityLabel="Edit photos: order, crop, remove" hitSlop={8} disabled={turning} onPress={open} style={styles.action}>
             <Ionicons name="swap-horizontal-outline" size={15} color={colors.brand} />
             <Text style={styles.actionText} maxFontSizeMultiplier={TextScale.CARD}>Reorder or remove</Text>
-          </Pressable>
+          </Press>
         )}
       </View>
     </View>

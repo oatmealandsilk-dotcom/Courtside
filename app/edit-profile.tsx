@@ -1,9 +1,9 @@
-import { PRESS_DIM } from '@/theme/press';
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { AskBeforeLeaving, goBack } from '@/lib/goBack';
+import { Press } from '@/components/Press';
 import { ProfilePhotoPicker } from '@/components/ProfilePhotoPicker';
 import { SELF_AVATAR_COLOR } from '@/theme/look';
 import { CourtSpinner } from '@/components/CourtSpinner';
@@ -178,17 +178,17 @@ export default function EditProfile() {
         onBack={() => goBack('/profile')}
         // Save in the header, as an iPhone's own edit pages have it: never under the floating tab bar or the keyboard.
         right={currentUser ? (
-          <Pressable
+          <Press
             accessibilityRole="button"
             accessibilityLabel="Save changes"
             accessibilityState={{ disabled: saveOff, busy: checking }}
             disabled={saveOff || checking}
             hitSlop={8}
             onPress={saveAll}
-            style={({ pressed }) => [styles.save, saveOff && styles.saveOff, pressed && { opacity: PRESS_DIM }]}
+            style={[styles.save, saveOff && styles.saveOff]}
           >
             {checking ? <CourtSpinner size={14} ink={colors.bg} /> : <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.saveText, saveOff && styles.saveTextOff]}>Save</Text>}
-          </Pressable>
+          </Press>
         ) : undefined}
       >
         {!currentUser ? (
@@ -280,10 +280,10 @@ export default function EditProfile() {
           {/* The username has its own page: it has rules (once a month) and a live check. */}
           <View style={styles.wrap}>
             <Text style={styles.label}>Username</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel={`Username, @${currentUser.handle}. Change it`} onPress={() => router.push('/change-handle')} style={({ pressed }) => [styles.box, pressed && { opacity: PRESS_DIM }]}>
+            <Press accessibilityRole="button" accessibilityLabel={`Username, @${currentUser.handle}. Change it`} onPress={() => router.push('/change-handle')} style={styles.box}>
               <Text style={styles.value} numberOfLines={1}>@{currentUser.handle}</Text>
               <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
-            </Pressable>
+            </Press>
           </View>
           {/* Your UTR or NTRP, right here: the scale, the number, and what it means. */}
           {prof ? (

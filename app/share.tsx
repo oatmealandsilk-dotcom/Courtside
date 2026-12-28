@@ -1,6 +1,7 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Press } from '@/components/Press';
 import { TextBox } from '@/components/ui/TextBox';
 import { TileCover } from '@/components/TileCover';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -383,7 +384,7 @@ export default function ShareSheet() {
     // A hit's chat is named "Hit · <court>": the tile says just the court, and a small hit mark sits where the tick goes.
     const hitAt = group ? /^Hit · (.+)$/.exec(target.name)?.[1] : undefined;
     return (
-      <Pressable
+      <Press
         key={target.key}
         accessibilityRole="checkbox"
         accessibilityState={{ checked: on }}
@@ -408,7 +409,7 @@ export default function ShareSheet() {
             <Text numberOfLines={1} ellipsizeMode="tail" maxFontSizeMultiplier={TextScale.TITLE} style={[styles.name, on && styles.nameOn]}>{hitAt ?? target.name}</Text>
           </>
         )}
-      </Pressable>
+      </Press>
     );
   };
 
@@ -447,7 +448,7 @@ export default function ShareSheet() {
     <View style={styles.bar}>
       <View style={styles.actions}>
         {outsideActions.map((a) => (
-          <Pressable key={a.key} onPress={a.run} accessibilityRole="button" accessibilityLabel={a.label} style={styles.action}>
+          <Press key={a.key} onPress={a.run} accessibilityRole="button" accessibilityLabel={a.label} style={styles.action}>
             {({ pressed }) => (
               <>
                 <View style={[styles.actionDisc, pressed && styles.pressed]}>
@@ -456,7 +457,7 @@ export default function ShareSheet() {
                 <Text {...oneLine(TextScale.TITLE, 0.8)} style={styles.actionLabel}>{a.label}</Text>
               </>
             )}
-          </Pressable>
+          </Press>
         ))}
       </View>
       {fallbackNote ? <Text selectable style={styles.fallback}>{fallbackNote}</Text> : null}

@@ -1,9 +1,9 @@
-import { PRESS_DIM } from '@/theme/press';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
+import { ScrollView, StyleSheet, Text } from 'react-native';
 import { router } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
+import { Press } from '@/components/Press';
 import { DragSheet } from '@/components/DragSheet';
 import { openToHitNote } from '@/components/UpToday';
 import { ChipStrip, Chips, Section, SheetTitle, Submit, formBody } from '@/components/sheet/SheetForm';
@@ -206,9 +206,9 @@ export default function OpenToHitSheet() {
 
         <Submit label={wasOn ? 'Save' : `Up to hit ${tillWords}`} onPress={() => { void save(); }} disabled={past || !currentUser} waiting="Pick a later time" busy={saving} busyLabel="Saving…" />
         {wasOn ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="Turn off up to hit" hitSlop={8} onPress={() => { void turnOff(); }} style={({ pressed }) => [styles.off, pressed && { opacity: PRESS_DIM }]}>
+          <Press accessibilityRole="button" accessibilityLabel="Turn off up to hit" hitSlop={8} onPress={() => { void turnOff(); }} style={styles.off}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.offText}>Turn off</Text>
-          </Pressable>
+          </Press>
         ) : null}
       </ScrollView>
     </DragSheet>

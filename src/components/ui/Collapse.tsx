@@ -35,10 +35,12 @@ export function Collapse({ open, children, unclip = false }: {
 }) {
   const room = unclip ? SHADOW_ROOM : 0;
   // Always there, as the old fold was (shut, at no height), so a parent's gap round it is unchanged.
+  // Its room lies over its neighbours, so it never takes a touch meant for them (Dec 28: on the profile of someone you
+  // have a streak with, it covered the follower counts, and tapping them did nothing).
   return (
-    <View>
+    <View pointerEvents="box-none">
       <Fold open={open} room={room} duration={260} style={room ? { marginHorizontal: -room } : undefined}>
-        {room ? <View style={{ padding: room }}>{children}</View> : children}
+        {room ? <View pointerEvents="box-none" style={{ padding: room }}>{children}</View> : children}
       </Fold>
     </View>
   );
