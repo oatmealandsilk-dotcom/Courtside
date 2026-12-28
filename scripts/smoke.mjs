@@ -3268,14 +3268,20 @@ const STEPS = [
       await page.goto('/groups?as=you');
       await page.waitFor({ text: '3 week group streak' }, 45000);
       await page.tap({ label: 'Group streak, 3 weeks' });
+      // The hours and their photos open the page since Dec 27, so your days are a scroll down.
+      await page.reveal({ text: 'Your days this week' }, 15000);
       await page.waitFor({ text: 'Your days this week' }, 15000);
       await page.tap({ label: '6 days' });
       // Held to promise it (owner: "like latent where you hold to keep promise"), then the promise folds away.
+      await page.reveal({ label: 'Hold to promise 6 days' });
       await page.hold({ label: 'Hold to promise 6 days' }, 2000);
       await page.waitFor({ text: 'Promise made. Wakefield crew can see it.' }, 10000);
       await page.gone({ label: 'Hold to promise 6 days' });
+      await page.reveal({ text: 'Log a session' });
+      await page.waitFor({ text: 'Log a session' });
+      await page.reveal({ text: 'week group streak' });
     },
-    expect: [{ text: 'week group streak' }, { text: 'This week' }, { text: 'Log a session' }],
+    expect: [{ text: 'week group streak' }, { text: 'This week' }],
   },
   {
     // The group number (Dec 27, owner: "Group number is sick but also find a way to include pics and videos like
