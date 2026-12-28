@@ -174,7 +174,7 @@ function demoRecapNotification(): Notification[] {
   return [{ id: 'n-recap-demo', userId: CURRENT_USER_ID, actorId: CURRENT_USER_ID, kind: 'weekly-recap', targetId: week, targetKind: 'recap', createdAt: monday.toISOString(), read: false, preview: line }];
 }
 
-/** The demo practice group's last week (migration 274): three good weeks, as features/practiceGroup/demo has them. */
+/** The demo practice group's last week (migration 275): three good weeks, as features/practiceGroup/demo has them. */
 function demoGroupRecapNotification(): Notification[] {
   return [{ id: 'n-group-recap-demo', userId: CURRENT_USER_ID, actorId: CURRENT_USER_ID, kind: 'group-recap', targetId: 'g-wakefield', targetKind: 'group', createdAt: new Date(Date.now() - 3 * 3_600_000).toISOString(), read: false, preview: '3 weeks in a row' }];
 }

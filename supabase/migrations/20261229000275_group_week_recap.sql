@@ -1,8 +1,8 @@
--- CourtSide · migration 274: your group's week (Dec 28, owner: "maybe weekly recap with group").
+-- CourtSide · migration 275: your group's week (Dec 28, owner: "maybe weekly recap with group").
 --
 -- NOT APPLIED: needs the owner's OK, and the phone update that knows the 'group-recap' row first (an older app would
 -- read it as "<your name> updated"). The Phone alerts switch (GroupHoursRows) should then say it covers this one too. Run it in the Supabase SQL editor as one piece: if the check fails, nothing
--- changes. Safe to run more than once. Undo: supabase/rollback/274_undo.sql. Needs 130, 208, 268 and 272.
+-- changes. Safe to run more than once. Undo: supabase/rollback/275_undo.sql. Needs 130, 208, 268 and 272.
 --
 -- In plain words: on Tuesday from 8am their own time, everyone who counted in a practice group's last week gets one row
 -- in Notifications. Tuesday, because Sunday's tennis can still be logged on Monday (268 settles a week then).
@@ -22,7 +22,7 @@ begin
      or to_regprocedure('public.is_suspended(uuid)') is null
      or to_regprocedure('public.send_push_grouped(uuid, text, text, text, text)') is null
      or not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'user_state' and column_name = 'tz') then
-    raise exception 'Migration 274 stopped before changing anything: migrations 130, 208, 268 and 272 have to run first.';
+    raise exception 'Migration 275 stopped before changing anything: migrations 130, 208, 268 and 272 have to run first.';
   end if;
 end $$;
 

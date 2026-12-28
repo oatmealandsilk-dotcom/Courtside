@@ -1430,8 +1430,8 @@ export interface Message {
    * and how many courts stand there when the list knew it.
    */
   place?: { id?: string; name: string; lat: number; lng: number; count?: number };
-  /** Set when kind is 'voice': the recording and how long it runs. */
-  audio?: { url: string; ms: number };
+  /** Set when kind is 'voice': the recording, how long it runs, and how loud it is along the way (features/voice/levels; migration 274). */
+  audio?: { url: string; ms: number; levels?: string };
   /** Set when kind is 'photo': the pictures, in the order they were picked. The words (`body`) are the caption, if any. */
   photos?: ChatPhoto[];
   /**
@@ -1621,7 +1621,7 @@ export type NotificationKind =
    */
   | 'weekly-recap'
   /**
-   * Your practice group's last week (migration 274): Tuesdays from 8am your time. Actor is you; the target is the group
+   * Your practice group's last week (migration 275): Tuesdays from 8am your time. Actor is you; the target is the group
    * (target kind 'group'); the preview is the whole line: "5 weeks in a row", "Everyone kept their promise", or, when
    * someone missed, "9 times on court. A new streak starts now." Never who missed.
    */

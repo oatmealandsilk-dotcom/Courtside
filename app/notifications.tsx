@@ -2,7 +2,7 @@ import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { LESS_AI, LESS_AI_ROUND2 } from '@/theme/look';
 import Animated, { Easing, FadeOut, LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type TextStyle } from 'react-native';
 import { show as showToast } from '@/lib/toast';
 import { requestSection } from '@/features/navigation/swipeOrder';
 import { goToTab } from '@/features/navigation/startTab';
@@ -112,7 +112,7 @@ const ICON: Record<NotificationKind, { name: keyof typeof Ionicons.glyphMap | 'h
   'session-tag': { name: 'pricetag', tint: 'court' },
   // Your week on court (migration 130): the recap's bars.
   'weekly-recap': { name: 'stats-chart', tint: 'brand' },
-  // Your group's week (migration 274).
+  // Your group's week (migration 275).
   'group-recap': { name: 'people', tint: 'brand' },
   // Invited to a group (migration 181): the groups mark.
   'group-invite': { name: 'people', tint: 'brand' },
@@ -170,7 +170,7 @@ const VERB: Record<NotificationKind, string> = {
   'session-tag': 'tagged you in a session',
   // The whole line comes from the row's preview (migration 130); see verbFor.
   'weekly-recap': 'is ready',
-  // Its line is the row's preview (migration 274), under the group's name.
+  // Its line is the row's preview (migration 275), under the group's name.
   'group-recap': '',
   // The group's name comes from the row's preview; see verbFor.
   'group-invite': 'invited you to a group',
@@ -466,6 +466,7 @@ function NotificationsBody() {
   // "New hit at Alder Park" opens the map on that court: where it is comes from the courts you follow.
   const courtRows = notifications.some((n) => n.kind === 'court-activity');
   useEffect(() => { if (courtRows && followedCourts === null) void actions.loadFollowedCourts(); }, [courtRows, followedCourts, actions]);
+  const narrow = useWindowDimensions().width < 360;
   // Your group's week says its name and shows its people, from your groups: asked for once when they are not here yet.
   const recapRows = notifications.some((n) => n.kind === 'group-recap');
   useEffect(() => { if (recapRows && feedGroupsOn === null) void actions.loadFeedGroups(); }, [recapRows, feedGroupsOn, actions]);
@@ -945,8 +946,8 @@ function NotificationsBody() {
             const special = group.unread && isSpecial(group.kind, group.preview);
             // Your week on the tint: its name, then its numbers on their own line.
             const weekTint = special && group.kind === 'weekly-recap';
-            // Your group's week on the tint: its people at the right, no face at the left.
-            const crew = special && weekOf ? weekOf.members.filter((m) => usersById.has(m.id)).slice(0, CREW_FACES).map((m) => m.id) : [];
+            // Your group's week on the tint: its people at the right (one fewer on a small phone, so its name keeps its room).
+            const crew = special && weekOf ? weekOf.members.filter((m) => usersById.has(m.id)).slice(0, narrow ? CREW_FACES - 1 : CREW_FACES).map((m) => m.id) : [];
             // The time ends the line under the words ("You won · Dec 12 · 2h"), or the week's own sentence.
             const timeInline = onRow && !(special && group.kind === 'group-recap') && (group.kind === 'weekly-recap'
               || (group.kind === 'session-tag' ? !!tag
@@ -994,7 +995,7 @@ function NotificationsBody() {
                 style={({ pressed }) => [styles.row, onRow ? styles.rowOn : [!heading && index > 0 && styles.rowLine, group.unread && styles.rowUnread], special && styles.rowSpecial, pressed && styles.rowPressed]}
               >
                 {special ? <SpecialTint /> : null}
-                {crew.length ? null : <View>
+                <View>
                   {/* Two faces, overlapped, when more than one person did it. */}
                   {weekTint && recapHours(group.preview) ? (
                     // On the tint your week leads with its hours.
@@ -1035,7 +1036,7 @@ function NotificationsBody() {
                         : <Ionicons name={icon.name} size={11} color={colors.brandInk} />}
                     </View>
                   )}
-                </View>}
+                </View>
 
                 <View style={styles.body}>
                   <Text maxFontSizeMultiplier={onRow ? TextScale.BODY : undefined} style={onRow ? styles.textOn : styles.text}>
@@ -1240,7 +1241,7 @@ function NotificationsBody() {
                 ) : weekTint ? <Ionicons name="chevron-forward" size={18} color={colors.brand} />
                   : crew.length ? (
                     <View style={styles.crew} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                      {crew.map((id, i) => <View key={id} style={i > 0 && styles.crewNext}><Avatar name={nameOf(id)} seed={seedOf(id)} uri={photoOf(id)} size={32} /></View>)}
+                      {crew.map((id, i) => <View key={id} style={i > 0 && styles.crewNext}><Avatar name={nameOf(id)} seed={seedOf(id)} uri={photoOf(id)} size={28} /></View>)}
                     </View>
                   ) : group.unread && !onRow ? <View style={styles.dot} /> : null}
               </Pressable>

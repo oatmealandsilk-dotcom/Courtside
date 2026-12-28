@@ -74,6 +74,7 @@ import { mediaFields, type PostMediaChange, type PostMediaFields } from '@/featu
 import { carouselFor, carouselWithVideos } from '@/features/compose/carousel';
 import { canBeFeatured } from '@/features/compose/featuring';
 import * as haptics from '@/lib/haptics';
+import type { VoiceRecording } from '@/features/voice/useVoiceRecorder';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import * as toast from '@/lib/toast';
@@ -1793,7 +1794,7 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   /** Send a court in a chat: where to meet (with how many courts stand there, when known). */
   sendCourt: (conversationId: ID, place: { id?: string; name: string; lat: number; lng: number; count?: number }, replyToId?: ID) => void;
   /** Send a voice note recorded on this device (uploaded first). */
-  sendVoice: (conversationId: ID, recording: { uri: string; ms: number }, replyToId?: ID) => void;
+  sendVoice: (conversationId: ID, recording: VoiceRecording, replyToId?: ID) => void;
   /**
    * Send photos from the camera roll in a chat (up to 10), with an optional
    * caption. They show at once; each is shrunk on the phone and put on the
@@ -8929,7 +8930,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       voiceUploads.current.add(url);
       // Kept on the message as soon as it is up, so a retry after this only saves it.
-      patchMessage(message.id, { audio: { url, ms: audio.ms } });
+      patchMessage(message.id, { audio: { ...audio, url } });
     }
     // The recording comes down again only when this phone put it up for this
     // message and nothing else here plays it. A forward (or its retry) reuses
@@ -8939,7 +8940,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
     // Unsent while it went up: nothing is saved, and the recording comes down again.
     if (!stillThere()) { withdrawn.current.delete(message.id); dropRecording(); return; }
-    const result = await saveMessage({ ...message, audio: { url, ms: audio.ms } }).catch(() => 'failed' as const);
+    const result = await saveMessage({ ...message, audio: { ...audio, url } }).catch(() => 'failed' as const);
     // Deleted meanwhile (unsent as it lands), or its chat refused: the recording, already up, comes down again.
     if (calledBack(message.id, result) || result === 'gone') { dropRecording(); return; }
     if (result === 'blocked') { dropRecording(); takeBackRefused(message); return; }
@@ -8947,12 +8948,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (result === 'refused') void refreshChat(resolveChatId(message.conversationId));
   }, [refreshChat, patchMessage, saveMessage, resolveChatId]);
 
-  const sendVoice = useCallback((conversationId: ID, recording: { uri: string; ms: number }, replyToId?: ID) => {
+  const sendVoice = useCallback((conversationId: ID, recording: VoiceRecording, replyToId?: ID) => {
     haptics.commit();
     const me = requireUser();
     conversationId = resolveChatId(conversationId);
     const sending = live(me, conversationId);
-    const message: Message = { ...makeMessage(conversationId, me, 'Voice note'), kind: 'voice', audio: { url: recording.uri, ms: recording.ms }, ...(replyToId ? { replyToId } : null), ...(sending ? { sending: true } : null) };
+    const message: Message = { ...makeMessage(conversationId, me, 'Voice note'), kind: 'voice', audio: { url: recording.uri, ms: recording.ms, levels: recording.levels }, ...(replyToId ? { replyToId } : null), ...(sending ? { sending: true } : null) };
     setState((prev) => appendMessage(prev, message));
     if (sending) void deliverVoice(message);
   }, [requireUser, appendMessage, makeMessage, deliverVoice, resolveChatId]);

@@ -13,7 +13,7 @@ export const INVITE_LINE = 'Joined CourtSide from your link';
  *  - someone who joined from your link.
  * Likes, follows and anything called off stay plain: with everything special, nothing is.
  */
-/** The group's week line (migration 274) when everyone played their days, rather than when someone missed. */
+/** The group's week line (migration 275) when everyone played their days, rather than when someone missed. */
 const KEPT = /weeks in a row$|kept their promise$/;
 
 /** The order they lead the New section in: your week, your group's, then the rest. 0 is not special. */
