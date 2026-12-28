@@ -1,10 +1,10 @@
-import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, type TextInput } from 'react-native';
 import { goBack } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { Press } from '@/components/Press';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { EmptyState, Field, Screen, Toggle } from '@/components/ui';
 import type { HiddenWords } from '@/data/types';
@@ -174,9 +174,9 @@ export default function HiddenWordsPage() {
               well
             />
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Add" accessibilityState={{ disabled: !canAdd }} disabled={!canAdd} onPress={add} hitSlop={6} style={({ pressed }) => [styles.addButton, !canAdd && styles.addButtonOff, pressed && { opacity: PRESS_DIM }]}>
+          <Press accessibilityRole="button" accessibilityLabel="Add" accessibilityState={{ disabled: !canAdd }} disabled={!canAdd} onPress={add} hitSlop={6} style={[styles.addButton, !canAdd && styles.addButtonOff]}>
             <Text style={[styles.addText, !canAdd && styles.addTextOff]}>Add</Text>
-          </Pressable>
+          </Press>
         </View>
         {addNote ? <Text style={styles.addNote}>{addNote}</Text> : null}
         {words.length ? (
@@ -185,9 +185,9 @@ export default function HiddenWordsPage() {
               // Only the × takes a word off: a tap on the word itself does nothing, so scrolling past never loses one.
               <View key={word} style={styles.word}>
                 <Text style={styles.wordText} numberOfLines={1}>{word}</Text>
-                <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${word}`} onPress={() => remove(word)} hitSlop={{ top: 12, bottom: 12, left: 8, right: 10 }} style={({ pressed }) => [styles.wordX, WORD_X_HIT, pressed && { opacity: PRESS_DIM }]}>
+                <Press reach={false} accessibilityRole="button" accessibilityLabel={`Remove ${word}`} onPress={() => remove(word)} hitSlop={{ top: 12, bottom: 12, left: 8, right: 10 }} style={[styles.wordX, WORD_X_HIT]}>
                   <Ionicons name="close" size={14} color={colors.textMuted} />
-                </Pressable>
+                </Press>
               </View>
             ))}
           </View>

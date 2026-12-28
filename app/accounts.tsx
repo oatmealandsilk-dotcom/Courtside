@@ -5,6 +5,8 @@ import { router } from 'expo-router';
 import { goBack } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { FoldList } from '@/components/ui/Fold';
+import { Press } from '@/components/Press';
 import { Avatar, Screen } from '@/components/ui';
 import { plainList } from '@/components/plain/settingsCard';
 import { Lingering, SigningInAs } from '@/components/SigningInAs';
@@ -47,10 +49,11 @@ export default function Accounts() {
     <Screen title="Accounts" compactTitle onBack={() => goBack()}>
       <Text style={styles.lead}>Logins saved on this device. Tap one to switch. No password needed.</Text>
       <View style={styles.card}>
-        {savedAccounts.map((account, index) => {
+        {/* A login taken off folds away, and the rows under it glide up. */}
+        <FoldList items={savedAccounts} keyOf={(account) => account.id} render={(account, index) => {
           const current = account.id === currentUserId;
           return (
-            <View key={account.id} style={[styles.row, index > 0 && styles.rowBorder, pressing === account.id && styles.rowPressed]}>
+            <View style={[styles.row, index > 0 && styles.rowBorder, pressing === account.id && styles.rowPressed]}>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={current ? `${account.name}, logged in` : `Switch to ${account.name}`}
@@ -68,13 +71,13 @@ export default function Accounts() {
                 {busy === account.id ? <Text style={styles.meta}>Switching…</Text> : current ? <Ionicons name="checkmark-circle" size={22} color={colors.brand} /> : null}
               </Pressable>
               {!current ? (
-                <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${account.name} from this device`} onPress={() => confirm({ title: 'Remove this login?', message: `${account.handle ? `@${account.handle}` : 'It'} comes off this device until you log in again.`, confirmLabel: 'Remove', destructive: true, onConfirm: () => actions.forgetSavedAccount(account.id) })} hitSlop={8} style={styles.remove}>
+                <Press accessibilityRole="button" accessibilityLabel={`Remove ${account.name} from this device`} onPress={() => confirm({ title: 'Remove this login?', message: `${account.handle ? `@${account.handle}` : 'It'} comes off this device until you log in again.`, confirmLabel: 'Remove', destructive: true, onConfirm: () => actions.forgetSavedAccount(account.id) })} hitSlop={8} style={styles.remove}>
                   <Ionicons name="close" size={18} color={colors.textFaint} />
-                </Pressable>
+                </Press>
               ) : null}
             </View>
           );
-        })}
+        }} />
         {/* Adding means signing in as someone else: this login is kept in the list, but has to step aside first. */}
         <Pressable accessibilityRole="button" accessibilityLabel="Add an account" onPress={() => leaveGently(() => { leaveOnPurpose('/sign-in?add=1'); actions.signOut({ keepLogin: true }); router.replace('/sign-in?add=1'); })} style={({ pressed }) => [styles.row, savedAccounts.length > 0 && styles.rowBorder, pressed && styles.rowPressed]}>
           <View style={styles.plus}><Ionicons name="add" size={22} color={colors.brand} /></View>

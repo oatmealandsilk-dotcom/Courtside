@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
 
+import { Press } from '@/components/Press';
 import { DragSheet } from '@/components/DragSheet';
 import { MediaPlaceholder } from '@/components/MediaPlaceholder';
 import { Chips, Fine, Section, SheetTitle, Submit, formBody } from '@/components/sheet/SheetForm';
@@ -121,10 +122,10 @@ function Picture({ item }: { item: MerchItem }) {
       {count > 1 ? (
         <View style={styles.dots} accessibilityRole="tablist">
           {pictures.map((uri, i) => (
-            <Pressable key={uri} accessibilityRole="tab" accessibilityLabel={`Picture ${i + 1} of ${count}`} accessibilityState={{ selected: i === at }} aria-selected={i === at}
+            <Press reach={false} key={uri} accessibilityRole="tab" accessibilityLabel={`Picture ${i + 1} of ${count}`} accessibilityState={{ selected: i === at }} aria-selected={i === at}
               hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }} onPress={() => go(i)} style={styles.dotHit}>
               <View style={[styles.dot, i === at && styles.dotOn]} />
-            </Pressable>
+            </Press>
           ))}
         </View>
       ) : null}

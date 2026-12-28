@@ -1,5 +1,6 @@
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
+import { Press } from '@/components/Press';
 import { PlayerName } from '@/components/PlayerName';
 import { StreakFlame } from '@/components/StreakFlame';
 import { shownStreak, streakWords } from '@/features/practice/streakFlame';
@@ -127,25 +128,25 @@ export function ThreadReply({ answer, thread, askerId, depth = 0, preview = fals
       {!folded && children.length > 0 && <View pointerEvents="none" style={styles.avatarRail}/>}
       {/* Folded: a tap anywhere on its top line opens it again. Open: the top line no longer folds it (too easy to hit
           by mistake, with nothing on screen to bring it back), only the ⊖ under it does. */}
-      <Pressable accessibilityRole={collapsed ? 'button' : undefined} accessibilityLabel={collapsed ? `Expand reply by ${name}${streakWords(streak)}` : undefined}
+      <Press accessibilityRole={collapsed ? 'button' : undefined} accessibilityLabel={collapsed ? `Expand reply by ${name}${streakWords(streak)}` : undefined}
         accessibilityState={collapsed ? { expanded: false } : undefined}
         onPress={collapsed ? expand : undefined} onLongPress={hold} style={styles.answerHead}>
         {/* The picture opens their profile, as the name beside it does (and a comment's picture): open, that is; folded,
             a tap on it opens the reply like the rest of its top line. Held, it deletes or reports as the line does. */}
-        <Pressable accessibilityRole={collapsed ? undefined : 'link'} accessibilityLabel={!collapsed && responder ? `Open ${responder.name}'s profile` : undefined}
+        <Press accessibilityRole={collapsed ? undefined : 'link'} accessibilityLabel={!collapsed && responder ? `Open ${responder.name}'s profile` : undefined}
           disabled={collapsed || !responder} onPress={() => { if (responder) openPlayer(responder.id, currentUserId); }} onLongPress={hold}>
           <Avatar name={responder?.name ?? '?'} seed={responder?.avatarSeed ?? answer.authorId} uri={responder?.avatarUrl} size={30}/>
-        </Pressable>
+        </Press>
         <PlayerName userId={responder?.id} style={styles.answerName}>{responder?.name ?? 'Unknown'}</PlayerName><OfficialCheck userId={responder?.id} size={12} style={styles.flame} />
         <StreakFlame days={streak} size="small" style={styles.flame} />
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.time}>{relativeTime(answer.createdAt)}</Text>
         {askerId && answer.authorId === askerId ? <View style={styles.op}><Text maxFontSizeMultiplier={TextScale.BODY} style={styles.opText}>OP</Text></View> : null}
         {answer.fromCoach && <Ionicons name="shield-checkmark" size={14} color={colors.brand}/>}
-        {collapsed ? <Pressable accessibilityRole="button" accessibilityLabel={`Expand reply by ${name}`} onPress={expand} hitSlop={12} style={styles.expand}>
+        {collapsed ? <Press accessibilityRole="button" accessibilityLabel={`Expand reply by ${name}`} onPress={expand} hitSlop={12} style={styles.expand}>
           <Ionicons name="add-circle-outline" size={20} color={colors.textMuted}/>
           {hiddenCount(answer.id) > 0 ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.time}>+{hiddenCount(answer.id)}</Text> : null}
-        </Pressable> : null}
-      </Pressable>
+        </Press> : null}
+      </Press>
       {/* (-) folds the reply and everything under it shut with a smooth height change, and (+) unfolds
           it again, instead of snapping (Oct 22 sweep, item 9). */}
       <Fold open={!collapsed} gap={12} onClosed={() => setFolded(true)}><View style={styles.answerBodyFold}>
@@ -156,12 +157,12 @@ export function ThreadReply({ answer, thread, askerId, depth = 0, preview = fals
         {/* Taken down by an admin: only its author and admins get it, and see why. */}
         {answer.removed ? <View style={{ paddingLeft: 42 }}><RemovedNote removed={answer.removed} quiet item={{ kind: 'answer', id: answer.id, authorId: answer.authorId }} /></View> : null}
         {!preview && <View style={styles.replyActions}>
-          <Pressable accessibilityRole="button" accessibilityLabel={`Collapse reply by ${name}`} onPress={()=>{ setCollapsed(true); setReplying(false); }} hitSlop={8} style={styles.collapse}>{children.length > 0 ? <View pointerEvents="none" style={styles.collapseMask}/> : null}<Ionicons name="remove-circle-outline" size={20} color={colors.textMuted}/></Pressable>
+          <Press accessibilityRole="button" accessibilityLabel={`Collapse reply by ${name}`} onPress={()=>{ setCollapsed(true); setReplying(false); }} hitSlop={8} style={styles.collapse}>{children.length > 0 ? <View pointerEvents="none" style={styles.collapseMask}/> : null}<Ionicons name="remove-circle-outline" size={20} color={colors.textMuted}/></Press>
           <VoteControls item={answer} userId={currentUserId} onVote={direction => actions.voteAnswer(answer.id, direction)}/>
-          {answer.removed || closed ? null : <Pressable accessibilityRole="button" accessibilityLabel={`Reply to ${responder?.name ?? 'player'}`} hitSlop={REPLY_SLOP} onPress={() => { if (isGuest) { openJoinSheet('reply', { who: users.find(user => user.id === answer.authorId)?.name }); return; } setReplying(true); }} style={({ pressed }) => [styles.replyButton, pressed && { opacity: PRESS_DIM }]}>
+          {answer.removed || closed ? null : <Press reach={false} accessibilityRole="button" accessibilityLabel={`Reply to ${responder?.name ?? 'player'}`} hitSlop={REPLY_SLOP} onPress={() => { if (isGuest) { openJoinSheet('reply', { who: users.find(user => user.id === answer.authorId)?.name }); return; } setReplying(true); }} style={styles.replyButton}>
             <WebHitLayer slop={REPLY_SLOP} />
             <Ionicons name="chatbubble-outline" size={16} color={colors.textMuted}/><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.time}>Reply</Text>
-          </Pressable>}
+          </Press>}
         </View>}
         {/* The reply box unfolds under its reply and folds away on Cancel or Send (Oct 22 sweep, item 9). */}
         <Fold open={replying && !closed && !answer.removed} gap={12}><View ref={boxRef} style={styles.inlineComposer}>

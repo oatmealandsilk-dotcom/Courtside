@@ -1,8 +1,8 @@
-import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale } from '@/theme/textScale';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Press } from '@/components/Press';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/goBack';
@@ -168,10 +168,10 @@ export default function AiCoachRoute() {
           {LESS_AI ? null : <View style={introStyles.mark}><Ionicons name="sparkles" size={20} color={colors.brand} /></View>}
           <Text style={introStyles.title}>Two quick questions first</Text>
           <Text style={introStyles.body}>How fit you are, how often you can play, and what you’re working toward. The coach plans your week around them.</Text>
-          <Pressable accessibilityRole="button" onPress={() => { setLater(true); router.push({ pathname: '/onboarding', params: { from: 'coach', step: '3' } }); }} style={({ pressed }) => [introStyles.go, pressed && { opacity: PRESS_DIM }]}>
+          <Press accessibilityRole="button" onPress={() => { setLater(true); router.push({ pathname: '/onboarding', params: { from: 'coach', step: '3' } }); }} style={introStyles.go}>
             <Text style={introStyles.goText}>Start</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" onPress={() => setLater(true)} hitSlop={8}>{withWebReach(<Text style={introStyles.later}>Skip for now</Text>, 8)}</Pressable>
+          </Press>
+          <Press reach={false} accessibilityRole="button" onPress={() => setLater(true)} hitSlop={8}>{withWebReach(<Text style={introStyles.later}>Skip for now</Text>, 8)}</Press>
         </View>
       </Screen>
     );
@@ -216,7 +216,7 @@ function AiCoachConsent({ onAgree }: { onAgree: () => Promise<boolean> }) {
           ))}
         </View>
         <Text style={[introStyles.body, PLAIN && introStyles.plainBody, PLAIN && introStyles.plainList]}>Numbers from WHOOP are never sent. Anthropic does not use it to train its AI. You can stop any time from Settings → Account center → Coach memory.</Text>
-        <Pressable accessibilityRole="link" onPress={() => openLegal('privacy')} hitSlop={8} style={PLAIN ? introStyles.plainList : null}>{withWebReach(<Text style={introStyles.link}>Read the privacy policy</Text>, 8)}</Pressable>
+        <Press reach={false} accessibilityRole="link" onPress={() => openLegal('privacy')} hitSlop={8} style={PLAIN ? introStyles.plainList : null}>{withWebReach(<Text style={introStyles.link}>Read the privacy policy</Text>, 8)}</Press>
         {failed ? <Text style={[introStyles.error, PLAIN && introStyles.plainError]}>That didn’t save. Check your connection and try again.</Text> : null}
         {PLAIN ? (
           <PlainActions align="start" style={introStyles.plainActions}>
@@ -227,7 +227,7 @@ function AiCoachConsent({ onAgree }: { onAgree: () => Promise<boolean> }) {
         <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy }} disabled={busy} onPress={() => { void agree(); }} style={({ pressed }) => [introStyles.go, (pressed || busy) && { opacity: 0.85 }]}>
           <Text style={introStyles.goText}>{busy ? 'Saving…' : 'Agree'}</Text>
         </Pressable>
-        <Pressable accessibilityRole="button" onPress={() => goBack('/coaches')} hitSlop={8}>{withWebReach(<Text style={introStyles.later}>Not now</Text>, 8)}</Pressable>
+        <Press reach={false} accessibilityRole="button" onPress={() => goBack('/coaches')} hitSlop={8}>{withWebReach(<Text style={introStyles.later}>Not now</Text>, 8)}</Press>
         </>}
       </View>
     </Screen>
@@ -437,9 +437,9 @@ function Train() {
                 <AiToday plan={plan} tournaments={currentUser.profile.tournaments} onOpenDay={(d) => { setOpenDay(d); setSection('plan'); setDayJump((n) => n + 1); }} />
               ) : null}
               {LESS_AI_ROUND2 ? (
-                <Pressable accessibilityRole="button" accessibilityLabel={`Try: ${trySuggestion}`} onPress={() => setDraft({ text: trySuggestion, n: Date.now() })} hitSlop={8} style={({ pressed }) => [styles.tryLine, pressed && { opacity: PRESS_DIM }]}>
+                <Press reach={false} accessibilityRole="button" accessibilityLabel={`Try: ${trySuggestion}`} onPress={() => setDraft({ text: trySuggestion, n: Date.now() })} hitSlop={8} style={styles.tryLine}>
                   {withWebReach(<Text style={styles.tryText} numberOfLines={1}>Try “{trySuggestion}”</Text>, 8)}
-                </Pressable>
+                </Press>
               ) : <View style={styles.chips}>
                 {['What should I work on today?', 'How can I improve my serve?', 'Help me plan a lighter session'].map((text) => (
                   <Chip key={text} label={text} onPress={() => setDraft({ text, n: Date.now() })} />
@@ -460,7 +460,7 @@ function Train() {
                   (Google Play's AI-generated content rule). The report carries the answer's
                   start, within the 200 characters a report's target may be (migration 36). */}
               {m.role !== 'user' ? (
-                <Pressable
+                <Press reach={false}
                   accessibilityRole="button"
                   accessibilityLabel="Report this answer"
                   hitSlop={8}
@@ -470,7 +470,7 @@ function Train() {
                   })}
                 >
                   {withWebReach(<Text style={styles.reportText}>Report</Text>, 8)}
-                </Pressable>
+                </Press>
               ) : null}
             </Reanimated.View>
           ))}
@@ -491,9 +491,9 @@ function Train() {
           <View style={styles.footRow}>
             <Text style={styles.fine}>{remaining !== undefined && remaining < 20 ? `${remaining} ${remaining === 1 ? 'question' : 'questions'} left today · ` : ''}General training information, not medical advice.</Text>
             {live ? (
-              <Pressable accessibilityRole="link" onPress={() => router.push('/coach-memory')} hitSlop={8}>
+              <Press reach={false} accessibilityRole="link" onPress={() => router.push('/coach-memory')} hitSlop={8}>
                 {withWebReach(<Text style={styles.link}>What it remembers</Text>, 8)}
-              </Pressable>
+              </Press>
             ) : null}
           </View>
         </View>
@@ -512,7 +512,7 @@ function Train() {
             {/* The week the AI wrote can be reported, as its answers can (Google Play's
                 AI-generated content rule). Never the simpler plan the app writes itself. */}
             {written ? (
-              <Pressable
+              <Press reach={false}
                 accessibilityRole="button"
                 accessibilityLabel="Report this week"
                 hitSlop={8}
@@ -522,19 +522,19 @@ function Train() {
                 })}
               >
                 {withWebReach(<Text style={styles.reportText}>Report</Text>, 8)}
-              </Pressable>
+              </Press>
             ) : null}
             <View style={styles.tileRow}>
               <Stat label="Sessions" value={String(onCourtDays)} hint="this week" />
               <Stat label="Volume" value={duration(totalMinutes)} hint="planned" />
-              <Pressable accessibilityRole="link" accessibilityLabel="Recovery and health" onPress={() => router.push('/health')} style={styles.statPress}>
+              <Press accessibilityRole="link" accessibilityLabel="Recovery and health" onPress={() => router.push('/health')} style={styles.statPress}>
                 <Stat
                   label="Recovery"
                   value={shown.recovery !== undefined ? `${shown.recovery}%` : '—'}
                   hint={shown.recovery !== undefined ? '3-day avg' : 'no wearable'}
                   tint={shown.recovery !== undefined && shown.recovery < 65 ? colors.warning : undefined}
                 />
-              </Pressable>
+              </Press>
             </View>
             {plan.focusAreas.length ? (
               <View style={styles.chips}>{plan.focusAreas.map((f) => <Chip key={f} label={f} small />)}</View>
@@ -560,20 +560,20 @@ function Train() {
                 const main = day.restDay || !day.blocks.length ? null : day.blocks.reduce((best, b) => (b.minutes > best.minutes ? b : best), day.blocks[0]);
                 const meta = main ? BLOCK_META[main.kind] : null;
                 return (
-                  <Pressable
+                  <Press
                     key={day.id}
                     accessibilityRole="button"
                     accessibilityState={{ selected: open }}
                     accessibilityLabel={`${day.label}: ${day.restDay ? 'rest' : main?.title}`}
                     // Opening a day scrolls its session into view, as the Today card's does (Dec 15 sweep: it opened under the bar).
                     onPress={() => { setOpenDay(open ? null : day.dayIndex); if (!open) setDayJump((n) => n + 1); }}
-                    style={({ pressed }) => [styles.dayCol, open && styles.dayColOpen, day.restDay && styles.dayColRest, pressed && { opacity: PRESS_DIM }]}
+                    style={[styles.dayCol, open && styles.dayColOpen, day.restDay && styles.dayColRest]}
                   >
                     <Text style={[styles.dayColLabel, open && { color: colors.brand }]}>{day.label.slice(0, 3)}</Text>
                     <BlockIcon icon={meta ? meta.icon : 'moon-outline'} size={18} color={meta ? colors[meta.tint] : colors.textFaint} />
                     <Text numberOfLines={2} maxFontSizeMultiplier={TextScale.TITLE} style={[styles.dayColTitle, main ? wordFit(main.title, fontScale) : null]}>{day.restDay ? 'Rest' : main?.title}</Text>
                     {day.restDay ? null : <Text style={styles.dayColMinutes}>{duration(dayMinutes)}</Text>}
-                  </Pressable>
+                  </Press>
                 );
               })}
             </ScrollView>
@@ -657,14 +657,14 @@ function Handoff({ coachId, line }: { coachId: string; line: string }) {
   const user = users.find((u) => u.id === coach?.userId);
   if (!coach) return null;
   return (
-    <Pressable accessibilityRole="link" onPress={() => router.push(`/coach/${coach.id}`)} style={({ pressed }) => [styles.handoff, pressed && { opacity: PRESS_DIM }]}>
+    <Press accessibilityRole="link" onPress={() => router.push(`/coach/${coach.id}`)} style={styles.handoff}>
       <Avatar name={user?.name ?? 'Coach'} seed={user?.avatarSeed ?? coach.id} uri={user?.avatarUrl} size={36} />
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={styles.handoffName}>{user?.name ?? 'A coach'}</Text>
         <Text style={styles.handoffLine}>{line}</Text>
       </View>
       <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
-    </Pressable>
+    </Press>
   );
 }
 

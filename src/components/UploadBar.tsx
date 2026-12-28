@@ -1,7 +1,6 @@
-import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Image, StyleSheet, Text, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Reanimated, { Easing as REasing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -14,6 +13,7 @@ import { popUp } from '@/features/notifications/whereTo';
 import { cancelUpload, offersTrim, useUploads, type UploadJob } from '@/lib/uploads';
 import { useActions } from '@/store/AppContext';
 import { colors, radius, spacing, typography } from '@/theme';
+import { Press } from '@/components/Press';
 
 /**
  * A post that failed and is waiting for its Try again. Its strip stays up on the two pages you look for a post on, Feed
@@ -159,7 +159,7 @@ export function UploadBar() {
     {watch}
     <GestureDetector gesture={swipe}>
     <Reanimated.View pointerEvents="box-none" style={[styles.wrap, { top: insets.top + spacing.xs }, slideStyle]}>
-      <Pressable accessibilityRole={shown.state === 'done' ? 'link' : 'text'} accessibilityLabel={shown.state === 'done' ? SEE_IT[shown.what ?? 'post'] : spoken} disabled={shown.state !== 'done'} onPress={() => goTo(popUp.strip(shown))} style={styles.card}>
+      <Press accessibilityRole={shown.state === 'done' ? 'link' : 'text'} accessibilityLabel={shown.state === 'done' ? SEE_IT[shown.what ?? 'post'] : spoken} disabled={shown.state !== 'done'} onPress={() => goTo(popUp.strip(shown))} style={styles.card}>
         <View style={styles.row}>
           {shown.thumb ? <Image accessibilityIgnoresInvertColors source={{ uri: shown.thumb }} style={styles.thumb} /> : <View style={[styles.thumb, styles.thumbBlank]}><Ionicons name="cloud-upload-outline" size={18} color={colors.brand} /></View>}
           <View style={{ flex: 1 }}>
@@ -173,23 +173,23 @@ export function UploadBar() {
         <View style={styles.track}>
           <Reanimated.View style={[styles.fill, shown.state === 'failed' && { backgroundColor: colors.danger }, fillStyle]} />
         </View>
-      </Pressable>
+      </Press>
       {trimOffer ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Trim to under a minute" onPress={trim} hitSlop={6} style={({ pressed }) => [styles.trim, pressed && { opacity: PRESS_DIM }]}>
+        <Press accessibilityRole="button" accessibilityLabel="Trim to under a minute" onPress={trim} hitSlop={6} style={styles.trim}>
           <Ionicons name="cut-outline" size={16} color={colors.brandInk} />
           <Text style={styles.trimLabel}>Trim to under a minute</Text>
-        </Pressable>
+        </Press>
       ) : null}
       {/* Kept as it was shared (the photo, the words, who was tagged): sent again with one tap, or let go. */}
       {retryOffer ? (
         <View style={styles.again}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Try again" onPress={() => actions.retryPost(shown.id)} hitSlop={6} style={({ pressed }) => [styles.trim, styles.inRow, pressed && { opacity: PRESS_DIM }]}>
+          <Press accessibilityRole="button" accessibilityLabel="Try again" onPress={() => actions.retryPost(shown.id)} hitSlop={6} style={[styles.trim, styles.inRow]}>
             <Ionicons name="refresh" size={16} color={colors.brandInk} />
             <Text style={styles.trimLabel}>Try again</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => cancelUpload(shown.id)} hitSlop={6} style={({ pressed }) => [styles.close, pressed && { opacity: PRESS_DIM }]}>
+          </Press>
+          <Press accessibilityRole="button" accessibilityLabel="Close" onPress={() => cancelUpload(shown.id)} hitSlop={6} style={styles.close}>
             <Ionicons name="close" size={18} color={colors.text} />
-          </Pressable>
+          </Press>
         </View>
       ) : null}
     </Reanimated.View>

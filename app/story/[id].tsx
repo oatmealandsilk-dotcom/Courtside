@@ -10,6 +10,7 @@ import { useLightStatusWhileFocused } from '@/lib/statusBarStyle';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Press } from '@/components/Press';
 import { ClipPlayback } from '@/components/ClipPlayback';
 import { MediaPlaceholder } from '@/components/MediaPlaceholder';
 import { Avatar } from '@/components/ui';
@@ -119,9 +120,9 @@ function StoryViewer() {
   if (!user || !current) {
     return (
       <View style={[styles.root, { paddingTop: insets.top }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => goBack('/')} style={styles.close}>
+        <Press accessibilityRole="button" accessibilityLabel="Close" onPress={() => goBack('/')} style={styles.close}>
           <Ionicons name="close" size={28} color="#FFFFFF" />
-        </Pressable>
+        </Press>
         {/* White words, as everything else on the viewer's black: the page's own ink (EmptyState's) is dark on a light court. */}
         {loading ? <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><CourtSpinner size={28} ink="white" /></View> : (
           <View style={styles.gone}>
@@ -180,14 +181,14 @@ function StoryViewer() {
           ))}
         </View>
         <View style={styles.head}>
-          <Pressable accessibilityRole="link" onPress={() => router.push(`/user/${user.id}`)} style={styles.who}>
+          <Press accessibilityRole="link" onPress={() => router.push(`/user/${user.id}`)} style={styles.who}>
             <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={34} />
             <Text style={styles.name} numberOfLines={1}>{mine ? 'Your Instant' : user.name}</Text>
             <Text style={styles.time} numberOfLines={1}>{relativeTime(current.createdAt)} · {hitClock(current)}</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => goBack('/')} style={styles.closeTarget}>
+          </Press>
+          <Press accessibilityRole="button" accessibilityLabel="Close" onPress={() => goBack('/')} style={styles.closeTarget}>
             <Ionicons name="close" size={28} color="#FFFFFF" />
-          </Pressable>
+          </Press>
         </View>
       </View>
 

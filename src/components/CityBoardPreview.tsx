@@ -1,6 +1,5 @@
-import { PRESS_DIM } from '@/theme/press';
 import React, { useId, useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
@@ -14,6 +13,7 @@ import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { corner } from '@/theme/look';
+import { Press } from '@/components/Press';
 
 /** One row's height: the fade is measured in rows. */
 export const ROW_H = 48;
@@ -109,7 +109,7 @@ export function CityBoardPreview() {
   const extra = unranked ? { label: 'Invite a hitting partner', go: '/invite' as const } : noTown ? { label: 'Edit profile', go: '/edit-profile' as const } : null;
 
   return (
-    <Pressable
+    <Press
       accessible={loading || listed}
       accessibilityRole="link"
       accessibilityLabel={loading ? `${title}. Loading` : `${title}, by tennis sessions logged.${spokenNote}${spokenRows ? ` ${spokenRows}.` : ''} See all cities`}
@@ -117,7 +117,7 @@ export function CityBoardPreview() {
       onAccessibilityAction={(e) => { if (extra && e.nativeEvent.actionName === 'extra') router.push(extra.go); }}
       disabled={!loading && !listed}
       onPress={() => router.push('/city-board')}
-      style={({ pressed }) => [styles.wrap, pressed && { opacity: PRESS_DIM }]}
+      style={styles.wrap}
     >
       <View style={styles.head}>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.title}>{title}</Text>
@@ -138,13 +138,13 @@ export function CityBoardPreview() {
         </View>
       ) : null}
       {unranked ? (
-        <Pressable accessibilityRole="link" accessibilityLabel={`Invite a hitting partner to put ${unranked.name} on the board`} hitSlop={6} onPress={() => router.push('/invite')} style={({ pressed }) => [styles.invite, pressed && { opacity: PRESS_DIM }]}>
+        <Press accessibilityRole="link" accessibilityLabel={`Invite a hitting partner to put ${unranked.name} on the board`} hitSlop={6} onPress={() => router.push('/invite')} style={styles.invite}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.inviteText}>Invite a hitting partner</Text>
-        </Pressable>
+        </Press>
       ) : noTown ? (
-        <Pressable accessibilityRole="link" accessibilityLabel="Edit profile to pick your town" hitSlop={6} onPress={() => router.push('/edit-profile')} style={({ pressed }) => [styles.invite, pressed && { opacity: PRESS_DIM }]}>
+        <Press accessibilityRole="link" accessibilityLabel="Edit profile to pick your town" hitSlop={6} onPress={() => router.push('/edit-profile')} style={styles.invite}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.inviteText}>Edit profile</Text>
-        </Pressable>
+        </Press>
       ) : null}
       {/* Round 5 (owner, Oct 28: "something on the top that says like position or rank ... and then city, and then sessions"). */}
       {loading || listed ? <BoardHead name="City" value="Sessions" rankWidth={RANK_W} style={styles.boardHead} /> : null}
@@ -172,7 +172,7 @@ export function CityBoardPreview() {
           <Ionicons name="chevron-forward" size={14} color={colors.textMuted} />
         </View>
       ) : null}
-    </Pressable>
+    </Press>
   );
 }
 

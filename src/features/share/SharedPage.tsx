@@ -1,12 +1,13 @@
 import { THREE_ON } from '@/features/three/three';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { Press } from '@/components/Press';
 import { BrandMark } from '@/components/BrandMark';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { HitGlyph } from '@/components/HitGlyph';
@@ -119,9 +120,9 @@ export function SharedPage({ kind, id }: { kind: ShareKind; id: string }) {
               <BrandMark size={26} />
               <Text style={styles.wordmark}>CourtSide</Text>
             </View>
-            <Pressable accessibilityRole="button" hitSlop={10} onPress={() => { void go(false); }}>
+            <Press accessibilityRole="button" hitSlop={10} onPress={() => { void go(false); }}>
               <Text style={styles.signIn}>Log in</Text>
-            </Pressable>
+            </Press>
           </View>
 
           {/* No boxes: a locked page says who shared it inside its own group of words (below). */}
@@ -182,9 +183,9 @@ export function SharedPage({ kind, id }: { kind: ShareKind; id: string }) {
             <View style={styles.join}>
               <Text style={styles.pitch}>{pitch}</Text>
               <Button label={cta} full onPress={() => { void go(true); }} />
-              <Pressable accessibilityRole="button" hitSlop={8} onPress={() => { void go(false); }} style={styles.already}>
+              <Press accessibilityRole="button" hitSlop={8} onPress={() => { void go(false); }} style={styles.already}>
                 <Text style={styles.alreadyText}>Already on CourtSide? <Text style={styles.alreadyLink}>Log in</Text></Text>
-              </Pressable>
+              </Press>
             </View>
           )}
         </View>

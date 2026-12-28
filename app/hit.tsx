@@ -1,7 +1,8 @@
-import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Image, KeyboardAvoidingView, Linking, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Animated, Image, KeyboardAvoidingView, Linking, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ShadeGradient } from '@/components/ui/ShadeGradient';
+import { Press } from '@/components/Press';
 import { TextBox } from '@/components/ui/TextBox';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -146,26 +147,26 @@ function Hit() {
       // plain white words, one small white button, and Not now under it.
       <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <View style={[styles.topBar, { top: insets.top + spacing.sm }]}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => router.back()} hitSlop={8} style={styles.iconButton}>
+          <Press accessibilityRole="button" accessibilityLabel="Close" onPress={() => router.back()} hitSlop={8} style={styles.iconButton}>
             <Ionicons name="close" size={24} color="white" />
-          </Pressable>
+          </Press>
         </View>
         <View style={styles.gate}>
           <Ionicons name="camera-outline" size={30} color="rgba(255,255,255,0.7)" />
           <Text style={styles.gateTitle}>Allow camera access</Text>
           {/* What an instant is lives on the Instant option in the Create box; here it only says why the camera is asked for. */}
           <Text style={styles.gateBody}>CourtSide uses it to take your Instant.</Text>
-          <Pressable
+          <Press
             accessibilityRole="button"
             accessibilityLabel={permission.canAskAgain ? 'Allow camera' : 'Open Settings'}
             onPress={() => (permission.canAskAgain ? requestPermission() : Linking.openSettings())}
-            style={({ pressed }) => [styles.gateAllow, pressed && { opacity: PRESS_DIM }]}
+            style={styles.gateAllow}
           >
             <Text style={styles.gateAllowText}>{permission.canAskAgain ? 'Allow camera' : 'Open Settings'}</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Not now" onPress={() => router.back()} hitSlop={8}>
+          </Press>
+          <Press accessibilityRole="button" accessibilityLabel="Not now" onPress={() => router.back()} hitSlop={8}>
             <Text style={styles.gateLaterText}>Not now</Text>
-          </Pressable>
+          </Press>
         </View>
       </View>
     );
@@ -175,16 +176,16 @@ function Hit() {
     return (
       <KeyboardAvoidingView behavior={Platform.OS === 'web' ? undefined : 'padding'} style={styles.root}>
         <Image source={{ uri: shot }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityLabel="Your Instant" />
-        <View pointerEvents="none" style={styles.scrimTop} />
-        <View pointerEvents="none" style={styles.scrimBottom} />
+        <ShadeGradient colors={['rgba(0,0,0,0.45)', 'rgba(0,0,0,0)']} pointerEvents="none" style={styles.scrimTop} />
+        <ShadeGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.6)']} pointerEvents="none" style={styles.scrimBottom} />
         <View style={[styles.topBar, { top: insets.top + spacing.sm }]}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Cancel" onPress={() => router.back()} hitSlop={4} style={styles.iconButton}>
+          <Press accessibilityRole="button" accessibilityLabel="Cancel" onPress={() => router.back()} hitSlop={4} style={styles.iconButton}>
             <Ionicons name="close" size={24} color="white" />
-          </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Retake" onPress={retake} style={styles.retake}>
+          </Press>
+          <Press accessibilityRole="button" accessibilityLabel="Retake" onPress={retake} style={styles.retake}>
             <Ionicons name="refresh" size={16} color="white" />
             <Text style={styles.retakeText}>Retake</Text>
-          </Pressable>
+          </Press>
         </View>
         <View style={[styles.bottom, { paddingBottom: insets.bottom + spacing.md }]}>
           <TextBox
@@ -199,10 +200,10 @@ function Hit() {
           />
           <View style={styles.actions}>
             <View style={styles.hours}><Ionicons name="time-outline" size={13} color="rgba(255,255,255,0.85)" /><Text style={styles.hoursText}>On the feed for 24 hours</Text></View>
-            <Pressable accessibilityRole="button" accessibilityLabel="Post Instant" accessibilityState={{ disabled: posting }} disabled={posting} onPress={post} style={({ pressed }) => [styles.post, pressed && { opacity: PRESS_DIM }, posting && { opacity: 0.6 }]}>
+            <Press accessibilityRole="button" accessibilityLabel="Post Instant" accessibilityState={{ disabled: posting }} disabled={posting} onPress={post} style={[styles.post, posting && { opacity: 0.6 }]}>
               <Text style={styles.postText}>Post</Text>
               <Ionicons name="arrow-forward" size={17} color={colors.bg} />
-            </Pressable>
+            </Press>
           </View>
         </View>
       </KeyboardAvoidingView>
@@ -223,9 +224,9 @@ function Hit() {
       />
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: 'white', opacity: flash }]} />
       <View style={[styles.topBar, { top: insets.top + spacing.sm }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Cancel" onPress={() => router.back()} hitSlop={4} style={styles.iconButton}>
+        <Press accessibilityRole="button" accessibilityLabel="Cancel" onPress={() => router.back()} hitSlop={4} style={styles.iconButton}>
           <Ionicons name="close" size={24} color="white" />
-        </Pressable>
+        </Press>
         {/* The word alone in a quiet frosted pill: the cartoon ball read as childish (Oct 2). */}
         <View style={styles.retake}><Text style={styles.retakeText}>Instant</Text></View>
       </View>
@@ -263,7 +264,7 @@ const styleDefinitions = StyleSheet.create({
   note: { ...typography.small, color: colors.textMuted, textAlign: 'center', lineHeight: 20 },
   topBar: { position: 'absolute', left: spacing.lg, right: spacing.lg, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', zIndex: 2 },
   iconButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' },
-  retake: { flexDirection: 'row', alignItems: 'center', height: 36, paddingHorizontal: 16, borderRadius: radius.pill, backgroundColor: 'rgba(0,0,0,0.38)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.22)' },
+  retake: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 16, borderRadius: radius.pill, backgroundColor: 'rgba(0,0,0,0.38)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.22)' },
   retakeText: { ...typography.smallStrong, color: 'white', letterSpacing: 0.3 },
   hours: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   hoursText: { ...typography.small, color: 'rgba(255,255,255,0.85)' },
@@ -271,8 +272,8 @@ const styleDefinitions = StyleSheet.create({
   getReady: { ...typography.body, color: 'white' },
   hint: { ...typography.small, color: 'rgba(255,255,255,0.8)', textAlign: 'center' },
   bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: spacing.lg, gap: spacing.md },
-  scrimTop: { position: 'absolute', left: 0, right: 0, top: 0, height: 120, backgroundColor: 'rgba(0,0,0,0.35)' },
-  scrimBottom: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 200, backgroundColor: 'rgba(0,0,0,0.45)' },
+  scrimTop: { position: 'absolute', left: 0, right: 0, top: 0, height: 140 },
+  scrimBottom: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 260 },
   caption: { ...typography.body, fontSize: 17, color: 'white', paddingVertical: spacing.sm, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.4)' },
   actions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   discard: { paddingVertical: spacing.md, paddingHorizontal: spacing.sm },

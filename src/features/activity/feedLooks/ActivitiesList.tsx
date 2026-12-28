@@ -6,6 +6,7 @@ import { Image as ExpoImage } from 'expo-image';
 import { VideoView, type VideoPlayer } from 'expo-video';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
+import { Press } from '@/components/Press';
 import { openCourt } from '@/features/players/courtLink';
 
 import type { ID, MediaCrop, Post, SessionDetail, SessionWith, User } from '@/data/types';
@@ -536,7 +537,7 @@ function GalleryHead({ post, author, ago, edited = false, menu = false, follow }
     <View style={styles.head}>
       {/* Their real name, on every card (Dec 15, owner: one name everywhere, the @handle on their profile): the card and
           its reel read as one person, and the words on screen are the words a screen reader says. */}
-      <Pressable onPress={toProfile} accessibilityRole="link" accessibilityLabel={`${shownName(author)}, ${when}${place ? `, ${place}` : ''}`} accessibilityHint="Opens their profile" {...courtAction} style={[styles.who, menu && styles.whoScore]}>
+      <Press onPress={toProfile} accessibilityRole="link" accessibilityLabel={`${shownName(author)}, ${when}${place ? `, ${place}` : ''}`} accessibilityHint="Opens their profile" {...courtAction} style={[styles.who, menu && styles.whoScore]}>
         <Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={menu ? GALLERY.scoreFace : 36} />
         <View style={styles.whoWords}>
           <View style={styles.nameRow}>
@@ -554,7 +555,7 @@ function GalleryHead({ post, author, ago, edited = false, menu = false, follow }
             <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={[styles.meta, menu && styles.metaScore]}>{when}{place ? ` · ${place}` : ''}</Text>
           )}
         </View>
-      </Pressable>
+      </Press>
       {follow ? <CardFollow user={author} shown={follow} /> : null}
       {menu ? (
         <Pressable onPress={() => openMenu(post)} hitSlop={{ top: 4, bottom: 4 }} style={({ pressed }) => [styles.headMore, pressed && DIMMED]} accessibilityRole="button" accessibilityLabel="More options">
@@ -658,9 +659,9 @@ function GalleryActions({ post, me, like, pop, children, page = false, menu = tr
             <Heart liked={liked} pop={heartPop} size={22} ink={colors.text} />
           </Pressable>
           {likes ? (
-            <Pressable onPress={() => openLikes(post)} hitSlop={COUNT_SLOP} style={[styles.actPart, COUNT_WEB]} accessibilityRole="button" accessibilityLabel={`${likes} ${likes === 1 ? 'like' : 'likes'}, see who`}>
+            <Press reach={false} onPress={() => openLikes(post)} hitSlop={COUNT_SLOP} style={[styles.actPart, COUNT_WEB]} accessibilityRole="button" accessibilityLabel={`${likes} ${likes === 1 ? 'like' : 'likes'}, see who`}>
               <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.count}>{compactNumber(likes)}</Text>
-            </Pressable>
+            </Press>
           ) : null}
         </View>
       ) : (
@@ -726,9 +727,9 @@ function OwnRow({ post, joined, note, face }: { post: Post; joined: boolean; /**
         {face ? <FaceLink userId={face.id} name={face.name}><Avatar name={face.name} seed={face.avatarSeed} uri={face.avatarUrl} size={36} /></FaceLink> : null}
         {face ? <View style={styles.oWords}>{words}</View> : words}
       </Pressable>
-      <Pressable onPress={() => openMenu(post)} style={styles.oMore} accessibilityRole="button" accessibilityLabel="More options">
+      <Press onPress={() => openMenu(post)} style={styles.oMore} accessibilityRole="button" accessibilityLabel="More options">
         <Ionicons name="ellipsis-horizontal" size={18} color={colors.text} />
-      </Pressable>
+      </Press>
     </View>
   );
 }
@@ -992,9 +993,9 @@ function CardSound() {
   const styles = useThemedStyles(styleDefinitions);
   const [soundOff, setSoundOff] = useCardSoundMuted();
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={soundOff ? 'Unmute video' : 'Mute video'} hitSlop={10} onPress={() => setSoundOff((v) => !v)} style={styles.cardSound}>
+    <Press accessibilityRole="button" accessibilityLabel={soundOff ? 'Unmute video' : 'Mute video'} hitSlop={10} onPress={() => setSoundOff((v) => !v)} style={styles.cardSound}>
       <Ionicons name={soundOff ? 'volume-mute' : 'volume-high'} size={14} color={colors.onMedia} />
-    </Pressable>
+    </Press>
   );
 }
 
@@ -1147,13 +1148,13 @@ function ScoreWho({ post }: { post: Post }) {
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.scoreWhoWord} {...UNSPOKEN}>{people.word}</Text>
       {/* One person: the whole line is their link. Several: each name opens its own player (a name's own tap wins over
           the line's, on both iPhone and the website), and the face and the space around still open the first. */}
-      <Pressable onPress={() => router.push(`/user/${lead.id}`)} accessible={!several} accessibilityRole={several ? undefined : 'link'} accessibilityLabel={several ? undefined : `${people.word} ${nameOf(lead)}`} accessibilityHint={several ? undefined : 'Opens their profile'} style={styles.scoreWhoTap}>
+      <Press onPress={() => router.push(`/user/${lead.id}`)} accessible={!several} accessibilityRole={several ? undefined : 'link'} accessibilityLabel={several ? undefined : `${people.word} ${nameOf(lead)}`} accessibilityHint={several ? undefined : 'Opens their profile'} style={styles.scoreWhoTap}>
         {/* The face's letters are not read out: the names say who. */}
         <View {...UNSPOKEN}><Avatar name={lead.name || lead.handle} seed={face?.avatarSeed ?? lead.id} uri={face?.avatarUrl} size={20} /></View>
         <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.scoreWhoName}>
           {several ? names(people) : nameOf(lead)}
         </Text>
-      </Pressable>
+      </Press>
     </>
   );
   if (!other) return <View style={styles.scoreWho}>{first}</View>;
@@ -1869,9 +1870,9 @@ const WhoPlayed = React.memo(function WhoPlayed({ day, posts, users, me, open, o
             {/* "Show all N": the rest fold open under the first five as the button folds away. */}
             <Fold open={all} duration={WHO_OPEN_MS}>{rest.map(item)}</Fold>
             <Fold open={!all} duration={WHO_OPEN_MS}>
-              <Pressable onPress={() => setAll(true)} accessibilityRole="button" accessibilityLabel={`Show all ${posts.length} sessions`} style={styles.wAll}>
+              <Press onPress={() => setAll(true)} accessibilityRole="button" accessibilityLabel={`Show all ${posts.length} sessions`} style={styles.wAll}>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.wAllText}>Show all {posts.length}</Text>
-              </Pressable>
+              </Press>
             </Fold>
           </>
         ) : null}
@@ -2007,9 +2008,9 @@ const WeekBundle = React.memo(function WeekBundle({ week, gap = false, posts, wh
         </Pressable>
         {/* Your own keep their ••• (they had it as rows of their own). */}
         {mine ? (
-          <Pressable onPress={() => openMenu(p)} style={styles.kMore} accessibilityRole="button" accessibilityLabel="More options">
+          <Press onPress={() => openMenu(p)} style={styles.kMore} accessibilityRole="button" accessibilityLabel="More options">
             <Ionicons name="ellipsis-horizontal" size={18} color={colors.text} />
-          </Pressable>
+          </Press>
         ) : <View style={styles.kEnd} />}
         {/* The hairline starts at the words (DESIGN.md), as the day rows' do. */}
         <View pointerEvents="none" style={styles.kLine} />
@@ -2047,9 +2048,9 @@ const WeekBundle = React.memo(function WeekBundle({ week, gap = false, posts, wh
           <>
             <Fold open={all} duration={WHO_OPEN_MS}>{rest.map(item)}</Fold>
             <Fold open={!all} duration={WHO_OPEN_MS}>
-              <Pressable onPress={() => onAll(week)} accessibilityRole="button" accessibilityLabel={`Show all ${n} sessions`} style={styles.wAll}>
+              <Press onPress={() => onAll(week)} accessibilityRole="button" accessibilityLabel={`Show all ${n} sessions`} style={styles.wAll}>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.wAllText}>Show all {n}</Text>
-              </Pressable>
+              </Press>
             </Fold>
           </>
         ) : null}
@@ -3230,15 +3231,15 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
       {loading ? <ActivityIndicator size="small" color={colors.textFaint} accessibilityLabel="Loading older posts" />
         // Not read (a weak signal), worded as the empty list's "Couldn't load posts": what happened, then the way on.
         : failed ? (
-          <Pressable onPress={() => { tries.current = 0; loadMore(); }} accessibilityRole="button" accessibilityLabel="Couldn’t load older posts. Try again" style={styles.older}>
+          <Press onPress={() => { tries.current = 0; loadMore(); }} accessibilityRole="button" accessibilityLabel="Couldn’t load older posts. Try again" style={styles.older}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.olderText}><Text style={styles.olderWhy}>Couldn’t load older posts · </Text>Try again</Text>
-          </Pressable>
+          </Press>
         )
         : !anyRows ? null
         : stalled ? (
-          <Pressable onPress={() => { tries.current = 0; loadMore(); }} accessibilityRole="button" style={styles.older}>
+          <Press onPress={() => { tries.current = 0; loadMore(); }} accessibilityRole="button" style={styles.older}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.olderText}>Show older posts</Text>
-          </Pressable>
+          </Press>
         ) : ended && fromOthers && !empty ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.endText}>You’re all caught up</Text> : null}
     </View>
   ), [styles, loading, failed, anyRows, stalled, loadMore, ended, fromOthers, empty]);

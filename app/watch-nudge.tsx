@@ -209,7 +209,8 @@ export default function WatchNudge() {
         {plainChoice && options.length > 1 ? (
           <View style={styles.pick}>
             <SegmentedControl<NudgeSource>
-              segments={options.map((o) => ({ value: o, label: nameOf(o) }))}
+              // Three to a row leaves no room for "Apple Health", which cut off; the button under it says it in full.
+              segments={options.map((o) => ({ value: o, label: o === 'apple-health' && options.length > 2 ? 'Apple' : nameOf(o) }))}
               value={source}
               onChange={(next) => { if (!busy) { haptics.tick(); setSource(next); } }}
               radio

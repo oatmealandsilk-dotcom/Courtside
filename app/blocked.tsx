@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/goBack';
 
+import { FoldList } from '@/components/ui/Fold';
 import { Avatar, Button, EmptyState, Screen } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
 import { useApp } from '@/store/AppContext';
@@ -28,21 +29,18 @@ export default function Blocked() {
       <Text style={styles.note}>
         Blocked players can’t message you one-to-one or see your posts, hits, threads or replies, and you won’t see theirs. They can still see your profile. They are not told.
       </Text>
-      {blocked.length === 0 ? (
-        <EmptyState icon="shield-checkmark-outline" title="Nobody blocked" body="Block someone from the menu on their profile." />
-      ) : (
-        blocked.map((user) => (
-          <View key={user.id} style={styles.row}>
-            {/* The picture opens their profile, where they can be unblocked too (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
-            <FaceLink userId={user.id} name={user.name}><Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={44} /></FaceLink>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.name}>{user.name}</Text>
-              <Text style={styles.handle}>@{user.handle}</Text>
-            </View>
-            <Button label="Unblock" variant="secondary" onPress={() => once(() => actions.toggleBlock(user.id))} />
+      {/* Someone let go folds away and the rows under them glide up; the last one hands over to the note. */}
+      <FoldList items={blocked} keyOf={(user) => user.id} empty={<EmptyState icon="shield-checkmark-outline" title="Nobody blocked" body="Block someone from the menu on their profile." />} render={(user) => (
+        <View style={styles.row}>
+          {/* The picture opens their profile, where they can be unblocked too (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
+          <FaceLink userId={user.id} name={user.name}><Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={44} /></FaceLink>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.name}>{user.name}</Text>
+            <Text style={styles.handle}>@{user.handle}</Text>
           </View>
-        ))
-      )}
+          <Button label="Unblock" variant="secondary" onPress={() => once(() => actions.toggleBlock(user.id))} />
+        </View>
+      )} />
     </Screen>
   );
 }

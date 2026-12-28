@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { Easing, FadeInDown, cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { EASE_OUT } from '@/theme/motion';
 
+import { Press } from '@/components/Press';
 import { Avatar } from '@/components/ui';
 import { WrappedCard } from '@/components/WrappedCard';
 import { shareCard, warmShareCard } from '@/features/share/shareCard';
@@ -170,9 +171,9 @@ export default function Wrapped() {
         <View style={styles.topRow}>
           {/* The card on the last slide carries the name itself. */}
           <Text style={[styles.brandMark, last && { opacity: 0 }]}>CourtSide</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={12} onPress={() => goBack('/')}>
+          <Press accessibilityRole="button" accessibilityLabel="Close" hitSlop={12} onPress={() => goBack('/')}>
             <Ionicons name="close" size={26} color="white" />
-          </Pressable>
+          </Press>
         </View>
       </View>
 
@@ -186,9 +187,9 @@ export default function Wrapped() {
             <Text style={styles.shareText}>{sharing ? 'Making the image…' : 'Share your year'}</Text>
           </Pressable>
           <Text style={styles.note}>{note || 'Made for your Instagram story.'}</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Watch again" hitSlop={8} onPress={() => setIndex(0)}>
+          <Press accessibilityRole="button" accessibilityLabel="Watch again" hitSlop={8} onPress={() => setIndex(0)}>
             <Text style={styles.again}>Watch again</Text>
-          </Pressable>
+          </Press>
         </View>
       ) : (
         <Animated.View key={slide.key} entering={FadeInDown.duration(420).easing(EASE_OUT)} pointerEvents="none" style={[styles.body, { paddingTop: insets.top + 70, paddingBottom: insets.bottom + 70 }]}>

@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as DocumentPicker from 'expo-document-picker';
 import Reanimated, { Easing as REasing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { Press } from '@/components/Press';
 import { useRestKey } from '@/components/ui/restMotion';
 
 import { goBack } from '@/lib/goBack';
@@ -241,9 +242,9 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
       <View style={styles.head}>
         <View style={styles.topRow}>
           {/* hitSlop on a phone, the same room on the website (which ignores hitSlop), drawn where it was. */}
-          <Pressable accessibilityRole="button" accessibilityLabel={step === 0 ? 'Close' : 'Back'} onPress={back} hitSlop={10} style={webHitArea(10)}>
+          <Press reach={false} accessibilityRole="button" accessibilityLabel={step === 0 ? 'Close' : 'Back'} onPress={back} hitSlop={10} style={webHitArea(10)}>
             <Ionicons name={step === 0 ? 'close' : 'chevron-back'} size={24} color={colors.text} />
-          </Pressable>
+          </Press>
           <Text style={styles.kicker}>Apply to coach</Text>
           <Text style={styles.count}>{step + 1} / {STEPS.length}</Text>
         </View>
@@ -336,7 +337,7 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
                   {SPECIALTIES.map(({ value, label, icon }) => {
                     const on = specialties.includes(value);
                     return (
-                      <Pressable
+                      <Press
                         key={value}
                         accessibilityRole="checkbox"
                         accessibilityState={{ checked: on }}
@@ -346,7 +347,7 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
                       >
                         <Ionicons name={icon} size={22} color={on ? colors.brandInk : colors.brand} />
                         <Text style={[styles.tileText, on && { color: colors.brandInk }]}>{label}</Text>
-                      </Pressable>
+                      </Press>
                     );
                   })}
                 </View>
@@ -360,14 +361,14 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
             <>
               <View style={styles.group}>
                 <Text style={styles.label}>Résumé or CV</Text>
-                <Pressable accessibilityRole="button" accessibilityLabel={resume ? 'Remove résumé' : 'Attach résumé'} onPress={() => { void pickResume(); }} style={[styles.upload, resume && styles.uploadOn]}>
+                <Press accessibilityRole="button" accessibilityLabel={resume ? 'Remove résumé' : 'Attach résumé'} onPress={() => { void pickResume(); }} style={[styles.upload, resume && styles.uploadOn]}>
                   <Ionicons name={resume ? 'document-text' : 'cloud-upload-outline'} size={24} color={resume ? colors.brand : colors.textMuted} />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.uploadTitle} numberOfLines={1}>{resume?.name ?? 'Attach your résumé'}</Text>
                     <Text style={styles.uploadNote}>{resume ? 'Tap to remove' : 'PDF or Word, up to 10 MB. Kept private.'}</Text>
                   </View>
                   {resume ? <Ionicons name="close-circle" size={20} color={colors.textMuted} /> : null}
-                </Pressable>
+                </Press>
               </View>
               <Field label="References" value={references} onChangeText={setReferences} multiline minHeight={100} />
             </>
@@ -395,9 +396,9 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
                 <View key={section.title} style={styles.reviewCard}>
                   <View style={styles.reviewHead}>
                     <Text style={styles.reviewTitle}>{section.title}</Text>
-                    <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${section.title}`} onPress={() => setStep(section.page)} hitSlop={8}>
+                    <Press reach={false} accessibilityRole="button" accessibilityLabel={`Edit ${section.title}`} onPress={() => setStep(section.page)} hitSlop={8}>
                       {withWebReach(<Text style={styles.reviewEdit}>Edit</Text>, 8)}
-                    </Pressable>
+                    </Press>
                   </View>
                   {section.rows.map(([k, v]) => (
                     <View key={k || 'text'} style={styles.reviewRow}>
@@ -427,10 +428,10 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
 /** Once a rating link looks right, a way to open it and make sure it is the right page. */
 function LinkCheck({ url, styles }: { url: string; styles: ReturnType<typeof useThemedStyles<typeof styleDefinitions>> }) {
   return (
-    <Pressable accessibilityRole="link" onPress={() => { void Linking.openURL(url); }} style={styles.linkCheck}>
+    <Press accessibilityRole="link" onPress={() => { void Linking.openURL(url); }} style={styles.linkCheck}>
       <Ionicons name="open-outline" size={15} color={colors.brand} />
       <Text style={styles.linkCheckText}>Open it to check it is your page</Text>
-    </Pressable>
+    </Press>
   );
 }
 

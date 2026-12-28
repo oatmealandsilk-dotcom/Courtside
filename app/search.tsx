@@ -1,4 +1,3 @@
-import { PRESS_DIM } from '@/theme/press';
 import { LESS_AI, LESS_AI_COURTS } from '@/theme/look';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -10,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Reanimated from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { Press } from '@/components/Press';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { SurfaceLine, surfaceSaid } from '@/components/place/SurfaceTag';
 import { CourtSpinner } from '@/components/CourtSpinner';
@@ -379,9 +379,9 @@ export default function Search() {
     <View style={styles.head}>
       <Text style={styles.headTitle} accessibilityRole="header">{title}</Text>
       {onAll ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={`See all ${title.toLowerCase()}`} hitSlop={{ top: 14, bottom: 14, left: 12, right: 16 }} onPress={onAll}>
+        <Press accessibilityRole="button" accessibilityLabel={`See all ${title.toLowerCase()}`} hitSlop={{ top: 14, bottom: 14, left: 12, right: 16 }} onPress={onAll}>
           <Text style={styles.seeAll}>See all</Text>
-        </Pressable>
+        </Press>
       ) : null}
     </View>
   );
@@ -485,9 +485,9 @@ export default function Search() {
           </View>
         </Pressable>
         <View style={[styles.removeWrap, !first && styles.rowRule]}>
-          <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${user?.name ?? r.text} from recent searches`} onPress={() => keep(withoutRecent(recents, r))} style={styles.remove}>
+          <Press accessibilityRole="button" accessibilityLabel={`Remove ${user?.name ?? r.text} from recent searches`} onPress={() => keep(withoutRecent(recents, r))} style={styles.remove}>
             <Ionicons name="close" size={18} color={colors.textFaint} />
-          </Pressable>
+          </Press>
         </View>
       </View>
     );
@@ -504,10 +504,10 @@ export default function Search() {
             keyboard. A computer has the room (and no keyboard), and wraps them where a mouse reaches. */}
         {(() => {
           const chips = tags.map((t) => (
-            <Pressable key={t} accessibilityRole="button" accessibilityLabel={`Search #${t}`} onPress={() => pickTag(t)} style={({ pressed }) => [styles.chip, pressed && { opacity: PRESS_DIM }]}>
+            <Press key={t} accessibilityRole="button" accessibilityLabel={`Search #${t}`} onPress={() => pickTag(t)} style={styles.chip}>
               <Text style={styles.chipHash}>#</Text>
               <Text style={styles.chipText}>{t}</Text>
-            </Pressable>
+            </Press>
           ));
           return isPhone ? (
             <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>{chips}</ScrollView>
@@ -538,17 +538,17 @@ export default function Search() {
         {undo ? (
           <View style={[styles.head, searchFirst && styles.gapAbove]}>
             <Text style={styles.clearedText}>Recent searches cleared</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="Undo clearing recent searches" hitSlop={{ top: 14, bottom: 14, left: 12, right: 16 }} onPress={putBack}>
+            <Press accessibilityRole="button" accessibilityLabel="Undo clearing recent searches" hitSlop={{ top: 14, bottom: 14, left: 12, right: 16 }} onPress={putBack}>
               <Text style={styles.seeAll}>Undo</Text>
-            </Pressable>
+            </Press>
           </View>
         ) : shownRecents.length ? (
           <View style={searchFirst ? styles.gapAbove : null}>
             <View style={styles.head}>
               <Text style={styles.headTitle} accessibilityRole="header">Recent</Text>
-              <Pressable accessibilityRole="button" accessibilityLabel="Clear all recent searches" hitSlop={{ top: 14, bottom: 14, left: 12, right: 16 }} onPress={clearAll}>
+              <Press accessibilityRole="button" accessibilityLabel="Clear all recent searches" hitSlop={{ top: 14, bottom: 14, left: 12, right: 16 }} onPress={clearAll}>
                 <Text style={styles.seeAll}>Clear all</Text>
-              </Pressable>
+              </Press>
             </View>
             {/* A removed search folds out and the rows under it glide up (Oct 22 sweep, item 46). */}
             <FoldList items={shownRecents} keyOf={recentKey} render={(r, i) => recentRow(r, i === 0)} />
@@ -687,9 +687,9 @@ export default function Search() {
         onLayout={(e) => { const w = Math.floor(e.nativeEvent.layout.width); if (w > 0 && w !== columnW) setColumnW(w); }}
       >
         <View style={[styles.bar, !isPhone && styles.barWide]}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Go back" hitSlop={{ left: 10, right: 4 }} onPress={() => goBack()} style={styles.back}>
+          <Press accessibilityRole="button" accessibilityLabel="Go back" hitSlop={{ left: 10, right: 4 }} onPress={() => goBack()} style={styles.back}>
             <Ionicons name="chevron-back" size={22} color={colors.text} />
-          </Pressable>
+          </Press>
           <SearchField
             ref={input}
             value={term}
@@ -708,9 +708,9 @@ export default function Search() {
             {TABS.map((t) => {
               const on = tab === t.value;
               return (
-                <Pressable key={t.value} accessibilityRole="tab" accessibilityState={{ selected: on }} hitSlop={{ top: 3, bottom: 3 }} onPress={() => setTab(t.value)} style={styles.tab}>
+                <Press key={t.value} accessibilityRole="tab" accessibilityState={{ selected: on }} hitSlop={{ top: 3, bottom: 3 }} onPress={() => setTab(t.value)} style={styles.tab}>
                   <Text style={[styles.tabText, on && styles.tabTextOn]}>{t.label}</Text>
-                </Pressable>
+                </Press>
               );
             })}
             {tabW > 0 ? <Reanimated.View pointerEvents="none" style={[styles.tabLine, { left: spacing.sm + (tabW - TAB_LINE) / 2 }, tabLine.style]} /> : null}

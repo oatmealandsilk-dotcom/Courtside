@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { Press } from '@/components/Press';
 import { Avatar } from '@/components/ui';
 import type { ID, User } from '@/data/types';
 import { tagsOnSession } from '@/features/activity/sessionTags';
@@ -170,7 +171,7 @@ export function SendToRow({ targets, selected, onToggle, onSearch }: {
     <View style={styles.block}>
       <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.heading}>Send to</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.faces}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Search for someone to send to" onPress={onSearch} style={styles.face}>
+        <Press accessibilityRole="button" accessibilityLabel="Search for someone to send to" onPress={onSearch} style={styles.face}>
           {({ pressed }) => (
             <>
               <View style={[styles.search, pressed && styles.pressed]}>
@@ -179,12 +180,12 @@ export function SendToRow({ targets, selected, onToggle, onSearch }: {
               <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.TITLE} style={styles.name}>Search</Text>
             </>
           )}
-        </Pressable>
+        </Press>
         {targets.map((t) => {
           const on = selected.includes(t.key);
           const group = !!t.people;
           return (
-            <Pressable
+            <Press
               key={t.key}
               accessibilityRole="checkbox"
               accessibilityState={{ checked: on }}
@@ -205,7 +206,7 @@ export function SendToRow({ targets, selected, onToggle, onSearch }: {
                   <Text numberOfLines={1} ellipsizeMode="tail" maxFontSizeMultiplier={TextScale.TITLE} style={[styles.name, on && styles.nameOn]}>{t.short}</Text>
                 </>
               )}
-            </Pressable>
+            </Press>
           );
         })}
       </ScrollView>

@@ -1,10 +1,11 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/goBack';
 import { wayOn } from '@/lib/wayOn';
 
+import { Press } from '@/components/Press';
 import { LevelPill } from '@/components/LevelPill';
 import { FollowPill } from '@/components/FollowPill';
 import { StreakFlame } from '@/components/StreakFlame';
@@ -101,7 +102,7 @@ export default function Likes() {
               return (
                 // One link to VoiceOver, which never reaches Follow inside it: the row says who it is and offers Follow as
                 // an action, as every person row does (PersonRow).
-                <Pressable
+                <Press
                   key={user.id}
                   accessibilityRole="link"
                   accessibilityLabel={[`${shownName(user)}${streakWords(shownStreak(user, currentUserId))}`, isOfficial(user.id) ? 'official account' : levelLabel(user.profile, ', '), user.isCoach ? 'coach' : ''].filter(Boolean).join(', ')}
@@ -133,7 +134,7 @@ export default function Likes() {
                     )}
                   </View>
                   </>)}
-                </Pressable>
+                </Press>
               );
             })
           )}

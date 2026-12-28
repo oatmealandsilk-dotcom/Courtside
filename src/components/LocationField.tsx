@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { Press } from '@/components/Press';
 import { Field } from '@/components/ui';
 import { AskInput } from '@/features/onboarding/ask/AskBits';
 import { PLACES, searchPlaces } from '@/data/locations';
@@ -247,10 +248,10 @@ export function LocationField({ value, onChange, onSettle, onOpen, row: inRow = 
       {showDetected ? (
         // The town's own centre, never where the phone is (Oct 27 audit #1): a profile keeps a town,
         // not someone's home. detectedLocation is always a town from the built-in list (nearestPlace).
-        <Pressable accessibilityRole="button" onPress={useDetected} style={styles.detected}>
+        <Press accessibilityRole="button" onPress={useDetected} style={styles.detected}>
           <Ionicons name="navigate" size={16} color={colors.brand} />
           <Text style={styles.detectedText}>Use my location · {detectedLocation}</Text>
-        </Pressable>
+        </Press>
       ) : null}
     </View>
   );

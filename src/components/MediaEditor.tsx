@@ -8,6 +8,7 @@ import Animated, { Easing, FadeIn, FadeInUp, FadeOut, ReduceMotion, useAnimatedS
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { Press } from '@/components/Press';
 import type { PickedMedia } from '@/components/MediaPicker';
 import { VideoSurface, type VideoSurfaceHandle } from '@/components/VideoSurface';
 import { framesAt, type Frame } from '@/features/compose/frames';
@@ -1028,10 +1029,10 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
   const frameWords = (
     <View style={styles.words}>
       {(['portrait', 'landscape'] as const).map((o) => (
-        <Pressable key={o} accessibilityRole="radio" accessibilityLabel={o === 'portrait' ? 'Portrait' : 'Landscape'} accessibilityState={{ checked: frame === o }} aria-checked={frame === o} onPress={() => { setFrameTouched(true); setFrame(o); }} style={pressable(styles.word)}>
+        <Press key={o} accessibilityRole="radio" accessibilityLabel={o === 'portrait' ? 'Portrait' : 'Landscape'} accessibilityState={{ checked: frame === o }} aria-checked={frame === o} onPress={() => { setFrameTouched(true); setFrame(o); }} style={pressable(styles.word)}>
           <Text style={[styles.wordText, frame === o && styles.wordTextOn]}>{o === 'portrait' ? 'Portrait' : 'Landscape'}</Text>
           {frame === o ? <View style={styles.wordLine} /> : null}
-        </Pressable>
+        </Press>
       ))}
     </View>
   );
@@ -1052,7 +1053,7 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
     zone = (
       <View style={styles.zoneRow}>
         {frameWords}
-        <Pressable accessibilityRole="button" accessibilityLabel="Rotate" onPress={() => setTurns((t) => t + 1)} style={pressable(styles.action)}><Text style={styles.actionText}>Rotate</Text></Pressable>
+        <Press accessibilityRole="button" accessibilityLabel="Rotate" onPress={() => setTurns((t) => t + 1)} style={pressable(styles.action)}><Text style={styles.actionText}>Rotate</Text></Press>
       </View>
     );
   } else if (tool === 'trim') {
@@ -1095,7 +1096,7 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
       <View style={styles.zoneRow}>
         {frameWords}
         {cropChanged || vCropS < 1 ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="Reset crop" onPress={() => { setCrop({ scale: 1, x: 0, y: 0 }); setVCropS(1); }} style={pressable(styles.action)}><Text style={styles.actionText}>Reset</Text></Pressable>
+          <Press accessibilityRole="button" accessibilityLabel="Reset crop" onPress={() => { setCrop({ scale: 1, x: 0, y: 0 }); setVCropS(1); }} style={pressable(styles.action)}><Text style={styles.actionText}>Reset</Text></Press>
         ) : null}
       </View>
     );
@@ -1103,18 +1104,18 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
     zone = (
       <View style={[styles.speedRow, roomy && styles.speedRowDesktop]}>
         {SPEEDS.map((v) => (
-          <Pressable key={v} accessibilityRole="radio" accessibilityLabel={`${v}×`} accessibilityState={{ checked: speed === v }} onPress={() => setSpeed(v)} style={pressable(styles.speedHit)}>
+          <Press reach={false} key={v} accessibilityRole="radio" accessibilityLabel={`${v}×`} accessibilityState={{ checked: speed === v }} onPress={() => setSpeed(v)} style={pressable(styles.speedHit)}>
             <View style={[styles.speedPill, speed === v && styles.speedPillOn]}><Text style={[styles.speedText, speed === v && styles.speedTextOn]}>{v}×</Text></View>
-          </Pressable>
+          </Press>
         ))}
       </View>
     );
   } else {
     zone = (
       <View style={styles.soundRow}>
-        <Pressable accessibilityRole="button" accessibilityLabel={muted ? 'Sound off' : 'Sound on'} onPress={toggleSound} style={styles.soundGlyph}>
+        <Press accessibilityRole="button" accessibilityLabel={muted ? 'Sound off' : 'Sound on'} onPress={toggleSound} style={styles.soundGlyph}>
           <Ionicons name={soundGlyph} size={22} color="white" />
-        </Pressable>
+        </Press>
         <View ref={trackRef} accessibilityRole="adjustable" accessibilityLabel="Sound level" accessibilityValue={{ text: levelText }} accessibilityActions={stepActions} onAccessibilityAction={onStep(stepLevel)} style={styles.levelHit} {...levelDrag.panHandlers}>
           <View style={styles.levelTrack}><View style={[styles.levelFill, { width: `${level * 100}%` }]} /></View>
           <View pointerEvents="none" style={[styles.levelKnob, { left: `${level * 100}%` }]} />
@@ -1139,16 +1140,16 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
     readoutRight = <Text style={styles.readoutStrong}>{text}</Text>;
   } else if (photoEdited) {
     readoutRight = (
-      <Pressable accessibilityRole="button" accessibilityLabel="Reset edits" hitSlop={10} onPress={() => { setTurns(0); setZoom(1); setPan({ x: 0, y: 0 }); setCropS(1); }} style={pressable({})}>
+      <Press accessibilityRole="button" accessibilityLabel="Reset edits" hitSlop={10} onPress={() => { setTurns(0); setZoom(1); setPan({ x: 0, y: 0 }); setCropS(1); }} style={pressable({})}>
         <Text style={styles.actionText}>Reset</Text>
-      </Pressable>
+      </Press>
     );
   }
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]} onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); if (w > 0 && w !== ownWidth) setOwnWidth(w); }}>
       <View style={[styles.bar, column]}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={onBack} style={styles.barSide}><Ionicons name="chevron-back" size={26} color="white" /></Pressable>
+        <Press accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={onBack} style={styles.barSide}><Ionicons name="chevron-back" size={26} color="white" /></Press>
         <View style={styles.barTitle}><View style={styles.ball} /><Text style={styles.barTitleText}>{isVideo ? 'Edit clip' : 'Edit photo'}</Text></View>
         <Pressable accessibilityRole="button" accessibilityLabel={doneLabel} accessibilityState={{ disabled: busy }} disabled={busy} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} onPress={() => { void done(); }} style={({ pressed }) => [styles.next, busy && { opacity: 0.5 }, pressed && !busy && styles.pressed]}><Text style={styles.nextText}>{doneLabel}</Text></Pressable>
       </View>
@@ -1255,9 +1256,9 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
         {isVideo && zoomShown ? <View pointerEvents="none" style={[styles.zoomBadge, { top: boxOff.y + 10 }]}><Text style={styles.zoomBadgeText}>{crop.scale.toFixed(1)}×</Text></View> : null}
         {isVideo ? (
           // The feed's own sound disc, in the picture's own corner.
-          <Pressable accessibilityRole="button" accessibilityLabel={muted ? 'Sound off' : 'Sound on'} onPress={toggleSound} style={[styles.soundHit, { right: boxOff.x + 16, top: boxOff.y + 12 }]}>
+          <Press reach={false} accessibilityRole="button" accessibilityLabel={muted ? 'Sound off' : 'Sound on'} onPress={toggleSound} style={[styles.soundHit, { right: boxOff.x + 16, top: boxOff.y + 12 }]}>
             <View style={styles.soundDisc}><Ionicons name={soundGlyph} size={19} color="white" /></View>
-          </Pressable>
+          </Press>
         ) : null}
         {busy ? <View style={styles.busy}><Text style={styles.busyText}>Cutting…</Text></View> : null}
       </View>
@@ -1277,10 +1278,10 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
         {isVideo ? (
           <View ref={railRef} onLayout={() => placeRef.current(false)} style={[styles.rail, roomy && styles.railDesktop]}>
             {TOOLS.map(({ key, label, icon }) => (
-              <Pressable key={key} ref={(node) => { wordRefs.current[key] = node; }} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: tool === key }} onPress={() => switchTool(key)} style={pressable(styles.word)}>
+              <Press key={key} ref={(node) => { wordRefs.current[key] = node; }} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: tool === key }} onPress={() => switchTool(key)} style={pressable(styles.word)}>
                 <Ionicons name={tool === key ? (icon.replace('-outline', '') as keyof typeof Ionicons.glyphMap) : icon} size={22} color={tool === key ? colors.onMedia : 'rgba(255,255,255,0.62)'} />
                 <Text style={[styles.wordText, tool === key && styles.wordTextOn]}>{label}</Text>
-              </Pressable>
+              </Press>
             ))}
             <Animated.View pointerEvents="none" style={[styles.railLine, railLineStyle]} />
           </View>

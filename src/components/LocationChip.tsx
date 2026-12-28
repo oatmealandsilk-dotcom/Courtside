@@ -1,7 +1,8 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { Press } from '@/components/Press';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { webHitArea } from '@/lib/webHitArea';
 
@@ -20,21 +21,21 @@ export function LocationLink({ value, onPress, onClear, court = false }: { value
   if (!value) {
     return (
       // 44 tall to a finger: the slop on an iPhone, padding taken back by margins on the website (it ignores hitSlop).
-      <Pressable accessibilityRole="button" accessibilityLabel="Add location" hitSlop={ADD_SLOP} onPress={onPress} style={[styles.link, webHitArea(ADD_SLOP.top, ADD_SLOP.left)]}>
+      <Press reach={false} accessibilityRole="button" accessibilityLabel="Add location" hitSlop={ADD_SLOP} onPress={onPress} style={[styles.link, webHitArea(ADD_SLOP.top, ADD_SLOP.left)]}>
         <Ionicons name="location-outline" size={14} color={colors.brand} />
         <Text style={styles.linkText}>Add location</Text>
-      </Pressable>
+      </Press>
     );
   }
   return (
     <View style={styles.link}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Location: ${value}. Tap to change it`} hitSlop={8} onPress={onPress} style={styles.set}>
+      <Press accessibilityRole="button" accessibilityLabel={`Location: ${value}. Tap to change it`} hitSlop={8} onPress={onPress} style={styles.set}>
         {court ? <CourtGlyph size={13} color={colors.brand} /> : <Ionicons name="location" size={14} color={colors.brand} />}
         <Text style={styles.setText} numberOfLines={1}>{value}</Text>
-      </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel="Remove location" hitSlop={10} onPress={onClear}>
+      </Press>
+      <Press accessibilityRole="button" accessibilityLabel="Remove location" hitSlop={10} onPress={onClear}>
         <Ionicons name="close-circle" size={16} color={colors.textFaint} />
-      </Pressable>
+      </Press>
     </View>
   );
 }

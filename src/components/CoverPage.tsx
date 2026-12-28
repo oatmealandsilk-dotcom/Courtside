@@ -1,10 +1,10 @@
-import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Image, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Modal, Platform, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Press } from '@/components/Press';
 import { Button } from '@/components/ui';
 import { COVER_CELLS, CoverScrubber } from '@/components/CoverScrubber';
 import { VideoSurface, type VideoSurfaceHandle } from '@/components/VideoSurface';
@@ -117,9 +117,9 @@ export function CoverPage({ visible, uri, from, to, start, photo, ratio, fit, cr
         <View style={styles.column}>
           <View style={[styles.bar, { paddingTop: isPhone ? insets.top + spacing.xl : Platform.OS !== 'web' ? Math.max(insets.top + spacing.xl, spacing.sm + spacing.xxl) : spacing.sm + spacing.xxl }]}>
             <View style={styles.barLeft}>
-              <Pressable accessibilityRole="button" accessibilityLabel="Cancel" onPress={onCancel} hitSlop={10} style={({ pressed }) => [styles.close, pressed && { opacity: PRESS_DIM }]}>
+              <Press accessibilityRole="button" accessibilityLabel="Cancel" onPress={onCancel} hitSlop={10} style={styles.close}>
                 <Ionicons name="close" size={26} color={colors.text} />
-              </Pressable>
+              </Press>
               <Text accessibilityRole="header" style={styles.title}>Cover</Text>
             </View>
             <Button label="Done" onPress={onDone} />
@@ -138,10 +138,10 @@ export function CoverPage({ visible, uri, from, to, start, photo, ratio, fit, cr
             {end > from
               ? <CoverScrubber uri={uri} from={from} to={end} at={at} onScrub={scrub} onSettle={settle} onStep={step} hideWindow={showPhoto && !!photo} />
               : <View style={styles.stripWaiting} />}
-            <Pressable accessibilityRole="button" accessibilityLabel={photo ? 'Choose another photo' : 'Use a photo instead'} onPress={onUpload} style={({ pressed }) => [styles.link, pressed && { opacity: PRESS_DIM }]}>
+            <Press accessibilityRole="button" accessibilityLabel={photo ? 'Choose another photo' : 'Use a photo instead'} onPress={onUpload} style={styles.link}>
               <Ionicons name="image-outline" size={16} color={colors.textMuted} />
               <Text style={styles.linkText}>{photo ? 'Choose another photo' : 'Use a photo instead'}</Text>
-            </Pressable>
+            </Press>
           </View>
         </View>
       </View>

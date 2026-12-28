@@ -4,6 +4,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { Press } from '@/components/Press';
 import { DragSheet } from '@/components/DragSheet';
 import { Field, GlideHeight } from '@/components/ui';
 import { Image as ExpoImage } from 'expo-image';
@@ -131,21 +132,21 @@ export default function Ask() {
               <Reanimated.View entering={FadeIn.duration(220)} exiting={FadeOut.duration(140)} style={styles.media}>
                 {media.thumb ? <ExpoImage source={{ uri: media.thumb }} style={StyleSheet.absoluteFill} contentFit="cover" /> : <View style={[StyleSheet.absoluteFill, styles.mediaBlank]} />}
                 {media.kind === 'video' ? <View style={styles.play}><Ionicons name="play" size={22} color={colors.onMedia} /></View> : null}
-                <Pressable accessibilityRole="button" accessibilityLabel={media.kind === 'video' ? 'Remove the video' : 'Remove the photo'} hitSlop={10} onPress={() => { haptics.untap(); setMedia(null); }} style={({ pressed }) => [styles.unpick, pressed && { opacity: PRESS_DIM }]}>
+                <Press accessibilityRole="button" accessibilityLabel={media.kind === 'video' ? 'Remove the video' : 'Remove the photo'} hitSlop={10} onPress={() => { haptics.untap(); setMedia(null); }} style={styles.unpick}>
                   <Ionicons name="close" size={16} color={colors.onMedia} />
-                </Pressable>
+                </Press>
               </Reanimated.View>
             ) : null}
             {poll ? (
-              <Section title="Poll" right={<Pressable accessibilityRole="button" accessibilityLabel="Remove the poll" hitSlop={REMOVE_SLOP} onPress={() => setPoll(null)}><WebHitLayer slop={REMOVE_SLOP} /><Text style={styles.remove}>Remove</Text></Pressable>}>
+              <Section title="Poll" right={<Press reach={false} accessibilityRole="button" accessibilityLabel="Remove the poll" hitSlop={REMOVE_SLOP} onPress={() => setPoll(null)}><WebHitLayer slop={REMOVE_SLOP} /><Text style={styles.remove}>Remove</Text></Press>}>
                 {poll.map((option, i) => (
                   <Field key={i} soft value={option} onChangeText={(v) => setPoll((p) => p && p.map((o, j) => (j === i ? v.slice(0, 80) : o)))} placeholder={`Option ${i + 1}`} />
                 ))}
                 {poll.length < 4 ? (
-                  <Pressable accessibilityRole="button" hitSlop={ADD_OPTION_SLOP} onPress={() => setPoll((p) => (p && p.length < 4 ? [...p, ''] : p))} style={styles.link}>
+                  <Press reach={false} accessibilityRole="button" hitSlop={ADD_OPTION_SLOP} onPress={() => setPoll((p) => (p && p.length < 4 ? [...p, ''] : p))} style={styles.link}>
                     <WebHitLayer slop={ADD_OPTION_SLOP} />
                     <Ionicons name="add" size={18} color={colors.brand} /><Text style={styles.linkText}>Add an option</Text>
-                  </Pressable>
+                  </Press>
                 ) : null}
             </Section>
           ) : null}

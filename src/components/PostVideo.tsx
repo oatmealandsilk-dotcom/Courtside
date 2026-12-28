@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Press } from '@/components/Press';
 import { useSoundMuted } from '@/features/feed/sound';
 import { Animated, Modal, PanResponder, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Reanimated, { Easing, FadeOut, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -240,9 +241,9 @@ export function PostVideo({ uri, poster, active, preload = false, trimStart, tri
   // Only the round button itself takes the tap; around it the tap reaches the picture.
   const bigButton = (
     <View style={styles.centre} pointerEvents="box-none">
-      <Pressable accessibilityRole="button" accessibilityLabel={paused ? 'Play' : 'Pause'} onPress={togglePause} hitSlop={16} style={styles.big}>
+      <Press accessibilityRole="button" accessibilityLabel={paused ? 'Play' : 'Pause'} onPress={togglePause} hitSlop={16} style={styles.big}>
         <Ionicons name={paused ? 'play' : 'pause'} size={44} color="white" style={styles.bigGlyph} />
-      </Pressable>
+      </Press>
     </View>
   );
   const controls = (
@@ -255,13 +256,13 @@ export function PostVideo({ uri, poster, active, preload = false, trimStart, tri
           <View style={{ flex: 1 }} />
           {/* Posted without sound: it stays silent, and there is no button to say otherwise. */}
           {silent ? null : (
-            <Pressable accessibilityRole="button" accessibilityLabel={muted ? 'Unmute' : 'Mute'} hitSlop={10} onPress={() => { setMuted((m) => !m); reveal(); }} style={styles.small}>
+            <Press accessibilityRole="button" accessibilityLabel={muted ? 'Unmute' : 'Mute'} hitSlop={10} onPress={() => { setMuted((m) => !m); reveal(); }} style={styles.small}>
               <Ionicons name={muted ? 'volume-mute' : 'volume-high'} size={18} color="white" />
-            </Pressable>
+            </Press>
           )}
-          <Pressable accessibilityRole="button" accessibilityLabel={full ? 'Leave full screen' : 'Full screen'} hitSlop={10} onPress={() => (full ? closeFull() : openFull())} style={styles.small}>
+          <Press accessibilityRole="button" accessibilityLabel={full ? 'Leave full screen' : 'Full screen'} hitSlop={10} onPress={() => (full ? closeFull() : openFull())} style={styles.small}>
             <Ionicons name={full ? 'contract' : 'expand'} size={18} color="white" />
-          </Pressable>
+          </Press>
         </View>
         <View {...scrub.panHandlers} onLayout={(e) => { trackWidth.current = Math.max(1, e.nativeEvent.layout.width); trackW.value = e.nativeEvent.layout.width; }} style={styles.trackHit}>
           <View style={styles.track}>

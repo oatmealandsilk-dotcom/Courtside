@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react
 import Animated, { Easing, FadeIn, interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { FoldChevron } from '@/components/ui/FoldChevron';
 import { Avatar } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
 import { Collapse } from '@/components/ui/Collapse';
@@ -95,7 +96,7 @@ export function Line({ name, icon, title, sub, muted = false, state, onToggle, d
           {open && done ? (
             <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.done, { color: brandOn(colors.bgElevated) }]}>Done</Text>
           ) : (
-            <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={colors.textMuted} />
+            <FoldChevron open={open} size={18} color={colors.textMuted} />
           )}
         </Pressable>
         <Collapse open={open}>

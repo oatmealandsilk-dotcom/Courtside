@@ -1,7 +1,8 @@
-import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
+import { PRESS_SHRINK } from '@/theme/press';
 import { usePaneRested } from '@/features/navigation/usePaneRested';
 import React, { useRef, useState, type RefObject } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { Press } from '@/components/Press';
 import { SwipePressable } from '@/components/SwipePressable';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -189,21 +190,21 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
   // "Can't make it": your spot back, out of the chat, and a note to the poster (see useLeaveHit).
   const cantMakeIt = useLeaveHit(hit);
   return (
-    <SwipePressable ref={cardRef} accessible={linked} accessibilityRole={linked ? 'link' : undefined} disabled={!linked} onPress={linked ? () => router.push(`/hit-request/${hit.id}`) : undefined} style={({ pressed }) => [styles.card, fill && styles.cardFill, flat && styles.cardFlat, pressed && { opacity: PRESS_DIM }]}>
+    <Press ref={cardRef} accessible={linked} accessibilityRole={linked ? 'link' : undefined} disabled={!linked} onPress={linked ? () => router.push(`/hit-request/${hit.id}`) : undefined} style={[styles.card, fill && styles.cardFill, flat && styles.cardFlat]}>
       {/* Who, with the paper plane and the flag beside the name; when, under it, across the
           card's full width, so "Tomorrow 9:00 AM" stays on one line on a small phone and the
           name is never cut to "Sam Ortiz is lookin…" (Oct 5). The section says it is a hit.
           The two icons are bare (Oct 7), in faint ink with no disc behind them, so the time is
           what the eye lands on; a press still shows the disc. */}
       <View style={styles.head}>
-        <SwipePressable accessibilityRole={openPoster ? 'link' : undefined} accessibilityLabel={openPoster ? `Open ${author!.name}'s profile` : undefined} disabled={!openPoster} onPress={(e) => { e.stopPropagation?.(); openPoster?.(); }}>
+        <Press accessibilityRole={openPoster ? 'link' : undefined} accessibilityLabel={openPoster ? `Open ${author!.name}'s profile` : undefined} disabled={!openPoster} onPress={(e) => { e.stopPropagation?.(); openPoster?.(); }}>
           <Avatar name={author?.name ?? '?'} seed={author?.avatarSeed ?? hit.id} uri={author?.avatarUrl} size={40} />
-        </SwipePressable>
+        </Press>
         <View style={styles.headWords}>
           <View style={styles.whoRow}>
-            <SwipePressable accessibilityRole={openPoster ? 'link' : undefined} accessibilityLabel={openPoster ? `${author!.name} is looking for a hit. Open profile` : undefined} disabled={!openPoster} onPress={(e) => { e.stopPropagation?.(); openPoster?.(); }} style={styles.whoPress}>
+            <Press accessibilityRole={openPoster ? 'link' : undefined} accessibilityLabel={openPoster ? `${author!.name} is looking for a hit. Open profile` : undefined} disabled={!openPoster} onPress={(e) => { e.stopPropagation?.(); openPoster?.(); }} style={styles.whoPress}>
               <Text style={[styles.who, mine && styles.whoMine]} numberOfLines={1}>{mine ? 'Your hit' : author?.name ?? 'A player'}</Text>
-            </SwipePressable>
+            </Press>
             <View style={styles.spacer} />
             {open ? <SwipePressable accessibilityRole="button" accessibilityLabel="Send this hit to a chat" hitSlop={6} onPress={(e) => { e.stopPropagation?.(); router.push({ pathname: '/share', params: { kind: 'hit-request', id: hit.id } }); }} style={({ pressed }) => [styles.icon, pressed && styles.iconPressed]}>
               <Ionicons name="paper-plane-outline" size={18} color={colors.textFaint} />
@@ -251,10 +252,10 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
             </View>
           ) : null}
           {mine && ((hit.audience === 'invite_first' && left > 0) || saved > 0) ? (
-            <SwipePressable accessibilityRole="button" accessibilityLabel={saved ? 'Let anyone take it now' : 'Open to everyone now'} onPress={(e) => { e.stopPropagation?.(); confirm({ ...(saved ? { title: 'Let anyone take it now?', message: 'The spot is no longer saved. The people you invited can still join if there’s room.', confirmLabel: 'Let anyone take it' } : { title: 'Open to everyone now?', message: 'It shows at its court, in Open hits and on the map, for everyone, not just the people you invited.', confirmLabel: 'Open it' }), onConfirm: () => { void actions.openHitNow(hit.id); } }); }} style={({ pressed }) => [styles.openNow, pressed && { opacity: PRESS_DIM }]}>
+            <Press accessibilityRole="button" accessibilityLabel={saved ? 'Let anyone take it now' : 'Open to everyone now'} onPress={(e) => { e.stopPropagation?.(); confirm({ ...(saved ? { title: 'Let anyone take it now?', message: 'The spot is no longer saved. The people you invited can still join if there’s room.', confirmLabel: 'Let anyone take it' } : { title: 'Open to everyone now?', message: 'It shows at its court, in Open hits and on the map, for everyone, not just the people you invited.', confirmLabel: 'Open it' }), onConfirm: () => { void actions.openHitNow(hit.id); } }); }} style={styles.openNow}>
               <Ionicons name="earth-outline" size={15} color={colors.text} />
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.openNowText}>{saved ? 'Let anyone take it now' : 'Open to everyone now'}</Text>
-            </SwipePressable>
+            </Press>
           ) : null}
         </View>
       ) : null}
@@ -321,7 +322,7 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
           </SwipePressable>
         )}
       </View>
-    </SwipePressable>
+    </Press>
   );
 }
 

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { CopyMark, useCopied } from '@/components/CopyMark';
 import { plainList } from '@/components/plain/settingsCard';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
@@ -59,6 +60,7 @@ const numbersOf = (row: LinkStatRow, range: Range) => (range === 'all'
  */
 export default function AdminLinks() {
   const styles = useThemedStyles(styleDefinitions);
+  const { copied, say } = useCopied();
   const { currentUser } = useApp();
   const [range, setRange] = useState<Range>('7');
   // The 7-day and 30-day answers; all-time numbers come with either.
@@ -111,11 +113,11 @@ export default function AdminLinks() {
     return <Screen title="Links" compactTitle onBack={() => goBack()}><EmptyState icon="lock-closed-outline" title="Admins only" /></Screen>;
   }
 
-  const copy = async (path: string, title: string) => {
+  const copy = async (path: string) => {
     try {
       await Clipboard.setStringAsync(`https://${path}`);
       haptics.tap();
-      showToast({ title: `Copied the ${title} link`, icon: 'link-outline' });
+      say(path);
     } catch {
       // A browser that refuses the clipboard: the address stays on screen to copy by hand.
       showToast({ title: 'Couldn’t copy. Hold the link to copy it.', icon: 'alert-circle-outline' });
@@ -138,13 +140,13 @@ export default function AdminLinks() {
             </View>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`Copy the ${l.title} link`}
+              accessibilityLabel={copied === l.path ? `Copied the ${l.title} link` : `Copy the ${l.title} link`}
               hitSlop={8}
-              onPress={() => void copy(l.path, l.title)}
+              onPress={() => void copy(l.path)}
               style={({ pressed }) => [styles.copy, pressed && { backgroundColor: colors.border }]}
             >
-              <Ionicons name="copy-outline" size={14} color={colors.text} />
-              <Text style={styles.copyText}>Copy</Text>
+              <CopyMark done={copied === l.path} color={colors.text} />
+              <Text style={styles.copyText} accessibilityLiveRegion="polite">{copied === l.path ? 'Copied' : 'Copy'}</Text>
             </Pressable>
           </View>
         ))}
@@ -249,7 +251,8 @@ const styleDefinitions = StyleSheet.create({
   words: { flex: 1, gap: 1, minWidth: 0 },
   name: { ...typography.bodyStrong, color: colors.text },
   meta: { ...typography.small, color: colors.textMuted },
-  copy: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 32, paddingHorizontal: 12, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surfaceAlt },
+  // One width whichever it says, so nothing beside it moves.
+  copy: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minWidth: 88, gap: 4, height: 32, paddingHorizontal: 12, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surfaceAlt },
   copyText: { ...typography.smallStrong, color: colors.text },
   range: { paddingTop: spacing.xl, paddingBottom: spacing.md },
   statRow: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingVertical: spacing.md, paddingHorizontal: spacing.md },

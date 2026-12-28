@@ -1,3 +1,4 @@
+import { Press } from '@/components/Press';
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -165,9 +166,9 @@ export default function Peek() {
               <BrandMark size={26} />
               <Text style={styles.wordmark}>CourtSide</Text>
             </View>
-            <Pressable accessibilityRole="button" hitSlop={10} onPress={() => { void signUp(null, false); }}>
+            <Press accessibilityRole="button" hitSlop={10} onPress={() => { void signUp(null, false); }}>
               <Text style={styles.signIn}>Log in</Text>
-            </Pressable>
+            </Press>
           </View>
 
           <View style={styles.hero}>
@@ -180,9 +181,9 @@ export default function Peek() {
               <View style={[styles.pill, styles.pillOn]}>
                 <Ionicons name="navigate" size={14} color={colors.brand} />
                 <Text style={[styles.pillText, styles.pillOnText]}>Nearest first</Text>
-                <Pressable accessibilityRole="button" accessibilityLabel="Stop using my location" hitSlop={10} onPress={() => setNear(null)}>
+                <Press accessibilityRole="button" accessibilityLabel="Stop using my location" hitSlop={10} onPress={() => setNear(null)}>
                   <Ionicons name="close" size={15} color={colors.brand} />
-                </Pressable>
+                </Press>
               </View>
             ) : PLAIN_ASK ? (
               // No boxes: words with their arrow, in ink, not a green pill.
@@ -262,9 +263,9 @@ export default function Peek() {
         ) : (
         <View style={styles.stickyInner}>
           <Button label="Create a free account" full onPress={() => { void signUp(null, true); }} />
-          <Pressable accessibilityRole="button" hitSlop={8} onPress={() => { void signUp(null, false); }} style={styles.already}>
+          <Press accessibilityRole="button" hitSlop={8} onPress={() => { void signUp(null, false); }} style={styles.already}>
             <Text style={styles.alreadyText}>Already on CourtSide? <Text style={styles.alreadyLink}>Log in</Text></Text>
-          </Pressable>
+          </Press>
         </View>
         )}
       </View>
@@ -351,9 +352,9 @@ function JoinPrompt({ hit, onClose, onGo }: { hit: PeekHit | null; onClose: () =
           <Text style={styles.sheetNote}>It takes a minute. Once you’re in, the app opens on this hit and joins it for you. Add your birthday when you sign up: hits with players you don’t follow yet are for players 18 and over.</Text>
           <Button label="Create a free account" full onPress={() => onGo(true)} />
           <Button label="I already have an account" variant="secondary" full onPress={() => onGo(false)} />
-          <Pressable accessibilityRole="button" hitSlop={8} onPress={onClose} style={styles.already}>
+          <Press accessibilityRole="button" hitSlop={8} onPress={onClose} style={styles.already}>
             <Text style={styles.alreadyText}>Not now</Text>
-          </Pressable>
+          </Press>
         </View>
         )}
       </Animated.View>

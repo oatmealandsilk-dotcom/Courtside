@@ -1,9 +1,10 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { Press } from '@/components/Press';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { DragSheet } from '@/components/DragSheet';
 import { FormRow } from '@/components/FormRow';
@@ -180,9 +181,9 @@ export default function EditPost() {
         <View style={styles.headerRow}>
           <Text style={styles.heading}>{isQuestion ? 'Edit thread' : post?.kind === 'clip' ? 'Edit clip' : 'Edit post'}</Text>
           {/* 44 to a finger: the slop on an iPhone, padding taken back by margins on the website (it ignores hitSlop). */}
-          <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={11} onPress={() => setCloseSignal((n) => n + 1)} style={webHitArea(11)}>
+          <Press reach={false} accessibilityRole="button" accessibilityLabel="Close" hitSlop={11} onPress={() => setCloseSignal((n) => n + 1)} style={webHitArea(11)}>
             <Ionicons name="close" size={22} color={colors.textMuted} />
-          </Pressable>
+          </Press>
         </View>
       }
     >

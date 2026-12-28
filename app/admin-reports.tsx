@@ -1,3 +1,4 @@
+import { Press } from '@/components/Press';
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useCallback, useState } from 'react';
@@ -443,9 +444,9 @@ function ReportedChatCard({ chat, showAll, lines, onShowAll, styles, users, busy
                 // The photos themselves, small; a tap opens them full screen.
                 <View style={styles.photoRow}>
                   {m.photos.map((p, j) => (
-                    <Pressable key={j} accessibilityRole="imagebutton" accessibilityLabel={`Photo ${j + 1} of ${m.photos!.length}. Open`} onPress={() => onOpenPhotos(m.photos!, j, m.body || undefined)} style={styles.photoThumb}>
+                    <Press key={j} accessibilityRole="imagebutton" accessibilityLabel={`Photo ${j + 1} of ${m.photos!.length}. Open`} onPress={() => onOpenPhotos(m.photos!, j, m.body || undefined)} style={styles.photoThumb}>
                       <ChatPhotoImage photo={p} />
-                    </Pressable>
+                    </Press>
                   ))}
                 </View>
               ) : null}
@@ -500,9 +501,9 @@ function SavedCopy({ chat, copies, flagged, styles, users, onOpenPhotos }: {
           {c.photos?.length ? (
             <View style={styles.photoRow}>
               {c.photos.map((p, j) => (
-                <Pressable key={j} accessibilityRole="imagebutton" accessibilityLabel={`Photo ${j + 1} of ${c.photos!.length}. Open`} onPress={() => onOpenPhotos(c.photos!, j, c.body || undefined)} style={styles.photoThumb}>
+                <Press key={j} accessibilityRole="imagebutton" accessibilityLabel={`Photo ${j + 1} of ${c.photos!.length}. Open`} onPress={() => onOpenPhotos(c.photos!, j, c.body || undefined)} style={styles.photoThumb}>
                   <ChatPhotoImage photo={p} />
-                </Pressable>
+                </Press>
               ))}
             </View>
           ) : null}
