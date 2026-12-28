@@ -1,5 +1,6 @@
-import type { Conversation, HitRequest, ID, Message, Post, User } from '@/data/types';
+import type { Conversation, FeedGroup, HitRequest, ID, Message, Post, User } from '@/data/types';
 import { postWord } from '@/features/posts/postWord';
+import { readAskWhen } from '@/features/messages/askWhen';
 import { readGroupInvite } from '@/features/groups/inviteMessage';
 import { knownLinkTitle } from './linkPreview';
 import { cardOnlyLink, profileInLink } from './profileLink';
@@ -73,6 +74,7 @@ export function messageSummary(m?: Message, post?: Pick<Post, 'kind' | 'videoUrl
   // A group invite's words carry its link: the inbox says what it is instead.
   const invite = m.kind === 'text' ? readGroupInvite(m.body) : null;
   if (invite) return `Group invite: ${invite.name}`;
+  if (m.kind === 'text' && readAskWhen(m.body)) return 'When works? Tap to vote';
   // A message that is only a link reads as what it links to ("Sliding on clay…"), never as its address.
   const link = m.kind === 'text' ? cardOnlyLink(m.body) : null;
   if (link && profileInLink(link.url)) return 'Shared a profile';
@@ -213,6 +215,9 @@ export function groupLockNote(whos: Named[], pickedAlready = false): string {
 export const othersIn = (c: Conversation, users: User[], me: ID | null) =>
   c.participantIds.filter((id) => id !== me).map((id) => users.find((u) => u.id === id)).filter((u): u is User => !!u);
 
+/** A group chat's own picture, if it has one: a group's chat (migration 273) takes the group's photo. */
+export const chatPhoto = (c: Conversation, feedGroups: FeedGroup[]): string | undefined => (c.feedGroupId ? feedGroups.find((g) => g.id === c.feedGroupId)?.look?.photoUrl : undefined) ?? c.photoUrl;
+
 /** A group's name: the one it was given, or its people ("Mira, Dev & Nadia", "Mira, Dev + 3"). */
 export function groupName(c: Conversation, users: User[], me: ID | null): string {
   if (c.title) return c.title;
@@ -251,6 +256,7 @@ export function eventText(m: Message, users: User[], me: ID | null): string {
     case 'photo': return e.on === false ? `${actor} removed the group photo` : `${actor} changed the group photo`;
     case 'admin': return e.on === false ? `${actor} removed ${targets} as an admin` : `${actor} made ${targets} an admin`;
     case 'joined': return m.senderId === me ? 'You’re in for the hit' : `${actor} is in for the hit`;
+    case 'joined-chat': return `${actor} ${e.on ? 'started' : 'joined'} the chat`;
     // The poster called the hit off (migration 151): said in the chat everyone in it already has.
     case 'called-off': return `${actor} called off this hit`;
     default: return m.body;

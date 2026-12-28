@@ -1390,8 +1390,11 @@ export interface ChatPhoto {
  * plain sentence too, for app builds older than this.
  */
 export interface ChatEvent {
-  /** 'called-off': the poster called the hit off (migration 151); the line is theirs, and `hitId` says which hit. */
-  type: 'created' | 'added' | 'removed' | 'left' | 'renamed' | 'photo' | 'admin' | 'joined' | 'called-off';
+  /**
+   * 'called-off': the poster called the hit off (migration 151); the line is theirs, and `hitId` says which hit.
+   * 'joined-chat': someone in the group joined its chat (migration 273); with `on`, they started it.
+   */
+  type: 'joined-chat' | 'created' | 'added' | 'removed' | 'left' | 'renamed' | 'photo' | 'admin' | 'joined' | 'called-off';
   /** Who it was done to: the people added or removed, or made an admin. */
   targetIds?: ID[];
   /** 'called-off': the hit that was called off, so its alert can open this chat. */
@@ -1455,6 +1458,8 @@ export interface Conversation {
   /** A group chat, which may have a name; without one it is called by its members. */
   isGroup?: boolean;
   title?: string;
+  /** The group (its page, /g/<id>) this is the chat of (migration 273): its name, picture and people are the group's. Missing on any other chat. */
+  feedGroupId?: ID;
   /** Who started the group. */
   createdBy?: ID;
   /** A group's admins: they can remove people and make others admins (migration 54). Missing on a database without it. */

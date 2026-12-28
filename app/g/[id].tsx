@@ -2,7 +2,7 @@ import { PRESS_DIM } from '@/theme/press';
 import { Press } from '@/components/Press';
 import { plainList } from '@/components/plain/settingsCard';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -16,11 +16,21 @@ import { MenuSheet } from '@/components/MenuSheet';
 import { Tappable } from '@/components/Tappable';
 import type { FeedGroupCard } from '@/data/types';
 import { INVITE_FULL, inviterName, toastForJoin } from '@/features/groups/GroupInvitesSection';
+import { GroupCover } from '@/features/groups/GroupCover';
+import { ChatSheet } from '@/features/messages/ChatSheet';
+import { isMuted } from '@/features/messages/groupRules';
+import { MUTE_CHOICES, muteUntil } from '@/features/messages/mute';
+import { NextHit } from '@/features/hits/NextHit';
+import { nextGroupHit, nextHitIn } from '@/features/hits/nextHit';
+import { canSeeHitAt } from '@/features/hits/visible';
+import { hoursWords, sum } from '@/features/practiceGroup/hours';
+import { pictureOf, useMemories } from '@/features/practiceGroup/useMemories';
+import { Image as ExpoImage } from 'expo-image';
 import { GroupTile } from '@/features/groups/GroupTile';
 import { groupFailed } from '@/features/groups/groupFailed';
 import { openGroupFeed } from '@/features/groups/openGroupFeed';
 import { reportGroup } from '@/features/groups/reportGroup';
-import { confirm } from '@/lib/confirm';
+import { confirm, confirmAfterMenu } from '@/lib/confirm';
 import { goBack } from '@/lib/goBack';
 import { wayOn } from '@/lib/wayOn';
 import { publicRoute } from '@/features/share/publicRoute';
@@ -28,12 +38,11 @@ import { useApp } from '@/store/AppContext';
 import { MAX_GROUPS } from '@/store/feedGroups';
 import { colors, font, radius, spacing, typography, buttonShape } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { corner } from '@/theme/look';
 import { InkButton, PLAIN_ABOVE, PLAIN_BELOW, PLAIN_MEASURE, PlainActions, TextAction, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { TextScale } from '@/theme/textScale';
-import { usePracticeGroup } from '@/features/practiceGroup/usePracticeGroup';
+import { useGroupHours, usePracticeGroup } from '@/features/practiceGroup/usePracticeGroup';
 import { shownName } from '@/features/people/shownName';
 
 /**
@@ -49,11 +58,13 @@ const SETTLE = Easing.bezier(0.22, 0.61, 0.36, 1);
 /*
  * One group's page, and where its invite link (/g/<id>) lands, in the app or
  * a browser. Someone not in it sees its name and a Join (or Ask to join)
- * button. A member sees who is in it, can open its feed, share the link or
- * leave. Invite opens a sheet (group-invite): the link, and people you follow
- * to send it to in a chat. Its admin also answers requests, removes people and
- * edits it (in a sheet, group-form, opened from Edit in the header).
- * Anyone else can report it from the "…" in the header (App Review 1.2).
+ * button. A member sees what the group is doing (Dec 28, groups first): its
+ * picture with its streak, Chat / Set up a hit / Invite, the next hit, its
+ * photos and clips, then who is in it. Chat joins the group's own chat
+ * (migration 273); nobody is in it until they tap. Invite opens a sheet
+ * (group-invite): the link, and people you follow to send it to in a chat.
+ * Everything else is behind the "…" in the header: Edit and Remove someone
+ * for its admin, mute, leave, and Report (App Review 1.2) for anyone else.
  * Someone invited to it (migration 181; a notification or a phone alert
  * opens here) sees who invited them, with Join / Not now in place of Join.
  */
@@ -61,9 +72,14 @@ const SETTLE = Easing.bezier(0.22, 0.61, 0.36, 1);
 function GroupPage() {
   const styles = useThemedStyles(styleDefinitions);
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { feedGroups, feedGroupsAsked, feedGroupInvites, users, currentUserId, actions } = useApp();
+  const { feedGroups, feedGroupsAsked, feedGroupInvites, users, currentUserId, conversations, messages, hitRequests, followingIds, blockedIds, mutedIds, seeing, actions } = useApp();
   // Its week and streak (features/practiceGroup), once the database has them.
   const practice = usePracticeGroup();
+  const readHours = useGroupHours();
+  const { memories } = useMemories(id);
+  const [muting, setMuting] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [chatBusy, setChatBusy] = useState(false);
   // While leaving, keep the member page as it was until we slide back
   // (the group drops out of feedGroups before the server answers).
   const [leaving, setLeaving] = useState<typeof feedGroups[number] | null>(null);
@@ -116,6 +132,22 @@ function GroupPage() {
     setBusy(true); setNote(null);
     try { await run(); if (after) setNote(after); } catch (e) { setNote(e instanceof Error ? e.message : 'That didn’t go through.'); } finally { setBusy(false); }
   };
+  // The group's own chat, once you have joined it, and what is planned.
+  const chat = conversations.find((c) => c.feedGroupId === id);
+  const nextHit = group ? nextGroupHit(
+    group,
+    chat ? nextHitIn(chat, messages.filter((m) => m.conversationId === chat.id && !blockedIds.includes(m.senderId)), hitRequests) : undefined,
+    hitRequests,
+    (h) => !blockedIds.includes(h.authorId) && !mutedIds.includes(h.authorId) && canSeeHitAt(h, { usersById: byId, followingIds, currentUserId, seeing }),
+    currentUserId,
+  ) : undefined;
+  const openChat = async () => {
+    if (chat) { router.push(`/messages/${chat.id}`); return; }
+    if (chatBusy) return;
+    setChatBusy(true); setNote(null);
+    try { const chatId = await actions.openGroupChat(id); router.push(`/messages/${chatId}`); } catch (e) { setNote(e instanceof Error ? e.message : 'That didn’t go through.'); } finally { setChatBusy(false); }
+  };
+  const setUpHit = () => router.push({ pathname: '/hit-request/new', params: { group: id, ...(chat ? { chat: chat.id } : null), ...((group?.members.length ?? 0) > 3 ? { format: 'doubles' } : null) } });
   const join = () => act(async () => {
     const out = await actions.joinFeedGroup(id);
     if (out === 'requested') { setNote('Asked. The admin will say yes or no.'); await readCard(); }
@@ -128,15 +160,14 @@ function GroupPage() {
     toastForJoin(out.outcome, invite?.name ?? card?.name ?? 'the group');
     await readCard();
   });
-  const leave = () => confirm({
+  const leave = () => confirmAfterMenu({
     title: `Leave ${group?.name ?? 'this group'}?`,
-    message: group?.ask ? 'You’ll need the admin’s yes to come back.' : 'You can join again with the link.',
+    message: (chat ? 'You leave its chat too. ' : '') + (group?.ask ? 'You’ll need the admin’s yes to come back.' : 'You can join again with the link.'),
     confirmLabel: 'Leave',
     destructive: true,
     onConfirm: async () => {
       setLeaving(group ?? null); setBusy(true); setNote(null);
-      // Back only once you are really out. It didn't go through: the page stays and says so in a toast, since
-      // Leave sits under the whole member list and a line up by the group's name could be out of sight.
+      // Back only once you are really out. It didn't go through: the page stays and says so in a toast.
       try { await actions.leaveFeedGroup(id); goBack('/groups'); } catch (e) {
         setLeaving(null); setBusy(false);
         groupFailed(e);
@@ -167,18 +198,22 @@ function GroupPage() {
   const count = group ? group.members.length : card?.memberCount ?? 0;
   const ask = group ? group.ask : !!card?.ask;
 
+  const isPractice = !!practice && practice !== 'off' && practice.groupId === id;
+  const hours = readHours && readHours !== 'off' && readHours.groupId === id && readHours.shown ? sum(readHours.weeks) : 0;
+  // Its streak and its hours, once there is something to say.
+  const together = [isPractice && practice.streak > 1 ? `${practice.streak} weeks in a row` : '', hours >= 60 ? `${hoursWords(hours - (hours % 60))} together` : ''].filter(Boolean).join(', ');
   const members = `${count} ${count === 1 ? 'member' : 'members'}`;
-  // Its admin edits it; anyone else can report it (the same "…" sheet a profile has).
+  // Everything that is not the group's life is here: edit, mute, leave, report (the same "…" sheet a profile has).
   // From inside, the report names the group's admin; from outside the server works out who runs it.
-  const right = admin ? (
-    <Pressable accessibilityRole="button" accessibilityLabel="Edit group" hitSlop={10} onPress={() => router.push({ pathname: '/group-form', params: { id } })} style={({ pressed }) => [styles.edit, pressed && styles.pillPressed]}>
-      <Text style={styles.editText}>Edit</Text>
+  const right = currentUserId ? (removing ? (
+    <Pressable accessibilityRole="button" accessibilityLabel="Done removing people" hitSlop={10} onPress={() => setRemoving(false)} style={({ pressed }) => [styles.edit, pressed && styles.pillPressed]}>
+      <Text style={styles.editText}>Done</Text>
     </Pressable>
-  ) : currentUserId ? (
+  ) : (
     <Tappable accessibilityLabel="More options" onPress={() => setMenuOpen(true)} hitSlop={10} style={styles.more}>
       <Ionicons name="ellipsis-horizontal" size={24} color={colors.text} />
     </Tappable>
-  ) : undefined;
+  )) : undefined;
   const report = () => reportGroup(actions.reportUser, { id, name: title, description, ownerId: group?.members.find((m) => m.admin)?.id }, true);
 
   // No boxes, someone not in the group: the page states one thing, so it is placed, not stacked under the header.
@@ -191,12 +226,17 @@ function GroupPage() {
           onLayout={visitor ? measureAbove : undefined}
         />
       ) : null}
-      {PLAIN ? (
+      {group ? (
+        <>
+          <GroupCover name={title} look={group.look} photo={group.look?.photoUrl ?? (memories[0] ? pictureOf(memories[0]) : undefined)} line={together || `${members} · ${ask ? 'Ask to join' : 'Open'}`} />
+          {description ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.coverAbout}>{description}</Text> : null}
+        </>
+      ) : PLAIN ? (
         // The group itself, as a profile opens (#26): its picture at the left, the name and its facts beside it,
         // what it is under them on the page's own edge. The same head before and after Join.
         <View style={styles.plainHead}>
           <View style={styles.plainHeadRow}>
-            <GroupTile name={title} look={group?.look ?? card?.look} size={narrow ? 64 : 72} picture />
+            <GroupTile name={title} look={card?.look} size={narrow ? 64 : 72} picture />
             <View style={styles.plainHeadWords}>
               <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={styles.plainTitle} numberOfLines={2}>{title}</Text>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.plainMeta}>{members} · {ask ? 'Ask to join' : 'Open'}</Text>
@@ -206,7 +246,7 @@ function GroupPage() {
         </View>
       ) : (
       <View style={styles.head}>
-        <GroupTile name={title} look={group?.look ?? card?.look} size={88} />
+        <GroupTile name={title} look={card?.look} size={88} />
         <Text style={styles.title} numberOfLines={2}>{title}</Text>
         {description ? <Text style={styles.about}>{description}</Text> : null}
         <Text style={styles.headMeta}>{members} · {ask ? 'Ask to join' : 'Open'}</Text>
@@ -219,17 +259,17 @@ function GroupPage() {
       <Fold open={!!group}>
         <View style={styles.actions}>
           {([
-            { icon: 'play-circle-outline', label: 'Feed', hint: `Open ${title}’s feed`, onPress: () => openGroupFeed(id, { onTop: true }) },
-            { icon: 'add-circle-outline', label: 'Post', hint: `Post to ${title}`, onPress: () => router.push({ pathname: '/compose', params: { group: id } }) },
-            { icon: 'person-add-outline', label: 'Invite', hint: `Invite people to ${title}`, onPress: () => router.push({ pathname: '/group-invite', params: { id } }) },
-            ...(practice !== 'off' && practice !== undefined ? [{ icon: 'flame-outline', label: 'Streak', hint: practice?.groupId === id ? `${title}’s week and streak` : `Make ${title} your practice group`, onPress: () => router.push({ pathname: '/practice-group', params: { group: id } }) }] as const : []),
-          ] as const).map((a) => (
-            <Pressable key={a.label} accessibilityRole="button" accessibilityLabel={a.hint} onPress={a.onPress} style={({ pressed }) => [styles.action, pressed && styles.pressed]}>
-              <Ionicons name={a.icon} size={22} color={colors.brand} />
-              <Text style={styles.actionText}>{a.label}</Text>
+            { label: chat ? 'Chat' : 'Join chat', hint: chat ? `Open ${title}’s chat` : `Join ${title}’s chat`, main: true, onPress: () => { void openChat(); } },
+            { label: 'Set up a hit', hint: `Set up a hit with ${title}`, main: false, onPress: setUpHit },
+            { label: 'Invite', hint: `Invite people to ${title}`, main: false, onPress: () => router.push({ pathname: '/group-invite', params: { id } }) },
+          ]).map((a) => (
+            <Pressable key={a.hint} accessibilityRole="button" accessibilityLabel={a.hint} accessibilityState={a.main ? { busy: chatBusy } : undefined} disabled={a.main && chatBusy} onPress={a.onPress} style={({ pressed }) => [styles.action, a.main && styles.actionMain, (pressed || (a.main && chatBusy)) && styles.pillPressed]}>
+              <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={[styles.actionText, a.main && styles.actionTextMain]}>{a.label}</Text>
             </Pressable>
           ))}
         </View>
+        {/* Said before the first tap: who will be able to read what they write there. */}
+        {chat ? null : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.chatFine}>Anyone who joins this group may be able to join its chat and read all of it.</Text>}
       </Fold>
       {/* It folds away on the tiles' clock (a close runs 50 ms short of its duration: 290 → 240, the tiles' opening;
           the other way 190, their close), so what is under them moves once, one way: it went up, then back down
@@ -299,6 +339,44 @@ function GroupPage() {
       </Fold>
       {note ? <Text style={PLAIN ? styles.visitFine : styles.note} accessibilityLiveRegion="polite">{note}</Text> : null}
 
+      {group && nextHit ? (
+        <>
+          <Text accessibilityRole="header" style={styles.section}>Next hit</Text>
+          <NextHit hit={nextHit} chatId={chat?.id} />
+        </>
+      ) : null}
+      {group ? (
+        <>
+          <View style={styles.sectionRow}>
+            <Text accessibilityRole="header" style={styles.section}>Photos and clips</Text>
+            <Pressable accessibilityRole="link" accessibilityLabel={`Open ${title}’s feed`} hitSlop={10} onPress={() => openGroupFeed(id, { onTop: true })} style={({ pressed }) => pressed && styles.pillPressed}>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionLink}>See all posts</Text>
+            </Pressable>
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.photosBleed} contentContainerStyle={styles.photos}>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Post to ${title}`} onPress={() => router.push({ pathname: '/compose', params: { group: id } })} style={({ pressed }) => [styles.photo, styles.photoAdd, pressed && styles.pillPressed]}>
+              <Ionicons name="add" size={26} color={colors.text} />
+              <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.photoAddText}>Post</Text>
+            </Pressable>
+            {memories.slice(0, 12).map((p) => (
+              <Pressable key={p.id} accessibilityRole="imagebutton" accessibilityLabel={`${p.videoUrl ? 'Clip' : 'Photo'} by ${byId.get(p.authorId)?.name ?? 'a player'}`} onPress={() => router.push({ pathname: '/group-memory', params: { group: id, id: p.id } })} style={({ pressed }) => [styles.photo, pressed && styles.pillPressed]}>
+                <ExpoImage source={{ uri: pictureOf(p) }} contentFit="cover" recyclingKey={p.id} transition={120} style={StyleSheet.absoluteFill} />
+                {p.videoUrl ? <Ionicons name="play" size={16} color={colors.onMedia} style={styles.photoPlay} /> : null}
+              </Pressable>
+            ))}
+          </ScrollView>
+          {practice !== 'off' && practice !== undefined ? (
+            <Pressable accessibilityRole="link" onPress={() => router.push({ pathname: '/practice-group', params: { group: id } })} style={({ pressed }) => [styles.weekRow, pressed && styles.personPressed]}>
+              <View style={styles.words}>
+                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name}>{isPractice ? 'This week' : 'Practice together'}</Text>
+                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>{isPractice ? `${practice.rows.filter((r) => r.goal !== null && r.done >= r.goal).length} of ${practice.rows.length} have played their days` : 'Make this your practice group and keep a streak'}</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={17} color={colors.textFaint} />
+            </Pressable>
+          ) : null}
+        </>
+      ) : null}
+
       {/* An answered request folds away and the rows under it glide up; the last one takes the block with it (sweep Dec 15). */}
       <Fold open={!!group && admin && group.requests.length > 0}>
       {group ? (
@@ -338,7 +416,7 @@ function GroupPage() {
       <Fold open={!!group}>
       {group ? (
         <>
-          <Text style={styles.section}>Members · {group.members.length}</Text>
+          <Text accessibilityRole="header" style={styles.section}>Players · {group.members.length}</Text>
           <View style={styles.card}>
             {/* A member let in or taken out folds in or out; the rows under them glide (sweep Dec 15). */}
             <FoldList items={[...group.members].sort((a, b) => Number(b.id === currentUserId) - Number(a.id === currentUserId) || Number(b.admin) - Number(a.admin))} keyOf={(m) => m.id} render={(m, i) => {
@@ -354,10 +432,10 @@ function GroupPage() {
                       {u ? null : <Text style={styles.meta} numberOfLines={1}>Member</Text>}
                     </View>
                   </Pressable>
-                  {m.admin || (admin && !you) ? (
+                  {m.admin || (removing && !you) ? (
                   <View style={styles.rowEnd}>
                   {m.admin ? <View style={styles.chip}><Text style={styles.chipText}>Admin</Text></View> : null}
-                  {admin && !you ? (
+                  {admin && removing && !you ? (
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={`Remove ${u?.name ?? 'them'}`}
@@ -383,14 +461,20 @@ function GroupPage() {
             }} />
           </View>
 
-          <Pressable accessibilityRole="button" onPress={leave} style={({ pressed }) => [styles.leave, pressed && styles.pressed]}>
-            <Text style={styles.leaveText}>Leave group</Text>
-          </Pressable>
         </>
       ) : null}
       </Fold>
       {visitor ? <View style={styles.visitBelow} /> : null}
-      <MenuSheet visible={menuOpen} onClose={() => setMenuOpen(false)} title={title} items={[{ icon: 'flag-outline', label: 'Report group', danger: true, onPress: report }]} />
+      <MenuSheet visible={menuOpen} onClose={() => setMenuOpen(false)} title={title} items={[
+        ...(admin ? [{ icon: 'create-outline' as const, label: 'Edit group', onPress: () => router.push({ pathname: '/group-form', params: { id } }) }] : []),
+        ...(admin && (group?.members.length ?? 0) > 1 ? [{ icon: 'person-remove-outline' as const, label: 'Remove someone', onPress: () => setRemoving(true) }] : []),
+        ...(chat ? [isMuted(chat)
+          ? { icon: 'notifications-outline' as const, label: 'Unmute the chat', onPress: () => actions.muteChat(chat.id, null) }
+          : { icon: 'notifications-off-outline' as const, label: 'Mute the chat', onPress: () => { setTimeout(() => setMuting(true), 260); } }] : []),
+        ...(group ? [{ icon: 'exit-outline' as const, label: 'Leave group', danger: true, onPress: leave }] : []),
+        ...(admin ? [] : [{ icon: 'flag-outline' as const, label: 'Report group', danger: true, onPress: report }]),
+      ]} />
+      <ChatSheet visible={muting} title="Mute the chat" onClose={() => setMuting(false)} options={MUTE_CHOICES.map((c) => ({ key: c.key, label: c.label, onPress: () => { if (chat) actions.muteChat(chat.id, muteUntil(c.ms)); } }))} />
     </Screen>
   );
 }
@@ -406,10 +490,23 @@ const styleDefinitions = StyleSheet.create({
   title: { ...typography.title, color: colors.text, textAlign: 'center', marginTop: spacing.sm },
   about: { ...typography.body, color: colors.textMuted, textAlign: 'center', lineHeight: 21, maxWidth: 320 },
   headMeta: { ...typography.small, color: colors.textFaint, textAlign: 'center', marginTop: 2 },
-  // Feed, Post, Invite: three small tiles in a row, an icon over a word.
-  actions: { flexDirection: 'row', gap: spacing.sm },
-  action: { flex: 1, height: 68, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', gap: 4 },
-  actionText: { ...typography.smallStrong, color: colors.text },
+  // Chat, Set up a hit, Invite: three buttons in a row, the chat the main one.
+  actions: { flexDirection: 'row', gap: spacing.sm, paddingTop: spacing.lg },
+  action: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', minWidth: 0, minHeight: 44, paddingHorizontal: 6, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
+  actionMain: { backgroundColor: colors.text },
+  actionText: { ...typography.bodyStrong, fontSize: 15, color: colors.text },
+  actionTextMain: { color: colors.bg },
+  chatFine: { ...typography.small, color: colors.textMuted, paddingTop: spacing.sm },
+  coverAbout: { ...typography.body, lineHeight: 21, color: colors.textMuted, paddingTop: spacing.md },
+  sectionRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  sectionLink: { ...typography.smallStrong, fontSize: 14, color: colors.textMuted },
+  photosBleed: { marginHorizontal: -spacing.lg, flexGrow: 0 },
+  photos: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, gap: spacing.sm },
+  photo: { width: 104, height: 130, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.surfaceAlt },
+  photoAdd: { alignItems: 'center', justifyContent: 'center', gap: 2, width: 76 },
+  photoAddText: { ...typography.smallStrong, color: colors.text },
+  photoPlay: { position: 'absolute', right: 8, bottom: 8 },
+  weekRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 60, marginTop: spacing.lg },
   joinBox: { gap: spacing.sm },
   // No boxes: the group's head (picture, name, facts; what it is under them) tight, then a step (24) to who vouches
   // and the answer. A visitor's page has the space above and below it (PlainPage's 1:2); a member's starts at the top.
@@ -463,7 +560,4 @@ const styleDefinitions = StyleSheet.create({
   // Edit, in the header: plain words in the brand colour.
   edit: { paddingHorizontal: 12, height: buttonShape.smallHeight, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },
   editText: { ...typography.smallStrong, color: colors.brand },
-  // Leave: one plain red row at the end, the way a chat group's info page closes.
-  leave: { marginTop: spacing.xl, height: 50, borderRadius: corner(20), alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface },
-  leaveText: { ...typography.bodyStrong, color: colors.danger },
 });
