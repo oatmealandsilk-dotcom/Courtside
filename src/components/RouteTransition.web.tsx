@@ -46,8 +46,16 @@ SHEETS.add('/invite');
 SHEETS.add('/flyby');
 SHEETS.add('/review-request');
 
-/** How long a page just opened takes no taps: its 280 ms slide in, and a little over. */
-const ARRIVING_MS = 350;
+/**
+ * How long each move takes (Dec 28, owner: "The animations between the screens need to be even more optimal"): a page
+ * opening, a page closing (a little quicker: you know where you are going), tab to tab, and sign-in's fade.
+ */
+const OPEN_MS = 240;
+const BACK_MS = 210;
+const TAB_MS = 140;
+const AUTH_MS = 280;
+/** How long a page just opened takes no taps: its slide in, and a little over. */
+const ARRIVING_MS = 300;
 
 /**
  * A page just opened takes no taps while it slides in (sweep Dec 15): the second tap of a double tap on a face (in a
@@ -123,8 +131,7 @@ export function RouteTransition({ children }: { children: React.ReactNode }) {
     const slide = tabToTab || auth ? 0 : wentBack ? -24 : 36;
     // Like the phone (Oct 20 sweep: "pages fade in from blank and sign-in fades more slowly than
     // on the phone"): a page slides in from a light fade (0.65, as tab to tab), never from blank,
-    // over the phone's 280 ms on the app's own ease-out; sign-in fades in 280 ms as the phone's
-    // does. The glass tab bar sits outside this box (AppShell), so it never fades with a page.
+    // on the app's own ease-out; sign-in fades in 280 ms as the phone's does. The glass tab bar sits outside this box (AppShell), so it never fades with a page.
     // The clip player (/reel, a court's reels) slides in over a clip's black, not the white the Feed left behind it: no
     // pale strip down its left edge, no washed-out start (sweep Dec 15). Only while it comes in; going back is as it was.
     const host = !wentBack && pathname.endsWith('/reel') ? content.current?.parentElement ?? null : null;
@@ -134,7 +141,7 @@ export function RouteTransition({ children }: { children: React.ReactNode }) {
       slide
         ? [{ opacity: 0.65, transform: `translate3d(${slide}px,0,0)` }, { opacity: 1, transform: 'translate3d(0,0,0)' }]
         : [{ opacity: auth ? 0 : 0.65 }, { opacity: 1 }],
-      { duration: slide || auth ? 280 : 170, easing: 'cubic-bezier(.22,.61,.36,1)' },
+      { duration: auth ? AUTH_MS : tabToTab ? TAB_MS : wentBack ? BACK_MS : OPEN_MS, easing: 'cubic-bezier(.22,.61,.36,1)' },
     );
     const unblack = () => { if (host) host.style.backgroundColor = hostWas; };
     if (host && animation) { animation.onfinish = unblack; animation.oncancel = unblack; } else unblack();

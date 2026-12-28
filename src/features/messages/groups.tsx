@@ -15,6 +15,7 @@ export {
   GROUP_CAP,
   MAX_PINNED_CHATS,
   MUTED_FOREVER,
+  chatPhoto,
   eventText,
   findDirectChat,
   groupName,
@@ -52,11 +53,15 @@ export {
  * `quiet` (every page, unless it says no): the faces take Avatar's quiet tones, and
  * two people are Instagram's group face, two equal faces corner to corner with
  * the front one ringed in the page colour.
+ *
+ * Three or more others are iMessage's group picture (Dec 28, owner: "make groupchat icons like Instagram and
+ * imessages"): their faces, the first one biggest, in one round tile. Too small for that, it is the two faces.
  */
 export function GroupAvatar({ people, size, photoUrl, name, quiet = true }: { people: User[]; size: number; photoUrl?: string; name?: string; quiet?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const clipId = `gbite${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   if (photoUrl) return <Avatar name={name ?? 'Group'} seed={photoUrl} uri={photoUrl} size={size} quiet={quiet} />;
+  if (people.length > 2 && size >= CLUSTER_MIN) return <Cluster people={people} size={size} />;
   const [a, b] = people;
   if (!a) {
     return (
@@ -116,6 +121,36 @@ export function GroupAvatar({ people, size, photoUrl, name, quiet = true }: { pe
   );
 }
 
+/** The smallest picture that holds three or four faces you can still tell apart. */
+const CLUSTER_MIN = 32;
+
+/** Where each face sits in the round tile (its middle and its width, as parts of the tile's), for three and for four or more. */
+const SPOTS: Record<3 | 4, { x: number; y: number; w: number }[]> = {
+  3: [{ x: 0.34, y: 0.35, w: 0.46 }, { x: 0.75, y: 0.47, w: 0.38 }, { x: 0.48, y: 0.77, w: 0.34 }],
+  4: [{ x: 0.33, y: 0.34, w: 0.43 }, { x: 0.73, y: 0.37, w: 0.34 }, { x: 0.65, y: 0.74, w: 0.33 }, { x: 0.32, y: 0.74, w: 0.29 }],
+};
+
+/** Up to four faces in one round tile, people with a photo first. Each keeps one initial: two would not read this small. */
+function Cluster({ people, size }: { people: User[]; size: number }) {
+  const styles = useThemedStyles(styleDefinitions);
+  const spots = SPOTS[people.length > 3 ? 4 : 3];
+  const shown = [...people.filter((u) => u.avatarUrl), ...people.filter((u) => !u.avatarUrl)].slice(0, spots.length);
+  return (
+    <View style={[styles.cluster, { width: size, height: size, borderRadius: size / 2 }]} accessible={false}>
+      {shown.map((u, i) => {
+        const { x, y, w } = spots[i];
+        const face = Math.round(size * w);
+        return (
+          <View key={u.id} style={[styles.spot, { left: Math.round(size * x - face / 2), top: Math.round(size * y - face / 2), width: face, height: face }]}>
+            <Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={face} plain quiet />
+            {u.avatarUrl ? null : <View style={styles.initial}><Text maxFontSizeMultiplier={1} style={{ ...font('500'), fontSize: Math.round(face * 0.48), color: colors.text }}>{u.name.trim()[0]?.toUpperCase() ?? ''}</Text></View>}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
 /**
  * The back face's outline: a circle of radius `r` (centred at r, r) with a
  * round bite of radius `bite` taken out around the front face's centre (at
@@ -137,5 +172,8 @@ function bitten(r: number, front: number, bite: number): string {
 const styleDefinitions = StyleSheet.create({
   back: { position: 'absolute', left: 0, top: 0 },
   front: { position: 'absolute', right: 0, bottom: 0 },
+  cluster: { backgroundColor: colors.surfaceAlt },
+  spot: { position: 'absolute' },
+  initial: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
   empty: { borderRadius: radius.pill, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
 });

@@ -52,6 +52,8 @@ export const demoHits: HitRequest[] = [
   { id: 'hit-demo-13', authorId: 'u-priya', startsAt: daysFromNowAt(-4, 17), place: at(4), format: 'singles', spots: 1, createdAt: hoursFromNow(-120), joinedIds: [] },
   { id: 'hit-demo-14', authorId: 'u-marcus', startsAt: daysFromNowAt(-6, 9), place: at(2), format: 'hit', spots: 1, createdAt: hoursFromNow(-170), joinedIds: [] },
   { id: 'hit-demo-15', authorId: 'u-priya', startsAt: daysFromNowAt(-8, 18), place: at(5), format: 'singles', spots: 1, createdAt: hoursFromNow(-220), joinedIds: [] },
+  // Mira's hit for the Wakefield crew only, sent in their chat: it is pinned there, on the group's card and on its page.
+  { id: 'hit-demo-16', authorId: 'u-mira', startsAt: daysFromNowAt(5, 9), place: { name: 'Wakefield Courts' }, format: 'doubles', spots: 3, note: 'Doubles, then coffee.', createdAt: minutesAgo(74), joinedIds: ['u-dev'], audience: 'invite_only', invitedIds: [CURRENT_USER_ID, 'u-dev', 'u-june'] },
   // Rosa's hit with no court yet: its town and a town-sized area (0.05°), the way the server keeps one (migration 187).
   { id: 'hit-demo-9', authorId: 'u-rosa', startsAt: tomorrowAt(17), place: { flexible: true, name: 'Court flexible · near Glendale', near: 'Glendale', area: { lat: 34.15, lng: -118.25 } }, levelMin: 3.0, levelMax: 4.0, format: 'hit', spots: 1, note: 'New to LA and still finding courts. Happy to play wherever suits you.', createdAt: hoursFromNow(-3), joinedIds: [] },
 ];

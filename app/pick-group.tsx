@@ -6,7 +6,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { DragSheet } from '@/components/DragSheet';
 import { SheetTitle } from '@/components/sheet/SheetForm';
 import { Avatar, Field } from '@/components/ui';
-import { GROUP_CAP, GroupAvatar, groupLockNote, groupName, isGroupChat, named, othersIn } from '@/features/messages/groups';
+import { GROUP_CAP, GroupAvatar, chatPhoto, groupLockNote, groupName, isGroupChat, named, othersIn } from '@/features/messages/groups';
 import { LockNote } from '@/features/messages/LockNote';
 import { confirm } from '@/lib/confirm';
 import { show as showToast } from '@/lib/toast';
@@ -31,7 +31,7 @@ const SEARCH_FROM = 7;
 export default function PickGroup() {
   const styles = useThemedStyles(styleDefinitions);
   const { user: userId = '' } = useLocalSearchParams<{ user?: string }>();
-  const { users, conversations, currentUserId, blockedIds, actions } = useApp();
+  const { users, conversations, currentUserId, blockedIds, feedGroups, actions } = useApp();
   const [closeSignal, setCloseSignal] = useState(0);
   const dismiss = () => setCloseSignal((n) => n + 1);
   const [search, setSearch] = useState('');
@@ -159,7 +159,7 @@ export default function PickGroup() {
                   onPress={() => add(conversation.id, name)}
                   style={(state) => [styles.row, ((state as { hovered?: boolean }).hovered || state.pressed) && styles.rowOn, off && busy !== conversation.id && styles.rowOff]}
                 >
-                  <GroupAvatar people={people} size={44} photoUrl={conversation.photoUrl} name={name} />
+                  <GroupAvatar people={people} size={44} photoUrl={chatPhoto(conversation, feedGroups)} name={name} />
                   <View style={styles.words}>
                     <Text style={styles.name} numberOfLines={1}>{name}</Text>
                     <Text style={styles.sub} numberOfLines={1}>{sub}</Text>
