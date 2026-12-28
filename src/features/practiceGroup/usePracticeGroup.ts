@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 
-import type { PracticeGroup } from '@/data/types';
+import type { GroupHours, PracticeGroup } from '@/data/types';
 import { weekKey } from '@/features/commit/week';
 import { useDemoFriends } from '@/features/three/three';
 import { isSupabaseConfigured } from '@/lib/supabase';
@@ -23,6 +23,20 @@ export function usePracticeGroup(on = true): PracticeGroup | null | 'off' | unde
     return () => sub.remove();
   }, [on, currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
   return practiceGroup;
+}
+
+/** Its hours, read at the same moments. */
+export function useGroupHours(): GroupHours | null | 'off' | undefined {
+  const { currentUserId, practiceGroup, groupHours, sessions, actions } = useApp();
+  const mine = sessions.filter((s) => s.userId === currentUserId && s.kind !== 'fitness').map((s) => `${s.id}${s.day}${s.minutes}`).join();
+  const group = practiceGroup && practiceGroup !== 'off' ? practiceGroup.groupId : null;
+  useEffect(() => { if (currentUserId && group) void actions.loadGroupHours(); }, [currentUserId, group, mine]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!currentUserId || !group) return undefined;
+    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') void actions.loadGroupHours(); });
+    return () => sub.remove();
+  }, [currentUserId, group]); // eslint-disable-line react-hooks/exhaustive-deps
+  return groupHours;
 }
 
 /**

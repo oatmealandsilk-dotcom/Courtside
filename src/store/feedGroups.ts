@@ -5,10 +5,10 @@ import { isLocalMedia, remote, uploadMedia } from '@/data/remote';
 import { demoDiscoverGroups, demoGroups } from '@/data/mock/groups';
 import { demoGroupInvites } from '@/data/mock/groupInvites';
 import { demoNewPlayer } from '@/data/api';
-import type { Comment, DiscoverGroup, FeedGroup, FeedGroupCard, FeedGroupInvite, GroupInviteAnswer, GroupLook, ID, Notification, Post, PracticeGroup, PracticeSession } from '@/data/types';
+import type { Comment, DiscoverGroup, FeedGroup, FeedGroupCard, FeedGroupInvite, GroupHours, GroupInviteAnswer, GroupLook, ID, Notification, Post, PracticeGroup, PracticeSession } from '@/data/types';
 import { plainLook, sameLook } from '@/features/groups/look';
 import { weekKey } from '@/features/commit/week';
-import { demoPickDays, demoPracticeGroup } from '@/features/practiceGroup/demo';
+import { demoGroupHours, demoPickDays, demoPracticeGroup, demoSetGroupHours } from '@/features/practiceGroup/demo';
 import { popUp } from '@/features/notifications/whereTo';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
@@ -68,9 +68,11 @@ export interface FeedGroupsState {
    * without practice groups, and then nothing about them shows.
    */
   practiceGroup: PracticeGroup | null | 'off' | undefined;
+  /** Its hours between you (migration 272), the same way. */
+  groupHours: GroupHours | null | 'off' | undefined;
 }
 
-export const emptyFeedGroups: FeedGroupsState = { feedGroups: [], feedGroupsAsked: [], feedGroupsOn: null, feedGroupsLooks: false, feedGroupInvites: [], feedGroupInvitesLive: false, feedGroupSentInvites: {}, practiceGroup: undefined };
+export const emptyFeedGroups: FeedGroupsState = { feedGroups: [], feedGroupsAsked: [], feedGroupsOn: null, feedGroupsLooks: false, feedGroupInvites: [], feedGroupInvitesLive: false, feedGroupSentInvites: {}, practiceGroup: undefined, groupHours: undefined };
 
 /** How Join or Not now on an invite went: what happened, or the server's word and its sentence. */
 export type InviteAnswerResult = { ok: true; outcome: GroupInviteAnswer } | { ok: false; word: string; error: string };
@@ -129,6 +131,10 @@ export interface FeedGroupsActions {
   answerFeedGroupInvite: (id: ID, accept: boolean) => Promise<InviteAnswerResult>;
   /** Your practice group's week, read again. False when it could not be read (what was there stays). */
   loadPracticeGroup: () => Promise<boolean>;
+  /** Reads your practice group's hours; false when it could not be asked. */
+  loadGroupHours: () => Promise<boolean>;
+  /** Your hours in or out of its number, and its phone alerts. Throws a sentence when it didn't save. */
+  setGroupHours: (id: ID, set: { on?: boolean; alerts?: boolean }) => Promise<void>;
   /**
    * Makes a group you are in your practice group, with how many days you will play, or changes the number. Whether it
    * is for this week or starts next Monday. Throws a plain sentence when it cannot.
@@ -537,6 +543,34 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
     } catch { return false; }
   }, [stateRef, setState, live]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const loadGroupHours = useCallback(async (): Promise<boolean> => {
+    const you = me();
+    if (!you) return false;
+    if (!live(you)) {
+      setState((prev) => ({ ...prev, groupHours: demoGroupHours(you, prev.feedGroups, prev.sessions) }));
+      return true;
+    }
+    try {
+      const got = await remote.groupHours(weekKey());
+      if (stateRef.current.currentUserId !== you) return false;
+      setState((prev) => ({ ...prev, groupHours: got }));
+      return true;
+    } catch { return false; }
+  }, [stateRef, setState, live]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const setGroupHours = useCallback(async (id: ID, set: { on?: boolean; alerts?: boolean }): Promise<void> => {
+    const you = me();
+    if (!you) throw new Error('Log in first.');
+    if (!live(you)) demoSetGroupHours(set);
+    else {
+      try { await remote.setGroupHours(id, set); } catch (e) {
+        throw new Error(e instanceof Error && e.message === 'not_member' ? 'This isn’t your practice group anymore.' : 'That didn’t save. Check your connection and try again.');
+      }
+    }
+    haptics.commit();
+    await loadGroupHours();
+  }, [live, loadGroupHours]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const setPracticeDays = useCallback(async (id: ID, days: number): Promise<'now' | 'next'> => {
     const you = me();
     if (!you) throw new Error('Log in to pick your days.');
@@ -553,7 +587,7 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
   }, [live, loadPracticeGroup]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return useMemo(
-    () => ({ loadPracticeGroup, setPracticeDays, loadFeedGroups: reload, createFeedGroup, discoverFeedGroups, feedGroupCard, joinFeedGroup, leaveFeedGroup, answerFeedGroupRequest, removeFeedGroupMember, updateFeedGroup, loadFeedGroupPosts, loadFeedGroupInvites, inviteToFeedGroup, answerFeedGroupInvite }),
-    [loadPracticeGroup, setPracticeDays, reload, createFeedGroup, discoverFeedGroups, feedGroupCard, joinFeedGroup, leaveFeedGroup, answerFeedGroupRequest, removeFeedGroupMember, updateFeedGroup, loadFeedGroupPosts, loadFeedGroupInvites, inviteToFeedGroup, answerFeedGroupInvite],
+    () => ({ loadGroupHours, setGroupHours, loadPracticeGroup, setPracticeDays, loadFeedGroups: reload, createFeedGroup, discoverFeedGroups, feedGroupCard, joinFeedGroup, leaveFeedGroup, answerFeedGroupRequest, removeFeedGroupMember, updateFeedGroup, loadFeedGroupPosts, loadFeedGroupInvites, inviteToFeedGroup, answerFeedGroupInvite }),
+    [loadGroupHours, setGroupHours, loadPracticeGroup, setPracticeDays, reload, createFeedGroup, discoverFeedGroups, feedGroupCard, joinFeedGroup, leaveFeedGroup, answerFeedGroupRequest, removeFeedGroupMember, updateFeedGroup, loadFeedGroupPosts, loadFeedGroupInvites, inviteToFeedGroup, answerFeedGroupInvite],
   );
 }

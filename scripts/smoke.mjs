@@ -3278,6 +3278,25 @@ const STEPS = [
     expect: [{ text: 'week group streak' }, { text: 'This week' }, { text: 'Log a session' }],
   },
   {
+    // The group number (Dec 27, owner: "Group number is sick but also find a way to include pics and videos like
+    // memories"; features/practiceGroup/GroupNumber): your hours out and back in, then a memory whole screen, and back.
+    name: 'group-number',
+    title: 'Practice group: the hours, taking yours out, a memory opened',
+    async run(page) {
+      await page.goto('/practice-group?as=you');
+      await page.waitFor({ text: 'Memories' }, 45000);
+      await page.waitFor({ text: { re: '^on court between the four of you since' } }, 15000);
+      await page.eval(`document.querySelector('[aria-label="Count my hours"]').click(); true`);
+      await page.waitFor({ text: 'Add your hours to the group’s number?' }, 15000);
+      await page.tap({ label: 'Add my hours' });
+      await page.gone({ label: 'Add my hours' });
+      await page.tap({ label: { re: '^Open .*photo, ' } });
+      await page.waitFor({ label: 'Open the post' }, 15000);
+      await page.tap({ label: 'Close' });
+    },
+    expect: [{ text: 'Memories' }, { text: { re: '^on court between the four of you since' } }],
+  },
+  {
     // The week's notice before that lock (?needgroup=soon): it comes up by itself, and Not now goes back to the app.
     name: 'need-group-soon',
     title: 'A week before the lock: the notice, and Not now',
