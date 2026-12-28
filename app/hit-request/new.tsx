@@ -8,7 +8,7 @@ import { DragSheet } from '@/components/DragSheet';
 import { CourtSearch, type CourtsState } from '@/components/CourtSearch';
 import { DottedRule, Field } from '@/components/ui';
 import { ChipStrip, Chips, Fine, Section, SheetTitle, Submit, Tiles, formBody } from '@/components/sheet/SheetForm';
-import type { HitAudience, HitRequest, ID } from '@/data/types';
+import type { HitAudience, HitRequest, ID, User } from '@/data/types';
 import { EVERYONE_FRIENDS_LINE, opensAtFor, savedUntilFor, spotsFor } from '@/features/hits/audience';
 import { FLEXIBLE_COURT, FLEXIBLE_LINE, FLEXIBLE_TITLE, flexiblePlace, nearWord } from '@/features/hits/flexible';
 import { markJustPosted } from '@/features/hits/hitTips';
@@ -31,6 +31,7 @@ import { anytimeOn, dayMoment, isAnytime } from '@/features/hits/anytime';
 import type { WheelItem } from '@/components/hits/WhenWheel';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { lastHitNow, loadLastHit, saveLastHit, type LastHit } from '@/features/hits/lastHit';
+import { useFindable } from '@/features/people/findable';
 import { notKnownAdult } from '@/features/players/age';
 import { formatMiles, milesBetween } from '@/features/players/geo';
 import { clockWords, hitsWithinLine } from '@/features/players/openToHit';
@@ -98,7 +99,8 @@ const YOUR_COURT_MILES = 30;
  */
 export default function NewHit() {
   const styles = useThemedStyles(styleDefinitions);
-  const { currentUser, detectedCoords, users, openness, feedGroups, lastSeen, hitRequests, followedCourts, conversations, currentUserId, blockedIds, actions } = useApp();
+  const { currentUser, detectedCoords, users, openness, feedGroups, lastSeen, hitRequests, followedCourts, conversations, currentUserId, blockedIds, followEdges, actions } = useApp();
+  const { findable } = useFindable();
   const [closeSignal, setCloseSignal] = useState(0);
   // Dec 16 (owner: "the scheudl to hit page needs to loook alot better"): new layouts of the same form, behind
   // HIT_FORM_LOOK (src/features/hits/hitFormLook.ts). Same state, rules and post; only the layout changes.
@@ -159,8 +161,11 @@ export default function NewHit() {
   const [hour, setHour] = useState(seedAt?.hour ?? (todayOpen ? nextHour : look === 'E' ? 18 : 9));
   // "Ask to hit": the players it also goes to, in your chat with each. Only people you may message (an adult, or a teen who follows you).
   // Worked out again once the server has said who may be messaged (openness, migration 64).
+  // Someone who came already picked follows the same rules as someone picked here: findable, and for a teen, following each other.
+  const mayAsk = (u: User) => findable(u) && (look !== '1' || !currentUser || !notKnownAdult(currentUser)
+    || (followEdges.some((e) => e.followerId === currentUser.id && e.followingId === u.id) && followEdges.some((e) => e.followerId === u.id && e.followingId === currentUser.id)));
   const asked = useMemo(() => (forIds ? forIds.filter((id) => id !== currentUserId && !blockedIds.includes(id)).flatMap((id) => { const u = users.find((x) => x.id === id); return u ? [u] : []; }) : (params.ask ?? '').split(',').filter((id, i, all) => !!id && all.indexOf(id) === i && id !== currentUser?.id && actions.canMessage(id))
-    .flatMap((id) => { const u = users.find((x) => x.id === id); return u ? [u] : []; }).slice(0, 5)), [forIds?.join(), currentUserId, blockedIds, params.ask, users, currentUser?.id, actions, openness]); // eslint-disable-line react-hooks/exhaustive-deps
+    .flatMap((id) => { const u = users.find((x) => x.id === id); return u && mayAsk(u) ? [u] : []; }).slice(0, 5)), [forIds?.join(), currentUserId, blockedIds, params.ask, users, currentUser, findable, followEdges, actions, openness]); // eslint-disable-line react-hooks/exhaustive-deps
   const namesOf = (list: { name: string }[]) => (list.length === 1 ? list[0].name.split(' ')[0] : list.length === 2 ? `${list[0].name.split(' ')[0]} and ${list[1].name.split(' ')[0]}` : `${list.length} players`);
   const chatName = forChat ? groupName(forChat, users, currentUserId) : forGroup?.name ?? '';
   const askedNames = chatName ? chatName : namesOf(asked);
@@ -260,6 +265,7 @@ export default function NewHit() {
   // The hit just posted, so the note after the sheet has gone can offer to send it.
   const posted = useRef<string | null>(null);
   const sentTo = useRef<typeof asked>([]);
+  const invited = useRef<ID[] | null | undefined>(undefined);
   // The post on its way (Post tapped, no answer yet): the sheet closed meanwhile (X, a drag down) still says how it went.
   // It comes to '' when it went up, or the words that say why it didn't.
   const posting = useRef<Promise<string> | null>(null);
@@ -317,7 +323,7 @@ export default function NewHit() {
           // The database keeps levels from 1 to 16.5 (a UTR of 15.6 or more would go past it, and fail to post).
           levelMax: level === 'mine' && rating ? Math.min(16.5, rating + step) : undefined,
           ...(inviting ? { audience, includeGroups: groupsOn, invitedIds: pickedUsers.map((u) => u.id) } : {}),
-        });
+        }, (took) => { invited.current = took; });
         sentTo.current = recipients;
         // Look 1 opens filled in from your last hit next time (on this phone only).
         if (look === '1' && currentUser && posted.current) saveLastHit(currentUser.id, { place: where, minutes: mins, format, spots });
@@ -378,11 +384,14 @@ export default function NewHit() {
     markJustPosted(id);
     const to = sentTo.current;
     // From a chat: the card is there, and pinned at its top, so the note only says it went.
-    const took = inviting ? held().hitRequests?.find((h) => h.id === id)?.invitedIds : undefined;
+    // Who the server really invited, as it answered; null: the invites didn't go.
+    const took = invited.current;
     // The invites didn't go: the store has already said so, and that note stays.
-    if (inviting && to.length && !took) return;
+    if (inviting && to.length && took === null) return;
     // Fewer than you ticked (the server leaves out anyone you can't invite): said, so nobody waits for them.
-    const body = took && took.length < to.length ? `${took.length ? `${took.length} of ${to.length} were` : to.length === 1 ? 'They can’t be' : 'None of them could be'} invited.${audience === 'invite_only' && !groupsOn ? ' The rest can’t see it.' : ''}` : undefined;
+    const none = !!took && !took.length && to.length > 0;
+    const body = none ? `${to.length === 1 ? `${namesOf(to)} can’t` : 'The people you picked can’t'} be invited.${audience === 'invite_only' && !groupsOn ? ' Nobody else can see it.' : ''}`
+      : took && took.length < to.length ? `${took.length} of ${to.length} were invited.${audience === 'invite_only' && !groupsOn ? ' The rest can’t see it.' : ''}` : undefined;
     if (forChat) { showToast({ title: `Sent to ${chatName}`, body, icon: 'paper-plane-outline', href: popUp.sent(forChat.id) }); return; }
     if (forGroup) { showToast({ title: `Your hit with ${chatName} is up`, body, icon: 'checkmark-circle-outline', href: popUp.hitUp(id) }); return; }
     if (to.length || inviting) {
@@ -390,7 +399,7 @@ export default function NewHit() {
       const { conversations = [], currentUserId: me } = held();
       const chat = one && me ? findDirectChat(conversations, me, one.id)?.id : undefined;
       showToast({
-        title: to.length ? `Sent to ${namesOf(to)}` : 'Your hit is scheduled',
+        title: to.length && !none ? `Sent to ${namesOf(to)}` : 'Your hit is scheduled',
         body: body ?? (audience === 'save_spot' ? (forFriends ? EVERYONE_FRIENDS_LINE : `Everyone can see it. Saved until ${savedText}`)
           : audience === 'invite_only' ? 'Only the people you invited can see it'
           : audience === 'invite_first' ? (opensNow ? 'It’s in Open hits too' : `It opens to everyone ${opensText}`)

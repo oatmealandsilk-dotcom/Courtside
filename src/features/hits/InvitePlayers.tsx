@@ -44,6 +44,8 @@ function useInvitePicks({ picked, onPicked }: Picks) {
   const teen = !!currentUser && notKnownAdult(currentUser);
   const me = currentUser?.id;
   const mutual = (id: ID) => followEdges.some((e) => e.followerId === me && e.followingId === id) && followEdges.some((e) => e.followerId === id && e.followingId === me);
+  /** The same, asked again of the server when all that is missing is their follow back: it may be newer than this phone's list. */
+  const mutualNow = async (id: ID) => mutual(id) || (followEdges.some((e) => e.followerId === me && e.followingId === id) && (await actions.recheckFollows([id])).includes(id));
   const canInvite = (id: ID) => (!teen || mutual(id)) && actions.canMessage(id);
   // The latest picks, for a tap that finishes after waiting on the server.
   const now = useRef(picked);
@@ -57,7 +59,7 @@ function useInvitePicks({ picked, onPicked }: Picks) {
   const toggle = async (u: User) => {
     setNote(null);
     if (now.current.includes(u.id)) { haptics.untap(); drop([u.id]); return; }
-    if (teen && !mutual(u.id)) { setNote(`You and ${named(u, users).first} need to follow each other first.`); return; }
+    if (teen && !(await mutualNow(u.id))) { setNote(`You and ${named(u, users).first} need to follow each other first.`); return; }
     if (!actions.canMessage(u.id) && !(await actions.reachNow(u.id))) { setNote(chatLockNote(named(u, users))); return; }
     if (now.current.includes(u.id)) return;
     if (now.current.length >= HIT_INVITE_MAX) { setNote(full); return; }
@@ -71,9 +73,11 @@ function useInvitePicks({ picked, onPicked }: Picks) {
     const known = ids.filter((id) => findable(users.find((u) => u.id === id)));
     const open = known.filter(canInvite);
     if (open.length && open.every((id) => now.current.includes(id))) { haptics.untap(); drop(ids); return; }
-    const asked = await Promise.all(known.filter((id) => !open.includes(id) && (!teen || mutual(id))).map(async (id) => ((await actions.reachNow(id)) ? id : null)));
+    const before = now.current;
+    const asked = await Promise.all(known.filter((id) => !open.includes(id)).map(async (id) => ((!teen || (await mutualNow(id))) && (actions.canMessage(id) || (await actions.reachNow(id))) ? id : null)));
     const can = [...open, ...asked.filter((id): id is ID => !!id)];
-    const fresh = can.filter((id) => !now.current.includes(id));
+    // Not anyone already picked when this was tapped: taken out since, they stay out.
+    const fresh = can.filter((id) => !now.current.includes(id) && !before.includes(id));
     const room = HIT_INVITE_MAX - now.current.length;
     const left = ids.length - can.length;
     if (fresh.length) { haptics.tap(); add(fresh.slice(0, room)); }
