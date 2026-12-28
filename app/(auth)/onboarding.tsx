@@ -23,6 +23,7 @@ import { CourtPick } from '@/features/onboarding/ask/CourtPick';
 import { TownMap, useTownCourts } from '@/features/onboarding/ask/TownMap';
 import { useMyCity } from '@/features/players/useMyCity';
 import { AskInput, AskRow, AskWords, LevelList } from '@/features/onboarding/ask/AskBits';
+import { TapPhoto, TapPlain } from '@/features/onboarding/ask/TapPick';
 import { LevelFour, LevelSlide, LevelSteps, LevelTiles, YearsSlide, YearsTap } from '@/features/onboarding/ask/LevelPick';
 import { ASK_PAGES } from '@/features/onboarding/ask/switch';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -446,7 +447,8 @@ function OnboardingSteps() {
   const savedYears = existing?.startedYear != null ? yearsFromStarted(Number(existing.startedYear)) : undefined;
   const startedYear = yearsOk ? (typedYears === savedYears ? existing?.startedYear : years.max - typedYears) : yearsText === '' ? undefined : existing?.startedYear;
   const oldRange = existing?.startedYear == null ? existing?.yearsPlaying : undefined;
-  const yearsPlaying = startedYear !== undefined ? yearsFromStarted(startedYear) : yearsText === '' && existing?.startedYear != null ? undefined : oldRange;
+  const [yearsRange, setYearsRange] = useState(oldRange);
+  const yearsPlaying = TRY && yearsRange !== undefined && startedYear === undefined ? yearsRange : startedYear !== undefined ? yearsFromStarted(startedYear) : yearsText === '' && existing?.startedYear != null ? undefined : oldRange;
   const playing = playingFor({ startedYear, yearsPlaying });
   const yearNote = yearsText !== '' && !yearsOk ? `Enter a number from 0 to ${maxYears}`
     : playing ? (playing.since !== undefined ? yearsWords(playing) : `Your profile says ${experienceLabel(playing.years).toLowerCase()}. Add how many years you’ve played.`)
@@ -965,7 +967,15 @@ function OnboardingSteps() {
         {invitedBlock}
       </View>
     );
-    const levelAnswer = (
+    const system = skillSystem === 'UTR' ? 'UTR' as const : 'NTRP' as const;
+    const giveRating = (v: number) => { setRating(v); setRatingText(v.toFixed(1)); };
+    const giveYears = (v: number) => { setYearsText(''); setYearsRange(v); };
+    const levelAnswer = TRY === 'plain' ? (
+      <View>
+        <TapPlain system={system} rating={rating} picked={ratingValid} years={yearsRange} onSystem={changeSystem} onRating={giveRating} onYears={giveYears} />
+        {proofShown ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2Note}>{proofLater(skillSystem)}</Text> : null}
+      </View>
+    ) : (
       <View>
         <View style={styles.askScale}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2Note}>{TRY === 'slide' || TRY === 'tiles' ? '' : 'Pick the one that sounds like you'}</Text>
@@ -991,7 +1001,7 @@ function OnboardingSteps() {
       <View>
         <AskRow first label="Hand"><AskWords<Handedness> label="Hand" value={handedness} onChange={pick(setHandedness)} options={[{ value: 'right', label: 'Right' }, { value: 'left', label: 'Left' }]} /></AskRow>
         <AskRow label="Backhand"><AskWords<Backhand> label="Backhand" value={backhand} onChange={pick(setBackhand)} options={[{ value: 'two-handed', label: 'Two hands' }, { value: 'one-handed', label: 'One' }]} /></AskRow>
-        {TRY === 'slide' ? <YearsSlide value={yearsOk ? typedYears : null} max={maxYears} onChange={(n) => setYearsText(String(n))} />
+        {TRY === 'photo' || TRY === 'plain' ? null : TRY === 'slide' ? <YearsSlide value={yearsOk ? typedYears : null} max={maxYears} onChange={(n) => setYearsText(String(n))} />
           : <YearsTap value={yearsOk ? typedYears : null} max={maxYears} onChange={(n) => setYearsText(n === null ? '' : String(n))} />}
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: styleOpen }} accessibilityLabel={`Style of play, ${styleNow ? styleNow.label : 'not set'}`} onPress={() => setStyleOpen((o) => !o)} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}>
           <AskRow label="Style">
@@ -1032,6 +1042,9 @@ function OnboardingSteps() {
         ) : null}
       </View>
     );
+    if (page === 'level' && TRY === 'photo') {
+      return <TapPhoto surface={surface ?? 'hard'} count={setupCount} system={system} rating={rating} picked={ratingValid} years={yearsRange} note={proofShown ? proofLater(skillSystem) : undefined} onSystem={changeSystem} onRating={giveRating} onYears={giveYears} onBack={beatBack} onDone={() => void beatOn()} />;
+    }
     if (page === 'court') {
       return (
         <View style={styles.root}>
