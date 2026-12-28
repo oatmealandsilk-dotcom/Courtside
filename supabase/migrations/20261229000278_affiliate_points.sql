@@ -129,7 +129,8 @@ begin
              case when extract(second from h.starts_at)::int = 59 then h.starts_at - interval '12 hours' else h.starts_at end as began,
              case when extract(second from h.starts_at)::int = 59 then h.starts_at - interval '24 hours' + interval '1 second' else h.starts_at end as soonest,
              -- The court's own day, from how far round the world it is; Eastern when the hit has no spot on the map.
-             case when jsonb_typeof(h.place->'lng') = 'number' then make_interval(mins => round((h.place->>'lng')::numeric * 4)::int)
+             case when jsonb_typeof(coalesce(h.place->'lng', h.place->'area'->'lng')) = 'number'
+                    then make_interval(mins => round(greatest(-180, least(180, coalesce(h.place->>'lng', h.place->'area'->>'lng')::numeric)) * 4)::int)
                   else (h.starts_at at time zone 'America/New_York') - (h.starts_at at time zone 'utc') end as away
         from public.hit_requests h where not h.cancelled
     ) x where began >= t0 and began < t1 and soonest < now()
