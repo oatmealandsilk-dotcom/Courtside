@@ -74,7 +74,7 @@ export const messages: Message[] = [
     body: 'Voice note',
     createdAt: minutesAgo(25 * 60),
     kind: 'voice',
-    audio: { url: 'demo:voice', ms: 9000 },
+    audio: { url: 'demo:voice', ms: 9000, levels: '4bmtzqk93257hrxvoia4238cmszwnf6323adkqutlh952311' },
   },
   {
     id: 'm-mira-3',

@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, type RecordingOptions } from 'expo-audio';
 import { micInUse } from '@/lib/stopMusicOnOpen';
 import { pauseVoiceNotes } from '@/features/voice/nowPlaying';
+import { packLevels, toLevel } from '@/features/voice/levels';
 
 /** Longest voice note: two minutes, then it stops by itself. */
 export const VOICE_LIMIT_MS = 120_000;
@@ -21,9 +22,19 @@ const webVoiceType = Platform.OS === 'web' && typeof MediaRecorder !== 'undefine
   : undefined;
 /** Whether voice notes can be recorded here: always on a phone; in a browser, only one that records MP4 (see above). */
 export const canRecordVoice = Platform.OS !== 'web' || !!webVoiceType;
-const VOICE_OPTIONS: RecordingOptions = webVoiceType
-  ? { ...RecordingPresets.HIGH_QUALITY, web: { ...RecordingPresets.HIGH_QUALITY.web, mimeType: webVoiceType } }
-  : RecordingPresets.HIGH_QUALITY;
+const VOICE_OPTIONS: RecordingOptions = {
+  ...RecordingPresets.HIGH_QUALITY,
+  // How loud it is comes with the recorder's state, for the bars.
+  isMeteringEnabled: true,
+  ...(webVoiceType ? { web: { ...RecordingPresets.HIGH_QUALITY.web, mimeType: webVoiceType } } : null),
+};
+/** How often the loudness is read: one bar each time. */
+const LEVEL_EVERY_MS = 80;
+
+/** A finished recording: the file, how long it runs, and its bars (voice/levels). */
+export interface VoiceRecording { uri: string; ms: number; levels?: string }
+/** The recording's loudness as it goes, read by the bars alone so nothing else redraws with each word. */
+export interface LiveLevels { now: () => number[]; watch: (onLevel: () => void) => () => void }
 
 /**
  * Recording a voice note, on the phone or in a browser. The microphone is
@@ -37,6 +48,14 @@ export function useVoiceRecorder() {
   const startedAt = useRef(0);
   const tick = useRef<ReturnType<typeof setInterval> | null>(null);
   const live = useRef(false);
+  const heard = useRef<number[]>([]);
+  const watchers = useRef(new Set<() => void>());
+  const listen = useRef<ReturnType<typeof setInterval> | null>(null);
+  const levels = useMemo<LiveLevels>(() => ({
+    now: () => heard.current,
+    watch: (onLevel) => { watchers.current.add(onLevel); return () => { watchers.current.delete(onLevel); }; },
+  }), []);
+  const stopListening = () => { if (listen.current) clearInterval(listen.current); listen.current = null; };
   // Counts every start and finish, so a start still getting ready (the
   // microphone question up, the phone slow to set up) knows it was let go
   // of or thrown away meanwhile, and records nothing.
@@ -58,6 +77,7 @@ export function useVoiceRecorder() {
   // a start still waiting records nothing, and the phone's sound is set back for playing.
   useEffect(() => () => {
     if (tick.current) clearInterval(tick.current);
+    stopListening();
     gen.current += 1;
     if (micMode.current) void toSpeaker();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -91,6 +111,12 @@ export function useVoiceRecorder() {
       setElapsed(0);
       setRecording(true);
       tick.current = setInterval(() => setElapsed(Date.now() - startedAt.current), 200);
+      heard.current = [];
+      stopListening();
+      listen.current = setInterval(() => {
+        try { heard.current.push(toLevel(recorder.getStatus().metering)); } catch { return; /* the recorder is being let go */ }
+        watchers.current.forEach((w) => w());
+      }, LEVEL_EVERY_MS);
       return 'ok';
     } catch {
       // It could not start once the phone was set up for the microphone (busy with a call, say): set back for playing,
@@ -100,25 +126,27 @@ export function useVoiceRecorder() {
     }
   };
 
-  const finish = async (): Promise<{ uri: string; ms: number } | null> => {
+  const finish = async (): Promise<VoiceRecording | null> => {
     // Also calls off a start still getting ready.
     gen.current += 1;
     if (!live.current) return null;
     live.current = false;
     if (tick.current) { clearInterval(tick.current); tick.current = null; }
+    stopListening();
+    const levels = packLevels(heard.current);
     const ms = Math.min(VOICE_LIMIT_MS, Date.now() - startedAt.current);
     try { await recorder.stop(); } catch { /* already stopped */ }
     setRecording(false);
     setElapsed(0);
     await toSpeaker();
     const uri = recorder.uri;
-    return uri && ms >= 500 ? { uri, ms } : null;
+    return uri && ms >= 500 ? { uri, ms, ...(levels ? { levels } : null) } : null;
   };
 
   /** Whether a start is waiting on the phone's microphone question (asked the first time only). */
   const isAsking = () => asking.current;
 
-  return { start, finish, recording, elapsed, isAsking };
+  return { start, finish, recording, elapsed, isAsking, levels };
 }
 
 export const clock = (ms: number) => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
