@@ -3,11 +3,10 @@ import type { ImageSourcePropType } from 'react-native';
 import type { SurfacePreference } from '@/data/types';
 
 /**
- * The four courts on "Pick your court", each in a place of its own: hard under palms at dusk, clay on a terrace over the
- * sea, grass in front of a club house, and a hall with a timber roof. Made for the app (3D scenes with real sizes, light
- * and ground textures), not photographs of real clubs, so there is no one's name or sponsor in them. All four are seen
- * from the same spot in the same late light, with CourtSide's own deep green and cream in each (the parasol, the chairs,
- * the pots), so they read as one club and the lines stay where they are as one turns into the next.
+ * The four courts on "Pick your court", all seen from the court itself in late light. Hard, clay and indoor are photographs
+ * of real courts, free for commercial use (Unsplash License); who took them is in assets/courts/CREDITS.md. Grass was made
+ * for the app (a 3D scene), as no free photograph of a real grass court was found. Each is a little darker at the foot,
+ * where the words stand. No person, club name or sponsor is in any of them.
  */
 export const COURT_PHOTOS: Record<SurfacePreference, ImageSourcePropType> = {
   hard: require('../../../../assets/courts/hard.jpg'),
@@ -15,3 +14,6 @@ export const COURT_PHOTOS: Record<SurfacePreference, ImageSourcePropType> = {
   grass: require('../../../../assets/courts/grass.jpg'),
   indoor: require('../../../../assets/courts/indoor.jpg'),
 };
+
+/** How far down each picture a shorter or wider screen looks, so the court itself is always in view. */
+export const COURT_FOCUS: Record<SurfacePreference, `${number}%`> = { hard: '62%', clay: '68%', grass: '41%', indoor: '41%' };
