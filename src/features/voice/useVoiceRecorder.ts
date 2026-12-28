@@ -144,11 +144,15 @@ export function useVoiceRecorder() {
       }, LEVEL_EVERY_MS);
       return 'ok';
     } catch {
+      await letGo();
       // It could not start once the phone was set up for the microphone (busy with a call, say): set back for playing,
       // unless a newer start has the microphone now.
       if (micMode.current && lastStart.current === mine) await toSpeaker();
       return stale() ? 'cancelled' : 'failed';
     } finally {
+      // Called off while the start before it still had the microphone's setting: that one left it to this one to set back.
+      await before;
+      if (!live.current && micMode.current && lastStart.current === mine) await toSpeaker();
       done();
     }
   };

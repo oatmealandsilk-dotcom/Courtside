@@ -2980,8 +2980,9 @@ function SendOrMic({ showSend, ready, editing, micOn: micAllowed, onTurnMicOn, l
     .onFinalize((e) => {
       if (turningOn.current) {
         turningOn.current = false;
-        // A real tap only: not a finger that slid away, or a touch the phone interrupted.
-        if (e.state === State.END && Math.abs(e.translationX) < 24 && Math.abs(e.translationY) < 24) latest.current.onTurnMicOn();
+        // A real tap only: not a finger that slid away, or a touch the phone interrupted. (An iPhone calls a
+        // perfectly still tap FAILED, not END.)
+        if (e.state !== State.CANCELLED && Math.abs(e.translationX) < 24 && Math.abs(e.translationY) < 24) latest.current.onTurnMicOn();
         return;
       }
       slide.value = withSpring(0, { damping: 33, stiffness: 260, mass: 1 });
