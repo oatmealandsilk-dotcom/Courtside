@@ -3274,8 +3274,11 @@ const STEPS = [
       await page.hold({ label: 'Hold to promise 6 days' }, 3500);
       await page.waitFor({ text: 'Promise made. Wakefield crew can see it.' }, 10000);
       await page.gone({ label: 'Hold to promise 6 days' });
+      await page.waitFor({ text: 'week group streak' });
+      // On a Sunday the demo has played its 6 days by then: the kept promise sits at the top and the button is a scroll down.
+      await page.reveal({ text: 'Log a session' });
     },
-    expect: [{ text: 'week group streak' }, { text: 'This week' }, { text: 'Log a session' }],
+    expect: [{ text: 'This week' }, { text: 'Log a session' }],
   },
   {
     // The week's notice before that lock (?needgroup=soon): it comes up by itself, and Not now goes back to the app.
