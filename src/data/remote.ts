@@ -1048,7 +1048,7 @@ const toCoachApplication = (r: CoachApplicationRow): CoachApplication => ({
 
 /** A chat member's row. `role` came with migration 54 (admin or member); a database without it leaves it out. */
 interface MemberRow { user_id: string; last_read_at: string | null; role?: string | null; read_receipts?: boolean | null }
-interface ConversationRow { id: string; updated_at: string; title?: string | null; is_group?: boolean | null; created_by?: string | null; photo_url?: string | null; conversation_members?: MemberRow[]; messages?: MessageRow[] }
+interface ConversationRow { id: string; updated_at: string; title?: string | null; is_group?: boolean | null; created_by?: string | null; photo_url?: string | null; conversation_members?: MemberRow[]; messages?: MessageRow[]; hit_requests?: { starts_at: string; cancelled: boolean | null }[] }
 interface MessageRow { id: string; conversation_id: string; sender_id: string; body: string; kind: string; shared_id: string | null; reactions: Record<string, string> | null; created_at: string; edited_at?: string | null; place?: { id?: string; name: string; lat: number; lng: number; count?: unknown } | null; audio_url?: string | null; audio_ms?: number | null; event?: { type?: string; targets?: unknown; title?: string | null; on?: boolean | null; hit?: unknown } | null; photos?: unknown; reply_to_id?: string | null }
 
 /**
@@ -1142,6 +1142,7 @@ export function toConversations(me: ID, convRows: ConversationRow[], messageRows
       pinnedAt: pref?.pinnedAt,
       markedUnread: pref?.markedUnread || undefined,
       hiddenAt: pref?.hiddenAt,
+      hits: c.hit_requests?.length ? c.hit_requests.map((h) => ({ startsAt: h.starts_at, cancelled: h.cancelled || undefined })) : undefined,
       messageIds: mine.map((m) => m.id),
       updatedAt: c.updated_at,
       // Never one your Hidden words hid (migration 117): like Instagram's hidden requests, it raises no badge.
@@ -1157,6 +1158,8 @@ export function toConversations(me: ID, convRows: ConversationRow[], messageRows
  * again without it (and still load).
  */
 const MEMBERS_NOW = 'conversation_members(user_id, last_read_at, role, read_receipts)';
+/** The same, with the hit a hit's chat is for (its time: features/hits/pastHits). Refused for any reason, the chats load without it. */
+const MEMBERS_AND_HITS = `${MEMBERS_NOW}, hit_requests(starts_at, cancelled)`;
 const MEMBERS_BEFORE_141 = 'conversation_members(user_id, last_read_at, role)';
 const MEMBERS_BEFORE_54 = 'conversation_members(user_id, last_read_at)';
 
@@ -1477,6 +1480,8 @@ export async function fetchRemote(me: ID): Promise<LoadedData> {
     .order('created_at', { referencedTable: 'messages', ascending: false })
     .limit(MESSAGE_PAGE, { referencedTable: 'messages' });
   const chatsLoad = (async () => {
+    const withHits = await chatList(MEMBERS_AND_HITS);
+    if (!withHits.error || withHits.status === 0) return withHits;
     const now = await chatList(MEMBERS_NOW);
     // (No answer at all says nothing about what the database has: asking again in older words would only wait as long again.)
     if (!now.error || now.status === 0) return now;
@@ -2833,11 +2838,12 @@ export const remote = {
   async fetchConversationState(me: ID, conversationId: ID): Promise<{ conversation: Conversation; messages: Message[]; page: { ids: Set<ID>; since: string | null } } | 'gone' | null> {
     const db = need();
     const chat = (members: string) => db.from('conversations').select(`*, ${members}`).eq('id', conversationId).maybeSingle();
-    const [first, msgs, pref] = await Promise.all([
-      chat(MEMBERS_NOW),
+    const [withHits, msgs, pref] = await Promise.all([
+      chat(MEMBERS_AND_HITS),
       db.from('messages').select('*').eq('conversation_id', conversationId).order('created_at', { ascending: false }).limit(MESSAGE_PAGE),
       db.from('conversation_prefs').select('*').eq('conversation_id', conversationId),
     ]);
+    const first = withHits.error ? await chat(MEMBERS_NOW) : withHits;
     // A database without member roles (migration 54) is asked again without them.
     const second = first.error ? await chat(MEMBERS_BEFORE_141) : first;
     const conv = second.error ? await chat(MEMBERS_BEFORE_54) : second;

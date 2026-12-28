@@ -14,6 +14,7 @@ import { SwipeRow } from '@/features/messages/SwipeRow';
 import { PageSwipeBack, pageSwipeStrip } from '@/components/PageSwipeBack';
 import { MUTE_CHOICES, muteUntil } from '@/features/messages/mute';
 import { useLinkPreview } from '@/features/messages/linkPreview';
+import { isPastHitChat } from '@/features/hits/pastHits';
 import { isOpenToHit } from '@/features/players/openToHit';
 import { friendUp } from '@/features/players/friendUp';
 import { Avatar, Chip, EmptyState, Screen } from '@/components/ui';
@@ -36,7 +37,7 @@ import { useArrived } from '@/lib/useArrived';
 import { TextScale } from '@/theme/textScale';
 import { useUnreadLook } from '@/features/inspo/unread';
 
-type Section = 'all' | 'groups' | 'coaches' | 'clients';
+type Section = 'all' | 'groups' | 'coaches' | 'clients' | 'past';
 /** Chats drawn with the page, a screenful and a half; the rest once it has slid in (see useArrived). */
 const FIRST_ROWS = 14;
 /*
@@ -65,6 +66,8 @@ interface Thread {
   unread: boolean;
   name: string;
   people: User[];
+  /** A hit's chat, a day after the hit: listed under Past hits, not with the rest (features/hits/pastHits). */
+  past: boolean;
   /** The last message's shared post, when it is one and loaded here: the line names it for what it is ("Sent a session"). */
   sharedPost?: Post;
 }
@@ -86,7 +89,9 @@ const BODY = <InboxBody />;
  * Players get a Coaches section for the people they are paying or asking;
  * coaches get a Clients section for the players who came to them. Groups
  * get a section of their own (Snapchat's filter), and stay out of the other
- * two: a group is nobody's coach.
+ * two: a group is nobody's coach. A hit's chat leaves the list a day after
+ * the hit for Past hits, a section there only once there is one; a search
+ * in All or Groups still finds it, and a new message brings it back.
  *
  * Each row slides to the left for Mute and Delete, as iMessage's, WhatsApp's
  * and Telegram's do. A drag to the right, from anywhere on the page, pulls
@@ -181,6 +186,7 @@ function InboxBody() {
         unread: conversation.unreadCount > 0 || !!conversation.markedUnread,
         name: group ? groupName(conversation, users, currentUserId) : other?.name ?? '',
         people: othersIn(conversation, users, currentUserId),
+        past: isPastHitChat(conversation, hitRequests, at),
         sharedPost: last?.kind === 'post' && last.sharedId ? postsById.get(last.sharedId) : undefined,
       };
     })
@@ -189,13 +195,15 @@ function InboxBody() {
     // One with nothing in it yet is not listed (Instagram's way): a chat opened
     // and left without a word is only a chat once someone writes in it.
     .filter((t) => t.group || (Boolean(t.other) && !blockedIds.includes(t.other!.id) && t.conversation.messageIds.length > 0)),
-  [conversations, byId, usersById, users, currentUserId, blockedIds, postsById]);
+  [conversations, byId, usersById, users, currentUserId, blockedIds, postsById, hitRequests]);
 
   const threads = useMemo(() => {
     const words = search.trim().toLowerCase();
     return all
       .filter((t) =>
-        section === 'groups' ? t.group
+        section === 'past' ? t.past
+        : t.past && !words ? false
+        : section === 'groups' ? t.group
         : section === 'coaches' ? !t.group && Boolean(t.other?.isCoach)
         : section === 'clients' ? !t.group && !t.other?.isCoach
         : true,
@@ -242,6 +250,7 @@ function InboxBody() {
     // A search that matches no chat says so, in any section: you may well have chats (New message's own words).
     search.trim() ? { title: 'No chats found', body: 'Try their name or username.' }
     : section === 'groups' ? { title: 'No group chats yet', body: 'Start one from New message: pick two or more people.' }
+    : section === 'past' ? { title: 'No past hits', body: 'A hit’s chat moves here a day after the hit.' }
     : section === 'coaches' ? { title: 'No coach conversations', body: 'Message a coach from their page and it will show up here.' }
     : section === 'clients' ? { title: 'No clients yet', body: 'Players who message you about coaching land here.' }
     : { title: 'No messages yet', body: 'Find a player in Community and start a conversation.' };
@@ -266,6 +275,8 @@ function InboxBody() {
     { value: 'all', label: 'All' },
     { value: 'groups', label: 'Groups' },
     isCoach ? { value: 'clients', label: 'Clients' } : { value: 'coaches', label: 'Coaches' },
+    // Only once there is one (or while you are looking at it, as its last one leaves).
+    ...(section === 'past' || all.some((t) => t.past) ? [{ value: 'past' as const, label: 'Past hits' }] : []),
   ];
 
   // Only the pinned chats the inbox shows count (a chat with someone you blocked is not one of them).
@@ -350,6 +361,7 @@ function InboxBody() {
           <Chip key={seg.value} label={seg.label} selected={section === seg.value} quiet={quiet} tint={colors.text} ink={colors.brandInk} onPress={() => { setOpenRow(null); setSection(seg.value); }} />
         ))}
       </View>
+      {section === 'past' && threads.length ? <Text style={styles.pastNote}>Hit chats move here a day after the hit. A new message brings one back.</Text> : null}
 
       {threads.length === 0 ? (
         <EmptyState icon="chatbubble-ellipses-outline" title={emptyCopy.title} body={emptyCopy.body} action={{ label: 'New message', onPress: () => router.push('/messages/new') }} />
@@ -550,7 +562,9 @@ const styleDefinitions = StyleSheet.create({
   face: { width: 64, alignItems: 'center', gap: 5 },
   faceRing: { padding: 2, borderRadius: 32, borderWidth: 2, borderColor: colors.open },
   faceName: { ...typography.small, fontSize: 12, lineHeight: 15, color: colors.text, maxWidth: 64 },
-  sections: { flexDirection: 'row', gap: spacing.sm, paddingBottom: spacing.sm },
+  pastNote: { ...typography.small, color: colors.textMuted, paddingBottom: spacing.sm },
+  // Four chips with Past hits: on a narrow phone or with large text the last goes to a second line.
+  sections: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingBottom: spacing.sm },
   list: { marginHorizontal: -spacing.lg },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingLeft: spacing.lg, backgroundColor: colors.bg },
   rowPressed: { backgroundColor: colors.surfaceAlt },

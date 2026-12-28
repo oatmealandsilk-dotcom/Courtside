@@ -17,6 +17,7 @@ import { isLocalMedia } from '@/data/remote';
 import { GroupAvatar, findDirectChat, groupName, isDirectChat, isGroupChat, othersIn } from '@/features/messages/groups';
 import { held } from '@/features/notifications/held';
 import { popUp } from '@/features/notifications/whereTo';
+import { isPastHitChat } from '@/features/hits/pastHits';
 import { hitWhen } from '@/features/hits/format';
 import { placeInSentence, placeLabel } from '@/features/hits/flexible';
 import * as haptics from '@/lib/haptics';
@@ -84,6 +85,8 @@ interface Target {
   photoUrl?: string;
   /** Someone who only gets messages from people they follow, and doesn't follow you. */
   locked?: boolean;
+  /** A hit's chat, a day after the hit: only a search finds it here, as in Messages (features/hits/pastHits). */
+  past?: boolean;
 }
 
 export default function ShareSheet() {
@@ -204,7 +207,7 @@ export default function ShareSheet() {
       if (isGroupChat(c)) {
         const people = othersIn(c, users, currentUserId);
         const name = groupName(c, users, currentUserId);
-        list.push({ key: `c:${c.id}`, name, people, photoUrl: c.photoUrl, words: `${name} ${people.map((p) => `${p.name} ${p.handle}`).join(' ')}`.toLowerCase() });
+        list.push({ key: `c:${c.id}`, name, people, photoUrl: c.photoUrl, past: isPastHitChat(c, hitRequests), words: `${name} ${people.map((p) => `${p.name} ${p.handle}`).join(' ')}`.toLowerCase() });
         continue;
       }
       if (!isDirectChat(c) || !c.messageIds.length) continue;
@@ -214,7 +217,7 @@ export default function ShareSheet() {
       list.push({ key: `u:${other.id}`, name: other.name, user: other, words: `${other.name} ${other.handle}`.toLowerCase() });
     }
     return list;
-  }, [conversations, users, currentUserId, findable, members]);
+  }, [conversations, users, currentUserId, findable, members, hitRequests]);
   // The grid keeps the order it opened with (as the Send to row does): Send makes the chats it went to the
   // newest, but their faces stay where your finger left them while the sheet closes. Anyone new joins at the end.
   const recentOrder = useRef(new Map<string, number>());
@@ -243,8 +246,9 @@ export default function ShareSheet() {
    */
   const shown = (list: Target[], max: number) => {
     if (term) return list.filter((t) => t.words.includes(term)).slice(0, 60);
-    const top = list.slice(0, max);
-    const pickedElsewhere = list.slice(max).filter((t) => selected.includes(t.key));
+    const offered = list.filter((t) => !t.past);
+    const top = offered.slice(0, max);
+    const pickedElsewhere = list.filter((t) => !top.includes(t)).filter((t) => selected.includes(t.key));
     return [...pickedElsewhere, ...top];
   };
   const recentShown = shown(recent, RECENT_SHOWN);
