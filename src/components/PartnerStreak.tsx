@@ -150,7 +150,7 @@ function Flame({ size = 40, celebrate = false }: { size?: number; celebrate?: bo
   const burst = useSharedValue(0);
   useEffect(() => {
     if (!celebrate) return;
-    pop.value = withSequence(withSpring(1.06, { damping: 30, stiffness: 220 }), withSpring(1, { damping: 27, stiffness: 180 }));
+    pop.value = withSequence(withSpring(1.06, { damping: 30, stiffness: 220, mass: 1 }), withSpring(1, { damping: 27, stiffness: 180, mass: 1 }));
     burst.value = withDelay(120, withTiming(1, { duration: 700 }));
   }, [celebrate, pop, burst]);
   const flameStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));

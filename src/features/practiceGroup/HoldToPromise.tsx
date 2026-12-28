@@ -63,7 +63,7 @@ export function HoldToPromise({ words, label, kept, onPromise, onFinished }: {
     if (!ok) { busy.current = false; setState('idle'); empty(); return; }
     haptics.reward();
     setState('made');
-    press.value = withSpring(1.06, { damping: 20 });
+    press.value = withSpring(1.06, { damping: 30, stiffness: 220, mass: 1 });
     timers.current.end = setTimeout(onFinished, DONE_MS);
   };
   const down = () => {

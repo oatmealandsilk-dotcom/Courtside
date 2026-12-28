@@ -1696,7 +1696,7 @@ function KeyboardGlyph({ size, color }: { size: number; color: string }) {
 /** The "+" in the box, turning a quarter into a cross while what it holds is open. */
 function PlusGlyph({ open }: { open: boolean }) {
   const turn = useSharedValue(open ? 1 : 0);
-  useEffect(() => { turn.value = withSpring(open ? 1 : 0, { damping: 33, stiffness: 260 }); }, [open, turn]);
+  useEffect(() => { turn.value = withSpring(open ? 1 : 0, { damping: 33, stiffness: 260, mass: 1 }); }, [open, turn]);
   const look = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 45}deg` }] }));
   return (
     <Reanimated.View style={look}>
@@ -2646,7 +2646,7 @@ function MessageMenu({ target, me, styles, canReply, canReact, pending, canDelet
   useEffect(() => {
     if (still) return;
     p.value = withSpring(1, { damping: 31, stiffness: 340, mass: 0.7 }, (done) => { 'worklet'; if (done) runOnJS(landed)(); });
-    lift.value = withSequence(withTiming(1.055, { duration: 120, easing: Easing.out(Easing.quad) }), withSpring(1.03, { damping: 34, stiffness: 280 }));
+    lift.value = withSequence(withTiming(1.055, { duration: 120, easing: Easing.out(Easing.quad) }), withSpring(1.03, { damping: 34, stiffness: 280, mass: 1 }));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const leaving = useRef(false);
@@ -2761,7 +2761,7 @@ function MessageMenu({ target, me, styles, canReply, canReact, pending, canDelet
         {canReact ? (
           <Reanimated.View style={[styles.menuReactions, { top: top - shift, height: BAR_H, transformOrigin: mine ? 'right bottom' : 'left bottom' }, side(BAR_W), barLook, menuAtRest && MENU_POP_REST]}>
             {REACTIONS.map((emoji, i) => (
-              <Reanimated.View key={emoji} entering={still ? undefined : ZoomIn.delay(40 + i * 28).springify().damping(13).stiffness(260)}>
+              <Reanimated.View key={emoji} entering={still ? undefined : ZoomIn.delay(40 + i * 28).springify().damping(33).stiffness(260).mass(1)}>
               <Pressable
                 key={emoji}
                 accessibilityRole="button"
@@ -2775,7 +2775,7 @@ function MessageMenu({ target, me, styles, canReply, canReact, pending, canDelet
             ))}
             {!choosing ? (
               // Any emoji at all, from the whole emoji keyboard (Instagram's "+").
-              <Reanimated.View entering={still ? undefined : ZoomIn.delay(40 + REACTIONS.length * 28).springify().damping(13).stiffness(260)}>
+              <Reanimated.View entering={still ? undefined : ZoomIn.delay(40 + REACTIONS.length * 28).springify().damping(33).stiffness(260).mass(1)}>
               <Pressable accessibilityRole="button" accessibilityLabel="React with another emoji" onPress={() => pick(onMoreEmoji)} hitSlop={MORE_SLOP} style={[styles.menuReactionMoreArea, MORE_AREA]}>
                 <View style={[styles.menuReaction, styles.menuReactionMore]}>
                   <Ionicons name="add" size={22} color={colors.textMuted} />
@@ -2893,7 +2893,7 @@ function SendOrMic({ showSend, ready, editing, recording, holding, slide, onSend
     shown.value = showSend ? withSpring(1, { damping: 31, stiffness: 300, mass: 0.8 }) : withTiming(0, { duration: 140, easing: Easing.out(Easing.quad) });
   }, [showSend, shown]);
   useEffect(() => { live.value = withTiming(ready ? 1 : 0, { duration: 140 }); }, [ready, live]);
-  useEffect(() => { grow.value = holding ? withSpring(1, { damping: 32, stiffness: 260 }) : withTiming(0, { duration: 160 }); }, [holding, grow]);
+  useEffect(() => { grow.value = holding ? withSpring(1, { damping: 32, stiffness: 260, mass: 1 }) : withTiming(0, { duration: 160 }); }, [holding, grow]);
   const micLook = useAnimatedStyle(() => ({ opacity: 1 - shown.value, transform: [{ translateX: Math.max(-40, slide.value * 0.25) }, { scale: (1 - 0.4 * shown.value) * (1 + 0.22 * grow.value) }] }));
   const holdDisc = useAnimatedStyle(() => ({ opacity: grow.value, transform: [{ translateX: Math.max(-40, slide.value * 0.25) }, { scale: 0.6 + 0.5 * grow.value }] }));
   const sendLook = useAnimatedStyle(() => ({ opacity: Math.min(1, shown.value) * (0.45 + 0.55 * live.value), transform: [{ scale: 0.4 + 0.6 * shown.value }] }));
@@ -2915,7 +2915,7 @@ function SendOrMic({ showSend, ready, editing, recording, holding, slide, onSend
       if (dx < -CANCEL_AT && !thrown.current) { thrown.current = true; latest.current.onMicCancel(); }
     })
     .onFinalize(() => {
-      slide.value = withSpring(0, { damping: 33, stiffness: 260 });
+      slide.value = withSpring(0, { damping: 33, stiffness: 260, mass: 1 });
       if (thrown.current) return;
       latest.current.onMicUp(Date.now() - downAt.current);
     }), [micOn, slide]);

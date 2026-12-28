@@ -491,7 +491,7 @@ function Bloom({ token }: { token: number }) {
     scale.setValue(still ? 1 : 0.5);
     shown.setValue(1);
     Animated.parallel([
-      ...(still ? [] : [Animated.spring(scale, { toValue: 1, useNativeDriver: true, speed: 60, bounciness: 12 })]),
+      ...(still ? [] : [Animated.spring(scale, { toValue: 1, useNativeDriver: true, speed: 60, bounciness: 0 })]),
       Animated.sequence([Animated.delay(still ? 400 : 220), Animated.timing(shown, { toValue: 0, duration: 160, useNativeDriver: true })]),
     ]).start();
   }, [token, scale, shown, still]);
