@@ -12,7 +12,7 @@ import { Fine, SheetTitle, Submit, formBody } from '@/components/sheet/SheetForm
 import { Field } from '@/components/ui';
 import type { HitRequest } from '@/data/types';
 import { anytimeOn, dayMoment, isAnytime } from '@/features/hits/anytime';
-import { joinedCount } from '@/features/hits/audience';
+import { joinedCount, opensAtFor } from '@/features/hits/audience';
 import { canEditHit, tellsPlayers, type HitChanges } from '@/features/hits/editHit';
 import { FLEXIBLE_LINE, FLEXIBLE_TITLE } from '@/features/hits/flexible';
 import { FORMAT_LABEL, daysAhead, levelText } from '@/features/hits/format';
@@ -46,7 +46,8 @@ type LineName = 'when' | 'where' | 'game' | 'note';
 /**
  * Change a hit you posted (Dec 28, owner: "Should be able to edit a hit"): Schedule a hit's own lines (HitForm1), filled
  * in with the hit as it is, until it starts. The players in it are told when the time, the court or the game changes
- * (migration 276), and the sheet says so before you save. Who can see it is not changed here: the hit's own page has that.
+ * (migration 276), and the sheet says so before you save. Who it is for is not changed here; an
+ * invite-first hit moved to within three hours of its start opens to everyone, and the sheet says that too.
  */
 export default function EditHit() {
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -208,6 +209,9 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
       href: popUp.hitUp(hit.id),
     });
   };
+  // Invite first, not open yet, and moved so near that its hour for the invited is over (the server's rule): said before saving.
+  const opensNow = hit.audience === 'invite_first' && !whenSame && !!hit.opensAt && Date.parse(hit.opensAt) > now.getTime()
+    && Date.parse(opensAtFor(start.toISOString(), Date.parse(hit.createdAt))) <= now.getTime() + 60_000;
   const fine = !inIt ? 'Nobody’s in yet, so nobody gets a note.'
     : tellsPlayers(changes) ? `${who} ${inIt === 1 ? 'gets' : 'get'} a note, and it’s said in the chat.`
       : `${who} ${inIt === 1 ? 'gets' : 'get'} a note if the time, court or game changes.`;
@@ -271,6 +275,7 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
         <View style={styles.footer}>
           {error ? <Text style={styles.error}>{error}</Text> : null}
           <Submit label="Save changes" onPress={() => { void save(); }} disabled={!changed || past} busy={saving} waiting={past ? 'Pick a later time' : 'Nothing changed yet'} />
+          {opensNow ? <Fine>It starts within 3 hours, so it opens to everyone now.</Fine> : null}
           <Fine>{fine}</Fine>
         </View>
       </View>

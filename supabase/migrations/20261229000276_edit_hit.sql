@@ -10,7 +10,8 @@
 --
 -- What changes, by name:
 --   edit_hit(hit, changes): new, what the app calls. Only the poster, only before the start, never fewer spots than players
---     in, and only the parts sent are changed. Who can see the hit is not changed here.
+--     in, and only the parts sent are changed. Who the hit is for is not changed here; an invite-first hit moved to within
+--     three hours of its start opens to everyone then, as one posted that late does.
 --   push_for_notification: words the phone alert for the new kind of note, 'hit-changed'. Changed where it stands (two
 --     expressions), and this stops before changing anything if it no longer reads as expected.
 
@@ -22,7 +23,7 @@ begin
      or to_regprocedure('public.hit_when(timestamptz, jsonb)') is null or to_regprocedure('public.set_hit_court(uuid, jsonb)') is null
      or to_regprocedure('public.guard_hit_place()') is null or to_regprocedure('public.push_for_notification()') is null
      or to_regprocedure('public.is_suspended(uuid)') is null or to_regprocedure('public.is_blocked_between(uuid, uuid)') is null
-     or to_regprocedure('public.clean_chat_title(text)') is null
+     or to_regprocedure('public.clean_chat_title(text)') is null or to_regprocedure('public.words_in_name(text)') is null
      or (select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'hit_requests'
            and column_name in ('joined_count', 'opens_at', 'saved_until')) <> 3 then
     raise exception 'Migration 276 stopped before changing anything: something it needs is missing.';
@@ -71,7 +72,8 @@ begin
   if me is null then raise exception 'not signed in'; end if;
   if public.is_suspended(me) then raise exception 'suspended'; end if;
   if changes is null or jsonb_typeof(changes) <> 'object' then raise exception 'bad_changes'; end if;
-  -- The hit's chat is held before the hit, the order leaving a hit takes them in (151), so the two never wait on each other.
+  -- The hit's chat is held before the hit, the order leaving a hit takes them in (151). Joining takes them the other way:
+  -- at the very same instant Postgres refuses one of the two, nothing is half done, and trying again works.
   perform 1 from public.conversations c
     where c.id = (select r.conversation_id from public.hit_requests r where r.id = hit and r.author_id = me) for no key update;
   select * into h from public.hit_requests where id = hit for update;
@@ -107,6 +109,8 @@ begin
     n.place := jsonb_build_object('name', nm)
       || case when la is not null then jsonb_build_object('lat', la, 'lng', lg) else '{}'::jsonb end
       || case when la is not null and (court->>'id') ~ '^(node|way|relation)[0-9]{1,15}$' then jsonb_build_object('id', court->>'id') else '{}'::jsonb end;
+    -- The name goes into the players' note and the chat, so it is checked as a chat's own name is.
+    if n.place is distinct from h.place and public.words_in_name(nm) then raise exception 'blocked_words'; end if;
   end if;
 
   -- What the players in it have to know about: when, where, or what they are playing.
