@@ -2684,6 +2684,19 @@ const STEPS = [
     },
   },
   {
+    // Dec 28, owner: "The plus button should also have another thing which allows you to add a hit or schedule a hit":
+    // + → Schedule a hit opens the same sheet, filled in. Closed again, nothing posted.
+    name: 'create-hit',
+    title: 'Create → Schedule a hit: the hit sheet',
+    async run(page) {
+      await page.tap({ label: 'Create' });
+      await page.waitFor({ label: 'Create a post' });
+      await page.tap({ label: 'Schedule a hit' });
+    },
+    expect: [{ text: /^(Ready to go|A first guess)\. Tap a line to change it\.$/ }, { text: /^Schedule · .+/ }],
+    after: async (page) => { await page.tap({ label: 'Close' }); await page.gone({ text: /^Schedule · .+/ }); await page.waitFor({ label: 'Community' }); },
+  },
+  {
     // The Session sheet (Oct 16, owner: "do a with week strip"): + → Session opens your week, Start a session,
     // the demo's tracker sessions each with its Log it, and Log one yourself. Closed again, nothing logged,
     // so the next step still finds a session to post. Before it, since that one adds a post.
