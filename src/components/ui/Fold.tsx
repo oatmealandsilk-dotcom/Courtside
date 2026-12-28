@@ -228,9 +228,9 @@ export function Fold({ open, children, appear = false, gap = 0, room = 0, durati
       importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}
     >
       {bloom ? (
-        <Animated.View onLayout={onLayout} collapsable={false} style={[liftedNow ? LIFTED : undefined, bloomLook, resting && open && !busy && BLOOM_REST]}>{open ? children : lastShown.current}</Animated.View>
+        <Animated.View pointerEvents="box-none" onLayout={onLayout} collapsable={false} style={[liftedNow ? LIFTED : undefined, bloomLook, resting && open && !busy && BLOOM_REST]}>{open ? children : lastShown.current}</Animated.View>
       ) : (
-        <View onLayout={onLayout} collapsable={false} style={liftedNow ? LIFTED : undefined}>{open ? children : lastShown.current}</View>
+        <View pointerEvents="box-none" onLayout={onLayout} collapsable={false} style={liftedNow ? LIFTED : undefined}>{open ? children : lastShown.current}</View>
       )}
     </Animated.View>
   );

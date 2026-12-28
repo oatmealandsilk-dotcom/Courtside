@@ -145,9 +145,9 @@ export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onCho
           <Text style={styles.chosenName} numberOfLines={1}>{FLEXIBLE_TITLE}</Text>
           <Text style={styles.rowMeta}>{FLEXIBLE_LINE}</Text>
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Change where" hitSlop={8} onPress={() => { onChoose(null); onType(''); setTimeout(() => input.current?.focus(), 50); }}>
+        <Press accessibilityRole="button" accessibilityLabel="Change where" hitSlop={8} onPress={() => { onChoose(null); onType(''); setTimeout(() => input.current?.focus(), 50); }}>
           <Text style={styles.change}>Change</Text>
-        </Pressable>
+        </Press>
       </Animated.View>
     );
   }
@@ -161,9 +161,9 @@ export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onCho
           <Text style={styles.chosenName} numberOfLines={2}>{chosen.name}</Text>
           {court && home ? <Text style={styles.rowMeta}>{awayWords(milesBetween(home, { lat: chosen.lat!, lng: chosen.lng! }))}</Text> : <Text style={styles.rowMeta}>The place you typed</Text>}
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Change where" hitSlop={8} onPress={() => { onChoose(null); onType(''); setTimeout(() => input.current?.focus(), 50); }}>
+        <Press accessibilityRole="button" accessibilityLabel="Change where" hitSlop={8} onPress={() => { onChoose(null); onType(''); setTimeout(() => input.current?.focus(), 50); }}>
           <Text style={styles.change}>Change</Text>
-        </Pressable>
+        </Press>
       </Animated.View>
     );
   }

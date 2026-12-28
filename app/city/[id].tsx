@@ -508,13 +508,13 @@ function TopBar({ name, top, heroH, offsetY }: { name: string; top: number; hero
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.barGround, ground]} />
       <View pointerEvents="box-none" style={[styles.barRow, { marginTop: top }]}>
         {/* A press dims the chevron inside the glass, never the glass itself (on an iPhone, glass under a fading parent can turn see-through and stay so). */}
-        <Press accessibilityRole="button" accessibilityLabel="Go back" hitSlop={6} onPress={() => goBack()} style={styles.back}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Go back" hitSlop={6} onPress={() => goBack()} style={styles.back}>
           {({ pressed }) => (
             <Glass radius={19} tint={dark ? colors.surfaceAlt : undefined} style={styles.backGlass}>
               <Ionicons name="chevron-back" size={21} color={colors.text} style={[styles.backGlyph, pressed && { opacity: PRESS_DIM }]} />
             </Glass>
           )}
-        </Press>
+        </Pressable>
         <Animated.Text numberOfLines={1} style={[styles.barTitle, title]}>{name}</Animated.Text>
         <View style={styles.barEnd} />
       </View>

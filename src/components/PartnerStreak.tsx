@@ -54,10 +54,10 @@ export function PartnerStreakLine({ userId, gap = 0, name, left = false }: {
   const p = streaks?.find((s) => s.userId === userId);
   const said = !p ? '' : name ? `${p.weeks}-week streak with ${firstOf(name)}` : LESS_AI_ROUND2 ? `${p.weeks}-week streak with you` : `${p.weeks} ${p.weeks === 1 ? 'week' : 'weeks in a row'} with you`;
   return (
-    <View style={[styles.lineFold, { marginTop: -gap }]}>
+    <View pointerEvents="box-none" style={[styles.lineFold, { marginTop: -gap }]}>
       <Collapse open={!!p} unclip>
         {p ? (
-          <View style={{ paddingTop: gap }}>
+          <View pointerEvents="box-none" style={{ paddingTop: gap }}>
             <View accessible accessibilityLabel={`Partner streak: ${said}`} style={[styles.lineRow, left && styles.lineRowLeft]}>
               <Ionicons name="flame" size={14} color={colors.clay} />
               <Text style={styles.line}>{said}</Text>
