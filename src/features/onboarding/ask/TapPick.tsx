@@ -1,18 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
-import Animated, { Easing, FadeInDown, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { FadeInDown, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { plainFoot } from '@/components/plain/Plain';
 import { ASK_MEASURE, AskProgress } from '@/features/onboarding/ask/AskPage';
 import { CREAM, DEEP } from '@/features/onboarding/ask/CourtPick';
-import { COURT_FOCUS, COURT_PHOTOS } from '@/features/onboarding/ask/courtPhotos';
+import { useCourtNear } from '@/features/onboarding/ask/CourtStage';
 import type { SetupCount } from '@/features/onboarding/setupCount';
 import { SCALES } from '@/features/players/ratingScales';
-import type { SurfacePreference } from '@/data/types';
 import { tap, tick } from '@/lib/haptics';
 import { useAndroidBack } from '@/lib/androidBack';
 import { useGateSpace } from '@/lib/useGateSpace';
@@ -48,9 +46,11 @@ export const YEARS_PLAYED = [
 export const yearsRangeOf = (years: number) => (years < 1 ? 0 : years < 4 ? 2 : years < 10 ? 6 : 12);
 
 /** How long a tapped answer shows before the next question. */
-const SEEN_MS = 380;
+const SEEN_MS = 320;
+/** How long the last question takes to go. */
+const LEAVE_MS = 160;
 /** How long a fresh question lets taps go, so a double tap on one never answers the next. */
-const FRESH_MS = 350;
+const FRESH_MS = 420;
 
 /** The exact number for someone who knows it: the scale, then minus and plus. Held down, it keeps going. */
 function Known({ system, rating, onSystem, onRating }: { system: System; rating: number; onSystem: (next: System) => void; onRating: (next: number) => void }) {
@@ -90,8 +90,7 @@ function Known({ system, rating, onSystem, onRating }: { system: System; rating:
  * Your level, then how long you have played, over the court just picked: four plain answers each, and a tap on one goes
  * on to the next question, the court coming a little closer each time.
  */
-export function TapPick({ surface, count, title, startAt, system, rating, picked, years, note, onSystem, onRating, onYears, onBack, onDone }: {
-  surface: SurfacePreference;
+export function TapPick({ count, title, startAt, system, rating, picked, years, note, onSystem, onRating, onYears, onBack, onDone }: {
   count: SetupCount | null;
   title: string;
   /** Coming back from the page after: the second question, the one just left. */
@@ -113,14 +112,22 @@ export function TapPick({ surface, count, title, startAt, system, rating, picked
   const still = useReducedMotion();
   const [at, setAt] = useState<'level' | 'years'>(startAt);
   const [knows, setKnows] = useState(false);
-  const near = useSharedValue(1);
-  useEffect(() => { const to = at === 'level' ? 1.14 : 1.34; near.value = still ? to : withTiming(to, { duration: 1100, easing: Easing.out(Easing.cubic) }); }, [at, still, near]);
-  const photo = useAnimatedStyle(() => ({ transform: [{ scale: near.value }] }));
+  useCourtNear(at === 'level' ? 1.14 : 1.34);
+  const seen = useSharedValue(1);
+  const words = useAnimatedStyle(() => ({ opacity: seen.value }));
   const later = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (later.current) clearTimeout(later.current); }, []);
-  const drop = () => { if (later.current) clearTimeout(later.current); later.current = null; };
+  const drop = () => { if (later.current) clearTimeout(later.current); later.current = null; seen.value = 1; };
   const freshAt = useRef(Date.now());
-  const show = (next: 'level' | 'years') => { drop(); freshAt.current = Date.now(); setKnows(false); setAt(next); };
+  // The last question fades before the next one comes up.
+  const show = (next: 'level' | 'years') => {
+    drop();
+    freshAt.current = Date.now();
+    const turn = () => { seen.value = 1; setKnows(false); setAt(next); };
+    if (still) { turn(); return; }
+    seen.value = withTiming(0, { duration: LEAVE_MS });
+    later.current = setTimeout(turn, LEAVE_MS);
+  };
   const early = () => Date.now() - freshAt.current < FRESH_MS;
   const then = (next: () => void) => { drop(); later.current = setTimeout(next, still ? 120 : SEEN_MS); };
   const level = picked && system === 'NTRP' ? LEVELS.findIndex((l) => l.rating === rating) : -1;
@@ -134,14 +141,11 @@ export function TapPick({ surface, count, title, startAt, system, rating, picked
     <View style={styles.root}>
       <StatusBar style="light" animated />
       <View style={StyleSheet.absoluteFill} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
-        <Animated.View style={[StyleSheet.absoluteFill, photo]}>
-          <Image source={COURT_PHOTOS[surface]} style={styles.photo} contentFit="cover" contentPosition={{ top: COURT_FOCUS[surface], left: '50%' }} priority="high" />
-        </Animated.View>
         <LinearGradient colors={['rgba(16,34,25,0.34)', 'rgba(16,34,25,0)']} style={styles.shadeTop} />
         <LinearGradient colors={['rgba(16,34,25,0)', 'rgba(16,34,25,0.7)', 'rgba(16,34,25,0.92)']} locations={[0, 0.38, 1]} style={styles.shadeFoot} />
       </View>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }} bounces={false} showsVerticalScrollIndicator={false}>
-        <View key={`${at}${knows}`} style={[styles.column, { paddingTop: space.header + 60, paddingBottom: plainFoot(space.footer - spacing.md) }]}>
+        <Animated.View key={`${at}${knows}`} style={[styles.column, words, { paddingTop: space.header + 60, paddingBottom: plainFoot(space.footer - spacing.md) }]}>
           <Animated.View entering={rise(0)}>
             <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>{knows ? 'Your rating' : at === 'level' ? title : 'How long have you played?'}</Text>
           </Animated.View>
@@ -170,7 +174,7 @@ export function TapPick({ surface, count, title, startAt, system, rating, picked
               </Animated.View>
             </View>
           )}
-        </View>
+        </Animated.View>
       </ScrollView>
       <View style={[styles.bar, { top: space.header - spacing.sm }]}>
         <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={8} onPress={back} style={styles.back}><Ionicons name="chevron-back" size={24} color={CREAM} /></Pressable>
@@ -182,8 +186,7 @@ export function TapPick({ surface, count, title, startAt, system, rating, picked
 }
 
 const styleDefinitions = StyleSheet.create({
-  root: { flex: 1, backgroundColor: DEEP, overflow: 'hidden' },
-  photo: { width: '100%', height: '100%' },
+  root: { flex: 1, overflow: 'hidden' },
   shadeTop: { position: 'absolute', left: 0, right: 0, top: 0, height: 130 },
   shadeFoot: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '74%' },
   bar: { position: 'absolute', left: 0, right: 0, height: 40, flexDirection: 'row', alignItems: 'center', width: '100%', maxWidth: ASK_MEASURE, marginHorizontal: 'auto', paddingHorizontal: spacing.xl },

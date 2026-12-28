@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import Animated, { FadeIn, FadeOut, ZoomIn, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { FadeIn, ZoomIn, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { CourtMapThumb } from '@/components/map/CourtMapThumb';
 import { MapCreditDot } from '@/components/map/MapCreditDot';
@@ -88,14 +88,14 @@ export function TownMap({ height, at, courts }: { height: number; at: LatLng | n
       .slice(0, MOST);
   }, [at, courts, width, h]);
   return (
-    <Animated.View entering={FadeIn.duration(320)} exiting={FadeOut.duration(220)} style={[styles.stage, { height: h }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+    <Animated.View entering={FadeIn.duration(320)} style={[styles.stage, { height: h }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
       <Animated.View style={[StyleSheet.absoluteFill, flyStyle]}>
         <Shown on={wideUp}>
           <CourtMapThumb lat={wide.center.lat} lng={wide.center.lng} width={width} height={h} zoom={wide.zoom} names="town" onShown={setWideUp} />
         </Shown>
       </Animated.View>
       {at ? (
-        <Animated.View key={key} exiting={FadeOut.duration(260)} style={StyleSheet.absoluteFill}>
+        <Animated.View key={key} style={StyleSheet.absoluteFill}>
           <Shown on={townUp === key}>
             <CourtMapThumb lat={at.lat} lng={at.lng} width={width} height={h} zoom={TOWN_ZOOM} names="town" onShown={(up) => { if (up) setTownUp(key); }} />
           </Shown>

@@ -23,6 +23,7 @@ import { CourtPick } from '@/features/onboarding/ask/CourtPick';
 import { TownMap, useTownCourts } from '@/features/onboarding/ask/TownMap';
 import { useMyCity } from '@/features/players/useMyCity';
 import { AskInput, AskRow, AskWords } from '@/features/onboarding/ask/AskBits';
+import { CourtStage } from '@/features/onboarding/ask/CourtStage';
 import { TapPick, yearsRangeOf } from '@/features/onboarding/ask/TapPick';
 import { ASK_PAGES } from '@/features/onboarding/ask/switch';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -1015,39 +1016,27 @@ function OnboardingSteps() {
         ) : null}
       </View>
     );
-    if (page === 'level') {
-      return (
-        <View style={styles.root}>
-          <TapPick
-            surface={surface ?? 'hard'}
-            count={setupCount}
-            title={words.title}
-            startAt={cameBack.current ? 'years' : 'level'}
-            system={system}
-            rating={rating}
-            picked={ratingValid}
-            years={yearsPlaying === undefined ? undefined : yearsRangeOf(yearsPlaying)}
-            note={proofShown ? proofLater(skillSystem) : undefined}
-            onSystem={changeSystem}
-            onRating={giveRating}
-            onYears={giveYears}
-            onBack={beatBack}
-            onDone={() => void beatOn()}
-          />
-          {invitedBy}
-        </View>
-      );
-    }
-    if (page === 'court') {
-      return (
-        <View style={styles.root}>
-          <CourtPick count={setupCount} title={words.title} lead={words.lead} options={SURFACES} value={surface} onChange={pick(setSurface)} onContinue={() => void beatOn()} />
-          {invitedBy}
-        </View>
-      );
-    }
-    return (
-      <View style={styles.root}>
+    const over = page === 'court' ? (
+      <CourtPick count={setupCount} title={words.title} lead={words.lead} options={SURFACES} value={surface} onChange={pick(setSurface)} onContinue={() => void beatOn()} />
+    ) : page === 'level' ? (
+      <TapPick
+        count={setupCount}
+        title={words.title}
+        startAt={cameBack.current ? 'years' : 'level'}
+        system={system}
+        rating={rating}
+        picked={ratingValid}
+        years={yearsPlaying === undefined ? undefined : yearsRangeOf(yearsPlaying)}
+        note={proofShown ? proofLater(skillSystem) : undefined}
+        onSystem={changeSystem}
+        onRating={giveRating}
+        onYears={giveYears}
+        onBack={beatBack}
+        onDone={() => void beatOn()}
+      />
+    ) : null;
+    const plain = over ? null : (
+      <>
         {/* Where a phone draws the town page's map pictures: first, so the page covers it. */}
         {page === 'town' ? <CourtMapSnapshots /> : null}
         <AskPage
@@ -1074,6 +1063,11 @@ function OnboardingSteps() {
             : page === 'town' ? <LocationField big value={location} onChange={changeTown} onSettle={() => setCardTown(typedTown.current)} />
             : gameAnswer}
         </AskPage>
+      </>
+    );
+    return (
+      <View style={styles.root}>
+        <CourtStage surface={surface ?? 'hard'} surfaces={SURFACES.map((o) => o.value)} over={over} page={plain} />
         {invitedBy}
       </View>
     );
