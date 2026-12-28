@@ -5,14 +5,14 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { CourtSearch, type CourtsState } from '@/components/CourtSearch';
 import { DragSheet } from '@/components/DragSheet';
-import { GamePanel, Line, WhenPanel, WhereList, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
+import { GamePanel, Line, PlayersLine, WhenPanel, WhereList, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
 import type { DayItem } from '@/components/hits/DayStrip';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { Fine, SheetTitle, Submit, formBody } from '@/components/sheet/SheetForm';
 import { Field } from '@/components/ui';
 import type { HitRequest } from '@/data/types';
 import { anytimeOn, dayMoment, isAnytime } from '@/features/hits/anytime';
-import { joinedCount, opensAtFor } from '@/features/hits/audience';
+import { MAX_SPOTS, joinedCount, opensAtFor } from '@/features/hits/audience';
 import { canEditHit, tellsPlayers, type HitChanges } from '@/features/hits/editHit';
 import { FLEXIBLE_LINE, FLEXIBLE_TITLE } from '@/features/hits/flexible';
 import { FORMAT_LABEL, daysAhead, levelText } from '@/features/hits/format';
@@ -264,12 +264,13 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
             </Line>
             <Line name="Game" state={lineState('game')} onToggle={() => toggle('game')} rule={ruled('game', 'where')}
               icon={(c) => <Ionicons name="tennisball-outline" size={21} color={c} />}
-              title={`${FORMAT_LABEL[format]}, ${range ? levelWords : 'any level'}`} sub={`You need ${spots} ${spots === 1 ? 'player' : 'players'}`}>
+              title={`${FORMAT_LABEL[format]}, ${range ? levelWords : 'any level'}`}>
               <GamePanel format={format} onFormat={pickFormat} level={level} onLevel={(v) => { if (v !== level) { haptics.untap(); setLevel(v); } }} rating={rating}
-                levelHint={rating ? (range ? levelWords.replace('–', ' to ') : 'Anyone can join') : undefined}
-                spots={spots} fewest={fewest} onStep={(by) => { haptics.untap(); setSpots((n) => Math.min(3, Math.max(fewest, n + by))); }} />
+                levelHint={rating ? (range ? levelWords.replace('–', ' to ') : 'Anyone can join') : undefined} />
             </Line>
-            <Line name="Note" state={lineState('note')} onToggle={() => toggle('note')} rule={ruled('note', 'game')} done
+            <PlayersLine spots={spots} fewest={fewest} state={openLine ? 'small' : 'rest'} rule={openLine !== 'game'}
+              onStep={(by) => { haptics.untap(); setSpots((n) => Math.min(MAX_SPOTS, Math.max(fewest, n + by))); }} />
+            <Line name="Note" state={lineState('note')} onToggle={() => toggle('note')} rule={openLine !== 'note'} done
               icon={(c) => <Ionicons name="pencil-outline" size={20} color={c} />} title={openLine === 'note' ? 'Note' : note.trim() || 'Add a note'} muted={!note.trim() && openLine !== 'note'}>
               <Field inputRef={noteRef} value={note} onChangeText={(v) => setNote(v.slice(0, 280))} maxLength={280} accessibilityLabel="Note" placeholder="Pace, match play, who brings balls" multiline minHeight={76} />
             </Line>

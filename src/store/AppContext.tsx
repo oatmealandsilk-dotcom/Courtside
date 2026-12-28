@@ -91,6 +91,7 @@ import { forgetSetupUnsaved, keepSetupUnsaved, readSetupUnsaved } from '@/featur
 import { show as showToast } from '@/lib/toast';
 import { keepHeld } from '@/features/notifications/held';
 import { popUp } from '@/features/notifications/whereTo';
+import { phoneZone } from '@/features/hits/repeat';
 import { opensAtFor, savedUntilFor } from '@/features/hits/audience';
 import { canEditHit, changedWords, tellsPlayers, withChanges, type HitChanges } from '@/features/hits/editHit';
 import { isFlexibleHit, isFlexiblePlace } from '@/features/hits/flexible';
@@ -1160,7 +1161,9 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
    * Invite first or invite only (migration 76): `invitedIds` are invited once
    * it is up (and told); the card in each chat is the caller's to send.
    */
-  postHit: (input: Omit<HitRequest, 'id' | 'authorId' | 'createdAt' | 'joinedIds' | 'conversationId' | 'cancelled' | 'opensAt' | 'savedUntil' | 'savedFor'>, onTook?: (took: ID[] | null) => void) => Promise<ID>;
+  postHit: (input: Omit<HitRequest, 'id' | 'authorId' | 'createdAt' | 'joinedIds' | 'conversationId' | 'cancelled' | 'opensAt' | 'savedUntil' | 'savedFor'>, onTook?: (took: ID[] | null) => void, onNoRepeat?: (why: string) => void) => Promise<ID>;
+  /** No more after this one: your repeating hit stays up as a one-time hit. False when it didn't go through (a note says so). */
+  stopRepeating: (hitId: ID) => Promise<boolean>;
   /** "Open to everyone now" on your own invite-first hit. */
   openHitNow: (hitId: ID) => Promise<void>;
   /** "Set court" on your own flexible hit: it is at that court now (and its chat named after it). False when it didn't go through (a note says why). */
@@ -5501,7 +5504,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return remote.fetchTeensToSuggest();
   }, []);
 
-  const postHit = useCallback(async (input: Omit<HitRequest, 'id' | 'authorId' | 'createdAt' | 'joinedIds' | 'conversationId' | 'cancelled' | 'opensAt' | 'savedUntil' | 'savedFor'>, onTook?: (took: ID[] | null) => void): Promise<ID> => {
+  const postHit = useCallback(async (input: Omit<HitRequest, 'id' | 'authorId' | 'createdAt' | 'joinedIds' | 'conversationId' | 'cancelled' | 'opensAt' | 'savedUntil' | 'savedFor'>, onTook?: (took: ID[] | null) => void, onNoRepeat?: (why: string) => void): Promise<ID> => {
     const me = requireUser();
     const { audience: chosen, includeGroups, invitedIds, ...rest } = input;
     // "Everyone" is the same as saying nothing, so a hit for everyone posts on a database without migration 76.
@@ -5537,10 +5540,36 @@ export function AppProvider({ children }: { children: ReactNode }) {
           showToast({ title: 'Your hit is scheduled, but the invites didn’t go', body: 'Only you can see it for now. Call it off and schedule it again.', icon: 'alert-circle-outline', href: popUp.hitUp(hit.id) });
         }
       }
+      // After the invites, which are part of what repeats. Not set: the hit is up all the same, just once.
+      if (hit.repeats) {
+        const zone = phoneZone();
+        try {
+          if (!zone) throw new Error('This phone didn’t say its time zone.');
+          await doing.current.follow(`add:${hit.id}`, remote.repeatHit(hit.id, hit.repeats, zone));
+        } catch (e) {
+          setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hit.id ? { ...h, repeats: undefined } : h)) }));
+          onNoRepeat?.(e instanceof Error ? e.message : 'Try again later.');
+        }
+      }
       // The hit is up: someone joining it is worth an alert (the "why turn on alerts" card, off until he picks it).
       void askForAlertsAt('hit-posted');
     } else if (invite.length) onTook?.(invite);
     return hit.id;
+  }, [requireUser]);
+
+  const stopRepeating = useCallback(async (hitId: ID): Promise<boolean> => {
+    const me = requireUser();
+    const had = stateRef.current.hitRequests.find((h) => h.id === hitId);
+    if (!had || had.authorId !== me || !had.repeats) return true;
+    const set = (repeats: HitRequest['repeats']) => setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hitId ? { ...h, repeats } : h)) }));
+    haptics.commit();
+    set(undefined);
+    if (!live(me, hitId)) return true;
+    try { await remote.stopRepeating(hitId); return true; } catch (e) {
+      set(had.repeats);
+      showToast({ title: e instanceof Error ? e.message : 'That didn’t go through. It still repeats.', icon: 'alert-circle-outline' });
+      return false;
+    }
   }, [requireUser]);
 
   const openHitNow = useCallback(async (hitId: ID) => {
@@ -11957,6 +11986,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setSessionKind,
       loadLastSeen,
       postHit,
+      stopRepeating,
       openHitNow,
       setHitCourt,
       editHit,
@@ -12239,6 +12269,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setSessionKind,
       loadLastSeen,
       postHit,
+      stopRepeating,
       openHitNow,
       setHitCourt,
       editHit,
