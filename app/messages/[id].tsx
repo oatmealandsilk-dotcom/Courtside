@@ -38,7 +38,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { Avatar, BrandWash, EmptyState } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
 import { useRestKey } from '@/components/ui/restMotion';
-import { GROUP_CAP, GroupAvatar, eventText, groupName, isGroupChat, isMuted, leaveGroupMessage, othersIn, sharesReceipts } from '@/features/messages/groups';
+import { GROUP_CAP, GroupAvatar, chatPhoto, eventText, groupName, isGroupChat, isMuted, leaveGroupMessage, othersIn, sharesReceipts } from '@/features/messages/groups';
 import { HitGlyph } from '@/components/HitGlyph';
 import { spotsWords } from '@/features/hits/audience';
 import { hitWhen } from '@/features/hits/format';
@@ -1111,6 +1111,10 @@ export default function Thread() {
       </GrowRoom>
     </View>
   );
+  // A group's photo, else its people's faces. A group's own chat takes the group's photo, and its tile while nobody else is in it.
+  const groupFace = (size: number) => (feedGroup && !feedGroup.look?.photoUrl && !people.length
+    ? <GroupTile name={title} look={feedGroup.look} size={size} />
+    : <GroupAvatar people={people} size={size} photoUrl={chatPhoto(conversation, feedGroups)} name={title} />);
   const listFooter = (
     // ...and its footer the top: a spinner while older messages load, and, once every message is here, who the chat is with.
     <View style={styles.listTop}>
@@ -1118,7 +1122,7 @@ export default function Thread() {
       {wholeHistory && !olderLoading ? (
         <View style={styles.intro}>
           {group || !other
-            ? feedGroup ? <GroupTile name={title} look={feedGroup.look} size={72} /> : <GroupAvatar people={people} size={72} photoUrl={conversation.photoUrl} name={title} />
+            ? groupFace(72)
             : <FaceLink userId={other.id} name={other.name}><Avatar name={other.name} seed={other.avatarSeed} uri={other.avatarUrl} size={72} /></FaceLink>}
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.helloName} numberOfLines={2}>{title}</Text>
           {/* A group's count; one person is their name alone (the @handle is on their profile, View profile under it). */}
@@ -1158,7 +1162,7 @@ export default function Thread() {
         {group || !other ? (
           // A group: its photo (or faces), its name and how many are in it; tapping opens its page.
           <Pressable style={({ pressed }) => [styles.headerUser, pressed && !removed && styles.pressedDim]} accessibilityRole={removed ? undefined : 'button'} accessibilityLabel={removed ? title : `${title}, ${members} members. Group details`} disabled={removed} onPress={openDetails}>
-            {feedGroup ? <GroupTile name={title} look={feedGroup.look} size={34} /> : <GroupAvatar people={people} size={32} photoUrl={conversation.photoUrl} name={title} />}
+            {groupFace(36)}
             <View style={styles.headerWords}>
               <View style={styles.headerNameRow}>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.headerName, styles.headerNameShrink]} numberOfLines={1}>{title}</Text>
@@ -1219,7 +1223,7 @@ export default function Thread() {
           // A new chat with nobody's words in it yet: who it is with, and a first hello one tap away (Instagram's wave).
           <Reanimated.View entering={helloAtOpen.current ? undefined : FadeIn.duration(280)} style={styles.hello}>
             {group || !other
-              ? <GroupAvatar people={people} size={84} photoUrl={conversation.photoUrl} name={title} />
+              ? groupFace(84)
               : <FaceLink userId={other.id} name={other.name}><Avatar name={other.name} seed={other.avatarSeed} uri={other.avatarUrl} size={84} /></FaceLink>}
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.helloName} numberOfLines={2}>{title}</Text>
             {/* A group's count; one person is their name alone (the @handle is on their profile, View profile under it). */}

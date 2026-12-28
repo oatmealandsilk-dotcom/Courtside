@@ -8,7 +8,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { GroupAvatar, MAX_PINNED_CHATS, eventText, findDirectChat, groupName, hasGroupControls, isGroupChat, isMuted, leaveGroupMessage, messageSummary, othersIn } from '@/features/messages/groups';
+import { GroupAvatar, chatPhoto, MAX_PINNED_CHATS, eventText, findDirectChat, groupName, hasGroupControls, isGroupChat, isMuted, leaveGroupMessage, messageSummary, othersIn } from '@/features/messages/groups';
 import { ChatSheet, type SheetOption } from '@/features/messages/ChatSheet';
 import { SwipeRow } from '@/features/messages/SwipeRow';
 import { PageSwipeBack } from '@/components/PageSwipeBack';
@@ -501,6 +501,7 @@ function InboxBody() {
                 onOpen={(o) => setOpenRow(o ? conversation.id : null)}
               >
                 <InboxRow
+                  photo={chatPhoto(conversation, feedGroups)}
                   thread={t}
                   up={!t.group && isUp(t.other)}
                   first={index === 0}
@@ -559,8 +560,8 @@ function InboxBody() {
 /** Something a row offers a screen reader: what the swipes and the hold menu do. */
 interface RowAction { name: string; label: string; run: () => void }
 
-function InboxRow({ thread, up, first, quiet, styles, line, typing, onOpen, onHold, rowActions }: {
-  thread: Thread; /** Up to hit today: the green ring. */ up: boolean; first: boolean; quiet: boolean; styles: any; line: (said: string) => string; typing?: string; onOpen: () => void; onHold: () => void; rowActions: RowAction[];
+function InboxRow({ thread, photo, up, first, quiet, styles, line, typing, onOpen, onHold, rowActions }: {
+  thread: Thread; /** A group's own picture. */ photo?: string; /** Up to hit today: the green ring. */ up: boolean; first: boolean; quiet: boolean; styles: any; line: (said: string) => string; typing?: string; onOpen: () => void; onHold: () => void; rowActions: RowAction[];
 }) {
   const { conversation, other, last, at, group, muted, unread, name, people } = thread;
   const link = last?.kind === 'text' ? isOnlyLink(last.body) : null;
@@ -588,7 +589,7 @@ function InboxRow({ thread, up, first, quiet, styles, line, typing, onOpen, onHo
     >
       {/* A one-to-one chat's picture opens the person's profile; the rest of the row still opens the chat (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
       {thread.hit ? <DayTile startsAt={thread.hit.startsAt} size={52} over={!!thread.hit.cancelled || Date.now() > hitEnd(thread.hit)} />
-        : group ? <GroupAvatar people={people} size={52} photoUrl={conversation.photoUrl} name={name} />
+        : group ? <GroupAvatar people={people} size={52} photoUrl={photo} name={name} />
         : <FaceLink userId={other?.id} name={other?.name}><View style={up && styles.faceRing}><Avatar name={other?.name ?? '?'} seed={other?.avatarSeed ?? conversation.id} uri={other?.avatarUrl} size={up ? 46 : 52} /></View></FaceLink>}
       {quiet ? (
         // Unread stands out, the rest goes quiet (UNREAD_LOOK): Instagram's inbox. A bold name and last message and one

@@ -1,4 +1,4 @@
-import type { Conversation, HitRequest, ID, Message, Post, User } from '@/data/types';
+import type { Conversation, FeedGroup, HitRequest, ID, Message, Post, User } from '@/data/types';
 import { postWord } from '@/features/posts/postWord';
 import { readAskWhen } from '@/features/messages/askWhen';
 import { readGroupInvite } from '@/features/groups/inviteMessage';
@@ -214,6 +214,9 @@ export function groupLockNote(whos: Named[], pickedAlready = false): string {
 /** The others in a chat, as people. */
 export const othersIn = (c: Conversation, users: User[], me: ID | null) =>
   c.participantIds.filter((id) => id !== me).map((id) => users.find((u) => u.id === id)).filter((u): u is User => !!u);
+
+/** A group chat's own picture, if it has one: a group's chat (migration 273) takes the group's photo. */
+export const chatPhoto = (c: Conversation, feedGroups: FeedGroup[]): string | undefined => (c.feedGroupId ? feedGroups.find((g) => g.id === c.feedGroupId)?.look?.photoUrl : undefined) ?? c.photoUrl;
 
 /** A group's name: the one it was given, or its people ("Mira, Dev & Nadia", "Mira, Dev + 3"). */
 export function groupName(c: Conversation, users: User[], me: ID | null): string {

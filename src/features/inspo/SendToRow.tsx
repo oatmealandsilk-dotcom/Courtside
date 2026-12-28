@@ -6,7 +6,7 @@ import { Press } from '@/components/Press';
 import { Avatar } from '@/components/ui';
 import type { ID, User } from '@/data/types';
 import { tagsOnSession } from '@/features/activity/sessionTags';
-import { GroupAvatar, findDirectChat, groupName, isDirectChat, isGroupChat, othersIn } from '@/features/messages/groups';
+import { GroupAvatar, chatPhoto, findDirectChat, groupName, isDirectChat, isGroupChat, othersIn } from '@/features/messages/groups';
 import { held } from '@/features/notifications/held';
 import { popUp } from '@/features/notifications/whereTo';
 import type { SessionStory } from '@/features/share/sessionStory';
@@ -91,7 +91,7 @@ export function useSendTo(story: SessionStory | null, active: boolean) {
       if (!isGroupChat(c)) continue;
       const name = groupName(c, users, me);
       if (/^Hit · /.test(name)) continue;
-      list.push({ key: `c:${c.id}`, short: name, name, people: othersIn(c, users, me), photoUrl: c.photoUrl });
+      list.push({ key: `c:${c.id}`, short: name, name, people: othersIn(c, users, me), photoUrl: chatPhoto(c, feedGroups) });
     }
     // The people you have actually talked to.
     for (const c of chats) {
@@ -100,7 +100,7 @@ export function useSendTo(story: SessionStory | null, active: boolean) {
       if (reachable(other)) person(other);
     }
     return list.slice(0, ROW_MAX);
-  }, [active, currentUserId, postId, story, sessionTags, users, conversations, blockedIds, members, actions]);
+  }, [active, currentUserId, postId, story, sessionTags, users, conversations, blockedIds, feedGroups, members, actions]);
   // The row keeps the order it opened with: a chat you just sent to jumps to the top of your chats, but its face
   // stays where your finger left it. Anyone new joins at the end.
   const order = useRef(new Map<string, number>());
