@@ -14,21 +14,21 @@ index c26fcb9..ab45025 100644
                      // This was triggered by `history.go(n)`, we shouldn't call the listener
                      return;
 diff --git a/node_modules/expo-router/build/react-navigation/bottom-tabs/views/ScreenFallback.js b/node_modules/expo-router/build/react-navigation/bottom-tabs/views/ScreenFallback.js
-index 328bbb1..67dce07 100644
+index 328bbb1..cc6568c 100644
 --- a/node_modules/expo-router/build/react-navigation/bottom-tabs/views/ScreenFallback.js
 +++ b/node_modules/expo-router/build/react-navigation/bottom-tabs/views/ScreenFallback.js
 @@ -18,7 +18,15 @@ const MaybeScreenContainer = ({ enabled, ...rest }) => {
      return (0, jsx_runtime_1.jsx)(react_native_1.View, { ...rest });
  };
  exports.MaybeScreenContainer = MaybeScreenContainer;
-+// CourtSide: in a browser, a tab out of sight is skipped (content-visibility: hidden), not taken out of the page: it keeps
-+// its layout and its scrollers their places, so coming back to it is not a whole new layout (NativeStackView does the
-+// same for its pages). Never on a phone, which has no CSS.
++// CourtSide: in a browser, a tab out of sight used to lie under the one on show, laid out and drawn all the same. It is
++// skipped now (content-visibility: hidden): it keeps its layout and its scrollers their places, and costs nothing until
++// it is back (NativeStackView does the same for its pages). Never on a phone, which has no CSS.
 +const KEEPS_LAYOUT = typeof CSS !== 'undefined' && !!CSS.supports && CSS.supports('content-visibility', 'hidden');
 +const COVERED = { contentVisibility: 'hidden', clipPath: 'inset(50%)' };
  function MaybeScreen({ enabled, active, ...rest }) {
-+    if (KEEPS_LAYOUT && active === 0 && Screens?.screensEnabled?.()) {
-+        return (0, jsx_runtime_1.jsx)(Screens.Screen, { enabled: enabled, activityState: 2, ...rest, style: [rest.style, COVERED] });
++    if (KEEPS_LAYOUT && !Screens?.screensEnabled?.()) {
++        return (0, jsx_runtime_1.jsx)(react_native_1.View, { ...rest, style: [rest.style, active === 0 ? COVERED : null] });
 +    }
      if (Screens?.screensEnabled?.()) {
          return (0, jsx_runtime_1.jsx)(Screens.Screen, { enabled: enabled, activityState: active, ...rest });
