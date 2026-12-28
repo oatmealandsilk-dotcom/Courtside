@@ -38,13 +38,12 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { Avatar, BrandWash, EmptyState } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
 import { useRestKey } from '@/components/ui/restMotion';
-import { GROUP_CAP, GroupAvatar, eventText, groupName, isGroupChat, isMuted, leaveGroupMessage, othersIn, sharesReceipts } from '@/features/messages/groups';
+import { GROUP_CAP, GroupAvatar, chatPhoto, eventText, groupName, isGroupChat, isMuted, leaveGroupMessage, othersIn, sharesReceipts } from '@/features/messages/groups';
 import { HitGlyph } from '@/components/HitGlyph';
 import { spotsWords } from '@/features/hits/audience';
 import { hitWhen } from '@/features/hits/format';
-import { canLeaveHit, useLeaveHit } from '@/features/hits/useLeaveHit';
-import { isFlexibleHit, placeLabel } from '@/features/hits/flexible';
-import { goBack, isHitPageOf, isProfilePageOf, openOrReturn } from '@/lib/goBack';
+import { isFlexibleHit } from '@/features/hits/flexible';
+import { goBack, isProfilePageOf, openOrReturn } from '@/lib/goBack';
 import { wayOn } from '@/lib/wayOn';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { Bone } from '@/components/Skeleton';
@@ -83,6 +82,13 @@ import * as Notifications from 'expo-notifications';
 import { clearChatPick, noteChatPick, takeRecoveredPick } from '@/features/messages/pendingPick';
 import { chatCameToFront } from '@/features/messages/chatInFront';
 import { GroupInviteCard } from '@/features/groups/GroupInviteCard';
+import { readAskWhen, askOtherReactions, askWhenText } from '@/features/messages/askWhen';
+import { AskWhenCard } from '@/features/messages/AskWhenCard';
+import { AskWhenSheet } from '@/features/messages/AskWhenSheet';
+import { ChatSheet } from '@/features/messages/ChatSheet';
+import { GroupTile } from '@/features/groups/GroupTile';
+import { NextHit } from '@/features/hits/NextHit';
+import { nextHitIn } from '@/features/hits/nextHit';
 import { readGroupInvite } from '@/features/groups/inviteMessage';
 import { Slide, TimeAnchor, TimeSwipeArea } from '@/features/messages/MessageTimes';
 import { SwipeReply } from '@/features/messages/SwipeReply';
@@ -157,9 +163,6 @@ const webArea = (slop: { top: number; bottom: number; left: number; right: numbe
   paddingTop: slop.top, marginTop: -slop.top, paddingBottom: slop.bottom, marginBottom: -slop.bottom,
   paddingLeft: slop.left, marginLeft: marginLeft - slop.left, paddingRight: slop.right, marginRight: -slop.right,
 } : null);
-/** The camera at the start of the box: out to the box's edge and below it, never over the words beside it (a tap there is the box's). */
-const CAMERA_SLOP = { top: 5, bottom: 5, left: 8, right: 0 };
-const CAMERA_AREA = webArea(CAMERA_SLOP);
 /** The hold menu's "+": into the gap beside the last emoji (never over it), and past the bar's end. */
 const MORE_SLOP = { top: 6, bottom: 6, left: 3, right: 9 };
 const MORE_AREA = webArea(MORE_SLOP, 3);
@@ -174,8 +177,6 @@ const CHIP_AREA = webArea(CHIP_SLOP);
 const tallTo44 = (drawn: number) => { const v = Math.ceil((44 - drawn) / 2); return { top: v, bottom: v, left: 0, right: 0 }; };
 const HELLO_SLOP = tallTo44(38);
 const HELLO_AREA = webArea(HELLO_SLOP);
-const PLUS_SLOP = tallTo44(36);
-const PLUS_AREA = webArea(PLUS_SLOP);
 const NO_COURT_SLOP = tallTo44(34);
 const NO_COURT_AREA = webArea(NO_COURT_SLOP);
 
@@ -213,11 +214,16 @@ interface Calls {
   camera: () => void;
   photos: () => void;
   court: () => void;
+  setUpHit: () => void;
+  /** The hit sheet on a time the chat has voted for. */
+  setUpHitAt: (at: Date) => void;
+  askWhen: () => void;
+  photo: () => void;
   escape: () => void;
 }
 const CALL_NAMES: (keyof Calls)[] = [
   'openMenu', 'startReply', 'react', 'anyEmoji', 'copy', 'retry', 'openReactions', 'jumpTo', 'showFolded', 'reportMessage', 'blockSender', 'openPhoto', 'loadPost',
-  'send', 'sendVoice', 'recording', 'typed', 'focused', 'toggleEmoji', 'plusToggled', 'camera', 'photos', 'court', 'escape',
+  'send', 'sendVoice', 'recording', 'typed', 'focused', 'toggleEmoji', 'plusToggled', 'camera', 'photos', 'court', 'setUpHit', 'setUpHitAt', 'askWhen', 'photo', 'escape',
 ];
 
 /** What every row shares: the chat's look and people, and the calls. Changes only when one of those does. */
@@ -263,7 +269,7 @@ export default function Thread() {
   /** How far the header steps in on each side to sit in the messages' column (a computer only). */
   const [headerSide, setHeaderSide] = useState(0);
   const { width: winW } = useWindowDimensions();
-  const { conversations, messages, users, posts, questions, hitRequests, currentUserId, currentUser, detectedCoords, defaultReaction, actions, blockedIds, followingIds, lastSeen, remoteLoaded } = useApp();
+  const { conversations, messages, users, posts, questions, hitRequests, currentUserId, currentUser, detectedCoords, defaultReaction, actions, blockedIds, followingIds, lastSeen, remoteLoaded, feedGroups } = useApp();
   // A new chat opened here that took the server's id with its first message
   // (the server already had one with them): followed to that id, and the
   // address changed to match, so a reload or a link opens the same chat.
@@ -479,6 +485,9 @@ export default function Thread() {
   // way to a note. A group stays open to both (the server agrees from
   // migration 54); before that, the server may still lock one, and the note
   // says so in a group's words.
+  // Ask when, and the Photo tool's two ways in.
+  const [asking, setAsking] = useState(false);
+  const [photoMenu, setPhotoMenu] = useState(false);
   const [chatBlocked, setChatBlocked] = useState(false);
   const checkBlocked = actions.isChatBlocked;
   useEffect(() => {
@@ -494,30 +503,13 @@ export default function Thread() {
   const flexHit = useMemo(() => (conversation?.id ? hitRequests.find((h) => h.conversationId === conversation.id && !h.cancelled
     && isFlexibleHit(h) && Date.parse(h.startsAt) > Date.now() - 3_600_000) : undefined), [hitRequests, conversation?.id]);
   const noCourtYet = !!flexHit;
-  // The hit this chat is for, until an hour after it starts: when and where, in a line under the header that opens it
-  // (Dec 15 sweep loop, #3: after I'm in, the chat never said when or where the hit is).
-  const chatHit = useMemo(() => (conversation?.id ? hitRequests.find((h) => h.conversationId === conversation.id && !h.cancelled
-    && Date.parse(h.startsAt) > Date.now() - 3_600_000) : undefined), [hitRequests, conversation?.id]);
-  // Out of it from here: the chat goes with the spot, so back to the page it was opened from.
-  const cantMakeIt = useLeaveHit(chatHit, { close: () => goBack('/messages') });
+  // The next hit, pinned under the header: the one this chat is for, until an hour after it starts (Dec 15 sweep loop, #3:
+  // after I'm in, the chat never said when or where the hit is), else the soonest one sent here (Dec 28, groups first).
   // (Drawn while the chat is on its way too, so nothing under it moves when the chat arrives.)
-  // Back to the hit's page when that is the page under this chat (I'm in opened it from there), never a second copy.
-  const hitLine = chatHit && canWrite ? (
+  const pinnedHit = useMemo(() => (conversation ? nextHitIn(conversation, thread.filter((m) => !blockedIds.includes(m.senderId)), hitRequests) : undefined), [hitRequests, conversation, thread, blockedIds]);
+  const hitLine = pinnedHit && canWrite ? (
     <View style={[styles.hitLine, headerSide > 0 && { paddingLeft: spacing.lg + headerSide, paddingRight: spacing.lg + headerSide }]}>
-      <Pressable accessibilityRole="link" accessibilityLabel={`${hitWhen(chatHit.startsAt)}, ${placeLabel(chatHit.place)}. Open the hit`} onPress={() => openOrReturn(`/hit-request/${chatHit.id}`, isHitPageOf(chatHit.id))} style={({ pressed }) => [styles.hitLineOpen, pressed && styles.hitLinePressed]}>
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.hitLineText} numberOfLines={1}>
-          <Text style={styles.hitLineWhen}>{hitWhen(chatHit.startsAt)}</Text>
-          <Text style={styles.hitLineDot}>{'  ·  '}</Text>
-          {placeLabel(chatHit.place)}
-        </Text>
-        <Ionicons name="chevron-forward" size={17} color={colors.textMuted} />
-      </Pressable>
-      {/* You joined it: the way back out, here where "I'm in" brought you (Dec 25, owner: "Should be able to take yourself out of a hit"). */}
-      {canLeaveHit(chatHit, currentUserId) ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Can’t make it. Free your spot in this hit" hitSlop={6} onPress={cantMakeIt} style={({ pressed }) => [styles.hitLeave, pressed && styles.hitLinePressed]}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.hitLeaveText}>Can’t make it</Text>
-        </Pressable>
-      ) : null}
+      <NextHit hit={pinnedHit} chatId={conversation?.id} onLeft={() => goBack('/messages')} />
     </View>
   ) : null;
   // Its poster also has Set court there (Oct 25): once it's agreed in the chat, the hit is at that court.
@@ -816,19 +808,21 @@ export default function Thread() {
       </View>
     );
   }
+  const feedGroup = conversation.feedGroupId ? feedGroups.find((g) => g.id === conversation.feedGroupId) : undefined;
   const title = group ? groupName(conversation, users, currentUserId) : other ? shownName(other) : '';
   const muted = isMuted(conversation);
   const members = conversation.participantIds.length;
   // The group's page, or a one-to-one chat's details (mute, block, report).
-  const openDetails = () => router.push({ pathname: '/messages/group', params: { id: conversation.id } });
+  const feedGroupId = conversation.feedGroupId;
+  const openDetails = () => (feedGroupId ? router.push(`/g/${feedGroupId}`) : router.push({ pathname: '/messages/group', params: { id: conversation.id } }));
   // The add-people page for a group (Add, then back here).
-  const openAddPeople = () => router.push({ pathname: '/messages/group', params: { id: conversation.id, add: '1' } });
+  const openAddPeople = () => (feedGroupId ? router.push({ pathname: '/group-invite', params: { id: feedGroupId } }) : router.push({ pathname: '/messages/group', params: { id: conversation.id, add: '1' } }));
   // Holding a message opens its menu; a group you were taken out of offers none.
   // A court card of yours on its way has nothing to offer until it lands (see onItsWay).
   const openMenu = (target: MenuTarget) => { if (!removed && !(target.message.kind === 'court' && onItsWay(target))) setMenu(target); };
   const leaveGroup = () => confirm({
     title: 'Leave this group?',
-    message: leaveGroupMessage(conversation, hitRequests, currentUserId),
+    message: feedGroupId ? 'You stay in the group, and can join its chat again from the group’s page.' : leaveGroupMessage(conversation, hitRequests, currentUserId),
     confirmLabel: 'Leave',
     destructive: true,
     onConfirm: () => { actions.leaveGroup(conversation.id); router.dismissTo('/messages'); },
@@ -844,11 +838,13 @@ export default function Thread() {
   // ("At Alder Park · here till 1:59pm", migration 204), else how long ago ("At Alder Park · 40m ago"). Dec 15, fix 5.
   const hereTill = atCourt ? tillWords(seenThere?.hereUntil) : null;
   const atCourtWhen = hereTill ? ` · here ${hereTill}` : atCourt && seenThere?.seenAt ? ` · ${agoLabel(seenThere.seenAt)}` : '';
-  const upToHit = !group && !!other && (isOpenToHit(other) || (!!seenThere?.openUntil && Date.parse(seenThere.openUntil) > Date.now()) || friendUp(seenThere, followingIds));
+  const isUp = (u: User) => isOpenToHit(u) || (!!lastSeen[u.id]?.openUntil && Date.parse(lastSeen[u.id].openUntil!) > Date.now()) || friendUp(lastSeen[u.id], followingIds);
+  const upToHit = !group && !!other && isUp(other);
+  const upHere = group && !removed ? people.filter((u) => !blockedIds.includes(u.id) && isUp(u)) : [];
   const statusLine = typingLine
-    ?? (group ? (removed ? null : members === 1 ? 'Just you' : `${members} members`)
+    ?? (group ? (removed ? null : upHere.length ? `${firstName(upHere[0])}${upHere.length > 1 ? ` and ${upHere.length - 1} more are` : ' is'} up to hit` : members === 1 ? 'Just you' : `${members} members`)
       : atCourt ? `At ${atCourt}${atCourtWhen}` : upToHit ? 'Up to hit today' : null);
-  const statusLive = !typingLine && (!!atCourt || upToHit);
+  const statusLive = !typingLine && (!!atCourt || upToHit || upHere.length > 0);
   // Every message of the chat is here (nothing older left to load): its start, with who it is with, can show above the first.
   const wholeHistory = noMoreOlder.current || thread.length < MESSAGE_PAGE;
   /*
@@ -889,6 +885,11 @@ export default function Thread() {
   const letGo = () => { composer.current?.blur(); Keyboard.dismiss(); };
   // Picked while answering a message: the court goes as the answer.
   const openCourtPicker = () => openSheet(() => router.push({ pathname: '/pick-court', params: { conversation: conversation.id, ...(replyTo && canWrite ? { reply: replyTo.id } : null) } }));
+  // Set up a hit: for the people in this chat, and its card lands here. With one person it is the same as Ask to hit.
+  const setUpHit = (at?: Date) => openSheet(() => router.push({
+    pathname: '/hit-request/new',
+    params: { ...(group || !other ? { chat: conversation.id, ...(members > 3 ? { format: 'doubles' } : null) } : { ask: other.id, audience: 'invite_only' }), ...(at ? { at: at.toISOString() } : null) },
+  }));
   // Set court (the hit's poster): the same way up as Send a court.
   const openSetCourt = (hitId: ID) => openSheet(() => router.push({ pathname: '/set-court', params: { id: hitId } }));
   const openSheet = (go: () => void) => {
@@ -1079,6 +1080,10 @@ export default function Thread() {
     camera: openCamera,
     photos: choosePhotos,
     court: openCourtPicker,
+    setUpHit: () => setUpHit(),
+    setUpHitAt: (at) => setUpHit(at),
+    askWhen: () => { composer.current?.closePlus(); Keyboard.dismiss(); setAsking(true); },
+    photo: () => { composer.current?.closePlus(); if (Platform.OS === 'web') choosePhotos(); else { Keyboard.dismiss(); setPhotoMenu(true); } },
     escape: () => { if (editing) endEditing(); else if (replyTo) setReplyTo(null); },
   };
 
@@ -1106,6 +1111,10 @@ export default function Thread() {
       </GrowRoom>
     </View>
   );
+  // A group's photo, else its people's faces. A group's own chat takes the group's photo, and its tile while nobody else is in it.
+  const groupFace = (size: number) => (feedGroup && !feedGroup.look?.photoUrl && !people.length
+    ? <GroupTile name={title} look={feedGroup.look} size={size} />
+    : <GroupAvatar people={people} size={size} photoUrl={chatPhoto(conversation, feedGroups)} name={title} />);
   const listFooter = (
     // ...and its footer the top: a spinner while older messages load, and, once every message is here, who the chat is with.
     <View style={styles.listTop}>
@@ -1113,12 +1122,16 @@ export default function Thread() {
       {wholeHistory && !olderLoading ? (
         <View style={styles.intro}>
           {group || !other
-            ? <GroupAvatar people={people} size={72} photoUrl={conversation.photoUrl} name={title} />
+            ? groupFace(72)
             : <FaceLink userId={other.id} name={other.name}><Avatar name={other.name} seed={other.avatarSeed} uri={other.avatarUrl} size={72} /></FaceLink>}
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.helloName} numberOfLines={2}>{title}</Text>
           {/* A group's count; one person is their name alone (the @handle is on their profile, View profile under it). */}
           {group || !other ? (
             <Text style={styles.helloLine} numberOfLines={1}>{members === 1 ? 'Just you so far' : `${members} members`}</Text>
+          ) : null}
+          {feedGroupId ? (
+            // Said where the chat starts: who can read it.
+            <Text style={styles.helloLine}>Anyone who joins the group may be able to join this chat and read all of it.</Text>
           ) : null}
           {!group && other ? (
             <Pressable accessibilityRole="link" onPress={() => openOrReturn(`/user/${other.id}`, isProfilePageOf(other.id))} hitSlop={8} style={({ pressed }) => [styles.helloProfile, pressed && styles.pressedDim]}>
@@ -1149,14 +1162,19 @@ export default function Thread() {
         {group || !other ? (
           // A group: its photo (or faces), its name and how many are in it; tapping opens its page.
           <Pressable style={({ pressed }) => [styles.headerUser, pressed && !removed && styles.pressedDim]} accessibilityRole={removed ? undefined : 'button'} accessibilityLabel={removed ? title : `${title}, ${members} members. Group details`} disabled={removed} onPress={openDetails}>
-            <GroupAvatar people={people} size={32} photoUrl={conversation.photoUrl} name={title} />
+            {groupFace(36)}
             <View style={styles.headerWords}>
               <View style={styles.headerNameRow}>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.headerName, styles.headerNameShrink]} numberOfLines={1}>{title}</Text>
                 {muted ? <Ionicons name="notifications-off-outline" size={13} color={colors.textFaint} accessibilityLabel="Muted" /> : null}
               </View>
               {/* Taken out of it: the count is no longer yours to see (the note at the bottom says why). */}
-              {statusLine ? <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.headerStatus, typingLine ? styles.headerTyping : null]} numberOfLines={1} accessibilityLiveRegion="polite">{statusLine}</Text> : null}
+              {statusLine ? (
+                <View style={styles.headerStatusRow}>
+                  {statusLive ? <View style={styles.liveDot} /> : null}
+                  <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.headerStatus, typingLine ? styles.headerTyping : statusLive ? styles.headerLive : null]} numberOfLines={1} accessibilityLiveRegion="polite">{statusLine}</Text>
+                </View>
+              ) : null}
             </View>
           </Pressable>
         ) : (
@@ -1176,16 +1194,9 @@ export default function Thread() {
             </View>
           </Pressable>
         )}
-        {/* Adding people, one tap from the chat itself (anyone in a group can), beside its details.
-            Not on a full group: there would be nobody it could add. */}
-        {group && !removed && members < GROUP_CAP ? (
-          <Pressable onPress={openAddPeople} accessibilityRole="button" accessibilityLabel="Add people" hitSlop={10} style={({ pressed }) => [styles.headerIcon, pressed && styles.pressedDim]}>
-            <Ionicons name="person-add-outline" size={21} color={colors.text} />
-          </Pressable>
-        ) : null}
         {!removed ? (
           <Pressable onPress={openDetails} accessibilityRole="button" accessibilityLabel={group ? 'Group details' : 'Chat details'} hitSlop={10} style={({ pressed }) => [styles.headerIcon, pressed && styles.pressedDim]}>
-            <Ionicons name="information-circle-outline" size={24} color={colors.text} />
+            <Ionicons name="ellipsis-horizontal" size={22} color={colors.text} />
           </Pressable>
         ) : null}
       </View>
@@ -1212,7 +1223,7 @@ export default function Thread() {
           // A new chat with nobody's words in it yet: who it is with, and a first hello one tap away (Instagram's wave).
           <Reanimated.View entering={helloAtOpen.current ? undefined : FadeIn.duration(280)} style={styles.hello}>
             {group || !other
-              ? <GroupAvatar people={people} size={84} photoUrl={conversation.photoUrl} name={title} />
+              ? groupFace(84)
               : <FaceLink userId={other.id} name={other.name}><Avatar name={other.name} seed={other.avatarSeed} uri={other.avatarUrl} size={84} /></FaceLink>}
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.helloName} numberOfLines={2}>{title}</Text>
             {/* A group's count; one person is their name alone (the @handle is on their profile, View profile under it). */}
@@ -1286,7 +1297,8 @@ export default function Thread() {
           me={currentUserId}
           styles={styles}
           canReply={canWrite}
-          canReact={canWrite && !menuPending}
+          // On an Ask when your reaction is your vote, so the menu offers no other.
+          canReact={canWrite && !menuPending && !readAskWhen(menuMessage.body)}
           pending={menuPending}
           canDelete={!onItsWay(menu)}
           onClose={() => setMenu(null)}
@@ -1326,6 +1338,16 @@ export default function Thread() {
         onClose={() => setInfoOf(null)}
       />
 
+      <AskWhenSheet visible={asking} onClose={() => setAsking(false)} onSend={(times) => { void actions.sendMessage(conversation.id, askWhenText(times)); toNewest(awayRef.current); }} />
+      <ChatSheet
+        visible={photoMenu}
+        title="Photo"
+        onClose={() => setPhotoMenu(false)}
+        options={[
+          { key: 'take', label: 'Take a photo', icon: 'camera-outline', onPress: () => afterMenu(openCamera) },
+          { key: 'pick', label: 'Choose photos', icon: 'images-outline', onPress: () => afterMenu(choosePhotos) },
+        ]}
+      />
       {viewing ? (
         <PhotoViewer
           photos={viewing.message.photos ?? []}
@@ -1568,18 +1590,19 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
         </Reanimated.View>
       ) : null}
       {plusOpen && tools && !voice.recording ? (
-        // The "+": what else can go in the chat, one tap away (iMessage's apps row).
+        // The "+": what else can go in the chat, each with its name (Dec 28).
         <Reanimated.View entering={FadeInDown.duration(160).easing(EASE_OUT)} exiting={FadeOut.duration(100)} style={styles.plusRow}>
-          {cameraOn ? (
-            <Tappable accessibilityLabel="Send photos" onPress={call.photos} hitSlop={PLUS_SLOP} areaStyle={PLUS_AREA} style={styles.plusChip}>
-              <Ionicons name="images-outline" size={17} color={colors.brand} />
-              <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.plusChipText}>Photos</Text>
-            </Tappable>
-          ) : null}
-          <Tappable accessibilityLabel="Send a court" onPress={call.court} hitSlop={PLUS_SLOP} areaStyle={PLUS_AREA} style={styles.plusChip}>
-            <Ionicons name="location-outline" size={17} color={colors.brand} />
-            <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.plusChipText}>Court</Text>
-          </Tappable>
+          {([
+            { label: 'Set up a hit', icon: null, go: call.setUpHit },
+            { label: 'Ask when', icon: 'calendar-outline', go: call.askWhen },
+            { label: 'Court', icon: 'location-outline', go: call.court },
+            ...(cameraOn ? [{ label: 'Photo', icon: 'image-outline', go: call.photo } as const] : []),
+          ] as const).map((t) => (
+            <Pressable key={t.label} accessibilityRole="button" accessibilityLabel={t.label === 'Court' ? 'Send a court' : t.label === 'Photo' ? 'Send photos' : t.label} onPress={t.go} style={({ pressed }) => [styles.plusTool, pressed && styles.pressedDim]}>
+              <View style={styles.plusIcon}>{t.icon ? <Ionicons name={t.icon} size={23} color={colors.text} /> : <HitGlyph size={23} color={colors.text} />}</View>
+              <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.plusWord} numberOfLines={1}>{t.label}</Text>
+            </Pressable>
+          ))}
         </Reanimated.View>
       ) : null}
       <View style={styles.composer}>
@@ -1588,12 +1611,13 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
             <RecordingStrip mode={recMode} elapsed={voice.elapsed} slide={recSlide} onThrow={throwRecording} styles={styles} />
           ) : (
             <>
-              {cameraOn ? (
-                <Tappable immediate accessibilityLabel="Take a photo" onPress={call.camera} hitSlop={CAMERA_SLOP} areaStyle={CAMERA_AREA} style={[styles.camera, pageIsDark() && styles.sendCircleDark]}>
-                  <BrandWash />
-                  <Ionicons name="camera" size={18} color={colors.brandInk} />
-                </Tappable>
-              ) : photosOn === 'unknown' ? <View style={styles.cameraSpace} /> : <View style={styles.fieldStart} />}
+              {tools ? (
+                <Reanimated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(90)} style={styles.plusSpot}>
+                  <ComposerTool label={plusOpen ? 'Close' : 'More: set up a hit, ask when, court, photo'} onPress={() => { setPlusOpen((o) => !o); call.plusToggled(); }} styles={styles}>
+                    <PlusGlyph open={plusOpen} />
+                  </ComposerTool>
+                </Reanimated.View>
+              ) : <View style={styles.fieldStart} />}
               {/* The box's room above and below the words stays put while they scroll inside it (iMessage's way);
                   a tap anywhere in it, padding included, puts the cursor in. */}
               <Pressable accessible={false} onPress={() => inputRef.current?.focus()} style={styles.inputWrap}>
@@ -1634,13 +1658,6 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
                   ? <KeyboardGlyph size={23} color={colors.textMuted} />
                   : <Ionicons name={emojiOpen ? 'happy' : 'happy-outline'} size={23} color={emojiOpen ? colors.brand : colors.textMuted} />}
               </ComposerTool>
-              {tools ? (
-                <Reanimated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(90)}>
-                  <ComposerTool label={plusOpen ? 'Close' : 'More: photos and courts'} onPress={() => { setPlusOpen((o) => !o); call.plusToggled(); }} styles={styles}>
-                    <PlusGlyph open={plusOpen} />
-                  </ComposerTool>
-                </Reanimated.View>
-              ) : null}
             </>
           )}
           {/* Tip (features/tips): the mic records only while held. Drawn only while the mic is there to point at
@@ -1890,6 +1907,7 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalBlock
 
   // A group invite is a plain message (its words and the group's link), drawn as the group's card.
   const invite = message.kind === 'text' ? readGroupInvite(message.body) : null;
+  const askTimes = message.kind === 'text' ? readAskWhen(message.body) : null;
 
   let body: React.ReactNode;
   if (message.kind === 'voice' && message.audio) {
@@ -1963,7 +1981,7 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalBlock
     const hitCard = (onLongPress?: () => void) => (
       <Tappable
         accessibilityRole="link"
-        accessibilityLabel={`${hit ? `Looking for a hit, ${hitWhen(hit.startsAt)}, ${hit.place.name}` : 'This hit is over'}, sent ${sentAt}`}
+        accessibilityLabel={`${hit ? `Looking for a hit, ${hitWhen(hit.startsAt)}, ${hit.place.name}` : 'This hit isn’t available'}, sent ${sentAt}`}
         scaleTo={0.97}
         onLongPress={onLongPress}
         onPress={() => (hit ? router.push(`/hit-request/${hit.id}`) : undefined)}
@@ -1979,10 +1997,10 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalBlock
             <Text maxFontSizeMultiplier={TextScale.BODY} numberOfLines={2} style={styles.sharedBody}>{hit.place.name} · {spotsWords(hit, ctx.me)}</Text>
           </>
         ) : (
-          // Gone (played or called off): a quiet card that says so, not a live-looking one.
+          // Gone (played or called off), or only for the people invited: a quiet card that says so, not a live-looking one.
           <>
-            <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={[styles.courtName, styles.overTitle]}>This hit is over</Text>
-            <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.overBody}>It was played or called off.</Text>
+            <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={[styles.courtName, styles.overTitle]}>This hit isn’t available</Text>
+            <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.overBody}>It’s over, or it’s only for the people invited.</Text>
           </>
         )}
       </Tappable>
@@ -2000,6 +2018,28 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalBlock
         {notSent}
         <Reactions message={message} me={me} mine={mine} styles={styles} onOpen={call.openReactions} inline />
       </Row>
+    );
+  } else if (askTimes) {
+    // Ask when: a plain message (its times, numbered) drawn as a card to vote on; a vote is a reaction with its number.
+    const card = (onLongPress?: () => void) => (
+      <AskWhenCard message={message} times={askTimes} me={me} faceOf={ctx.faceOf} canVote={canReact} onVote={(mark) => call.react(message.id, mark)} onHit={canReact ? call.setUpHitAt : undefined} onLongPress={onLongPress} />
+    );
+    body = (
+      <>
+        {quoteAbove}
+        <Row {...rowProps}>
+          <HoldArea hover={hover ? { ...hover, onReact: undefined } : undefined} onHold={(rect) => openMenu({ message, mine, rect, copy: card() })} style={[styles.sharedCardArea, held && styles.heldAway]}>
+            {(hold) => (
+              <>
+                {card(hold)}
+                {failedMark}
+              </>
+            )}
+          </HoldArea>
+          {notSent}
+          <Reactions message={askOtherReactions(message)} me={me} mine={mine} styles={styles} onOpen={call.openReactions} inline />
+        </Row>
+      </>
     );
   } else if (invite) {
     // A group invite (Start a group's last step, or Invite on its page): a plain message (its words and the
@@ -2673,7 +2713,7 @@ function MessageMenu({ target, me, styles, canReply, canReact, pending, canDelet
     ...(canReply && !pending && message.kind !== 'system' ? [{ key: 'reply', label: 'Reply', icon: 'arrow-undo-outline' as const, run: onReply }] : []),
     ...((text || caption) && !onlyLink ? [{ key: 'copy', label: caption ? 'Copy caption' : 'Copy', icon: 'copy-outline' as const, run: onCopy }] : []),
     ...(link ? [{ key: 'copy-link', label: 'Copy link', icon: 'link-outline' as const, run: () => onCopyLink(link.url) }] : []),
-    ...(!pending && mine && text ? [{ key: 'edit', label: 'Edit', icon: 'create-outline' as const, run: onEdit }] : []),
+    ...(!pending && mine && text && !readAskWhen(target.message.body) ? [{ key: 'edit', label: 'Edit', icon: 'create-outline' as const, run: onEdit }] : []),
     // Anything anyone sent can go on to other chats; an event line ("Mira added Dev") is not a message,
     // and photos stay on their own chat's private shelf.
     ...(!pending && message.kind !== 'system' && message.kind !== 'photo' ? [{ key: 'forward', label: 'Forward', icon: 'arrow-redo-outline' as const, run: onForward }] : []),
@@ -3246,23 +3286,18 @@ const styleDefinitions = StyleSheet.create({
   // A hit with no court yet: one quiet line under the header, its Send a court beside it.
   noCourt: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, backgroundColor: colors.bg, maxWidth: 700, width: '100%', alignSelf: 'center' },
   // The hit's when and where, a grey band the chat's full width under its header (#3): no fixed height, so larger text grows it.
-  hitLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, paddingHorizontal: spacing.lg, backgroundColor: colors.bgElevated, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-  hitLineOpen: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, paddingVertical: 10 },
-  hitLeave: { minHeight: 44, justifyContent: 'center', paddingLeft: spacing.sm },
-  hitLeaveText: { ...typography.smallStrong, color: colors.danger },
-  hitLinePressed: { opacity: PRESS_DIM },
-  hitLineText: { ...typography.small, fontSize: 15, color: colors.textMuted, flex: 1, minWidth: 0 },
-  hitLineWhen: { ...font('600'), color: colors.text },
-  hitLineDot: { color: colors.textFaint },
-  noCourtText: { ...typography.small, color: colors.textMuted, flex: 1, minWidth: 0 },
+  hitLine: { paddingHorizontal: spacing.lg, backgroundColor: colors.bgElevated, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+    noCourtText: { ...typography.small, color: colors.textMuted, flex: 1, minWidth: 0 },
   noCourtChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, minHeight: 34, borderRadius: radius.pill, backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.borderStrong },
   // The bar: on the page's own colour, the messages fading into it above.
   dock: { backgroundColor: colors.bg },
   dockFade: { position: 'absolute', left: 0, right: 0, top: -22, height: 22 },
   // The "+" row: Photos and Court as two soft chips over the box.
-  plusRow: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.md + 4, paddingTop: spacing.xs, maxWidth: 700, width: '100%', alignSelf: 'center' },
-  plusChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, minHeight: 36, borderRadius: radius.pill, backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, ...lift },
-  plusChipText: { ...typography.smallStrong, color: colors.text },
+  plusRow: { flexDirection: 'row', paddingHorizontal: spacing.md, paddingTop: spacing.sm, paddingBottom: spacing.xs, maxWidth: 700, width: '100%', alignSelf: 'center' },
+  plusTool: { flex: 1, minWidth: 0, alignItems: 'center', gap: 6, paddingVertical: 4 },
+  plusIcon: { width: 52, height: 52, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceAlt },
+  plusWord: { ...typography.small, fontSize: 13, color: colors.text },
+  plusSpot: { marginLeft: 3 },
   composer: {
     flexDirection: 'row',
     alignItems: 'flex-end',

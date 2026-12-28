@@ -112,7 +112,7 @@ import { emptyCourtLife, useCourtLife, type CourtLifeActions, type CourtLifeStat
 import { forgetLinkPreviews } from '@/features/messages/linkPreview';
 import { groupInviteText } from '@/features/groups/inviteMessage';
 import { KIND_WORD } from '@/features/moderation/reasons';
-import { emptyFeedGroups, useFeedGroups, type FeedGroupsActions, type FeedGroupsState } from '@/store/feedGroups';
+import { emptyFeedGroups, groupChatSentence, useFeedGroups, type FeedGroupsActions, type FeedGroupsState } from '@/store/feedGroups';
 import { emptyLiveSession, useLiveSession, type LiveSessionActions, type LiveSessionState } from '@/store/liveSession';
 import type {
   DailyHealth,
@@ -1760,6 +1760,11 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   /** An admin makes someone an admin (true) or takes it away (false). */
   setGroupAdmin: (conversationId: ID, memberId: ID, admin: boolean) => void;
   leaveGroup: (conversationId: ID) => void;
+  /**
+   * Your way into a group's own chat (migration 273): joins it, or starts it when nobody has yet. Its id. Only ever on a
+   * tap: nobody is put in one. Throws a plain sentence when it cannot.
+   */
+  openGroupChat: (groupId: ID) => Promise<ID>;
   /**
    * A group someone took you out of, as it stood when you last had it (its
    * messages too), so a chat open on screen can stay readable with "You're
@@ -5521,7 +5526,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
           // Up for everyone all the same, with nothing kept.
           setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hit.id ? { ...h, audience: undefined, savedUntil: undefined, savedFor: undefined, invitedIds: undefined } : h)) }));
           showToast({ title: 'Your hit is up, but the spot isn’t saved', body: 'Anyone can take it.', icon: 'alert-circle-outline', href: popUp.hitUp(hit.id) });
-        } else showToast({ title: 'Your hit is scheduled, but the invites didn’t go', body: 'Only you can see it for now. Call it off and schedule it again.', icon: 'alert-circle-outline', href: popUp.hitUp(hit.id) });
+        } else {
+          // Nobody was asked: the hit says so too, not the list that never went.
+          setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hit.id ? { ...h, invitedIds: undefined } : h)) }));
+          showToast({ title: 'Your hit is scheduled, but the invites didn’t go', body: 'Only you can see it for now. Call it off and schedule it again.', icon: 'alert-circle-outline', href: popUp.hitUp(hit.id) });
+        }
       }
       // The hit is up: someone joining it is worth an alert (the "why turn on alerts" card, off until he picks it).
       void askForAlertsAt('hit-posted');
@@ -8764,7 +8773,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
     const direct = open.filter((c) => !isGroupChat(c));
     const groups = open.filter((c) => isGroupChat(c));
-    // In a group, the reply comes from its last-listed member (June, in the demo's Saturday hitters).
+    // In a group, the reply comes from its last-listed member (June, in the demo's Wakefield crew).
     const sender = (c: Conversation) => c.participantIds.filter((id) => id !== me).pop()!;
     type Reply = { chat?: Conversation; body: string; court?: { name: string; lat: number; lng: number } };
     const plan: Reply[] = kind === 'group'
@@ -9350,6 +9359,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
       showToast({ title: 'You’re still in the group', body: 'Leaving didn’t go through. Try again.', icon: 'alert-circle-outline' });
     });
   }, [requireUser]);
+
+  /** See AppActions.openGroupChat. */
+  const openGroupChat = useCallback(async (groupId: ID): Promise<ID> => {
+    const me = requireUser();
+    const had = stateRef.current.conversations.find((c) => c.feedGroupId === groupId && c.participantIds.includes(me));
+    if (had) return had.id;
+    const group = stateRef.current.feedGroups.find((g) => g.id === groupId);
+    if (!live(me)) {
+      const id = nextId('cv');
+      const line: Message = { ...makeMessage(id, me, 'You started the chat', 'system'), event: { type: 'joined-chat', on: true } };
+      setState((prev) => appendMessage({ ...prev, conversations: [{ id, feedGroupId: groupId, participantIds: [me], isGroup: true, title: group?.name, createdBy: me, adminIds: [me], messageIds: [], updatedAt: line.createdAt, unreadCount: 0 }, ...prev.conversations] }, line));
+      return id;
+    }
+    let id: ID;
+    try { id = await remote.openGroupChat(groupId); } catch (e) { throw new Error(groupChatSentence(e instanceof Error ? e.message : '')); }
+    // The chat, with who is in it and what has been said, before its page opens.
+    if ((await refreshChat(id)) !== 'ok') throw new Error(groupChatSentence(''));
+    return id;
+  }, [requireUser, makeMessage, appendMessage, refreshChat]);
 
   /** A group someone took you out of, as it last stood here (see refreshChat), for the chat screen to keep showing read-only. */
   const removedChat = useCallback((conversationId: ID) => {
@@ -12055,6 +12083,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setGroupPhoto,
       setGroupAdmin,
       leaveGroup,
+      openGroupChat,
       removedChat,
       muteChat,
       setChatReadReceipts,
@@ -12335,6 +12364,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setGroupPhoto,
       setGroupAdmin,
       leaveGroup,
+      openGroupChat,
       removedChat,
       muteChat,
       setChatReadReceipts,

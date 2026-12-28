@@ -106,7 +106,7 @@ export function TabsPager({ pathname }: { pathname: string }) {
         glide.value = { id, from: at, to };
         followRow(0);
         // Community, if it was left, is put back once the row is at rest (atRest).
-        position.value = withTiming(to, { duration: 260, easing: EASE }, (finished) => {
+        position.value = withTiming(to, { duration: 220, easing: EASE }, (finished) => {
           if (glide.value.id !== id) return;
           glide.value = { id, from: at, to: -1 };
           followRow(finished ? 1 : -1);
@@ -124,7 +124,7 @@ export function TabsPager({ pathname }: { pathname: string }) {
       jumpOffset.value = (slot - to) * w;
       glide.value = { id, from: at, to: slot };
       followRow(0);
-      position.value = withTiming(slot, { duration: 280, easing: EASE }, (finished) => {
+      position.value = withTiming(slot, { duration: 240, easing: EASE }, (finished) => {
         if (glide.value.id !== id) return;
         glide.value = { id, from: at, to: -1 };
         // Landed: put the row at the real slot and the tab back where it lives, in one frame.
