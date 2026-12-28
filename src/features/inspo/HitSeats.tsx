@@ -9,6 +9,7 @@ import { CourtMapThumb } from '@/components/map/CourtMapThumb';
 import { surfaceTint } from '@/components/place/SurfaceTag';
 import type { HitRequest, User } from '@/data/types';
 import { audienceLine, isHitOpen, joinedCount, savedSpots, spotsFor, spotsWords } from '@/features/hits/audience';
+import { groupBars, groupLine, groupWayIn } from '@/features/hits/groupHit';
 import { canLeaveHit, useLeaveHit } from '@/features/hits/useLeaveHit';
 import { FLEXIBLE_COURT, FLEXIBLE_LINE, isFlexibleHit } from '@/features/hits/flexible';
 import { FORMAT_LABEL, hitWhen, levelText } from '@/features/hits/format';
@@ -52,7 +53,7 @@ const RING = 64;
  */
 export function HitSeats({ hit }: { hit: HitRequest }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { users, currentUserId, currentUser, actions, blockedIds, blockedMeIds } = useApp();
+  const { users, currentUserId, currentUser, actions, blockedIds, blockedMeIds, feedGroups } = useApp();
   const [busy, setBusy] = useState(false);
   const author = users.find((u) => u.id === hit.authorId);
   const posterFirst = author?.name.split(' ')[0] ?? 'The poster';
@@ -68,7 +69,11 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
   const saved = savedSpots(hit);
   const full = left === 0;
   const quiet = full && !mine && !inIt;
-  const canJoin = !mine && !inIt && !full;
+  // For one group alone (features/hits/groupHit): anyone else gets the way into the group instead of I'm in.
+  const onlyGroup = groupLine(hit);
+  const barred = groupBars(hit, currentUserId, feedGroups);
+  const wayIn = barred && !full ? groupWayIn(hit) : null;
+  const canJoin = !mine && !inIt && !full && !barred;
   const unnamed = Math.max(0, total - joined.length);
   const open = isHitOpen(hit);
   const theirs = !mine && !!currentUserId;
@@ -185,6 +190,15 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
 
       {hit.note ? <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.note}>{hit.note}</Text> : null}
 
+      {onlyGroup ? (
+        <View style={styles.audience}>
+          <View style={styles.audienceRow}>
+            <Ionicons name="people-outline" size={16} color={colors.brand} />
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.audienceText}>{onlyGroup}</Text>
+          </View>
+        </View>
+      ) : null}
+
       {line ? (
         <View style={styles.audience}>
           <View style={styles.audienceRow}>
@@ -256,6 +270,13 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
             <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.joinText}>{busy ? 'Joining…' : 'I’m in'}</Text>
           </Pressable>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.ctaNote}>{`You get a chat with ${posterFirst} to sort the details.`}</Text>
+        </View>
+      ) : wayIn ? (
+        <View style={styles.cta}>
+          <Pressable accessibilityRole="button" onPress={() => router.push(wayIn.href)} style={({ pressed }) => [styles.join, pressed && styles.shrink]}>
+            <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.joinText}>{wayIn.label}</Text>
+          </Pressable>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.ctaNote}>{`Join ${hit.forGroup?.name ?? 'the group'} first, then say you’re in.`}</Text>
         </View>
       ) : mine ? (
         <View style={styles.pair}>

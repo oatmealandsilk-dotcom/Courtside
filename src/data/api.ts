@@ -1388,7 +1388,7 @@ export async function fetchPeekHits(near?: { lat: number; lng: number } | null, 
   const shareable = (userId: ID) => { const u = users.find((x) => x.id === userId); return !!u && !u.isPrivate && !u.suspended && u.ageGroup === 'adult'; };
   const found = demoHits
     // Never a hit with no court yet (Flexible): signed out, the server's peek shows only hits at a real court.
-    .filter((h) => !h.cancelled && !h.place.flexible && h.authorId !== CURRENT_USER_ID && shareable(h.authorId)
+    .filter((h) => !h.cancelled && !h.forGroup && !h.place.flexible && h.authorId !== CURRENT_USER_ID && shareable(h.authorId)
       && Date.parse(h.startsAt) > now && Date.parse(h.startsAt) < now + 7 * 86_400_000
       && h.spots - h.joinedIds.length > 0 && h.joinedIds.every(known))
     .map((h): PeekHit => {

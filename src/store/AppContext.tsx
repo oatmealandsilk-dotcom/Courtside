@@ -5503,7 +5503,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const { audience: chosen, includeGroups, invitedIds, ...rest } = input;
     // "Everyone" is the same as saying nothing, so a hit for everyone posts on a database without migration 76.
     const audience = chosen && chosen !== 'everyone' ? chosen : undefined;
-    const invite = audience ? Array.from(new Set((invitedIds ?? []).filter((x) => x !== me))).slice(0, 20) : [];
+    // For one group alone (migration 280): its people can be asked too, with no spot kept, as nobody else could take one.
+    const invite = audience || rest.forGroup ? Array.from(new Set((invitedIds ?? []).filter((x) => x !== me))).slice(0, 20) : [];
     const now = new Date();
     const hit: HitRequest = {
       ...rest, id: nextId('hitreq'), authorId: me, createdAt: now.toISOString(), joinedIds: [],
@@ -5523,7 +5524,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const saving = audience === 'save_spot';
         const took = await (saving ? remote.saveSpots(hit.id, invite) : remote.inviteToHit(hit.id, invite)).catch(() => null);
         onTook?.(took);
-        if (took) setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hit.id ? { ...h, invitedIds: took, ...(saving ? { savedFor: took.length } : {}) } : h)) }));
+        if (rest.forGroup) {
+          if (!took) showToast({ title: 'Your hit is up, but the invites didn’t go', body: 'Your group can still see it and join.', icon: 'alert-circle-outline', href: popUp.hitUp(hit.id) });
+        } else if (took) setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hit.id ? { ...h, invitedIds: took, ...(saving ? { savedFor: took.length } : {}) } : h)) }));
         else if (saving) {
           // Up for everyone all the same, with nothing kept.
           setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hit.id ? { ...h, audience: undefined, savedUntil: undefined, savedFor: undefined, invitedIds: undefined } : h)) }));

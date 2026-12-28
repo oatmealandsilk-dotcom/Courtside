@@ -2043,7 +2043,7 @@ function MapHitCard({ hit, miles }: { hit: HitRequest; miles?: number }) {
   const left = spotsFor(hit, currentUserId);
   const spots = spotsWords(hit, currentUserId);
   const far = miles === undefined ? null : isFlexibleHit(hit) ? formatSpotMiles(miles, true) : formatMiles(miles);
-  const what = `${FORMAT_LABEL[hit.format]} · ${levelText(hit, users.find((u) => u.id === hit.authorId)?.profile.skillSystem)}`;
+  const what = `${FORMAT_LABEL[hit.format]} · ${levelText(hit, users.find((u) => u.id === hit.authorId)?.profile.skillSystem)}${hit.forGroup ? ' · Group only' : ''}`;
   const mine = hit.authorId === currentUserId;
   return (
     <Pressable
