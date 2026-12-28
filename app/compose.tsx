@@ -1753,6 +1753,11 @@ function Compose() {
           return choiceWords(!liveSession ? 'Session' : liveState(liveSession) === 'finished' ? 'Log your session' : 'Session in progress', status ?? 'Start one now, or log one you’ve played.', status);
         })()}
       </Press></Reanimated.View>}
+      {/* Schedule a hit (Dec 28, owner: "The plus button should also have another thing which allows you to add a hit or
+          schedule a hit"): the same sheet Community opens. Not from a group: its page has its own "Set up a hit". */}
+      {entering || fromGroup ? null : <Reanimated.View entering={arrive(1)}><Press accessibilityRole="button" accessibilityLabel="Schedule a hit" onPress={() => router.replace('/hit-request/new')} style={choiceStyle(true)}>
+        <Ionicons name="calendar-outline" size={menuIcon} color={colors.textMuted}/>{choiceWords('Schedule a hit', 'Find someone to play. Pick when and where.', null)}
+      </Press></Reanimated.View>}
       {/* Clip is gone from the menu (Dec 19, owner: "maybe we just get rid of clip and we just only make a post and you can
           do both pictures and videos on post"): Post takes a photo or a video. Entering a challenge, which wants a video,
           keeps it as its one way in. */}
@@ -1760,17 +1765,17 @@ function Compose() {
         {preparing === 'video' ? <PreparingRing size={menuIcon} done={prepDone} /> : <Ionicons name={entering ? 'trophy-outline' : 'videocam-outline'} size={menuIcon} color={entering ? colors.brand : colors.textMuted}/>}{choiceWords(entering ? 'Choose your clip' : 'Clip', preparing === 'video' ? 'Getting your video ready — shrinking it so it posts fast.' : entering ? `A video from your phone. #${challenge.tag} is already in the caption.` : 'Share a video from your device.', preparing === 'video' ? 'Getting your video ready…' : null)}
       </Press></Reanimated.View>}
       {/* Entering the challenge: the clip is the only way in, so nothing else is offered. */}
-      {entering ? null : <Reanimated.View entering={arrive(fromGroup ? 0 : 1)}><Press accessibilityRole="button" accessibilityLabel="Create a post" onPress={() => { setMode('post'); if (steps) setStage('form'); else void openDevice('all', true); }} style={choiceStyle(true)}>
+      {entering ? null : <Reanimated.View entering={arrive(fromGroup ? 0 : 2)}><Press accessibilityRole="button" accessibilityLabel="Create a post" onPress={() => { setMode('post'); if (steps) setStage('form'); else void openDevice('all', true); }} style={choiceStyle(true)}>
         {preparing === 'all' ? <PreparingRing size={menuIcon} done={prepDone} /> : <Ionicons name="images-outline" size={menuIcon} color={colors.textMuted}/>}{choiceWords('Post', preparing === 'all' || preparing === 'video' ? 'Getting it ready…' : 'A photo or a video. Add your session to it if you like.', preparing === 'all' ? 'Getting it ready…' : null)}
       </Press></Reanimated.View>}
       {pickError ? <Text style={styles.pickError}>{pickError}</Text> : null}
-      {/* Order (Oct 7, owner): what we most want people to post first — a session, then a clip; then a post, a thread, an Instant. */}
+      {/* Order (Oct 7, owner): what we most want people to post first — a session, then a hit (Dec 28); then a post, a thread, an Instant. */}
       {/* From a group: no Thread or Instant either (they post to everyone; fromGroup above). */}
-      {entering || fromGroup ? null : <Reanimated.View entering={arrive(2)}><Press accessibilityRole="button" accessibilityLabel="Create a thread or question" onPress={() => router.replace('/ask')} style={choiceStyle(true)}>
+      {entering || fromGroup ? null : <Reanimated.View entering={arrive(3)}><Press accessibilityRole="button" accessibilityLabel="Create a thread or question" onPress={() => router.replace('/ask')} style={choiceStyle(true)}>
         <Ionicons name="chatbubbles-outline" size={menuIcon} color={colors.textMuted}/>{choiceWords(plainMenu ? 'Thread' : 'Thread or question', 'Ask the community or start a conversation.', null)}
       </Press></Reanimated.View>}
       {/* Instants are held back until the server's flag:instants says so (features/stories/instantsSwitch, owner Oct 8): no card, and no gap where it was. */}
-      {entering || fromGroup || !flagsOn.instants ? null : <Reanimated.View entering={arrive(3)}><Press accessibilityRole="button" accessibilityLabel="Take an Instant" onPress={() => router.replace('/hit')} style={choiceStyle(true)}>
+      {entering || fromGroup || !flagsOn.instants ? null : <Reanimated.View entering={arrive(4)}><Press accessibilityRole="button" accessibilityLabel="Take an Instant" onPress={() => router.replace('/hit')} style={choiceStyle(true)}>
         <Ionicons name="camera-outline" size={menuIcon} color={colors.textMuted}/>{choiceWords('Instant', 'A photo after you play. Up on the feed for a day.', null)}
       </Press></Reanimated.View>}
       </ScrollView>
