@@ -1,6 +1,6 @@
 import type { FeedGroup, ID, PracticeGroup, PracticeGroupRow, PracticeSession } from '@/data/types';
 import { dayOfWeek, weekKey } from '@/features/commit/week';
-import { NEED_GROUP_FORCED } from '@/features/practiceGroup/practiceGroup';
+import { DAYS_MAX, NEED_GROUP_FORCED } from '@/features/practiceGroup/practiceGroup';
 
 /*
  * The demo's practice group (no database): the group you started, three good weeks behind it, and what the server's
@@ -13,11 +13,17 @@ interface Mine { groupId: ID; days: number; next: number | null; counts: boolean
 // (?needgroup=1: none yet, as for someone the lock has just let in.)
 let mine: Mine = { groupId: NEED_GROUP_FORCED ? '' : 'g-wakefield', days: 5, next: null, counts: true, weeks: 3, picked: false };
 
+/** ?kept=1 to 7 in the demo's address: a week you promised that many days and played them all. */
+const KEPT = (() => {
+  try { return typeof window === 'undefined' || !window.location ? 0 : Math.min(DAYS_MAX, Number(new URLSearchParams(window.location.search).get('kept')) || 0); } catch { return 0; }
+})();
+if (KEPT > 0) mine = { ...mine, days: KEPT, picked: true };
+
 export function demoPracticeGroup(me: ID, groups: FeedGroup[], sessions: PracticeSession[]): PracticeGroup | null {
   const group = groups.find((g) => g.id === mine.groupId);
   if (!group) return null;
   const week = weekKey();
-  const played = new Set(sessions.filter((s) => s.userId === me && s.kind !== 'fitness' && s.day >= week).map((s) => s.day)).size;
+  const played = KEPT || new Set(sessions.filter((s) => s.userId === me && s.kind !== 'fitness' && s.day >= week).map((s) => s.day)).size;
   const rows: PracticeGroupRow[] = group.members.filter((m) => m.id !== me).map(({ id }) => {
     const o = OTHERS[id];
     // Never more days than the week has had.

@@ -9,7 +9,8 @@ import type { FeedGroup, ID, PracticeGroup, PracticeGroupRow } from '@/data/type
 import { dayOfWeek, daysLeftWords } from '@/features/commit/week';
 import { GroupTile } from '@/features/groups/GroupTile';
 import { HoldToPromise } from '@/features/practiceGroup/HoldToPromise';
-import { DAYS_MAX, DAYS_MIN, clampDays, daysWords, didDays, weekLine } from '@/features/practiceGroup/practiceGroup';
+import { KeptPromise } from '@/features/practiceGroup/KeptPromise';
+import { DAYS_MAX, DAYS_MIN, clampDays, daysWords, didDays, promiseWords, weekLine } from '@/features/practiceGroup/practiceGroup';
 import { usePracticeGroup } from '@/features/practiceGroup/usePracticeGroup';
 import * as haptics from '@/lib/haptics';
 import { goBack } from '@/lib/goBack';
@@ -96,6 +97,9 @@ function Week({ practice, group }: { practice: PracticeGroup; group: FeedGroup }
       </View>
       {practice.lastWeekOpen ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.warn}>Last week isn’t finished. Anyone who played and didn’t log it has until tonight.</Text> : null}
 
+      {/* Never as a promise is being made: the days already played may keep it at once, and one moment is enough. */}
+      {!promising && mine && mine.goal !== null && mine.counts && didDays(mine) && currentUserId ? <KeptPromise days={mine.goal} me={currentUserId} week={practice.week} /> : null}
+
       <View style={styles.block}>
         <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.section}>Your days this week</Text>
         <DayPicker value={days} onChange={setDraft} />
@@ -106,7 +110,8 @@ function Week({ practice, group }: { practice: PracticeGroup; group: FeedGroup }
         </Text>
         {changed || promising || (mine && !mine.picked) ? (
           <HoldToPromise
-            words={lower || (mine && !mine.counts) ? `I’ll play ${daysWords(days)} a week from Monday` : `I’ll play ${daysWords(days)} this week`}
+            days={days}
+            words={promiseWords(days, lower || (!!mine && !mine.counts))}
             label={`Hold to promise ${daysWords(days)}`}
             kept={`Promise made. ${group.name} can see it.`}
             onPromise={() => { setPromising(true); return save(group.id, days).then((ok) => { if (!ok) setPromising(false); return ok; }); }}
@@ -203,7 +208,8 @@ function Choose({ groups, first, leaving, onPromising, onStarted }: { groups: Fe
       {group ? (
         <HoldToPromise
           key={group.id}
-          words={dayOfWeek() > 0 ? `I’ll play ${daysWords(days)} a week from Monday` : `I’ll play ${daysWords(days)} this week`}
+          days={days}
+          words={promiseWords(days, dayOfWeek() > 0)}
           label={`Hold to promise ${daysWords(days)}`}
           kept={`Promise made. ${group.name} can see it.`}
           onPromise={() => { onPromising(true); return save(group.id, days).then((ok) => { if (!ok) onPromising(false); return ok; }); }}
