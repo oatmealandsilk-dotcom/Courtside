@@ -19,6 +19,7 @@ import { HoldToZoomAvatar } from '@/components/HoldToZoomAvatar';
 import { SectionPager } from '@/components/SectionPager';
 import { TileCover } from '@/components/TileCover';
 import { CarouselMark } from '@/components/CarouselMark';
+import { ActivityLoading, ActivityPane } from '@/components/profile/ActivityPane';
 import { SessionTile } from '@/components/session/SessionTile';
 import { hasSessionStats, sessionOnly } from '@/features/activity/format';
 import type { Post } from '@/data/types';
@@ -226,7 +227,9 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
    // Pinned first, then newest.
    const items = (selected === 'Tagged' ? tagged : own.filter(p => inSection(p, selected))).sort((a,b) => Number(!!b.pinned) - Number(!!a.pinned) || Date.parse(b.createdAt)-Date.parse(a.createdAt));
    return <View style={{ minHeight: floor, backgroundColor: colors.bg }}>
-     <View style={[styles.grid, PROFILE_POLISH && styles.gridPolished]} onLayout={(e) => { const w = Math.floor(e.nativeEvent.layout.width); if (w > 0 && w !== gridW) setGridW(w); }}>{items.map((p, i) => <SwipePressable key={p.id} accessibilityRole="link" accessibilityLabel={`Open ${p.pinned && selected !== 'Tagged' ? 'pinned ' : ''}${spokenKind(p)}: ${p.body}`} onPress={() => openGridTile(p, user.id, selected === 'Clips' ? 'clips' : selected === 'Activity' ? 'activity' : selected === 'Tagged' ? 'tagged' : 'own', items, user.id)} style={({ pressed }) => [styles.tile, PROFILE_POLISH ? [styles.tilePolished, gridTileStyle(i, tileW, tileH)] : { width: tileW, height: tileH }, pressed && { opacity: PRESS_DIM }]}>
+     {/* Activity (Dec 28, owner): a list, a calendar or photos first, never this grid (components/profile/ActivityPane). */}
+     {selected === 'Activity' ? (items.length ? <ActivityPane posts={items} hidden={blockedIds} onOpen={(p) => openGridTile(p, user.id, 'activity', items, user.id)}/> : loads.state === 'loading' ? <ActivityLoading/> : null)
+     : <View style={[styles.grid, PROFILE_POLISH && styles.gridPolished]} onLayout={(e) => { const w = Math.floor(e.nativeEvent.layout.width); if (w > 0 && w !== gridW) setGridW(w); }}>{items.map((p, i) => <SwipePressable key={p.id} accessibilityRole="link" accessibilityLabel={`Open ${p.pinned && selected !== 'Tagged' ? 'pinned ' : ''}${spokenKind(p)}: ${p.body}`} onPress={() => openGridTile(p, user.id, selected === 'Clips' ? 'clips' : selected === 'Tagged' ? 'tagged' : 'own', items, user.id)} style={({ pressed }) => [styles.tile, PROFILE_POLISH ? [styles.tilePolished, gridTileStyle(i, tileW, tileH)] : { width: tileW, height: tileH }, pressed && { opacity: PRESS_DIM }]}>
        <View style={[StyleSheet.absoluteFill, styles.tileBlank]}><Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={5} style={styles.tileText}>{p.body}</Text></View>
        {p.thumbnailUrl ? <TileCover accessibilityIgnoresInvertColors uri={p.thumbnailUrl} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={p.id} transition={120}/> : p.session && hasSessionStats(p.session) && !p.imageUrl && !p.videoUrl ? <SessionTile session={p.session} width={tileW}/> : null}
        {/* Several photos: the stacked mark, where a clip has its play mark. */}
@@ -241,7 +244,7 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
        {p.removed ? <TileRemoved /> : null}
      </SwipePressable>)}
      {/* Still on their way: quiet tiles where they will be, never "none". */}
-     {!items.length && loads.state === 'loading' ? [0, 1, 2, 3, 4, 5].map((i) => <View key={i} accessible={i === 0} accessibilityLabel={i === 0 ? 'Loading' : undefined} style={[styles.tile, PROFILE_POLISH ? [styles.tilePolished, gridTileStyle(i, tileW, tileH)] : { width: tileW, height: tileH }]}/>) : null}</View>
+     {!items.length && loads.state === 'loading' ? [0, 1, 2, 3, 4, 5].map((i) => <View key={i} accessible={i === 0} accessibilityLabel={i === 0 ? 'Loading' : undefined} style={[styles.tile, PROFILE_POLISH ? [styles.tilePolished, gridTileStyle(i, tileW, tileH)] : { width: tileW, height: tileH }]}/>) : null}</View>}
      {!items.length && loads.state === 'failed' ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load your posts" body="Check your connection and try again." action={{ label: 'Try again', onPress: loads.retry }}/> : null}
      {/* Never a dead end (Oct 5): your own grid, empty, offers the first clip, unless the
          "Make your first move" card at the top of the page is already asking for it. */}
