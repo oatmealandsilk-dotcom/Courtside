@@ -9,16 +9,18 @@
 -- In plain words:
 --   1. affiliate_up_days: one row for each day an affiliate turned on Up to hit. The app only ever kept "up until when",
 --      so past days were lost. The day only: no place, no time. Nobody but the server can read it. Counts from the day
---      this runs. Rows go after 13 months, and with the account.
+--      this runs. Rows older than about 13 months go the next time anyone turns on Up to hit, and with the account.
 --   2. affiliate_point_values(): what each thing is worth. To change a value, change it there (and only there).
 --   3. admin_affiliate_points(month): for admins only, each affiliate's counts and points for that month (US Eastern).
 --      Everything else is counted from what the app already keeps. It counts messages; it never reads or returns one.
 --      No money is worked out or moved: the owner decides the bonus and pays it by hand.
 --
 -- What stops easy points:
---   * a hit counts as played only when someone else was in it, it wasn't called off, it has started, that someone does not
---     share a phone with the affiliate, and the affiliate logged tennis for it. One a day;
---   * hits posted: 3 a week. Session posts, other posts and Up to hit: one a day each;
+--   * a hit counts as played only when someone else was in it, it wasn't called off, it was posted and joined
+--     before it began, that someone does not share a phone with the affiliate (only phones that allowed alerts are
+--     known), and the affiliate logged tennis for that day. One a day;
+--   * hits posted and Up to hit: 3 a week each. Session posts and other posts: one a day each. A session that posted
+--     itself from a tracker doesn't count;
 --   * likes, messages and comments together stop at 30 points a week;
 --   * nothing on their own posts or threads counts, nor anything called off, archived, deleted or taken down.
 begin;
@@ -46,10 +48,11 @@ revoke all on table public.affiliate_up_days from public, anon, authenticated;
 create or replace function public.note_affiliate_up(u uuid)
 returns void language plpgsql security definer set search_path = public as $$
 begin
+  -- Old days go whoever they belong to, someone taken off the list too.
+  delete from public.affiliate_up_days where day < current_date - 400;
   if not public.is_affiliate(u) then return; end if;
   insert into public.affiliate_up_days (user_id, day) values (u, (now() at time zone 'America/New_York')::date)
     on conflict do nothing;
-  delete from public.affiliate_up_days where user_id = u and day < current_date - 400;
 exception when others then
   -- Counting must never stop someone turning on Up to hit.
   null;
@@ -93,7 +96,7 @@ returns jsonb language sql immutable set search_path = public as $$
   select jsonb_build_object(
     'played', 50, 'sessionPost', 20, 'hitPosted', 15, 'up', 10, 'post', 5,
     'comment', 2, 'message', 1, 'like', 1,
-    'hitsPerWeek', 3, 'smallPerWeek', 30)
+    'hitsPerWeek', 3, 'upPerWeek', 3, 'smallPerWeek', 30)
 $$;
 revoke all on function public.affiliate_point_values() from public, anon, authenticated;
 
@@ -120,23 +123,32 @@ begin
   ),
   -- Everyone in each hit: who posted it and who joined.
   hits as (
-    select h.id, h.author_id, h.starts_at from public.hit_requests h
-     where not h.cancelled and h.starts_at >= t0 and h.starts_at < least(t1, now())
+    select x.*, (began at time zone 'utc' + away)::date as day from (
+      select h.id, h.author_id, h.created_at, h.starts_at,
+             -- "Anytime" is kept as 23:59:59 that day (migration 266): it can be played from the day's start.
+             case when extract(second from h.starts_at)::int = 59 then h.starts_at - interval '12 hours' else h.starts_at end as began,
+             case when extract(second from h.starts_at)::int = 59 then h.starts_at - interval '24 hours' + interval '1 second' else h.starts_at end as soonest,
+             -- The court's own day, from how far round the world it is; Eastern when the hit has no spot on the map.
+             case when jsonb_typeof(h.place->'lng') = 'number' then make_interval(mins => round((h.place->>'lng')::numeric * 4)::int)
+                  else (h.starts_at at time zone 'America/New_York') - (h.starts_at at time zone 'utc') end as away
+        from public.hit_requests h where not h.cancelled
+    ) x where began >= t0 and began < t1 and soonest < now()
   ),
+  -- Posting or joining has to come before the hit (an hour's grace, as joining has), so one can't be made up afterwards.
   seats as (
-    select id as hit_id, author_id as user_id, starts_at from hits
+    select id as hit_id, author_id as user_id, soonest, day from hits where created_at <= starts_at + interval '1 hour'
     union
-    select h.id, j.user_id, h.starts_at from hits h join public.hit_joins j on j.hit_id = h.id
+    select h.id, j.user_id, h.soonest, h.day from hits h join public.hit_joins j on j.hit_id = h.id
+     where h.created_at <= h.starts_at + interval '1 hour' and j.created_at <= h.starts_at + interval '1 hour'
   ),
   played as (
-    -- A logged day counts once, however many hits point at it.
-    select w.id, count(distinct s.day)::int as n, count(distinct o.user_id)::int as partners
+    -- One a day at most, and only the day the hit was on.
+    select w.id, count(distinct me.day)::int as n, count(distinct o.user_id)::int as partners
       from who w
       join seats me on me.user_id = w.id
       join seats o on o.hit_id = me.hit_id and o.user_id <> w.id
       join public.practice_sessions s on s.user_id = w.id and s.kind <> 'fitness'
-       and s.created_at >= me.starts_at
-       and abs(s.day - (me.starts_at at time zone 'America/New_York')::date) <= 1
+       and s.day = me.day and s.created_at >= me.soonest
      where not exists (
        select 1 from public.device_sightings a join public.device_sightings b on b.token_hash = a.token_hash
         where a.user_id = w.id and b.user_id = o.user_id)
@@ -153,7 +165,7 @@ begin
   shared as (
     select w.id, p.created_at, (p.kind in ('session', 'match') or p.session is not null or p.match is not null) as of_play
       from who w join public.posts p on p.author_id = w.id
-     where p.created_at >= t0 and p.created_at < t1 and not p.archived and not p.auto_held and p.removed_at is null
+     where p.created_at >= t0 and p.created_at < t1 and not p.archived and not p.auto_held and not p.auto_logged and p.removed_at is null
     union all
     select w.id, q.created_at, false
       from who w join public.questions q on q.author_id = w.id
@@ -168,8 +180,10 @@ begin
       from shared group by id
   ),
   up as (
-    select w.id, count(*)::int as n from who w join public.affiliate_up_days d on d.user_id = w.id
-     where d.day >= m and d.day < (m + interval '1 month')::date group by w.id
+    select id, sum(n)::int as n, sum(least(n, (v->>'upPerWeek')::int))::int as counted from (
+      select w.id, count(*)::int as n from who w join public.affiliate_up_days d on d.user_id = w.id
+       where d.day >= m and d.day < (m + interval '1 month')::date group by w.id, date_trunc('week', d.day::timestamp)
+    ) x group by id
   ),
   small as (
     select w.id, c.created_at, 'comment' as what
@@ -210,7 +224,7 @@ begin
            coalesce(h.counted, 0) * (v->>'hitPosted')::int as pt_hits,
            coalesce(p.session_counted, 0) * (v->>'sessionPost')::int as pt_sessions,
            coalesce(p.post_counted, 0) * (v->>'post')::int as pt_posts,
-           coalesce(u.n, 0) * (v->>'up')::int as pt_up,
+           coalesce(u.counted, 0) * (v->>'up')::int as pt_up,
            coalesce(c.points, 0) as pt_small
       from who w
       left join played y on y.id = w.id left join posted h on h.id = w.id left join posts p on p.id = w.id

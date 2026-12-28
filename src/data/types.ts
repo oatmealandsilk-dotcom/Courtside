@@ -2368,7 +2368,7 @@ export interface AffiliatePointsRow {
 /** What each thing is worth, as the server says (affiliate_point_values). */
 export interface AffiliatePointValues {
   played: number; sessionPost: number; hitPosted: number; up: number; post: number; comment: number; message: number; like: number;
-  hitsPerWeek: number; smallPerWeek: number;
+  hitsPerWeek: number; upPerWeek: number; smallPerWeek: number;
 }
 export interface AffiliatePointsMonth { values: AffiliatePointValues; rows: AffiliatePointsRow[] }
 

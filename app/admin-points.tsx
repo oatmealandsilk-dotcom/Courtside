@@ -142,7 +142,7 @@ export default function AdminPoints() {
               </View>
             ))}
             <Text style={styles.foot}>
-              {`A hit counts as played when someone else joined, it wasn’t called off, and the affiliate logged the session. Playing, posting and Up to hit count once a day, and scheduled hits ${month.values.hitsPerWeek} times a week. Comments, messages and likes stop at ${month.values.smallPerWeek} points a week. Months run on US Eastern time. Admins aren’t ranked.`}
+              {`A hit counts as played when someone else joined, it wasn’t called off, and the affiliate logged the session. Playing and posting count once a day, and sessions a tracker posted by itself don’t count. Scheduled hits count ${month.values.hitsPerWeek} times a week, and Up to hit ${month.values.upPerWeek}. Comments, messages and likes stop at ${month.values.smallPerWeek} points a week. Months run on US Eastern time. Admins aren’t ranked.`}
             </Text>
           </View>
         ) : null}

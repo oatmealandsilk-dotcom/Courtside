@@ -294,9 +294,9 @@ export async function demoAffiliatePoints(month: string): Promise<AffiliatePoint
     return { id: u.id, handle: u.handle, name: u.name, avatarUrl: u.avatarUrl || undefined, partners, ...parts, small: { comments, messages, likes, points: small }, points: Object.values(parts).reduce((sum, p) => sum + p.points, small) };
   };
   const rows = current
-    ? [row(a, 6, 4, 5, 7, 9, 3, 14, 60, 41, 104), row(b, 3, 1, 4, 4, 6, 2, 8, 22, 30, 68), row(c, 0, 0, 0, 0, 1, 1, 21, 96, 210, 120)]
+    ? [row(a, 6, 4, 5, 7, 8, 3, 14, 60, 41, 104), row(b, 3, 1, 4, 4, 6, 2, 8, 22, 30, 68), row(c, 0, 0, 0, 0, 1, 1, 21, 96, 210, 120)]
     : [row(b, 5, 3, 6, 5, 8, 1, 9, 31, 25, 74), row(a, 4, 3, 3, 4, 5, 2, 6, 40, 18, 70), row(c, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)];
-  return { values: { played: 50, sessionPost: 20, hitPosted: 15, up: 10, post: 5, comment: 2, message: 1, like: 1, hitsPerWeek: 3, smallPerWeek: 30 }, rows };
+  return { values: { played: 50, sessionPost: 20, hitPosted: 15, up: 10, post: 5, comment: 2, message: 1, like: 1, hitsPerWeek: 3, upPerWeek: 3, smallPerWeek: 30 }, rows };
 }
 
 /** The demo's claim: kept in memory for the tab. */
