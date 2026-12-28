@@ -6,7 +6,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { CourtSearch, type CourtsState } from '@/components/CourtSearch';
 import { DragSheet } from '@/components/DragSheet';
 import { GamePanel, Line, WhenPanel, WhereList, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
-import type { WheelItem } from '@/components/hits/WhenWheel';
+import type { DayItem } from '@/components/hits/DayStrip';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { Fine, SheetTitle, Submit, formBody } from '@/components/sheet/SheetForm';
 import { Field } from '@/components/ui';
@@ -90,14 +90,14 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
   const dayOffset = todayTimes || was.day === 0 ? 0 : 1;
   const times = timesOn(day);
   const timeMin = Math.max(0, firstOn(day));
-  const dayItems: WheelItem[] = days.slice(dayOffset).map((d, k) => {
+  const dayItems: DayItem[] = days.slice(dayOffset).map((d, k) => {
     const i = k + dayOffset;
-    const near = i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : null;
-    const month = d.getMonth() === now.getMonth() ? '' : `${d.toLocaleDateString([], { month: 'short' })} `;
+    const full = d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
     return {
       key: d.toDateString(),
-      label: near ?? `${d.toLocaleDateString([], { weekday: 'short' })} ${month}${d.getDate()}`,
-      a11y: near ?? d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }),
+      top: i === 0 ? 'Today' : d.toLocaleDateString([], { weekday: 'short' }),
+      date: String(d.getDate()),
+      a11y: i === 0 ? `Today, ${full}` : i === 1 ? `Tomorrow, ${full}` : full,
     };
   });
   // A time the day has: the nearest one on its wheel, never one gone by.
@@ -221,6 +221,9 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
   const lineState = (l: LineName): LineState => (openLine === l ? 'open' : openLine ? 'small' : 'rest');
   const ruled = (l: LineName, above: LineName) => openLine !== l && openLine !== above;
   const keyboard = useFormKeyboard();
+  // The sheet is as tall as its lines need, as Schedule a hit's is.
+  const [formH, setFormH] = useState(0);
+  const [footH, setFootH] = useState(0);
   const toggle = (l: LineName) => {
     haptics.untap();
     Keyboard.dismiss();
@@ -239,12 +242,12 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
   };
 
   return (
-    <DragSheet closeSignal={closeSignal} onDismissed={done} peekFraction={0.9} slideOpen
+    <DragSheet closeSignal={closeSignal} onDismissed={done} peekFraction={0.9} slideOpen waitForFit refitAfterKeyboard contentHeight={formH && footH ? formH + footH : undefined}
       header={<SheetTitle title="Edit your hit" line="Tap a line to change it." onClose={close} />}>
       <View style={styles.body}>
         <KeyboardScrollContext.Provider value={keyboard.reveal}>
           <ScrollView ref={keyboard.scroller} style={styles.scroll} contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled"
-            onScrollBeginDrag={keyboard.letGo} onContentSizeChange={keyboard.contentChanged}>
+            onScrollBeginDrag={keyboard.letGo} onContentSizeChange={(_w, h) => { keyboard.contentChanged(); setFormH(Math.ceil(h)); }}>
             <Line name="When" state={lineState('when')} onToggle={() => toggle('when')} done
               icon={(c) => <Ionicons name="calendar-clear-outline" size={21} color={c} />}
               title={anytime ? `${dayWord}, anytime` : `${dayWord} at ${clockWords(atMinutes(shown, mins))}`}
@@ -272,7 +275,7 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
             </Line>
           </ScrollView>
         </KeyboardScrollContext.Provider>
-        <View style={styles.footer}>
+        <View style={styles.footer} onLayout={(e) => setFootH(Math.ceil(e.nativeEvent.layout.height))}>
           {error ? <Text style={styles.error}>{error}</Text> : null}
           <Submit label="Save changes" onPress={() => { void save(); }} disabled={!changed || past} busy={saving} waiting={past ? 'Pick a later time' : 'Nothing changed yet'} />
           {opensNow ? <Fine>It starts within 3 hours, so it opens to everyone now.</Fine> : null}
