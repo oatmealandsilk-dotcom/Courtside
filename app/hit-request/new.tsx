@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent, type TextInput } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -9,7 +9,7 @@ import { CourtSearch, type CourtsState } from '@/components/CourtSearch';
 import { DottedRule, Field } from '@/components/ui';
 import { ChipStrip, Chips, Fine, Section, SheetTitle, Submit, Tiles, formBody } from '@/components/sheet/SheetForm';
 import type { HitAudience, HitRequest, ID, User } from '@/data/types';
-import { EVERYONE_FRIENDS_LINE, opensAtFor, savedUntilFor, spotsFor } from '@/features/hits/audience';
+import { EVERYONE_FRIENDS_LINE, MAX_SPOTS, opensAtFor, savedUntilFor, spotsFor } from '@/features/hits/audience';
 import { FLEXIBLE_COURT, FLEXIBLE_LINE, FLEXIBLE_TITLE, flexiblePlace, nearWord } from '@/features/hits/flexible';
 import { markJustPosted } from '@/features/hits/hitTips';
 import { groupName } from '@/features/messages/groupRules';
@@ -24,9 +24,10 @@ import { isMapCourtId, labelOf } from '@/features/places/courtName';
 import { courtRows, fetchCourts, isClosedCourt, type Court } from '@/features/players/courts';
 import { useCourtHits } from '@/features/places/useCourtHits';
 import { CourtMapSnapshots } from '@/components/map/CourtMapThumb';
+import { Fold, useFoldTogether } from '@/components/ui/Fold';
 import { HeightGlide } from '@/components/ui/HeightGlide';
 import { CourtHeader, CourtStrip, FlexibleRow, brandOn, FormRowE, GamePick, GroupsLine, HalfSwitch, HereHint, HourGrid, PillsE, StepperE, WeekRow, WhenHeading } from '@/components/hits/HitFormE';
-import { GamePanel, JoinInstead, Line, WhenPanel, WhereList, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
+import { GamePanel, JoinInstead, LINE_MS, Line, PlayersLine, WhenPanel, WhereList, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
 import { anytimeOn, dayMoment, isAnytime } from '@/features/hits/anytime';
 import type { DayItem } from '@/components/hits/DayStrip';
 import type { WheelItem } from '@/components/hits/WhenWheel';
@@ -440,9 +441,11 @@ export default function NewHit() {
   const pickDay = (d: number) => { if (d !== day) { haptics.untap(); setDay(d); } };
   const pickHour = (h: number) => { if (h !== hour) { haptics.untap(); setHour(h); } };
   const pickHalf = (m: 'hour' | 'half' | undefined) => { if (m && (m === 'half') !== half) { haptics.untap(); setHalf(m === 'half'); } };
-  const pickFormat = (f: HitRequest['format'] | undefined) => { if (!f || f === format) return; haptics.untap(); setFormat(f); setSpots(f === 'doubles' ? 3 : 1); };
+  // A number of players you chose yourself stays when the game changes; else it is the game's own.
+  const countSet = useRef(false);
+  const pickFormat = (f: HitRequest['format'] | undefined) => { if (!f || f === format) return; haptics.untap(); setFormat(f); if (!countSet.current) setSpots(f === 'doubles' ? 3 : 1); };
   const pickLevel = (v: 'any' | 'mine' | undefined) => { if (v && v !== level) { haptics.untap(); setLevel(v); } };
-  const nudge = (by: 1 | -1) => { haptics.untap(); setSpots((n) => Math.min(3, Math.max(1, n + by))); };
+  const nudge = (by: 1 | -1) => { haptics.untap(); countSet.current = true; setSpots((n) => Math.min(MAX_SPOTS, Math.max(1, n + by))); };
   // A hairline under the title once the form has scrolled beneath it, so the two never run together.
   const [scrolled, setScrolled] = useState(false);
   // The small menu the "Who sees it" row opens.
@@ -475,7 +478,7 @@ export default function NewHit() {
         <Ionicons name="remove" size={18} color={colors.text} />
       </Pressable>
       <Text style={styles.stepValue} accessibilityLiveRegion="polite">{spots}</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel="One more" disabled={spots >= 3} hitSlop={4} onPress={() => nudge(1)} style={({ pressed }) => [styles.step, spots >= 3 && styles.stepOff, pressed && styles.stepPressed]}>
+      <Pressable accessibilityRole="button" accessibilityLabel="One more" disabled={spots >= MAX_SPOTS} hitSlop={4} onPress={() => nudge(1)} style={({ pressed }) => [styles.step, spots >= MAX_SPOTS && styles.stepOff, pressed && styles.stepPressed]}>
         <Ionicons name="add" size={18} color={colors.text} />
       </Pressable>
     </View>
@@ -511,6 +514,18 @@ export default function NewHit() {
   const scrollAt = useRef({ y: 0, h: 0, c: 0 });
   const [formH, setFormH] = useState(0);
   const [footH, setFootH] = useState(0);
+  // Look 1: while a line folds or unfolds, the sheet is told its contents' height as it changes and moves with them
+  // (DragSheet's followRef), without this page being drawn again for every frame of it; at the end the height is kept here.
+  const follow = useRef<((h: number) => void) | null>(null);
+  const together = useFoldTogether();
+  const tall = useRef({ form: 0, foot: 0, until: 0, landed: false });
+  const measuredTall = (part: 'form' | 'foot', h: number) => {
+    const t = tall.current;
+    t[part] = Math.ceil(h);
+    if (Date.now() < t.until) follow.current?.(t.form + t.foot);
+    else if (part === 'form') setFormH(t.form);
+    else setFootH(t.foot);
+  };
   // Counted up when Schedule asks you to choose where: the court search takes the keyboard.
   const [findCourt, setFindCourt] = useState(0);
   useEffect(() => { if (!nudged) return undefined; const t = setTimeout(() => setNudged(null), 1600); return () => clearTimeout(t); }, [nudged]);
@@ -589,6 +604,14 @@ export default function NewHit() {
     setPlace({ id: near.c.id, name: labelOf(near.c), lat: near.c.lat, lng: near.c.lng });
     setGuessWhere(!returning);
   }, [look, memory, last1, followedCourts, followWaitOver, yourCourts, courtsState, courts, home, place, flexible, nearHome, returning]);
+  // A line about to fold or unfold (or an answer that adds or takes a row): the sheet moves with it.
+  useLayoutEffect(() => {
+    const t = tall.current;
+    if (look !== '1' || !t.landed) return undefined;
+    t.until = Date.now() + LINE_MS + 250;
+    const kept = setTimeout(() => { t.until = 0; setFormH(t.form); setFootH(t.foot); }, LINE_MS + 250);
+    return () => clearTimeout(kept);
+  }, [look, openLine, anytime, format, place]);
   // An opened line is brought into view once it has unfolded (and the sheet has grown to fit it, if it could).
   useEffect(() => {
     if (look !== '1' || !openLine) return undefined;
@@ -598,7 +621,7 @@ export default function NewHit() {
       if (!at || !h) return;
       const to = at.y < y ? at.y - spacing.sm : at.y + at.h > y + h ? Math.min(at.y - spacing.sm, at.y + at.h - h + spacing.sm) : null;
       if (to !== null) keyboard.scroller.current?.scrollTo({ y: Math.max(0, to), animated: true });
-    }, 420);
+    }, LINE_MS + 60);
     return () => clearTimeout(t);
   }, [look, openLine]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -625,7 +648,7 @@ export default function NewHit() {
         <ScrollView ref={keyboard.scroller} style={styles.scroll} contentContainerStyle={[styles.form, look === 'B' && styles.formB, look === '1' && styles.form1]} keyboardShouldPersistTaps="handled" scrollEventThrottle={32}
           onScroll={(e) => { scrollAt.current.y = e.nativeEvent.contentOffset.y; const sc = e.nativeEvent.contentOffset.y > 2; if (sc !== scrolled) setScrolled(sc); }}
           onLayout={(e) => { scrollAt.current.h = e.nativeEvent.layout.height; if (look === '1') settleTop(scrollAt.current.c, e.nativeEvent.layout.height); }}
-          onScrollBeginDrag={keyboard.letGo} onContentSizeChange={(w, h) => { keyboard.contentChanged(); if (look === '1') { scrollAt.current.c = h; setFormH(Math.ceil(h)); settleTop(h, scrollAt.current.h); } }}>
+          onScrollBeginDrag={keyboard.letGo} onContentSizeChange={(w, h) => { keyboard.contentChanged(); if (look === '1') { scrollAt.current.c = h; measuredTall('form', h); settleTop(h, scrollAt.current.h); } }}>
           {children}
         </ScrollView>
       </KeyboardScrollContext.Provider>
@@ -754,43 +777,46 @@ export default function NewHit() {
     const guess = guessWhen || guessWhere;
     const overflow = !!formH && !!scrollAt.current.h && formH > scrollAt.current.h + 1;
     return (
-      <DragSheet closeSignal={closeSignal} onDismissed={done} peekFraction={0.9} slideOpen waitForFit refitAfterKeyboard
+      <DragSheet closeSignal={closeSignal} onDismissed={done} peekFraction={0.9} slideOpen waitForFit refitAfterKeyboard followRef={follow} onSettled={() => { tall.current.landed = true; }}
         contentHeight={filled && formH && footH ? formH + footH : undefined}
         header={<SheetTitle title={title} line={guess ? 'A first guess. Tap a line to change it.' : 'Ready to go. Tap a line to change it.'} onClose={() => setCloseSignal((n) => n + 1)} />}>
         <View style={styles.body}>
           {scroller(filled ? (
             <>
-              <Line name="When" state={lineState('when')} onToggle={() => toggle('when')} done onLayout={placed('when')}
+              <Line name="When" state={lineState('when')} together={together} onToggle={() => toggle('when')} done onLayout={placed('when')}
                 icon={(c) => <Ionicons name="calendar-clear-outline" size={21} color={c} />} title={whenTitle} sub={whenSub} nudged={nudged === 'when'}>
                 <WhenPanel days={dayItems} day={Math.max(0, day - dayOffset)} onDay={onDay} times={timeItems} time={Math.max(0, times1.indexOf(mins))} onTime={onTime} timeMin={timeMin} anytime={anytime} onAnytime={onAnytime} />
               </Line>
-              <Line name="Where" state={lineState('where')} onToggle={() => toggle('where')} rule={ruleAbove('where', 'when')} onLayout={placed('where')}
+              <Line name="Where" state={lineState('where')} together={together} onToggle={() => toggle('where')} rule={ruleAbove('where', 'when')} onLayout={placed('where')}
                 icon={whereIcon} title={whereTitle} sub={place ? metaOf(place, false) : farLine} muted={!place} nudged={nudged === 'where'}>
                 {farLine ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowHint}>{farLine}</Text> : null}
                 <CourtSearch pillOnly pillOnSurface focusSignal={findCourt} home={home} nearby={courts} nearbyState={courtsState} chosen={null}
                   onChoose={pickWhere} typed={typed} onType={setTyped} flexible={flexible} />
                 {typed.trim() ? null : <WhereList rows={whereRows} chosen={place ? keyOf(place) : null} onPick={pickWhere} />}
               </Line>
-              <Line name="Game" state={lineState('game')} onToggle={() => toggle('game')} rule={ruleAbove('game', 'where')} onLayout={placed('game')}
-                icon={(c) => <Ionicons name="tennisball-outline" size={21} color={c} />} title={`${FORMAT_LABEL[format]}, ${levelWord}`} sub={`You need ${spots} ${spots === 1 ? 'player' : 'players'}`}>
-                <GamePanel format={format} onFormat={(f) => pickFormat(f)} level={level} onLevel={(v) => pickLevel(v)} rating={rating} levelHint={levelHint1} spots={spots} onStep={nudge} />
+              <Line name="Game" state={lineState('game')} together={together} onToggle={() => toggle('game')} rule={ruleAbove('game', 'where')} onLayout={placed('game')}
+                icon={(c) => <Ionicons name="tennisball-outline" size={21} color={c} />} title={`${FORMAT_LABEL[format]}, ${levelWord}`} sub={levelHint1 ?? 'Anyone can join'}>
+                <GamePanel format={format} onFormat={(f) => pickFormat(f)} level={level} onLevel={(v) => pickLevel(v)} rating={rating} levelHint={levelHint1} />
               </Line>
-              <View style={openLine === 'game' ? styles.inviteAfterOpen : null}>
+              <PlayersLine spots={spots} onStep={nudge} state={openLine ? 'small' : 'rest'} together={together} rule={openLine !== 'game'} />
+              <View>
                 <InviteSuggestions picked={picked} onPicked={setPicked} first={askedIds} today={day === 0} rows={INVITE_ROWS} nudged={nudged === 'invite'}
                   onSearch={() => { Keyboard.dismiss(); setInvitePage('search'); }} onSeeAll={() => { Keyboard.dismiss(); setInvitePage('list'); }} />
                 {inviting && groupCount && audience !== 'save_spot' ? <GroupsLine on={withGroups} onChange={setWithGroups} count={groupCount} /> : null}
               </View>
-              <Line name="Note" state={lineState('note')} onToggle={() => (openLine === 'note' ? fold() : toggle('note'))} rule={openLine !== 'note'} done onLayout={placed('note')}
+              <Line name="Note" state={lineState('note')} together={together} onToggle={() => (openLine === 'note' ? fold() : toggle('note'))} rule={openLine !== 'note'} done onLayout={placed('note')}
                 icon={(c) => <Ionicons name="pencil-outline" size={20} color={c} />} title={openLine === 'note' ? 'Note' : note.trim() || 'Add a note'} muted={!note.trim() && openLine !== 'note'}>
                 <Field inputRef={noteRef} value={note} onChangeText={(v) => setNote(v.slice(0, 280))} maxLength={280} accessibilityLabel="Note" placeholder="Pace, match play, who brings balls" multiline minHeight={76} />
               </Line>
             </>
           ) : null)}
-          <View style={[styles.footer, styles.footer1, overflow && styles.footer1Rule]} onLayout={(e) => setFootH(Math.ceil(e.nativeEvent.layout.height))}>
-            {showJoin && twin1 ? (
-              <JoinInstead key={twin1.id} hit={twin1} poster={users.find((u) => u.id === twin1.authorId)}
-                onJoined={(open) => { afterClose.current = open; setCloseSignal((n) => n + 1); }} />
-            ) : null}
+          <View style={[styles.footer, styles.footer1, overflow && styles.footer1Rule]} onLayout={(e) => measuredTall('foot', e.nativeEvent.layout.height)}>
+            <Fold open={showJoin} together={together} gap={spacing.lg} duration={LINE_MS} closeDuration={LINE_MS}>
+              {twin1 ? (
+                <JoinInstead key={twin1.id} hit={twin1} poster={users.find((u) => u.id === twin1.authorId)}
+                  onJoined={(open) => { afterClose.current = open; setCloseSignal((n) => n + 1); }} />
+              ) : null}
+            </Fold>
             {past ? <Text style={styles.error}>That time has passed. Pick a later one.</Text> : null}
             {error ? <Text style={styles.error}>{error}</Text> : null}
             <Submit label={scheduled ? `Scheduled · ${whenWords}` : showJoin ? `Schedule mine · ${whenWords}` : picked.length ? `Schedule and invite ${picked.length}` : `Schedule · ${whenWords}`} onPress={post} done={scheduled}
@@ -912,7 +938,7 @@ export default function NewHit() {
                   <FormRowE first label="Level" hint={levelHint} right={rating ? (
                     <PillsE label="Level" value={level} onChange={pickLevel} options={[{ value: 'mine', label: `Around ${rating.toFixed(1)}` }, { value: 'any', label: 'Any' }]} />
                   ) : <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.eValueText}>Any level</Text>} />
-                  <FormRowE label="Players needed" hint="Not counting you" right={<StepperE value={spots} min={1} max={3} onStep={nudge} />} />
+                  <FormRowE label="Players needed" hint="Not counting you" right={<StepperE value={spots} min={1} max={MAX_SPOTS} onStep={nudge} />} />
                   <FormRowE label="Who sees it" onPress={() => { haptics.untap(); openMenu(); }} a11y={`Who sees it: ${nameOf(audience, forFriends)}. Opens the choices`} right={(
                     <View style={styles.eValue}>
                       <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.eValueText} numberOfLines={1}>{nameOf(audience, forFriends)}</Text>
@@ -1103,7 +1129,7 @@ export default function NewHit() {
                   <Ionicons name="remove" size={18} color={colors.text} />
                 </Pressable>
                 <Text style={styles.stepValue} accessibilityLiveRegion="polite">{spots}</Text>
-                <Pressable accessibilityRole="button" accessibilityLabel="One more" disabled={spots >= 3} hitSlop={4} onPress={() => nudge(1)} style={({ pressed }) => [styles.step, spots >= 3 && styles.stepOff, pressed && styles.stepPressed]}>
+                <Pressable accessibilityRole="button" accessibilityLabel="One more" disabled={spots >= MAX_SPOTS} hitSlop={4} onPress={() => nudge(1)} style={({ pressed }) => [styles.step, spots >= MAX_SPOTS && styles.stepOff, pressed && styles.stepPressed]}>
                   <Ionicons name="add" size={18} color={colors.text} />
                 </Pressable>
               </View>
@@ -1211,7 +1237,6 @@ const styleDefinitions = StyleSheet.create({
   // 1: the lines run edge to edge of the column, close under the title; Schedule sits under them with no rule until they scroll.
   form1: { paddingTop: spacing.xs, paddingBottom: spacing.lg, gap: 0 },
   footer1: { borderTopColor: 'transparent', gap: spacing.lg },
-  inviteAfterOpen: { marginTop: spacing.sm },
   whoLine: { marginTop: -spacing.sm, paddingVertical: spacing.xs, borderRadius: radius.md },
   whoChange: { ...font('600'), color: colors.brand },
   footer1Rule: { borderTopColor: colors.border },
