@@ -1,11 +1,12 @@
 import React, { useEffect } from 'react';
 import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
-import Animated, { Easing, FadeIn, interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { FadeIn, cubicBezier } from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { FoldChevron } from '@/components/ui/FoldChevron';
 import { Avatar } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
+import type { FoldTogether } from '@/components/ui/Fold';
 import { Collapse } from '@/components/ui/Collapse';
 import { Toggle } from '@/components/ui/Toggle';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
@@ -35,7 +36,15 @@ import { WHEEL_ROW, WHEEL_ROWS, Wheel, type WheelItem } from './WhenWheel';
  * The page (app/hit-request/new.tsx) keeps every bit of state and every rule; these are only its pieces.
  */
 
-const EASE = Easing.bezier(0.22, 0.61, 0.36, 1);
+/**
+ * How long a line takes to open or fold: every part of it (its choices, the line under its answer, its ground, Done), and
+ * the line that folds as another opens, on the same clock and curve, so the sheet moves once (Dec 28, owner: "The
+ * animations here is not optimal and good"). The sheet itself follows its contents (app/hit-request/new.tsx).
+ */
+export const LINE_MS = 300;
+const EASE: [number, number, number, number] = [0.22, 0.61, 0.36, 1];
+/** A look that eases to its new value on the line's clock; what it rests at is always the plain style. */
+const eased = (still: boolean, property: 'opacity' | 'backgroundColor') => ({ transitionProperty: property, transitionDuration: still ? 0 : LINE_MS, transitionTimingFunction: cubicBezier(...EASE) } as const);
 
 /**
  * Dec 22 polish: on Clean an open line's ground (bgElevated) and the white choices on it (surface) are all but the same
@@ -52,7 +61,7 @@ export type LineState = 'rest' | 'small' | 'open';
  * soft ground of its own, its icon in the brand, and its choices unfold under it. `done`: open, its header says Done
  * instead of the chevron (the wheel and the note, which have no single pick to fold them).
  */
-export function Line({ name, icon, title, sub, muted = false, state, onToggle, done = false, rule = false, nudged = false, onLayout, children }: {
+export function Line({ name, icon, title, sub, muted = false, state, together, onToggle, done = false, rule = false, nudged = false, onLayout, children }: {
   /** What the line is about, for a screen reader ("When"). */
   name: string;
   icon: (color: string) => React.ReactNode;
@@ -61,6 +70,8 @@ export function Line({ name, icon, title, sub, muted = false, state, onToggle, d
   /** The title as a quiet prompt ("Add a note"). */
   muted?: boolean;
   state: LineState;
+  /** The sheet's folds, which all start in the same frame. */
+  together?: FoldTogether;
   onToggle: () => void;
   done?: boolean;
   /** A hairline above it (not on the first line, and not next to an open one). */
@@ -73,34 +84,39 @@ export function Line({ name, icon, title, sub, muted = false, state, onToggle, d
   const styles = useThemedStyles(styleDefinitions);
   const still = useReducedMotion();
   const open = state === 'open';
-  const p = useSharedValue(open ? 1 : 0);
-  useEffect(() => { p.value = still ? (open ? 1 : 0) : withTiming(open ? 1 : 0, { duration: 240, easing: EASE }); }, [open, still, p]);
   const ground = colors.bgElevated;
-  const clear = withAlpha(ground, 0);
-  const card = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(p.value, [0, 1], [clear, ground]) }), [ground, clear]);
   const iconColor = open ? colors.brand : nudged ? brandOn(colors.bg) : colors.text;
   const said = [title, state === 'rest' ? sub : null].filter(Boolean).join(', ');
   return (
-    <View onLayout={onLayout} style={[styles.lineWrap, rule && styles.rule]}>
-      <Animated.View style={[styles.line, card]}>
+    <View onLayout={onLayout} style={styles.lineWrap}>
+      <Animated.View pointerEvents="none" style={[styles.rule, eased(still, 'opacity'), { opacity: rule ? 1 : 0 }]} />
+      <Animated.View style={[styles.line, eased(still, 'backgroundColor'), { backgroundColor: open ? ground : withAlpha(ground, 0) }]}>
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${name}: ${said}`}
           accessibilityHint={open ? 'Folds it away' : 'Opens the choices'} onPress={onToggle}
-          style={({ pressed }) => [styles.head, state === 'small' && styles.headSmall, pressed && styles.dim]}>
+          style={({ pressed }) => [styles.head, pressed && styles.dim]}>
           <View style={styles.icon}>{icon(iconColor)}</View>
           <View style={styles.words}>
             <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={state === 'rest' ? 2 : 1}
               style={[styles.title, muted && styles.titleMuted, nudged && { color: brandOn(colors.bg) }]}>{title}</Text>
-            <Collapse open={state === 'rest' && !!sub}>
+            <Collapse open={state === 'rest' && !!sub} duration={LINE_MS} closeDuration={LINE_MS} together={together}>
               <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={2} style={styles.sub}>{sub}</Text>
             </Collapse>
           </View>
-          {open && done ? (
-            <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.done, { color: brandOn(colors.bgElevated) }]}>Done</Text>
+          {done ? (
+            // Done and the chevron share the room Done needs, one fading into the other.
+            <View style={styles.end}>
+              <Animated.View style={[eased(still, 'opacity'), { opacity: open ? 1 : 0 }]} aria-hidden={!open} accessibilityElementsHidden={!open} importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}>
+                <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.done, { color: brandOn(colors.bgElevated) }]}>Done</Text>
+              </Animated.View>
+              <Animated.View pointerEvents="none" style={[styles.endOver, eased(still, 'opacity'), { opacity: open ? 0 : 1 }]}>
+                <FoldChevron open={open} size={18} color={colors.textMuted} />
+              </Animated.View>
+            </View>
           ) : (
             <FoldChevron open={open} size={18} color={colors.textMuted} />
           )}
         </Pressable>
-        <Collapse open={open}>
+        <Collapse open={open} duration={LINE_MS} closeDuration={LINE_MS} together={together}>
           <View style={styles.panel}>{children}</View>
         </Collapse>
       </Animated.View>
@@ -125,7 +141,7 @@ export function WhenPanel({ days, day, onDay, times, time, onTime, timeMin, anyt
   return (
     <View style={styles.when}>
       <DayStrip days={days} day={day} onDay={onDay} />
-      <Collapse open={!anytime}>
+      <Collapse open={!anytime} duration={LINE_MS} closeDuration={LINE_MS}>
         <View style={styles.wheels}>
           <View pointerEvents="none" style={styles.band} />
           <Wheel items={times} index={time} onIndex={onTime} min={timeMin} label="Start time" />
@@ -304,10 +320,12 @@ const styleDefinitions = StyleSheet.create({
   shrink: { transform: [{ scale: PRESS_SHRINK }] },
   // A line. Open, its ground reaches a little past the column on each side, so its icon and words never move.
   lineWrap: {},
-  rule: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  rule: { position: 'absolute', top: 0, left: 0, right: 0, height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
+  end: { alignItems: 'flex-end', justifyContent: 'center' },
+  endOver: { ...StyleSheet.absoluteFill, alignItems: 'flex-end', justifyContent: 'center' },
   line: { marginHorizontal: -spacing.sm, paddingHorizontal: spacing.sm, borderRadius: corner(18) },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 64, paddingVertical: spacing.md },
-  headSmall: { minHeight: 50, paddingVertical: 10 },
+  // One height for a line with its answer alone, open or not, so nothing in it jumps as the line under the answer folds.
+  head: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 50, paddingVertical: spacing.md },
   icon: { width: 24, alignItems: 'center' },
   words: { flex: 1, minWidth: 0 },
   // The answer, as each line's words: 17 at medium (the Medium Top Rule), tracking a touch tight.
