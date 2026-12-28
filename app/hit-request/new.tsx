@@ -28,6 +28,7 @@ import { HeightGlide } from '@/components/ui/HeightGlide';
 import { CourtHeader, CourtStrip, FlexibleRow, brandOn, FormRowE, GamePick, GroupsLine, HalfSwitch, HereHint, HourGrid, PillsE, StepperE, WeekRow, WhenHeading } from '@/components/hits/HitFormE';
 import { GamePanel, JoinInstead, Line, WhenPanel, WhereList, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
 import { anytimeOn, dayMoment, isAnytime } from '@/features/hits/anytime';
+import type { DayItem } from '@/components/hits/DayStrip';
 import type { WheelItem } from '@/components/hits/WhenWheel';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { lastHitNow, loadLastHit, saveLastHit, type LastHit } from '@/features/hits/lastHit';
@@ -649,16 +650,16 @@ export default function NewHit() {
     const fold = () => { Keyboard.dismiss(); setTyped(''); setOpenLine(null); };
     const placed = (l: NonNullable<typeof openLine>) => (e: LayoutChangeEvent) => { lineAt.current[l] = { y: e.nativeEvent.layout.y, h: e.nativeEvent.layout.height }; };
 
-    // When: the day wheel (today while a time is left, then the fourteen days after) and the time wheel.
+    // When: the days in a row (today while a time is left, then the fourteen days after) and the time wheel.
     const dayOffset = todayOpen1 ? 0 : 1;
-    const sameMonth = (d: Date) => d.getMonth() === now.getMonth();
-    const dayItems: WheelItem[] = days.slice(dayOffset).map((d, k) => {
+    const dayItems: DayItem[] = days.slice(dayOffset).map((d, k) => {
       const i = k + dayOffset;
-      const wd = d.toLocaleDateString([], { weekday: 'short' });
+      const full = d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
       return {
         key: d.toDateString(),
-        label: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : sameMonth(d) ? `${wd} ${d.getDate()}` : `${wd} ${d.toLocaleDateString([], { month: 'short' })} ${d.getDate()}`,
-        a11y: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }),
+        top: i === 0 ? 'Today' : d.toLocaleDateString([], { weekday: 'short' }),
+        date: String(d.getDate()),
+        a11y: i === 0 ? `Today, ${full}` : i === 1 ? `Tomorrow, ${full}` : full,
       };
     });
     const todayTimes = soonest === null ? WHEEL_TIMES : [...WHEEL_TIMES, soonest].sort((a, b) => a - b);
