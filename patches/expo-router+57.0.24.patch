@@ -13,3 +13,77 @@ index c26fcb9..ab45025 100644
                  if (pending.length) {
                      // This was triggered by `history.go(n)`, we shouldn't call the listener
                      return;
+diff --git a/node_modules/expo-router/build/react-navigation/bottom-tabs/views/ScreenFallback.js b/node_modules/expo-router/build/react-navigation/bottom-tabs/views/ScreenFallback.js
+index 328bbb1..cc6568c 100644
+--- a/node_modules/expo-router/build/react-navigation/bottom-tabs/views/ScreenFallback.js
++++ b/node_modules/expo-router/build/react-navigation/bottom-tabs/views/ScreenFallback.js
+@@ -18,7 +18,15 @@ const MaybeScreenContainer = ({ enabled, ...rest }) => {
+     return (0, jsx_runtime_1.jsx)(react_native_1.View, { ...rest });
+ };
+ exports.MaybeScreenContainer = MaybeScreenContainer;
++// CourtSide: in a browser, a tab out of sight used to lie under the one on show, laid out and drawn all the same. It is
++// skipped now (content-visibility: hidden): it keeps its layout and its scrollers their places, and costs nothing until
++// it is back (NativeStackView does the same for its pages). Never on a phone, which has no CSS.
++const KEEPS_LAYOUT = typeof CSS !== 'undefined' && !!CSS.supports && CSS.supports('content-visibility', 'hidden');
++const COVERED = { contentVisibility: 'hidden', clipPath: 'inset(50%)' };
+ function MaybeScreen({ enabled, active, ...rest }) {
++    if (KEEPS_LAYOUT && !Screens?.screensEnabled?.()) {
++        return (0, jsx_runtime_1.jsx)(react_native_1.View, { ...rest, style: [rest.style, active === 0 ? COVERED : null] });
++    }
+     if (Screens?.screensEnabled?.()) {
+         return (0, jsx_runtime_1.jsx)(Screens.Screen, { enabled: enabled, activityState: active, ...rest });
+     }
+diff --git a/node_modules/expo-router/build/react-navigation/native-stack/views/NativeStackView.js b/node_modules/expo-router/build/react-navigation/native-stack/views/NativeStackView.js
+index c79e1fe..65c6a08 100644
+--- a/node_modules/expo-router/build/react-navigation/native-stack/views/NativeStackView.js
++++ b/node_modules/expo-router/build/react-navigation/native-stack/views/NativeStackView.js
+@@ -42,7 +42,25 @@ const react_native_1 = require("react-native");
+ const elements_1 = require("../../elements");
+ const native_1 = require("../../native");
+ const useAnimatedHeaderHeight_1 = require("../utils/useAnimatedHeaderHeight");
++// CourtSide: a page with another one over it is skipped by the browser (content-visibility: hidden) instead of taken out
++// of the page (display: none). Taken out, it lost its layout and every scroller its place, so each Back laid the whole
++// page out again before it could move. Skipped, it keeps both. Browsers without it do as before.
++const KEEPS_LAYOUT = typeof CSS !== 'undefined' && !!CSS.supports && CSS.supports('content-visibility', 'hidden');
++const COVERED = { contentVisibility: 'hidden', clipPath: 'inset(50%)' };
+ const TRANSPARENT_PRESENTATIONS = ['transparentModal', 'containedTransparentModal'];
++// CourtSide: says a whole page is being taken away, before any of its parts is told (React tells the parent first), so
++// Reanimated does not fade each part out by itself over the page coming back (its web startWebLayoutAnimation reads it).
++class PageLeaving extends React.Component {
++    componentWillUnmount() {
++        globalThis.__courtsidePageLeaving = true;
++        queueMicrotask(() => {
++            globalThis.__courtsidePageLeaving = false;
++        });
++    }
++    render() {
++        return this.props.children;
++    }
++}
+ function NativeStackView({ state, descriptors, describe }) {
+     const parentHeaderBack = (0, react_1.use)(elements_1.HeaderBackContext);
+     const { buildHref } = (0, native_1.useLinkBuilder)();
+@@ -90,12 +108,21 @@ function NativeStackView({ state, descriptors, describe }) {
+                                 TRANSPARENT_PRESENTATIONS.includes(nextPresentation))) &&
+                             !isPreloaded
+                             ? 'flex'
+-                            : 'none',
++                            : KEEPS_LAYOUT && !isPreloaded
++                                ? 'flex'
++                                : 'none',
+                     },
++                    // CourtSide: see KEEPS_LAYOUT above.
++                    KEEPS_LAYOUT &&
++                        !isPreloaded &&
++                        !isFocused &&
++                        !(nextPresentation != null && TRANSPARENT_PRESENTATIONS.includes(nextPresentation))
++                        ? COVERED
++                        : null,
+                     presentation != null && TRANSPARENT_PRESENTATIONS.includes(presentation)
+                         ? { backgroundColor: 'transparent' }
+                         : null,
+-                ], children: (0, jsx_runtime_1.jsx)(elements_1.HeaderBackContext.Provider, { value: headerBack, children: (0, jsx_runtime_1.jsx)(AnimatedHeaderHeightProvider, { children: (0, jsx_runtime_1.jsx)(react_native_1.View, { style: [styles.contentContainer, contentStyle], children: render() }) }) }) }, route.key));
++                ], children: (0, jsx_runtime_1.jsx)(elements_1.HeaderBackContext.Provider, { value: headerBack, children: (0, jsx_runtime_1.jsx)(AnimatedHeaderHeightProvider, { children: (0, jsx_runtime_1.jsx)(react_native_1.View, { style: [styles.contentContainer, contentStyle], children: (0, jsx_runtime_1.jsx)(PageLeaving, { children: render() }) }) }) }) }, route.key));
+         }) }));
+ }
+ const AnimatedHeaderHeightProvider = ({ children }) => {

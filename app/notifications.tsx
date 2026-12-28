@@ -488,11 +488,14 @@ function NotificationsBody() {
   // Rows glide and fade only around a row you answer yourself (a follow request, a tag, a group invite). On the phone a glide
   // started by anything else (rows coming in or put together again, a refresh, the page covered or left mid-move)
   // could leave rows drawn over each other with a gap below them, and a row that went drawn on over its
-  // replacement (owner, Nov 4: "Fix this"), so there rows simply take their new places. The website glides as before.
+  // replacement (owner, Nov 4: "Fix this"), so there rows simply take their new places. The website
+  // glides once the page has slid in: before that, rows finding their own height as they are drawn (noteTimeFit) each
+  // started a glide of their own, under the page's slide, and held the tap up (Dec 28).
+  const arrived = useArrived();
   const [closing, setClosing] = useState(false);
   const closingEnd = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (closingEnd.current) clearTimeout(closingEnd.current); }, []);
-  const glide = Platform.OS === 'web' || closing;
+  const glide = Platform.OS === 'web' ? arrived : closing;
   const takeAway = (go: () => void) => {
     if (Platform.OS === 'web') { go(); return; }
     // The rows are handed their glide with this draw; the row goes a frame later, once they have it.
@@ -784,9 +787,8 @@ function NotificationsBody() {
   const seedOf = (id: string) => usersById.get(id)?.avatarSeed ?? id;
   // Whose profile a face opens: only someone this phone knows (a "Someone" face stays just a picture).
   const faceIdOf = (id: string | undefined) => (id && usersById.has(id) ? id : undefined);
-  // The first screenful with the page, every row once it has slid in (see useArrived). The headings
+  // The first screenful with the page, every row once it has slid in (`arrived`). The headings
   // still look one row back in `groups`: the rows drawn are always its first ones.
-  const arrived = useArrived();
   // Rows whose preview and time no longer fit the preview's lines together (FitsWithTime): their time has its own line.
   const [cutTimes, setCutTimes] = useState<Record<string, boolean>>({});
   const noteTimeFit = (key: string, fits: boolean) => setCutTimes((was) => (!!was[key] === !fits ? was : { ...was, [key]: !fits }));

@@ -180,19 +180,23 @@ function TabsLayoutBody() {
   const curtainDown = useCurtainDown();
   const touring = useTourOpen();
   const dataIn = ready && (!isSupabaseConfigured || remoteLoaded || snapshotShown);
-  const [feedEarly, setFeedEarly] = useState(false);
+  // Coaching and Profile follow the Feed the same way, one at a time, each at its own quiet moment (Dec 28, owner: "The
+  // animations between the screens need to be even more optimal"): built at the first tap, each held that tap up.
+  // How many are built: the Feed, then Coaching, then Profile.
+  const [early, setEarly] = useState(0);
+  const feedEarly = early > 0;
   useEffect(() => {
-    if (!curtainDown || feedEarly || !currentUserId || !dataIn || touring || savingData()) return;
+    if (!curtainDown || early >= 3 || !currentUserId || !dataIn || touring || savingData()) return;
     let live = true;
     let idle: number | undefined;
-    const build = () => { if (live) startTransition(() => setFeedEarly(true)); };
+    const build = () => { if (live) startTransition(() => setEarly((n) => n + 1)); };
     void nearbyMapSettled().then(() => networkQuiet(() => live)).then(() => {
       if (!live) return;
       if (typeof window.requestIdleCallback === 'function') idle = window.requestIdleCallback(build, { timeout: 2000 });
       else build();
     });
     return () => { live = false; if (idle !== undefined) window.cancelIdleCallback(idle); };
-  }, [curtainDown, feedEarly, currentUserId, dataIn, touring]);
+  }, [curtainDown, early, currentUserId, dataIn, touring]);
   // A guest opens on the Feed instead: Community's open hits are asked for once it has its posts, so the first swipe there
   // brings them in. (Its map, a big download, still waits for Community itself.)
   useEffect(() => { if (isGuest && guestLoaded && isPhone) warmGuestHits(); }, [isGuest, guestLoaded, isPhone]);
@@ -272,8 +276,8 @@ function TabsLayoutBody() {
           address picks its screen by name, never by this order. */}
       <Tabs.Screen name="discuss" options={{ title: 'Community' }} />
       <Tabs.Screen name="index" options={{ title: 'Feed', lazy: !feedEarly }} />
-      <Tabs.Screen name="coaches" options={{ title: 'Coaching' }} />
-      <Tabs.Screen name="profile" options={{ title: 'Profile' }} />
+      <Tabs.Screen name="coaches" options={{ title: 'Coaching', lazy: early < 2 }} />
+      <Tabs.Screen name="profile" options={{ title: 'Profile', lazy: early < 3 }} />
     </Tabs>
     </SwipeSurface>
   );

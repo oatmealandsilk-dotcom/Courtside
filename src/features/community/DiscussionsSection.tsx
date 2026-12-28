@@ -78,11 +78,21 @@ export const DiscussionsSection = React.memo(function DiscussionsSection({ tab, 
   // opened on one by a link, it is there from the start: as its chip is first laid out, below.)
   const topicStrip = useRef<ScrollView>(null);
   const chipX = useRef<Record<string, number>>({});
-  useEffect(() => { const x = chipX.current[topic]; if (x !== undefined) topicStrip.current?.scrollTo({ x: Math.max(0, x - 16), animated: true }); }, [topic]);
+  // Asked for by a thread's label, a chip that fits on the screen from the strip's start leaves it there, with All beside it.
+  const chipEnd = useRef<Record<string, number>>({});
+  const askedFor = useRef(false);
+  const { width: screenWidth } = useWindowDimensions();
+  useEffect(() => {
+    const x = chipX.current[topic];
+    const fits = askedFor.current && (chipEnd.current[topic] ?? Infinity) + 2 * spacing.lg <= screenWidth;
+    askedFor.current = false;
+    if (x !== undefined) topicStrip.current?.scrollTo({ x: fits ? 0 : Math.max(0, x - 16), animated: true });
+  }, [topic]); // eslint-disable-line react-hooks/exhaustive-deps
   // A post's category label asks for its topic before opening this tab.
   useEffect(() => {
     const off = subscribeSectionRequest(channel, (value) => {
       if (!preview) takeAskedSection(channel);
+      askedFor.current = true;
       setTopic(asTopic(value));
     });
     if (!preview) { const late = takeAskedSection(channel); if (late) setTopic(asTopic(late)); }
@@ -223,13 +233,13 @@ export const DiscussionsSection = React.memo(function DiscussionsSection({ tab, 
         <ScrollView ref={topicStrip} nativeID="topic-filter-strip" horizontal showsHorizontalScrollIndicator={false} style={styles.topicStrip} contentContainerStyle={styles.topicRow}>
           {TOPICS.map((t) => (
             // The picked topic is filled in the section's own colour, so it is plain which one is on.
-            <View key={t} onLayout={(e) => { const x = e.nativeEvent.layout.x; if (WEB && chipX.current[t] === undefined && t === topic && t !== 'all') topicStrip.current?.scrollTo({ x: Math.max(0, x - 16), animated: false }); chipX.current[t] = x; }}>
+            <View key={t} onLayout={(e) => { const x = e.nativeEvent.layout.x; if (WEB && chipX.current[t] === undefined && t === topic && t !== 'all') topicStrip.current?.scrollTo({ x: Math.max(0, x - 16), animated: false }); chipX.current[t] = x; chipEnd.current[t] = x + e.nativeEvent.layout.width; }}>
               <Chip
                 label={t === 'all' ? 'All' : TOPIC_META[t].label}
                 selected={topic === t}
                 tint={colors.text}
                 ink={colors.brandInk}
-                onPress={() => { if (t !== topic) haptics.tick(); setTopic(t); setSortOpen(false); }}
+                onPress={() => { if (t !== topic) haptics.tick(); askedFor.current = false; setTopic(t); setSortOpen(false); }}
                 small
               />
             </View>
