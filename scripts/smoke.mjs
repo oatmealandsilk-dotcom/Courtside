@@ -3249,7 +3249,7 @@ const STEPS = [
       await page.eval("['courtside-ref', 'courtside-three-in-u-you'].forEach((k) => localStorage.removeItem(k)); sessionStorage.setItem('courtside-demo-invite', '1'); true");
       await page.goto('/coaches');
       await page.waitUntil(() => page.call(() => location.pathname === '/three'), 30000, 'a new account to be asked');
-      await page.tap({ label: 'I have a code' });
+      await page.tap({ label: /^Invited by someone/ });
       await page.tap({ label: 'Who invited you' });
       await page.type('mira');
       await page.tap({ label: /^Pick Mira/ });

@@ -14,6 +14,7 @@ import { PlayerCard } from '@/components/tennis/PlayerCard';
 import { StatusShade } from '@/components/StatusShade';
 import { Wash } from '@/components/Wash';
 import { InvitedBy } from '@/components/setup/InvitedBy';
+import { threeAsks } from '@/features/three/three';
 import { useSetupCount } from '@/features/onboarding/setupCount';
 import { ONBOARDING_V2 } from '@/features/onboarding/onboardingV2';
 import { CourtMapSnapshots } from '@/components/map/CourtMapThumb';
@@ -909,6 +910,9 @@ function OnboardingSteps() {
   if (setUpAlready) return <View style={[styles.root, styles.waiting]}><CourtSpinner size={28} /></View>;
   const invitedBy = asksWhoFirst ? (
     <InvitedBy
+      // Naming someone lets them skip the two invites at the end (features/three). Said as a plus here, not as a rule, so
+      // nobody who came on their own is put off this early.
+      lead={threeAsks(currentUser) ? 'Add their code or @username. It lets you skip a step later.' : undefined}
       initial={prefilled}
       search={actions.searchInviteCodes}
       preview={actions.previewInviteCode}
