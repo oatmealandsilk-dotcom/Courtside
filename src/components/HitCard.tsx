@@ -1,6 +1,6 @@
 import { PRESS_SHRINK } from '@/theme/press';
 import { usePaneRested } from '@/features/navigation/usePaneRested';
-import React, { useRef, useState, type RefObject } from 'react';
+import React, { useEffect, useRef, useState, type RefObject } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Press } from '@/components/Press';
 import { SwipePressable } from '@/components/SwipePressable';
@@ -15,12 +15,14 @@ import { TipBubble } from '@/components/TipBubble';
 import type { HitRequest } from '@/data/types';
 import { audienceLine, isHitOpen, joinedCount, savedSpots, spotsFor, spotsWords } from '@/features/hits/audience';
 import { FORMAT_LABEL, hitWhen, levelText } from '@/features/hits/format';
+import { holdInPlace, letGoOfPlace } from '@/features/hits/order';
 import { canLeaveHit, useLeaveHit } from '@/features/hits/useLeaveHit';
 import { FLEXIBLE_COURT, isFlexibleHit, placeLabel } from '@/features/hits/flexible';
 import type { HitTip } from '@/features/hits/hitTips';
 import { learned, tipWaiting, useTip } from '@/features/tips/tips';
 import { useShownAt } from '@/features/navigation/shownAt';
 import { popUp } from '@/features/notifications/whereTo';
+import { useIsFocused } from '@/lib/useIsFocused';
 import { useOnScreen } from '@/lib/useOnScreen';
 import { openCourt } from '@/features/players/courtLink';
 import { formatMiles, formatSpotMiles } from '@/features/players/geo';
@@ -44,8 +46,8 @@ const PLAIN = noBoxes(10);
 
 /**
  * A "Looking for a hit" post: who, when, where, what level and format, and
- * how many spots are left. "I'm in" joins and opens the hit's group chat,
- * where the details get sorted. The poster sees who is in and can call it off.
+ * how many spots are left. "I'm in" joins and you stay here: the card
+ * says you're in, with Open chat for the hit's group chat, where the details get sorted. The poster sees who is in and can call it off.
  * The paper plane sends the hit into any of your chats or groups, for the
  * friends who might want the spot. The place opens its court's page; with
  * `miles` (Find Players near you, the map) it says how far that is.
@@ -74,7 +76,7 @@ const PLAIN = noBoxes(10);
  * inside itself with its distance held to its last word, and your own hit
  * with people in it gives who's in a line of its own above Chat and Call off.
  *
- * A hit you are in has "Can't make it" beside Chat, the same pair the poster
+ * A hit you are in has "Can't make it" beside Open chat, the same pair the poster
  * has (Oct 7, audit item 2): it gives your spot back, takes you out of the
  * hit's chat and tells the poster, after a short "Free your spot?". Only
  * while the hit is still on the lists; one already played keeps its Chat. Calling
@@ -170,22 +172,29 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
     afterReport(actions.reportUser(hit.authorId, `hit-request:${hit.id}`), author, actions);
     if (!linked) goBack('/discuss');
   });
+  // Joined here: the card keeps its place in the list until the page is left (features/hits/order).
+  const joinedHere = useRef(false);
+  const focused = useIsFocused();
+  useEffect(() => { if (!focused && joinedHere.current) { joinedHere.current = false; letGoOfPlace(hit.id); } }, [focused, hit.id]);
+  useEffect(() => () => { if (joinedHere.current) letGoOfPlace(hit.id); }, [hit.id]);
   const join = async () => {
     if (busy) return;
+    joinedHere.current = true;
+    holdInPlace(hit.id);
     // Tapping it is knowing it: the tip about it never shows now.
     learned('join-hit');
     setBusy(true);
     const result = await actions.joinHit(hit.id);
     setBusy(false);
     if (result.error) {
+      joinedHere.current = false;
+      letGoOfPlace(hit.id);
       // Refused for age: why, and the one way in (a birthday, or friends for a teen), never 'follow each other'.
       if (result.reason === 'age') showHitAgeRefusal(currentUser, author?.name.split(' ')[0]);
       else showToast({ title: result.error, icon: 'alert-circle-outline' });
       return;
     }
-    if (result.conversationId) router.push(`/messages/${result.conversationId}`);
-    // (On the hit's own page there is nowhere else to go.)
-    else showToast({ title: 'You’re in', body: `${author?.name.split(' ')[0] ?? 'They'} will see it.`, icon: 'checkmark-circle-outline', href: linked ? popUp.inHit(hit.id) : undefined });
+    // In: you stay on the hit, and the card itself says "You're in" with Open chat (Dec 28, owner: "is it best to open the chat").
   };
   // "Can't make it": your spot back, out of the chat, and a note to the poster (see useLeaveHit).
   const cantMakeIt = useLeaveHit(hit);
@@ -299,9 +308,9 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
           // In it: the chat, and the way out of it, sharing the line under who's in (the poster's own pair).
           <View style={[styles.actions, styles.actionsTwoLine]}>
             {hit.conversationId ? (
-              <SwipePressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} accessibilityLabel="You’re in. Open the hit’s chat" onPress={(e) => { e.stopPropagation?.(); openChat(); }} style={({ pressed }) => [styles.button, styles.secondary, styles.buttonWide, pressed && styles.buttonPressed]}>
-                <Ionicons name="chatbubble-ellipses-outline" size={16} color={colors.text} />
-                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.secondaryText}>Chat</Text>
+              <SwipePressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} accessibilityLabel="You’re in. Open the hit’s chat" onPress={(e) => { e.stopPropagation?.(); openChat(); }} style={({ pressed }) => [styles.button, styles.openChat, styles.buttonWide, pressed && styles.buttonPressed]}>
+                <Ionicons name="chatbubble-ellipses-outline" size={16} color={colors.bg} />
+                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.openChatText}>Open chat</Text>
               </SwipePressable>
             ) : null}
             <SwipePressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} accessibilityLabel={`Can’t make it. Free your spot in ${posterFirst}’s hit`} onPress={(e) => { e.stopPropagation?.(); cantMakeIt(); }} style={({ pressed }) => [styles.button, styles.quietButton, styles.buttonWide, pressed && styles.buttonPressed]}>
@@ -450,6 +459,9 @@ const styleDefinitions = StyleSheet.create({
   plainPrimaryText: { color: colors.bg },
   secondary: { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
   secondaryText: { ...typography.bodyStrong, color: colors.text },
+  // You're in: its chat is the next thing to do, in ink.
+  openChat: { backgroundColor: colors.text, borderColor: colors.text },
+  openChatText: { ...typography.bodyStrong, color: colors.bg },
   // Destructive, so quiet: an outline in the hairline and the word in red, never a filled or tinted pill.
   quietButton: { backgroundColor: 'transparent', borderColor: colors.border },
   dangerText: { ...typography.bodyStrong, color: colors.danger },

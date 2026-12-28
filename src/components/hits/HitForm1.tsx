@@ -266,44 +266,6 @@ export function GamePanel({ format, onFormat, level, onLevel, rating, levelHint,
   );
 }
 
-/* ------------------------------ Who can join ----------------------------- */
-
-/** The line's own words for an answer: "Everyone can join" (for a teen, their followers). */
-export const whoTitle = (v: HitAudience, forFriends: boolean) => (v === 'everyone' ? (forFriends ? 'Followers can join' : 'Everyone can join') : AUDIENCES.find((o) => o.value === v)!.title);
-
-/**
- * Who can join, open: the code's four answers, one plain line each, the chosen one ticked. All but Everyone
- * show the people to tick under them (`children`).
- */
-export function WhoPanel({ value, onChange, forFriends, children }: { value: HitAudience; onChange: (v: HitAudience) => void; forFriends: boolean; children?: React.ReactNode }) {
-  const styles = useThemedStyles(styleDefinitions);
-  const edged = useEdged();
-  return (
-    <View style={styles.who}>
-      <View style={[styles.box, edged && styles.edge]} accessibilityRole="radiogroup" accessibilityLabel="Who can join">
-        {AUDIENCES.map((o, i) => {
-          const on = o.value === value;
-          const name = o.value === 'everyone' && forFriends ? 'Followers' : o.title;
-          const line = o.value === 'everyone' && forFriends ? EVERYONE_FRIENDS_LINE : o.line;
-          return (
-            <Pressable key={o.value} accessibilityRole="radio" accessibilityState={{ checked: on, selected: on }} accessibilityLabel={`${name}. ${line}`}
-              onPress={() => onChange(o.value)} style={({ pressed }) => [styles.option, pressed && styles.dim]}>
-              <View style={[styles.optionInner, i > 0 && styles.choiceRule]}>
-                <View style={styles.choiceText}>
-                  <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.choiceName}>{name}</Text>
-                  <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.choiceMeta}>{line}</Text>
-                </View>
-                <Tick on={on} ring />
-              </View>
-            </Pressable>
-          );
-        })}
-      </View>
-      {children}
-    </View>
-  );
-}
-
 /* ------------------------- A hit already up then ------------------------- */
 
 /** "tomorrow at 6pm", "Saturday at 6:30pm", "Saturday anytime": a hit's time as part of a sentence. */
@@ -318,7 +280,7 @@ function inSentence(startsAt: string, now = new Date()): string {
  * Someone's hit is already up at this court within an hour of the time picked, the same game, a spot free: join theirs
  * with one tap instead of posting a twin. Schedule under it still posts yours ("Schedule mine").
  */
-export function JoinInstead({ hit, poster, onJoined }: { hit: HitRequest; poster?: User; onJoined: (open: () => void) => void }) {
+export function JoinInstead({ hit, poster, onJoined }: { hit: HitRequest; poster?: User; onJoined: (say: () => void) => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const { join, busy } = useJoinHit(hit, { then: onJoined });
   const first = poster?.name.split(' ')[0] ?? 'Someone';
@@ -396,10 +358,6 @@ const styleDefinitions = StyleSheet.create({
   stepValue: { minWidth: 24, textAlign: 'center', fontSize: 18, ...font('600'), color: colors.text, fontVariant: ['tabular-nums'] },
   // Clean only (useEdged): the thin outline round a white ground on the open line's near-white.
   edge: { borderWidth: 1, borderColor: colors.border },
-  // Who can join.
-  who: { gap: spacing.md },
-  option: { paddingLeft: spacing.md },
-  optionInner: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 12, paddingRight: spacing.md, minHeight: 60 },
   // A hit already up then: the brand's pale tint, the poster's face, one plain question and I'm in.
   join: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.md, borderRadius: corner(18), backgroundColor: colors.brandDim },
   joinWords: { flex: 1, minWidth: 0, gap: 2 },
