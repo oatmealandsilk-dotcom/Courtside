@@ -174,6 +174,11 @@ function demoRecapNotification(): Notification[] {
   return [{ id: 'n-recap-demo', userId: CURRENT_USER_ID, actorId: CURRENT_USER_ID, kind: 'weekly-recap', targetId: week, targetKind: 'recap', createdAt: monday.toISOString(), read: false, preview: line }];
 }
 
+/** The demo practice group's last week (migration 274): three good weeks, as features/practiceGroup/demo has them. */
+function demoGroupRecapNotification(): Notification[] {
+  return [{ id: 'n-group-recap-demo', userId: CURRENT_USER_ID, actorId: CURRENT_USER_ID, kind: 'group-recap', targetId: 'g-wakefield', targetKind: 'group', createdAt: new Date(Date.now() - 3 * 3_600_000).toISOString(), read: false, preview: '3 weeks in a row' }];
+}
+
 /** The demo's ratings an admin has answered this visit (approved or declined): off the list from then on. */
 const ratingChecksDone = new Set<ID>();
 /** Admin (demo): the ratings waiting for a check, as rating_checks_for_review gives them (migration 241). */
@@ -360,7 +365,7 @@ export async function fetchBootstrap(): Promise<Bootstrap> {
       // The demo's tracker session and its "Tennis detected" row, two of the
       // map's alerts, a tag of you and a like. Only without a database: a real
       // account's come from the server.
-      notifications: supabase ? [] : [...demoRecapNotification(), ...(noTracker ? [] : activityNotifications), ...(found?.notifications ?? []), ...DEMO_MAP_ALERTS, ...demoSessionTagNotifications, ...(fresh ? [] : demoLikeNotifications), ...(fresh ? [] : demoHitNotifications), ...(fresh ? [] : demoGroupInviteNotifications()), ...(fresh ? [] : demoReferralNotifications())],
+      notifications: supabase ? [] : [...demoRecapNotification(), ...(fresh ? [] : demoGroupRecapNotification()), ...(noTracker ? [] : activityNotifications), ...(found?.notifications ?? []), ...DEMO_MAP_ALERTS, ...demoSessionTagNotifications, ...(fresh ? [] : demoLikeNotifications), ...(fresh ? [] : demoHitNotifications), ...(fresh ? [] : demoGroupInviteNotifications()), ...(fresh ? [] : demoReferralNotifications())],
       detectedActivities: supabase ? [] : [...(noTracker ? [] : detectedActivities), ...(found?.activities ?? [])],
       coachingRequests,
       integrations: sources,

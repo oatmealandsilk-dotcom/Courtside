@@ -46,7 +46,8 @@ import { toastForJoin } from '@/features/groups/GroupInvitesSection';
 import { goTo } from '@/features/notifications/goTo';
 import { held } from '@/features/notifications/held';
 import { isInstantUp, popUp, whereRow } from '@/features/notifications/whereTo';
-import { INVITE_LINE, isSpecial } from '@/features/notifications/special';
+import { GroupTile } from '@/features/groups/GroupTile';
+import { INVITE_LINE, isSpecial, specialRank } from '@/features/notifications/special';
 import { SpecialTint } from '@/components/SpecialTint';
 import { useAlertsLook } from '@/features/inspo/alerts';
 import { pickPhotosFor } from '@/features/posts/addPhotos';
@@ -111,6 +112,8 @@ const ICON: Record<NotificationKind, { name: keyof typeof Ionicons.glyphMap | 'h
   'session-tag': { name: 'pricetag', tint: 'court' },
   // Your week on court (migration 130): the recap's bars.
   'weekly-recap': { name: 'stats-chart', tint: 'brand' },
+  // Your group's week (migration 274).
+  'group-recap': { name: 'people', tint: 'brand' },
   // Invited to a group (migration 181): the groups mark.
   'group-invite': { name: 'people', tint: 'brand' },
   // Referral claims (migration 263): someone says they brought you; they were confirmed; an affiliate flagged.
@@ -167,6 +170,8 @@ const VERB: Record<NotificationKind, string> = {
   'session-tag': 'tagged you in a session',
   // The whole line comes from the row's preview (migration 130); see verbFor.
   'weekly-recap': 'is ready',
+  // Its line is the row's preview (migration 274), under the group's name.
+  'group-recap': '',
   // The group's name comes from the row's preview; see verbFor.
   'group-invite': 'invited you to a group',
   'referral-claim': 'says they invited you to CourtSide. Did they?',
@@ -245,6 +250,8 @@ function sectionFor(unread: boolean, at: string): string {
   return 'Earlier';
 }
 const SECTIONS = ['New', 'Today', 'This week', 'This month', 'Earlier'];
+/** How many of your group's faces sit on its week's row. */
+const CREW_FACES = 4;
 /** Rows drawn with the page, a screenful and a half; the rest once it has slid in (see useArrived). */
 const FIRST_ROWS = 18;
 
@@ -359,7 +366,7 @@ function NotificationsBody() {
   const styles = useThemedStyles(styleDefinitions);
   // Join, Accept and Log it at the right of the alert, with a small x (features/inspo/alerts; 'off' is today).
   const onRow = useAlertsLook();
-  const { notifications, users, posts, stories, hitRequests, conversations, questions, currentUserId, currentUser, followRequests, followingIds, followedCourts, sessionTags, detectedActivities, feedGroupInvites, actions, blockedIds, sessions, autoLogSharing } = useApp();
+  const { notifications, users, posts, stories, hitRequests, conversations, questions, currentUserId, currentUser, followRequests, followingIds, followedCourts, sessionTags, detectedActivities, feedGroups, feedGroupInvites, actions, blockedIds, sessions, autoLogSharing } = useApp();
   // Tracker sessions the server logged for you (migration 185), by the tracker session's id.
   const autoLogged = useMemo(() => new Set(sessions.filter((x) => x.autoLogged && x.activityId).map((x) => x.activityId!)), [sessions]);
   // Held back by the server until you choose (Post.autoHeld, migration 193), by the tracker session's id.
@@ -732,7 +739,7 @@ function NotificationsBody() {
     // Worked out once here, so a row you answer stays where it is.
     const waiting = onRow ? new Set([...byTarget.values()].filter((g) => g.section === 'New' && waitsOnYou(g)).map((g) => g.key)) : null;
     // New special ones (the soft tint) lead even those: they are few, and the page's best news.
-    const special = (g: Group) => Number(g.section === 'New' && isSpecial(g.kind, g.preview));
+    const special = (g: Group) => (g.section === 'New' ? specialRank(g.kind, g.preview) : 0);
     return [...byTarget.values()].sort((a, b) => SECTIONS.indexOf(a.section) - SECTIONS.indexOf(b.section)
       || special(b) - special(a)
       || (waiting ? Number(waiting.has(b.key)) - Number(waiting.has(a.key)) : 0)
@@ -892,6 +899,8 @@ function NotificationsBody() {
             const photoOn = photoWay?.post && hasMedia(photoWay.post) ? photoWay.post : undefined;
             const photoAsk = activity && photoWay && !photoOn && (!photoWay.post || canAddPhotos(photoWay.post, currentUserId)) ? activity : undefined;
             const photoWords = activity && (photoAsk || photoOn) ? sessionPhotoWords(activity, !!photoWay?.post && !photoWay.post.autoLogged) : undefined;
+            // The practice group a week's row is about.
+            const weekOf = group.kind === 'group-recap' ? feedGroups.find((g) => g.id === group.targetId) : undefined;
             const who =
               group.kind === 'milestone'
                 ? (postsById.get(group.targetId)?.kind === 'clip' ? 'Your clip' : 'Your post')
@@ -900,6 +909,7 @@ function NotificationsBody() {
                 : group.kind === 'coach-application' || group.kind === 'refund' || group.kind === 'removed' || group.kind === 'review' ? 'CourtSide'
                 : group.kind === 'review-request' ? reviewAsk(group.preview).who
                 : group.kind === 'weekly-recap' ? 'Your week on court'
+                : group.kind === 'group-recap' ? (weekOf ? `${weekOf.name}’s week` : 'Your group’s week')
                 : group.found ? `${foundTitle(group.found.activityIds.length, allTennis(group.found.activityIds, group.found.previews, detectedActivities))}.`
                 : group.kind === 'activity' ? (photoWords?.who ?? nowOf(activity)?.who ?? detectedWho(group.preview, activity?.sport))
                 : rest.length === 0
@@ -928,8 +938,10 @@ function NotificationsBody() {
             const special = group.unread && isSpecial(group.kind, group.preview);
             // Your week on the tint: its name, then its numbers on their own line.
             const weekTint = special && group.kind === 'weekly-recap';
+            // Your group's week on the tint: its people at the right, no face at the left.
+            const crew = special && weekOf ? weekOf.members.filter((m) => usersById.has(m.id)).slice(0, CREW_FACES).map((m) => m.id) : [];
             // The time ends the line under the words ("You won · Dec 12 · 2h"), or the week's own sentence.
-            const timeInline = onRow && (group.kind === 'weekly-recap'
+            const timeInline = onRow && !(special && group.kind === 'group-recap') && (group.kind === 'weekly-recap'
               || (group.kind === 'session-tag' ? !!tag
                 : !!group.found || (group.kind !== 'removed' && group.kind !== 'review' && group.kind !== 'review-request' && group.kind !== 'group-invite' && group.kind !== 'friend-court' && plainPreview)));
             // The time ends the preview only while both fit on one line (measured, below). Past that it left a line that began
@@ -966,7 +978,7 @@ function NotificationsBody() {
               <Animated.View key={group.key} layout={glide ? ROW_GLIDE : undefined} exiting={glide ? ROW_OUT : undefined}>
               <Pressable
                 accessibilityRole="link"
-                accessibilityLabel={`${who} ${verb}`}
+                accessibilityLabel={`${who} ${group.kind === 'group-recap' ? preview ?? '' : verb}`}
                 // The hand-made look drops "Tap to log it." from a found workout's row: a screen reader still hears what the tap does.
                 accessibilityHint={LESS_AI && group.kind === 'activity' && !verb ? 'Log it' : undefined}
                 accessibilityActions={answers.length ? answers.map(({ name, label }) => ({ name, label })) : undefined}
@@ -975,11 +987,13 @@ function NotificationsBody() {
                 style={({ pressed }) => [styles.row, onRow ? styles.rowOn : [!heading && index > 0 && styles.rowLine, group.unread && styles.rowUnread], special && styles.rowSpecial, pressed && styles.rowPressed]}
               >
                 {special ? <SpecialTint /> : null}
-                <View>
+                {crew.length ? null : <View>
                   {/* Two faces, overlapped, when more than one person did it. */}
                   {weekTint && recapHours(group.preview) ? (
                     // On the tint your week leads with its hours.
                     <View style={[styles.brandFace, styles.recapFace]}><Text maxFontSizeMultiplier={1.2} style={[styles.recapHours, styles.recapHoursOn]}>{recapHours(group.preview)}</Text></View>
+                  ) : group.kind === 'group-recap' ? (
+                    weekOf ? <GroupTile name={weekOf.name} size={44} look={weekOf.look} /> : <View style={styles.brandFace}><BrandMark size={24} /></View>
                   ) : yours && currentUser ? (
                     // (Answers on the row) Your week and a session your tracker found: your own face, with a small badge.
                     // A face opens that person's profile (yours, the Profile tab); the rest of the row still opens what it is about (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel").
@@ -1003,7 +1017,7 @@ function NotificationsBody() {
                       <View style={styles.pairFront}><FaceLink userId={faceIdOf(first)} name={nameOf(first)}><Avatar name={nameOf(first)} seed={seedOf(first)} uri={photoOf(first)} size={32} /></FaceLink></View>
                     </View>
                   ) : <FaceLink userId={faceIdOf(first)} name={nameOf(first)}><Avatar name={nameOf(first)} seed={seedOf(first)} uri={photoOf(first)} size={44} /></FaceLink>}
-                  {weekTint ? null : yours ? (
+                  {weekTint || group.kind === 'group-recap' ? null : yours ? (
                     <View style={[styles.badge, { backgroundColor: group.kind === 'weekly-recap' ? colors.brand : colors.text }]}>
                       <Ionicons name={group.kind === 'weekly-recap' ? 'stats-chart' : 'watch-outline'} size={11} color={group.kind === 'weekly-recap' ? colors.brandInk : colors.bg} />
                     </View>
@@ -1014,7 +1028,7 @@ function NotificationsBody() {
                         : <Ionicons name={icon.name} size={11} color={colors.brandInk} />}
                     </View>
                   )}
-                </View>
+                </View>}
 
                 <View style={styles.body}>
                   <Text maxFontSizeMultiplier={onRow ? TextScale.BODY : undefined} style={onRow ? styles.textOn : styles.text}>
@@ -1064,8 +1078,8 @@ function NotificationsBody() {
                     {probe(preview ?? '', 1)}
                     </>
                   ) : null}
-                  {/* No time on the week's tint: "9h" beside your hours on court would read as more of them. */}
-                  {weekTint || (timeInline && !timeCut) ? null : <Text maxFontSizeMultiplier={onRow ? TextScale.BODY : undefined} style={onRow ? styles.timeOn : styles.time}>{when}</Text>}
+                  {/* No time on a week's tint: "9h" beside your hours on court would read as more of them. */}
+                  {weekTint || (special && group.kind === 'group-recap') || (timeInline && !timeCut) ? null : <Text maxFontSizeMultiplier={onRow ? TextScale.BODY : undefined} style={onRow ? styles.timeOn : styles.time}>{when}</Text>}
                   {tag?.status === 'pending' && !tag.dropped && !onRow ? (
                     <View style={styles.askRow}>
                       <Pressable
@@ -1217,7 +1231,11 @@ function NotificationsBody() {
                     <CourtTile />
                   </View>
                 ) : weekTint ? <Ionicons name="chevron-forward" size={18} color={colors.brand} />
-                  : group.unread && !onRow ? <View style={styles.dot} /> : null}
+                  : crew.length ? (
+                    <View style={styles.crew} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                      {crew.map((id, i) => <View key={id} style={i > 0 && styles.crewNext}><Avatar name={nameOf(id)} seed={seedOf(id)} uri={photoOf(id)} size={32} /></View>)}
+                    </View>
+                  ) : group.unread && !onRow ? <View style={styles.dot} /> : null}
               </Pressable>
               </Animated.View>,
             ];
@@ -1262,6 +1280,9 @@ const styleDefinitions = StyleSheet.create({
   recapHoursOn: { color: colors.brandInk },
   recapHours: { ...typography.smallStrong, color: colors.brand },
   heading: { ...typography.smallStrong, color: colors.text, paddingHorizontal: spacing.sm, paddingBottom: spacing.xs },
+  // Your group's faces, each a little over the last.
+  crew: { flexDirection: 'row' },
+  crewNext: { marginLeft: -6 },
   pair: { width: 44, height: 44 },
   pairBack: { position: 'absolute', right: 0, top: 0 },
   pairFront: { position: 'absolute', left: 0, bottom: 0, borderRadius: 18, borderWidth: 2, borderColor: colors.bg },
