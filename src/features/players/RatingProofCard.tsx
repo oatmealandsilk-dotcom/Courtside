@@ -48,7 +48,8 @@ export function RatingProofCard() {
   const title = asks === 'declined' ? 'Your rating wasn’t approved' : 'Add your rating link';
   const line = asks === 'declined'
     ? declinedWords(claim?.note)
-    : `Only you see your ${number} until we check your UTR or USTA profile.`;
+    : p.skillSystem === 'UTR' ? `Your ${number} shows as “Not verified” until we check your UTR profile.`
+    : `Your profile doesn’t show your ${number} until we check your UTR or USTA link.`;
   return (
     <View style={styles.row}>
       <Press accessibilityRole="link" accessibilityLabel={`${title}. ${line}`} onPress={() => router.push('/rating-proof')} style={styles.rowMain}>

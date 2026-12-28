@@ -1,13 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef } from 'react';
 import { PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
-import Animated, { Easing, FadeInDown, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { plainFoot } from '@/components/plain/Plain';
 import { AskProgress, ASK_MEASURE } from '@/features/onboarding/ask/AskPage';
-import { COURT_FOCUS, COURT_PHOTOS } from '@/features/onboarding/ask/courtPhotos';
+import { useCourtNear } from '@/features/onboarding/ask/CourtStage';
 import type { SetupCount } from '@/features/onboarding/setupCount';
 import type { SurfacePreference } from '@/data/types';
 import { useGateSpace } from '@/lib/useGateSpace';
@@ -19,11 +18,8 @@ import { TextScale } from '@/theme/textScale';
 
 /** A sideways drag this long goes on to the next court. */
 const DRAG = 44;
-/** Each court opens this much closer and settles back while it fades in. */
-const CLOSER = 1.05;
-
 /**
- * "Pick your court", sign-up's first question: a court fills the whole screen and turns into the one picked, by its name
+ * "Pick your court", sign-up's first question: the court behind it (CourtStage) turns into the one picked, by its name
  * or with a sideways swipe. Each surface has a place of its own. The words stand on the near end of the court, where the
  * picture is one plain colour, so the place above them is left alone.
  */
@@ -38,6 +34,7 @@ export function CourtPick({ count, title, lead, options, value, onChange, onCont
 }) {
   const space = useGateSpace();
   const still = useReducedMotion();
+  useCourtNear(1);
   const shown = value ?? 'hard';
   const rise = (i: number) => (still ? undefined : FadeInDown.delay(120 + i * 70).duration(480).easing(EASE_OUT));
 
@@ -56,7 +53,6 @@ export function CourtPick({ count, title, lead, options, value, onChange, onCont
       {/* The phone's own clock and battery, light over the sky. */}
       <StatusBar style="light" animated />
       <View style={StyleSheet.absoluteFill} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
-        {options.map((o) => <Place key={o.value} surface={o.value} on={o.value === shown} />)}
         <LinearGradient colors={['rgba(16,34,25,0.28)', 'rgba(16,34,25,0)']} style={styles.shadeTop} />
         <LinearGradient colors={['rgba(16,34,25,0)', 'rgba(16,34,25,0.36)', 'rgba(16,34,25,0.84)']} locations={[0, 0.48, 1]} style={styles.shadeFoot} />
       </View>
@@ -91,33 +87,12 @@ export function CourtPick({ count, title, lead, options, value, onChange, onCont
   );
 }
 
-/** One of the courts, fading in over the last and settling as it does. */
-function Place({ surface, on }: { surface: SurfacePreference; on: boolean }) {
-  const still = useReducedMotion();
-  const [ready, setReady] = useState(false);
-  const seen = useSharedValue(0);
-  const near = useSharedValue(1);
-  const show = on && ready;
-  useEffect(() => {
-    seen.value = withTiming(show ? 1 : 0, { duration: still ? 0 : 560, easing: EASE_OUT });
-    if (show && !still) { near.value = CLOSER; near.value = withTiming(1, { duration: 1800, easing: Easing.out(Easing.cubic) }); }
-  }, [show, still, seen, near]);
-  const style = useAnimatedStyle(() => ({ opacity: seen.value, transform: [{ scale: near.value }] }));
-  return (
-    <Animated.View style={[StyleSheet.absoluteFill, style]}>
-      {/* A shorter or wider screen loses some sky and the near end, never the court. */}
-      <Image source={COURT_PHOTOS[surface]} onLoad={() => setReady(true)} style={styles.photo} contentFit="cover" contentPosition={{ top: COURT_FOCUS[surface], left: '50%' }} priority={on ? 'high' : 'normal'} />
-    </Animated.View>
-  );
-}
-
 // CourtSide's cream on its deep green, in every theme: the picture is the page here, not the theme's own ground.
 export const CREAM = '#FFFDF6';
 export const DEEP = '#1C3527';
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: DEEP, overflow: 'hidden' },
+  root: { flex: 1, overflow: 'hidden' },
   fill: { flex: 1 },
-  photo: { width: '100%', height: '100%' },
   shadeTop: { position: 'absolute', left: 0, right: 0, top: 0, height: 130 },
   shadeFoot: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '52%' },
   bar: { position: 'absolute', left: 0, right: 0, height: 40, flexDirection: 'row', alignItems: 'center', width: '100%', maxWidth: ASK_MEASURE, marginHorizontal: 'auto', paddingHorizontal: spacing.xl + 44 },

@@ -22,11 +22,13 @@ import { AskPage } from '@/features/onboarding/ask/AskPage';
 import { CourtPick } from '@/features/onboarding/ask/CourtPick';
 import { TownMap, useTownCourts } from '@/features/onboarding/ask/TownMap';
 import { useMyCity } from '@/features/players/useMyCity';
-import { AskInput, AskRow, AskWords, LevelList } from '@/features/onboarding/ask/AskBits';
+import { AskInput, AskRow, AskWords } from '@/features/onboarding/ask/AskBits';
+import { CourtStage } from '@/features/onboarding/ask/CourtStage';
+import { TapPick, yearsRangeOf } from '@/features/onboarding/ask/TapPick';
 import { ASK_PAGES } from '@/features/onboarding/ask/switch';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { SCALES } from '@/features/players/ratingScales';
-import { linkNeededFor, proofLinkOk } from '@/features/players/ratingProof';
+import { linkNeededFor, proofLater, proofLinkOk } from '@/features/players/ratingProof';
 import { RatingProofField } from '@/components/RatingProofField';
 import { notKnownAdult } from '@/features/players/age';
 import { perWeekText, playingFor, startedYearBounds, yearsFromStarted, yearsWords } from '@/features/players/tennisProfile';
@@ -427,9 +429,8 @@ function OnboardingSteps() {
   // Above the line (and not the number already approved): the link box shows. A new number there can't be saved without
   // a link; the number already saved and waiting for its link can (the Profile card asks for it).
   const proofShown = ratingValid && linkNeededFor(existing, skillSystem, rating);
-  const ratingNew = !existing?.onboardedAt || rating !== existing.rating || skillSystem !== existing.skillSystem;
   const proofTyped = proofLink.trim() !== '';
-  const proofHolds = !proofShown || (proofTyped ? proofLinkOk(proofLink) : !ratingNew);
+  const proofHolds = !proofShown || !proofTyped || proofLinkOk(proofLink);
   const proofSent = proofShown && proofTyped && proofLinkOk(proofLink) ? proofLink : undefined;
 
   // Years played: empty (not said), or a whole number from 0 (less than a year) to 80 (15 for a teen).
@@ -445,7 +446,9 @@ function OnboardingSteps() {
   const savedYears = existing?.startedYear != null ? yearsFromStarted(Number(existing.startedYear)) : undefined;
   const startedYear = yearsOk ? (typedYears === savedYears ? existing?.startedYear : years.max - typedYears) : yearsText === '' ? undefined : existing?.startedYear;
   const oldRange = existing?.startedYear == null ? existing?.yearsPlaying : undefined;
-  const yearsPlaying = startedYear !== undefined ? yearsFromStarted(startedYear) : yearsText === '' && existing?.startedYear != null ? undefined : oldRange;
+  // Sign-up asks for a range, tapped (TapPick): kept as the range alone, never turned into a year nobody gave.
+  const [yearsRange, setYearsRange] = useState(oldRange);
+  const yearsPlaying = startedYear !== undefined ? yearsFromStarted(startedYear) : yearsRange;
   const playing = playingFor({ startedYear, yearsPlaying });
   const yearNote = yearsText !== '' && !yearsOk ? `Enter a number from 0 to ${maxYears}`
     : playing ? (playing.since !== undefined ? yearsWords(playing) : `Your profile says ${experienceLabel(playing.years).toLowerCase()}. Add how many years you’ve played.`)
@@ -637,13 +640,15 @@ function OnboardingSteps() {
     try {
       if (BEATS[beat] === 'about' && asksInviter && !(await claimCode())) return;
       haptics.tap();
+      cameBack.current = false;
       setBeat(beat + 1);
       moveTo(BEATS[beat + 1] === 'game' ? 1 : 0);
     } finally {
       moving.current = false;
     }
   };
-  const beatBack = () => { setBeat(beat - 1); setStep(0); };
+  const cameBack = useRef(false);
+  const beatBack = () => { cameBack.current = true; setBeat(beat - 1); setStep(0); };
   const back = () => setStep(order[position - 1] ?? step - 1);
   // Android's Back goes back a step, as the Back button on the page does. At
   // sign-up this is the only page, so before, it left the app and lost the steps.
@@ -781,7 +786,7 @@ function OnboardingSteps() {
       <View style={styles.v2Folds}>
         <Collapse open={proofShown}>
           <View style={styles.v2FoldIn}>
-            <RatingProofField value={proofLink} onChangeText={setProofLink} claim={existing?.ratingClaim} />
+            <RatingProofField value={proofLink} onChangeText={setProofLink} claim={existing?.ratingClaim} system={skillSystem} />
           </View>
         </Collapse>
         <Collapse open={levelsOpen}>
@@ -943,12 +948,12 @@ function OnboardingSteps() {
       { title: 'What’s your name?', lead: teen ? 'Your friends find you by it.' : 'It’s how other players know you.' },
       // The town on a map, with its courts, as it is asked for (Dec 25, owner: "push the city more in the sign up to show the map").
       { title: `${hi}Where do you play?`, lead: !near ? 'See the courts and players near you.' : townCourts?.length ? `${townCourts.length === 1 ? '1 place' : `${townCourts.length} places`} to play around ${near}.` : `Your map opens on ${near}.` },
-      { title: 'What’s your level?', lead: teen ? 'Your friends see it on your profile.' : 'We match you with players around it.' },
+      { title: 'What’s your level?', lead: '' },
       { title: 'How do you play?', lead: 'All optional. It shows on your profile.' },
     ][beat];
     const page = BEATS[beat];
     const noTown = page === 'town' && !location.trim();
-    const ready = page === 'about' ? name.trim().length > 0 && !claiming : page === 'town' ? !noTown : page === 'level' ? ratingValid && proofHolds : yearValid;
+    const ready = page === 'about' ? name.trim().length > 0 && !claiming : page === 'town' ? !noTown : true;
     const nameAnswer = (
       <View style={styles.askGroups}>
         <AskInput accessibilityLabel="Name" placeholder="Your name" value={name} onChangeText={setName} autoCapitalize="words" autoCorrect={false} autoComplete="name" maxLength={60} returnKeyType="next" onSubmitEditing={() => { if (ready) void beatOn(); }} />
@@ -964,33 +969,14 @@ function OnboardingSteps() {
         {invitedBlock}
       </View>
     );
-    const levelAnswer = (
-      <View>
-        <View style={styles.askScale}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2Note}>Pick the one that sounds like you</Text>
-          <AskWords<'NTRP' | 'UTR'> label="Rating system" value={skillSystem} onChange={changeSystem} options={[{ value: 'NTRP', label: 'NTRP' }, { value: 'UTR', label: 'UTR' }]} />
-        </View>
-        <LevelList levels={levels} value={ratingValid ? rating : null} system={skillSystem} onChange={pickLevel} />
-        <AskRow label={`Your exact ${skillSystem}`}>
-          <TextInput accessibilityLabel="Rating" value={ratingText} onChangeText={typeRating} placeholder="Type it" placeholderTextColor={colors.textMuted} keyboardType="decimal-pad" selectTextOnFocus maxLength={5} maxFontSizeMultiplier={TextScale.CARD} selectionColor={colors.brand} style={[styles.askNumber, ratingText.trim() !== '' && !ratingValid && styles.askWrong]} />
-        </AskRow>
-        {ratingText.trim() && !ratingValid ? <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityLiveRegion="polite" style={styles.askProblem}>{`Enter ${scale.min.toFixed(1)}–${scale.max.toFixed(1)}`}</Text> : null}
-        <Collapse open={proofShown}>
-          <View style={styles.askProof}>
-            <RatingProofField value={proofLink} onChangeText={setProofLink} claim={existing?.ratingClaim} />
-          </View>
-        </Collapse>
-      </View>
-    );
+    const system = skillSystem === 'UTR' ? 'UTR' as const : 'NTRP' as const;
+    const giveRating = (v: number) => { setRating(v); setRatingText(v.toFixed(1)); };
+    // The range the exact year saved before is in: that year stays.
+    const giveYears = (v: number) => { setYearsText(savedYears !== undefined && yearsRangeOf(savedYears) === v ? String(savedYears) : ''); setYearsRange(v); };
     const gameAnswer = (
       <View>
         <AskRow first label="Hand"><AskWords<Handedness> label="Hand" value={handedness} onChange={pick(setHandedness)} options={[{ value: 'right', label: 'Right' }, { value: 'left', label: 'Left' }]} /></AskRow>
         <AskRow label="Backhand"><AskWords<Backhand> label="Backhand" value={backhand} onChange={pick(setBackhand)} options={[{ value: 'two-handed', label: 'Two hands' }, { value: 'one-handed', label: 'One' }]} /></AskRow>
-        <AskRow label="Years playing">
-          <AskWords<'0'> label="Years playing" value={underOne ? '0' : undefined} onChange={pickUnderOne} options={[{ value: '0', label: 'Under 1' }]} />
-          <TextInput accessibilityLabel="How many years have you played?" value={underOne ? '' : yearsText} onChangeText={typeYears} placeholder="Add" placeholderTextColor={colors.textMuted} keyboardType="number-pad" selectTextOnFocus maxFontSizeMultiplier={TextScale.CARD} selectionColor={colors.brand} style={[styles.askNumber, styles.askYears, !yearValid && styles.askWrong]} />
-        </AskRow>
-        {!yearValid ? <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityLiveRegion="polite" style={styles.askProblem}>{yearNote}</Text> : null}
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: styleOpen }} accessibilityLabel={`Style of play, ${styleNow ? styleNow.label : 'not set'}`} onPress={() => setStyleOpen((o) => !o)} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}>
           <AskRow label="Style">
             <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.askLabel, styleNow ? styles.askPicked : styles.askQuiet]} numberOfLines={1}>{styleNow ? styleNow.label : 'Choose'}</Text>
@@ -1030,16 +1016,27 @@ function OnboardingSteps() {
         ) : null}
       </View>
     );
-    if (page === 'court') {
-      return (
-        <View style={styles.root}>
-          <CourtPick count={setupCount} title={words.title} lead={words.lead} options={SURFACES} value={surface} onChange={pick(setSurface)} onContinue={() => void beatOn()} />
-          {invitedBy}
-        </View>
-      );
-    }
-    return (
-      <View style={styles.root}>
+    const over = page === 'court' ? (
+      <CourtPick count={setupCount} title={words.title} lead={words.lead} options={SURFACES} value={surface} onChange={pick(setSurface)} onContinue={() => void beatOn()} />
+    ) : page === 'level' ? (
+      <TapPick
+        count={setupCount}
+        title={words.title}
+        startAt={cameBack.current ? 'years' : 'level'}
+        system={system}
+        rating={rating}
+        picked={ratingValid}
+        years={yearsPlaying === undefined ? undefined : yearsRangeOf(yearsPlaying)}
+        note={proofShown ? proofLater(skillSystem) : undefined}
+        onSystem={changeSystem}
+        onRating={giveRating}
+        onYears={giveYears}
+        onBack={beatBack}
+        onDone={() => void beatOn()}
+      />
+    ) : null;
+    const plain = over ? null : (
+      <>
         {/* Where a phone draws the town page's map pictures: first, so the page covers it. */}
         {page === 'town' ? <CourtMapSnapshots /> : null}
         <AskPage
@@ -1064,9 +1061,13 @@ function OnboardingSteps() {
         >
           {page === 'about' ? nameAnswer
             : page === 'town' ? <LocationField big value={location} onChange={changeTown} onSettle={() => setCardTown(typedTown.current)} />
-            : page === 'level' ? levelAnswer
             : gameAnswer}
         </AskPage>
+      </>
+    );
+    return (
+      <View style={styles.root}>
+        <CourtStage surface={surface ?? 'hard'} surfaces={page === 'court' ? SURFACES.map((o) => o.value) : [surface ?? 'hard']} over={over} page={plain} />
         {invitedBy}
       </View>
     );
@@ -1158,7 +1159,7 @@ function OnboardingSteps() {
               <View style={styles.folds}>
                 <Collapse open={proofShown}>
                   <View style={styles.foldIn}>
-                    <RatingProofField value={proofLink} onChangeText={setProofLink} claim={existing?.ratingClaim} />
+                    <RatingProofField value={proofLink} onChangeText={setProofLink} claim={existing?.ratingClaim} system={skillSystem} />
                   </View>
                 </Collapse>
                 {/* The levels in plain words, easing open under the rating; one tap fills it in. */}
@@ -1508,12 +1509,6 @@ const styleDefinitions = StyleSheet.create({
   askLabel: { ...typography.body, fontSize: 16, lineHeight: 22, color: colors.text },
   askPicked: { ...font('600'), color: colors.text },
   askQuiet: { color: colors.textMuted },
-  askScale: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', marginTop: -spacing.md },
-  askNumber: { ...font('500'), fontSize: 16, width: 72, height: 44, padding: 0, textAlign: 'right', color: colors.text, fontVariant: ['tabular-nums'], ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null) },
-  askYears: { width: 36, marginLeft: spacing.md },
-  askWrong: { color: colors.danger },
-  askProblem: { ...typography.small, color: colors.danger, textAlign: 'right', paddingBottom: spacing.sm },
-  askProof: { paddingTop: spacing.sm },
   askStyle: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 56, paddingVertical: spacing.sm },
   askFound: { gap: spacing.md, paddingTop: spacing.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   askChips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },

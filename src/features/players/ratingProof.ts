@@ -21,8 +21,18 @@ import type { PlayerProfile, RatingClaim, SkillSystem } from '@/data/types';
 /** The line: a rating above it needs a link, checked by an admin, before anyone else sees it. */
 export const PROOF_LINE = { UTR: 10, NTRP: 4.5 } as const;
 
-/** The one plain line under the link box, everywhere it shows. */
-export const PROOF_NOTE = `Ratings above UTR ${PROOF_LINE.UTR} or NTRP ${PROOF_LINE.NTRP} need your UTR or USTA profile link. We’ll check it, then it shows on your profile.`;
+/**
+ * The one plain line under the link box. The link is never required (owner, Dec 28: "This screen shouldn’t be locked if u
+ * don’t link"): without one the number is saved, and this says what others see until it is checked.
+ */
+export const proofNote = (system: string | undefined) => (system === 'UTR'
+  ? `Above ${PROOF_LINE.UTR}, your UTR shows as “Not verified” until we check your profile link.`
+  : `Above ${PROOF_LINE.NTRP}, your profile doesn’t show your NTRP until we check your USTA or UTR link.`);
+
+/** The same said in sign-up, which asks for no link: the Profile card (RatingProofCard) asks for it later. */
+export const proofLater = (system: string | undefined) => (system === 'UTR'
+  ? `Above ${PROOF_LINE.UTR}, it shows as “Not verified”. You can add your UTR link later, on your profile.`
+  : `Above ${PROOF_LINE.NTRP}, your profile won’t show the number yet. Add your USTA or UTR link there later to show it.`);
 
 /** The longest link kept (the server keeps no longer). */
 export const PROOF_LINK_MAX = 300;
