@@ -1048,7 +1048,7 @@ const toCoachApplication = (r: CoachApplicationRow): CoachApplication => ({
 
 /** A chat member's row. `role` came with migration 54 (admin or member); a database without it leaves it out. */
 interface MemberRow { user_id: string; last_read_at: string | null; role?: string | null; read_receipts?: boolean | null }
-interface ConversationRow { id: string; updated_at: string; title?: string | null; is_group?: boolean | null; created_by?: string | null; photo_url?: string | null; conversation_members?: MemberRow[]; messages?: MessageRow[]; hit_requests?: { starts_at: string; cancelled: boolean | null }[] }
+interface ConversationRow { id: string; updated_at: string; title?: string | null; is_group?: boolean | null; created_by?: string | null; photo_url?: string | null; feed_group_id?: string | null; conversation_members?: MemberRow[]; messages?: MessageRow[]; hit_requests?: { starts_at: string; cancelled: boolean | null }[] }
 interface MessageRow { id: string; conversation_id: string; sender_id: string; body: string; kind: string; shared_id: string | null; reactions: Record<string, string> | null; created_at: string; edited_at?: string | null; place?: { id?: string; name: string; lat: number; lng: number; count?: unknown } | null; audio_url?: string | null; audio_ms?: number | null; event?: { type?: string; targets?: unknown; title?: string | null; on?: boolean | null; hit?: unknown } | null; photos?: unknown; reply_to_id?: string | null }
 
 /**
@@ -1067,7 +1067,7 @@ function toChatPhotos(raw: unknown): ChatPhoto[] | undefined {
   return out.length ? out.slice(0, 10) : undefined;
 }
 
-const EVENT_TYPES: ChatEvent['type'][] = ['created', 'added', 'removed', 'left', 'renamed', 'photo', 'admin', 'joined', 'called-off'];
+const EVENT_TYPES: ChatEvent['type'][] = ['created', 'added', 'removed', 'left', 'renamed', 'photo', 'admin', 'joined', 'joined-chat', 'called-off'];
 /** An event line's `event` as the server wrote it ({type, targets, title, on}, and `hit` on a called-off hit's line), in the app's shape. Anything unexpected is left out, and the line shows its plain sentence. */
 function toChatEvent(raw: MessageRow['event']): ChatEvent | undefined {
   if (!raw || typeof raw !== 'object' || !EVENT_TYPES.includes(raw.type as ChatEvent['type'])) return undefined;
@@ -1134,6 +1134,7 @@ export function toConversations(me: ID, convRows: ConversationRow[], messageRows
       participantIds: members.map((m) => m.user_id),
       isGroup: c.is_group ?? undefined,
       title: c.title ?? undefined,
+      feedGroupId: c.feed_group_id ?? undefined,
       createdBy: c.created_by ?? undefined,
       adminIds: hasRoles && c.is_group ? admins : undefined,
       receiptsOffIds: members.some((m) => m.read_receipts === false) ? members.filter((m) => m.read_receipts === false).map((m) => m.user_id) : undefined,
@@ -2508,6 +2509,16 @@ export const remote = {
   },
 
   /** Leaving a group. True when it took (false: you are still in it). */
+  /**
+   * Joins a group's own chat, starting it if nobody has (migration 273); its id. Throws the server's word:
+   * 'not_member', 'suspended', 'teen_closed', 'blocked', 'group_full', or 'not_ready' before 273.
+   */
+  async openGroupChat(groupId: ID): Promise<ID> {
+    const { data, error } = await need().rpc('open_feed_group_chat', { g: groupId });
+    if (error) throw new Error(missingFunction(error) ? 'not_ready' : /not_member|suspended|teen_closed|blocked|group_full/.exec(error.message)?.[0] ?? 'failed');
+    return data as string;
+  },
+
   async leaveGroup(conversationId: ID): Promise<boolean> {
     const { error } = await need().rpc('leave_group', { conv: conversationId });
     if (error) { fail('leave group')(error); return false; }

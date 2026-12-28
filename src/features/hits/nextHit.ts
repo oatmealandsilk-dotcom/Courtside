@@ -1,0 +1,26 @@
+import type { Conversation, FeedGroup, HitRequest, ID, Message } from '@/data/types';
+import { isAnytime } from './anytime';
+
+/** Still ahead, or started within the hour (one set for Anytime until its day ends), and not called off. */
+const ahead = (h: HitRequest, now: number) => !h.cancelled && Date.parse(h.startsAt) > now - (isAnytime(h.startsAt) ? 0 : 3_600_000);
+const soonest = (hits: HitRequest[]) => hits.reduce<HitRequest | undefined>((a, b) => (!a || b.startsAt < a.startsAt ? b : a), undefined);
+
+/** A chat's next hit: the one it is the chat of, else the soonest one sent in it that you can still see. */
+export function nextHitIn(chat: Pick<Conversation, 'id'>, thread: Message[], hits: HitRequest[], now = Date.now()): HitRequest | undefined {
+  const own = hits.find((h) => h.conversationId === chat.id && ahead(h, now));
+  if (own) return own;
+  const sent = new Set(thread.filter((m) => m.kind === 'hit-request' && m.sharedId && !m.hiddenByWords).map((m) => m.sharedId!));
+  return sent.size ? soonest(hits.filter((h) => sent.has(h.id) && ahead(h, now))) : undefined;
+}
+
+/**
+ * A group's next hit: the one from its chat, else the soonest by someone in it. A hit of your own counts only once someone
+ * else in the group is in it or invited (yours for everyone is not the group's). `visible` says which may show for you:
+ * the same rule as Open hits.
+ */
+export function nextGroupHit(group: Pick<FeedGroup, 'members'>, inChat: HitRequest | undefined, hits: HitRequest[], visible: (h: HitRequest) => boolean, me: ID | null, now = Date.now()): HitRequest | undefined {
+  if (inChat) return inChat;
+  const others = new Set<ID>(group.members.map((m) => m.id).filter((id) => id !== me));
+  const theirs = (h: HitRequest) => others.has(h.authorId) || (h.authorId === me && [...h.joinedIds, ...(h.invitedIds ?? [])].some((id) => others.has(id)));
+  return soonest(hits.filter((h) => theirs(h) && ahead(h, now) && visible(h)));
+}

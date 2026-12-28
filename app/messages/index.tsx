@@ -1,7 +1,7 @@
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { startTransition, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View, type TextInput } from 'react-native';
 import Animated, { Easing, FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition, runOnJS, useAnimatedReaction, useSharedValue } from 'react-native-reanimated';
 import * as haptics from '@/lib/haptics';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -11,13 +11,24 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { GroupAvatar, MAX_PINNED_CHATS, eventText, findDirectChat, groupName, hasGroupControls, isGroupChat, isMuted, leaveGroupMessage, messageSummary, othersIn } from '@/features/messages/groups';
 import { ChatSheet, type SheetOption } from '@/features/messages/ChatSheet';
 import { SwipeRow } from '@/features/messages/SwipeRow';
-import { PageSwipeBack, pageSwipeStrip } from '@/components/PageSwipeBack';
+import { PageSwipeBack } from '@/components/PageSwipeBack';
 import { MUTE_CHOICES, muteUntil } from '@/features/messages/mute';
 import { useLinkPreview } from '@/features/messages/linkPreview';
 import { isPastHitChat } from '@/features/hits/pastHits';
+import { DayTile } from '@/features/hits/DayTile';
+import { hitEnd } from '@/features/hits/followUp';
+import { hitShort } from '@/features/hits/format';
+import { nextGroupHit, nextHitIn } from '@/features/hits/nextHit';
+import { spotsWords } from '@/features/hits/audience';
+import { canSeeHitAt } from '@/features/hits/visible';
+import { inGroupFeed } from '@/features/groups/groupFeed';
+import { GroupCards, type GroupCardItem } from '@/features/messages/GroupCards';
+import { usePracticeGroup } from '@/features/practiceGroup/usePracticeGroup';
+import { pictureOf } from '@/features/practiceGroup/useMemories';
+import { keepShown } from '@/features/posts/personPosts';
 import { isOpenToHit } from '@/features/players/openToHit';
 import { friendUp } from '@/features/players/friendUp';
-import { Avatar, Chip, EmptyState, Screen } from '@/components/ui';
+import { Avatar, EmptyState, Screen } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
 import { confirm, confirmAfterMenu } from '@/lib/confirm';
 import { relativeTime } from '@/lib/format';
@@ -28,7 +39,7 @@ import { useIsFocused } from '@/lib/useIsFocused';
 import { StreakFlame } from '@/components/StreakFlame';
 import { SearchField } from '@/components/SearchField';
 import { shownStreak, streakWords } from '@/features/practice/streakFlame';
-import type { Conversation, Message, Post, User } from '@/data/types';
+import type { Conversation, HitRequest, Message, Post, User } from '@/data/types';
 import { colors, spacing, typography, font } from '@/theme';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { webHitArea } from '@/lib/webHitArea';
@@ -37,19 +48,18 @@ import { useArrived } from '@/lib/useArrived';
 import { TextScale } from '@/theme/textScale';
 import { useUnreadLook } from '@/features/inspo/unread';
 
-type Section = 'all' | 'groups' | 'coaches' | 'clients' | 'past';
+/** Opened from the Coaching tab: only those chats, until Show all. */
+type Only = 'coaches' | 'clients' | null;
 /** Chats drawn with the page, a screenful and a half; the rest once it has slid in (see useArrived). */
 const FIRST_ROWS = 14;
 /*
  * How the chats move (Oct 22 sweep: "deleting, pinning, a new message moving a
- * chat to the top, and switching All/Groups/Coaches all snap the list"): a
+ * chat to the top ... all snap the list"): a
  * chat that changes place glides there, one that leaves fades out, one that
  * comes in fades up. Only transforms and the row's own fill move; no glass.
  */
 const ROW_GLIDE = LinearTransition.duration(260).easing(Easing.bezier(0.25, 0.8, 0.25, 1));
 const ROW_IN = FadeIn.duration(200);
-// A section switch: the chats that come in wait until those staying have mostly glided into place, so two are never drawn on one spot.
-const ROW_IN_SWITCH = FadeIn.duration(180).delay(140);
 // Quick, so a leaving chat is gone before the one gliding up reaches its spot.
 const ROW_OUT = FadeOut.duration(110);
 /** The new-message button's touch area on the website, the size its hitSlop gives it on a phone. */
@@ -68,6 +78,8 @@ interface Thread {
   people: User[];
   /** A hit's chat, a day after the hit: listed under Past hits, not with the rest (features/hits/pastHits). */
   past: boolean;
+  /** The hit this is the chat of (the latest, if it had several): its day stands in for a picture, its time and place for a name. */
+  hit?: Pick<HitRequest, 'startsAt' | 'cancelled'>;
   /** The last message's shared post, when it is one and loaded here: the line names it for what it is ("Sent a session"). */
   sharedPost?: Post;
 }
@@ -84,41 +96,40 @@ export default function Inbox() {
 const BODY = <InboxBody />;
 
 /**
- * DM inbox — threads newest first, pinned ones on top, unread in bold, search by name.
+ * Messages, groups first (Dec 28, owner picked it from three pictures: "make it a huge community thing").
  *
- * Players get a Coaches section for the people they are paying or asking;
- * coaches get a Clients section for the players who came to them. Groups
- * get a section of their own (Snapchat's filter), and stay out of the other
- * two: a group is nobody's coach. A hit's chat leaves the list a day after
- * the hit for Past hits, a section there only once there is one; a search
- * in All or Groups still finds it, and a new message brings it back.
+ * On top, your groups as picture cards: each opens its chat (or the group's page, until you have joined its chat), and says
+ * the one thing worth knowing now: its next hit, what was just said, its streak. Other group chats are cards there too.
+ *
+ * Under them, People: one-to-one chats and the chats of hits you are in, pinned ones first, then newest first, unread in
+ * bold. A hit's chat wears its day in place of a picture. Someone up to hit today has the green ring, and anyone you can
+ * message who is up but has no chat with you yet follows the list. A hit's chat folds into Past hits a day after the hit;
+ * a new message brings it back. Search (the glass in the header) looks through every chat, past ones and groups too.
  *
  * Each row slides to the left for Mute and Delete, as iMessage's, WhatsApp's
  * and Telegram's do. A drag to the right, from anywhere on the page, pulls
  * the whole inbox with the finger and goes back (PageSwipeBack, Oct 22; the
  * system's own swipe on iOS 26, the app's on older iPhones, Oct 23).
- * Holding a row offers Mark as read / unread, Mute, Delete and Pin (up to
- * three chats sit at the top) and, for a group, Leave. A muted chat keeps its place but goes quiet:
+ * Holding a row or a card offers Mark as read / unread, Mute, Delete and Pin (up to
+ * three chats) and, for a group chat, Leave. A muted chat keeps its place but goes quiet:
  * a small bell-off after the time, and a grey dot instead of a green one.
- *
- * Above the chats, the people you can message who are up to hit today, a
- * tap from a chat with them.
  */
 function InboxBody() {
   const styles = useThemedStyles(styleDefinitions);
-  const { conversations, messages, users, posts, currentUserId, currentUser, blockedIds, followingIds, hitRequests, actions, lastSeen } = useApp();
+  const { conversations, messages, users, posts, currentUserId, blockedIds, followingIds, hitRequests, actions, lastSeen, feedGroups, feedGroupsOn, mutedIds, seeing } = useApp();
+  const practice = usePracticeGroup();
+  useEffect(() => { if (currentUserId && feedGroupsOn === null) void actions.loadFeedGroups(); }, [currentUserId, feedGroupsOn, actions]);
   const [search, setSearch] = useState('');
+  const [searching, setSearching] = useState(false);
+  const searchBox = useRef<TextInput>(null);
+  const [pastOpen, setPastOpen] = useState(false);
   // Unread chats stand out, the rest goes quiet (UNREAD_LOOK; off = exactly today).
   const quiet = useUnreadLook();
   // Found the chats on your own: the "Your chats live here" tip on Profile is never needed.
   useEffect(() => { learned('messages'); }, []);
   // Opened from the Coaching tab's chats button: straight onto Coaches (or Clients, for a coach).
   const { section: askedSection } = useLocalSearchParams<{ section?: string }>();
-  const [section, setSection] = useState<Section>(askedSection === 'coaches' || askedSection === 'clients' ? askedSection : 'all');
-  // The draw right after a section switch (see ROW_IN_SWITCH).
-  const drawnSection = React.useRef(section);
-  const switched = drawnSection.current !== section;
-  useEffect(() => { drawnSection.current = section; }, [section]);
+  const [only, setOnly] = useState<Only>(askedSection === 'coaches' || askedSection === 'clients' ? askedSection : null);
   // The row being held, and which of its two lists is showing.
   const [held, setHeld] = useState<{ conversation: Conversation; name: string; step: 'menu' | 'mute' } | null>(null);
   // The one row slid open to its actions.
@@ -154,8 +165,6 @@ function InboxBody() {
     })), 1000);
     return () => clearInterval(timer);
   }, [typingIn]);
-  const isCoach = Boolean(currentUser?.isCoach);
-
   // Every message by its id, once: each row's last message is looked up here, not searched for.
   const byId = useMemo(() => new Map(messages.map((m) => [m.id, m])), [messages]);
   const usersById = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
@@ -181,10 +190,15 @@ function InboxBody() {
       const at = hiddenNewest && last ? last.createdAt : conversation.updatedAt;
       last ??= newest;
       const group = isGroupChat(conversation);
+      const open = hitRequests.filter((h) => h.conversationId === conversation.id);
+      const its: Thread['hit'][] = open.length ? open : conversation.hits ?? [];
+      const hit = its.reduce((a, b) => (!a || b!.startsAt > a.startsAt ? b : a), undefined);
+      const place = conversation.title?.replace(/^Hit · /, '');
       return {
         conversation, other, last, at, group, muted: isMuted(conversation),
         unread: conversation.unreadCount > 0 || !!conversation.markedUnread,
-        name: group ? groupName(conversation, users, currentUserId) : other?.name ?? '',
+        hit,
+        name: hit ? (place ? `${hitShort(hit.startsAt)} at ${place}` : hitShort(hit.startsAt)) : group ? groupName(conversation, users, currentUserId) : other?.name ?? '',
         people: othersIn(conversation, users, currentUserId),
         past: isPastHitChat(conversation, hitRequests, at),
         sharedPost: last?.kind === 'post' && last.sharedId ? postsById.get(last.sharedId) : undefined,
@@ -197,65 +211,38 @@ function InboxBody() {
     .filter((t) => t.group || (Boolean(t.other) && !blockedIds.includes(t.other!.id) && t.conversation.messageIds.length > 0)),
   [conversations, byId, usersById, users, currentUserId, blockedIds, postsById, hitRequests]);
 
-  const threads = useMemo(() => {
-    const words = search.trim().toLowerCase();
-    return all
-      .filter((t) =>
-        section === 'past' ? t.past
-        : t.past && !words ? false
-        : section === 'groups' ? t.group
-        : section === 'coaches' ? !t.group && Boolean(t.other?.isCoach)
-        : section === 'clients' ? !t.group && !t.other?.isCoach
-        : true,
-      )
-      .filter((t) => !words || `${t.name} ${t.group ? t.people.map((p) => p.name).join(' ') : t.other?.handle}`.toLowerCase().includes(words))
-      // Pinned chats first, in the order they were pinned (iMessage's); then newest first.
-      .sort((a, b) => {
-        const pa = a.conversation.pinnedAt, pb = b.conversation.pinnedAt;
-        if (pa || pb) return !pa ? 1 : !pb ? -1 : Date.parse(pa) - Date.parse(pb);
-        return Date.parse(b.at) - Date.parse(a.at);
-      });
-  }, [all, search, section]);
+  // Pinned chats first, in the order they were pinned (iMessage's); then newest first.
+  const inOrder = (list: Thread[]) => [...list].sort((a, b) => {
+    const pa = a.conversation.pinnedAt, pb = b.conversation.pinnedAt;
+    if (pa || pb) return !pa ? 1 : !pb ? -1 : Date.parse(pa) - Date.parse(pb);
+    return Date.parse(b.at) - Date.parse(a.at);
+  });
+  const words = search.trim().toLowerCase();
+  // The chats in the list: searched, every one that matches; else people and hits (groups are the cards above).
+  const threads = useMemo(() => inOrder(all.filter((t) => (words
+    ? `${t.name} ${t.group ? `${t.conversation.title ?? ''} ${t.people.map((p) => p.name).join(' ')}` : t.other?.handle}`.toLowerCase().includes(words)
+    : only ? !t.group && Boolean(t.other?.isCoach) === (only === 'coaches')
+    : !t.past && (!t.group || !!t.hit)))), [all, words, only]);
+  const past = useMemo(() => inOrder(all.filter((t) => t.past)), [all]);
 
   // The first screenful of chats with the page, every chat once it has slid in (see useArrived): each
   // chat is a row that slides, and drawing them all first held the tap up (Oct 10, owner: "the buttons
   // like the settings. msg notifications, etc respond too slow"). A search always looks through them all.
   const arrived = useArrived();
-  const shownThreads = arrived || search.trim() ? threads : threads.slice(0, FIRST_ROWS);
+  const shownThreads = arrived || words ? threads : threads.slice(0, FIRST_ROWS);
   // The draw where the rest of the list mounts because the page has arrived: those rows were already
   // there on opening, so they simply show (no burst of fades, mostly off screen).
   const arrivedOnce = useRef(false);
   const bulk = arrived && !arrivedOnce.current;
   useEffect(() => { if (arrived) arrivedOnce.current = true; }, [arrived]);
 
-  // Up to hit today: people you can message (or already talk to) who said so today, never someone blocked.
-  const upToday = useMemo(() => {
-    if (!currentUserId) return [];
-    const talking = new Set(all.filter((t) => !t.group && t.other).map((t) => t.other!.id));
-    const now = Date.now();
-    // Up for it by their own word today, or by the map's ring (the same "open" a player wears there), or a friend who tapped Up to hit (friendUp).
-    const open = (u: User) => isOpenToHit(u) || (!!lastSeen[u.id]?.openUntil && Date.parse(lastSeen[u.id].openUntil!) > now) || friendUp(lastSeen[u.id], followingIds, now);
-    return users
-      .filter((u) => u.id !== currentUserId && open(u) && !blockedIds.includes(u.id) && (talking.has(u.id) || actions.canMessage(u.id)))
-      // The people you already talk to first.
-      .sort((a, b) => Number(talking.has(b.id)) - Number(talking.has(a.id)))
-      .slice(0, 12);
-  }, [users, all, currentUserId, blockedIds, followingIds, actions, lastSeen]);
-  const openWith = (u: User) => {
-    const chat = currentUserId ? findDirectChat(conversations, currentUserId, u.id) : undefined;
-    router.push(`/messages/${chat ? chat.id : actions.openConversationWith(u.id)}`);
-  };
-
-  const emptyCopy =
-    // A search that matches no chat says so, in any section: you may well have chats (New message's own words).
-    search.trim() ? { title: 'No chats found', body: 'Try their name or username.' }
-    // Your only chats here are past hits: they moved, they are not gone.
-    : (section === 'all' || section === 'groups') && all.some((t) => t.past) ? { title: 'Nothing new here', body: 'Your older hit chats are under Past hits.' }
-    : section === 'groups' ? { title: 'No group chats yet', body: 'Start one from New message: pick two or more people.' }
-    : section === 'past' ? { title: 'No past hits', body: 'A hit’s chat moves here a day after the hit.' }
-    : section === 'coaches' ? { title: 'No coach conversations', body: 'Message a coach from their page and it will show up here.' }
-    : section === 'clients' ? { title: 'No clients yet', body: 'Players who message you about coaching land here.' }
-    : { title: 'No messages yet', body: 'Find a player in Community and start a conversation.' };
+  // Up to hit today: by their own word, or by the map's ring (the same "open" a player wears there), or a friend who tapped
+  // Up to hit (friendUp). The green ring on a chat's face; and those you can message but have no chat with yet, after the list.
+  const now = Date.now();
+  const isUp = (u: User | undefined) => !!u && !blockedIds.includes(u.id)
+    && (isOpenToHit(u) || (!!lastSeen[u.id]?.openUntil && Date.parse(lastSeen[u.id].openUntil!) > now) || friendUp(lastSeen[u.id], followingIds, now));
+  const talking = new Set(all.filter((t) => !t.group && t.other).map((t) => t.other!.id));
+  const alsoUp = currentUserId ? users.filter((u) => u.id !== currentUserId && !talking.has(u.id) && isUp(u) && actions.canMessage(u.id)).slice(0, 4) : [];
 
   /**
    * The row's second line. In a group it says whose it was ("Mira: see you
@@ -273,13 +260,57 @@ function InboxBody() {
     return `${usersById.get(last.senderId)?.name.split(' ')[0] ?? 'Someone'}: ${words}`;
   };
 
-  const sections: { value: Section; label: string }[] = [
-    { value: 'all', label: 'All' },
-    { value: 'groups', label: 'Groups' },
-    isCoach ? { value: 'clients', label: 'Clients' } : { value: 'coaches', label: 'Coaches' },
-    // Only once there is one (or while you are looking at it, as its last one leaves).
-    ...(section === 'past' || all.some((t) => t.past) ? [{ value: 'past' as const, label: 'Past hits' }] : []),
-  ];
+  // Your groups' cards: the ones with a feed (and their chat, once you have joined it), then any other group chat.
+  const cardLine = (t: Thread | undefined, hit: HitRequest | undefined, else_: string): { line: string; typing: boolean } => {
+    const typer = t ? typingIn[t.conversation.id] : undefined;
+    if (typer && !blockedIds.includes(typer.userId)) return { line: `${usersById.get(typer.userId)?.name.split(' ')[0] ?? 'Someone'} is typing…`, typing: true };
+    if (hit) return { line: `${hitShort(hit.startsAt)}, ${spotsWords(hit, currentUserId)}`, typing: false };
+    if (t?.last && (t.unread || !else_)) return { line: preview(true, t.last, messageSummary(t.last, t.sharedPost)), typing: false };
+    return { line: else_, typing: false };
+  };
+  const cardOf = (key: string, name: string, t: Thread | undefined): Omit<GroupCardItem, 'line' | 'people' | 'onOpen'> => ({
+    key, name, muted: !!t?.muted, pinned: !!t?.conversation.pinnedAt,
+    unread: t?.unread ? t.conversation.unreadCount || -1 : 0,
+    onHold: t ? () => { haptics.tap(); setOpenRow(null); setHeld({ conversation: t.conversation, name, step: 'menu' }); } : undefined,
+  });
+  const sees = (h: HitRequest) => !blockedIds.includes(h.authorId) && !mutedIds.includes(h.authorId) && canSeeHitAt(h, { usersById, followingIds, currentUserId, seeing });
+  const threadHit = (t: Thread | undefined) => (t ? nextHitIn(t.conversation, t.conversation.messageIds.flatMap((id) => byId.get(id) ?? []), hitRequests) : undefined);
+  const covers = useMemo(() => new Map(feedGroups.map((g) => {
+    if (g.look?.photoUrl) return [g.id, g.look.photoUrl];
+    const newest = keepShown(posts.filter((p) => inGroupFeed(p, g.id, g) && pictureOf(p)), { users, me: currentUserId, followingIds, blockedIds, mutedIds, groupId: g.id })
+      .reduce<Post | undefined>((a, b) => (!a || b.createdAt > a.createdAt ? b : a), undefined);
+    return [g.id, newest ? pictureOf(newest) : undefined];
+  })), [feedGroups, posts, users, currentUserId, followingIds, blockedIds, mutedIds]);
+  const linked = new Map(all.filter((t) => t.conversation.feedGroupId).map((t) => [t.conversation.feedGroupId!, t]));
+  const cards = [
+    ...feedGroups.map((g) => {
+      const t = linked.get(g.id);
+      const people = g.members.flatMap((m) => (m.id !== currentUserId && usersById.get(m.id)) || []);
+      const weeks = practice && practice !== 'off' && practice.groupId === g.id ? practice.streak : 0;
+      return {
+        ...cardOf(g.id, g.name, t), look: g.look, photo: covers.get(g.id), people,
+        ...cardLine(t, nextGroupHit(g, threadHit(t), hitRequests, sees, currentUserId), weeks > 1 ? `${weeks} weeks in a row` : t?.last ? '' : `${g.members.length} ${g.members.length === 1 ? 'member' : 'members'}`),
+        onOpen: () => router.push(t ? `/messages/${t.conversation.id}` : `/g/${g.id}`),
+        at: t?.at ?? '', pinnedAt: t?.conversation.pinnedAt,
+      };
+    }),
+    // One whose group you have left a moment ago, or that has not loaded yet, is still a group chat.
+    ...all.filter((t) => t.group && !t.hit && !t.past && !feedGroups.some((g) => g.id === t.conversation.feedGroupId)).map((t) => ({
+      ...cardOf(t.conversation.id, t.name, t), photo: t.conversation.photoUrl, people: t.people, ...cardLine(t, threadHit(t), ''),
+      onOpen: () => router.push(`/messages/${t.conversation.id}`), at: t.at, pinnedAt: t.conversation.pinnedAt,
+    })),
+  ].sort((a, b) => (a.pinnedAt || b.pinnedAt ? (!a.pinnedAt ? 1 : !b.pinnedAt ? -1 : a.pinnedAt.localeCompare(b.pinnedAt)) : Number(b.unread !== 0) - Number(a.unread !== 0) || Date.parse(b.at || '0') - Date.parse(a.at || '0')));
+  const openWith = (u: User) => {
+    const chat = currentUserId ? findDirectChat(conversations, currentUserId, u.id) : undefined;
+    router.push(`/messages/${chat ? chat.id : actions.openConversationWith(u.id)}`);
+  };
+
+  const emptyCopy = words ? { title: 'No chats found', body: 'Try their name or username.' }
+    : only === 'coaches' ? { title: 'No coach conversations', body: 'Message a coach from their page and it will show up here.' }
+    : only === 'clients' ? { title: 'No clients yet', body: 'Players who message you about coaching land here.' }
+    // Your only chats here are past hits: they moved, they are not gone.
+    : past.length ? { title: 'Nothing new here', body: 'Your older hit chats are under Past hits.' }
+    : { title: 'No messages yet', body: 'Find a player in Community and start a conversation.' };
 
   // Only the pinned chats the inbox shows count (a chat with someone you blocked is not one of them).
   const pinnedCount = all.filter((t) => t.conversation.pinnedAt).length;
@@ -290,6 +321,8 @@ function InboxBody() {
     destructive: true,
     onConfirm: () => actions.hideChat(conversation.id),
   });
+
+  const leaveWords = (c: Conversation) => (c.feedGroupId ? 'You stay in the group, and can join its chat again from the group’s page.' : leaveGroupMessage(c, hitRequests, currentUserId));
 
   // What a held row offers: pin, read or unread, mute (which asks for how
   // long) or unmute, delete, and leaving a group. A group from a database
@@ -309,15 +342,30 @@ function InboxBody() {
       { key: 'delete', label: 'Delete chat', icon: 'trash-outline' as const, danger: true, onPress: () => askDelete(held.conversation, true) },
       ...(isGroupChat(held.conversation)
         ? [{
-          key: 'leave', label: 'Leave group', icon: 'exit-outline' as const, danger: true,
+          key: 'leave', label: 'Leave chat', icon: 'exit-outline' as const, danger: true,
           onPress: () => {
             const conversationId = held.conversation.id;
-            const message = leaveGroupMessage(held.conversation, hitRequests, currentUserId);
-            confirmAfterMenu({ title: 'Leave this group?', message, confirmLabel: 'Leave', destructive: true, onConfirm: () => actions.leaveGroup(conversationId) });
+            const message = leaveWords(held.conversation);
+            confirmAfterMenu({ title: 'Leave this chat?', message, confirmLabel: 'Leave', destructive: true, onConfirm: () => actions.leaveGroup(conversationId) });
           },
         }]
         : []),
     ];
+
+  // Past hits, folded into one row at the end of the list; open, they follow it.
+  const showPast = !words && !only && past.length > 0;
+  const pastRow = (
+    <Pressable key="past" accessibilityRole="button" accessibilityState={{ expanded: pastOpen }} accessibilityLabel={`Past hits, ${past.length} older hit ${past.length === 1 ? 'chat' : 'chats'}`} onPress={() => { setOpenRow(null); setPastOpen((o) => !o); }} style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
+      <View style={styles.pastIcon}><Ionicons name="time-outline" size={22} color={colors.textMuted} /></View>
+      <View style={[styles.rowBody, styles.quietBody, shownThreads.length > 0 && styles.rowLine]}>
+        <View style={styles.quietWords}>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.name, styles.quietName]}>Past hits</Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quietPreview}>{past.length} older hit {past.length === 1 ? 'chat' : 'chats'}</Text>
+        </View>
+        <Ionicons name={pastOpen ? 'chevron-up' : 'chevron-down'} size={18} color={colors.textFaint} />
+      </View>
+    </Pressable>
+  );
 
   return (
     <PageSwipeBack onBack={() => goBack()} standDown={pageStand} onStandDown={() => setOpenRow(null)}>
@@ -329,49 +377,69 @@ function InboxBody() {
       compactTitle
       onBack={() => goBack()}
       right={
-        <Pressable
-          onPress={() => router.push('/messages/new')}
-          accessibilityRole="button"
-          accessibilityLabel="Start a new message"
-          // A 44-point touch area round the 23-point icon, with nothing moving (the website's from padding).
-          hitSlop={11}
-          style={({ pressed }) => [NEW_MESSAGE_AREA, pressed && { opacity: PRESS_DIM }]}
-        >
-          <Ionicons name="create-outline" size={23} color={colors.text} />
-        </Pressable>
+        <View style={styles.headRight}>
+          <Pressable
+            onPress={() => { setOpenRow(null); if (searching) { setSearching(false); setSearch(''); } else { setSearching(true); setTimeout(() => searchBox.current?.focus(), 60); } }}
+            accessibilityRole="button"
+            accessibilityLabel={searching ? 'Close search' : 'Search messages'}
+            accessibilityState={{ expanded: searching }}
+            hitSlop={11}
+            style={({ pressed }) => [NEW_MESSAGE_AREA, pressed && { opacity: PRESS_DIM }]}
+          >
+            <Ionicons name={searching ? 'close' : 'search'} size={22} color={colors.text} />
+          </Pressable>
+          <Pressable
+            onPress={() => router.push('/messages/new')}
+            accessibilityRole="button"
+            accessibilityLabel="Start a new message"
+            // A 44-point touch area round the 23-point icon, with nothing moving (the website's from padding).
+            hitSlop={11}
+            style={({ pressed }) => [NEW_MESSAGE_AREA, pressed && { opacity: PRESS_DIM }]}
+          >
+            <Ionicons name="create-outline" size={23} color={colors.text} />
+          </Pressable>
+        </View>
       }
     >
-      <SearchField value={search} onChangeText={(t) => { setOpenRow(null); setSearch(t); }} placeholder="Search" accessibilityLabel="Search messages" style={styles.searchWrap} />
-      {upToday.length && !search.trim() ? (
-        // Instagram has notes here; CourtSide has who is up to hit today. A tap opens the chat with them.
-        <View style={styles.upToday}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.upTodayTitle}>Up to hit today</Text>
-          <ScrollView horizontal {...pageSwipeStrip} showsHorizontalScrollIndicator={false} contentContainerStyle={styles.upTodayRow} style={styles.upTodayScroll}>
-            {upToday.map((u) => (
-              <Pressable key={u.id} accessibilityRole="button" accessibilityLabel={`${u.name} is up to hit today. Message them`} onPress={() => openWith(u)} style={({ pressed }) => [styles.face, pressed && { opacity: PRESS_DIM }]}>
-                <View style={styles.faceRing}>
-                  <Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={54} />
-                </View>
-                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.faceName} numberOfLines={1}>{u.name.split(' ')[0]}</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
+      {searching ? <SearchField ref={searchBox} value={search} onChangeText={(t) => { setOpenRow(null); setSearch(t); }} placeholder="Search" accessibilityLabel="Search your chats" style={styles.searchWrap} /> : null}
+      {only && !words ? (
+        <View style={styles.head}>
+          <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.headTitle}>{only === 'coaches' ? 'Coaches' : 'Clients'}</Text>
+          <Pressable accessibilityRole="button" onPress={() => { setOpenRow(null); setOnly(null); }} hitSlop={10} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.headLink}>All messages</Text>
+          </Pressable>
         </View>
       ) : null}
-      <View style={styles.sections}>
-        {sections.map((seg) => (
-          <Chip key={seg.value} label={seg.label} selected={section === seg.value} quiet={quiet} tint={colors.text} ink={colors.brandInk} onPress={() => { setOpenRow(null); setSection(seg.value); }} />
-        ))}
-      </View>
-      {section === 'past' && threads.length ? <Text style={styles.pastNote}>Hit chats move here a day after the hit. A new message brings one back.</Text> : null}
+      {!words && !only ? (
+        <>
+          <View style={styles.head}>
+            <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.headTitle}>Your groups</Text>
+            <Pressable accessibilityRole="link" onPress={() => router.push('/groups')} hitSlop={10} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.headLink}>Find a group</Text>
+            </Pressable>
+          </View>
+          {cards.length ? <GroupCards items={cards} /> : feedGroupsOn !== null ? (
+            <Text style={styles.noGroups}>Play with the same people often? Start a group, and it gets a chat, a feed and its own hits.</Text>
+          ) : <View style={styles.cardsComing} />}
+          <View style={[styles.head, styles.headPeople]}>
+            <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.headTitle}>People</Text>
+            {threads.some((t) => !t.group && isUp(t.other)) ? (
+              <View style={styles.legend}>
+                <View style={styles.legendRing} />
+                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.legendText}>Up to hit</Text>
+              </View>
+            ) : null}
+          </View>
+        </>
+      ) : null}
 
-      {threads.length === 0 ? (
+      {threads.length === 0 && !showPast ? (
         <EmptyState icon="chatbubble-ellipses-outline" title={emptyCopy.title} body={emptyCopy.body} action={{ label: 'New message', onPress: () => router.push('/messages/new') }} />
       ) : (
         // The rows there when the page opens are simply there; only later changes move.
         <LayoutAnimationConfig skipEntering>
         <View style={styles.list}>
-          {shownThreads.map((t, index) => {
+          {[...shownThreads, ...(showPast && pastOpen ? past : [])].map((t, index) => {
             const { conversation, muted, unread, name } = t;
             // Their message arriving ends it at once.
             const typer = typingIn[conversation.id];
@@ -417,12 +485,14 @@ function InboxBody() {
               ...(canMute ? [{ name: 'mute', label: muted ? 'Unmute' : 'Mute messages', run: toggleMute }] : []),
               { name: 'delete', label: 'Delete chat', run: () => askDelete(conversation) },
               ...(t.group ? [{
-                name: 'leave', label: 'Leave group',
-                run: () => confirm({ title: 'Leave this group?', message: leaveGroupMessage(conversation, hitRequests, currentUserId), confirmLabel: 'Leave', destructive: true, onConfirm: () => actions.leaveGroup(conversation.id) }),
+                name: 'leave', label: 'Leave chat',
+                run: () => confirm({ title: 'Leave this chat?', message: leaveWords(conversation), confirmLabel: 'Leave', destructive: true, onConfirm: () => actions.leaveGroup(conversation.id) }),
               }] : []),
             ];
             return (
-              <Animated.View key={conversation.id} layout={ROW_GLIDE} entering={bulk && index >= FIRST_ROWS ? undefined : switched ? ROW_IN_SWITCH : ROW_IN} exiting={ROW_OUT}>
+              <React.Fragment key={conversation.id}>
+              {showPast && pastOpen && t === past[0] ? pastRow : null}
+              <Animated.View layout={ROW_GLIDE} entering={bulk && index >= FIRST_ROWS ? undefined : ROW_IN} exiting={ROW_OUT}>
               <SwipeRow
                 actions={actionsUnder}
                 actionCount={canMute ? 2 : 1}
@@ -432,6 +502,7 @@ function InboxBody() {
               >
                 <InboxRow
                   thread={t}
+                  up={!t.group && isUp(t.other)}
                   first={index === 0}
                   quiet={quiet}
                   styles={styles}
@@ -443,11 +514,32 @@ function InboxBody() {
                 />
               </SwipeRow>
               </Animated.View>
+              </React.Fragment>
             );
           })}
+          {showPast && !pastOpen ? pastRow : null}
         </View>
         </LayoutAnimationConfig>
       )}
+      {!words && !only && alsoUp.length ? (
+        // Up to hit and not in a chat with you yet: a tap opens one.
+        <>
+          <View style={[styles.head, styles.headPeople]}>
+            <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.headTitle}>Also up to hit today</Text>
+          </View>
+          <View style={styles.list}>
+            {alsoUp.map((u, i) => (
+              <Pressable key={u.id} accessibilityRole="button" accessibilityLabel={`${u.name} is up to hit today. Message them`} onPress={() => openWith(u)} style={({ pressed }) => [styles.row, styles.upRow, pressed && styles.rowPressed]}>
+                <View style={styles.faceRing}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={46} /></View>
+                <View style={[styles.rowBody, styles.quietBody, styles.upBody, i > 0 && styles.rowLine]}>
+                  <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.name, styles.quietName, styles.quietWords]} numberOfLines={1}>{u.name}</Text>
+                  <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.hello}>Message</Text>
+                </View>
+              </Pressable>
+            ))}
+          </View>
+        </>
+      ) : null}
       <ChatSheet
         visible={!!held}
         title={held?.step === 'mute' ? 'Mute messages' : held?.name}
@@ -467,8 +559,8 @@ function InboxBody() {
 /** Something a row offers a screen reader: what the swipes and the hold menu do. */
 interface RowAction { name: string; label: string; run: () => void }
 
-function InboxRow({ thread, first, quiet, styles, line, typing, onOpen, onHold, rowActions }: {
-  thread: Thread; first: boolean; quiet: boolean; styles: any; line: (said: string) => string; typing?: string; onOpen: () => void; onHold: () => void; rowActions: RowAction[];
+function InboxRow({ thread, up, first, quiet, styles, line, typing, onOpen, onHold, rowActions }: {
+  thread: Thread; /** Up to hit today: the green ring. */ up: boolean; first: boolean; quiet: boolean; styles: any; line: (said: string) => string; typing?: string; onOpen: () => void; onHold: () => void; rowActions: RowAction[];
 }) {
   const { conversation, other, last, at, group, muted, unread, name, people } = thread;
   const link = last?.kind === 'text' ? isOnlyLink(last.body) : null;
@@ -485,7 +577,7 @@ function InboxRow({ thread, first, quiet, styles, line, typing, onOpen, onHold, 
   return (
     <Pressable
       accessibilityRole="link"
-      accessibilityLabel={`${group ? `Open ${name}` : `Open conversation with ${name}`}${streakWords(streak)}${pinned ? ', pinned' : ''}${muted ? ', muted' : ''}${unread ? ', new messages' : ''}`}
+      accessibilityLabel={`${group ? `Open ${name}` : `Open conversation with ${name}`}${streakWords(streak)}${up ? ', up to hit' : ''}${pinned ? ', pinned' : ''}${muted ? ', muted' : ''}${unread ? ', new messages' : ''}`}
       accessibilityHint="Swipe or hold for pin, mute and more"
       accessibilityActions={rowActions.map(({ name, label }) => ({ name, label }))}
       onAccessibilityAction={(e) => rowActions.find((a) => a.name === e.nativeEvent.actionName)?.run()}
@@ -495,7 +587,9 @@ function InboxRow({ thread, first, quiet, styles, line, typing, onOpen, onHold, 
       style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
     >
       {/* A one-to-one chat's picture opens the person's profile; the rest of the row still opens the chat (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
-      {group ? <GroupAvatar people={people} size={52} photoUrl={conversation.photoUrl} name={name} /> : <FaceLink userId={other?.id} name={other?.name}><Avatar name={other?.name ?? '?'} seed={other?.avatarSeed ?? conversation.id} uri={other?.avatarUrl} size={52} /></FaceLink>}
+      {thread.hit ? <DayTile startsAt={thread.hit.startsAt} size={52} over={!!thread.hit.cancelled || Date.now() > hitEnd(thread.hit)} />
+        : group ? <GroupAvatar people={people} size={52} photoUrl={conversation.photoUrl} name={name} />
+        : <FaceLink userId={other?.id} name={other?.name}><View style={up && styles.faceRing}><Avatar name={other?.name ?? '?'} seed={other?.avatarSeed ?? conversation.id} uri={other?.avatarUrl} size={up ? 46 : 52} /></View></FaceLink>}
       {quiet ? (
         // Unread stands out, the rest goes quiet (UNREAD_LOOK): Instagram's inbox. A bold name and last message and one
         // green dot while there is something new; else a regular name and grey words. The time is grey, after the words.
@@ -553,20 +647,23 @@ function InboxRow({ thread, first, quiet, styles, line, typing, onOpen, onHold, 
 const styleDefinitions = StyleSheet.create({
   // The search box is the app's own (SearchField): sized by its padding, so "Search" sits in the middle on an iPhone too.
   searchWrap: { marginBottom: spacing.md },
-  // Who is up to hit today: a row of faces in the live green ring.
-  upToday: { marginBottom: spacing.sm },
-  // Dec 22 polish: the strip's label in the same voice as every other list label in Messages (New message's
-  // "Groups" / "Suggested", a group's "4 members"): small strong, muted. It was the 11-point faint caption,
-  // the stamp style, which read as a different kind of thing and sat at the edge of legible.
-  upTodayTitle: { ...typography.smallStrong, color: colors.textMuted, marginBottom: spacing.sm },
-  upTodayScroll: { marginHorizontal: -spacing.lg },
-  upTodayRow: { paddingHorizontal: spacing.lg, gap: spacing.md },
-  face: { width: 64, alignItems: 'center', gap: 5 },
-  faceRing: { padding: 2, borderRadius: 32, borderWidth: 2, borderColor: colors.open },
-  faceName: { ...typography.small, fontSize: 12, lineHeight: 15, color: colors.text, maxWidth: 64 },
-  pastNote: { ...typography.small, color: colors.textMuted, paddingBottom: spacing.sm },
-  // Four chips with Past hits: on a narrow phone or with large text the last goes to a second line.
-  sections: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingBottom: spacing.sm },
+  headRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.xl },
+  // A section's name, bold ink, with its one link at the right.
+  head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: spacing.md, paddingTop: spacing.sm, paddingBottom: spacing.md },
+  headPeople: { paddingTop: spacing.xl, paddingBottom: spacing.xs },
+  headTitle: { ...typography.heading, color: colors.text },
+  headLink: { ...typography.smallStrong, fontSize: 14, color: colors.textMuted },
+  noGroups: { ...typography.body, fontSize: 15, lineHeight: 21, color: colors.textMuted, maxWidth: 420 },
+  cardsComing: { height: 196 },
+  legend: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  legendRing: { width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: colors.open },
+  legendText: { ...typography.small, color: colors.textMuted },
+  // 52 in all, as a face without it: a ring, a gap, the face at 46.
+  faceRing: { padding: 1, borderRadius: 26, borderWidth: 2, borderColor: colors.open },
+  upBody: { alignSelf: 'stretch' },
+  upRow: { minHeight: 64 },
+  hello: { ...typography.smallStrong, color: colors.textMuted },
+  pastIcon: { width: 52, height: 44, alignItems: 'center', justifyContent: 'center' },
   list: { marginHorizontal: -spacing.lg },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingLeft: spacing.lg, backgroundColor: colors.bg },
   rowPressed: { backgroundColor: colors.surfaceAlt },

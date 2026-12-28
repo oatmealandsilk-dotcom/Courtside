@@ -11,6 +11,7 @@ import type { HitAudience, HitRequest, ID } from '@/data/types';
 import { EVERYONE_FRIENDS_LINE, opensAtFor, savedUntilFor, spotsFor } from '@/features/hits/audience';
 import { FLEXIBLE_COURT, FLEXIBLE_LINE, FLEXIBLE_TITLE, flexiblePlace, nearWord } from '@/features/hits/flexible';
 import { markJustPosted } from '@/features/hits/hitTips';
+import { groupName } from '@/features/messages/groupRules';
 import { AudienceMenu, AudienceSettingRow, GroupsCard, InviteRow, nameOf } from '@/features/hits/WhoSeesFirst';
 import { daysAhead, hitShort, levelText } from '@/features/hits/format';
 import { useHitFormLook } from '@/features/hits/hitFormLook';
@@ -93,7 +94,7 @@ const YOUR_COURT_MILES = 30;
  */
 export default function NewHit() {
   const styles = useThemedStyles(styleDefinitions);
-  const { currentUser, detectedCoords, users, openness, feedGroups, lastSeen, hitRequests, followedCourts, actions } = useApp();
+  const { currentUser, detectedCoords, users, openness, feedGroups, lastSeen, hitRequests, followedCourts, conversations, currentUserId, blockedIds, actions } = useApp();
   const [closeSignal, setCloseSignal] = useState(0);
   // Dec 16 (owner: "the scheudl to hit page needs to loook alot better"): new layouts of the same form, behind
   // HIT_FORM_LOOK (src/features/hits/hitFormLook.ts). Same state, rules and post; only the layout changes.
@@ -102,7 +103,13 @@ export default function NewHit() {
   const days = useMemo(() => Array.from({ length: look === '1' ? WHEEL_DAYS : 7 }, (_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + i); return d; }), []); // eslint-disable-line react-hooks/exhaustive-deps
   // "Play here" on a court's page or card: that court is chosen, its map id kept
   // (when it has one) so the hit shows on the court's page.
-  const params = useLocalSearchParams<{ courtId?: string; courtName?: string; lat?: string; lng?: string; ask?: string; audience?: string; format?: string; note?: string; rematch?: string; at?: string }>();
+  const params = useLocalSearchParams<{ courtId?: string; courtName?: string; lat?: string; lng?: string; ask?: string; audience?: string; format?: string; note?: string; rematch?: string; at?: string; chat?: string; group?: string }>();
+  // "Set up a hit" in a chat, or on a group's page: it is for the people in that chat, and lands there as a card rather than in
+  // a chat with each of them. Only they see it, unless Who sees it is changed.
+  const forChat = params.chat ? conversations.find((c) => c.id === params.chat) : undefined;
+  // From a group's page when you are not in its chat: for its people, each told by the invite itself.
+  const forGroup = !forChat && params.group ? feedGroups.find((g) => g.id === params.group) : undefined;
+  const forIds = forChat?.participantIds ?? forGroup?.members.map((m) => m.id);
   // Look E: the court card's quick step hands over the day and time it had picked (?at=), within the week this sheet offers.
   const [seedAt] = useState(() => {
     if (look !== 'E' || !params.at) return null;
@@ -147,13 +154,14 @@ export default function NewHit() {
   const [hour, setHour] = useState(seedAt?.hour ?? (todayOpen ? nextHour : look === 'E' ? 18 : 9));
   // "Ask to hit": the players it also goes to, in your chat with each. Only people you may message (an adult, or a teen who follows you).
   // Worked out again once the server has said who may be messaged (openness, migration 64).
-  const asked = useMemo(() => (params.ask ?? '').split(',').filter((id, i, all) => !!id && all.indexOf(id) === i && id !== currentUser?.id && actions.canMessage(id))
-    .flatMap((id) => { const u = users.find((x) => x.id === id); return u ? [u] : []; }).slice(0, 5), [params.ask, users, currentUser?.id, actions, openness]);
+  const asked = useMemo(() => (forIds ? forIds.filter((id) => id !== currentUserId && !blockedIds.includes(id)).flatMap((id) => { const u = users.find((x) => x.id === id); return u ? [u] : []; }) : (params.ask ?? '').split(',').filter((id, i, all) => !!id && all.indexOf(id) === i && id !== currentUser?.id && actions.canMessage(id))
+    .flatMap((id) => { const u = users.find((x) => x.id === id); return u ? [u] : []; }).slice(0, 5)), [forIds?.join(), currentUserId, blockedIds, params.ask, users, currentUser?.id, actions, openness]); // eslint-disable-line react-hooks/exhaustive-deps
   const namesOf = (list: { name: string }[]) => (list.length === 1 ? list[0].name.split(' ')[0] : list.length === 2 ? `${list[0].name.split(' ')[0]} and ${list[1].name.split(' ')[0]}` : `${list.length} players`);
-  const askedNames = namesOf(asked);
+  const chatName = forChat ? groupName(forChat, users, currentUserId) : forGroup?.name ?? '';
+  const askedNames = chatName ? chatName : namesOf(asked);
   // Who sees it first: everyone (as before), or the people you invite first, or only them.
   // A rematch starts as an invite for the one player (any of the three can still be picked).
-  const [audience, setAudience] = useState<HitAudience>(params.audience === 'save_spot' || params.audience === 'invite_first' || params.audience === 'invite_only' ? params.audience : 'everyone');
+  const [audience, setAudience] = useState<HitAudience>(params.audience === 'save_spot' || params.audience === 'invite_first' || params.audience === 'invite_only' ? params.audience : params.chat || params.group ? 'invite_only' : 'everyone');
   const inviting = audience !== 'everyone';
   const askedIds = useMemo(() => asked.map((u) => u.id), [asked]);
   const [picked, setPicked] = useState<ID[]>([]);
@@ -171,7 +179,8 @@ export default function NewHit() {
   const groupsOn = inviting && audience !== 'save_spot' && withGroups && groupCount > 0;
   // Who gets the hit's card in your chat: the ticked when inviting, the asked otherwise.
   const recipients = inviting ? pickedUsers : asked;
-  const recipientNames = namesOf(recipients);
+  // Everyone in the chat still ticked reads as the chat itself.
+  const recipientNames = chatName && recipients.length === asked.length ? chatName : namesOf(recipients);
   const [place, setPlace] = useState<HitRequest['place'] | null>(() => {
     const name = params.courtName?.trim();
     const lat = Number(params.lat); const lng = Number(params.lng);
@@ -297,7 +306,8 @@ export default function NewHit() {
         // Look 1 opens filled in from your last hit next time (on this phone only).
         if (look === '1' && currentUser && posted.current) saveLastHit(currentUser.id, { place: where, minutes: mins, format, spots });
         // Asked or invited: it lands in your chat with each of them, as the hit's own card.
-        if (recipients.length) actions.shareToChats({ userIds: recipients.map((u) => u.id) }, { kind: 'hit-request', id: posted.current });
+        if (forChat) { if (posted.current) actions.shareToChats({ conversationIds: [forChat.id] }, { kind: 'hit-request', id: posted.current }); }
+        else if (recipients.length && !forGroup) actions.shareToChats({ userIds: recipients.map((u) => u.id) }, { kind: 'hit-request', id: posted.current });
         return '';
       } catch (e) {
         return e instanceof Error ? e.message : 'That didn’t schedule. Try again.';
@@ -351,6 +361,9 @@ export default function NewHit() {
     // Its card, back on the list, may say "We'll tell you when someone's in" (the first hit only: features/hits/hitTips).
     markJustPosted(id);
     const to = sentTo.current;
+    // From a chat: the card is there, and pinned at its top, so the note only says it went.
+    if (forChat) { showToast({ title: `Sent to ${chatName}`, icon: 'paper-plane-outline', href: popUp.sent(forChat.id) }); return; }
+    if (forGroup) { showToast({ title: `Your hit with ${chatName} is up`, icon: 'checkmark-circle-outline', href: popUp.hitUp(id) }); return; }
     if (to.length || inviting) {
       const one = to.length === 1 ? to[0] : null;
       const { conversations = [], currentUserId: me } = held();
@@ -552,7 +565,7 @@ export default function NewHit() {
     </View>
   );
 
-  const title = asked.length ? (params.rematch === '1' && asked.length === 1 ? `Rematch with ${askedNames}?` : `Ask ${askedNames} to hit`) : 'Schedule a hit';
+  const title = asked.length ? (params.rematch === '1' && asked.length === 1 ? `Rematch with ${askedNames}?` : chatName ? `Hit with ${askedNames}` : `Ask ${askedNames} to hit`) : 'Schedule a hit';
   // Look 1: the lines all fit again (a line folded, the keyboard gone): the hairline under the title goes with the scroll
   // (the phone puts the form back at its top without a scroll event to say so).
   const settleTop = (contentH: number, viewH: number) => {
@@ -1002,7 +1015,7 @@ export default function NewHit() {
 
   return (
     <DragSheet closeSignal={closeSignal} onDismissed={done} peekFraction={0.86} slideOpen
-      header={<SheetTitle title={asked.length ? (params.rematch === '1' && asked.length === 1 ? `Rematch with ${askedNames}?` : `Ask ${askedNames} to hit`) : 'Schedule a hit'} line={summary} lines={2} onClose={() => setCloseSignal((n) => n + 1)} />}>
+      header={<SheetTitle title={asked.length ? (params.rematch === '1' && asked.length === 1 ? `Rematch with ${askedNames}?` : chatName ? `Hit with ${askedNames}` : `Ask ${askedNames} to hit`) : 'Schedule a hit'} line={summary} lines={2} onClose={() => setCloseSignal((n) => n + 1)} />}>
       <View style={styles.body}>
         <KeyboardScrollContext.Provider value={keyboard.reveal}>
         <ScrollView ref={keyboard.scroller} style={styles.scroll} contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled" scrollEventThrottle={32}

@@ -1,5 +1,6 @@
 import type { Conversation, HitRequest, ID, Message, Post, User } from '@/data/types';
 import { postWord } from '@/features/posts/postWord';
+import { readAskWhen } from '@/features/messages/askWhen';
 import { readGroupInvite } from '@/features/groups/inviteMessage';
 import { knownLinkTitle } from './linkPreview';
 import { cardOnlyLink, profileInLink } from './profileLink';
@@ -73,6 +74,7 @@ export function messageSummary(m?: Message, post?: Pick<Post, 'kind' | 'videoUrl
   // A group invite's words carry its link: the inbox says what it is instead.
   const invite = m.kind === 'text' ? readGroupInvite(m.body) : null;
   if (invite) return `Group invite: ${invite.name}`;
+  if (m.kind === 'text' && readAskWhen(m.body)) return 'When works? Tap to vote';
   // A message that is only a link reads as what it links to ("Sliding on clay…"), never as its address.
   const link = m.kind === 'text' ? cardOnlyLink(m.body) : null;
   if (link && profileInLink(link.url)) return 'Shared a profile';
@@ -251,6 +253,7 @@ export function eventText(m: Message, users: User[], me: ID | null): string {
     case 'photo': return e.on === false ? `${actor} removed the group photo` : `${actor} changed the group photo`;
     case 'admin': return e.on === false ? `${actor} removed ${targets} as an admin` : `${actor} made ${targets} an admin`;
     case 'joined': return m.senderId === me ? 'You’re in for the hit' : `${actor} is in for the hit`;
+    case 'joined-chat': return `${actor} ${e.on ? 'started' : 'joined'} the chat`;
     // The poster called the hit off (migration 151): said in the chat everyone in it already has.
     case 'called-off': return `${actor} called off this hit`;
     default: return m.body;

@@ -5,7 +5,7 @@ import { isLocalMedia, remote, uploadMedia } from '@/data/remote';
 import { demoDiscoverGroups, demoGroups } from '@/data/mock/groups';
 import { demoGroupInvites } from '@/data/mock/groupInvites';
 import { demoNewPlayer } from '@/data/api';
-import type { Comment, DiscoverGroup, FeedGroup, FeedGroupCard, FeedGroupInvite, GroupHours, GroupInviteAnswer, GroupLook, ID, Notification, Post, PracticeGroup, PracticeSession } from '@/data/types';
+import type { Comment, Conversation, DiscoverGroup, FeedGroup, FeedGroupCard, FeedGroupInvite, GroupHours, GroupInviteAnswer, GroupLook, ID, Message, Notification, Post, PracticeGroup, PracticeSession } from '@/data/types';
 import { plainLook, sameLook } from '@/features/groups/look';
 import { weekKey } from '@/features/commit/week';
 import { demoGroupHours, demoPickDays, demoPracticeGroup, demoSetGroupHours } from '@/features/practiceGroup/demo';
@@ -77,7 +77,7 @@ export const emptyFeedGroups: FeedGroupsState = { feedGroups: [], feedGroupsAske
 /** How Join or Not now on an invite went: what happened, or the server's word and its sentence. */
 export type InviteAnswerResult = { ok: true; outcome: GroupInviteAnswer } | { ok: false; word: string; error: string };
 
-interface Reads { currentUserId: ID | null; posts: Post[]; comments: Comment[]; notifications: Notification[]; sessions: PracticeSession[] }
+interface Reads { conversations: Conversation[]; messages: Message[]; currentUserId: ID | null; posts: Post[]; comments: Comment[]; notifications: Notification[]; sessions: PracticeSession[] }
 
 export interface FeedGroupsActions {
   /** Your groups, their members and (for an admin) their requests. */
@@ -165,6 +165,18 @@ export function groupSentence(word: string): string {
     // A suspended account (migrations 124, 181): the app's own words for it, never "try again".
     case 'suspended': return 'Your account is suspended, so you can’t do that right now.';
     default: return 'That didn’t go through. Check your connection and try again.';
+  }
+}
+
+/** Why you can't join a group's chat (migration 273). A block or anyone else's age is never said. */
+export function groupChatSentence(word: string): string {
+  switch (word) {
+    case 'not_member': return 'Join the group first, then its chat.';
+    case 'teen_closed': return 'You can join once you follow everyone in the chat.';
+    case 'blocked': return 'You can’t join this chat right now.';
+    case 'group_full': return 'This chat is full. It holds 16 people.';
+    case 'not_ready': return 'Group chats aren’t switched on yet.';
+    default: return groupSentence(word);
   }
 }
 
@@ -344,6 +356,9 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
     const at = was.feedGroups.findIndex((g) => g.id === id);
     const group = was.feedGroups[at];
     const asked = was.feedGroupsAsked.find((a) => a.id === id);
+    // Its own chat goes with it (migration 273: the server takes you out of both).
+    const chat = was.conversations.find((c) => c.feedGroupId === id);
+    const itsMessages = chat ? was.messages.filter((m) => m.conversationId === chat.id) : [];
     const itsPosts = was.posts.filter((p) => p.groupId === id && p.authorId !== you);
     // Gone from the row at once; the server's answer follows.
     // Its posts go too (other than your own): they are only for its members.
@@ -352,6 +367,7 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
       feedGroups: prev.feedGroups.filter((g) => g.id !== id),
       feedGroupsAsked: prev.feedGroupsAsked.filter((a) => a.id !== id),
       posts: prev.posts.filter((p) => p.groupId !== id || p.authorId === you),
+      ...(chat ? { conversations: prev.conversations.filter((c) => c.id !== chat.id), messages: prev.messages.filter((m) => m.conversationId !== chat.id) } : {}),
     });
     setState(without);
     if (!live(you)) return;
@@ -369,6 +385,7 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
           feedGroups,
           feedGroupsAsked: asked && !prev.feedGroupsAsked.some((a) => a.id === id) ? [...prev.feedGroupsAsked, asked] : prev.feedGroupsAsked,
           posts: [...prev.posts, ...itsPosts.filter((p) => !have.has(p.id))],
+          ...(chat && !prev.conversations.some((c) => c.id === chat.id) ? { conversations: [chat, ...prev.conversations], messages: [...prev.messages, ...itsMessages] } : {}),
         };
       });
       // Only its answer may have been lost: what the server says now settles it, and its posts go if you are out after all.

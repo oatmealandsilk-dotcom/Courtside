@@ -3292,6 +3292,27 @@ const STEPS = [
     expect: [{ text: 'week group streak' }, { text: 'This week' }],
   },
   {
+    // Groups first (Dec 28, owner's pick; features/messages/GroupCards): a group's card opens its chat, two times are
+    // asked from the "+" (features/messages/AskWhenSheet), and the chat's "…" opens the group's own page.
+    name: 'group-chat',
+    title: 'Messages: a group’s chat, Ask when, and its page',
+    async run(page) {
+      await page.goto('/messages?as=you');
+      await page.waitFor({ text: 'Your groups' }, 45000);
+      await page.tap({ label: /^Open Wakefield crew/ });
+      await page.tap({ label: /^More: set up a hit/ });
+      await page.tap({ label: 'Ask when' });
+      await page.waitFor({ text: 'Pick 2 to 4 times. Everyone here votes on one.' });
+      await page.tap({ label: / 9am$/ });
+      await page.tap({ label: / 6pm$/ });
+      await page.tap({ text: 'Ask' });
+      await page.gone({ text: 'Pick 2 to 4 times. Everyone here votes on one.' });
+      await page.tap({ label: 'Group details' });
+      await page.waitFor({ text: 'Next hit' }, 15000);
+    },
+    expect: [{ text: 'Photos and clips' }, { text: 'Next hit' }],
+  },
+  {
     // The group number (Dec 27, owner: "Group number is sick but also find a way to include pics and videos like
     // memories"; features/practiceGroup/GroupNumber): your hours out and back in, then a memory whole screen, and back.
     name: 'group-number',
