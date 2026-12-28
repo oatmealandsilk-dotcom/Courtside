@@ -2948,7 +2948,7 @@ const STEPS = [
       await page.waitFor({ text: /places to play around Los Angeles/ }, 15000);
       await sleep(600);
       await page.tap({ text: 'Continue' });
-      await page.waitFor({ text: 'How good are you?' });
+      await page.waitFor({ text: 'What’s your level?' });
       await sleep(900);
       await page.tap({ label: 'Casual. I can rally and play sets' });
       await page.waitFor({ text: 'How long have you played?' });
