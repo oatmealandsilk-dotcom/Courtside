@@ -366,7 +366,7 @@ function NotificationsBody() {
   const styles = useThemedStyles(styleDefinitions);
   // Join, Accept and Log it at the right of the alert, with a small x (features/inspo/alerts; 'off' is today).
   const onRow = useAlertsLook();
-  const { notifications, users, posts, stories, hitRequests, conversations, questions, currentUserId, currentUser, followRequests, followingIds, followedCourts, sessionTags, detectedActivities, feedGroups, feedGroupInvites, actions, blockedIds, sessions, autoLogSharing } = useApp();
+  const { notifications, users, posts, stories, hitRequests, conversations, questions, currentUserId, currentUser, followRequests, followingIds, followedCourts, sessionTags, detectedActivities, feedGroups, feedGroupsOn, feedGroupInvites, actions, blockedIds, sessions, autoLogSharing } = useApp();
   // Tracker sessions the server logged for you (migration 185), by the tracker session's id.
   const autoLogged = useMemo(() => new Set(sessions.filter((x) => x.autoLogged && x.activityId).map((x) => x.activityId!)), [sessions]);
   // Held back by the server until you choose (Post.autoHeld, migration 193), by the tracker session's id.
@@ -466,6 +466,13 @@ function NotificationsBody() {
   // "New hit at Alder Park" opens the map on that court: where it is comes from the courts you follow.
   const courtRows = notifications.some((n) => n.kind === 'court-activity');
   useEffect(() => { if (courtRows && followedCourts === null) void actions.loadFollowedCourts(); }, [courtRows, followedCourts, actions]);
+  // Your group's week says its name and shows its people, from your groups: asked for once when they are not here yet.
+  const recapRows = notifications.some((n) => n.kind === 'group-recap');
+  useEffect(() => { if (recapRows && feedGroupsOn === null) void actions.loadFeedGroups(); }, [recapRows, feedGroupsOn, actions]);
+  // Its people this phone has not met yet, so their faces are there too.
+  const recapPeople = feedGroups.filter((g) => notifications.some((n) => n.kind === 'group-recap' && n.targetId === g.id))
+    .flatMap((g) => g.members.slice(0, CREW_FACES).map((m) => m.id)).filter((id) => !users.some((u) => u.id === id)).join();
+  useEffect(() => { if (recapPeople) void actions.loadPeople(recapPeople.split(',')); }, [recapPeople, actions]);
   // Where a row takes you: the very thing it is about, worked out at the tap with what the app holds then
   // (features/notifications/whereTo, the same answer the phone's alerts and the pop-ups give; goTo opens it).
   // Nothing while the row's own answer is being saved, for the same reason as openUnsure: Accept tapped twice opened the tag.

@@ -93,7 +93,7 @@ begin
       if streak > 0 and r.alerts then
         perform public.send_push_grouped(r.user_id, r.group_name,
           case when streak = 1 then 'Everyone kept their promise last week.' else 'Everyone kept their promise. That’s ' || streak || ' weeks in a row.' end,
-          '/practice-group?group=' || r.group_id, 'practice-recap-' || r.group_id::text);
+          '/practice-group', 'practice-recap-' || r.group_id::text);
       end if;
     exception when others then
       raise warning 'group recap for %: %', r.user_id, sqlerrm;
