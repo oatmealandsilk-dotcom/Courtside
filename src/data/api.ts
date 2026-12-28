@@ -24,7 +24,7 @@ import { CURRENT_USER_ID, users } from './mock/users';
 import { DEMO_AFFILIATES, demoAffiliateStats, demoInviteSummary, demoInvitees } from './mock/invites';
 import { ladderCount } from '@/features/invite/affiliate';
 import { demoPicksInviteSummary, demoRewardPicksSeed } from './mock/rewardPicks';
-import { DEMO_HITS_OF_YOURS, demoHitChat, demoHitNotifications, demoHits } from './mock/hits';
+import { DEMO_HITS_OF_YOURS, demoHitChat, demoHitNotifications, demoHits, demoPastHitChat } from './mock/hits';
 import { demoGroupInviteNotifications } from './mock/groupInvites';
 import { isMapCourtId } from '@/features/places/courtName';
 import { milesBetween } from '@/features/players/geo';
@@ -355,8 +355,8 @@ export async function fetchBootstrap(): Promise<Bootstrap> {
       coachResults,
       coachReviews,
       // The demo's hit chat (Sam's hit, called off) only without a database, and not for a player who has just joined.
-      conversations: supabase || fresh ? conversations : [demoHitChat.conversation, ...conversations],
-      messages: supabase || fresh ? messages : [...messages, ...demoHitChat.messages],
+      conversations: supabase || fresh ? conversations : [demoHitChat.conversation, demoPastHitChat.conversation, ...conversations],
+      messages: supabase || fresh ? messages : [...messages, ...demoHitChat.messages, ...demoPastHitChat.messages],
       // The demo's tracker session and its "Tennis detected" row, two of the
       // map's alerts, a tag of you and a like. Only without a database: a real
       // account's come from the server.

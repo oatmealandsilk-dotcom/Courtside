@@ -1452,6 +1452,8 @@ export interface Conversation {
    * Nothing changes for anyone else. Only you can see it.
    */
   hiddenAt?: string;
+  /** A hit's own chat: when that hit is, and whether it was called off (features/hits/pastHits). Missing on any other chat. */
+  hits?: { startsAt: string; cancelled?: boolean }[];
   messageIds: ID[];
   updatedAt: string;
   /** Messages from other people the current user has not opened (event lines never count). */

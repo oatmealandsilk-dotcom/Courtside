@@ -85,6 +85,24 @@ export const demoHitNotifications: Notification[] = [
 ];
 
 /**
+ * The chat of a hit you played with Priya four days ago: a hit's chat leaves the main Messages list a day after the hit,
+ * so it is under Past hits (features/hits/pastHits).
+ */
+export const demoPastHitChat: { conversation: Conversation; messages: Message[] } = {
+  conversation: {
+    id: 'cv-hit-past', participantIds: ['u-priya', CURRENT_USER_ID], isGroup: true, title: `Hit · ${at(4).name}`,
+    createdBy: 'u-priya', adminIds: ['u-priya'], hits: [{ startsAt: daysFromNowAt(-4, 17) }],
+    messageIds: ['m-past-1', 'm-past-2', 'm-past-3'],
+    updatedAt: daysFromNowAt(-4, 19), unreadCount: 0,
+  },
+  messages: [
+    { id: 'm-past-1', conversationId: 'cv-hit-past', senderId: CURRENT_USER_ID, body: 'You’re in for the hit', createdAt: daysFromNowAt(-5, 12), kind: 'system', event: { type: 'joined' } },
+    { id: 'm-past-2', conversationId: 'cv-hit-past', senderId: CURRENT_USER_ID, body: 'On court 2, by the gate.', createdAt: daysFromNowAt(-4, 16), kind: 'text' },
+    { id: 'm-past-3', conversationId: 'cv-hit-past', senderId: 'u-priya', body: 'Good hit today. Your backhand is getting mean.', createdAt: daysFromNowAt(-4, 19), kind: 'text' },
+  ],
+};
+
+/**
  * The chat Sam's hit made when you joined it ("Hit · <court>", migration
  * 54): your join, a few words to sort it out, then Sam calling it off, and
  * the line the server writes when a hit is called off.

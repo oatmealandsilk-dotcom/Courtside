@@ -2427,7 +2427,8 @@ const STEPS = [
     async run(page) {
       await page.tap({ label: /^Messages/ });
     },
-    expect: [{ label: /^Open conversation with / }, { label: 'Start a new message' }],
+    // Past hits: the demo's four-day-old hit has its chat put away there (features/hits/pastHits).
+    expect: [{ label: /^Open conversation with / }, { label: 'Start a new message' }, { text: 'Past hits' }],
   },
   {
     name: 'chat',

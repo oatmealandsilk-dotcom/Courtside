@@ -2015,6 +2015,8 @@ function inOrder(ids: ID[], byId: Map<ID, Message>): Message[] {
 const chatDetails = (c: Conversation) => ({
   participantIds: c.participantIds, isGroup: c.isGroup, title: c.title, createdBy: c.createdBy,
   adminIds: c.adminIds, photoUrl: c.photoUrl, mutedUntil: c.mutedUntil,
+  // Only when the answer has them: one that came without them says nothing about its hit.
+  ...(c.hits ? { hits: c.hits } : {}),
 });
 
 /**
