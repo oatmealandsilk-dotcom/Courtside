@@ -9,7 +9,7 @@ import { CourtSearch, type CourtsState } from '@/components/CourtSearch';
 import { DottedRule, Field } from '@/components/ui';
 import { ChipStrip, Chips, Fine, Section, SheetTitle, Submit, Tiles, formBody } from '@/components/sheet/SheetForm';
 import type { HitAudience, HitRequest, ID, User } from '@/data/types';
-import { EVERYONE_FRIENDS_LINE, opensAtFor, savedUntilFor, spotsFor } from '@/features/hits/audience';
+import { EVERYONE_FRIENDS_LINE, MAX_SPOTS, opensAtFor, savedUntilFor, spotsFor } from '@/features/hits/audience';
 import { FLEXIBLE_COURT, FLEXIBLE_LINE, FLEXIBLE_TITLE, flexiblePlace, nearWord } from '@/features/hits/flexible';
 import { markJustPosted } from '@/features/hits/hitTips';
 import { groupName } from '@/features/messages/groupRules';
@@ -27,7 +27,7 @@ import { CourtMapSnapshots } from '@/components/map/CourtMapThumb';
 import { Fold, useFoldTogether } from '@/components/ui/Fold';
 import { HeightGlide } from '@/components/ui/HeightGlide';
 import { CourtHeader, CourtStrip, FlexibleRow, brandOn, FormRowE, GamePick, GroupsLine, HalfSwitch, HereHint, HourGrid, PillsE, StepperE, WeekRow, WhenHeading } from '@/components/hits/HitFormE';
-import { GamePanel, JoinInstead, LINE_MS, Line, WhenPanel, WhereList, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
+import { GamePanel, JoinInstead, LINE_MS, Line, PlayersLine, WhenPanel, WhereList, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
 import { anytimeOn, dayMoment, isAnytime } from '@/features/hits/anytime';
 import type { DayItem } from '@/components/hits/DayStrip';
 import type { WheelItem } from '@/components/hits/WhenWheel';
@@ -441,9 +441,11 @@ export default function NewHit() {
   const pickDay = (d: number) => { if (d !== day) { haptics.untap(); setDay(d); } };
   const pickHour = (h: number) => { if (h !== hour) { haptics.untap(); setHour(h); } };
   const pickHalf = (m: 'hour' | 'half' | undefined) => { if (m && (m === 'half') !== half) { haptics.untap(); setHalf(m === 'half'); } };
-  const pickFormat = (f: HitRequest['format'] | undefined) => { if (!f || f === format) return; haptics.untap(); setFormat(f); setSpots(f === 'doubles' ? 3 : 1); };
+  // A number of players you chose yourself stays when the game changes; else it is the game's own.
+  const countSet = useRef(false);
+  const pickFormat = (f: HitRequest['format'] | undefined) => { if (!f || f === format) return; haptics.untap(); setFormat(f); if (!countSet.current) setSpots(f === 'doubles' ? 3 : 1); };
   const pickLevel = (v: 'any' | 'mine' | undefined) => { if (v && v !== level) { haptics.untap(); setLevel(v); } };
-  const nudge = (by: 1 | -1) => { haptics.untap(); setSpots((n) => Math.min(3, Math.max(1, n + by))); };
+  const nudge = (by: 1 | -1) => { haptics.untap(); countSet.current = true; setSpots((n) => Math.min(MAX_SPOTS, Math.max(1, n + by))); };
   // A hairline under the title once the form has scrolled beneath it, so the two never run together.
   const [scrolled, setScrolled] = useState(false);
   // The small menu the "Who sees it" row opens.
@@ -476,7 +478,7 @@ export default function NewHit() {
         <Ionicons name="remove" size={18} color={colors.text} />
       </Pressable>
       <Text style={styles.stepValue} accessibilityLiveRegion="polite">{spots}</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel="One more" disabled={spots >= 3} hitSlop={4} onPress={() => nudge(1)} style={({ pressed }) => [styles.step, spots >= 3 && styles.stepOff, pressed && styles.stepPressed]}>
+      <Pressable accessibilityRole="button" accessibilityLabel="One more" disabled={spots >= MAX_SPOTS} hitSlop={4} onPress={() => nudge(1)} style={({ pressed }) => [styles.step, spots >= MAX_SPOTS && styles.stepOff, pressed && styles.stepPressed]}>
         <Ionicons name="add" size={18} color={colors.text} />
       </Pressable>
     </View>
@@ -793,9 +795,10 @@ export default function NewHit() {
                 {typed.trim() ? null : <WhereList rows={whereRows} chosen={place ? keyOf(place) : null} onPick={pickWhere} />}
               </Line>
               <Line name="Game" state={lineState('game')} together={together} onToggle={() => toggle('game')} rule={ruleAbove('game', 'where')} onLayout={placed('game')}
-                icon={(c) => <Ionicons name="tennisball-outline" size={21} color={c} />} title={`${FORMAT_LABEL[format]}, ${levelWord}`} sub={`You need ${spots} ${spots === 1 ? 'player' : 'players'}`}>
-                <GamePanel format={format} onFormat={(f) => pickFormat(f)} level={level} onLevel={(v) => pickLevel(v)} rating={rating} levelHint={levelHint1} spots={spots} onStep={nudge} />
+                icon={(c) => <Ionicons name="tennisball-outline" size={21} color={c} />} title={`${FORMAT_LABEL[format]}, ${levelWord}`} sub={levelHint1 ?? 'Anyone can join'}>
+                <GamePanel format={format} onFormat={(f) => pickFormat(f)} level={level} onLevel={(v) => pickLevel(v)} rating={rating} levelHint={levelHint1} />
               </Line>
+              <PlayersLine spots={spots} onStep={nudge} state={openLine ? 'small' : 'rest'} together={together} rule={openLine !== 'game'} />
               <View>
                 <InviteSuggestions picked={picked} onPicked={setPicked} first={askedIds} today={day === 0} rows={INVITE_ROWS} nudged={nudged === 'invite'}
                   onSearch={() => { Keyboard.dismiss(); setInvitePage('search'); }} onSeeAll={() => { Keyboard.dismiss(); setInvitePage('list'); }} />
@@ -935,7 +938,7 @@ export default function NewHit() {
                   <FormRowE first label="Level" hint={levelHint} right={rating ? (
                     <PillsE label="Level" value={level} onChange={pickLevel} options={[{ value: 'mine', label: `Around ${rating.toFixed(1)}` }, { value: 'any', label: 'Any' }]} />
                   ) : <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.eValueText}>Any level</Text>} />
-                  <FormRowE label="Players needed" hint="Not counting you" right={<StepperE value={spots} min={1} max={3} onStep={nudge} />} />
+                  <FormRowE label="Players needed" hint="Not counting you" right={<StepperE value={spots} min={1} max={MAX_SPOTS} onStep={nudge} />} />
                   <FormRowE label="Who sees it" onPress={() => { haptics.untap(); openMenu(); }} a11y={`Who sees it: ${nameOf(audience, forFriends)}. Opens the choices`} right={(
                     <View style={styles.eValue}>
                       <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.eValueText} numberOfLines={1}>{nameOf(audience, forFriends)}</Text>
@@ -1126,7 +1129,7 @@ export default function NewHit() {
                   <Ionicons name="remove" size={18} color={colors.text} />
                 </Pressable>
                 <Text style={styles.stepValue} accessibilityLiveRegion="polite">{spots}</Text>
-                <Pressable accessibilityRole="button" accessibilityLabel="One more" disabled={spots >= 3} hitSlop={4} onPress={() => nudge(1)} style={({ pressed }) => [styles.step, spots >= 3 && styles.stepOff, pressed && styles.stepPressed]}>
+                <Pressable accessibilityRole="button" accessibilityLabel="One more" disabled={spots >= MAX_SPOTS} hitSlop={4} onPress={() => nudge(1)} style={({ pressed }) => [styles.step, spots >= MAX_SPOTS && styles.stepOff, pressed && styles.stepPressed]}>
                   <Ionicons name="add" size={18} color={colors.text} />
                 </Pressable>
               </View>

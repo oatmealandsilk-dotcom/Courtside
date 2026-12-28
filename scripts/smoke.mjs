@@ -2687,13 +2687,19 @@ const STEPS = [
     // Dec 28, owner: "The plus button should also have another thing which allows you to add a hit or schedule a hit":
     // + → Schedule a hit opens the same sheet, filled in. Closed again, nothing posted.
     name: 'create-hit',
-    title: 'Create → Schedule a hit: the hit sheet',
+    title: 'Create → Schedule a hit: the hit sheet, 8 players',
     async run(page) {
       await page.tap({ label: 'Create' });
       await page.waitFor({ label: 'Create a post' });
       await page.tap({ label: 'Schedule a hit' });
+      // Players needed, in view with nothing opened, goes up to 7 besides you (Dec 28, owner: "So 8 total").
+      await page.waitFor({ label: '1 player needed' });
+      for (let n = 2; n <= 7; n += 1) {
+        await page.tap({ label: 'One more player' });
+        await page.waitFor({ label: `${n} players needed` });
+      }
     },
-    expect: [{ text: /^(Ready to go|A first guess)\. Tap a line to change it\.$/ }, { text: /^Schedule · .+/ }],
+    expect: [{ text: /^(Ready to go|A first guess)\. Tap a line to change it\.$/ }, { text: /^Schedule · .+/ }, { text: '8 counting you' }],
     after: async (page) => { await page.tap({ label: 'Close' }); await page.gone({ text: /^Schedule · .+/ }); await page.waitFor({ label: 'Community' }); },
   },
   {

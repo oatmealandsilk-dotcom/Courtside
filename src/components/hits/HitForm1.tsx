@@ -13,7 +13,7 @@ import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { InkButton } from '@/components/plain/Plain';
 import type { HitAudience, HitRequest, User } from '@/data/types';
 import { dayMoment, isAnytime } from '@/features/hits/anytime';
-import { AUDIENCES, EVERYONE_FRIENDS_LINE, spotsFor } from '@/features/hits/audience';
+import { AUDIENCES, EVERYONE_FRIENDS_LINE, MAX_SPOTS, spotsFor } from '@/features/hits/audience';
 import { FORMAT_LABEL, daysAhead, hitShort, levelText } from '@/features/hits/format';
 import { useJoinHit } from '@/features/hits/useJoinHit';
 import { clockWords } from '@/features/players/openToHit';
@@ -220,14 +220,13 @@ function Tick({ on, ring = false }: { on: boolean; ring?: boolean }) {
 
 const FORMATS: HitRequest['format'][] = ['singles', 'doubles', 'hit'];
 
-/** The game line, open: Singles, Doubles or Just hitting; the level; how many players are needed. */
-export function GamePanel({ format, onFormat, level, onLevel, rating, levelHint, spots, onStep }: {
+/** The game line, open: Singles, Doubles or Just hitting; and the level. */
+export function GamePanel({ format, onFormat, level, onLevel, rating, levelHint }: {
   format: HitRequest['format']; onFormat: (f: HitRequest['format']) => void;
   level: 'mine' | 'any'; onLevel: (v: 'mine' | 'any') => void;
   /** Your rating, when you have one ("Around 4.0"); none, and the level is any level. */
   rating?: number;
   levelHint?: string;
-  spots: number; onStep: (by: 1 | -1) => void;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const edged = useEdged();
@@ -263,18 +262,45 @@ export function GamePanel({ format, onFormat, level, onLevel, rating, levelHint,
           </View>
         ) : <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.settingValue}>Any level</Text>}
       </View>
-      <View style={[styles.setting, styles.settingRule]}>
-        <View style={styles.settingWords}>
-          <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.settingLabel}>Players needed</Text>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.settingHint}>Not counting you</Text>
+    </View>
+  );
+}
+
+/* -------------------------------- Players -------------------------------- */
+
+/**
+ * How many more players are needed, always in view with its own minus and plus: nothing to open (Dec 28, owner: "Players
+ * needed is tucked away"). Up to MAX_SPOTS besides you. Its second line folds with the other lines' while one is open.
+ */
+export function PlayersLine({ spots, fewest = 1, onStep, state, together, rule = false }: {
+  spots: number; onStep: (by: 1 | -1) => void;
+  /** The fewest it can say: a hit being edited never needs fewer than are in it already. */
+  fewest?: number;
+  state: LineState; together?: FoldTogether; rule?: boolean;
+}) {
+  const styles = useThemedStyles(styleDefinitions);
+  const edged = useEdged();
+  const still = useReducedMotion();
+  const least = spots <= fewest;
+  const most = spots >= MAX_SPOTS;
+  return (
+    <View>
+      <Animated.View pointerEvents="none" style={[styles.rule, eased(still, 'opacity'), { opacity: rule ? 1 : 0 }]} />
+      <View style={styles.head}>
+        <View style={styles.icon}><Ionicons name="people-outline" size={22} color={colors.text} /></View>
+        <View style={styles.words}>
+          <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={2} style={styles.title}>Players needed</Text>
+          <Collapse open={state === 'rest'} duration={LINE_MS} closeDuration={LINE_MS} together={together}>
+            <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={2} style={styles.sub}>{fewest > 1 ? `${fewest} are in already` : `${spots + 1} counting you`}</Text>
+          </Collapse>
         </View>
-        <View style={styles.stepper}>
-          <Pressable accessibilityRole="button" accessibilityLabel="One fewer" disabled={spots <= 1} onPress={() => onStep(-1)} style={({ pressed }) => [styles.step, edged && styles.edge, pressed && styles.shrink]}>
-            <Ionicons name="remove" size={20} color={spots <= 1 ? colors.textFaint : colors.text} />
+        <View style={[styles.stepper, styles.playersStepper]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="One fewer player" accessibilityState={{ disabled: least }} disabled={least} onPress={() => onStep(-1)} style={({ pressed }) => [styles.step, styles.stepOnPage, edged && styles.edge, pressed && styles.shrink]}>
+            <Ionicons name="remove" size={20} color={least ? colors.textFaint : colors.text} />
           </Pressable>
           <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.stepValue} accessibilityLiveRegion="polite" accessibilityLabel={`${spots} ${spots === 1 ? 'player' : 'players'} needed`}>{spots}</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="One more" disabled={spots >= 3} onPress={() => onStep(1)} style={({ pressed }) => [styles.step, edged && styles.edge, pressed && styles.shrink]}>
-            <Ionicons name="add" size={20} color={spots >= 3 ? colors.textFaint : colors.text} />
+          <Pressable accessibilityRole="button" accessibilityLabel="One more player" accessibilityState={{ disabled: most }} disabled={most} onPress={() => onStep(1)} style={({ pressed }) => [styles.step, styles.stepOnPage, edged && styles.edge, pressed && styles.shrink]}>
+            <Ionicons name="add" size={20} color={most ? colors.textFaint : colors.text} />
           </Pressable>
         </View>
       </View>
@@ -326,6 +352,8 @@ const styleDefinitions = StyleSheet.create({
   line: { marginHorizontal: -spacing.sm, paddingHorizontal: spacing.sm, borderRadius: corner(18) },
   // One height for a line with its answer alone, open or not, so nothing in it jumps as the line under the answer folds.
   head: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 50, paddingVertical: spacing.md },
+  // Its buttons are taller than one line of words: they reach into the padding, so it is as tall as the lines round it.
+  playersStepper: { marginVertical: -11, gap: 4 },
   icon: { width: 24, alignItems: 'center' },
   words: { flex: 1, minWidth: 0 },
   // The answer, as each line's words: 17 at medium (the Medium Top Rule), tracking a touch tight.
@@ -364,7 +392,6 @@ const styleDefinitions = StyleSheet.create({
   pillText: { ...font('500'), fontSize: 15, color: colors.textMuted, fontVariant: ['tabular-nums'] },
   pillTextOn: { ...font('600'), color: colors.text },
   setting: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: spacing.md, minHeight: 60, paddingVertical: spacing.sm, paddingHorizontal: spacing.xs },
-  settingRule: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   settingWords: { flexShrink: 1, minWidth: 120, gap: 2 },
   settingLabel: { ...typography.body, fontSize: 16, color: colors.text },
   settingHint: { ...typography.small, fontSize: 14, lineHeight: 19, color: colors.textMuted },
@@ -373,6 +400,7 @@ const styleDefinitions = StyleSheet.create({
   seg: { minHeight: 40, paddingHorizontal: 12, borderRadius: radius.chip, borderWidth: 1.5, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   step: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  stepOnPage: { backgroundColor: colors.surfaceAlt },
   stepValue: { minWidth: 24, textAlign: 'center', fontSize: 18, ...font('600'), color: colors.text, fontVariant: ['tabular-nums'] },
   // Clean only (useEdged): the thin outline round a white ground on the open line's near-white.
   edge: { borderWidth: 1, borderColor: colors.border },
