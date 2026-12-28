@@ -660,6 +660,14 @@ const PAGE_HELPERS = String.raw`
     if (spec.text) return [...document.body.querySelectorAll('*')].filter((el) => matches(ownText(el), spec.text) || (el.children.length === 0 && matches(el.textContent, spec.text)));
     return [];
   };
+  // Inside something still on its way (Dec 27): on a slow machine a page's slide starts late and outlasts data-arriving,
+  // so "6 days", aimed at 36 px to the right, landed on 7. An endless one (a spinner, a pulse) never counts.
+  const moving = (el) => {
+    for (let e = el; e; e = e.parentElement) {
+      if (e.getAnimations().some((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime))) return true;
+    }
+    return false;
+  };
   const topAt = (r) => document.elementFromPoint(
     Math.min(innerWidth - 1, Math.max(0, r.left + r.width / 2)),
     Math.min(innerHeight - 1, Math.max(0, r.top + r.height / 2)),
@@ -687,7 +695,7 @@ const PAGE_HELPERS = String.raw`
         if (!r) continue;
         if (!spec.any && !onTop(el, r)) { covered = covered || { covered: true, by: name(topAt(r)) }; continue; }
         // arriving: on a page just opened, which takes no taps until it has slid in (RouteTransition.web's data-arriving).
-        found.push({ x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, label: el.getAttribute('aria-label'), text: (el.textContent || '').trim().slice(0, 80), arriving: !!el.closest('[data-arriving]') });
+        found.push({ x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, label: el.getAttribute('aria-label'), text: (el.textContent || '').trim().slice(0, 80), arriving: !!el.closest('[data-arriving]') || moving(el) });
       }
       return found[spec.index || 0] || covered;
     },
