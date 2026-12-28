@@ -90,6 +90,11 @@ export const didDays = (r: PracticeGroupRow) => r.goal !== null && r.done >= r.g
 /** "3 days", "1 day". */
 export const daysWords = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
 
+/** The promise as it is made: "I’ll play 4 days this week", "I’ll play every day from Monday". */
+export const promiseWords = (days: number, fromMonday: boolean) => (days === DAYS_MAX
+  ? `I’ll play every day ${fromMonday ? 'from Monday' : 'this week'}`
+  : `I’ll play ${daysWords(days)} ${fromMonday ? 'a week from Monday' : 'this week'}`);
+
 /** The line under the streak: who the week is waiting on. */
 export function weekLine(week: PracticeGroup, name: (id: string) => string, me: string | null): string {
   const counting = week.rows.filter((r) => r.counts);

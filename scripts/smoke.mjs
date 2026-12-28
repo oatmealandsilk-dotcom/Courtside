@@ -3271,7 +3271,7 @@ const STEPS = [
       await page.waitFor({ text: 'Your days this week' }, 15000);
       await page.tap({ label: '6 days' });
       // Held to promise it (owner: "like latent where you hold to keep promise"), then the promise folds away.
-      await page.hold({ label: 'Hold to promise 6 days' }, 2000);
+      await page.hold({ label: 'Hold to promise 6 days' }, 3500);
       await page.waitFor({ text: 'Promise made. Wakefield crew can see it.' }, 10000);
       await page.gone({ label: 'Hold to promise 6 days' });
     },
