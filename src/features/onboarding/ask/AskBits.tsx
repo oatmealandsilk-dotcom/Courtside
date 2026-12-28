@@ -67,26 +67,6 @@ export function AskWords<T extends string>({ label, value, options, onChange }: 
   );
 }
 
-/** The levels in plain words, low to high, each with its number: one tap on the one that sounds like you. */
-export function LevelList({ levels, value, system, onChange }: { levels: { label: string; value: number }[]; value: number | null; system: string; onChange: (next: number) => void }) {
-  const styles = useThemedStyles(styleDefinitions);
-  const at = value === null ? -1 : levels.findIndex((l, i) => value <= l.value || i === levels.length - 1);
-  return (
-    <View accessibilityRole="radiogroup" aria-label="Your level">
-      {levels.map((l, i) => {
-        const on = i === at;
-        return (
-          <Pressable key={l.label} accessibilityRole="radio" accessibilityState={{ checked: on, selected: on }} aria-checked={on} accessibilityLabel={`${l.label}, ${system} ${l.value.toFixed(1)}`} onPress={() => onChange(l.value)} style={({ pressed }) => [styles.level, i > 0 && styles.rowLine, pressed && { opacity: PRESS_DIM }]}>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.levelName, on && styles.levelOn]}>{l.label}</Text>
-            {on ? <Ionicons name="checkmark" size={20} color={colors.brand} /> : null}
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.levelNumber, on && styles.levelOn]}>{l.value.toFixed(1)}</Text>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
-
 /** A short list where one is picked: a line each, a tick on the one that is on. */
 export function AskPick<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (next: T) => void }) {
   const styles = useThemedStyles(styleDefinitions);
@@ -129,6 +109,5 @@ const styleDefinitions = StyleSheet.create({
   level: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 48 },
   pick: { minHeight: 56 },
   levelName: { ...typography.body, fontSize: 16, lineHeight: 22, flex: 1, color: colors.text },
-  levelNumber: { ...typography.body, minWidth: 34, textAlign: 'right', color: colors.textMuted, fontVariant: ['tabular-nums'] },
   levelOn: { ...font('600'), color: colors.text },
 });

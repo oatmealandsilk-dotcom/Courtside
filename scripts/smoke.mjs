@@ -2931,8 +2931,8 @@ const STEPS = [
     title: 'Setup: "How did you find CourtSide?" is optional',
     async run(page) {
       await page.goto('/onboarding?as=you');
-      // One question a page (Dec 25, features/onboarding/ask): the court, the name, the town on a map, the level (one of the list, or
-      // the number typed), and how they hit it, with this question under it.
+      // One question a page (Dec 25, features/onboarding/ask): the court, the name, the town on a map, the level and the years
+      // (four plain answers each, a tap going on to the next), and how they hit it, with this question under it.
       await page.waitFor({ text: 'Pick your court' }, 45000);
       await page.tap({ label: 'Clay' });
       await page.tap({ text: 'Continue' });
@@ -2948,10 +2948,12 @@ const STEPS = [
       await page.waitFor({ text: /places to play around Los Angeles/ }, 15000);
       await sleep(600);
       await page.tap({ text: 'Continue' });
-      await page.waitFor({ text: 'What’s your level?' });
-      await page.tap({ label: 'Dependable strokes, NTRP 3.5' });
-      await sleep(600);
-      await page.tap({ text: 'Continue' });
+      await page.waitFor({ text: 'How good are you?' });
+      await sleep(900);
+      await page.tap({ label: 'Casual. I can rally and play sets' });
+      await page.waitFor({ text: 'How long have you played?' });
+      await sleep(900);
+      await page.tap({ label: '4–9 years' });
       await page.waitFor({ text: 'How do you play?' });
     },
     expect: [{ text: 'How did you find CourtSide?' }, { text: 'Optional' }, { label: 'Instagram' }, { label: 'A friend' }, { label: 'App Store' }, { text: 'Finish' }],
