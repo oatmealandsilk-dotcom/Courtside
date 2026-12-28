@@ -14,7 +14,7 @@ import type { ID } from '@/data/types';
 import { inviteLink } from '@/features/invite/referral';
 import { replaceWithStart } from '@/features/navigation/startTab';
 import { ASK_MEASURE } from '@/features/onboarding/ask/AskPage';
-import { COURT_PHOTOS } from '@/features/onboarding/ask/courtPhotos';
+import { COURT_FOCUS, COURT_PHOTOS } from '@/features/onboarding/ask/courtPhotos';
 import { CREAM, DEEP } from '@/features/onboarding/ask/CourtPick';
 import { HappeningStack } from '@/features/three/HappeningStack';
 import { useHappening } from '@/features/three/happening';
@@ -120,7 +120,10 @@ export default function ThreePage() {
   // A friend's group, joined from their link.
   const joined = !!group && !group.members.some((m) => m.id === currentUserId && m.admin);
   const maySkip = invited || !THREE_LOCKS;
-  const photo = COURT_PHOTOS[currentUser.profile?.preferredSurface ?? 'hard'] ?? COURT_PHOTOS.hard;
+  const surface = currentUser.profile?.preferredSurface ?? 'hard';
+  const photo = COURT_PHOTOS[surface] ?? COURT_PHOTOS.hard;
+  // The part of the picture kept on any screen, as on "Pick your court".
+  const place = { top: COURT_FOCUS[surface] ?? COURT_FOCUS.hard, left: '50%' } as const;
   const rise = (i: number) => (still ? undefined : FadeInDown.delay(120 + i * 70).duration(480).easing(EASE_OUT));
   const title = full ? 'You’re in' : filled ? 'One more to go' : 'Invite two friends';
   const lead = full ? 'Friends who join from your link land in your hitting group.'
@@ -131,10 +134,10 @@ export default function ThreePage() {
     <View style={styles.root}>
       <StatusBar style="light" animated />
       <View style={StyleSheet.absoluteFill} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
-        <Image source={photo} style={styles.photo} contentFit="cover" contentPosition={PLACE} priority="high" />
+        <Image source={photo} style={styles.photo} contentFit="cover" contentPosition={place} priority="high" />
         {full ? null : (
           <Animated.View exiting={still ? undefined : FadeOut.duration(900).easing(EASE_OUT)} style={StyleSheet.absoluteFill}>
-            <Image source={photo} blurRadius={18} style={[styles.photo, styles.glass]} contentFit="cover" contentPosition={PLACE} priority="high" />
+            <Image source={photo} blurRadius={18} style={[styles.photo, styles.glass]} contentFit="cover" contentPosition={place} priority="high" />
             <View style={[StyleSheet.absoluteFill, styles.veil]} />
           </Animated.View>
         )}
@@ -203,8 +206,6 @@ function Quiet({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 
-/** The part of the picture kept on any screen, as on "Pick your court". */
-const PLACE = { top: '41%', left: '50%' } as const;
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: DEEP, overflow: 'hidden' },
   fill: { flex: 1 },
