@@ -74,7 +74,16 @@ export const messages: Message[] = [
     body: 'Voice note',
     createdAt: minutesAgo(25 * 60),
     kind: 'voice',
-    audio: { url: 'demo:voice', ms: 9000 },
+    audio: { url: 'demo:voice', ms: 9000, levels: '4bmtzqk93257hrxvoia4238cmszwnf6323adkqutlh952311' },
+  },
+  {
+    id: 'm-mira-2f',
+    conversationId: 'cv-mira',
+    senderId: 'u-mira',
+    body: 'Voice note',
+    createdAt: minutesAgo(25 * 60 - 3),
+    kind: 'voice',
+    audio: { url: 'demo:voice', ms: 17000, levels: '029frx7a3kznb512hmvq8306dtzyl9314afpsk72028jwoe41' },
   },
   {
     id: 'm-mira-3',
@@ -299,7 +308,7 @@ export const conversations: Conversation[] = [
   {
     id: 'cv-mira',
     participantIds: [CURRENT_USER_ID, 'u-mira'],
-    messageIds: ['m-mira-1', 'm-mira-2', 'm-mira-2b', 'm-mira-2c', 'm-mira-2d', 'm-mira-2e', 'm-mira-3', 'm-mira-4'],
+    messageIds: ['m-mira-1', 'm-mira-2', 'm-mira-2b', 'm-mira-2c', 'm-mira-2d', 'm-mira-2e', 'm-mira-2f', 'm-mira-3', 'm-mira-4'],
     updatedAt: new Date(Date.parse(isoDaysAgo(0, 5)) + 60_000).toISOString(),
     unreadCount: 2,
   },

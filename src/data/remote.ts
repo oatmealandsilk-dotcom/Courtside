@@ -1049,7 +1049,7 @@ const toCoachApplication = (r: CoachApplicationRow): CoachApplication => ({
 /** A chat member's row. `role` came with migration 54 (admin or member); a database without it leaves it out. */
 interface MemberRow { user_id: string; last_read_at: string | null; role?: string | null; read_receipts?: boolean | null }
 interface ConversationRow { id: string; updated_at: string; title?: string | null; is_group?: boolean | null; created_by?: string | null; photo_url?: string | null; feed_group_id?: string | null; conversation_members?: MemberRow[]; messages?: MessageRow[]; hit_requests?: { starts_at: string; cancelled: boolean | null }[] }
-interface MessageRow { id: string; conversation_id: string; sender_id: string; body: string; kind: string; shared_id: string | null; reactions: Record<string, string> | null; created_at: string; edited_at?: string | null; place?: { id?: string; name: string; lat: number; lng: number; count?: unknown } | null; audio_url?: string | null; audio_ms?: number | null; event?: { type?: string; targets?: unknown; title?: string | null; on?: boolean | null; hit?: unknown } | null; photos?: unknown; reply_to_id?: string | null }
+interface MessageRow { id: string; conversation_id: string; sender_id: string; body: string; kind: string; shared_id: string | null; reactions: Record<string, string> | null; created_at: string; edited_at?: string | null; place?: { id?: string; name: string; lat: number; lng: number; count?: unknown } | null; audio_url?: string | null; audio_ms?: number | null; audio_levels?: string | null; event?: { type?: string; targets?: unknown; title?: string | null; on?: boolean | null; hit?: unknown } | null; photos?: unknown; reply_to_id?: string | null }
 
 /**
  * A photo message's photos as the server keeps them ([{path, w, h}], migration
@@ -1107,7 +1107,7 @@ export function toConversations(me: ID, convRows: ConversationRow[], messageRows
       event: system ? toChatEvent(row.event) : undefined,
       reactions: row.reactions && Object.keys(row.reactions).length ? row.reactions : undefined,
       editedAt: row.edited_at ?? undefined,
-      audio: row.audio_url ? { url: media(row.audio_url), ms: row.audio_ms ?? 0 } : undefined,
+      audio: row.audio_url ? { url: media(row.audio_url), ms: row.audio_ms ?? 0, levels: row.audio_levels ?? undefined } : undefined,
       place: row.place && typeof row.place.lat === 'number' && typeof row.place.lng === 'number' ? {
         id: isMapCourtId(row.place.id) ? row.place.id : undefined, name: String(row.place.name ?? 'Court').slice(0, 80), lat: row.place.lat, lng: row.place.lng,
         // How many courts stand there, when the sender's list knew it (newer builds send it).
@@ -2620,12 +2620,17 @@ export const remote = {
       id: message.id, conversation_id: message.conversationId, sender_id: message.senderId, body: message.body,
       kind: message.kind, shared_id: message.sharedId ?? null, created_at: message.createdAt,
       ...(message.place ? { place: message.place } : {}),
-      ...(message.audio ? { audio_url: message.audio.url, audio_ms: Math.round(message.audio.ms) } : {}),
+      ...(message.audio ? { audio_url: message.audio.url, audio_ms: Math.round(message.audio.ms), ...(message.audio.levels ? { audio_levels: message.audio.levels } : {}) } : {}),
       // Only the shelf addresses and sizes go: never a file still on this phone.
       ...(message.photos ? { photos: message.photos.map((p) => ({ path: p.path, w: Math.round(p.w), h: Math.round(p.h) })) } : {}),
     };
     const db = need();
     let { error } = await db.from('messages').insert(message.replyToId ? { ...row, reply_to_id: message.replyToId } : row);
+    // A database without the bars yet (migration 274): the voice note still goes, without them.
+    if (error && row.audio_levels && (error.code === 'PGRST204' || error.code === '42703') && /audio_levels/.test(error.message)) {
+      delete row.audio_levels;
+      ({ error } = await db.from('messages').insert(message.replyToId ? { ...row, reply_to_id: message.replyToId } : row));
+    }
     // A database without replies yet (migration 75): the answer still goes, as a plain message.
     if (error && message.replyToId && (error.code === 'PGRST204' || error.code === '42703') && /reply_to_id/.test(error.message)) {
       ({ error } = await db.from('messages').insert(row));
