@@ -1,8 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { TextBox } from '@/components/ui/TextBox';
-import Reanimated, { Easing, FadeIn, FadeOut, LinearTransition, ZoomIn, runOnJS, ZoomOut, useAnimatedKeyboard, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
-import { EASE_OUT } from '@/theme/motion';
+import Reanimated, { Easing, FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition, ZoomIn, runOnJS, ZoomOut, useAnimatedKeyboard, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { EASE_OUT, SHEET_CLOSE_CURVE, SHEET_CLOSE_MS } from '@/theme/motion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
@@ -50,6 +50,8 @@ const useFooterLift: (less: number) => ViewStyle = Platform.OS === 'web'
  */
 // The footer travels its own height (not the window's, as the slide presets do: on a computer that was
 // off screen for nearly all of it and then popped in), on a shared value so web and phone move alike.
+/** How long the page takes to come up in a phone's browser (the phone app's own: animationDuration in app/_layout.tsx). */
+const RISE_MS = 380;
 const FOOTER_IN_MS = 260;
 const FOOTER_OUT_MS = 220;
 const CHIP_IN = ZoomIn.duration(180).easing(EASE_OUT);
@@ -153,6 +155,7 @@ export default function NewMessage() {
   // flashes): the backdrop darkens and blurs, the box rises and settles.
   const backdrop = useRef<View>(null);
   const box = useRef<View>(null);
+  const page = useRef<View>(null);
   const closing = useRef(false);
   const node = (r: React.RefObject<View | null>) => r.current as unknown as HTMLElement | null;
   useEffect(() => {
@@ -160,10 +163,21 @@ export default function NewMessage() {
     node(backdrop)?.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
     node(box)?.animate?.([{ opacity: 0, transform: 'translateY(8px) scale(0.97)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' });
   }, [isPhone]);
+  // In a phone's browser the page comes up from the bottom over the inbox, and drops back down (Dec 28); on the phone app
+  // the stack does the same (app/_layout.tsx). Before the first paint, so the page never shows in place first.
+  useLayoutEffect(() => {
+    if (!isPhone || Platform.OS !== 'web') return;
+    node(page)?.animate?.([{ transform: 'translateY(100%)' }, { transform: 'none' }], { duration: RISE_MS, easing: 'cubic-bezier(.22,.61,.36,1)' });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const close = () => {
-    if (isPhone || Platform.OS !== 'web') { goBack('/messages'); return; }
+    if (Platform.OS !== 'web') { goBack('/messages'); return; }
     if (closing.current) return;
     closing.current = true;
+    if (isPhone) {
+      const down = node(page)?.animate?.([{ transform: 'none' }, { transform: 'translateY(100%)' }], { duration: SHEET_CLOSE_MS, easing: `cubic-bezier(${SHEET_CLOSE_CURVE.join(',')})`, fill: 'forwards' });
+      if (down) down.onfinish = () => goBack('/messages'); else goBack('/messages');
+      return;
+    }
     node(box)?.animate?.([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.97)' }], { duration: 140, easing: 'ease-in', fill: 'forwards' });
     const out = node(backdrop)?.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: 150, easing: 'ease-in', fill: 'forwards' });
     if (out) out.onfinish = () => goBack('/messages'); else goBack('/messages');
@@ -311,8 +325,9 @@ export default function NewMessage() {
     );
   };
 
+  // Whole from the first frame: only what comes and goes later fades, not the page's own rows as it rises.
   const list = (
-    <>
+    <LayoutAnimationConfig skipEntering>
       {/* Your groups step aside once someone is ticked: they fade while their room closes, and the people glide up. */}
       <GrowRoom from="top">
       {groups.length ? (
@@ -367,15 +382,16 @@ export default function NewMessage() {
         );
       })}
       {!matches.length && !groups.length ? <EmptyState title="No players found" body="Try their name or username." /> : null}
-    </>
+    </LayoutAnimationConfig>
   );
 
   if (isPhone) {
     return (
-      <View style={{ flex: 1 }}>
+      <View ref={page} style={{ flex: 1, backgroundColor: colors.bg }}>
         <Screen
           title="New message"
           compactTitle
+          closes
           onBack={close}
           // "To" and the people picked stay pinned under the title while the list scrolls (Instagram's).
           headerWrapper={(header) => (

@@ -19,8 +19,8 @@ AUTH.add('/watch-nudge');
  * so animating the content here would make it flash behind the sheet.
  */
 const SHEETS = new Set(['/compose', '/share', '/pick-group', '/find-groups', '/group-form', '/group-invite', '/pick-court', '/set-court', '/ask', '/ask-coach', '/comments', '/session-stats', '/who-played', '/post-menu', '/edit-post', '/log-session', '/pick-session', '/session-tag', '/hit-request/new', '/health-share']);
-/** On a computer, New message is a box over the inbox too (on a phone it is a page, and slides). */
-if (isDesktopBrowser()) SHEETS.add('/messages/new');
+/** New message comes up over the inbox by itself: a box on a computer, the whole page on a phone (app/messages/new.tsx). */
+SHEETS.add('/messages/new');
 // A court's own two sheets ("Add what you know", "How is it right now?") sit over its page or card the same way.
 SHEETS.add('/court-report');
 SHEETS.add('/court-now');
@@ -110,7 +110,9 @@ export function RouteTransition({ children }: { children: React.ReactNode }) {
     if (reduceMotionNow()) return giveTaps;
     if (!wentBack && key.endsWith(':grow')) return giveTaps;
     // "Let your watch log it" takes a session sheet's place before it has shown (sessionNudge): it still fades in.
-    if ((SHEETS.has(pathname) || SHEETS.has(beforePath)) && pathname !== '/watch-nudge') return giveTaps;
+    // And a chat opened from New message on a phone, where that is a whole page, slides in as any chat does.
+    const chatFromNew = beforePath === '/messages/new' && !wentBack && pathname.startsWith('/messages/') && !isDesktopBrowser();
+    if ((SHEETS.has(pathname) || SHEETS.has(beforePath)) && pathname !== '/watch-nudge' && !chatFromNew) return giveTaps;
     // Back to Community from another tab: its page never left (the map stays built, Oct 19), so it is
     // simply there, with no fade up from 0.65 in front of what is already drawn (Oct 21).
     if (tabToTab && pathname === '/discuss') return giveTaps;
