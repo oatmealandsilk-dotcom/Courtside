@@ -2558,7 +2558,7 @@ const STEPS = [
     // court link); Schedule a hit offers Flexible under the nearest courts, and once it is picked Schedule is ready.
     // Dec 17 (look 1, "Ready to go": owner, "1 is best show all screens in 1 like the drop downs" and "I like the apple
     // dropdown more where you scroll on their thing for time"): the sheet opens filled in, Schedule ready at once. Where
-    // opens in place with a search; Cypress Hollow is found by name. When opens the day and time wheels: Tomorrow tapped,
+    // opens in place with a search; Cypress Hollow is found by name. When opens the days in a row (Dec 28) and the time wheel: Tomorrow tapped,
     // the time wheel turned to 6pm with the keyboard (End is 10pm, 16 quarter-hours back). Priya's Singles there then is
     // offered with I'm in once the wheel is folded, and not once the game is Doubles (same start, same game). Flexible
     // sits under the courts in Where's list.
@@ -2582,7 +2582,7 @@ const STEPS = [
       await page.waitFor({ label: /^Where: Cypress Hollow Park/ });
       await tapLine(page, { label: /^When: / });
       await page.waitFor({ label: 'Start time' });
-      await page.tap({ text: 'Tomorrow' });
+      await page.tap({ label: /^Tomorrow, / });
       await page.waitFor({ label: /^When: Tomorrow at / });
       // The keyboard's way in (Tab, as on a computer), then End and the up arrow.
       await page.call(() => document.querySelector('[role="slider"][aria-label="Start time"]')?.focus());
