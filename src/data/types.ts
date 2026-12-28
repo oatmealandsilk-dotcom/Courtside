@@ -1430,8 +1430,8 @@ export interface Message {
    * and how many courts stand there when the list knew it.
    */
   place?: { id?: string; name: string; lat: number; lng: number; count?: number };
-  /** Set when kind is 'voice': the recording and how long it runs. */
-  audio?: { url: string; ms: number };
+  /** Set when kind is 'voice': the recording, how long it runs, and how loud it is along the way (features/voice/levels; migration 274). */
+  audio?: { url: string; ms: number; levels?: string };
   /** Set when kind is 'photo': the pictures, in the order they were picked. The words (`body`) are the caption, if any. */
   photos?: ChatPhoto[];
   /**
