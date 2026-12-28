@@ -66,7 +66,7 @@ export function GroupSwitches({ hours, group }: { hours: Hours; group: FeedGroup
     <View>
       {/* Off, it is asked at the top instead, with what it means. */}
       {hours.on ? row('Count my hours', 'Off takes yours out of the group’s number, past weeks too.', saving?.on ?? hours.on, (on) => { void flip({ on }); }) : null}
-      {row('Phone alerts', 'When you’re the last one left, when the group passes last time, and when everyone keeps their promise.', saving?.alerts ?? hours.alerts, (alerts) => { void flip({ alerts }); })}
+      {row('Phone alerts', 'When you’re the last one left this week, and when the group passes last time.', saving?.alerts ?? hours.alerts, (alerts) => { void flip({ alerts }); })}
     </View>
   );
 }

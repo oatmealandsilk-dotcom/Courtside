@@ -1,7 +1,7 @@
 -- CourtSide · migration 274: your group's week (Dec 28, owner: "maybe weekly recap with group").
 --
 -- NOT APPLIED: needs the owner's OK, and the phone update that knows the 'group-recap' row first (an older app would
--- read it as "<your name> updated"). Run it in the Supabase SQL editor as one piece: if the check fails, nothing
+-- read it as "<your name> updated"). The Phone alerts switch (GroupHoursRows) should then say it covers this one too. Run it in the Supabase SQL editor as one piece: if the check fails, nothing
 -- changes. Safe to run more than once. Undo: supabase/rollback/274_undo.sql. Needs 130, 208, 268 and 272.
 --
 -- In plain words: on Tuesday from 8am their own time, everyone who counted in a practice group's last week gets one row
