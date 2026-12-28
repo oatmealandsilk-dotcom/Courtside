@@ -35,7 +35,7 @@ export const TIP_WORDS: Record<TipKey, string> = {
   // Hits (Oct 7, audit item 3): the first open hit card someone else posted
   // that comes into view, pointing at its I'm in; and on your own hit, right
   // after you post your first one, pointing at "No one in yet".
-  'join-hit': 'Tap I’m in to join. A chat opens to sort the details.',
+  'join-hit': 'Tap I’m in to join. You get a chat to sort the details.',
   'hit-posted': 'We’ll tell you when someone’s in.',
   // Never shown as a bubble: Profile's ☰ wears a dot for it until the Theme page is opened (Oct 24, owner).
   theme: 'Pick a court theme.',

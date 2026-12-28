@@ -121,8 +121,7 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
       else showToast({ title: result.error, icon: 'alert-circle-outline' });
       return;
     }
-    if (result.conversationId) router.push(`/messages/${result.conversationId}`);
-    else showToast({ title: 'You’re in', body: `${author?.name.split(' ')[0] ?? 'They'} will see it.`, icon: 'checkmark-circle-outline' });
+    // In: you stay on the hit's page, which now has your seat filled and Open chat (HitCard does the same).
   };
   const cantMakeIt = useLeaveHit(hit);
   const callOff = () => confirm({ title: 'Call off this hit?', message: total ? `It comes off Open hits, and ${total === 1 ? 'the player who’s in gets' : `the ${total} players who are in get`} a note.` : 'It comes off Open hits.', confirmLabel: 'Call it off', destructive: true, onConfirm: () => actions.cancelHit(hit.id) });
@@ -257,7 +256,7 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
           <Pressable accessibilityRole="button" disabled={busy} onPress={() => { void join(); }} style={({ pressed }) => [styles.join, busy && styles.joinBusy, pressed && styles.shrink]}>
             <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.joinText}>{busy ? 'Joining…' : 'I’m in'}</Text>
           </Pressable>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.ctaNote}>{`A chat with ${posterFirst} opens to sort the details.`}</Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.ctaNote}>{`You get a chat with ${posterFirst} to sort the details.`}</Text>
         </View>
       ) : mine ? (
         <View style={styles.pair}>
@@ -280,9 +279,9 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
       ) : canLeave ? (
         <View style={styles.pair}>
           {hit.conversationId ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="You’re in. Open the hit’s chat" onPress={openChat} style={({ pressed }) => [styles.wide, styles.secondary, pressed && styles.shrink]}>
-              <Ionicons name="chatbubble-ellipses-outline" size={17} color={colors.text} />
-              <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.secondaryText}>Chat</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="You’re in. Open the hit’s chat" onPress={openChat} style={({ pressed }) => [styles.wide, styles.openChat, pressed && styles.shrink]}>
+              <Ionicons name="chatbubble-ellipses-outline" size={17} color={colors.bg} />
+              <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.openChatText}>Open chat</Text>
             </Pressable>
           ) : null}
           <Pressable accessibilityRole="button" accessibilityLabel={`Can’t make it. Free your spot in ${posterFirst}’s hit`} onPress={cantMakeIt} style={({ pressed }) => [styles.wide, styles.quietButton, pressed && styles.shrink]}>
@@ -402,6 +401,8 @@ const styleDefinitions = StyleSheet.create({
   ctaNote: { ...typography.small, lineHeight: 18, color: colors.textMuted, textAlign: 'center', marginTop: 10 },
   pair: { flexDirection: 'row', gap: spacing.sm, marginTop: 26 },
   wide: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 50, borderRadius: 12, ...buttonShape.curve, borderWidth: 1 },
+  openChat: { backgroundColor: colors.text, borderColor: colors.text },
+  openChatText: { fontSize: 17, lineHeight: 22, ...font('600'), color: colors.bg },
   secondary: { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
   secondaryText: { fontSize: 17, lineHeight: 22, ...font('600'), color: colors.text },
   quietButton: { backgroundColor: 'transparent', borderColor: colors.border },

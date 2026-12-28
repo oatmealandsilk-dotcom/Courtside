@@ -1160,7 +1160,7 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
    * Invite first or invite only (migration 76): `invitedIds` are invited once
    * it is up (and told); the card in each chat is the caller's to send.
    */
-  postHit: (input: Omit<HitRequest, 'id' | 'authorId' | 'createdAt' | 'joinedIds' | 'conversationId' | 'cancelled' | 'opensAt' | 'savedUntil' | 'savedFor'>) => Promise<ID>;
+  postHit: (input: Omit<HitRequest, 'id' | 'authorId' | 'createdAt' | 'joinedIds' | 'conversationId' | 'cancelled' | 'opensAt' | 'savedUntil' | 'savedFor'>, onTook?: (took: ID[] | null) => void) => Promise<ID>;
   /** "Open to everyone now" on your own invite-first hit. */
   openHitNow: (hitId: ID) => Promise<void>;
   /** "Set court" on your own flexible hit: it is at that court now (and its chat named after it). False when it didn't go through (a note says why). */
@@ -5501,7 +5501,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return remote.fetchTeensToSuggest();
   }, []);
 
-  const postHit = useCallback(async (input: Omit<HitRequest, 'id' | 'authorId' | 'createdAt' | 'joinedIds' | 'conversationId' | 'cancelled' | 'opensAt' | 'savedUntil' | 'savedFor'>): Promise<ID> => {
+  const postHit = useCallback(async (input: Omit<HitRequest, 'id' | 'authorId' | 'createdAt' | 'joinedIds' | 'conversationId' | 'cancelled' | 'opensAt' | 'savedUntil' | 'savedFor'>, onTook?: (took: ID[] | null) => void): Promise<ID> => {
     const me = requireUser();
     const { audience: chosen, includeGroups, invitedIds, ...rest } = input;
     // "Everyone" is the same as saying nothing, so a hit for everyone posts on a database without migration 76.
@@ -5525,6 +5525,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         // Who the server took (never someone blocked, or a teen you don't follow both ways).
         const saving = audience === 'save_spot';
         const took = await (saving ? remote.saveSpots(hit.id, invite) : remote.inviteToHit(hit.id, invite)).catch(() => null);
+        onTook?.(took);
         if (took) setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hit.id ? { ...h, invitedIds: took, ...(saving ? { savedFor: took.length } : {}) } : h)) }));
         else if (saving) {
           // Up for everyone all the same, with nothing kept.
@@ -5538,7 +5539,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       // The hit is up: someone joining it is worth an alert (the "why turn on alerts" card, off until he picks it).
       void askForAlertsAt('hit-posted');
-    }
+    } else if (invite.length) onTook?.(invite);
     return hit.id;
   }, [requireUser]);
 

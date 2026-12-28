@@ -2669,6 +2669,36 @@ const STEPS = [
       await page.gone({ text: 'Edit your hit' });
     },
     expect: [{ text: 'Your hit is changed' }, { text: 'Your hit' }],
+    },
+    {
+    // Dec 28, owner: "to invite ppl it seems kinda hard to find ppl": the likeliest people with Invite in the sheet, and
+    // "See everyone" with your groups and a search over it. Closed again, nothing posted.
+    name: 'hit-invite',
+    title: 'Schedule a hit: invite people',
+    async run(page) {
+      await openHitSheet(page);
+      await page.waitFor({ text: /^Schedule · .+/ });
+      await sheetSettled(page);
+      await page.tap({ label: /^Invite Mira Okafor, / });
+      await page.waitFor({ text: 'Schedule and invite 1' });
+      await page.tap({ label: 'See everyone you can invite' });
+      await page.waitFor({ text: 'People you play with' });
+      await page.tap({ label: /^Invite everyone in JV team, / });
+      await page.waitFor({ text: 'Done · 3 added' });
+      await page.tap({ label: 'Find players to invite' });
+      await page.type('marcus');
+      await page.gone({ text: 'People you play with' });
+      await page.tap({ label: /^Invite Marcus Lee, / });
+      await page.tap({ text: 'Done · 4 added' });
+      await page.gone({ text: 'Done · 4 added' });
+    },
+    expect: [{ text: 'Schedule and invite 4' }, { label: /^Anyone can join\. A spot is saved for 4 players until .+ Change who can join$/ }],
+    after: async (page) => {
+      await page.tap({ label: 'Close' });
+      await page.gone({ text: 'Schedule and invite 4' });
+      if (PHONE_COMMUNITY) await page.tap({ label: 'Go back' });
+      await page.waitFor({ label: 'Community' });
+    },
   },
   {
     // Dec 28, owner: "The plus button should also have another thing which allows you to add a hit or schedule a hit":
