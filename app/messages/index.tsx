@@ -249,6 +249,8 @@ function InboxBody() {
   const emptyCopy =
     // A search that matches no chat says so, in any section: you may well have chats (New message's own words).
     search.trim() ? { title: 'No chats found', body: 'Try their name or username.' }
+    // Your only chats here are past hits: they moved, they are not gone.
+    : (section === 'all' || section === 'groups') && all.some((t) => t.past) ? { title: 'Nothing new here', body: 'Your older hit chats are under Past hits.' }
     : section === 'groups' ? { title: 'No group chats yet', body: 'Start one from New message: pick two or more people.' }
     : section === 'past' ? { title: 'No past hits', body: 'A hit’s chat moves here a day after the hit.' }
     : section === 'coaches' ? { title: 'No coach conversations', body: 'Message a coach from their page and it will show up here.' }
