@@ -11,7 +11,9 @@ import { GroupTile } from '@/features/groups/GroupTile';
 import { HoldToPromise } from '@/features/practiceGroup/HoldToPromise';
 import { KeptPromise } from '@/features/practiceGroup/KeptPromise';
 import { DAYS_MAX, DAYS_MIN, clampDays, daysWords, didDays, promiseWords, weekLine } from '@/features/practiceGroup/practiceGroup';
-import { usePracticeGroup } from '@/features/practiceGroup/usePracticeGroup';
+import { GroupNumber } from '@/features/practiceGroup/GroupNumber';
+import { GroupRecords, GroupSwitches } from '@/features/practiceGroup/GroupHoursRows';
+import { useGroupHours, usePracticeGroup } from '@/features/practiceGroup/usePracticeGroup';
 import * as haptics from '@/lib/haptics';
 import { goBack } from '@/lib/goBack';
 import { show as showToast } from '@/lib/toast';
@@ -20,14 +22,14 @@ import { themes, useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, radius, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 
-const RULES = 'Everyone plays their days by Sunday night and the streak goes up a week. If anyone misses, it goes back to 0. Your group sees how many days you play, not your sessions.';
+const RULES = 'Everyone plays their days by Sunday night and the streak goes up a week. If anyone misses, it goes back to 0. Your group sees how many days you play, not your sessions. Your hours are added to the group’s only if you say so.';
 
 /**
  * Your practice group's week (features/practiceGroup): the streak, your own number of days, and everyone's days so far.
  * With no practice group yet, or opened from another of your groups (`group`), it picks one and your number instead.
  */
 export default function PracticeGroupPage() {
-  const { group: wanted } = useLocalSearchParams<{ group?: string }>();
+  const { group: wanted, pick } = useLocalSearchParams<{ group?: string; pick?: string }>();
   const { feedGroups, feedGroupsOn, currentUserId, actions } = useApp();
   const practice = usePracticeGroup();
   const [failed, setFailed] = useState(false);
@@ -49,7 +51,7 @@ export default function PracticeGroupPage() {
   if (practice === undefined || feedGroupsOn === null) return page(<View style={{ paddingVertical: 60, alignItems: 'center' }}><CourtSpinner size={28} /></View>);
 
   const group = practice ? feedGroups.find((g) => g.id === practice.groupId) : undefined;
-  if (practice && group && !choosing && (!wanted || wanted === group.id)) return page(<Week key={group.id} practice={practice} group={group} />, group.name);
+  if (practice && group && !choosing && (!wanted || wanted === group.id)) return page(<Week key={group.id} practice={practice} group={group} pickFirst={pick === '1'} />, group.name);
   return page(<Choose groups={feedGroups} first={wanted} leaving={group} onPromising={setChoosing} onStarted={(id) => { setChoosing(false); router.setParams({ group: id }); }} />);
 }
 
@@ -66,7 +68,8 @@ function useSetDays() {
 
 /* ------------------------------ The week ------------------------------ */
 
-function Week({ practice, group }: { practice: PracticeGroup; group: FeedGroup }) {
+/** `pickFirst`: opened from Monday’s "Playing 5 days again?", so the days come before the number. */
+function Week({ practice, group, pickFirst }: { practice: PracticeGroup; group: FeedGroup; pickFirst: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const { theme } = useTheme();
   const { currentUserId, users, currentUser } = useApp();
@@ -85,21 +88,7 @@ function Week({ practice, group }: { practice: PracticeGroup; group: FeedGroup }
   const [promising, setPromising] = useState(false);
   const lower = dayOfWeek() > 0 && !!mine?.counts && days < goal;
 
-  return (
-    <View style={styles.page}>
-      <View style={styles.top} accessible accessibilityLabel={`Group streak: ${practice.streak} ${practice.streak === 1 ? 'week' : 'weeks'}. ${weekLine(practice, first, currentUserId)}`}>
-        <Ionicons name="flame" size={44} color={flame} />
-        <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.streak, { color: flame }]}>{practice.streak}</Text>
-        <View style={styles.words}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.strong}>week group streak</Text>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quiet}>{weekLine(practice, first, currentUserId)}</Text>
-        </View>
-      </View>
-      {practice.lastWeekOpen ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.warn}>Last week isn’t finished. Anyone who played and didn’t log it has until tonight.</Text> : null}
-
-      {/* Never as a promise is being made: the days already played may keep it at once, and one moment is enough. */}
-      {!promising && mine && mine.goal !== null && mine.counts && didDays(mine) && currentUserId ? <KeptPromise days={mine.goal} me={currentUserId} week={practice.week} /> : null}
-
+  const daysBlock = (
       <View style={styles.block}>
         <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.section}>Your days this week</Text>
         <DayPicker value={days} onChange={setDraft} />
@@ -119,6 +108,24 @@ function Week({ practice, group }: { practice: PracticeGroup; group: FeedGroup }
           />
         ) : null}
       </View>
+  );
+  const hours = useGroupHours();
+
+  return (
+    <View style={styles.page}>
+      {pickFirst ? daysBlock : null}
+      {/* Never as a promise is being made: the days already played may keep it at once, and one moment is enough. */}
+      {!promising && mine && mine.goal !== null && mine.counts && didDays(mine) && currentUserId ? <KeptPromise days={mine.goal} me={currentUserId} week={practice.week} /> : null}
+      <GroupNumber hours={hours} group={group} />
+      <View style={styles.top} accessible accessibilityLabel={`Group streak: ${practice.streak} ${practice.streak === 1 ? 'week' : 'weeks'}. ${weekLine(practice, first, currentUserId)}`}>
+        <Ionicons name="flame" size={32} color={flame} />
+        <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.streak, { color: flame }]}>{practice.streak}</Text>
+        <View style={styles.words}>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.strong}>week group streak</Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quiet}>{weekLine(practice, first, currentUserId)}</Text>
+        </View>
+      </View>
+      {practice.lastWeekOpen ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.warn}>Last week isn’t finished. Anyone who played and didn’t log it has until tonight.</Text> : null}
 
       <View style={styles.block}>
         <View style={styles.sectionRow}>
@@ -130,8 +137,12 @@ function Week({ practice, group }: { practice: PracticeGroup; group: FeedGroup }
         </View>
       </View>
 
+      {pickFirst ? null : daysBlock}
+      <GroupRecords hours={hours} groupId={group.id} streak={practice.streak} />
+
       <Button label="Log a session" onPress={() => router.push('/log-session')} full />
       <Button label="Invite people" variant="secondary" onPress={() => router.push({ pathname: '/group-invite', params: { id: group.id } })} full />
+      <GroupSwitches hours={hours} group={group} />
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quiet}>{RULES}</Text>
     </View>
   );
@@ -223,7 +234,7 @@ function Choose({ groups, first, leaving, onPromising, onStarted }: { groups: Fe
 const styleDefinitions = StyleSheet.create({
   page: { paddingTop: spacing.md, paddingBottom: spacing.xxl, gap: spacing.lg, width: '100%', maxWidth: 520, alignSelf: 'center' },
   top: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm },
-  streak: { ...typography.display, fontSize: 48, lineHeight: 54, fontVariant: ['tabular-nums'], marginRight: spacing.sm },
+  streak: { ...typography.display, fontSize: 34, lineHeight: 40, fontVariant: ['tabular-nums'], marginRight: spacing.sm },
   words: { flex: 1, minWidth: 0, gap: 2 },
   title: { ...typography.display, fontSize: 26, lineHeight: 31, color: colors.text },
   strong: { ...typography.bodyStrong, color: colors.text },

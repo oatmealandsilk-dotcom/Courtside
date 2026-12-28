@@ -1,5 +1,5 @@
-import type { FeedGroup, ID, PracticeGroup, PracticeGroupRow, PracticeSession } from '@/data/types';
-import { dayOfWeek, weekKey } from '@/features/commit/week';
+import type { FeedGroup, GroupHours, ID, PracticeGroup, PracticeGroupRow, PracticeSession } from '@/data/types';
+import { dayOfWeek, weekKey, weekStart } from '@/features/commit/week';
 import { DAYS_MAX, NEED_GROUP_FORCED } from '@/features/practiceGroup/practiceGroup';
 
 /*
@@ -41,4 +41,26 @@ export function demoPickDays(groupId: ID, days: number): 'now' | 'next' {
   if (monday || days >= mine.days || !mine.counts) { mine = { ...mine, days, next: null, picked: true }; return mine.counts ? 'now' : 'next'; }
   mine = { ...mine, next: days };
   return 'next';
+}
+
+/* The number (migration 272): seven weeks in, ahead of the eight before. Yours are in it already; Mira's, Dev's and June's too. */
+let hours = { on: true, alerts: true };
+export function demoSetGroupHours(set: { on?: boolean; alerts?: boolean }) { hours = { on: set.on ?? hours.on, alerts: set.alerts ?? hours.alerts }; }
+
+const THEIRS = [330, 465, 390, 520, 610, 480, 225];
+const YOURS = [150, 180, 120, 240, 250, 165];
+const BEFORE = [240, 310, 420, 380, 510, 450, 560, 470];
+
+export function demoGroupHours(me: ID, groups: FeedGroup[], sessions: PracticeSession[]): GroupHours | null {
+  const group = groups.find((g) => g.id === mine.groupId);
+  if (!group) return null;
+  const monday = (back: number) => { const d = weekStart(); d.setDate(d.getDate() - back * 7); return weekKey(d); };
+  const base = { groupId: group.id, on: hours.on, alerts: hours.alerts, shown: true, countsFrom: monday(14) };
+  // A group made in this visit has its first week only.
+  const made = group.id === 'g-wakefield';
+  const week = sessions.filter((s) => s.userId === me && s.kind !== 'fitness' && s.day >= weekKey()).reduce((n, s) => n + s.minutes, 0);
+  if (!made) return { ...base, shown: hours.on, countsFrom: mine.counts ? weekKey() : monday(-1), people: hours.on ? 1 : 0, start: weekKey(), weeks: [hours.on && mine.counts ? week : 0], before: null, bestWeek: null, mostDays: null };
+  const weeks = THEIRS.map((n, i) => n + (hours.on ? (i < YOURS.length ? YOURS[i] : week) : 0));
+  const best = weeks.reduce((b, n, i) => (n > weeks[b] ? i : b), 0);
+  return { ...base, people: hours.on ? 4 : 3, start: monday(weeks.length - 1), weeks, before: BEFORE, bestWeek: { week: monday(weeks.length - 1 - best), n: weeks[best] }, mostDays: { week: monday(2), n: 13 } };
 }

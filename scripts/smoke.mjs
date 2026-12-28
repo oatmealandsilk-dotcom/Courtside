@@ -660,6 +660,14 @@ const PAGE_HELPERS = String.raw`
     if (spec.text) return [...document.body.querySelectorAll('*')].filter((el) => matches(ownText(el), spec.text) || (el.children.length === 0 && matches(el.textContent, spec.text)));
     return [];
   };
+  // Inside something still on its way (Dec 27): on a slow machine a page's slide starts late and outlasts data-arriving,
+  // so "6 days", aimed at 36 px to the right, landed on 7. An endless one (a spinner, a pulse) never counts.
+  const moving = (el) => {
+    for (let e = el; e; e = e.parentElement) {
+      if (e.getAnimations().some((a) => a.playState === 'running' && Number.isFinite(a.effect?.getComputedTiming().endTime))) return true;
+    }
+    return false;
+  };
   const topAt = (r) => document.elementFromPoint(
     Math.min(innerWidth - 1, Math.max(0, r.left + r.width / 2)),
     Math.min(innerHeight - 1, Math.max(0, r.top + r.height / 2)),
@@ -687,7 +695,7 @@ const PAGE_HELPERS = String.raw`
         if (!r) continue;
         if (!spec.any && !onTop(el, r)) { covered = covered || { covered: true, by: name(topAt(r)) }; continue; }
         // arriving: on a page just opened, which takes no taps until it has slid in (RouteTransition.web's data-arriving).
-        found.push({ x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, label: el.getAttribute('aria-label'), text: (el.textContent || '').trim().slice(0, 80), arriving: !!el.closest('[data-arriving]') });
+        found.push({ x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, label: el.getAttribute('aria-label'), text: (el.textContent || '').trim().slice(0, 80), arriving: !!el.closest('[data-arriving]') || moving(el) });
       }
       return found[spec.index || 0] || covered;
     },
@@ -3268,17 +3276,39 @@ const STEPS = [
       await page.goto('/groups?as=you');
       await page.waitFor({ text: '3 week group streak' }, 45000);
       await page.tap({ label: 'Group streak, 3 weeks' });
+      // The hours and their photos open the page since Dec 27, so your days are a scroll down.
+      await page.reveal({ text: 'Your days this week' }, 15000);
       await page.waitFor({ text: 'Your days this week' }, 15000);
       await page.tap({ label: '6 days' });
       // Held to promise it (owner: "like latent where you hold to keep promise"), then the promise folds away.
+      await page.reveal({ label: 'Hold to promise 6 days' });
       await page.hold({ label: 'Hold to promise 6 days' }, 3500);
       await page.waitFor({ text: 'Promise made. Wakefield crew can see it.' }, 10000);
       await page.gone({ label: 'Hold to promise 6 days' });
-      await page.waitFor({ text: 'week group streak' });
-      // On a Sunday the demo has played its 6 days by then: the kept promise sits at the top and the button is a scroll down.
       await page.reveal({ text: 'Log a session' });
+      await page.waitFor({ text: 'Log a session' });
+      await page.reveal({ text: 'week group streak' });
     },
-    expect: [{ text: 'This week' }, { text: 'Log a session' }],
+    expect: [{ text: 'week group streak' }, { text: 'This week' }],
+  },
+  {
+    // The group number (Dec 27, owner: "Group number is sick but also find a way to include pics and videos like
+    // memories"; features/practiceGroup/GroupNumber): your hours out and back in, then a memory whole screen, and back.
+    name: 'group-number',
+    title: 'Practice group: the hours, taking yours out, a memory opened',
+    async run(page) {
+      await page.goto('/practice-group?as=you');
+      await page.waitFor({ text: 'Memories' }, 45000);
+      await page.waitFor({ text: { re: '^on court between the four of you since' } }, 15000);
+      await page.eval(`document.querySelector('[aria-label="Count my hours"]').click(); true`);
+      await page.waitFor({ text: 'Add your hours to the group’s number?' }, 15000);
+      await page.tap({ label: 'Add my hours' });
+      await page.gone({ label: 'Add my hours' });
+      await page.tap({ label: { re: '^Open .*photo, ' } });
+      await page.waitFor({ label: 'Open the post' }, 15000);
+      await page.tap({ label: 'Close' });
+    },
+    expect: [{ text: 'Memories' }, { text: { re: '^on court between the four of you since' } }],
   },
   {
     // The week's notice before that lock (?needgroup=soon): it comes up by itself, and Not now goes back to the app.

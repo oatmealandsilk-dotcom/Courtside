@@ -788,6 +788,33 @@ export interface PracticeGroup {
   rows: PracticeGroupRow[];
 }
 
+/**
+ * Your practice group's number (migration 272): the hours its people have played between them, in weeks. One total
+ * for each week, only of the people who said yes.
+ */
+export interface GroupHours {
+  groupId: ID;
+  /** Whether your own hours are in it. */
+  on: boolean;
+  /** Whether this group's phone alerts reach you. */
+  alerts: boolean;
+  /** Whether there is a number to show you: not while it is one other person's alone, nor with someone you are blocked with in it. */
+  shown: boolean;
+  /** How many people's hours are in it. */
+  people: number;
+  /** The Monday your own hours count from. */
+  countsFrom: string;
+  /** The Monday these eight weeks began. */
+  start: string;
+  /** Minutes in each week since then, this one last; empty when not shown. */
+  weeks: number[];
+  /** The eight weeks before, to beat; null when nothing was played in them. */
+  before: number[] | null;
+  /** The most minutes in a week, and the most days, each person's own counted. */
+  bestWeek: { week: string; n: number } | null;
+  mostDays: { week: string; n: number } | null;
+}
+
 /** What a group's invite link shows before you are in it. */
 export interface FeedGroupCard {
   id: ID;
