@@ -332,7 +332,7 @@ export function HereHint({ hit, poster, me, faces, start, format, onJoined }: {
   start: number;
   format: HitRequest['format'];
   /** "I'm in" went through: the page closes, then the hit's chat opens. */
-  onJoined: (open: () => void) => void;
+  onJoined: (say: () => void) => void;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   if (!hit) {
@@ -347,7 +347,7 @@ export function HereHint({ hit, poster, me, faces, start, format, onJoined }: {
   return <HereHit hit={hit} poster={poster} me={me} start={start} format={format} onJoined={onJoined} />;
 }
 
-function HereHit({ hit, poster, me, start, format, onJoined }: { hit: HitRequest; poster?: User; me: string | null; start: number; format: HitRequest['format']; onJoined: (open: () => void) => void }) {
+function HereHit({ hit, poster, me, start, format, onJoined }: { hit: HitRequest; poster?: User; me: string | null; start: number; format: HitRequest['format']; onJoined: (say: () => void) => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const { join, busy } = useJoinHit(hit, { then: onJoined });
   const mine = hit.authorId === me;
