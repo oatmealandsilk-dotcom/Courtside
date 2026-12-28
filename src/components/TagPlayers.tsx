@@ -1,8 +1,9 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { Press } from '@/components/Press';
 import { Avatar, Field } from '@/components/ui';
 import { FormRow } from '@/components/FormRow';
 import { useRevealOnFocus } from '@/lib/keyboardScroll';
@@ -92,11 +93,11 @@ export function TagPlayers({ tagged, onChange, variant = 'button', line = false,
         const who = users.find((u) => u.id === id);
         if (!who) return null;
         return (
-          <Pressable key={id} accessibilityRole="button" accessibilityLabel={`Remove ${who.name}`} onPress={() => onChange(tagged.filter((t) => t !== id))} style={styles.tagChip}>
+          <Press key={id} accessibilityRole="button" accessibilityLabel={`Remove ${who.name}`} onPress={() => onChange(tagged.filter((t) => t !== id))} style={styles.tagChip}>
             <Avatar name={who.name} seed={who.avatarSeed} uri={who.avatarUrl} size={22} />
             <Text style={styles.tagChipText}>{who.name}</Text>
             <Ionicons name="close" size={14} color={colors.textMuted} />
-          </Pressable>
+          </Press>
         );
       })}
     </View>
@@ -108,7 +109,7 @@ export function TagPlayers({ tagged, onChange, variant = 'button', line = false,
     const off = !on && (lockedOut || full);
     const sub = lockedOut ? 'Can’t be tagged' : reason;
     return (
-      <Pressable key={user.id} disabled={off && !lockedOut} accessibilityRole="button" accessibilityState={{ checked: on, disabled: off }} accessibilityLabel={on ? `Untag ${user.name}` : lockedOut ? `${user.name}, can’t be tagged` : `Tag ${user.name}`} onPress={() => tag(user.id)} style={styles.tagResult}>
+      <Press key={user.id} disabled={off && !lockedOut} accessibilityRole="button" accessibilityState={{ checked: on, disabled: off }} accessibilityLabel={on ? `Untag ${user.name}` : lockedOut ? `${user.name}, can’t be tagged` : `Tag ${user.name}`} onPress={() => tag(user.id)} style={styles.tagResult}>
         <View style={off && styles.dim}><Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={32} /></View>
         <View style={[{ flex: 1 }, off && styles.dim]}>
           <Text style={styles.tagName}>{user.name}</Text>
@@ -116,7 +117,7 @@ export function TagPlayers({ tagged, onChange, variant = 'button', line = false,
         </View>
         {lockedOut ? <View style={styles.lockBox}><Ionicons name="lock-closed-outline" size={16} color={colors.textFaint} /></View>
           : <View style={[styles.check, on && styles.checkOn, off && styles.dim]}>{on ? <Ionicons name="checkmark" size={15} color={colors.brandInk} /> : null}</View>}
-      </Pressable>
+      </Press>
     );
   });
   const said = note ? <Text style={styles.note} accessibilityLiveRegion="polite">{note}</Text> : null;
@@ -133,9 +134,9 @@ export function TagPlayers({ tagged, onChange, variant = 'button', line = false,
       <View ref={block} style={[styles.rowBlock, line && styles.rowLine]}>
         <View style={styles.searchRow}>
           <View style={{ flex: 1 }}><Field inputRef={search} value={query} onChangeText={setQuery} placeholder="Search players" accessibilityLabel="Search for players to tag" autoCapitalize="none" autoCorrect={false} /></View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Done tagging" onPress={close} hitSlop={DONE_SLOP} style={DONE_WEB}>
+          <Press reach={false} accessibilityRole="button" accessibilityLabel="Done tagging" onPress={close} hitSlop={DONE_SLOP} style={DONE_WEB}>
             <Text style={styles.cancel}>Done</Text>
-          </Pressable>
+          </Press>
         </View>
         {chips}
         {said}
@@ -156,16 +157,16 @@ export function TagPlayers({ tagged, onChange, variant = 'button', line = false,
       {open ? (
         <View style={styles.searchRow}>
           <View style={{ flex: 1 }}><Field value={query} onChangeText={setQuery} placeholder="Search" /></View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Done tagging" onPress={close} hitSlop={DONE_SLOP} style={DONE_WEB}>
+          <Press reach={false} accessibilityRole="button" accessibilityLabel="Done tagging" onPress={close} hitSlop={DONE_SLOP} style={DONE_WEB}>
             <Text style={styles.cancel}>Done</Text>
-          </Pressable>
+          </Press>
         </View>
       ) : (
-        <Pressable accessibilityRole="button" accessibilityLabel="Tag players" onPress={() => { setOpen(true); setQuery(''); }} style={styles.button}>
+        <Press accessibilityRole="button" accessibilityLabel="Tag players" onPress={() => { setOpen(true); setQuery(''); }} style={styles.button}>
           <Ionicons name="pricetag-outline" size={18} color={colors.brand} />
           <Text style={styles.buttonText}>Tag players</Text>
           {tagged.length ? <Text style={styles.count}>{tagged.length}</Text> : null}
-        </Pressable>
+        </Press>
       )}
       {chips}
       {open ? said : null}

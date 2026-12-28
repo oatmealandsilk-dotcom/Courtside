@@ -1,9 +1,9 @@
-import { PRESS_DIM } from '@/theme/press';
 import React, { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 
+import { Press } from '@/components/Press';
 import { ChallengeEntries } from '@/components/ChallengeEntries';
 import { Wash } from '@/components/Wash';
 import { challengeFor, entriesFor, timeLeft, type Challenge } from '@/features/challenge/weekly';
@@ -77,21 +77,21 @@ export function ChallengePage({ challenge, snug = false }: { challenge: Challeng
             </View>
           ) : (
           <View style={styles.actions}>
-            <Pressable
+            <Press
               accessibilityRole="button"
               accessibilityLabel={posting ? 'Your entry is posting' : `Enter the ${challenge.title} challenge with a clip`}
               accessibilityState={{ disabled: posting }}
               disabled={posting}
               onPress={() => enterChallenge(challenge)}
-              style={({ pressed }) => [styles.primary, posting && styles.primaryBusy, pressed && { opacity: PRESS_DIM }]}
+              style={[styles.primary, posting && styles.primaryBusy]}
             >
               <Ionicons name={posting ? 'cloud-upload-outline' : 'add'} size={18} color={colors.bg} />
               <Text style={styles.primaryText} numberOfLines={1}>{posting ? 'Your entry is posting…' : 'Enter with a clip'}</Text>
-            </Pressable>
+            </Press>
             {entries.length ? (
-              <Pressable accessibilityRole="link" accessibilityLabel={`See all ${entries.length} entries`} onPress={() => router.push('/challenge')} style={({ pressed }) => [styles.secondary, pressed && { opacity: PRESS_DIM }]}>
+              <Press accessibilityRole="link" accessibilityLabel={`See all ${entries.length} entries`} onPress={() => router.push('/challenge')} style={styles.secondary}>
                 <Text style={styles.secondaryText}>{entries.length > 3 ? `All ${entries.length}` : 'See all'}</Text>
-              </Pressable>
+              </Press>
             ) : null}
           </View>
           )}

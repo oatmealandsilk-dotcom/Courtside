@@ -7,6 +7,7 @@ import { Gesture, GestureDetector, ScrollView as GHScrollView } from 'react-nati
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { router } from 'expo-router';
 
+import { Press } from '@/components/Press';
 import { BrandWash, DottedRule } from '@/components/ui';
 import { TileCover } from '@/components/TileCover';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
@@ -344,10 +345,10 @@ function Tabs({ tab, onTab, hits }: { tab: 'play' | 'court'; onTab: (t: 'play' |
   const one = (key: 'play' | 'court', label: string) => {
     const on = tab === key;
     return (
-      <Pressable key={key} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={key === 'play' && hits ? `${label}, ${hits} open ${hits === 1 ? 'hit' : 'hits'}` : label} onPress={() => onTab(key)} style={styles.tab}>
+      <Press key={key} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={key === 'play' && hits ? `${label}, ${hits} open ${hits === 1 ? 'hit' : 'hits'}` : label} onPress={() => onTab(key)} style={styles.tab}>
         <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.tabText, on && styles.tabTextOn]}>{label}{key === 'play' && hits ? <Text style={styles.tabCount}>{` ${hits}`}</Text> : null}</Text>
         <View style={[styles.tabLine, on && styles.tabLineOn]} />
-      </Pressable>
+      </Press>
     );
   };
   return <View accessibilityRole="tablist" style={styles.tabs}>{[one('play', 'Play'), one('court', 'Court')]}</View>;

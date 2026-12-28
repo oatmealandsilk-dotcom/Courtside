@@ -4,6 +4,7 @@ import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withT
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { Press } from '@/components/Press';
 import { PreparingRing } from '@/components/PreparingRing';
 import { RowCourtTile } from '@/components/place/CourtTile';
 import { Fold } from '@/components/ui/Fold';
@@ -19,7 +20,6 @@ import { cancelUpload, finishUpload, setUploadProgress, startUpload, useUploads,
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useApp } from '@/store/AppContext';
-import { PRESS_DIM } from '@/theme/press';
 import { TextScale, buttonShape, colors, radius, spacing, typography } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { pickPhotosFor } from './addPhotos';
@@ -263,9 +263,9 @@ export function AddPhotoPrompt({ post, done = false, onNotNow }: { post: Post; d
         </Reanimated.View>
       </Pressable>
       <Reanimated.View style={[styles.closeWrap, backLook]} pointerEvents={done ? 'none' : 'auto'}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Not now" accessibilityElementsHidden={done} importantForAccessibility={done ? 'no-hide-descendants' : 'auto'} hitSlop={{ top: 0, bottom: 0, left: 2, right: 4 }} onPress={() => onNotNow(post.id)} style={({ pressed }) => [styles.close, pressed && { opacity: PRESS_DIM }]}>
+        <Press accessibilityRole="button" accessibilityLabel="Not now" accessibilityElementsHidden={done} importantForAccessibility={done ? 'no-hide-descendants' : 'auto'} hitSlop={{ top: 0, bottom: 0, left: 2, right: 4 }} onPress={() => onNotNow(post.id)} style={styles.close}>
           <Ionicons name="close" size={16} color={colors.textMuted} />
-        </Pressable>
+        </Press>
       </Reanimated.View>
     </View>
   );

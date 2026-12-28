@@ -1,3 +1,4 @@
+import { Press } from '@/components/Press';
 import { brandShadow } from '@/theme/fillMode';
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { themes, useTheme, useThemedStyles } from '@/theme/ThemeProvider';
@@ -261,9 +262,9 @@ export function MapTopBar({ onBack, query, onQuery, checkIn, results, onPickCour
           {query ? (
             // Faded in and out the way the weather it takes the place of is (never snapped in on the first letter).
             <Animated.View key="clear" entering={FadeIn.duration(180)} exiting={FadeOut.duration(120)}>
-              <Pressable accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={14} onPress={() => onQuery('')} style={styles.searchClear}>
+              <Press accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={14} onPress={() => onQuery('')} style={styles.searchClear}>
                 <Ionicons name="close-circle" size={17} color={colors.textFaint} />
-              </Pressable>
+              </Press>
             </Animated.View>
           ) : weather && !focused ? (
             // Quiet, after a hairline: the sky and the temperature, the way a phone's weather reads.
@@ -691,9 +692,9 @@ export function MapCredit({ style, align = 'left' }: { style?: object; align?: '
           ))}
         </Animated.View>
       ) : null}
-      <Pressable accessibilityRole="button" accessibilityLabel={open ? 'Hide map credits' : 'Map and weather credits'} hitSlop={10} onPress={() => setOpen((v) => !v)} style={styles.credit}>
+      <Press accessibilityRole="button" accessibilityLabel={open ? 'Hide map credits' : 'Map and weather credits'} hitSlop={10} onPress={() => setOpen((v) => !v)} style={styles.credit}>
         <Ionicons name={open ? 'close-circle-outline' : 'information-circle-outline'} size={13} color={colors.textFaint} />
-      </Pressable>
+      </Press>
     </View>
   );
 }
@@ -1388,12 +1389,12 @@ export function PlayerSheet({ placed, following, onClose, onProfile, onMessage, 
     <Animated.View style={[styles.sheet, pull.style]}>
       <View style={styles.grabber} />
       <View style={styles.personRow}>
-        <Pressable accessibilityRole="link" accessibilityLabel={`${user.name}, open profile`} onPress={onProfile} style={styles.faceSlot}>
+        <Press accessibilityRole="link" accessibilityLabel={`${user.name}, open profile`} onPress={onProfile} style={styles.faceSlot}>
           {/* Open to hit, they wear the same green ring here as on their pin. */}
           <OpenRing open={up} size={50}><Avatar name={user.name} seed={user.avatarSeed} size={50} ring={user.isCoach} /></OpenRing>
-        </Pressable>
+        </Press>
         {/* The name opens the profile too, so a card with Ask to hit still reaches it in one tap. */}
-        <Pressable accessibilityRole="link" accessibilityLabel={`${user.name}, open profile`} onPress={onProfile} style={styles.personWords}>
+        <Press accessibilityRole="link" accessibilityLabel={`${user.name}, open profile`} onPress={onProfile} style={styles.personWords}>
           <View style={styles.personTop}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personName} numberOfLines={1}>{shownName(user)}</Text>
             <LevelPill profile={user.profile} userId={user.id} small />
@@ -1406,7 +1407,7 @@ export function PlayerSheet({ placed, following, onClose, onProfile, onMessage, 
           {court ? <View style={styles.openRow}><CourtGlyph size={13} color={colors.court} /><Text style={styles.atCourt} numberOfLines={1}>At {court.name}{hereTill ? ` · here ${hereTill}` : seenAt ? ` · ${agoLabel(seenAt)}` : ''}</Text></View>
             : seenAt || followsYou ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personMeta} numberOfLines={1}>{[seenAt ? activeLabel(seenAt) : null, followsYou ? 'Follows you' : null].filter(Boolean).join(' · ')}</Text> : null}
           {up ? <View style={styles.openRow}><View style={styles.openDot} /><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.openText}>{till ? `Up to hit ${till}` : 'Up to hit today'}</Text></View> : null}
-        </Pressable>
+        </Press>
         {/* Up by the name, where a card's close sits on a phone, rather than floating halfway down the words. */}
         <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={10} onPress={onClose} style={({ pressed }) => [styles.close, styles.closeTop, pressed && styles.closePressed]}>
           <Ionicons name="close" size={17} color={colors.textMuted} />
@@ -1499,9 +1500,9 @@ export function YouSheet({ me, open, until, teen = false, onToggle, onProfile, o
       <View style={styles.grabber} />
       <View style={styles.personRow}>
         {/* Your face opens your profile, as a player's face on their card does (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"): the sheet's own onProfile. */}
-        <Pressable accessibilityRole="link" accessibilityLabel="Open your profile" onPress={onProfile} style={styles.faceSlot}>
+        <Press accessibilityRole="link" accessibilityLabel="Open your profile" onPress={onProfile} style={styles.faceSlot}>
           <OpenRing open={open} size={50} hairline><Avatar name={me.name} seed={me.avatarSeed} size={50} /></OpenRing>
-        </Pressable>
+        </Press>
         <View style={styles.personWords}>
           <View style={styles.personTop}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personName} numberOfLines={1}>You</Text>
@@ -1916,10 +1917,10 @@ export function PlaceSheet({ place, rows, loading, failed, onPickCourt, onRetry,
           ) : failed ? (
             <>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.openNote}>Couldn’t load the courts here. Check your connection.</Text>
-              <Pressable accessibilityRole="button" onPress={onRetry} hitSlop={6} style={styles.lockAction}>
+              <Press accessibilityRole="button" onPress={onRetry} hitSlop={6} style={styles.lockAction}>
                 <Ionicons name="refresh" size={14} color={colors.brand} />
                 <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.lockActionText}>Try again</Text>
-              </Pressable>
+              </Press>
             </>
           ) : (
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.openNote}>No courts on the map here yet.</Text>

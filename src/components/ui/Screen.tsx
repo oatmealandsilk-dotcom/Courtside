@@ -1,10 +1,10 @@
-import { PRESS_DIM } from '@/theme/press';
 import { pageScrollHeld, pageScrolledAt } from '@/features/navigation/scrollQuiet';
 import { remapFor, themes, useThemedStyles } from '@/theme/ThemeProvider';
 import { FadeCopy, FadeSpot, FadeText, type FadeLayer, type FadeStore } from '@/theme/ThemeFade';
 import React, { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ActivityIndicator, Animated, Dimensions, Keyboard, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import * as haptics from '@/lib/haptics';
+import { Press } from '@/components/Press';
 import { PullDisc, usePullDisc } from '@/components/PullDisc';
 import { NATIVE_PULL, REFRESH_NEW } from '@/features/topAlert/topAlertLook';
 import { PULL_DISARM, PULL_DISC, PULL_GAP, PULL_LAND_SLACK, PULL_LINE, PULL_MIN_SPIN, PULL_RETURN, WEB_PULL_LINE, fingerFor, pullFetch, pullRowLift, pullRowOpacity, rubberBand } from '@/lib/pullRefresh';
@@ -406,7 +406,7 @@ const ScreenBody = React.memo(function ScreenBody({
   const titleTight = Platform.OS === 'web' && !titleLines && !onBack && !!webTight && webTight.title === title;
   // What is drawn now, for its layout callback (as titleNow): the title, whether it is stepped down, its usual size.
   const tightNow = useRef({ title, tight: titleTight ? webTight : null, size: 30, narrow: false });
-  tightNow.current = { title, tight: titleTight ? webTight : null, size: (compactTitle || !isPhone ? styles.titleCompact : styles.title).fontSize ?? 22, narrow: windowWidth < 260 };
+  tightNow.current = { title, tight: titleTight ? webTight : null, size: (compactTitle || !isPhone ? styles.titleCompact : styles.title).fontSize ?? 22, narrow: windowWidth < 260 || (windowWidth < 350 && !onBack && !!right) };
   // Whether the keyboard is up. An iPhone says so as the keys start to move;
   // Android only once they have, since its "will" events never fire. Two
   // kinds of page listen. One with a pull strip on an iPhone: with the keys
@@ -788,7 +788,9 @@ const ScreenBody = React.memo(function ScreenBody({
       // A browser this narrow (a phone at 200% zoom, under ~260 CSS px) has no way to shrink the title to one line, and
       // broke "Community" mid-word: the title steps down there, and a step further under 200. Wider windows unchanged.
       style={[compactTitle || !isPhone ? styles.titleCompact : styles.title, titleSmall ? styles.titleCapped : null, titleTight ? styles.titleCompact : null,
-        Platform.OS === 'web' && windowWidth < 260 ? (windowWidth < 200 || titleSmall ? styles.titleCapped : styles.titleCompact) : null,
+        Platform.OS === 'web' && windowWidth < 260 ? (windowWidth < 200 || titleSmall ? styles.titleCapped : styles.titleCompact)
+          // A tab's title beside its three buttons on the smallest phones (320 wide): the bell sat over "Community".
+          : Platform.OS === 'web' && windowWidth < 350 && !onBack && right ? styles.titleCompact : null,
         webOneLine ? TITLE_ONE_LINE : null, titleSqueeze < 1 ? { transform: [{ scale: titleSqueeze }], transformOrigin: 'left center' } : null]}
       // A tab's short fixed title (no way back): one line that shrinks a little rather than breaking a
       // word ("Communit / y") at a large phone text size. A pushed page's title (a way back, often from
@@ -822,11 +824,11 @@ const ScreenBody = React.memo(function ScreenBody({
       constrain(
         <View style={[styles.header, !isPhone && styles.headerWide, headerBelow !== undefined ? { paddingBottom: headerBelow } : null]}>
           {onBack ? (
-            <Pressable
+            <Press reach={false}
               onPress={backOnce(onBack)}
               // Dims the moment it is touched (Oct 11, owner: "the back button in top left corner" felt slow):
-              // the answer comes before the page under it is ready, the way iPhone's own back button does.
-              style={({ pressed }) => [styles.back, BACK_WEB, pressed && { opacity: PRESS_DIM }]}
+              // the answer comes before the page under it is ready, the way iPhone's own back button does, and it eases back (Press).
+              style={[styles.back, BACK_WEB]}
               hitSlop={BACK_SLOP}
               accessibilityRole="button"
               accessibilityLabel={closes ? 'Close' : 'Go back'}
@@ -837,7 +839,7 @@ const ScreenBody = React.memo(function ScreenBody({
                   <FadeSpot store={themeFade} render={(layers) => layers.map((layer) => <ChevronCopy key={layer.key} closes={closes} op={layer.op} color={themes[layer.theme].text} />)} />
                 </View>
               ) : <Ionicons name={closes ? 'close' : 'chevron-back'} size={22} color={colors.text} />}
-            </Pressable>
+            </Press>
           ) : null}
           <View style={styles.headerText}>
             {/* Measured at the usual size: more than one line there, and it steps down, staying down for this

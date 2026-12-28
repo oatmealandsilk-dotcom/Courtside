@@ -3,6 +3,7 @@ import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View, type LayoutCha
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { FoldChevron } from '@/components/ui/FoldChevron';
 import { DragSheet } from '@/components/DragSheet';
 import { CourtSearch, type CourtsState } from '@/components/CourtSearch';
 import { DottedRule, Field } from '@/components/ui';
@@ -916,7 +917,7 @@ export default function NewHit() {
                 <Pressable accessibilityRole="button" accessibilityState={{ expanded: moreOpen }} accessibilityLabel={`More: ${moreWords}`} onPress={() => { haptics.untap(); Keyboard.dismiss(); setMoreOpen((o) => !o); }} style={({ pressed }) => [styles.moreRow, pressed && styles.rowPressed]}>
                   <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.rowTitle}>More</Text>
                   <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.moreWords} numberOfLines={1}>{moreWords}</Text>
-                  <Ionicons name={moreOpen ? 'chevron-up' : 'chevron-down'} size={16} color={colors.textMuted} />
+                  <FoldChevron open={moreOpen} color={colors.textMuted} />
                 </Pressable>
                 {moreOpen ? (
                   <View style={styles.moreBody}>
@@ -956,7 +957,7 @@ export default function NewHit() {
             <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.rowTitle}>{label}</Text>
             <View style={styles.bValue}>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.bValueText, open && styles.bValueOpen, missing && styles.bValueMissing]} numberOfLines={1}>{value}</Text>
-              <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={missing ? colors.brand : colors.textMuted} />
+              <FoldChevron open={open} color={missing ? colors.brand : colors.textMuted} />
             </View>
           </Pressable>
           {open ? <View style={styles.bEditor}>{editor}</View> : null}

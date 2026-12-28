@@ -1,3 +1,4 @@
+import { Press } from '@/components/Press';
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { brandShadow } from '@/theme/fillMode';
 import { LESS_AI, LESS_AI_ROUND2 } from '@/theme/look';
@@ -757,9 +758,9 @@ export default function CommentsSheet() {
                   Replying to {replyingTo.self ? 'your comment' : <Text style={styles.replyingHandle}>{replyingTo.name}</Text>}
                 </Text>
                 {/* 44 to a finger: the slop on an iPhone, padding taken back by margins on the website (it ignores hitSlop). */}
-                <Pressable accessibilityRole="button" accessibilityLabel="Stop replying" hitSlop={14} onPress={stopReplying} style={webHitArea(14)}>
+                <Press reach={false} accessibilityRole="button" accessibilityLabel="Stop replying" hitSlop={14} onPress={stopReplying} style={webHitArea(14)}>
                   <Ionicons name="close" size={16} color={colors.textMuted} />
-                </Pressable>
+                </Press>
               </View>
             ) : null}
             {/* Part of the box, just above the words: it moves only with the box, never on its own (Oct 25). */}

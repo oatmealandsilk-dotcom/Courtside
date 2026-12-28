@@ -7,6 +7,7 @@ import { goBack } from '@/lib/goBack';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { FoldChevron } from '@/components/ui/FoldChevron';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { Tappable } from '@/components/Tappable';
 import { Fold } from '@/components/ui/Fold';
@@ -296,7 +297,7 @@ export default function Health() {
               <Text style={styles.name}>{name}</Text>
               <Text style={styles.line}>{state}</Text>
             </View>
-            {spinner ? <CourtSpinner size={26} /> : <Ionicons name={unfolded ? 'chevron-up' : 'chevron-down'} size={16} color={colors.textFaint} />}
+            {spinner ? <CourtSpinner size={26} /> : <FoldChevron open={unfolded} />}
           </Pressable>
         ) : (
           <View style={styles.row}>

@@ -1,8 +1,8 @@
-import { PRESS_DIM } from '@/theme/press';
 import React, { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { Press } from '@/components/Press';
 import { ChallengeEntries } from '@/components/ChallengeEntries';
 import { enterChallenge } from '@/components/ChallengePage';
 import { EmptyState, Screen } from '@/components/ui';
@@ -42,17 +42,17 @@ export default function ChallengeScreen() {
               <InkButton label={posting ? 'Your entry is posting…' : 'Enter with a clip'} accessibilityLabel={posting ? 'Your entry is posting' : `Enter the ${challenge.title} challenge with a clip`} disabled={posting} onPress={() => enterChallenge(challenge)} />
             </View>
           ) : (
-          <Pressable
+          <Press
             accessibilityRole="button"
             accessibilityLabel={posting ? 'Your entry is posting' : `Enter the ${challenge.title} challenge with a clip`}
             accessibilityState={{ disabled: posting }}
             disabled={posting}
             onPress={() => enterChallenge(challenge)}
-            style={({ pressed }) => [styles.primary, posting && styles.primaryBusy, pressed && { opacity: PRESS_DIM }]}
+            style={[styles.primary, posting && styles.primaryBusy]}
           >
             <Ionicons name={posting ? 'cloud-upload-outline' : 'add'} size={18} color={colors.bg} />
             <Text style={styles.primaryText}>{posting ? 'Your entry is posting…' : 'Enter with a clip'}</Text>
-          </Pressable>
+          </Press>
           )}
         </View>
         {entries.length ? <ChallengeEntries entries={entries} /> : noBoxes(47) ? (

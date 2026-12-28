@@ -13,6 +13,7 @@ import { barBackWith } from '@/features/navigation/barBack';
 import { useFormKeyboard } from '@/lib/keyboardScroll';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { Press } from '@/components/Press';
 import { MediaPicker, pickFromDevice, type PickedMedia } from '@/components/MediaPicker';
 import { GlideHeight, Screen } from '@/components/ui';
 import { useRestKey } from '@/components/ui/restMotion';
@@ -305,9 +306,9 @@ export default function AskCoach() {
   // Only coaches players can find count (a coach also holds their own page before it is listed).
   const watching = coaches.some((c) => c.listed !== false);
   const topics = SPECIALTIES.map((item) => (
-    <Pressable key={item.value} accessibilityRole="tab" accessibilityState={{ selected: specialty === item.value }} onPress={() => setSpecialty(item.value)} hitSlop={TOPIC_REACH} style={[styles.topic, specialty === item.value && styles.topicOn]}>
+    <Press key={item.value} accessibilityRole="tab" accessibilityState={{ selected: specialty === item.value }} onPress={() => setSpecialty(item.value)} hitSlop={TOPIC_REACH} style={[styles.topic, specialty === item.value && styles.topicOn]}>
       <Text style={[styles.topicText, specialty === item.value && styles.topicTextOn]}>{item.label}</Text>
-    </Pressable>
+    </Press>
   ));
 
   return (
@@ -378,11 +379,11 @@ export default function AskCoach() {
               <MediaPicker value={media} onChange={setMedia} noCover selection="video" label="Choose a clip" />
             </Reanimated.View>
           ) : (
-            <Pressable accessibilityRole="button" accessibilityLabel="Add a clip" onPress={() => setFootage(true)} style={styles.addRow}>
+            <Press accessibilityRole="button" accessibilityLabel="Add a clip" onPress={() => setFootage(true)} style={styles.addRow}>
               <Ionicons name="videocam-outline" size={20} color={colors.text} />
               <Text style={styles.addText}>Add a clip</Text>
               <Text style={styles.addNote}>Optional</Text>
-            </Pressable>
+            </Press>
           )}
           </GlideHeight>
         </View>

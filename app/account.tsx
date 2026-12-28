@@ -1,4 +1,5 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
+import { Press } from '@/components/Press';
 import { plainList } from '@/components/plain/settingsCard';
 import React, { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -312,10 +313,10 @@ function PasswordFields({ password, again, onPassword, onAgain, onSubmit }: { pa
           {tick(long, 'At least 6 characters')}
           {tick(same, 'Passwords match')}
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel={show ? 'Hide passwords' : 'Show passwords'} hitSlop={8} onPress={() => setShow((v) => !v)} style={styles.show}>
+        <Press accessibilityRole="button" accessibilityLabel={show ? 'Hide passwords' : 'Show passwords'} hitSlop={8} onPress={() => setShow((v) => !v)} style={styles.show}>
           <Ionicons name={show ? 'eye-off-outline' : 'eye-outline'} size={17} color={colors.textMuted} />
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.showText}>{show ? 'Hide' : 'Show'}</Text>
-        </Pressable>
+        </Press>
       </View>
     </View>
   );
@@ -389,9 +390,9 @@ function ResetPage({ email, onSave }: { email?: string; onSave: (password: strin
                 {error ? <Text style={styles.error}>{error}</Text> : null}
                 <Submit page label="Update password" busy={busy} disabled={!ok} onPress={() => { void save(); }} />
                 {/* A finger's height to hit, drawn where it was: hitSlop on a phone, padding on the website (which ignores it). */}
-                <Pressable accessibilityRole="button" onPress={() => router.replace('/')} hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }} style={[{ alignSelf: 'center' }, webHitArea(14, 8)]}>
+                <Press reach={false} accessibilityRole="button" onPress={() => router.replace('/')} hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }} style={[{ alignSelf: 'center' }, webHitArea(14, 8)]}>
                   <Text style={styles.notNow}>Cancel</Text>
-                </Pressable>
+                </Press>
               </View>
             </>
           )}

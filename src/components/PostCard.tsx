@@ -1,5 +1,6 @@
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
+import { Press } from '@/components/Press';
 import { PlaceLine } from '@/components/PlaceLine';
 import { TaggedLine } from '@/components/TaggedLine';
 import React, { useEffect, useMemo, useState, memo } from 'react';
@@ -321,13 +322,13 @@ function PostCardInner({
           </Tappable>
           {/* A count only once there is one, as on Instagram: no zeros. */}
           {post.likedBy.length + like.delta > 0 ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={`${post.likedBy.length + like.delta} ${post.likedBy.length + like.delta === 1 ? 'like' : 'likes'}, see who`} onPress={() => router.push({ pathname: '/likes', params: { id: post.id } })} style={styles.count}>
+            <Press accessibilityRole="button" accessibilityLabel={`${post.likedBy.length + like.delta} ${post.likedBy.length + like.delta === 1 ? 'like' : 'likes'}, see who`} onPress={() => router.push({ pathname: '/likes', params: { id: post.id } })} style={styles.count}>
               {(state) => (
                 <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.actionText, (state as { hovered?: boolean }).hovered && styles.countHover, (state as { pressed?: boolean }).pressed && styles.addCommentPressed]}>
                   {compactNumber(post.likedBy.length + like.delta)}
                 </Text>
               )}
-            </Pressable>
+            </Press>
           ) : null}
         </View>
         <Tappable onPress={onComment ?? onPress} dim style={styles.action} accessibilityLabel={post.commentIds.length ? `Comments, ${post.commentIds.length}` : 'Comments'}>

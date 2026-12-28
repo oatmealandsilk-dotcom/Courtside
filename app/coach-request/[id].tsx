@@ -1,10 +1,10 @@
-import { PRESS_DIM } from '@/theme/press';
 import React, { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { Press } from '@/components/Press';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { TipComposer } from '@/components/TipComposer';
 import { Avatar, Button, EmptyState, Screen } from '@/components/ui';
@@ -89,7 +89,7 @@ export default function Booking() {
 
   return (
     <Screen title={service?.title ?? 'Booking'} compactTitle onBack={() => goBack(asCoach ? '/coach-bookings' : '/coaches')}>
-      <Pressable accessibilityRole="link" disabled={!other} onPress={() => other && router.push(asCoach ? `/user/${other.id}` : `/coach/${coach?.id}`)} style={styles.who}>
+      <Press accessibilityRole="link" disabled={!other} onPress={() => other && router.push(asCoach ? `/user/${other.id}` : `/coach/${coach?.id}`)} style={styles.who}>
         <Avatar name={other?.name ?? '?'} seed={other?.avatarSeed ?? request.id} uri={other?.avatarUrl} size={44} />
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={styles.whoName}>{asCoach ? `From ${other?.name ?? 'a player'}` : `With ${other?.name ?? 'your coach'}`}</Text>
@@ -100,17 +100,17 @@ export default function Booking() {
         <View style={[styles.pill, request.status === 'answered' && styles.pillDone, overdue && styles.pillLate]}>
           <Text style={[styles.pillText, request.status === 'answered' && styles.pillTextDone]}>{overdue ? 'Late' : statusLabel(request, asCoach)}</Text>
         </View>
-      </Pressable>
+      </Press>
       {open && request.dueAt ? <Text style={[styles.due, overdue && { color: colors.danger }]}>{overdue ? `Was due ${dueText(request.dueAt)}` : `Answer due ${dueText(request.dueAt)}`}</Text> : null}
 
       <Text style={styles.label}>{asCoach ? 'Their question' : 'Your question'}</Text>
       <View style={styles.card}>
         <Text style={styles.body}>{request.question}</Text>
         {request.videoUrl ? (
-          <Pressable accessibilityRole="button" onPress={watch} style={({ pressed }) => [styles.video, pressed && { opacity: PRESS_DIM }]}>
+          <Press accessibilityRole="button" onPress={watch} style={styles.video}>
             <Ionicons name="play-circle" size={22} color={colors.brand} />
             <Text style={styles.videoText}>Watch the video</Text>
-          </Pressable>
+          </Press>
         ) : request.videoLabel ? <Text style={styles.meta}>{request.videoLabel}</Text> : null}
       </View>
 
@@ -131,9 +131,9 @@ export default function Booking() {
             maxLength={8000}
             onSubmit={(text) => actions.answerBooking(request.id, text)}
           />
-          <Pressable accessibilityRole="button" onPress={refund} disabled={busy} hitSlop={6} style={styles.quiet}>
+          <Press reach={false} accessibilityRole="button" onPress={refund} disabled={busy} hitSlop={6} style={styles.quiet}>
             {withWebReach(<Text style={styles.quietText}>Cannot take this one? Decline and refund</Text>, 6)}
-          </Pressable>
+          </Press>
         </View>
       ) : request.status === 'awaiting-payment' ? (
         <Text style={styles.note}>This booking was never paid for, so it has not gone to {otherFirst}.</Text>
@@ -146,9 +146,9 @@ export default function Booking() {
         </View>
       )}
       {asSupport ? (
-        <Pressable accessibilityRole="button" onPress={refund} disabled={busy} hitSlop={6} style={styles.quiet}>
+        <Press reach={false} accessibilityRole="button" onPress={refund} disabled={busy} hitSlop={6} style={styles.quiet}>
           {withWebReach(<Text style={styles.quietText}>Admin: refund this booking</Text>, 6)}
-        </Pressable>
+        </Press>
       ) : null}
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {/* Once you have reviewed this coach there is nothing left to do on their page. */}

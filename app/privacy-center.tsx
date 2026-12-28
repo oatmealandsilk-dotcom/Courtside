@@ -5,6 +5,7 @@ import { router } from 'expo-router';
 import { goBack } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { Press } from '@/components/Press';
 import { Screen, Toggle } from '@/components/ui';
 import { useApp } from '@/store/AppContext';
 import { isSupabaseConfigured } from '@/lib/supabase';
@@ -139,10 +140,10 @@ export default function PrivacyCentre() {
         </View>
       </View>
 
-      <Pressable accessibilityRole="link" onPress={() => openLegal('privacy')} hitSlop={8} style={styles.policy}>
+      <Press accessibilityRole="link" onPress={() => openLegal('privacy')} hitSlop={8} style={styles.policy}>
         <Text style={styles.policyText}>{isSupabaseConfigured ? 'Read the full privacy policy' : 'Demo build: nothing leaves this device. Privacy policy'}</Text>
         <Ionicons name="open-outline" size={14} color={colors.textFaint} />
-      </Pressable>
+      </Press>
     </Screen>
   );
 }

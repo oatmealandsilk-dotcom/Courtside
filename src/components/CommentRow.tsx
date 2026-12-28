@@ -7,6 +7,7 @@ import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 
+import { Press } from '@/components/Press';
 import { Avatar } from '@/components/ui/Avatar';
 import { RichText } from '@/components/RichText';
 import { StreakFlame } from '@/components/StreakFlame';
@@ -164,9 +165,9 @@ export function CommentRow({ comment, big = false, plain = false, reply = false,
   const holdHint = deleteOwn ? 'Hold to delete it' : moderate ? (comment.removed ? 'Hold to restore it' : 'Hold to take it down') : deleteTheirs ? 'Hold to delete or report it' : report ? 'Hold to report' : undefined;
   return (
     <View style={[styles.row, reply && { marginLeft: replyIndent(big, plain) }]} onLayout={onLayout ? (e) => onLayout(e.nativeEvent.layout.y) : undefined}>
-      <Pressable accessibilityRole="link" accessibilityLabel={who ? `Open ${who.name}'s profile` : undefined} onPress={openProfile}>
+      <Press accessibilityRole="link" accessibilityLabel={who ? `Open ${who.name}'s profile` : undefined} onPress={openProfile}>
         <Avatar name={who?.name ?? '?'} seed={who?.avatarSeed ?? comment.authorId} uri={who?.avatarUrl} size={plain ? (reply ? PLAIN_REPLY_FACE : PLAIN_FACE) : reply ? (big ? 30 : 24) : big ? 40 : 32} />
-      </Pressable>
+      </Press>
       <View style={styles.body}>
         <Pressable accessibilityRole={onPressBody || hold ? 'button' : undefined} accessibilityHint={holdHint} onPress={onPressBody} onLongPress={hold} delayLongPress={400} disabled={!onPressBody && !hold} style={({ pressed }) => [styles.bodyPress, pressed && !!hold && styles.bodyHeld]}>
           {/* Who, their streak's flame (3 days or more), when: one line, the name giving way first. */}
@@ -189,9 +190,9 @@ export function CommentRow({ comment, big = false, plain = false, reply = false,
         {comment.removed ? <RemovedActions removed={comment.removed} item={{ kind, id: comment.id, authorId: comment.authorId }} style={styles.removedActions} /> : null}
         {/* Beside the words' own button, not inside it: a button may not hold another on the web. */}
         {onReply && !comment.removed ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={`Reply to ${who?.name ?? 'this comment'}`} onPress={onReply} style={styles.replyButton}>
+          <Press accessibilityRole="button" accessibilityLabel={`Reply to ${who?.name ?? 'this comment'}`} onPress={onReply} style={styles.replyButton}>
             {({ pressed }) => <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.replyText, big && styles.replyTextBig, plain && styles.replyTextPlain, pressed && styles.replyPressed]}>Reply</Text>}
-          </Pressable>
+          </Press>
         ) : null}
         {onUnhide ? (
           <View style={styles.hiddenActions}>
@@ -220,10 +221,10 @@ export function CommentRow({ comment, big = false, plain = false, reply = false,
         v2 ? (
           <LikeHeart liked={liked} count={likes} onPress={likeIt} plain={plain} />
         ) : (
-          <Pressable accessibilityRole="button" accessibilityLabel={liked ? 'Unlike comment' : 'Like comment'} accessibilityState={{ selected: liked }} hitSlop={8} onPress={likeIt} style={styles.like}>
+          <Press accessibilityRole="button" accessibilityLabel={liked ? 'Unlike comment' : 'Like comment'} accessibilityState={{ selected: liked }} hitSlop={8} onPress={likeIt} style={styles.like}>
             <Ionicons name={liked ? 'heart' : 'heart-outline'} size={16} color={liked ? colors.danger : colors.textFaint} />
             {likes ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.count, liked && { color: colors.danger }]}>{likes}</Text> : null}
-          </Pressable>
+          </Press>
         )
       )}
     </View>
@@ -247,12 +248,12 @@ function LikeHeart({ liked, count, onPress, plain = false }: { liked: boolean; c
     onPress();
   };
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={liked ? 'Unlike comment' : 'Like comment'} accessibilityState={{ selected: liked }} hitSlop={8} onPress={press} style={[styles.like, plain && styles.likePlain]}>
+    <Press accessibilityRole="button" accessibilityLabel={liked ? 'Unlike comment' : 'Like comment'} accessibilityState={{ selected: liked }} hitSlop={8} onPress={press} style={[styles.like, plain && styles.likePlain]}>
       <Animated.View style={popStyle}>
         <Ionicons name={liked ? 'heart' : 'heart-outline'} size={plain ? 18 : 16} color={liked ? colors.danger : plain ? colors.textMuted : colors.textFaint} />
       </Animated.View>
       {count ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.count, styles.countFixed, plain && styles.countPlain, liked && { color: colors.danger }]}>{count}</Text> : null}
-    </Pressable>
+    </Press>
   );
 }
 

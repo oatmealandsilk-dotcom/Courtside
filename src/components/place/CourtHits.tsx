@@ -3,6 +3,8 @@ import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { FoldList } from '@/components/ui/Fold';
+import { FoldChevron } from '@/components/ui/FoldChevron';
 import { HitCard } from '@/components/HitCard';
 import { hitListOrder } from '@/features/hits/order';
 import { hitTipCard, useJustPosted } from '@/features/hits/hitTips';
@@ -45,11 +47,11 @@ export function CourtHits({ place, atCourt = false }: {
   if (!hits.length) return null;
   return (
     <View style={styles.wrap}>
-      {hits.map((h) => <HitCard key={h.id} hit={h} atCourt={atCourt} {...(hitTip?.hitId === h.id ? { tip: hitTip.tip, tipReady: focused && !tourOpen } : {})} />)}
+      <FoldList items={hits} keyOf={(h) => h.id} gap={spacing.md} render={(h) => <HitCard hit={h} atCourt={atCourt} {...(hitTip?.hitId === h.id ? { tip: hitTip.tip, tipReady: focused && !tourOpen } : {})} />} />
       {more ? (
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: moreOpen }} onPress={() => setMoreOpen((o) => !o)} hitSlop={6} style={({ pressed }) => [styles.more, pressed && styles.pressed]}>
           <Text style={styles.moreText}>{moreOpen ? 'Fewer open hits' : `More open hits (${more})`}</Text>
-          <Ionicons name={moreOpen ? 'chevron-up' : 'chevron-down'} size={14} color={colors.textMuted} />
+          <FoldChevron open={moreOpen} size={14} color={colors.textMuted} />
         </Pressable>
       ) : null}
     </View>

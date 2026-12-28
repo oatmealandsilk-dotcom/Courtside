@@ -1,6 +1,7 @@
 import { PRESS_DIM } from '@/theme/press';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Press } from '@/components/Press';
 import { TextBox } from '@/components/ui/TextBox';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Animated, { FadeIn } from 'react-native-reanimated';
@@ -144,9 +145,9 @@ export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onCho
           <Text style={styles.chosenName} numberOfLines={1}>{FLEXIBLE_TITLE}</Text>
           <Text style={styles.rowMeta}>{FLEXIBLE_LINE}</Text>
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Change where" hitSlop={8} onPress={() => { onChoose(null); onType(''); setTimeout(() => input.current?.focus(), 50); }}>
+        <Press accessibilityRole="button" accessibilityLabel="Change where" hitSlop={8} onPress={() => { onChoose(null); onType(''); setTimeout(() => input.current?.focus(), 50); }}>
           <Text style={styles.change}>Change</Text>
-        </Pressable>
+        </Press>
       </Animated.View>
     );
   }
@@ -160,9 +161,9 @@ export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onCho
           <Text style={styles.chosenName} numberOfLines={2}>{chosen.name}</Text>
           {court && home ? <Text style={styles.rowMeta}>{awayWords(milesBetween(home, { lat: chosen.lat!, lng: chosen.lng! }))}</Text> : <Text style={styles.rowMeta}>The place you typed</Text>}
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Change where" hitSlop={8} onPress={() => { onChoose(null); onType(''); setTimeout(() => input.current?.focus(), 50); }}>
+        <Press accessibilityRole="button" accessibilityLabel="Change where" hitSlop={8} onPress={() => { onChoose(null); onType(''); setTimeout(() => input.current?.focus(), 50); }}>
           <Text style={styles.change}>Change</Text>
-        </Pressable>
+        </Press>
       </Animated.View>
     );
   }
@@ -176,7 +177,7 @@ export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onCho
   const note = why === 'failed' ? (
     <View style={styles.noteRow}>
       <Text style={[styles.none, styles.noteWords]}>Couldn’t load courts. Type the place instead.</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel="Try loading courts again" hitSlop={10} onPress={retry}><Text style={styles.change}>Try again</Text></Pressable>
+      <Press accessibilityRole="button" accessibilityLabel="Try loading courts again" hitSlop={10} onPress={retry}><Text style={styles.change}>Try again</Text></Press>
     </View>
   ) : why === 'loading' && !query ? <Text style={styles.none}>Finding courts near you…</Text>
     : why === 'ready' && query ? <Text style={styles.none}>No courts called “{query}” nearby.</Text> : null;
@@ -187,7 +188,7 @@ export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onCho
         {/* A place's name is kept to 120 characters (hit_requests_place_check): longer failed to post. */}
         <TextBox ref={input} value={typed} onChangeText={onType} maxLength={120} placeholder="Search courts" placeholderTextColor={colors.textFaint} style={styles.searchInput} accessibilityLabel="Where" autoCorrect={false} returnKeyType="done" onSubmitEditing={() => { if (rows[0] && query) onChoose({ id: rows[0].c.id, name: labelOf(rows[0].c), lat: rows[0].c.lat, lng: rows[0].c.lng }); }} />
         {wideState === 'loading' && query ? <ActivityIndicator size="small" color={colors.textFaint} /> : typed ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="Clear" hitSlop={8} onPress={() => onType('')}><Ionicons name="close-circle" size={17} color={colors.textFaint} /></Pressable>
+          <Press accessibilityRole="button" accessibilityLabel="Clear" hitSlop={8} onPress={() => onType('')}><Ionicons name="close-circle" size={17} color={colors.textFaint} /></Press>
         ) : null}
       </View>
       {/* Nothing in it (no courts around, no Flexible): no empty box. With pillOnly, nothing until something is typed. */}

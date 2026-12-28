@@ -1,12 +1,12 @@
-import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { webHitArea } from '@/lib/webHitArea';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Clipboard from 'expo-clipboard';
 
+import { Press } from '@/components/Press';
 import { DragSheet } from '@/components/DragSheet';
 import { Avatar } from '@/components/ui';
 import type { AffiliateStats, Invitee, ReferralCandidate } from '@/data/types';
@@ -150,20 +150,20 @@ export default function Invite() {
   const tools = Platform.OS !== 'web' || !friendsOnly ? (
     <>
       {Platform.OS !== 'web' ? (
-        <Pressable accessibilityRole="link" accessibilityLabel="Find friends from your contacts" onPress={() => router.replace('/find-contacts')} style={({ pressed }) => [styles.poster, pressed && { opacity: PRESS_DIM }]}>
+        <Press accessibilityRole="link" accessibilityLabel="Find friends from your contacts" onPress={() => router.replace('/find-contacts')} style={styles.poster}>
           <Ionicons name="people-outline" size={18} color={colors.text} />
           <Text style={styles.posterText}>Find friends from your contacts</Text>
           <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
-        </Pressable>
+        </Press>
       ) : null}
       {/* Never for a teen (or anyone not known to be an adult): a poster naming where they
           play would put them in front of strangers (the same rule as EarlyInvite's card). */}
       {friendsOnly ? null : (
-        <Pressable accessibilityRole="link" accessibilityLabel="Print a poster for your club" onPress={() => router.replace('/club-poster')} style={({ pressed }) => [styles.poster, pressed && { opacity: PRESS_DIM }]}>
+        <Press accessibilityRole="link" accessibilityLabel="Print a poster for your club" onPress={() => router.replace('/club-poster')} style={styles.poster}>
           <Ionicons name="print-outline" size={18} color={colors.text} />
           <Text style={styles.posterText}>Print a poster for your club</Text>
           <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
-        </Pressable>
+        </Press>
       )}
     </>
   ) : null;
@@ -172,9 +172,9 @@ export default function Invite() {
       <View style={styles.headerRow}>
         <Text style={styles.heading}>{mode === 'affiliate' ? 'Affiliate program' : mode === 'deciding' ? ' ' : onboarding ? 'Who do you hit with?' : 'Invite friends'}</Text>
         {/* hitSlop on a phone, the same room on the website (which ignores hitSlop), drawn where it was. */}
-        <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={10} style={webHitArea(11)} onPress={() => setCloseSignal((n) => n + 1)}>
+        <Press reach={false} accessibilityRole="button" accessibilityLabel="Close" hitSlop={10} style={webHitArea(11)} onPress={() => setCloseSignal((n) => n + 1)}>
           <Ionicons name="close" size={22} color={colors.textMuted} />
-        </Pressable>
+        </Press>
       </View>
     }>
       {/* Not measured while it is still deciding which page to show: that empty body's height, kept, was what the sheet
@@ -207,13 +207,13 @@ export default function Invite() {
             <Text style={styles.link} numberOfLines={1}>{link.replace('https://', '')}</Text>
           </View>
           <View style={styles.actions}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Share your invite link" onPress={share} style={({ pressed }) => [styles.primary, pressed && { opacity: PRESS_DIM }]}>
+            <Press accessibilityRole="button" accessibilityLabel="Share your invite link" onPress={share} style={styles.primary}>
               <Ionicons name="paper-plane-outline" size={16} color={colors.bg} />
               <Text style={styles.primaryText}>Share link</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel="Copy your invite link" onPress={copy} style={({ pressed }) => [styles.secondary, pressed && { opacity: PRESS_DIM }]}>
+            </Press>
+            <Press accessibilityRole="button" accessibilityLabel="Copy your invite link" onPress={copy} style={styles.secondary}>
               <Text style={styles.secondaryText}>{copied ? 'Copied' : 'Copy'}</Text>
-            </Pressable>
+            </Press>
           </View>
           {tools ? <View style={styles.more}>{tools}</View> : null}
           {list.length > 0 ? (
@@ -222,14 +222,14 @@ export default function Invite() {
               {list.map((p) => {
                 const name = shownName(p);
                 return (
-                  <Pressable key={p.id} accessibilityRole="link" accessibilityLabel={`${name}. Open profile`} onPress={() => open(p.id)} style={({ pressed }) => [styles.person, pressed && { opacity: PRESS_DIM }]}>
+                  <Press key={p.id} accessibilityRole="link" accessibilityLabel={`${name}. Open profile`} onPress={() => open(p.id)} style={styles.person}>
                     <Avatar name={p.name || p.handle} seed={p.id} uri={p.avatarUrl} size={36} />
                     <View style={styles.personText}>
                       <Text style={styles.personName} numberOfLines={1}>{name}</Text>
                       {/* When they joined (their real name above is the only name, Dec 15: the @handle is on their profile). */}
                       <Text style={styles.personNote} numberOfLines={1}>{joinedOn(p.joinedAt)}</Text>
                     </View>
-                  </Pressable>
+                  </Press>
                 );
               })}
             </View>
@@ -237,9 +237,9 @@ export default function Invite() {
             <Text style={styles.count}>{!loaded ? ' ' : count === 0 ? 'No one has joined through you yet.' : `${count} ${count === 1 ? 'player has' : 'players have'} joined through you.`}</Text>
           )}
           {onboarding ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Later" onPress={() => setCloseSignal((n) => n + 1)} style={({ pressed }) => [styles.later, pressed && { opacity: PRESS_DIM }]}>
+            <Press accessibilityRole="button" accessibilityLabel="Later" onPress={() => setCloseSignal((n) => n + 1)} style={styles.later}>
               <Text style={styles.laterText}>Later</Text>
-            </Pressable>
+            </Press>
           ) : null}
           </>
         )}
@@ -258,7 +258,8 @@ const styleDefinitions = StyleSheet.create({
   actions: { flexDirection: 'row', gap: spacing.sm },
   primary: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: buttonShape.height, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.text },
   primaryText: { ...typography.bodyStrong, color: colors.bg },
-  secondary: { height: buttonShape.height, paddingHorizontal: 20, borderRadius: buttonShape.radius, ...buttonShape.curve, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
+  // Wide enough for "Copied", so it never grows as it says so.
+  secondary: { minWidth: 96, height: buttonShape.height, paddingHorizontal: 20, borderRadius: buttonShape.radius, ...buttonShape.curve, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
   secondaryText: { ...typography.bodyStrong, color: colors.text },
   more: { gap: 0 },
   poster: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 48 },

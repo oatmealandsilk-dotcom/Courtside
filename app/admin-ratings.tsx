@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { Collapse } from '@/components/ui/Collapse';
+import { FoldChevron } from '@/components/ui/FoldChevron';
 import { plainList } from '@/components/plain/settingsCard';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -85,9 +87,9 @@ export default function AdminRatings() {
                     <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta} numberOfLines={2}>{meta}</Text>
                   </View>
                   <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.claimed}>{claimed}</Text>
-                  <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={colors.textFaint} />
+                  <FoldChevron open={expanded} />
                 </Pressable>
-                {expanded ? (
+                <Collapse open={expanded}>
                   <View style={styles.detail}>
                     <View style={{ gap: 2 }}>
                       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.detailLabel}>Their link</Text>
@@ -103,7 +105,7 @@ export default function AdminRatings() {
                       <View style={{ flex: 1 }}><Button label="Approve" loading={busy === c.userId} disabled={!!busy} full onPress={() => void decide(c, true)} /></View>
                     </View>
                   </View>
-                ) : null}
+                </Collapse>
               </View>
             );
           })}

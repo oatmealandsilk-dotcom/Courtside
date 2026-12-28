@@ -1,4 +1,5 @@
 import { PRESS_DIM } from '@/theme/press';
+import { Press } from '@/components/Press';
 import { plainList } from '@/components/plain/settingsCard';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
@@ -250,9 +251,9 @@ function GroupPage() {
                 <TextAction label="Not now" tone="muted" onPress={() => answerInvite(false)} disabled={busy} />
               </PlainActions>
               {inviteFull ? (
-                <Pressable accessibilityRole="link" accessibilityLabel={`${INVITE_FULL} Manage your groups`} onPress={() => router.push('/groups' as never)}>
+                <Press accessibilityRole="link" accessibilityLabel={`${INVITE_FULL} Manage your groups`} onPress={() => router.push('/groups' as never)}>
                   <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.visitFine}>{INVITE_FULL} <Text style={styles.manage}>Manage</Text></Text>
-                </Pressable>
+                </Press>
               ) : (
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.visitFine}>A group’s feed shows everything its members post. You can be in up to {MAX_GROUPS} groups.</Text>
               )}
@@ -280,9 +281,9 @@ function GroupPage() {
             <View style={styles.fill}><Button label="Not now" variant="secondary" onPress={() => answerInvite(false)} disabled={busy} full /></View>
           </View>
           {inviteFull ? (
-            <Pressable accessibilityRole="link" accessibilityLabel={`${INVITE_FULL} Manage your groups`} onPress={() => router.push('/groups' as never)}>
+            <Press accessibilityRole="link" accessibilityLabel={`${INVITE_FULL} Manage your groups`} onPress={() => router.push('/groups' as never)}>
               <Text style={styles.joinNote}>{INVITE_FULL} <Text style={styles.manage}>Manage</Text></Text>
-            </Pressable>
+            </Press>
           ) : (
             <Text style={styles.joinNote}>A group’s feed shows everything its members post. You can be in up to {MAX_GROUPS} groups.</Text>
           )}

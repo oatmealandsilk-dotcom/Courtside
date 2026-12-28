@@ -1,5 +1,6 @@
 import React, { forwardRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, TextInput, View, type NativeSyntheticEvent, type StyleProp, type TextInputKeyPressEventData, type ViewStyle } from 'react-native';
+import { Platform, StyleSheet, TextInput, View, type NativeSyntheticEvent, type StyleProp, type TextInputKeyPressEventData, type ViewStyle } from 'react-native';
+import { Press } from '@/components/Press';
 import { TextBox } from '@/components/ui/TextBox';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -79,7 +80,7 @@ export const SearchField = forwardRef<TextInput, Props>(function SearchField(
         style={[styles.input, !!style && styles.inputPage, focused && styles.inputFocused]}
       />
       {value ? (
-        <Pressable
+        <Press reach={false}
           accessibilityRole="button"
           accessibilityLabel="Clear search"
           hitSlop={12}
@@ -87,7 +88,7 @@ export const SearchField = forwardRef<TextInput, Props>(function SearchField(
           style={[styles.clear, CLEAR_HIT]}
         >
           <Ionicons name="close-circle" size={18} color={colors.textFaint} />
-        </Pressable>
+        </Press>
       ) : null}
     </View>
   );

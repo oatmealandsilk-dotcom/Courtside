@@ -1,4 +1,4 @@
-import { PRESS_DIM } from '@/theme/press';
+import { Press } from '@/components/Press';
 import { plainList } from '@/components/plain/settingsCard';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -116,11 +116,11 @@ export function AffiliateDashboard({ stats, people, peopleAsked, userId, code, l
           <Text style={styles.cardTitle}>Your link</Text>
           {/* The chip drawn inside a box a finger's height to hit (30 was all there was, sweep Dec 15): hitSlop on a phone,
               padding on the website (which ignores it), so the chip draws exactly where it did. */}
-          <Pressable accessibilityRole="button" accessibilityLabel={`Copy your code, ${code}`} hitSlop={{ top: 7, bottom: 7, left: 6, right: 6 }} onPress={onCopyCode} style={({ pressed }) => [styles.codeHit, CODE_HIT, pressed && { opacity: PRESS_DIM }]}>
+          <Press reach={false} accessibilityRole="button" accessibilityLabel={`Copy your code, ${code}`} hitSlop={{ top: 7, bottom: 7, left: 6, right: 6 }} onPress={onCopyCode} style={[styles.codeHit, CODE_HIT]}>
             <View style={styles.code}>
               <Text style={styles.codeText} numberOfLines={1}>{copiedCode ? 'Copied' : `code: ${code}`}</Text>
             </View>
-          </Pressable>
+          </Press>
         </View>
         <Text style={styles.cardLead}>
           {friendsOnly ? 'Send it to your friends' : 'Share it anywhere'}, or they type <Text style={styles.strong}>{code}</Text> at “Invited by?” when they sign up.
@@ -137,13 +137,13 @@ export function AffiliateDashboard({ stats, people, peopleAsked, userId, code, l
           </PlainActions>
         ) : (
         <View style={styles.actions}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Share your invite link" onPress={onShare} style={({ pressed }) => [styles.primary, pressed && { opacity: PRESS_DIM }]}>
+          <Press accessibilityRole="button" accessibilityLabel="Share your invite link" onPress={onShare} style={styles.primary}>
             <Ionicons name="paper-plane-outline" size={16} color={colors.bg} />
             <Text style={styles.primaryText}>Share link</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Copy your invite link" onPress={onCopy} style={({ pressed }) => [styles.secondary, pressed && { opacity: PRESS_DIM }]}>
+          </Press>
+          <Press accessibilityRole="button" accessibilityLabel="Copy your invite link" onPress={onCopy} style={styles.secondary}>
             <Text style={styles.secondaryText}>{copied ? 'Copied' : 'Copy'}</Text>
-          </Pressable>
+          </Press>
         </View>
         )}
         {tools ? <View style={styles.tools}>{tools}</View> : null}
@@ -706,7 +706,8 @@ const styleDefinitions = StyleSheet.create({
   plainActions: { marginTop: spacing.md },
   primary: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: buttonShape.height, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.text },
   primaryText: { ...typography.bodyStrong, color: colors.bg },
-  secondary: { height: buttonShape.height, paddingHorizontal: 20, borderRadius: buttonShape.radius, ...buttonShape.curve, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
+  // Wide enough for "Copied", so it never grows as it says so.
+  secondary: { minWidth: 96, height: buttonShape.height, paddingHorizontal: 20, borderRadius: buttonShape.radius, ...buttonShape.curve, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
   secondaryText: { ...typography.bodyStrong, color: colors.text },
   tools: { marginTop: spacing.sm },
 

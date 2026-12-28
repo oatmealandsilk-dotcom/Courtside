@@ -1,6 +1,7 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
+import { Press } from '@/components/Press';
 import { Avatar } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
 import { agoInWords } from '@/lib/format';
@@ -28,20 +29,20 @@ export function SpreadComments({ postId, max, compact = false }: { postId: strin
     return (
       <View style={styles.compact}>
         {said.length > newest.length ? (
-          <Pressable onPress={open} accessibilityRole="button" hitSlop={4} style={styles.moreTap}>
+          <Press onPress={open} accessibilityRole="button" hitSlop={4} style={styles.moreTap}>
             <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.more}>{`View all ${said.length} comments`}</Text>
-          </Pressable>
+          </Press>
         ) : null}
         {newest.map((c) => {
           const who = users.find((u) => u.id === c.authorId);
           const name = who?.name?.trim() || who?.handle || 'Someone';
           return (
-            <Pressable key={c.id} onPress={open} accessibilityRole="button" accessibilityLabel={`${name}: ${c.body}. Opens the comments`}>
+            <Press key={c.id} onPress={open} accessibilityRole="button" accessibilityLabel={`${name}: ${c.body}. Opens the comments`}>
               <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.BODY} style={styles.text}>
                 <Text style={styles.name}>{`${name} `}</Text>
                 {c.body}
               </Text>
-            </Pressable>
+            </Press>
           );
         })}
       </View>
@@ -50,15 +51,15 @@ export function SpreadComments({ postId, max, compact = false }: { postId: strin
   return (
     <View style={styles.comments}>
       {said.length > newest.length ? (
-        <Pressable onPress={open} accessibilityRole="button" hitSlop={6} style={styles.moreTap}>
+        <Press onPress={open} accessibilityRole="button" hitSlop={6} style={styles.moreTap}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.more}>{`View all ${said.length} comments`}</Text>
-        </Pressable>
+        </Press>
       ) : null}
       {newest.map((c) => {
         const who = users.find((u) => u.id === c.authorId);
         const name = who?.name?.trim() || who?.handle || 'Someone';
         return (
-          <Pressable key={c.id} onPress={open} accessibilityRole="button" accessibilityLabel={`${name}: ${c.body}. Opens the comments`} style={styles.comment}>
+          <Press key={c.id} onPress={open} accessibilityRole="button" accessibilityLabel={`${name}: ${c.body}. Opens the comments`} style={styles.comment}>
             {/* The picture opens who wrote it (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"); the rest of the row still opens the comments. */}
             <FaceLink userId={c.authorId} name={name}><Avatar name={name} seed={who?.avatarSeed ?? c.authorId} uri={who?.avatarUrl} size={28} /></FaceLink>
             <View style={styles.words}>
@@ -68,7 +69,7 @@ export function SpreadComments({ postId, max, compact = false }: { postId: strin
               </Text>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.ago}>{agoInWords(c.createdAt)}</Text>
             </View>
-          </Pressable>
+          </Press>
         );
       })}
     </View>

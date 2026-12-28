@@ -4,6 +4,7 @@ import { Linking, Pressable, StyleSheet, Text, View, type StyleProp, type ViewSt
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { Press } from '@/components/Press';
 import { Avatar } from '@/components/ui';
 import { HitGlyph } from '@/components/HitGlyph';
 import type { CourtAccess, User } from '@/data/types';
@@ -103,9 +104,9 @@ export function FollowHeart({ court, style, size = 18 }: { court: CourtToFollow;
   const { courtFollows, actions } = useApp();
   const on = !!courtFollows[court.id]?.following;
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={on ? `Following ${court.name}. Unfollow` : `Follow ${court.name}`} hitSlop={8} onPress={() => actions.toggleCourtFollow(court)} style={({ pressed }) => [style, pressed && { opacity: PRESS_DIM }]}>
+    <Press accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={on ? `Following ${court.name}. Unfollow` : `Follow ${court.name}`} hitSlop={8} onPress={() => actions.toggleCourtFollow(court)} style={style}>
       <Ionicons name={on ? 'heart' : 'heart-outline'} size={size} color={on ? colors.brand : colors.textMuted} />
-    </Pressable>
+    </Press>
   );
 }
 
@@ -193,9 +194,9 @@ export function RegularsRow({ court, closed = false }: { court: { id: string; na
     <View style={styles.regulars}>
       <View style={styles.faces}>
         {people.slice(0, 3).map((u, i) => (
-          <Pressable key={u.id} accessibilityRole="link" accessibilityLabel={`${u.name}, open profile`} hitSlop={4} onPress={() => router.push(`/user/${u.id}`)} style={i > 0 && styles.faceOver}>
+          <Press key={u.id} accessibilityRole="link" accessibilityLabel={`${u.name}, open profile`} hitSlop={4} onPress={() => router.push(`/user/${u.id}`)} style={i > 0 && styles.faceOver}>
             <Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={24} style={styles.face} />
-          </Pressable>
+          </Press>
         ))}
       </View>
       <Text style={styles.regularsText} numberOfLines={2}>{line}</Text>

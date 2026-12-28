@@ -1,4 +1,5 @@
 import { PRESS_DIM } from '@/theme/press';
+import { Press } from '@/components/Press';
 import { plainList } from '@/components/plain/settingsCard';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, type LayoutChangeEvent, type ScrollView } from 'react-native';
@@ -304,8 +305,8 @@ export default function CoachStudio() {
       <Button label={busy === 'service' ? 'Saving…' : 'Save service'} onPress={saveDraft} disabled={!draftOk} loading={busy === 'service'} full />
       {errorFor('service')}
       <View style={styles.editorFoot}>
-        <Pressable accessibilityRole="button" onPress={() => setDraft(null)} hitSlop={8}>{withWebReach(<Text style={styles.quiet}>Cancel</Text>, 8)}</Pressable>
-        {editing ? <Pressable accessibilityRole="button" onPress={removeDraft} hitSlop={8}>{withWebReach(<Text style={[styles.quiet, { color: colors.danger }]}>Remove</Text>, 8)}</Pressable> : null}
+        <Press reach={false} accessibilityRole="button" onPress={() => setDraft(null)} hitSlop={8}>{withWebReach(<Text style={styles.quiet}>Cancel</Text>, 8)}</Press>
+        {editing ? <Press reach={false} accessibilityRole="button" onPress={removeDraft} hitSlop={8}>{withWebReach(<Text style={[styles.quiet, { color: colors.danger }]}>Remove</Text>, 8)}</Press> : null}
       </View>
     </Animated.View>
   ) : null;
@@ -517,9 +518,9 @@ function Options({ value, options, onChange, label }: { value: number; options: 
       {options.map((h) => {
         const on = value === h;
         return (
-          <Pressable key={h} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={() => onChange(h)} style={[styles.option, on && styles.optionOn]}>
+          <Press key={h} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={() => onChange(h)} style={[styles.option, on && styles.optionOn]}>
             <Text style={[styles.optionText, on && styles.optionTextOn]} numberOfLines={1}>{turnaround(h)}</Text>
-          </Pressable>
+          </Press>
         );
       })}
     </View>

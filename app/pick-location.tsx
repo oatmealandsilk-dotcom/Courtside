@@ -1,6 +1,7 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Press } from '@/components/Press';
 import { TextBox } from '@/components/ui/TextBox';
 import { goBack } from '@/lib/goBack';
 import { useDragDismiss } from '@/lib/dragDismiss';
@@ -289,9 +290,9 @@ export default function PickLocation() {
         />
         {/* The clear button stays put while the world's search runs; the list never waits on it. */}
         {query ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="Clear" hitSlop={CLEAR_REACH} onPress={() => setQuery('')}>
+          <Press accessibilityRole="button" accessibilityLabel="Clear" hitSlop={CLEAR_REACH} onPress={() => setQuery('')}>
             <Ionicons name="close-circle" size={17} color={colors.textFaint} />
-          </Pressable>
+          </Press>
         ) : null}
       </View>
       <ScrollView keyboardShouldPersistTaps="handled" {...dragDismiss} contentContainerStyle={styles.list} style={{ flex: 1 }}>

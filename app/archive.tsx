@@ -1,4 +1,6 @@
 import { PRESS_DIM } from '@/theme/press';
+import { Fold, FoldList } from '@/components/ui/Fold';
+import { Press } from '@/components/Press';
 import { plainList } from '@/components/plain/settingsCard';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
@@ -115,10 +117,11 @@ export default function Archive() {
   const archivedPosts = (
     <Section key="posts" id="posts" places={places} active={!instantsOn || tab === 'posts'}>
       <Text style={styles.note}>Archived posts leave your profile and the feed, and keep their likes and comments. Only you can see this.</Text>
-      {myPosts.length ? (
+      {/* A post put back folds away; the list stays until the last one has. */}
+      <Fold open={!!myPosts.length}>
         <View style={styles.list}>
-          {myPosts.map((post, i) => (
-            <View key={post.id} style={[styles.postRow, i > 0 && styles.line]}>
+          <FoldList items={myPosts} keyOf={(post) => post.id} render={(post, i) => (
+            <View style={[styles.postRow, i > 0 && styles.line]}>
               <Pressable
                 accessibilityRole="link"
                 accessibilityLabel={`Open archived ${post.kind}`}
@@ -151,9 +154,10 @@ export default function Archive() {
                 <Text style={styles.restoreText}>Unarchive</Text>
               </Pressable>
             </View>
-          ))}
+          )} />
         </View>
-      ) : loads.state === 'loading' ? (
+      </Fold>
+      {myPosts.length ? null : loads.state === 'loading' ? (
         <View style={styles.wait}><CourtSpinner size={28} /></View>
       ) : loads.state === 'failed' ? (
         <EmptyState icon="cloud-offline-outline" title="Couldn’t load your posts" body="Check your connection and try again." action={{ label: 'Try again', onPress: loads.retry }} />
@@ -175,9 +179,9 @@ export default function Archive() {
     <Screen title="Archive" compactTitle onBack={() => goBack()} scroll={false} padded={false} scrollsInside>
       <View style={styles.tabs} accessibilityRole="tablist" onLayout={(e) => setTabWidth(e.nativeEvent.layout.width / TABS.length)}>
         {TABS.map((t) => (
-          <Pressable key={t} accessibilityRole="tab" accessibilityState={{ selected: tab === t }} accessibilityLabel={`${LABEL[t]}, ${counts[t]}`} onPress={() => setTab(t)} style={styles.tab}>
+          <Press key={t} accessibilityRole="tab" accessibilityState={{ selected: tab === t }} accessibilityLabel={`${LABEL[t]}, ${counts[t]}`} onPress={() => setTab(t)} style={styles.tab}>
             <Text style={[styles.tabLabel, tab === t && styles.tabLabelOn]}>{LABEL[t]}<Text style={[styles.tabCount, tab === t && styles.tabCountOn]}>  {counts[t]}</Text></Text>
-          </Pressable>
+          </Press>
         ))}
         {tabWidth > 0 ? <Reanimated.View pointerEvents="none" style={[styles.tabLine, { width: tabWidth }, underline.style]} /> : null}
       </View>

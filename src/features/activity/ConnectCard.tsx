@@ -1,17 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { connectLine, useConnectRow, useConnectTap } from '@/features/activity/autoLog';
 import { isDemo } from '@/features/activity/flags';
 import { useShownAt } from '@/features/navigation/shownAt';
 import * as haptics from '@/lib/haptics';
-import { PRESS_DIM } from '@/theme/press';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { corner } from '@/theme/look';
+import { Press } from '@/components/Press';
 
 /**
  * "Connect your watch" at the top of Profile (owner, Oct 24: "I like the small card on profile"; Oct 28: "Auto log
@@ -57,17 +57,17 @@ export function ConnectCard() {
   const line = connectLine(choices, autoLogSharing, currentUser);
   return (
     <View style={styles.row}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Connect your watch. ${line}`} disabled={busy} onPress={connect} style={styles.rowMain}>
+      <Press accessibilityRole="button" accessibilityLabel={`Connect your watch. ${line}`} disabled={busy} onPress={connect} style={styles.rowMain}>
         <Ionicons name="watch-outline" size={20} color={colors.brand} />
         <View style={{ flex: 1 }}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowTitle}>Connect your watch</Text>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowMeta}>{busy ? 'Connecting…' : line}</Text>
         </View>
-      </Pressable>
+      </Press>
       {/* Not now: away for two days, then back, until something is connected (features/activity/autoLog). */}
-      <Pressable accessibilityRole="button" accessibilityLabel="Not now: connect your watch on Profile" hitSlop={6} disabled={busy} onPress={() => { haptics.tap(); close(); }} style={({ pressed }) => [styles.notNow, pressed && { opacity: PRESS_DIM }]}>
+      <Press accessibilityRole="button" accessibilityLabel="Not now: connect your watch on Profile" hitSlop={6} disabled={busy} onPress={() => { haptics.tap(); close(); }} style={styles.notNow}>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.notNowText}>Not now</Text>
-      </Pressable>
+      </Press>
     </View>
   );
 }

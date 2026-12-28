@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Press } from '@/components/Press';
 import { TextBox } from '@/components/ui/TextBox';
 import { useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -102,9 +103,9 @@ export default function PickCourt() {
             returnKeyType="search"
           />
           {query ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={CLEAR_REACH} onPress={() => setQuery('')}>
+            <Press accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={CLEAR_REACH} onPress={() => setQuery('')}>
               <Ionicons name="close-circle" size={17} color={colors.textFaint} />
-            </Pressable>
+            </Press>
           ) : null}
         </View>
       </View>

@@ -377,6 +377,11 @@ one and never a band of surface colour.
 - **Danger:** transparent, Danger red label and border; destructive actions are outlined, never
   filled.
 - **Press:** scales to 0.97; loading keeps the label and adds a court spinner in the label colour.
+- **Word and icon buttons** ("See all", a ×, a face and a name): `Press`. Dims at once under the
+  finger and eases back over 160 ms as it lifts. Rows in a list take the Warm Sand alt tint instead.
+  Nothing that can be tapped is ever silent.
+- **Copy:** the button itself says "Copied" with a drawn tick for a beat (`CopyMark`), in a width that
+  never changes. No toast.
 - **Round icon button:** 38px (arrow, send) or 50px (create), Club Green, Green Ink glyph, the small
   lift shadow.
 
@@ -418,6 +423,12 @@ one and never a band of surface colour.
   its end; it opens the hit form. It heads every Open hits list, in place of a small link beside the
   title; with none open, the section's muted line says so and one Small line under the field says
   what happens next.
+
+### Lists that change
+- A row that is taken away (unblocked, undone, answered) folds shut and the rest glide up (`FoldList`);
+  after the last one, the empty note comes in its place.
+- An answer that opens under its row glides open and its arrow turns with it (`Collapse`,
+  `FoldChevron`). With Reduce Motion on, both simply happen.
 
 ### Navigation
 - **Phone:** four tabs on Ball Can Cream under a hairline, labels at 10.5px Small Strong in Faint

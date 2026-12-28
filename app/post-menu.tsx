@@ -6,6 +6,7 @@ import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Press } from '@/components/Press';
 import { SheetBackdrop } from '@/components/SheetBackdrop';
 import { SHEET_CLOSE_CURVE, SHEET_CLOSE_MS, SHEET_SPRING } from '@/theme/motion';
 import { useApp } from '@/store/AppContext';
@@ -548,7 +549,7 @@ export default function PostMenu() {
           {tiles.map((tile) => {
             const still = tile.waiting || tile.busy;
             return (
-              <Pressable
+              <Press
                 key={tile.key}
                 accessibilityRole="button"
                 accessibilityLabel={tile.spoken}
@@ -565,7 +566,7 @@ export default function PostMenu() {
                     <Text style={[styles.tileLabel, tile.waiting && styles.dimmed]} numberOfLines={1}>{tile.label}</Text>
                   </>
                 )}
-              </Pressable>
+              </Press>
             );
           })}
         </View>

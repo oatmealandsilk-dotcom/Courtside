@@ -51,6 +51,9 @@ export default function SessionTagSheet() {
   const params = useLocalSearchParams<{ session?: string; tag?: string }>();
   const { currentUserId, sessionTags, users, posts, remoteLoaded, ready, actions } = useApp();
   const [closeSignal, setCloseSignal] = useState(0);
+  // As tall as what it holds: a short one (a tag that has gone) was mostly empty sheet.
+  const [contentH, setContentH] = useState(0);
+  const measure = (_: number, h: number) => setContentH(Math.ceil(h));
   const close = () => setCloseSignal((n) => n + 1);
   // A short phone opens the sheet taller, so Accept and Decline are on screen without a drag.
   const { height } = useWindowDimensions();
@@ -153,23 +156,23 @@ export default function SessionTagSheet() {
     : KIND_LABEL[tag.kind];
 
   return (
-    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={height < 720 ? 0.8 : 0.62} header={header}>
+    <DragSheet fitContent contentHeight={contentH || undefined} closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={height < 720 ? 0.8 : 0.62} header={header}>
       {waiting ? (
         <View style={styles.wait}><CourtSpinner size={34} /></View>
       ) : failed ? (
-        <ScrollView contentContainerStyle={formBody}>
+        <ScrollView contentContainerStyle={formBody} onContentSizeChange={measure}>
           <Text style={styles.notice}>Couldn’t load this tag.</Text>
           <Text style={styles.hint}>Check your connection, then try again.</Text>
           <Submit label="Try again" onPress={fetchTags} />
         </ScrollView>
       ) : !tag ? (
-        <ScrollView contentContainerStyle={formBody}>
+        <ScrollView contentContainerStyle={formBody} onContentSizeChange={measure}>
           <Text style={styles.notice}>This tag is no longer here.</Text>
           <Text style={styles.hint}>{params.session ? 'It was taken off, or the session was deleted.' : 'It may have been taken off.'}</Text>
           <Submit label="Close" onPress={close} />
         </ScrollView>
       ) : (
-        <ScrollView contentContainerStyle={formBody}>
+        <ScrollView contentContainerStyle={formBody} onContentSizeChange={measure}>
           {/* Who: a tap opens their profile. */}
           <Pressable
             accessibilityRole="link"
