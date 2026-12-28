@@ -1067,7 +1067,7 @@ function OnboardingSteps() {
     );
     return (
       <View style={styles.root}>
-        <CourtStage surface={surface ?? 'hard'} surfaces={SURFACES.map((o) => o.value)} over={over} page={plain} />
+        <CourtStage surface={surface ?? 'hard'} surfaces={page === 'court' ? SURFACES.map((o) => o.value) : [surface ?? 'hard']} over={over} page={plain} />
         {invitedBy}
       </View>
     );

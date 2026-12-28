@@ -8,7 +8,7 @@ import Animated, { FadeInDown, useAnimatedStyle, useSharedValue, withTiming } fr
 import { plainFoot } from '@/components/plain/Plain';
 import { ASK_MEASURE, AskProgress } from '@/features/onboarding/ask/AskPage';
 import { CREAM, DEEP } from '@/features/onboarding/ask/CourtPick';
-import { useCourtNear } from '@/features/onboarding/ask/CourtStage';
+import { useCourtNear, useOnCourt } from '@/features/onboarding/ask/CourtStage';
 import type { SetupCount } from '@/features/onboarding/setupCount';
 import { SCALES } from '@/features/players/ratingScales';
 import { tap, tick } from '@/lib/haptics';
@@ -133,7 +133,7 @@ export function TapPick({ count, title, startAt, system, rating, picked, years, 
   const level = picked && system === 'NTRP' ? LEVELS.findIndex((l) => l.rating === rating) : -1;
   const rise = (i: number) => (still ? undefined : FadeInDown.delay(60 + i * 55).duration(420).easing(EASE_OUT));
   const back = () => { drop(); if (knows) setKnows(false); else if (at === 'years') show('level'); else onBack(); };
-  useAndroidBack(() => { back(); return true; });
+  useAndroidBack(() => { back(); return true; }, useOnCourt());
   const rows = at === 'level'
     ? LEVELS.map((l, i) => ({ key: l.name, name: l.name, line: l.line as string | undefined, on: i === level, pick: () => { if (early()) return; tap(); onSystem('NTRP'); onRating(l.rating); then(() => show('years')); } }))
     : YEARS_PLAYED.map((y) => ({ key: y.name, name: y.name, line: undefined as string | undefined, on: y.value === years, pick: () => { if (early()) return; tap(); onYears(y.value); then(onDone); } }));
@@ -177,7 +177,7 @@ export function TapPick({ count, title, startAt, system, rating, picked, years, 
         </Animated.View>
       </ScrollView>
       <View style={[styles.bar, { top: space.header - spacing.sm }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={8} onPress={back} style={styles.back}><Ionicons name="chevron-back" size={24} color={CREAM} /></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={8} onPress={() => { if (!early()) back(); }} style={styles.back}><Ionicons name="chevron-back" size={24} color={CREAM} /></Pressable>
         {count ? <AskProgress count={count} onPhoto /> : null}
         <View style={{ width: 44 }} />
       </View>

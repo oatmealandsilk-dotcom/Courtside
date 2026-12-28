@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Keyboard, StyleSheet, View } from 'react-native';
 import { Image } from 'expo-image';
 import Animated, { Easing, interpolate, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 
@@ -20,6 +20,10 @@ const CORNER = 28;
 
 /** How close the camera is to the court. */
 const Near = createContext<SharedValue<number> | null>(null);
+
+/** Whether the question on the court is the one in front, not one still fading under the page that took its place. */
+const InFront = createContext(true);
+export const useOnCourt = () => useContext(InFront);
 
 /** Moves the camera over the court to `to` (1 is the whole picture). */
 export function useCourtNear(to: number) {
@@ -57,6 +61,8 @@ export function CourtStage({ surface, surfaces, over, page }: {
   useEffect(() => {
     if (moved.current === covered) return;
     moved.current = covered;
+    // The page going down is still drawn for a moment: its box takes no more typing.
+    if (!covered) Keyboard.dismiss();
     if (still) { up.value = covered ? 1 : 0; setSettled(true); return; }
     setSettled(false);
     up.value = withTiming(covered ? 1 : 0, covered ? UP : DOWN, (done) => { 'worklet'; if (done) runOnJS(setSettled)(true); });
@@ -79,7 +85,7 @@ export function CourtStage({ surface, surfaces, over, page }: {
         </Animated.View>
         {showOver ? (
           <Animated.View style={[StyleSheet.absoluteFill, words]} pointerEvents={covered ? 'none' : 'auto'} accessibilityElementsHidden={covered} importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'} aria-hidden={covered}>
-            {over ?? last.current.over}
+            <InFront.Provider value={!covered}>{over ?? last.current.over}</InFront.Provider>
           </Animated.View>
         ) : null}
         {showPage ? (
