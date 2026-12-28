@@ -10,12 +10,12 @@ import { packLevels, toLevel } from '@/features/voice/levels';
 /** Longer notes are left alone: the whole recording has to be fetched. */
 const LONGEST_MS = 60_000;
 const known = new Map<string, Promise<string | undefined>>();
-/** One at a time, so a chat full of voice notes never fetches them all at once. */
+/** One at a time (15 seconds each at most), so a chat full of voice notes never fetches them all at once. */
 let queue: Promise<unknown> = Promise.resolve();
 
 async function measure(url: string): Promise<string | undefined> {
   try {
-    const answer = await fetch(url);
+    const answer = await fetch(url, { signal: AbortSignal.timeout(15_000) });
     if (!answer.ok) return undefined;
     const sound = await new OfflineAudioContext(1, 1, 22050).decodeAudioData(await answer.arrayBuffer());
     const samples = sound.getChannelData(0);

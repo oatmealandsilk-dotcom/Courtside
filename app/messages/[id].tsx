@@ -33,7 +33,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { Gesture, GestureDetector, State } from 'react-native-gesture-handler';
 
 import { Avatar, BrandWash, EmptyState } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
@@ -1528,6 +1528,8 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
     if (got) call.sendVoice(got);
   };
   const throwRecording = () => { haptics.untap(); setRecMode('locked'); void voice.finish(); };
+  // The mic turned off mid-recording (here, or from another chat over this one): it stops, and nothing is sent.
+  useEffect(() => { if (!mic.on && voice.recording) throwRecording(); }, [mic.on, voice.recording]); // eslint-disable-line react-hooks/exhaustive-deps
   // The very first voice note: the phone's microphone question ends the hold by itself. Let go meanwhile, it records
   // nothing and says nothing until the question is answered; Allow, and the usual "Hold to record" note says how.
   const endedWhileAsking = useRef(false);
@@ -2975,8 +2977,13 @@ function SendOrMic({ showSend, ready, editing, micOn: micAllowed, onTurnMicOn, l
       slide.value = dx;
       if (dx < -CANCEL_AT && !thrown.current) { thrown.current = true; latest.current.onMicCancel(); }
     })
-    .onFinalize(() => {
-      if (turningOn.current) { turningOn.current = false; latest.current.onTurnMicOn(); return; }
+    .onFinalize((e) => {
+      if (turningOn.current) {
+        turningOn.current = false;
+        // A real tap only: not a finger that slid away, or a touch the phone interrupted.
+        if (e.state === State.END && Math.abs(e.translationX) < 24 && Math.abs(e.translationY) < 24) latest.current.onTurnMicOn();
+        return;
+      }
       slide.value = withSpring(0, { damping: 33, stiffness: 260, mass: 1 });
       if (thrown.current) return;
       latest.current.onMicUp(Date.now() - downAt.current);

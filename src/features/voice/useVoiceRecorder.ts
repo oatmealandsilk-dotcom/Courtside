@@ -3,6 +3,7 @@ import { Platform } from 'react-native';
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, type RecordingOptions } from 'expo-audio';
 import { micInUse } from '@/lib/stopMusicOnOpen';
 import { pauseVoiceNotes } from '@/features/voice/nowPlaying';
+import { isMicOff, micSwitchRead } from '@/features/voice/micSwitch';
 import { packLevels, toLevel } from '@/features/voice/levels';
 
 /** Longest voice note: two minutes, then it stops by itself. */
@@ -66,6 +67,18 @@ export function useVoiceRecorder() {
   const micMode = useRef(false);
   // The phone's microphone question is up (the first voice note ever): a hold that ends meanwhile was ended by it.
   const asking = useRef(false);
+  // The start before this one, still letting go of the microphone: two quick taps never set it up at once.
+  const settled = useRef<Promise<void>>(Promise.resolve());
+  /**
+   * Lets go of a microphone that was opened but never (or no longer) recorded from. A browser keeps it open, its red
+   * dot showing, until each sound track is stopped; Android won't set a recorder up twice without a stop between.
+   */
+  const letGo = async () => {
+    try {
+      if (Platform.OS === 'web') (recorder as unknown as { stream?: MediaStream | null }).stream?.getTracks().forEach((track) => track.stop());
+      else await recorder.stop();
+    } catch { /* nothing to let go of */ }
+  };
   /** Back to playing through the speaker, not the earpiece. */
   const toSpeaker = () => {
     micMode.current = false;
@@ -79,28 +92,40 @@ export function useVoiceRecorder() {
     if (tick.current) clearInterval(tick.current);
     stopListening();
     gen.current += 1;
+    // (A phone's recorder goes with the box; a browser's has to be told.)
+    if (live.current && Platform.OS === 'web') void letGo();
+    live.current = false;
     if (micMode.current) void toSpeaker();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const start = async (): Promise<'ok' | 'denied' | 'failed' | 'cancelled'> => {
     const mine = ++gen.current;
     lastStart.current = mine;
-    const stale = () => gen.current !== mine;
+    // Turned off meanwhile (features/voice/micSwitch) counts as called off.
+    const stale = () => gen.current !== mine || isMicOff();
     // A browser that can only record what an iPhone can't play records nothing (the mic isn't offered there).
     if (!canRecordVoice) return 'failed';
     // A voice note playing in the chat pauses, so it never plays over the recording (features/voice/nowPlaying).
     pauseVoiceNotes();
+    const before = settled.current;
+    let done = () => {};
+    settled.current = new Promise((resolve) => { done = resolve; });
     try {
+      await micSwitchRead;
+      if (isMicOff()) return 'cancelled';
       asking.current = true;
       const permission = await requestRecordingPermissionsAsync().finally(() => { asking.current = false; });
       if (!permission.granted) return 'denied';
+      await before;
       if (stale()) return 'cancelled';
       micMode.current = true;
       // The app coming back to the front meanwhile leaves the microphone's setting alone (it would stop the recording).
       micInUse(micMode, true);
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
-      if (!stale()) await recorder.prepareToRecordAsync();
+      let opened = false;
+      if (!stale()) { await recorder.prepareToRecordAsync(); opened = true; }
       if (stale()) {
+        if (opened) await letGo();
         // Back to playing through the speaker, unless a newer start has the microphone now.
         if (lastStart.current === mine) await toSpeaker();
         return 'cancelled';
@@ -123,6 +148,8 @@ export function useVoiceRecorder() {
       // unless a newer start has the microphone now.
       if (micMode.current && lastStart.current === mine) await toSpeaker();
       return stale() ? 'cancelled' : 'failed';
+    } finally {
+      done();
     }
   };
 

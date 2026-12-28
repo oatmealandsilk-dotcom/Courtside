@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { AppState, Linking, Platform } from 'react-native';
+import { requestRecordingPermissionsAsync } from 'expo-audio';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { getPermission, requestPermission } from '@/features/permissions/devicePermissions';
@@ -16,7 +17,13 @@ const KEY = 'courtside.chatMicOff';
 let off = false;
 const watchers = new Set<() => void>();
 const tell = () => watchers.forEach((w) => w());
-void AsyncStorage.getItem(KEY).then((kept) => { if (kept === '1') { off = true; tell(); } }).catch(() => undefined);
+/** Done once the kept answer has been read: a recording waits for it, so a switch left off is off from the first touch. */
+export const micSwitchRead: Promise<void> = AsyncStorage.getItem(KEY).then((kept) => { if (kept === '1') { off = true; tell(); } }).catch(() => undefined);
+export const isMicOff = () => off;
+// Switched in another tab of the same browser.
+if (Platform.OS === 'web' && typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => { if (e.key === KEY) { off = e.newValue === '1'; tell(); } });
+}
 
 function setOff(next: boolean) {
   off = next;
@@ -61,6 +68,12 @@ export function useMicSwitch(): { on: boolean; toggle: () => void; recheck: () =
     let state = await getPermission('microphone');
     // Never asked yet: the phone's own question comes now, rather than in the middle of a hold.
     if (state === 'undetermined') state = await requestPermission('microphone');
+    // Android calls it refused for good after one closed question, when it may well ask again: so it is asked, and
+    // only a second no leads to Settings.
+    else if (state === 'denied' && Platform.OS === 'android') {
+      const again = await requestRecordingPermissionsAsync().catch(() => null);
+      if (again?.granted) state = 'granted';
+    }
     setBlocked(state === 'denied');
     if (state === 'granted') showToast({ title: 'Microphone on', body: 'Hold the mic to record, let go to send.', icon: 'mic-outline' });
     else if (state === 'denied') sayMicBlocked();
