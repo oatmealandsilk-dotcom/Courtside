@@ -33,7 +33,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { Gesture, GestureDetector, State } from 'react-native-gesture-handler';
 
 import { Avatar, BrandWash, EmptyState } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
@@ -52,10 +52,11 @@ import { hasPicture } from '@/features/activity/feedLooks/ActivitiesList';
 import { DEMO_CHAT_WAIT, useChatLoadLook } from '@/features/inspo/chatload';
 import { usePerson } from '@/features/players/usePerson';
 import { draftFor, keepDraft } from '@/features/messages/drafts';
-import { VoiceNote } from '@/components/VoiceNote';
+import { LiveBars, VoiceNote } from '@/components/VoiceNote';
 import { EmojiKeyboard } from '@/components/EmojiKeyboard';
 import { isDesktopBrowser } from '@/lib/browserDevice';
-import { VOICE_LIMIT_MS, canRecordVoice, clock, useVoiceRecorder } from '@/features/voice/useVoiceRecorder';
+import { VOICE_LIMIT_MS, canRecordVoice, clock, useVoiceRecorder, type LiveLevels, type VoiceRecording } from '@/features/voice/useVoiceRecorder';
+import { sayMicBlocked, useMicSwitch } from '@/features/voice/micSwitch';
 import { openCourt } from '@/features/players/courtLink';
 import { isOpenToHit } from '@/features/players/openToHit';
 import { friendUp } from '@/features/players/friendUp';
@@ -205,7 +206,7 @@ interface Calls {
   loadPost: (postId: ID) => void;
   // The message box.
   send: (text: string) => void;
-  sendVoice: (recording: { uri: string; ms: number }) => void;
+  sendVoice: (recording: VoiceRecording) => void;
   recording: (on: boolean) => void;
   typed: (text: string) => void;
   focused: (on: boolean) => void;
@@ -1021,7 +1022,7 @@ export default function Thread() {
     if (!m || m.sending || m.failed) return;
     actions.reactToMessage(messageId, emoji);
   };
-  const sendVoiceNote = (got: { uri: string; ms: number }) => {
+  const sendVoiceNote = (got: VoiceRecording) => {
     actions.sendVoice(conversation.id, got, replyTo?.id);
     setReplyTo(null);
     toNewest(awayRef.current);
@@ -1492,6 +1493,7 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
   // records until Send or the bin; held, it records while held, sends on
   // letting go, and a slide to the left throws it away (WhatsApp's).
   const voice = useVoiceRecorder();
+  const mic = useMicSwitch();
   const [recMode, setRecMode] = useState<'hold' | 'locked'>('locked');
   const recSlide = useSharedValue(0);
 
@@ -1526,6 +1528,8 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
     if (got) call.sendVoice(got);
   };
   const throwRecording = () => { haptics.untap(); setRecMode('locked'); void voice.finish(); };
+  // The mic turned off mid-recording (here, or from another chat over this one): it stops, and nothing is sent.
+  useEffect(() => { if (!mic.on && voice.recording) throwRecording(); }, [mic.on, voice.recording]); // eslint-disable-line react-hooks/exhaustive-deps
   // The very first voice note: the phone's microphone question ends the hold by itself. Let go meanwhile, it records
   // nothing and says nothing until the question is answered; Allow, and the usual "Hold to record" note says how.
   const endedWhileAsking = useRef(false);
@@ -1534,7 +1538,7 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
     const result = await voice.start();
     const askedThrough = endedWhileAsking.current;
     endedWhileAsking.current = false;
-    if (result === 'denied') showToast({ title: 'Microphone is off for CourtSide', body: 'Turn it on in your phone’s Settings to send voice notes.', icon: 'mic-off-outline' });
+    if (result === 'denied') { mic.recheck(); sayMicBlocked(); }
     else if (result === 'failed') showToast({ title: 'Couldn’t start recording', body: 'Try again in a moment.', icon: 'alert-circle-outline' });
     else if (result === 'cancelled' && askedThrough) showToast({ title: 'Hold to record', body: 'Keep holding the mic, then let go to send.', icon: 'mic-outline' });
   };
@@ -1570,7 +1574,7 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
   // A browser that can't record a voice note every phone can play offers no mic: the Send arrow stays, dim until there is something to send.
   const showSend = !!words || !!pickedCount || editing || !canRecordVoice;
   const sendReady = (!!pickedCount && !editing) || (!!words && (!editing || words !== editingBody));
-  const micTip = useTip('hold-to-record', !showSend && !voice.recording && !editing);
+  const micTip = useTip('hold-to-record', mic.on && !showSend && !voice.recording && !editing);
   const cameraOn = photosOn === 'on';
   const mention = activeMention(draft, caret);
   const mentionRows = mention ? candidatesFor(mention.query, 5) : [];
@@ -1597,10 +1601,12 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
             { label: 'Ask when', icon: 'calendar-outline', go: call.askWhen },
             { label: 'Court', icon: 'location-outline', go: call.court },
             ...(cameraOn ? [{ label: 'Photo', icon: 'image-outline', go: call.photo } as const] : []),
+            // The mic's switch, one tap each way (features/voice/micSwitch).
+            ...(canRecordVoice ? [{ label: mic.on ? 'Mic on' : 'Mic off', icon: mic.on ? 'mic-outline' : 'mic-off-outline', go: mic.toggle } as const] : []),
           ] as const).map((t) => (
-            <Pressable key={t.label} accessibilityRole="button" accessibilityLabel={t.label === 'Court' ? 'Send a court' : t.label === 'Photo' ? 'Send photos' : t.label} onPress={t.go} style={({ pressed }) => [styles.plusTool, pressed && styles.pressedDim]}>
+            <Pressable key={t.label} accessibilityRole="button" accessibilityLabel={t.label === 'Court' ? 'Send a court' : t.label === 'Photo' ? 'Send photos' : t.label === 'Mic on' ? 'Turn the microphone off' : t.label === 'Mic off' ? 'Turn the microphone on' : t.label} onPress={t.go} style={({ pressed }) => [styles.plusTool, pressed && styles.pressedDim]}>
               <View style={styles.plusIcon}>{t.icon ? <Ionicons name={t.icon} size={23} color={colors.text} /> : <HitGlyph size={23} color={colors.text} />}</View>
-              <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.plusWord} numberOfLines={1}>{t.label}</Text>
+              <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.plusWord} numberOfLines={2}>{t.label}</Text>
             </Pressable>
           ))}
         </Reanimated.View>
@@ -1608,12 +1614,12 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
       <View style={styles.composer}>
         <View style={styles.field}>
           {voice.recording ? (
-            <RecordingStrip mode={recMode} elapsed={voice.elapsed} slide={recSlide} onThrow={throwRecording} styles={styles} />
+            <RecordingStrip mode={recMode} elapsed={voice.elapsed} levels={voice.levels} slide={recSlide} onThrow={throwRecording} styles={styles} />
           ) : (
             <>
               {tools ? (
                 <Reanimated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(90)} style={styles.plusSpot}>
-                  <ComposerTool label={plusOpen ? 'Close' : 'More: set up a hit, ask when, court, photo'} onPress={() => { setPlusOpen((o) => !o); call.plusToggled(); }} styles={styles}>
+                  <ComposerTool label={plusOpen ? 'Close' : 'More: set up a hit, ask when, court, photo, microphone'} onPress={() => { setPlusOpen((o) => !o); call.plusToggled(); }} styles={styles}>
                     <PlusGlyph open={plusOpen} />
                   </ComposerTool>
                 </Reanimated.View>
@@ -1662,11 +1668,14 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
           )}
           {/* Tip (features/tips): the mic records only while held. Drawn only while the mic is there to point at
               (Send takes its place as soon as there are words). */}
-          <TipBubble tip="hold-to-record" shown={micTip.shown && !showSend && !editing && !voice.recording} onClose={micTip.close} pointer="down" pointerRight={MIC_POINTER} on="page" style={{ bottom: '100%', right: 0, marginBottom: 8, alignItems: 'flex-end' }} />
+          <TipBubble tip="hold-to-record" shown={micTip.shown && mic.on && !showSend && !editing && !voice.recording} onClose={micTip.close} pointer="down" pointerRight={MIC_POINTER} on="page" style={{ bottom: '100%', right: 0, marginBottom: 8, alignItems: 'flex-end' }} />
           <SendOrMic
             showSend={showSend || (voice.recording && recMode === 'locked')}
             ready={voice.recording ? true : sendReady}
             editing={editing}
+            micOn={mic.on}
+            onTurnMicOn={mic.toggle}
+            levels={voice.levels}
             recording={voice.recording}
             holding={voice.recording && recMode === 'hold'}
             slide={recSlide}
@@ -1916,10 +1925,10 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalBlock
       <>
         {quoteAbove}
         <Row {...rowProps}>
-          <HoldArea hover={hover} onHold={(rect) => openMenu({ message, mine, rect, copy: <VoiceNote url={audio.url} ms={audio.ms} mine={mine} /> })} style={[{ opacity: message.failed ? 0.5 : message.sending ? 0.82 : 1 }, held && styles.heldAway]}>
+          <HoldArea hover={hover} onHold={(rect) => openMenu({ message, mine, rect, copy: <VoiceNote url={audio.url} ms={audio.ms} levels={audio.levels} mine={mine} /> })} style={[{ opacity: message.failed ? 0.5 : message.sending ? 0.82 : 1 }, held && styles.heldAway]}>
             {() => (
               <>
-                <VoiceNote url={audio.url} ms={audio.ms} mine={mine} sentAt={sentAt} />
+                <VoiceNote url={audio.url} ms={audio.ms} levels={audio.levels} mine={mine} sentAt={sentAt} />
                 {failedMark}
               </>
             )}
@@ -2878,12 +2887,13 @@ const REACTIONS = ['❤️', '😂', '🔥', '👏', '😮', '😢', '👍', '�
 const ASKS_FIRST = new Set(['unsend', 'report', 'delete']);
 
 /**
- * While a voice note records: held, the time and "Slide to cancel" (the
- * words follow the finger and fade as it nears the bin); tapped, the bin
- * and the time, with Send at the end of the box.
+ * While a voice note records: the time and bars that rise with your voice.
+ * Held, "Slide to cancel" beside them (the words follow the finger and fade
+ * as it nears the bin); tapped, the bin, with Send at the end of the box.
  */
-function RecordingStrip({ mode, elapsed, slide, onThrow, styles }: { mode: 'hold' | 'locked'; elapsed: number; slide: SharedValue<number>; onThrow: () => void; styles: any }) {
+function RecordingStrip({ mode, elapsed, levels, slide, onThrow, styles }: { mode: 'hold' | 'locked'; elapsed: number; levels: LiveLevels; slide: SharedValue<number>; onThrow: () => void; styles: any }) {
   const still = useReducedMotion();
+  const narrow = useWindowDimensions().width < 360;
   const pulse = useSharedValue(1);
   useEffect(() => {
     if (still) return;
@@ -2901,12 +2911,13 @@ function RecordingStrip({ mode, elapsed, slide, onThrow, styles }: { mode: 'hold
       ) : <View style={styles.recLead} />}
       <Reanimated.View style={[styles.recDot, dot]} />
       <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.recText}>{clock(elapsed)}</Text>
+      <LiveBars levels={levels} />
       {mode === 'hold' ? (
         <Reanimated.View style={[styles.recHint, hint]}>
           <Ionicons name="chevron-back" size={15} color={colors.textMuted} />
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.recHintText}>Slide to cancel</Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.recHintText}>{narrow ? 'Cancel' : 'Slide to cancel'}</Text>
         </Reanimated.View>
-      ) : <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.recHintText, styles.recHintLocked]}>Recording</Text>}
+      ) : null}
     </Reanimated.View>
   );
 }
@@ -2922,8 +2933,8 @@ function RecordingStrip({ mode, elapsed, slide, onThrow, styles }: { mode: 'hold
  * go, and a slide to the left throws it away), WhatsApp's and Telegram's
  * way. It stays the same button throughout, so the finger never loses it.
  */
-function SendOrMic({ showSend, ready, editing, recording, holding, slide, onSend, onMicDown, onMicUp, onMicCancel, styles }: {
-  showSend: boolean; ready: boolean; editing: boolean; recording: boolean; holding: boolean; slide: SharedValue<number>;
+function SendOrMic({ showSend, ready, editing, micOn: micAllowed, onTurnMicOn, levels, recording, holding, slide, onSend, onMicDown, onMicUp, onMicCancel, styles }: {
+  showSend: boolean; ready: boolean; editing: boolean; /** Off (features/voice/micSwitch): drawn crossed out, and a tap turns it on instead of recording. */ micOn: boolean; onTurnMicOn: () => void; levels: LiveLevels; recording: boolean; holding: boolean; slide: SharedValue<number>;
   onSend: () => void; onMicDown: () => void; onMicUp: (heldMs: number, locked?: boolean) => void; onMicCancel: () => void; styles: any;
 }) {
   const shown = useSharedValue(showSend ? 1 : 0);
@@ -2934,47 +2945,67 @@ function SendOrMic({ showSend, ready, editing, recording, holding, slide, onSend
   }, [showSend, shown]);
   useEffect(() => { live.value = withTiming(ready ? 1 : 0, { duration: 140 }); }, [ready, live]);
   useEffect(() => { grow.value = holding ? withSpring(1, { damping: 32, stiffness: 260, mass: 1 }) : withTiming(0, { duration: 160 }); }, [holding, grow]);
+  // A soft ring round the held mic that swells with your voice.
+  const still = useReducedMotion();
+  const loud = useSharedValue(0);
+  useEffect(() => {
+    if (!holding || still) return undefined;
+    const stop = levels.watch(() => { loud.value = withTiming(levels.now().at(-1) ?? 0, { duration: 110 }); });
+    return () => { stop(); loud.value = withTiming(0, { duration: 160 }); };
+  }, [holding, still, levels, loud]);
+  const ring = useAnimatedStyle(() => ({ opacity: 0.22 * grow.value, transform: [{ translateX: Math.max(-40, slide.value * 0.25) }, { scale: 1 + 0.7 * loud.value }] }));
   const micLook = useAnimatedStyle(() => ({ opacity: 1 - shown.value, transform: [{ translateX: Math.max(-40, slide.value * 0.25) }, { scale: (1 - 0.4 * shown.value) * (1 + 0.22 * grow.value) }] }));
   const holdDisc = useAnimatedStyle(() => ({ opacity: grow.value, transform: [{ translateX: Math.max(-40, slide.value * 0.25) }, { scale: 0.6 + 0.5 * grow.value }] }));
   const sendLook = useAnimatedStyle(() => ({ opacity: Math.min(1, shown.value) * (0.45 + 0.55 * live.value), transform: [{ scale: 0.4 + 0.6 * shown.value }] }));
   // The latest handlers, so the gesture (made once) always calls the current ones.
-  const latest = useRef({ onMicDown, onMicUp, onMicCancel });
-  latest.current = { onMicDown, onMicUp, onMicCancel };
+  const latest = useRef({ onMicDown, onMicUp, onMicCancel, micAllowed, onTurnMicOn });
+  latest.current = { onMicDown, onMicUp, onMicCancel, micAllowed, onTurnMicOn };
   const downAt = useRef(0);
   const thrown = useRef(false);
+  // This press only turns the mic on: nothing records, however long it is held.
+  const turningOn = useRef(false);
   const micOn = !showSend;
   const press = useMemo(() => Gesture.Pan()
     .runOnJS(true)
     .enabled(micOn)
     .minDistance(0)
     .shouldCancelWhenOutside(false)
-    .onBegin(() => { downAt.current = Date.now(); thrown.current = false; latest.current.onMicDown(); })
+    .onBegin(() => { downAt.current = Date.now(); thrown.current = false; turningOn.current = !latest.current.micAllowed; if (!turningOn.current) latest.current.onMicDown(); })
     .onUpdate((e) => {
+      if (turningOn.current) return;
       const dx = Math.min(0, e.translationX);
       slide.value = dx;
       if (dx < -CANCEL_AT && !thrown.current) { thrown.current = true; latest.current.onMicCancel(); }
     })
-    .onFinalize(() => {
+    .onFinalize((e) => {
+      if (turningOn.current) {
+        turningOn.current = false;
+        // A real tap only: not a finger that slid away, or a touch the phone interrupted. (An iPhone calls a
+        // perfectly still tap FAILED, not END.)
+        if (e.state !== State.CANCELLED && Math.abs(e.translationX) < 24 && Math.abs(e.translationY) < 24) latest.current.onTurnMicOn();
+        return;
+      }
       slide.value = withSpring(0, { damping: 33, stiffness: 260, mass: 1 });
       if (thrown.current) return;
       latest.current.onMicUp(Date.now() - downAt.current);
     }), [micOn, slide]);
   return (
     <View style={styles.endSlot}>
+      <Reanimated.View style={[styles.holdDisc, { pointerEvents: 'none' }, ring]} />
       <Reanimated.View style={[styles.holdDisc, { pointerEvents: 'none' }, holdDisc]}><BrandWash /></Reanimated.View>
       <GestureDetector gesture={press}>
         <Reanimated.View
           aria-hidden={showSend}
           accessible
           accessibilityRole="button"
-          accessibilityLabel={recording ? 'Recording. Let go to send' : 'Record a voice note'}
-          accessibilityHint="Hold to record, let go to send"
-          onAccessibilityTap={() => { latest.current.onMicDown(); latest.current.onMicUp(0, true); }}
+          accessibilityLabel={recording ? 'Recording. Let go to send' : micAllowed ? 'Record a voice note' : 'Microphone is off. Turn it on'}
+          accessibilityHint={micAllowed ? 'Hold to record, let go to send' : undefined}
+          onAccessibilityTap={() => { if (!latest.current.micAllowed) { latest.current.onTurnMicOn(); return; } latest.current.onMicDown(); latest.current.onMicUp(0, true); }}
           // Only the layer in front takes touches, and it is drawn in front: in a browser the hidden layer's
           // own insides still caught them through "none" on the layer.
           style={[styles.endLayer, { pointerEvents: showSend ? 'none' : 'auto', zIndex: showSend ? 1 : 2 }, micLook]}
         >
-          <Ionicons name={holding ? 'mic' : 'mic-outline'} size={22} color={holding ? colors.brandInk : colors.textMuted} />
+          <Ionicons name={holding ? 'mic' : micAllowed ? 'mic-outline' : 'mic-off-outline'} size={22} color={holding ? colors.brandInk : colors.textMuted} />
         </Reanimated.View>
       </GestureDetector>
       <Reanimated.View aria-hidden={!showSend} style={[styles.endLayer, { pointerEvents: showSend ? 'auto' : 'none', zIndex: showSend ? 2 : 1 }, sendLook]}>
@@ -3296,7 +3327,7 @@ const styleDefinitions = StyleSheet.create({
   plusRow: { flexDirection: 'row', paddingHorizontal: spacing.md, paddingTop: spacing.sm, paddingBottom: spacing.xs, maxWidth: 700, width: '100%', alignSelf: 'center' },
   plusTool: { flex: 1, minWidth: 0, alignItems: 'center', gap: 6, paddingVertical: 4 },
   plusIcon: { width: 52, height: 52, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceAlt },
-  plusWord: { ...typography.small, fontSize: 13, color: colors.text },
+  plusWord: { ...typography.small, fontSize: 13, color: colors.text, textAlign: 'center' },
   plusSpot: { marginLeft: 3 },
   composer: {
     flexDirection: 'row',
@@ -3360,13 +3391,12 @@ const styleDefinitions = StyleSheet.create({
   },
   // On a dark court the button's own colour as a shadow reads as a glow; the page's own dark shade just lifts it.
   sendCircleDark: { ...brandShadow },
-  recording: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, height: 44, paddingRight: 6, overflow: 'hidden' },
+  recording: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, height: 44, paddingRight: 12, overflow: 'hidden' },
   recLead: { width: 10 },
   recDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.danger },
   recText: { ...typography.body, ...font('600'), color: colors.text, fontVariant: ['tabular-nums'] },
-  recHint: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 2 },
+  recHint: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   recHintText: { ...typography.small, color: colors.textMuted },
-  recHintLocked: { flex: 1 },
   // The emoji keyboard, laid over the room under the bar.
   emojiLayer: { position: 'absolute', left: 0, right: 0, bottom: 0 },
 });
