@@ -16,7 +16,7 @@ import { TermsCheck } from '@/components/TermsCheck';
 import { Avatar, Button, Field } from '@/components/ui';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { inAppBrowser, isAppleMobileBrowser } from '@/lib/browserDevice';
-import { auth as remoteAuth, remote, type HandleStatus } from '@/data/remote';
+import { auth as remoteAuth, remote, WrongLogin, type HandleStatus } from '@/data/remote';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
 import { Lingering, SigningInAs, SigningInWith } from '@/components/SigningInAs';
 import { useLeave } from '@/components/LeaveCurtain';
@@ -383,12 +383,14 @@ export default function SignIn() {
         // The email may already have an account (said no more surely than that). No account was made, so the password
         // just typed only works if it happens to be that account's own: tried once here, and they are in. If not, the
         // Log in form says what happened, with the email kept and the password box empty, as that one does not work.
+        // Not known to be wrong (no connection, too many tries): the password stays, and the reason is said.
         if (result === 'taken') {
-          const opened = await actions.signIn(email, password).then(() => true, () => false);
-          if (!opened) {
+          const opened = await actions.signIn(email, password).then(() => true as const, (err: unknown) => err);
+          if (opened !== true) {
             setMode('sign-in');
             setHalf('login');
-            setPassword('');
+            if (opened instanceof WrongLogin) setPassword('');
+            else setError(opened instanceof Error ? opened.message : 'Could not log in.');
             setKnown(email.trim());
             keyboard.scroller.current?.scrollTo({ y: 0, animated: false });
             return;
@@ -421,7 +423,8 @@ export default function SignIn() {
       leave(() => router.replace('/'));
     } catch (err) {
       const message = err instanceof Error ? err.message : '';
-      setError(/confirm/i.test(message) ? 'Not confirmed yet. Type the code from the email.' : message || 'Could not log in.');
+      // This page has no Forgot password or Google; the code from the email is the way in here.
+      setError(err instanceof WrongLogin ? 'That password doesn’t match. Type the code from the email instead.' : /confirm/i.test(message) ? 'Not confirmed yet. Type the code from the email.' : message || 'Could not log in.');
     } finally { setBusy(false); }
   };
   // The code from the email, typed (or filled in by the phone, or pasted) here: once all six digits are in,

@@ -6473,6 +6473,9 @@ const toAccountInfo = (user: AuthUser): AccountInfo => ({
   emailConfirmed: Boolean(user.email_confirmed_at),
 });
 
+/** The server's answer that this email and password do not go together, told apart from a lost connection or too many tries. */
+export class WrongLogin extends Error {}
+
 /**
  * What went wrong logging in, signing up or asking for an email, in words that say what to do, for the things that
  * came out as the phone's or the server's own ("Network request failed", "Request rate limit reached", "Invalid login credentials"). Told by kind and
@@ -6484,7 +6487,8 @@ function signInTrouble(error: { message: string; code?: string }): Error {
   if (error.code === 'over_email_send_rate_limit') return new Error('That’s a lot of emails at once. Wait a minute and try again.');
   if (error.code === 'over_request_rate_limit') return new Error('That’s a lot of tries. Wait a few minutes and try again.');
   // The same words whether or not the email has an account: it may have been made with Google or Apple, with no password.
-  if (error.code === 'invalid_credentials') return new Error('That email and password don’t match. If you joined with Google or Apple, log in that way, or use Forgot password to set a new one.');
+  // (Apple's button is on the iPhone only.)
+  if (error.code === 'invalid_credentials') return new WrongLogin(`That email and password don’t match. If you joined with ${Platform.OS === 'ios' ? 'Apple or Google' : 'Google'}, log in that way. If not, tap Forgot password to set a new one.`);
   return new Error(error.message);
 }
 
