@@ -38,6 +38,7 @@ import { Platform } from 'react-native';
 import { noteThemedStatusStyle } from '@/lib/statusBarStyle';
 import { buttonShape, colors, font, lightColors, radius, spacing } from '@/theme';
 import { BrandMark } from '@/components/BrandMark';
+import { useBarTint } from '@/lib/barTint';
 import { LaunchFade, LaunchMark, launchGround, useLaunchDark } from '@/components/LaunchMark';
 import { NEW_LAUNCH_LIGHT, NEW_SPLASH } from '@/lib/splashLook';
 import { installCrashReporting, reportError } from '@/lib/crashReporting';
@@ -104,6 +105,8 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
 }
 
 export default function RootLayout() {
+  // The strips behind iPhone Safari's clock and address bar, in the page's own colour.
+  useBarTint();
   // A browser tab in the background carries on playing; this stops it.
   usePauseWhenHidden();
   // Fixes reach the iPhone app without a new build.

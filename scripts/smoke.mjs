@@ -1318,9 +1318,9 @@ const STEPS = [
       const touch = (type, y) => page.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: day.x, y, radiusX: 2, radiusY: 2, force: 1, id: 1 }] });
       await touch('touchStart', day.y);
       for (let up = 8; up <= 288; up += 8) { await touch('touchMove', day.y - up); await sleep(16); }
-      await sleep(150);
-      await touch('touchEnd');
+      // Picked before the finger is even lifted: a real iPhone's Safari can keep that to itself.
       await page.waitUntil(() => page.eval(`/^\\d+$/.test(document.querySelector('[aria-label="Day"]').getAttribute('aria-valuetext') ?? '')`), 5000, 'the day picked by a long drag');
+      await touch('touchEnd');
       await page.tap({ text: 'Skip for now' });
     },
     expect: [{ text: 'Are you 13 or older?' }, { label: 'I’m 13 or older' }, { label: 'I’m under 13' }, { text: 'Add my birthday' }],
@@ -2602,6 +2602,20 @@ const STEPS = [
       await tapLine(page, { label: /^When: Tomorrow at 6:00pm/ });
       await page.reveal({ label: /^I’m in: Priya’s Singles here Tomorrow 6:00pm$/ }, 20000);
       await page.waitFor({ text: /^Schedule mine$/ });
+      // Repeat (Dec 28): a line of its own; picking one says how it works under it, and Never takes it back.
+      await sheetSettled(page);
+      await page.reveal({ label: 'Repeat: Never' }, 20000);
+      await tapLine(page, { label: 'Repeat: Never' });
+      await tapLine(page, { label: /^Every [A-Z][a-z]+day$/ });
+      await sheetSettled(page);
+      await page.reveal({ label: /^Repeat: Every [A-Z][a-z]+day$/ }, 20000);
+      await page.waitFor({ text: /^After each hit, the next one goes up/ });
+      await tapLine(page, { label: /^Repeat: Every [A-Z][a-z]+day$/ });
+      await tapLine(page, { label: 'Never' });
+      await sheetSettled(page);
+      await page.reveal({ label: 'Repeat: Never' }, 20000);
+      await page.gone({ text: /^After each hit, the next one goes up/ });
+      await page.reveal({ label: /^Game: / }, 20000);
       await tapLine(page, { label: /^Game: / });
       await tapLine(page, { label: 'Doubles' });
       await page.gone({ label: /^I’m in: / });
@@ -2700,8 +2714,21 @@ const STEPS = [
       await openHitSheet(page);
       await page.waitFor({ text: /^Schedule$/ });
       await sheetSettled(page);
+      // The faces sit under Repeat and Note, below the button on a small screen.
+      await page.reveal({ label: /^Invite Mira Okafor, / }, 20000);
       await page.tap({ label: /^Invite Mira Okafor, / });
       await page.waitFor({ text: 'Schedule and invite 1' });
+      // Only your group can join (Dec 28), then back to anyone. Mira is in the group, so she stays invited.
+      await tapLine(page, { label: /^Who can join: Anyone/ });
+      await tapLine(page, { label: /^Only Wakefield crew\. / });
+      await page.waitFor({ text: 'Everyone sees it. Only Wakefield crew can join.' });
+      await sheetSettled(page);
+      await tapLine(page, { label: /^Who can join: Only Wakefield crew/ });
+      await tapLine(page, { label: /^Anyone\. / });
+      await page.gone({ text: 'Everyone sees it. Only Wakefield crew can join.' });
+      await sheetSettled(page);
+      await page.waitFor({ text: 'Schedule and invite 1' });
+      await page.reveal({ label: 'See everyone you can invite' }, 20000);
       await page.tap({ label: 'See everyone you can invite' });
       await page.waitFor({ text: 'People you play with' });
       await page.tap({ label: /^Invite everyone in JV team, / });

@@ -17,10 +17,9 @@ import { InvitedBy } from '@/components/setup/InvitedBy';
 import { threeAsks } from '@/features/three/three';
 import { useSetupCount } from '@/features/onboarding/setupCount';
 import { ONBOARDING_V2 } from '@/features/onboarding/onboardingV2';
-import { CourtMapSnapshots } from '@/components/map/CourtMapThumb';
 import { AskPage } from '@/features/onboarding/ask/AskPage';
 import { CourtPick } from '@/features/onboarding/ask/CourtPick';
-import { TownMap, useTownCourts } from '@/features/onboarding/ask/TownMap';
+import { TownMap, TownTaps, useTownCourts } from '@/features/onboarding/ask/TownMap';
 import { useMyCity } from '@/features/players/useMyCity';
 import { AskInput, AskRow, AskWords } from '@/features/onboarding/ask/AskBits';
 import { CourtStage } from '@/features/onboarding/ask/CourtStage';
@@ -155,9 +154,6 @@ const FOUND_VIA_STEP: number = 1;
 /** Sign-up's questions, one a page (ASK_PAGES), in order. */
 const BEATS = ['court', 'about', 'town', 'level', 'game'] as const;
 
-/** Drawn this much taller than its room, so the room growing a little (Skip for now going) never has the map drawn again. */
-const MAP_SPARE = 72;
-
 const round = (n: number, decimals: number) => Number(n.toFixed(decimals));
 
 /** How long after Continue, Finish or Skip moves on that another tap on them is let go (a double tap's second). */
@@ -276,10 +272,13 @@ function OnboardingSteps() {
   // The narrowest phones (320): "Your game"'s switches keep the plain look's smaller words, and Hand and Backhand share
   // the row evenly, or a browser cuts them short ("Ri…", "Indo…").
   const narrow = windowWidth < 350;
-  const changeTown = (next: string, at: { lat: number; lng: number } | null) => { setLocation(next); setCityAt(at); typedTown.current = next; if (at) { setCardTown(next); if (onePage) Keyboard.dismiss(); } };
-  // The town's own page has a map under the box, as tall as the page leaves it.
-  const [mapTall, setMapTall] = useState(0);
-  const { city: mapTown } = useMyCity(onePage && currentUser && cardTown.trim() ? { ...currentUser, location: cardTown.trim(), cityAt: cityAt && location === cardTown ? cityAt : undefined } : null);
+  // Where the town on the card is, kept while its name is being edited: the map stays on it until the box is left.
+  const [townAt, setTownAt] = useState({ name: location, at: cityAt });
+  const changeTown = (next: string, at: { lat: number; lng: number } | null) => { setLocation(next); setCityAt(at); typedTown.current = next; if (at) { setCardTown(next); setTownAt({ name: next, at }); if (onePage) Keyboard.dismiss(); } };
+  // The town's own page stands on a map, which answers for a tap on it.
+  const [townMapUp, setTownMapUp] = useState(false);
+  const townPicker = useRef<((x: number, y: number, got: (town: number) => void) => void) | null>(null);
+  const { city: mapTown } = useMyCity(onePage && currentUser && cardTown.trim() ? { ...currentUser, location: cardTown.trim(), cityAt: townAt.name === cardTown ? townAt.at ?? undefined : undefined } : null);
   const townCourts = useTownCourts(onePage ? mapTown : null);
   const [skillSystem, setSkillSystem] = useState<'NTRP' | 'UTR'>(existing?.skillSystem === 'UTR' ? 'UTR' : 'NTRP');
   // Joining, the rating starts empty (Oct 5): it used to start at 3.5, and
@@ -328,6 +327,8 @@ function OnboardingSteps() {
   // "Invited by?": only while joining, and only while no invite link has set it.
   const asksInviter = !editing && !forCoach;
   const [inviter, setInviter] = useState<MyInviter | null>(null);
+  // Whether that has been answered (or there is nothing to ask): "Who invited you?" may still turn up until then.
+  const [inviterKnown, setInviterKnown] = useState(!asksInviter);
   // One adult and one teen: no automatic follow; a Follow button instead (Oct 4, owner).
   const [followOffer, setFollowOffer] = useState<{ id: string; handle: string } | null>(null);
   const [inviteCode, setInviteCode] = useState('');
@@ -339,9 +340,10 @@ function OnboardingSteps() {
     if (!asksInviter) return;
     let live = true;
     void (async () => {
-      const r = await actions.myInviter();
+      const r = await actions.myInviter().catch(() => null);
       if (!live) return;
       setInviter(r);
+      setInviterKnown(true);
       if (!r?.canSet) return;
       // Filled in for them, still theirs to change: first the invite link this
       // phone opened (kept only when its claim did not get through), then the
@@ -944,12 +946,12 @@ function OnboardingSteps() {
     const near = cardTown.split(',')[0].trim();
     // By the name just given, on a line of its own from the page after it (left out where it would crowd the map: a very long one, the smallest phones).
     const first = name.trim().split(/\s+/)[0] ?? '';
-    const hi = first && first.length <= (windowWidth >= 375 ? 11 : 8) && windowWidth >= 350 ? `Welcome, ${first}.\n` : '';
+    const hi = first && first.length <= (windowWidth >= 375 ? 11 : 8) && windowWidth >= 350 ? `Welcome, ${first}.` : '';
     const words = [
       { title: 'Pick your court', lead: 'The surface you play on most.' },
       { title: 'What’s your name?', lead: teen ? 'Your friends find you by it.' : 'It’s how other players know you.' },
       // The town on a map, with its courts, as it is asked for (Dec 25, owner: "push the city more in the sign up to show the map").
-      { title: `${hi}Where do you play?`, lead: !near ? 'See the courts and players near you.' : townCourts?.length ? `${townCourts.length === 1 ? '1 place' : `${townCourts.length} places`} to play around ${near}.` : `Your map opens on ${near}.` },
+      { title: 'Where do you play?', lead: !near ? townMapUp ? 'Search your town, or tap a dot.' : 'Search your town.' : townCourts?.length ? `${townCourts.length === 1 ? '1 place' : `${townCourts.length} places`} to play around ${near}.` : `Your map opens on ${near}.` },
       { title: 'What’s your level?', lead: '' },
       { title: 'How do you play?', lead: 'All optional. It shows on your profile.' },
     ][beat];
@@ -1018,8 +1020,11 @@ function OnboardingSteps() {
         ) : null}
       </View>
     );
+    // Hard is picked from the start, as the picture behind shows it (Dec 28, owner: "it starts on hard even though it’s not
+    // selected"); Continue is what saves it.
+    const courtNow = surface ?? existing?.preferredSurface ?? 'hard';
     const over = page === 'court' ? (
-      <CourtPick count={setupCount} title={words.title} lead={words.lead} options={SURFACES} value={surface} onChange={pick(setSurface)} onContinue={() => void beatOn()} />
+      <CourtPick count={setupCount} title={words.title} lead={words.lead} options={SURFACES} value={courtNow} onChange={pick(setSurface)} onContinue={() => { if (!surface) setSurface(courtNow); void beatOn(); }} />
     ) : page === 'level' ? (
       <TapPick
         count={setupCount}
@@ -1039,22 +1044,18 @@ function OnboardingSteps() {
     ) : null;
     const plain = over ? null : (
       <>
-        {/* Where a phone draws the town page's map pictures: first, so the page covers it. */}
-        {page === 'town' ? <CourtMapSnapshots /> : null}
         <AskPage
           count={setupCount}
           step={page}
+          hello={page === 'town' && hi ? hi : undefined}
           title={words.title}
           lead={words.lead}
           onBack={beat > 0 ? beatBack : undefined}
-          bleed={page === 'town' ? (
-            <View style={styles.askMap} onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); setMapTall((was) => (h > was ? h + MAP_SPARE : was)); }}>
-              {mapTall > 0 ? <TownMap height={mapTall} at={mapTown} courts={townCourts} /> : null}
-            </View>
-          ) : undefined}
+          behind={page === 'town' ? (top, foot) => <TownMap top={top} foot={foot} at={mapTown} courts={townCourts} picker={townPicker} onReady={() => setTownMapUp(true)} /> : undefined}
+          bleed={page === 'town' ? <TownTaps picker={townPicker} asks={!location.trim()} onPick={changeTown} /> : undefined}
           foot={(under) => (
             <SetupFooter
-              edge={under || page === 'town'}
+              edge={under && page !== 'town'}
               primary={{ label: page === 'game' && (!setupCount || setupCount.index === setupCount.total - 1) ? 'Finish' : 'Continue', disabled: !ready, loading: claiming, onPress: () => void beatOn() }}
               // Asked for, never required: with no town yet the way past it is its own words, and Continue waits for one.
               link={noTown ? { label: 'Skip for now', onPress: () => void beatOn() } : undefined}
@@ -1071,7 +1072,7 @@ function OnboardingSteps() {
     // "The transition from that screen to this is not smooth"; it was laid on top, and gone in one frame).
     return (
       <View style={styles.root}>
-        <CourtStage surface={surface ?? 'hard'} surfaces={page === 'court' ? SURFACES.map((o) => o.value) : [surface ?? 'hard']} over={over} page={invitedBy ?? plain} at={invitedBy ? -1 : beat} />
+        <CourtStage surface={courtNow} surfaces={page === 'court' ? SURFACES.map((o) => o.value) : [courtNow]} over={over} page={invitedBy ?? plain} at={invitedBy ? -1 : beat} wait={!inviterKnown} />
       </View>
     );
   }
@@ -1520,7 +1521,6 @@ const styleDefinitions = StyleSheet.create({
   askChipText: { ...typography.body, lineHeight: 20, color: colors.textMuted },
   askFollow: { minHeight: 36, minWidth: 92, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', borderRadius: buttonShape.smallRadius, borderWidth: 1, borderColor: colors.borderStrong },
   askFollowText: { ...typography.smallStrong, fontSize: 14, color: colors.text },
-  askMap: { flex: 1, overflow: 'hidden' },
   // The sign-up redraw (ONBOARDING_V2), joining only.
   v2Narrow: { maxWidth: 460 },
   // The title 24pt under the bar (the head's own 4pt gap and this).

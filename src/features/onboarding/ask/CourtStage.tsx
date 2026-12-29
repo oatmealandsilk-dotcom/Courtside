@@ -3,12 +3,14 @@ import { Keyboard, Platform, StyleSheet, View, type ViewStyle } from 'react-nati
 import { Image } from 'expo-image';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 
-import { COURT_FOCUS, COURT_PHOTOS } from '@/features/onboarding/ask/courtPhotos';
+import { barEdges } from '@/lib/barTint';
+import { COURT_EDGES, COURT_FOCUS, COURT_PHOTOS, COURT_SOFT } from '@/features/onboarding/ask/courtPhotos';
 import type { SurfacePreference } from '@/data/types';
 import { useReducedMotion } from '@/lib/useReducedMotion';
+import { colors } from '@/theme';
 import { EASE_OUT } from '@/theme/motion';
 
-/** CourtSide's deep green under the pictures, until they are in. */
+/** Under the pictures. */
 const GROUND = '#1C3527';
 /** Each court opens this much closer and settles back while it fades in. */
 const CLOSER = 1.05;
@@ -16,6 +18,9 @@ const CLOSER = 1.05;
 const TURN = { duration: 460, easing: Easing.bezier(0.32, 0.72, 0, 1) } as const;
 /** How far the court moves the same way under the page, as a share of the screen. */
 const TRAIL = 0.3;
+/** The longest the first court's photo is waited for (its soft copy shows after that), and the longest anything is. */
+const PHOTO_WAIT_MS = 350;
+const WAIT_MS = 900;
 
 /** How close the camera is to the court. */
 const Near = createContext<SharedValue<number> | null>(null);
@@ -41,7 +46,9 @@ export function useCourtNear(to: number) {
  * court is `over`; one asked on a plain page is `page`. Each comes in from the right, and going back they come from
  * the left (owner, Dec 28, of three shown: "Sideways is better"; before, plain pages slid up and down). A `page` covers the court even when `over` is given too; the other stays drawn until it is out of sight.
  */
-export function CourtStage({ surface, surfaces, over, page, at }: {
+export function CourtStage({ surface, surfaces, over, page, at, wait }: {
+  /** Whether a question before the first may still turn up: the court is not shown until that is known. */
+  wait: boolean;
   /** Which question this is, in order: a higher one is on, a lower one is back. Below 0: asked before the first. */
   at: number;
   surface: SurfacePreference;
@@ -52,7 +59,19 @@ export function CourtStage({ surface, surfaces, over, page, at }: {
 }) {
   const still = useReducedMotion();
   const near = useSharedValue(1);
-  const covered = !!page;
+  // The page before this one left the plain ground behind (useLeave): it stays until the court is ready, then moves off to
+  // show it, as any page does.
+  const [ready, setReady] = useState(false);
+  const [arrived, setArrived] = useState(!!page);
+  const [waited, setWaited] = useState(false);
+  const asked = !!page;
+  useEffect(() => { if (asked || (!wait && (ready || waited))) setArrived(true); }, [asked, wait, ready, waited]);
+  useEffect(() => {
+    const photo = setTimeout(() => setWaited(true), PHOTO_WAIT_MS);
+    const all = setTimeout(() => setArrived(true), WAIT_MS);
+    return () => { clearTimeout(photo); clearTimeout(all); };
+  }, []);
+  const covered = !!page || !arrived;
   const up = useSharedValue(covered ? 1 : 0);
   const [settled, setSettled] = useState(true);
   const moved = useRef(covered);
@@ -60,9 +79,7 @@ export function CourtStage({ surface, surfaces, over, page, at }: {
   if (over) last.current.over = over;
   if (page) last.current.page = page;
   // Known in the same draw as the change, so what is leaving is never missing for a frame.
-  // The question asked before the first is found out a moment after the court shows: it is simply there, nothing moves.
-  const atOnce = still || (covered && at < 0);
-  const moving = !settled || (moved.current !== covered && !atOnce);
+  const moving = !settled || (moved.current !== covered && !still);
   const [width, setWidth] = useState(0);
   const lastAt = useRef(at);
   const way = useRef<1 | -1>(1);
@@ -75,11 +92,11 @@ export function CourtStage({ surface, surfaces, over, page, at }: {
     moved.current = covered;
     // The page going off is still drawn for a moment: its box takes no more typing.
     if (!covered) Keyboard.dismiss();
-    if (atOnce) { up.value = covered ? 1 : 0; setSettled(true); return; }
+    if (still) { up.value = covered ? 1 : 0; setSettled(true); return; }
     setSettled(false);
     side.value = covered ? way.current : -way.current;
     up.value = withTiming(covered ? 1 : 0, TURN, (done) => { 'worklet'; if (done) runOnJS(setSettled)(true); });
-  }, [covered, atOnce, up, side]);
+  }, [covered, still, up, side]);
 
   // The court and its words follow the page, more slowly.
   const court = useAnimatedStyle(() => ({ transform: [{ translateX: -TRAIL * width * up.value * side.value }, { scale: near.value }] }));
@@ -89,10 +106,11 @@ export function CourtStage({ surface, surfaces, over, page, at }: {
   const showPage = covered || moving;
   return (
     <Near.Provider value={near}>
-      <View style={styles.root} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      <View style={styles.root} {...barEdges(...COURT_EDGES[surface])} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
         <View style={[StyleSheet.absoluteFill, styles.clip]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
           <Animated.View style={[StyleSheet.absoluteFill, court]}>
-            {surfaces.map((s) => <Place key={s} surface={s} on={s === surface} />)}
+            {/* The one on show first; the rest are fetched once it is in. */}
+            {(ready ? surfaces : [surface]).map((s) => <Place key={s} surface={s} on={s === surface} onReady={s === surface ? () => setReady(true) : undefined} />)}
           </Animated.View>
         </View>
         {showOver ? (
@@ -102,7 +120,7 @@ export function CourtStage({ surface, surfaces, over, page, at }: {
         ) : null}
         {showPage ? (
           <Animated.View style={[StyleSheet.absoluteFill, styles.sheet, sheet]} pointerEvents={covered ? 'auto' : 'none'} accessibilityElementsHidden={!covered} importantForAccessibility={covered ? 'auto' : 'no-hide-descendants'} aria-hidden={!covered}>
-            <Way.Provider value={way.current}>{page ?? last.current.page}</Way.Provider>
+            <Way.Provider value={way.current}>{page ?? last.current.page ?? <View style={[styles.photo, { backgroundColor: colors.bg }]} />}</Way.Provider>
           </Animated.View>
         ) : null}
       </View>
@@ -111,21 +129,29 @@ export function CourtStage({ surface, surfaces, over, page, at }: {
 }
 
 /** One of the courts, fading in over the last and settling as it does. */
-function Place({ surface, on }: { surface: SurfacePreference; on: boolean }) {
+function Place({ surface, on, onReady }: { surface: SurfacePreference; on: boolean; onReady?: () => void }) {
   const still = useReducedMotion();
-  const [ready, setReady] = useState(false);
-  const seen = useSharedValue(0);
+  // The first one is there from the start, soft until its photo is in; one picked later fades in over it.
+  const seen = useSharedValue(on ? 1 : 0);
+  const sharp = useSharedValue(0);
+  const first = useRef(on);
   const near = useSharedValue(1);
-  const show = on && ready;
   useEffect(() => {
-    seen.value = withTiming(show ? 1 : 0, { duration: still ? 0 : 560, easing: EASE_OUT });
-    if (show && !still) { near.value = CLOSER; near.value = withTiming(1, { duration: 1800, easing: Easing.out(Easing.cubic) }); }
-  }, [show, still, seen, near]);
+    seen.value = withTiming(on ? 1 : 0, { duration: still ? 0 : 560, easing: EASE_OUT });
+    if (on && !still && !first.current) { near.value = CLOSER; near.value = withTiming(1, { duration: 1800, easing: Easing.out(Easing.cubic) }); }
+    first.current = false;
+  }, [on, still, seen, near]);
+  const loaded = () => { sharp.value = withTiming(1, { duration: still ? 0 : 260, easing: EASE_OUT }); onReady?.(); };
+  const photo = useAnimatedStyle(() => ({ opacity: sharp.value }));
+  const at = { top: COURT_FOCUS[surface], left: '50%' } as const;
   const style = useAnimatedStyle(() => ({ opacity: seen.value, transform: [{ scale: near.value }] }));
   return (
     <Animated.View style={[StyleSheet.absoluteFill, style]}>
       {/* A shorter or wider screen loses some sky and the near end, never the court. */}
-      <Image source={COURT_PHOTOS[surface]} onLoad={() => setReady(true)} style={styles.photo} contentFit="cover" contentPosition={{ top: COURT_FOCUS[surface], left: '50%' }} priority={on ? 'high' : 'normal'} />
+      <Image source={{ uri: COURT_SOFT[surface] }} style={[StyleSheet.absoluteFill, styles.photo]} contentFit="cover" contentPosition={at} />
+      <Animated.View style={[StyleSheet.absoluteFill, photo]}>
+        <Image source={COURT_PHOTOS[surface]} onLoad={loaded} style={styles.photo} contentFit="cover" contentPosition={at} priority={on ? 'high' : 'normal'} />
+      </Animated.View>
     </Animated.View>
   );
 }
