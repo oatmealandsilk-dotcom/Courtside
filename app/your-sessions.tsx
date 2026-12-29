@@ -9,6 +9,7 @@ import { Fold, FoldList } from '@/components/ui/Fold';
 import { FoldChevron } from '@/components/ui/FoldChevron';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { DayLead } from '@/components/tennis/ProfileParts';
+import { useToday } from '@/components/tennis/month/useDays';
 import { FlybyPill } from '@/components/flyby/FlybyPill';
 import { WeekSummary } from '@/components/recap/RecapCard';
 import Reanimated, { FadeIn } from 'react-native-reanimated';
@@ -83,11 +84,7 @@ function weekLabel(start: string, now = new Date()): string {
   const last = new Date(`${thisWeek}T12:00:00`);
   last.setDate(last.getDate() - 7);
   if (start === localDay(last)) return 'Last week';
-  const a = new Date(`${start}T12:00:00`);
-  const b = new Date(a);
-  b.setDate(b.getDate() + 6);
-  const month = (d: Date) => d.toLocaleDateString(undefined, { month: 'short' });
-  return a.getMonth() === b.getMonth() ? `${month(a)} ${a.getDate()} – ${b.getDate()}` : `${month(a)} ${a.getDate()} – ${month(b)} ${b.getDate()}`;
+  return weekRange(start, now);
 }
 
 /**
@@ -253,10 +250,12 @@ export default function YourSessions() {
   const tennisCount = useMemo(() => sessions.filter((s) => s.userId === currentUserId && s.kind !== 'fitness').length, [sessions, currentUserId]);
   const records = useMemo(() => (currentUserId ? computeRecords(currentUserId, sessions, posts, stories) : {}), [currentUserId, sessions, posts, stories]);
   const recordIds = useMemo(() => recordSessionIds(records), [records]);
-  const streakNow = useMemo(() => (currentUserId ? computeStats(currentUserId, sessions, posts, stories).currentStreakDays : 0), [currentUserId, sessions, posts, stories]);
+  // Counted again when the day changes with the page open: a day missed since ends the streak.
+  const today = useToday();
+  const streakNow = useMemo(() => (currentUserId ? computeStats(currentUserId, sessions, posts, stories).currentStreakDays : 0), [currentUserId, sessions, posts, stories, today]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // "Your week" (the weekly recap, in the app): Monday to Wednesday, until put away for that week.
-  const recap = useMemo(() => (currentUserId ? weekRecap(currentUserId, sessions, posts, stories, lastWeekStart()) : null), [currentUserId, sessions, posts, stories]);
+  const recap = useMemo(() => (currentUserId ? weekRecap(currentUserId, sessions, posts, stories, lastWeekStart()) : null), [currentUserId, sessions, posts, stories, today]); // eslint-disable-line react-hooks/exhaustive-deps
   // Known from an earlier visit or read ahead by the Tennis profile, it is there on the first frame (Oct 22):
   // the summary no longer drops in and pushes the lists down.
   const [recapAway, setRecapAway] = useState<boolean | null>(() => (currentUserId && recap ? recapAwayKnown(currentUserId, recap.week) : null));
@@ -286,7 +285,7 @@ export default function YourSessions() {
   // The summary is last week's recap while it is up (Monday to Wednesday, until put away), else this week so far.
   const recapUp = !!recap && showWeekCard(recap);
   const showRecap = recapUp && recapAway === false;
-  const thisWeek = useMemo(() => (currentUserId ? weekRecap(currentUserId, sessions, posts, stories, weekStart(localDay(new Date()))) : null), [currentUserId, sessions, posts, stories]);
+  const thisWeek = useMemo(() => (currentUserId ? weekRecap(currentUserId, sessions, posts, stories, weekStart(today)) : null), [currentUserId, sessions, posts, stories, today]);
   // Personal records fold into one row at the summary's foot; a tap opens them under it.
   const [recordsOpen, setRecordsOpen] = useState(false);
   const recordList = Object.values(records).filter((r): r is NonNullable<typeof r> => !!r);

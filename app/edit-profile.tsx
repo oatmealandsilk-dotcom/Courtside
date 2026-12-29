@@ -115,8 +115,8 @@ export default function EditProfile() {
     else delete typedOn.current[system];
     setSystem(next);
     // A number on one scale means nothing on the other: the new one shows what it last had, or its saved number, and
-    // only with neither the middle of the scale.
-    setRatingText(typedOn.current[next] ?? savedOn(next) ?? (next === 'UTR' ? 6 : 3.5).toFixed(1));
+    // only with neither the middle of the scale. No rating yet stays empty: switching scale is not picking a level.
+    setRatingText(typedOn.current[next] ?? savedOn(next) ?? (prof?.rating ? (next === 'UTR' ? 6 : 3.5).toFixed(1) : ''));
   };
   // Set as Save goes back, so it never asks about what it has just saved.
   const leaving = useRef(false);

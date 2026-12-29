@@ -194,9 +194,10 @@ async function forgetLocalSession() {
 // No style, hand, backhand or court (Dec 15, owner: "Start with nothing picked"): a profile that never had them
 // picked shows none, rather than an all-court, right-handed, two-handed, hard-court player nobody said they were.
 // No fitness either (Dec 15, the same evening): never a Recreational nobody picked. One saved before stays.
+// And no rating: 0 is "none given" everywhere (ratingHidden), never a level nobody said.
 export const emptyProfile: PlayerProfile = {
   skillSystem: 'NTRP',
-  rating: 3,
+  rating: 0,
   goals: [],
   constraints: [],
   tournaments: [],
@@ -333,6 +334,8 @@ type PostRow = {
   /** One of those held back until its player chooses who sees them (migration 193). */
   auto_held?: boolean | null;
   post_likes?: { user_id: string }[]; post_saves?: { user_id: string }[]; comments?: { id: string; parent_id?: string | null }[];
+  /** On a very busy post, how many likes and comments there are past the ones that came (wholeCounts). */
+  likes_more?: number; comments_more?: number;
 } & RemovedColumns;
 type CommentRow = {
   id: string; post_id: string; author_id: string; body: string; created_at: string; image_url?: string | null;
@@ -375,6 +378,8 @@ function media(url: string | null | undefined): string | undefined {
 function profileToSend(profile: Partial<PlayerProfile>): Partial<PlayerProfile> & { ratingCheckLive?: true } {
   // The Verified and Not verified marks are the server's too (migration 250): never sent.
   const { ratingClaim: _c, ratingApproved: _a, ratingCheck: _m, ratingUnverified: _u, ratingVerified: _v, ratingProofLink, ...rest } = profile;
+  // None given is left out, as it is on a profile that never had one.
+  if (rest.rating !== undefined && !(rest.rating > 0)) delete rest.rating;
   if (!ratingGateLive) return rest;
   return { ...rest, ...(ratingProofLink ? { ratingProofLink } : {}), ratingCheckLive: true };
 }
@@ -419,6 +424,39 @@ export const POST_PAGE = 40;
 /** A group's feed comes a page of this many at a time (group_feed, migration 74). */
 const GROUP_PAGE = 20;
 type FullPostRow = PostRow & { comments?: CommentRow[] };
+/** The most rows the server hands back of one list, the lists inside a post included. */
+const LIST_LIMIT = 1000;
+/** Ids that only count: likes, comments and replies there are but the app does not hold. No row has such an id. */
+const standIns = (n: number | undefined): ID[] => Array.from({ length: Math.min(Math.max(n ?? 0, 0), 99_999) }, (_, i) => `more-${i}`);
+export const isStandIn = (id: ID) => id.startsWith('more-');
+/**
+ * A very busy post comes with its likes and comments cut at LIST_LIMIT, in no set order. Its newest are asked for on
+ * their own, with how many there are and whether you are one of them, so the counts are true and your like and the
+ * newest comments always show. The older comments come when its comments are opened (fetchAllComments).
+ */
+async function wholeCounts(rows: FullPostRow[], me: ID | null): Promise<void> {
+  const db = need();
+  await Promise.all(rows.flatMap((row) => [
+    ...((row.post_likes?.length ?? 0) < LIST_LIMIT ? [] : [(async () => {
+      const [newest, mine] = await Promise.all([
+        db.from('post_likes').select('user_id', { count: 'exact' }).eq('post_id', row.id).order('created_at', { ascending: false }).limit(LIST_LIMIT),
+        me ? db.from('post_likes').select('user_id').eq('post_id', row.id).eq('user_id', me).limit(1) : null,
+      ]);
+      if (newest.error || !newest.data) return;
+      // Oldest first, as the likes of any post are kept.
+      const likes = [...newest.data].reverse() as { user_id: string }[];
+      if (mine?.data?.length && !likes.some((l) => l.user_id === me)) likes.unshift({ user_id: me! });
+      row.post_likes = likes;
+      row.likes_more = (newest.count ?? 0) - likes.length;
+    })()]),
+    ...((row.comments?.length ?? 0) < LIST_LIMIT ? [] : [(async () => {
+      const { data, count, error } = await db.from('comments').select('*, comment_likes(user_id)', { count: 'exact' }).eq('post_id', row.id).order('created_at', { ascending: false }).limit(LIST_LIMIT);
+      if (error || !data) return;
+      row.comments = data as CommentRow[];
+      row.comments_more = (count ?? 0) - data.length;
+    })()]),
+  ]));
+}
 /**
  * Rows to the posts and comments the app holds. A post an admin took down
  * comes back only to its author and to admins (the database decides), and
@@ -434,6 +472,7 @@ function toPosts(rows: FullPostRow[]): { posts: Post[]; comments: Comment[] } {
  */
 async function toPostsHeld(rows: FullPostRow[]): Promise<{ posts: Post[]; comments: Comment[] }> {
   const me = heldOwner();
+  await wholeCounts(rows, me);
   if (me) await learnHeld(sinceHeldRead(rows.filter((row) => row.author_id === me).flatMap((row) => ((row.comments ?? []) as CommentRow[]).filter((c) => c.author_id !== me))));
   return toPosts(rows);
 }
@@ -521,9 +560,9 @@ const postOf = (row: PostRow): Post => withRemoved<Post>({
   taggedUserIds: row.tagged_user_ids?.length ? row.tagged_user_ids : undefined,
   match: row.match ?? undefined,
   session: trustedSession(row.session),
-  likedBy: (row.post_likes ?? []).map((l) => l.user_id),
+  likedBy: [...standIns(row.likes_more), ...(row.post_likes ?? []).map((l) => l.user_id)],
   // One your Hidden words hid (migration 117), or a reply under it, is not counted for you, its owner.
-  commentIds: (row.comments ?? []).filter((c) => !heldHere(c.id, c.parent_id)).map((c) => c.id),
+  commentIds: [...standIns(row.comments_more), ...(row.comments ?? []).filter((c) => !heldHere(c.id, c.parent_id)).map((c) => c.id)],
   tags: row.tags ?? [],
   views: row.views,
   shares: row.shares,
@@ -576,6 +615,15 @@ const toStoryComment = (row: NonNullable<StoryRow['story_comments']>[number]): C
   parentId: row.parent_id ?? undefined,
   replyToId: row.reply_to_id ?? undefined,
 }, row), row.id);
+
+/** What a search asks of the server: the words in any of these columns, or as a tag. Null when too little was typed. */
+function searchFor(term: string, columns: string[]): string | null {
+  const words = term.trim().replace(/^#/, '');
+  const like = words.replace(/[%_*,.:()"'\\]/g, '_');
+  if (like.replace(/_/g, '').length < 2) return null;
+  const tag = words.toLowerCase().replace(/[^\p{L}\p{N}_-]/gu, '');
+  return [...columns.map((c) => `${c}.ilike.%${like}%`), ...(tag ? [`tags.cs.{${tag}}`] : [])].join(',');
+}
 
 /** How many comment watches have opened, for unique channel names. */
 let commentWatches = 0;
@@ -950,7 +998,7 @@ const toCourtReview = (r: CourtReviewRow): CourtReview => ({
   ...(r.from_hit ? { fromHit: r.from_hit } : {}),
   updatedAt: r.updated_at,
 });
-interface QuestionRow extends RemovedColumns { id: string; author_id: string; title: string; body: string; topic: string; tags: string[]; votes: number; voted_by: Record<string, 1 | -1>; accepted_answer_id: string | null; edited_at: string | null; created_at: string; media_url?: string | null; media_kind?: 'photo' | 'video' | null; media_thumb?: string | null }
+interface QuestionRow extends RemovedColumns { /** How many replies it has past the ones that came (replyCounts). */ answers_more?: number; id: string; author_id: string; title: string; body: string; topic: string; tags: string[]; votes: number; voted_by: Record<string, 1 | -1>; accepted_answer_id: string | null; edited_at: string | null; created_at: string; media_url?: string | null; media_kind?: 'photo' | 'video' | null; media_thumb?: string | null }
 interface AnswerRow extends RemovedColumns { id: string; question_id: string; author_id: string; parent_answer_id: string | null; body: string; votes: number; voted_by: Record<string, 1 | -1>; from_coach: boolean; created_at: string; media_url?: string | null; media_kind?: 'photo' | 'video' | null; media_thumb?: string | null }
 interface CoachQuestionRow extends RemovedColumns { id: string; author_id: string; title: string; body: string; specialty: string; video_url: string | null; media_label: string | null; resolved: boolean; created_at: string }
 interface CoachReplyRow extends RemovedColumns { id: string; question_id: string; coach_user_id: string; body: string; helpful_by: string[]; created_at: string }
@@ -1006,11 +1054,45 @@ function withPolls(questions: Question[], polls: PollRow[], mine: { question_id:
     return p ? { ...q, poll: { options: p.options, counts: (p.counts ?? []).slice(0, p.options.length), myVote: myVote.get(q.id) } } : q;
   });
 }
+/** How many threads come on open, the newest of every topic; older ones come a page at a time (fetchOlderThreads). */
+export const FIRST_THREADS = 300;
+const THREAD_PAGE = 50;
+/** How many of a thread's replies come with it, the newest; all of them load when it is opened. */
+const THREAD_REPLIES = 100;
+type ThreadRow = QuestionRow & { answers?: AnswerRow[] };
+const newestThreads = () => need().from('questions').select('*, answers(*)').order('created_at', { ascending: false })
+  .order('created_at', { referencedTable: 'answers', ascending: false })
+  .limit(THREAD_REPLIES, { referencedTable: 'answers' });
+/** How many replies a thread has when more than came with it, so its card says the true number. */
+async function replyCounts(rows: ThreadRow[]): Promise<void> {
+  await Promise.all(rows.filter((r) => (r.answers?.length ?? 0) >= THREAD_REPLIES).map(async (r) => {
+    const { count, error } = await need().from('answers').select('id', { count: 'exact', head: true }).eq('question_id', r.id);
+    if (!error) r.answers_more = (count ?? 0) - r.answers!.length;
+  }));
+}
+/** Threads past the first load's, whole: their newest replies, how many they have, and their polls. */
+async function toThreads(rows: ThreadRow[]): Promise<{ questions: Question[]; answers: Answer[] }> {
+  if (!rows.length) return { questions: [], answers: [] };
+  const me = heldOwner();
+  const ids = rows.map((r) => r.id);
+  const answers = rows.flatMap((r) => r.answers ?? []).sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0));
+  const [polls, votes] = await Promise.all([
+    need().from('polls').select('question_id, options, counts').in('question_id', ids),
+    me ? need().from('poll_votes').select('question_id, option').eq('user_id', me).in('question_id', ids) : null,
+    replyCounts(rows),
+    // Whether your Hidden words hid any written since the last full read (migration 117); only ever yours are found.
+    me ? learnHeld(sinceHeldRead(answers.filter((a) => a.author_id !== me))) : null,
+  ]);
+  return {
+    questions: withPolls(rows.map((r) => toQuestion(r, answers)), (polls.data ?? []) as PollRow[], (votes?.data ?? []) as { question_id: string; option: number }[]),
+    answers: answers.map(toAnswer),
+  };
+}
 /** The topics the app draws. A row with any other (written around the app) reads as Technique, never a crash. */
 const QUESTION_TOPICS: ReadonlySet<string> = new Set<Question['topic']>(['general', 'gear', 'technique', 'strategy', 'injury', 'fitness', 'rules', 'mental']);
 const toQuestion = (r: QuestionRow, answers: AnswerRow[]): Question => withRemoved<Question>({
   id: r.id, authorId: r.author_id, title: r.title, body: r.body, topic: QUESTION_TOPICS.has(r.topic) ? r.topic as Question['topic'] : 'general', tags: r.tags ?? [],
-  createdAt: r.created_at, votes: r.votes, votedBy: r.voted_by ?? {}, answerIds: answers.filter((a) => a.question_id === r.id && !heldHere(a.id, a.parent_answer_id)).map((a) => a.id),
+  createdAt: r.created_at, votes: r.votes, votedBy: r.voted_by ?? {}, answerIds: [...standIns(r.answers_more), ...answers.filter((a) => a.question_id === r.id && !heldHere(a.id, a.parent_answer_id)).map((a) => a.id)],
   acceptedAnswerId: r.accepted_answer_id ?? undefined, editedAt: r.edited_at ?? undefined,
   // Its photo or video (migration 255); before that runs the columns are not there, and there is none.
   media: r.media_url && r.media_kind ? { kind: r.media_kind, url: media(r.media_url), thumb: media(r.media_thumb) } : undefined,
@@ -1469,6 +1551,11 @@ function inTime<T>(ask: PromiseLike<T | undefined>): Promise<T | undefined> {
   });
 }
 
+/** Notifications on open, the newest this many of the last month; older ones a page at a time (fetchOlderNotifications). */
+export const FIRST_NOTES = 600;
+const OLDER_NOTES = 200;
+/** Coach questions on open, the newest this many; a coach's come with every older one still waiting too. */
+const FIRST_COACH_QUESTIONS = 200;
 /** The open-hits list: the first this many by start time, anywhere. */
 const HITS_CAP = 100;
 /**
@@ -1596,15 +1683,13 @@ export async function fetchRemote(me: ID): Promise<LoadedData> {
     chatsLoad,
     // Threads and coach questions, each with its own newest replies (all of
     // them load when the thread is opened), so no app-wide cap cuts replies off.
-    db.from('questions').select('*, answers(*)').order('created_at', { ascending: false }).limit(300)
-      .order('created_at', { referencedTable: 'answers', ascending: false })
-      .limit(100, { referencedTable: 'answers' }),
-    db.from('coach_questions').select('*, coach_replies(*)').order('created_at', { ascending: false }).limit(200)
+    newestThreads().limit(FIRST_THREADS),
+    db.from('coach_questions').select('*, coach_replies(*)').order('created_at', { ascending: false }).limit(FIRST_COACH_QUESTIONS)
       .order('created_at', { referencedTable: 'coach_replies', ascending: false })
       .limit(100, { referencedTable: 'coach_replies' }),
     db.from('coaching_requests').select('*').order('created_at', { ascending: false }),
     // The last month of notifications, so the screen can show this week and the weeks before it.
-    db.from('notifications').select('*').gte('created_at', new Date(Date.now() - 31 * 86_400_000).toISOString()).order('created_at', { ascending: false }).limit(600),
+    db.from('notifications').select('*').gte('created_at', new Date(Date.now() - 31 * 86_400_000).toISOString()).order('created_at', { ascending: false }).limit(FIRST_NOTES),
     db.from('user_state').select('*').eq('user_id', me).maybeSingle(),
     db.from('tips').select('*').order('created_at', { ascending: false }).limit(300),
     // Messages you deleted for yourself; a database without the table yet just gives none.
@@ -1648,8 +1733,16 @@ export async function fetchRemote(me: ID): Promise<LoadedData> {
   if (qs.error) console.warn('[remote] community tables missing; run the pending migrations', qs.error.message);
   const byTime = <T extends { created_at: string }>(a: T, b: T) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0);
   const questionRows = threadRows ?? [];
+  await replyCounts(questionRows);
   const answerRows = questionRows.flatMap((q) => q.answers ?? []).sort(byTime);
-  const coachQuestionRows = coachThreadRows ?? [];
+  let coachQuestionRows = coachThreadRows ?? [];
+  // A coach answers the ones nobody has: any older than the newest page are asked for on their own, so they are seen and counted.
+  if (coachQuestionRows.length === FIRST_COACH_QUESTIONS && (profiles.data as ProfileRow[]).find((row) => row.id === me)?.is_coach) {
+    const before = coachQuestionRows[coachQuestionRows.length - 1].created_at;
+    const waiting = await allRows<CoachQuestionRow & { coach_replies?: CoachReplyRow[] }>((from, to) => db.from('coach_questions').select('*, coach_replies(*)').is('coach_replies', null)
+      .eq('resolved', false).lt('created_at', before).order('created_at', { ascending: false }).order('id').range(from, to), 2000);
+    coachQuestionRows = [...coachQuestionRows, ...waiting.data];
+  }
   const replyRows = coachQuestionRows.flatMap((q) => q.coach_replies ?? []).sort(byTime);
   if (convs.error) console.warn('[remote] messages tables missing; run the pending migrations', convs.error.message);
   const hidden = new Set(((hiddenRows.data ?? []) as { message_id: string }[]).map((r) => r.message_id));
@@ -1681,7 +1774,8 @@ export async function fetchRemote(me: ID): Promise<LoadedData> {
   // A post or Instant an admin took down comes only to its author and to
   // admins (the database decides), marked: the feeds leave it out, and its
   // author sees it on their own pages as removed, with the reason.
-  const postRows = (posts.data ?? []) as (PostRow & { comments?: CommentRow[] })[];
+  const postRows = (posts.data ?? []) as FullPostRow[];
+  await wholeCounts(postRows, me);
   const storyRows = (stories.data ?? []) as StoryRow[];
   // Your own age: from your settings row, the only place it is since
   // migration 64; before that, from your profile row like everyone's.
@@ -3788,6 +3882,16 @@ export const remote = {
     return toPostsHeld(data as FullPostRow[]);
   },
 
+  /** Every comment on one post, newest first: a very busy one comes with only its newest (wholeCounts). Null when they could not be read. */
+  async fetchAllComments(postId: ID): Promise<Comment[] | null> {
+    const { data, error } = await allRows<CommentRow>((from, to) => need().from('comments').select('*, comment_likes(user_id)').eq('post_id', postId).order('created_at', { ascending: false }).order('id').range(from, to), 5000);
+    if (error) { fail('all comments')(error); return null; }
+    // Whether your Hidden words hid any written since the last full read (migration 117); only ever yours are found.
+    const me = heldOwner();
+    if (me) await learnHeld(sinceHeldRead(data.filter((c) => c.author_id !== me)));
+    return data.map(toComment);
+  },
+
   /** First posts from the last month, newest first: the founder's list of people to welcome. */
   async fetchFirstPosts(): Promise<{ posts: Post[]; comments: Comment[] } | null> {
     const since = new Date(Date.now() - 30 * 86_400_000).toISOString();
@@ -4064,11 +4168,8 @@ export const remote = {
    * character", so "4.0" or "Pullen, Park" still find themselves.
    */
   async searchPosts(term: string): Promise<{ posts: Post[]; comments: Comment[] } | null> {
-    const words = term.trim().replace(/^#/, '');
-    const like = words.replace(/[%_*,.:()"'\\]/g, '_');
-    if (like.replace(/_/g, '').length < 2) return null;
-    const tag = words.toLowerCase().replace(/[^\p{L}\p{N}_-]/gu, '');
-    const either = [`body.ilike.%${like}%`, `location.ilike.%${like}%`, ...(tag ? [`tags.cs.{${tag}}`] : [])].join(',');
+    const either = searchFor(term, ['body', 'location']);
+    if (!either) return null;
     const { data, error } = await need().from('posts').select(POST_SELECT)
       .eq('archived', false).or(either)
       .order('created_at', { ascending: false }).limit(30);
@@ -4219,6 +4320,24 @@ export const remote = {
     return got.data.map((row) => toQuestion(row, []));
   },
 
+  /** The page of threads just older than `before`, newest first, of one topic or all. Null when it could not be read. */
+  async fetchOlderThreads(before: string, topic: Question['topic'] | null): Promise<{ questions: Question[]; answers: Answer[]; more: boolean; oldest: string | null } | null> {
+    let ask = newestThreads().lt('created_at', before);
+    if (topic) ask = ask.eq('topic', topic);
+    const { data, error } = await ask.limit(THREAD_PAGE);
+    if (error) { fail('older threads')(error); return null; }
+    const rows = (data ?? []) as ThreadRow[];
+    return { ...(await toThreads(rows)), more: rows.length === THREAD_PAGE, oldest: rows.length ? rows[rows.length - 1].created_at : null };
+  },
+  /** Search, for threads the app does not hold: the 30 newest with what was typed in their title or words, or as a tag (as searchPosts). */
+  async searchThreads(term: string): Promise<{ questions: Question[]; answers: Answer[] } | null> {
+    const either = searchFor(term, ['title', 'body']);
+    if (!either) return null;
+    const { data, error } = await newestThreads().or(either).limit(30);
+    if (error) { fail('search threads')(error); return null; }
+    return toThreads((data ?? []) as ThreadRow[]);
+  },
+
   /** One thread by its id, for a link to one older than the first load brought. */
   /** One thread; null when there is none (or not for you). Throws when the server could not be asked. */
   async fetchQuestion(questionId: ID): Promise<Question | null> {
@@ -4250,9 +4369,8 @@ export const remote = {
 
   /** Every reply in one thread, oldest first: the whole conversation when it is opened. */
   async fetchThreadAnswers(questionId: ID): Promise<Answer[] | null> {
-    const { data, error } = await need().from('answers').select('*').eq('question_id', questionId).order('created_at', { ascending: true }).limit(1000);
+    const { data: rows, error } = await allRows<AnswerRow>((from, to) => need().from('answers').select('*').eq('question_id', questionId).order('created_at', { ascending: true }).order('id').range(from, to));
     if (error) { fail('thread replies')(error); return null; }
-    const rows = (data ?? []) as AnswerRow[];
     // Whether your Hidden words hid any written since the last full read (migration 117); only ever yours are found.
     const me = heldOwner();
     if (me) await learnHeld(sinceHeldRead(rows.filter((a) => a.author_id !== me)));
@@ -4985,6 +5103,13 @@ export const remote = {
     const { data, error } = await need().from('notifications').select('*').eq('user_id', me).gt('created_at', since).order('created_at', { ascending: false }).limit(200);
     if (error) return [];
     return ((data ?? []) as NotificationRow[]).map(toNotification);
+  },
+  /** The page of your notifications just older than `before`, within the month the list holds, newest first. Null when it could not be read. */
+  async fetchOlderNotifications(me: ID, before: string): Promise<{ rows: Notification[]; more: boolean } | null> {
+    const { data, error } = await need().from('notifications').select('*').eq('user_id', me).lt('created_at', before).gte('created_at', new Date(Date.now() - 31 * 86_400_000).toISOString())
+      .order('created_at', { ascending: false }).limit(OLDER_NOTES);
+    if (error) { fail('older notifications')(error); return null; }
+    return { rows: ((data ?? []) as NotificationRow[]).map(toNotification), more: (data ?? []).length === OLDER_NOTES };
   },
   /** The "Tennis detected" and "Workout detected" rows from the last two weeks, for a check that just filed some. */
   async fetchActivityNotes(me: ID): Promise<Notification[]> {

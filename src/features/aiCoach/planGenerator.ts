@@ -200,7 +200,8 @@ export function generatePlan({ profile, health, now = new Date() }: PlanInputs):
     profile.skillSystem === 'NTRP' ? profile.rating.toFixed(1) : String(profile.rating);
   const style = styleOf(profile);
   summaryParts.push(
-    `${sessions} sessions built around ${style ? STYLE_PHRASE[style] : 'your game'} at ${profile.skillSystem} ${ratingLabel}.`,
+    // No rating given: none said.
+    `${sessions} sessions built around ${style ? STYLE_PHRASE[style] : 'your game'}${profile.rating > 0 ? ` at ${profile.skillSystem} ${ratingLabel}` : ''}.`,
   );
   // A court's note only for a court that was picked: a tournament or a player with none gets none.
   const eventCourt = nextTournament ? surfaceOf(nextTournament.surface) : undefined;
