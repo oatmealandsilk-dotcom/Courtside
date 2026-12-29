@@ -3352,7 +3352,7 @@ export const remote = {
   /** "Who invited you?": up to 5 players the letters could mean (migration 262). Null: the server has no list yet. */
   async searchInviteCodes(q: string): Promise<InviteMatch[] | null> {
     const { data, error } = await need().rpc('invite_code_search', { p_q: q });
-    if (error) return missingFunction(error) ? null : [];
+    if (error) { if (missingFunction(error)) return null; throw error; }
     return ((data ?? []) as { id: ID; handle: string; name?: string; avatar_url?: string; code?: string }[])
       .map((r) => ({ id: r.id, handle: r.handle, name: r.name || undefined, avatarUrl: r.avatar_url || undefined, code: r.code || undefined }));
   },

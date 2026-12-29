@@ -11335,7 +11335,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
   const searchInviteCodes = useCallback(async (q: string): Promise<InviteMatch[] | null> => {
     if (!live(stateRef.current.currentUserId)) return demoApi.demoInviteOpen() ? demoApi.demoSearchInvites(q) : null;
-    return remote.searchInviteCodes(q).catch(() => []);
+    return remote.searchInviteCodes(q);
   }, []);
   // "How did you find CourtSide?" (Oct 18, owner: "Add the question, as long as it's for the
   // benefit of the app and does not take away"): the server keeps it privately (migration 166);

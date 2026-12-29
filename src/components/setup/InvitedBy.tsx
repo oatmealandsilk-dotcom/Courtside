@@ -104,7 +104,8 @@ export function InvitedBy({ initial, search, preview, claim, skipLabel = 'No one
     const fromLink = !!initial && code === handleFromText(initial);
     setLooking(true);
     const t = setTimeout(async () => {
-      let list = await search(code).catch(() => [] as InviteMatch[]);
+      let lost = false;
+      let list = await search(code).catch(() => { lost = true; return [] as InviteMatch[]; });
       // An older server with no list: the exact match alone, as one row to tap.
       if (list === null) {
         const r = await preview(code).catch((): InvitePreview => ({ error: 'offline' }));
@@ -118,7 +119,8 @@ export function InvitedBy({ initial, search, preview, claim, skipLabel = 'No one
       const exact = list.find((m) => m.handle === code || m.code === code);
       if (fromLink && exact) { pick(exact, false); return; }
       setMatches(list);
-      setNobody(!list.length);
+      if (lost) setError(ERRORS.offline);
+      else setNobody(!list.length);
     }, fromLink ? 0 : 320);
     return () => clearTimeout(t);
   }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
