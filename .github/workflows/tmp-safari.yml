@@ -29,10 +29,10 @@ jobs:
         run: |
           cp -r scripts/tmp-safari node_modules/.sweep && cd node_modules/.sweep
           node serve.mjs "$RUNNER_TEMP/dist" 5001 & sleep 2
-          node crawl.mjs ${{ matrix.as }} s 5001 390 844 America/New_York 3 > out.txt 2> err.txt || true
+          node crawl.mjs ${{ matrix.as }} s 5001 390 844 America/New_York 3 > out.txt 2> err.txt || echo "EXIT $?" >> out.txt
           python3 - <<'P'
           t=open('out.txt').read() or 'NOTHING FLAGGED'; e=open('err.txt').read()
-          t+='\npages opened: %d\n'%e.count('\n')
+          t+='\npages opened: %d\n'%e.count('\n')+e[-1500:]
           for i in range(0,min(len(t),36000),4000):
               print('::warning title=sweep%d::'%(i//4000)+t[i:i+4000].replace('%','%25').replace('\r','').replace('\n','%0A'))
           P
