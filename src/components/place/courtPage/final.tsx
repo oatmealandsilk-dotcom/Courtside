@@ -305,7 +305,7 @@ const styleDefinitions = StyleSheet.create({
   // Right now.
   nowBlock: { marginTop: spacing.lg },
   // As tall with two lines ("Free · 20 min ago" over who is on court) as with one: it is there before its words are.
-  nowRow: { justifyContent: 'center', minHeight: 44, paddingVertical: 3, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  nowRow: { justifyContent: 'center', minHeight: 48, paddingVertical: 5, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   nowInner: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   rowPressed: { backgroundColor: colors.surfaceAlt },
   nowWords: { flex: 1, minWidth: 0, gap: 1 },

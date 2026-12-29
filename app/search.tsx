@@ -45,6 +45,7 @@ import { relativeTime } from '@/lib/format';
 import { goBack } from '@/lib/goBack';
 import { KEYBOARD_ROOM, useKeyboardRoom } from '@/lib/keyboardRoom';
 import { LAYOUT, useResponsive } from '@/lib/useResponsive';
+import { useStillLoading } from '@/lib/useStillLoading';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
@@ -127,6 +128,7 @@ export default function Search() {
   // account (so it never says who is a teen); never you, anyone blocked
   // either way, or a suspended account (see useFindable). Found by name or
   // @handle only, and a row never shows a town (see matchPeople, PersonRow).
+  const stillLoading = useStillLoading();
   const { findable } = useFindable();
   const findableUsers = useMemo(() => users.filter(findable), [users, findable]);
   const me = users.find((u) => u.id === currentUserId);
@@ -233,6 +235,8 @@ export default function Search() {
   // line; the x hides one for 30 days (the same memory as Find Players' People you may know). Waits for that memory, so a
   // hidden person never flashes.
   const { memory: knownMemory, hide: hideKnown } = usePymkMemory(searchFirst ? currentUserId : null);
+  // Recent, the people and this week's tags come as one: drawn as each was read, the tags dropped down the page.
+  const told = recentsRead && !!knownMemory && !stillLoading;
   const [allKnown, setAllKnown] = useState(false);
   const knownAll = useMemo(() => {
     if (!searchFirst || !knownMemory || !currentUserId) return [];
@@ -575,7 +579,7 @@ export default function Search() {
           : <EmptyState icon="search-outline" title="Search CourtSide" body={LESS_AI ? undefined : 'Find a player by name or @username, a clip by #tag, a thread or a court.'} />
         ) : null}
         {searchFirst ? null : trendingBlock}
-        {searchFirst ? (
+        {searchFirst ? (told ? (
           <>
             {known.length ? (
               <View style={styles.gapAbove}>
@@ -587,7 +591,7 @@ export default function Search() {
             ) : null}
             {trendingBlock}
           </>
-        ) : suggested.length ? (
+        ) : null) : suggested.length ? (
           <View style={styles.gapAbove}>
             {head(allNear ? 'Players in your town' : 'Suggested players', findPage ? seePlayers : undefined)}
             {suggested.map((s, i) => (
