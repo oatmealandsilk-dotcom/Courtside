@@ -194,6 +194,7 @@ function Sheet({ coach }: { coach: Coach }) {
       <Line name="Where" big {...line('where')} title={place?.name ?? 'Where do you teach?'}>
         <CourtSearch pillOnly pillOnSurface home={home} nearby={courts} nearbyState={courtsState} chosen={null} onChoose={pickWhere} typed={typed} onType={setTyped} />
         {typed.trim() ? null : <WhereList rows={whereRows} chosen={place ? keyOf(place) : null} onPick={pickWhere} />}
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.allowed}>Some parks need a permit to teach. Check with yours first.</Text>
       </Line>
       <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.section}>Your week</Text>
       {zone ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.zone}>{zone}</Text> : null}
@@ -272,6 +273,7 @@ function Sheet({ coach }: { coach: Coach }) {
 
 const styleDefinitions = StyleSheet.create({
   section: { ...typography.heading, lineHeight: 20, color: colors.text, paddingTop: 24, paddingBottom: spacing.sm },
+  allowed: { ...typography.small, fontSize: 14, lineHeight: 19, color: colors.textMuted, paddingTop: spacing.sm, paddingBottom: spacing.sm },
   zone: { ...typography.small, fontSize: 14, lineHeight: 19, color: colors.textMuted, paddingBottom: spacing.sm },
   day: { gap: spacing.sm },
   wheels: { flexDirection: 'row', alignItems: 'center', height: WHEEL_ROW * WHEEL_ROWS },
