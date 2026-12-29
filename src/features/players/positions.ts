@@ -1,6 +1,7 @@
 import { PLACES, type Place } from '@/data/locations';
 import type { LastSeen, User } from '@/data/types';
 import { US_STATES, inRegion, readTown, readable, regionOfPlace } from '@/features/places/search';
+import { plain } from '@/features/search/words';
 
 export interface LatLng { lat: number; lng: number; }
 /** A part of the map, corner to corner (south-west, north-east). */
@@ -15,9 +16,6 @@ function spread(seed: string): { x: number; y: number } {
 
 /** Short names people type for a city in the bank. */
 const ALIASES: Record<string, string> = { nyc: 'New York, NY', 'new york city': 'New York, NY', la: 'Los Angeles, CA', sf: 'San Francisco, CA', dc: 'Washington, DC', philly: 'Philadelphia, PA' };
-
-/** Lower case with accents taken off, so "Sao Paulo" finds "São Paulo". */
-const plain = (s: string) => (typeof s.normalize === 'function' ? s.normalize('NFD') : s).replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
 
 /** The place bank entry for a "City, ST" string, if it is one we know. With another state or country after it, it is another town: "Portland, ME" is not Portland, OR.
  *  Anything after the comma that is neither ("London, SW19", "Miami, Fla.") doesn't change which town it is. */

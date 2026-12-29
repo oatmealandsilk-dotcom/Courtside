@@ -21,7 +21,8 @@ import { ChatSheet } from '@/features/messages/ChatSheet';
 import { isMuted } from '@/features/messages/groupRules';
 import { MUTE_CHOICES, muteUntil } from '@/features/messages/mute';
 import { NextHit } from '@/features/hits/NextHit';
-import { nextGroupHit, nextHitIn } from '@/features/hits/nextHit';
+import { hitEnds, nextGroupHit, nextHitIn } from '@/features/hits/nextHit';
+import { usePassed } from '@/features/hits/useWhen';
 import { canSeeHitAt } from '@/features/hits/visible';
 import { hoursWords, sum } from '@/features/practiceGroup/hours';
 import { weekLine } from '@/features/practiceGroup/practiceGroup';
@@ -158,6 +159,8 @@ function GroupPage() {
     (h) => !blockedIds.includes(h.authorId) && !mutedIds.includes(h.authorId) && canSeeHitAt(h, { usersById: byId, followingIds, currentUserId, seeing }),
     currentUserId,
   ) : undefined;
+  // (Looked for again as it ends, on a page left open.)
+  usePassed(nextHit ? hitEnds(nextHit) : undefined);
   const openChat = async () => {
     if (chat) { router.push(`/messages/${chat.id}`); return; }
     if (chatBusy) return;

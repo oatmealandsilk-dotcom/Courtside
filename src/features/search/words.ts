@@ -5,8 +5,11 @@
  * Campus). Search, Add location and the court pickers all use these.
  */
 
-/** Lower case, no accents, single spaces: "Pullen  Park" and "pullen park" are the same search. */
-export const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+/** Every apostrophe as the straight one: an iPhone's keyboard types O’Brien, a computer's O'Brien. As long as before, letter for letter. */
+export const straight = (s: string) => s.replace(/[\u2018\u2019\u02BC\u0060\u00B4]/g, "'");
+
+/** Lower case, no accents, one kind of apostrophe, single spaces: "Pullen  Park" and "pullen park" are the same search. */
+export const plain = (s: string) => straight(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 
 /** Whether position `i` of `text` begins a word: the start, or after a space or a mark. */
 export const atWordStart = (text: string, i: number) => i === 0 || !/[\p{L}\p{N}]/u.test(text[i - 1]);

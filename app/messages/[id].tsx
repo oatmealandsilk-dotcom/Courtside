@@ -90,7 +90,8 @@ import { AskWhenSheet } from '@/features/messages/AskWhenSheet';
 import { ChatSheet } from '@/features/messages/ChatSheet';
 import { GroupTile } from '@/features/groups/GroupTile';
 import { NextHit } from '@/features/hits/NextHit';
-import { nextHitIn } from '@/features/hits/nextHit';
+import { ahead, hitEnds, nextHitIn } from '@/features/hits/nextHit';
+import { usePassed, useWhen } from '@/features/hits/useWhen';
 import { readGroupInvite } from '@/features/groups/inviteMessage';
 import { Slide, TimeAnchor, TimeSwipeArea } from '@/features/messages/MessageTimes';
 import { PageSwipeBack } from '@/components/PageSwipeBack';
@@ -257,7 +258,7 @@ const firstName = (u?: User) => u?.name.trim().split(/\s+/)[0] ?? 'Someone';
 
 /** How asking for a shared post went: here now; gone (deleted, or not for you to see); or no answer, so it may be asked again. */
 type Fetched = 'here' | 'gone' | 'failed';
-/** Shared posts already asked for (see Calls.loadPost), with the answer. */
+/** Shared posts already asked for in this chat (see Calls.loadPost), with the answer; forgotten on leaving it, as a private account may have let you in since. */
 const askedPosts = new Map<string, Promise<Fetched>>();
 
 /**
@@ -316,6 +317,7 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
   useEffect(() => { stand.value = covered; }, [stand, covered]);
   // Left with a finger still on the box: its hold on the page's swipe goes too.
   useEffect(() => () => lockPageSwipe(false), []);
+  useEffect(() => () => askedPosts.clear(), []);
   const [editing, setEditing] = useState<Message | null>(null);
   // What was in the box when Edit filled it with a message's words: it comes back when the edit ends.
   const draftBeforeEdit = useRef<string | null>(null);
@@ -444,6 +446,12 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
   const pool = removedFrom ? removedFrom.messages : messages;
   // Every message by its id, once: the chat, and the messages its replies answer, are looked up here.
   const byId = useMemo(() => new Map(pool.map((m) => [m.id, m])), [pool]);
+  // One taken back meanwhile (unsent) takes its full-screen photo with it, and the reply to it being written (the words
+  // typed stay): the photo could still be passed on, and the reply went out as one to a message that is gone.
+  useEffect(() => {
+    if (viewing && !byId.has(viewing.message.id)) setViewing(null);
+    if (replyTo && !byId.has(replyTo.id)) setReplyTo(null);
+  }, [byId, viewing, replyTo]);
   // A chat you deleted from your inbox shows only what came after.
   const hiddenAt = conversation?.hiddenAt;
   const thread = useMemo(
@@ -528,13 +536,16 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
   const canWrite = !removed && !blockedHere;
   // A hit's chat whose hit has no court yet (Flexible, features/hits/flexible), still ahead and not called off:
   // one line at the top says so, with Send a court, the way it gets picked.
-  const flexHit = useMemo(() => (conversation?.id ? hitRequests.find((h) => h.conversationId === conversation.id && !h.cancelled
-    && isFlexibleHit(h) && Date.parse(h.startsAt) > Date.now() - 3_600_000) : undefined), [hitRequests, conversation?.id]);
+  // (Both are looked for again as the one on show ends, not only when something changes: a chat can stay open past it.)
+  const [hitTurn, setHitTurn] = useState(0);
+  const flexHit = useMemo(() => (conversation?.id ? hitRequests.find((h) => h.conversationId === conversation.id && isFlexibleHit(h) && ahead(h)) : undefined), [hitRequests, conversation?.id, hitTurn]); // eslint-disable-line react-hooks/exhaustive-deps
   const noCourtYet = !!flexHit;
   // The next hit, pinned under the header: the one this chat is for, until an hour after it starts (Dec 15 sweep loop, #3:
   // after I'm in, the chat never said when or where the hit is), else the soonest one sent here (Dec 28, groups first).
   // (Drawn while the chat is on its way too, so nothing under it moves when the chat arrives.)
-  const pinnedHit = useMemo(() => (conversation ? nextHitIn(conversation, thread.filter((m) => !blockedIds.includes(m.senderId)), hitRequests) : undefined), [hitRequests, conversation, thread, blockedIds]);
+  const pinnedHit = useMemo(() => (conversation ? nextHitIn(conversation, thread.filter((m) => !blockedIds.includes(m.senderId)), hitRequests) : undefined), [hitRequests, conversation, thread, blockedIds, hitTurn]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hitsShown = [flexHit, pinnedHit].filter((h) => !!h).map(hitEnds);
+  useWhen(hitsShown.length ? Math.min(...hitsShown) : undefined, () => setHitTurn((n) => n + 1));
   const hitLine = pinnedHit && canWrite ? (
     <View style={[styles.hitLine, headerSide > 0 && { paddingLeft: spacing.lg + headerSide, paddingRight: spacing.lg + headerSide }]}>
       <NextHit hit={pinnedHit} chatId={conversation?.id} onLeft={() => goBack('/messages')} />
@@ -1899,6 +1910,9 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalGone,
   const grew = useRef(false);
   if (!readLine) grew.current = false;
   else if (readGrow) grew.current = true;
+  // A hit sent into the chat, until it is called off or over (by the clock too: a chat can stay open past it).
+  const sentHit = message.kind === 'hit-request' ? ctx.hitRequests.find((h) => h.id === message.sharedId && !h.cancelled) : undefined;
+  const sentHitOver = usePassed(sentHit ? hitEnds(sentHit) : undefined);
   const mine = message.senderId === me;
   const stamp = item.stamp ? <DayLine iso={message.createdAt} styles={styles} /> : null;
   // An event line ("Mira added Dev", "You named the group…"): a quiet
@@ -2104,7 +2118,7 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalGone,
     // A "Looking for a hit" post sent into the chat: when, where, how
     // many spots are left; it opens the hit. Once it is gone (called
     // off, or over), the card says so.
-    const hit = ctx.hitRequests.find((h) => h.id === message.sharedId && !h.cancelled);
+    const hit = sentHitOver ? undefined : sentHit;
     // Held, the menu draws a copy lifted and bright above the dimmed chat, so this one steps out of sight.
     const hitCard = (onLongPress?: () => void) => (
       <Tappable

@@ -15,7 +15,7 @@ import * as WebBrowser from 'expo-web-browser';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { isAuthRetryableFetchError, type Session as AuthSession, type User as AuthUser } from '@supabase/supabase-js';
-import { ANDROID_OAUTH_KEY, READ_LIMIT_MS, androidOAuthClient, supabase, throwawayAuthClient } from '@/lib/supabase';
+import { ANDROID_OAUTH_KEY, READ_LIMIT_MS, androidOAuthClient, isSuspendedRefusal, supabase, throwawayAuthClient } from '@/lib/supabase';
 import { shrinkCover, shrinkPhoto, shrinkPhotoSized } from '@/lib/shrinkPhoto';
 import { COVER_MARK, smallName } from '@/lib/smallCover';
 import { stillMark } from '@/lib/clipStill';
@@ -2015,6 +2015,13 @@ export function onWordsRefused(fn: () => void): () => void {
   wordsRefusedListeners.add(fn);
   return () => { wordsRefusedListeners.delete(fn); };
 }
+/** Said where a suspended account's write is turned down (the toast says it too: onSuspended). */
+export const SUSPENDED_WORDS = 'Your account is suspended, so you can’t do that right now.';
+/** A save turned down for good is thrown as the one sentence that is the whole message: its words, or a suspended account. Anything else goes on. */
+const throwRefusal = (error: unknown): void => {
+  if (isBlockedWords(error)) throw new Error(BLOCKED_WORDS_NOTE);
+  if (isSuspendedRefusal(error)) throw new Error(SUSPENDED_WORDS);
+};
 /** A save refused for its words, so the app takes back what it showed. */
 const refusedFor = (error: unknown) => (isBlockedWords(error) ? ('blocked' as const) : undefined);
 /** The most #tags a post files, and people it tags (posts_tags_count). */
@@ -3340,7 +3347,7 @@ export const remote = {
 
   async answerBooking(requestId: ID, response: string) {
     const { error, status } = await need().rpc('answer_coaching_request', { p_request: requestId, p_response: response });
-    if (error) throw isBlockedWords(error) ? new Error(BLOCKED_WORDS_NOTE) : reachedOr(error, status);
+    if (error) { throwRefusal(error); throw reachedOr(error, status); }
   },
   async startBooking(requestId: ID) {
     await need().rpc('start_coaching_request', { p_request: requestId });
@@ -3355,7 +3362,7 @@ export const remote = {
     if (patch.responseTimeHours !== undefined) row.response_time_hours = patch.responseTimeHours;
     if (patch.listed !== undefined) row.listed = patch.listed;
     const { error, status } = await need().from('coaches').update(row).eq('id', coachId);
-    if (error) throw isBlockedWords(error) ? new Error(BLOCKED_WORDS_NOTE) : error.code === '23514' ? new Error('Keep the headline to 140 letters.') : reachedOr(error, status);
+    if (error) { throwRefusal(error); throw error.code === '23514' ? new Error('Keep the headline to 140 letters.') : reachedOr(error, status); }
   },
   /** Adds a service (under `wanted`, so the same one sent again is still one), or changes one; returns its id. */
   async saveService(coachId: ID, service: CoachService & { active?: boolean }, position: number, wanted: ID): Promise<ID> {
@@ -3368,7 +3375,7 @@ export const remote = {
       ? await need().from('coach_services').insert({ id: wanted, ...row }).select('id').single()
       : await need().from('coach_services').update(row).eq('id', service.id).select('id').single();
     if (isNew && error?.code === '23505') return wanted;
-    if (error) throw isBlockedWords(error) ? new Error(BLOCKED_WORDS_NOTE) : /price_cents/.test(error.message) ? new Error('Prices run from $5 to $1,000.') : error.code === '23514' ? new Error('Keep the title to 80 letters and what the player gets to 600.') : reachedOr(error, status);
+    if (error) { throwRefusal(error); throw /price_cents/.test(error.message) ? new Error('Prices run from $5 to $1,000.') : error.code === '23514' ? new Error('Keep the title to 80 letters and what the player gets to 600.') : reachedOr(error, status); }
     return (data as { id: string }).id;
   },
   async removeService(serviceId: ID) {
@@ -3380,14 +3387,14 @@ export const remote = {
     const { error } = await need().from('coach_reviews').insert({ id: review.id, coach_id: review.coachId, author_id: review.authorId, rating: review.rating, body: review.body });
     if (error?.code === '23505') return false;
     // Said in plain words, never the database's own text: too long (its 1,200-character check), or anything else.
-    if (error) throw new Error(isBlockedWords(error) ? BLOCKED_WORDS_NOTE : /row-level security/.test(error.message) ? 'You can review a coach once they have answered one of your bookings.' : error.code === '23514' ? 'Keep it under 1,200 characters.' : 'Check your connection and try again.');
+    if (error) { throwRefusal(error); throw new Error(/row-level security/.test(error.message) ? 'You can review a coach once they have answered one of your bookings.' : error.code === '23514' ? 'Keep it under 1,200 characters.' : 'Check your connection and try again.'); }
     return true;
   },
   async insertCoachResult(result: CoachResult) {
     const { error } = await need().from('coach_results').insert({ id: result.id, coach_id: result.coachId, client_name: result.clientName, focus: result.focus, before: result.before, after: result.after, weeks: result.weeks, note: result.note ?? null });
     if (error?.code === '23505') return;
     // Said in plain words, as for a review: something past its limit (the form stops at them), or anything else.
-    if (error) throw new Error(isBlockedWords(error) ? BLOCKED_WORDS_NOTE : error.code === '23514' ? 'One of those is too long. Shorten it and try again.' : 'Check your connection and try again.');
+    if (error) { throwRefusal(error); throw new Error(error.code === '23514' ? 'One of those is too long. Shorten it and try again.' : 'Check your connection and try again.'); }
   },
   /** Takes a result off your own coach page (migration 35's rule: the page's coach only). Throws when nothing was deleted. */
   async deleteCoachResult(id: ID) {
@@ -3477,7 +3484,7 @@ export const remote = {
       if (/change_handle|function .* does not exist|schema cache/i.test(error.message)) {
         throw new Error('Changing usernames is not open yet. Try again soon.');
       }
-      if (isBlockedWords(error)) throw new Error(BLOCKED_WORDS_NOTE);
+      throwRefusal(error);
       throw reachedOr(error, status);
     }
     return String(data);
@@ -5432,7 +5439,7 @@ export const remote = {
       busy: r.busy ?? null, access: r.access ?? null, notes: r.notes?.trim() || null, from_hit: r.fromHit && /^[0-9a-f-]{36}$/i.test(r.fromHit) ? r.fromHit : null,
     }, { onConflict: 'court_id,user_id' });
     if (!error) return;
-    if (isBlockedWords(error)) throw new Error(BLOCKED_WORDS_NOTE);
+    throwRefusal(error);
     fail('court review')(error);
     if (missingTable(error)) throw new Error('Court reviews aren’t switched on yet. Try again soon.');
     if (/30 courts a day|slow down/i.test(error.message)) throw new Error('That’s a lot of courts for one day. Try again tomorrow.');
@@ -5787,7 +5794,7 @@ export const remote = {
     if (error?.code === '23505') return;
     if (error) {
       // A note refused for its words (migration 117): saying so is the whole message.
-      if (isBlockedWords(error)) throw new Error(BLOCKED_WORDS_NOTE);
+      throwRefusal(error);
       fail('hit request')(error);
       if (h.title && /title/.test(error.message)) throw new Error('Names on hits aren’t ready yet. Take the name off, or try again later.');
       // Never posted for everyone instead: a database without migration 76 says no, and so does the app.
@@ -5876,7 +5883,7 @@ export const remote = {
       ...(c.note !== undefined ? { note: c.note } : {}),
     } });
     if (!error) return;
-    if (isBlockedWords(error)) throw new Error(BLOCKED_WORDS_NOTE);
+    throwRefusal(error);
     if (missingFunction(error)) throw new Error('Editing a hit isn’t ready yet. Try again later.');
     fail('edit hit')(error);
     throw new Error(error.message.match(/That hit[^.]*\./)?.[0] ?? 'That didn’t go through. Try again.');
@@ -6121,7 +6128,7 @@ export const remote = {
         throw new Error(/not_in_group/.test(error.message) ? 'You are not in that group anymore.' : 'Groups aren’t switched on yet. Share it with everyone instead.');
       }
       // Refused for its words (migration 117): saying so is the whole message.
-      if (isBlockedWords(error)) throw new Error(BLOCKED_WORDS_NOTE);
+      throwRefusal(error);
       // Past the database's own limits (posts_tags_count, posts_body_len): said as it is, not as a connection problem.
       if (error.code === '23514' && /posts_tags_count/.test(error.message)) throw new Error(`A post can tag up to ${TAGS_MAX} people. Take some off and post it again.`);
       if (error.code === '23514' && /posts_body_len/.test(error.message)) throw new Error('The caption is too long. Shorten it and post it again.');
@@ -6305,7 +6312,7 @@ export const remote = {
       ({ error } = await need().from('stories').insert(row));
     }
     if (!error || error.code === '23505') return;
-    if (isBlockedWords(error)) throw new Error(BLOCKED_WORDS_NOTE);
+    throwRefusal(error);
     // Before saying it failed (and it is posted again, as a second one): is it there after all?
     const { data: there } = await need().from('stories').select('id').eq('id', story.id).maybeSingle().then((r) => r, () => ({ data: null }));
     if (there) return;

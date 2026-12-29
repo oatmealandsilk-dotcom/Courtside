@@ -63,9 +63,11 @@ export default function EditHit() {
   // The hit as the sheet opened: a refresh while you edit never moves what you are changing.
   const live = hitRequests.find((h) => h.id === id);
   const opened = useRef<HitRequest | undefined>(undefined);
-  if (!opened.current && live && canEditHit(live, currentUserId)) opened.current = live;
-  // Someone else's, over or called off (an old link): nothing to change here. Before the hits are in, it waits.
+  // Someone else's, over or called off (an old link): nothing to change here. Before the hits are in, it waits: opened
+  // straight on this sheet, the copy kept from last time may be older than a change made on another phone (with no
+  // connection it is all there is).
   const coming = useStillLoading();
+  if (!opened.current && live && canEditHit(live, currentUserId) && (!coming || error)) opened.current = live;
   // Loaded without it: the list is asked for once more before giving up on it.
   const [asked, setAsked] = useState<false | 'done' | 'failed'>(false);
   const refreshHits = actions.refreshHits;

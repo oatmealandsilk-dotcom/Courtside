@@ -29,7 +29,7 @@ import { setGuestStatus } from '@/features/guest/guestStatus';
 import { noteCampaignSignup } from '@/features/guest/campaign';
 import * as demoApi from '@/data/api';
 import { cityBoardOn } from '@/features/cityBoard/flag';
-import { BLOCKED_WORDS_NOTE, CHAT_PHOTO_UNREADABLE, REVIEW_NOTE_MAX, UPLOAD_LIMIT_REACHED, auth as remoteAuth, fetchRemote, isLocalMedia, ratingGateIsLive, onWordsRefused, queueFeedSignal, remote, uploadChatPhoto, uploadFirstFrame, uploadMedia, emptyProfile, FIRST_THREADS, isStandIn, type AccountInfo, type GroupRefusal, type AdminReport, type ModerationResult, type ReviewAskResult, type ReportedChat, type ReportedItem, type ReportedItemKind, type ReportEvidence, type FeedSignal, type SiteFeedback, type WaitlistEntry, type BetaInviteStatus, type FirstDayStats, type FirstMove, type NewPlayer, type PinnedQuestion, type HandleStatus, type InviteCodeResult, type InviteMatch, type InvitePreview, type LoadedData, type MyInviter, type RemoteData, type UserState, standInName } from '@/data/remote';
+import { BLOCKED_WORDS_NOTE, CHAT_PHOTO_UNREADABLE, REVIEW_NOTE_MAX, UPLOAD_LIMIT_REACHED, auth as remoteAuth, fetchRemote, isLocalMedia, ratingGateIsLive, onWordsRefused, queueFeedSignal, SUSPENDED_WORDS, remote, uploadChatPhoto, uploadFirstFrame, uploadMedia, emptyProfile, FIRST_THREADS, isStandIn, type AccountInfo, type GroupRefusal, type AdminReport, type ModerationResult, type ReviewAskResult, type ReportedChat, type ReportedItem, type ReportedItemKind, type ReportEvidence, type FeedSignal, type SiteFeedback, type WaitlistEntry, type BetaInviteStatus, type FirstDayStats, type FirstMove, type NewPlayer, type PinnedQuestion, type HandleStatus, type InviteCodeResult, type InviteMatch, type InvitePreview, type LoadedData, type MyInviter, type RemoteData, type UserState, standInName } from '@/data/remote';
 import { clearCardShots, dropPeopleShots, forgetPlaces } from '@/components/map/cardShot';
 import { useToday } from '@/components/tennis/month/useDays';
 import { clearSnapshot, markSnapshotOpened, markSnapshotOpening, readMapCopy, readSnapshot, saveMapCopy, saveSnapshot, snapshotFailedBefore } from '@/data/snapshot';
@@ -37,7 +37,7 @@ import { comingBack } from '@/store/comingBack';
 import { Doing, SENT_AGAIN_MS, coachThreadOver, copiedDrafts, heldNow, keepDoneHere, settleCopied, type Held } from '@/store/sinceLoad';
 import { forgetAccount, listSavedAccounts, rememberAccount, type SavedAccount } from '@/features/accounts/savedAccounts';
 import { isAuthRetryableFetchError } from '@supabase/supabase-js';
-import { gaveUpWaiting, isSupabaseConfigured, READ_LIMIT_MS, storedLoginId, supabase } from '@/lib/supabase';
+import { gaveUpWaiting, isSupabaseConfigured, onSuspended, READ_LIMIT_MS, storedLoginId, supabase } from '@/lib/supabase';
 import { markMessagesOpened } from '@/features/messaging/readReceipts';
 import { GROUP_CAP, MAX_PINNED_CHATS, chatLockNote, eventText, findDirectChat, groupName, isDirectChat, isGroupAdmin, isGroupChat, named } from '@/features/messages/groupRules';
 import { heardMessage, heardUnsent } from '@/features/messages/incoming';
@@ -92,7 +92,7 @@ import type { TeenMap } from '@/features/players/mapPrivacy';
 import { placeFor } from '@/features/players/positions';
 import { markFirstMoveDone } from '@/features/onboarding/firstMoveDone';
 import { forgetSetupUnsaved, keepSetupUnsaved, readSetupUnsaved } from '@/features/onboarding/setupUnsaved';
-import { show as showToast } from '@/lib/toast';
+import { sayWhy, show as showToast } from '@/lib/toast';
 import { keepHeld } from '@/features/notifications/held';
 import { popUp } from '@/features/notifications/whereTo';
 import { phoneZone, type MyRepeat } from '@/features/hits/repeat';
@@ -2698,6 +2698,9 @@ function heldItem(s: Pick<AppState, 'posts' | 'stories' | 'comments' | 'question
   }
 }
 
+/** Said as a suspended account opens the app, and again whenever something it tries is turned down for it. */
+const SUSPENDED_NOTE = { title: 'Your account is suspended', body: 'You can still look around, but you can’t post, comment, reply or message.', icon: 'alert-circle-outline' };
+
 /** Someone suspended or let back in, on the copy held here: every page then agrees, before the next load brings it. */
 function markSuspended(prev: AppState, userId: ID, suspended: boolean): AppState {
   return { ...prev, users: prev.users.map((u) => (u.id === userId ? { ...u, suspended: suspended || undefined } : u)) };
@@ -2760,7 +2763,7 @@ const POST_REFUSED = /too big to send|^Only photos and videos|^A post can tag up
  */
 function postFailure(error: unknown): { reason: string; retry: boolean } {
   const said = error instanceof Error ? error.message : '';
-  if (POST_REFUSED.test(said) || offersTrim(said) || said === UPLOAD_LIMIT_REACHED || said === BLOCKED_WORDS_NOTE) return { reason: said, retry: false };
+  if (POST_REFUSED.test(said) || offersTrim(said) || said === UPLOAD_LIMIT_REACHED || said === BLOCKED_WORDS_NOTE || said === SUSPENDED_WORDS) return { reason: said, retry: false };
   // Often only a phone short of memory for a moment, so the post is kept to try again.
   if (said === CHAT_PHOTO_UNREADABLE) return { reason: 'A photo couldn’t be prepared. Try again, or use another one.', retry: true };
   return { reason: /^Your (post|Instant) (could not|couldn’t) be saved/.test(said) ? said : 'Check your connection and try again.', retry: true };
@@ -4164,7 +4167,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         })();
       }
       if (data.users.find((u) => u.id === me)?.suspended) {
-        showToast({ title: 'Your account is suspended', body: 'You can still look around, but you can’t post, comment, reply or message.', icon: 'alert-circle-outline' });
+        showToast(SUSPENDED_NOTE);
       }
       // Then, without holding up the open: whom the people you follow follow,
       // so search can say "2 mutual" without the app downloading every follow.
@@ -11808,6 +11811,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Words refused anywhere they were written (migration 117): said once, in plain words.
   // Outcome first, then why and what to do; the same words for a comment, a reply or an edit.
   useEffect(() => onWordsRefused(() => showToast({ title: 'That didn’t go through', body: 'It has words that break CourtSide’s rules. Change them and try again.', icon: 'alert-circle-outline', long: true })), []);
+  // Turned down because this account was suspended with the app open: said as that, never "Check your connection and try again".
+  useEffect(() => onSuspended(() => {
+    sayWhy(SUSPENDED_NOTE);
+    setState((prev) => (prev.currentUserId && !prev.users.find((u) => u.id === prev.currentUserId)?.suspended ? markSuspended(prev, prev.currentUserId, true) : prev));
+  }), []);
 
   /* ------------------------------------------------------------- health */
   // The three real sources: Apple Health (read on the phone), WHOOP (through

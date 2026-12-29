@@ -91,6 +91,11 @@ const TROUBLE_ICONS = new Set(['alert-circle-outline', 'alert', 'alert-circle', 
 /** And the words, for one with no such icon ("That didn’t go through. Try again."). */
 const TROUBLE_WORDS = /\b(couldn[’']t|could not|didn[’']t (go|send|save|post|load|work)|wasn[’']t (sent|saved|posted)|hasn[’']t saved|went wrong|failed|try again)\b/i;
 
+/** Until then, a toast saying something went wrong is not shown: the reason was just given (`sayWhy`). */
+let whyUntil = 0;
+/** How long after a reason the "Check your connection and try again" that follows it is kept back. */
+const WHY_MS = 2500;
+
 /** Whether a toast says something went wrong (its icon, or its words). */
 export function isTrouble(toast: Pick<ToastMessage, 'title' | 'body' | 'icon'>): boolean {
   return (!!toast.icon && TROUBLE_ICONS.has(toast.icon)) || TROUBLE_WORDS.test(`${toast.title} ${toast.body ?? ''}`);
@@ -112,11 +117,26 @@ export function troubleAt(): number {
  */
 export function show(toast: Omit<ToastMessage, 'id'>): number {
   counter += 1;
+  if (Date.now() < whyUntil && isTrouble(toast)) return counter;
   const message = { ...toast, id: counter };
   if (isTrouble(toast)) troubleShownAt = Date.now();
   if (listeners.size) upId = message.id;
   listeners.forEach((fn) => fn(message));
   return message.id;
+}
+
+/**
+ * Why something was refused, in the place of whatever the tap itself says next: it only knows it did not go through, and
+ * says to check the connection. Still up from the last time, it simply stays.
+ */
+let whyUp = false;
+export function sayWhy(toast: Omit<ToastMessage, 'id' | 'onClosed'>): void {
+  whyUntil = 0;
+  if (!whyUp || !isShowing()) {
+    whyUp = true;
+    show({ ...toast, long: true, onClosed: () => { whyUp = false; } });
+  }
+  whyUntil = Date.now() + WHY_MS;
 }
 
 /**

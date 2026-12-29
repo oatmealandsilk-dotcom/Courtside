@@ -12,6 +12,8 @@ import { FaceLink } from '@/components/FaceLink';
 import type { HitRequest } from '@/data/types';
 import { joinedCount, spotsFor } from '@/features/hits/audience';
 import { hitWhen } from '@/features/hits/format';
+import { hitEnds } from '@/features/hits/nextHit';
+import { usePassed } from '@/features/hits/useWhen';
 import { openHits } from '@/features/hits/visible';
 import { goBack } from '@/lib/goBack';
 import { wayOn } from '@/lib/wayOn';
@@ -65,6 +67,8 @@ function HitRequestPage() {
   }, [asking, id, refreshHits]);
   const loading = stillLoading || asking;
   const hit = found && !found.cancelled ? found : undefined;
+  // (Drawn again as it ends, on a page left open.)
+  usePassed(hit ? hitEnds(hit) : undefined);
   // Played already, and nothing of yours (the app left open since before it): it says so, never "I'm in" for a day gone by.
   const over = !!hit && hit.authorId !== currentUserId && !hit.joinedIds.includes(currentUserId ?? '') && !openHits([hit], { blockedIds: [], mutedIds: [] }).length;
   const note = !found ? notifications.find((n) => n.kind === 'hit-called-off' && n.targetId === id && n.userId === currentUserId) : undefined;
@@ -92,7 +96,10 @@ function HitRequestPage() {
           <HitDetailCard hit={hit} />
           <WhosIn hit={hit} />
         </View>
-      ) : loading ? <StillComing /> : <EmptyState glyph={<HitGlyph size={28} color={colors.textFaint} />} title="This hit is over" body="It has been played, or called off." action={wayOn.seeHits} />}
+      ) : loading ? <StillComing /> : (
+        // Over, called off, or only for others (invite only, or invited people first): this phone is told none of them apart, so it says none for sure.
+        <EmptyState glyph={<HitGlyph size={28} color={colors.textFaint} />} title="This hit isn’t available" body="It’s over, it was called off, or it isn’t open to you." action={wayOn.seeHits} />
+      )}
     </Screen>
     </View>
   );

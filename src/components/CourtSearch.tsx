@@ -12,7 +12,7 @@ import { FLEXIBLE_LINE, FLEXIBLE_TITLE, flexiblePlace } from '@/features/hits/fl
 import { courtRows, fetchCourts, isClosedCourt, type Court } from '@/features/players/courts';
 import { awayWords, formatMiles, milesBetween } from '@/features/players/geo';
 import type { LatLng } from '@/features/players/positions';
-import { plain } from '@/features/search/words';
+import { plain, straight } from '@/features/search/words';
 import { labelOf, score } from '@/features/places/courtName';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, radius, spacing, typography } from '@/theme';
@@ -37,7 +37,7 @@ export { labelOf, score };
 export function Highlighted({ text, words, style, strong, lines = 2, wordStart = false }: { text: string; words: string[]; style: object; strong: object; lines?: number; wordStart?: boolean }) {
   // Letter by letter, so every position lines up with the text as written:
   // "é" reads as "e", and a double space in a name still bolds what follows.
-  const lower = Array.from(text, (ch) => { const p = ch.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); return p.length === ch.length ? p : ch.toLowerCase(); }).join('');
+  const lower = Array.from(straight(text), (ch) => { const p = ch.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); return p.length === ch.length ? p : ch.toLowerCase(); }).join('');
   if (lower.length !== text.length || !words.length) return <Text maxFontSizeMultiplier={TextScale.CARD} style={style} numberOfLines={lines}>{text}</Text>;
   const marks = new Array(text.length).fill(false);
   for (const w of words) { let i = lower.indexOf(w); while (i >= 0) { if (!wordStart || i === 0 || !/[\p{L}\p{N}]/u.test(lower[i - 1])) for (let k = i; k < i + w.length; k++) marks[k] = true; i = lower.indexOf(w, i + 1); } }

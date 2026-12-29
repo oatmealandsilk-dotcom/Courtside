@@ -433,13 +433,15 @@ export async function searchCourtsByName(text: string, near: LatLng, signal?: Ab
   const kept = named.get(key);
   if (kept) return kept;
   const db = supabase;
+  // (An apostrophe asks for any mark there: the map's names have both ' and ’.)
+  const like = word.replace(/'/g, '_');
   const ask = (columns: string) => {
     let q = db
       .from('courts')
       .select(columns)
       .gte('lat', near.lat - 2).lte('lat', near.lat + 2)
       .gte('lng', near.lng - 2.5).lte('lng', near.lng + 2.5)
-      .or(`name.ilike."${word}%",name.ilike."% ${word}%"`)
+      .or(`name.ilike."${like}%",name.ilike."% ${like}%"`)
       .limit(500);
     if (signal) q = q.abortSignal(signal);
     return q;

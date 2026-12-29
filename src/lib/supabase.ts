@@ -73,10 +73,29 @@ const readsInTime: typeof fetch = async (input, init) => {
   }
 };
 
+const suspendedListeners = new Set<() => void>();
+/** Told each time the database turns something down because this account is suspended (its one word for it, whatever was tried). */
+export function onSuspended(fn: () => void): () => void {
+  suspendedListeners.add(fn);
+  return () => { suspendedListeners.delete(fn); };
+}
+/** Whether an error is that refusal. */
+export const isSuspendedRefusal = (error: unknown): boolean => (error as { message?: unknown } | null | undefined)?.message === 'suspended';
+
+/** Every request, with that one refusal heard here, before whoever asked has its answer: they only know it did not go through. */
+const appFetch: typeof fetch = async (input, init) => {
+  const answer = await readsInTime(input, init);
+  if (answer.status >= 400 && answer.status < 500 && suspendedListeners.size) {
+    const said = await answer.clone().text().catch(() => '');
+    if (/"message"\s*:\s*"suspended"/.test(said)) suspendedListeners.forEach((fn) => fn());
+  }
+  return answer;
+};
+
 export const supabase: SupabaseClient | null =
   url && key
     ? createClient(url, key, {
-        global: { fetch: readsInTime },
+        global: { fetch: appFetch },
         auth: {
           storage: Platform.OS === 'web' ? undefined : AsyncStorage,
           storageKey: AUTH_STORAGE_KEY,
