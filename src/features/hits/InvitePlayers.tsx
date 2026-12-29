@@ -18,7 +18,7 @@ import { useModalSheetBottom } from '@/lib/modalSheet';
 import { useApp } from '@/store/AppContext';
 import { TextScale, buttonShape, colors, font, radius, spacing, typography } from '@/theme';
 import { PRESS_DIM } from '@/theme/press';
-import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
+import { useThemedStyles } from '@/theme/ThemeProvider';
 import { AUDIENCES, EVERYONE_FRIENDS_LINE } from './audience';
 import { groupPeople, inviteChoices, type InviteChoice } from './inviteSuggest';
 import { HIT_INVITE_MAX } from './WhoSeesFirst';
@@ -101,7 +101,7 @@ function PersonRow({ choice, on, locked, onPress, children }: { choice: InviteCh
   const line = locked ? 'Can’t invite yet' : why ?? (levelLabel(u.profile) || `@${u.handle}`);
   return (
     <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={`Invite ${u.name}, ${line}`} onPress={onPress} style={({ pressed }) => [styles.row, pressed && styles.dim]}>
-      <Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={44} style={locked ? styles.faded : undefined} />
+      <Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={44} grey style={locked ? styles.faded : undefined} />
       <View style={styles.words}>
         <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.name} numberOfLines={1}>{u.name}</Text>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.line, up && !locked && styles.lineUp]} numberOfLines={1}>{line}</Text>
@@ -112,7 +112,7 @@ function PersonRow({ choice, on, locked, onPress, children }: { choice: InviteCh
 }
 
 /**
- * The likeliest few in the sheet, as faces in a row: a tap adds one (a tick on the face), and More opens the whole list with
+ * The likeliest few in the sheet, as faces in a row: a tap adds one (a tick on the face), and See everyone opens the whole list with
  * its search. Anyone picked there shows here first, so every pick can be seen. Dec 28, owner: "hella clean good ui": before,
  * four rows, each with a black button as heavy as Schedule itself.
  */
@@ -120,7 +120,7 @@ export function InviteFaces({ picked, onPicked, first, today, nudged, onSeeAll }
   first: ID[]; today: boolean; nudged: boolean; onSeeAll: () => void;
 }) {
   const styles = useThemedStyles(styleDefinitions);
-  // As many as fit with More at the end, none cut off: four on the smallest phones, five on the others.
+  // As many as fit, none cut off: four on the smallest phones, five on the others.
   const { width } = useWindowDimensions();
   const rows = width < 360 ? 4 : 5;
   const { users } = useApp();
@@ -145,25 +145,24 @@ export function InviteFaces({ picked, onPicked, first, today, nudged, onSeeAll }
   const more = picked.length - shown.filter((c) => picked.includes(c.user.id)).length;
   return (
     <View style={styles.section}>
-      <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={[styles.heading, nudged && { color: colors.brand }]}>Invite players{picked.length ? <Text style={styles.count}>{`  ${picked.length}`}</Text> : null}</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel="See everyone you can invite" onPress={onSeeAll} style={({ pressed }) => [styles.inviteHead, pressed && styles.dim]}>
+        <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.heading}>Invite</Text>
+        <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.seeAll, nudged && styles.seeAllNudged]}>See everyone</Text>
+      </Pressable>
       <View style={styles.facesRow}>
-        {shown.map(({ user: u, why, up }) => {
+        {shown.map(({ user: u, why }) => {
           const on = picked.includes(u.id);
           return (
             <Pressable key={u.id} accessibilityRole="checkbox" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={`Invite ${u.name}, ${why ?? (levelLabel(u.profile) || `@${u.handle}`)}`}
               onPress={() => { void toggle(u); }} style={({ pressed }) => [styles.faceCell, pressed && styles.dim]}>
-              <View style={[styles.faceRing, (on || up) && { borderColor: on ? colors.brand : colors.open }]}>
-                <Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={44} />
-                {on ? <View style={styles.faceTick}><Ionicons name="checkmark" size={12} color={colors.brandInk} /></View> : null}
+              <View style={[styles.faceRing, on && { borderColor: colors.text }]}>
+                <Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={48} grey />
+                {on ? <View style={styles.faceTick}><Ionicons name="checkmark" size={12} color={colors.bg} /></View> : null}
               </View>
               <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={[styles.faceName, on && styles.faceNameOn]}>{u.name.split(' ')[0]}</Text>
             </Pressable>
           );
         })}
-        <Pressable accessibilityRole="button" accessibilityLabel="See everyone you can invite" onPress={onSeeAll} style={({ pressed }) => [styles.faceCell, pressed && styles.dim]}>
-          <View style={styles.faceRing}><View style={styles.faceMore}><Ionicons name="search" size={19} color={colors.text} /></View></View>
-          <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={styles.faceName}>More</Text>
-        </Pressable>
       </View>
       {!shown.length ? <Text style={styles.quiet}>Follow players and they show up here.</Text> : null}
       {more > 0 ? <Text style={styles.quiet}>{`and ${more} more added`}</Text> : null}
@@ -226,7 +225,7 @@ function InviteList({ focus, onClose, picked, onPicked, first, today }: Picks & 
     return (
       <PersonRow key={c.user.id} choice={c} on={on} locked={locked} onPress={() => { void toggle(c.user); }}>
         {locked ? <Ionicons name="lock-closed" size={14} color={colors.textFaint} /> : null}
-        <View style={[styles.tick, on && styles.tickOn]}>{on ? <Ionicons name="checkmark" size={16} color={colors.brandInk} /> : null}</View>
+        <View style={[styles.tick, on && styles.tickOn]}>{on ? <Ionicons name="checkmark" size={16} color={colors.bg} /> : null}</View>
       </PersonRow>
     );
   };
@@ -248,7 +247,7 @@ function InviteList({ focus, onClose, picked, onPicked, first, today }: Picks & 
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.line}>{`${ids.length} ${ids.length === 1 ? 'player' : 'players'}`}</Text>
         </View>
         <View style={[styles.pill, styles.pillQuiet, all && styles.pillOn]}>
-          {all ? <Ionicons name="checkmark" size={15} color={colors.brand} /> : null}
+          {all ? <Ionicons name="checkmark" size={15} color={colors.text} /> : null}
           <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.pillText, styles.pillTextQuiet, all && styles.pillTextOn]}>{all ? 'Added' : 'Add all'}</Text>
         </View>
       </Pressable>
@@ -270,7 +269,7 @@ function InviteList({ focus, onClose, picked, onPicked, first, today }: Picks & 
             {pickedUsers.map((u) => (
               <Pressable key={u.id} accessibilityRole="button" accessibilityLabel={`Take ${u.name} out`} onPress={() => { void toggle(u); }} style={({ pressed }) => [styles.chip, pressed && styles.dim]}>
                 <View>
-                  <Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={48} />
+                  <Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={48} grey />
                   <View style={styles.chipX}><Ionicons name="close" size={12} color={colors.bg} /></View>
                 </View>
                 <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.chipName} numberOfLines={1}>{u.name.split(' ')[0]}</Text>
@@ -305,55 +304,24 @@ export const whoElse = (forFriends: boolean): { value: Exclude<HitAudience, 'sav
   ...AUDIENCES.flatMap((a) => (a.value === 'invite_first' || a.value === 'invite_only' ? [{ value: a.value, title: a.title, line: forFriends && a.value === 'invite_first' ? 'Your invites get first go, then it opens to your followers.' : a.line }] : [])),
 ];
 
-type WhoFacts = { value: HitAudience; forFriends: boolean; /** It starts too soon for a first go (within 3 hours). */ opensNow: boolean; /** Your groups can see it too. */ groups: boolean; /** Its court has a place on the map. */ mapped: boolean };
-/** What each answer means, in one short line under the choices. */
-const whoMeans = ({ value, forFriends, opensNow, groups, mapped }: WhoFacts) => (value === 'invite_only' ? (groups ? 'Only your invites and your groups see it.' : 'No one else sees it.')
-  : value === 'invite_first' ? (opensNow ? 'It starts soon, so it opens right away.' : `Your invites get first go, then ${forFriends ? 'your followers' : 'everyone'}.`)
-    : forFriends ? EVERYONE_FRIENDS_LINE : mapped ? 'It shows in Open hits and on the map.' : 'It shows in Open hits.');
 const WHO_SHORT: Record<Exclude<HitAudience, 'save_spot'>, string> = { everyone: 'Anyone', invite_first: 'Invites first', invite_only: 'Invites only' };
 
-/**
- * Who can join, straight on the sheet (Dec 28, owner: it "just shouldn't be like you have to like navigate around and …
- * click a whole lot of buttons to find out … what you're trying to limit"): it was a line of small print that opened a menu.
- */
-export function WhoPills({ onChange, disabled = false, ...facts }: WhoFacts & { onChange: (v: HitAudience) => void; disabled?: boolean }) {
-  const { value, forFriends } = facts;
-  const styles = useThemedStyles(styleDefinitions);
-  const edged = useTheme().theme === 'clean';
-  const tight = useWindowDimensions().width < 360;
-  const chosen = value === 'save_spot' ? 'everyone' : value;
-  return (
-    <View style={styles.who}>
-      <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={styles.heading}>Who can join</Text>
-      <View style={styles.whoPills} accessibilityRole="radiogroup" accessibilityLabel="Who can join">
-        {whoElse(forFriends).map((o) => {
-          const on = o.value === chosen;
-          const words = o.value === 'everyone' ? o.title : WHO_SHORT[o.value];
-          return (
-            <Pressable key={o.value} accessibilityRole="radio" accessibilityState={{ checked: on, disabled }} aria-checked={on} accessibilityLabel={`${words}. ${o.line}`} disabled={disabled}
-              onPress={() => { if (!on) { haptics.untap(); onChange(o.value); } }} style={({ pressed }) => [styles.whoPill, edged && styles.whoEdge, on && styles.whoOn, pressed && !on && styles.dim]}>
-              <Text maxFontSizeMultiplier={TextScale.CHROME} adjustsFontSizeToFit minimumFontScale={0.85} numberOfLines={1} style={[styles.whoText, tight && styles.whoTight, on && styles.whoTextOn]}>{words}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
-      <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityLiveRegion="polite" style={styles.line}>{whoMeans(facts)}</Text>
-    </View>
-  );
-}
+/** Who can join, as answers for its line on the sheet (HitForm1's PickRow). What one leads to is said once, under Schedule. */
+export const whoOptions = (forFriends: boolean) => whoElse(forFriends).map((o) => { const words = o.value === 'everyone' ? o.title : WHO_SHORT[o.value]; return { value: o.value, words, a11y: `${words}. ${o.line}` }; });
 
 const styleDefinitions = StyleSheet.create({
   dim: { opacity: PRESS_DIM },
   faded: { opacity: 0.45 },
-  section: { paddingVertical: spacing.md, gap: spacing.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
-  heading: { ...font('500'), fontSize: 16, lineHeight: 21, letterSpacing: -0.2, color: colors.text },
-  count: { color: colors.textMuted, fontVariant: ['tabular-nums'] },
-  // Up to hit today: the ring in the "up" green; added: in the brand, with a tick.
+  section: { gap: 2 },
+  heading: { ...font('600'), fontSize: 17, lineHeight: 22, letterSpacing: -0.3, color: colors.text },
+  inviteHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 54, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  seeAll: { ...typography.body, fontSize: 17, lineHeight: 22, letterSpacing: -0.3, color: colors.textMuted },
+  seeAllNudged: { ...font('600'), color: colors.text },
+  // Added: a ring and a tick in ink.
   facesRow: { flexDirection: 'row', justifyContent: 'space-between' },
   faceCell: { width: 54, alignItems: 'center', gap: 4 },
-  faceRing: { padding: 2, borderRadius: 26, borderWidth: 2, borderColor: 'transparent' },
-  faceMore: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
-  faceTick: { position: 'absolute', right: -3, bottom: -3, width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: colors.bgElevated, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
+  faceRing: { padding: 2, borderRadius: 28, borderWidth: 2, borderColor: 'transparent' },
+  faceTick: { position: 'absolute', right: -3, bottom: -3, width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: colors.bg, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
   faceName: { ...typography.small, color: colors.textMuted, maxWidth: 54 },
   faceNameOn: { ...font('600'), color: colors.text },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 60, paddingVertical: spacing.sm },
@@ -364,10 +332,10 @@ const styleDefinitions = StyleSheet.create({
   // Invite, as the page's ink button; Added (nothing goes out until Schedule), the brand's pale tint with a tick.
   pill: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, minHeight: 36, minWidth: 76, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.text },
   pillQuiet: { backgroundColor: colors.surfaceAlt },
-  pillOn: { backgroundColor: colors.brandDim },
+  pillOn: { backgroundColor: colors.surfaceAlt },
   pillText: { ...typography.bodyStrong, color: colors.bg },
   pillTextQuiet: { color: colors.text },
-  pillTextOn: { color: colors.brand },
+  pillTextOn: { color: colors.text },
   quiet: { ...typography.small, color: colors.textMuted, paddingVertical: spacing.xs },
   none: { paddingTop: spacing.xl, textAlign: 'center' },
   // The whole list.
@@ -385,14 +353,5 @@ const styleDefinitions = StyleSheet.create({
   listIn: { paddingBottom: spacing.lg },
   partTitle: { ...typography.bodyStrong, color: colors.text, marginTop: spacing.md, marginBottom: spacing.xs },
   tick: { width: 26, height: 26, borderRadius: 13, borderWidth: 1.5, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
-  tickOn: { backgroundColor: colors.brand, borderColor: colors.brand },
-  // Who can join: the Game's own pills (HitForm1).
-  who: { paddingVertical: spacing.md, gap: spacing.sm },
-  whoPills: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  whoPill: { flexGrow: 1, flexBasis: 78, minHeight: 44, paddingHorizontal: 2, borderRadius: radius.chip, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
-  whoEdge: { borderColor: colors.border },
-  whoOn: { backgroundColor: colors.brandDim, borderColor: colors.brand },
-  whoText: { ...font('500'), fontSize: 15, color: colors.textMuted },
-  whoTight: { fontSize: 13, letterSpacing: -0.2 },
-  whoTextOn: { ...font('600'), color: colors.text },
+  tickOn: { backgroundColor: colors.text, borderColor: colors.text },
 });

@@ -15,7 +15,7 @@ import { colors, font, lift, radius, spacing, typography } from '@/theme';
 
 /**
  * Names listed under the box with nothing typed (Dec 22, owner: "Should be very easy to select a bunch of ppl"): the
- * hit's people, then everyone you follow, as one list to tick down without typing; the sheet scrolls.
+ * hit’s people, then the people closest to you, as one list to tick down without typing; the sheet scrolls.
  */
 const LISTED = 30;
 /** While typing (the keyboard is up on a phone), the closest matches. */
@@ -25,8 +25,8 @@ const firstName = (u: User) => u.name.trim().split(/\s+/)[0] || u.handle;
 /**
  * "Who was there", on the log sheet and on a session's post: one box for the
  * people you played with or against. Typing finds CourtSide players with the
- * same search as Tag people on a post (people you follow first, then your
- * followers), and with nothing typed the list is already there to tick down:
+ * same search as Tag people on a post (the people closest to you
+ * first), and with nothing typed the list is already there to tick down:
  * a tap on a row picks or unpicks, the keyboard stays down, up to 3 on a match
  * (a doubles partner and two opponents) or 20 on a practice (a group, migration 259), and in a
  * match each says which side of the net they were on ("vs" or "with", a tap
@@ -44,7 +44,7 @@ const firstName = (u: User) => u.name.trim().split(/\s+/)[0] || u.handle;
  * no" or "Removed"; × takes them off your log, and they are still never
  * asked again on this session.
  */
-export function WhoYouPlayed({ kind, players, onPlayers, text, onText, search, suggested = [], status = {}, declined = [], closed = [], onDrop }: {
+export function WhoYouPlayed({ kind, players, onPlayers, text, onText, search, suggested = [], status = {}, declined = [], closed = [], onDrop, ready = true }: {
   kind: PracticeSession['kind'];
   players: SessionPlayer[];
   /** Takes a list or, like a state setter, a change to the list as it is when it lands. */
@@ -63,6 +63,8 @@ export function WhoYouPlayed({ kind, players, onPlayers, text, onText, search, s
   closed?: ID[];
   /** × on someone who said no: off your log (the server keeps the no). */
   onDrop?: (id: ID) => void;
+  /** False while the sheet it is on is still sliding up: the names (up to 30 rows, below the fold) wait until it has landed. */
+  ready?: boolean;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const { users, actions } = useApp();
@@ -102,18 +104,20 @@ export function WhoYouPlayed({ kind, players, onPlayers, text, onText, search, s
     const found = candidates(query, cap + players.length + closedSet.size)
       .filter((c) => !closedSet.has(c.user.id))
       .map((c) => ({ ...c, suggested: fromHit.has(c.user.id) }));
-    // With nothing typed: the hit's people, then the people you follow, all of them to tick down.
+    // With nothing typed: the hit’s people, then the people closest to you, to tick down.
     return found.slice(0, query ? cap : Math.max(LISTED, suggested.length));
   }, [search, candidates, query, suggested, players.length, closedSet, focused]); // eslint-disable-line react-hooks/exhaustive-deps
   // The list is always there when people can be tagged: picking a group is a run of taps, not a search each time.
-  const open = search;
+  const open = search && ready;
   // From a hit, before anything is typed: its people as quick picks under the box (the list has them first anyway).
   const quick: User[] = [];
 
   // The box and the names under it stay above the phone's keys: lifted when
-  // the box gains focus, and again once names are listed under it.
+  // the box gains focus, and again as the names under it change while you type.
+  // Never without the box in use: the names are there from the start, so this
+  // scrolled the whole sheet down to them by itself as it opened (Dec 28).
   const showing = open && (listed.length > 0 || !!query);
-  useEffect(() => { if (showing) reveal(block.current); }, [showing, listed.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (showing && focused) reveal(block.current); }, [showing, listed.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // This phone's quick answer (the server is asked about each person listed, so a lock shows a moment later); the server's own check after each pick has the last word.
   const refusal = (u: User) => actions.tagHint(u.id);

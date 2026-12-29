@@ -1,15 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, ScrollView, StyleSheet, Text, View, type TextInput } from 'react-native';
+import { Keyboard, StyleSheet, Text, View, type TextInput } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useLocalSearchParams } from 'expo-router';
-import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { CourtSearch, type CourtsState } from '@/components/CourtSearch';
 import { DragSheet } from '@/components/DragSheet';
-import { GamePills, LevelLine, Line, LineGroup, PlayersLine, WhenPanel, WhereList, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
+import { CourtTop, useCourtTop } from '@/components/hits/CourtTop';
+import { GAME_OPTIONS, Line, PickRow, PlayersRow, Row, WhenPanel, WhereList, levelOptions, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
 import { HitNameField } from '@/components/hits/HitNameField';
 import type { DayItem } from '@/components/hits/DayStrip';
-import { CourtGlyph } from '@/components/map/CourtGlyph';
-import { Fine, SheetTitle, Submit, formBody } from '@/components/sheet/SheetForm';
+import { Fine, Submit, formBody } from '@/components/sheet/SheetForm';
 import { Field } from '@/components/ui';
 import type { HitRequest } from '@/data/types';
 import { anytimeOn, dayMoment, isAnytime } from '@/features/hits/anytime';
@@ -43,7 +43,7 @@ const LEAD_MS = 10 * 60_000;
 const atMinutes = (day: Date, mins: number) => { const d = new Date(day); d.setHours(Math.floor(mins / 60), mins % 60, 0, 0); return d; };
 const keyOf = (p: HitRequest['place']) => (p.flexible ? 'flexible' : p.id ?? `${p.name}|${p.lat ?? ''}|${p.lng ?? ''}`);
 
-type LineName = 'when' | 'where' | 'game' | 'note';
+type LineName = 'when' | 'where' | 'game' | 'level' | 'note';
 
 /**
  * Change a hit you posted (Dec 28, owner: "Should be able to edit a hit"): Schedule a hit's own lines (HitForm1), filled
@@ -166,10 +166,9 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
     setSpots(Math.max(fewest, f === hit.format ? hit.spots : f === 'doubles' ? 3 : 1));
   };
   // Left as it was, the hit keeps the very levels it went up with, even if your rating has moved since.
-  const range = level === 'any' ? null
-    : hadLevel ? { levelMin: hit.levelMin, levelMax: hit.levelMax }
-      : rating ? { levelMin: Math.max(1, rating - step), levelMax: Math.min(16.5, rating + step) } : null;
-  const levelWords = range ? levelText(range, scale) : 'Any level';
+  const mineRange = hadLevel ? { levelMin: hit.levelMin, levelMax: hit.levelMax }
+    : rating ? { levelMin: Math.max(1, rating - step), levelMax: Math.min(16.5, rating + step) } : null;
+  const range = level === 'any' ? null : mineRange;
 
   // ---- Name and note ----
   const [hitTitle, setHitTitle] = useState(hit.title ?? '');
@@ -224,6 +223,7 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
   const [openLine, setOpenLine] = useState<LineName | null>(null);
   const lineState = (l: LineName): LineState => (openLine === l ? 'open' : openLine ? 'small' : 'rest');
   const keyboard = useFormKeyboard();
+  const court = useCourtTop();
   // The sheet is as tall as its lines need, as Schedule a hit's is.
   const [formH, setFormH] = useState(0);
   const [footH, setFootH] = useState(0);
@@ -246,44 +246,36 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
 
   return (
     <DragSheet closeSignal={closeSignal} onDismissed={done} peekFraction={0.9} slideOpen waitForFit refitAfterKeyboard contentHeight={formH && footH ? formH + footH : undefined}
-      header={<SheetTitle title="Edit your hit" line="Tap a line to change it." onClose={close} />}>
+      coverHeader header={<CourtTop title="Edit your hit" place={place} scroll={court.scroll} tall={court.tall} onClose={close} />}>
       <View style={styles.body}>
         <KeyboardScrollContext.Provider value={keyboard.reveal}>
-          <ScrollView ref={keyboard.scroller} style={styles.scroll} contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled"
+          <Animated.ScrollView ref={keyboard.scroller} onScroll={court.onScroll} scrollEventThrottle={16} style={styles.scroll} contentContainerStyle={[styles.form, { paddingTop: court.lead + spacing.xs }]} keyboardShouldPersistTaps="handled"
             onScrollBeginDrag={keyboard.letGo} onContentSizeChange={(_w, h) => { keyboard.contentChanged(); setFormH(Math.ceil(h)); }}>
             <HitNameField value={hitTitle} onChange={setHitTitle} onFocus={() => setOpenLine(null)} />
-            <LineGroup>
-              <Line name="When" label="When" state={lineState('when')} onToggle={() => toggle('when')}
-                icon={(c) => <Ionicons name="calendar-clear-outline" size={20} color={c} />}
-                title={anytime ? `${dayWord}, anytime` : `${dayWord} at ${clockWords(atMinutes(shown, mins))}`}>
-                <WhenPanel days={dayItems} day={Math.max(0, day - dayOffset)} onDay={onDay}
-                  times={times.map((m) => ({ key: String(m), label: clockWords(atMinutes(days[0], m)) }))} time={Math.max(0, times.indexOf(mins))}
-                  onTime={(i) => setMins(times[Math.min(times.length - 1, Math.max(timeMin, i))])} timeMin={timeMin} anytime={anytime} onAnytime={onAnytime} />
-              </Line>
-              <Line name="Where" label="Where" state={lineState('where')} onToggle={() => toggle('where')} rule
-                icon={(c) => (place.flexible ? <Ionicons name="chatbubble-outline" size={20} color={c} /> : typeof place.lat !== 'number' ? <Ionicons name="location-outline" size={20} color={c} /> : <CourtGlyph size={18} color={c} />)}
-                title={place.flexible ? FLEXIBLE_TITLE : place.name}>
-                <CourtSearch pillOnly pillOnSurface home={home} nearby={courts} nearbyState={courtsState} chosen={null} onChoose={pickWhere} typed={typed} onType={setTyped} />
-                {typed.trim() ? null : <WhereList rows={whereRows} chosen={keyOf(place)} onPick={pickWhere} />}
-              </Line>
-            </LineGroup>
-            <LineGroup>
-              <GamePills format={format} onFormat={pickFormat} />
-              <PlayersLine spots={spots} fewest={fewest} onStep={(by) => { haptics.untap(); setSpots((n) => Math.min(MAX_SPOTS, Math.max(fewest, n + by))); }} />
-              <LevelLine level={level} onLevel={(v) => { if (v !== level) { haptics.untap(); setLevel(v); } }} rating={rating}
-                hint={rating ? (range ? levelWords.replace('–', ' to ') : 'Anyone can join') : undefined} />
-            </LineGroup>
-            <LineGroup>
-              <Line name="Note" label="Note" state={lineState('note')} onToggle={() => toggle('note')}
-                icon={(c) => <Ionicons name="pencil-outline" size={19} color={c} />} title={openLine === 'note' ? 'Done' : note.trim() || 'Add'} muted={!note.trim()}>
+            <Line name="When" state={lineState('when')} onToggle={() => toggle('when')} big
+              title={anytime ? `${dayWord}, anytime` : `${dayWord}, ${clockWords(atMinutes(shown, mins))}`}>
+              <WhenPanel days={dayItems} day={Math.max(0, day - dayOffset)} onDay={onDay}
+                times={times.map((m) => ({ key: String(m), label: clockWords(atMinutes(days[0], m)) }))} time={Math.max(0, times.indexOf(mins))}
+                onTime={(i) => setMins(times[Math.min(times.length - 1, Math.max(timeMin, i))])} timeMin={timeMin} anytime={anytime} onAnytime={onAnytime} />
+            </Line>
+            <Line name="Where" state={lineState('where')} onToggle={() => toggle('where')}
+              title={place.flexible ? FLEXIBLE_TITLE : place.name}>
+              <CourtSearch pillOnly pillOnSurface home={home} nearby={courts} nearbyState={courtsState} chosen={null} onChoose={pickWhere} typed={typed} onType={setTyped} />
+              {typed.trim() ? null : <WhereList rows={whereRows} chosen={keyOf(place)} onPick={pickWhere} />}
+            </Line>
+            <View style={styles.rows}>
+              <PickRow label="Game" options={GAME_OPTIONS} value={format} onChange={pickFormat} state={lineState('game')} onToggle={() => toggle('game')} />
+              <PlayersRow spots={Math.max(spots, fewest)} fewest={fewest} onSpots={(n) => { haptics.untap(); setSpots(n); }} />
+              {mineRange ? <PickRow label="Level" options={levelOptions(levelText(mineRange, scale).replace('–', ' to '))} value={level} onChange={setLevel} state={lineState('level')} onToggle={() => toggle('level')} /> : null}
+              <Row label="Note" value={openLine === 'note' ? 'Done' : note.trim() || 'Add'} state={lineState('note')} onToggle={() => toggle('note')}>
                 <Field inputRef={noteRef} value={note} onChangeText={(v) => setNote(v.slice(0, 280))} maxLength={280} accessibilityLabel="Note" placeholder="Pace, match play, who brings balls" multiline minHeight={76} />
-              </Line>
-            </LineGroup>
-          </ScrollView>
+              </Row>
+            </View>
+          </Animated.ScrollView>
         </KeyboardScrollContext.Provider>
         <View style={styles.footer} onLayout={(e) => setFootH(Math.ceil(e.nativeEvent.layout.height))}>
           {error ? <Text style={styles.error}>{error}</Text> : null}
-          <Submit label="Save changes" onPress={() => { void save(); }} disabled={!changed || past} busy={saving} waiting={past ? 'Pick a later time' : 'Nothing changed yet'} />
+          <Submit radius={28} label="Save changes" onPress={() => { void save(); }} disabled={!changed || past} busy={saving} waiting={past ? 'Pick a later time' : 'Nothing changed yet'} />
           {opensNow ? <Fine>It starts within 3 hours, so it opens to everyone now.</Fine> : null}
           <Fine>{fine}</Fine>
         </View>
@@ -296,6 +288,7 @@ const styleDefinitions = StyleSheet.create({
   body: { flex: 1, minHeight: 0 },
   scroll: { flex: 1, minHeight: 0 },
   form: { ...formBody, paddingTop: spacing.xs, paddingBottom: spacing.lg, gap: 0 },
+  rows: { marginTop: spacing.md },
   footer: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.sm, gap: spacing.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, backgroundColor: colors.bg },
   error: { ...typography.small, color: colors.danger, textAlign: 'center' },
 });

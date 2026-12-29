@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent, type TextInput } from 'react-native';
+import Animated, { withTiming } from 'react-native-reanimated';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -13,7 +14,7 @@ import { EVERYONE_FRIENDS_LINE, MAX_SPOTS, opensAtFor, savedUntilFor, spotsFor }
 import { FLEXIBLE_COURT, FLEXIBLE_LINE, FLEXIBLE_TITLE, flexiblePlace, nearWord } from '@/features/hits/flexible';
 import { markJustPosted } from '@/features/hits/hitTips';
 import { groupName } from '@/features/messages/groupRules';
-import { InviteFaces, InvitePlayersPage, WhoPills } from '@/features/hits/InvitePlayers';
+import { InviteFaces, InvitePlayersPage, whoOptions } from '@/features/hits/InvitePlayers';
 import { AudienceMenu, AudienceSettingRow, GroupsCard, HIT_INVITE_MAX, InviteRow, nameOf } from '@/features/hits/WhoSeesFirst';
 import { daysAhead, hitShort, levelText } from '@/features/hits/format';
 import { cleanHitName } from '@/features/hits/hitName';
@@ -28,7 +29,8 @@ import { CourtMapSnapshots } from '@/components/map/CourtMapThumb';
 import { Fold, useFoldTogether } from '@/components/ui/Fold';
 import { HeightGlide } from '@/components/ui/HeightGlide';
 import { CourtHeader, CourtStrip, FlexibleRow, brandOn, FormRowE, GamePick, GroupsLine, HalfSwitch, HereHint, HourGrid, PillsE, StepperE, WeekRow, WhenHeading } from '@/components/hits/HitFormE';
-import { GamePills, JoinInstead, LINE_MS, LevelLine, Line, LineGroup, PlayersLine, WhenPanel, WhereList, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
+import { CourtTop, useCourtTop } from '@/components/hits/CourtTop';
+import { GAME_OPTIONS, JoinInstead, LINE_MS, Line, PickRow, PlayersRow, Row, WhenPanel, WhereList, levelOptions, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
 import { anytimeOn, dayMoment, isAnytime } from '@/features/hits/anytime';
 import { HitNameField } from '@/components/hits/HitNameField';
 import { HIT_UP_MS, HitUp } from '@/components/hits/HitUp';
@@ -460,6 +462,7 @@ export default function NewHit() {
   const pickFormat = (f: HitRequest['format'] | undefined) => { if (!f || f === format) return; haptics.untap(); setFormat(f); if (!countSet.current) setSpots(f === 'doubles' ? 3 : 1); };
   const pickLevel = (v: 'any' | 'mine' | undefined) => { if (v && v !== level) { haptics.untap(); setLevel(v); } };
   const nudge = (by: 1 | -1) => { haptics.untap(); countSet.current = true; setSpots((n) => Math.min(MAX_SPOTS, Math.max(1, n + by))); };
+  const pickSpots = (n: number) => { haptics.untap(); countSet.current = true; setSpots(n); };
   // A hairline under the title once the form has scrolled beneath it, so the two never run together.
   const [scrolled, setScrolled] = useState(false);
   // The small menu the "Who sees it" row opens.
@@ -523,10 +526,14 @@ export default function NewHit() {
   // Schedule tapped while something is missing: the part it needs is scrolled to and its words marked for a moment.
   const [nudged, setNudged] = useState<null | 'where' | 'when' | 'invite'>(null);
   // Look 1: which line is open (one at a time), where each line sits in the form, and how much of it is in view.
-  const [openLine, setOpenLine] = useState<null | 'when' | 'where' | 'note'>(null);
+  const [openLine, setOpenLine] = useState<null | 'when' | 'where' | 'game' | 'level' | 'who' | 'note'>(null);
   const lineAt = useRef<Record<string, { y: number; h: number }>>({});
-  const groupAt = useRef<{ plan?: number; note?: number }>({});
+  const groupAt = useRef<{ head?: number; rows?: number }>({});
   const scrollAt = useRef({ y: 0, h: 0, c: 0 });
+  const onPageY = useCallback((y: number) => { scrollAt.current.y = y; setScrolled(y > 2); }, []);
+  // Look 1's court photo, going up with the page; it comes back whole for "Your hit is up".
+  const court = useCourtTop(onPageY);
+  useEffect(() => { if (scheduled) court.scroll.value = withTiming(0, { duration: 220 }); }, [scheduled]); // eslint-disable-line react-hooks/exhaustive-deps
   const [formH, setFormH] = useState(0);
   const [footH, setFootH] = useState(0);
   // Look 1: while a line folds or unfolds, the sheet is told its contents' height as it changes and moves with them
@@ -634,7 +641,7 @@ export default function NewHit() {
       const at = lineAt.current[openLine];
       const { y, h } = scrollAt.current;
       if (!at || !h) return;
-      const top = at.y + (groupAt.current[openLine === 'note' ? 'note' : 'plan'] ?? 0);
+      const top = at.y + (groupAt.current[openLine === 'when' || openLine === 'where' ? 'head' : 'rows'] ?? 0);
       const to = top < y ? top - spacing.sm : top + at.h > y + h ? Math.min(top - spacing.sm, top + at.h - h + spacing.sm) : null;
       if (to !== null) keyboard.scroller.current?.scrollTo({ y: Math.max(0, to), animated: true });
     }, LINE_MS + 60);
@@ -656,19 +663,25 @@ export default function NewHit() {
   const settleTop = (contentH: number, viewH: number) => {
     if (!viewH || contentH > viewH + 1) return;
     scrollAt.current.y = 0;
+    court.scroll.value = 0;
     setScrolled(false);
+  };
+  // The first pick adds a line under Schedule, which would cover the faces: they come back up above it.
+  const pickFaces: typeof setPicked = (next) => {
+    setPicked(next);
+    if (!picked.length) setTimeout(() => keyboard.scroller.current?.scrollToEnd({ animated: true }), 80);
   };
   const scroller = (children: React.ReactNode) => (
     <>
       <KeyboardScrollContext.Provider value={keyboard.reveal}>
-        <ScrollView ref={keyboard.scroller} pointerEvents={look === '1' && saving ? 'none' : 'auto'} style={styles.scroll} contentContainerStyle={[styles.form, look === 'B' && styles.formB, look === '1' && styles.form1]} keyboardShouldPersistTaps="handled" scrollEventThrottle={32}
-          onScroll={(e) => { scrollAt.current.y = e.nativeEvent.contentOffset.y; const sc = e.nativeEvent.contentOffset.y > 2; if (sc !== scrolled) setScrolled(sc); }}
+        <Animated.ScrollView ref={keyboard.scroller} pointerEvents={look === '1' && saving ? 'none' : 'auto'} style={styles.scroll} contentContainerStyle={[styles.form, look === 'B' && styles.formB, look === '1' && [styles.form1, { paddingTop: court.lead + spacing.xs }]]} keyboardShouldPersistTaps="handled" scrollEventThrottle={16}
+          onScroll={court.onScroll}
           onLayout={(e) => { scrollAt.current.h = e.nativeEvent.layout.height; if (look === '1') settleTop(scrollAt.current.c, e.nativeEvent.layout.height); }}
           onScrollBeginDrag={keyboard.letGo} onContentSizeChange={(w, h) => { keyboard.contentChanged(); if (look === '1') { scrollAt.current.c = h; measuredTall('form', h); settleTop(h, scrollAt.current.h); } }}>
           {children}
-        </ScrollView>
+        </Animated.ScrollView>
       </KeyboardScrollContext.Provider>
-      <View pointerEvents="none" style={[styles.topRule, scrolled && styles.topRuleOn]} />
+      {look === '1' ? null : <View pointerEvents="none" style={[styles.topRule, scrolled && styles.topRuleOn]} />}
     </>
   );
 
@@ -686,7 +699,7 @@ export default function NewHit() {
     };
     const fold = () => { Keyboard.dismiss(); setTyped(''); setOpenLine(null); };
     // Each line's place on the page: its group's, and its own inside it.
-    const inGroup = (g: 'plan' | 'note') => (e: LayoutChangeEvent) => { groupAt.current[g] = e.nativeEvent.layout.y; };
+    const inGroup = (g: 'head' | 'rows') => (e: LayoutChangeEvent) => { groupAt.current[g] = e.nativeEvent.layout.y; };
     const placed = (l: NonNullable<typeof openLine>) => (e: LayoutChangeEvent) => { lineAt.current[l] = { y: e.nativeEvent.layout.y, h: e.nativeEvent.layout.height }; };
 
     // When: the days in a row (today while a time is left, then the fourteen days after) and the time wheel.
@@ -752,13 +765,9 @@ export default function NewHit() {
       fold();
     };
     const whereTitle = place ? (place.flexible ? FLEXIBLE_TITLE : place.name) : courtsState === 'loading' && !followWaitOver ? 'Finding courts near you…' : 'Choose where to play';
-    const whereIcon = (c: string) => (place?.flexible ? <Ionicons name="chatbubble-outline" size={21} color={c} />
-      : place && typeof place.lat !== 'number' ? <Ionicons name="location-outline" size={21} color={c} /> : <CourtGlyph size={19} color={c} />);
 
     // The game and level.
-    const levelHint1 = level === 'mine' && rating
-      ? levelText({ levelMin: Math.max(1, rating - stepFor), levelMax: Math.min(16.5, rating + stepFor) }, currentUser?.profile.skillSystem).replace('–', ' to ')
-      : rating ? 'All levels' : undefined;
+    const levelRange1 = rating ? levelText({ levelMin: Math.max(1, rating - stepFor), levelMax: Math.min(16.5, rating + stepFor) }, currentUser?.profile.skillSystem).replace('–', ' to ') : undefined;
 
     // Under the button, only what picking someone adds: the spot kept for them.
     const kept = Math.min(spots, picked.length);
@@ -790,41 +799,36 @@ export default function NewHit() {
     return (
       <DragSheet closeSignal={closeSignal} onDismissed={done} peekFraction={0.9} slideOpen waitForFit refitAfterKeyboard followRef={follow} onSettled={() => { tall.current.landed = true; }}
         contentHeight={filled && formH && footH ? formH + footH : undefined}
-        header={<SheetTitle title={title} onClose={() => setCloseSignal((n) => n + 1)} />}>
+        coverHeader header={<CourtTop title={title} place={place} scroll={court.scroll} tall={court.tall} onClose={() => setCloseSignal((n) => n + 1)} />}>
         <View style={styles.body}>
           {scroller(filled ? (
             <>
               <HitNameField value={hitTitle} onChange={setHitTitle} onFocus={() => setOpenLine(null)} />
-              <LineGroup onLayout={inGroup('plan')}>
-                <Line name="When" label="When" state={lineState('when')} together={together} onToggle={() => toggle('when')} onLayout={placed('when')}
-                  icon={(c) => <Ionicons name="calendar-clear-outline" size={20} color={c} />} title={whenTitle} nudged={nudged === 'when'}>
+              <View onLayout={inGroup('head')}>
+                <Line name="When" says={whenTitle} big state={lineState('when')} together={together} onToggle={() => toggle('when')} onLayout={placed('when')}
+                  title={whenTitle.replace(' at ', ', ')} nudged={nudged === 'when'}>
                   <WhenPanel days={dayItems} day={Math.max(0, day - dayOffset)} onDay={onDay} times={timeItems} time={Math.max(0, times1.indexOf(mins))} onTime={onTime} timeMin={timeMin} anytime={anytime} onAnytime={onAnytime} />
                     <RepeatPicker value={repeats} onChange={(v) => { if (v !== repeats) { haptics.untap(); setRepeats(v); } }} />
                 </Line>
-                <Line name="Where" label="Where" state={lineState('where')} together={together} onToggle={() => toggle('where')} rule onLayout={placed('where')}
-                  icon={whereIcon} title={whereTitle} muted={!place} nudged={nudged === 'where'}>
+                <Line name="Where" state={lineState('where')} together={together} onToggle={() => toggle('where')} onLayout={placed('where')}
+                  title={whereTitle} nudged={nudged === 'where'}>
                   {farLine ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowHint}>{farLine}</Text> : null}
                   <CourtSearch pillOnly pillOnSurface focusSignal={findCourt} home={home} nearby={courts} nearbyState={courtsState} chosen={null}
                     onChoose={pickWhere} typed={typed} onType={setTyped} flexible={flexible} />
                   {typed.trim() ? null : <WhereList rows={whereRows} chosen={place ? keyOf(place) : null} onPick={pickWhere} />}
                 </Line>
-              </LineGroup>
-              <LineGroup>
-                <GamePills format={format} onFormat={pickFormat} />
-                <PlayersLine spots={spots} onStep={nudge} />
-                <LevelLine level={level} onLevel={pickLevel} rating={rating} hint={rating ? levelHint1 : undefined} />
-              </LineGroup>
-              <LineGroup>
-                <WhoPills value={audience} onChange={setAudience} forFriends={forFriends} opensNow={opensNow} groups={groupsOn} mapped={where?.lat !== undefined && !where.flexible} disabled={saving || scheduled} />
-                <InviteFaces picked={picked} onPicked={setPicked} first={askedIds} today={day === 0} nudged={nudged === 'invite'} onSeeAll={() => { Keyboard.dismiss(); setInvitePage(true); }} />
-                {inviting && groupCount && audience !== 'save_spot' ? <GroupsLine on={withGroups} onChange={setWithGroups} count={groupCount} /> : null}
-              </LineGroup>
-              <LineGroup onLayout={inGroup('note')}>
-                <Line name="Note" label="Note" state={lineState('note')} together={together} onToggle={() => (openLine === 'note' ? fold() : toggle('note'))} onLayout={placed('note')}
-                  icon={(c) => <Ionicons name="pencil-outline" size={19} color={c} />} title={openLine === 'note' ? 'Done' : note.trim() || 'Add'} muted={!note.trim()}>
+              </View>
+              <View onLayout={inGroup('rows')} style={styles.rows1}>
+                <PickRow label="Game" options={GAME_OPTIONS} value={format} onChange={pickFormat} state={lineState('game')} together={together} onToggle={() => toggle('game')} onLayout={placed('game')} />
+                <PlayersRow spots={spots} onSpots={pickSpots} />
+                {levelRange1 ? <PickRow label="Level" options={levelOptions(levelRange1)} value={level} onChange={pickLevel} state={lineState('level')} together={together} onToggle={() => toggle('level')} onLayout={placed('level')} /> : null}
+                <PickRow label="Who can join" options={whoOptions(forFriends)} value={audience === 'save_spot' ? 'everyone' : audience} onChange={setAudience} state={lineState('who')} together={together} onToggle={() => toggle('who')} onLayout={placed('who')} />
+                <Row label="Note" value={openLine === 'note' ? 'Done' : note.trim() || 'Add'} state={lineState('note')} together={together} onToggle={() => (openLine === 'note' ? fold() : toggle('note'))} onLayout={placed('note')}>
                   <Field inputRef={noteRef} value={note} onChangeText={(v) => setNote(v.slice(0, 280))} maxLength={280} accessibilityLabel="Note" placeholder="Pace, match play, who brings balls" multiline minHeight={76} />
-                </Line>
-              </LineGroup>
+                </Row>
+                <InviteFaces picked={picked} onPicked={pickFaces} first={askedIds} today={day === 0} nudged={nudged === 'invite'} onSeeAll={() => { Keyboard.dismiss(); setInvitePage(true); }} />
+                {inviting && groupCount && audience !== 'save_spot' ? <GroupsLine tint={colors.text} on={withGroups} onChange={setWithGroups} count={groupCount} /> : null}
+              </View>
             </>
           ) : null)}
           <View style={[styles.footer, styles.footer1, overflow && styles.footer1Rule]} onLayout={(e) => measuredTall('foot', e.nativeEvent.layout.height)}>
@@ -836,12 +840,12 @@ export default function NewHit() {
             </Fold>
             {past ? <Text style={styles.error}>That time has passed. Pick a later one.</Text> : null}
             {error ? <Text style={styles.error}>{error}</Text> : null}
-            <Submit label={scheduled ? `Scheduled · ${whenWords}` : showJoin ? `Schedule mine · ${whenWords}` : picked.length ? `Schedule and invite ${picked.length}` : `Schedule · ${whenWords}`} onPress={post} done={scheduled}
+            <Submit radius={28} label={scheduled ? 'Scheduled' : showJoin ? 'Schedule mine' : picked.length ? `Schedule and invite ${picked.length}` : 'Schedule'} onPress={post} done={scheduled}
               disabled={(!ready || !filled) && !scheduled} busy={saving && !scheduled} waiting={waiting1} onWaiting={guide1} />
             {savedLine ? <Fine>{savedLine}</Fine> : null}
             {fine1 ? <Fine>{fine1}</Fine> : null}
           </View>
-          {scheduled ? <HitUp name={cleanHitName(hitTitle)} me={currentUser} invited={pickedUsers.filter((u) => invited.current?.includes(u.id))} waits={audience !== 'invite_only' || groupsOn || !!invited.current?.length || !pickedUsers.length} spots={spots} when={whenTitle} where={whereTitle} onDone={() => { clearTimeout(scheduledTimer.current); setCloseSignal((n) => n + 1); }} /> : null}
+          {scheduled ? <HitUp name={cleanHitName(hitTitle)} me={currentUser} invited={pickedUsers.filter((u) => invited.current?.includes(u.id))} waits={audience !== 'invite_only' || groupsOn || !!invited.current?.length || !pickedUsers.length} spots={spots} when={whenTitle} where={whereTitle} lead={court.lead} onDone={() => { clearTimeout(scheduledTimer.current); setCloseSignal((n) => n + 1); }} /> : null}
         </View>
         <InvitePlayersPage visible={invitePage} focus={false} onClose={() => { setInvitePage(false); setNudged(null); }} picked={picked} onPicked={setPicked} first={askedIds} today={day === 0} />
       </DragSheet>
@@ -1251,6 +1255,7 @@ const styleDefinitions = StyleSheet.create({
   eNote: { paddingTop: spacing.md },
   // 1: the lines run edge to edge of the column, close under the title; Schedule sits under them with no rule until they scroll.
   form1: { paddingTop: spacing.xs, paddingBottom: spacing.lg, gap: 0 },
+  rows1: { marginTop: -spacing.xs },
   footer1: { borderTopColor: 'transparent', gap: spacing.lg },
   footer1Rule: { borderTopColor: colors.border },
 });
