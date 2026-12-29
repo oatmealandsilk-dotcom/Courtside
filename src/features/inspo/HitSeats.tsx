@@ -404,7 +404,7 @@ const styleDefinitions = StyleSheet.create({
   name: { ...typography.body, ...font('500'), fontSize: 16, lineHeight: 21, letterSpacing: -0.1, color: colors.text },
   nameMine: { color: colors.brand },
   small: { ...typography.small, lineHeight: 18, color: colors.textMuted },
-  when: { ...typography.display, lineHeight: 36, color: colors.text, marginTop: 18 },
+  when: { ...typography.display, lineHeight: 36, color: colors.text, marginTop: 18, ...font('700'), letterSpacing: -1 },
   // Under a name: the time, a size down.
   whenUnder: { ...typography.title, fontSize: 20, lineHeight: 26, marginTop: 2 },
   whenQuiet: { color: colors.textMuted },
