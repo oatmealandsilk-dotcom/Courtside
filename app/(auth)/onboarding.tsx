@@ -1065,11 +1065,11 @@ function OnboardingSteps() {
         </AskPage>
       </>
     );
-    // "Who invited you?" is a page over the court like the rest, so it goes down to show the court under it (Dec 28, owner:
+    // "Who invited you?" is a page over the court like the rest, so it moves off to show the court under it (Dec 28, owner:
     // "The transition from that screen to this is not smooth"; it was laid on top, and gone in one frame).
     return (
       <View style={styles.root}>
-        <CourtStage surface={surface ?? 'hard'} surfaces={page === 'court' ? SURFACES.map((o) => o.value) : [surface ?? 'hard']} over={over} page={invitedBy ?? plain} />
+        <CourtStage surface={surface ?? 'hard'} surfaces={page === 'court' ? SURFACES.map((o) => o.value) : [surface ?? 'hard']} over={over} page={invitedBy ?? plain} at={invitedBy ? -1 : beat} />
       </View>
     );
   }

@@ -2949,7 +2949,7 @@ const STEPS = [
       await page.waitFor({ text: 'You’re in with Sam.' }, 10000);
       // Your court first (ASK_PAGES), then the name's page says who invited them.
       await page.waitFor({ text: 'Pick your court' }, 15000);
-      // The page before goes down off the court first.
+      // The page before moves off the court first.
       await sleep(900);
       await page.tap({ text: 'Continue' });
       await page.waitFor({ text: 'What’s your name?' }, 15000);

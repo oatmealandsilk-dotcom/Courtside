@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import Animated, { FadeInDown, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { FadeInLeft, FadeInRight, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { FullFoot, useFootEdge } from '@/components/setup/SetupBits';
 import type { SetupCount } from '@/features/onboarding/setupCount';
@@ -14,13 +14,14 @@ import { PRESS_DIM } from '@/theme/press';
 import { TextScale } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { AskGlow } from './AskGlow';
+import { useWay } from './CourtStage';
 
 /** The page's column, on anything wider than a phone. */
 export const ASK_MEASURE = 460;
 
 /**
  * One page of sign-up (ASK_PAGES): the way back and how far along at the top, one question in large type, its answer on the
- * plain page, one button across the foot. `step` names the question: a new one rises in as the last one goes.
+ * plain page, one button across the foot. `step` names the question: a new one comes in from the side as the last one goes.
  */
 export function AskPage({ count, step, title, lead, onBack, bleed, children, foot }: {
   count: SetupCount | null;
@@ -40,8 +41,9 @@ export function AskPage({ count, step, title, lead, onBack, bleed, children, foo
   const still = useReducedMotion();
   const edge = useFootEdge();
   const keyboard = useKeyboardReveal();
+  const way = useWay();
   const { scroller } = keyboard;
-  const rise = (i: number) => (still ? undefined : FadeInDown.delay(i * 60).duration(420).easing(EASE_OUT));
+  const rise = (i: number) => (still ? undefined : (way > 0 ? FadeInRight : FadeInLeft).delay(i * 60).duration(420).easing(EASE_OUT));
   // The next question starts from its top.
   useEffect(() => { scroller.current?.scrollTo({ y: 0, animated: false }); }, [step, scroller]);
   return (
