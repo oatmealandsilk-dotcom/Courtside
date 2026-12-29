@@ -7,6 +7,7 @@ on:
     paths: ['.github/swipe-test/**', '.github/workflows/swipe-test.yml']
 permissions:
   contents: read
+  checks: write
 concurrency:
   group: swipe-test
   cancel-in-progress: true
@@ -17,8 +18,10 @@ jobs:
       matrix: { code: [fixed, old] }
     name: swipe ${{ matrix.code }}
     runs-on: macos-26
-    timeout-minutes: 35
+    timeout-minutes: 40
     env:
+      GH_TOKEN: ${{ github.token }}
+      WHICH: ${{ matrix.code }}
       EXPO_PUBLIC_SIM_DRIVER: '1'
       EXPO_PUBLIC_SIM_SIGNED_IN: '1'
       MAESTRO_CLI_NO_ANALYTICS: '1'
