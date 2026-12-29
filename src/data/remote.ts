@@ -2609,12 +2609,13 @@ export const remote = {
     return 'failed';
   },
 
-  /** One message by its id (a reply's original, from further back than the chat has loaded); null when it is gone or not yours to read. */
-  async fetchMessage(me: ID, messageId: ID): Promise<Message | null> {
+  /** One message by its id (a reply's original, from further back than the chat has loaded), marked as the chat's own are. 'gone' when it is not there or not yours to read; null when there was no answer. */
+  async fetchMessage(me: ID, messageId: ID): Promise<Message | 'gone' | null> {
     const { data, error } = await need().from('messages').select('*').eq('id', messageId).maybeSingle();
-    if (error || !data) return null;
+    if (error) return null;
+    if (!data) return 'gone';
     const row = data as MessageRow;
-    return toConversations(me, [{ id: row.conversation_id, updated_at: row.created_at }], [row]).messages[0] ?? null;
+    return (await markHeld(me, toConversations(me, [{ id: row.conversation_id, updated_at: row.created_at }], [row]).messages))[0] ?? null;
   },
 
   /** This chat's own Read receipts switch, for you (migration 141). */

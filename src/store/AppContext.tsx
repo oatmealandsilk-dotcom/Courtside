@@ -1747,8 +1747,8 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   pinChat: (conversationId: ID, pinned: boolean) => boolean;
   markChatUnread: (conversationId: ID, unread: boolean) => void;
   hideChat: (conversationId: ID) => void;
-  /** A message from further back than a chat has loaded (a reply's original), fetched into the store; resolves whether it came. */
-  loadMessage: (messageId: ID) => Promise<boolean>;
+  /** A message from further back than a chat has loaded (a reply's original), fetched into the store. 'gone': there is none for you; 'failed': no answer, so it can be asked for again. */
+  loadMessage: (messageId: ID) => Promise<'ok' | 'gone' | 'failed'>;
   /**
    * A group chat with the people picked (two or more others, GROUP_CAP people
    * in all) and an optional name; you are its admin. A real one shows once
@@ -1887,8 +1887,9 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
    * New words for a message of yours; it then shows as edited. Resolves
    * 'blocked' when they were refused (migration 117): the message goes back
    * to what it said, so the chat can put the new words back in the box.
+   * 'failed' (no answer): the same.
    */
-  editMessage: (messageId: ID, body: string) => Promise<'blocked' | undefined>;
+  editMessage: (messageId: ID, body: string) => Promise<'blocked' | 'failed' | undefined>;
   /** Sends a message that did not go through, again. */
   retryMessage: (messageId: ID) => void;
   /** Takes a message of yours back, for everyone in the chat. */
@@ -9640,27 +9641,44 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return remote.fileReport(me, about, `conversation:${conversationId}`, why).catch(() => false);
   }, []);
 
-  /** Sends a message that did not go through, again. */
+  /**
+   * Sends a message that did not go through, again. It goes out now, not
+   * then: last in its chat, where the others get it, and read by nobody yet.
+   */
   const retryMessage = useCallback((messageId: ID) => {
     const me = requireUser();
     const message = stateRef.current.messages.find((m) => m.id === messageId);
     if (!message?.failed || message.senderId !== me) return;
     haptics.tap();
+    const redate = (createdAt: string) => setState((prev) => {
+      const messages = prev.messages.map((m) => (m.id === messageId ? { ...m, createdAt } : m));
+      const byId = new Map(messages.map((m) => [m.id, m]));
+      return {
+        ...prev,
+        messages,
+        conversations: prev.conversations.map((c) => (c.messageIds.includes(messageId) ? { ...c, messageIds: inOrder(c.messageIds, byId).map((m) => m.id), updatedAt: createdAt > c.updatedAt ? createdAt : c.updatedAt } : c)),
+      };
+    });
+    // The server's own date for it, once it has it: a first try that did land after all keeps its first place.
+    const landed = () => { void remote.fetchMessage(me, messageId).catch(() => null).then((got) => { if (got && got !== 'gone') redate(got.createdAt); }); };
     // "Sending…" again while it goes.
-    patchMessage(messageId, { failed: undefined, sending: true });
+    const again: Partial<Message> = { failed: undefined, sending: true, readAtBy: undefined, openedAtBy: undefined };
+    patchMessage(messageId, again);
+    redate(new Date().toISOString());
     // Photos go up again first (only the ones that had not yet), then the message.
-    if (message.kind === 'photo') { void deliverPhotos({ ...message, failed: undefined, sending: true }); return; }
+    if (message.kind === 'photo') { void deliverPhotos({ ...message, ...again }).then(landed); return; }
     // A voice note's recording too, when it never got up.
-    if (message.kind === 'voice') { void deliverVoice({ ...message, failed: undefined, sending: true }); return; }
+    if (message.kind === 'voice') { void deliverVoice({ ...message, ...again }).then(landed); return; }
     // A new chat whose start went unanswered is started again first (saveMessage).
     void saveMessage(message).catch(() => 'failed' as const).then((result) => {
       if (calledBack(messageId, result) || result === 'gone') return;
       if (result === 'blocked') { takeBackRefused(message); return; }
       patchMessage(messageId, { sending: undefined, ...(result === 'failed' || result === 'refused' ? { failed: true } : null) });
+      if (!result) landed();
     });
   }, [requireUser, deliverPhotos, deliverVoice, patchMessage, saveMessage]);
 
-  const editMessage = useCallback((messageId: ID, body: string): Promise<'blocked' | undefined> => {
+  const editMessage = useCallback((messageId: ID, body: string): Promise<'blocked' | 'failed' | undefined> => {
     const me = requireUser();
     const words = body.trim();
     const message = stateRef.current.messages.find((m) => m.id === messageId);
@@ -9669,14 +9687,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const editedAt = new Date().toISOString();
     setState((prev) => ({ ...prev, messages: prev.messages.map((m) => (m.id === messageId ? { ...m, body: words, editedAt } : m)) }));
     if (!live(me, messageId)) return Promise.resolve(undefined);
-    return remote.editMessage(messageId, words).catch(() => false).then((saved): 'blocked' | undefined => {
+    return remote.editMessage(messageId, words).catch(() => false).then((saved): 'blocked' | 'failed' | undefined => {
       if (saved === true) return undefined;
       // Not saved: the words go back to what they were, unless they have been changed again since.
       setState((prev) => ({ ...prev, messages: prev.messages.map((m) => (m.id === messageId && m.body === words && m.editedAt === editedAt ? { ...m, body: message.body, editedAt: message.editedAt } : m)) }));
       // Refused for its words (migration 117): the toast says why, and the chat puts the new words back in the box.
       if (saved === 'blocked') { showToast({ title: 'Not saved', body: 'It has words that break CourtSide’s rules. Change them and try again.', icon: 'alert-circle-outline', long: true }); return 'blocked'; }
+      // No answer: the new words go back in the box too, to be saved again.
       showToast({ title: 'Your edit didn’t save', body: 'Try again in a moment.', icon: 'alert-circle-outline' });
-      return undefined;
+      return 'failed';
     });
   }, [requireUser]);
 
@@ -9750,8 +9769,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const dropAudio = () => {
       if (audio && /^https?:/i.test(audio) && voiceUploads.current.has(audio) && !stateRef.current.messages.some((m) => m.id !== messageId && m.audio?.url === audio)) void remote.removeMedia(me, [audio]);
     };
+    // Any other of yours that shows "Not sent": it goes from this phone whatever the answer (asked only in case it did land).
+    const neverWent = !!message?.failed && message.senderId === me;
     void remote.hideMessage(me, messageId).catch(() => false).then((ok) => {
-      if (ok) { dropAudio(); return; }
+      if (ok || neverWent) { dropAudio(); return; }
       if (!message) return;
       // Not saved: it would turn up again on the next open, so it comes back now, with a note.
       hiddenFor(me).delete(messageId);
@@ -10107,8 +10128,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       markConversationRead(conversationId);
       return;
     }
-    setState((prev) => ({ ...prev, conversations: prev.conversations.map((c) => (c.id === conversationId ? { ...c, markedUnread: true } : c)) }));
-    if (live(me, conversationId)) void remote.setChatUnread(conversationId, true).catch(() => null);
+    const put = (value: boolean | undefined) =>
+      setState((prev) => ({ ...prev, conversations: prev.conversations.map((c) => (c.id === conversationId ? { ...c, markedUnread: value } : c)) }));
+    put(true);
+    if (live(me, conversationId)) void doing.current.follow(`read:${conversationId}`, remote.setChatUnread(conversationId, true), (r) => r !== 'failed').catch(() => 'failed' as const).then((result) => {
+      if (result !== 'failed') return;
+      put(chat.markedUnread);
+      showToast({ title: 'This chat wasn’t marked unread', body: 'Try again in a moment.', icon: 'alert-circle-outline' });
+    });
   }, [requireUser, markConversationRead]);
 
   /**
@@ -10142,22 +10169,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }));
     if (live(me, conversationId)) void doing.current.follow(`hide:${conversationId}`, remote.hideChat(conversationId), (r) => r !== 'failed').catch(() => 'failed' as const).then((result) => {
       if (result !== 'failed') return;
-      setState((prev) => ({ ...prev, conversations: prev.conversations.map((c) => (c.id === conversationId ? { ...c, hiddenAt: chat.hiddenAt } : c)) }));
+      // Back as it was: its pin, its mark, and what was unread in it (with anything that came meanwhile).
+      setState((prev) => ({ ...prev, conversations: prev.conversations.map((c) => (c.id === conversationId ? { ...c, hiddenAt: chat.hiddenAt, pinnedAt: chat.pinnedAt, markedUnread: chat.markedUnread, unreadCount: chat.unreadCount + c.unreadCount } : c)) }));
       showToast({ title: 'This chat wasn’t deleted', body: 'Try again in a moment.', icon: 'alert-circle-outline' });
     });
   }, [requireUser]);
 
   /** Fetches one message from further back than its chat has loaded (a reply's original) into the store. */
-  const loadMessage = useCallback(async (messageId: ID): Promise<boolean> => {
+  const loadMessage = useCallback(async (messageId: ID): Promise<'ok' | 'gone' | 'failed'> => {
     const s = stateRef.current;
-    if (s.messages.some((m) => m.id === messageId)) return true;
+    if (s.messages.some((m) => m.id === messageId)) return 'ok';
     const me = s.currentUserId;
     // One you deleted for yourself stays gone: its quote says it is no longer available.
-    if (!me || !isSupabaseConfigured || !UUID.test(messageId) || isHidden(me, messageId)) return false;
+    if (!me || !isSupabaseConfigured || !UUID.test(messageId) || isHidden(me, messageId)) return 'gone';
     const got = await remote.fetchMessage(me, messageId).catch(() => null);
-    if (!got) return false;
+    if (!got) return 'failed';
+    if (got === 'gone') return 'gone';
     setState((prev) => (prev.messages.some((m) => m.id === got.id) ? prev : { ...prev, messages: [...prev.messages, got] }));
-    return true;
+    return 'ok';
   }, []);
 
   /* ---------------------------- A coach's page ---------------------------- */
