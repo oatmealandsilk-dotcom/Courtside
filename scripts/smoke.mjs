@@ -2673,7 +2673,8 @@ const STEPS = [
       await page.waitFor({ text: 'Nothing changed yet' });
       // A name (Dec 28): typed here, it leads the card.
       await tapLine(page, { label: /^Name: / });
-      await page.type({ label: 'Name of the hit' }, 'Pro league night');
+      await page.tap({ label: 'Name of the hit' });
+      await page.type('Pro league night');
       await tapLine(page, { label: /^Game: / });
       await page.tap({ label: 'Doubles' });
       await page.tap({ text: 'Save changes' });
