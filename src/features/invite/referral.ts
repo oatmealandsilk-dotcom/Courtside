@@ -3,20 +3,26 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { rememberCampaign } from '@/features/guest/campaignLabel';
 import { isMapCourtId } from '@/features/places/courtName';
+import { SHARE } from '@/lib/shareLink';
 
 /** A court an invite can carry, so the friend who joins lands on its page. */
 export interface InviteCourt { id: string; name: string; lat: number; lng: number }
 
 /**
- * Everyone's invite link: the web app's join page, carrying their handle,
+ * Everyone's invite link: the web app's join page, carrying their handle
+ * (through share.courtsidebase.com, which gives a chat app a card with their
+ * face on it and sends a person straight on to the page),
  * and a court when one is given ("my court"): whoever joins through it
  * lands on that court's page.
  */
 export const inviteLink = (handle: string, court?: InviteCourt | null) => {
-  const base = `https://app.courtsidebase.com/join?ref=${encodeURIComponent(handle)}`;
+  const base = `${SHARE}/join?ref=${encodeURIComponent(handle)}`;
   if (!court || !isMapCourtId(court.id)) return base;
   return `${base}&court=${encodeURIComponent(court.id)}&name=${encodeURIComponent(court.name)}&lat=${court.lat.toFixed(5)}&lng=${court.lng.toFixed(5)}`;
 };
+
+/** The same link for paper (a poster's QR code): no preview to draw there, so straight to the page. */
+export const printedInviteLink = (handle: string, court?: InviteCourt | null) => inviteLink(handle, court).replace(SHARE, 'https://app.courtsidebase.com');
 
 /**
  * An affiliate's short link (migration 157): the website with their short

@@ -1,15 +1,15 @@
 /**
  * share.courtsidebase.com answers a link-preview robot (iMessage, WhatsApp,
- * Instagram DMs…) with the post's picture and caption, or the player's face
- * and name, and sends a person on to the app (cloudflare/share-worker.js,
- * running since Dec 25). Turned off, those links point at the app directly:
+ * Instagram DMs…) with the post's picture and caption, the player's face
+ * and name, or an invite with the face of whoever sent it, and sends a
+ * person on to the app (cloudflare/share-worker.js, running since Dec 25). Turned off, those links point at the app directly:
  * either way the link opens the same page.
  */
 const PREVIEWS_LIVE = true;
 const APP = 'https://app.courtsidebase.com';
-const SHARE = 'https://share.courtsidebase.com';
+export const SHARE = 'https://share.courtsidebase.com';
 /** What the share program draws a preview for; any other link goes straight to the app. */
-const PREVIEWED = new Set(['post', 'profile', 'question']);
+const PREVIEWED = new Set(['post', 'profile', 'question', 'group']);
 
 /** The handle on a link, when there is one to carry (see rememberReferrer). */
 const withRef = (url: string, ref?: string | null) => {
