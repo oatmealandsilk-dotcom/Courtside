@@ -54,6 +54,8 @@ export const demoHits: HitRequest[] = [
   { id: 'hit-demo-15', authorId: 'u-priya', startsAt: daysFromNowAt(-8, 18), place: at(5), format: 'singles', spots: 1, createdAt: hoursFromNow(-220), joinedIds: [] },
   // Mira's hit for the Wakefield crew only, sent in their chat: it is pinned there, on the group's card and on its page.
   { id: 'hit-demo-16', authorId: 'u-mira', startsAt: daysFromNowAt(5, 9), place: { name: 'Wakefield Courts' }, format: 'doubles', spots: 3, note: 'Doubles, then coffee.', createdAt: minutesAgo(74), joinedIds: ['u-dev'], audience: 'invite_only', invitedIds: [CURRENT_USER_ID, 'u-dev', 'u-june'] },
+  // Nadia's morning for the Silver Lake group, which you are not in: you see it and who's going, and join the group to play.
+  { id: 'hit-demo-17', authorId: 'u-nadia', startsAt: daysFromNowAt(4, 9), place: { name: 'Silver Lake Courts' }, format: 'hit', spots: 3, note: 'Club practice, 9 to 11. All levels.', createdAt: hoursFromNow(-10), joinedIds: ['u-tomas', 'u-leo'], forGroup: { id: 'g-silverlake', name: 'Silver Lake sunrise', look: { color: 'gold', emoji: '☀️' }, member: false } },
   // Rosa's hit with no court yet: its town and a town-sized area (0.05°), the way the server keeps one (migration 187).
   { id: 'hit-demo-9', authorId: 'u-rosa', startsAt: tomorrowAt(17), place: { flexible: true, name: 'Court flexible · near Glendale', near: 'Glendale', area: { lat: 34.15, lng: -118.25 } }, levelMin: 3.0, levelMax: 4.0, format: 'hit', spots: 1, note: 'New to LA and still finding courts. Happy to play wherever suits you.', createdAt: hoursFromNow(-3), joinedIds: [] },
 ];
