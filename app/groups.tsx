@@ -12,6 +12,7 @@ import { GroupInvitesSection } from '@/features/groups/GroupInvitesSection';
 import { GroupTile } from '@/features/groups/GroupTile';
 import { groupFailed } from '@/features/groups/groupFailed';
 import { goBack } from '@/lib/goBack';
+import { useStillLoading } from '@/lib/useStillLoading';
 import { usePracticeGroup } from '@/features/practiceGroup/usePracticeGroup';
 import { useApp } from '@/store/AppContext';
 import { MAX_GROUPS } from '@/store/feedGroups';
@@ -40,7 +41,9 @@ export default function Groups() {
   const full = count >= MAX_GROUPS;
   // They could not be read (no signal): said, with Try again, never "You're not in a group yet". Still on their way: the spinner.
   const off = feedGroupsOn === false;
-  const loading = feedGroupsOn === null && !!currentUserId && count === 0;
+  // (A link opened cold has no account yet for a moment: that is on its way too, not "You're not in a group yet".)
+  const arriving = useStillLoading();
+  const loading = feedGroupsOn === null && (!!currentUserId || arriving) && count === 0;
   const [retrying, setRetrying] = useState(false);
   const retry = () => { if (retrying) return; setRetrying(true); void actions.loadFeedGroups().catch(() => undefined).finally(() => setRetrying(false)); };
 
@@ -53,10 +56,11 @@ export default function Groups() {
           page opened from a link has the invites there already, not unfolding and pushing your groups down. */}
       {loading ? null : <Fold open={feedGroupInvites.length > 0}><View style={styles.invites}><GroupInvitesSection hideManage invites={feedGroupInvites} /></View></Fold>}
 
-      <View style={styles.sectionRow}>
+      {/* (Nor this heading, nor Start a group below, until then: only the wheel, so nothing already read moves.) */}
+      {loading ? null : <View style={styles.sectionRow}>
         <Text style={styles.section}>Your groups</Text>
-        {LESS_AI && !off && !loading ? <Text style={styles.sectionCount} accessibilityLabel={`${count} of ${MAX_GROUPS} groups`}>{count} of {MAX_GROUPS}</Text> : null}
-      </View>
+        {LESS_AI && !off ? <Text style={styles.sectionCount} accessibilityLabel={`${count} of ${MAX_GROUPS} groups`}>{count} of {MAX_GROUPS}</Text> : null}
+      </View>}
       {off ? (
         <EmptyState icon="cloud-offline-outline" title="Groups didn’t load" body="Check your connection and try again." action={{ label: retrying ? 'Trying again…' : 'Try again', onPress: retry }} />
       ) : loading ? (
@@ -146,7 +150,7 @@ export default function Groups() {
         </View>
       </Fold>
 
-      <View style={styles.start}>
+      {loading ? null : <View style={styles.start}>
         {/* No boxes: ink, sized to its words, at the left, not a full-width green slab. */}
         {noBoxes(44) ? <View style={{ alignItems: 'flex-start' }}><InkButton label="Start a group" onPress={() => router.push('/group-form')} disabled={full || off} /></View> : <Button
           label="Start a group"
@@ -155,7 +159,7 @@ export default function Groups() {
           full
         />}
         {full ? <Text style={[styles.startWhy, noBoxes(44) && styles.startWhyLeft]}>You’re in {MAX_GROUPS} groups, the most anyone can be in. Leave one to start another.</Text> : null}
-      </View>
+      </View>}
     </Screen>
   );
 }
