@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { Press } from '@/components/Press';
 import { TextBox } from '@/components/ui/TextBox';
 import Reanimated, { Easing, FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition, ZoomIn, runOnJS, ZoomOut, useAnimatedKeyboard, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { EASE_OUT, SHEET_CLOSE_CURVE, SHEET_CLOSE_MS } from '@/theme/motion';
@@ -424,9 +425,9 @@ export default function NewMessage() {
         <View style={styles.head}>
           <View style={styles.headSide} />
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.title}>New message</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={close} hitSlop={8} style={styles.headSide}>
+          <Press accessibilityRole="button" accessibilityLabel="Close" onPress={close} hitSlop={8} style={styles.headSide}>
             <Ionicons name="close" size={22} color={colors.text} />
-          </Pressable>
+          </Press>
         </View>
         <View style={styles.toRow}>
           <Text style={styles.to}>To</Text>

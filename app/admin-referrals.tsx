@@ -7,7 +7,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { Avatar, EmptyState, Screen } from '@/components/ui';
 import type { AdminReferralRow } from '@/data/types';
-import { relativeTime } from '@/lib/format';
+import { relativeAgo } from '@/lib/format';
 import { goBack } from '@/lib/goBack';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -78,7 +78,7 @@ export default function AdminReferrals() {
                       {r.saidNo.length ? (
                         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.note} numberOfLines={2}>{`Said no: ${r.saidNo.map((h) => `@${h}`).join(', ')}`}</Text>
                       ) : null}
-                      {r.flaggedAt ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.flagWhen}>{`Flagged ${relativeTime(r.flaggedAt)}`}</Text> : null}
+                      {r.flaggedAt ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.flagWhen}>{`Flagged ${relativeAgo(r.flaggedAt)}`}</Text> : null}
                     </View>
                   </Pressable>
                 );

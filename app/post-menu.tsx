@@ -469,8 +469,8 @@ export default function PostMenu() {
   const plainPanelFoot = { paddingBottom: Math.max(0, plainFoot(insets.bottom) - insets.bottom - spacing.md) };
   const body = PLAIN && !item ? (
     <View style={[styles.plainPanel, plainPanelFoot]} accessibilityLiveRegion="polite">
-      <Text style={styles.plainText}>{isHit ? 'This Instant isn’t here anymore.' : 'This post isn’t here anymore.'}</Text>
-      <PlainActions style={styles.plainActions}><InkButton label="Done" onPress={close} /></PlainActions>
+      <Text style={styles.plainText}>{isHit ? 'This Instant isn’t available. It may have ended or been deleted.' : 'This post isn’t available. It may have been deleted.'}</Text>
+      <PlainActions style={styles.plainActions}><InkButton label="Close" onPress={close} /></PlainActions>
     </View>
   ) : PLAIN && done ? (
     <View style={[styles.plainPanel, plainPanelFoot]} accessibilityLiveRegion="polite" {...(Platform.OS === 'web' ? { role: 'status', 'aria-live': 'polite' } : {})}>
@@ -493,7 +493,7 @@ export default function PostMenu() {
     // Opened for something no longer loaded (an Instant that ran out, a post deleted, an old link).
     <View style={styles.panel} accessibilityLiveRegion="polite">
       <Ionicons name="time-outline" size={26} color={colors.textMuted} />
-      <Text style={styles.panelText}>{isHit ? 'This Instant isn’t here anymore.' : 'This post isn’t here anymore.'}</Text>
+      <Text style={styles.panelText}>{isHit ? 'This Instant isn’t available. It may have ended or been deleted.' : 'This post isn’t available. It may have been deleted.'}</Text>
       <View style={styles.panelButtons}>
         <Pressable accessibilityRole="button" onPress={close} style={({ pressed }) => [styles.primary, pressed && styles.pressedButton]}><Text style={styles.primaryText}>Done</Text></Pressable>
       </View>
@@ -587,7 +587,8 @@ export default function PostMenu() {
   return (
     <View style={styles.backdrop}>
       <SheetBackdrop leaving={leaving} />
-      <Pressable accessibilityRole="button" accessibilityLabel="Close menu" onPressIn={() => { if (!justOpened()) close(); }} style={StyleSheet.absoluteFill} />
+      {/* onPress too: a browser runs onPressIn for a quick tap only when there is one (as in Tappable). close() runs once. */}
+      <Pressable accessibilityRole="button" accessibilityLabel="Close menu" onPressIn={() => { if (!justOpened()) close(); }} onPress={() => { if (!justOpened()) close(); }} style={StyleSheet.absoluteFill} />
       <Animated.View
         {...sheetPan.panHandlers}
         onLayout={(e) => { const h = Math.ceil(e.nativeEvent.layout.height); if (h > 0) setSheetH((was) => (Math.abs(was - (h + 24)) > 32 ? h + 24 : was)); }}

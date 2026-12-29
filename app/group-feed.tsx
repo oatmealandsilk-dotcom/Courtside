@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 
 import Home from './(tabs)/index';
 import { EmptyState } from '@/components/ui';
@@ -27,10 +27,12 @@ export default function GroupFeed() {
   // Hears a theme change, so its own colours never lag the page's.
   useTheme();
   const { id } = useLocalSearchParams<{ id?: string }>();
-  if (newPostLookOn) return id ? <GroupPosts groupId={id} /> : null;
+  // No group on the address (an old or cut-off link): your groups, never a blank page.
+  if (!id) return <Redirect href="/groups" />;
+  if (newPostLookOn) return <GroupPosts groupId={id} />;
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.bg }]}>
-      {id ? <Home scope={{ groupId: id }} /> : null}
+      <Home scope={{ groupId: id }} />
     </View>
   );
 }
@@ -51,13 +53,16 @@ function GroupPosts({ groupId }: { groupId: string }) {
   const [failed, setFailed] = useState(false);
   const [tries, setTries] = useState(0);
   useEffect(() => {
+    // Opened cold (a reload), the account comes a moment after the page: asked before it, there was nothing to ask as, and
+    // the feed ended at whatever was here already.
+    if (!currentUserId) return undefined;
     let live = true;
     void actions.loadFeedGroupPosts(groupId).then((n) => {
       if (!live) return;
       if (n === 'failed') { setFailed(true); setNext(null); } else { setFailed(false); setNext(n); }
     }).catch(() => { if (live) setNext(null); });
     return () => { live = false; };
-  }, [groupId, tries]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [groupId, currentUserId, tries]); // eslint-disable-line react-hooks/exhaustive-deps
   const retry = () => { setFailed(false); setNext(undefined); setTries((n) => n + 1); };
   const load = useCallback(async () => {
     const before = nextRef.current;

@@ -301,7 +301,7 @@ const styleDefinitions = StyleSheet.create({
   // COURT_REPORT_V2: the sign-up and Edit profile redraw's inset lists, label-left rows on hairlines.
   v2Body: { gap: spacing.lg, paddingTop: spacing.sm },
   group: { gap: spacing.sm },
-  caps: { paddingHorizontal: spacing.lg },
+  caps: {},
   inset: { ...setupLook.inset },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingHorizontal: spacing.lg, paddingVertical: 4 },
   rowLabel: { ...typography.body, color: colors.textMuted, width: 88 },

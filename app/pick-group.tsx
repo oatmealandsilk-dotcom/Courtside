@@ -5,9 +5,10 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { DragSheet } from '@/components/DragSheet';
 import { SheetTitle } from '@/components/sheet/SheetForm';
-import { Avatar, Field } from '@/components/ui';
+import { Avatar, Button, Field } from '@/components/ui';
 import { GROUP_CAP, GroupAvatar, chatPhoto, groupLockNote, groupName, isGroupChat, named, othersIn } from '@/features/messages/groups';
 import { LockNote } from '@/features/messages/LockNote';
+import { goBack } from '@/lib/goBack';
 import { confirm } from '@/lib/confirm';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
@@ -42,6 +43,8 @@ export default function PickGroup() {
   const [refused, setRefused] = useState<string | null>(null);
 
   const person = users.find((u) => u.id === userId && u.id !== currentUserId);
+  // With only a line to say (they left, or you blocked them), the sheet is as tall as that line.
+  const [contentH, setContentH] = useState(0);
   const first = person?.name.split(' ')[0] ?? 'them';
   const blocked = !!person && blockedIds.includes(person.id);
   // How the notes name them: a first name, with the @handle when it's shared.
@@ -91,7 +94,7 @@ export default function PickGroup() {
 
   // Away first, then the note, so a tap on it (it opens the group) never lands on this sheet on its way out.
   const done = () => {
-    router.back();
+    goBack();
     const pending = added.current;
     if (pending) showToast({ title: `Added to ${pending.name}`, icon: 'people-outline', href: `/messages/${pending.id}` });
   };
@@ -102,14 +105,15 @@ export default function PickGroup() {
   return (
     <DragSheet
       fitContent
+      contentHeight={contentH || undefined}
       closeSignal={closeSignal}
       onDismissed={done}
       peekFraction={0.62}
       header={<SheetTitle title={person ? `Add ${first} to a group` : 'Add to a group'} line={person ? 'Pick one of your groups' : undefined} onClose={dismiss} />}
     >
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={styles.body} onContentSizeChange={(_, h) => setContentH(Math.ceil(h))} keyboardShouldPersistTaps="handled">
         {!person ? (
-          <Text style={styles.note}>This player isn’t on CourtSide anymore.</Text>
+          <><Text style={styles.note}>This player isn’t on CourtSide anymore.</Text><View style={styles.close}><Button label="Close" full onPress={dismiss} /></View></>
         ) : blocked ? (
           <Text style={styles.note}>You blocked {first}. Unblock them first to add them to a group.</Text>
         ) : (
@@ -183,6 +187,7 @@ const styleDefinitions = StyleSheet.create({
   // sheet's title at 16 instead of 8 further in; the notes and the search keep the title's 16 with 8 of their own.
   body: { paddingHorizontal: spacing.sm, paddingTop: spacing.sm, paddingBottom: spacing.xxl, gap: spacing.xs },
   note: { ...typography.small, color: colors.textMuted, lineHeight: 19, paddingVertical: spacing.md, paddingHorizontal: spacing.sm },
+  close: { marginHorizontal: spacing.sm },
   lockedNote: { marginBottom: spacing.sm, marginHorizontal: spacing.sm },
   search: { marginHorizontal: spacing.sm },
   // The same rows as New message's list: a face, two lines, and a soft highlight under a finger or the mouse.

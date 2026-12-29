@@ -2,6 +2,7 @@ import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Press } from '@/components/Press';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Reanimated, { Easing, FadeInDown, FadeOut } from 'react-native-reanimated';
 
@@ -43,7 +44,7 @@ export function TrackedLength({ minutes, trackerMinutes, tracker, open, onOpen, 
   const mins = minutes % 60;
   return (
     <View>
-      <Pressable
+      <Press
         accessibilityRole="button"
         accessibilityLabel={`${duration(minutes)} ${edited ? 'edited' : `from ${tracker}`}. ${open ? 'Done editing' : 'Edit how long'}`}
         accessibilityState={{ expanded: open }}
@@ -55,7 +56,7 @@ export function TrackedLength({ minutes, trackerMinutes, tracker, open, onOpen, 
         <View style={[styles.pill, open && styles.pillDone]}>
           <Text style={[styles.pillText, open && styles.pillDoneText]}>{open ? 'Done' : 'Edit'}</Text>
         </View>
-      </Pressable>
+      </Press>
       {open ? (
         <Reanimated.View entering={FadeInDown.duration(220).easing(Easing.bezier(0.32, 0.72, 0, 1))} exiting={FadeOut.duration(140)} style={styles.editor}>
           <View style={styles.steppers}>

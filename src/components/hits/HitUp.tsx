@@ -11,15 +11,18 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 export const HIT_UP_MS = 1700;
 /** The seats come in one after the other. */
 const SEAT_MS = 60;
+/** At most this many of the people asked are shown; the line above counts them all. */
+const FACES = 7;
 
 /**
  * The hit went up: the time and court stay where they were on the form and everything under them gives way to "Your hit is
  * up" and who it went to (Dec 28, owner: "I want to feel like a rewarding experience a little bit … crazy rewarding" but
  * not "homework"; then, of a tick in a disc and dashed seats: "seems too AI"). Nothing bounces, no confetti.
  */
-export function HitUp({ name, me, invited, waits, spots, when, where, lead = 0, onDone }: { name?: string; me?: User | null; /** The people the server really invited. */ invited: User[]; /** Somebody can join: false when it is for invites only and none went. */ waits: boolean; spots: number; when: string; where: string; /** Room for the court photo over it (useCourtTop). */ lead?: number; onDone: () => void }) {
+export function HitUp({ name, me, invited, waits, when, where, lead = 0, onDone }: { name?: string; me?: User | null; /** The people the server really invited. */ invited: User[]; /** Somebody can join: false when it is for invites only and none went. */ waits: boolean; when: string; where: string; /** Room for the court photo over it (useCourtTop). */ lead?: number; onDone: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
-  const coming = invited.slice(0, spots);
+  // Everyone asked, more of them than there are spots too ("Schedule and invite 3" for one spot is not only the first).
+  const coming = invited;
   const names = coming.map((u) => u.name.split(' ')[0]);
   const who = names.length > 2 ? `${names[0]} and ${names.length - 1} others` : names.join(' and ');
   const line = coming.length ? `We’ll tell you when ${who} ${names.length === 1 ? 'answers' : 'answer'}.` : 'We’ll tell you when someone’s in.';
@@ -36,7 +39,7 @@ export function HitUp({ name, me, invited, waits, spots, when, where, lead = 0, 
           {waits ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.line}>{line}</Text> : null}
         </Animated.View>
         <View style={styles.seats}>
-          {[...(me ? [me] : []), ...coming].map((u, i) => <Animated.View key={u.id} entering={seat(i)}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={52} grey /></Animated.View>)}
+          {[...(me ? [me] : []), ...coming.slice(0, FACES)].map((u, i) => <Animated.View key={u.id} entering={seat(i)}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={52} grey /></Animated.View>)}
         </View>
       </Pressable>
     </Animated.View>

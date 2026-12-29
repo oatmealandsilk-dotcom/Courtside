@@ -165,7 +165,7 @@ function StartSession() {
     return () => { on = false; };
   }, [currentUserId]);
   // Your courts (the ones you follow), asked for once if not yet.
-  useEffect(() => { if (followedCourts === null) void actions.loadFollowedCourts(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (currentUserId && followedCourts === null) void actions.loadFollowedCourts(); }, [currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
   const yours = followedCourts?.[0];
 
   const hereCourt: TaggedCourt | null = here ? { id: here.id, name: labelOf(here), lat: here.lat, lng: here.lng } : null;
@@ -179,7 +179,7 @@ function StartSession() {
   const court = shown?.court ?? null;
   const placeWords = court?.name ?? shown?.place ?? '';
   // Who may play there, for the check-in's rule: what the map's list said, or the court's facts.
-  useEffect(() => { if (court) void actions.loadCourtInfo([court.id]); }, [court?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (court) void actions.loadCourtInfo([court.id]); }, [court?.id, currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
   const access: CourtAccess | undefined = (here && court?.id === here.id ? here.access : undefined)
     ?? (fromPage?.court && court?.id === fromPage.court.id ? fromPage.access : undefined)
     ?? (yours && court?.id === yours.courtId && yours.access !== 'unknown' ? yours.access : undefined)

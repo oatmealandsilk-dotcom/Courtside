@@ -58,6 +58,8 @@ export default function Wrapped() {
   const { currentUser, currentUserId, sessions, posts, stories, hitRequests, sessionTags, users } = useApp();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
+  // The big figure, whole on the smallest phone too (a browser never shrinks words to fit).
+  const figure = (letters: number) => { const size = Math.min(letters > 4 ? 88 : 120, Math.floor(width * (letters > 4 ? 0.24 : 0.29))); return { fontSize: size, lineHeight: size + 4 }; };
   const year = /^\d{4}$/.test(params.year ?? '') ? Number(params.year) : wrappedYear() ?? new Date().getFullYear();
   const data = useMemo(() => (currentUserId ? yearInTennis(currentUserId, year, { sessions, posts, stories, hitRequests, sessionTags }) : null), [currentUserId, year, sessions, posts, stories, hitRequests, sessionTags]);
   const card = useRef<View>(null);
@@ -196,7 +198,7 @@ export default function Wrapped() {
           {slide.content ?? (
             <>
               {slide.extra}
-              {slide.big ? <Text style={[styles.big, slide.big.length > 4 && { fontSize: 88, lineHeight: 92 }]} adjustsFontSizeToFit numberOfLines={1}>{slide.big}</Text> : null}
+              {slide.big ? <Text style={[styles.big, figure(slide.big.length)]} adjustsFontSizeToFit numberOfLines={1}>{slide.big}</Text> : null}
               <Text style={styles.title}>{slide.title}</Text>
               {slide.sub ? <Text style={styles.sub}>{slide.sub}</Text> : null}
             </>

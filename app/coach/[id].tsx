@@ -5,6 +5,7 @@ import { PlayerName } from '@/components/PlayerName';
 import React, { useRef, useState } from 'react';
 import { useMessageReady } from '@/features/messages/useMessageReady';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { PickBox, PickMark } from '@/components/PickEase';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/goBack';
 import { wayOn } from '@/lib/wayOn';
@@ -263,7 +264,7 @@ function CoachDetail() {
                 onPress={() => { setSelected(on ? null : s.id); setError(''); setNote(''); }}
                 style={({ pressed }) => [styles.service, index > 0 && styles.line, pressed && { backgroundColor: colors.surfaceAlt }]}
               >
-                {bookable ? <View style={[styles.radio, on && styles.radioOn]}>{on ? <View style={styles.radioDot} /> : null}</View> : null}
+                {bookable ? <PickBox style={[styles.radio, on && styles.radioOn]}><PickMark on={on}><View style={styles.radioDot} /></PickMark></PickBox> : null}
                 <View style={styles.serviceWords}>
                   <Text style={styles.serviceTitle}>{s.title}</Text>
                   <Text style={styles.meta}>{KIND_LABEL[s.kind]} · {s.kind === 'live-session' ? 'replies' : 'answered'} within {turnaround(s.turnaroundHours)}</Text>

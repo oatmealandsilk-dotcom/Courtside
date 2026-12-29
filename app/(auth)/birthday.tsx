@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { BackHandler, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { BackHandler, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Press } from '@/components/Press';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 
 import { BrandMark } from '@/components/BrandMark';
@@ -259,9 +260,9 @@ export default function Birthday() {
             onPress={() => { if (answer === 'over') void over13(); else if (answer === 'under') void under13(); }}
             full
           />
-          <Pressable accessibilityRole="button" disabled={busy} onPress={() => { setStep('date'); setError(''); setAnswer(null); }} hitSlop={10} style={[styles.linkWrap, LINK_HIT]}>
+          <Press reach={false} accessibilityRole="button" disabled={busy} onPress={() => { setStep('date'); setError(''); setAnswer(null); }} hitSlop={10} style={[styles.linkWrap, LINK_HIT]}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkV2}>Add my birthday instead</Text>
-          </Pressable>
+          </Press>
         </View>
         <StatusShade wash={setupLook.wash} />
         {curtain}
@@ -301,9 +302,9 @@ export default function Birthday() {
             full
           />
           {/* The way back to the birthday stays in sight on the shortest phone, under Continue. */}
-          <Pressable accessibilityRole="button" disabled={busy} onPress={() => { setStep('date'); setError(''); setAnswer(null); }} hitSlop={10} style={[styles.linkWrap, LINK_HIT]}>
+          <Press reach={false} accessibilityRole="button" disabled={busy} onPress={() => { setStep('date'); setError(''); setAnswer(null); }} hitSlop={10} style={[styles.linkWrap, LINK_HIT]}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.link}>Add my birthday instead</Text>
-          </Pressable>
+          </Press>
         </View>
         <StatusShade />
         {curtain}

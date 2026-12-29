@@ -9,6 +9,7 @@ import { Image as ExpoImage } from 'expo-image';
 import { router } from 'expo-router';
 import * as haptics from '@/lib/haptics';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { SaveMark } from '@/components/SaveMark';
 
 import { ClipVideo } from '@/components/ClipVideo';
 import { CommentThread, CommentsPeek, threadsOf } from '@/components/CommentThread';
@@ -350,7 +351,7 @@ function PostCardInner({
                 style={styles.action}
                 accessibilityLabel={saved ? 'Remove from saved' : 'Save this post'}
               >
-                <Ionicons name={saved ? 'bookmark' : 'bookmark-outline'} size={ICON - 1} color={colors.text} />
+                <SaveMark saved={saved} size={ICON - 1} color={colors.text} />
               </Tappable>
             ) : null}
             {onMore ? (

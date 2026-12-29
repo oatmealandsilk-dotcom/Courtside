@@ -27,7 +27,7 @@ import { InstantsGate } from '@/features/stories/InstantsGate';
 import { useApp } from '@/store/AppContext';
 import { colors, radius, spacing, typography, font } from '@/theme';
 import { useStillLoading } from '@/lib/useStillLoading';
-import { CourtSpinner } from '@/components/CourtSpinner';
+import { StillComing } from '@/components/StillComing';
 import { RemovedNote } from '@/features/moderation/RemovedNote';
 import { confirm } from '@/lib/confirm';
 import { openPlayer } from '@/features/navigation/openPlayer';
@@ -73,7 +73,7 @@ function HitThread() {
   if (!story || !author) {
     return (
       <Screen title="Instant" compactTitle onBack={() => goBack()}>
-        {loading ? <View style={{ paddingVertical: 60, alignItems: 'center' }}><CourtSpinner size={28} /></View> : <EmptyState title="This Instant has gone" body="It may have expired or been taken down." action={wayOn.browseFeed} />}
+        {loading ? <StillComing /> : <EmptyState title="This Instant has gone" body="It may have expired or been taken down." action={wayOn.browseFeed} />}
       </Screen>
     );
   }

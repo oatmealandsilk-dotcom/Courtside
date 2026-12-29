@@ -82,7 +82,7 @@ export default function EditPost() {
   }, [filled, post, question]);
 
   // Not here yet (a link, a reload): asked for once the app is up; until the answer, a spinner, never "not yours".
-  const [looked, setLooked] = useState<'gone' | 'failed' | null>(null);
+  const [looked, setLooked] = useState<'gone' | 'failed' | null>(id ? null : 'gone');
   const here = !!(post || question);
   useEffect(() => {
     if (!ready || here || looked || !id) return undefined;
@@ -194,7 +194,12 @@ export default function EditPost() {
             ? (
               <EmptyState icon="cloud-offline-outline" title={isQuestion ? 'Couldn’t load this thread' : 'Couldn’t load this post'} body="Check your connection and try again." action={{ label: 'Try again', onPress: () => setLooked(null) }} />
             ) : looked
-            ? <Text style={styles.note}>{isQuestion ? 'This thread isn’t available.' : 'This post isn’t available.'} It may have been deleted.</Text>
+            ? (
+              <>
+                <Text style={styles.note}>{isQuestion ? 'This thread isn’t available.' : 'This post isn’t available.'} It may have been deleted.</Text>
+                <Button label="Close" full onPress={() => setCloseSignal((n) => n + 1)} />
+              </>
+            )
             : <View style={styles.wait}><CourtSpinner size={26} /></View>
         ) : !mine ? (
           <Text style={styles.note}>Only the person who posted this can change it.</Text>

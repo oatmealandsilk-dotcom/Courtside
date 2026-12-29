@@ -74,6 +74,8 @@ function Sheet({ kind, id }: { kind: Kind; id?: string }) {
   const limit = liveLimit ?? (editing ? undefined : opened.current.limit);
   const goal = liveGoal ?? (editing ? undefined : opened.current.goal);
   const existing = limit ?? goal;
+  // As tall as what is on it: three choices are not half a page of white (Dec 29 sweep).
+  const [contentH, setContentH] = useState(0);
 
   // The form's fields, filled from the item being edited.
   const [label, setLabel] = useState(limit?.label ?? goal?.label ?? '');
@@ -213,10 +215,10 @@ function Sheet({ kind, id }: { kind: Kind; id?: string }) {
   }
 
   return (
-    <DragSheet fitContent peekFraction={kind === 'achievements' ? 0.85 : 0.7} closeSignal={closeSignal} onDismissed={onDismissed}
-      header={<SheetTitle title={title} line={line} lines={2} onClose={close} />}>
+    <DragSheet fitContent contentHeight={contentH || undefined} peekFraction={kind === 'achievements' ? 0.85 : 0.7} closeSignal={closeSignal} onDismissed={onDismissed}
+      header={<SheetTitle title={title} line={line} lines={!editing && existing ? 6 : 2} onClose={close} />}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={!editing && existing && kind !== 'achievements' ? styles.menuBody : formBody} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}>
+        <ScrollView contentContainerStyle={!editing && existing && kind !== 'achievements' ? styles.menuBody : formBody} keyboardShouldPersistTaps="handled" onContentSizeChange={(_, h) => setContentH(Math.ceil(h))} automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}>
           {body}
         </ScrollView>
       </KeyboardAvoidingView>

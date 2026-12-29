@@ -6,6 +6,7 @@ import { AskGlow } from '@/features/onboarding/ask/AskGlow';
 import { blockDevice, carryBirthDate, dropCarriedBirthDate, isDeviceBlocked, toBirthDate, yearsOld } from '@/features/age/ageCheck';
 import { readableInk } from '@/lib/badges';
 import { ActivityIndicator, AppState, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Press } from '@/components/Press';
 import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Submit } from '@/components/sheet/SheetForm';
 import * as AppleAuthentication from 'expo-apple-authentication';
@@ -502,7 +503,8 @@ export default function SignIn() {
       setError(err instanceof Error ? err.message : 'Could not send the email again.');
     } finally { setResending(false); }
   };
-  const chooser = remembered.length > 0 && !sent && !known;
+  // (Not in the middle of logging in: the new login joins the list at once, and the picker took the form's place while the account loaded.)
+  const chooser = remembered.length > 0 && !sent && !known && !busy;
   const welcome = !add && !started && !sent && !chooser && !useAnother;
   // The website, opened straight onto the form (?mode= from a visitor's Sign up or Log in, a join pop-up): the page
   // itself fades in as it opens (RouteTransition), so the form does not fade in a second time over it (sweep Dec 15).
@@ -621,9 +623,9 @@ export default function SignIn() {
 
   // Show or Hide, at the end of the password box once something is in it.
   const showOrHide = (
-    <Pressable accessibilityRole="button" accessibilityLabel={showPassword ? 'Hide password' : 'Show password'} onPress={() => setShowPassword((v) => !v)} style={styles.show}>
+    <Press accessibilityRole="button" accessibilityLabel={showPassword ? 'Hide password' : 'Show password'} onPress={() => setShowPassword((v) => !v)} style={styles.show}>
       <Text maxFontSizeMultiplier={1.2} style={styles.link}>{showPassword ? 'Hide' : 'Show'}</Text>
-    </Pressable>
+    </Press>
   );
 
   // The first visit: one big court with the name on it, one line, two ways in (src/features/welcome).
@@ -724,9 +726,9 @@ export default function SignIn() {
                     <TextAction label={(sent.kind === 'reset' ? resetting : resending) ? 'Sending…' : sent.kind === 'reset' ? 'Resend email' : 'Resend code'} disabled={sent.kind === 'reset' ? resetting : resending} onPress={() => { void (sent.kind === 'reset' ? forgot() : resendConfirm()); }} />
                   </PlainActions>
                   {canContinue ? (
-                    <Pressable accessibilityRole="button" accessibilityLabel="Wrong email? Go back" disabled={busy} onPress={backToForm} hitSlop={8} style={[styles.linkButton, styles.plainLinkLeft]}>
+                    <Press accessibilityRole="button" accessibilityLabel="Wrong email? Go back" disabled={busy} onPress={backToForm} hitSlop={8} style={[styles.linkButton, styles.plainLinkLeft]}>
                       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quietLink}>Wrong email? Go back</Text>
-                    </Pressable>
+                    </Press>
                   ) : null}
                 </View>
               ) : (
@@ -740,20 +742,20 @@ export default function SignIn() {
                   </Pressable>
                 )}
                 {sent.kind === 'reset' ? (
-                  <Pressable accessibilityRole="button" disabled={resetting} onPress={() => { void forgot(); }} hitSlop={8} style={styles.linkButton}>
+                  <Press accessibilityRole="button" disabled={resetting} onPress={() => { void forgot(); }} hitSlop={8} style={styles.linkButton}>
                     <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.link}>{resetting ? 'Sending…' : 'Resend email'}</Text>
-                  </Pressable>
+                  </Press>
                 ) : (
-                  <Pressable accessibilityRole="button" disabled={resending} onPress={() => { void resendConfirm(); }} hitSlop={8} style={styles.linkButton}>
+                  <Press accessibilityRole="button" disabled={resending} onPress={() => { void resendConfirm(); }} hitSlop={8} style={styles.linkButton}>
                     <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.link}>{resending ? 'Sending…' : 'Resend code'}</Text>
-                  </Pressable>
+                  </Press>
                 )}
                 {/* With Continue in its place, still a way back to the form (a mistyped email, another
                     account): an iPhone and a browser have no other back on this page. */}
                 {canContinue ? (
-                  <Pressable accessibilityRole="button" accessibilityLabel="Wrong email? Go back" disabled={busy} onPress={backToForm} hitSlop={8} style={styles.linkButton}>
+                  <Press accessibilityRole="button" accessibilityLabel="Wrong email? Go back" disabled={busy} onPress={backToForm} hitSlop={8} style={styles.linkButton}>
                     <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quietLink}>Wrong email? Go back</Text>
-                  </Pressable>
+                  </Press>
                 ) : null}
               </View>
               )}
@@ -761,9 +763,9 @@ export default function SignIn() {
           ) : (
             <Animated.View key="form" entering={leftInbox ? BOXES_IN : undefined} exiting={BOXES_OUT} style={styles.column}>
               {showBack && !above ? (
-                <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={goBackHere} hitSlop={12} style={styles.back}>
+                <Press accessibilityRole="button" accessibilityLabel="Back" onPress={goBackHere} hitSlop={12} style={styles.back}>
                   <Ionicons name="chevron-back" size={22} color={colors.text} />
-                </Pressable>
+                </Press>
               ) : null}
               <View style={styles.hero}>
                 <View style={{ gap: 6 }}>
@@ -807,9 +809,9 @@ export default function SignIn() {
                   <Pressable accessibilityRole="button" onPress={() => setUseAnother(true)} style={({ pressed }) => [styles.secondary, styles.google, { marginTop: spacing.xl }, pressed && styles.pressed]}>
                     <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.secondaryText}>Use another account</Text>
                   </Pressable>
-                  <Pressable accessibilityRole="button" onPress={() => { setUseAnother(true); setMode('sign-up'); }} style={styles.switch}>
+                  <Press accessibilityRole="button" onPress={() => { setUseAnother(true); setMode('sign-up'); }} style={styles.switch}>
                     <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.switchText}>New here? <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.switchLink}>Create an account</Text></Text>
-                  </Pressable>
+                  </Press>
                 </View>
               ) : (
                 // Each part below a change glides to its new place (item 29), nested so every
@@ -904,9 +906,9 @@ export default function SignIn() {
                       )}
                       {mode === 'sign-in' ? (
                         <Animated.View key="forgot" entering={BOXES_IN} exiting={BOXES_OUT} style={styles.forgot}>
-                          <Pressable accessibilityRole="button" accessibilityLabel="Forgot password" onPress={forgot} hitSlop={8} style={styles.forgotTap}>
+                          <Press accessibilityRole="button" accessibilityLabel="Forgot password" onPress={forgot} hitSlop={8} style={styles.forgotTap}>
                             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.link}>{resetting ? 'Sending…' : 'Forgot password?'}</Text>
-                          </Pressable>
+                          </Press>
                         </Animated.View>
                       ) : firstHalf ? null : (
                         <Animated.View key="terms" entering={BOXES_IN} exiting={BOXES_OUT}>
@@ -931,7 +933,7 @@ export default function SignIn() {
                     : <Submit label={!isSupabaseConfigured ? 'Enter' : mode === 'sign-in' ? 'Log in' : 'Create account'} busyLabel={mode === 'sign-up' ? 'Creating your account…' : 'Logging in…'} onPress={() => { void submit(); }} disabled={!ready} waiting={missing} busy={busy} />}
                   {secondHalf ? null : isSupabaseConfigured ? (
                     <>
-                      <Pressable
+                      <Press
                         accessibilityRole="button"
                         onPress={() => { setHalf('login'); setShowPassword(false); setKnown(null); setMode(mode === 'sign-in' ? 'sign-up' : 'sign-in'); setError(null); setProviderError(null); setNotice(null); }}
                         style={styles.switch}
@@ -940,7 +942,7 @@ export default function SignIn() {
                           {mode === 'sign-in' ? 'New here? ' : 'Already have an account? '}
                           <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.switchLink}>{mode === 'sign-in' ? 'Create an account' : 'Log in'}</Text>
                         </Text>
-                      </Pressable>
+                      </Press>
                     </>
                   ) : (
                     <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.footnote}>Mock data only. Nothing you do here leaves the device.</Text>

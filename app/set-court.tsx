@@ -13,6 +13,8 @@ import { homeFor } from '@/features/players/positions';
 import { useMyCity } from '@/features/players/useMyCity';
 import { goBack } from '@/lib/goBack';
 import { show as showToast } from '@/lib/toast';
+import { StillComing } from '@/components/StillComing';
+import { useStillLoading } from '@/lib/useStillLoading';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, spacing, typography } from '@/theme';
@@ -56,7 +58,8 @@ export default function SetCourt() {
   // Not yours, or no longer flexible (set elsewhere, called off): nothing to do here. Opened from a
   // link before the hits have come in (a reload), it waits for them rather than closing at once.
   const listed = hitRequests.length > 0;
-  useEffect(() => { if ((hit || listed) && !yours && !set.current && !saving) close(); }, [yours, listed]); // eslint-disable-line react-hooks/exhaustive-deps
+  const coming = useStillLoading();
+  useEffect(() => { if (!coming && (hit || listed) && !yours && !set.current && !saving) close(); }, [yours, listed, coming]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = async () => {
     if (!hit || !place || saving) return;
@@ -91,7 +94,7 @@ export default function SetCourt() {
       <View style={styles.body}>
         <ScrollView style={styles.scroll} contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
           <Section strong title="Where">
-            {open ? <CourtSearch home={home} nearby={courts} nearbyState={courtsState} chosen={place} onChoose={setPlace} typed={typed} onType={(t) => { setTyped(t); setPlace(null); }} /> : hit ? <Text style={styles.gone}>This hit already has a court.</Text> : null}
+            {open ? <CourtSearch home={home} nearby={courts} nearbyState={courtsState} chosen={place} onChoose={setPlace} typed={typed} onType={(t) => { setTyped(t); setPlace(null); }} /> : hit ? <Text style={styles.gone}>This hit already has a court.</Text> : coming ? <StillComing /> : <Text style={styles.gone}>This hit is over.</Text>}
           </Section>
         </ScrollView>
         <View style={styles.footer}>

@@ -45,7 +45,7 @@ export function GroupCards({ items }: { items: GroupCardItem[] }) {
           <Pressable
             key={g.key}
             accessibilityRole="link"
-            accessibilityLabel={`Open ${g.name}. ${g.line}${g.pinned ? ', pinned' : ''}${g.muted ? ', muted' : ''}${g.unread ? ', new messages' : ''}`}
+            accessibilityLabel={`Open ${g.name}. ${g.line.replace('\n', ', ')}${g.pinned ? ', pinned' : ''}${g.muted ? ', muted' : ''}${g.unread ? ', new messages' : ''}`}
             accessibilityHint={g.onHold ? 'Hold for pin, mute and more' : undefined}
             onPress={g.onOpen}
             onLongPress={g.onHold}

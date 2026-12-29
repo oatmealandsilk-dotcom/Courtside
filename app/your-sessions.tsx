@@ -140,7 +140,7 @@ export default function YourSessions() {
     return () => clearTimeout(t);
   }, [tagParam]);
   // Your tags asked for fresh, so a "Waiting" that has since been answered says so.
-  useEffect(() => { void actions.refreshSessionTags(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (currentUserId) void actions.refreshSessionTags(); }, [currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
   const taggedYou = useMemo(
     () => sessionTags.filter((t) => t.taggedId === currentUserId && t.status === 'pending' && !t.dropped && users.some((u) => u.id === t.taggerId)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
     [sessionTags, currentUserId, users],
@@ -163,10 +163,12 @@ export default function YourSessions() {
   // app holds are all there is to go on.
   const [checked, setChecked] = useState(false);
   useEffect(() => {
+    // Opened from a link or reloaded, the page is up before the account is known: it waits for it.
+    if (!currentUserId) return undefined;
     let on = true;
     void actions.loadMySessionPosts().finally(() => { if (on) setChecked(true); });
     return () => { on = false; };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const waiting = useMemo(
     () => detectedActivities.filter((a) => a.userId === currentUserId && a.status === 'new' && sourceOn(a, flags)).sort((a, b) => b.startedAt.localeCompare(a.startedAt)),
@@ -315,10 +317,7 @@ export default function YourSessions() {
   const summaryLate = useRef(false);
   const summaryNow = !!(groups.length && recap && thisWeek && (!recapUp || recapAway !== null));
   useEffect(() => { if (!summaryNow) summaryLate.current = true; }, [summaryNow]);
-  // Put away, "Your week" gives way to This week: that one fades in too.
-  const summaryKey = showRecap ? 'recap' : 'week';
-  const firstSummary = useRef(summaryKey);
-  if (summaryKey !== firstSummary.current) summaryLate.current = true;
+  // Put away, "Your week" gives way to This week inside the same box: the box stays and only its words fade (WeekSummary).
 
   return (
     // "Only you see this." goes on Your sessions (Oct 24, owner circled the panel that drops it: "Do these quadrants").
@@ -327,7 +326,7 @@ export default function YourSessions() {
       {/* The first time ever (nothing read ahead yet) it still arrives a beat late: it fades in as the page below glides down. */}
       <HeightGlide duration={260}>
       {groups.length && recap && thisWeek && (!recapUp || recapAway !== null) ? (
-        <Reanimated.View key={summaryKey} entering={summaryLate.current ? FadeIn.duration(220) : undefined}>
+        <Reanimated.View entering={summaryLate.current ? FadeIn.duration(220) : undefined}>
         {showRecap ? (
           <WeekSummary recap={recap} look={look} label={`Last week · ${weekRange(recap.week)}`} onOpen={() => router.push({ pathname: '/weekly-recap', params: { week: recap.week } })} onClose={putRecapAway}>
             {recordsRow}
@@ -755,10 +754,11 @@ const styleDefinitions = StyleSheet.create({
   notTennis: { alignSelf: 'flex-start', paddingLeft: LEAD + spacing.md, paddingTop: 4, paddingBottom: spacing.sm },
   notTennisText: { ...typography.small, color: colors.textMuted },
   sectionTitle: { ...typography.bodyStrong, color: colors.text, paddingTop: spacing.xxl, paddingBottom: spacing.xs },
-  weekHead: { flexDirection: 'row', alignItems: 'flex-end' },
+  weekHead: { flexDirection: 'row', alignItems: 'flex-end', columnGap: spacing.sm },
   weekName: { flex: 1 },
   weekHours: { ...typography.small, color: colors.textMuted, fontVariant: ['tabular-nums'], paddingBottom: spacing.xs },
-  bestWeek: { paddingBottom: spacing.sm },
+  // Level with the hours beside it, on the head's own line.
+  bestWeek: { paddingBottom: 3 },
   // A session: how long (big, in green) with a gold Record beside it, what it was, then when. The buttons ride the big number's line, top right.
   row: { paddingVertical: ROW_PAD },
   rowMain: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },

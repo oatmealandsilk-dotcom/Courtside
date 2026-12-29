@@ -38,7 +38,11 @@ export function useRevealOnFocus() {
     if (!node) return;
     if (Platform.OS === 'web') {
       // The browser can do this itself once the keyboard (or nothing) is up.
-      setTimeout(() => node.scrollIntoView?.({ block: 'center', behavior: 'smooth' }), 80);
+      const show = () => node.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+      setTimeout(show, 80);
+      // Again once the fold it opens in has all its height: the last box on a page had no room to scroll to before, and
+      // its foot was left under the tab bar. Already in the middle, this moves nothing.
+      setTimeout(show, 380);
       return;
     }
     if (reveal) reveal(node, room);

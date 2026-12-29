@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { plainList } from '@/components/plain/settingsCard';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { PaneFade } from '@/components/PickEase';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -46,6 +47,7 @@ export function BookingsPanel() {
     <>
       <SegmentedControl segments={[{ value: 'open', label: open.length ? `Open · ${open.length}` : 'Open' }, { value: 'done', label: 'Done' }]} value={tab} onChange={setTab} slide calm />
       {earned ? <Text style={styles.earned}>{money(earned)} earned from answered bookings.</Text> : null}
+      <PaneFade of={tab}>
       {list.length === 0 ? (
         <EmptyState icon="file-tray-outline" title={tab === 'open' ? 'Nothing waiting' : 'Nothing here yet'} body={tab === 'open' ? 'New bookings arrive here, with a notification.' : 'Answered and refunded bookings collect here.'} />
       ) : (
@@ -70,6 +72,7 @@ export function BookingsPanel() {
           })}
         </View>
       )}
+      </PaneFade>
     </>
   );
 }

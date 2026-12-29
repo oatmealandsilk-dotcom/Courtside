@@ -2695,7 +2695,8 @@ const STEPS = [
       await page.tap({ text: 'Save changes' });
       await page.gone({ label: 'Edit your hit' });
     },
-    expect: [{ text: 'Your hit is changed' }, { text: 'Your hit' }, { text: 'Pro league night' }],
+    // Which of your two hits is first depends on the time of day: the named one ("Pro league night") or the one just posted.
+    expect: [{ text: 'Your hit is changed' }, { text: 'Your hit' }, { text: /(^| )night$/ }],
     },
     {
     // Dec 28, owner: "I have an rrc group I should be able to send a hit to a groupchat": a group whose chat you are not in
@@ -3419,7 +3420,7 @@ const STEPS = [
     title: 'Practice group: the streak and your days',
     async run(page) {
       await page.goto('/groups?as=you');
-      await page.waitFor({ text: '3 week group streak' }, 45000);
+      await page.waitFor({ text: '3-week group streak' }, 45000);
       await page.tap({ label: 'Group streak, 3 weeks' });
       // The hours and their photos open the page since Dec 27, so your days are a scroll down.
       await page.reveal({ text: 'Your days this week' }, 15000);
@@ -3513,6 +3514,7 @@ const STEPS = [
     async run(page) {
       await page.goto('/discuss?as=you&tour=1');
       await page.waitFor({ label: 'Skip tutorial' }, 45000);
+      await sleep(1100); // a tip lets a tap go by for its first moment, so a stray one never skips it
       await page.tap({ label: 'Next tip' });
       await page.waitFor({ text: 'Swipe to your Feed' }, 15000);
       await page.waitUntil(() => page.call(() => location.pathname === '/'), 15000, 'the pages to slide to the Feed');

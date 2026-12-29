@@ -1,7 +1,8 @@
 import { PRESS_DIM } from '@/theme/press';
 import { plainList } from '@/components/plain/settingsCard';
-import React from 'react';
+import React, { useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Reanimated, { FadeIn } from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { BrandMark } from '@/components/BrandMark';
@@ -247,8 +248,11 @@ export function WeekSummary({ recap, label, look, onOpen, onClose, extra, childr
   const line = quiet ? (onOpen ? 'Up for a hit this week?' : extra ?? 'Log one after you play.') : [sessionsText, after].filter(Boolean).join(' · ');
   const spokenAfter = onOpen ? shortCompare(recap, true) ?? otherwise : extra ?? null;
   const spoken = quiet ? `nothing on court. ${line}` : [`${spokenDuration(recap.minutes)} on court`, sessionsText, spokenAfter].filter(Boolean).join(', ');
+  // Last week put away for this one: the box holds still and the new words fade in, rather than the whole card blinking.
+  const firstLabel = useRef(label);
+  if (label !== firstLabel.current) firstLabel.current = '';
   const body = (
-    <>
+    <Reanimated.View key={label} style={{ gap: 6 }} entering={firstLabel.current ? undefined : FadeIn.duration(200)}>
       <View style={styles.sumTop}>
         <Text style={[styles.sumLabel, { color: look.eyebrow }]} numberOfLines={1}>{label}</Text>
         {onOpen ? <Ionicons name="chevron-forward" size={13} color={look.eyebrow} /> : null}
@@ -276,7 +280,7 @@ export function WeekSummary({ recap, label, look, onOpen, onClose, extra, childr
           </View>
         )}
       </View>
-    </>
+    </Reanimated.View>
   );
   return (
     <View style={[styles.summary, { backgroundColor: look.fill, borderColor: look.border, borderWidth: look.dark ? 1 : 0 }]}>
