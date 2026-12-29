@@ -894,6 +894,9 @@ function signedOut(prev: AppState): AppState {
   };
 }
 
+/** What is on screen as `me` comes up on it: with another account still there (switched in another tab), without anything of that one's. */
+const leftBehind = (prev: AppState, me: ID): AppState => (prev.currentUserId && prev.currentUserId !== me ? signedOut(prev) : prev);
+
 interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionActions {
   /* Location */
   setLocationEnabled: (enabled: boolean) => Promise<string | null>;
@@ -2435,6 +2438,7 @@ interface SinceLoad { held: Held; touched: ReadonlySet<string>; drafts: Readonly
  * may stand in for a part that did not come; the last account's never does.
  */
 function mergeRemote(prev: AppState, data: LoadedData, me: ID, email: string | null | undefined, snap: Set<string> | null, fromSnapshot: boolean, settingsBase: string | null = null, since: SinceLoad | null = null, own = true): AppState {
+    prev = leftBehind(prev, me);
     const remoteUsers = new Set(data.users.map((u) => u.id));
     const remotePosts = new Set(data.posts.map((p) => p.id));
     const remoteStories = new Set(data.stories.map((s) => s.id));
@@ -3964,7 +3968,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // a token that expired while the tab slept and had not refreshed yet.
       // Stand in for the profile so the screens render, and the auth
       // listener retries the load once the token refreshes.
-      setState((prev) => {
+      setState((was) => {
+        const prev = leftBehind(was, me);
         const handle = (email ?? 'player').split('@')[0].toLowerCase().replace(/[^a-z0-9_]/g, '') || 'player';
         const users = prev.users.some((u) => u.id === me) ? prev.users : [{
           id: me, handle, name: handle, bio: '', location: '', joinedAt: new Date().toISOString(), avatarSeed: me,
@@ -4119,7 +4124,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         void stopWorkoutWatch();
         // Nor are its map card's pictures, or where that card was, kept (cardShot), as on every other way out.
         clearCardShots();
-        setState((prev) => ({ ...prev, ...withoutUnsent(prev), currentUserId: null, onboardingComplete: false, termsVersion: undefined, ...freshAccountSettings() }));
+        setState((prev) => ({ ...signedOut(prev), termsVersion: undefined }));
       }
     });
     // Tokens only refresh while the app is in front.
@@ -4648,7 +4653,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (was && was !== session.user.id) noteLeft(was);
     // One account's chat link cards never show for the next.
     void forgetLinkPreviews();
-    setState((prev) => ({ ...prev, ...withoutUnsent(prev), currentUserId: session.user.id, remoteLoaded: false, onboardingComplete: false, error: null, detectedActivities: [], sessionTags: [], ...freshAccountSettings() }));
+    // The account left takes everything of its own with it, as Log out does; the next one starts clean.
+    setState((prev) => ({ ...signedOut(prev), currentUserId: session.user.id, remoteLoaded: false, error: null }));
     await loadRemote(session.user.id, session.user.email);
   }, [loadRemote]);
 
