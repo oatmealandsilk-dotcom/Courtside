@@ -494,7 +494,7 @@ const styleDefinitions = StyleSheet.create({
   reviewTitle: { ...typography.bodyStrong, color: colors.text },
   reviewEdit: { ...typography.smallStrong, color: colors.brand },
   reviewRow: { flexDirection: 'row', gap: spacing.md },
-  reviewKey: { ...typography.small, color: colors.textFaint, width: 92, flexShrink: 0 },
+  reviewKey: { ...typography.small, lineHeight: 19, color: colors.textFaint, width: 92, flexShrink: 0 },
   // minWidth 0: a long link breaks onto a second line in its own column, rather than pushing the column out of line.
   reviewValue: { ...typography.small, color: colors.text, flex: 1, minWidth: 0, lineHeight: 19 },
   agree: { ...typography.small, color: colors.textFaint, lineHeight: 18 },

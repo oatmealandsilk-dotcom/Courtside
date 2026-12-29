@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, Text, View, type TextStyle } from 'react-native';
+import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, Text, View, type TextStyle, type ViewStyle } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 
@@ -83,9 +83,10 @@ export default function AutoLogAsk() {
     shown.value = withTiming(1, POP_IN);
     if (!reduce) scale.value = withSpring(1, POP_SPRING);
     const up = setTimeout(() => { sizes.current.settled = true; checkOverflow(); }, POP_IN.duration + 120);
-    // A screen reader starts on the question; a keyboard on Keep private, so a stray Enter never shares anything.
+    // A screen reader starts on the question; a keyboard on the card itself, with Keep private one Tab away, so a stray
+    // Enter never shares anything (and nobody without a keyboard meets a black ring round the quieter answer).
     const focus = setTimeout(() => {
-      if (Platform.OS === 'web') (keepRef.current as unknown as HTMLElement | null)?.focus?.({ preventScroll: true });
+      if (Platform.OS === 'web') (boxRef.current as unknown as HTMLElement | null)?.focus?.({ preventScroll: true });
       else if (titleRef.current) AccessibilityInfo.sendAccessibilityEvent(titleRef.current as unknown as Parameters<typeof AccessibilityInfo.sendAccessibilityEvent>[0], 'focus');
     }, Platform.OS === 'web' ? 0 : 100);
     return () => { clearTimeout(up); clearTimeout(focus); };
@@ -158,13 +159,13 @@ export default function AutoLogAsk() {
     ? { opacity: Math.min(1, shown.value * 2), transform: [{ translateY: reduce ? 0 : (1 - shown.value) * 360 }] }
     : { opacity: shown.value, transform: [{ scale: scale.value }] }));
   const insets = useSafeAreaInsets();
-  const webDialog = Platform.OS === 'web' ? { role: 'dialog' as const, 'aria-modal': true, 'aria-labelledby': TITLE_ID, 'aria-describedby': LINE_ID } : {};
+  const webDialog = Platform.OS === 'web' ? { tabIndex: -1 as const, role: 'dialog' as const, 'aria-modal': true, 'aria-labelledby': TITLE_ID, 'aria-describedby': LINE_ID } : {};
   const sees = willSeeWords(friends);
 
   return (
     <View style={[styles.layer, SHEET && styles.plainLayer]}>
       <Animated.View pointerEvents="none" style={[styles.dim, dimStyle]} />
-      <View ref={boxRef} style={[styles.box, desktop && styles.boxWide, SHEET && styles.plainBox]} accessibilityViewIsModal onAccessibilityEscape={leave} {...webDialog}>
+      <View ref={boxRef} style={[styles.box, desktop && styles.boxWide, SHEET && styles.plainBox, NO_RING]} accessibilityViewIsModal onAccessibilityEscape={leave} {...webDialog}>
         <Animated.View style={[styles.card, PLAIN && (SHEET ? styles.plainSheet : styles.plainDialog), SHEET && { paddingBottom: plainFoot(insets.bottom) }, cardStyle]}>
           <ScrollView
             ref={scroll}
@@ -218,6 +219,8 @@ const TITLE_ID = 'courtside-auto-log-ask-title';
 const LINE_ID = 'courtside-auto-log-ask-line';
 /** Lines that wrap as a sentence does, never one word alone on the last (as the map's card). */
 const EVEN = { lineBreakStrategyIOS: 'push-out', textBreakStrategy: 'balanced' } as const;
+/** The card holds the keyboard's focus as it opens, with no ring of its own: the browser's would frame the whole card. */
+const NO_RING = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as unknown as ViewStyle) : null;
 const EVEN_WEB = Platform.OS === 'web' ? ({ textWrap: 'pretty' } as unknown as TextStyle) : null;
 /** The card's inner side margin, as the map's card. */
 const CARD_PAD = spacing.lg + spacing.xs;
