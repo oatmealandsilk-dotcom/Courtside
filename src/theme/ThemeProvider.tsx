@@ -97,35 +97,39 @@ const CLEAN_DEEPER_GREEN: Partial<Palette> = {
 if (DEEPER_GREEN) Object.assign(cleanColors, CLEAN_DEEPER_GREEN);
 
 /**
- * Australian Open — the blue Plexicushion and its paler surround.
- * Ground is the surround, not the court; the court blue is the accent.
+ * Melbourne — the blue hard court under a clear summer sky.
+ * The page is the sky, almost white; the cards are white; the court's deep blue is kept for what
+ * matters (a pick, a count, a chart, a link). Dec 29 (owner: "polishing it like to the maximum"): the
+ * page, hairlines and grey-blue buttons were all one mid sky, and the old accent (#2E85BF) was too light
+ * for small words (3.1:1 on its own pale fill, 4.0:1 under white). This one reads at 4.5:1 or more on
+ * every ground here.
  */
 const aoColors: Palette = {
-  bg: '#EBF5FC', bgElevated: '#D7E9F4', surface: '#F8FCFF', surfaceAlt: '#C8DEEE',
-  border: '#AECFE5', borderStrong: '#6394BC', text: '#0D2B43', textMuted: '#34566E', textFaint: '#496273',
-  brand: '#2E85BF', brandInk: '#FFFEFE', brandDim: '#CFE4F2', brandBright: '#7ED492', court: '#4179A8', clay: '#B97753',
-  hard: '#2E85C0', grass: '#4E8A57', info: '#3979AF', success: '#2A7F60', warning: '#9C7016', danger: '#B8463F',
+  bg: '#EFF7FD', bgElevated: '#E2EFF8', surface: '#FDFEFF', surfaceAlt: '#D8E7F3',
+  border: '#BFD9EC', borderStrong: '#6C98BC', text: '#0B2740', textMuted: '#3B5A72', textFaint: '#4D667A',
+  brand: '#0B66B0', brandInk: '#FFFEFE', brandDim: '#D3E6F5', brandBright: '#7ED492', court: '#2A6FAA', clay: '#A85C32',
+  hard: '#0B66B1', grass: '#4E8A57', info: '#17689F', success: '#1C7054', warning: '#825C0D', danger: '#B0392F',
   surfaceHard: '#2F6B9A', surfaceClay: '#B0582F', surfaceGrass: '#3D7A44', surfaceOther: '#6B7378',
-  sun: '#A8781A', rose: '#AE4F80',
-  open: '#1A8147',
+  sun: '#94680F', rose: '#A2427A',
+  open: '#15773F',
   overlay: 'rgba(7, 26, 42, 0.58)',
-  link: '#1F64A0', onMedia: '#FFFFFF',
-  bubble: '#D9EAF6',
-  bubbleMine: '#2471A6', onDanger: '#FFFEFF',
+  link: '#175E9C', onMedia: '#FFFFFF',
+  bubble: '#DDEBF6',
+  bubbleMine: '#0B65AF', onDanger: '#FFFEFF',
   // The Melbourne shirt as light as the shirt itself (Oct 6, owner: "AO card could be more light the
   // color of her shirt"): its light court blue, a sky sheen top right, the aqua shirt's aqua bottom left.
   // Cream can't hold on a blue this light, so the lettering is the court's deep navy: small and quiet
   // words 4.7:1 or more on the fill and both corners, the big numbers 5.7:1.
   cardFill: '#6EA8D5', cardGlowTop: '#9CCBEC', cardGlowBottom: '#8FE3DD',
   cardFigure: '#0B2A47', cardInk: '#0E2F4F', cardMuted: '#143858',
-  cardTouch: '#2E85BE',
-  launchLine: '#496274',
+  cardTouch: '#0B66AF',
+  launchLine: '#4D667B',
   checker: '#26292A', checkerAlt: '#323637',
-  avatarTint1: '#D3E3EF', avatarTint2: '#E4DED2', avatarTint3: '#EBD8D4', avatarTint4: '#D5E5DD', avatarTint5: '#DDD9EA', avatarTint6: '#E3E6D3',
+  avatarTint1: '#CFE2F1', avatarTint2: '#EAE3D3', avatarTint3: '#F1DDD8', avatarTint4: '#D2E8E2', avatarTint5: '#E0DCEF', avatarTint6: '#E5EAD3',
   // Silver's coin leans a little cooler here, so it still reads as metal on the blue page.
-  medalGold: '#7D5B0C', medalGoldFill: '#F2E3B8',
-  medalSilver: '#56636F', medalSilverFill: '#DCE4EB',
-  medalBronze: '#8B5030', medalBronzeFill: '#EEDAC4',
+  medalGold: '#7D5B0C', medalGoldFill: '#F5E6BC',
+  medalSilver: '#56636F', medalSilverFill: '#DFE7EE',
+  medalBronze: '#8B5030', medalBronzeFill: '#F1DDC8',
 };
 
 /**
