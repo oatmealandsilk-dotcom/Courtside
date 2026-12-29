@@ -1735,7 +1735,7 @@ export interface LastSeen {
    * Since migration 189 nobody else ever comes back. Absent for yourself.
    */
   mutual?: boolean;
-  /** Your own row only (migration 189): when your check-in ends (until 10pm, or 2 hours late in the day). */
+  /** When this check-in ends (until 10pm, or 2 hours late in the day): yours as the server says it (migration 189), a friend's when known (friendUp's withFriendEnd). */
   until?: string;
   /** Playing at their court (place 'court') until then, as they chose it ("here till 6:30pm", migration 204). */
   hereUntil?: string;

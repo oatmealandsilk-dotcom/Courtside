@@ -68,6 +68,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { appleWouldAsk, getPosition, recentPosition } from '@/lib/geo';
 import { simCheckIn, simFeedPage, simLog, simThreadFetch } from '@/lib/simDriver';
 import { checkInEnds, liveCheckIn } from '@/features/players/checkIn';
+import { withFriendEnd } from '@/features/players/friendUp';
 import { shrinkPhoto } from '@/features/compose/shrinkPhoto';
 import { smallCoverOf } from '@/lib/smallCover';
 import { mediaFields, type PostMediaChange, type PostMediaFields } from '@/features/posts/postMedia';
@@ -5164,22 +5165,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }).catch(askAgain);
   }, [state.currentUserId, state.remoteLoaded, state.detectedActivities, state.sessions, logsRetry]);
 
-  // What the map's two kinds of load last brought (migration 63 answers for
-  // one part of the map at a time): round where you are, which Find Players,
-  // Near you and Who's up today read, and the part of the full map in view.
-  // The map shows both; a new load of a kind replaces only its own. Since
-  // migration 98 every load also carries all your friends who follow each
-  // other with you, wherever they are (so a load of either kind keeps them),
-  // and the server sends anyone else only near your own shared spot.
+  // What the map's last load brought. Each answer is the whole list, whichever
+  // part of the map was asked for: you and the friends who follow each other
+  // with you, while they are up (migration 189). So it replaces what was held.
   const seenAround = useRef<Record<ID, LastSeen>>({});
-  const seenInView = useRef<Record<ID, LastSeen>>({});
   const seenFor = useRef<ID | null>(null);
   // Goes up once the server has forgotten your spot (Location off): a load
   // asked for before then may still carry strangers near it, and is dropped.
   const spotGen = useRef(0);
-  // Each view asked for gets the next number: only the newest view's answer is kept,
-  // so a slow answer for where the map was cannot replace the one for where it is.
-  const viewSeq = useRef(0);
+  // Each load gets the next number: once a newer one has answered, an older answer still on its way is dropped.
+  const seenSeq = useRef(0);
+  const seenHeard = useRef(0);
   /**
    * The distances for the rings just loaded (migration 120), laid on in the
    * background so the pins never wait for them. Each lands only on a ring
@@ -5204,19 +5200,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       return changed ? out : rec;
     };
-    const around = withMiles(seenAround.current);
-    const inView = withMiles(seenInView.current);
-    if (around === seenAround.current && inView === seenInView.current) return;
-    seenAround.current = around;
-    seenInView.current = inView;
-    const merged = { ...around, ...inView };
+    const merged = withMiles(seenAround.current);
+    if (merged === seenAround.current) return;
+    seenAround.current = merged;
     const fresh = Object.fromEntries([...asked.keys()].filter((id) => merged[id]).map((id) => [id, merged[id]]));
     setState((prev) => ({ ...prev, lastSeen: merged, users: withMapRings(prev.users, merged, me, fresh) }));
   }, []);
   const loadLastSeen = useCallback(async (view?: { minLat: number; minLng: number; maxLat: number; maxLng: number } | null): Promise<boolean> => {
     const me = stateRef.current.currentUserId;
     if (!live(me)) return true;
-    if (seenFor.current !== me) { seenFor.current = me; seenAround.current = {}; seenInView.current = {}; }
+    if (seenFor.current !== me) { seenFor.current = me; seenAround.current = {}; }
     // Location off that never reached the server: try the forget again first. Until it
     // goes through, your own row stays off your map, as the switch says.
     let stillShown = false;
@@ -5224,17 +5217,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (await forgetWhereYouAre()) {
         writeForgetPending(null);
         spotGen.current += 1;
-        seenInView.current = Object.fromEntries(Object.entries(seenInView.current).filter(([, r]) => r.mutual));
       } else stillShown = true;
       if (stateRef.current.currentUserId !== me) return false;
     }
     const gen = spotGen.current;
-    const seq = view ? ++viewSeq.current : 0;
+    const seq = ++seenSeq.current;
     // The map's own function first (migration 63): each pin where you may see
     // it. A database without it yet answers 'missing', and the map reads the
     // old table (everyone about a kilometre out) the way it always has.
     let rows: LastSeen[] | null = null;
     let mapLive = stateRef.current.mapLive;
+    let here: { lat: number; lng: number } | null = null;
     if (mapLive !== false) {
       // Round you: about 80 km each way (the tray lists people up to 50
       // miles out), from the phone's fix or else your own last spot, or else
@@ -5250,13 +5243,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const self = s.users.find((u) => u.id === me);
       const town = self?.cityAt ?? (self?.location ? placeFor(self.location) : undefined);
       const from = s.detectedCoords ?? (s.lastSeen[me!] ? { lat: s.lastSeen[me!].lat, lng: s.lastSeen[me!].lng } : null) ?? (town ? { lat: town.lat, lng: town.lng } : null);
+      here = from;
       const around = from ? { minLat: from.lat - 0.75, maxLat: from.lat + 0.75, minLng: from.lng - Math.min(1, 0.75 / Math.max(0.2, Math.cos((from.lat * Math.PI) / 180))), maxLng: from.lng + Math.min(1, 0.75 / Math.max(0.2, Math.cos((from.lat * Math.PI) / 180))) } : null;
       const got = await remote.fetchMapPlayers(view ?? around);
       if (got === 'missing') mapLive = false;
       else { if (got) mapLive = true; rows = got; }
     }
     if (mapLive === false) rows = await remote.fetchLastSeen();
-    if (stateRef.current.currentUserId !== me || spotGen.current !== gen || (view && seq !== viewSeq.current)) return false;
+    if (stateRef.current.currentUserId !== me || spotGen.current !== gen || seq < seenHeard.current) return false;
     // Live, and the settings row said nothing (an account with no settings saved yet): never chosen.
     if (mapLive !== stateRef.current.mapLive || (mapLive && stateRef.current.mapVisibility === undefined && stateRef.current.remoteLoaded)) {
       setState((prev) => ({ ...prev, mapLive, mapVisibility: mapLive && prev.mapVisibility === undefined && prev.remoteLoaded ? null : prev.mapVisibility }));
@@ -5268,16 +5262,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // the pins are up, never before; until it answers, a ring that has not
     // changed keeps the distance it had, so a card never blinks its line.
     const known = stateRef.current.lastSeen;
-    const loaded = Object.fromEntries(rows.filter((r) => !(stillShown && r.userId === me)).map((r) => {
+    seenHeard.current = seq;
+    const loaded = Object.fromEntries(rows.filter((r) => !(stillShown && r.userId === me)).map((row) => {
+      const r = withFriendEnd(row, here);
       const was = known[r.userId];
       return [r.userId, r.openUntil && was?.openMiles && was.openUntil === r.openUntil ? { ...r, openMiles: was.openMiles } : r];
     }));
-    // The old table answers for everywhere at once: it replaces both.
-    if (mapLive === false) { seenAround.current = loaded; seenInView.current = {}; }
-    else if (view) seenInView.current = loaded;
-    else seenAround.current = loaded;
-    const merged = { ...seenAround.current, ...seenInView.current };
-    setState((prev) => ({ ...prev, lastSeen: merged, lastSeenLoaded: true, users: withMapRings(prev.users, merged, me, mapLive === true ? loaded : null) }));
+    seenAround.current = loaded;
+    setState((prev) => ({ ...prev, lastSeen: loaded, lastSeenLoaded: true, users: withMapRings(prev.users, loaded, me, mapLive === true ? loaded : null) }));
     if (me) { mapCopyFailed.current = null; dropMapCopy(me, true); }
     if (mapLive === true && me) void addOpenMiles(loaded, me);
     return true;
@@ -5296,7 +5288,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // court's card and a live session stop saying friends see you playing, as Location off does.
     const leaveCourts = () => {
       if (v !== 'none') return;
-      if (me) { delete seenAround.current[me]; delete seenInView.current[me]; }
+      if (me) delete seenAround.current[me];
       setState((prev) => (prev.currentUserId !== me ? prev : {
         ...prev,
         // Not now: your check-in goes too (the server drops it, migration 189).
@@ -5466,7 +5458,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     dropPeopleShots();
     forgetPlaces(me);
     delete seenAround.current[me];
-    delete seenInView.current[me];
     // Gone from this phone's map at once, and an "I'm playing here" with it (owner, Dec 25: Turn off ends everything
     // friends can see, for Apple's review; from Oct 30 it had run on till its own time, migration 209).
     const wasAt = Object.keys(stateRef.current.courtNow).filter((id) => stateRef.current.courtNow[id]?.youHere);
@@ -7024,11 +7015,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!me || !live(me)) { await new Promise((resolve) => setTimeout(resolve, 500)); return true; }
     const before = stateRef.current.feed;
     void refreshSessionTags();
+    void loadLastSeen();
     if (await loadRemote(me, undefined, true)) { await drawn(() => stateRef.current.feed !== before); return true; }
     // An open on the saved copy that could not refresh has already said so.
     if (!quiet && (stateRef.current.remoteLoaded || !stateRef.current.snapshotShown)) showToast({ title: 'Can’t refresh right now', body: 'Check your connection, then pull down to try again.', icon: 'cloud-offline-outline' });
     return false;
-  }, [loadRemote, drawn, refreshSessionTags]);
+  }, [loadRemote, drawn, refreshSessionTags, loadLastSeen]);
 
   /** "Yes, these were tennis" (migration 193): the server logs them; the sessions and their posts come back with a fresh load. */
   const confirmUnsureTennis = useCallback(async (): Promise<{ logged: number; learned: boolean } | null> => {
@@ -10462,7 +10454,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // Your own pin goes from this phone's map at once as well, and where your card was, with its pictures.
       const self = stateRef.current.currentUserId;
       if (self) forgetPlaces(self);
-      if (self) { delete seenAround.current[self]; delete seenInView.current[self]; }
+      if (self) delete seenAround.current[self];
       setState((prev) => ({
         ...prev, locationEnabled: false, locationAsked: true, detectedLocation: null, detectedCoords: null,
         lastSeen: self && prev.lastSeen[self] ? Object.fromEntries(Object.entries(prev.lastSeen).filter(([id]) => id !== self)) : prev.lastSeen,
@@ -10470,12 +10462,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         ...outOfCourts(prev),
       }));
       if (live(self)) {
-        // Since migration 98 nobody counts as near someone with no spot of
-        // their own: once the server has forgotten yours, the map is asked
-        // again (you and your friends), and what the full map last brought
-        // for its view keeps only your friends, so strangers loaded a moment
-        // ago do not stay on the pins and in the tray until the next pan. A
-        // load asked for before the server forgot is dropped when it lands.
+        // Once the server has forgotten your spot, the map is asked again
+        // (you and your friends). A load asked for before the server forgot
+        // is dropped when it lands.
         // Kept on this device until the server has it, so a failed forget is tried again (loadLastSeen).
         writeForgetPending(self);
         void forgetWhereYouAre().then((ok) => {
@@ -10486,7 +10475,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
           }
           writeForgetPending(null);
           spotGen.current += 1;
-          seenInView.current = Object.fromEntries(Object.entries(seenInView.current).filter(([, r]) => r.mutual));
           return loadLastSeen();
         }).catch(() => undefined);
       }

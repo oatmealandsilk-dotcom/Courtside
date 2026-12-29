@@ -1,5 +1,6 @@
 import type { ID, LastSeen } from '../types';
 import { DEMO_PARK } from './courts';
+import { checkInEnds } from '@/features/players/checkIn';
 import { endOfToday } from '@/features/players/openToHit';
 import { SIM_LIFE, SIM_NO_ONE_OPEN, simMoved, simTownOf } from './simTown';
 
@@ -31,10 +32,11 @@ const DEMO_SEEN: LastSeen[] = [
   { userId: 'u-omar', ...atPark(2, 'Bellwood Recreation Center'), city: SEEN_CITY, seenAt: minutesAgo(48), mutual: true },
   { userId: 'u-marcus', ...atPark(1, 'Alder Park'), city: SEEN_CITY, seenAt: minutesAgo(25), mutual: true, hereUntil: hereTill(25, 120) },
 ];
+const until = checkInEnds().toISOString();
 /** The simulator's pictures of the card alive only (simTown SIM_LIFE): 'busy', Omar up to hit on his own, at no court; 'quiet', nobody. */
 const SIM_SEEN: LastSeen[] | null = SIM_LIFE === 'quiet' ? []
   : SIM_LIFE === 'busy' ? DEMO_SEEN.map((r) => (r.userId === 'u-omar' ? { userId: 'u-omar', ...simMoved(34.0708, -118.2077), place: 'exact' as const, city: SEEN_CITY, seenAt: minutesAgo(9), openUntil: endOfToday(), mutual: true } : r))
     : null;
 /** What some of them wrote by their face while up to hit (migration 270). */
 export const demoHitNotes: Record<ID, string> = SIM_NO_ONE_OPEN ? {} : { 'u-sam': 'After 6, anyone 3.5?', 'u-noor': 'Need one more for doubles' };
-export const demoLastSeen: Record<ID, LastSeen> = Object.fromEntries((SIM_SEEN ?? DEMO_SEEN).filter(() => !SIM_NO_ONE_OPEN).map((r) => [r.userId, r]));
+export const demoLastSeen: Record<ID, LastSeen> = Object.fromEntries((SIM_SEEN ?? DEMO_SEEN).filter(() => !SIM_NO_ONE_OPEN).map((r) => [r.userId, { ...r, until }]));

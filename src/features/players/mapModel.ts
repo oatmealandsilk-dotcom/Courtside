@@ -23,7 +23,8 @@ import { townLabel, useTownPlayers, type TownPlayer } from '@/features/players/n
 import { useApp } from '@/store/AppContext';
 import { levelsClose } from '@/lib/badges';
 import { useFindable } from '@/features/people/findable';
-import { friendUp, friendUpEnds } from '@/features/players/friendUp';
+import { friendUp, friendUpEnds, friendUpOver } from '@/features/players/friendUp';
+import { useOpenClock } from '@/features/players/useOpenClock';
 import { isOpenToHit, laterUntil } from '@/features/players/openToHit';
 import { mapPeopleOn } from '@/features/players/mapPeople';
 import { show as showToast } from '@/lib/toast';
@@ -436,6 +437,8 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
     // An answer that failed (or was overtaken) lets the next small pan here ask again.
     void actions.loadLastSeen(area).catch(() => false).then((ok) => { if (!ok && lastArea.current === area) lastArea.current = null; });
   }, [card, loadLitIn, actions.loadLastSeen]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A friend whose Up to hit has ended is no longer placed, from that moment.
+  const seenNow = useOpenClock(useMemo(() => Object.values(lastSeen).map((row) => friendUpEnds(row)), [lastSeen]));
   // People on the map off (mapPeople, Dec 6, Apple 5.1.2(i)): nobody is placed, so no pin, face, "+N", card friend,
   // tray row by distance or player card is ever made from a spot; lastSeen still feeds Open to hit (a list, not a map).
   const ranked = useMemo<Placed[]>(
@@ -443,7 +446,7 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
       .flatMap((user) => {
         const seen = lastSeen[user.id];
         const at = positionFor(user, seen);
-        if (!at) return [];
+        if (!at || (seen && friendUpOver(seen))) return [];
         const court = seen?.place === 'court' && seen.courtId ? { id: seen.courtId, name: seen.courtName || 'Tennis courts' } : undefined;
         // Miles to the spot they shared, not to the nudged pin, so a player
         // reads the same distance here as under Near you on Community.
@@ -452,7 +455,7 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
       })
       // In the order the distances read: a rough "~1 mi" never after "1.1 mi".
       .sort((a, b) => spotMilesKey(a.miles, a.rough) - spotMilesKey(b.miles, b.rough) || a.miles - b.miles)),
-    [players, home, lastSeen, followingIds],
+    [players, home, lastSeen, followingIds, seenNow], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const inTown = useMemo(() => ranked.filter((p) => p.miles <= IN_TOWN_MILES), [ranked]);
 
