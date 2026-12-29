@@ -107,8 +107,11 @@ Deno.serve(async (req) => {
       // on hold (the coach can't answer it) and the admins are told.
       const dispute = event.data.object;
       const r = await bookingFor({ payment_intent: dispute.payment_intent, metadata: null });
-      // Not a booking: a Shop order's payment.
-      if (!r) await markShopMoney(null, intentOf(dispute), { dispute: 'open' });
+      // Not a booking: a Shop order's payment. As it stands now, since this message can arrive after the one that closed it.
+      if (!r) {
+        const { status } = await stripe.disputes.retrieve(dispute.id);
+        await markShopMoney(null, intentOf(dispute), { dispute: status === 'lost' ? 'lost' : status === 'won' || status === 'warning_closed' ? 'won' : 'open' });
+      }
       if (r && !r.disputed_at) {
         const { error } = await admin.from('coaching_requests').update({ disputed_at: new Date().toISOString() }).eq('id', r.id);
         if (error) throw new Error(error.message);

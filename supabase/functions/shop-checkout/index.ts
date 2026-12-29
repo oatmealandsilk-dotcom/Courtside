@@ -89,23 +89,35 @@ Deno.serve(async (req) => {
       if (!(await takeRate(admin, 'shop-checkout', user.id, 20, 3600))) throw new Plain('That’s a lot of tries. Wait a little and try again.', 429);
       // Stripe's messages have to reach us before any money is taken (Admin → Coaches and payments → Finish Stripe setup).
       if (!(await webhookSecret('bookings'))) throw new Plain('Payments are not switched on yet.', 503);
-      // Their earlier pay pages for this piece are closed first, so it can't be paid for twice. One that turns out to be
-      // paid is that order: they are taken to it, not asked to pay again.
-      const { data: open, error: openError } = await admin.from('shop_orders').select(ORDER).eq('buyer_id', user.id).eq('item_id', String(body.itemId ?? ''))
-        .eq('live', LIVE).is('paid_at', null).not('stripe_session_id', 'is', null).gt('created_at', new Date(Date.now() - 3_600_000).toISOString());
-      if (openError) throw new Error(openError.message);
-      for (const old of open ?? []) {
-        try { await stripe.checkout.sessions.expire(old.stripe_session_id!); } catch {
-          if (await settle(old)) return json({ paid: true, orderId: old.id });
-          const s = await stripe.checkout.sessions.retrieve(old.stripe_session_id!);
-          if (s.status !== 'expired') throw new Plain('Your last payment is still going through. Wait a minute, then look again.', 409);
-        }
-      }
       const { data: order, error } = await admin.rpc('shop_order_start', {
         p_buyer: user.id, p_item: String(body.itemId ?? ''), p_size: String(body.size ?? ''), p_code: String(body.code ?? ''), p_live: LIVE,
       });
       if (error) throw new Error(error.message);
       if (order.error) throw new Plain(REFUSED[order.error] ?? REFUSED.off);
+      const drop = (id: string) => admin.from('shop_orders').delete().eq('id', id).is('paid_at', null);
+      // Their earlier pay pages for this piece are closed first, so it can't be paid for twice. Looked for once this order
+      // is on file, so of two started at the same moment at least one sees the other. One that turns out to be paid is that
+      // order: they are taken to it, not asked to pay again.
+      const { data: open, error: openError } = await admin.from('shop_orders').select(`${ORDER}, created_at`).eq('buyer_id', user.id).eq('item_id', String(body.itemId ?? ''))
+        .eq('live', LIVE).is('paid_at', null).neq('id', order.id).gt('created_at', new Date(Date.now() - 3_600_000).toISOString());
+      if (openError) { await drop(order.id); throw new Error(openError.message); }
+      for (const old of open ?? []) {
+        try {
+          if (!old.stripe_session_id) {
+            // Being set up this very moment, somewhere else.
+            if (Date.now() - Date.parse(old.created_at) < 2 * 60_000) throw new Plain('This is already open in another window. Pay there, or wait two minutes.', 409);
+            continue;
+          }
+          const s = await stripe.checkout.sessions.expire(old.stripe_session_id).catch(() => stripe.checkout.sessions.retrieve(old.stripe_session_id!));
+          if (s.payment_status === 'paid') {
+            await markShopPaid(s);
+            await drop(order.id);
+            return json({ paid: true, orderId: old.id });
+          }
+          if (s.status !== 'expired') throw new Plain('Your last payment is still going through. Wait a minute, then look again.', 409);
+          await drop(old.id);
+        } catch (e) { await drop(order.id); throw e; }
+      }
       const back = safeBack(body.back);
       const words = `${order.name}, ${order.colour}${order.size === 'One size' ? '' : `, ${order.size}`}`;
       let session;
@@ -147,7 +159,7 @@ Deno.serve(async (req) => {
           expires_at: Math.floor(Date.now() / 1000) + 31 * 60,
         });
       } catch (e) {
-        await admin.from('shop_orders').delete().eq('id', order.id).is('paid_at', null);
+        await drop(order.id);
         throw e;
       }
       const { error: kept } = await admin.from('shop_orders').update({ stripe_session_id: session.id }).eq('id', order.id);

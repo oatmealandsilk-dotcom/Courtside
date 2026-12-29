@@ -72,9 +72,9 @@ export default function AdminShop() {
       : (draft.shipping.trim() && shipping === null) ? 'Shipping is $0 to $50.'
         : draft.who !== 'off' && (discount === null || cut === null || shipping === null) ? 'Fill in all three amounts to switch codes on.' : '';
   const save = () => run('settings', () => shopAdmin.save({ who: draft!.who, discountPercent: discount, cutPercent: cut, shippingCents: shipping }), 'Saved');
-  const notReady = payments === undefined ? '' : payments === null ? 'The checkout isn’t set up on the server yet, so nobody can pay with a code.'
+  const notReady = payments === undefined ? '' : payments === null ? 'Couldn’t reach the checkout. It may not be set up on the server yet; until it is, nobody can pay with a code.'
     : !payments.stripe ? 'Stripe isn’t connected yet, so nobody can pay with a code.'
-      : !payments.webhook ? 'Stripe setup isn’t finished: open Coaches and payments and press Finish Stripe setup. Until then nobody can pay with a code.'
+      : !payments.webhook ? 'Stripe setup isn’t finished: open Coaches and payments and press Finish. Until then nobody can pay with a code.'
         : !payments.live ? 'Stripe is in test mode, so only admins can pay, with pretend money. Keep this on Admins until it’s real.' : '';
   // A worked example on a real piece, so the two percentages can be seen as dollars before they go live.
   const example = items?.find((i) => i.price !== undefined && !i.soon);
@@ -104,7 +104,7 @@ export default function AdminShop() {
 
           <DottedRule />
           <Text style={styles.section}>Orders</Text>
-          <Text style={styles.note}>Order each one at Printful, sent to the address on its payment in Stripe, then mark it.</Text>
+          <Text style={styles.note}>Order each one at Printful, sent to the address on its payment in Stripe, then mark it. Any money you give back in Stripe lowers the affiliate’s share too.</Text>
           {data.orders.length ? data.orders.map((o, i) => (
             <View key={o.id} style={[styles.row, i > 0 && styles.line]}>
               <View style={styles.words}>

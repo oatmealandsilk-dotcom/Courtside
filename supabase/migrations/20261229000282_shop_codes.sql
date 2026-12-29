@@ -230,7 +230,7 @@ begin
         select o.paid_at, (o.placed_at is null and o.refunded_at is null) as waiting,
                jsonb_strip_nulls(jsonb_build_object('id', o.id, 'item', o.item_name, 'colour', o.colour, 'size', o.size, 'code', o.code,
                  'listCents', o.list_cents, 'priceCents', o.price_cents, 'shippingCents', o.shipping_cents, 'totalCents', o.total_cents,
-                 'cutCents', o.cut_cents, 'live', o.live, 'paymentIntent', o.payment_intent_id, 'paidAt', o.paid_at,
+                 'cutCents', case when o.refunded_at is not null then 0 else round(greatest(o.price_cents - o.refunded_cents, 0) * o.cut_percent / 100.0)::int end, 'live', o.live, 'paymentIntent', o.payment_intent_id, 'paidAt', o.paid_at,
                  'placedAt', o.placed_at, 'refundedAt', o.refunded_at, 'refundedCents', nullif(o.refunded_cents, 0), 'disputedAt', o.disputed_at,
                  'buyer', b.handle, 'affiliate', a.handle)) as j
           from public.shop_orders o
