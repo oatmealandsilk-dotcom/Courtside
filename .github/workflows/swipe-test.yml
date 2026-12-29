@@ -34,6 +34,7 @@ jobs:
       - name: This code in that build
         run: |
           [ ${{ matrix.code }} = fixed ] || git checkout -q 148c03908c820b5bd615561b08918c06c3a885bb~1 -- src app
+          python3 .github/swipe-test/patch.py
           npm ci --no-audit --no-fund 2>&1 | tail -1
           mkdir -p out; app=$(ls -d "$PWD"/built/*.app)
           npx expo export:embed --entry-file node_modules/expo-router/entry.js --platform ios --dev false --reset-cache --bundle-output out/main.jsbundle --assets-dest "$app" > out/bundle.log 2>&1 || { tail -30 out/bundle.log; exit 1; }
