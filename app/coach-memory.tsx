@@ -8,6 +8,7 @@ import { Button, EmptyState, Screen } from '@/components/ui';
 import { fetchCoachMemory, clearCoachMemory, type CoachMemory } from '@/data/api';
 import { useAiCoachOn } from '@/features/aiCoach/switch';
 import { useAiCoachConsent } from '@/features/aiCoach/consent';
+import { clearPlanReminders } from '@/features/aiCoach/planReminder';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { relativeAgo } from '@/lib/format';
 import { confirm } from '@/lib/confirm';
@@ -49,7 +50,9 @@ function CoachMemoryScreen() {
       setError('');
       const ok = await consent.withdraw().catch(() => false);
       setStopping(false);
-      if (!ok) setError('That did not go through. Check your connection and try again.');
+      if (!ok) { setError('That did not go through. Check your connection and try again.'); return; }
+      // Its morning alerts stop with it.
+      void clearPlanReminders();
     } });
   };
 

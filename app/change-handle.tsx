@@ -68,7 +68,7 @@ export default function ChangeHandle() {
     if (!canSave) return;
     confirm({
       title: `Change to @${handle}?`,
-      message: `You can’t change it again for ${WAIT_DAYS} days. @${current} is kept for you for 14 days.`,
+      message: `You can’t change it again for ${WAIT_DAYS} days. Nobody else can take @${current} for 14 days.`,
       confirmLabel: 'Change',
       onConfirm: async () => {
         setBusy(true);
@@ -139,7 +139,7 @@ export default function ChangeHandle() {
 
         <View style={styles.card}>
           <Rule icon="calendar-outline" head={`Once every ${WAIT_DAYS} days`} body="So a username keeps meaning someone. After a change, the next one opens a month later." />
-          <Rule line icon="shield-checkmark-outline" head="Your old one is held for 14 days" body="Nobody else can take it in that time, so you can change back." />
+          <Rule line icon="shield-checkmark-outline" head="Your old one is held for 14 days" body="Nobody else can take it in that time." />
           <Rule line icon="link-outline" head="Your invite links keep working" body="Links with your old username still bring people to you. Old @mentions of it stop linking." />
         </View>
 

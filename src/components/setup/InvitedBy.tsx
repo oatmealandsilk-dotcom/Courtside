@@ -249,7 +249,7 @@ export function InvitedBy({ initial, search, preview, claim, skipLabel = 'No one
   return (
     <View style={styles.page} accessibilityViewIsModal>
       <CourtGlowBand bleed={0} />
-      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'web' ? undefined : 'padding'}>
         <View style={[styles.body, { paddingTop: insets.top + spacing.xxl }]}>
           {/* The court draws itself as the screen opens: CourtSide's mark, the one moment that moves on its own. Kept
               through both states, so nothing slides when it saves. */}
