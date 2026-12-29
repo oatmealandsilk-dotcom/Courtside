@@ -251,7 +251,8 @@ export default function CoachStudio() {
     }
   };
 
-  const priceCents = draft ? Math.round(Number(draft.price.replace(/[^0-9.]/g, '')) * 100) : 0;
+  // "9,50" is nine and a half, as number keys in much of Europe type it; "1,000" is still a thousand.
+  const priceCents = draft ? Math.round(Number(draft.price.trim().replace(/,(\d{1,2})$/, '.$1').replace(/[^0-9.]/g, '')) * 100) : 0;
   const draftOk = !!draft && draft.title.trim().length >= 2 && priceCents >= 500 && priceCents <= 100000;
   // What the coach keeps: the price, less CourtSide's share, worked out the
   // same way as the server does. Stripe's card fee comes out of CourtSide's
