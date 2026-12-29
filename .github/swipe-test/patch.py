@@ -18,4 +18,5 @@ for a, b in [("  const [box, setBox] = useState({ w: 0, h: 0 });\n", "  const [b
     assert f.count(a) == 1, (a, f.count(a)); f = f.replace(a, b)
 open(p, 'w').write(s[:i] + f + s[j:])
 
-ed('src/components/TabsPager.tsx', [("        if (onStrip(t.absoluteX, t.absoluteY, down.value.at)) state.fail();\n", "        runOnJS(simLog)(`[t] tabs down, photos known ${onStrip(t.absoluteX, t.absoluteY, down.value.at)}`);\n        if (onStrip(t.absoluteX, t.absoluteY, down.value.at)) state.fail();\n")])
+ed('src/components/TabsPager.tsx', [("        if (onStrip(t.absoluteX, t.absoluteY, down.value.at)) state.fail();\n", "        runOnJS(simLog)(`[t] tabs down, photos known ${onStrip(t.absoluteX, t.absoluteY, down.value.at)}, ${down.value.at - stripTouch.value.at} ms`);\n        if (onStrip(t.absoluteX, t.absoluteY, down.value.at)) state.fail();\n")])
+ed('src/components/TabsPager.tsx', [("claimedDepth, onStrip,", "claimedDepth, onStrip, stripTouch,")])
