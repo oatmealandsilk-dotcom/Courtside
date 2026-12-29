@@ -4081,6 +4081,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     remembered.then((savedAccounts) => { if (!cancelled) setState(withAccounts(savedAccounts)); });
     const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (cancelled) return;
+      if (event === 'USER_UPDATED' && session && remoteAuth.putBackAfterLogOut(session)) return;
       const goingOut = !!session && loggingOut.current?.id === session.user.id;
       // Every fresh session (and every rotated token) is kept, so this login
       // can be picked again later without a password.
@@ -4111,6 +4112,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       if (event === 'SIGNED_OUT') {
         loginEnded.current += 1;
+        // Logged out in another tab: the saved logins are as that tab left them.
+        if (Platform.OS === 'web') void listSavedAccounts().then((savedAccounts) => { if (!cancelled) setState(withAccounts(savedAccounts)); });
         // Truly signed out (the session was ended, here or from another phone): this
         // iPhone's own "Workout detected" alerts stop too (build 15, workoutWatch).
         void stopWorkoutWatch();
@@ -4749,7 +4752,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (!goes || loggingOut.current !== goes) return;
         loggingOut.current = null;
         // Once more: another tab on this account may have saved it again meanwhile.
-        if (goes.forget) void forgetAccount(goes.id).catch(() => undefined);
+        // (Not when it has signed back in there: the saved one is that new login.)
+        if (goes.forget) void storedLoginId().then((id) => (id === goes.id ? undefined : forgetAccount(goes.id).then((savedAccounts) => setState(withAccounts(savedAccounts))))).catch(() => undefined);
       });
     if (endLogin && leaving) void forgetAccount(leaving).catch(() => undefined);
     // Nor this iPhone's own "Workout detected" alerts (build 15, workoutWatch): only signing out

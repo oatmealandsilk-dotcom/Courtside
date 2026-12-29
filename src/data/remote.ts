@@ -176,6 +176,8 @@ async function storedLogin(): Promise<{ access_token: string; refresh_token: str
     return kept?.access_token && kept.refresh_token ? { access_token: kept.access_token, refresh_token: kept.refresh_token } : null;
   } catch { return null; }
 }
+/** Logins logged out of since the app opened, by their refresh token: a save still on its way when they went must not put one back. */
+const goneLogins = new Set<string>();
 async function forgetLocalSession() {
   const client = need();
   const key = (client.auth as unknown as { storageKey?: string }).storageKey;
@@ -6653,7 +6655,18 @@ export const auth = {
     // Supabase's own sign-out ends it there too, which threw away the token
     // the sign-in screen keeps for this account, and tapping the account
     // then failed with "Invalid Refresh Token".
+    const kept = await storedLogin();
+    if (kept) goneLogins.add(kept.refresh_token);
     await forgetLocalSession();
+  },
+  /**
+   * A change to the account (its email, its agreement) writes the whole login back once the server answers, even one
+   * logged out of meanwhile. True when this is such a login, which is then taken off the device again.
+   */
+  putBackAfterLogOut(session: { refresh_token: string }): boolean {
+    if (!goneLogins.has(session.refresh_token)) return false;
+    void storedLogin().then((kept) => (kept && goneLogins.has(kept.refresh_token) ? forgetLocalSession() : undefined));
+    return true;
   },
   /**
    * Logs out and ends this login on the server too (only this one: the
@@ -6664,6 +6677,7 @@ export const auth = {
     const client = need();
     // Off this device first, and the server told after (below), so a slow answer holds nothing up.
     const kept = await storedLogin();
+    if (kept) goneLogins.add(kept.refresh_token);
     await forgetLocalSession();
     // The client is told too, which signs out the site's other tabs. With nothing kept this asks the server nothing.
     // `still`: nobody has signed in since; once someone has, the login on this device is theirs.
@@ -6672,7 +6686,9 @@ export const auth = {
     // On a client of its own, so it can only ever end the login that was here.
     const own = kept ? throwawayAuthClient() : null;
     if (!own || !kept) return;
-    await own.auth.setSession(kept).then(() => own.auth.signOut({ scope: 'local' })).catch(() => undefined);
+    const told = await own.auth.admin.signOut(kept.access_token, 'local').then(({ error }) => !error, () => false);
+    // Refused, as for a login an hour old: renewed first, then ended.
+    if (!told) await own.auth.setSession(kept).then(() => own.auth.signOut({ scope: 'local' })).catch(() => undefined);
   },
   /**
    * Signs in as a remembered account from its refresh token, replacing whoever
