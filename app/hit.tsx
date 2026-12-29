@@ -183,7 +183,7 @@ function Hit() {
           <Press accessibilityRole="button" accessibilityLabel="Cancel" onPress={() => goBack()} hitSlop={4} style={styles.iconButton}>
             <Ionicons name="close" size={24} color="white" />
           </Press>
-          <Press accessibilityRole="button" accessibilityLabel="Retake" onPress={retake} style={styles.retake}>
+          <Press accessibilityRole="button" accessibilityLabel="Retake" hitSlop={4} onPress={retake} style={styles.retake}>
             <Ionicons name="refresh" size={16} color="white" />
             <Text style={styles.retakeText}>Retake</Text>
           </Press>
