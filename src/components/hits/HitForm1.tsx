@@ -431,13 +431,13 @@ const styleDefinitions = StyleSheet.create({
   // Game.
   pills: { flexDirection: 'row', gap: spacing.sm },
   pill: { minHeight: 44, paddingHorizontal: 14, borderRadius: radius.chip, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
-  pillFill: { flex: 1, paddingHorizontal: spacing.xs },
+  pillFill: { flex: 1, paddingHorizontal: 2 },
   // Clean only (useEdged): an unpicked pill's ring in the hairline's colour, the same width as a chosen one's, so nothing shifts.
   pillEdge: { borderColor: colors.border },
   // Chosen, anywhere on the sheet: the brand's pale tint and a ring in the brand, the words in ink.
   chosen: { backgroundColor: colors.brandDim, borderColor: colors.brand },
   pillText: { ...font('500'), fontSize: 15, color: colors.textMuted, fontVariant: ['tabular-nums'] },
-  pillTight: { fontSize: 14 },
+  pillTight: { fontSize: 13, letterSpacing: -0.2 },
   pillTextOn: { ...font('600'), color: colors.text },
   settingHint: { ...typography.small, fontSize: 14, lineHeight: 19, color: colors.textMuted },
   track: { flexDirection: 'row', padding: 3, gap: 2, borderRadius: radius.chip, backgroundColor: colors.surface },

@@ -302,20 +302,22 @@ function InviteList({ focus, onClose, picked, onPicked, first, today }: Picks & 
 /** The three answers once inviting is its own part: anyone (with a spot kept for whoever you invite), your invites first, or only them. */
 export const whoElse = (forFriends: boolean): { value: Exclude<HitAudience, 'save_spot'>; title: string; line: string }[] => [
   { value: 'everyone', title: forFriends ? 'Followers' : 'Anyone', line: `${forFriends ? EVERYONE_FRIENDS_LINE : 'Anyone sees it in Open hits and on the map.'} People you invite get a spot saved for up to 3 hours.` },
-  ...AUDIENCES.flatMap((a) => (a.value === 'invite_first' || a.value === 'invite_only' ? [{ value: a.value, title: a.title, line: a.line }] : [])),
+  ...AUDIENCES.flatMap((a) => (a.value === 'invite_first' || a.value === 'invite_only' ? [{ value: a.value, title: a.title, line: forFriends && a.value === 'invite_first' ? 'Your invites get first go, then it opens to your followers.' : a.line }] : [])),
 ];
 
+type WhoFacts = { value: HitAudience; forFriends: boolean; /** It starts too soon for a first go (within 3 hours). */ opensNow: boolean; /** Your groups can see it too. */ groups: boolean; /** Its court has a place on the map. */ mapped: boolean };
 /** What each answer means, in one short line under the choices. */
-const whoMeans = (value: HitAudience, forFriends: boolean) => (value === 'invite_only' ? 'No one else sees it.'
-  : value === 'invite_first' ? 'Your invites get first go, then everyone.'
-    : forFriends ? EVERYONE_FRIENDS_LINE : 'It shows in Open hits and on the map.');
+const whoMeans = ({ value, forFriends, opensNow, groups, mapped }: WhoFacts) => (value === 'invite_only' ? (groups ? 'Only your invites and your groups see it.' : 'No one else sees it.')
+  : value === 'invite_first' ? (opensNow ? 'It starts soon, so it opens right away.' : `Your invites get first go, then ${forFriends ? 'your followers' : 'everyone'}.`)
+    : forFriends ? EVERYONE_FRIENDS_LINE : mapped ? 'It shows in Open hits and on the map.' : 'It shows in Open hits.');
 const WHO_SHORT: Record<Exclude<HitAudience, 'save_spot'>, string> = { everyone: 'Anyone', invite_first: 'Invites first', invite_only: 'Invites only' };
 
 /**
  * Who can join, straight on the sheet (Dec 28, owner: it "just shouldn't be like you have to like navigate around and …
  * click a whole lot of buttons to find out … what you're trying to limit"): it was a line of small print that opened a menu.
  */
-export function WhoPills({ value, onChange, forFriends, disabled = false }: { value: HitAudience; onChange: (v: HitAudience) => void; forFriends: boolean; disabled?: boolean }) {
+export function WhoPills({ onChange, disabled = false, ...facts }: WhoFacts & { onChange: (v: HitAudience) => void; disabled?: boolean }) {
+  const { value, forFriends } = facts;
   const styles = useThemedStyles(styleDefinitions);
   const edged = useTheme().theme === 'clean';
   const tight = useWindowDimensions().width < 360;
@@ -330,12 +332,12 @@ export function WhoPills({ value, onChange, forFriends, disabled = false }: { va
           return (
             <Pressable key={o.value} accessibilityRole="radio" accessibilityState={{ checked: on, disabled }} aria-checked={on} accessibilityLabel={`${words}. ${o.line}`} disabled={disabled}
               onPress={() => { if (!on) { haptics.untap(); onChange(o.value); } }} style={({ pressed }) => [styles.whoPill, edged && styles.whoEdge, on && styles.whoOn, pressed && !on && styles.dim]}>
-              <Text maxFontSizeMultiplier={TextScale.CHROME} adjustsFontSizeToFit minimumFontScale={0.85} numberOfLines={1} style={[styles.whoText, tight && { fontSize: 14 }, on && styles.whoTextOn]}>{words}</Text>
+              <Text maxFontSizeMultiplier={TextScale.CHROME} adjustsFontSizeToFit minimumFontScale={0.85} numberOfLines={1} style={[styles.whoText, tight && styles.whoTight, on && styles.whoTextOn]}>{words}</Text>
             </Pressable>
           );
         })}
       </View>
-      <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityLiveRegion="polite" style={styles.line}>{whoMeans(value, forFriends)}</Text>
+      <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityLiveRegion="polite" style={styles.line}>{whoMeans(facts)}</Text>
     </View>
   );
 }
@@ -387,9 +389,10 @@ const styleDefinitions = StyleSheet.create({
   // Who can join: the Game's own pills (HitForm1).
   who: { paddingVertical: spacing.md, gap: spacing.sm },
   whoPills: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  whoPill: { flexGrow: 1, flexBasis: 78, minHeight: 44, paddingHorizontal: spacing.xs, borderRadius: radius.chip, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
+  whoPill: { flexGrow: 1, flexBasis: 78, minHeight: 44, paddingHorizontal: 2, borderRadius: radius.chip, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
   whoEdge: { borderColor: colors.border },
   whoOn: { backgroundColor: colors.brandDim, borderColor: colors.brand },
   whoText: { ...font('500'), fontSize: 15, color: colors.textMuted },
+  whoTight: { fontSize: 13, letterSpacing: -0.2 },
   whoTextOn: { ...font('600'), color: colors.text },
 });
