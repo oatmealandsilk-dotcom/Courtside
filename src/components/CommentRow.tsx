@@ -1,7 +1,7 @@
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -17,6 +17,7 @@ import { RemovedActions, RemovedNote } from '@/features/moderation/RemovedNote';
 import { confirm, reportQuestion, useScopedConfirm } from '@/lib/confirm';
 import { relativeTime } from '@/lib/format';
 import * as haptics from '@/lib/haptics';
+import { fromKey } from '@/lib/fromKey';
 import { useAhead } from '@/lib/useAhead';
 import { afterReport } from '@/features/moderation/reportThanks';
 import { useApp } from '@/store/AppContext';
@@ -162,6 +163,8 @@ export function CommentRow({ comment, big = false, plain = false, reply = false,
     confirm({ title: 'Delete this comment?', message: 'It’s removed for everyone.', confirmLabel: 'Delete', destructive: true, onConfirm: () => actions.deleteComment(comment.id) });
   } : undefined;
   const hold = deleteOwn ?? moderate ?? deleteTheirs ?? report;
+  // A keyboard on the website cannot hold: its Enter asks what a hold does, where a tap does nothing of its own.
+  const byKey = Platform.OS === 'web' && hold ? (e: GestureResponderEvent) => { if (fromKey(e)) hold(); } : undefined;
   const holdHint = deleteOwn ? 'Hold to delete it' : moderate ? (comment.removed ? 'Hold to restore it' : 'Hold to take it down') : deleteTheirs ? 'Hold to delete or report it' : report ? 'Hold to report' : undefined;
   return (
     <View style={[styles.row, reply && { marginLeft: replyIndent(big, plain) }]} onLayout={onLayout ? (e) => onLayout(e.nativeEvent.layout.y) : undefined}>
@@ -169,7 +172,7 @@ export function CommentRow({ comment, big = false, plain = false, reply = false,
         <Avatar name={who?.name ?? '?'} seed={who?.avatarSeed ?? comment.authorId} uri={who?.avatarUrl} size={plain ? (reply ? PLAIN_REPLY_FACE : PLAIN_FACE) : reply ? (big ? 30 : 24) : big ? 40 : 32} />
       </Press>
       <View style={styles.body}>
-        <Pressable accessibilityRole={onPressBody || hold ? 'button' : undefined} accessibilityHint={holdHint} onPress={onPressBody} onLongPress={hold} delayLongPress={400} disabled={!onPressBody && !hold} style={({ pressed }) => [styles.bodyPress, pressed && !!hold && styles.bodyHeld]}>
+        <Pressable accessibilityRole={onPressBody || hold ? 'button' : undefined} accessibilityHint={holdHint} onPress={onPressBody ?? byKey} onLongPress={hold} delayLongPress={400} disabled={!onPressBody && !hold} style={({ pressed }) => [styles.bodyPress, pressed && !!hold && styles.bodyHeld]}>
           {/* Who, their streak's flame (3 days or more), when: one line, the name giving way first. */}
           <View style={styles.metaLine}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.name, big && styles.nameBig, plain && styles.namePlain]} numberOfLines={1} onPress={openProfile}>{who?.name ?? 'Unknown'}</Text><OfficialCheck userId={who?.id} size={12} style={styles.flame} />

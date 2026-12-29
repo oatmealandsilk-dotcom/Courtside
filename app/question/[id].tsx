@@ -427,8 +427,9 @@ function QuestionDetail() {
           <MentionSuggestions candidates={tag.rows} onPick={tag.pick} maxHeight={176} />
           <View ref={replyBox} collapsable={false} style={styles.composer}>
             <TextInput maxFontSizeMultiplier={TextScale.BODY} ref={replyInput} autoFocus keyboardType={Platform.OS === 'ios' ? 'twitter' : undefined} onFocus={() => reveal(replyBox.current ?? replyInput.current)} accessibilityLabel="Reply to this thread" placeholder="Add your reply… (@ to tag)" placeholderTextColor={colors.textFaint} multiline maxLength={10000} value={draft} onChangeText={setDraft} onSelectionChange={tag.onSelectionChange} style={styles.replyInput}
-              blurOnSubmit={Platform.OS === 'web' ? true : undefined}
-              onSubmitEditing={Platform.OS === 'web' ? () => submit() : undefined} />
+              // Enter sends on a computer; a phone's return is a new line, in its browser too.
+              blurOnSubmit={isDesktopBrowser() ? true : undefined}
+              onSubmitEditing={isDesktopBrowser() ? () => submit() : undefined} />
             {media ? <AttachedPreview media={media} onRemove={() => setMedia(null)} /> : null}
             <View style={styles.inlineActions}>
               <AttachButton onPick={setMedia} />

@@ -11,7 +11,7 @@ import { holdLightStatusBar } from '@/lib/statusBarStyle';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
 import { setUploadAside, whenLanded } from '@/lib/uploads';
 import { openShareAfterPost, opensAfterPost, warmShareAfterPost } from '@/features/share/afterPost';
-import { router, useLocalSearchParams, useNavigation } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams, useNavigation } from 'expo-router';
 import Reanimated, { Easing, FadeIn, FadeInDown, FadeOut, LinearTransition, SlideInLeft, SlideInRight, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 
 import { MediaPicker, pickPostMedia, type PickedMedia } from '@/components/MediaPicker';
@@ -24,6 +24,8 @@ import { takePendingShot } from '@/features/compose/pendingShot';
 import { markCreateLeaving, registerCreateClose } from '@/features/compose/createMenu';
 import { SheetBackdrop } from '@/components/SheetBackdrop';
 import { HAND_IN_FROM, arrivingHeight, takeHandOver } from '@/components/sheetHandOver';
+import { isDesktopBrowser } from '@/lib/browserDevice';
+import { usePopUpFocus } from '@/lib/popUpFocus';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { Button, Chip, Field, Screen, Toggle } from '@/components/ui';
 import { alsoShowsIn } from '@/features/groups/groupFeed';
@@ -215,7 +217,15 @@ export default function ComposeRoute() {
   }
   // Logged or thrown away since (a reload after Save): the plain log sheet instead.
   if (decided.current === 'gone') return <ToLogSheet />;
-  return <Compose />;
+  return desktop ? <KeysStayIn><Compose /></KeysStayIn> : <Compose />;
+}
+
+const desktop = isDesktopBrowser();
+/** On a computer, a pop-up as a keyboard knows one: Tab stays in it, never on the page behind, and the focus goes back to what opened it. */
+function KeysStayIn({ children }: { children: React.ReactNode }) {
+  const box = useRef<View>(null);
+  usePopUpFocus(box, { into: true, keep: true, active: useIsFocused() });
+  return <View ref={box} role="dialog" aria-modal aria-label="Create" style={{ flex: 1 }}>{children}</View>;
 }
 
 function ToLogSheet() {

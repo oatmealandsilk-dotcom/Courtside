@@ -5,6 +5,7 @@ import { PlayerName } from '@/components/PlayerName';
 import { StreakFlame } from '@/components/StreakFlame';
 import { shownStreak, streakWords } from '@/features/practice/streakFlame';
 import React, { useEffect, useRef, useState } from 'react';
+import { isDesktopBrowser } from '@/lib/browserDevice';
 import { cancelReply, confirm, confirmDelete, confirmReport } from '@/lib/confirm';
 import { RemovedNote } from '@/features/moderation/RemovedNote';
 import { afterReport } from '@/features/moderation/reportThanks';
@@ -12,7 +13,7 @@ import * as haptics from '@/lib/haptics';
 import { MentionSuggestions } from '@/components/MentionSuggestions';
 import { useMentionDraft } from '@/features/mentions/useMentionDraft';
 import { openJoinSheet } from '@/features/guest/joinAsk';
-import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, TextInput, View, type GestureResponderEvent } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -24,6 +25,7 @@ import { JumpFlash, useJumpTarget } from '@/components/JumpTo';
 import { relativeTime } from '@/lib/format';
 import { RichText } from '@/components/RichText';
 import { AttachButton, AttachedPreview, ReplyMediaView, type ReplyAttachment } from '@/components/ReplyMedia';
+import { fromKey } from '@/lib/fromKey';
 import { useRevealOnFocus } from '@/lib/keyboardScroll';
 import { useApp } from '@/store/AppContext';
 import type { Answer } from '@/data/types';
@@ -116,6 +118,8 @@ export function ThreadReply({ answer, thread, askerId, depth = 0, preview = fals
     }
   } : undefined;
   const hold = askModerate ?? askDelete;
+  // A keyboard on the website cannot hold: its Enter asks what a hold does.
+  const byKey = Platform.OS === 'web' && hold ? (e: GestureResponderEvent) => { if (fromKey(e)) hold(); } : undefined;
   const children = thread.filter(child => child.parentAnswerId === answer.id)
     .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
   // Folded away, Reddit-style: how many replies sit under it (all levels), shown beside the ⊕ that opens it again.
@@ -130,7 +134,7 @@ export function ThreadReply({ answer, thread, askerId, depth = 0, preview = fals
           by mistake, with nothing on screen to bring it back), only the ⊖ under it does. */}
       <Press accessibilityRole={collapsed ? 'button' : undefined} accessibilityLabel={collapsed ? `Expand reply by ${name}${streakWords(streak)}` : undefined}
         accessibilityState={collapsed ? { expanded: false } : undefined}
-        onPress={collapsed ? expand : undefined} onLongPress={hold} style={styles.answerHead}>
+        onPress={collapsed ? expand : byKey} onLongPress={hold} style={styles.answerHead}>
         {/* The picture opens their profile, as the name beside it does (and a comment's picture): open, that is; folded,
             a tap on it opens the reply like the rest of its top line. Held, it deletes or reports as the line does. */}
         <Press accessibilityRole={collapsed ? undefined : 'link'} accessibilityLabel={!collapsed && responder ? `Open ${responder.name}'s profile` : undefined}
@@ -151,7 +155,7 @@ export function ThreadReply({ answer, thread, askerId, depth = 0, preview = fals
           it again, instead of snapping (Oct 22 sweep, item 9). */}
       <Fold open={!collapsed} gap={12} onClosed={() => setFolded(true)}><View style={styles.answerBodyFold}>
         {answer.body ? (hold
-          ? <Pressable accessibilityHint={askModerate ? (answer.removed ? 'Hold to restore it' : 'Hold to take it down') : mine ? 'Hold to delete' : 'Hold to report'} onLongPress={hold} delayLongPress={350}><RichText style={styles.replyBody}>{answer.body}</RichText></Pressable>
+          ? <Pressable accessibilityHint={askModerate ? (answer.removed ? 'Hold to restore it' : 'Hold to take it down') : mine ? 'Hold to delete' : 'Hold to report'} onPress={byKey} onLongPress={hold} delayLongPress={350}><RichText style={styles.replyBody}>{answer.body}</RichText></Pressable>
           : <RichText style={styles.replyBody}>{answer.body}</RichText>) : null}
         {answer.media ? <View style={{ paddingLeft: 42 }}><ReplyMediaView media={answer.media} onLongPress={hold} /></View> : null}
         {/* Taken down by an admin: only its author and admins get it, and see why. */}
@@ -169,9 +173,9 @@ export function ThreadReply({ answer, thread, askerId, depth = 0, preview = fals
           <MentionSuggestions candidates={tag.rows} onPick={tag.pick} maxHeight={176} />
           <View style={styles.composer}>
             <TextInput maxFontSizeMultiplier={TextScale.BODY} ref={lineRef} autoFocus keyboardType={Platform.OS === 'ios' ? 'twitter' : undefined} onFocus={() => reveal(boxRef.current ?? lineRef.current)} accessibilityLabel={`Reply to ${responder?.name ?? 'player'}`} placeholder={`Reply to ${responder?.name?.split(' ')[0] ?? 'this'}… (@ to tag)`} placeholderTextColor={colors.textFaint} multiline maxLength={10000} value={draft} onChangeText={setDraft} onSelectionChange={tag.onSelectionChange} style={styles.replyInput}
-              // Enter sends on a computer; the web toolkit needs blurOnSubmit to do that in a multiline box.
-              blurOnSubmit={Platform.OS === 'web' ? true : undefined}
-              onSubmitEditing={Platform.OS === 'web' ? post : undefined}/>
+              // Enter sends on a computer (a phone's return is a new line, in its browser too); the web toolkit needs blurOnSubmit to do that in a multiline box.
+              blurOnSubmit={isDesktopBrowser() ? true : undefined}
+              onSubmitEditing={isDesktopBrowser() ? post : undefined}/>
             {media ? <AttachedPreview media={media} onRemove={() => setMedia(null)} /> : null}
             <View style={styles.inlineActions}>
               <AttachButton onPick={setMedia} />

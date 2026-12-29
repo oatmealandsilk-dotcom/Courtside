@@ -339,6 +339,8 @@ const RAIL_ICONS = [['heart', 31], ['bubble', 29], ['share', 30], ['bookmark', 2
 const RAIL_DROP = 16;
 const RAIL_GLYPH = 32;
 const RAIL_SLOT = RAIL_GLYPH + 2 + 16;
+const RAIL_GAP = 14;
+const RAIL_TALL = RAIL_ICONS.length * (RAIL_SLOT + RAIL_GAP) - RAIL_GAP;
 /**
  * Something of yours taken down: the pill in the top row with "Why? See the
  * rules · Ask for a review" under it. Your page starts below the two, by
@@ -528,6 +530,9 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
   // A computer has no bar there and keeps the phone's usual spot.
   const barInset = useBarInset();
   const wordsBottom = (barInset || BAR_OVERLAY_PX) + 6;
+  // On a short window with no bar (a phone's browser held sideways) the rail stands lower, so its heart is never above the top edge.
+  const { height: windowH } = useWindowDimensions();
+  const railBottom = barInset ? wordsBottom + RAIL_DROP : Math.min(wordsBottom + RAIL_DROP, Math.max(12, windowH - RAIL_TALL - 16));
   // A swipe on to the next clip tucks the bar down a little (labels fade); the
   // words and the rail go down with it, so the gap stays 16 rather than
   // growing to 28 and lifting the words into the picture. Phones only.
@@ -1168,7 +1173,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
         <View style={{ gap: 6 }}><View style={[styles.bone, { width: '85%' }]} /><View style={[styles.bone, { width: '55%' }]} /></View>
         <View style={[styles.bone, { width: 90, height: 10 }]} />
       </Reanimated.View>
-      <Reanimated.View style={[styles.actions, { bottom: wordsBottom + RAIL_DROP }, tuckStyle]}>
+      <Reanimated.View style={[styles.actions, { bottom: railBottom }, tuckStyle]}>
         {RAIL_ICONS.map(([name, size]) => (
           <View key={name} style={styles.action}>
             {/* No shadow here: the shadow lifts white glyphs off a video, and on the plain page it only reads as a smudge. */}
@@ -1177,7 +1182,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
         ))}
       </Reanimated.View>
     </>
-  ), [styles, wordsBottom, tuckStyle]);
+  ), [styles, wordsBottom, railBottom, tuckStyle]);
   const warmWaiters = useRef<(() => void)[]>([]);
   const firstReadyRef = useRef(false);
   const activeRef = useRef(active);
@@ -2311,7 +2316,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
                           would run out off screen. */}
                       {index === 0 && !scope && focused ? <SwipeHint /> : null}
                     </Reanimated.View>
-                    <Reanimated.View style={[styles.actions, { bottom: wordsBottom + RAIL_DROP }, tuckStyle]}>
+                    <Reanimated.View style={[styles.actions, { bottom: railBottom }, tuckStyle]}>
                       <RailShade />
                       <LikeButton ledgerKey={`h:${story.id}`} liked={hitLiked} count={story.likedBy.length} onToggle={() => actions.toggleLikeStory(story.id)} likesRoute={{ pathname: '/likes', params: { id: story.id, kind: 'hit' } }} pop={burst.id === story.id ? burst.n : 0} what="Instant" size={RAIL_ICONS[0][1]} style={styles.action} glyphBox={styles.glyphBox} labelStyle={styles.actionLabel} />
                       <RailTap
@@ -2541,7 +2546,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
                   </Reanimated.View>
 
                   {/* The rail stands on the words' bottom line, as on TikTok and Reels, so it rises only as high as it must. */}
-                  <Reanimated.View style={[styles.actions, { bottom: wordsBottom + RAIL_DROP }, tuckStyle]}>
+                  <Reanimated.View style={[styles.actions, { bottom: railBottom }, tuckStyle]}>
                     <RailShade />
                     <LikeButton ledgerKey={`p:${post.id}`} liked={liked} count={post.likedBy.length} onToggle={() => actions.toggleLike(post.id)} likesRoute={{ pathname: '/likes', params: { id: post.id } }} pop={burst.id === post.id ? burst.n : 0} what="clip" size={RAIL_ICONS[0][1]} style={styles.action} glyphBox={styles.glyphBox} labelStyle={styles.actionLabel} />
                     <RailTap
@@ -2778,7 +2783,7 @@ const styleDefinitions = StyleSheet.create({
   author: { flexDirection: 'row', gap: 10, alignItems: 'center' },
   // The rail: 12 from the edge, one item every 64pt (TikTok's and Reels' rhythm). `bottom` is set per phone.
   // A number only where there is one, but every item the same slot (RAIL_SLOT), so the icons are evenly spaced.
-  actions: { position: 'absolute', right: 12, gap: 14 },
+  actions: { position: 'absolute', right: 12, gap: RAIL_GAP },
   action: { alignItems: 'center', justifyContent: 'flex-start', gap: 2, minWidth: 48, height: RAIL_SLOT },
   // Each glyph centred in the same box, whatever its size (RAIL_ICONS are matched by eye).
   glyphBox: { height: RAIL_GLYPH, justifyContent: 'center', alignItems: 'center' },
