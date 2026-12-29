@@ -345,7 +345,13 @@ const openCommentsWords = (words: string) => {
  * `turnRef` is handed a way to turn them to one at once, unseen (the full-screen viewer over them closing on another).
  * `initial` is the photo they open on (step 2's preview, back from editing that photo).
  */
-function Photos({ urls, label, onPage, turnRef, initial = 0, videos, auto }: { urls: string[]; label: string; onPage: (i: number) => void; turnRef?: React.MutableRefObject<((i: number) => void) | null>; initial?: number;
+function Photos({ urls, label, onPage, onTap, turnRef, initial = 0, videos, auto }: { urls: string[]; label: string; onPage: (i: number) => void; turnRef?: React.MutableRefObject<((i: number) => void) | null>; initial?: number;
+  /**
+   * On a phone: what a tap on a photo does, the card's own (GalleryCard's tapPicture), taken by the photo itself. With
+   * the tap on the card round the photos instead, an iPhone holds the photos still once the card has the finger, so a
+   * swipe often turned nothing and opened the photo as a tap (Dec 28). A photo inside its scroller never holds it still.
+   */
+  onTap?: () => void;
   /** A mixed carousel's videos by page, '' for a photo (Dec 22): a video page is its still with a play mark until tapped. */
   videos?: string[];
   /** Its videos play by themselves (the list's chooser, in GalleryCard): no play mark, and a tap is the card's. */
@@ -420,6 +426,11 @@ function Photos({ urls, label, onPage, turnRef, initial = 0, videos, auto }: { u
                 </>
               )}
             </Pressable>
+          ) : onTap ? (
+            // (The card round it is what a screen reader hears and presses, as before.)
+            <Pressable accessible={false} onPress={onTap} style={{ width: box.w, height: box.h }}>
+              <ExpoImage source={{ uri: item }} contentFit="cover" style={StyleSheet.absoluteFill} accessible={false} />
+            </Pressable>
           ) : <ExpoImage source={{ uri: item }} contentFit="cover" style={{ width: box.w, height: box.h }} accessibilityLabel={`${label}, photo ${index + 1} of ${urls.length}`} />}
           getItemLayout={(_, index) => ({ length: box.w, offset: box.w * index, index })}
           initialScrollIndex={opensOn || undefined}
@@ -462,7 +473,7 @@ function Dots({ n, at, inline = false }: { n: number; at: number; inline?: boole
 }
 
 /** The picture, a clip's first frame (startPicture), or (demo, or none yet) the tinted court card; several photos swipe sideways. */
-function Media({ post, stand, onPage, turnRef, auto, bare = false, plays = false, onAspect }: { post: Post; stand?: string; /** A carousel's videos playing by themselves. */ auto?: AutoSlides; onPage?: (i: number) => void; turnRef?: React.MutableRefObject<((i: number) => void) | null>; /** Discover's Posts: the play mark a bare white glyph with a soft shadow, no plate. */ bare?: boolean;
+function Media({ post, stand, onPage, onTap, turnRef, auto, bare = false, plays = false, onAspect }: { post: Post; stand?: string; /** A carousel's videos playing by themselves. */ auto?: AutoSlides; onPage?: (i: number) => void; /** A tap on one of several photos, on a phone (Photos). */ onTap?: () => void; turnRef?: React.MutableRefObject<((i: number) => void) | null>; /** Discover's Posts: the play mark a bare white glyph with a soft shadow, no plate. */ bare?: boolean;
   /** A clip that plays by itself here (useClipsPlay): no play mark, nothing to press. */ plays?: boolean;
   /** A clip's cover in: its own width over height (the clip's shape), for where the reel's picture lines up with it as it moves in. */ onAspect?: (aspect: number) => void }) {
   const styles = useThemedStyles(styleDefinitions);
@@ -471,7 +482,7 @@ function Media({ post, stand, onPage, turnRef, auto, bare = false, plays = false
   const uri = clip ? startPicture(post) : (post.imageUrl ?? post.thumbnailUrl);
   const length = clipLength(post);
   const many = !clip && post.imageUrls && post.imageUrls.length > 1 ? post.imageUrls : null;
-  if (many && onPage) return <View style={styles.media}><Photos urls={many} label={post.mediaLabel ?? 'Photo'} onPage={onPage} turnRef={turnRef} videos={slidesOf(post).some((p) => p.video) ? slidesOf(post).map((p) => p.video ?? '') : undefined} auto={auto} /></View>;
+  if (many && onPage) return <View style={styles.media}><Photos urls={many} label={post.mediaLabel ?? 'Photo'} onPage={onPage} onTap={onTap} turnRef={turnRef} videos={slidesOf(post).some((p) => p.video) ? slidesOf(post).map((p) => p.video ?? '') : undefined} auto={auto} /></View>;
   // Not swiped (a grid, the New post page's preview): a mixed carousel whose cover is a video says so with its mark.
   const coverIsVideo = !clip && !!post.slideVideos?.[0];
   const label = post.mediaLabel ?? stand ?? 'Session';
@@ -1409,7 +1420,7 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
           style={StyleSheet.absoluteFill}
         >
           {/* (The New post page's preview is never swiped: there the cover stays one still picture, so it does not blink as photos are added.) */}
-          <Media post={post} stand={stand} onPage={photos && !onPictureLayout ? setPage : undefined} turnRef={photos ? turnRef : undefined} auto={auto} />
+          <Media post={post} stand={stand} onPage={photos && !onPictureLayout ? setPage : undefined} onTap={WEB ? undefined : tapPicture} turnRef={photos ? turnRef : undefined} auto={auto} />
           <Bloom token={bloom} />
         </Pressable>
       )}
