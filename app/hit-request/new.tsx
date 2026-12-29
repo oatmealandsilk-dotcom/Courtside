@@ -319,12 +319,14 @@ export default function NewHit() {
   // Started from a group's page with no chat of yours, nothing more is sent.
   const alsoSent = forChat ? `It goes in ${chatName} too.` : forGroup || !asked.length || look === '1' ? '' : `${askedNames} ${asked.length === 1 ? 'gets' : 'get'} it in your chat too.`;
   // One short line under Post that adds only what "Who sees it" doesn't say.
+  // Who an invite-first hit opens to afterwards: someone not known to be an adult is only ever seen by their followers.
+  const thenWho = forFriends ? 'your followers' : 'everyone';
   const fine = audience === 'save_spot'
     ? `${recipients.length ? `${recipientNames} ${recipients.length === 1 ? 'has' : 'have'}` : 'They have'} until ${savedText}. Then anyone can take a saved spot.`
     : audience === 'invite_only'
     ? `Only ${recipients.length ? recipientNames : 'the people you invite'}${groupsOn ? ' and your groups' : ''} can see it.${overCap ? ` An invite goes to ${HIT_INVITE_MAX} people at most.` : ''}`
     : audience === 'invite_first'
-      ? (opensNow ? 'It starts within 3 hours, so it opens to everyone now.' : `If a spot’s left ${opensText}, it opens to everyone.`)
+      ? (opensNow ? `It starts within 3 hours, so it opens to ${thenWho} now.` : `If a spot’s left ${opensText}, it opens to ${thenWho}.`)
       : forFriends
         ? `${EVERYONE_FRIENDS_LINE}${alsoSent ? ` ${alsoSent}` : ''}`
         : alsoSent ? alsoSent
@@ -428,7 +430,7 @@ export default function NewHit() {
         title: to.length && !none ? `Sent to ${namesOf(to)}` : 'Your hit is scheduled',
         body: body ?? (audience === 'save_spot' ? (forFriends ? EVERYONE_FRIENDS_LINE : `Everyone can see it. Saved until ${savedText}`)
           : audience === 'invite_only' ? 'Only the people you invited can see it'
-          : audience === 'invite_first' ? (opensNow ? 'It’s in Open hits too' : `It opens to everyone ${opensText}`)
+          : audience === 'invite_first' ? (opensNow ? 'It’s in Open hits too' : `It opens to ${thenWho} ${opensText}`)
           : 'It’s in Open hits too'),
         icon: 'paper-plane-outline',
         // Sent to one person: your chat with them, where the hit's card is. Otherwise the hit itself.
@@ -659,7 +661,7 @@ export default function NewHit() {
   const scroller = (children: React.ReactNode) => (
     <>
       <KeyboardScrollContext.Provider value={keyboard.reveal}>
-        <ScrollView ref={keyboard.scroller} style={styles.scroll} contentContainerStyle={[styles.form, look === 'B' && styles.formB, look === '1' && styles.form1]} keyboardShouldPersistTaps="handled" scrollEventThrottle={32}
+        <ScrollView ref={keyboard.scroller} pointerEvents={look === '1' && saving ? 'none' : 'auto'} style={styles.scroll} contentContainerStyle={[styles.form, look === 'B' && styles.formB, look === '1' && styles.form1]} keyboardShouldPersistTaps="handled" scrollEventThrottle={32}
           onScroll={(e) => { scrollAt.current.y = e.nativeEvent.contentOffset.y; const sc = e.nativeEvent.contentOffset.y > 2; if (sc !== scrolled) setScrolled(sc); }}
           onLayout={(e) => { scrollAt.current.h = e.nativeEvent.layout.height; if (look === '1') settleTop(scrollAt.current.c, e.nativeEvent.layout.height); }}
           onScrollBeginDrag={keyboard.letGo} onContentSizeChange={(w, h) => { keyboard.contentChanged(); if (look === '1') { scrollAt.current.c = h; measuredTall('form', h); settleTop(h, scrollAt.current.h); } }}>
@@ -757,7 +759,7 @@ export default function NewHit() {
     // The game and level.
     const levelHint1 = level === 'mine' && rating
       ? levelText({ levelMin: Math.max(1, rating - stepFor), levelMax: Math.min(16.5, rating + stepFor) }, currentUser?.profile.skillSystem).replace('–', ' to ')
-      : rating ? 'Anyone can join' : undefined;
+      : rating ? 'All levels' : undefined;
 
     // Under the button, only what picking someone adds: the spot kept for them.
     const kept = Math.min(spots, picked.length);
@@ -817,7 +819,7 @@ export default function NewHit() {
                 <LevelLine level={level} onLevel={pickLevel} rating={rating} hint={rating ? levelHint1 : undefined} />
               </LineGroup>
               <LineGroup>
-                <WhoPills value={audience} onChange={setAudience} forFriends={forFriends} disabled={saving || scheduled} />
+                <WhoPills value={audience} onChange={setAudience} forFriends={forFriends} opensNow={opensNow} groups={groupsOn} mapped={where?.lat !== undefined && !where.flexible} disabled={saving || scheduled} />
                 <InviteFaces picked={picked} onPicked={setPicked} first={askedIds} today={day === 0} nudged={nudged === 'invite'} onSeeAll={() => { Keyboard.dismiss(); setInvitePage(true); }} />
                 {inviting && groupCount && audience !== 'save_spot' ? <GroupsLine on={withGroups} onChange={setWithGroups} count={groupCount} /> : null}
               </LineGroup>
@@ -843,7 +845,7 @@ export default function NewHit() {
             {savedLine ? <Fine>{savedLine}</Fine> : null}
             {fine1 ? <Fine>{fine1}</Fine> : null}
           </View>
-          {scheduled ? <HitUp me={currentUser} invited={pickedUsers} spots={spots} when={whenTitle} where={whereTitle} onDone={() => { clearTimeout(scheduledTimer.current); setCloseSignal((n) => n + 1); }} /> : null}
+          {scheduled ? <HitUp me={currentUser} invited={pickedUsers.filter((u) => invited.current?.includes(u.id))} waits={audience !== 'invite_only' || groupsOn || !!invited.current?.length || !pickedUsers.length} spots={spots} when={whenTitle} where={whereTitle} onDone={() => { clearTimeout(scheduledTimer.current); setCloseSignal((n) => n + 1); }} /> : null}
         </View>
         <InvitePlayersPage visible={invitePage} focus={false} onClose={() => { setInvitePage(false); setNudged(null); }} picked={picked} onPicked={setPicked} first={askedIds} today={day === 0} />
       </DragSheet>

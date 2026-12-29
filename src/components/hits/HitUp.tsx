@@ -18,7 +18,7 @@ const SEAT_MS = 60;
  * owner: "I want to feel like a rewarding experience a little bit … crazy rewarding" but not "homework"). Calm, as the rest:
  * nothing bounces, no confetti.
  */
-export function HitUp({ me, invited, spots, when, where, onDone }: { me?: User | null; invited: User[]; spots: number; when: string; where: string; onDone: () => void }) {
+export function HitUp({ me, invited, waits, spots, when, where, onDone }: { me?: User | null; /** The people the server really invited. */ invited: User[]; /** Somebody can join: false when it is for invites only and none went. */ waits: boolean; spots: number; when: string; where: string; onDone: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const coming = invited.slice(0, spots);
   const open = Math.max(0, spots - coming.length);
@@ -39,7 +39,7 @@ export function HitUp({ me, invited, spots, when, where, onDone }: { me?: User |
           {coming.map((u, i) => <Animated.View key={u.id} entering={seat(i + 1)}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={48} style={styles.asked} /></Animated.View>)}
           {Array.from({ length: open }, (_, i) => <Animated.View key={i} entering={seat(coming.length + i + 1)} style={styles.open}><Ionicons name="add" size={20} color={colors.brand} /></Animated.View>)}
         </View>
-        <Animated.View entering={FadeIn.duration(220).delay(300)}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.line}>{line}</Text></Animated.View>
+        {waits ? <Animated.View entering={FadeIn.duration(220).delay(300)}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.line}>{line}</Text></Animated.View> : null}
       </Pressable>
     </Animated.View>
   );
