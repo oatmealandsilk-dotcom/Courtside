@@ -6,7 +6,7 @@ import { HeightGlide } from '@/components/ui/HeightGlide';
 import { Press } from '@/components/Press';
 import { TextBox } from '@/components/ui/TextBox';
 import { router } from 'expo-router';
-import { goBack } from '@/lib/goBack';
+import { backToPage, goBack } from '@/lib/goBack';
 import { useDragDismiss } from '@/lib/dragDismiss';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -75,8 +75,10 @@ export default function FindGroups() {
   const next = useRef<string | null>(null);
   const go = (href: string) => { next.current = href; dismiss(); };
   const done = () => {
-    goBack('/groups');
     const href = next.current;
+    // Manage, opened from the Groups page (its "Find a group"): back to it, not a second copy on top.
+    if (href === '/groups' && backToPage((r) => r.name === 'groups')) return;
+    goBack('/groups');
     if (href) router.push(href as never);
   };
 

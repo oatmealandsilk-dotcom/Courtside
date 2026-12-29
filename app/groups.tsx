@@ -18,7 +18,7 @@ import { MAX_GROUPS } from '@/store/feedGroups';
 import { colors, font, radius, spacing, typography } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { LESS_AI } from '@/theme/look';
-import { InkButton } from '@/components/plain/Plain';
+import { InkButton, TextAction } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 
 /*
@@ -65,7 +65,8 @@ export default function Groups() {
         <View style={[styles.card, styles.emptyCard]}>
           <Ionicons name="people-outline" size={22} color={colors.textFaint} />
           <Text style={styles.emptyTitle}>You’re not in a group yet</Text>
-          {LESS_AI ? null : <Text style={styles.emptyBody}>Start one below, or open a group’s invite link.</Text>}
+          {LESS_AI ? null : <Text style={styles.emptyBody}>Start one below, or find one near you.</Text>}
+          <TextAction label="Find a group" tone="brand" small onPress={() => router.push('/find-groups')} />
         </View>
       ) : (
         <View style={styles.card}>

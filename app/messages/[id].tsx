@@ -1547,6 +1547,24 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
   const inputRef = useRef<TextInput>(null);
   // "@" in a message offers people, following first, the same as a comment.
   const candidatesFor = useMentionCandidates(mentionIds);
+  // On a computer's keyboard: opened, the tray has the focus (it stands before the + in the page, and the next stop, the
+  // message box, shuts it); Escape shuts it, or the emoji panel, and puts you back in the box.
+  const firstTool = useRef<View>(null);
+  useEffect(() => {
+    if (!plusOpen || !desktopWeb) return undefined;
+    // (Once it has come in: nothing takes the focus while it is still on its way.)
+    const t = setTimeout(() => firstTool.current?.focus(), 180);
+    return () => clearTimeout(t);
+  }, [plusOpen]);
+  useEffect(() => {
+    if (!desktopWeb || (!plusOpen && !emojiOpen)) return undefined;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (plusOpen) { setPlusOpen(false); inputRef.current?.focus(); } else call.toggleEmoji();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [plusOpen, emojiOpen, call]);
   // Voice notes: the mic sits where Send is while the box is empty. A tap
   // records until Send or the bin; held, it records while held, sends on
   // letting go, and a slide to the left throws it away (WhatsApp's).
@@ -1664,8 +1682,8 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
             ...(cameraOn ? [{ label: 'Photo', icon: 'image-outline', go: call.photo } as const] : []),
             // The mic's switch, one tap each way (features/voice/micSwitch).
             ...(canRecordVoice ? [{ label: mic.on ? 'Mic on' : 'Mic off', icon: mic.on ? 'mic-outline' : 'mic-off-outline', go: mic.toggle } as const] : []),
-          ] as const).map((t) => (
-            <Pressable key={t.label} accessibilityRole="button" accessibilityLabel={t.label === 'Court' ? 'Send a court' : t.label === 'Photo' ? 'Send photos' : t.label === 'Mic on' ? 'Turn the microphone off' : t.label === 'Mic off' ? 'Turn the microphone on' : t.label} onPress={t.go} style={({ pressed }) => [styles.plusTool, pressed && styles.pressedDim]}>
+          ] as const).map((t, i) => (
+            <Pressable key={t.label} ref={i === 0 ? firstTool : undefined} accessibilityRole="button" accessibilityLabel={t.label === 'Court' ? 'Send a court' : t.label === 'Photo' ? 'Send photos' : t.label === 'Mic on' ? 'Turn the microphone off' : t.label === 'Mic off' ? 'Turn the microphone on' : t.label} onPress={t.go} style={({ pressed }) => [styles.plusTool, pressed && styles.pressedDim]}>
               <View style={styles.plusIcon}>{t.icon ? <Ionicons name={t.icon} size={23} color={colors.text} /> : <HitGlyph size={23} color={colors.text} />}</View>
               <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.plusWord} numberOfLines={2}>{t.label}</Text>
             </Pressable>
