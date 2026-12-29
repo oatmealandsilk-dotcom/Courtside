@@ -14,13 +14,14 @@ import { Fine, Submit, formBody } from '@/components/sheet/SheetForm';
 import { Field } from '@/components/ui';
 import type { HitRequest } from '@/data/types';
 import { anytimeOn, dayMoment, isAnytime } from '@/features/hits/anytime';
-import { MAX_SPOTS, joinedCount, opensAtFor } from '@/features/hits/audience';
+import { HIT_FRIENDS, MAX_SPOTS, joinedCount, opensAtFor } from '@/features/hits/audience';
 import { canEditHit, tellsPlayers, type HitChanges } from '@/features/hits/editHit';
 import { FLEXIBLE_LINE, FLEXIBLE_TITLE } from '@/features/hits/flexible';
 import { daysAhead, levelText } from '@/features/hits/format';
 import { cleanHitName } from '@/features/hits/hitName';
 import { popUp } from '@/features/notifications/whereTo';
 import { labelOf } from '@/features/places/courtName';
+import { notKnownAdult } from '@/features/players/age';
 import { courtRows, fetchCourts, isClosedCourt, type Court } from '@/features/players/courts';
 import { formatMiles, milesBetween } from '@/features/players/geo';
 import { clockWords } from '@/features/players/openToHit';
@@ -86,9 +87,9 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
   const close = () => setCloseSignal((n) => n + 1);
 
   // ---- When ----
-  const was = useMemo(() => {
   // Counted again from the new today when the date changes with the sheet open.
   const today = useToday();
+  const was = useMemo(() => {
     const at = dayMoment(hit.startsAt);
     const anytime = isAnytime(hit.startsAt);
     return { day: Math.max(0, daysAhead(at, new Date())), mins: anytime ? 18 * 60 : at.getHours() * 60 + at.getMinutes(), anytime };
@@ -235,6 +236,7 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
     });
   };
   // Invite first, not open yet, and moved so near that its hour for the invited is over (the server's rule): said before saving.
+  const forFriends = !!currentUser && notKnownAdult(currentUser);
   const opensNow = hit.audience === 'invite_first' && !whenSame && !!hit.opensAt && Date.parse(hit.opensAt) > now.getTime()
     && Date.parse(opensAtFor(start.toISOString(), Date.parse(hit.createdAt))) <= now.getTime() + 60_000;
   const fine = !inIt ? 'Nobody’s in yet, so nobody gets a note.'
@@ -298,7 +300,7 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
         <View style={styles.footer} onLayout={(e) => setFootH(Math.ceil(e.nativeEvent.layout.height))}>
           {error ? <Text style={styles.error}>{error}</Text> : null}
           <Submit radius={28} label="Save changes" onPress={() => { void save(); }} disabled={!changed || past} busy={saving} waiting={past ? 'Pick a later time' : 'Nothing changed yet'} />
-          {opensNow ? <Fine>It starts within 3 hours, so it opens to everyone now.</Fine> : null}
+          {opensNow ? <Fine>{`It starts within 3 hours, so it opens ${forFriends ? `now to ${HIT_FRIENDS}` : 'to everyone now'}.`}</Fine> : null}
           {hit.repeats ? <Fine>It repeats, and changes are for this one only. A new name or note stays for the next ones too.</Fine> : null}
           <Fine>{fine}</Fine>
         </View>

@@ -10,7 +10,7 @@ import { CourtSearch, type CourtsState } from '@/components/CourtSearch';
 import { DottedRule, Field } from '@/components/ui';
 import { ChipStrip, Chips, Fine, Section, SheetTitle, Submit, Tiles, formBody } from '@/components/sheet/SheetForm';
 import type { HitAudience, HitRequest, ID, User } from '@/data/types';
-import { EVERYONE_FRIENDS_LINE, MAX_SPOTS, opensAtFor, savedUntilFor, spotsFor } from '@/features/hits/audience';
+import { EVERYONE_FRIENDS_LINE, HIT_FRIENDS, MAX_SPOTS, opensAtFor, savedUntilFor, spotsFor } from '@/features/hits/audience';
 import { FLEXIBLE_COURT, FLEXIBLE_LINE, FLEXIBLE_TITLE, flexiblePlace, nearWord } from '@/features/hits/flexible';
 import { groupBars } from '@/features/hits/groupHit';
 import { markJustPosted } from '@/features/hits/hitTips';
@@ -208,7 +208,7 @@ export default function NewHit() {
   const askedIds = useMemo(() => asked.map((u) => u.id), [asked]);
   const [picked, setPicked] = useState<ID[]>([]);
   // Look 1: everyone sees it, and only the people of this group can join (features/hits/groupHit). An adult's choice alone:
-  // a teen's hit reaches their followers, never a group.
+  // a teen's hit reaches the friends who follow them back, never a group.
   const [groupOnlyId, setGroupOnly] = useState<ID | null>(null);
   const joinGroups = look === '1' && currentUser && !notKnownAdult(currentUser) ? feedGroups : [];
   const groupOnly = joinGroups.find((g) => g.id === groupOnlyId);
@@ -269,7 +269,7 @@ export default function NewHit() {
   // So an empty Where says why: still on their way, or couldn't load.
   const [courtsState, setCourtsState] = useState<CourtsState>('loading');
   // A typed town ("Cary, NC") is looked up first, as the map does, so the courts are never another city's in the same state.
-  // Not known to be an adult: a hit reaches only the people who follow you (hits/visible), and the sheet says so.
+  // Not known to be an adult: a hit reaches only the friends who follow you back (hits/visible), and the sheet says so.
   const forFriends = !!currentUser && notKnownAdult(currentUser);
   const { town, city: myCityAt, pending: townPending } = useMyCity(currentUser);
   const home = useMemo(() => (currentUser && !(townPending && !detectedCoords) ? homeFor(currentUser, detectedCoords, town) : null), [currentUser, detectedCoords, town, townPending]);
@@ -357,14 +357,14 @@ export default function NewHit() {
   // Started from a group's page with no chat of yours, nothing more is sent.
   const alsoSent = forChat ? `It goes in ${chatName} too.` : forGroup || !asked.length || look === '1' ? '' : `${askedNames} ${asked.length === 1 ? 'gets' : 'get'} it in your chat too.`;
   // One short line under Post that adds only what "Who sees it" doesn't say.
-  // Who an invite-first hit opens to afterwards: someone not known to be an adult is only ever seen by their followers.
-  const thenWho = forFriends ? 'your followers' : 'everyone';
+  // Who an invite-first hit opens to afterwards: someone not known to be an adult is only ever seen by friends who follow them back.
+  const opens = (at: string) => (forFriends ? `opens ${at} to ${HIT_FRIENDS}` : `opens to everyone ${at}`);
   const fine = audience === 'save_spot'
     ? `${recipients.length ? `${recipientNames} ${recipients.length === 1 ? 'has' : 'have'}` : 'They have'} until ${savedText}. Then anyone can take a saved spot.`
     : audience === 'invite_only'
     ? `Only ${recipients.length ? recipientNames : 'the people you invite'}${groupsOn ? ' and your groups' : ''} can see it.${overCap ? ` An invite goes to ${HIT_INVITE_MAX} people at most.` : ''}`
     : audience === 'invite_first'
-      ? (opensNow ? `It starts within 3 hours, so it opens to ${thenWho} now.` : `If a spot’s left ${opensText}, it opens to ${thenWho}.`)
+      ? (opensNow ? `It starts within 3 hours, so it ${opens('now')}.` : `If a spot’s left ${opensText}, it opens to ${forFriends ? HIT_FRIENDS : 'everyone'}.`)
       : forFriends
         ? `${EVERYONE_FRIENDS_LINE}${alsoSent ? ` ${alsoSent}` : ''}`
         : alsoSent ? alsoSent
@@ -472,7 +472,7 @@ export default function NewHit() {
         title: to.length && !none ? `Sent to ${namesOf(to)}` : 'Your hit is scheduled',
         body: body ?? (audience === 'save_spot' ? (forFriends ? EVERYONE_FRIENDS_LINE : `Everyone can see it. Saved until ${savedText}`)
           : audience === 'invite_only' ? 'Only the people you invited can see it'
-          : audience === 'invite_first' ? (opensNow ? 'It’s in Open hits too' : `It opens to ${thenWho} ${opensText}`)
+          : audience === 'invite_first' ? (opensNow ? 'It’s in Open hits too' : `It ${opens(opensText)}`)
           : 'It’s in Open hits too'),
         icon: 'paper-plane-outline',
         // Sent to one person: your chat with them, where the hit's card is. Otherwise the hit itself.

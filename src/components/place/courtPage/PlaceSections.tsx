@@ -238,7 +238,7 @@ function GridTile({ post, author, width, height, corners, onPress }: { post: Pos
  * The open hits here, opened like every other section ("Open hits 1 …
  * New hit"), the cards themselves the same as Find Players'. None open: the
  * grey line says so and what happens when you post one (a teen's reaches
- * only the people who follow them, so it says that). A members-only or
+ * only the friends who follow them back, so it says that). A members-only or
  * private court is never suggested for a hit: no New hit, and no section
  * at all with none open.
  */
@@ -246,7 +246,7 @@ export function HitsSection({ view, count }: { view: CourtView; count: number })
   const { currentUser } = useApp();
   if (view.closed && !count) return null;
   const forFriends = !!currentUser && notKnownAdult(currentUser);
-  const sub = count ? null : `None here yet. Schedule a time and ${forFriends ? 'friends who follow you' : 'players nearby'} can join.`;
+  const sub = count ? null : `None here yet. Schedule a time and ${forFriends ? 'friends who follow you back' : 'players nearby'} can join.`;
   return (
     <View style={sectionGap}>
       <SectionHead
