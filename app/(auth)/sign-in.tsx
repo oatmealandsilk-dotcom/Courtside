@@ -125,6 +125,8 @@ export default function SignIn() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  // Scrolled past the photo, the page is under the clock again: its strip and its ink come back.
+  const [past, setPast] = useState(false);
   const [name, setName] = useState('');
   const [handle, setHandle] = useState('');
   const [demoHandle, setDemoHandle] = useState('you');
@@ -249,7 +251,7 @@ export default function SignIn() {
   const firstHalf = isSupabaseConfigured && mode === 'sign-up' && half === 'login';
   const secondHalf = isSupabaseConfigured && mode === 'sign-up' && half === 'you';
   const loginTyped = email.includes('@') && password.length >= 6;
-  const toYou = () => { if (!loginTyped || busy || via) return; setError(null); setNotice(null); setHalf('you'); };
+  const toYou = () => { if (!loginTyped || busy || via) return; setError(null); setNotice(null); setHalf('you'); setShowPassword(false); setPast(false); keyboard.scroller.current?.scrollTo({ y: 0, animated: false }); };
   const anyTyped = !!name || handleTyped || !birthBlank || over13 || !!email || !!password || agreed;
   const missing = !isSupabaseConfigured || mode !== 'sign-up' || ageBlocked || !anyTyped ? undefined
     : !name.trim() ? 'Add your name'
@@ -393,6 +395,7 @@ export default function SignIn() {
           if (opened !== true) {
             setMode('sign-in');
             setHalf('login');
+            setShowPassword(false);
             if (opened instanceof WrongLogin) setPassword('');
             else setError(opened instanceof Error ? opened.message : 'Could not log in.');
             setKnown(email.trim());
@@ -512,7 +515,7 @@ export default function SignIn() {
   // Back from the inbox panel: the form fades back in (on the page's first draw it simply shows, with the page).
   const [leftInbox, setLeftInbox] = useState(false);
   // To the form they came from: "Wrong email?" after signing up is Create account again, with what they typed.
-  const backToForm = () => { if (sent?.from === 'sign-up') { setMode('sign-up'); setHalf('login'); } setLeftInbox(true); setSent(null); setError(null); setNotice(null); setCode(''); triedCode.current = null; };
+  const backToForm = () => { setShowPassword(false); if (sent?.from === 'sign-up') { setMode('sign-up'); setHalf('login'); } setLeftInbox(true); setSent(null); setError(null); setNotice(null); setCode(''); triedCode.current = null; };
   // The welcome fading out on the web (see WEB above): kept on screen, untouchable, until its fade ends.
   // Then it is drawn as nothing for one moment ('hidden') before it goes (sweep Dec 15): its headline and pictures each
   // leave with a fade of their own, and the browser's copy of each, put in the nearest box on the page, was lifted out
@@ -606,8 +609,6 @@ export default function SignIn() {
   const beside = place?.kind === 'beside';
   // The pages that are mostly words (the inbox, About you, "already have an account") keep the whole phone screen.
   const above = place?.kind === 'above' && !sent && !secondHalf && !known ? place : null;
-  // Scrolled past the photo, the page is under the clock again: its strip and its ink come back.
-  const [past, setPast] = useState(false);
   const photoOnTop = !!above && !past;
   // What went wrong is said over the button and pushes it down: with the photo there, the page follows it, so both show.
   const saidBelowPhoto = !!above && !chooser && !!(error || notice);
@@ -898,7 +899,7 @@ export default function SignIn() {
                       {secondHalf ? null : (
                         <>
                       <Field soft edged value={email} onChangeText={setEmail} placeholder="Email" autoCapitalize="none" keyboardType="email-address" autoComplete={fill('email')} />
-                      <Field soft edged value={password} onChangeText={setPassword} placeholder={mode === 'sign-up' ? 'Password, at least 6 characters' : 'Password'} autoCapitalize="none" secureTextEntry={!showPassword} insideRight={password ? showOrHide : undefined} insideRightWidth={68} onSubmitEditing={firstHalf ? toYou : submit} autoComplete={fill(mode === 'sign-up' ? 'new-password' : 'password')} />
+                      <Field soft edged value={password} onChangeText={setPassword} placeholder={mode === 'sign-up' ? 'Password, at least 6 characters' : 'Password'} autoCapitalize="none" autoCorrect={false} secureTextEntry={!showPassword} insideRight={password ? showOrHide : undefined} insideRightWidth={68} onSubmitEditing={firstHalf ? toYou : submit} autoComplete={fill(mode === 'sign-up' ? 'new-password' : 'password')} />
                         </>
                       )}
                       {mode === 'sign-in' ? (
@@ -932,7 +933,7 @@ export default function SignIn() {
                     <>
                       <Pressable
                         accessibilityRole="button"
-                        onPress={() => { setHalf('login'); setKnown(null); setMode(mode === 'sign-in' ? 'sign-up' : 'sign-in'); setError(null); setProviderError(null); setNotice(null); }}
+                        onPress={() => { setHalf('login'); setShowPassword(false); setKnown(null); setMode(mode === 'sign-in' ? 'sign-up' : 'sign-in'); setError(null); setProviderError(null); setNotice(null); }}
                         style={styles.switch}
                       >
                         <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.switchText}>
