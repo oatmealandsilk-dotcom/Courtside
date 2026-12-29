@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -44,6 +44,8 @@ export default function LookStep() {
   const { setTheme } = useTheme();
   const auto = useAutoDark();
   const court = useCourtUnderneath();
+  // The look tapped, until the fade puts it on: a quick change of mind is compared with this, not with the look still showing.
+  const asked = useRef<Look | null>(null);
 
   const hasPosted = !!currentUserId && (posts.some((p) => p.authorId === currentUserId && !p.autoLogged) || questions.some((q) => q.authorId === currentUserId) || answers.some((a) => a.authorId === currentUserId));
   const onward = () => { if (hasPosted || peekShareTarget()) replaceWithStart(); else router.replace('/auto-log'); };
@@ -56,9 +58,11 @@ export default function LookStep() {
   const lightCourt: ThemeName = dark ? 'clean' : court;
 
   const choose = (look: Look) => {
-    if (look === now) return;
+    if (look === (asked.current ?? now)) return;
     haptics.tap();
+    asked.current = look;
     fadeToPick(() => {
+      asked.current = null;
       if (look === 'phone') { setTheme(lightCourt); setAutoDark(true); return; }
       setAutoDark(false);
       setTheme(look === 'dark' ? 'night' : lightCourt);

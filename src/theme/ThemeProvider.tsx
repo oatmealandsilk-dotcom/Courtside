@@ -587,11 +587,19 @@ function underFinger(): boolean {
   return claimed || isPageDragging() || isPageScrolling() || stamp() - swipeEnded < AFTER_SWIPE_MS;
 }
 
+/** A look picked on sign-up's page, until it lands. */
+let waitingPick: (() => void) | null = null;
+
 /** The phone's change, landed: the page on show turns in one go (under the fading picture). */
 function landPhone(): boolean {
+  const was = live;
+  // A look picked while the fade was on its way (fadeToPick) lands with it, whichever of the two is landing.
+  const pick = waitingPick;
+  waitingPick = null;
+  pick?.();
   const next = shownNow();
-  if (next === live) return false;
-  show(next);
+  if (next !== live) show(next);
+  if (live === was) return false;
   catchUpShown();
   return true;
 }
@@ -664,12 +672,9 @@ export function setSignedOut(on: boolean) {
  * `pick` makes the change (setTheme, setAutoDark).
  */
 export function fadeToPick(pick: () => void) {
-  fadeScreen({
-    land: () => { const was = live; pick(); if (live === was) return false; catchUpShown(); return true; },
-    // A tap, not a swipe: nothing to wait for.
-    held: () => false,
-    retry: () => undefined,
-  });
+  waitingPick = pick;
+  // A tap, not a swipe: nothing to wait for, and a fade called off still lands it.
+  fadeScreen({ land: landPhone, held: () => false, retry: () => { landPhone(); } });
 }
 
 // Kept so existing callers of the old night-mode switch keep working.
