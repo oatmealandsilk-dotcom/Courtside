@@ -12844,7 +12844,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   valueRef.current = value;
   useEffect(() => keepHeld(() => valueRef.current), []);
 
-  return <AppContext.Provider value={value}><UsersContext.Provider value={value.users}><ActionsContext.Provider value={value.actions}><MyIdContext.Provider value={value.currentUserId}><SavedPostIdsContext.Provider value={value.saved.postIds}><BlockedIdsContext.Provider value={value.blockedIds}>{children}</BlockedIdsContext.Provider></SavedPostIdsContext.Provider></MyIdContext.Provider></ActionsContext.Provider></UsersContext.Provider></AppContext.Provider>;
+  return <AppContext.Provider value={value}><UsersContext.Provider value={value.users}><ActionsContext.Provider value={value.actions}><MyIdContext.Provider value={value.currentUserId}><SavedPostIdsContext.Provider value={value.saved.postIds}><BlockedIdsContext.Provider value={value.blockedIds}><CommentsContext.Provider value={value.comments}>{children}</CommentsContext.Provider></BlockedIdsContext.Provider></SavedPostIdsContext.Provider></MyIdContext.Provider></ActionsContext.Provider></UsersContext.Provider></AppContext.Provider>;
 }
 
 /** Your vote on something: up, down or none. */
