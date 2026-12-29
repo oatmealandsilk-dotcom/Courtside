@@ -41,12 +41,12 @@ export default {
     const agent = request.headers.get('user-agent') || '';
     const person = agent && !ROBOT.test(agent);
     // An invite: to a group (/g/<id>) or to CourtSide (/join). The address goes on exactly as it came, with whatever else it carries (a court).
-    const invited = url.pathname.match(/^\/(?:(g)\/[^/]+|join)\/?$/);
+    const invited = url.pathname.match(/^\/(?:g\/([^/]+)|join)\/?$/);
     if (invited && !person) {
       const group = !!invited[1];
       let card = null;
-      try { card = await inviteCard(ref, group); } catch { /* the general invite */ }
-      return answer(card || { ...FALLBACK, title: group ? 'You’re invited to a tennis group' : 'You’re invited to hit' }, `${APP}${url.pathname}${url.search}`, url.href);
+      try { if (!group || UUID.test(invited[1])) card = await inviteCard(ref, group); } catch { /* the general invite */ }
+      return answer(card || { ...FALLBACK, title: group ? 'You’re invited to a tennis group' : 'You’re invited to CourtSide' }, `${APP}${url.pathname}${url.search}`, url.href);
     }
     const match = url.pathname.match(/^\/(post|user|question)\/([^/]+)\/?$/);
     if (!match) return Response.redirect(`${APP}${url.pathname}${url.search}`, 302);
