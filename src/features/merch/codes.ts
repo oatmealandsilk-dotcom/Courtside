@@ -59,6 +59,8 @@ export async function buyWithCode(itemId: string, size: string, code: string): P
   if (!isSupabaseConfigured) return { outcome: 'back', orderId: 'demo' };
   const back = Linking.createURL('shop-done');
   const { url, orderId } = await remote.shopCheckout(itemId, size, code, back);
+  // An earlier go at this piece had gone through after all: that order, not a second one.
+  if (!url) return { outcome: 'back', orderId };
   if (Platform.OS === 'web') { window.location.assign(url); return { outcome: 'left', orderId }; }
   const result = await WebBrowser.openAuthSessionAsync(url, back, { preferEphemeralSession: true });
   if (result.type === 'success') return { outcome: /[?&]cancelled=1/.test(result.url) ? 'cancelled' : 'back', orderId };
@@ -88,6 +90,8 @@ export function useMyShopSales(userId: ID): ShopSales | null {
 /** What the admin page asks and saves. */
 export const shopAdmin = {
   load: () => api.fetchShopAdmin(),
+  /** Null when it can't be asked (the function is not deployed yet). */
+  payments: () => (isSupabaseConfigured ? remote.shopPayments().catch(() => null) : Promise.resolve({ stripe: true, live: true, webhook: true })),
   save: (s: Parameters<typeof remote.saveShopSettings>[0]) => api.saveShopSettings(s),
   saveSizes: (itemId: string, sizes: string[]) => api.saveMerchSizes(itemId, sizes),
   placed: (id: ID, placed: boolean) => api.markShopOrderPlaced(id, placed),

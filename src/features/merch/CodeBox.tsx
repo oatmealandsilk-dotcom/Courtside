@@ -75,6 +75,7 @@ const styleDefinitions = StyleSheet.create({
   action: { ...typography.smallStrong, color: colors.brand },
   waiting: { color: colors.textFaint },
   box: { gap: spacing.sm },
-  apply: { minHeight: 36, minWidth: 56, alignItems: 'center', justifyContent: 'center' },
+  // The box's own height, so Apply sits on the words' line.
+  apply: { height: 52, minWidth: 56, alignItems: 'center', justifyContent: 'center' },
   wrong: { ...typography.small, color: colors.danger },
 });

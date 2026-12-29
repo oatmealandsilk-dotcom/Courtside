@@ -67,6 +67,8 @@ create table if not exists public.shop_orders (
   created_at        timestamptz not null default now(),
   paid_at           timestamptz,
   placed_at         timestamptz,
+  -- Everything given back so far; refunded_at once that covers the piece itself (the shipping may be kept).
+  refunded_cents    int not null default 0,
   refunded_at       timestamptz,
   disputed_at       timestamptz
 );
@@ -122,16 +124,18 @@ begin
 end $$;
 
 -- What one affiliate has made in the Shop: real money only (never Stripe's test mode), nothing refunded or disputed.
+-- Part of the money given back: their share is of what is left. More paid out than earned (a refund after a payout)
+-- is said as overCents, and comes off what they make next.
 create or replace function public.shop_cut_counts(a uuid)
 returns jsonb language sql stable security definer set search_path = public as $$
   with sold as (
-    select count(*)::int as n, coalesce(sum(cut_cents), 0)::int as cents from public.shop_orders
+    select count(*)::int as n, coalesce(sum(round(greatest(price_cents - refunded_cents, 0) * cut_percent / 100.0)), 0)::int as cents from public.shop_orders
      where affiliate_id = a and live and paid_at is not null and refunded_at is null and disputed_at is null
   ), paid as (
     select coalesce(sum(amount_cents), 0)::int as cents, max(paid_at) as last from public.shop_cut_payouts where affiliate_id = a
   )
   select jsonb_strip_nulls(jsonb_build_object('sold', sold.n, 'earnedCents', sold.cents, 'paidCents', paid.cents,
-    'owedCents', greatest(sold.cents - paid.cents, 0), 'lastPaidAt', paid.last)) from sold, paid
+    'owedCents', greatest(sold.cents - paid.cents, 0), 'overCents', nullif(greatest(paid.cents - sold.cents, 0), 0), 'lastPaidAt', paid.last)) from sold, paid
 $$;
 
 -- ------------------------------------------------------------------ 3. what the app asks
@@ -201,6 +205,19 @@ begin
   return case when exists (select 1 from public.shop_orders where id = p_order and live = p_live) then 'already' else 'missing' end;
 end $$;
 
+-- Money given back (p_refunded: all of it so far) or argued over with a bank (p_dispute: open, won or lost). Found by the
+-- order's own id when Stripe carries it, so a refund that lands before "paid" still counts; else by the payment.
+create or replace function public.shop_order_money(p_order uuid, p_intent text, p_refunded int, p_dispute text)
+returns boolean language plpgsql volatile security definer set search_path = public as $$
+begin
+  update public.shop_orders set
+      refunded_cents = greatest(refunded_cents, coalesce(p_refunded, 0)),
+      refunded_at = case when refunded_at is null and (p_dispute = 'lost' or coalesce(p_refunded, 0) >= price_cents) then now() else refunded_at end,
+      disputed_at = case p_dispute when 'open' then coalesce(disputed_at, now()) when 'won' then null else disputed_at end
+   where (p_order is not null and id = p_order) or (p_order is null and p_intent is not null and payment_intent_id = p_intent);
+  return found;
+end $$;
+
 -- ------------------------------------------------------------------ 5. the admin page
 create or replace function public.admin_shop()
 returns jsonb language plpgsql stable security definer set search_path = public as $$
@@ -214,7 +231,7 @@ begin
                jsonb_strip_nulls(jsonb_build_object('id', o.id, 'item', o.item_name, 'colour', o.colour, 'size', o.size, 'code', o.code,
                  'listCents', o.list_cents, 'priceCents', o.price_cents, 'shippingCents', o.shipping_cents, 'totalCents', o.total_cents,
                  'cutCents', o.cut_cents, 'live', o.live, 'paymentIntent', o.payment_intent_id, 'paidAt', o.paid_at,
-                 'placedAt', o.placed_at, 'refundedAt', o.refunded_at, 'disputedAt', o.disputed_at,
+                 'placedAt', o.placed_at, 'refundedAt', o.refunded_at, 'refundedCents', nullif(o.refunded_cents, 0), 'disputedAt', o.disputed_at,
                  'buyer', b.handle, 'affiliate', a.handle)) as j
           from public.shop_orders o
           left join public.profiles b on b.id = o.buyer_id
@@ -267,14 +284,14 @@ end $$;
 -- ------------------------------------------------------------------ 6. who may call what
 revoke all on function public.shop_codes_on(uuid), public.shop_code_find(uuid, text), public.shop_cut_counts(uuid),
   public.shop_order_start(uuid, text, text, text, boolean), public.shop_order_paid(uuid, text, boolean, int),
-  public.shop_code_deal(), public.shop_code_check(text), public.my_shop_sales(),
+  public.shop_order_money(uuid, text, int, text), public.shop_code_deal(), public.shop_code_check(text), public.my_shop_sales(),
   public.admin_shop(), public.admin_shop_save(text, int, int, int), public.admin_shop_placed(uuid, boolean),
   public.admin_shop_cut_paid(uuid, int, text) from public, anon, authenticated;
 grant execute on function public.shop_code_deal(), public.shop_code_check(text), public.my_shop_sales(),
   public.admin_shop(), public.admin_shop_save(text, int, int, int), public.admin_shop_placed(uuid, boolean),
   public.admin_shop_cut_paid(uuid, int, text) to authenticated;
 grant execute on function public.shop_codes_on(uuid), public.shop_order_start(uuid, text, text, text, boolean),
-  public.shop_order_paid(uuid, text, boolean, int) to service_role;
+  public.shop_order_paid(uuid, text, boolean, int), public.shop_order_money(uuid, text, int, text) to service_role;
 
 do $$
 begin
@@ -282,6 +299,7 @@ begin
      or has_table_privilege('authenticated', 'public.shop_code_settings', 'update') or has_table_privilege('authenticated', 'public.shop_cut_payouts', 'insert')
      or has_function_privilege('authenticated', 'public.shop_order_start(uuid, text, text, text, boolean)', 'execute')
      or has_function_privilege('authenticated', 'public.shop_order_paid(uuid, text, boolean, int)', 'execute')
+     or has_function_privilege('authenticated', 'public.shop_order_money(uuid, text, int, text)', 'execute')
      or has_function_privilege('authenticated', 'public.shop_cut_counts(uuid)', 'execute')
      or has_function_privilege('anon', 'public.shop_code_check(text)', 'execute')
      or has_function_privilege('anon', 'public.admin_shop()', 'execute') then

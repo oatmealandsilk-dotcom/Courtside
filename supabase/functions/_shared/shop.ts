@@ -1,5 +1,5 @@
 // Shared by `shop-checkout` and `stripe-webhook`: Shop orders paid with an affiliate's code (migration 282).
-import { admin, LIVE } from './coaching.ts';
+import { admin, LIVE, stripe } from './coaching.ts';
 
 type Paid = { metadata?: Record<string, string> | null; payment_intent?: string | { id: string } | null; amount_total?: number | null };
 const intentOf = (o: { payment_intent?: string | { id: string } | null }) => (typeof o.payment_intent === 'string' ? o.payment_intent : o.payment_intent?.id ?? null);
@@ -13,10 +13,19 @@ export async function markShopPaid(session: Paid): Promise<'paid' | 'already' | 
   return data as 'paid' | 'already' | 'missing';
 }
 
-/** Money went back, or is being argued over with a bank: the affiliate earns nothing on that order (while it lasts). */
-export async function markShop(intent: string | null, change: { refunded_at: string } | { disputed_at: string | null }): Promise<void> {
-  if (!intent) return;
-  const { error } = await admin.from('shop_orders').update(change).eq('payment_intent_id', intent);
-  // Before migration 282 there is no such table, and no such order either.
-  if (error && error.code !== 'PGRST205' && error.code !== '42P01') throw new Error(error.message);
+/**
+ * Money given back (all of it so far), or a dispute with the buyer's bank: the affiliate's share follows. True when it was
+ * a Shop order's. A dispute carries no order id of ours, so it is looked up on the payment when the payment is not known yet.
+ */
+export async function markShopMoney(orderId: string | null | undefined, intent: string | null, change: { refunded?: number; dispute?: 'open' | 'won' | 'lost' }): Promise<boolean> {
+  const mark = async (id: string | null) => {
+    const { data, error } = await admin.rpc('shop_order_money', { p_order: id, p_intent: intent, p_refunded: change.refunded ?? null, p_dispute: change.dispute ?? null });
+    // Before migration 282 there is no such function, and no such order either.
+    if (error && error.code !== 'PGRST202') throw new Error(error.message);
+    return data === true;
+  };
+  if (orderId || !intent) return orderId ? mark(orderId) : false;
+  if (await mark(null)) return true;
+  const known = (await stripe.paymentIntents.retrieve(intent)).metadata?.shop_order_id;
+  return known ? mark(known) : false;
 }

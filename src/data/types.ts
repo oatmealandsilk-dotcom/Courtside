@@ -2504,6 +2504,8 @@ export interface ShopOrder {
   paidAt: string;
   /** Ordered at Printful by hand. */
   placedAt?: string;
+  /** Given back so far; refundedAt once that covers the piece. */
+  refundedCents?: number;
   refundedAt?: string;
   disputedAt?: string;
   buyer?: string;
@@ -2513,5 +2515,12 @@ export interface ShopOrder {
 export interface ShopAdmin {
   settings: ShopSettings;
   orders: ShopOrder[];
-  affiliates: { id: ID; handle: string; name: string; sold: number; earnedCents: number; paidCents: number; owedCents: number }[];
+  affiliates: { id: ID; handle: string; name: string; sold: number; earnedCents: number; paidCents: number; owedCents: number; /** Paid out more than they have earned (a refund after a payout): comes off what they make next. */ overCents?: number }[];
+}
+
+/** Admin: is Stripe ready to take Shop money? `live` is real money; `webhook`, its messages reach us. */
+export interface ShopPayments {
+  stripe: boolean;
+  live: boolean;
+  webhook: boolean;
 }

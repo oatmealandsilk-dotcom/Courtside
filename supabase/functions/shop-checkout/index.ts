@@ -8,15 +8,17 @@
 // hand from Settings > Admin > Shop codes.
 //   checkout — price an order and return Stripe's pay page
 //   confirm  — ask Stripe whether it was paid
+//   admin-status — (admin) is Stripe ready: real money or test, and are its messages reaching us?
 // And GET /return: where Stripe sends the browser after paying.
 //
 // While the key is a test key (sk_test_…), only admins can use it, as with coach payments.
 //
-// Deploy:   npx supabase functions deploy shop-checkout --no-verify-jwt
-//           npx supabase functions deploy stripe-webhook --no-verify-jwt   (it hears about paid Shop orders too)
+// Deploy, in this order (stripe-webhook must know Shop orders before anyone can pay for one):
+//           npx supabase functions deploy stripe-webhook --no-verify-jwt
+//           npx supabase functions deploy shop-checkout --no-verify-jwt
 // Secrets:  STRIPE_SECRET_KEY (shared with coach payments);
 //           optional SHOP_STRIPE_TAX=1 once Stripe Tax is set up, to add sales tax at checkout.
-import { admin, LIVE, STRIPE_KEY, stripe, SUPABASE_URL } from '../_shared/coaching.ts';
+import { admin, LIVE, STRIPE_KEY, stripe, SUPABASE_URL, webhookSecret } from '../_shared/coaching.ts';
 import { takeRate } from '../_shared/rateLimit.ts';
 import { markShopPaid } from '../_shared/shop.ts';
 
@@ -36,6 +38,15 @@ const safeBack = (back: unknown) => {
 const withQuery = (base: string, q: Record<string, string>) => `${base}${base.includes('?') ? '&' : '?'}${new URLSearchParams(q)}`;
 
 class Plain extends Error { constructor(message: string, public status = 400) { super(message); } }
+/** Asks Stripe about an order's own pay page, and files it when it was paid. */
+async function settle(order: { stripe_session_id: string | null; paid_at: string | null; live: boolean }): Promise<boolean> {
+  if (order.paid_at) return true;
+  if (!order.stripe_session_id || order.live !== LIVE) return false;
+  const session = await stripe.checkout.sessions.retrieve(order.stripe_session_id);
+  return session.payment_status === 'paid' && (await markShopPaid(session)) !== 'missing';
+}
+const ORDER = 'id, buyer_id, paid_at, live, stripe_session_id';
+const isId = (v: string) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(v);
 const REFUSED: Record<string, string> = {
   off: 'Codes are not on right now.',
   'not-found': 'That code didn’t work. Check the spelling.',
@@ -51,6 +62,13 @@ Deno.serve(async (req) => {
   if (req.method === 'GET' && url.pathname.endsWith('/return')) {
     const q: Record<string, string> = {};
     for (const k of ['order', 'cancelled']) { const v = url.searchParams.get(k); if (v) q[k] = v; }
+    // Filed here too, so an order is never lost to a browser closed on the way back or a message of Stripe's that never came.
+    if (STRIPE_KEY && q.order && isId(q.order) && !q.cancelled) {
+      try {
+        const { data } = await admin.from('shop_orders').select(ORDER).eq('id', q.order).maybeSingle();
+        if (data) await settle(data);
+      } catch (e) { console.error('[shop-checkout] return', e); }
+    }
     return Response.redirect(withQuery(safeBack(url.searchParams.get('back')), q), 302);
   }
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405);
@@ -60,14 +78,29 @@ Deno.serve(async (req) => {
     const bearer = req.headers.get('authorization')?.replace(/^Bearer /i, '');
     const user = bearer ? (await admin.auth.getUser(bearer)).data.user : null;
     if (!user) return json({ error: 'Sign in first.' }, 401);
-    if (!STRIPE_KEY) throw new Plain('Codes are not on right now.', 503);
-    if (!LIVE) {
-      const { data } = await admin.from('profiles').select('is_admin').eq('id', user.id).maybeSingle();
-      if (!data?.is_admin) throw new Plain('Codes are not on right now.', 503);
+    const isAdmin = async () => !!(await admin.from('profiles').select('is_admin').eq('id', user.id).maybeSingle()).data?.is_admin;
+    if (body.mode === 'admin-status') {
+      if (!(await isAdmin())) throw new Plain('Not allowed.', 403);
+      return json({ stripe: !!STRIPE_KEY, live: LIVE, webhook: !!STRIPE_KEY && !!(await webhookSecret('bookings')) });
     }
+    if (!STRIPE_KEY || (!LIVE && !(await isAdmin()))) throw new Plain(REFUSED.off, 503);
 
     if (body.mode === 'checkout') {
       if (!(await takeRate(admin, 'shop-checkout', user.id, 20, 3600))) throw new Plain('That’s a lot of tries. Wait a little and try again.', 429);
+      // Stripe's messages have to reach us before any money is taken (Admin → Coaches and payments → Finish Stripe setup).
+      if (!(await webhookSecret('bookings'))) throw new Plain('Payments are not switched on yet.', 503);
+      // Their earlier pay pages for this piece are closed first, so it can't be paid for twice. One that turns out to be
+      // paid is that order: they are taken to it, not asked to pay again.
+      const { data: open, error: openError } = await admin.from('shop_orders').select(ORDER).eq('buyer_id', user.id).eq('item_id', String(body.itemId ?? ''))
+        .eq('live', LIVE).is('paid_at', null).not('stripe_session_id', 'is', null).gt('created_at', new Date(Date.now() - 3_600_000).toISOString());
+      if (openError) throw new Error(openError.message);
+      for (const old of open ?? []) {
+        try { await stripe.checkout.sessions.expire(old.stripe_session_id!); } catch {
+          if (await settle(old)) return json({ paid: true, orderId: old.id });
+          const s = await stripe.checkout.sessions.retrieve(old.stripe_session_id!);
+          if (s.status !== 'expired') throw new Plain('Your last payment is still going through. Wait a minute, then look again.', 409);
+        }
+      }
       const { data: order, error } = await admin.rpc('shop_order_start', {
         p_buyer: user.id, p_item: String(body.itemId ?? ''), p_size: String(body.size ?? ''), p_code: String(body.code ?? ''), p_live: LIVE,
       });
@@ -124,15 +157,11 @@ Deno.serve(async (req) => {
 
     if (body.mode === 'confirm') {
       const id = String(body.orderId ?? '');
-      if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Plain('No such order.', 404);
-      const { data: order, error } = await admin.from('shop_orders').select('id, buyer_id, paid_at, live, stripe_session_id').eq('id', id).maybeSingle();
+      if (!isId(id)) throw new Plain('No such order.', 404);
+      const { data: order, error } = await admin.from('shop_orders').select(ORDER).eq('id', id).maybeSingle();
       if (error) throw new Error(error.message);
       if (!order || order.buyer_id !== user.id) throw new Plain('No such order.', 404);
-      if (order.paid_at) return json({ paid: true });
-      if (!order.stripe_session_id || order.live !== LIVE) return json({ paid: false });
-      const session = await stripe.checkout.sessions.retrieve(order.stripe_session_id);
-      if (session.payment_status !== 'paid') return json({ paid: false });
-      return json({ paid: (await markShopPaid(session)) !== 'missing' });
+      return json({ paid: await settle(order) });
     }
     return json({ error: 'Unknown request.' }, 400);
   } catch (err) {

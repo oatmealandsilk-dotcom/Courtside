@@ -87,7 +87,7 @@ export default function MerchItemSheet() {
       <ScrollView contentContainerStyle={formBody} onContentSizeChange={(_, h) => { const r = Math.ceil(h); if (r !== contentH) setContentH(r); }}>
         {item ? (
           <>
-            <Picture key={item.id} item={item} />
+            <Picture key={item.id} item={item} short={!!using} />
             {colours.length > 1 ? (
               <Section title="Color">
                 <Chips soft fill label="Color" value={item.id} onChange={(v) => { if (v) setChosen(v); }} options={colours.map((c) => ({ value: c.id, label: c.colour }))} />
@@ -118,7 +118,7 @@ export default function MerchItemSheet() {
  * (held between a tall pair of trousers and a cap, so nothing is cropped much), as wide as the sheet and never taller
  * than 44% of the screen. A new colour starts again on its front.
  */
-function Picture({ item }: { item: MerchItem }) {
+function Picture({ item, short }: { item: MerchItem; /** With a code in use there is more under it (sizes, the code): lower, so Buy stays in view. */ short: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const { width: screenW, height: screenH } = useWindowDimensions();
   const [aspect0, setAspect0] = useState<number | undefined>(undefined);
@@ -129,7 +129,7 @@ function Picture({ item }: { item: MerchItem }) {
   const pictures = item.images?.length ? item.images : item.imageUrl ? [item.imageUrl] : [];
   const count = Math.max(1, pictures.length);
   const aspect = Math.min(WIDEST, Math.max(TALLEST, aspect0 ?? FIRST_ASPECT));
-  const height = Math.round(Math.min(room / aspect, screenH * 0.44));
+  const height = Math.round(Math.min(room / aspect, screenH * (short ? 0.3 : 0.44)));
   const width = Math.round(height * aspect);
   const go = (i: number) => { setAt(i); strip.current?.scrollTo({ x: i * width, animated: true }); };
   // The sheet's width changing (a computer's window) keeps the same picture in view.

@@ -4,7 +4,7 @@ import { Linking, StyleSheet, Text, View } from 'react-native';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { Press } from '@/components/Press';
 import { Button, DottedRule, EmptyState, Field, Screen, SegmentedControl } from '@/components/ui';
-import type { MerchItem, ShopAdmin, ShopOrder, ShopSettings } from '@/data/types';
+import type { MerchItem, ShopAdmin, ShopPayments, ShopOrder, ShopSettings } from '@/data/types';
 import { shopAdmin } from '@/features/merch/codes';
 import { refreshMerch, useMerch } from '@/features/merch/merch';
 import { confirm } from '@/lib/confirm';
@@ -39,9 +39,11 @@ export default function AdminShop() {
   const { items } = useMerch(true);
   const [data, setData] = useState<ShopAdmin | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [payments, setPayments] = useState<ShopPayments | null | undefined>(undefined);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const load = useCallback(async () => {
+    void shopAdmin.payments().then(setPayments);
     try {
       const next = await shopAdmin.load();
       setData(next);
@@ -70,6 +72,10 @@ export default function AdminShop() {
       : (draft.shipping.trim() && shipping === null) ? 'Shipping is $0 to $50.'
         : draft.who !== 'off' && (discount === null || cut === null || shipping === null) ? 'Fill in all three amounts to switch codes on.' : '';
   const save = () => run('settings', () => shopAdmin.save({ who: draft!.who, discountPercent: discount, cutPercent: cut, shippingCents: shipping }), 'Saved');
+  const notReady = payments === undefined ? '' : payments === null ? 'The checkout isn’t set up on the server yet, so nobody can pay with a code.'
+    : !payments.stripe ? 'Stripe isn’t connected yet, so nobody can pay with a code.'
+      : !payments.webhook ? 'Stripe setup isn’t finished: open Coaches and payments and press Finish Stripe setup. Until then nobody can pay with a code.'
+        : !payments.live ? 'Stripe is in test mode, so only admins can pay, with pretend money. Keep this on Admins until it’s real.' : '';
   // A worked example on a real piece, so the two percentages can be seen as dollars before they go live.
   const example = items?.find((i) => i.price !== undefined && !i.soon);
   const list = example ? Math.round(example.price! * 100) : 0;
@@ -91,6 +97,7 @@ export default function AdminShop() {
             <Text style={styles.label}>Who can use codes</Text>
             <SegmentedControl<ShopSettings['who']> calm value={draft.who} onChange={(who) => setDraft({ ...draft, who })} accessibilityLabel="Who can use codes"
               segments={[{ value: 'off', label: 'Off' }, { value: 'admins', label: 'Admins' }, { value: 'everyone', label: 'Everyone' }]} />
+            {notReady ? <Text style={styles.wrong}>{notReady}</Text> : null}
             {wrong ? <Text style={styles.wrong}>{wrong}</Text> : null}
             <Button label={busy === 'settings' ? 'Saving…' : 'Save'} disabled={!!wrong || !!busy} onPress={() => void save()} full />
           </View>
@@ -105,7 +112,7 @@ export default function AdminShop() {
                 <Text style={styles.small}>{`${dollars(o.totalCents ?? o.priceCents + o.shippingCents)} paid ${shortDate(o.paidAt)}${o.buyer ? ` by @${o.buyer}` : ''}`}</Text>
                 <Text style={styles.small}>{`Code ${o.code}${o.affiliate ? `, ${dollars(o.cutCents)} to @${o.affiliate}` : ''}`}</Text>
                 {!o.live ? <Text style={styles.small}>Test order, no real money</Text> : null}
-                {o.refundedAt ? <Text style={styles.wrong}>Refunded. Don’t send it.</Text> : o.disputedAt ? <Text style={styles.wrong}>The buyer’s bank is asking about this payment.</Text> : null}
+                {o.refundedAt ? <Text style={styles.wrong}>Refunded. Don’t send it.</Text> : o.disputedAt ? <Text style={styles.wrong}>The buyer’s bank is asking about this payment.</Text> : o.refundedCents ? <Text style={styles.small}>{`${dollars(o.refundedCents)} given back`}</Text> : null}
                 {o.paymentIntent ? (
                   <Press accessibilityRole="link" accessibilityLabel="Open the payment in Stripe" hitSlop={8} onPress={() => void Linking.openURL(stripeLink(o))} style={styles.linkHit}>
                     <Text style={styles.action}>Address in Stripe</Text>
@@ -127,7 +134,7 @@ export default function AdminShop() {
             <View key={a.id} style={[styles.row, i > 0 && styles.line]}>
               <View style={styles.words}>
                 <Text style={styles.strong}>{`@${a.handle}`}</Text>
-                <Text style={styles.small}>{`${a.sold} sold · ${dollars(a.paidCents)} paid · ${dollars(a.owedCents)} owed`}</Text>
+                <Text style={styles.small}>{`${a.sold} sold · ${dollars(a.paidCents)} paid · ${a.overCents ? `${dollars(a.overCents)} overpaid` : `${dollars(a.owedCents)} owed`}`}</Text>
               </View>
               {a.owedCents > 0 ? (
                 <Press accessibilityRole="button" accessibilityLabel={`Mark ${dollars(a.owedCents)} paid to ${a.handle}`} hitSlop={7} disabled={!!busy} style={styles.pill}

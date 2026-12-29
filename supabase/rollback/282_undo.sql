@@ -4,14 +4,15 @@
 begin;
 do $$
 begin
-  if exists (select 1 from public.shop_orders where paid_at is not null) or exists (select 1 from public.shop_cut_payouts) then
-    raise exception 'Not undone: there are paid orders or payouts on record. Switch codes off instead.';
+  if exists (select 1 from public.shop_orders where paid_at is not null or created_at > now() - interval '1 hour') or exists (select 1 from public.shop_cut_payouts) then
+    raise exception 'Not undone: there are paid orders or payouts on record, or someone may be paying right now (an order under an hour old). Switch codes off instead.';
   end if;
 end $$;
 drop function if exists public.admin_shop_cut_paid(uuid, int, text);
 drop function if exists public.admin_shop_placed(uuid, boolean);
 drop function if exists public.admin_shop_save(text, int, int, int);
 drop function if exists public.admin_shop();
+drop function if exists public.shop_order_money(uuid, text, int, text);
 drop function if exists public.shop_order_paid(uuid, text, boolean, int);
 drop function if exists public.shop_order_start(uuid, text, text, text, boolean);
 drop function if exists public.my_shop_sales();
