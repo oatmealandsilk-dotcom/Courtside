@@ -442,7 +442,7 @@ export default function CoachQuestionDetail() {
       </LayoutAnimationConfig>
 
       {/* The question's menu, the same sheet a profile's "…" opens: Delete for the asker, Report for anyone else. */}
-      <RisingSheet visible={menuOpen} onClose={() => setMenuOpen(false)} closeLabel="Close menu" sheetStyle={[styles.sheet, { paddingBottom: menuBottom }]}>
+      <RisingSheet visible={menuOpen} onClose={() => setMenuOpen(false)} closeLabel="Close menu" pullWhole sheetStyle={[styles.sheet, { paddingBottom: menuBottom }]}>
           <View style={styles.grabber} />
           {mine ? (
             <Pressable

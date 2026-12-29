@@ -40,7 +40,7 @@ export function AudienceMenu({ visible, onClose, value, onChange, forFriends = f
   const styles = useThemedStyles(styleDefinitions);
   const bottom = useModalSheetBottom(visible, spacing.xxl);
   return (
-    <RisingSheet visible={visible} onClose={onClose} closeLabel="Close menu" sheetStyle={[styles.menu, { paddingBottom: bottom }]}>
+    <RisingSheet visible={visible} onClose={onClose} closeLabel="Close menu" pullWhole sheetStyle={[styles.menu, { paddingBottom: bottom }]}>
       <View style={styles.grabber} />
       <Text style={styles.menuTitle}>Who sees it</Text>
       <View accessibilityRole="radiogroup" accessibilityLabel="Who sees it first">

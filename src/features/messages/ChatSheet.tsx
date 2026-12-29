@@ -66,6 +66,7 @@ export function ChatSheet({ visible, title, options, onClose }: {
       visible={visible}
       onClose={onClose}
       onBackdropPress={() => { if (armed.current) onClose(); }}
+      pullWhole
       sheetStyle={[styles.sheet, { paddingBottom: Math.max(insets.bottom, spacing.lg) + spacing.md }]}
     >
       <View style={styles.grabber} />
