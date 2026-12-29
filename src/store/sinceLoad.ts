@@ -1,5 +1,5 @@
 import type {
-  Answer, CoachQuestion, CoachReply, Comment, Conversation, DetectedActivity, HitRequest, ID, Message, Post, PracticeSession, Question, Story, Tip, User,
+  Answer, CoachQuestion, CoachReply, Comment, Conversation, DetectedActivity, HitRequest, ID, Message, Notification, Post, PracticeSession, Question, Story, Tip, User,
 } from '@/data/types';
 
 /**
@@ -32,6 +32,7 @@ export interface HereState {
   sessions: PracticeSession[];
   hitRequests: HitRequest[];
   detectedActivities: DetectedActivity[];
+  notifications: Notification[];
   followingIds: ID[];
   followEdges: { followerId: ID; followingId: ID }[];
   followRequests: { fromId: ID; toId: ID; createdAt: string }[];
@@ -145,18 +146,25 @@ const withId = (ids: ID[], id: ID, on: boolean): ID[] => (on ? (ids.includes(id)
  * could not know: your own messages still sending or not sent; anything sent
  * or received since it set off; and the chats they are in, when those are
  * not on the server yet (`drafts`) or began since. Nothing else is kept, so
- * a message its sender took back goes.
+ * a message its sender took back goes. A chat read since (`read`) counts only
+ * what has not been opened here.
  */
-function keepChats(next: HereState, prev: HereState, me: ID, held: Held, hidden: ReadonlySet<ID>, drafts: ReadonlyMap<ID, unknown>): Pick<HereState, 'conversations' | 'messages'> {
+function keepChats(next: HereState, prev: HereState, me: ID, held: Held, hidden: ReadonlySet<ID>, read: ReadonlySet<ID>, drafts: ReadonlyMap<ID, unknown>): Pick<HereState, 'conversations' | 'messages'> {
   const hereMessages = new Set(prev.messages.map((m) => m.id));
   const hereChats = new Map(prev.conversations.map((c) => [c.id, c]));
   const goneSince = (id: ID, was: Set<ID>, here: { has: (id: ID) => boolean }) => (was.has(id) || held.leaving.has(id)) && !here.has(id);
+  /** When you opened each message of the chats read here since. */
+  const opened = new Map(read.size ? prev.messages.flatMap((m) => (read.has(m.conversationId) && m.openedAtBy?.[me] ? [[m.id, m.openedAtBy[me]] as const] : [])) : []);
   const chats = next.conversations.filter((c) => !goneSince(c.id, held.chats, hereChats)).map((c) => {
     // Deleted from your inbox since: it stays out of it.
     const was = hidden.has(c.id) ? hereChats.get(c.id) : undefined;
-    return was ? { ...c, hiddenAt: was.hiddenAt, pinnedAt: was.pinnedAt, markedUnread: was.markedUnread, unreadCount: was.unreadCount } : c;
+    if (was) return { ...c, hiddenAt: was.hiddenAt, pinnedAt: was.pinnedAt, markedUnread: was.markedUnread, unreadCount: was.unreadCount };
+    if (!read.has(c.id) || !hereChats.has(c.id)) return c;
+    const unopened = next.messages.filter((m) => m.conversationId === c.id && m.senderId !== me && m.kind !== 'system' && !m.hiddenByWords && !m.openedAtBy?.[me] && !opened.has(m.id)).length;
+    return { ...c, markedUnread: hereChats.get(c.id)!.markedUnread, unreadCount: Math.min(c.unreadCount, unopened) };
   });
-  const brought = next.messages.filter((m) => !goneSince(m.id, held.messages, hereMessages));
+  const left = next.messages.filter((m) => !goneSince(m.id, held.messages, hereMessages));
+  const brought = opened.size ? left.map((m) => (opened.has(m.id) && !m.openedAtBy?.[me] ? { ...m, openedAtBy: { ...m.openedAtBy, [me]: opened.get(m.id)! } } : m)) : left;
   const haveChat = new Set(chats.map((c) => c.id));
   // After the server's own, so a chat it has with someone is the one that is found first.
   const extra = prev.conversations.filter((c) => !haveChat.has(c.id) && c.participantIds.includes(me) && !held.leaving.has(c.id) && (drafts.has(c.id) || !held.chats.has(c.id)));
@@ -165,8 +173,8 @@ function keepChats(next: HereState, prev: HereState, me: ID, held: Held, hidden:
   // (One still to send that is not yours is another account's on this phone: never shown to this one.)
   const kept = prev.messages.filter((m) => !have.has(m.id) && haveChat.has(m.conversationId) && !held.leaving.has(m.id)
     && (m.sending || m.failed ? m.senderId === me : !held.messages.has(m.id)));
-  if (!kept.length && !extra.length && !hidden.size && chats.length === next.conversations.length && brought.length === next.messages.length) return { conversations: next.conversations, messages: next.messages };
-  const messages = kept.length || brought.length !== next.messages.length ? [...brought, ...kept] : next.messages;
+  if (!kept.length && !extra.length && !hidden.size && !read.size && chats.length === next.conversations.length && brought.length === next.messages.length) return { conversations: next.conversations, messages: next.messages };
+  const messages = kept.length || opened.size || brought.length !== next.messages.length ? [...brought, ...kept] : next.messages;
   const byId = new Map(messages.map((m) => [m.id, m]));
   const keptIn = new Map<ID, Message[]>();
   for (const m of kept) keptIn.set(m.conversationId, [...(keptIn.get(m.conversationId) ?? []), m]);
@@ -343,13 +351,18 @@ export function keepDoneHere<S extends HereState>(next: S, prev: HereState, me: 
   });
   if (postedSince.length) hitRequests = [...hitRequests, ...postedSince].sort((a, b) => a.startsAt.localeCompare(b.startsAt));
 
+  // Notifications: one read here since stays read.
+  const readNotes = new Set(touched.has('seen:notes') ? prev.notifications.filter((n) => n.read).map((n) => n.id) : []);
+  const notifications = readNotes.size ? next.notifications.map((n) => (!n.read && readNotes.has(n.id) ? { ...n, read: true } : n)) : next.notifications;
+
   return {
     ...next,
     users, posts, stories, comments, questions, answers, tips,
     coachQuestions: stillHere(next.coachQuestions, here(prev.coachQuestions)),
     coachReplies: stillHere(next.coachReplies, here(prev.coachReplies)),
     followingIds, followEdges, followRequests,
-    ...keepChats(next, prev, me, held, pressed('hide'), drafts),
+    ...keepChats(next, prev, me, held, pressed('hide'), pressed('read'), drafts),
+    notifications,
     sessions,
     detectedActivities: foundSince.length ? [...foundSince, ...activities] : activities,
     hitRequests,

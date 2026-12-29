@@ -2356,10 +2356,14 @@ export const remote = {
     if (error) fail('coaching request save')(error);
     return refusedFor(error);
   },
-  async markNotificationsRead(ids: ID[]) {
-    if (!ids.length) return;
-    const { error } = await need().from('notifications').update({ read: true }).in('id', ids);
-    if (error) fail('notification read')(error);
+  /** Resolves whether it saved. A hundred at a time: one long list of ids makes a web address the database refuses. */
+  async markNotificationsRead(ids: ID[]): Promise<boolean> {
+    let ok = true;
+    for (let i = 0; i < ids.length; i += 100) {
+      const { error } = await need().from('notifications').update({ read: true }).in('id', ids.slice(i, i + 100));
+      if (error) { fail('notification read')(error); ok = false; }
+    }
+    return ok;
   },
   /**
    * Files a report. With `returnId` (an admin's own report: nobody else may
@@ -2691,14 +2695,16 @@ export const remote = {
    * `upTo`: the newest message read, as the server dated it. A phone whose
    * clock runs behind the server's would otherwise save a read time from
    * before that message, and it would count as unread (and never "Seen").
+   * Resolves whether it saved.
    */
-  async markConversationRead(conversationId: ID, me: ID, upTo?: string) {
+  async markConversationRead(conversationId: ID, me: ID, upTo?: string): Promise<boolean> {
     const now = Date.now();
     // A millisecond on: the server's dates carry finer time than the phone keeps.
     const newest = upTo ? Date.parse(upTo) + 1 : NaN;
     const readAt = new Date(newest > now ? newest : now).toISOString();
     const { error } = await need().from('conversation_members').update({ last_read_at: readAt }).eq('conversation_id', conversationId).eq('user_id', me);
     if (error) fail('mark read')(error);
+    return !error;
   },
 
   /**
@@ -4253,6 +4259,23 @@ export const remote = {
     if (error || !data) return [];
     // Only ever someone else's message is held for you, so your own are never marked.
     return markHeld('', toConversations('', [], data as MessageRow[]).messages);
+  },
+
+  /**
+   * How far your chats have been read since a moment: what onReads would have
+   * said meanwhile. No `userId`: you, with Read receipts off, which only your
+   * own chat settings know (migration 141).
+   */
+  async fetchReadsSince(since: string): Promise<{ conversationId: ID; userId?: ID; readAt: string }[]> {
+    const db = need();
+    const [members, own] = await Promise.all([
+      db.from('conversation_members').select('conversation_id, user_id, last_read_at').gt('last_read_at', since),
+      db.from('conversation_prefs').select('conversation_id, read_at').gt('read_at', since),
+    ]);
+    return [
+      ...((members.data ?? []) as { conversation_id: string; user_id: string; last_read_at: string }[]).map((r) => ({ conversationId: r.conversation_id, userId: r.user_id, readAt: r.last_read_at })),
+      ...((own.data ?? []) as { conversation_id: string; read_at: string }[]).map((r) => ({ conversationId: r.conversation_id, readAt: r.read_at })),
+    ];
   },
 
   /**

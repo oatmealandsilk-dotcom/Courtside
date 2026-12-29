@@ -1951,10 +1951,47 @@ interface AppContextValue extends AppState {
 }
 
 
+/** Someone else's message you have not opened, of the kind that counts: never an event line, nor one your Hidden words hid. */
+const unopened = (m: Message, me: ID | null) => m.senderId !== me && m.kind !== 'system' && !m.hiddenByWords && !(me && m.openedAtBy?.[me]);
+
+/** Who has read a message, with anyone new the server names. Someone already here keeps the time they had. */
+const withReaders = (had: Record<ID, string> | undefined, got: Record<ID, string> | undefined) => (got && Object.keys(got).some((id) => !had?.[id]) ? { ...got, ...had } : had);
+
+/**
+ * Someone has read a chat up to a moment. Someone else: every message they
+ * had by then is read by them (never one still on its way or not sent). You,
+ * on another device: what you read there stops counting as unread here.
+ */
+function withRead(prev: AppState, me: ID, conversationId: ID, userId: ID, readAt: string): AppState {
+  const upTo = Date.parse(readAt);
+  const by = (m: Message) => Date.parse(m.createdAt) <= upTo;
+  if (userId === me) {
+    const chat = prev.conversations.find((c) => c.id === conversationId);
+    if (!chat || !chat.unreadCount) return prev;
+    const left = prev.messages.filter((m) => m.conversationId === conversationId && unopened(m, me) && !by(m)).length;
+    // Only ever lower: a late or out-of-order update never puts back a count already cleared here.
+    if (left >= chat.unreadCount) return prev;
+    return {
+      ...prev,
+      messages: prev.messages.map((m) => (m.conversationId === conversationId && unopened(m, me) && by(m) ? { ...m, openedAtBy: { ...m.openedAtBy, [me]: readAt } } : m)),
+      conversations: prev.conversations.map((c) => (c.id === conversationId ? { ...c, unreadCount: left } : c)),
+    };
+  }
+  let changed = false;
+  // Event lines are never "read by" anyone.
+  const messages = prev.messages.map((m) => {
+    if (!(m.conversationId === conversationId && m.kind !== 'system' && m.senderId !== userId && !m.sending && !m.failed && by(m) && !m.readAtBy?.[userId])) return m;
+    changed = true;
+    return { ...m, readAtBy: { ...(m.readAtBy ?? {}), [userId]: readAt }, openedAtBy: { ...(m.openedAtBy ?? {}), [userId]: readAt } };
+  });
+  // Nothing they had not read already: nothing to redraw (see sameRows).
+  return changed ? { ...prev, messages } : prev;
+}
+
 /**
  * Messages fetched afresh (a catch-up after the phone slept, a chat just
  * opened) laid over what the app holds: new ones added in time order, ones
- * already here updated in place (an edit, a reaction), each chat's list and
+ * already here updated in place (an edit, a reaction, who has read it), each chat's list and
  * its last-active time brought up to date, and anything new from someone
  * else counted as unread unless that chat is open.
  */
@@ -1966,8 +2003,10 @@ function mergeFetchedMessages(prev: AppState, fetched: Message[], me: ID, openCh
   for (const m of fetched) {
     const had = byId.get(m.id);
     if (!had) { added.push(m); byId.set(m.id, m); changed = true; continue; }
-    if (had.body !== m.body || had.editedAt !== m.editedAt || JSON.stringify(had.reactions ?? {}) !== JSON.stringify(m.reactions ?? {})) {
-      byId.set(m.id, { ...had, body: m.body, editedAt: m.editedAt, reactions: m.reactions });
+    const readAtBy = withReaders(had.readAtBy, m.readAtBy);
+    const openedAtBy = withReaders(had.openedAtBy, m.openedAtBy);
+    if (readAtBy !== had.readAtBy || openedAtBy !== had.openedAtBy || had.body !== m.body || had.editedAt !== m.editedAt || JSON.stringify(had.reactions ?? {}) !== JSON.stringify(m.reactions ?? {})) {
+      byId.set(m.id, { ...had, body: m.body, editedAt: m.editedAt, reactions: m.reactions, readAtBy, openedAtBy });
       changed = true;
     }
   }
@@ -1993,13 +2032,15 @@ function mergeFetchedMessages(prev: AppState, fetched: Message[], me: ID, openCh
   return { ...prev, messages, conversations };
 }
 
-/** Messages gone from everywhere in the app: their chats' lists too. */
+/** Messages gone from everywhere in the app: their chats' lists too, and one not opened yet no longer counts as unread. */
 function withoutMessages(prev: AppState, gone: Set<ID>): AppState {
   if (!gone.size || !prev.messages.some((m) => gone.has(m.id))) return prev;
+  const messages = prev.messages.filter((m) => !gone.has(m.id));
+  const left = (c: Conversation) => messages.filter((m) => m.conversationId === c.id && unopened(m, prev.currentUserId)).length;
   return {
     ...prev,
-    messages: prev.messages.filter((m) => !gone.has(m.id)),
-    conversations: prev.conversations.map((c) => (c.messageIds.some((id) => gone.has(id)) ? { ...c, messageIds: c.messageIds.filter((id) => !gone.has(id)) } : c)),
+    messages,
+    conversations: prev.conversations.map((c) => (c.messageIds.some((id) => gone.has(id)) ? { ...c, messageIds: c.messageIds.filter((id) => !gone.has(id)), unreadCount: Math.min(c.unreadCount, left(c)) } : c)),
   };
 }
 
@@ -3232,7 +3273,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (at) serverNewest.current = { me, at };
   };
   // Whatever was sent while the phone slept or the connection was down, in one small ask:
-  // every message newer than the newest one the server has given.
+  // every message newer than the newest one the server has given. And how far each chat was read
+  // meanwhile, by the others and by you on another device, which the live word of it would have said.
   const catchUpMessages = useCallback(async () => {
     const me = stateRef.current.currentUserId;
     if (!me || !UUID.test(me) || !isSupabaseConfigured) return;
@@ -3240,10 +3282,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const newest = serverNewest.current?.me === me ? serverNewest.current.at
       : stateRef.current.messages.reduce((t, m) => (m.senderId !== me && !m.sending && !m.failed ? Math.max(t, Date.parse(m.createdAt) || 0) : t), 0);
     const since = new Date((newest || Date.now() - 86_400_000) - 5000).toISOString();
-    const got = await remote.fetchMessagesSince(since).catch(() => [] as Message[]);
+    const [got, reads] = await Promise.all([
+      remote.fetchMessagesSince(since).catch(() => [] as Message[]),
+      // From a little earlier: a read is dated by the reader's own phone, whose clock may run behind.
+      remote.fetchReadsSince(new Date(Date.parse(since) - 3_600_000).toISOString()).catch(() => []),
+    ]);
     heardUpTo(me, got);
+    const takeReads = () => {
+      if (reads.length) setState((prev) => (prev.currentUserId === me ? reads.reduce((acc, r) => withRead(acc, me, r.conversationId, r.userId ?? me, r.readAt), prev) : prev));
+    };
     const fresh = unhidden(me, got);
-    if (!fresh.length) return;
+    if (!fresh.length) { takeReads(); return; }
     const known = new Set(stateRef.current.conversations.map((c) => c.id));
     const strangers = [...new Set(fresh.map((m) => m.conversationId).filter((cid) => !known.has(cid)))];
     // A chat someone else started (or a group you were added to) while you were away arrives whole.
@@ -3255,6 +3304,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       next = mergeFetchedMessages(next, fresh.filter((m) => next.conversations.some((c) => c.id === m.conversationId)), me);
       return next;
     });
+    takeReads();
     // A group already here that changed meanwhile (people added or gone, a
     // new name or photo) says so with an event line: fetch it as it stands.
     const changed = new Set(fresh.filter((m) => m.kind === 'system' && known.has(m.conversationId)).map((m) => m.conversationId));
@@ -3326,11 +3376,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         // Unsent by its sender: gone from this chat too, and from the banner if it is on one.
         removed: (messageId) => {
           heardUnsent(messageId);
-          setState((prev) => prev.messages.some((m) => m.id === messageId) ? {
-            ...prev,
-            messages: prev.messages.filter((m) => m.id !== messageId),
-            conversations: prev.conversations.map((c) => (c.messageIds.includes(messageId) ? { ...c, messageIds: c.messageIds.filter((x) => x !== messageId) } : c)),
-          } : prev);
+          setState((prev) => withoutMessages(prev, new Set([messageId])));
         },
       });
       function take(message: Message) {
@@ -3386,31 +3432,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             return { ...prev, conversations: prev.conversations.map((c) => (c.id === conversationId ? { ...c, receiptsOffIds: next.length ? next : undefined } : c)) };
           });
         }
-        if (!readAt) return;
-        const upTo = Date.parse(readAt);
-        // You read it on another device (the web app, say): what you read there stops counting as unread here.
-        if (userId === me) {
-          setState((prev) => {
-            const chat = prev.conversations.find((c) => c.id === conversationId);
-            if (!chat || !chat.unreadCount) return prev;
-            const left = prev.messages.filter((m) => m.conversationId === conversationId && m.senderId !== me && m.kind !== 'system' && Date.parse(m.createdAt) > upTo).length;
-            // Only ever lower: a late or out-of-order update never puts back a count already cleared here.
-            if (left >= chat.unreadCount) return prev;
-            return { ...prev, conversations: prev.conversations.map((c) => (c.id === conversationId ? { ...c, unreadCount: left } : c)) };
-          });
-          return;
-        }
-        setState((prev) => {
-          let changed = false;
-          // Event lines are never "read by" anyone.
-          const messages = prev.messages.map((m) => {
-            if (!(m.conversationId === conversationId && m.kind !== 'system' && m.senderId !== userId && Date.parse(m.createdAt) <= upTo && !m.readAtBy?.[userId])) return m;
-            changed = true;
-            return { ...m, readAtBy: { ...(m.readAtBy ?? {}), [userId]: readAt }, openedAtBy: { ...(m.openedAtBy ?? {}), [userId]: readAt } };
-          });
-          // Nothing they had not read already: nothing to redraw (see sameRows).
-          return changed ? { ...prev, messages } : prev;
-        });
+        if (readAt) setState((prev) => withRead(prev, me, conversationId, userId, readAt));
       });
     } catch { /* live updates are a nicety */ }
     return () => { disposed = true; if (retry) clearTimeout(retry); off?.(); offReads?.(); };
@@ -7947,7 +7969,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const markNotificationsRead = useCallback(() => {
     const me = stateRef.current.currentUserId;
     const unread = stateRef.current.notifications.filter((n) => !n.read && n.userId === me && UUID.test(n.id)).map((n) => n.id);
-    if (me && live(me) && unread.length) void remote.markNotificationsRead(unread);
+    if (me && live(me) && unread.length) void doing.current.follow('seen:notes', remote.markNotificationsRead(unread));
     // Background work, as for a chat opened (markConversationRead): Notifications asks for this just
     // after it opens, and the badge clearing a frame later is not worth holding a tap up for (Oct 10,
     // owner: "the buttons like the settings. msg notifications, etc respond too slow").
@@ -7960,7 +7982,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const markNotificationRead = useCallback((notificationId: ID) => {
     const me = stateRef.current.currentUserId;
-    if (me && live(me, notificationId)) void remote.markNotificationsRead([notificationId]);
+    if (me && live(me, notificationId)) void doing.current.follow('seen:notes', remote.markNotificationsRead([notificationId]));
     setState((prev) => ({
       ...prev,
       notifications: prev.notifications.map((n) =>
@@ -7980,7 +8002,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     const ofThese = (n: Notification) => !n.read && n.userId === me && rows.has(n.id);
     const unread = stateRef.current.notifications.filter((n) => ofThese(n) && UUID.test(n.id)).map((n) => n.id);
-    if (me && live(me) && unread.length) void remote.markNotificationsRead(unread);
+    if (me && live(me) && unread.length) void doing.current.follow('seen:notes', remote.markNotificationsRead(unread));
     setState((prev) => (prev.notifications.some(ofThese) ? { ...prev, notifications: prev.notifications.map((n) => (ofThese(n) ? { ...n, read: true } : n)) } : prev));
   }, []);
 
@@ -10014,11 +10036,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const hadUnread = !!before && (before.unreadCount > 0 || unseen) && !!me && before.participantIds.includes(me);
     // Read up to their newest message at least, by the server's clock (theirs are dated by it), whatever this phone's says.
     const upTo = theirs.reduce<string | undefined>((t, m) => (!t || Date.parse(m.createdAt) > Date.parse(t) ? m.createdAt : t), undefined);
-    if (hadUnread && live(me, conversationId)) void remote.markConversationRead(conversationId, me as ID, upTo);
+    if (hadUnread && live(me, conversationId)) void doing.current.follow(`read:${conversationId}`, remote.markConversationRead(conversationId, me as ID, upTo));
     // Opening a chat you marked unread takes the mark off.
     if (before?.markedUnread) {
       setState((prev) => ({ ...prev, conversations: prev.conversations.map((c) => (c.id === conversationId ? { ...c, markedUnread: undefined } : c)) }));
-      if (live(me, conversationId)) void remote.setChatUnread(conversationId, false).catch(() => null);
+      if (live(me, conversationId)) void doing.current.follow(`read:${conversationId}`, remote.setChatUnread(conversationId, false), (r) => r !== 'failed').catch(() => null);
     }
     // Background work: the chat opening is what you are waiting for; the
     // unread dots and the badge clear a frame or two after it, not before it.
