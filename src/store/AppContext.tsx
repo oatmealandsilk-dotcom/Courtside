@@ -9568,7 +9568,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         next ? 'Chat muted' : 'Chat unmuted',
         () => (find()?.mutedUntil ?? null) === next,
         () => muteChat(conversationId, before, true),
-        { body: next ? 'No alerts from it, unless someone @mentions you' : undefined, icon: next ? 'notifications-off-outline' : 'notifications-outline' },
+        { body: next ? (isGroupChat(chat) ? 'No alerts from it, unless someone @mentions you' : 'No alerts from it') : undefined, icon: next ? 'notifications-off-outline' : 'notifications-outline' },
       );
     }
     if (!live(me, conversationId)) return;
