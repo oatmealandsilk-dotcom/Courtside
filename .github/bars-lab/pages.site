@@ -1,7 +1,0 @@
-warm http://localhost:8123/sign-in 25
-welcome-dbg http://localhost:8123/sign-in?dbg=1 18
-court http://localhost:8123/onboarding?as=you 18
-ours1 http://localhost:8123/sign-in?admin=1&drive=in 35
-main1 http://localhost:8124/sign-in?admin=1&drive=in 35
-ours2 http://localhost:8123/sign-in?admin=1&drive=in 35
-sheet-dbg http://localhost:8123/sign-in?admin=1&dbg=1&drive=in|Create 35
