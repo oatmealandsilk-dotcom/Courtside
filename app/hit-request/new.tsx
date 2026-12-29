@@ -199,14 +199,29 @@ export default function NewHit() {
   // The group's own chat, when you are in it: the hit's card goes there too.
   const groupOnlyChat = groupOnly ? conversations.find((c) => c.feedGroupId === groupOnly.id) : undefined;
   useEffect(() => { if (look === '1' && feedGroupsOn === null) void actions.loadFeedGroups(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const pickAudience = (v: HitAudience) => { setError(''); setGroupOnly(null); setAudience(v); };
+  // Picked before a group was, and not in it: they come back if the hit opens up again, or goes to a group they are in.
+  const outside = useRef<ID[]>([]);
+  const pickAudience = (v: HitAudience) => {
+    if (outside.current.length) { setPicked([...new Set([...picked, ...outside.current])].slice(0, HIT_INVITE_MAX)); outside.current = []; }
+    setError(''); setGroupOnly(null); setAudience(v);
+  };
   const pickGroupOnly = (id: ID) => {
     const inIt = feedGroups.find((g) => g.id === id)?.members.map((m) => m.id) ?? [];
     setAudience('everyone');
     setError('');
     setGroupOnly(id);
     // Nobody from outside it could join: they are not asked.
-    setPicked((p) => p.filter((x) => inIt.includes(x)));
+    const all = [...new Set([...picked, ...outside.current])];
+    outside.current = all.filter((x) => !inIt.includes(x));
+    setPicked(all.filter((x) => inIt.includes(x)));
+    lastGroup.current = id;
+  };
+  // My group, tapped: the one picked before on this sheet, else the one most of the people picked are in, else the first.
+  const lastGroup = useRef<ID | null>(null);
+  const pickMyGroup = () => {
+    const has = (g: (typeof joinGroups)[number]) => g.members.filter((m) => picked.includes(m.id)).length;
+    const to = joinGroups.find((g) => g.id === lastGroup.current) ?? joinGroups.reduce<(typeof joinGroups)[number] | undefined>((a, b) => (a && has(a) >= has(b) ? a : b), undefined);
+    if (to) pickGroupOnly(to.id);
   };
   // Look 1 (Dec 28): anyone can join, and whoever you invite has a spot saved, with no choice to make between the two.
   const audience: HitAudience = look === '1' && (chosenAudience === 'everyone' || chosenAudience === 'save_spot') ? (picked.length && !groupOnly ? 'save_spot' : 'everyone') : chosenAudience;
@@ -637,7 +652,7 @@ export default function NewHit() {
     t.until = Date.now() + LINE_MS + 250;
     const kept = setTimeout(() => { t.until = 0; setFormH(t.form); setFootH(t.foot); }, LINE_MS + 250);
     return () => clearTimeout(kept);
-  }, [look, openLine, anytime, format, place]);
+  }, [look, openLine, anytime, format, place, groupOnlyId]);
   // An opened line is brought into view once it has unfolded (and the sheet has grown to fit it, if it could).
   useEffect(() => {
     if (look !== '1' || !openLine) return undefined;
@@ -824,7 +839,7 @@ export default function NewHit() {
                 <LevelLine level={level} onLevel={pickLevel} rating={rating} hint={rating ? levelHint1 : undefined} />
               </LineGroup>
               <LineGroup>
-                <WhoPills value={audience} onChange={pickAudience} only={joinGroups} group={groupOnlyId} onGroup={pickGroupOnly} forFriends={forFriends} opensNow={opensNow} groups={groupsOn} mapped={where?.lat !== undefined && !where.flexible} disabled={saving || scheduled} />
+                <WhoPills value={audience} onChange={pickAudience} only={joinGroups} group={groupOnlyId} onGroup={pickGroupOnly} onMyGroup={pickMyGroup} together={together} forFriends={forFriends} opensNow={opensNow} groups={groupsOn} mapped={where?.lat !== undefined && !where.flexible} disabled={saving || scheduled} />
                 <InviteFaces picked={picked} onPicked={setPicked} first={askedIds} today={day === 0} only={groupOnlyIds} nudged={nudged === 'invite'} onSeeAll={() => { Keyboard.dismiss(); setInvitePage(true); }} />
                 {inviting && groupCount && audience !== 'save_spot' ? <GroupsLine on={withGroups} onChange={setWithGroups} count={groupCount} /> : null}
               </LineGroup>

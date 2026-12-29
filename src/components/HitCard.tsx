@@ -111,6 +111,8 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
   // Never someone blocked either way (Oct 27 audit #4; the server leaves them out too, migration 191).
   const joined = hit.joinedIds.filter((id) => !blockedIds.includes(id) && !blockedMeIds.includes(id))
     .map((id) => users.find((u) => u.id === id)).filter((u): u is NonNullable<typeof u> => !!u);
+  // You first, as the words beside the faces say it.
+  const lineUp = currentUserId ? [...joined].sort((a, b) => (a.id === currentUserId ? -1 : b.id === currentUserId ? 1 : 0)) : joined;
   const mine = hit.authorId === currentUserId;
   const inIt = !!currentUserId && hit.joinedIds.includes(currentUserId);
   // "Can't make it" while the hit is still on the lists (until an hour after its start, openHits),
@@ -294,7 +296,7 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
           {joined.length || empty ? (
             <View style={styles.faces}>
               {/* Each face its own way to that player's profile; the overlap and stacking sit on the View round each, so the first stays on top. */}
-              {joined.slice(0, 3).map((u, i) => <View key={u.id} style={{ marginLeft: i ? -10 : 0, zIndex: 3 - i }}><FaceLink userId={u.id} name={u.name}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={FACE} style={styles.face} /></FaceLink></View>)}
+              {lineUp.slice(0, 3).map((u, i) => <View key={u.id} style={{ marginLeft: i ? -10 : 0, zIndex: 3 - i }}><FaceLink userId={u.id} name={u.name}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={FACE} style={styles.face} /></FaceLink></View>)}
               {/* Then the spots not taken, so the hit reads as a line-up with room in it (Dec 25, owner: "find a way to show the people in more"). The tag above says the number. */}
               {Array.from({ length: empty }, (_, i) => (
                 <View key={`open-${i}`} accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden aria-hidden style={[styles.openSpot, { marginLeft: i || joined.length ? -6 : 0 }]}>
@@ -308,26 +310,26 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
         {mine ? (
           <View style={[styles.actions, twoLine && styles.actionsTwoLine]}>
             {hit.conversationId ? (
-              <SwipePressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} accessibilityLabel="Chat with who’s in" onPress={(e) => { e.stopPropagation?.(); openChat(); }} style={({ pressed }) => [styles.button, styles.secondary, twoLine && styles.buttonWide, pressed && styles.buttonPressed]}>
-                <Ionicons name="chatbubble-ellipses-outline" size={16} color={colors.text} />
-                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.secondaryText}>Chat</Text>
+              <SwipePressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} accessibilityLabel="Chat with who’s in" onPress={(e) => { e.stopPropagation?.(); openChat(); }} style={({ pressed }) => [styles.button, styles.openChat, styles.buttonTall, styles.buttonWide, pressed && styles.buttonPressed]}>
+                <Ionicons name="chatbubble-ellipses-outline" size={16} color={colors.bg} />
+                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.openChatText}>Chat</Text>
               </SwipePressable>
             ) : null}
-            <SwipePressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} onPress={(e) => { e.stopPropagation?.(); confirm({ title: 'Call off this hit?', message: total ? `It comes off Open hits, and ${total === 1 ? 'the player who’s in gets' : `the ${total} players who are in get`} a note.` : 'It comes off Open hits.', confirmLabel: 'Call it off', destructive: true, onConfirm: () => actions.cancelHit(hit.id) }); }} style={({ pressed }) => [styles.button, styles.quietButton, twoLine && styles.buttonWide, pressed && styles.buttonPressed]}>
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.dangerText}>Call off</Text>
+            <SwipePressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} onPress={(e) => { e.stopPropagation?.(); confirm({ title: 'Call off this hit?', message: total ? `It comes off Open hits, and ${total === 1 ? 'the player who’s in gets' : `the ${total} players who are in get`} a note.` : 'It comes off Open hits.', confirmLabel: 'Call it off', destructive: true, onConfirm: () => actions.cancelHit(hit.id) }); }} style={({ pressed }) => [styles.button, styles.quietButton, twoLine && styles.buttonTall, pressed && styles.buttonPressed]}>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quietText}>Call off</Text>
             </SwipePressable>
           </View>
         ) : canLeave ? (
           // In it: the chat, and the way out of it, sharing the line under who's in (the poster's own pair).
           <View style={[styles.actions, styles.actionsTwoLine]}>
             {hit.conversationId ? (
-              <SwipePressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} accessibilityLabel="You’re in. Open the hit’s chat" onPress={(e) => { e.stopPropagation?.(); openChat(); }} style={({ pressed }) => [styles.button, styles.openChat, styles.buttonWide, pressed && styles.buttonPressed]}>
+              <SwipePressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} accessibilityLabel="You’re in. Open the hit’s chat" onPress={(e) => { e.stopPropagation?.(); openChat(); }} style={({ pressed }) => [styles.button, styles.openChat, styles.buttonTall, styles.buttonWide, pressed && styles.buttonPressed]}>
                 <Ionicons name="chatbubble-ellipses-outline" size={16} color={colors.bg} />
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.openChatText}>Open chat</Text>
               </SwipePressable>
             ) : null}
-            <SwipePressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} accessibilityLabel={`Can’t make it. Free your spot in ${posterFirst}’s hit`} onPress={(e) => { e.stopPropagation?.(); cantMakeIt(); }} style={({ pressed }) => [styles.button, styles.quietButton, styles.buttonWide, pressed && styles.buttonPressed]}>
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.dangerText}>Can’t make it</Text>
+            <SwipePressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} accessibilityLabel={`Can’t make it. Free your spot in ${posterFirst}’s hit`} onPress={(e) => { e.stopPropagation?.(); cantMakeIt(); }} style={({ pressed }) => [styles.button, styles.quietButton, styles.buttonTall, pressed && styles.buttonPressed]}>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quietText}>Can’t make it</Text>
             </SwipePressable>
           </View>
         ) : inIt ? (
@@ -466,7 +468,9 @@ const styleDefinitions = StyleSheet.create({
   // every other card's button is, rather than stretching into a bar.
   footTwoLine: { flexDirection: 'column', alignItems: 'stretch', gap: spacing.md },
   actionsTwoLine: { alignSelf: 'stretch', justifyContent: 'flex-end' },
-  buttonWide: { flex: 1, maxWidth: 180 },
+  // The chat takes the room left; the way out beside it, only its words'.
+  buttonWide: { flex: 1, maxWidth: 260 },
+  buttonTall: { minHeight: 42 },
   // One button, three looks: the same height, border and label weight.
   button: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: buttonShape.smallHeight, paddingHorizontal: 16, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, borderWidth: 1 },
   buttonPressed: { transform: [{ scale: PRESS_SHRINK }] },
@@ -479,7 +483,7 @@ const styleDefinitions = StyleSheet.create({
   // You're in: its chat is the next thing to do, in ink.
   openChat: { backgroundColor: colors.text, borderColor: colors.text },
   openChatText: { ...typography.bodyStrong, color: colors.bg },
-  // Destructive, so quiet: an outline in the hairline and the word in red, never a filled or tinted pill.
-  quietButton: { backgroundColor: 'transparent', borderColor: colors.border },
-  dangerText: { ...typography.bodyStrong, color: colors.danger },
+  // The way out, plain words beside the chat, with no box. The red is on the question it asks first (Dec 28, owner: "could use ui polish").
+  quietButton: { backgroundColor: 'transparent', borderColor: 'transparent' },
+  quietText: { ...typography.bodyStrong, color: colors.textMuted },
 });

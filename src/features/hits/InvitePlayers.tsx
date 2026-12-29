@@ -7,6 +7,9 @@ import { InkButton } from '@/components/plain/Plain';
 import { RisingSheet } from '@/components/RisingSheet';
 import { SearchField } from '@/components/SearchField';
 import { Avatar } from '@/components/ui';
+import { Collapse } from '@/components/ui/Collapse';
+import type { FoldTogether } from '@/components/ui/Fold';
+import { LINE_MS } from '@/components/hits/HitForm1';
 import type { FeedGroup, HitAudience, ID, User } from '@/data/types';
 import { GroupTile } from '@/features/groups/GroupTile';
 import { chatLockNote, named } from '@/features/messages/groups';
@@ -18,7 +21,7 @@ import { useModalSheetBottom } from '@/lib/modalSheet';
 import { useApp } from '@/store/AppContext';
 import { TextScale, buttonShape, colors, font, radius, spacing, typography } from '@/theme';
 import { PRESS_DIM } from '@/theme/press';
-import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
+import { useThemedStyles } from '@/theme/ThemeProvider';
 import { AUDIENCES, EVERYONE_FRIENDS_LINE } from './audience';
 import { groupPeople, inviteChoices, type InviteChoice } from './inviteSuggest';
 import { HIT_INVITE_MAX } from './WhoSeesFirst';
@@ -314,49 +317,58 @@ type WhoFacts = { value: HitAudience; forFriends: boolean; /** It starts too soo
 const whoMeans = ({ value, forFriends, opensNow, groups, mapped }: WhoFacts) => (value === 'invite_only' ? (groups ? 'Only your invites and your groups see it.' : 'No one else sees it.')
   : value === 'invite_first' ? (opensNow ? 'It starts soon, so it opens right away.' : `Your invites get first go, then ${forFriends ? 'your followers' : 'everyone'}.`)
     : forFriends ? EVERYONE_FRIENDS_LINE : mapped ? 'It shows in Open hits and on the map.' : 'It shows in Open hits.');
-const GROUP_MEANS = 'Everyone sees it. Only this group can join.';
 const WHO_SHORT: Record<Exclude<HitAudience, 'save_spot'>, string> = { everyone: 'Anyone', invite_first: 'Invites first', invite_only: 'Invites only' };
 
 /**
  * Who can join, straight on the sheet (Dec 28, owner: it "just shouldn't be like you have to like navigate around and …
  * click a whole lot of buttons to find out … what you're trying to limit"): it was a line of small print that opened a menu.
- * `only`: the groups you can keep the hit to (features/hits/groupHit), one answer each under the three; `group`: the one chosen.
+ * One row, whatever you are in: `only`, the groups you can keep the hit to (features/hits/groupHit), are one answer, My
+ * group. Picked, the groups come up in a row of their own that scrolls; `group` is the one chosen. (A pill for each group
+ * made three uneven rows; owner, Dec 28: "could use ui polish and … maybe even … redesign".)
  */
-export function WhoPills({ onChange, disabled = false, only = [], group = null, onGroup, ...facts }: WhoFacts & {
+export function WhoPills({ onChange, disabled = false, only = [], group = null, onGroup, onMyGroup, together, ...facts }: WhoFacts & {
   onChange: (v: HitAudience) => void; disabled?: boolean; only?: FeedGroup[]; group?: ID | null; onGroup?: (id: ID) => void;
+  /** My group was tapped: the page picks which. */
+  onMyGroup?: () => void;
+  /** The sheet's folds, which all start in the same frame. */
+  together?: FoldTogether;
 }) {
   const { value, forFriends } = facts;
   const styles = useThemedStyles(styleDefinitions);
-  const edged = useTheme().theme === 'clean';
-  const tight = useWindowDimensions().width < 360;
   const chosen = group ? null : value === 'save_spot' ? 'everyone' : value;
+  const inGroup = only.find((g) => g.id === group);
+  const [anyone, ...invites] = whoElse(forFriends).map((o) => ({ key: o.value as string, words: o.value === 'everyone' ? o.title : WHO_SHORT[o.value], line: o.line, on: o.value === chosen, pick: () => onChange(o.value) }));
+  const mine = only.length ? [{ key: 'group', words: 'My group', line: 'Everyone sees it. Only the group you pick can join.', on: !!inGroup, pick: () => onMyGroup?.() }] : [];
   return (
     <View style={styles.who}>
       <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={styles.heading}>Who can join</Text>
-      <View style={styles.whoPills} accessibilityRole="radiogroup" accessibilityLabel="Who can join">
-        {whoElse(forFriends).map((o) => {
-          const on = o.value === chosen;
-          const words = o.value === 'everyone' ? o.title : WHO_SHORT[o.value];
-          return (
-            <Pressable key={o.value} accessibilityRole="radio" accessibilityState={{ checked: on, disabled }} aria-checked={on} accessibilityLabel={`${words}. ${o.line}`} disabled={disabled}
-              onPress={() => { if (!on) { haptics.untap(); onChange(o.value); } }} style={({ pressed }) => [styles.whoPill, edged && styles.whoEdge, on && styles.whoOn, pressed && !on && styles.dim]}>
-              <Text maxFontSizeMultiplier={TextScale.CHROME} adjustsFontSizeToFit minimumFontScale={0.85} numberOfLines={1} style={[styles.whoText, tight && styles.whoTight, on && styles.whoTextOn]}>{words}</Text>
-            </Pressable>
-          );
-        })}
-        {only.map((g) => {
-          const on = g.id === group;
-          return (
-            <Pressable key={g.id} accessibilityRole="radio" accessibilityState={{ checked: on, disabled }} aria-checked={on} accessibilityLabel={`Only ${g.name}. ${GROUP_MEANS}`} disabled={disabled}
-              onPress={() => { if (!on) { haptics.untap(); onGroup?.(g.id); } }} style={({ pressed }) => [styles.whoPill, styles.whoGroup, edged && styles.whoEdge, on && styles.whoOn, pressed && !on && styles.dim]}>
-              <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={[styles.whoText, tight && styles.whoTight, on && styles.whoTextOn]}>{`Only ${g.name}`}</Text>
-            </Pressable>
-          );
-        })}
+      <WordRow label="Who can join" words={[anyone, ...mine, ...invites]} disabled={disabled} />
+      <View>
+        <Collapse open={!!inGroup && only.length > 1} duration={LINE_MS} closeDuration={LINE_MS} together={together}>
+          <WordRow label="Which group" words={only.map((g) => ({ key: g.id, words: g.name, on: g.id === group, pick: () => onGroup?.(g.id) }))} disabled={disabled} scrolls />
+        </Collapse>
+        <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityLiveRegion="polite" style={styles.line}>{inGroup ? `Everyone sees it. Only ${inGroup.name} can join.` : whoMeans(facts)}</Text>
       </View>
-      <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityLiveRegion="polite" style={styles.line}>{group ? GROUP_MEANS : whoMeans(facts)}</Text>
     </View>
   );
+}
+
+type Word = { key: string; words: string; /** More, for a screen reader. */ line?: string; on: boolean; pick: () => void };
+/** Answers as plain words in a row, the chosen one in ink with a line under it. `scrolls`: as wide as its words are, to the ground's edges. */
+function WordRow({ label, words, disabled, scrolls = false }: { label: string; words: Word[]; disabled: boolean; scrolls?: boolean }) {
+  const styles = useThemedStyles(styleDefinitions);
+  // The narrowest phones (320): the four answers still fit on one line.
+  const tight = useWindowDimensions().width < 360 && !scrolls;
+  const all = words.map((o) => (
+    <Pressable key={o.key} accessibilityRole="radio" accessibilityState={{ checked: o.on, disabled }} aria-checked={o.on} accessibilityLabel={o.line ? `${o.words}. ${o.line}` : o.words} disabled={disabled}
+      onPress={() => { if (!o.on) { haptics.untap(); o.pick(); } }} style={({ pressed }) => [styles.word, pressed && !o.on && styles.dim]}>
+      <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={[styles.wordText, tight && styles.wordTight, o.on && styles.wordOn]}>{o.words}</Text>
+      <View style={[styles.wordLine, o.on && styles.wordLineOn]} />
+    </Pressable>
+  ));
+  return scrolls ? (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" accessibilityRole="radiogroup" accessibilityLabel={label} style={styles.wordsBleed} contentContainerStyle={styles.wordsScroll}>{all}</ScrollView>
+  ) : <View accessibilityRole="radiogroup" accessibilityLabel={label} style={styles.wordsRow}>{all}</View>;
 }
 
 const styleDefinitions = StyleSheet.create({
@@ -403,15 +415,16 @@ const styleDefinitions = StyleSheet.create({
   partTitle: { ...typography.bodyStrong, color: colors.text, marginTop: spacing.md, marginBottom: spacing.xs },
   tick: { width: 26, height: 26, borderRadius: 13, borderWidth: 1.5, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
   tickOn: { backgroundColor: colors.brand, borderColor: colors.brand },
-  // Who can join: the Game's own pills (HitForm1).
-  who: { paddingVertical: spacing.md, gap: spacing.sm },
-  whoPills: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  whoPill: { flexGrow: 1, flexBasis: 78, minHeight: 44, paddingHorizontal: 2, borderRadius: radius.chip, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
-  // A group's name takes the room it needs: two to a line when they fit.
-  whoGroup: { flexBasis: 'auto', flexShrink: 1, maxWidth: '100%', paddingHorizontal: 14 },
-  whoEdge: { borderColor: colors.border },
-  whoOn: { backgroundColor: colors.brandDim, borderColor: colors.brand },
-  whoText: { ...font('500'), fontSize: 15, color: colors.textMuted },
-  whoTight: { fontSize: 13, letterSpacing: -0.2 },
-  whoTextOn: { ...font('600'), color: colors.text },
+  // Who can join: plain words, 44 tall to the finger.
+  who: { paddingVertical: spacing.md, gap: 2 },
+  wordsRow: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm },
+  // To the edges of their ground (LineGroup's padding, 14), so a name running off it reads as more to come.
+  wordsBleed: { marginHorizontal: -14 },
+  wordsScroll: { gap: spacing.xl, paddingHorizontal: 14 },
+  word: { minHeight: 44, justifyContent: 'center' },
+  wordText: { ...font('500'), fontSize: 15, lineHeight: 20, letterSpacing: -0.2, color: colors.textMuted },
+  wordTight: { fontSize: 13, letterSpacing: -0.3 },
+  wordOn: { ...font('600'), color: colors.text },
+  wordLine: { height: 2, borderRadius: 1, marginTop: 3, backgroundColor: 'transparent' },
+  wordLineOn: { backgroundColor: colors.text },
 });
