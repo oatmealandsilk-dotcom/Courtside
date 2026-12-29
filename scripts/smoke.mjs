@@ -2717,7 +2717,7 @@ const STEPS = [
       await page.gone({ label: 'Edit your hit' });
     },
     // Which of your two hits is first depends on the time of day: the named one ("Pro league night") or the one just posted.
-    expect: [{ text: 'Your hit is changed' }, { text: /(^| )night$/ }, { text: 'You' }],
+    expect: [{ text: 'Your hit is changed' }, { text: /(^| )night$/ }, { text: 'No one in yet' }],
     },
     {
     // Dec 28, owner: "I have an rrc group I should be able to send a hit to a groupchat": a group whose chat you are not in

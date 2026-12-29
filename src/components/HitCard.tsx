@@ -1,5 +1,5 @@
 import React, { useRef, type RefObject } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 
 import { FaceLink } from '@/components/FaceLink';
@@ -32,8 +32,8 @@ import { TextScale } from '@/theme/textScale';
 
 /**
  * An open hit in a list (Dec 29, owner's pick of the layouts drawn: the time on the left, "but put the pfp of person under
- * the time"). Down the left: the time, large, and the poster's picture and first name under it. On the right: what the hit
- * is called, its court, the game, level and distance in one line, then who else is in, how much room is left and the ONE
+ * the time"). Down the left: the time, large, and the poster's picture under it, big enough to know them by. On the right: what the hit
+ * is called, its court, the game, level and distance in one line, then who is in, how much room is left and the ONE
  * thing to do: I'm in, or Chat once you are in it, or Edit on your own with nobody in it yet.
  *
  * Everything else is on the hit's own page, which a tap opens (HitSeats, HitDetailCard): the note, sending it to a chat,
@@ -76,6 +76,16 @@ export function HitCard({ hit, miles, tip, tipReady: listReady = false, tipAt, r
   const wayIn = barred ? groupWayIn(hit) : null;
   const limits = [groupLine(hit), audienceLine(hit, currentUserId)].filter((w): w is string => !!w);
   const [time, half] = hitTimeParts(hit.startsAt);
+  // The names behind the faces: "with Marcus and Sam". A hit with no name says whose it is already ("Doubles with Marcus"), so only who else: "Sam is in".
+  // People this account is not shown are counted, never named.
+  const others = joinedCount(hit) - (inIt ? 1 : 0);
+  const other = joined.find((u) => u.id !== currentUserId)?.name.split(' ')[0];
+  const crowd = !others ? null : others === 1 && other ? other : `${others} ${mine || !hit.title ? (others === 1 ? 'player' : 'players') : others === 1 ? 'other' : 'others'}`;
+  const withWhom = mine ? (crowd ? `with ${crowd}` : 'No one in yet')
+    : hit.title ? `with ${first ?? 'a player'}${crowd ? ` and ${crowd}` : ''}`
+      : crowd ? `${crowd} ${others === 1 ? 'is' : 'are'} in${inIt ? ' too' : ''}` : null;
+  // A small phone has no room for the small faces beside the button: the names say who.
+  const narrow = useWindowDimensions().width < 360;
 
   // "Flexible" (no court yet, features/hits/flexible): plain words, not a link, with how far its rough area is said roughly.
   const flex = isFlexibleHit(hit);
@@ -120,12 +130,10 @@ export function HitCard({ hit, miles, tip, tipReady: listReady = false, tipAt, r
   return (
     <Press ref={cardRef} accessible accessibilityRole="link" onPress={() => router.push(`/hit-request/${hit.id}`)} style={[styles.card, fill && styles.cardFill, flat && styles.cardFlat]}>
       <View style={styles.when}>
-        {underDay ? null : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.half} numberOfLines={1}>{hitDay(hit.startsAt)}</Text>}
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.time, quiet && styles.quiet]} numberOfLines={1}>{time}</Text>
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.half} numberOfLines={1}>{half}</Text>
+        {underDay ? null : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.day} numberOfLines={1}>{hitDay(hit.startsAt)}</Text>}
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.time, quiet && styles.quiet]} numberOfLines={1}>{time}<Text style={styles.half}>{` ${half}`}</Text></Text>
         <View style={styles.poster}>
           <FaceLink userId={author?.id} name={author?.name}><Avatar grey name={author?.name ?? '?'} seed={author?.avatarSeed ?? hit.id} uri={author?.avatarUrl} size={POSTER} /></FaceLink>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.posterName} numberOfLines={1}>{mine ? 'You' : first ?? 'A player'}</Text>
         </View>
       </View>
       <View style={styles.what}>
@@ -140,15 +148,18 @@ export function HitCard({ hit, miles, tip, tipReady: listReady = false, tipAt, r
         {limits.map((w) => <Text key={w} maxFontSizeMultiplier={TextScale.CARD} style={styles.limit}>{w}</Text>)}
         {/* The list's tip, if this card carries it: just above the foot, pointing down at I'm in, or at the room left on the hit you just posted. */}
         {tip && (tip === 'hit-posted' ? mine && joinedCount(hit) === 0 : !mine && !inIt && !full && !barred) ? <View style={styles.tip}><CardTip tip={tip} ready={tipReady} at={tipAt} cardRef={cardRef} /></View> : null}
-        {/* Too narrow for both (a small phone, large text): the button takes a line of its own, never the faces' room. */}
-        <View style={[styles.foot, fill && styles.footFill]}>
+        {/* The way into a group is a longer button: too narrow for both, it takes a line of its own. */}
+        <View style={[styles.foot, !!wayIn && styles.footWrap, fill && styles.footFill]}>
           <View style={styles.room}>
-            {joined.length ? (
+            {joined.length && !narrow ? (
               <View style={styles.faces}>
                 {joined.slice(0, 3).map((u, i) => <View key={u.id} style={{ marginLeft: i ? -9 : 0, zIndex: 3 - i }}><FaceLink userId={u.id} name={u.name}><Avatar grey name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={FACE} style={styles.face} /></FaceLink></View>)}
               </View>
             ) : null}
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.spots, quiet && styles.quiet]} numberOfLines={1}>{inIt ? 'You’re in' : spotsWords(hit, currentUserId)}</Text>
+            <View style={styles.roomWords}>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.spots, quiet && styles.quiet]} numberOfLines={1}>{inIt ? 'You’re in' : spotsWords(hit, currentUserId)}</Text>
+              {withWhom ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.with} numberOfLines={1}>{withWhom}</Text> : null}
+            </View>
           </View>
           {action}
         </View>
@@ -187,9 +198,9 @@ const JOIN_POINTER = 30;
 /** About what the tip adds to the card while it shows (TipBubble inline: its bubble, the pointer and the room round them). */
 const TIP_ROOM = 72;
 /** The poster's picture, under the time. */
-const POSTER = 44;
+const POSTER = 64;
 /** A face among who else is in. */
-const FACE = 34;
+const FACE = 32;
 
 const styleDefinitions = StyleSheet.create({
   card: { flexDirection: 'row', gap: spacing.md, ...(LESS_AI_HITS ? { borderWidth: 1, borderColor: colors.border } : lift), padding: spacing.lg, borderRadius: corner(20), backgroundColor: colors.surface },
@@ -197,14 +208,14 @@ const styleDefinitions = StyleSheet.create({
   cardFlat: { borderWidth: 0, borderRadius: 0, backgroundColor: 'transparent', shadowOpacity: 0, elevation: 0, paddingHorizontal: 0, paddingVertical: 18 },
   // `fill`: the slot's full height, the foot held to the bottom.
   cardFill: { flex: 1 },
-  // Wide enough for "12:30", so every card's words start on the same line down the list.
-  when: { minWidth: 72, alignItems: 'flex-start' },
-  time: { ...font('700'), fontSize: 26, lineHeight: 29, letterSpacing: -1.3, color: colors.text },
-  half: { ...typography.small, fontSize: 14, lineHeight: 18, color: colors.textMuted },
-  poster: { marginTop: 9, alignItems: 'center', maxWidth: 72 },
-  posterName: { ...typography.small, fontSize: 12.5, lineHeight: 16, color: colors.textMuted, marginTop: 4 },
+  // Wide enough for "12:30pm", so every card's words start on the same line down the list.
+  when: { minWidth: 82, alignItems: 'flex-start' },
+  day: { ...typography.small, fontSize: 13, lineHeight: 17, color: colors.textMuted },
+  time: { ...font('700'), fontSize: 22, lineHeight: 26, letterSpacing: -1, color: colors.text },
+  half: { ...font('500'), fontSize: 13, letterSpacing: -0.1, color: colors.textMuted },
+  poster: { marginTop: 9 },
   what: { flex: 1, minWidth: 0 },
-  name: { ...font('700'), fontSize: 18, lineHeight: 24, letterSpacing: -0.5, color: colors.text, marginTop: 2 },
+  name: { ...font('700'), fontSize: 18, lineHeight: 24, letterSpacing: -0.5, color: colors.text, marginTop: 1 },
   quiet: { color: colors.textMuted },
   dim: { opacity: 0.6 },
   place: { alignSelf: 'flex-start', maxWidth: '100%', flexShrink: 1, marginTop: 2 },
@@ -213,12 +224,15 @@ const styleDefinitions = StyleSheet.create({
   facts: { ...typography.small, fontSize: 14, lineHeight: 19, color: colors.textMuted, marginTop: 2 },
   limit: { ...typography.small, ...font('500'), fontSize: 14, lineHeight: 19, color: colors.text, marginTop: 6 },
   tip: { marginTop: spacing.sm },
-  foot: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: spacing.sm, rowGap: spacing.sm, paddingTop: 12 },
+  foot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', columnGap: spacing.sm, rowGap: spacing.sm, paddingTop: 12 },
+  footWrap: { flexWrap: 'wrap' },
   footFill: { marginTop: 'auto' },
-  room: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 38 },
+  room: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 38, flexShrink: 1, minWidth: 0 },
   faces: { flexDirection: 'row', alignItems: 'center' },
   face: { borderWidth: 2, borderColor: colors.surface, borderRadius: FACE / 2 },
-  spots: { ...typography.smallStrong, fontSize: 13.5, lineHeight: 18, color: colors.text },
+  roomWords: { flexShrink: 1, minWidth: 0 },
+  spots: { ...typography.smallStrong, fontSize: 14, lineHeight: 18, color: colors.text },
+  with: { ...typography.small, fontSize: 13, lineHeight: 17, color: colors.textMuted },
   button: { minHeight: 38, paddingHorizontal: 17, borderRadius: 19, borderWidth: 1.5, borderColor: colors.text, alignItems: 'center', justifyContent: 'center', marginLeft: 'auto' },
   buttonPressed: { transform: [{ scale: PRESS_SHRINK }] },
   buttonText: { ...typography.bodyStrong, color: colors.text },
