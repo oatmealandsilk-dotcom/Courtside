@@ -96,7 +96,7 @@ const FACTS = [
 
 const styleDefinitions = StyleSheet.create({
   // Quiet, the way Settings and Privacy read: short labels, flat grouped lists with a hairline edge.
-  lead: { ...typography.small, color: colors.textMuted, paddingTop: spacing.md, paddingBottom: spacing.sm, lineHeight: 19 },
+  lead: { ...typography.small, color: colors.textMuted, paddingBottom: spacing.sm, lineHeight: 19 },
   card: plainList,
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 10, minHeight: 56 },
   rowBorder: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
