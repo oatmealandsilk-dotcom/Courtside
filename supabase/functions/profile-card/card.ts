@@ -29,6 +29,8 @@ export interface Player {
   photo?: string;
   /** The blurred background made from it (smallSvg, then backdrop), as a data: address. */
   behind?: string;
+  /** An invite's card: what the name did ("invited you to hit"), in place of the level and town. */
+  invite?: string;
 }
 
 /** How wide some words come out, in pixels. */
@@ -113,7 +115,7 @@ export function cardSvg(p: Player, measure: Measure): string {
   const name = cardName(p);
   const { lines, size } = nameLines(name, measure);
   const level = levelOf(p.system, p.rating);
-  const facts = [p.isCoach ? 'Coach' : '', level && `${p.system} ${level}`, drawable(p.location)].filter(Boolean).join(' · ');
+  const facts = p.invite || [p.isCoach ? 'Coach' : '', level && `${p.system} ${level}`, drawable(p.location)].filter(Boolean).join(' · ');
 
   // Face, name and facts are one group, set in the middle of the card.
   const line = size * 1.06;

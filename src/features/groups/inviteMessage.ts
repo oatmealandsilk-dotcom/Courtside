@@ -1,5 +1,5 @@
 import type { ID } from '@/data/types';
-import { shareLink } from '@/lib/shareLink';
+import { SHARE, shareLink } from '@/lib/shareLink';
 
 /*
  * A group invite sent in a chat (Start a group's last step, and Invite on a
@@ -13,8 +13,8 @@ import { shareLink } from '@/lib/shareLink';
 const LEAD = 'Join ';
 const MIDDLE = ' on CourtSide: ';
 
-/** The words of an invite to a group. */
-export const groupInviteText = (name: string, id: ID) => `${LEAD}${name}${MIDDLE}${shareLink('group', id)}`;
+/** The words of an invite to a group. The app's own address: inside CourtSide no preview is needed, and an older app surely knows it. */
+export const groupInviteText = (name: string, id: ID) => `${LEAD}${name}${MIDDLE}${shareLink('group', id).replace(SHARE, 'https://app.courtsidebase.com')}`;
 
 const INVITE_RE = /^Join (.{1,60}) on CourtSide: https:\/\/(?:app|share)\.courtsidebase\.com\/g\/([A-Za-z0-9_-]{1,64})(?:\?ref=[a-z0-9_]{2,24})?$/;
 
