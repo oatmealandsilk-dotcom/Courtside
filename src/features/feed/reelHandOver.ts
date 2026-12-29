@@ -21,6 +21,8 @@ export interface ReelBridge {
   player: VideoPlayer | null;
   cover: string | null;
   landscape: boolean;
+  /** Shown in the wide box, filling it, rather than whole (lib/crop inWideBox). */
+  boxed?: boolean;
   crop?: MediaCrop;
 }
 

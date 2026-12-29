@@ -205,11 +205,14 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
   const [level, setLevel] = useState<'mine' | 'any'>(hadLevel ? 'mine' : 'any');
   const [spots, setSpots] = useState(hit.spots);
   const fewest = Math.max(1, inIt);
+  // A number picked by hand, now or as it went up, outlives a change of the game, as when scheduling one.
+  const usual = (f: HitRequest['format']) => (f === 'doubles' ? 3 : 1);
+  const countSet = useRef(hit.spots !== usual(hit.format));
   const pickFormat = (f: HitRequest['format']) => {
     if (f === format) return;
     haptics.untap();
     setFormat(f);
-    setSpots(Math.max(fewest, f === hit.format ? hit.spots : f === 'doubles' ? 3 : 1));
+    if (!countSet.current) setSpots(Math.max(fewest, usual(f)));
   };
   // Left as it was, the hit keeps the very levels it went up with, even if your rating has moved since.
   const mineRange = hadLevel ? { levelMin: hit.levelMin, levelMax: hit.levelMax }
@@ -322,7 +325,7 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
             </Line>
             <View style={styles.rows}>
               <PickRow label="Game" options={GAME_OPTIONS} value={format} onChange={pickFormat} state={lineState('game')} onToggle={() => toggle('game')} />
-              <PlayersRow spots={Math.max(spots, fewest)} fewest={fewest} onSpots={(n) => { haptics.untap(); setSpots(n); }} />
+              <PlayersRow spots={Math.max(spots, fewest)} fewest={fewest} onSpots={(n) => { haptics.untap(); countSet.current = true; setSpots(n); }} />
               {mineRange ? <PickRow label="Level" options={levelOptions(levelText(mineRange, scale).replace('–', ' to '))} value={level} onChange={setLevel} state={lineState('level')} onToggle={() => toggle('level')} /> : null}
               <Row label="Note" value={openLine === 'note' ? 'Done' : note.trim() || 'Add'} state={lineState('note')} onToggle={() => toggle('note')}>
                 <Field inputRef={noteRef} value={note} onChangeText={(v) => setNote(v.slice(0, 280))} maxLength={280} accessibilityLabel="Note" placeholder="Pace, match play, who brings balls" multiline minHeight={76} />

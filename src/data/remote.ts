@@ -1021,8 +1021,10 @@ const toService = (r: CoachServiceRow): CoachService & { active: boolean } => ({
   id: r.id, title: r.title, description: r.description ?? '', priceCents: r.price_cents, turnaroundHours: r.turnaround_hours,
   kind: (['video-review', 'written-qa', 'live-session', 'plan'].includes(r.kind) ? r.kind : 'written-qa') as CoachService['kind'], active: r.active,
 });
+/** A box on the coach application may not be left empty, so some type "None" or "n/a" there: that is no credential, and is never shown as one. Two lines typed there come as one. */
+const realCredential = (c: string) => !!c.trim() && !/^(none|nothing|nope|no|nil|n\.?\/?a\.?|not applicable|[-–—.]+)(\s+(yet|so far|at the moment|right now|currently|at this time))?[.!]*$/i.test(c.trim());
 const toCoach = (r: CoachRow, services: CoachServiceRow[], me: ID): Coach => ({
-  id: r.id, userId: r.user_id, headline: r.headline, credentials: r.credentials ?? [], specialties: (r.specialties ?? []) as CoachSpecialty[],
+  id: r.id, userId: r.user_id, headline: r.headline, credentials: (r.credentials ?? []).flatMap((c) => c.split('\n')).map((c) => c.trim()).filter(realCredential), specialties: (r.specialties ?? []) as CoachSpecialty[],
   yearsCoaching: r.years_coaching, responseTimeHours: r.response_time_hours, verified: r.verified,
   ratingAvg: Number(r.rating_avg) || 0, ratingCount: r.rating_count,
   // A coach sees all their own services, switched off ones included; everyone else only the ones on offer.
@@ -6269,7 +6271,7 @@ export const remote = {
     return !error;
   },
 
-  async insertComment(comment: Comment): Promise<'blocked' | 'failed' | undefined> {
+  async insertComment(comment: Comment): Promise<'blocked' | 'failed' | 'gone' | undefined> {
     const row = { id: comment.id, post_id: comment.postId, author_id: comment.authorId, body: comment.body, created_at: comment.createdAt };
     const insert = (r: Record<string, unknown>) => insertReplying('comments', r, comment);
     let { error } = await insert({ ...row, ...(comment.imageUrl ? { image_url: comment.imageUrl } : {}) });
@@ -6278,8 +6280,9 @@ export const remote = {
     if (!error || error.code === '23505' || await commentLanded('comments', comment.id, error)) return undefined;
     fail('comment insert')(error);
     // 'blocked': refused for its words (migration 117); 'failed': not saved at all
-    // (no connection; a photo with no words before migration 125). Either way the app takes it back off the list.
-    return refusedFor(error) ?? 'failed';
+    // (no connection; a photo with no words before migration 125); 'gone': the post isn't there, or isn't open to you, any
+    // more. Either way the app takes it back off the list.
+    return refusedFor(error) ?? (comment.body.trim() && (error.code === '23503' || error.code === '42501') ? 'gone' : 'failed');
   },
 
   /** The same as insertPost: saved under the phone's own id, safe to send twice, throws when it could not be saved. */
@@ -6356,13 +6359,13 @@ export const remote = {
     return !error;
   },
 
-  async insertStoryComment(comment: Comment): Promise<'blocked' | 'failed' | undefined> {
+  async insertStoryComment(comment: Comment): Promise<'blocked' | 'failed' | 'gone' | undefined> {
     const { error } = await insertReplying('story_comments', {
       id: comment.id, story_id: comment.postId, author_id: comment.authorId, body: comment.body, created_at: comment.createdAt,
     }, comment);
     if (!error || error.code === '23505' || await commentLanded('story_comments', comment.id, error)) return undefined;
     fail('hit comment insert')(error);
-    return refusedFor(error) ?? 'failed';
+    return refusedFor(error) ?? (error.code === '23503' || error.code === '42501' ? 'gone' : 'failed');
   },
 
   /**
@@ -6408,6 +6411,20 @@ export const remote = {
     const { error } = await need().from('follow_requests').upsert({ requester_id: me, target_id: userId }, { onConflict: 'requester_id,target_id', ignoreDuplicates: true });
     if (error && error.code === '42501') return 'refused';
     if (error) { fail('follow request')(error); return 'failed'; }
+  },
+  /** How it stands with these people now: which of them you follow, and every ask to follow that involves you. Throws when it could not be asked. */
+  async fetchFollowsWith(me: ID, ids: ID[]): Promise<{ following: Set<ID>; asks: { fromId: ID; toId: ID; createdAt: string }[] }> {
+    const db = need();
+    const [follows, asks] = await Promise.all([
+      db.from('follows').select('following_id').eq('follower_id', me).in('following_id', ids),
+      db.from('follow_requests').select('requester_id, target_id, created_at'),
+    ]);
+    if (follows.error) throw follows.error;
+    if (asks.error) throw asks.error;
+    return {
+      following: new Set((follows.data as { following_id: ID }[]).map((r) => r.following_id)),
+      asks: (asks.data as { requester_id: ID; target_id: ID; created_at: string }[]).map((r) => ({ fromId: r.requester_id, toId: r.target_id, createdAt: r.created_at })),
+    };
   },
   async cancelFollowRequest(me: ID, userId: ID): Promise<'failed' | void> {
     const { error } = await need().from('follow_requests').delete().match({ requester_id: me, target_id: userId });

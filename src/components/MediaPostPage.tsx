@@ -116,8 +116,8 @@ export const laneInsetFor = (columnWidth: number) => (desktopWeb && columnWidth 
  * draws the post being written at the same shape.
  */
 export const feedFrameRatio = (landscape: boolean, video: boolean, shape: number | null) => (landscape ? (shape ?? 16 / 9) : (!video && shape ? shape : 4 / 5));
-/** A picture's measured shape, kept within what the feed draws. */
-export const feedShape = (landscape: boolean, w: number, h: number) => (landscape ? Math.max(1.2, Math.min(2.6, w / h)) : Math.max(0.5, Math.min(1.3, w / h)));
+/** A picture's measured shape, kept within what the feed draws. An upright one given the wide frame in the editor is that frame, 16:9. */
+export const feedShape = (landscape: boolean, w: number, h: number) => (landscape ? (h > w ? 16 / 9 : Math.max(1.2, Math.min(2.6, w / h))) : Math.max(0.5, Math.min(1.3, w / h)));
 /** The narrowest the words and buttons under a post get, so a tall picture never squeezes them. */
 const LANE_MIN = 400;
 /**
@@ -217,12 +217,15 @@ function MediaPostPageInner({ post, author, liked, saved, active, preload = fals
   // author cut in the editor, so nothing more or less of it should show).
   const [shape, setShape] = useState<number | null>(null);
   const [sized, setSized] = useState(false);
+  // An upright video given the wide frame: the frame's own shape, whatever the player says of the file.
+  const upright = useRef(false);
   useEffect(() => {
     const cover = post.imageUrl ?? post.thumbnailUrl;
     if (!cover || sized) return;
     let live = true;
     Image.getSize(cover, (w, h) => {
       if (!live || w <= 0 || h <= 0) return;
+      upright.current = h > w;
       setShape(feedShape(landscape, w, h));
     }, () => undefined);
     return () => { live = false; };
@@ -231,7 +234,7 @@ function MediaPostPageInner({ post, author, liked, saved, active, preload = fals
   // is applied (a landscape iPhone video often comes back as portrait), so a
   // wide post always takes the wide reading of the two, kept within bounds.
   const onSize = (w: number, h: number) => {
-    if (w <= 0 || h <= 0) return;
+    if (w <= 0 || h <= 0 || upright.current) return;
     setSized(true);
     setShape(Math.max(1.2, Math.min(2.6, Math.max(w, h) / Math.min(w, h))));
   };

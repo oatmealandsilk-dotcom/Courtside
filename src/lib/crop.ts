@@ -17,6 +17,22 @@ export function cropLayer(crop?: MediaCrop) {
   };
 }
 
+/** Whether a crop moves or zooms anything. */
+export const cropped = (crop?: MediaCrop) => !!crop && (crop.scale > 1.001 || !!crop.x || !!crop.y);
+
+/** The wide (16:9) box in the middle of a page: what the editor's Landscape frame kept of a picture taller than that. */
+export function wideBoxIn(page: { w: number; h: number }) {
+  const width = Math.min(page.w, (page.h * 16) / 9);
+  const height = (width * 9) / 16;
+  return { position: 'absolute' as const, left: (page.w - width) / 2, top: (page.h - height) / 2, width, height, overflow: 'hidden' as const };
+}
+
+/**
+ * Whether a landscape clip is drawn filling that box rather than whole with black around: an upright video given the wide
+ * frame in the editor (else what it cut off would show), or any zoomed there. `aspect`: the cover's width over its height, 0 unknown.
+ */
+export const inWideBox = (aspect: number, crop?: MediaCrop) => (aspect > 0 && aspect < 1) || cropped(crop);
+
 /** The same layer for a browser element. */
 export function cropCss(crop?: MediaCrop): React.CSSProperties {
   if (!crop || (crop.scale <= 1.001 && !crop.x && !crop.y)) return { position: 'absolute', inset: 0 };

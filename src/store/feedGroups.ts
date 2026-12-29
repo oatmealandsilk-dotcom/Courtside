@@ -215,9 +215,15 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
     }
     const [got] = await Promise.all([remote.myFeedGroups().catch(() => null), readInvites()]);
     if (stateRef.current.currentUserId !== me) return;
-    setState((prev) => (got
-      ? { ...prev, feedGroups: got.groups, feedGroupsAsked: got.asked, feedGroupsOn: true, feedGroupsLooks: got.looks }
-      : { ...prev, feedGroupsOn: prev.feedGroupsOn ?? false }));
+    setState((prev) => {
+      if (!got) return { ...prev, feedGroupsOn: prev.feedGroupsOn ?? false };
+      // Out of one since (an admin took you out, or it was deleted): its members' posts go with it, as when you leave it yourself.
+      const out = new Set(prev.feedGroups.filter((g) => !got.groups.some((x) => x.id === g.id)).map((g) => g.id));
+      return {
+        ...prev, feedGroups: got.groups, feedGroupsAsked: got.asked, feedGroupsOn: true, feedGroupsLooks: got.looks,
+        posts: out.size && prev.posts.some((p) => p.groupId && out.has(p.groupId) && p.authorId !== me) ? prev.posts.filter((p) => !p.groupId || !out.has(p.groupId) || p.authorId === me) : prev.posts,
+      };
+    });
   }, [stateRef, setState, live]);
 
   /** Read alongside your groups; a database without invites yet keeps the chat-link invites. */
@@ -379,6 +385,16 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
     const chat = was.conversations.find((c) => c.feedGroupId === id);
     const itsMessages = chat ? was.messages.filter((m) => m.conversationId === chat.id) : [];
     const itsPosts = was.posts.filter((p) => p.groupId === id && p.authorId !== you);
+    // Only a request is taken back, never a place in the group: they may have said yes while this page was open, and the
+    // server's leave takes you out of either.
+    if (asked && !group && live(you)) {
+      const now = await remote.myFeedGroups().catch(() => null);
+      if (now?.groups.some((g) => g.id === id)) {
+        await reload();
+        showToast({ title: `You’re in ${asked.name}`, body: 'Your request was accepted a moment ago.', icon: 'people-outline' });
+        return;
+      }
+    }
     // Gone from the row at once; the server's answer follows.
     // Its posts go too (other than your own): they are only for its members.
     const without = (prev: S): S => ({

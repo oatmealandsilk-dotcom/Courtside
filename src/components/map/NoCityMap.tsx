@@ -8,6 +8,7 @@ import { InkButton } from '@/components/plain/Plain';
 import { wideOn } from '@/features/players/positions';
 import { colors, radius, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
+import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 
 /**
@@ -18,6 +19,8 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
  */
 export function NoCityMap({ cardStyle, onOpenMap }: { cardStyle: StyleProp<ViewStyle>; onOpenMap?: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
+  // A town on the profile that the search couldn't place: said, never asked for as if there were none.
+  const town = useApp().currentUser?.location?.split(',')[0]?.trim();
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const wide = size ? wideOn(size.w) : null;
   return (
@@ -32,8 +35,8 @@ export function NoCityMap({ cardStyle, onOpenMap }: { cardStyle: StyleProp<ViewS
       <MapCreditDot style={styles.credit} />
       <View pointerEvents="box-none" style={styles.foot}>
         <View style={styles.ask}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.words}>See the courts and players in your town.</Text>
-          <InkButton small label="Add my city" onPress={() => router.push('/edit-profile')} />
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.words} numberOfLines={3}>{town ? `We couldn’t find ${town} on the map.` : 'See the courts and players in your town.'}</Text>
+          <InkButton small label={town ? 'Change my city' : 'Add my city'} onPress={() => router.push('/edit-profile')} />
         </View>
       </View>
     </View>

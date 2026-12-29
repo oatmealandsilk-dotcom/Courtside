@@ -3323,6 +3323,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         messages: prev.messages.filter((m) => m.conversationId !== conversationId),
       }));
       showToast({ title: `You’re no longer in ${groupName(had, stateRef.current.users, me)}`, icon: 'people-outline', href: popUp.leftChat() });
+      // A group's own chat: most likely you are out of the group too, and what is only for its members goes with it.
+      if (had.feedGroupId && stateRef.current.feedGroupsOn) void loadGroupsRef.current?.();
       return 'gone';
     }
     const kept = chatUnhidden(me, got);
@@ -3884,6 +3886,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // app comes back to the front, and when Notifications opens.
   /** Groups' invites, read again when a new one is heard (set once the groups' actions exist, below). */
   const loadInvitesRef = useRef<(() => Promise<void>) | null>(null);
+  /** Your groups, read again on coming back, and when a group's chat says you are out of it (set the same way). */
+  const loadGroupsRef = useRef<(() => Promise<void>) | null>(null);
   /** Your practice group's week and hours, read again once a session is saved or gone (set below, the same way). */
   const groupWeekRef = useRef<() => void>(() => undefined);
   const catchUpNotifications = useCallback(async () => {
@@ -3905,6 +3909,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
     // A new invite to a group (migration 181): read the invites, so Join on it (and in Groups) works at once.
     if (fresh.some((n) => n.kind === 'group-invite')) void loadInvitesRef.current?.();
+    // An ask to follow you, or a yes to yours, is more than a line in the list: Accept and Decline, and Following in place of
+    // Requested, come with it. As the server has it now, except where something was tapped here meanwhile.
+    const about = [...new Set(fresh.filter((n) => n.kind === 'follow-request' || n.kind === 'follow-accepted').map((n) => n.actorId))];
+    if (!about.length) return;
+    const asOf = Date.now();
+    const now = await remote.fetchFollowsWith(me!, about).catch(() => null);
+    if (!now || stateRef.current.currentUserId !== me) return;
+    const tapped = doing.current.touched(asOf);
+    setState((prev) => {
+      if (prev.currentUserId !== me) return prev;
+      let next = prev;
+      for (const id of about) {
+        if (!tapped.has(`answer:${id}`)) {
+          const ask = now.asks.find((r) => r.fromId === id && r.toId === me);
+          const had = next.followRequests.some((r) => r.fromId === id && r.toId === me);
+          if (ask && !had) next = { ...next, followRequests: [...next.followRequests, ask] };
+          else if (!ask && had) next = { ...next, followRequests: next.followRequests.filter((r) => !(r.fromId === id && r.toId === me)) };
+        }
+        if (!tapped.has(`follow:${id}`) && !tapped.has(`ask:${id}`)) {
+          next = withAsk(withFollow(next, me!, id, now.following.has(id)), me!, id, now.asks.some((r) => r.fromId === me && r.toId === id));
+        }
+      }
+      return next;
+    });
   }, []);
   const loadOlderNotifications = useCallback(async (): Promise<boolean | null> => {
     const me = stateRef.current.currentUserId;
@@ -3923,6 +3951,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!liveEpoch || !isSupabaseConfigured || !remoteLoaded || !currentUserForLive || !UUID.test(currentUserForLive)) return;
     void catchUpNotifications();
+    // Who asked to join your groups, was let in, left or was taken out meanwhile (once they have been read at all).
+    if (stateRef.current.feedGroupsOn) void loadGroupsRef.current?.();
   }, [remoteLoaded, currentUserForLive, liveEpoch, catchUpNotifications]);
 
   // What the saved copy put on screen, so the fresh load can take back off anything the server no longer has.
@@ -7522,9 +7552,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
    * Not saved is said here (the refusal says itself). `photoOnly`: a photo
    * with no words, which the database refuses until migration 125 runs.
    */
-  const takeBackComment = (commentId: ID, result: 'blocked' | 'failed' | undefined, photoOnly = false): 'blocked' | 'failed' | undefined => {
+  const takeBackComment = (commentId: ID, result: 'blocked' | 'failed' | 'gone' | undefined, photoOnly = false): 'blocked' | 'failed' | undefined => {
     if (!result) return undefined;
     setState((prev) => dropComment(prev, commentId));
+    // Deleted or closed to you while you wrote: trying again would never work.
+    if (result === 'gone') { showToast({ title: 'Your comment wasn’t posted', body: 'This isn’t open to you anymore.', icon: 'alert-circle-outline' }); return 'failed'; }
     if (result === 'failed') showToast({ title: 'Your comment wasn’t posted', body: photoOnly ? 'Add a few words with the photo, or try again in a moment.' : 'Check your connection and try again.', icon: 'alert-circle-outline' });
     return result;
   };
@@ -12397,6 +12429,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Groups with a feed of their own (migration 67): its actions are written in store/feedGroups.
   const feedGroups = useFeedGroups(stateRef, setState, live);
   loadInvitesRef.current = feedGroups.loadFeedGroupInvites;
+  loadGroupsRef.current = feedGroups.loadFeedGroups;
   // Your practice group's week and hours, counted by the server: read again once it has a session (or no longer has it).
   groupWeekRef.current = () => {
     const { practiceGroup } = stateRef.current;

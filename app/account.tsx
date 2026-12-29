@@ -48,6 +48,8 @@ type Sheet = 'password' | 'email' | 'delete' | null;
  */
 export default function AccountCentre() {
   const { reset } = useLocalSearchParams<{ reset?: string }>();
+  // What an emailed link or a Google link that didn't go through left on the address (kept by AppShell as the page loads).
+  const [linkError, setLinkError] = useState(authErrorKept);
   const styles = useThemedStyles(styleDefinitions);
   const { currentUser, actions } = useApp();
   const aiCoachOn = useAiCoachOn();
@@ -73,6 +75,18 @@ export default function AccountCentre() {
     actions.accountInfo(land).then(land).catch(() => undefined);
     return () => { current = false; };
   }, [actions, currentUser?.id]);
+
+  // Said once, here: left behind, the sign-in page said it another day. Not before the account is known, or the sign-in page
+  // this may turn into would have nothing to say.
+  const signedIn = !!currentUser;
+  useEffect(() => {
+    if (!signedIn || !linkError) return;
+    // Off the address too, or a reload would say it again.
+    try { sessionStorage.removeItem('courtside-auth-error'); window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search); } catch { /* nothing kept */ }
+    if (reset) return;
+    fail(/already (linked|registered|exists)/i.test(linkError) ? 'That Google account is already used by another CourtSide account.' : /email link|otp/i.test(linkError) ? 'That email link has expired or was used already.' : 'That didn’t go through. Try again.');
+    setLinkError(null);
+  }, [signedIn]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const say = (text: string) => { setNotice(text); setError(''); clearTimeout(noticeTimer.current); noticeTimer.current = setTimeout(() => setNotice(''), 3000); };
   // What went wrong shows in the pop-up it happened in. With none open (Log out everywhere, Link Google), or that one
@@ -190,7 +204,9 @@ export default function AccountCentre() {
     </Pressable>
   );
 
-  // Straight off the reset email: a page of its own, not a sheet over settings.
+  // Straight off the reset email: a page of its own, not a sheet over settings. A link that was used already, or is too old,
+  // changes nothing: said here, never the form as if it had worked.
+  if (reset && linkError && currentUser) return <MissingReset onChange={() => { setLinkError(null); router.setParams({ reset: undefined }); setPassword(''); setPassword2(''); openSheet('password'); }} />;
   if (reset) return <ResetPage email={info?.email} onSave={(pw) => actions.changePassword(pw)} />;
 
   return (
@@ -317,6 +333,40 @@ function PasswordFields({ password, again, onPassword, onAgain, onSubmit }: { pa
           <Ionicons name={show ? 'eye-off-outline' : 'eye-outline'} size={17} color={colors.textMuted} />
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.showText}>{show ? 'Hide' : 'Show'}</Text>
         </Press>
+      </View>
+    </View>
+  );
+}
+
+/** The words the server put on the address when a link didn't work; none on a phone, or when all went well. */
+function authErrorKept(): string | null {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return null;
+  try { return sessionStorage.getItem('courtside-auth-error'); } catch { return null; }
+}
+
+/** A reset link that no longer works, opened while logged in. */
+function MissingReset({ onChange }: { onChange: () => void }) {
+  const styles = useThemedStyles(styleDefinitions);
+  const space = useGateSpace();
+  return (
+    <View style={styles.page}>
+      <Wash height={420} strength={0.85} />
+      <View style={[styles.pageScroll, { flex: 1, paddingTop: space.top, paddingBottom: space.bottom }]}>
+        <View style={styles.column}>
+          <View style={{ gap: spacing.lg }}>
+            <BrandMark size={42} />
+            <View style={{ gap: 6 }}>
+              <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.pageTitle}>This link has expired</Text>
+              <Text style={styles.pageLine}>Each link from a password email works once, for a short while. You’re still logged in, so you can change your password here.</Text>
+            </View>
+          </View>
+          <View style={{ gap: spacing.lg }}>
+            <Submit page label="Change password" onPress={onChange} />
+            <Press reach={false} accessibilityRole="button" onPress={() => router.replace('/')} hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }} style={[{ alignSelf: 'center' }, webHitArea(14, 8)]}>
+              <Text style={styles.notNow}>Not now</Text>
+            </Press>
+          </View>
+        </View>
       </View>
     </View>
   );

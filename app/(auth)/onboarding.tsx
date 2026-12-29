@@ -283,7 +283,7 @@ function OnboardingSteps() {
   // The town's own page stands on a map, which answers for a tap on it.
   const [townMapUp, setTownMapUp] = useState(false);
   const townPicker = useRef<((x: number, y: number, got: (town: number) => void) => void) | null>(null);
-  const { city: mapTown } = useMyCity(onePage && currentUser && cardTown.trim() ? { ...currentUser, location: cardTown.trim(), cityAt: townAt.name === cardTown ? townAt.at ?? undefined : undefined } : null);
+  const { city: mapTown, pending: townPending } = useMyCity(onePage && currentUser && cardTown.trim() ? { ...currentUser, location: cardTown.trim(), cityAt: townAt.name === cardTown ? townAt.at ?? undefined : undefined } : null);
   const townCourts = useTownCourts(onePage ? mapTown : null);
   const [skillSystem, setSkillSystem] = useState<'NTRP' | 'UTR'>(existing?.skillSystem === 'UTR' ? 'UTR' : 'NTRP');
   // Joining, the rating starts empty (Oct 5): it used to start at 3.5, and
@@ -342,7 +342,8 @@ function OnboardingSteps() {
   const [inviteNote, setInviteNote] = useState<string | undefined>();
   const [claiming, setClaiming] = useState(false);
   useEffect(() => {
-    if (!asksInviter) return;
+    // Opened by a reload, the page is up before the account is: asked then, "nobody" came back and the question was gone for good.
+    if (!asksInviter || !currentUserId) return;
     let live = true;
     void (async () => {
       const r = await actions.myInviter().catch(() => null);
@@ -361,7 +362,7 @@ function OnboardingSteps() {
       setInviterKnown(true);
     })();
     return () => { live = false; };
-  }, [asksInviter, actions]);
+  }, [asksInviter, actions, currentUserId]);
   // "How did you find CourtSide?" (Oct 18): asked once, while joining, and never required:
   // Continue and Finish work with no answer. A link they came through picks its chip for them
   // (our Facebook link picks Facebook, a friend's invite picks A friend); theirs to change or clear.
@@ -965,7 +966,7 @@ function OnboardingSteps() {
       { title: 'Pick your court', lead: 'The surface you play on most.' },
       { title: 'What’s your name?', lead: teen ? 'Your friends find you by it.' : 'It’s how other players know you.' },
       // The town on a map, with its courts, as it is asked for (Dec 25, owner: "push the city more in the sign up to show the map").
-      { title: 'Where do you play?', lead: !near ? townMapUp ? 'Search your town, or tap a dot.' : 'Search your town.' : townCourts?.length ? `${townCourts.length === 1 ? '1 place' : `${townCourts.length} places`} to play around ${near}.` : `Your map opens on ${near}.` },
+      { title: 'Where do you play?', lead: !near ? townMapUp ? 'Search your town, or tap a dot.' : 'Search your town.' : townCourts?.length ? `${townCourts.length === 1 ? '1 place' : `${townCourts.length} places`} to play around ${near}.` : mapTown || townPending ? `Your map opens on ${near}.` : 'We couldn’t find that town. Check the spelling.' },
       { title: 'What’s your level?', lead: '' },
       { title: 'How do you play?', lead: 'All optional. It shows on your profile.' },
     ][beat];

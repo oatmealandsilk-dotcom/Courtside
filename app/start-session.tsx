@@ -96,7 +96,10 @@ const EVEN_WEB = Platform.OS === 'web' ? ({ textWrap: 'balance' } as unknown as 
 export default function StartSessionRoute() {
   const params = useLocalSearchParams<Record<string, string>>();
   const nudge = useSessionNudge(() => sessionHref('/start-session', params), params.nudged === '1');
+  const { ready, currentUserId, liveSessionRead } = useApp();
   if (nudge) return <Redirect href={nudge} />;
+  // Opened cold (an address, a reload), the session already going, or finished and not logged, is read from the phone first.
+  if (!ready || (currentUserId && !liveSessionRead)) return null;
   return <StartSession />;
 }
 
@@ -127,6 +130,8 @@ function StartSession() {
   const [phase, setPhase] = useState<StartPhase>('idle');
   // A session already going (a second tap, an old link): its own page instead of a second one.
   const [goingAtOpen] = useState(() => !!liveSession && liveState(liveSession) !== 'finished');
+  // One finished and not logged yet: its log first, as every Start button in the app does, or this one would be put in its place.
+  const [toLogAtOpen] = useState(() => !!liveSession && liveSession.userId === currentUserId && liveState(liveSession) === 'finished');
 
   /* ------------------------------ Where ------------------------------ */
   // Each way of knowing where you play, as it arrives; the best one shows until you pick.
@@ -232,6 +237,7 @@ function StartSession() {
   const quiet = [why, far].filter(Boolean).join(' · ');
 
   if (goingAtOpen) return <Redirect href="/live-session" />;
+  if (toLogAtOpen) return <Redirect href={{ pathname: '/compose', params: { live: '1' } }} />;
   return (
     <DragSheet fitContent active={focused} closeSignal={closeSignal} handOverSignal={handOver} onDismissed={dismissed} peekFraction={0.9} contentHeight={contentH || undefined}
       header={<Header onClose={close} />}>

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Text, TextInput, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -30,6 +30,8 @@ export default function ChangeHandle() {
   const styles = useThemedStyles(styleDefinitions);
   const { currentUser, actions } = useApp();
   const [handle, setHandle] = useState('');
+  const nameNow = useRef(handle);
+  nameNow.current = handle;
   const [status, setStatus] = useState<HandleStatus | null | 'checking'>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -81,6 +83,9 @@ export default function ChangeHandle() {
         } catch (e) {
           setError(e instanceof Error ? e.message : 'That did not save. Try again.');
           setBusy(false);
+          // Taken between the check and the save: asked again, so it is never called free and taken on one page.
+          setStatus('checking');
+          void actions.checkHandle(handle).then((s) => { if (nameNow.current !== handle) return; setStatus(s); if (s === 'taken') setError(''); });
         }
       },
     });

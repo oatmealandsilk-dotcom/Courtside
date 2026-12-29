@@ -36,6 +36,7 @@ import { ROW_TRAVEL, showRow } from '@/features/feed/topRowScroll';
 import { hasSessionStats, headSource, resultWord, scoreLine, whatWord } from '@/features/activity/format';
 import { postHeadline, postWords } from '@/features/activity/postTitle';
 import { localDay, previous } from '@/features/practice/stats';
+import { inWideBox, wideBoxIn } from '@/lib/crop';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { SIM_DRIVER, simAction, simLog } from '@/lib/simDriver';
 import { markSeen } from '@/features/feed/seenPosts';
@@ -1039,6 +1040,11 @@ function ReelBack({ post, onGone }: { post: Post; onGone: () => void }) {
  * `aspect`: the clip's width over its height (its cover's, once in; else its orientation's).
  */
 export function reelPictureRect(W: number, H: number, aspect: number, landscape: boolean, crop?: MediaCrop): { x: number; y: number; width: number; height: number } {
+  // An upright clip given the wide frame, or a wide one zoomed: the reel shows it in that same 16:9 box (ClipPlayback), the card's own window.
+  if (landscape && inWideBox(aspect, crop)) {
+    const box = wideBoxIn({ w: W, h: H });
+    return { x: box.left, y: box.top, width: box.width, height: box.height };
+  }
   const a = aspect > 0 ? aspect : landscape ? 16 / 9 : 9 / 16;
   // The clip's own box (a wide, 1 high), filling the screen ('cover') or across it ('contain', a landscape clip).
   const k = landscape ? Math.min(W / a, H) : Math.max(W / a, H);
@@ -1313,7 +1319,7 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
     const carry = (): ReelBridge | null => {
       const uri = post.videoUrl;
       if (!uri) return null;
-      const bridge: ReelBridge = { uri, player: null, cover: startPicture(post) ?? null, landscape, crop: post.crop };
+      const bridge: ReelBridge = { uri, player: null, cover: startPicture(post) ?? null, landscape, boxed: landscape && inWideBox(aspect, post.crop), crop: post.crop };
       // (Or one that has just lost its turn, still on the frame it stopped on.)
       if (playNow.current !== 2 && !(POST_VIDEOS_ON && playNow.current === 1)) return bridge;
       // Held on the very frame on show: the reel grows out of it (its bridge shows this player) and carries on from it.

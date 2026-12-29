@@ -30,6 +30,7 @@ import { formatDistance, isTennisActivity, workoutIcon, workoutName } from '@/fe
 import { useTennisFlags } from '@/features/activity/useTennisFlags';
 import { hitPrefill, namesLeft, prefillFor } from '@/features/hits/followUp';
 import { useHitPlayers, usePickedPlayers } from '@/features/hits/useHitPlayers';
+import { useHitReady } from '@/features/hits/useHitReady';
 import { beatenBy, recordToast } from '@/features/records/records';
 import { flybyAfter } from '@/features/flyby/flyby';
 import { popUp } from '@/features/notifications/whereTo';
@@ -139,6 +140,8 @@ export default function LogSessionRoute() {
   // (features/activity/sessionNudge); it comes back here with ?nudged=1 and the same params. Never for a tracker's
   // session, an edit, or the live session's Finish.
   const nudge = useSessionNudge(() => sessionHref('/log-session', params), params.nudged === '1' || !!activity || !!edit || live === '1');
+  // Opened for a hit after a reload, the hit is read again first.
+  const hitReady = useHitReady(activity || edit || live === '1' ? undefined : hit);
   if (nudge) return <Redirect href={nudge} />;
   // A tracker's session is logged from the composer now (Oct 2): "Log it"
   // opens a new post with the session on it, with "Save privately" beside Post session.
@@ -147,6 +150,7 @@ export default function LogSessionRoute() {
   if (activity && !edit) return <ToComposer activity={activity} hit={hit} />;
   // A live session's Finish: the same composer, filled in from the clock (Oct 7).
   if (live === '1' && !edit) return <ToLiveLog />;
+  if (!hitReady) return null;
   return <LogSession />;
 }
 

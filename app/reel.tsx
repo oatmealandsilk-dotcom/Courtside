@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useLocalSearchParams, useRoute } from 'expo-router';
 import { VideoView, type VideoPlayer } from 'expo-video';
 import { Image as ExpoImage } from 'expo-image';
@@ -11,7 +11,7 @@ import { keepReelIds, markReelClosed, markReelOpen, onClipCovered, onClipFirstFr
 import { EDGE, MOVE_IN_PARAM, MoveInEdge, useMoveInSteady } from '@/features/motion/moveIn';
 import { PageSwipeBack } from '@/components/PageSwipeBack';
 import { goBack } from '@/lib/goBack';
-import { cropLayer } from '@/lib/crop';
+import { cropLayer, wideBoxIn } from '@/lib/crop';
 import { SIM_DRIVER, simLog } from '@/lib/simDriver';
 import { useTheme } from '@/theme/ThemeProvider';
 import { useApp } from '@/store/AppContext';
@@ -130,7 +130,8 @@ export default function ClipReel() {
 
 /** The card's picture, as the reel's own clip page lays its clip out (ClipPlayback: full screen, a wide clip in a band; the crop). */
 function Bridge({ bridge }: { bridge: ReelBridge }) {
-  const fit = bridge.landscape ? 'contain' : 'cover';
+  const { width, height } = useWindowDimensions();
+  const fit = bridge.landscape && !bridge.boxed ? 'contain' : 'cover';
   const picture = bridge.player
     ? <VideoView player={bridge.player} style={StyleSheet.absoluteFill} contentFit={fit} nativeControls={false} allowsPictureInPicture={false} />
     : bridge.cover
@@ -138,7 +139,7 @@ function Bridge({ bridge }: { bridge: ReelBridge }) {
       : null;
   return (
     <Animated.View pointerEvents="none" exiting={BRIDGE_OUT} style={[StyleSheet.absoluteFill, styles.ground]}>
-      <View style={cropLayer(bridge.crop)}>{picture}</View>
+      <View style={bridge.boxed ? wideBoxIn({ w: width, h: height }) : StyleSheet.absoluteFill}><View style={cropLayer(bridge.crop)}>{picture}</View></View>
     </Animated.View>
   );
 }

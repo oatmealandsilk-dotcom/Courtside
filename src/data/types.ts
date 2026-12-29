@@ -649,7 +649,7 @@ export interface Post {
    * immediately play"). Unset: the cover is that frame. Read it through features/feed/startPicture, never on its own.
    */
   firstFrameUrl?: string;
-  /** How the clip was shot. Landscape plays letterboxed so nothing is cropped. */
+  /** How the clip was shot. Landscape plays letterboxed so nothing is cropped; an upright video given the wide frame shows what that frame kept (ClipPlayback). */
   orientation?: 'portrait' | 'landscape';
   /** A trim, in seconds, honoured at playback rather than cut into the file. */
   trimStart?: number;

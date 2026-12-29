@@ -63,6 +63,7 @@ import { canTagKind } from '@/features/activity/sessionTags';
 import { shareAction, showLogged, useTrackerSession } from '@/features/activity/useTrackerSession';
 import { openWhoPlayed } from '@/features/activity/whoPlayedPicker';
 import { hitPrefill, namesLeft, prefillFor } from '@/features/hits/followUp';
+import { useHitReady } from '@/features/hits/useHitReady';
 import { useHitPlayers, usePickedPlayers } from '@/features/hits/useHitPlayers';
 import { beatenBy, recordToast } from '@/features/records/records';
 import { flybyAfter } from '@/features/flyby/flyby';
@@ -198,7 +199,9 @@ const CELEBRATE_SHARE_MS = 900;
  * "Log it" page, filled in from the clock: see `fromLive` below.
  */
 export default function ComposeRoute() {
-  const { live } = useLocalSearchParams<{ live?: string }>();
+  const { live, hit } = useLocalSearchParams<{ live?: string; hit?: string }>();
+  // Opened for a hit ("How was the hit?") after a reload, the hit is read again first.
+  const hitReady = useHitReady(hit);
   const { liveSessionRead, liveSession, currentUserId } = useApp();
   // Which trackers' sessions count are known first (kept from the app's start, as a rule), so your
   // tracker's copy of the same game is found and logged as it, never logged twice (liveTracker).
@@ -218,6 +221,7 @@ export default function ComposeRoute() {
   }
   // Logged or thrown away since (a reload after Save): the plain log sheet instead.
   if (decided.current === 'gone') return <ToLogSheet />;
+  if (!hitReady) return null;
   return desktop ? <KeysStayIn><Compose /></KeysStayIn> : <Compose />;
 }
 
@@ -302,12 +306,14 @@ function Compose() {
   // Never falls back to Everyone on its own: a group that is not (or no
   // longer) yours stops Share instead, so nothing goes public by accident.
   // Opened from a group's feed, the groups are read first.
-  const [groupsRead, setGroupsRead] = useState(feedGroupsOn !== null);
+  const [groupsAsked, setGroupsAsked] = useState(false);
+  // Read by anyone counts (Home, say, a moment after a quick tap on +), not only by this page.
+  const groupsRead = groupsAsked || feedGroupsOn !== null;
   useEffect(() => {
     // (Waits for the account: opened from a link or reloaded, the page is up before it.)
     if (!params.group || groupsRead || !currentUserId) return;
     let on = true;
-    void actions.loadFeedGroups().catch(() => undefined).finally(() => { if (on) setGroupsRead(true); });
+    void actions.loadFeedGroups().catch(() => undefined).finally(() => { if (on) setGroupsAsked(true); });
     return () => { on = false; };
   }, [params.group, currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
   const groupWaiting = !!shareTo && !groupsRead;
