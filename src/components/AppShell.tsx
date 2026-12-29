@@ -161,6 +161,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
     document.documentElement.style.overscrollBehavior = 'none';
     document.body.style.overscrollBehavior = 'none';
+    // The ring a keyboard moves round the page is drawn just inside what it is on: outside it, a row that runs to the edge
+    // of its list or menu had it cut off on three sides.
+    if (document.getElementById('cs-focus-ring')) return;
+    const css = document.createElement('style');
+    css.id = 'cs-focus-ring';
+    css.textContent = '[role]:focus-visible,[tabindex="0"]:focus-visible{outline-offset:-2px}';
+    document.head.appendChild(css);
   }, []);
   // Keyboard on a computer: Escape closes a sheet, the left and right arrows step between the four tabs in strip order.
   useEffect(() => {

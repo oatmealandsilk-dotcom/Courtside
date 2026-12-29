@@ -75,6 +75,8 @@ const FACE = 64;
 const CARD_BLACK = '#141517';
 /** The message box: one line (40 high) growing to four as you type. */
 const NOTE_MIN = 40;
+/** The sheet's height with one row of faces, the message box and Send: what it opens at where three quarters of the window is less. */
+const SHEET_NEEDS = 430;
 const NOTE_MAX = 104;
 
 type Kind = 'post' | 'question' | 'profile' | 'hit-request' | 'court' | 'message';
@@ -123,7 +125,7 @@ export default function ShareSheet() {
   // The note is checked for refused words before anything goes (a quick second tap would ask twice).
   const [checking, setChecking] = useState(false);
   const [fallbackNote, setFallbackNote] = useState('');
-  const { width: windowWidth, fontScale } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight, fontScale } = useWindowDimensions();
   const [gridWidth, setGridWidth] = useState(0);
   const [noteHeight, setNoteHeight] = useState(0);
 
@@ -582,7 +584,8 @@ export default function ShareSheet() {
     <DragSheet
       closeSignal={closeSignal}
       onDismissed={() => goBack()}
-      peekFraction={0.72}
+      // Never shorter than its fixed rows need (a small phone's browser, a phone on its side): Send was cut off the bottom.
+      peekFraction={sending ? Math.min(1, Math.max(0.72, SHEET_NEEDS / windowHeight)) : 0.72}
       plain
       fitContent={!sending}
       contentHeight={!sending && goneH ? goneH : undefined}
@@ -633,7 +636,7 @@ export default function ShareSheet() {
 
         {/* Your groups as cards, then recent chats and people. The last row melts into the page under a
             short fade (a gradient drawn over the list, nothing faded on a parent), never sliced. */}
-        <View ref={listBox} collapsable={false} style={styles.list} onLayout={(e) => keepPickInView(e.nativeEvent.layout.height)}>
+        <View ref={listBox} collapsable={false} style={[styles.list, windowHeight < SHEET_NEEDS + 20 && styles.listShort]} onLayout={(e) => keepPickInView(e.nativeEvent.layout.height)}>
           <ScrollView ref={list} onScroll={(e) => { listAt.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={32} style={styles.fill} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.listBody}>
             <View onLayout={(e) => { const w = Math.floor(e.nativeEvent.layout.width); if (w > 0 && w !== gridWidth) setGridWidth(w); }}>
               {groupsShown.length ? <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.section}>Groups</Text> : null}
@@ -681,6 +684,8 @@ const styleDefinitions = StyleSheet.create({
   searchInput: { flex: 1, minHeight: 40, color: colors.text, ...typography.body, paddingVertical: 0, paddingHorizontal: 0, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : {}) },
   // Fills whatever the sheet has between the search and the bottom row.
   list: { flex: 1, minHeight: 120 },
+  // A phone on its side: less than that, so the row under it (the ways out, or Send) stays on the screen.
+  listShort: { minHeight: 64 },
   fill: { flex: 1 },
   listBody: { paddingHorizontal: spacing.lg, paddingTop: spacing.xs, paddingBottom: spacing.lg },
   fade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 16 },

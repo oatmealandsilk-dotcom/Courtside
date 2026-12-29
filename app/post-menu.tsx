@@ -14,6 +14,7 @@ import { shareOutside } from '@/lib/shareOutside';
 import { downloadMedia } from '@/lib/downloadMedia';
 import { goBack, goHome } from '@/lib/goBack';
 import { isDesktopBrowser } from '@/lib/browserDevice';
+import { usePopUpFocus } from '@/lib/popUpFocus';
 import { colors, font, pageIsDark, radius, spacing, typography, buttonShape } from '@/theme';
 import { shareLink } from '@/lib/shareLink';
 import { postShareText } from '@/features/share/shareText';
@@ -216,6 +217,9 @@ export default function PostMenu() {
   // Android's Back: the same slide down as a tap outside or a pull on the grabber, rather than the
   // menu vanishing in one frame (as every other sheet does, DragSheet).
   useAndroidBack(() => { closeRef.current(); return true; });
+  // A keyboard on a computer: Tab stays in the card, and the focus goes back to the "…" that opened it.
+  const sheetEl = useRef<unknown>(null);
+  usePopUpFocus(sheetEl, { into: card, keep: card });
   // Escape in a browser: the same close, seen, rather than the shell's plain step back (as DragSheet's web twin).
   useEffect(() => {
     if (Platform.OS !== 'web') return undefined;
@@ -619,6 +623,7 @@ export default function PostMenu() {
       {/* onPress too: a browser runs onPressIn for a quick tap only when there is one (as in Tappable). close() runs once. */}
       <Pressable accessibilityRole="button" accessibilityLabel="Close menu" onPressIn={() => { if (!justOpened()) close(); }} onPress={() => { if (!justOpened()) close(); }} style={StyleSheet.absoluteFill} />
       <Animated.View
+        ref={sheetEl as never}
         {...sheetPan.panHandlers}
         onLayout={(e) => { const h = Math.ceil(e.nativeEvent.layout.height); if (h > 0) setSheetH((was) => (Math.abs(was - (h + 24)) > 32 ? h + 24 : was)); }}
         style={[

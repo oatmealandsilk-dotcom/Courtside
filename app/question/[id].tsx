@@ -205,6 +205,9 @@ function QuestionDetail() {
   // The whole reply box (its words, attachment and Cancel / Send), which is what is brought above the keyboard.
   const replyBox = useRef<View>(null);
   const reveal = useRevealOnFocus();
+  // A browser focuses the box as it first appears, before its onFocus is listened to, so the web brings it into view here
+  // (as ThreadReplies does): on a phone it opened half under the tab bar.
+  useEffect(() => { if (replying && Platform.OS === 'web') reveal(replyBox.current); }, [replying]); // eslint-disable-line react-hooks/exhaustive-deps
   const tag = useMentionDraft(draft, setDraft, replyInput);
   // What is in the reply box now, for words sent and then refused (see submit).
   const latest = useRef({ draft, media });

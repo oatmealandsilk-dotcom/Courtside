@@ -3,6 +3,8 @@ import { Camera } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 
+import { isAppleMobileBrowser } from '@/lib/browserDevice';
+
 /**
  * What the phone has to allow: camera for an Instant, photos for clips, the
  * microphone for voice notes, and location for the map. Each is asked for the
@@ -124,7 +126,10 @@ export async function openPermissionSettings() {
  * the note a browser shows when a switch is tapped, so it reads for either.
  */
 export const OFF_HINT = Platform.OS === 'web'
-  ? 'Your browser keeps these. Change them from the lock or tune icon beside the web address.'
+  // Safari on an iPhone has no lock or tune icon there: its own menu does, with Website Settings in it.
+  ? isAppleMobileBrowser()
+    ? 'Your browser keeps these. In Safari, open the menu beside the web address, then Website Settings.'
+    : 'Your browser keeps these. Change them from the lock or tune icon beside the web address.'
   : 'Turning one off, or back on after a no, opens your phone’s Settings.';
 
 export async function getAllPermissions(): Promise<Record<DevicePermission, PermissionState>> {

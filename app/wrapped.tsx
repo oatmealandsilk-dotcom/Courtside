@@ -17,6 +17,7 @@ import { stageSize } from '@/features/share/storyImage';
 import { wrappedYear, yearInTennis } from '@/features/wrapped/yearInTennis';
 import { compactNumber } from '@/lib/format';
 import { goBack } from '@/lib/goBack';
+import { useLightStatusWhileFocused } from '@/lib/statusBarStyle';
 import * as haptics from '@/lib/haptics';
 import { useApp } from '@/store/AppContext';
 import { lightColors as brand, fontFamily, wordmarkFont, buttonShape } from '@/theme';
@@ -60,6 +61,8 @@ export default function Wrapped() {
   const { currentUser, currentUserId, sessions, posts, stories, sessionTags, users, actions } = useApp();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
+  // Deep colour up under the phone's clock, in every theme: its icons are light here.
+  useLightStatusWhileFocused();
   // The big figure, whole on the smallest phone too (a browser never shrinks words to fit).
   const figure = (letters: number) => { const size = Math.min(letters > 4 ? 88 : 120, Math.floor(width * (letters > 4 ? 0.24 : 0.29))); return { fontSize: size, lineHeight: size + 4 }; };
   const year = /^\d{4}$/.test(params.year ?? '') ? Number(params.year) : wrappedYear() ?? new Date().getFullYear();

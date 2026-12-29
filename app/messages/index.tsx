@@ -241,6 +241,8 @@ function InboxBody() {
     && (isOpenToHit(u) || (!!lastSeen[u.id]?.openUntil && Date.parse(lastSeen[u.id].openUntil!) > now) || friendUp(lastSeen[u.id], followingIds, now));
   const talking = new Set(all.filter((t) => !t.group && t.other).map((t) => t.other!.id));
   const alsoUp = currentUserId ? users.filter((u) => u.id !== currentUserId && !talking.has(u.id) && isUp(u) && actions.canMessage(u.id)).slice(0, 4) : [];
+  // Someone in the list already is up to hit (its ring, and the key saying what the ring is): the ones under it are "also".
+  const upAbove = threads.some((t) => !t.group && isUp(t.other));
 
   /**
    * The row's second line. In a group it says whose it was ("Mira: see you
@@ -485,7 +487,7 @@ function InboxBody() {
         <>
           <View style={styles.head}>
             <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.headTitle}>Your groups</Text>
-            <Pressable accessibilityRole="link" onPress={() => router.push('/groups')} hitSlop={10} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}>
+            <Pressable accessibilityRole="link" onPress={() => router.push('/find-groups')} hitSlop={10} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.headLink}>Find a group</Text>
             </Pressable>
           </View>
@@ -494,7 +496,7 @@ function InboxBody() {
           ) : <View style={styles.cardsComing} />}
           <View style={[styles.head, styles.headPeople]}>
             <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.headTitle}>People</Text>
-            {threads.some((t) => !t.group && isUp(t.other)) ? (
+            {upAbove ? (
               <View style={styles.legend}>
                 <View style={styles.legendRing} />
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.legendText}>Up to hit</Text>
@@ -521,7 +523,7 @@ function InboxBody() {
         // Up to hit and not in a chat with you yet: a tap opens one.
         <>
           <View style={[styles.head, styles.headPeople]}>
-            <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.headTitle}>Also up to hit today</Text>
+            <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.headTitle}>{upAbove ? 'Also up to hit today' : 'Up to hit today'}</Text>
           </View>
           <View style={styles.list}>
             {alsoUp.map((u, i) => (

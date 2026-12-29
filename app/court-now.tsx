@@ -251,7 +251,7 @@ export default function CourtNowSheet() {
                 <Text style={styles.hereTitle}>I’m playing here</Text>
                 <Text style={styles.hereNote}>{hereNote}</Text>
               </View>
-              {hereWhy || seenBy === 'none' ? null : <Toggle value={here} onChange={(v) => { void flipHere(v); }} accessibilityLabel="I’m playing here" />}
+              {hereWhy || seenBy === 'none' ? null : <Toggle value={here} haptic onChange={(v) => { void flipHere(v); }} accessibilityLabel="I’m playing here" />}
             </View>
           </Section>
         ) : null}

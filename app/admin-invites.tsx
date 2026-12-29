@@ -402,7 +402,9 @@ export default function AdminInvites() {
         </>
       )}
 
-      {/* The rules, a paragraph each, each led by what it is about. */}
+      {/* The rules, a paragraph each, each led by what it is about. With the list, not before it: drawn under the wheel
+          they filled the page and were then thrown off it as the list landed. */}
+      {rows === null ? null : <>
       <DottedRule />
       <View style={styles.rules}>
         <Text style={styles.section}>How pay works</Text>
@@ -423,6 +425,7 @@ export default function AdminInvites() {
           Everyone else who has invited people is listed with counts only.
         </Text>
       </View>
+      </>}
     </Screen>
   );
 }

@@ -139,8 +139,8 @@ export function PlaceCard({ view }: { view: CourtView }) {
           <View style={styles.gutter}>
             {look === 'final' ? <View style={styles.nameRow}>{nameText}<NameHeart view={view} /></View> : nameText}
             {look === 'final' ? <FactsLine view={view} /> : null}
-            {meta || view.areaPending ? <Text style={styles.meta} numberOfLines={2}>{meta || ' '}</Text> : null}
-            {view.players.length ? (
+            <Collapse open={!!meta || view.areaPending}><Text style={styles.meta} numberOfLines={2}>{meta || ' '}</Text></Collapse>
+            <Collapse open={view.players.length > 0}>{view.players.length ? (
               <View style={styles.people}>
                 <View style={styles.faces}>
                   {view.players.slice(0, 3).map((u, i) => (
@@ -151,14 +151,14 @@ export function PlaceCard({ view }: { view: CourtView }) {
                 </View>
                 <Text style={styles.peopleText} numberOfLines={1}>Played here by {tappableFaces ? <PlayedByLinks players={view.players} style={styles.peopleNames} /> : <Text style={styles.peopleNames}>{view.playedBy}</Text>}</Text>
               </View>
-            ) : null}
+            ) : null}</Collapse>
             {look === 'final' ? (
               <>
-                {/* The court's own facts land a moment after the page: the row opens, everything under it gliding (it pushed Start a session down from one frame to the next). */}
-                <Collapse open={nowOK}>{nowOK ? <NowRow view={view} /> : null}</Collapse>
+                {/* The court's own facts land a moment after the page: the row is there from the first frame, its words coming in (it pushed Start a session down); no court here, it folds away with the facts line. */}
+                <Collapse open={nowOK || view.lifePending}>{nowOK || view.lifePending ? <NowRow view={view} /> : null}</Collapse>
                 <View style={[styles.primary, short && styles.primaryShort]}><PrimaryBar session={view.session} /></View>
                 <PlayAndSquares view={view} />
-                {view.askSurface ? <View style={styles.ask}><SurfaceAsk courtId={view.askSurface} onRegistered={view.onSurface} ruled /></View> : null}
+                <Collapse open={!!view.askSurface}>{view.askSurface ? <View style={styles.ask}><SurfaceAsk courtId={view.askSurface} onRegistered={view.onSurface} ruled /></View> : null}</Collapse>
               </>
             ) : (
               <>

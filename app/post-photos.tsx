@@ -20,6 +20,7 @@ import { autoPostPhotoPage, sayNeedsWords, takePicked } from '@/features/posts/a
 import { hasMedia, hasMoreThanMedia, type PostMediaChange } from '@/features/posts/postMedia';
 import { confirm } from '@/lib/confirm';
 import { goBack } from '@/lib/goBack';
+import { holdLightStatusBar } from '@/lib/statusBarStyle';
 import { wayOn } from '@/lib/wayOn';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
@@ -162,6 +163,11 @@ export default function PostPhotos() {
       ? { uri: s.thumbnailUrl ?? '', video: s.uri, orientation: alone && s.uri && sideways.current.has(s.uri) ? 'landscape' as const : s.orientation }
       : { uri: s.uri ?? '', orientation: s.orientation })) });
   };
+
+  // The photos and the editor are black up under the phone's clock: its icons turn light while they are up, as on the New
+  // post page (they stood dark on black).
+  const blackUp = !!post && mine && (!post.autoLogged || setUp) && (!!clip || shots.length > 0);
+  useEffect(() => (blackUp ? holdLightStatusBar() : undefined), [blackUp]);
 
   if (!post || !mine || (post.autoLogged && !setUp)) {
     return (

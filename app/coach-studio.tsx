@@ -306,7 +306,7 @@ export default function CoachStudio() {
           <Text style={styles.rowTitle}>Offered</Text>
           <Text style={styles.meta}>{draft.active ? 'Players can book it.' : 'Paused: hidden from your page.'}</Text>
         </View>
-        <Toggle value={draft.active} onChange={(v) => setDraft({ ...draft, active: v })} accessibilityLabel="Offered" />
+        <Toggle value={draft.active} haptic onChange={(v) => setDraft({ ...draft, active: v })} accessibilityLabel="Offered" />
       </View>
       <Button label={busy === 'service' ? 'Saving…' : 'Save service'} onPress={saveDraft} disabled={!draftOk} loading={busy === 'service'} full />
       {errorFor('service')}
@@ -375,6 +375,7 @@ export default function CoachStudio() {
             </View>
             <Toggle
               value={!!coach.listed}
+              haptic
               disabled={!canList || busy === 'listed'}
               accessibilityLabel="Listed on the Coaching tab"
               onChange={(next) => void run('listed', () => actions.saveCoachListing({ listed: next }))}

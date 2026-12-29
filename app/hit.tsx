@@ -175,7 +175,7 @@ function Hit() {
 
   if (shot) {
     return (
-      <KeyboardAvoidingView behavior={Platform.OS === 'web' ? undefined : 'padding'} style={styles.root}>
+      <View style={styles.root}>
         <Image source={{ uri: shot }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityLabel="Your Instant" />
         <ShadeGradient colors={['rgba(0,0,0,0.45)', 'rgba(0,0,0,0)']} pointerEvents="none" style={styles.scrimTop} />
         <ShadeGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.6)']} pointerEvents="none" style={styles.scrimBottom} />
@@ -183,31 +183,35 @@ function Hit() {
           <Press accessibilityRole="button" accessibilityLabel="Cancel" onPress={() => goBack()} hitSlop={4} style={styles.iconButton}>
             <Ionicons name="close" size={24} color="white" />
           </Press>
-          <Press accessibilityRole="button" accessibilityLabel="Retake" onPress={retake} style={styles.retake}>
+          <Press accessibilityRole="button" accessibilityLabel="Retake" hitSlop={4} onPress={retake} style={styles.retake}>
             <Ionicons name="refresh" size={16} color="white" />
             <Text style={styles.retakeText}>Retake</Text>
           </Press>
         </View>
-        <View style={[styles.bottom, { paddingBottom: insets.bottom + spacing.md }]}>
-          <TextBox
-            value={caption}
-            onChangeText={setCaption}
-            placeholder="Say something…"
-            placeholderTextColor="rgba(255,255,255,0.6)"
-            maxLength={120}
-            returnKeyType="done"
-            accessibilityLabel="A line to go with it"
-            style={styles.caption}
-          />
-          <View style={styles.actions}>
-            <View style={styles.hours}><Ionicons name="time-outline" size={13} color="rgba(255,255,255,0.85)" /><Text style={styles.hoursText}>On the feed for 24 hours</Text></View>
-            <Press accessibilityRole="button" accessibilityLabel="Post Instant" accessibilityState={{ disabled: posting }} disabled={posting} onPress={post} style={[styles.post, posting && { opacity: 0.6 }]}>
-              <Text style={styles.postText}>Post</Text>
-              <Ionicons name="arrow-forward" size={17} color={colors.bg} />
-            </Press>
+        {/* Only the line and Post rise with the keyboard (as padding, which moves nothing that is pinned to the foot): they lay
+            under the keys while you typed. The photo stays where it is. */}
+        <KeyboardAvoidingView pointerEvents="box-none" behavior={Platform.OS === 'web' ? undefined : 'padding'} style={styles.lift}>
+          <View style={[styles.bottom, styles.bottomLifted, { paddingBottom: insets.bottom + spacing.md }]}>
+            <TextBox
+              value={caption}
+              onChangeText={setCaption}
+              placeholder="Say something…"
+              placeholderTextColor="rgba(255,255,255,0.6)"
+              maxLength={120}
+              returnKeyType="done"
+              accessibilityLabel="A line to go with it"
+              style={styles.caption}
+            />
+            <View style={styles.actions}>
+              <View style={styles.hours}><Ionicons name="time-outline" size={13} color="rgba(255,255,255,0.85)" /><Text style={styles.hoursText}>On the feed for 24 hours</Text></View>
+              <Press accessibilityRole="button" accessibilityLabel="Post Instant" accessibilityState={{ disabled: posting }} disabled={posting} onPress={post} style={[styles.post, posting && { opacity: 0.6 }]}>
+                <Text style={styles.postText}>Post</Text>
+                <Ionicons name="arrow-forward" size={17} color={colors.bg} />
+              </Press>
+            </View>
           </View>
-        </View>
-      </KeyboardAvoidingView>
+        </KeyboardAvoidingView>
+      </View>
     );
   }
 
@@ -237,7 +241,7 @@ function Hit() {
         ) : count === null ? (
           <Text style={styles.getReady}>Getting the camera ready…</Text>
         ) : count > 0 ? (
-          <Animated.Text style={[styles.count, { transform: [{ scale: pulse }] }]}>{count}</Animated.Text>
+          <Animated.Text allowFontScaling={false} style={[styles.count, { transform: [{ scale: pulse }] }]}>{count}</Animated.Text>
         ) : null}
       </View>
       <View style={[styles.bottom, { paddingBottom: insets.bottom + spacing.xl }]} pointerEvents="none">
@@ -273,6 +277,8 @@ const styleDefinitions = StyleSheet.create({
   getReady: { ...typography.body, color: 'white' },
   hint: { ...typography.small, color: 'rgba(255,255,255,0.8)', textAlign: 'center' },
   bottom: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: spacing.lg, gap: spacing.md },
+  lift: { ...StyleSheet.absoluteFill, justifyContent: 'flex-end' },
+  bottomLifted: { position: 'relative' },
   scrimTop: { position: 'absolute', left: 0, right: 0, top: 0, height: 140 },
   scrimBottom: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 260 },
   caption: { ...typography.body, fontSize: 17, color: 'white', paddingVertical: spacing.sm, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.4)' },

@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '@/theme';
 import { Wash } from '@/components/Wash';
 import { isDesktopBrowser } from '@/lib/browserDevice';
+import { usePopUpFocus } from '@/lib/popUpFocus';
 import { setSidePanel } from '@/features/feed/sidePanel';
 import { HAND_IN_FROM, HAND_IN_MS, HAND_LEAVE_MS, HAND_OUT_MS, arrivingHeight, handOverSheet, takeHandOver } from '@/components/sheetHandOver';
 import { CLOSE_MS, OPEN_MS_WEB, SIDE_MIN_WINDOW, SNAP_MS_WEB, currentY, getStage, glideSamples, onFrame, place as stagePlace, setFull, subscribe as onStageChange, type StageGeo } from '@/features/feed/commentStage';
@@ -19,6 +20,8 @@ const SETTLE_MS = 220;
 const SLIDE_PAST = 48;
 /** Faster than this, in px per ms, and a drag counts as a flick regardless of distance. */
 const FLICK = 0.7;
+/** The widest a pull-up sheet grows (no phone held upright comes near it). */
+const SHEET_MAX_W = 640;
 
 /** The phone's sheet has a drag for a list inside it to hand a pull over to; a browser's list keeps its own scroll. */
 export interface SheetDrag { start: () => void; to: (translationY: number) => void; release: (velocityY: number) => void; keyboardUp: () => boolean }
@@ -147,40 +150,6 @@ export function DragSheet({
   return <Sheet header={header} onDismissed={onDismissed} peekFraction={peekFraction} closeSignal={closeSignal} onSettled={onSettled} active={active} contentHeight={contentHeight} waitForFit={waitForFit} beforeClose={beforeClose} handOverSignal={handOverSignal} plain={plain} slideOpen={slideOpen} bleed={bleed} refitAfterKeyboard={refitAfterKeyboard} followRef={followRef} coverHeader={coverHeader}>{children}</Sheet>;
 }
 
-let sheetTitles = 0;
-/**
- * A phone's sheet as a screen reader knows a pop-up (with role="dialog" and aria-modal on it, as the box and the side
- * panel have): named by the heading in its header, and once it closes, the focus goes back to what opened it, when that
- * is still there and on top, rather than falling to the top of the page. Nothing on screen changes.
- */
-function usePopUpFocus(sheet: React.RefObject<HTMLDivElement | null>) {
-  useEffect(() => {
-    const el = sheet.current;
-    const heading = el?.querySelector<HTMLElement>('[role="heading"], h1, h2, h3');
-    if (el && heading) {
-      if (!heading.id) heading.id = `sheet-title-${++sheetTitles}`;
-      el.setAttribute('aria-labelledby', heading.id);
-    }
-    const was = document.activeElement;
-    const opener = was instanceof HTMLElement && was !== document.body && !el?.contains(was) ? was : null;
-    return () => {
-      // Never a text box: on a phone that would bring the keyboard up.
-      if (!opener || opener.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(opener.tagName)) return;
-      setTimeout(() => {
-        const now = document.activeElement;
-        if ((now && now !== document.body) || !opener.isConnected) return;
-        const r = opener.getBoundingClientRect();
-        if (!r.width || !r.height) return;
-        // Still the thing on top there (not under a page opened from the sheet).
-        const atop = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-        if (!atop || !opener.contains(atop)) return;
-        opener.focus({ preventScroll: true });
-      }, 0);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as it opens
-  }, []);
-}
-
 /** What is closing a sheet, as beforeClose hears it (see the native twin; a browser has no Back of its own). */
 export type SheetCloseHow = 'drag' | 'outside' | 'back' | 'escape';
 
@@ -226,6 +195,7 @@ function SidePanel({ header, children, onDismissed, closeSignal, onSettled, acti
   useTheme();
   const mayClose = useMayClose(beforeClose);
   const panel = useRef<HTMLDivElement>(null);
+  usePopUpFocus(panel, { into: true });
   const done = useRef(false);
   useEffect(() => {
     setSidePanel(SIDE_WIDTH + SIDE_GAP);
@@ -281,6 +251,7 @@ function DialogBox({ header, children, onDismissed, closeSignal, fitContent, onS
   useTheme();
   const mayClose = useMayClose(beforeClose);
   const box = useRef<HTMLDivElement>(null);
+  usePopUpFocus(box, { into: true, keep: true, active });
   const backdrop = useRef<HTMLDivElement>(null);
   const done = useRef(false);
   // Handed over by the box before (Start, to the live page): the dim is already there, only the box comes in.
@@ -605,6 +576,8 @@ function Sheet({
         aria-modal="true"
         style={{
           position: 'absolute', left: 0, right: 0, bottom: 0,
+          // On an iPad, or a phone on its side, a sheet in the middle rather than one stretched across the screen.
+          maxWidth: SHEET_MAX_W, marginLeft: 'auto', marginRight: 'auto',
           backgroundColor: colors.bg,
           borderTopLeftRadius: corner(24), borderTopRightRadius: corner(24),
           overflow: 'hidden',

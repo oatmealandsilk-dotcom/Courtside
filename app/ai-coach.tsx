@@ -614,7 +614,7 @@ function Train() {
                 <Text style={styles.remindTitle}>Morning reminder</Text>
                 <Text style={styles.remindBody}>Today’s session at 8am on training days.</Text>
               </View>
-              <Toggle value={remind} onChange={(v) => { void toggleRemind(v); }} accessibilityLabel="Morning reminder with today’s session" />
+              <Toggle value={remind} haptic onChange={(v) => { void toggleRemind(v); }} accessibilityLabel="Morning reminder with today’s session" />
             </View>
           ) : null}
         </>

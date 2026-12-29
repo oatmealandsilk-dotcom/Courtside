@@ -6,7 +6,7 @@ import { HeightGlide } from '@/components/ui/HeightGlide';
 import { Press } from '@/components/Press';
 import { TextBox } from '@/components/ui/TextBox';
 import { router } from 'expo-router';
-import { goBack } from '@/lib/goBack';
+import { backToPage, goBack } from '@/lib/goBack';
 import { useDragDismiss } from '@/lib/dragDismiss';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -75,8 +75,10 @@ export default function FindGroups() {
   const next = useRef<string | null>(null);
   const go = (href: string) => { next.current = href; dismiss(); };
   const done = () => {
-    goBack('/groups');
     const href = next.current;
+    // Manage, opened from the Groups page (its "Find a group"): back to it, not a second copy on top.
+    if (href === '/groups' && backToPage((r) => r.name === 'groups')) return;
+    goBack('/groups');
     if (href) router.push(href as never);
   };
 
@@ -85,8 +87,9 @@ export default function FindGroups() {
   useEffect(() => { if (currentUserId) void actions.loadFeedGroups(); }, [currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The groups you were already in when this opened are in the slots, not the list (a search finds them too, as Joined).
-  // One you join from here stays in the list, saying Joined. (Opened by its address, they are counted once your groups are in.)
-  const minedAtOpen = useRef<Set<string> | null>(null);
+  // One you join from here stays in the list, saying Joined.
+  // (Opened from a link: counted once they have come, or yours stood in both.)
+  const minedAtOpen = useRef<Set<ID> | null>(null);
   if (!minedAtOpen.current && feedGroupsOn) minedAtOpen.current = new Set(feedGroups.map((g) => g.id));
 
   const [search, setSearch] = useState('');
@@ -245,7 +248,8 @@ export default function FindGroups() {
         {off ? failed : (
           <>
             {/* Invites waiting for you (migration 181) sit above your groups, before the slots. */}
-            <Fold open={!searchOpen && feedGroupInvites.length > 0} gap={spacing.xl}><GroupInvitesSection onOpen={go} invites={feedGroupInvites} /></Fold>
+            {/* (Once your groups are in: they come together, so from a link they are simply there, not pushing the slots down.) */}
+            {feedGroupsOn === null ? null : <Fold open={!searchOpen && feedGroupInvites.length > 0} gap={spacing.xl}><GroupInvitesSection onOpen={go} invites={feedGroupInvites} /></Fold>}
             {!searchOpen ? (
               <Slots
                 groups={feedGroups}
