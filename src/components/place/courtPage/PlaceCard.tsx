@@ -15,6 +15,7 @@ import { CourtKing } from '@/components/place/CourtKing';
 import { HereTag } from '@/components/place/CourtLife';
 import { SurfaceAsk } from '@/components/place/SurfaceAsk';
 import { Avatar, Screen } from '@/components/ui';
+import { Collapse } from '@/components/ui/Collapse';
 import { Glass } from '@/components/ui/Glass';
 import type { CourtAccess, User } from '@/data/types';
 import { useCourtHits } from '@/features/places/useCourtHits';
@@ -153,7 +154,8 @@ export function PlaceCard({ view }: { view: CourtView }) {
             ) : null}
             {look === 'final' ? (
               <>
-                {nowOK ? <NowRow view={view} /> : null}
+                {/* The court's own facts land a moment after the page: the row opens, everything under it gliding (it pushed Start a session down from one frame to the next). */}
+                <Collapse open={nowOK}>{nowOK ? <NowRow view={view} /> : null}</Collapse>
                 <View style={[styles.primary, short && styles.primaryShort]}><PrimaryBar session={view.session} /></View>
                 <PlayAndSquares view={view} />
                 {view.askSurface ? <View style={styles.ask}><SurfaceAsk courtId={view.askSurface} onRegistered={view.onSurface} ruled /></View> : null}

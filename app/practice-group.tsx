@@ -204,7 +204,7 @@ function Choose({ groups, first, leaving, onPromising, onStarted }: { groups: Fe
       </View>
       <View accessibilityRole="radiogroup" accessibilityLabel="Your groups">
         {groups.map((g, i) => (
-          <Pressable key={g.id} accessibilityRole="radio" accessibilityLabel={g.name} accessibilityState={{ checked: g.id === picked }} aria-checked={g.id === picked} onPress={() => { haptics.tap(); setPicked(g.id); }} style={({ pressed }) => [styles.row, i > 0 && styles.line, pressed && styles.dim]}>
+          <Pressable key={g.id} accessibilityRole="radio" accessibilityLabel={g.name} accessibilityState={{ checked: g.id === picked }} aria-checked={g.id === picked} onPress={() => { haptics.tap(); setPicked(g.id); }} style={({ pressed }) => [styles.row, styles.pickRow, i > 0 && styles.line, pressed && styles.dim]}>
             <GroupTile name={g.name} look={g.look} size={44} />
             <View style={styles.words}>
               <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.strong}>{g.name}</Text>
@@ -235,7 +235,7 @@ function Choose({ groups, first, leaving, onPromising, onStarted }: { groups: Fe
 }
 
 const styleDefinitions = StyleSheet.create({
-  page: { paddingTop: spacing.md, paddingBottom: spacing.xxl, gap: spacing.lg },
+  page: { paddingTop: spacing.xs, paddingBottom: spacing.xxl, gap: spacing.lg },
   top: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm },
   streak: { ...typography.display, fontSize: 34, lineHeight: 40, fontVariant: ['tabular-nums'], marginRight: spacing.sm },
   words: { flex: 1, minWidth: 0, gap: 2 },
@@ -247,6 +247,8 @@ const styleDefinitions = StyleSheet.create({
   section: { ...typography.bodyStrong, color: colors.text },
   sectionRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md },
+  // Picking one: closer rows, so with two groups the promise and its "Hold to promise" fit a phone above the tab bar.
+  pickRow: { paddingVertical: spacing.sm },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   dots: { flexDirection: 'row', gap: 5 },
   dot: { width: 11, height: 11, borderRadius: 6, borderWidth: 1.5, borderColor: colors.borderStrong },
