@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import type { HitRequest, ID } from '@/data/types';
+import { MAX_SPOTS } from '@/features/hits/audience';
 
 /*
  * The hit you scheduled last on this phone (Dec 17, "Schedule a hit" look 1, "Ready to go"): where, at what time of day,
@@ -30,7 +31,7 @@ function asLastHit(raw: unknown): LastHit | null {
   if (!place || typeof place !== 'object' || typeof place.name !== 'string' || !place.name.trim()) return null;
   if (typeof v.minutes !== 'number' || !Number.isFinite(v.minutes) || v.minutes < 0 || v.minutes >= 24 * 60) return null;
   if (typeof v.format !== 'string' || !FORMATS.has(v.format)) return null;
-  const spots = typeof v.spots === 'number' && v.spots >= 1 && v.spots <= 3 ? Math.round(v.spots) : 1;
+  const spots = typeof v.spots === 'number' && v.spots >= 1 && v.spots <= MAX_SPOTS ? Math.round(v.spots) : 1;
   return { place, minutes: Math.round(v.minutes), format: v.format, spots };
 }
 

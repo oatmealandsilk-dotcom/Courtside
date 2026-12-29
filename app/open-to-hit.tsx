@@ -176,8 +176,8 @@ export default function OpenToHitSheet() {
   const quick: { value: Until; label: string }[] = [
     ...(keepWords && startedOnKeep ? [{ value: 'keep' as const, label: `T${keepWords.slice(1)}` }] : []),
     { value: 'two-hours', label: '2 hours' },
-    ...(ahead(six) ? [{ value: 'six' as const, label: 'Till 6pm' }] : []),
-    ...(ahead(nine) ? [{ value: 'nine' as const, label: 'Till 9pm' }] : []),
+    ...(ahead(six) ? [{ value: 'six' as const, label: 'Till 6:00pm' }] : []),
+    ...(ahead(nine) ? [{ value: 'nine' as const, label: 'Till 9:00pm' }] : []),
     { value: 'midnight', label: 'Till midnight' },
     { value: 'time', label: 'Pick a time' },
   ];

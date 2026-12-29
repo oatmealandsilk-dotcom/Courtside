@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Avatar } from '@/components/ui';
 import type { HitRequest, ID } from '@/data/types';
 import { DayTile } from '@/features/hits/DayTile';
+import { groupBars } from '@/features/hits/groupHit';
 import { joinedCount, spotsFor, spotsWords } from '@/features/hits/audience';
 import { hitShort } from '@/features/hits/format';
 import { isFlexibleHit } from '@/features/hits/flexible';
@@ -24,13 +25,13 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
  */
 export function NextHit({ hit, chatId, onLeft }: { hit: HitRequest; chatId?: ID; onLeft?: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { users, currentUserId } = useApp();
+  const { users, currentUserId, feedGroups } = useApp();
   const { join, busy } = useJoinHit(hit);
   const leave = useLeaveHit(hit, onLeft && hit.conversationId === chatId ? { close: onLeft } : undefined);
   const inIt = [hit.authorId, ...hit.joinedIds].flatMap((id) => { const u = users.find((x) => x.id === id); return u ? [u] : []; });
   const mine = hit.authorId === currentUserId;
   const joined = !!currentUserId && hit.joinedIds.includes(currentUserId);
-  const canJoin = !mine && !joined && !!currentUserId && spotsFor(hit, currentUserId) > 0;
+  const canJoin = !mine && !joined && !!currentUserId && spotsFor(hit, currentUserId) > 0 && !groupBars(hit, currentUserId, feedGroups);
   const where = isFlexibleHit(hit) ? 'Court not picked yet' : hit.place.name;
   const count = 1 + joinedCount(hit);
   const spots = spotsWords(hit, currentUserId);
