@@ -92,6 +92,8 @@ import { NextHit } from '@/features/hits/NextHit';
 import { nextHitIn } from '@/features/hits/nextHit';
 import { readGroupInvite } from '@/features/groups/inviteMessage';
 import { Slide, TimeAnchor, TimeSwipeArea } from '@/features/messages/MessageTimes';
+import { PageSwipeBack } from '@/components/PageSwipeBack';
+import { lockPageSwipe } from '@/features/navigation/swipeLock';
 import { SwipeReply } from '@/features/messages/SwipeReply';
 import { buildRows, keepRows, type Gap, type ThreadRow } from '@/features/messages/threadRows';
 import {
@@ -262,8 +264,22 @@ const askedPosts = new Set<string>();
  * only when something of its own changes (Messages' and WhatsApp's way):
  * typing redraws only the box, and a new message only its own row and the
  * one it joins.
+ *
+ * A drag to the right from anywhere but a message closes the chat, as
+ * Instagram's does (Dec 28, Robert; PageSwipeBack): on a message it answers
+ * it (SwipeReply), and on the box at the bottom it stays the box's.
  */
 export default function Thread() {
+  // A menu or a photo is open over the chat: the page leaves every drag alone.
+  const stand = useSharedValue(false);
+  return (
+    <PageSwipeBack onBack={() => goBack('/messages')} standDown={stand}>
+      <ThreadBody stand={stand} />
+    </PageSwipeBack>
+  );
+}
+
+function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
   const styles = useThemedStyles(styleDefinitions);
   const { id: routeId } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
@@ -289,6 +305,10 @@ export default function Thread() {
   const photosOn = useChatPhotosReady();
   // Holding a message opens its menu over the chat; Edit puts its words back in the box.
   const [menu, setMenu] = useState<MenuTarget | null>(null);
+  const covered = !!menu || !!viewing;
+  useEffect(() => { stand.value = covered; }, [stand, covered]);
+  // Left with a finger still on the box: its hold on the page's swipe goes too.
+  useEffect(() => () => lockPageSwipe(false), []);
   const [editing, setEditing] = useState<Message | null>(null);
   // What was in the box when Edit filled it with a message's words: it comes back when the edit ends.
   const draftBeforeEdit = useRef<string | null>(null);
@@ -1361,7 +1381,7 @@ export default function Thread() {
       ) : null}
 
       {/* The bar and what sits on it. The messages soften away behind it rather than ending at a hard line. */}
-      <View style={styles.dock}>
+      <View style={styles.dock} onTouchStart={() => lockPageSwipe(true)} onTouchEnd={() => lockPageSwipe(false)} onTouchCancel={() => lockPageSwipe(false)}>
         <LinearGradient pointerEvents="none" colors={[withAlpha(colors.bg, 0), colors.bg]} style={styles.dockFade} />
         {editing ? (
           // In and out softly, as the Replying bar does (Oct 22 sweep).
@@ -1614,7 +1634,7 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
       <View style={styles.composer}>
         <View style={styles.field}>
           {voice.recording ? (
-            <RecordingStrip mode={recMode} elapsed={voice.elapsed} levels={voice.levels} slide={recSlide} onThrow={throwRecording} styles={styles} />
+            <RecordingStrip mode={recMode} elapsed={voice.elapsed} levels={voice.levels} onThrow={throwRecording} styles={styles} />
           ) : (
             <>
               {tools ? (
@@ -1669,6 +1689,7 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
           {/* Tip (features/tips): the mic records only while held. Drawn only while the mic is there to point at
               (Send takes its place as soon as there are words). */}
           <TipBubble tip="hold-to-record" shown={micTip.shown && mic.on && !showSend && !editing && !voice.recording} onClose={micTip.close} pointer="down" pointerRight={MIC_POINTER} on="page" style={{ bottom: '100%', right: 0, marginBottom: 8, alignItems: 'flex-end' }} />
+          {voice.recording && recMode === 'hold' ? <SlideHint slide={recSlide} styles={styles} /> : null}
           <SendOrMic
             showSend={showSend || (voice.recording && recMode === 'locked')}
             ready={voice.recording ? true : sendReady}
@@ -2888,12 +2909,11 @@ const ASKS_FIRST = new Set(['unsend', 'report', 'delete']);
 
 /**
  * While a voice note records: the time and bars that rise with your voice.
- * Held, "Slide to cancel" beside them (the words follow the finger and fade
- * as it nears the bin); tapped, the bin, with Send at the end of the box.
+ * Held, "Slide to cancel" sits over the box (SlideHint), so the bars have all
+ * of it; tapped, the bin, with Send at the end of the box.
  */
-function RecordingStrip({ mode, elapsed, levels, slide, onThrow, styles }: { mode: 'hold' | 'locked'; elapsed: number; levels: LiveLevels; slide: SharedValue<number>; onThrow: () => void; styles: any }) {
+function RecordingStrip({ mode, elapsed, levels, onThrow, styles }: { mode: 'hold' | 'locked'; elapsed: number; levels: LiveLevels; onThrow: () => void; styles: any }) {
   const still = useReducedMotion();
-  const narrow = useWindowDimensions().width < 360;
   const pulse = useSharedValue(1);
   useEffect(() => {
     if (still) return;
@@ -2901,7 +2921,6 @@ function RecordingStrip({ mode, elapsed, levels, slide, onThrow, styles }: { mod
     return () => cancelAnimation(pulse);
   }, [still, pulse]);
   const dot = useAnimatedStyle(() => ({ opacity: pulse.value }));
-  const hint = useAnimatedStyle(() => ({ opacity: 1 - Math.min(1, -slide.value / CANCEL_AT) * 0.8, transform: [{ translateX: slide.value * 0.7 }] }));
   return (
     <Reanimated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(100)} style={styles.recording}>
       {mode === 'locked' ? (
@@ -2912,12 +2931,19 @@ function RecordingStrip({ mode, elapsed, levels, slide, onThrow, styles }: { mod
       <Reanimated.View style={[styles.recDot, dot]} />
       <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.recText}>{clock(elapsed)}</Text>
       <LiveBars levels={levels} />
-      {mode === 'hold' ? (
-        <Reanimated.View style={[styles.recHint, hint]}>
-          <Ionicons name="chevron-back" size={15} color={colors.textMuted} />
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.recHintText}>{narrow ? 'Cancel' : 'Slide to cancel'}</Text>
-        </Reanimated.View>
-      ) : null}
+    </Reanimated.View>
+  );
+}
+
+/** Over the box while the mic is held: the words follow the finger, and fade as it nears throwing the recording away. */
+function SlideHint({ slide, styles }: { slide: SharedValue<number>; styles: any }) {
+  const look = useAnimatedStyle(() => ({ opacity: 1 - Math.min(1, -slide.value / CANCEL_AT) * 0.8, transform: [{ translateX: slide.value * 0.7 }] }));
+  return (
+    <Reanimated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(100)} style={styles.recHintSpot}>
+      <Reanimated.View style={[styles.recHint, look]}>
+        <Ionicons name="chevron-back" size={14} color={colors.textMuted} />
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.recHintText}>Slide to cancel</Text>
+      </Reanimated.View>
     </Reanimated.View>
   );
 }
@@ -3391,11 +3417,13 @@ const styleDefinitions = StyleSheet.create({
   },
   // On a dark court the button's own colour as a shadow reads as a glow; the page's own dark shade just lifts it.
   sendCircleDark: { ...brandShadow },
-  recording: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, height: 44, paddingRight: 12, overflow: 'hidden' },
+  recording: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, height: 44, paddingRight: 14, overflow: 'hidden' },
   recLead: { width: 10 },
   recDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.danger },
   recText: { ...typography.body, ...font('600'), color: colors.text, fontVariant: ['tabular-nums'] },
-  recHint: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  // On the page's own color, so it reads over the messages it lies on.
+  recHintSpot: { position: 'absolute', right: 52, bottom: '100%', marginBottom: 1, pointerEvents: 'none' },
+  recHint: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingLeft: 8, paddingRight: 12, paddingVertical: 3, borderRadius: radius.pill, backgroundColor: colors.bg },
   recHintText: { ...typography.small, color: colors.textMuted },
   // The emoji keyboard, laid over the room under the bar.
   emojiLayer: { position: 'absolute', left: 0, right: 0, bottom: 0 },

@@ -4,7 +4,27 @@
  * arrow fades in behind it, and past REPLY_AT a light tap says letting go
  * will reply. The phone (SwipeReply.tsx) and the browser (SwipeReply.web.tsx)
  * share these numbers so the two feel the same.
+ *
+ * Only a drag that starts on the message itself answers it. One that starts
+ * beside it, on the empty part of its line, is the page's: it closes the
+ * chat, as Instagram's does (Dec 28, Robert: "It should take you out of chat
+ * like instagram"; PageSwipeBack).
  */
+import { createContext } from 'react';
+
+import type { Spot } from './timeSwipe';
+
+/** A row tells the swipe round it where its message sits in the line (MessageTimes measures it). */
+export const MessageSpotContext = createContext<((spot: Spot) => void) | null>(null);
+
+/** A finger this close beside a message still counts as on it, so a one-word message is easy to catch. */
+const NEAR = 10;
+
+/** Whether a finger `x` along the line went down on the message (yes while its place is not known yet). */
+export function onMessage(x: number, left: number, width: number): boolean {
+  'worklet';
+  return width <= 0 || (x >= left - NEAR && x <= left + width + NEAR);
+}
 
 /** How far the message must travel before letting go replies. */
 export const REPLY_AT = 64;

@@ -13,7 +13,7 @@ import type { PlayerProfile, SurfacePreference, User } from '@/data/types';
 import { mixHex } from '@/features/activity/zones';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import {
-  backhandWord, cityOf, daysUntil, factsList, gameSaid, handWord, handsLine, ratingText, shortDate, stripItems, styleWord, surfaceOf, surfaceSlot, surfaceWord,
+  backhandWord, cityOf, daysUntil, factsList, gameSaid, handWord, handsLine, joinedItem, plainLine, ratingText, shortDate, stripItems, styleWord, surfaceOf, surfaceSlot, surfaceWord,
   tournamentName, type StripItem,
 } from '@/features/players/tennisProfile';
 import { usePerWeek } from '@/features/players/usePerWeek';
@@ -360,7 +360,7 @@ function ShownCard({ user, variant, onPress, quiet = false, between, wash = fals
     // mid3 "Plain with colour": the same section, but the rating keeps the court's accent, at the banner's weight.
     const accent = between === 'mid3';
     const next = upcoming(user)[0];
-    const items: StripItem[] = next ? [...stripItems(user, 2, week), nextItem(next)] : stripItems(user, 3, week);
+    const items = bannerItems(user, next, week);
     const spoken = bannerSaid(user, rated, items);
     // On the old card's fill (OLD_TENNIS_CARD) the same words in that card's own inks, for contrast on the fill. Edge to
     // edge (TENNIS_CARD_EDGE) the section is on the card's own ground, so it takes the card's inks wherever it is.
@@ -382,7 +382,7 @@ function ShownCard({ user, variant, onPress, quiet = false, between, wash = fals
           <Text maxFontSizeMultiplier={1.3} style={[styles.quietFigure, accent && styles.quietFigureAccent, { color: accent || inked ? ratingInk : colors.text }]}>{ratingText(p)}</Text>
           <Text maxFontSizeMultiplier={1.3} style={[styles.quietSystem, { color: inked ? look.eyebrow : colors.textMuted }]}>{system}{mark ? <Text style={[styles.claimMark, { color: muted }]}>{'  ·  '}{markWords(mark, 13, muted)}</Text> : null}</Text>
         </View>}
-        <GameLine p={p} look={plain} word={[styles.quietSmall, { color: muted }]} max={TextScale.CARD} line={styles.quietPlay} />
+        <GameLine p={p} look={plain} word={[styles.quietSmall, { color: muted }]} max={TextScale.CARD} line={styles.quietPlay} empty={official ? '' : plainLine(user)} />
         {items.length ? <Strip items={items} look={plain} size={20} filled={inked && look.filled} even={PROFILE_POLISH} quiet /> : null}
       </Press>
     );
@@ -393,7 +393,7 @@ function ShownCard({ user, variant, onPress, quiet = false, between, wash = fals
     // maybe gradient or just something to make it pop more"). BANNER_POP picks how; only where the banner is light.
     const pop = look.plain ? BANNER_POP : 'now';
     const next = upcoming(user)[0];
-    const items: StripItem[] = next ? [...stripItems(user, 2, week), nextItem(next)] : stripItems(user, 3, week);
+    const items = bannerItems(user, next, week);
     const spoken = bannerSaid(user, rated, items);
     if (between === 'mid2' || between === 'mid1') {
       // mid2 "Soft card": the card on the page's own colour with a hairline edge, no wash or shadow; every word in the
@@ -415,7 +415,7 @@ function ShownCard({ user, variant, onPress, quiet = false, between, wash = fals
             <Text maxFontSizeMultiplier={1.3} style={[styles.bannerFigure, { color: ratingInk }]}>{ratingText(p)}</Text>
             <Text maxFontSizeMultiplier={1.3} style={[styles.system, styles.bannerSystem, PROFILE_POLISH && styles.bannerSystemPolished, { color: soft ? colors.textMuted : systemInk }]}>{system}{markText}</Text>
           </View>}
-          <GameLine p={p} look={soft ? stripLook : look} word={[styles.small, { color: muted }]} />
+          <GameLine p={p} look={soft ? stripLook : look} word={[styles.small, { color: muted }]} empty={official ? '' : plainLine(user)} />
           {items.length ? <Strip items={items} look={stripLook} size={20} filled={soft ? false : filled} even={PROFILE_POLISH} /> : null}
         </SwipePressable>
       );
@@ -440,7 +440,7 @@ function ShownCard({ user, variant, onPress, quiet = false, between, wash = fals
           <Text maxFontSizeMultiplier={1.3} style={[styles.bannerFigure, { color: pop === 'now' || pop === 'A' ? look.figure : look.touch ?? colors.brand }]}>{ratingText(p)}</Text>
           <Text maxFontSizeMultiplier={1.3} style={[styles.system, styles.bannerSystem, PROFILE_POLISH && styles.bannerSystemPolished, { color: systemInk }]}>{system}{mark ? <Text style={[styles.claimMark, { color: look.muted }]}>{'  ·  '}{markWords(mark, 11, look.muted)}</Text> : null}</Text>
         </View>}
-        <GameLine p={p} look={look} word={[styles.small, { color: look.muted }]} />
+        <GameLine p={p} look={look} word={[styles.small, { color: look.muted }]} empty={official ? '' : plainLine(user)} />
         {items.length ? <Strip items={items} look={look} size={20} filled={filled} caps={look.plain} even={PROFILE_POLISH} /> : null}
       </SwipePressable>
     );
@@ -643,17 +643,25 @@ function nextItem(t: User['profile']['tournaments'][number]): StripItem {
 }
 
 /** The banner as said aloud: "Alex's tennis profile. NTRP 4.0. All-court player, Hard court. …", how they play only as they picked it. */
+/** The banner's strip: their numbers, their next tournament last. With none at all, the month they joined (joinedItem). */
+function bannerItems(user: User, next: ReturnType<typeof upcoming>[number] | undefined, week: Parameters<typeof stripItems>[2]): StripItem[] {
+  const items = next ? [...stripItems(user, 2, week), nextItem(next)] : stripItems(user, 3, week);
+  const joined = items.length ? null : joinedItem(user.joinedAt);
+  return joined ? [joined] : items;
+}
+
 function bannerSaid(user: User, rated: string, items: StripItem[]): string {
-  const game = gameSaid(user.profile);
+  const game = gameSaid(user.profile) || (isOfficial(user.id) ? '' : plainLine(user));
   return `${user.name}'s tennis profile.${rated ? `${rated}.` : ''}${game ? ` ${game}.` : ''} ${items.map((i) => i.spoken).join(', ')}`;
 }
 
 /**
  * How they play on a card's line: their style, then their court's swatch and name ("All-court player · ■ Hard court").
  * Only what they picked (Dec 15, owner: "Start with nothing picked"): either one alone, with no dot beside it, and no
- * line at all, nor its room, when they picked neither.
+ * line at all, nor its room, when they picked neither, but on the banner: `empty` is said there instead (plainLine), and
+ * its room kept even with nothing to say, so every player's banner is the same height (Dec 28).
  */
-function GameLine({ p, look, word, courtStyle, max, line }: {
+function GameLine({ p, look, word, courtStyle, max, line, empty }: {
   p: Pick<PlayerProfile, 'playStyle' | 'preferredSurface'>;
   look: Pick<CardLook, 'filled' | 'ink'>;
   /** The words' type and ink. */
@@ -662,10 +670,11 @@ function GameLine({ p, look, word, courtStyle, max, line }: {
   courtStyle?: StyleProp<TextStyle>;
   max?: number;
   line?: StyleProp<ViewStyle>;
+  empty?: string;
 }) {
   const style = styleWord(p);
   const surface = surfaceOf(p);
-  if (!style && !surface) return null;
+  if (!style && !surface) return empty === undefined ? null : <View style={[styles.inline, line]}><Text maxFontSizeMultiplier={max} numberOfLines={1} style={word}>{empty || ' '}</Text></View>;
   return (
     <View style={[styles.inline, line]}>
       {style ? <Text maxFontSizeMultiplier={max} style={word}>{surface ? `${style} · ` : style}</Text> : null}

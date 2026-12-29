@@ -25,9 +25,7 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 export function NextHit({ hit, chatId, onLeft }: { hit: HitRequest; chatId?: ID; onLeft?: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const { users, currentUserId } = useApp();
-  const { join, busy } = useJoinHit(hit, {
-    then: (open) => showToast({ title: 'You’re in', body: hitShort(hit.startsAt), icon: 'checkmark-circle-outline', action: { label: 'Open its chat', onPress: open } }),
-  });
+  const { join, busy } = useJoinHit(hit);
   const leave = useLeaveHit(hit, onLeft && hit.conversationId === chatId ? { close: onLeft } : undefined);
   const inIt = [hit.authorId, ...hit.joinedIds].flatMap((id) => { const u = users.find((x) => x.id === id); return u ? [u] : []; });
   const mine = hit.authorId === currentUserId;

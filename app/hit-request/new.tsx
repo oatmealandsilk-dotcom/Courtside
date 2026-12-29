@@ -8,11 +8,12 @@ import { DragSheet } from '@/components/DragSheet';
 import { CourtSearch, type CourtsState } from '@/components/CourtSearch';
 import { DottedRule, Field } from '@/components/ui';
 import { ChipStrip, Chips, Fine, Section, SheetTitle, Submit, Tiles, formBody } from '@/components/sheet/SheetForm';
-import type { HitAudience, HitRequest, ID } from '@/data/types';
+import type { HitAudience, HitRequest, ID, User } from '@/data/types';
 import { EVERYONE_FRIENDS_LINE, opensAtFor, savedUntilFor, spotsFor } from '@/features/hits/audience';
 import { FLEXIBLE_COURT, FLEXIBLE_LINE, FLEXIBLE_TITLE, flexiblePlace, nearWord } from '@/features/hits/flexible';
 import { markJustPosted } from '@/features/hits/hitTips';
 import { groupName } from '@/features/messages/groupRules';
+import { InvitePlayersPage, InviteSuggestions, WhoElseMenu } from '@/features/hits/InvitePlayers';
 import { AudienceMenu, AudienceSettingRow, GroupsCard, HIT_INVITE_MAX, InviteRow, nameOf } from '@/features/hits/WhoSeesFirst';
 import { daysAhead, hitShort, levelText } from '@/features/hits/format';
 import { useHitFormLook } from '@/features/hits/hitFormLook';
@@ -25,11 +26,13 @@ import { useCourtHits } from '@/features/places/useCourtHits';
 import { CourtMapSnapshots } from '@/components/map/CourtMapThumb';
 import { HeightGlide } from '@/components/ui/HeightGlide';
 import { CourtHeader, CourtStrip, FlexibleRow, brandOn, FormRowE, GamePick, GroupsLine, HalfSwitch, HereHint, HourGrid, PillsE, StepperE, WeekRow, WhenHeading } from '@/components/hits/HitFormE';
-import { GamePanel, JoinInstead, Line, WhenPanel, WhereList, WhoPanel, whoTitle, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
+import { GamePanel, JoinInstead, Line, WhenPanel, WhereList, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
 import { anytimeOn, dayMoment, isAnytime } from '@/features/hits/anytime';
+import type { DayItem } from '@/components/hits/DayStrip';
 import type { WheelItem } from '@/components/hits/WhenWheel';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { lastHitNow, loadLastHit, saveLastHit, type LastHit } from '@/features/hits/lastHit';
+import { useFindable } from '@/features/people/findable';
 import { notKnownAdult } from '@/features/players/age';
 import { formatMiles, milesBetween } from '@/features/players/geo';
 import { clockWords, hitsWithinLine } from '@/features/players/openToHit';
@@ -64,10 +67,23 @@ const FIRST_MIN = 6 * 60;
 const LAST_MIN = 22 * 60;
 const STEP_MIN = 15;
 const WHEEL_TIMES = Array.from({ length: (LAST_MIN - FIRST_MIN) / STEP_MIN + 1 }, (_, i) => FIRST_MIN + i * STEP_MIN);
+/** How many of the likeliest people to invite look 1 shows before "See everyone". */
+const INVITE_ROWS = 4;
 /** A day (its midnight) at a time of day, in minutes. */
 const atMinutes = (dayStart: Date, mins: number) => { const d = new Date(dayStart); d.setHours(Math.floor(mins / 60), mins % 60, 0, 0); return d; };
 /** Whether a start today at `mins` is still far enough ahead to offer (look 1's wheel). */
 const aheadTodayAt = (mins: number) => { const d = new Date(); d.setHours(Math.floor(mins / 60), mins % 60, 0, 0); return d.getTime() >= Date.now() + LEAD_MS; };
+/**
+ * The soonest start today: LEAD_MS from now, on the next five minutes (Dec 28, owner: "You can schedule as soon youd like
+ * within 10 min"). On quarter hours alone the first one could be 24 minutes off. Null when it is a quarter hour itself
+ * (the wheel has it already) or outside the wheel's hours.
+ */
+const soonestToday = () => {
+  const d = new Date(Date.now() + LEAD_MS);
+  if (d.getDate() !== new Date().getDate()) return null;
+  const m = Math.ceil((d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60) / 5) * 5;
+  return m % STEP_MIN === 0 || m < FIRST_MIN || m > LAST_MIN ? null : m;
+};
 /** A time of day put on the wheel: to its 15 minutes, between 6am and 10pm. */
 const onWheel = (mins: number) => Math.min(LAST_MIN, Math.max(FIRST_MIN, Math.round(mins / STEP_MIN) * STEP_MIN));
 /** How far ahead the sheet's first guess at a time is: the next evening at least this far off (look 1). */
@@ -95,7 +111,8 @@ const YOUR_COURT_MILES = 30;
  */
 export default function NewHit() {
   const styles = useThemedStyles(styleDefinitions);
-  const { currentUser, detectedCoords, users, openness, feedGroups, lastSeen, hitRequests, followedCourts, conversations, currentUserId, blockedIds, actions } = useApp();
+  const { currentUser, detectedCoords, users, openness, feedGroups, lastSeen, hitRequests, followedCourts, conversations, currentUserId, blockedIds, followEdges, actions } = useApp();
+  const { findable } = useFindable();
   const [closeSignal, setCloseSignal] = useState(0);
   // Dec 16 (owner: "the scheudl to hit page needs to loook alot better"): new layouts of the same form, behind
   // HIT_FORM_LOOK (src/features/hits/hitFormLook.ts). Same state, rules and post; only the layout changes.
@@ -142,7 +159,9 @@ export default function NewHit() {
     return { day: ahead, mins: m, anytime: false };
   });
   // Look 1: today is on the day wheel while one of its times is still ahead.
-  const todayOpen1 = WHEEL_TIMES.some(aheadTodayAt);
+  const todayOpen1 = WHEEL_TIMES.some(aheadTodayAt); // (10pm is a quarter hour, so the soonest start never outlasts these.)
+  // The soonest start, as the sheet opened: an extra row on today's time wheel, there to pick until it has gone by.
+  const [soonest] = useState(soonestToday);
   const todayHas = look === '1' ? todayOpen1 : todayOpen;
   const [day, setDay] = useState(look === '1' ? (seed1?.day ?? 1) : seedAt && (seedAt.day > 0 || todayOpen) ? seedAt.day : todayOpen ? 0 : 1);
   // Look 1: the start as minutes after midnight, on the wheel's 15 minutes (the first guess replaces it as the sheet fills in).
@@ -156,20 +175,25 @@ export default function NewHit() {
   const [hour, setHour] = useState(seedAt?.hour ?? (todayOpen ? nextHour : look === 'E' ? 18 : 9));
   // "Ask to hit": the players it also goes to, in your chat with each. Only people you may message (an adult, or a teen who follows you).
   // Worked out again once the server has said who may be messaged (openness, migration 64).
+  // Someone who came already picked follows the same rules as someone picked here: findable, and for a teen, following each other.
+  const mayAsk = (u: User) => findable(u) && (look !== '1' || !currentUser || !notKnownAdult(currentUser)
+    || (followEdges.some((e) => e.followerId === currentUser.id && e.followingId === u.id) && followEdges.some((e) => e.followerId === u.id && e.followingId === currentUser.id)));
   const asked = useMemo(() => (forIds ? forIds.filter((id) => id !== currentUserId && !blockedIds.includes(id)).flatMap((id) => { const u = users.find((x) => x.id === id); return u ? [u] : []; }) : (params.ask ?? '').split(',').filter((id, i, all) => !!id && all.indexOf(id) === i && id !== currentUser?.id && actions.canMessage(id))
-    .flatMap((id) => { const u = users.find((x) => x.id === id); return u ? [u] : []; }).slice(0, 5)), [forIds?.join(), currentUserId, blockedIds, params.ask, users, currentUser?.id, actions, openness]); // eslint-disable-line react-hooks/exhaustive-deps
+    .flatMap((id) => { const u = users.find((x) => x.id === id); return u && mayAsk(u) ? [u] : []; }).slice(0, 5)), [forIds?.join(), currentUserId, blockedIds, params.ask, users, currentUser, findable, followEdges, actions, openness]); // eslint-disable-line react-hooks/exhaustive-deps
   const namesOf = (list: { name: string }[]) => (list.length === 1 ? list[0].name.split(' ')[0] : list.length === 2 ? `${list[0].name.split(' ')[0]} and ${list[1].name.split(' ')[0]}` : `${list.length} players`);
   const chatName = forChat ? groupName(forChat, users, currentUserId) : forGroup?.name ?? '';
   const askedNames = chatName ? chatName : namesOf(asked);
   // Who sees it first: everyone (as before), or the people you invite first, or only them.
   // A rematch starts as an invite for the one player (any of the three can still be picked).
-  const [audience, setAudience] = useState<HitAudience>(params.audience === 'save_spot' || params.audience === 'invite_first' || params.audience === 'invite_only' ? params.audience : params.chat || params.group ? 'invite_only' : 'everyone');
-  const inviting = audience !== 'everyone';
+  const [chosenAudience, setAudience] = useState<HitAudience>(params.audience === 'save_spot' || params.audience === 'invite_first' || params.audience === 'invite_only' ? params.audience : params.chat || params.group ? 'invite_only' : 'everyone');
   const askedIds = useMemo(() => asked.map((u) => u.id), [asked]);
   const [picked, setPicked] = useState<ID[]>([]);
+  // Look 1 (Dec 28): anyone can join, and whoever you invite has a spot saved, with no choice to make between the two.
+  const audience: HitAudience = look === '1' && (chosenAudience === 'everyone' || chosenAudience === 'save_spot') ? (picked.length ? 'save_spot' : 'everyone') : chosenAudience;
+  const inviting = audience !== 'everyone';
   // The players from "Ask to hit" start ticked, once they are known.
   const seeded = useRef(false);
-  useEffect(() => { if (!seeded.current && askedIds.length) { seeded.current = true; setPicked(askedIds.slice(0, HIT_INVITE_MAX)); } }, [askedIds]);
+  useEffect(() => { if (!seeded.current && askedIds.length) { seeded.current = true; setPicked((p) => [...askedIds, ...p.filter((id) => !askedIds.includes(id))].slice(0, HIT_INVITE_MAX)); } }, [askedIds]);
   const pickedUsers = picked.flatMap((id) => { const u = users.find((x) => x.id === id); return u ? [u] : []; });
   const [withGroups, setWithGroups] = useState(false);
   // "My groups" is for someone known to be an adult. Groups are for everyone
@@ -180,7 +204,7 @@ export default function NewHit() {
   // A saved spot is for someone by name, never a whole group.
   const groupsOn = inviting && audience !== 'save_spot' && withGroups && groupCount > 0;
   // Who gets the hit's card in your chat: the ticked when inviting, the asked otherwise.
-  const recipients = inviting ? pickedUsers : asked;
+  const recipients = inviting || look === '1' ? pickedUsers : asked;
   // Over the people to tick. From a chat or group each is invited; otherwise each also gets the card in your chat.
   const inviteHint = forIds ? (pickedUsers.length ? `${pickedUsers.length} picked · each is invited` : 'Tick who to invite')
     : pickedUsers.length ? `${pickedUsers.length} picked · each gets it in your chat` : 'Tick who gets it in your chat';
@@ -255,6 +279,7 @@ export default function NewHit() {
   // The hit just posted, so the note after the sheet has gone can offer to send it.
   const posted = useRef<string | null>(null);
   const sentTo = useRef<typeof asked>([]);
+  const invited = useRef<ID[] | null | undefined>(undefined);
   // The post on its way (Post tapped, no answer yet): the sheet closed meanwhile (X, a drag down) still says how it went.
   // It comes to '' when it went up, or the words that say why it didn't.
   const posting = useRef<Promise<string> | null>(null);
@@ -283,7 +308,7 @@ export default function NewHit() {
   const dayWord = day === 0 ? 'Today' : day === 1 ? 'Tomorrow' : days[day].toLocaleDateString([], { weekday: 'long' });
   // For everyone, and sent to someone too: the card goes in the chat it was started from, or in yours with each one asked.
   // Started from a group's page with no chat of yours, nothing more is sent.
-  const alsoSent = forChat ? `It goes in ${chatName} too.` : forGroup || !asked.length ? '' : `${askedNames} ${asked.length === 1 ? 'gets' : 'get'} it in your chat too.`;
+  const alsoSent = forChat ? `It goes in ${chatName} too.` : forGroup || !asked.length || look === '1' ? '' : `${askedNames} ${asked.length === 1 ? 'gets' : 'get'} it in your chat too.`;
   // One short line under Post that adds only what "Who sees it" doesn't say.
   const fine = audience === 'save_spot'
     ? `${recipients.length ? `${recipientNames} ${recipients.length === 1 ? 'has' : 'have'}` : 'They have'} until ${savedText}. Then anyone can take a saved spot.`
@@ -312,7 +337,7 @@ export default function NewHit() {
           // The database keeps levels from 1 to 16.5 (a UTR of 15.6 or more would go past it, and fail to post).
           levelMax: level === 'mine' && rating ? Math.min(16.5, rating + step) : undefined,
           ...(inviting ? { audience, includeGroups: groupsOn, invitedIds: pickedUsers.map((u) => u.id) } : {}),
-        });
+        }, (took) => { invited.current = took; });
         sentTo.current = recipients;
         // Look 1 opens filled in from your last hit next time (on this phone only).
         if (look === '1' && currentUser && posted.current) saveLastHit(currentUser.id, { place: where, minutes: mins, format, spots });
@@ -343,7 +368,7 @@ export default function NewHit() {
     }
     setCloseSignal((n) => n + 1);
   };
-  // Look E's "I'm in" on a hit already up then: the sheet goes first, then the hit's chat opens over the page under it.
+  // "I'm in" on a hit already up then: the sheet goes first, then "You're in" shows over the page under it.
   const afterClose = useRef<(() => void) | null>(null);
 
   // Away first, then the note: its "Send to a chat" opens the Send-to sheet over the page, never over this sheet on its way out.
@@ -373,11 +398,14 @@ export default function NewHit() {
     markJustPosted(id);
     const to = sentTo.current;
     // From a chat: the card is there, and pinned at its top, so the note only says it went.
-    const took = forIds ? held().hitRequests?.find((h) => h.id === id)?.invitedIds : undefined;
+    // Who the server really invited, as it answered; null: the invites didn't go.
+    const took = invited.current;
     // The invites didn't go: the store has already said so, and that note stays.
-    if (forIds && inviting && to.length && !took) return;
+    if (inviting && to.length && took === null) return;
     // Fewer than you ticked (the server leaves out anyone you can't invite): said, so nobody waits for them.
-    const body = took && took.length < to.length ? `${took.length} of ${to.length} were invited.${audience === 'invite_only' && !groupsOn ? ' The rest can’t see it.' : ''}` : undefined;
+    const none = !!took && !took.length && to.length > 0;
+    const body = none ? `${to.length === 1 ? `${namesOf(to)} can’t` : 'The people you picked can’t'} be invited.${audience === 'invite_only' && !groupsOn ? ' Nobody else can see it.' : ''}`
+      : took && took.length < to.length ? `${took.length} of ${to.length} were invited.${audience === 'invite_only' && !groupsOn ? ' The rest can’t see it.' : ''}` : undefined;
     if (forChat) { showToast({ title: `Sent to ${chatName}`, body, icon: 'paper-plane-outline', href: popUp.sent(forChat.id) }); return; }
     if (forGroup) { showToast({ title: `Your hit with ${chatName} is up`, body, icon: 'checkmark-circle-outline', href: popUp.hitUp(id) }); return; }
     if (to.length || inviting) {
@@ -385,11 +413,11 @@ export default function NewHit() {
       const { conversations = [], currentUserId: me } = held();
       const chat = one && me ? findDirectChat(conversations, me, one.id)?.id : undefined;
       showToast({
-        title: to.length ? `Sent to ${namesOf(to)}` : 'Your hit is scheduled',
-        body: audience === 'save_spot' ? (forFriends ? EVERYONE_FRIENDS_LINE : `Everyone can see it. Saved until ${savedText}`)
+        title: to.length && !none ? `Sent to ${namesOf(to)}` : 'Your hit is scheduled',
+        body: body ?? (audience === 'save_spot' ? (forFriends ? EVERYONE_FRIENDS_LINE : `Everyone can see it. Saved until ${savedText}`)
           : audience === 'invite_only' ? 'Only the people you invited can see it'
           : audience === 'invite_first' ? (opensNow ? 'It’s in Open hits too' : `It opens to everyone ${opensText}`)
-          : 'It’s in Open hits too',
+          : 'It’s in Open hits too'),
         icon: 'paper-plane-outline',
         // Sent to one person: your chat with them, where the hit's card is. Otherwise the hit itself.
         href: chat ? popUp.sent(chat) : popUp.hitUp(id),
@@ -419,6 +447,8 @@ export default function NewHit() {
   const [scrolled, setScrolled] = useState(false);
   // The small menu the "Who sees it" row opens.
   const [menuOpen, setMenuOpen] = useState(false);
+  // Look 1: the whole list of people to invite, over the sheet ('search': with the keyboard up).
+  const [invitePage, setInvitePage] = useState<null | 'list' | 'search'>(null);
   const openMenu = () => { Keyboard.dismiss(); setMenuOpen(true); };
   // A box tapped low in the form (Anything else?) is scrolled clear of the keyboard and of Post above it.
   const keyboard = useFormKeyboard();
@@ -476,7 +506,7 @@ export default function NewHit() {
   // Schedule tapped while something is missing: the part it needs is scrolled to and its words marked for a moment.
   const [nudged, setNudged] = useState<null | 'where' | 'when' | 'invite'>(null);
   // Look 1: which line is open (one at a time), where each line sits in the form, and how much of it is in view.
-  const [openLine, setOpenLine] = useState<null | 'when' | 'where' | 'game' | 'who' | 'note'>(null);
+  const [openLine, setOpenLine] = useState<null | 'when' | 'where' | 'game' | 'note'>(null);
   const lineAt = useRef<Record<string, { y: number; h: number }>>({});
   const scrollAt = useRef({ y: 0, h: 0, c: 0 });
   const [formH, setFormH] = useState(0);
@@ -620,29 +650,33 @@ export default function NewHit() {
     const fold = () => { Keyboard.dismiss(); setTyped(''); setOpenLine(null); };
     const placed = (l: NonNullable<typeof openLine>) => (e: LayoutChangeEvent) => { lineAt.current[l] = { y: e.nativeEvent.layout.y, h: e.nativeEvent.layout.height }; };
 
-    // When: the day wheel (today while a time is left, then the fourteen days after) and the time wheel.
+    // When: the days in a row (today while a time is left, then the fourteen days after) and the time wheel.
     const dayOffset = todayOpen1 ? 0 : 1;
-    const sameMonth = (d: Date) => d.getMonth() === now.getMonth();
-    const dayItems: WheelItem[] = days.slice(dayOffset).map((d, k) => {
+    const dayItems: DayItem[] = days.slice(dayOffset).map((d, k) => {
       const i = k + dayOffset;
-      const wd = d.toLocaleDateString([], { weekday: 'short' });
+      const full = d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
       return {
         key: d.toDateString(),
-        label: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : sameMonth(d) ? `${wd} ${d.getDate()}` : `${wd} ${d.toLocaleDateString([], { month: 'short' })} ${d.getDate()}`,
-        a11y: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }),
+        top: i === 0 ? 'Today' : d.toLocaleDateString([], { weekday: 'short' }),
+        date: String(d.getDate()),
+        a11y: i === 0 ? `Today, ${full}` : i === 1 ? `Tomorrow, ${full}` : full,
       };
     });
-    const timeItems: WheelItem[] = WHEEL_TIMES.map((m) => ({ key: String(m), label: clockWords(atMinutes(days[0], m)) }));
-    const firstToday = Math.max(0, WHEEL_TIMES.findIndex(aheadTodayAt));
+    const todayTimes = soonest === null ? WHEEL_TIMES : [...WHEEL_TIMES, soonest].sort((a, b) => a - b);
+    const times1 = day === 0 ? todayTimes : WHEEL_TIMES;
+    const timeItems: WheelItem[] = times1.map((m) => ({ key: String(m), label: clockWords(atMinutes(days[0], m)) }));
+    const firstToday = Math.max(0, todayTimes.findIndex((m) => (m === soonest ? atMinutes(now, m) > now : aheadTodayAt(m))));
     const timeMin = day === 0 ? firstToday : 0;
     const onDay = (k: number) => {
       const d = k + dayOffset;
       setGuessWhen(false);
       setDay(d);
       // Today: a time already gone by moves on to the first one still ahead.
-      if (d === 0 && mins < WHEEL_TIMES[firstToday]) setMins(WHEEL_TIMES[firstToday]);
+      if (d === 0 && mins < todayTimes[firstToday]) setMins(todayTimes[firstToday]);
+      // Another day has only the quarter hours: the soonest start goes to the nearest of them.
+      else if (d !== 0 && !WHEEL_TIMES.includes(mins)) setMins(onWheel(mins));
     };
-    const onTime = (i: number) => { setGuessWhen(false); setMins(WHEEL_TIMES[Math.max(timeMin, i)]); };
+    const onTime = (i: number) => { setGuessWhen(false); setMins(times1[Math.min(times1.length - 1, Math.max(timeMin, i))]); };
     const ahead = daysAhead(start, now);
     const dayWord1 = ahead === 0 ? 'Today' : ahead === 1 ? 'Tomorrow' : ahead < 7 ? start.toLocaleDateString([], { weekday: 'long' }) : start.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
     const whenTitle = anytime ? `${dayWord1}, anytime` : `${dayWord1} at ${clockWords(start)}`;
@@ -689,16 +723,14 @@ export default function NewHit() {
       ? levelText({ levelMin: Math.max(1, rating - stepFor), levelMax: Math.min(16.5, rating + stepFor) }, currentUser?.profile.skillSystem).replace('–', ' to ')
       : rating ? 'Anyone can join' : undefined;
 
-    // Who can join, and who is ticked.
-    const whoSub = audience === 'everyone' ? (forFriends ? EVERYONE_FRIENDS_LINE.replace(/\.$/, '') : 'Shows in Open hits and on the map')
-      : needsInvite ? 'Pick who to invite'
-        : audience === 'save_spot' ? `Saved for ${recipientNames}, ${forFriends ? 'followers' : 'everyone'} can see it`
-        : audience === 'invite_first' ? `${recipients.length ? recipientNames : 'Your groups'}${recipients.length && groupsOn ? ' and your groups' : ''} first, then everyone`
-          : `Only ${recipients.length ? recipientNames : 'your groups'}${recipients.length && groupsOn ? ' and your groups' : ''}`;
-    const pickWho = (v: HitAudience) => {
-      if (v !== audience) { haptics.untap(); setAudience(v); }
-      if (v === 'everyone') fold();
-    };
+    // Who can join, in one line over the button, with Change at its end.
+    const kept = Math.min(spots, picked.length);
+    const whoLine = audience === 'everyone' || audience === 'save_spot'
+      ? `${forFriends ? 'Friends who follow you can join.' : 'Anyone can join.'}${kept ? ` ${kept === 1 ? 'A spot is' : `${kept} spots are`} saved for ${recipientNames} until ${savedText}.` : ''}`
+      : fine;
+    // How it reaches the people picked (a card in your chat with each), or the chat it was started from.
+    const fine1 = forChat ? alsoSent : picked.length && !forGroup ? (picked.length === 1 ? `${recipientNames} gets it in your chat.` : 'Each of them gets it in your chat.')
+      : audience === 'everyone' && where?.flexible ? fine : '';
 
     // Someone's hit already up at this court within an hour of the time picked (or that day, when either is Anytime), the
     // same game and a spot free: join it instead.
@@ -713,9 +745,10 @@ export default function NewHit() {
     const guide1 = () => {
       haptics.tap();
       Keyboard.dismiss();
-      const to = past ? 'when' : !where ? 'where' : 'who';
+      const to = past ? 'when' : !where ? 'where' : 'invite';
+      setNudged(to);
+      if (to === 'invite') { setOpenLine(null); setInvitePage('list'); return; }
       setOpenLine(to);
-      setNudged(to === 'who' ? 'invite' : to);
       if (to === 'where') setFindCourt((n) => n + 1);
     };
     const guess = guessWhen || guessWhere;
@@ -729,7 +762,7 @@ export default function NewHit() {
             <>
               <Line name="When" state={lineState('when')} onToggle={() => toggle('when')} done onLayout={placed('when')}
                 icon={(c) => <Ionicons name="calendar-clear-outline" size={21} color={c} />} title={whenTitle} sub={whenSub} nudged={nudged === 'when'}>
-                <WhenPanel days={dayItems} day={Math.max(0, day - dayOffset)} onDay={onDay} times={timeItems} time={Math.max(0, WHEEL_TIMES.indexOf(mins))} onTime={onTime} timeMin={timeMin} anytime={anytime} onAnytime={onAnytime} />
+                <WhenPanel days={dayItems} day={Math.max(0, day - dayOffset)} onDay={onDay} times={timeItems} time={Math.max(0, times1.indexOf(mins))} onTime={onTime} timeMin={timeMin} anytime={anytime} onAnytime={onAnytime} />
               </Line>
               <Line name="Where" state={lineState('where')} onToggle={() => toggle('where')} rule={ruleAbove('where', 'when')} onLayout={placed('where')}
                 icon={whereIcon} title={whereTitle} sub={place ? metaOf(place, false) : farLine} muted={!place} nudged={nudged === 'where'}>
@@ -742,20 +775,12 @@ export default function NewHit() {
                 icon={(c) => <Ionicons name="tennisball-outline" size={21} color={c} />} title={`${FORMAT_LABEL[format]}, ${levelWord}`} sub={`You need ${spots} ${spots === 1 ? 'player' : 'players'}`}>
                 <GamePanel format={format} onFormat={(f) => pickFormat(f)} level={level} onLevel={(v) => pickLevel(v)} rating={rating} levelHint={levelHint1} spots={spots} onStep={nudge} />
               </Line>
-              <Line name="Who can join" state={lineState('who')} onToggle={() => toggle('who')} rule={ruleAbove('who', 'game')} onLayout={placed('who')}
-                icon={(c) => <Ionicons name={audience === 'everyone' ? 'globe-outline' : audience === 'save_spot' ? 'bookmark-outline' : audience === 'invite_first' ? 'people-outline' : 'lock-closed-outline'} size={21} color={c} />}
-                title={whoTitle(audience, forFriends)} sub={whoSub} nudged={nudged === 'invite'}>
-                <WhoPanel value={audience} onChange={pickWho} forFriends={forFriends}>
-                  {inviting ? (
-                    <View style={styles.eInvite}>
-                      <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.rowHint, nudged === 'invite' && [styles.eNudgedLine, { color: brandOn(colors.bgElevated) }]]}>{inviteHint}</Text>
-                      <InviteRow picked={picked} onPicked={setPicked} first={askedIds} />
-                      {groupCount && audience !== 'save_spot' ? <GroupsLine on={withGroups} onChange={setWithGroups} count={groupCount} /> : null}
-                    </View>
-                  ) : null}
-                </WhoPanel>
-              </Line>
-              <Line name="Note" state={lineState('note')} onToggle={() => (openLine === 'note' ? fold() : toggle('note'))} rule={ruleAbove('note', 'who')} done onLayout={placed('note')}
+              <View style={openLine === 'game' ? styles.inviteAfterOpen : null}>
+                <InviteSuggestions picked={picked} onPicked={setPicked} first={askedIds} today={day === 0} rows={INVITE_ROWS} nudged={nudged === 'invite'}
+                  onSearch={() => { Keyboard.dismiss(); setInvitePage('search'); }} onSeeAll={() => { Keyboard.dismiss(); setInvitePage('list'); }} />
+                {inviting && groupCount && audience !== 'save_spot' ? <GroupsLine on={withGroups} onChange={setWithGroups} count={groupCount} /> : null}
+              </View>
+              <Line name="Note" state={lineState('note')} onToggle={() => (openLine === 'note' ? fold() : toggle('note'))} rule={openLine !== 'note'} done onLayout={placed('note')}
                 icon={(c) => <Ionicons name="pencil-outline" size={20} color={c} />} title={openLine === 'note' ? 'Note' : note.trim() || 'Add a note'} muted={!note.trim() && openLine !== 'note'}>
                 <Field inputRef={noteRef} value={note} onChangeText={(v) => setNote(v.slice(0, 280))} maxLength={280} accessibilityLabel="Note" placeholder="Pace, match play, who brings balls" multiline minHeight={76} />
               </Line>
@@ -768,11 +793,16 @@ export default function NewHit() {
             ) : null}
             {past ? <Text style={styles.error}>That time has passed. Pick a later one.</Text> : null}
             {error ? <Text style={styles.error}>{error}</Text> : null}
-            <Submit label={scheduled ? `Scheduled · ${whenWords}` : showJoin ? `Schedule mine · ${whenWords}` : `Schedule · ${whenWords}`} onPress={post} done={scheduled}
+            <Submit label={scheduled ? `Scheduled · ${whenWords}` : showJoin ? `Schedule mine · ${whenWords}` : picked.length ? `Schedule and invite ${picked.length}` : `Schedule · ${whenWords}`} onPress={post} done={scheduled}
               disabled={(!ready || !filled) && !scheduled} busy={saving && !scheduled} waiting={waiting1} onWaiting={guide1} />
-            <Fine>{fine}</Fine>
+            <Pressable accessibilityRole="button" accessibilityLabel={`${whoLine} Change who can join`} disabled={saving || scheduled} hitSlop={8} onPress={openMenu} style={({ pressed }) => [styles.whoLine, pressed && styles.rowPressed]}>
+              <Fine>{whoLine} <Text style={styles.whoChange}>Change</Text></Fine>
+            </Pressable>
+            {fine1 ? <Fine>{fine1}</Fine> : null}
           </View>
         </View>
+        <InvitePlayersPage visible={!!invitePage} focus={invitePage === 'search'} onClose={() => { setInvitePage(null); setNudged(null); }} picked={picked} onPicked={setPicked} first={askedIds} today={day === 0} />
+        <WhoElseMenu visible={menuOpen} onClose={() => setMenuOpen(false)} value={audience} onChange={setAudience} forFriends={forFriends} />
       </DragSheet>
     );
   }
@@ -1181,5 +1211,8 @@ const styleDefinitions = StyleSheet.create({
   // 1: the lines run edge to edge of the column, close under the title; Schedule sits under them with no rule until they scroll.
   form1: { paddingTop: spacing.xs, paddingBottom: spacing.lg, gap: 0 },
   footer1: { borderTopColor: 'transparent', gap: spacing.lg },
+  inviteAfterOpen: { marginTop: spacing.sm },
+  whoLine: { marginTop: -spacing.sm, paddingVertical: spacing.xs, borderRadius: radius.md },
+  whoChange: { ...font('600'), color: colors.brand },
   footer1Rule: { borderTopColor: colors.border },
 });

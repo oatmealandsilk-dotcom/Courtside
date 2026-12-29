@@ -1313,6 +1313,14 @@ const STEPS = [
       // The date picker (a wheel, or three boxes) is named "Birthday (optional)" (Oct 17 redesign).
       await page.waitFor({ label: 'Birthday (optional)' }, 45000);
       await page.waitFor({ text: /^Optional\. It keeps younger players safe/ });
+      // A long, slow drag, past the rows drawn when the finger lands, must still pick (Dec 28: Continue stayed grey on it).
+      const day = await page.eval(`(() => { const b = document.querySelector('[aria-label="Day"]').getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.bottom - 20 }; })()`);
+      const touch = (type, y) => page.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: day.x, y, radiusX: 2, radiusY: 2, force: 1, id: 1 }] });
+      await touch('touchStart', day.y);
+      for (let up = 8; up <= 288; up += 8) { await touch('touchMove', day.y - up); await sleep(16); }
+      await sleep(150);
+      await touch('touchEnd');
+      await page.waitUntil(() => page.eval(`/^\\d+$/.test(document.querySelector('[aria-label="Day"]').getAttribute('aria-valuetext') ?? '')`), 5000, 'the day picked by a long drag');
       await page.tap({ text: 'Skip for now' });
     },
     expect: [{ text: 'Are you 13 or older?' }, { label: 'I’m 13 or older' }, { label: 'I’m under 13' }, { text: 'Add my birthday' }],
@@ -2558,7 +2566,7 @@ const STEPS = [
     // court link); Schedule a hit offers Flexible under the nearest courts, and once it is picked Schedule is ready.
     // Dec 17 (look 1, "Ready to go": owner, "1 is best show all screens in 1 like the drop downs" and "I like the apple
     // dropdown more where you scroll on their thing for time"): the sheet opens filled in, Schedule ready at once. Where
-    // opens in place with a search; Cypress Hollow is found by name. When opens the day and time wheels: Tomorrow tapped,
+    // opens in place with a search; Cypress Hollow is found by name. When opens the days in a row (Dec 28) and the time wheel: Tomorrow tapped,
     // the time wheel turned to 6pm with the keyboard (End is 10pm, 16 quarter-hours back). Priya's Singles there then is
     // offered with I'm in once the wheel is folded, and not once the game is Doubles (same start, same game). Flexible
     // sits under the courts in Where's list.
@@ -2582,7 +2590,7 @@ const STEPS = [
       await page.waitFor({ label: /^Where: Cypress Hollow Park/ });
       await tapLine(page, { label: /^When: / });
       await page.waitFor({ label: 'Start time' });
-      await page.tap({ text: 'Tomorrow' });
+      await page.tap({ label: /^Tomorrow, / });
       await page.waitFor({ label: /^When: Tomorrow at / });
       // The keyboard's way in (Tab, as on a computer), then End and the up arrow.
       await page.call(() => document.querySelector('[role="slider"][aria-label="Start time"]')?.focus());
@@ -2652,6 +2660,66 @@ const STEPS = [
       await page.gone({ label: 'Set court. Pick the court for this hit' });
     },
     expect: [{ text: 'Your hit' }],
+  },
+  {
+    // Dec 28, owner: "Should be able to edit a hit". The pencil on your own hit opens it filled in; nothing to save until
+    // something changes; saved, the sheet goes and a note says so.
+    name: 'edit-hit',
+    title: 'Your hit: edit it',
+    async run(page) {
+      await page.reveal({ label: 'Edit this hit' }, 20000);
+      await page.tap({ label: 'Edit this hit' });
+      await page.waitFor({ text: 'Edit your hit' });
+      await page.waitFor({ text: 'Nothing changed yet' });
+      await tapLine(page, { label: /^Game: / });
+      await page.tap({ label: 'Doubles' });
+      await page.tap({ text: 'Save changes' });
+      await page.gone({ text: 'Edit your hit' });
+    },
+    expect: [{ text: 'Your hit is changed' }, { text: 'Your hit' }],
+    },
+    {
+    // Dec 28, owner: "to invite ppl it seems kinda hard to find ppl": the likeliest people with Invite in the sheet, and
+    // "See everyone" with your groups and a search over it. Closed again, nothing posted.
+    name: 'hit-invite',
+    title: 'Schedule a hit: invite people',
+    async run(page) {
+      await openHitSheet(page);
+      await page.waitFor({ text: /^Schedule · .+/ });
+      await sheetSettled(page);
+      await page.tap({ label: /^Invite Mira Okafor, / });
+      await page.waitFor({ text: 'Schedule and invite 1' });
+      await page.tap({ label: 'See everyone you can invite' });
+      await page.waitFor({ text: 'People you play with' });
+      await page.tap({ label: /^Invite everyone in JV team, / });
+      await page.waitFor({ text: 'Done · 3 added' });
+      await page.tap({ label: 'Find players to invite' });
+      await page.type('marcus');
+      await page.gone({ text: 'People you play with' });
+      await page.tap({ label: /^Invite Marcus Lee, / });
+      await page.tap({ text: 'Done · 4 added' });
+      await page.gone({ text: 'Done · 4 added' });
+    },
+    expect: [{ text: 'Schedule and invite 4' }, { label: /^Anyone can join\. A spot is saved for 4 players until .+ Change who can join$/ }],
+    after: async (page) => {
+      await page.tap({ label: 'Close' });
+      await page.gone({ text: 'Schedule and invite 4' });
+      if (PHONE_COMMUNITY) await page.tap({ label: 'Go back' });
+      await page.waitFor({ label: 'Community' });
+    },
+  },
+  {
+    // Dec 28, owner: "The plus button should also have another thing which allows you to add a hit or schedule a hit":
+    // + → Schedule a hit opens the same sheet, filled in. Closed again, nothing posted.
+    name: 'create-hit',
+    title: 'Create → Schedule a hit: the hit sheet',
+    async run(page) {
+      await page.tap({ label: 'Create' });
+      await page.waitFor({ label: 'Create a post' });
+      await page.tap({ label: 'Schedule a hit' });
+    },
+    expect: [{ text: /^(Ready to go|A first guess)\. Tap a line to change it\.$/ }, { text: /^Schedule · .+/ }],
+    after: async (page) => { await page.tap({ label: 'Close' }); await page.gone({ text: /^Schedule · .+/ }); await page.waitFor({ label: 'Community' }); },
   },
   {
     // The Session sheet (Oct 16, owner: "do a with week strip"): + → Session opens your week, Start a session,
