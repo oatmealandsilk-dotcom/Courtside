@@ -2176,7 +2176,15 @@ export interface HitRequest {
   includeGroups?: boolean;
   /** Who was invited. The poster has the whole list; an invited player only themselves. */
   invitedIds?: ID[];
+  /** Everyone sees it, only this group can join it (migration 280). Left out: anyone can. */
+  forGroup?: HitGroup;
 }
+
+/**
+ * The group a hit is for, as far as you may know it: a group kept out of Find groups has no id or name here for someone
+ * outside it. `member`: whether you are in it; left out when that could not be read.
+ */
+export interface HitGroup { id?: ID; name?: string; look?: GroupLook; member?: boolean; requested?: boolean }
 
 /** Who sees a hit first: 'everyone' is the same as leaving it out. */
 export type HitAudience = 'everyone' | 'save_spot' | 'invite_first' | 'invite_only';
@@ -2221,6 +2229,8 @@ export interface SharePreview {
   };
   hit?: {
     id: ID; startsAt: string; format: HitRequest['format']; spots: number; spotsLeft: number;
+    /** Only the people in its group can join (migration 280). Which group is never said here. */
+    groupOnly?: boolean;
     levelMin?: number; levelMax?: number; note?: string; place: { id?: string; name: string; lat?: number; lng?: number };
   };
   question?: { id: ID; title: string; body: string; createdAt: string; answers: number };

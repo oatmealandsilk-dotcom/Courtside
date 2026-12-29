@@ -1,7 +1,7 @@
 import React from 'react';
 import { View } from 'react-native';
 
-import { Fold } from './Fold';
+import { Fold, type FoldTogether } from './Fold';
 
 /** With `unclip`, the room kept round the contents for a card's soft shadow (the `lift`: 2px down, 10px soft). */
 const SHADOW_ROOM = 12;
@@ -21,7 +21,7 @@ const SHADOW_ROOM = 12;
  * It runs on the animation thread (Reanimated), so a busy moment in the app
  * (setup saving, the keyboard coming up) never makes it stutter.
  */
-export function Collapse({ open, children, unclip = false }: {
+export function Collapse({ open, children, unclip = false, duration = 260, closeDuration, together }: {
   open: boolean;
   children: React.ReactNode;
   /**
@@ -32,6 +32,11 @@ export function Collapse({ open, children, unclip = false }: {
    * is unchanged.
    */
   unclip?: boolean;
+  duration?: number;
+  /** As Fold's: shut in step with another one opening. */
+  closeDuration?: number;
+  /** As Fold's: starts in the same frame as the others given it. */
+  together?: FoldTogether;
 }) {
   const room = unclip ? SHADOW_ROOM : 0;
   // Always there, as the old fold was (shut, at no height), so a parent's gap round it is unchanged.
@@ -39,7 +44,7 @@ export function Collapse({ open, children, unclip = false }: {
   // have a streak with, it covered the follower counts, and tapping them did nothing).
   return (
     <View pointerEvents="box-none">
-      <Fold open={open} room={room} duration={260} style={room ? { marginHorizontal: -room } : undefined}>
+      <Fold open={open} room={room} duration={duration} closeDuration={closeDuration} together={together} style={room ? { marginHorizontal: -room } : undefined}>
         {room ? <View pointerEvents="box-none" style={{ padding: room }}>{children}</View> : children}
       </Fold>
     </View>

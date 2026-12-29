@@ -6,6 +6,7 @@ import { InkButton, TextAction } from '@/components/plain/Plain';
 import { ChipStrip, Chips } from '@/components/sheet/SheetForm';
 import type { HitRequest } from '@/data/types';
 import { EVERYONE_FRIENDS_LINE, spotsFor } from '@/features/hits/audience';
+import { groupBars } from '@/features/hits/groupHit';
 import { anytimeOn } from '@/features/hits/anytime';
 import { FORMAT_LABEL, hitShort } from '@/features/hits/format';
 import { markJustPosted } from '@/features/hits/hitTips';
@@ -51,7 +52,7 @@ export interface QuickPosted { id: string; when: string }
 export function useQuickHit({ place, here, onPosted, onCancel, onMore }: { place: HitRequest['place']; /** The open hits at this court, to spot one already up at the time picked. */ here: HitRequest[]; onPosted: (p: QuickPosted) => void; onCancel: () => void; /** The full hit form: with the game picked here, and the day and time (as `startsAt`), which its look E starts on. */
   onMore: (format: HitRequest['format'], startsAt?: string) => void }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { currentUser, currentUserId, actions } = useApp();
+  const { currentUser, currentUserId, actions, feedGroups } = useApp();
   const days = useMemo(() => Array.from({ length: 4 }, (_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + i); return d; }), []);
   const today = useMemo(() => HOURS.filter(aheadToday).slice(0, TODAY_COUNT), []);
   const timesFor = (d: number) => (d === 0 ? today : LATER);
@@ -67,7 +68,7 @@ export function useQuickHit({ place, here, onPosted, onCancel, onMore }: { place
   const when = hitShort(start.toISOString());
   // Someone else's hit here at the same hour and game with a spot free: joining it beats posting a twin.
   const twin = here.find((h) => new Date(h.startsAt).getTime() === start.getTime() && h.format === format
-    && h.authorId !== currentUserId && !(currentUserId && h.joinedIds.includes(currentUserId)) && spotsFor(h, currentUserId ?? null) > 0);
+    && h.authorId !== currentUserId && !(currentUserId && h.joinedIds.includes(currentUserId)) && spotsFor(h, currentUserId ?? null) > 0 && !groupBars(h, currentUserId, feedGroups));
   const dayLabel = (i: number) => (i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : days[i].toLocaleDateString([], { weekday: 'short' }));
   const pickDay = (v: string | undefined) => {
     const i = Number(v);

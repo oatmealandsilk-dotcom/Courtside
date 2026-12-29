@@ -263,6 +263,14 @@ export function DragSheet(props: {
    * 1: the note's keyboard left it full height over an empty gap). Opt-in; the comments stage ignores it.
    */
   refitAfterKeyboard?: boolean;
+  /**
+   * With contentHeight: lets the page move the sheet along with its contents while they fold, frame by frame and without
+   * drawing the page again (Schedule a hit's lines, Dec 28). Given their height, the sheet is simply that tall at once, so
+   * the two are one movement; otherwise each new height starts a move of its own, and the sheet trails what is in it.
+   */
+  followRef?: React.MutableRefObject<((contentHeight: number) => void) | null>;
+  /** The header is a picture that runs to the sheet's top edge: the grabber lies on it, in white. */
+  coverHeader?: boolean;
 }) {
   return props.stage ? <StageSheet {...props} geo={props.stage} /> : <PlainSheet {...props} />;
 }
@@ -287,6 +295,8 @@ function PlainSheet({
   slideOpen = false,
   bleed = false,
   refitAfterKeyboard = false,
+  followRef,
+  coverHeader = false,
 }: {
   header: React.ReactNode;
   children: React.ReactNode;
@@ -304,6 +314,8 @@ function PlainSheet({
   slideOpen?: boolean;
   bleed?: boolean;
   refitAfterKeyboard?: boolean;
+  followRef?: React.MutableRefObject<((contentHeight: number) => void) | null>;
+  coverHeader?: boolean;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const { height: windowHeight } = useWindowDimensions();
@@ -414,6 +426,21 @@ function PlainSheet({
   useEffect(() => {
     if (waitForFit && contentHeight && headH) riseNow.current();
   }, [waitForFit, contentHeight, headH]);
+
+  // followRef: as tall as the contents say, now.
+  const follow = (h: number) => {
+    if (!sent.current || !headH || touched.current || dismissedRef.current || closing.value) return;
+    const to = fullHeight - Math.min(peekHeight, Math.round(headH + h + foot));
+    if (to === restAt.current) return;
+    restAt.current = to;
+    restY.value = to;
+    translateY.value = to;
+  };
+  useLayoutEffect(() => {
+    if (!followRef) return undefined;
+    followRef.current = follow;
+    return () => { followRef.current = null; };
+  });
 
   const finish = () => {
     if (dismissedRef.current) return;
@@ -583,11 +610,12 @@ function PlainSheet({
       <Pressable accessibilityRole="button" accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={() => userDismiss('outside')} />
       <Animated.View style={[styles.sheet, sheetStyle, risen && SLID_AT_REST]}>
         {/* The same warm glow the pages open with, so a sheet reads as part of the app. */}
-        {plain ? null : <Wash height={300} strength={0.85} />}
+        {plain || coverHeader ? null : <Wash height={300} strength={0.85} />}
         <GestureDetector gesture={pan}>
-          <View style={styles.handle} onTouchEnd={keyboardSync ? keyboardAway : undefined} onLayout={(e) => { const h = Math.ceil(e.nativeEvent.layout.height); if (h !== headH) setHeadH(h); }}>
-            <View style={styles.grabber} />
+          <View style={[styles.handle, coverHeader && styles.handleCover]} onTouchEnd={keyboardSync ? keyboardAway : undefined} onLayout={(e) => { const h = Math.ceil(e.nativeEvent.layout.height); if (h !== headH) setHeadH(h); }}>
+            {coverHeader ? null : <View style={styles.grabber} />}
             <Animated.View style={contentStyle}>{header}</Animated.View>
+            {coverHeader ? <View pointerEvents="none" style={[styles.grabber, styles.grabberOver]} /> : null}
           </View>
         </GestureDetector>
         <Animated.View style={[styles.body, bodyStyle, contentStyle]}>
@@ -930,6 +958,9 @@ const styleDefinitions = StyleSheet.create({
     shadowOpacity: 0, elevation: 0,
   },
   handle: { paddingTop: 10, gap: 10 },
+  // Over the page: the picture may hang below its own box.
+  handleCover: { paddingTop: 0, gap: 0, zIndex: 3 },
+  grabberOver: { position: 'absolute', top: 10, backgroundColor: 'rgba(255,255,255,0.8)' },
   // The grab strip is a full 60pt: an easy thing to catch with a thumb.
   stageHandle: { minHeight: 60 },
   grabber: { width: 40, height: 4, borderRadius: radius.pill, backgroundColor: colors.borderStrong, alignSelf: 'center' },

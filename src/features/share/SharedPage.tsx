@@ -92,7 +92,7 @@ export function SharedPage({ kind, id }: { kind: ShareKind; id: string }) {
   const open = !!preview?.open;
   const author = preview?.author;
   const city = cityOf(author?.location);
-  const hitOpen = open && kind === 'hit-request' && !preview?.gone && (preview?.hit?.spotsLeft ?? 0) > 0;
+  const hitOpen = open && kind === 'hit-request' && !preview?.gone && !preview?.hit?.groupOnly && (preview?.hit?.spotsLeft ?? 0) > 0;
   const cta = !open ? (kind === 'group' && sharer ? 'Take my spot' : 'Join CourtSide')
     : kind === 'hit-request' ? (hitOpen ? "I’m in" : 'Find a hit near you')
     : kind === 'profile' ? `Play with @${author?.handle ?? 'them'}`
@@ -300,7 +300,7 @@ function HitCardPublic({ preview }: { preview: SharePreview }) {
     <View style={styles.card}>
       <View style={styles.eyebrowRow}>
         <HitGlyph size={16} color={over ? colors.textFaint : colors.brand} />
-        <Text style={[styles.eyebrow, over && { color: colors.textFaint }]}>{over ? 'This hit is over' : full ? 'This hit is full' : 'Open hit · looking for players'}</Text>
+        <Text style={[styles.eyebrow, over && { color: colors.textFaint }]}>{over ? 'This hit is over' : hit.groupOnly ? 'Only their group can join' : full ? 'This hit is full' : 'Open hit · looking for players'}</Text>
       </View>
       <Text style={styles.hitWhen}>{hitWhen(hit.startsAt)}</Text>
       <View style={styles.placeRow}>
@@ -310,7 +310,7 @@ function HitCardPublic({ preview }: { preview: SharePreview }) {
       <View style={styles.chips}>
         <View style={styles.chip}><Text style={styles.chipText}>{FORMAT_LABEL[hit.format]}</Text></View>
         <View style={styles.chip}><Text style={styles.chipText}>{levelText(hit, scale)}</Text></View>
-        {!over && !full ? <View style={[styles.chip, styles.chipStrong]}><Text style={[styles.chipText, styles.chipStrongText]}>{hit.spotsLeft === 1 ? '1 spot left' : `${hit.spotsLeft} spots left`}</Text></View> : null}
+        {!over && !full && !hit.groupOnly ? <View style={[styles.chip, styles.chipStrong]}><Text style={[styles.chipText, styles.chipStrongText]}>{hit.spotsLeft === 1 ? '1 spot left' : `${hit.spotsLeft} spots left`}</Text></View> : null}
       </View>
       {hit.note ? <Text style={styles.note}>“{hit.note}”</Text> : null}
       {preview.author ? <View style={styles.divider} /> : null}

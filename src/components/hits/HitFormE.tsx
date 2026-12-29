@@ -465,7 +465,7 @@ export function StepperE({ value, min, max, onStep }: { value: number; min: numb
 }
 
 /** "My groups" as a line of the page: the same words and switch as its card on the other looks, with no box, tile or shadow. */
-export function GroupsLine({ on, onChange, count }: { on: boolean; onChange: (on: boolean) => void; count: number }) {
+export function GroupsLine({ on, onChange, count, tint }: { on: boolean; onChange: (on: boolean) => void; count: number; /** The switch's colour when on (the theme's brand, unless given). */ tint?: string }) {
   const styles = useThemedStyles(styleDefinitions);
   const line = on ? `Everyone in your ${count === 1 ? 'group' : `${count} groups`} can see it and join.` : 'Only the people you tick.';
   return (
@@ -476,7 +476,7 @@ export function GroupsLine({ on, onChange, count }: { on: boolean; onChange: (on
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowHint}>{line}</Text>
       </View>
       <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <Toggle value={on} onChange={onChange} />
+        <Toggle tint={tint} value={on} onChange={onChange} />
       </View>
     </Pressable>
   );
