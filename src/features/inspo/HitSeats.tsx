@@ -160,7 +160,8 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
         ) : null}
       </View>
 
-      <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={[styles.when, quiet && styles.whenQuiet]}>{hitWhen(hit.startsAt)}</Text>
+      {hit.title ? <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={[styles.when, quiet && styles.whenQuiet]}>{hit.title}</Text> : null}
+      <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={[styles.when, !!hit.title && styles.whenUnder, quiet && styles.whenQuiet]}>{hitWhen(hit.startsAt)}</Text>
       <RepeatLine hit={hit} />
 
       {/* The court, with its small map; a tap opens its page. Your flexible hit: Set court where the map would be.
@@ -384,6 +385,8 @@ const styleDefinitions = StyleSheet.create({
   nameMine: { color: colors.brand },
   small: { ...typography.small, lineHeight: 18, color: colors.textMuted },
   when: { ...typography.display, lineHeight: 36, color: colors.text, marginTop: 18 },
+  // Under a name: the time, a size down.
+  whenUnder: { ...typography.title, fontSize: 20, lineHeight: 26, marginTop: 2 },
   whenQuiet: { color: colors.textMuted },
   place: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 14 },
   placeWords: { flex: 1, minWidth: 0 },

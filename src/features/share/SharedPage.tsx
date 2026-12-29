@@ -302,7 +302,8 @@ function HitCardPublic({ preview }: { preview: SharePreview }) {
         <HitGlyph size={16} color={over ? colors.textFaint : colors.brand} />
         <Text style={[styles.eyebrow, over && { color: colors.textFaint }]}>{over ? 'This hit is over' : hit.groupOnly ? 'Only their group can join' : full ? 'This hit is full' : 'Open hit · looking for players'}</Text>
       </View>
-      <Text style={styles.hitWhen}>{hitWhen(hit.startsAt)}</Text>
+      {hit.title ? <Text style={styles.hitWhen}>{hit.title}</Text> : null}
+      <Text style={hit.title ? styles.hitWhenUnder : styles.hitWhen}>{hitWhen(hit.startsAt)}</Text>
       <View style={styles.placeRow}>
         <Ionicons name="location-outline" size={16} color={colors.textMuted} />
         <Text style={styles.place} numberOfLines={2}>{hit.place.name}</Text>
@@ -439,6 +440,7 @@ const styleDefinitions = StyleSheet.create({
   // (DESIGN.md, the No-Kicker Rule).
   eyebrow: { ...typography.smallStrong, color: colors.brand, flexShrink: 1 },
   hitWhen: { ...typography.display, color: colors.text },
+  hitWhenUnder: { ...typography.title, fontSize: 20, color: colors.text },
   placeRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: -spacing.xs },
   place: { ...typography.heading, color: colors.text, flexShrink: 1 },
   note: { ...typography.body, color: colors.textMuted, fontStyle: 'italic' },

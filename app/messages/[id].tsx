@@ -1152,7 +1152,7 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
           ) : null}
           {feedGroupId ? (
             // Said where the chat starts: who can read it.
-            <Text style={styles.helloLine}>Anyone who joins the group may be able to join this chat and read all of it.</Text>
+            <Text style={styles.helloLine}>Anyone who joins the group can read all of this chat.</Text>
           ) : null}
           {!group && other ? (
             <Pressable accessibilityRole="link" onPress={() => openOrReturn(`/user/${other.id}`, isProfilePageOf(other.id))} hitSlop={8} style={({ pressed }) => [styles.helloProfile, pressed && styles.pressedDim]}>
@@ -2011,7 +2011,7 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalBlock
     const hitCard = (onLongPress?: () => void) => (
       <Tappable
         accessibilityRole="link"
-        accessibilityLabel={`${hit ? `Looking for a hit, ${hitWhen(hit.startsAt)}, ${hit.place.name}` : 'This hit isn’t available'}, sent ${sentAt}`}
+        accessibilityLabel={`${hit ? `Looking for a hit, ${hit.title ? `${hit.title}, ` : ''}${hitWhen(hit.startsAt)}, ${hit.place.name}` : 'This hit isn’t available'}, sent ${sentAt}`}
         scaleTo={0.97}
         onLongPress={onLongPress}
         onPress={() => (hit ? router.push(`/hit-request/${hit.id}`) : undefined)}
@@ -2023,8 +2023,8 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalBlock
         </View>
         {hit ? (
           <>
-            <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.courtName}>{hitWhen(hit.startsAt)}</Text>
-            <Text maxFontSizeMultiplier={TextScale.BODY} numberOfLines={2} style={styles.sharedBody}>{hit.place.name} · {spotsWords(hit, ctx.me)}</Text>
+            <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={hit.title ? 2 : 1} style={styles.courtName}>{hit.title ?? hitWhen(hit.startsAt)}</Text>
+            <Text maxFontSizeMultiplier={TextScale.BODY} numberOfLines={hit.title ? 3 : 2} style={styles.sharedBody}>{hit.title ? `${hitWhen(hit.startsAt)} · ` : ''}{hit.place.name} · {spotsWords(hit, ctx.me)}</Text>
           </>
         ) : (
           // Gone (played or called off), or only for the people invited: a quiet card that says so, not a live-looking one.

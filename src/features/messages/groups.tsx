@@ -56,12 +56,14 @@ export {
  *
  * Three or more others are iMessage's group picture (Dec 28, owner: "make groupchat icons like Instagram and
  * imessages"): their faces, the first one biggest, in one round tile. Too small for that, it is the two faces.
+ *
+ * `grey` (Send to): faces with no photo are plain grey (Avatar's `grey`), the tile behind three or four in the page's colour with an edge.
  */
-export function GroupAvatar({ people, size, photoUrl, name, quiet = true }: { people: User[]; size: number; photoUrl?: string; name?: string; quiet?: boolean }) {
+export function GroupAvatar({ people, size, photoUrl, name, quiet = true, grey = false }: { people: User[]; size: number; photoUrl?: string; name?: string; quiet?: boolean; grey?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const clipId = `gbite${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   if (photoUrl) return <Avatar name={name ?? 'Group'} seed={photoUrl} uri={photoUrl} size={size} quiet={quiet} />;
-  if (people.length > 2 && size >= CLUSTER_MIN) return <Cluster people={people} size={size} />;
+  if (people.length > 2 && size >= CLUSTER_MIN) return <Cluster people={people} size={size} grey={grey} />;
   const [a, b] = people;
   if (!a) {
     return (
@@ -70,7 +72,7 @@ export function GroupAvatar({ people, size, photoUrl, name, quiet = true }: { pe
       </View>
     );
   }
-  if (!b) return <Avatar name={a.name} seed={a.avatarSeed} uri={a.avatarUrl} size={size} quiet={quiet} />;
+  if (!b) return <Avatar name={a.name} seed={a.avatarSeed} uri={a.avatarUrl} size={size} quiet={quiet} grey={grey} />;
   if (quiet) {
     const small = Math.round(size * 0.68);
     const ringW = 2;
@@ -81,7 +83,7 @@ export function GroupAvatar({ people, size, photoUrl, name, quiet = true }: { pe
     return (
       <View style={{ width: size, height: size }} accessible={false}>
         <View style={styles.back}>
-          <Avatar name={b.name} seed={b.avatarSeed} uri={b.avatarUrl} size={small} plain quiet />
+          <Avatar name={b.name} seed={b.avatarSeed} uri={b.avatarUrl} size={small} plain quiet grey={grey} />
           {b.avatarUrl ? null : (
             <View style={{ position: 'absolute', left: at - box / 2, top: at - box / 2, width: box, height: box, alignItems: 'center', justifyContent: 'center' }}>
               <Text maxFontSizeMultiplier={1} style={{ ...font('500'), fontSize: type, color: colors.text }}>{b.name.trim()[0]?.toUpperCase() ?? ''}</Text>
@@ -89,7 +91,7 @@ export function GroupAvatar({ people, size, photoUrl, name, quiet = true }: { pe
           )}
         </View>
         <View style={[styles.front, { width: small, height: small, borderRadius: small / 2, padding: ringW, backgroundColor: colors.bg }]}>
-          <Avatar name={a.name} seed={a.avatarSeed} uri={a.avatarUrl} size={small - ringW * 2} quiet />
+          <Avatar name={a.name} seed={a.avatarSeed} uri={a.avatarUrl} size={small - ringW * 2} quiet grey={grey} />
         </View>
       </View>
     );
@@ -131,18 +133,18 @@ const SPOTS: Record<3 | 4, { x: number; y: number; w: number }[]> = {
 };
 
 /** Up to four faces in one round tile, people with a photo first. Each keeps one initial: two would not read this small. */
-function Cluster({ people, size }: { people: User[]; size: number }) {
+function Cluster({ people, size, grey }: { people: User[]; size: number; grey: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const spots = SPOTS[people.length > 3 ? 4 : 3];
   const shown = [...people.filter((u) => u.avatarUrl), ...people.filter((u) => !u.avatarUrl)].slice(0, spots.length);
   return (
-    <View style={[styles.cluster, { width: size, height: size, borderRadius: size / 2 }]} accessible={false}>
+    <View style={[styles.cluster, grey && styles.clusterGrey, { width: size, height: size, borderRadius: size / 2 }]} accessible={false}>
       {shown.map((u, i) => {
         const { x, y, w } = spots[i];
         const face = Math.round(size * w);
         return (
           <View key={u.id} style={[styles.spot, { left: Math.round(size * x - face / 2), top: Math.round(size * y - face / 2), width: face, height: face }]}>
-            <Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={face} plain quiet />
+            <Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={face} plain quiet grey={grey} />
             {u.avatarUrl ? null : <View style={styles.initial}><Text maxFontSizeMultiplier={1} style={{ ...font('500'), fontSize: Math.round(face * 0.48), color: colors.text }}>{u.name.trim()[0]?.toUpperCase() ?? ''}</Text></View>}
           </View>
         );
@@ -173,6 +175,7 @@ const styleDefinitions = StyleSheet.create({
   back: { position: 'absolute', left: 0, top: 0 },
   front: { position: 'absolute', right: 0, bottom: 0 },
   cluster: { backgroundColor: colors.surfaceAlt },
+  clusterGrey: { backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.border },
   spot: { position: 'absolute' },
   initial: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
   empty: { borderRadius: radius.pill, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },

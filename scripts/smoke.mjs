@@ -2684,12 +2684,29 @@ const STEPS = [
       await page.tap({ label: 'Edit this hit' });
       await page.waitFor({ label: 'Edit your hit' });
       await page.waitFor({ text: 'Nothing changed yet' });
+      // A name (Dec 28): added to here, it leads the card.
+      await page.tap({ label: 'Name of the hit' });
+      await page.type(' night');
       await tapLine(page, { label: /^Game: / });
       await tapLine(page, { label: 'Doubles' });
       await page.tap({ text: 'Save changes' });
       await page.gone({ label: 'Edit your hit' });
     },
-    expect: [{ text: 'Your hit is changed' }, { text: 'Your hit' }],
+    expect: [{ text: 'Your hit is changed' }, { text: 'Your hit' }, { text: 'Pro league night' }],
+    },
+    {
+    // Dec 28, owner: "I have an rrc group I should be able to send a hit to a groupchat": a group whose chat you are not in
+    // yet (the demo's JV team) is offered all the same, and the hit goes to its chat.
+    name: 'hit-to-group',
+    title: 'Your hit: send it to a group',
+    async run(page) {
+      await page.reveal({ label: 'Send this hit to a chat' }, 20000);
+      await page.tap({ label: 'Send this hit to a chat' });
+      await page.tap({ label: 'JV team, group' });
+      await page.tap({ text: 'Send' });
+      await page.gone({ text: 'Send to' });
+    },
+    expect: [{ text: 'Sent to JV team' }],
     },
     {
     // Dec 28, owner: "to invite ppl it seems kinda hard to find ppl": the likeliest people with Invite in the sheet, and

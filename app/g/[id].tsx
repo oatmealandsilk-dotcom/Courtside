@@ -34,6 +34,7 @@ import { confirm, confirmAfterMenu } from '@/lib/confirm';
 import { goBack } from '@/lib/goBack';
 import { wayOn } from '@/lib/wayOn';
 import { publicRoute } from '@/features/share/publicRoute';
+import { notKnownAdult } from '@/features/players/age';
 import { useApp } from '@/store/AppContext';
 import { MAX_GROUPS } from '@/store/feedGroups';
 import { colors, font, radius, spacing, typography, buttonShape } from '@/theme';
@@ -72,7 +73,7 @@ const SETTLE = Easing.bezier(0.22, 0.61, 0.36, 1);
 function GroupPage() {
   const styles = useThemedStyles(styleDefinitions);
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { feedGroups, feedGroupsAsked, feedGroupInvites, users, currentUserId, conversations, messages, hitRequests, followingIds, blockedIds, mutedIds, seeing, actions } = useApp();
+  const { feedGroups, feedGroupsAsked, feedGroupInvites, users, currentUser, currentUserId, conversations, messages, hitRequests, followingIds, blockedIds, mutedIds, seeing, actions } = useApp();
   // Its week and streak (features/practiceGroup), once the database has them.
   const practice = usePracticeGroup();
   const readHours = useGroupHours();
@@ -125,6 +126,8 @@ function GroupPage() {
   useEffect(() => { if (!group && groupsRead) void readCard(); }, [group, groupsRead, readCard]);
 
   const byId = new Map(users.map((u) => [u.id, u]));
+  // Never put in the group's chat by joining the group: they tap Join chat themselves.
+  const teen = !!currentUser && notKnownAdult(currentUser);
   const admin = !!group?.members.some((m) => m.id === currentUserId && m.admin);
   const asked = feedGroupsAsked.some((a) => a.id === id) || !!card?.requested;
 
@@ -145,7 +148,7 @@ function GroupPage() {
     if (chat) { router.push(`/messages/${chat.id}`); return; }
     if (chatBusy) return;
     setChatBusy(true); setNote(null);
-    try { const chatId = await actions.openGroupChat(id); router.push(`/messages/${chatId}`); } catch (e) { setNote(e instanceof Error ? e.message : 'That didn’t go through.'); } finally { setChatBusy(false); }
+    try { const chatId = await actions.openGroupChat(id, teen); router.push(`/messages/${chatId}`); } catch (e) { setNote(e instanceof Error ? e.message : 'That didn’t go through.'); } finally { setChatBusy(false); }
   };
   const setUpHit = () => router.push({ pathname: '/hit-request/new', params: { group: id, ...(chat ? { chat: chat.id } : null), ...((group?.members.length ?? 0) > 3 ? { format: 'doubles' } : null) } });
   const join = () => act(async () => {
@@ -259,7 +262,7 @@ function GroupPage() {
       <Fold open={!!group}>
         <View style={styles.actions}>
           {([
-            { label: chat ? 'Chat' : 'Join chat', hint: chat ? `Open ${title}’s chat` : `Join ${title}’s chat`, main: true, onPress: () => { void openChat(); } },
+            { label: chat || !teen ? 'Chat' : 'Join chat', hint: chat || !teen ? `Open ${title}’s chat` : `Join ${title}’s chat`, main: true, onPress: () => { void openChat(); } },
             { label: 'Set up a hit', hint: `Set up a hit with ${title}`, main: false, onPress: setUpHit },
             { label: 'Invite', hint: `Invite people to ${title}`, main: false, onPress: () => router.push({ pathname: '/group-invite', params: { id } }) },
           ]).map((a) => (
@@ -268,8 +271,9 @@ function GroupPage() {
             </Pressable>
           ))}
         </View>
-        {/* Said before the first tap: who will be able to read what they write there. */}
-        {chat ? null : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.chatFine}>Anyone who joins this group may be able to join its chat and read all of it.</Text>}
+        {/* Said before the first tap: who can read what they write there, and, for a teen, who can write to them. Joining
+            that chat is a teen's own choice, and this line is what they choose on (migration 283's teen_ok), so it stays. */}
+        {chat ? null : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.chatFine}>{teen ? 'Everyone in this group, and anyone who joins later, can message you in its chat and read all of it.' : 'Anyone who joins this group can read all of its chat.'}</Text>}
       </Fold>
       {/* It folds away on the tiles' clock (a close runs 50 ms short of its duration: 290 → 240, the tiles' opening;
           the other way 190, their close), so what is under them moves once, one way: it went up, then back down
@@ -295,7 +299,7 @@ function GroupPage() {
                   <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.visitFine}>{INVITE_FULL} <Text style={styles.manage}>Manage</Text></Text>
                 </Press>
               ) : (
-                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.visitFine}>A group’s feed shows everything its members post. You can be in up to {MAX_GROUPS} groups.</Text>
+                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.visitFine}>A group’s feed shows everything its members post. {teen ? '' : 'Joining puts you in its chat too. '}You can be in up to {MAX_GROUPS} groups.</Text>
               )}
             </>
           ) : (
@@ -305,7 +309,7 @@ function GroupPage() {
                   ? <TextAction label="Asked to join · Cancel" onPress={() => act(async () => { await actions.leaveFeedGroup(id); await readCard(); })} disabled={busy} />
                   : <InkButton label={ask ? 'Ask to join' : 'Join group'} onPress={join} loading={busy} disabled={busy} />}
               </PlainActions>
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.visitFine}>A group’s feed shows everything its members post. You can be in up to {MAX_GROUPS} groups.</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.visitFine}>A group’s feed shows everything its members post. {teen ? '' : 'Joining puts you in its chat too. '}You can be in up to {MAX_GROUPS} groups.</Text>
             </>
           )}
         </View>
@@ -325,7 +329,7 @@ function GroupPage() {
               <Text style={styles.joinNote}>{INVITE_FULL} <Text style={styles.manage}>Manage</Text></Text>
             </Press>
           ) : (
-            <Text style={styles.joinNote}>A group’s feed shows everything its members post. You can be in up to {MAX_GROUPS} groups.</Text>
+            <Text style={styles.joinNote}>A group’s feed shows everything its members post. {teen ? '' : 'Joining puts you in its chat too. '}You can be in up to {MAX_GROUPS} groups.</Text>
           )}
         </View>
       ) : (
@@ -333,7 +337,7 @@ function GroupPage() {
           {asked
             ? <Button label="Asked to join · Cancel" variant="secondary" onPress={() => act(async () => { await actions.leaveFeedGroup(id); await readCard(); })} disabled={busy} full />
             : <Button label={ask ? 'Ask to join' : 'Join group'} onPress={join} loading={busy} disabled={busy} full />}
-          <Text style={styles.joinNote}>A group’s feed shows everything its members post. You can be in up to {MAX_GROUPS} groups.</Text>
+          <Text style={styles.joinNote}>A group’s feed shows everything its members post. {teen ? '' : 'Joining puts you in its chat too. '}You can be in up to {MAX_GROUPS} groups.</Text>
         </View>
       )}
       </Fold>
