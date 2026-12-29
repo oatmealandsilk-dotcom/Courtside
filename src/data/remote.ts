@@ -6709,6 +6709,8 @@ export const auth = {
     const { data, error } = await check.auth.refreshSession({ refresh_token: refreshToken });
     if (error || !data.session) {
       if (error && isAuthRetryableFetchError(error)) throw new Error('Could not reach CourtSide. Check your connection and try again.');
+      // Asked too often: the saved login was not looked at, so it is as good as it was.
+      if (error?.status === 429) throw new Error('That’s a lot of tries. Wait a few minutes and try again.');
       throw Object.assign(new Error('That login has expired on this phone. Log in with your email to add it again.'), { expired: true });
     }
     if (keep) await keep({ userId: data.session.user.id, email: data.session.user.email ?? undefined, refreshToken: data.session.refresh_token }).catch(() => undefined);
@@ -6907,16 +6909,16 @@ export const auth = {
   },
   async updatePassword(password: string) {
     const { error } = await need().auth.updateUser({ password });
-    if (error) throw new Error(error.message);
+    if (error) throw signInTrouble(error);
   },
   /** Supabase emails both addresses; the change lands when the new one is confirmed. */
   async updateEmail(email: string) {
     const { error } = await need().auth.updateUser({ email: email.trim() });
-    if (error) throw new Error(error.message);
+    if (error) throw signInTrouble(error);
   },
   async signOutEverywhere() {
     const { error } = await need().auth.signOut({ scope: 'global' });
-    if (error) throw new Error(error.message);
+    if (error) throw signInTrouble(error);
   },
   /** Adds Google as a second way into an email account. Needs "manual linking" on in Supabase. */
   async linkGoogle() {
@@ -6924,7 +6926,7 @@ export const auth = {
     const base = (process.env.EXPO_BASE_URL ?? '').replace(/\/$/, '');
     const redirectTo = Platform.OS === 'web' ? `${window.location.origin}${base}/account` : nativeReturnAddress();
     const { data, error } = await client.auth.linkIdentity({ provider: 'google', options: { redirectTo, skipBrowserRedirect: Platform.OS !== 'web' } });
-    if (error) throw new Error(error.message);
+    if (error) throw signInTrouble(error);
     if (Platform.OS !== 'web' && data.url) await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
   },
   /**
@@ -6934,7 +6936,9 @@ export const auth = {
    */
   async deleteAccount(appleCode?: string | null) {
     const { data, error } = await need().functions.invoke<{ ok?: boolean; error?: string }>('delete-account', { body: appleCode ? { appleCode } : {} });
-    if (error || !data?.ok) throw new Error(data?.error ?? error?.message ?? 'Could not delete the account.');
+    // The helper's own error is for a programmer ("Failed to send a request to the Edge Function").
+    if (error?.name === 'FunctionsFetchError') throw new Error('Could not reach CourtSide. Check your connection and try again.');
+    if (error || !data?.ok) throw new Error(data?.error ?? 'Could not delete the account. Try again in a moment.');
     await need().auth.signOut();
   },
 };
