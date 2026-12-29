@@ -19,6 +19,7 @@ import { StreakFlame } from '@/components/StreakFlame';
 import { shownStreak, streakWords } from '@/features/practice/streakFlame';
 import { PostTile } from '@/components/PostTile';
 import { TOPIC_META } from '@/components/QuestionCard';
+import { PaneFade } from '@/components/PickEase';
 import { SearchField } from '@/components/SearchField';
 import { Avatar, DottedRule, EmptyState } from '@/components/ui';
 import { FoldList } from '@/components/ui/Fold';
@@ -594,7 +595,11 @@ export default function Search() {
       <EmptyState
         icon="search-outline"
         title={noneTitle(which)}
-        body={LESS_AI ? undefined : which === 'courts' ? 'Courts come from the map, about 15 miles around you.' : 'Check the spelling, or try a name, an @username, a #tag or a court.'}
+        body={LESS_AI ? undefined : which === 'courts' ? 'Courts come from the map, about 15 miles around you.'
+          // What to try is what this tab can find.
+          : which === 'people' ? 'Check the spelling, or try their @username.'
+            : which === 'posts' || which === 'threads' ? 'Check the spelling, or try one word or a #tag.'
+              : 'Check the spelling, or try a name, an @username, a #tag or a court.'}
       />
     )
   );
@@ -716,7 +721,7 @@ export default function Search() {
             {tabW > 0 ? <Reanimated.View pointerEvents="none" style={[styles.tabLine, { left: spacing.sm + (tabW - TAB_LINE) / 2 }, tabLine.style]} /> : null}
           </View>
         ) : null}
-        {!typing ? beforeTyping() : q.mode === 'people' && !q.text ? followedBody() : pickingTag ? tagBody() : tab === 'all' ? allTab() : oneTab()}
+        {!typing ? beforeTyping() : q.mode === 'people' && !q.text ? followedBody() : pickingTag ? tagBody() : <PaneFade of={tab} style={styles.flex}>{tab === 'all' ? allTab() : oneTab()}</PaneFade>}
       </View>
       {/* Android: the results end at the keyboard's top, not under it (see keyboardRoom). */}
       {KEYBOARD_ROOM ? <Reanimated.View pointerEvents="none" style={keyboardRoom} /> : null}

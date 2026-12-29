@@ -92,6 +92,8 @@ const SENDTO_WITH_SCORE = 48;
 const SENDTO_WORDS_H = 36;
 /** With the Send to row, the smallest the pictures get on a short window (9:16, as ever). */
 const SENDTO_CARD_MIN = 100;
+/** The size every design is drawn at, on screen as in the shared picture. */
+const ART = stageSize();
 /** One side of a square of the see-through checkerboard, in points: small, so it reads as a calm texture. */
 const CHECK = 6;
 
@@ -185,12 +187,16 @@ const DesignCard = memo(function DesignCard({ design, label, court, story, cardW
     <View ref={(v) => { onFrame(design, v); }} collapsable={false} style={[styles.frame, { width: cardW, height: cardH }]} accessible accessibilityLabel={`${label} design`}>
       {ground === 'none' ? <Checker /> : null}
       <ThemeScope theme={court}>
-        <SessionStoryArt design={design} story={story} width={cardW} photo={photo} hidden={blockedIds} ground={ground} />
+        {/* A true miniature: drawn at the size it is shared at, then shrunk whole. Drawn small instead, its words held at
+            their least size, so the names were cut ("Alex Ri…") and lines ran into each other as the shared picture's don't. */}
+        <View style={{ width: ART.width, height: ART.height, transformOrigin: 'top left', transform: [{ scale: cardW / ART.width }] }}>
+          <SessionStoryArt design={design} story={story} width={ART.width} photo={photo} hidden={blockedIds} ground={ground} />
+        </View>
       </ThemeScope>
       {ground === 'photo' ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={photo ? 'Change photo' : 'Choose a photo'} onPress={onChoosePhoto} style={({ pressed }) => [styles.photoButton, pressed && styles.pressed]}>
-          <View style={styles.photoChip}>
-            <Ionicons name="image-outline" size={14} color={colors.onMedia} />
+        <Pressable accessibilityRole="button" accessibilityLabel={photo ? 'Change photo' : 'Choose a photo'} onPress={onChoosePhoto} style={({ pressed }) => [styles.photoButton, !roomy && styles.photoButtonSmall, pressed && styles.pressed]}>
+          <View style={[styles.photoChip, !roomy && styles.photoChipSmall]}>
+            <Ionicons name="image-outline" size={roomy ? 14 : 12} color={colors.onMedia} />
             {roomy ? <Text maxFontSizeMultiplier={1} style={styles.photoButtonText}>{photo ? 'Change photo' : 'Choose a photo'}</Text> : null}
           </View>
         </Pressable>
@@ -435,7 +441,7 @@ export default function ShareSession() {
       else if (storyNoteOk(said)) { haptics.commit(); showToast({ title: said, icon: 'checkmark-circle-outline', long: said.length > 40 }); }
       else showToast({ title: 'That didn’t work', body: said, icon: 'alert-circle-outline', long: true });
     } catch (error) {
-      showToast({ title: 'That didn’t work', body: error instanceof Error && error.message ? error.message : 'The picture could not be made. Try again.', icon: 'alert-circle-outline', long: true });
+      showToast({ title: 'That didn’t work', body: error instanceof Error && error.message ? error.message : 'The picture couldn’t be made. Try again.', icon: 'alert-circle-outline', long: true });
     } finally {
       setBigCopy(false);
       setBusy(null);
@@ -450,7 +456,7 @@ export default function ShareSession() {
       // A photo picked is a photo wanted behind it.
       setPaint('photo');
     } catch {
-      showToast({ title: 'Your photos could not be opened', icon: 'alert-circle-outline' });
+      showToast({ title: 'Your photos couldn’t be opened', icon: 'alert-circle-outline' });
     }
   };
   choosePhotoRef.current = choosePhoto;
@@ -664,6 +670,9 @@ const styleDefinitions = StyleSheet.create({
   // "Change photo": a small chip on the picture, in a 44-point corner that takes the tap.
   photoButton: { position: 'absolute', top: 0, right: 0, minHeight: 44, minWidth: 44, paddingTop: 4, paddingHorizontal: 6, alignItems: 'flex-end' },
   photoChip: { flexDirection: 'row', alignItems: 'center', gap: 5, height: CHIP_H - 4, paddingHorizontal: 8, borderRadius: radius.pill, backgroundColor: colors.overlay },
+  // On the smallest pictures, small enough to end above their first line.
+  photoButtonSmall: { paddingTop: 2, paddingHorizontal: 3 },
+  photoChipSmall: { height: 18, paddingHorizontal: 6 },
   photoButtonText: { ...font('600'), fontSize: 12, color: colors.onMedia },
   pressed: { opacity: PRESS_DIM },
   // Done, straight after posting: the way out, in the brand's colour, level with the title (its line is

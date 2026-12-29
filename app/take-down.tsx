@@ -1,7 +1,7 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { CarouselPhotoRow } from '@/components/CarouselPhotoRow';
@@ -16,6 +16,7 @@ import { isCarousel, photosOf } from '@/features/compose/carousel';
 import { KIND_WORD, TAKEDOWN_REASONS, asKind, noticeFor } from '@/features/moderation/reasons';
 import { confirm } from '@/lib/confirm';
 import { goBack } from '@/lib/goBack';
+import { wayOn } from '@/lib/wayOn';
 import { useApp } from '@/store/AppContext';
 import { colors, radius, spacing, typography } from '@/theme';
 
@@ -79,7 +80,7 @@ export default function TakeDown() {
   if (!currentUser?.isAdmin || !kind || !id) {
     return (
       <Screen title="Take down" compactTitle onBack={() => goBack()}>
-        <EmptyState icon="lock-closed-outline" title={currentUser?.isAdmin ? 'Nothing to take down here' : 'Only admins can take things down'} body={currentUser?.isAdmin ? 'This link is missing what to take down.' : undefined} />
+        <EmptyState icon="lock-closed-outline" title={currentUser?.isAdmin ? 'Nothing to take down here' : 'Only admins can take things down'} body={currentUser?.isAdmin ? 'This link is missing what to take down.' : undefined} action={currentUser?.isAdmin ? { label: 'Go to Reports', onPress: () => router.replace('/admin-reports') } : wayOn.browseFeed} />
       </Screen>
     );
   }

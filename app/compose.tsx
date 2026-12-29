@@ -1157,7 +1157,7 @@ function Compose() {
     // Saved, and on its way out: now rather than in a moment (and only once).
     if (ticked) { leaveNow(); return; }
     if (!added) { slideAway(); return; }
-    confirm({ title: 'Discard post?', confirmLabel: 'Discard', destructive: true, onConfirm: slideAway });
+    confirm({ title: 'Discard post?', confirmLabel: 'Discard', cancelLabel: 'Keep editing', destructive: true, onConfirm: slideAway });
   };
   // Keep private, or Done when others see it (logged for you already): closes, and a live session it came from is done with.
   const keepPrivate = () => {
@@ -1165,12 +1165,12 @@ function Compose() {
     if (!added) { go(); return; }
     // What is lost is said first: "Keep private" reads as keeping the photo too, privately (sweep, Dec 14).
     const lost = media ? (media.kind === 'video' ? 'Your clip won’t be kept.' : photoList ? 'Your photos won’t be kept.' : 'Your photo won’t be kept.') : 'Your words won’t be kept.';
-    confirm({ title: 'Discard post?', message: `${lost} ${loggedOpen || autoSeen === 'private' ? 'The session stays in your log, private.' : `The session stays in your log. ${seenByLine(autoSeen)}.`}`, confirmLabel: 'Discard', destructive: true, onConfirm: go });
+    confirm({ title: 'Discard post?', message: `${lost} ${loggedOpen || autoSeen === 'private' ? 'The session stays in your log, private.' : `The session stays in your log. ${seenByLine(autoSeen)}.`}`, confirmLabel: 'Discard', cancelLabel: 'Keep editing', destructive: true, onConfirm: go });
   };
   const hideIt = () => {
     // From Finish: the live session thrown away, asked first (a tracker's copy of it stays waiting, as it was).
     if (fromLive) {
-      confirm({ title: 'Discard this session?', message: 'The time won’t be logged.', confirmLabel: 'Discard', destructive: true, onConfirm: () => { actions.discardLiveSession(); goBackNow(); } });
+      confirm({ title: 'Discard this session?', message: 'The time won’t be logged.', confirmLabel: 'Discard', cancelLabel: 'Keep it', destructive: true, onConfirm: () => { actions.discardLiveSession(); goBackNow(); } });
       return;
     }
     if (opened?.type !== 'tracker') return;
@@ -1451,8 +1451,8 @@ function Compose() {
   const pickMany = (list: PickedMedia[]) => {
     if (list.length === 1) { pick(list[0]); return; }
     const pages = list.filter((m) => !!m.uri && (m.kind === 'photo' || !!m.thumbnailUrl));
-    if (!pages.length) { setPickError('Those could not be opened. Try picking them again.'); return; }
-    if (pages.length < list.length) showToast({ title: 'A video was left out', body: 'Its picture could not be read here. Try adding it again.', icon: 'images-outline' });
+    if (!pages.length) { setPickError('Those couldn’t be opened. Try picking them again.'); return; }
+    if (pages.length < list.length) showToast({ title: 'A video was left out', body: 'Its picture couldn’t be read here. Try adding it again.', icon: 'images-outline' });
     pick(pages[0], pages.slice(1, CAROUSEL_MAX));
   };
   /**
@@ -1992,7 +1992,7 @@ function Compose() {
         error={pickError}
       />
     ) : null;
-    const photoSlot = photoLook === 'A' ? <PhotoPlace onPhoto={addPhoto} busy={addBusy} done={prepDone} />
+    const photoSlot = photoLook === 'A' ? <PhotoPlace optional onPhoto={addPhoto} busy={addBusy} done={prepDone} />
       : photoLook === 'B' ? <SessionCover session={cardSession} onPhoto={addPhoto} busy={addBusy} done={prepDone} play />
       : undefined;
     // (Step 2 may hand it the picture and its buttons to put between the numbers and the description: GalleryStepPreview.)
@@ -2295,7 +2295,7 @@ function Compose() {
     if ((opened || params.activity) && !media) { goBackNow(); return; }
     // The + menu's Post before its picture: back closes it (asked first when a caption is written).
     if (plainFirst) {
-      if (body.trim()) confirm({ title: 'Discard post?', message: 'Your caption won’t be kept.', confirmLabel: 'Discard', destructive: true, onConfirm: goBackNow });
+      if (body.trim()) confirm({ title: 'Discard post?', message: 'Your caption won’t be kept.', confirmLabel: 'Discard', cancelLabel: 'Keep editing', destructive: true, onConfirm: goBackNow });
       else goBackNow();
       return;
     }

@@ -274,7 +274,7 @@ export default function PostMenu() {
       else close();
     } catch (err) {
       if (cancelled()) return;
-      say(err instanceof Error && err.message ? err.message : 'Instagram could not be opened. Try again.', false, () => { void toStory(); });
+      say(err instanceof Error && err.message ? err.message : 'Instagram couldn’t be opened. Try again.', false, () => { void toStory(); });
     } finally {
       if (!gone.current && storyRun.current === run) { setWorking(false); setBaking(null); }
     }
@@ -300,7 +300,7 @@ export default function PostMenu() {
       await downloadMedia(post.videoUrl ?? post.imageUrl!, post.id.slice(0, 8));
       if (!gone.current) close();
     } catch (err) {
-      say(err instanceof Error && err.message ? err.message : 'It could not be downloaded. Check your connection and try again.', false, () => { void download(); });
+      say(err instanceof Error && err.message ? err.message : 'It couldn’t be downloaded. Check your connection and try again.', false, () => { void download(); });
     } finally {
       if (!gone.current) setDownloading(false);
     }
