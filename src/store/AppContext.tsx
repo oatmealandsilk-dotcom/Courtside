@@ -6453,15 +6453,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const me = requireUser();
       const now = stateRef.current.posts.find((p) => p.id === postId);
       const key = `like:${postId}`;
-      const liking = wantOn ?? !intended(key, !!now && now.likedBy.includes(me));
+      const was = intended(key, !!now && now.likedBy.includes(me));
+      const liking = wantOn ?? !was;
       asked.current.set(key, { on: liking, at: Date.now() });
       // The buzz answers the tap itself. Inside the update it waited for
       // React to get round to redrawing the whole feed, which read as lag.
       if (now) liking ? haptics.reward() : haptics.untap();
       if (live(me, postId) && now) {
-        inTurn(key, () => remote.setLike(postId, me, liking), () => {
+        saveSwitch(key, me, was, liking, () => remote.setLike(postId, me, liking), (has) => {
           asked.current.delete(key);
-          setState((prev) => ({ ...prev, posts: prev.posts.map((p) => (p.id === postId ? { ...p, likedBy: withOrWithout(p.likedBy, me, !liking) } : p)) }));
+          setState((prev) => ({ ...prev, posts: prev.posts.map((p) => (p.id === postId ? { ...p, likedBy: withOrWithout(p.likedBy, me, has) } : p)) }));
         });
       }
       setState((prev) => {
@@ -7205,13 +7206,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // Same as toggleLike: decided from the last tap, not the last redraw,
       // written in tap order, and set (never flipped) in the update.
       const key = `hit:${storyId}`;
-      const liking = !intended(key, !!now && now.likedBy.includes(me));
+      const was = intended(key, !!now && now.likedBy.includes(me));
+      const liking = !was;
       asked.current.set(key, { on: liking, at: Date.now() });
       if (now) liking ? haptics.reward() : haptics.untap();
       if (live(me, storyId) && now) {
-        inTurn(key, () => remote.setStoryLike(storyId, me, liking), () => {
+        saveSwitch(key, me, was, liking, () => remote.setStoryLike(storyId, me, liking), (has) => {
           asked.current.delete(key);
-          setState((prev) => ({ ...prev, stories: prev.stories.map((st) => (st.id === storyId ? { ...st, likedBy: withOrWithout(st.likedBy, me, !liking) } : st)) }));
+          setState((prev) => ({ ...prev, stories: prev.stories.map((st) => (st.id === storyId ? { ...st, likedBy: withOrWithout(st.likedBy, me, has) } : st)) }));
         });
       }
       setState((prev) => {
@@ -8625,12 +8627,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // (Its replies could not be read: said, never taken for a thread with none.)
     if (!replies) throw new Error('thread replies not read');
     if (applyAfter) await applyAfter;
+    const touched = doing.current.touched(asked);
     setState((prev) => {
       // What the server sends is the thread now: its votes and pictures, and
       // no replies deleted since. Kept as well: replies of yours not saved
-      // yet, or written after this went out. (Past the 1,000 a fetch brings,
-      // the rest stay as they were.)
-      const fresh = new Map(replies.map((r) => [r.id, r]));
+      // yet, or written after this went out, and a vote of yours given since. (Past the
+      // 1,000 a fetch brings, the rest stay as they were.)
+      const me = prev.currentUserId;
+      const voted = (r: Answer): Answer => {
+        const was = me && touched.has(`vote:${r.id}`) ? prev.answers.find((a) => a.id === r.id) : undefined;
+        return was ? withVote(r, me!, was.votedBy[me!]) : r;
+      };
+      const fresh = new Map(replies.map((r) => [r.id, voted(r)]));
       const whole = replies.length < 1000;
       const keep = (a: Answer) => !whole || saving.has(a.id) || answerSaves.current.has(a.id) || Date.parse(a.createdAt) >= asked;
       const kept = prev.answers.flatMap((a) => (a.questionId !== questionId ? [a] : fresh.has(a.id) ? [fresh.get(a.id)!] : keep(a) ? [a] : []));
@@ -8727,13 +8735,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const me = stateRef.current.currentUserId;
       saving ? haptics.tap() : haptics.untap();
       if (live(me, postId)) {
-        inTurn(key, () => remote.setSaved(postId, me!, saving), () => {
+        saveSwitch(key, me!, !saving, saving, () => remote.setSaved(postId, me!, saving), (has) => {
           asked.current.delete(key);
           setState((prev) => ({
             ...prev,
-            saved: { ...prev.saved, postIds: saving ? prev.saved.postIds.filter((id) => id !== postId) : prev.saved.postIds.includes(postId) ? prev.saved.postIds : [postId, ...prev.saved.postIds] },
+            saved: { ...prev.saved, postIds: !has ? prev.saved.postIds.filter((id) => id !== postId) : prev.saved.postIds.includes(postId) ? prev.saved.postIds : [postId, ...prev.saved.postIds] },
             // The public tally back too, as a like's is (toggleLike): a clip's save count and the feed's ranking read it.
-            posts: prev.posts.map((p) => (p.id === postId ? { ...p, savedBy: withOrWithout(p.savedBy ?? [], me!, !saving) } : p)),
+            posts: prev.posts.map((p) => (p.id === postId ? { ...p, savedBy: withOrWithout(p.savedBy ?? [], me!, has) } : p)),
           }));
         });
       }
