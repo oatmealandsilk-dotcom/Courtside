@@ -8,6 +8,7 @@ import { MenuSheet, type MenuSheetItem } from '@/components/MenuSheet';
 import { Bone, Breathing } from '@/components/Skeleton';
 import { Tappable } from '@/components/Tappable';
 import { Button, EmptyState, Screen } from '@/components/ui';
+import { GuestCoach } from '@/features/coaching/GuestCoach';
 import { statusLabel, usePaidBooking } from '@/features/coaching/bookings';
 import { useMessageReady } from '@/features/messages/useMessageReady';
 import { afterReport } from '@/features/moderation/reportThanks';
@@ -43,7 +44,7 @@ import { shownName } from '@/features/people/shownName';
 export function CoachPage() {
   const styles = useThemedStyles(styleDefinitions);
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { coaches, users, coachingRequests, coachQuestions, coachReplies, coachResults, coachReviews, currentUserId: me, reportedIds, blockedIds, actions, error, remoteLoaded } = useApp();
+  const { coaches, users, coachingRequests, coachQuestions, coachReplies, coachResults, coachReviews, currentUserId: me, reportedIds, blockedIds, actions, error, remoteLoaded, isGuest } = useApp();
   // Paid booking is not part of this release (owner, Oct 3): until it is, only admins see prices and booking.
   const paid = usePaidBooking();
   const opened = useOpenedQuestions();
@@ -88,6 +89,7 @@ export function CoachPage() {
       <Screen title="Coach" compactTitle onBack={() => goBack('/coaches')}>
         {loading ? <Place />
           : failed ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load this coach" body="Check your connection and try again." action={{ label: retrying ? 'Trying…' : 'Try again', onPress: retry }} />
+          : isGuest ? <GuestCoach id={String(id ?? '')} />
           : <EmptyState icon="alert-circle-outline" title="Coach not found" body="They may have paused their listing." action={wayOn.toCoaching} />}
       </Screen>
     );

@@ -86,7 +86,11 @@ function useInvitePicks({ picked, onPicked }: Picks) {
     if (fresh.length > room) setNote(full);
     else if (left) setNote(`${left} ${left === 1 ? 'person' : 'people'} in that group can’t be invited yet.`);
   };
-  return { toggle, toggleGroup, canInvite, note, setNote };
+  // Someone under 18 already follows people: what puts a player here is their follow back.
+  const none = teen ? 'Players you follow who follow you back show up here.' : 'Follow players and they show up here.';
+  // (Beside a search box, that too is a way.)
+  const noneFound = teen ? none : 'Follow players and they show up here, or search by name.';
+  return { toggle, toggleGroup, canInvite, note, setNote, none, noneFound };
 }
 
 /** `only`: the people of the one group the hit is for; nobody else can be asked. */
@@ -131,7 +135,7 @@ export function InviteFaces({ picked, onPicked, first, today, only, nudged, onSe
   const rows = width < 360 ? 4 : 5;
   const { users } = useApp();
   const { likely } = useChoices(first, today, only);
-  const { toggle, canInvite, note } = useInvitePicks({ picked, onPicked });
+  const { toggle, canInvite, note, none } = useInvitePicks({ picked, onPicked });
   // The few stay where they are as you tap Invite: only someone picked elsewhere takes a place, from the last not picked.
   const base = likely.filter((c) => picked.includes(c.user.id) || canInvite(c.user.id)).slice(0, rows);
   const extra = picked.filter((id) => !base.some((c) => c.user.id === id))
@@ -170,7 +174,7 @@ export function InviteFaces({ picked, onPicked, first, today, only, nudged, onSe
           );
         })}
       </View>
-      {!shown.length ? <Text style={styles.quiet}>{only ? 'Nobody else is in this group yet.' : 'Follow players and they show up here.'}</Text> : null}
+      {!shown.length ? <Text style={styles.quiet}>{only ? 'Nobody else is in this group yet.' : none}</Text> : null}
       {more > 0 ? <Text style={styles.quiet}>{`and ${more} more added`}</Text> : null}
       {note ? <Text accessibilityLiveRegion="polite" style={styles.quiet}>{note}</Text> : null}
     </View>
@@ -198,7 +202,7 @@ function InviteList({ focus, onClose, picked, onPicked, first, today, only }: Pi
   const { findable, hidden } = useFindable();
   const { users, currentUserId, feedGroups, feedGroupsOn, actions } = useApp();
   const { playWith, following } = useChoices(first, today, only);
-  const { toggle, toggleGroup, canInvite, note, setNote } = useInvitePicks({ picked, onPicked });
+  const { toggle, toggleGroup, canInvite, note, setNote, noneFound } = useInvitePicks({ picked, onPicked });
   const [query, setQuery] = useState('');
   const box = useRef<TextInput>(null);
   useEffect(() => {
@@ -244,18 +248,22 @@ function InviteList({ focus, onClose, picked, onPicked, first, today, only }: Pi
   const groupRow = ({ g, ids }: { g: FeedGroup; ids: ID[] }) => {
     const open = ids.filter((id) => findable(users.find((u) => u.id === id)) && canInvite(id));
     const all = open.length > 0 && open.every((id) => picked.includes(id));
+    // Nobody in it can be asked yet: said as a person's row says it, not with an Add all that only answers no.
+    const locked = !open.length;
     return (
-      <Pressable key={g.id} accessibilityRole="checkbox" accessibilityState={{ checked: all }} accessibilityLabel={`Invite everyone in ${g.name}, ${ids.length} ${ids.length === 1 ? 'player' : 'players'}`}
+      <Pressable key={g.id} accessibilityRole="checkbox" accessibilityState={{ checked: all }} accessibilityLabel={`Invite everyone in ${g.name}, ${locked ? 'Can’t invite yet' : `${ids.length} ${ids.length === 1 ? 'player' : 'players'}`}`}
         onPress={() => { void toggleGroup(ids); }} style={({ pressed }) => [styles.row, pressed && styles.dim]}>
-        <GroupTile name={g.name} look={g.look} size={44} />
+        <View style={locked ? styles.faded : undefined}><GroupTile name={g.name} look={g.look} size={44} /></View>
         <View style={styles.words}>
           <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.name} numberOfLines={1}>{g.name}</Text>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.line}>{`${ids.length} ${ids.length === 1 ? 'player' : 'players'}`}</Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.line}>{locked ? 'Can’t invite yet' : `${ids.length} ${ids.length === 1 ? 'player' : 'players'}`}</Text>
         </View>
-        <View style={[styles.pill, styles.pillQuiet, all && styles.pillOn]}>
-          {all ? <Ionicons name="checkmark" size={15} color={colors.text} /> : null}
-          <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.pillText, styles.pillTextQuiet, all && styles.pillTextOn]}>{all ? 'Added' : 'Add all'}</Text>
-        </View>
+        {locked ? <><Ionicons name="lock-closed" size={14} color={colors.textFaint} /><View style={styles.tick} /></> : (
+          <View style={[styles.pill, styles.pillQuiet, all && styles.pillOn]}>
+            {all ? <Ionicons name="checkmark" size={15} color={colors.text} /> : null}
+            <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.pillText, styles.pillTextQuiet, all && styles.pillTextOn]}>{all ? 'Added' : 'Add all'}</Text>
+          </View>
+        )}
       </Pressable>
     );
   };
@@ -295,7 +303,7 @@ function InviteList({ focus, onClose, picked, onPicked, first, today, only }: Pi
           </View>
         ) : null}
         {term ? part('Players', found) : <>{part('People you play with', playWith)}{part(only ? 'In the group' : 'People you follow', following)}</>}
-        {nothing ? <Text style={[styles.quiet, styles.none]}>{term ? `Nobody matches “${query.trim()}”.` : only ? 'Nobody else is in this group yet.' : 'Follow players and they show up here, or search by name.'}</Text> : null}
+        {nothing ? <Text style={[styles.quiet, styles.none]}>{term ? `Nobody matches “${query.trim()}”.` : only ? 'Nobody else is in this group yet.' : noneFound}</Text> : null}
       </ScrollView>
       <InkButton label={picked.length ? `Done · ${picked.length} added` : 'Done'} onPress={onClose} />
     </View>
