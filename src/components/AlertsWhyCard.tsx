@@ -5,7 +5,7 @@ import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reani
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Submit } from '@/components/sheet/SheetForm';
-import { InkButton, PlainActions, TextAction, plainFoot, plainSheet, plainText } from '@/components/plain/Plain';
+import { InkButton, PlainActions, TextAction, plainFoot, plainSheet, plainSheetBox, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale, buttonShape, colors, radius, spacing, typography } from '@/theme';
@@ -125,7 +125,7 @@ const styleDefinitions = StyleSheet.create({
   pressed: { transform: [{ scale: 0.99 }] },
   // No boxes: a sheet from the foot, the words in the plain look.
   plainLayer: { justifyContent: 'flex-end', alignItems: 'stretch', paddingHorizontal: 0, paddingBottom: 0 },
-  plainBox: { maxWidth: '100%' as unknown as number },
+  plainBox: { ...plainSheetBox },
   plainSheet: { ...plainSheet, flexShrink: 1 },
   plainTitle: { ...plainText.titleLg },
   plainReasons: { marginTop: spacing.lg },

@@ -10,7 +10,7 @@ import { CourtFromAbove } from '@/components/place/CourtTile';
 import { POP_FROM_SCALE, POP_IN, POP_OUT, POP_SETTLE_MS, POP_SPRING } from '@/components/popMotion';
 import { Submit } from '@/components/sheet/SheetForm';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { InkButton, PlainActions, TextAction, plainFoot, plainSheet, plainText } from '@/components/plain/Plain';
+import { InkButton, PlainActions, TextAction, plainFoot, plainSheet, plainSheetBox, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { forced } from '@/features/noBoxes/demoForce';
 import { askCourtTime } from '@/features/places/courtTime';
@@ -487,7 +487,7 @@ const styleDefinitions = StyleSheet.create({
   notNowOff: { color: colors.textFaint },
   fine: { ...typography.small, fontSize: 12, color: colors.textFaint, textAlign: 'center', marginTop: 2 },
   plainLayer: { justifyContent: 'flex-end', alignItems: 'stretch', paddingHorizontal: 0, paddingBottom: 0 },
-  plainBox: { maxWidth: '100%' as unknown as number },
+  plainBox: { ...plainSheetBox },
   plainSheet: { ...plainSheet, overflow: 'visible' },
   plainWords: { alignItems: 'stretch' },
   plainTitle: { ...plainText.titleLg, textAlign: 'left' },
