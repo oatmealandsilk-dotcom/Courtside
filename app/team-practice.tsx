@@ -2,12 +2,15 @@ import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import Animated, { FadeIn, LayoutAnimationConfig } from 'react-native-reanimated';
 
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { FaceLink } from '@/components/FaceLink';
 import { MenuSheet } from '@/components/MenuSheet';
+import { PickBox, PickOver, PickWords } from '@/components/PickEase';
 import { InkButton } from '@/components/plain/Plain';
 import { Avatar, Button, EmptyState, Field, Screen } from '@/components/ui';
+import { Fold, FoldList } from '@/components/ui/Fold';
 import type { FeedGroup, ID, TeamPractice, TeamPracticePlayer } from '@/data/types';
 import { groupFailed } from '@/features/groups/groupFailed';
 import { shownName } from '@/features/people/shownName';
@@ -138,7 +141,7 @@ function WhosComing({ practice: p, group, onHere }: { practice: TeamPractice; gr
       <View key={x.id} style={styles.row}>
         <FaceLink userId={x.id} name={u.name}><Avatar grey name={u.name} seed={u.seed} uri={u.uri} size={40} /></FaceLink>
         <View style={styles.who}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.name}>{u.name}</Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={2} style={styles.name}>{u.name}</Text>
           {x.coming === false && x.why ? <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={3} style={styles.why}>{x.why}</Text> : null}
         </View>
         {end}
@@ -159,51 +162,48 @@ function WhosComing({ practice: p, group, onHere }: { practice: TeamPractice; gr
           <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={styles.big}>{p.calledOff ? 'Called off' : `${count.coming} of ${p.team} coming`}</Text>
           {p.team ? (
             <View accessible accessibilityLabel={`${count.coming} coming, ${count.cant} can’t come, ${count.waiting} haven’t answered`} style={styles.bar}>
-              {p.team <= 24 ? [...coming, ...cant, ...waiting].map((x) => <View key={x.id} style={[styles.bit, x.coming ? styles.bitYes : x.coming === false ? styles.bitNo : null]} />)
+              {p.team <= 24 ? [...coming, ...cant, ...waiting].map((x, i) => <PickBox key={i} style={[styles.bit, x.coming ? styles.bitYes : x.coming === false ? styles.bitNo : null]} />)
                 : ([[count.coming, styles.bitYes], [count.cant, styles.bitNo], [count.waiting, null]] as const).map(([n, look], i) => (n ? <View key={i} style={[styles.bit, look, { flex: n }]} /> : null))}
             </View>
           ) : null}
         </View>
 
-        {onHere ? <Button full variant="secondary" label="Mark who’s here" onPress={onHere} /> : null}
+        {onHere ? <InkButton tone="quiet" label="Mark who’s here" onPress={onHere} /> : null}
         {!p.team ? (
           <EmptyState icon="people-outline" title="Your team isn’t here yet" body="Send them the group’s link. They ask to join, you say yes, and they show up in this list."
             action={{ label: 'Invite your team', onPress: () => router.push({ pathname: '/group-invite', params: { id: p.groupId } }) }} />
         ) : null}
 
-        {waiting.length ? (
-          <View>
-            <View style={styles.sectionRow}>
-              <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.section}>{open ? `Waiting on ${waiting.length}` : `Never answered · ${waiting.length}`}</Text>
-              {open ? <InkButton small label={reminded ? 'Reminded' : waiting.length === 1 ? `Remind ${person(waiting[0].id).first}` : waiting.length === 2 ? 'Remind both' : `Remind all ${waiting.length}`} loading={busy} disabled={reminded} onPress={() => { void remind(); }} /> : null}
-            </View>
-            {waiting.map((x) => row(x, open ? <View style={styles.pills}>{pill(x, true)}{pill(x, false)}</View> : null))}
+        {/* A player who answers leaves one part for another: the row folds away and the next part opens, nothing jumps. */}
+        <Fold open={waiting.length > 0} gap={spacing.xl}>
+          <View style={styles.sectionRow}>
+            <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.section}>{open ? `Waiting on ${waiting.length}` : `Never answered · ${waiting.length}`}</Text>
+            {open ? <InkButton small label={reminded ? 'Reminded' : waiting.length === 1 ? `Remind ${person(waiting[0].id).first}` : waiting.length === 2 ? 'Remind both' : `Remind all ${waiting.length}`} loading={busy} disabled={reminded} onPress={() => { void remind(); }} /> : null}
           </View>
-        ) : null}
+          <FoldList items={waiting} keyOf={(x) => x.id} render={(x) => row(x, open ? <View style={styles.pills}>{pill(x, true)}{pill(x, false)}</View> : null)} />
+        </Fold>
 
-        {cant.length ? (
-          <View>
-            <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.section}>Can’t come</Text>
-            {cant.map((x) => row(x, open ? pill(x, true) : null))}
-          </View>
-        ) : null}
+        <Fold open={cant.length > 0} gap={spacing.xl}>
+          <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.section}>Can’t come</Text>
+          <FoldList items={cant} keyOf={(x) => x.id} render={(x) => row(x, open ? pill(x, true) : null)} />
+        </Fold>
 
-        {coming.length ? (
-          <View>
-            <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.section}>Coming</Text>
-            <Faces>
+        <Fold open={coming.length > 0} gap={spacing.xl}>
+          <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.section}>Coming</Text>
+          <Faces>
+            <LayoutAnimationConfig skipEntering>
               {coming.map((x) => {
                 const u = person(x.id);
                 return (
-                  <View key={x.id} style={styles.face}>
+                  <Animated.View key={x.id} entering={FadeIn.duration(220)} style={styles.face}>
                     <FaceLink userId={x.id} name={u.name}><Avatar grey name={u.name} seed={u.seed} uri={u.uri} size={58} /></FaceLink>
                     <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={styles.faceName}>{u.first}</Text>
-                  </View>
+                  </Animated.View>
                 );
               })}
-            </Faces>
-          </View>
-        ) : null}
+            </LayoutAnimationConfig>
+          </Faces>
+        </Fold>
 
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.fine}>{[p.place.name, p.courts ? `${p.courts} ${p.courts === 1 ? 'court' : 'courts'}` : '', p.maxPlayers ? `${p.maxPlayers} players at most` : ''].filter(Boolean).join(' · ')}{p.note ? `\n${p.note}` : ''}</Text>
       </ScrollView>
@@ -241,11 +241,14 @@ function RollCall({ practice: p, onList }: { practice: TeamPractice; onList: () 
     return (
       <Pressable key={x.id} accessibilityRole="checkbox" accessibilityLabel={`${u.name} is here`} accessibilityState={{ checked: on }} aria-checked={on} onPress={() => flip(x.id)} style={({ pressed }) => [styles.face, pressed && styles.dim]}>
         <View>
-          <Avatar grey name={u.name} seed={u.seed} uri={u.uri} size={58} style={on ? styles.here : styles.away} />
+          <Avatar grey name={u.name} seed={u.seed} uri={u.uri} size={58} style={styles.away} />
           {/* A photo covers the black, so the tick says it too. */}
-          {on ? <View style={styles.tick}><Ionicons name="checkmark" size={13} color={colors.bg} /></View> : null}
+          <PickOver on={on}>
+            <Avatar grey name={u.name} seed={u.seed} uri={u.uri} size={58} style={styles.here} />
+            <View style={styles.tick}><Ionicons name="checkmark" size={13} color={colors.bg} /></View>
+          </PickOver>
         </View>
-        <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={[styles.faceName, !on && styles.faceOff]}>{u.first}</Text>
+        <PickWords maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={[styles.faceName, !on && styles.faceOff]}>{u.first}</PickWords>
       </Pressable>
     );
   };
@@ -299,15 +302,15 @@ function PlayerView({ practice: p, group }: { practice: TeamPractice; group?: Fe
             <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={styles.big}>{p.calledOff ? 'Called off' : whenWords(p).replace(' at ', ', ')}</Text>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.when}>{p.calledOff ? `${whenWords(p)}, ` : `Until ${clockWords(new Date(endOf(p)))}, `}{p.place.name}</Text>
           </View>
-          {open && p.answer === false ? (
+          <Fold open={open && p.answer === false} gap={spacing.xl}>
             <View style={styles.whyBox}>
-              <Field label="Why can’t you come?" value={why} onChangeText={(v) => setWhy(v.slice(0, 80))} maxLength={80} placeholder="Sick, away, a test" accessibilityLabel="Why can’t you come?" />
+              <Field well label="Why can’t you come?" value={why} onChangeText={(v) => setWhy(v.slice(0, 80))} maxLength={80} placeholder="Sick, away, a test" accessibilityLabel="Why can’t you come?" />
               <View style={styles.whyRow}>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.fine, styles.fill]}>Only your coach sees this.</Text>
                 <InkButton small label={p.why && p.why === why.trim() ? 'Sent' : 'Tell your coach'} loading={busy !== null} disabled={why.trim() === (p.why ?? '')} onPress={() => { void answer(false, why); }} />
               </View>
             </View>
-          ) : null}
+          </Fold>
           <View>
             {line('Coach', coach.name)}
             {p.courts ? line('Courts', String(p.courts)) : null}
@@ -316,7 +319,7 @@ function PlayerView({ practice: p, group }: { practice: TeamPractice; group?: Fe
           </View>
         </View>
       </ScrollView>
-      {open ? <Foot><AnswerButtons practice={p} />{p.answer === null ? <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.fine, styles.center]}>If you can’t, only your coach sees why.</Text> : null}</Foot> : null}
+      {open ? <Foot><AnswerButtons practice={p} here /><Fold open={p.answer === null} gap={spacing.sm}><Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.fine, styles.center]}>If you can’t, only your coach sees why.</Text></Fold></Foot> : null}
     </>
   );
 }
@@ -346,8 +349,9 @@ const styleDefinitions = StyleSheet.create({
   pills: { flexDirection: 'row', gap: spacing.sm },
   pill: { height: 38, paddingHorizontal: 15, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
   pillText: { ...typography.smallStrong, color: colors.text },
-  faces: { flexDirection: 'row', flexWrap: 'wrap', rowGap: spacing.lg, paddingTop: spacing.sm },
-  face: { width: '25%', alignItems: 'center', gap: 6, paddingHorizontal: 2 },
+  // A little past the page's edges, so the first face stands near the words above it.
+  faces: { flexDirection: 'row', flexWrap: 'wrap', rowGap: spacing.lg, paddingTop: spacing.sm, marginHorizontal: -spacing.md },
+  face: { width: '25%', maxWidth: 104, alignItems: 'center', gap: 6, paddingHorizontal: 2 },
   faceName: { ...typography.small, color: colors.text, maxWidth: '100%' },
   faceOff: { color: colors.textMuted },
   here: { backgroundColor: colors.text },

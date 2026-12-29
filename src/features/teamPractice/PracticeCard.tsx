@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
+import { InkButton } from '@/components/plain/Plain';
 import { Button } from '@/components/ui';
 import type { TeamPractice } from '@/data/types';
 import { photoFor } from '@/components/hits/CourtTop';
@@ -45,17 +46,22 @@ export function useAnswer(p: TeamPractice | undefined) {
   return { answer, busy };
 }
 
-/** I'm in / Can't make it. Answered, the one you picked stays dark and the other is a tap away. */
-export function AnswerButtons({ practice }: { practice: TeamPractice }) {
+/**
+ * I'm in / Can't make it. Answered, the one you picked turns dark and the other is a tap away. `here`: on the practice's
+ * own page, where the reason is asked for; from a card, saying no opens that page. `card`: on the grey card, the quiet one
+ * is the page's own color.
+ */
+export function AnswerButtons({ practice, here = false, card = false }: { practice: TeamPractice; here?: boolean; card?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const { answer, busy } = useAnswer(practice);
   const said = practice.answer;
+  const quiet = card ? styles.quietOnCard : null;
   return (
     <View style={styles.answers}>
-      <View style={styles.answer}><Button full variant={said === false ? 'secondary' : 'primary'} label={said ? 'You’re in' : 'I’m in'} loading={busy === true} disabled={busy !== null} onPress={() => { if (!said) void answer(true); }} /></View>
-      <View style={styles.answer}><Button full variant={said === false ? 'primary' : 'secondary'} label={said === false ? 'You can’t come' : 'Can’t make it'} loading={busy === false} disabled={busy !== null}
+      <InkButton tone={said === false ? 'quiet' : 'ink'} label={said ? 'You’re in' : 'I’m in'} loading={busy === true} onPress={() => { if (!said) void answer(true); }} style={[styles.answer, said === false && quiet]} />
+      <InkButton tone={said === false ? 'ink' : 'quiet'} label={said === false ? 'You can’t come' : 'Can’t make it'} loading={busy === false} style={[styles.answer, said !== false && quiet]}
         // Then its page, where the reason goes.
-        onPress={() => { if (said === false) openPractice(practice); else void answer(false).then((ok) => { if (ok) openPractice(practice); }); }} /></View>
+        onPress={() => { if (said !== false) void answer(false).then((ok) => { if (ok && !here) openPractice(practice); }); else if (!here) openPractice(practice); }} />
     </View>
   );
 }
@@ -74,7 +80,7 @@ export function PracticeCard({ practice, style }: { practice: TeamPractice; styl
         <View style={styles.act}>
           {practice.yours
             ? <Button full label="See who’s coming" onPress={() => openPractice(practice)} />
-            : <><AnswerButtons practice={practice} /><View style={styles.more}><Button full variant="ghost" label="See the details" onPress={() => openPractice(practice)} /></View></>}
+            : <><AnswerButtons practice={practice} card /><View style={styles.more}><Button full variant="ghost" label="See the details" onPress={() => openPractice(practice)} /></View></>}
         </View>
       </View>
     </View>
@@ -90,5 +96,6 @@ const styleDefinitions = StyleSheet.create({
   act: { marginTop: spacing.lg },
   more: { marginTop: spacing.xs, marginBottom: -spacing.sm },
   answers: { flexDirection: 'row', gap: spacing.sm },
-  answer: { flex: 1, minWidth: 0 },
+  answer: { flex: 1, minWidth: 0, paddingHorizontal: spacing.sm },
+  quietOnCard: { backgroundColor: colors.bg },
 });

@@ -311,7 +311,8 @@ function DialogBox({ header, children, onDismissed, closeSignal, fitContent, onS
         style={{
           position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%, -50%)',
           width: 'min(520px, calc(100% - 48px))',
-          ...(fitContent ? { maxHeight: 'min(80vh, 720px)' } : { height: 'min(78vh, 680px)' }),
+          // In a short window (a phone on its side) it takes nearly all of it: under a held foot, 78% left one line to read.
+          ...(fitContent ? { maxHeight: 'min(max(80vh, min(100vh - 24px, 460px)), 720px)' } : { height: 'min(max(78vh, min(100vh - 24px, 460px)), 680px)' }),
           backgroundColor: colors.bg,
           borderRadius: corner(22),
           overflow: 'hidden',

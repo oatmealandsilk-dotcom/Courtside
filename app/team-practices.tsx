@@ -3,7 +3,8 @@ import { StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { CourtSpinner } from '@/components/CourtSpinner';
-import { Button, EmptyState, Screen } from '@/components/ui';
+import { EmptyState, Screen } from '@/components/ui';
+import { InkButton } from '@/components/plain/Plain';
 import { PracticeCard } from '@/features/teamPractice/PracticeCard';
 import { PracticeRow } from '@/features/teamPractice/PracticeRow';
 import { useTeamPractices } from '@/features/teamPractice/useTeamPractices';
@@ -49,7 +50,7 @@ export default function TeamPracticesPage() {
                     {after.map((p, i) => <PracticeRow key={practiceKey(p)} practice={p} line={i > 0} />)}
                   </View>
                 ) : null}
-                {admin ? <Button full variant="secondary" label="Schedule another practice" onPress={schedule} /> : null}
+                {admin ? <InkButton tone="quiet" label="Schedule another practice" onPress={schedule} /> : null}
               </View>
             )}
     </Screen>

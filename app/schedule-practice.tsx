@@ -8,6 +8,7 @@ import { CourtSearch, type CourtsState } from '@/components/CourtSearch';
 import { DragSheet } from '@/components/DragSheet';
 import { CourtTop, useCourtTop } from '@/components/hits/CourtTop';
 import { Line, PickRow, Row, WhereList, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
+import { HitUp } from '@/components/hits/HitUp';
 import { WHEEL_ROW, WHEEL_ROWS, Wheel } from '@/components/hits/WhenWheel';
 import { Fine, Submit, formBody } from '@/components/sheet/SheetForm';
 import { Field } from '@/components/ui';
@@ -75,7 +76,7 @@ export default function SchedulePractice() {
 
 function PracticeSheet({ group, was }: { group: FeedGroup; was?: TeamPractice }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { currentUser, detectedCoords, teamPractices, actions } = useApp();
+  const { users, currentUser, detectedCoords, teamPractices, actions } = useApp();
   const [closeSignal, setCloseSignal] = useState(0);
   const close = () => setCloseSignal((n) => n + 1);
 
@@ -167,21 +168,34 @@ function PracticeSheet({ group, was }: { group: FeedGroup; was?: TeamPractice })
       });
       haptics.commit();
       saved.current = true;
-      close();
+      if (was) { close(); return; }
+      // Said in the sheet itself, as a hit that went up is, and then it goes by itself.
+      setUp(true);
+      leaving.current = setTimeout(close, 3200);
     } catch (e) { setError(e instanceof Error ? e.message : 'That didn’t go through.'); } finally { setSaving(false); }
   };
-  const done = () => {
-    // Alerts go out from about 9:30am to 7:30pm: one that starts before the next of those gets none.
+  const [up, setUp] = useState(false);
+  // As it was when the sheet opened: scheduling a practice turns asking on, and the words stay while the sheet goes.
+  const [asked] = useState(group.ask);
+  const leaving = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(leaving.current), []);
+  // Alerts go out from about 9:30am to 7:30pm: one that starts before the next of those gets none.
+  const soon = () => {
     const starting = new Date(first); starting.setMinutes(mins);
     const nextAlert = new Date(); if (nextAlert.getHours() >= 19) nextAlert.setDate(nextAlert.getDate() + 1);
     if (nextAlert.getHours() >= 19 || nextAlert.getHours() < 10) nextAlert.setHours(10, 0, 0, 0); else nextAlert.setHours(nextAlert.getHours() + 1);
-    const soon = starting < nextAlert;
+    return starting < nextAlert;
+  };
+  const done = () => {
+    clearTimeout(leaving.current);
     goBack(`/g/${group.id}`);
     if (!saved.current) return;
-    showToast({ title: was ? 'Practice changed' : 'Practice scheduled', body: was ? 'If the day, time or court moved, players who said yes get an alert, at most one every 10 minutes.' : soon ? 'Your team can answer now. The first one is too soon for a phone alert, so tell them yourself too.' : 'Your team can answer now. They also get a phone alert before each one.', icon: 'checkmark-circle-outline' });
+    if (was) showToast({ title: 'Practice changed', body: 'If the day, time or court moved, players who said yes get an alert, at most one every 10 minutes.', icon: 'checkmark-circle-outline' });
     // The practice you had open may be on a day it no longer has.
-    if (!was) router.push({ pathname: '/team-practices', params: { group: group.id } });
+    else router.push({ pathname: '/team-practices', params: { group: group.id } });
   };
+
+  const whenTitle = `${days.length === 7 ? 'Every day' : daysWords(days)}, ${clockWords(atMinutes(mins))}`;
 
   // ---- The lines, one open at a time ----
   const [openLine, setOpenLine] = useState<LineName | null>(null);
@@ -216,7 +230,7 @@ function PracticeSheet({ group, was }: { group: FeedGroup; was?: TeamPractice })
         <KeyboardScrollContext.Provider value={keyboard.reveal}>
           <Animated.ScrollView ref={keyboard.scroller} onScroll={court.onScroll} scrollEventThrottle={16} style={styles.scroll} contentContainerStyle={[styles.form, { paddingTop: court.lead + spacing.xs }]} keyboardShouldPersistTaps="handled"
             onScrollBeginDrag={keyboard.letGo} onContentSizeChange={(_w, h) => { keyboard.contentChanged(); setFormH(Math.ceil(h)); }}>
-            <Line name="When" big {...line('when')} title={`${days.length === 7 ? 'Every day' : daysWords(days)}, ${clockWords(atMinutes(mins))}`}>
+            <Line name="When" big {...line('when')} title={whenTitle}>
               <View style={styles.days} accessibilityLabel="Days of the week">
                 {WEEKDAYS.map((w, i) => {
                   const on = days.includes(i + 1);
@@ -254,9 +268,11 @@ function PracticeSheet({ group, was }: { group: FeedGroup; was?: TeamPractice })
         </KeyboardScrollContext.Provider>
         <View style={styles.footer} onLayout={(e) => setFootH(Math.ceil(e.nativeEvent.layout.height))}>
           {error ? <Text style={styles.error}>{error}</Text> : null}
-          <Submit radius={28} label={was ? 'Save changes' : 'Schedule practice'} onPress={() => { void save(); }} disabled={!place || tooEarly} busy={saving} waiting={!place ? 'Pick the court' : 'It ends before it starts'} onWaiting={() => { if (!place && openLine !== 'where') toggle('where'); }} />
-          <Fine>{group.ask ? `Only people in ${group.name} can see it.` : `Only people in ${group.name} can see it. New people have to ask to join from now on, or be invited by someone in it.`}</Fine>
+          <Submit radius={28} label={up ? 'Scheduled' : was ? 'Save changes' : 'Schedule practice'} done={up} onPress={() => { void save(); }} disabled={!place || tooEarly} busy={saving} waiting={!place ? 'Pick the court' : 'It ends before it starts'} onWaiting={() => { if (!place && openLine !== 'where') toggle('where'); }} />
+          <Fine>{asked ? `Only people in ${group.name} can see it.` : `Only people in ${group.name} can see it. New people have to ask to join from now on, or be invited by someone in it.`}</Fine>
         </View>
+        {up ? <HitUp title="Practice is scheduled." said={soon() ? 'Your team can answer now. The first one is too soon for a phone alert, so tell them yourself too.' : 'Your team can answer now. They get a phone alert before each one.'}
+          me={null} invited={users.filter((u) => u.id !== currentUser?.id && group.members.some((m) => m.id === u.id))} waits when={whenTitle} where={place?.name ?? ''} lead={court.lead} onDone={close} /> : null}
       </View>
     </DragSheet>
   );
@@ -287,7 +303,7 @@ const styleDefinitions = StyleSheet.create({
   scroll: { flex: 1, minHeight: 0 },
   form: { ...formBody, paddingTop: spacing.xs, paddingBottom: spacing.lg, gap: 0 },
   rows: { marginTop: spacing.md },
-  footer: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.sm, gap: spacing.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, backgroundColor: colors.bg },
+  footer: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.sm, gap: 20, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, backgroundColor: colors.bg },
   error: { ...typography.small, color: colors.danger, textAlign: 'center' },
   dim: { opacity: PRESS_DIM },
   days: { flexDirection: 'row', gap: 5 },

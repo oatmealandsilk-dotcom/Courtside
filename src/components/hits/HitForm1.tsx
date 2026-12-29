@@ -6,6 +6,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
 import type { FoldTogether } from '@/components/ui/Fold';
+import { useShowOpened } from '@/components/ui/useShowOpened';
 import { Collapse } from '@/components/ui/Collapse';
 import { Toggle } from '@/components/ui/Toggle';
 import { InkButton } from '@/components/plain/Plain';
@@ -68,8 +69,9 @@ export function Line({ name, says, title, big = false, state, together, onToggle
   const open = state === 'open';
   // The narrowest phones: "Tomorrow, 12:30pm" stays on one line.
   const small = useWindowDimensions().width < 360;
+  const box = useShowOpened(open, LINE_MS);
   return (
-    <View onLayout={onLayout}>
+    <View ref={box} collapsable={false} onLayout={onLayout}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${name}: ${says ?? title}`}
         accessibilityHint={open ? 'Folds it away' : 'Opens the choices'} onPress={onToggle} style={({ pressed }) => [styles.head, big && styles.headBig, pressed && styles.dim]}>
         <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={2} style={[styles.title, big && styles.titleBig, big && small && styles.titleSmall, nudged && styles.titleNudged]}>{title}</Text>
@@ -92,10 +94,11 @@ export function Row({ label, value, control, state = 'rest', together, onToggle,
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const open = state === 'open';
+  const box = useShowOpened(open, LINE_MS);
   const words = <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.rowLabel}>{label}</Text>;
   if (!onToggle) return <View onLayout={onLayout} style={[styles.rowWrap, styles.row]}>{words}{control}</View>;
   return (
-    <View onLayout={onLayout} style={styles.rowWrap}>
+    <View ref={box} collapsable={false} onLayout={onLayout} style={styles.rowWrap}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${label}: ${value ?? ''}`} accessibilityHint={open ? 'Folds it away' : 'Opens the choices'}
         onPress={onToggle} style={({ pressed }) => [styles.row, pressed && styles.dim]}>
         {words}

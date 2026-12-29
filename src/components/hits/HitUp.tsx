@@ -19,23 +19,23 @@ const FACES = 7;
  * up" and who it went to (Dec 28, owner: "I want to feel like a rewarding experience a little bit … crazy rewarding" but
  * not "homework"; then, of a tick in a disc and dashed seats: "seems too AI"). Nothing bounces, no confetti.
  */
-export function HitUp({ name, me, invited, waits, when, where, lead = 0, onDone }: { name?: string; me?: User | null; /** The people the server really invited. */ invited: User[]; /** Somebody can join: false when it is for invites only and none went. */ waits: boolean; when: string; where: string; /** Room for the court photo over it (useCourtTop). */ lead?: number; onDone: () => void }) {
+export function HitUp({ title = 'Your hit is up.', said, name, me, invited, waits, when, where, lead = 0, onDone }: { /** What went up, when it isn't a hit ("Practice is scheduled."). */ title?: string; /** The line under it, in place of who we'll hear from. */ said?: string; name?: string; me?: User | null; /** The people the server really invited. */ invited: User[]; /** Somebody can join: false when it is for invites only and none went. */ waits: boolean; when: string; where: string; /** Room for the court photo over it (useCourtTop). */ lead?: number; onDone: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   // Everyone asked, more of them than there are spots too ("Schedule and invite 3" for one spot is not only the first).
   const coming = invited;
   const names = coming.map((u) => u.name.split(' ')[0]);
   const who = names.length > 2 ? `${names[0]} and ${names.length - 1} others` : names.join(' and ');
-  const line = coming.length ? `We’ll tell you when ${who} ${names.length === 1 ? 'answers' : 'answer'}.` : 'We’ll tell you when someone’s in.';
-  useEffect(() => { AccessibilityInfo.announceForAccessibility(`Your hit is up. ${name ? `${name}. ` : ''}${when}. ${where}.`); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const line = said ?? (coming.length ? `We’ll tell you when ${who} ${names.length === 1 ? 'answers' : 'answer'}.` : 'We’ll tell you when someone’s in.');
+  useEffect(() => { AccessibilityInfo.announceForAccessibility(`${title} ${name ? `${name}. ` : ''}${when}. ${where}.`); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const seat = (i: number) => FadeIn.duration(240).delay(260 + i * SEAT_MS);
   return (
     <Animated.View entering={FadeIn.duration(220)} style={styles.cover}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Your hit is up. ${name ? `${name}. ` : ''}${when}. ${where}. Close`} onPress={onDone} style={[styles.page, { paddingTop: lead + 10 }]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${title} ${name ? `${name}. ` : ''}${when}. ${where}. Close`} onPress={onDone} style={[styles.page, { paddingTop: lead + 10 }]}>
         {name ? <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={1} style={styles.name}>{name}</Text> : null}
         <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.when}>{when.replace(' at ', ', ')}</Text>
         <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={2} style={styles.where}>{where}</Text>
         <Animated.View entering={FadeInDown.duration(320).delay(140)} style={styles.up}>
-          <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>Your hit is up.</Text>
+          <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>{title}</Text>
           {waits ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.line}>{line}</Text> : null}
         </Animated.View>
         <View style={styles.seats}>
