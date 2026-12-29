@@ -67,6 +67,7 @@ const MAP_CARD_LABEL = mapWords('Map of courts, open hits and friends up to hit'
 // bundler moved the engine (about a megabyte) into the app's first download
 // for everyone, sign-in page included. One door in keeps it out.
 export { snapshotMap } from '@/components/map/snapshotWeb';
+export { openTownMap } from '@/components/map/townMapWeb';
 // The guest's courts-only map (guest mode, Oct 29) comes in through this same door.
 export { GuestCourtsCanvas } from '@/features/guest/GuestCourtsCanvas';
 

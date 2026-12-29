@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Animated, { FadeInLeft, FadeInRight, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -23,14 +23,18 @@ export const ASK_MEASURE = 460;
  * One page of sign-up (ASK_PAGES): the way back and how far along at the top, one question in large type, its answer on the
  * plain page, one button across the foot. `step` names the question: a new one comes in from the side as the last one goes.
  */
-export function AskPage({ count, step, title, lead, onBack, bleed, children, foot }: {
+export function AskPage({ count, step, hello, title, lead, onBack, behind, bleed, children, foot }: {
   count: SetupCount | null;
   step: string;
+  /** Said quietly over the question. */
+  hello?: string;
   title: string;
   lead?: string;
   /** The chevron at the top left; none on a page with nothing behind it. */
   onBack?: () => void;
-  /** Under the answer, from edge to edge, down to the foot (the map, on the page that asks where you play). */
+  /** What the whole page stands on (the map, where you are asked where you play): told where the words end and how tall the foot is. */
+  behind?: (top: number, foot: number) => React.ReactNode;
+  /** Under the answer, from edge to edge, down to the foot. */
   bleed?: React.ReactNode;
   children?: React.ReactNode;
   /** The page's SetupFooter; told whether words run on under it, for its hairline. Null: none. */
@@ -44,14 +48,20 @@ export function AskPage({ count, step, title, lead, onBack, bleed, children, foo
   const way = useWay();
   const { scroller } = keyboard;
   const rise = (i: number) => (still ? undefined : (way > 0 ? FadeInRight : FadeInLeft).delay(i * 60).duration(420).easing(EASE_OUT));
+  // Where the words end, from the page's top, and the foot's height.
+  const [barTall, setBarTall] = useState(0);
+  const [wordsTall, setWordsTall] = useState(0);
+  const [footTall, setFootTall] = useState(0);
+  const top = barTall && wordsTall ? barTall + wordsTall : 0;
   // The next question starts from its top.
   useEffect(() => { scroller.current?.scrollTo({ y: 0, animated: false }); }, [step, scroller]);
   return (
     <KeyboardScrollContext.Provider value={Platform.OS === 'web' ? null : keyboard.reveal}>
       <View style={styles.root}>
+        {behind && top && footTall ? behind(top, footTall) : null}
         <AskGlow />
         <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <View style={[styles.bar, { paddingTop: space.header - spacing.sm }]}>
+          <View onLayout={(e) => setBarTall(Math.round(e.nativeEvent.layout.height))} style={[styles.bar, { paddingTop: space.header - spacing.sm }]}>
             <View style={styles.side}>
               {onBack ? (
                 <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={8} onPress={onBack} style={({ pressed }) => [styles.back, pressed && { opacity: PRESS_DIM }]}>
@@ -72,17 +82,18 @@ export function AskPage({ count, step, title, lead, onBack, bleed, children, foo
             showsVerticalScrollIndicator={false}
           >
             <View key={step} style={styles.words}>
-              <View style={[styles.column, !bleed && styles.grow]}>
+              <View onLayout={(e) => setWordsTall(Math.round(e.nativeEvent.layout.height))} style={[styles.column, !bleed && styles.grow]}>
                 <Animated.View entering={rise(0)}>
+                  {hello ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.hello}>{hello}</Text> : null}
                   <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>{title}</Text>
                   {lead ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>{lead}</Text> : null}
                 </Animated.View>
                 {children ? <Animated.View entering={rise(1)} style={[styles.body, !bleed && styles.grow]}>{children}</Animated.View> : null}
               </View>
-              {bleed ? <Animated.View entering={rise(2)} style={styles.bleed}>{bleed}</Animated.View> : null}
+              {bleed ? <View style={styles.bleed}>{bleed}</View> : null}
             </View>
           </ScrollView>
-          <FullFoot.Provider value>{foot(edge.under)}</FullFoot.Provider>
+          <View onLayout={(e) => setFootTall(Math.round(e.nativeEvent.layout.height))}><FullFoot.Provider value>{foot(edge.under)}</FullFoot.Provider></View>
         </KeyboardAvoidingView>
       </View>
     </KeyboardScrollContext.Provider>
@@ -124,8 +135,9 @@ const styleDefinitions = StyleSheet.create({
   words: { flexGrow: 1 },
   column: { width: '100%', maxWidth: ASK_MEASURE, alignSelf: 'center', paddingHorizontal: spacing.xl, paddingTop: spacing.xl, paddingBottom: spacing.lg },
   grow: { flexGrow: 1 },
+  hello: { ...typography.body, fontSize: 16, lineHeight: 23, color: colors.textMuted, marginBottom: 2 },
   title: { ...typography.display, fontSize: 30, lineHeight: 36, color: colors.text },
   lead: { ...typography.body, fontSize: 16, lineHeight: 23, color: colors.textMuted, marginTop: spacing.sm },
   body: { marginTop: spacing.xl },
-  bleed: { flexGrow: 1, minHeight: 220 },
+  bleed: { flexGrow: 1, minHeight: 160 },
 });
