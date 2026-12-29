@@ -2,9 +2,9 @@ import { PRESS_DIM } from '@/theme/press';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Press } from '@/components/Press';
+import { Fold, useFoldTogether } from '@/components/ui/Fold';
 import { TextBox } from '@/components/ui/TextBox';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import type { HitRequest } from '@/data/types';
@@ -137,9 +137,16 @@ export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onCho
     return out.filter(({ c }) => (c.name === 'Tennis courts' ? ++unnamed <= 2 : true)).slice(0, query ? 8 : 4);
   }, [query, words, pool]);
 
-  if (chosen?.flexible) {
-    return (
-      <Animated.View entering={FadeIn.duration(160)} style={styles.chosen}>
+  // Picked, the court opens as the list folds shut, and Change opens the list again (one stood in for the other from one
+  // frame to the next). The last one picked is kept for its card while that folds away.
+  const together = useFoldTogether();
+  const last = useRef(chosen);
+  if (chosen) last.current = chosen;
+
+  const card = (at: ChosenPlace) => {
+    const court = at.lat !== undefined;
+    return at.flexible ? (
+      <View style={styles.chosen}>
         <View style={styles.tileOn}><Ionicons name="chatbubbles" size={17} color={colors.brandInk} /></View>
         <View style={styles.rowWords}>
           <Text style={styles.chosenName} numberOfLines={1}>{FLEXIBLE_TITLE}</Text>
@@ -148,25 +155,20 @@ export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onCho
         <Press accessibilityRole="button" accessibilityLabel="Change where" hitSlop={8} onPress={() => { onChoose(null); onType(''); setTimeout(() => input.current?.focus(), 50); }}>
           <Text style={styles.change}>Change</Text>
         </Press>
-      </Animated.View>
-    );
-  }
-
-  if (chosen) {
-    const court = chosen.lat !== undefined;
-    return (
-      <Animated.View entering={FadeIn.duration(160)} style={styles.chosen}>
+      </View>
+    ) : (
+      <View style={styles.chosen}>
         <View style={styles.tileOn}>{court ? <CourtGlyph size={15} color={colors.brandInk} /> : <Ionicons name="location" size={17} color={colors.brandInk} />}</View>
         <View style={styles.rowWords}>
-          <Text style={styles.chosenName} numberOfLines={2}>{chosen.name}</Text>
-          {court && home ? <Text style={styles.rowMeta}>{awayWords(milesBetween(home, { lat: chosen.lat!, lng: chosen.lng! }))}</Text> : <Text style={styles.rowMeta}>The place you typed</Text>}
+          <Text style={styles.chosenName} numberOfLines={2}>{at.name}</Text>
+          {court && home ? <Text style={styles.rowMeta}>{awayWords(milesBetween(home, { lat: at.lat!, lng: at.lng! }))}</Text> : <Text style={styles.rowMeta}>The place you typed</Text>}
         </View>
         <Press accessibilityRole="button" accessibilityLabel="Change where" hitSlop={8} onPress={() => { onChoose(null); onType(''); setTimeout(() => input.current?.focus(), 50); }}>
           <Text style={styles.change}>Change</Text>
         </Press>
-      </Animated.View>
+      </View>
     );
-  }
+  };
 
   // With nothing to list, why: on their way, or couldn't load (never "no such court" when the courts never came).
   // Typing, "on their way" is the spinner in the box.
@@ -181,7 +183,7 @@ export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onCho
     </View>
   ) : why === 'loading' && !query ? <Text style={styles.none}>Finding courts near you…</Text>
     : why === 'ready' && query ? <Text style={styles.none}>No courts called “{query}” nearby.</Text> : null;
-  return (
+  const list = (
     <View style={{ gap: spacing.sm }}>
       <View style={[styles.search, pillOnly && styles.searchFlat, pillOnly && pillOnSurface && styles.searchOnSurface, edged && styles.searchEdge]}>
         <Ionicons name="search" size={16} color={colors.textFaint} />
@@ -224,6 +226,14 @@ export function CourtSearch({ home, nearby, nearbyState = 'ready', chosen, onCho
           </Pressable>
         ) : null}
       </View> : null}
+    </View>
+  );
+  // Schedule a hit's own Where says what is picked itself (pillOnly): always the box and what it finds.
+  if (pillOnly) return list;
+  return (
+    <View>
+      <Fold open={!!chosen} together={together}>{last.current ? card(last.current) : null}</Fold>
+      <Fold open={!chosen} together={together}>{list}</Fold>
     </View>
   );
 }
