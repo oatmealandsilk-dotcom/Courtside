@@ -8,6 +8,9 @@ declare
     ['public.edit_hit(uuid, jsonb)', $a$if changes ? 'title' then n.title := nullif(btrim(regexp_replace(changes->>'title', '\s+', ' ', 'g')), ''); end if;
   if changes ? 'note' then$a$, $a$if changes ? 'note' then$a$],
     ['public.edit_hit(uuid, jsonb)', $a$note = n.note, title = n.title, opens_at$a$, $a$note = n.note, opens_at$a$],
+    ['public.edit_hit(uuid, jsonb)', $a$if changes ? 'title' then update public.hit_repeats set title = n.title where id = h.repeat_id and ended_at is null; end if;
+  if words is null then return; end if;$a$, $a$if words is null then return; end if;$a$],
+    ['public.report_hit_context(uuid)', $a$'title', h.title, 'note', left(h.note, 280),$a$, $a$'note', left(h.note, 280),$a$],
     ['public.repeat_hit(uuid, integer, text)', $a$include_groups, title, invited)$a$, $a$include_groups, invited)$a$],
     ['public.repeat_hit(uuid, integer, text)', $a$h.include_groups, h.title,$a$, $a$h.include_groups,$a$],
     ['public.post_repeat_hits(timestamptz)', $a$include_groups, title, repeat_id, repeat_weeks)$a$, $a$include_groups, repeat_id, repeat_weeks)$a$],

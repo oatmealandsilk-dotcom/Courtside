@@ -3809,8 +3809,8 @@ export const remote = {
       const { data, error } = await need().rpc('report_hit_context', { hit: id });
       if (!error) {
         if (!data || typeof data !== 'object') return null;
-        const raw = data as { note?: unknown; place?: unknown };
-        const words = [typeof raw.note === 'string' ? raw.note : null, typeof raw.place === 'string' && raw.place.trim() ? `At ${raw.place}` : null]
+        const raw = data as { title?: unknown; note?: unknown; place?: unknown };
+        const words = [typeof raw.title === 'string' ? raw.title : null, typeof raw.note === 'string' ? raw.note : null, typeof raw.place === 'string' && raw.place.trim() ? `At ${raw.place}` : null]
           .filter((x): x is string => !!x && !!x.trim()).join(' · ');
         return { body: words, removed: false };
       }
@@ -5451,6 +5451,7 @@ export const remote = {
       // A note refused for its words (migration 117): saying so is the whole message.
       if (isBlockedWords(error)) throw new Error(BLOCKED_WORDS_NOTE);
       fail('hit request')(error);
+      if (h.title && /title/.test(error.message)) throw new Error('Names on hits aren’t ready yet. Take the name off, or try again later.');
       // Never posted for everyone instead: a database without migration 76 says no, and so does the app.
       if (h.audience && /audience|include_groups/.test(error.message)) throw new Error('Invite-first hits aren’t ready yet. Schedule it for everyone, or try again later.');
       throw new Error('That didn’t schedule. Try again.');

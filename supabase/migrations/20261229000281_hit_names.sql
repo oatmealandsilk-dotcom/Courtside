@@ -3,7 +3,7 @@
 --
 -- NOT APPLIED: needs the owner's OK. Run it in the Supabase SQL editor as one piece. All-or-nothing, and safe to run more
 -- than once. Undo: supabase/rollback/281_undo.sql. Needs 117 (blocked words), 276 (edit a hit) and 277 (hits that repeat):
--- run those first. If either is ever run again after this, run this again too.
+-- run those first. If either (or 126) is ever run again after this, run this again too.
 --
 -- In plain words: a hit can have a name of up to 40 letters. It is seen by exactly the people who can see the hit's note,
 -- and its words are checked as a group's name is. The poster can change it or take it off, and a hit that repeats carries
@@ -12,7 +12,7 @@
 -- What changes, by name:
 --   hit_requests, hit_repeats: + title.
 --   words_block on hit_requests: checks the name as well as the note.
---   share_preview, edit_hit, repeat_hit, post_repeat_hits: each also reads or writes the name. Changed where they stand,
+--   share_preview, report_hit_context, edit_hit, repeat_hit, post_repeat_hits: each also reads or writes the name. Changed where they stand,
 --     and this stops before changing anything if one no longer reads as expected.
 
 begin;
@@ -21,8 +21,9 @@ do $$
 begin
   if to_regprocedure('public.words_block()') is null or to_regprocedure('public.share_preview(text, text)') is null
      or to_regprocedure('public.edit_hit(uuid, jsonb)') is null or to_regprocedure('public.repeat_hit(uuid, integer, text)') is null
-     or to_regprocedure('public.post_repeat_hits(timestamptz)') is null or to_regclass('public.hit_repeats') is null then
-    raise exception 'Migration 281 stopped before changing anything: run 276 and 277 first.';
+     or to_regprocedure('public.post_repeat_hits(timestamptz)') is null or to_regclass('public.hit_repeats') is null
+     or to_regprocedure('public.report_hit_context(uuid)') is null then
+    raise exception 'Migration 281 stopped before changing anything: something it needs is missing. Run 276 and 277 first.';
   end if;
 end $$;
 
@@ -48,6 +49,12 @@ declare
      $a$if changes ? 'title' then n.title := nullif(btrim(regexp_replace(changes->>'title', '\s+', ' ', 'g')), ''); end if;
   if changes ? 'note' then$a$],
     ['public.edit_hit(uuid, jsonb)', $a$note = n.note, opens_at$a$, $a$note = n.note, title = n.title, opens_at$a$],
+    -- A hit that repeats: the next ones take the new name, or none.
+    ['public.edit_hit(uuid, jsonb)', $a$if words is null then return; end if;$a$,
+     $a$if changes ? 'title' then update public.hit_repeats set title = n.title where id = h.repeat_id and ended_at is null; end if;
+  if words is null then return; end if;$a$],
+    -- What an admin reads of a reported hit.
+    ['public.report_hit_context(uuid)', $a$'note', left(h.note, 280),$a$, $a$'title', h.title, 'note', left(h.note, 280),$a$],
     ['public.repeat_hit(uuid, integer, text)', $a$include_groups, invited)$a$, $a$include_groups, title, invited)$a$],
     ['public.repeat_hit(uuid, integer, text)', $a$h.include_groups,$a$, $a$h.include_groups, h.title,$a$],
     ['public.post_repeat_hits(timestamptz)', $a$include_groups, repeat_id, repeat_weeks)$a$, $a$include_groups, title, repeat_id, repeat_weeks)$a$],
@@ -70,8 +77,9 @@ commit;
 
 notify pgrst, 'reload schema';
 
--- Afterwards, read-only check: expect true four times:
+-- Afterwards, read-only check: expect true five times:
 -- select position('h.title' in pg_get_functiondef('public.share_preview(text, text)'::regprocedure)) > 0 as shared,
 --        position('n.title' in pg_get_functiondef('public.edit_hit(uuid, jsonb)'::regprocedure)) > 0 as edited,
 --        position('r.title' in pg_get_functiondef('public.post_repeat_hits(timestamptz)'::regprocedure)) > 0 as repeated,
+--        position('h.title' in pg_get_functiondef('public.report_hit_context(uuid)'::regprocedure)) > 0 as reported,
 --        exists (select 1 from pg_trigger where tgrelid = 'public.hit_requests'::regclass and tgname = 'words_block' and tgnargs = 2) as checked;
