@@ -2936,7 +2936,7 @@ const STEPS = [
   {
     // "Who invited you?" (Dec 22, owner: "a big as screen that says invited by who … super hard to miss who invites
     // them"): a new account that can still say who invited it (the demo's ?invite=1) sees one whole screen first. A
-    // code typed lists who it could be, and a tap picks one before anything is saved (Sam Ortiz for "samhits"); "That’s Sam"
+    // code typed lists who it could be, and a tap picks one before anything is saved (Sam Ortiz for "samhits"); Continue
     // saves it and setup opens with "Invited by @samhits". Opened straight from its address, so this starts afresh.
     name: 'invited-by',
     title: 'Setup: "Who invited you?" shows the inviter before saving',
@@ -2949,14 +2949,16 @@ const STEPS = [
       // A list drops down of who it could be; only a tap picks (owner: "That way randoms won't get credits").
       await page.waitFor({ label: 'Pick Sam Ortiz, @samhits' }, 15000);
       await page.tap({ label: 'Pick Sam Ortiz, @samhits' });
-      await page.waitFor({ text: 'That’s Sam' }, 10000);
+      await page.waitFor({ label: 'Sam Ortiz, @samhits' }, 10000);
     },
-    expect: [{ text: 'That’s Sam' }, { text: 'No one invited me' }, { text: '@samhits' }],
+    expect: [{ text: 'Continue' }, { text: 'No one invited me' }, { text: '@samhits' }],
     after: async (page) => {
-      await page.tap({ text: 'That’s Sam' });
+      await page.tap({ text: 'Continue' });
       await page.waitFor({ text: 'You’re in with Sam.' }, 10000);
       // Your court first (ASK_PAGES), then the name's page says who invited them.
       await page.waitFor({ text: 'Pick your court' }, 15000);
+      // The page before moves off the court first.
+      await sleep(900);
       await page.tap({ text: 'Continue' });
       await page.waitFor({ text: 'What’s your name?' }, 15000);
       await page.waitFor({ text: 'Invited by @samhits' }, 15000);
@@ -3352,7 +3354,7 @@ const STEPS = [
       await page.tap({ label: 'Who invited you' });
       await page.type('mira');
       await page.tap({ label: /^Pick Mira/ });
-      await page.tap({ label: /^That’s Mira/ });
+      await page.tap({ label: 'Continue' });
       await page.waitUntil(() => page.call(() => location.pathname === '/discuss'), 15000, 'the app to open after a code');
       await page.eval("sessionStorage.removeItem('courtside-demo-invite'); true");
     },
