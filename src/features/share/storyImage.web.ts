@@ -105,7 +105,7 @@ export async function storyBlob(view: View | null, density = 1): Promise<Blob | 
   if (!node || !node.offsetWidth) return 'The picture is not ready yet. Try again in a moment.';
   if (document.fonts?.ready) await document.fonts.ready;
   let html2canvas: (typeof import('html2canvas'))['default'];
-  try { ({ default: html2canvas } = await loadDrawing()); } catch { return 'The picture could not be made. Refresh the page, then try again.'; }
+  try { ({ default: html2canvas } = await loadDrawing()); } catch { return 'The picture couldn’t be made. Refresh the page, then try again.'; }
   const scale = density === 1 ? STORY_PX.width / node.offsetWidth : (STORY_PX.width / stageSize().width) * density;
   const canvas = await html2canvas(node, {
     useCORS: true,
@@ -117,7 +117,7 @@ export async function storyBlob(view: View | null, density = 1): Promise<Blob | 
     onclone: (_doc, copy) => scaleShadows(copy, scale, density),
   });
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
-  return blob ?? 'The picture could not be made. Try again.';
+  return blob ?? 'The picture couldn’t be made. Try again.';
 }
 
 /** Once the browser has drawn the next frame (or a tenth of a second at most, should it be drawing none). */

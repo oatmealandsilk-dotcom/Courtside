@@ -44,6 +44,11 @@
         transition: background-color .14s ease-out, border-color .14s ease-out, box-shadow .14s ease-out;
       }
       [role="radio"] [dir="auto"], [role="checkbox"] [dir="auto"], [aria-selected] [dir="auto"] { transition: color .14s ease-out; }
+      /* A button or a link eases back to itself as the finger lifts, as the app's own Press does, instead of snapping. It
+         still answers the finger at once (:active). :where() weighs nothing, so a button with a move of its own keeps it,
+         and one whose look the app drives frame by frame (it is in its style) is left out. */
+      :where([role="button"], [role="link"], button, a):where(:not([style*="opacity"], [style*="transform"])) { transition: opacity .16s ease-out, transform .16s ease-out; }
+      :where([role="button"], [role="link"], button, a):where(:active) { transition-duration: 0s; }
     </style>
     <!-- The app's data and pictures come from auth.courtsidebase.com: the connection is opened while the script downloads. -->
     <link rel="preconnect" href="https://auth.courtsidebase.com" crossorigin />

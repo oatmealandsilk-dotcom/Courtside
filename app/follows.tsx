@@ -112,7 +112,8 @@ export default function Follows() {
               action={tab === 'followers' ? { label: 'Post a clip', onPress: () => router.push('/compose') } : { label: 'Find players', onPress: () => { if (findPage) { router.push('/people'); return; } requestSection('/discuss', 'players'); goToTab('/discuss'); } }}
             />
           ) : (
-            <EmptyState icon="people-outline" title={tab === 'followers' ? 'No followers yet' : 'Not following anyone yet'} />
+            // A count with nobody you may see behind it never says there is nobody.
+            <EmptyState icon="people-outline" title={counts[tab] > 0 ? 'No one to show here' : tab === 'followers' ? 'No followers yet' : 'Not following anyone yet'} />
           )
         ) : (
           list.map((user) => {

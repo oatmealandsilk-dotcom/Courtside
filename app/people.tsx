@@ -91,7 +91,7 @@ function Suggested() {
       if (!keptSet.has(user.id) && (followingIds.includes(user.id) || asked.has(user.id))) continue;
       const group: Group = followsMe.has(user.id) ? 'follows' : kind === 'coach' ? 'other' : kind;
       // The reason line, less what the group's title already says (the level shows in its colour beside the name).
-      const said = kind === 'level' || kind === 'new' || kind === 'other' ? '' : kind === 'coach' ? 'Coach' : reason;
+      const said = kind === 'level' || kind === 'new' || kind === 'other' || (kind === 'town' && group === 'town') ? '' : kind === 'coach' ? 'Coach' : reason;
       put(group, { user, reason: said });
     }
     // New on CourtSide: also the server's own list of who joined lately (its rules decide who), anyone not placed yet.

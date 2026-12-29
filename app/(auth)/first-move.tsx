@@ -377,7 +377,7 @@ export default function FirstMove() {
                 <View style={[styles.v2PersonWords, i > 0 && !label && styles.v2PersonLine]}>
                   <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                     <View style={styles.v2NameLine}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personName} numberOfLines={1}>{user.name}</Text><OfficialCheck userId={user.id} size={15} /></View>
-                    <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personMeta} numberOfLines={1}>{meta}</Text>
+                    <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personMeta} numberOfLines={2}>{meta}</Text>
                   </View>
                   <FollowPill small soft ink={ASK_PAGES} following={followingIds.includes(user.id)} userId={user.id} onPress={() => follow(user)} name={user.name.split(' ')[0]} />
                 </View>
@@ -602,7 +602,7 @@ const styleDefinitions = StyleSheet.create({
   v2AllText: { ...typography.bodyStrong, color: colors.brand },
   v2Person: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 64 },
   // The hairline starts at the name, not the photo, as on the iPhone's own lists and Instagram's.
-  v2PersonWords: { flex: 1, minWidth: 0, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  v2PersonWords: { flex: 1, minWidth: 0, alignSelf: 'stretch', paddingVertical: spacing.sm, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   v2PersonLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   v2InviteGap: { marginTop: 20 },
   v2Inset: { ...setupLook.inset },

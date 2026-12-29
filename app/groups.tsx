@@ -114,7 +114,7 @@ export default function Groups() {
           </Pressable>
         </View>
       ) : null}
-      {off || loading ? null : LESS_AI ? (full ? <Text style={styles.footnote}>You can be in up to {MAX_GROUPS} groups.</Text> : null) : <Text style={styles.footnote}>You can be in up to {MAX_GROUPS} groups · {count} of {MAX_GROUPS}</Text>}
+      {off || loading ? null : LESS_AI ? (full ? <Text style={styles.footnote}>You can be in up to {MAX_GROUPS} groups.</Text> : null) : full ? null : <Text style={styles.footnote}>You can be in up to {MAX_GROUPS} groups · {count} of {MAX_GROUPS}</Text>}
 
       {/* A request called off folds away, the last one with the block (sweep Dec 15). */}
       <Fold open={feedGroupsAsked.length > 0}>
@@ -150,7 +150,7 @@ export default function Groups() {
           disabled={full || off}
           full
         />}
-        {full ? <Text style={styles.startWhy}>You’re in {MAX_GROUPS} groups, the most anyone can be in. Leave one to start another.</Text> : null}
+        {full ? <Text style={[styles.startWhy, noBoxes(44) && styles.startWhyLeft]}>You’re in {MAX_GROUPS} groups, the most anyone can be in. Leave one to start another.</Text> : null}
       </View>
     </Screen>
   );
@@ -193,4 +193,6 @@ const styleDefinitions = StyleSheet.create({
   pillEnd: { marginLeft: 'auto' },
   start: { marginTop: spacing.xl, gap: spacing.sm },
   startWhy: { ...typography.small, color: colors.textMuted, textAlign: 'center', lineHeight: 19, paddingHorizontal: spacing.lg },
+  // Under the button that stands at the left.
+  startWhyLeft: { textAlign: 'left', paddingHorizontal: 0 },
 });

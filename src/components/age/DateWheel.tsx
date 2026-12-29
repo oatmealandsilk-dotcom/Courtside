@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, StyleSheet, Text, View, type AccessibilityActionEvent } from 'react-native';
+import { Platform, StyleSheet, Text, useWindowDimensions, View, type AccessibilityActionEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   Easing, cancelAnimation, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming, type SharedValue,
@@ -74,6 +74,8 @@ export function DateWheel({ value, onChange, rowHeight = 40, label = 'Birthday',
   plain?: boolean;
 }) {
   const styles = useThemedStyles(styleDefinitions);
+  // The narrowest phones: "November" and "December" were cut to "Novem…" in the card's month column at full size.
+  const slim = useWindowDimensions().width < 350 && !plain;
   const thisYear = new Date().getFullYear();
   // Oldest first, so the years count up going down, the way the months and days do.
   const years = useMemo(() => {
@@ -103,11 +105,11 @@ export function DateWheel({ value, onChange, rowHeight = 40, label = 'Birthday',
   return (
     <View style={[styles.wheel, plain && styles.wheelPlain, { height }]} accessibilityRole="none" aria-label={label}>
       <View pointerEvents="none" style={[styles.band, plain && styles.bandPlain, { top: rowHeight * 2, height: rowHeight }, !plain && { backgroundColor: band }]} />
-      <Column loop flex={1.55} align="left" label="Month" items={MONTHS} index={value.month} openAt={0} rowHeight={rowHeight} plain={plain}
+      <Column loop flex={1.55} align="left" label="Month" items={MONTHS} index={value.month} openAt={0} rowHeight={rowHeight} plain={plain} slim={slim}
         onIndex={(i) => pick({ month: i })} />
-      <Column loop flex={0.75} align="center" label="Day" items={days} index={value.day === null ? null : Math.min(value.day, dayCount) - 1} openAt={0} rowHeight={rowHeight} plain={plain}
+      <Column loop flex={0.75} align="center" label="Day" items={days} index={value.day === null ? null : Math.min(value.day, dayCount) - 1} openAt={0} rowHeight={rowHeight} plain={plain} slim={slim}
         onIndex={(i) => pick({ day: i + 1 })} />
-      <Column flex={1} align="right" label="Year" items={years} index={yearIndex < 0 ? null : yearIndex} openAt={years.indexOf(String(START_YEAR))} rowHeight={rowHeight} plain={plain} jumpTo={typedYear}
+      <Column flex={1} align="right" label="Year" items={years} index={yearIndex < 0 ? null : yearIndex} openAt={years.indexOf(String(START_YEAR))} rowHeight={rowHeight} plain={plain} slim={slim} jumpTo={typedYear}
         onIndex={(i) => pick({ year: Number(years[i]) })} />
       {/* The soft fade at the top and bottom, in the card's own colour. On the page itself (plain) there is none: the
           page behind is a soft glow, not one colour, so a fade showed as a pale box with hard edges. The rows fade instead. */}
@@ -160,12 +162,12 @@ function showsRing(target: unknown): boolean {
   return typeof el?.matches === 'function' && el.matches(':focus-visible');
 }
 
-function Column({ items, index, onIndex, label, rowHeight, flex, align, plain, loop = false, openAt, jumpTo }: {
+function Column({ items, index, onIndex, label, rowHeight, flex, align, plain, slim, loop = false, openAt, jumpTo }: {
   items: string[];
   /** The item picked; null for none yet. */
   index: number | null;
   onIndex: (i: number) => void;
-  label: string; rowHeight: number; flex: number; align: 'left' | 'center' | 'right'; plain?: boolean;
+  label: string; rowHeight: number; flex: number; align: 'left' | 'center' | 'right'; plain?: boolean; slim?: boolean;
   /** Goes round: the row above the first is the last (months, days). */
   loop?: boolean;
   /** While nothing is picked: the item just below the band, the one before it just above. */
@@ -514,22 +516,22 @@ function Column({ items, index, onIndex, label, rowHeight, flex, align, plain, l
             tells the wheel that a finger which landed on that row has let go, so a long drag was shown but not picked. */}
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, rail]}>
           {shown.map((i) => (
-            <Row key={i} i={i} text={items[wrap(i, count, loop)]} side={i < openAt ? -1 : 1} gap={gap} pos={pos} rowHeight={rowHeight} align={align} plain={plain} />
+            <Row key={i} i={i} text={items[wrap(i, count, loop)]} side={i < openAt ? -1 : 1} gap={gap} pos={pos} rowHeight={rowHeight} align={align} plain={plain} slim={slim} />
           ))}
         </Animated.View>
         <Animated.View pointerEvents="none" style={[styles.row, { top: rowHeight * 2, height: rowHeight }, name]}>
-          <Text numberOfLines={1} style={[styles.rowText, plain && styles.rowTextPlain, styles.rowPlaceholder, { textAlign: align }]}>{label}</Text>
+          <Text numberOfLines={1} style={[styles.rowText, plain && styles.rowTextPlain, slim && styles.rowTextSlim, styles.rowPlaceholder, { textAlign: align }]}>{label}</Text>
         </Animated.View>
       </View>
   );
   return Platform.OS === 'web' ? column : <GestureDetector gesture={gesture}>{column}</GestureDetector>;
 }
 
-function Row({ i, text, side, gap, pos, rowHeight, align, plain }: {
+function Row({ i, text, side, gap, pos, rowHeight, align, plain, slim }: {
   i: number; text: string;
   /** Above (-1) or below (1) the column's name while nothing is picked. */
   side: -1 | 1;
-  gap: SharedValue<number>; pos: SharedValue<number>; rowHeight: number; align: 'left' | 'center' | 'right'; plain?: boolean;
+  gap: SharedValue<number>; pos: SharedValue<number>; rowHeight: number; align: 'left' | 'center' | 'right'; plain?: boolean; slim?: boolean;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const look = useAnimatedStyle(() => {
@@ -544,7 +546,7 @@ function Row({ i, text, side, gap, pos, rowHeight, align, plain }: {
   });
   return (
     <Animated.View style={[styles.row, { top: i * rowHeight, height: rowHeight }, look]}>
-      <Text numberOfLines={1} style={[styles.rowText, plain && styles.rowTextPlain, { textAlign: align }]}>{text}</Text>
+      <Text numberOfLines={1} style={[styles.rowText, plain && styles.rowTextPlain, slim && styles.rowTextSlim, { textAlign: align }]}>{text}</Text>
     </Animated.View>
   );
 }
@@ -564,6 +566,7 @@ const styleDefinitions = StyleSheet.create({
   row: { position: 'absolute', left: spacing.sm, right: spacing.sm, justifyContent: 'center' },
   rowText: { ...typography.title, fontSize: 21, color: colors.text, fontVariant: ['tabular-nums'] },
   rowTextPlain: { ...font('400') },
+  rowTextSlim: { fontSize: 18 },
   // In the app's green, so it reads as what to pick and not as one of the numbers round it.
   rowPlaceholder: { color: colors.brand },
 });

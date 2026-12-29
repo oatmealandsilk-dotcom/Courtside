@@ -26,7 +26,7 @@ export default function Muted() {
 
   return (
     <Screen title="Muted" compactTitle onBack={() => goBack()}>
-      <Text style={styles.note}>Muted players stay followed; their posts just stop showing up for you. They are not told.</Text>
+      <Text style={styles.note}>Muted players stay followed; their posts just stop showing up for you. They aren’t told.</Text>
       {/* Someone let go folds away and the rows under them glide up; the last one hands over to the note. */}
       <FoldList items={muted} keyOf={(user) => user.id} empty={<EmptyState icon="volume-mute-outline" title="Nobody muted" body="Mute someone from the menu on one of their posts." />} render={(user) => (
         <View style={styles.row}>

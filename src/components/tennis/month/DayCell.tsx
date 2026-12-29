@@ -50,6 +50,7 @@ export const DayCell = React.memo(function DayCell({ view: v, chosen, tones, tuc
   const add = v.today && !v.full;
   const ink = v.next ? tones.next : add ? tones.link : v.look === 'won' ? tones.onWon : v.look === 'court' ? tones.onCourt : colors.text;
   const number = [styles.number, { color: ink }, (ring || v.look === 'court') && styles.strong];
+  // A word over the number: the waiting dot goes up in the corner, clear of it (further out on a narrow phone).
   const over = v.today ? 'Today' : v.month;
   const inside = (
     <View style={styles.disc}>
@@ -79,7 +80,7 @@ export const DayCell = React.memo(function DayCell({ view: v, chosen, tones, tuc
           ) : null}
         </View>
       ) : null}
-      {v.dot ? <View style={[styles.dot, over ? styles.dotClear : tuck ? { top: 1 - tuck, right: 1 - tuck } : null, { backgroundColor: tones.won, borderColor: chosen ? tones.tile : colors.bg }]} /> : null}
+      {v.dot ? <View style={[styles.dot, over ? { top: -5 - tuck / 2, right: -3 - tuck } : tuck ? { top: 1 - tuck, right: 1 - tuck } : null, { backgroundColor: tones.won, borderColor: chosen ? tones.tile : colors.bg }]} /> : null}
     </View>
   );
   // A day still to come is only a number: nothing to press, and nothing for a screen reader to stop at.
@@ -136,7 +137,5 @@ const styleDefinitions = StyleSheet.create({
   photoInRing: { top: 2.5, left: 2.5, right: 2.5, bottom: 2.5, borderWidth: 1.5 },
   todayOnPhoto: { marginBottom: 5 },
   dot: { position: 'absolute', top: 1, right: 1, width: 14, height: 14, borderRadius: 7, borderWidth: 2 },
-  // Up in the corner, clear of a word over the number ("Today").
-  dotClear: { top: -5, right: -3 },
   keyDot: { width: 10, height: 10, borderRadius: 5 },
 });

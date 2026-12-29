@@ -1,17 +1,22 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import Reanimated from 'react-native-reanimated';
 
+import { PickBox, PickGlyph } from '@/components/PickEase';
 import { Avatar } from '@/components/ui';
 import type { ID, Message, User } from '@/data/types';
 import { ASK_MARKS, askDate, askVotes } from '@/features/messages/askWhen';
 import { colors, font, radius, spacing, typography } from '@/theme';
 import { PRESS_DIM } from '@/theme/press';
+import { useReducedMotion } from '@/lib/useReducedMotion';
 import { TextScale } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 
 /** The card's width; on a small phone it stops where a message bubble would. */
 const CARD_W = 262;
+/** A bar growing or shrinking to its share of the votes, as they come in. */
+const BAR_EASE = { transitionProperty: 'width' as const, transitionDuration: 240, transitionTimingFunction: 'ease-out' as const };
 
 /**
  * "When works?" in a chat (askWhen): a bar for each time, filled by its share of the votes, with the faces of whoever
@@ -23,6 +28,7 @@ export function AskWhenCard({ message, times, me, faceOf, canVote, onVote, onHit
   canVote: boolean; onVote: (mark: string) => void; onHit?: (at: Date) => void; onLongPress?: () => void;
 }) {
   const styles = useThemedStyles(styleDefinitions);
+  const still = useReducedMotion();
   const votes = askVotes(message, times.length);
   const most = Math.max(...votes.map((v) => v.length));
   const total = votes.reduce((n, v) => n + v.length, 0);
@@ -44,10 +50,11 @@ export function AskWhenCard({ message, times, me, faceOf, canVote, onVote, onHit
             onPress={() => onVote(ASK_MARKS[i])}
             onLongPress={onLongPress}
             delayLongPress={320}
-            style={({ pressed }) => [styles.option, mine && styles.optionMine, pressed && styles.pressed]}
+            style={({ pressed }) => pressed && styles.pressed}
           >
-            <View style={[styles.fill, { width: total ? `${Math.round((who.length / total) * 100)}%` : 0 }]} />
-            <Ionicons name={mine ? 'checkmark-circle' : 'ellipse-outline'} size={18} color={mine ? colors.brand : colors.textFaint} />
+            <PickBox style={[styles.option, mine && styles.optionMine]}>
+            <Reanimated.View style={[styles.fill, { width: `${total ? Math.round((who.length / total) * 100) : 0}%` }, !still && BAR_EASE]} />
+            <PickGlyph on={mine} kind="round" size={18} />
             <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.time, mine && styles.timeMine]} numberOfLines={winW < 360 ? 2 : 1}>{time}</Text>
             <View style={styles.faces}>
               {who.slice(0, 3).map((id, n) => {
@@ -56,6 +63,7 @@ export function AskWhenCard({ message, times, me, faceOf, canVote, onVote, onHit
               })}
               {who.length > 3 ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.more}>+{who.length - 3}</Text> : null}
             </View>
+            </PickBox>
           </Pressable>
         );
       })}

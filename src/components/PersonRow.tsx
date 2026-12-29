@@ -85,7 +85,7 @@ export function PersonRow({ user, reason, via, words = [], first = false, onPres
               <LevelPill profile={user.profile} userId={user.id} small style={styles.levelWhole} />
             </View>
           </View>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta} numberOfLines={1}>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta} numberOfLines={2}>
             @{bold(highlightParts(user.handle, words, { inside: 2 }))}
             {via ? <> · {bold(highlightParts(snippet(via, words, 12, 60), words))}</> : why ? ` · ${why}` : ''}
           </Text>
