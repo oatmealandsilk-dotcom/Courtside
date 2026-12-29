@@ -19,7 +19,6 @@ import { CarouselMark } from '@/components/CarouselMark';
 import { ActivityLoading, ActivityPane } from '@/components/profile/ActivityPane';
 import { SessionTile } from '@/components/session/SessionTile';
 import { hasSessionStats, sessionOnly } from '@/features/activity/format';
-import { PlayerName } from '@/components/PlayerName';
 import { StreakFlame } from '@/components/StreakFlame';
 import { shownStreak } from '@/features/practice/streakFlame';
 import { Tappable } from '@/components/Tappable';
@@ -306,7 +305,7 @@ function UserProfile() {
             <HoldToZoomAvatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={80} ring={user.isCoach} fill={isMe ? selfTint(user.avatarSeed) : quietTintFor(user.avatarSeed)} />
             <View style={styles.identityWords}>
               <View style={styles.nameLine}>
-                <PlayerName userId={user.id} style={[styles.name, styles.nameLeft, PROFILE_POLISH && styles.namePolished]}>{user.name}</PlayerName>
+                <Text style={[styles.name, styles.nameLeft, PROFILE_POLISH && styles.namePolished]}>{user.name}</Text>
                 <OfficialCheck userId={user.id} size={18} />
                 <StreakFlame days={shownStreak(user, currentUserId)} size="large" />
               </View>
@@ -321,7 +320,7 @@ function UserProfile() {
         <View style={styles.nameRow}>
           {/* The name and, close after it, their streak's flame (3 days or more). */}
           <View style={styles.nameLine}>
-            <PlayerName userId={user.id} style={styles.name}>{user.name}</PlayerName>
+            <Text style={styles.name}>{user.name}</Text>
             <OfficialCheck userId={user.id} size={17} />
             <StreakFlame days={shownStreak(user, currentUserId)} size="large" />
           </View>
