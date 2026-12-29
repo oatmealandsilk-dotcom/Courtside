@@ -782,7 +782,7 @@ export interface PracticeGroup {
   /** Weeks in a row, this one included once everyone has done their days. */
   streak: number;
   thisWeekMade: boolean;
-  /** Last week isn't done, but can still be logged until tonight. */
+  /** Last week isn't done, but can still be logged until the server closes it. */
   lastWeekOpen: boolean;
   /** You first. */
   rows: PracticeGroupRow[];
