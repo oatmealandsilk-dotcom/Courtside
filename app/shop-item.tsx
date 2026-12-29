@@ -7,9 +7,10 @@ import { Image } from 'expo-image';
 import { Press } from '@/components/Press';
 import { DragSheet } from '@/components/DragSheet';
 import { MediaPlaceholder } from '@/components/MediaPlaceholder';
+import { EmptyState } from '@/components/ui';
 import { Chips, Fine, Section, SheetTitle, Submit, formBody } from '@/components/sheet/SheetForm';
 import type { MerchItem } from '@/data/types';
-import { MERCH_NOTE, openMerchBuy, useMerch } from '@/features/merch/merch';
+import { MERCH_NOTE, openMerchBuy, refreshMerch, useMerch } from '@/features/merch/merch';
 import { coloursOf, merchPrice } from '@/features/merch/parse';
 import { goBack } from '@/lib/goBack';
 import { colors, spacing } from '@/theme';
@@ -31,7 +32,7 @@ const WIDEST = 5 / 4;
 export default function MerchItemSheet() {
   const styles = useThemedStyles(styleDefinitions);
   const { id } = useLocalSearchParams<{ id?: string }>();
-  const { items } = useMerch();
+  const { items, failed, asking } = useMerch();
   const [chosen, setChosen] = useState(id);
   const [closeSignal, setCloseSignal] = useState(0);
   const [contentH, setContentH] = useState(0);
@@ -64,6 +65,9 @@ export default function MerchItemSheet() {
             <Submit label="Buy" disabled={!forSale} waiting="Coming soon" onPress={() => { if (item.buyUrl) openMerchBuy(item.buyUrl); }} />
             <Fine>{MERCH_NOTE}</Fine>
           </>
+        ) : failed && !items && !asking ? (
+          // The list couldn't be had: said as the Shop's own page says it.
+          <EmptyState icon="cloud-offline-outline" title="The Shop didn’t load" body="Check your connection and try again." action={{ label: 'Try again', onPress: refreshMerch }} />
         ) : (
           <View style={styles.waiting}><ActivityIndicator color={colors.textMuted} /></View>
         )}

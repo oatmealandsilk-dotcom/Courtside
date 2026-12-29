@@ -3193,7 +3193,7 @@ export const remote = {
     if (patch.responseTimeHours !== undefined) row.response_time_hours = patch.responseTimeHours;
     if (patch.listed !== undefined) row.listed = patch.listed;
     const { error } = await need().from('coaches').update(row).eq('id', coachId);
-    if (error) throw new Error(isBlockedWords(error) ? BLOCKED_WORDS_NOTE : error.message);
+    if (error) throw new Error(isBlockedWords(error) ? BLOCKED_WORDS_NOTE : error.code === '23514' ? 'Keep the headline to 140 letters.' : error.message);
   },
   /** Adds a service, or changes one; returns its id. */
   async saveService(coachId: ID, service: CoachService & { active?: boolean }, position: number): Promise<ID> {
@@ -3205,7 +3205,7 @@ export const remote = {
     const { data, error } = isNew
       ? await need().from('coach_services').insert(row).select('id').single()
       : await need().from('coach_services').update(row).eq('id', service.id).select('id').single();
-    if (error) throw new Error(isBlockedWords(error) ? BLOCKED_WORDS_NOTE : /price_cents/.test(error.message) ? 'Prices run from $5 to $1,000.' : error.message);
+    if (error) throw new Error(isBlockedWords(error) ? BLOCKED_WORDS_NOTE : /price_cents/.test(error.message) ? 'Prices run from $5 to $1,000.' : error.code === '23514' ? 'Keep the title to 80 letters and what the player gets to 600.' : error.message);
     return (data as { id: string }).id;
   },
   async removeService(serviceId: ID) {
@@ -3219,7 +3219,8 @@ export const remote = {
   },
   async insertCoachResult(result: CoachResult) {
     const { error } = await need().from('coach_results').insert({ id: result.id, coach_id: result.coachId, client_name: result.clientName, focus: result.focus, before: result.before, after: result.after, weeks: result.weeks, note: result.note ?? null });
-    if (error) throw new Error(isBlockedWords(error) ? BLOCKED_WORDS_NOTE : error.message);
+    // Said in plain words, as for a review: something past its limit (the form stops at them), or anything else.
+    if (error) throw new Error(isBlockedWords(error) ? BLOCKED_WORDS_NOTE : error.code === '23514' ? 'One of those is too long. Shorten it and try again.' : 'Check your connection and try again.');
   },
   /** Takes a result off your own coach page (migration 35's rule: the page's coach only). Throws when nothing was deleted. */
   async deleteCoachResult(id: ID) {
@@ -3789,10 +3790,11 @@ export const remote = {
     return toPostsHeld((data ?? []) as FullPostRow[]);
   },
 
-  async fetchWaitlist(): Promise<WaitlistEntry[]> {
+  /** Everyone on the waitlist, newest first. Admins only. Null when it could not be read. */
+  async fetchWaitlist(): Promise<WaitlistEntry[] | null> {
     const { data, error } = await allRows<{ id: string; email: string; name: string | null; source: string | null; referred_by: string | null; created_at: string }>(
       (from, to) => need().from('waitlist').select('id, email, name, source, referred_by, created_at').order('created_at', { ascending: false }).range(from, to), 20000);
-    if (error) { fail('waitlist')(error); return []; }
+    if (error) { fail('waitlist')(error); return null; }
     return data.map((r) => ({ id: r.id, email: r.email, name: r.name ?? undefined, source: r.source ?? undefined, referredBy: r.referred_by ?? undefined, createdAt: r.created_at }));
   },
   /** The beta invite email: the counts, or (send) mail everyone still waiting, top of the list first. Admins only. */
@@ -3801,10 +3803,10 @@ export const remote = {
     if (error || !data || typeof (data as BetaInviteStatus).total !== 'number') { if (error) fail('beta invites')(error); return null; }
     return data as BetaInviteStatus;
   },
-  /** Notes left in the build log's feedback box, newest first. Admins only. */
-  async fetchSiteFeedback(): Promise<SiteFeedback[]> {
+  /** Notes left in the build log's feedback box, newest first. Admins only. Null when they could not be read. */
+  async fetchSiteFeedback(): Promise<SiteFeedback[] | null> {
     const { data, error } = await need().from('site_feedback').select('id, message, email, created_at').order('created_at', { ascending: false }).limit(500);
-    if (error) { fail('site feedback')(error); return []; }
+    if (error) { fail('site feedback')(error); return null; }
     return ((data ?? []) as { id: string; message: string; email: string | null; created_at: string }[])
       .map((r) => ({ id: r.id, message: r.message, email: r.email ?? undefined, createdAt: r.created_at }));
   },

@@ -1482,7 +1482,8 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   submitCoachApplication: (input: CoachApplicationInput, resume?: { uri: string; name: string; mimeType?: string }) => Promise<ID>;
 
   /* A coach's page */
-  addCoachResult: (input: Omit<CoachResult, 'id' | 'coachId'>) => void;
+  /** Resolves true once it is saved (at once in the demo), false when it did not save (a toast says why). */
+  addCoachResult: (input: Omit<CoachResult, 'id' | 'coachId'>) => Promise<boolean>;
   /** The coach takes a result off their own page. Puts it back with a toast if the server refuses. */
   deleteCoachResult: (resultId: ID) => void;
   /** Resolves true once it is saved (at once in the demo), false when it did not post (a toast says why). */
@@ -1629,8 +1630,8 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   loadReports: () => Promise<AdminReport[] | null>;
   /** Admins only: how many reports are open, counted by the database (no rows fetched), for Settings' Reports row. Null when it could not say. */
   countOpenReports: () => Promise<number | null>;
-  /** Admins only: the waitlist and the waitlist page's feedback. */
-  loadWaitlist: () => Promise<WaitlistEntry[]>;
+  /** Admins only: the waitlist and the waitlist page's feedback. Null when they could not be loaded. */
+  loadWaitlist: () => Promise<WaitlistEntry[] | null>;
   /** The pictures of posts the app has not loaded (older ones a notification is about). */
   loadPostThumbs: (ids: ID[]) => Promise<Record<ID, { thumb?: string; kind: PostKind }>>;
   /** Posts tagged at a court (within a few hundred feet), newest first, for its card on the map. */
@@ -1639,8 +1640,8 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   loadCourtPage: (at: { lat: number; lng: number }, how?: 'first' | 'older' | 'fresh') => Promise<{ more: boolean }>;
   /** The beta invite email: counts, or send it to everyone on the waitlist still waiting. Admins only. */
   betaInvites: (send: boolean) => Promise<BetaInviteStatus | null>;
-  /** Everyone's first post from the last month, for the founder to welcome. */
-  loadFirstPosts: () => Promise<Post[]>;
+  /** Everyone's first post from the last month, for the founder to welcome. Null when they could not be loaded. */
+  loadFirstPosts: () => Promise<Post[] | null>;
   /**
    * Admin: everyone who joined in the last `days` days (7 unless asked, at
    * most 30), newest first, for Welcome new players (Oct 20 sweep, R4: most
@@ -1657,7 +1658,7 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   loadPhoneAppSeen: () => Promise<boolean | null>;
   /** Which first move a new player chose, for the numbers behind the setup step. Kept once, the first time. */
   noteFirstMove: (move: FirstMove) => void;
-  loadSiteFeedback: () => Promise<SiteFeedback[]>;
+  loadSiteFeedback: () => Promise<SiteFeedback[] | null>;
   /** Admins only: take someone off the waitlist (they asked), or clear a feedback note. */
   removeFromWaitlistPage: (table: 'waitlist' | 'site_feedback', id: ID) => Promise<boolean>;
   loadReportedItem: (kind: ReportedItemKind, id: ID) => Promise<ReportedItem | null>;
@@ -2068,6 +2069,9 @@ function unknownPeople(s: AppState): ID[] {
   for (const m of s.messages) by(m.senderId);
   for (const n of s.notifications) by(n.actorId);
   for (const h of s.hitRequests) { by(h.authorId); h.joinedIds.forEach(by); }
+  // Your groups: who is in them, and who is asking to be.
+  for (const g of s.feedGroups) { g.members.forEach((m) => by(m.id)); g.requests.forEach(by); }
+  if (s.practiceGroup && s.practiceGroup !== 'off') s.practiceGroup.rows.forEach((r) => by(r.id));
   for (const list of [s.posts, s.comments, s.stories, s.questions, s.answers]) for (const x of list) by(x.authorId);
   return [...out];
 }
@@ -3779,6 +3783,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // app comes back to the front, and when Notifications opens.
   /** Groups' invites, read again when a new one is heard (set once the groups' actions exist, below). */
   const loadInvitesRef = useRef<(() => Promise<void>) | null>(null);
+  /** Your practice group's week and hours, read again once a session is saved or gone (set below, the same way). */
+  const groupWeekRef = useRef<() => void>(() => undefined);
   const catchUpNotifications = useCallback(async () => {
     const me = stateRef.current.currentUserId;
     if (!live(me) || !stateRef.current.remoteLoaded) return;
@@ -4408,7 +4414,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       });
     }, Math.max(80, peopleMissed.current.until - Date.now()));
     return () => clearTimeout(t);
-  }, [state.currentUserId, state.remoteLoaded, state.users, state.conversations, state.messages, state.notifications, state.hitRequests, state.posts, state.comments, state.stories, state.questions, state.answers, liveEpoch, peopleTry, loadPeople]);
+  }, [state.currentUserId, state.remoteLoaded, state.users, state.conversations, state.messages, state.notifications, state.hitRequests, state.feedGroups, state.practiceGroup, state.posts, state.comments, state.stories, state.questions, state.answers, liveEpoch, peopleTry, loadPeople]);
   const seeing = useMemo(() => {
     const me = state.currentUserId;
     const agesOnProfiles = state.agesOnProfiles;
@@ -5120,6 +5126,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setState((prev) => ({ ...prev, sessions: prev.sessions.filter((x) => x.id !== session.id), detectedActivities: markActivity(prev, { status: had?.status ?? 'new', sessionId: had?.sessionId }), posts: prev.posts.map((p) => (input.activityId && p.authorId === me && p.session?.activityId === input.activityId ? before.find((b) => b.id === p.id) ?? p : p)) }));
       throw e;
     }
+    groupWeekRef.current();
     if (saved.scoreDropped) {
       // Saved, but the server didn't keep the score (a practice's, before migration 136): it comes off
       // here too, so it never shows as saved, and the "Logged" note says so once (showLogged).
@@ -5156,6 +5163,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // Its own post goes by the workout it came from (store/sinceLoad).
       if (autoLogged) void doing.current.follow(`gone:${autoLogged}`, deleted);
       void deleted.then((ok) => {
+        if (ok) groupWeekRef.current();
         if (ok || !gone || stateRef.current.currentUserId !== me) return;
         // Still in your log on the server: back here too, piece by piece, only what this took off and nothing has changed since.
         const had = before.detectedActivities.find((a) => a.sessionId === id && a.status === 'logged');
@@ -8172,7 +8180,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const loadFirstPosts = useCallback(async () => {
     if (!live(stateRef.current.currentUserId)) return stateRef.current.posts.filter((p) => p.isFirst).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
     const got = await remote.fetchFirstPosts();
-    if (!got) return [];
+    if (!got) return null;
     setState((prev) => addPosts(prev, got));
     return got.posts;
   }, []);
@@ -10280,18 +10288,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
   /* ---------------------------- A coach's page ---------------------------- */
 
   /** Only the coach who owns the page can add to it; anyone else is ignored. */
-  const addCoachResult = useCallback((input: Omit<CoachResult, 'id' | 'coachId'>) => {
+  const addCoachResult = useCallback(async (input: Omit<CoachResult, 'id' | 'coachId'>): Promise<boolean> => {
     const me = stateRef.current.currentUserId;
     const coach = stateRef.current.coaches.find((c) => c.userId === me);
-    if (!coach) return;
+    if (!coach) return false;
     haptics.commit();
     const result: CoachResult = { ...input, id: nextId('res'), coachId: coach.id };
     setState((prev) => ({ ...prev, coachResults: [result, ...prev.coachResults] }));
-    if (live(me, coach.id)) {
-      remote.insertCoachResult(result).catch((e: Error) => {
-        setState((prev) => ({ ...prev, coachResults: prev.coachResults.filter((r) => r.id !== result.id) }));
-        showToast({ title: 'That result did not save', body: e.message, icon: 'alert-circle-outline' });
-      });
+    if (!live(me, coach.id)) return true;
+    try {
+      await remote.insertCoachResult(result);
+      return true;
+    } catch (e) {
+      setState((prev) => ({ ...prev, coachResults: prev.coachResults.filter((r) => r.id !== result.id) }));
+      // Why, in plain words (insertCoachResult says them).
+      showToast({ title: 'That result did not save', body: e instanceof Error ? e.message : 'Check your connection and try again.', icon: 'alert-circle-outline' });
+      return false;
     }
   }, []);
 
@@ -12140,6 +12152,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Groups with a feed of their own (migration 67): its actions are written in store/feedGroups.
   const feedGroups = useFeedGroups(stateRef, setState, live);
   loadInvitesRef.current = feedGroups.loadFeedGroupInvites;
+  // Your practice group's week and hours, counted by the server: read again once it has a session (or no longer has it).
+  groupWeekRef.current = () => {
+    const { practiceGroup } = stateRef.current;
+    if (practiceGroup && practiceGroup !== 'off') { void feedGroups.loadPracticeGroup(); void feedGroups.loadGroupHours(); }
+  };
   // A session played live, Start to Finish (Oct 6): its actions are written in store/liveSession.
   const liveSessionActions = useLiveSession(stateRef, setState, live, courtLife, state.currentUserId, state.liveSession);
 

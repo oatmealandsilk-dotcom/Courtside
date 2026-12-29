@@ -37,6 +37,8 @@ export const ABOUT_MAX = 120;
 
 /** A group's name as it will be kept: one line, single spaces, no spaces at the ends. */
 export const tidyGroupName = (name: string) => name.replace(/\s+/g, ' ').trim();
+/** The first `n` characters, counted as the form and the server count them: an emoji is one, and is never cut in half. */
+const firstLetters = (text: string, n: number) => Array.from(text).slice(0, n).join('');
 
 export interface FeedGroupsState {
   /** The groups you are in, oldest joined first: the Feed's top row in that order. */
@@ -256,7 +258,7 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
   };
 
   const createFeedGroup = useCallback(async (input: { name: string; description: string; ask: boolean; discoverable?: boolean; look?: GroupLook }) => {
-    const name = tidyGroupName(input.name).slice(0, 40);
+    const name = firstLetters(tidyGroupName(input.name), 40);
     const look = plainLook(input.look);
     if (!name) throw new Error(groupSentence('name_needed'));
     const you = me();
@@ -266,7 +268,7 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
       if (stateRef.current.feedGroups.length >= MAX_GROUPS) throw new Error(groupSentence('group_limit'));
       const id = demoId();
       haptics.commit();
-      setState((prev) => ({ ...prev, feedGroups: [...prev.feedGroups, { id, name, description: input.description.trim().slice(0, 140) || undefined, ask: input.ask, discoverable: input.discoverable !== false, look: Object.keys(look).length ? look : undefined, createdAt: new Date().toISOString(), members: [{ id: you, admin: true }], requests: [] }] }));
+      setState((prev) => ({ ...prev, feedGroups: [...prev.feedGroups, { id, name, description: firstLetters(input.description.trim(), 140) || undefined, ask: input.ask, discoverable: input.discoverable !== false, look: Object.keys(look).length ? look : undefined, createdAt: new Date().toISOString(), members: [{ id: you, admin: true }], requests: [] }] }));
       return id;
     }
     const id = await run(async () => {
@@ -276,12 +278,12 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
       let lookDone = false;
       try {
         // Everything but a photo in one go (migration 73): a group asked to be hidden is never listed.
-        made = await remote.startFeedGroup({ name, description: input.description.trim().slice(0, 140), ask: input.ask, discoverable, look: colours });
+        made = await remote.startFeedGroup({ name, description: firstLetters(input.description.trim(), 140), ask: input.ask, discoverable, look: colours });
         lookDone = true;
       } catch (e) {
         if (!(e instanceof Error && e.message === 'not_ready')) throw e;
         // A database before 73: made as 67 makes it, then hidden (70). If hiding fails, it is said, not swallowed.
-        made = await remote.createFeedGroup(name, input.description.trim().slice(0, 140), input.ask);
+        made = await remote.createFeedGroup(name, firstLetters(input.description.trim(), 140), input.ask);
         if (!discoverable) {
           await remote.setFeedGroupDiscoverable(made, false).catch((err: unknown) => {
             if (err instanceof Error && err.message === 'not_ready') return;
@@ -375,6 +377,8 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
     if (!live(you)) return;
     try {
       await run(() => remote.leaveFeedGroup(id));
+      // Its week goes with it, read again now you are out (the pages showing it asked as you left, maybe too early).
+      if (stateRef.current.practiceGroup && stateRef.current.practiceGroup !== 'off' && stateRef.current.practiceGroup.groupId === id) void loadPracticeGroup();
     } catch (e) {
       // It didn't go through: you are still in it (or still asking), so it goes back where it was. The error is the caller's to show.
       setState((prev) => {
@@ -427,7 +431,7 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
   const updateFeedGroup = useCallback(async (id: ID, patch: { name: string; description: string; ask: boolean; discoverable?: boolean; look?: GroupLook }) => {
     const you = me();
     if (!you) return;
-    const name = tidyGroupName(patch.name).slice(0, 40);
+    const name = firstLetters(tidyGroupName(patch.name), 40);
     if (!name) throw new Error(groupSentence('name_needed'));
     // The group as the server last said it is: what a change is measured against.
     const before = stateRef.current.feedGroups.find((g) => g.id === id);
@@ -435,7 +439,7 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
     const listed = patch.discoverable ?? wasListed;
     const look = patch.look ? plainLook(patch.look) : before?.look;
     const lookChanged = !!patch.look && !sameLook(look, before?.look);
-    patchGroup(id, (g) => ({ ...g, name, description: patch.description.trim().slice(0, 140) || undefined, ask: patch.ask, discoverable: listed, look: look && Object.keys(look).length ? look : undefined }));
+    patchGroup(id, (g) => ({ ...g, name, description: firstLetters(patch.description.trim(), 140) || undefined, ask: patch.ask, discoverable: listed, look: look && Object.keys(look).length ? look : undefined }));
     if (!live(you)) return;
     try {
       await run(async () => {
