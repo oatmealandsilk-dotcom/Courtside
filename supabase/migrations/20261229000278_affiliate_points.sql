@@ -145,14 +145,16 @@ create or replace function public.hit_play_window(p_starts timestamptz, p_place 
 language sql immutable set search_path = public as $$
   select x.began, x.soonest, x.latest, (x.began at time zone 'utc' + x.away)::date from (
     -- "Anytime" is kept as 23:59:59 that day (migration 266): any time that day. Else from its start to 3 hours on.
-    select case when a.anytime then p_starts - interval '12 hours' else p_starts end as began,
-           case when a.anytime then p_starts - interval '24 hours' + interval '1 second' else p_starts end as soonest,
-           case when a.anytime then p_starts else p_starts + interval '3 hours' end as latest,
+    select case when a.anytime then a.at - interval '12 hours' else a.at end as began,
+           case when a.anytime then a.at - interval '24 hours' + interval '1 second' else a.at end as soonest,
+           case when a.anytime then a.at else a.at + interval '3 hours' end as latest,
            -- The court's own day, from how far round the world it is; Eastern when the hit has no spot on the map.
            case when jsonb_typeof(coalesce(p_place->'lng', p_place->'area'->'lng')) = 'number'
                   then make_interval(mins => round(greatest(-180, least(180, coalesce(p_place->>'lng', p_place->'area'->>'lng')::numeric)) * 4)::int)
-                else (p_starts at time zone 'America/New_York') - (p_starts at time zone 'utc') end as away
-      from (select extract(second from p_starts)::int = 59 as anytime) a
+                else (a.at at time zone 'America/New_York') - (a.at at time zone 'utc') end as away
+      from (select c.at, extract(second from c.at)::int = 59 as anytime
+              -- A time no real hit has (one could be written by hand) must not stop the page: it reads as long ago.
+              from (select case when p_starts between '2020-01-01' and '2100-01-01' then p_starts else '2020-01-01'::timestamptz end as at) c) a
   ) x
 $$;
 revoke all on function public.hit_play_window(timestamptz, jsonb) from public, anon, authenticated;
@@ -184,12 +186,12 @@ declare
 begin
   select since into yes from public.affiliate_tracker_ok where user_id = new.user_id;
   if yes is null or not public.is_affiliate(new.user_id) then return null; end if;
-  -- "Not tennis", or taken back by the tracker: what it had proved goes, and whatever else they have on file is read again.
-  if tg_op = 'UPDATE' and new.status in ('dismissed', 'withdrawn') and old.status is distinct from new.status then
+  -- Anything changed ("Not tennis", scored again, taken back): what it had proved goes, and what is still true is written again below.
+  if tg_op = 'UPDATE' then
     delete from public.affiliate_tracked_days where user_id = new.user_id
-       and day = (new.started_at at time zone 'utc' + make_interval(mins => coalesce(new.tz_offset_min, -300)))::date;
+       and day = (old.started_at at time zone 'utc' + make_interval(mins => coalesce(old.tz_offset_min, -300)))::date;
     delete from public.affiliate_tracked_hits k using public.hit_requests q, public.hit_play_window(q.starts_at, q.place) z
-     where k.user_id = new.user_id and q.id = k.hit_id and z.soonest - interval '30 minutes' < new.ended_at and z.latest > new.started_at;
+     where k.user_id = new.user_id and q.id = k.hit_id and z.soonest - interval '30 minutes' < old.ended_at and z.latest > old.started_at;
   end if;
   for d in
     select a.started_at, a.ended_at,
@@ -199,7 +201,9 @@ begin
      where a.user_id = new.user_id and a.sport = 'tennis' and a.started_at >= yes
        -- A heart rate means it was worn. A copy counts too (logged by hand first, or a second tracker), unless what it copies was "not tennis".
        and a.avg_hr >= 80 and a.ended_at - a.started_at >= interval '30 minutes'
-       and (a.status = 'logged' or (a.status = 'new' and not a.unsure)
+       -- One the tracker was unsure of (Fitbit's "Sport") counts once they logged it as tennis.
+       and ((a.status = 'logged' and (not a.unsure or exists (select 1 from public.practice_sessions s where s.id = a.session_id and s.kind <> 'fitness')))
+            or (a.status = 'new' and not a.unsure)
             or (a.status = 'duplicate' and not a.unsure and coalesce(first.status, '') not in ('dismissed', 'withdrawn')))
   loop
     insert into public.affiliate_tracked_days (user_id, day) values (new.user_id, d.day) on conflict do nothing;
@@ -257,7 +261,7 @@ begin
   hits as (
     select h.id, h.author_id, h.created_at, h.starts_at, z.soonest, z.day
       from public.hit_requests h cross join lateral public.hit_play_window(h.starts_at, h.place) z
-     where not h.cancelled and z.began >= t0 and z.began < t1 and z.soonest < now()
+     where not h.cancelled and h.starts_at >= t0 - interval '2 days' and h.starts_at < t1 + interval '2 days' and z.began >= t0 and z.began < t1 and z.soonest < now()
   ),
   -- Posting or joining has to come before the hit (an hour's grace, as joining has), so one can't be made up afterwards.
   seats as (
