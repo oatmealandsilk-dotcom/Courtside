@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 
 import { CourtSpinner } from '@/components/CourtSpinner';
+import { TextAction } from '@/components/plain/Plain';
 import { Press } from '@/components/Press';
+import { leaveGently } from '@/components/SignOutCurtain';
 import { EmptyState } from '@/components/ui';
 import { useLoadFailed } from '@/lib/useStillLoading';
 import { useApp } from '@/store/AppContext';
@@ -22,7 +24,7 @@ export function StillComing({ onDark }: { onDark?: boolean }) {
   const again = () => {
     if (trying) return;
     setTrying(true);
-    void actions.refresh({ quiet: true }).catch(() => false).finally(() => { if (here.current) setTrying(false); });
+    void actions.retryLoad().catch(() => undefined).finally(() => { if (here.current) setTrying(false); });
   };
   if (!failed || trying) return <View style={onDark ? styles.fill : styles.wait}><CourtSpinner size={28} ink={onDark ? 'white' : undefined} /></View>;
   if (!onDark) return <EmptyState icon="cloud-offline-outline" title="Couldn’t load this" body="Check your connection and try again." action={{ label: 'Try again', onPress: again }} />;
@@ -37,11 +39,28 @@ export function StillComing({ onDark }: { onDark?: boolean }) {
 
 /** The same, over a whole page (AppShell's `accountAway`). */
 export function AccountAway() {
-  return <View style={[StyleSheet.absoluteFill, styles.over, { backgroundColor: colors.bg }]}><StillComing /></View>;
+  const failed = useLoadFailed();
+  const { actions } = useApp();
+  const cover = useRef<View>(null);
+  // The website: the page under it takes no keys and is not read out. (On a phone the cover is a modal to VoiceOver.)
+  useEffect(() => {
+    if (Platform.OS !== 'web') return undefined;
+    const page = (cover.current as unknown as HTMLElement | null)?.previousElementSibling;
+    page?.setAttribute('inert', '');
+    return () => page?.removeAttribute('inert');
+  }, []);
+  // Every page is under it, Settings' way in too, so logging out is offered here, as on the start page (app/index).
+  return (
+    <View ref={cover} accessibilityViewIsModal style={[StyleSheet.absoluteFill, styles.over, { backgroundColor: colors.bg }]}>
+      <StillComing />
+      {failed ? <View style={styles.out}><TextAction label="Log out" onPress={() => leaveGently(() => actions.signOut())} /></View> : null}
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
   over: { justifyContent: 'center' },
+  out: { alignItems: 'center' },
   wait: { paddingVertical: 60, alignItems: 'center' },
   fill: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.sm, paddingHorizontal: spacing.xl },
   title: { ...typography.heading, color: colors.onMedia, textAlign: 'center' },

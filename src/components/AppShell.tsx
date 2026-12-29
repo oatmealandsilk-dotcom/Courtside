@@ -541,7 +541,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // the start page (which has its own), a shared link's page or a chat, which ask for their own thing and say how that went,
   // nor Settings and the account pages, where logging out is.
   const accountAway = isSupabaseConfigured && ready && authResolved && !!currentUserId && !remoteLoaded && !snapshotShown && !hideEverywhere && !onSplash && !detour
-    && segments[0] !== '(auth)' && !['/settings', '/account', '/accounts'].includes(pathname) && !isPublicPath(pathname) && !/^\/messages\/(?!new|group)[^/]+$/.test(pathname);
+    && segments[0] !== '(auth)' && !['/settings', '/account', '/accounts', '/help', '/about', '/privacy-center'].includes(pathname) && !isPublicPath(pathname) && !/^\/messages\/(?!new|group)[^/]+$/.test(pathname);
   // Signed up from a shared link: once in, the app opens on what they were looking at.
   useShareLanding({ pathname, held: !!detour });
   // The phone's own "Workout detected" alert (build 15): kept in step with the switches, and its tap opens Log it.

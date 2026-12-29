@@ -4634,8 +4634,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const me = stateRef.current.currentUserId;
     if (!me || !isSupabaseConfigured) return;
     setState((prev) => ({ ...prev, error: null }));
-    const { data } = await supabase!.auth.getSession();
-    await loadRemote(me, data.session?.user.email, true);
+    // (A login that can't be read just now is no reason to stop: the load itself says whether it worked.)
+    const session = await supabase!.auth.getSession().then(({ data }) => data.session, () => null);
+    await loadRemote(me, session?.user.email, true);
   }, [loadRemote]);
   /** Emails a link that signs the person in so they can set a new password. */
   const requestPasswordReset = useCallback(async (email: string) => {
