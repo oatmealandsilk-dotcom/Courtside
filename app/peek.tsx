@@ -198,7 +198,7 @@ export default function Peek() {
               </Pressable>
             )}
             {!near && areas.length > 1 ? (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.areas}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.areasBleed} contentContainerStyle={styles.areas}>
                 {[null, ...areas].map((a) => (
                   <Press key={a ?? 'all'} accessibilityRole="button" accessibilityState={{ selected: area === a }} onPress={() => setArea(a)} style={[styles.pill, area === a && styles.pillOn]}>
                     <Text style={[styles.pillText, area === a && styles.pillOnText]}>{a ?? 'Everywhere'}</Text>
@@ -375,7 +375,9 @@ const styleDefinitions = StyleSheet.create({
   title: { ...typography.display, fontSize: 34, letterSpacing: -0.7, color: colors.text },
   lede: { ...typography.body, color: colors.textMuted, lineHeight: 22 },
   tools: { gap: spacing.sm },
-  areas: { gap: spacing.sm, paddingRight: spacing.lg },
+  // The towns run on to the screen's own edges, not cut short of them at the page's margin.
+  areasBleed: { marginHorizontal: -spacing.lg },
+  areas: { gap: spacing.sm, paddingHorizontal: spacing.lg },
   pill: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, paddingHorizontal: 14, paddingVertical: 9, borderRadius: radius.pill, backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   pillText: { ...typography.smallStrong, color: colors.textMuted },
   pillOn: { backgroundColor: colors.brandDim, borderColor: colors.brandDim },
@@ -391,13 +393,14 @@ const styleDefinitions = StyleSheet.create({
   card: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, padding: spacing.lg, gap: spacing.sm, ...lift },
   cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   when: { ...typography.title, color: colors.text, flexShrink: 1 },
-  spots: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill, backgroundColor: colors.brandDim },
+  // Facts, not buttons: small corners, as every tag that can't be tapped (DESIGN's Pill Rule; the visitor's own hit list).
+  spots: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, backgroundColor: colors.brandDim },
   spotsText: { ...typography.smallStrong, color: colors.brand },
   placeRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   place: { ...typography.heading, color: colors.text, flexShrink: 1 },
   where: { ...typography.small, color: colors.textMuted, marginTop: -4, marginLeft: 22 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: 2 },
-  chip: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill, backgroundColor: colors.bgElevated, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  chip: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, backgroundColor: colors.bgElevated, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   chipText: { ...typography.smallStrong, color: colors.textMuted },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginVertical: 2 },
   cardFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
