@@ -482,8 +482,8 @@ export default function ShareSheet() {
                 <View style={[styles.tick, styles.tickQuiet]}><Ionicons name="lock-closed" size={10} color={colors.textMuted} /></View>
               ) : null}
             </View>
-            {/* A hit's chat takes a second line for its court: "Today 10:00am / at Alder Park". */}
-            <Text numberOfLines={target.hit ? 2 : 1} ellipsizeMode="tail" maxFontSizeMultiplier={TextScale.TITLE} style={[styles.name, on && styles.nameOn]}>{target.name}</Text>
+            {/* A hit's chat takes a second line for its court: "Today 10:00am / at Alder Park" (a third on the narrowest phones). */}
+            <Text numberOfLines={target.hit ? 3 : 1} ellipsizeMode="tail" maxFontSizeMultiplier={TextScale.TITLE} style={[styles.name, on && styles.nameOn]}>{target.name}</Text>
           </>
         )}
       </Press>

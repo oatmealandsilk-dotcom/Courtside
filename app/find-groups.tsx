@@ -2,6 +2,7 @@ import { PRESS_DIM } from '@/theme/press';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Fold } from '@/components/ui/Fold';
+import { HeightGlide } from '@/components/ui/HeightGlide';
 import { Press } from '@/components/Press';
 import { TextBox } from '@/components/ui/TextBox';
 import { router } from 'expo-router';
@@ -317,7 +318,8 @@ function Slots({ groups, me, full, sayFull, canFind, onOpen, onCreate, onFind }:
   const slots = Array.from({ length: MAX_GROUPS }, (_, i) => groups[i] ?? null);
   const firstFree = slots.findIndex((s) => !s);
   return (
-    <View style={styles.courts}>
+    // Joining your third group adds a line below: the list under it glides down, not a jump under your finger (Dec 29).
+    <HeightGlide style={styles.glide}><View style={styles.courts}>
       <View style={styles.slots}>
         {slots.map((g, i) => {
           if (g) {
@@ -360,7 +362,7 @@ function Slots({ groups, me, full, sayFull, canFind, onOpen, onCreate, onFind }:
         })}
       </View>
       {sayFull ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>{FULL_NOTE}</Text> : null}
-    </View>
+    </View></HeightGlide>
   );
 }
 
@@ -450,7 +452,9 @@ const styleDefinitions = StyleSheet.create({
   closeDiscDark: { backgroundColor: colors.surfaceAlt },
 
   // Your three slots.
-  courts: { gap: spacing.md },
+  // Room above for the green dot, which sits 3 over its tile and would be clipped.
+  glide: { marginTop: -4 },
+  courts: { gap: spacing.md, paddingTop: 4 },
   slots: { flexDirection: 'row', gap: spacing.md },
   slot: { flex: 1, minWidth: 0, alignItems: 'flex-start', gap: 4 },
   slotName: { ...typography.smallStrong, color: colors.text, marginTop: 4 },

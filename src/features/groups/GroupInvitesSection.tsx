@@ -8,7 +8,7 @@ import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import type { FeedGroupInvite, ID } from '@/data/types';
-import { FoldList } from '@/components/ui/Fold';
+import { Fold, FoldList } from '@/components/ui/Fold';
 import { WebHitLayer } from '@/components/WebHitLayer';
 import { GroupTile } from '@/features/groups/GroupTile';
 import { popUp } from '@/features/notifications/whereTo';
@@ -197,7 +197,8 @@ export function GroupInvitesSection({ onOpen, hideManage = false, invites }: {
           );
         }} />
       </View>
-      {full ? note(INVITE_FULL, true) : null}
+      {/* It opens as the joined invite folds away: what is under both glides once, with no jump first (Dec 29). */}
+      <Fold open={full} gap={spacing.sm}>{note(INVITE_FULL, true)}</Fold>
     </View>
   );
 }
