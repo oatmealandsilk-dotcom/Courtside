@@ -4965,12 +4965,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
         } catch (err) {
           release();
           void reportError(err, { where: 'avatar upload' });
+          // (Another account since: its own photo is left alone.)
+          if (stateRef.current.currentUserId !== me) return;
           patchCurrentUser(u => ({ ...u, avatarUrl: before }));
           showToast({ title: 'Couldn’t save your photo', body: 'Check your connection and try again.', icon: 'cloud-offline-outline' });
           return;
         }
         release();
-        if (avatarUrl && avatarUrl !== patch.avatarUrl) patchCurrentUser(u => ({ ...u, avatarUrl }));
+        if (avatarUrl && avatarUrl !== patch.avatarUrl && stateRef.current.currentUserId === me) patchCurrentUser(u => ({ ...u, avatarUrl }));
         // Up, but nobody sees it until your profile says so: only then is it said.
         let saved = await remote.updateProfile(me!, { avatarUrl }).catch(() => false);
         if (!saved && stateRef.current.currentUserId === me) { await new Promise((go) => setTimeout(go, PROFILE_AGAIN_MS)); saved = await remote.updateProfile(me!, { avatarUrl }).catch(() => false); }
@@ -11021,6 +11023,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const blocking = !prev.blockedIds.includes(userId);
       blocking ? haptics.commit() : haptics.untap();
       const wasFollowing = prev.followingIds.includes(userId);
+      const followedMe = prev.followEdges.some((e) => e.followerId === userId && e.followingId === me);
       return {
         ...prev,
         blockedIds: toggleIn(prev.blockedIds, userId),
@@ -11028,11 +11031,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
         followEdges: blocking
           ? prev.followEdges.filter((e) => !((e.followerId === me && e.followingId === userId) || (e.followerId === userId && e.followingId === me)))
           : prev.followEdges,
+        // An ask to follow that was waiting between you goes too, either way round.
+        followRequests: blocking
+          ? prev.followRequests.filter((r) => !((r.fromId === me && r.toId === userId) || (r.fromId === userId && r.toId === me)))
+          : prev.followRequests,
         alertIds: blocking ? prev.alertIds.filter((id) => id !== userId) : prev.alertIds,
-        users: blocking && wasFollowing
+        // Both counts on both profiles, for whichever of you followed the other.
+        users: blocking && (wasFollowing || followedMe)
           ? prev.users.map((u) =>
-              u.id === me ? { ...u, following: Math.max(0, u.following - 1) }
-              : u.id === userId ? { ...u, followers: Math.max(0, u.followers - 1) }
+              u.id === me ? { ...u, following: Math.max(0, u.following - (wasFollowing ? 1 : 0)), followers: Math.max(0, u.followers - (followedMe ? 1 : 0)) }
+              : u.id === userId ? { ...u, followers: Math.max(0, u.followers - (wasFollowing ? 1 : 0)), following: Math.max(0, u.following - (followedMe ? 1 : 0)) }
               : u,
             )
           : prev.users,
