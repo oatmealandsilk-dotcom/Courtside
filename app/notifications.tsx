@@ -11,6 +11,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Press } from '@/components/Press';
 import { Avatar, EmptyState, Screen } from '@/components/ui';
+import { GlideHeight } from '@/components/ui/GlideHeight';
 import { FaceLink } from '@/components/FaceLink';
 import { FollowPill } from '@/components/FollowPill';
 import { TileCover } from '@/components/TileCover';
@@ -991,6 +992,7 @@ function NotificationsBody() {
                 </Animated.View>
               ) : null,
               <Animated.View key={group.key} layout={glide ? ROW_GLIDE : undefined} exiting={glide ? ROW_OUT : undefined}>
+              <RowHeight still={!glide}>
               <Pressable
                 accessibilityRole="link"
                 accessibilityLabel={`${who} ${group.kind === 'group-recap' ? preview ?? '' : verb}`}
@@ -1179,22 +1181,22 @@ function NotificationsBody() {
                 {/* Follow back, right from the row, the way Instagram's inbox does it. */}
                 {onRow && tag && tagAsk ? (
                   // (Answers on the row) A tag: Accept, or the x to decline it.
-                  <View style={styles.sideOn}>
+                  <Animated.View exiting={glide ? ROW_OUT : undefined} style={styles.sideOn}>
                     {sideYes('Accept', `Accept ${nameOf(first)}’s tag`, () => { void answerTag(tag.id, true); }, answering?.id === tag.id && answering.accept, !!answering && !(answering.id === tag.id && answering.accept), !!answering)}
                     {sideNo(`Decline ${nameOf(first)}’s tag`, () => { void answerTag(tag.id, false); }, answering?.id === tag.id && !answering.accept, !!answering && !(answering.id === tag.id && !answering.accept), !!answering)}
-                  </View>
+                  </Animated.View>
                 ) : onRow && groupInvite ? (
                   // An invite to a group: Join, or the x for Not now.
-                  <View style={styles.sideOn}>
+                  <Animated.View exiting={glide ? ROW_OUT : undefined} style={styles.sideOn}>
                     {sideYes('Join', `Join ${groupInvite.name}`, () => { void answerInvite(groupInvite.groupId, groupInvite.name, true); }, answeringInvite?.id === groupInvite.groupId && answeringInvite.accept, !!answeringInvite && !(answeringInvite.id === groupInvite.groupId && answeringInvite.accept), !!answeringInvite)}
                     {sideNo(`Not now, ${groupInvite.name}`, () => { void answerInvite(groupInvite.groupId, groupInvite.name, false); }, answeringInvite?.id === groupInvite.groupId && !answeringInvite.accept, !!answeringInvite && !(answeringInvite.id === groupInvite.groupId && !answeringInvite.accept), !!answeringInvite)}
-                  </View>
+                  </Animated.View>
                 ) : onRow && claimAsk ? (
                   // Someone says they brought you: Yes, or the x for No (they can never ask again).
-                  <View style={styles.sideOn}>
+                  <Animated.View exiting={glide ? ROW_OUT : undefined} style={styles.sideOn}>
                     {sideYes('Yes', `Yes, ${nameOf(first)} invited me`, () => { void answerClaim(claimAsk, nameOf(first), true); }, answeringClaim?.id === claimAsk && answeringClaim.accept, !!answeringClaim && !(answeringClaim.id === claimAsk && answeringClaim.accept), !!answeringClaim)}
                     {sideNo(`No, ${nameOf(first)} didn’t invite me`, () => { void answerClaim(claimAsk, nameOf(first), false); }, answeringClaim?.id === claimAsk && !answeringClaim.accept, !!answeringClaim && !(answeringClaim.id === claimAsk && !answeringClaim.accept), !!answeringClaim)}
-                  </View>
+                  </Animated.View>
                 ) : onRow && followAsk ? (
                   // Asked to follow you: Accept, or the x to decline.
                   <Animated.View exiting={glide ? ROW_OUT : undefined} style={styles.sideOn}>
@@ -1253,6 +1255,7 @@ function NotificationsBody() {
                     </View>
                   ) : group.unread && !onRow ? <View style={styles.dot} /> : null}
               </Pressable>
+              </RowHeight>
               </Animated.View>,
             ];
           })}
@@ -1283,6 +1286,15 @@ function CourtTile() {
 /** A row changing place glides there; one that goes fades out. */
 const ROW_GLIDE = LinearTransition.duration(240).easing(Easing.bezier(0.25, 0.8, 0.25, 1));
 const ROW_OUT = FadeOut.duration(180);
+
+/**
+ * A row that gets shorter once answered (its buttons go, its words take fewer lines) glides to its new height. In a
+ * browser ROW_GLIDE stretches a box that changes size, words and face and all, so there the height glides by itself and
+ * the rows below come up with it. `still`: the page is on its way in, and a row takes its height at once.
+ */
+function RowHeight({ still, children }: { still: boolean; children: React.ReactNode }) {
+  return Platform.OS === 'web' ? <GlideHeight duration={still ? 0 : 240}>{children}</GlideHeight> : <>{children}</>;
+}
 
 /** Accept, Decline, Message and Chat are 31pt pills: the finger gets 44pt of room above and below them. */
 const PILL_SLOP = { top: 7, bottom: 7, left: 4, right: 4 };
