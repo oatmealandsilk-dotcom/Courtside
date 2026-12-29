@@ -14,7 +14,7 @@
 --     themselves in and read when and where its players will be.
 --   * Who is coming: the coach has the whole list. A player sees how many, and the names only of people they follow, so
 --     the count is all a new face in the group gets.
---   * Why someone can't come: the coach who set the practice, nobody else.
+--   * Why someone can't come: the coach who set the practice, nobody else, and it is wiped a few days after.
 --   * Taken out of the group (or leaving it): your answers go. The coach leaving, or no longer running it, ends the practices.
 --
 -- Nothing here is a hit: no map, no open list, no "near you" alerts, no chat of its own.
@@ -23,7 +23,7 @@
 -- The app calls: set_practice, my_practices, answer_practice, mark_practice, remind_practice, save_practice,
 -- call_off_practice, stop_practice. pg_cron calls ask_practices at 35 past every hour.
 -- Errors the app relies on, word for word: not_admin, adults_only, blocked_words, bad_practice, too_many, not_found,
--- practice_over, practice_full, too_soon, has_practices, suspended.
+-- practice_over, practice_full, too_soon, slow_down, has_practices, suspended.
 begin;
 
 do $$
@@ -84,6 +84,8 @@ create table if not exists public.team_practice_answers (
   by_coach    boolean not null default false,
   came        boolean,
   answered_at timestamptz not null default now(),
+  -- When they were last told that it moved, so a coach trying out times never sends one alert after another.
+  told_at     timestamptz,
   primary key (practice_id, day, user_id)
 );
 create index if not exists team_practice_answers_user on public.team_practice_answers (user_id);
@@ -116,6 +118,13 @@ returns text language sql stable set search_path = public as $$
   select to_char(d, 'FMDay, Mon FMDD') || ' at ' || to_char(d::timestamp + make_interval(mins => p.start_min::int), 'FMHH12:MIam');
 $$;
 
+-- When the team is asked about a day: 9 in the morning, that many days before. Not the same morning for one that starts
+-- by 10, when it would come too late to answer.
+create or replace function public.practice_ask_days(p public.team_practices)
+returns int language sql immutable set search_path = public as $$
+  select case when p.start_min <= 600 then greatest(p.ask_days, 1) else p.ask_days end::int;
+$$;
+
 -- One phone alert, unless they muted or blocked the coach. Never stops what called it.
 create or replace function public.practice_alert(p public.team_practices, who uuid, body text)
 returns void language plpgsql security definer set search_path = public as $$
@@ -140,6 +149,49 @@ begin
   return p;
 end $$;
 
+-- It has ended: whoever said yes to a day still to come is told. Nothing when the whole group is gone.
+create or replace function public.practice_tell_ended(p public.team_practices)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  who uuid;
+begin
+  if not exists (select 1 from public.feed_groups g where g.id = p.group_id) then return; end if;
+  for who in select distinct a.user_id from public.team_practice_answers a join public.practice_team(p) t on t.user_id = a.user_id
+      where a.practice_id = p.id and a.coming and public.practice_start(p, a.day) > now()
+        and not exists (select 1 from public.team_practice_days x where x.practice_id = p.id and x.day = a.day and x.called_off) loop
+    perform public.practice_alert(p, who, 'Your practices with this coach have ended. The ones you said yes to are off.');
+  end loop;
+end $$;
+
+-- Ends one: they are told, then the answers go, reasons and all.
+create or replace function public.practice_end(which uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  p public.team_practices;
+begin
+  update public.team_practices set ended_at = now() where id = which and ended_at is null returning * into p;
+  if not found then return; end if;
+  perform public.practice_tell_ended(p);
+  delete from public.team_practice_answers where practice_id = which;
+end $$;
+
+-- The coach's account deleted: the practice goes with it, and they are told all the same.
+create or replace function public.practice_deleted()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if old.ended_at is null then perform public.practice_tell_ended(old); end if;
+  return old;
+exception when others then
+  raise warning 'practice deleted: %', sqlerrm;
+  return old;
+end $$;
+drop trigger if exists practice_deleted on public.team_practices;
+create trigger practice_deleted before delete on public.team_practices for each row execute function public.practice_deleted();
+
+revoke all on function public.practice_deleted() from public, anon, authenticated;
+revoke all on function public.practice_tell_ended(public.team_practices) from public, anon, authenticated;
+revoke all on function public.practice_ask_days(public.team_practices) from public, anon, authenticated;
+revoke all on function public.practice_end(uuid) from public, anon, authenticated;
 revoke all on function public.practice_start(public.team_practices, date) from public, anon, authenticated;
 revoke all on function public.practice_team(public.team_practices) from public, anon, authenticated;
 revoke all on function public.practice_when(public.team_practices, date) from public, anon, authenticated;
@@ -167,7 +219,7 @@ create or replace function public.practice_member_changed()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
   if tg_op = 'UPDATE' and new.role = 'admin' then return null; end if;
-  update public.team_practices set ended_at = now() where group_id = old.group_id and coach_id = old.user_id and ended_at is null;
+  perform public.practice_end(t.id) from public.team_practices t where t.group_id = old.group_id and t.coach_id = old.user_id and t.ended_at is null;
   if tg_op = 'DELETE' then
     delete from public.team_practice_answers a using public.team_practices t
       where a.practice_id = t.id and t.group_id = old.group_id and a.user_id = old.user_id;
@@ -193,6 +245,7 @@ declare
   v_place jsonb;
   v_days smallint[];
   who uuid;
+  told uuid[] := '{}';
 begin
   if me is null then raise exception 'not signed in'; end if;
   if public.is_suspended(me) then raise exception 'suspended'; end if;
@@ -226,6 +279,7 @@ begin
     if (select count(*) from public.team_practices t where t.group_id = g and t.ended_at is null and t.until >= (now() at time zone t.tz)::date) >= 10 then
       raise exception 'too_many';
     end if;
+    if (select count(*) from public.team_practices t where t.coach_id = me and t.created_at > now() - interval '1 day') >= 20 then raise exception 'slow_down'; end if;
     insert into public.team_practices (group_id, coach_id, days, start_min, minutes, tz, starts_on, until, place, courts, max_players, ask_days, note)
       values (g, me, v_days, p_start, p_minutes, p_tz, p_from, p_until, v_place, p_courts, p_max, p_ask, v_note) returning * into p;
   end if;
@@ -236,13 +290,23 @@ begin
   end if;
   update public.feed_groups set ask_to_join = true where id = g and not ask_to_join;
 
-  -- Moved: whoever said yes to a day that is still on is told, once.
-  if which is not null and (was.start_min, was.tz, was.place ->> 'name', was.days) is distinct from (p.start_min, p.tz, p.place ->> 'name', p.days) then
-    for who in select distinct a.user_id from public.team_practice_answers a
-        join public.practice_team(p) t on t.user_id = a.user_id
-       where a.practice_id = p.id and a.coming and a.day >= (now() at time zone p.tz)::date loop
-      perform public.practice_alert(p, who, 'Your practice has changed. Check the new day, time and place.');
+  -- Moved, or their day is no longer one of them: whoever said yes is told, at most once in ten minutes.
+  if which is not null then
+    for who in update public.team_practice_answers a set told_at = now()
+       where a.practice_id = p.id and a.coming and public.practice_start(was, a.day) > now()
+         and ((was.start_min, was.tz, was.place) is distinct from (p.start_min, p.tz, p.place) or public.practice_start(p, a.day) is null)
+         and not exists (select 1 from public.team_practice_days x where x.practice_id = p.id and x.day = a.day and x.called_off)
+         and not exists (select 1 from public.team_practice_answers b where b.practice_id = p.id and b.user_id = a.user_id and b.told_at > now() - interval '10 minutes')
+       returning a.user_id loop
+      if not (who = any (told)) then
+        told := told || who;
+        if exists (select 1 from public.practice_team(p) t where t.user_id = who) then
+          perform public.practice_alert(p, who, 'Your practice has changed. Check the new day, time and place.');
+        end if;
+      end if;
     end loop;
+    -- Answers to days it no longer has.
+    delete from public.team_practice_answers a where a.practice_id = p.id and a.day >= (now() at time zone p.tz)::date and public.practice_start(p, a.day) is null;
   end if;
   return p.id;
 end $$;
@@ -391,16 +455,9 @@ end $$;
 -- No more of them. Whoever said yes to one still to come is told.
 create or replace function public.stop_practice(which uuid)
 returns void language plpgsql security definer set search_path = public as $$
-declare
-  p public.team_practices := public.practice_of_mine(which);
-  who uuid;
 begin
-  update public.team_practices set ended_at = now() where id = which;
-  for who in select distinct a.user_id from public.team_practice_answers a join public.practice_team(p) t on t.user_id = a.user_id
-      where a.practice_id = which and a.coming and public.practice_start(p, a.day) > now()
-        and not exists (select 1 from public.team_practice_days x where x.practice_id = which and x.day = a.day and x.called_off) loop
-    perform public.practice_alert(p, who, 'Your coach has ended this practice. There are no more after today.');
-  end loop;
+  perform public.practice_of_mine(which);
+  perform public.practice_end(which);
 end $$;
 
 -- ------------------------------------------------------------------ 5. asking the team
@@ -413,13 +470,15 @@ declare
   who uuid;
   n int := 0;
 begin
+  -- Why someone couldn't come is nobody's business once the coach can't see that day any more.
+  update public.team_practice_answers set why = null where why is not null and day < (p_now at time zone 'UTC')::date - 4;
   for p in select * from public.team_practices t where t.ended_at is null and t.until >= (p_now at time zone t.tz)::date order by t.created_at loop
     begin
       -- By day where the practice is.
       continue when extract(hour from p_now at time zone p.tz) not between 9 and 19;
       continue when public.is_suspended(p.coach_id);
       today := (p_now at time zone p.tz)::date;
-      for d in select x::date from generate_series(today, today + p.ask_days, interval '1 day') x loop
+      for d in select x::date from generate_series(today, today + public.practice_ask_days(p), interval '1 day') x loop
         continue when coalesce(public.practice_start(p, d) <= p_now, true);
         insert into public.team_practice_days as x (practice_id, day, asked_at) values (p.id, d, p_now)
           on conflict (practice_id, day) do update set asked_at = p_now where x.asked_at is null and not x.called_off;

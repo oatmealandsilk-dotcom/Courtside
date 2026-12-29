@@ -76,7 +76,7 @@ export default function TeamPracticePage() {
           onConfirm: async () => { try { await actions.callOffTeamPractice(p.practiceId, p.day); } catch (e) { said(e); } },
         }) }]),
         { icon: 'trash-outline', label: 'End these practices', note: 'This one and all the ones after it', danger: true, onPress: () => confirmAfterMenu({
-          title: 'End these practices?', message: 'They leave everyone’s list, with the answers. Anyone who said yes gets a phone alert.', confirmLabel: 'End them', destructive: true,
+          title: 'End these practices?', message: 'They leave everyone’s list, and the answers and attendance are deleted. Anyone who said yes gets a phone alert.', confirmLabel: 'End them', destructive: true,
           onConfirm: async () => { try { await actions.stopTeamPractice(p.practiceId); back(); } catch (e) { said(e); } },
         }) },
       ]} />

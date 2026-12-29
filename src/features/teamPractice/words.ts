@@ -35,10 +35,13 @@ export function daysWords(days: number[]): string {
   return names.length < 2 ? names[0] ?? '' : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 }
 
+/** Starting by 10am, a team is asked the day before at the latest: at 9 that morning is too late (the server's rule). */
+export const NOT_THAT_MORNING = 10 * 60;
+
 /** "Asks Sunday": when the team will be asked about it; nothing once it has been. */
 export function asksWords(p: TeamPractice, now = new Date()): string | undefined {
   const at = new Date(p.startsAt);
-  at.setDate(at.getDate() - p.askDays);
+  at.setDate(at.getDate() - (p.startMin <= NOT_THAT_MORNING ? Math.max(1, p.askDays) : p.askDays));
   at.setHours(9, 0, 0, 0);
   return at.getTime() > now.getTime() ? `Asks ${daysAhead(at, now) < 2 ? dayWords(at, now).toLowerCase() : at.toLocaleDateString('en-US', { weekday: 'long' })}` : undefined;
 }

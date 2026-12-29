@@ -37,6 +37,7 @@ function practiceSentence(word: string): string {
     case 'blocked_words': return BLOCKED_WORDS_NOTE;
     case 'bad_practice': return 'Check the days, the time and the dates, then try again.';
     case 'too_many': return 'This group has 10 practices already. End one first.';
+    case 'slow_down': return 'That’s a lot of practices for one day. Try again tomorrow.';
     case 'not_found': return 'This practice isn’t there anymore.';
     case 'practice_over': return 'It’s too late to change this one.';
     case 'practice_full': return 'This practice is full. Tell your coach if you still want to come.';

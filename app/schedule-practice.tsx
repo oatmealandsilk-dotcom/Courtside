@@ -18,7 +18,7 @@ import { formatMiles, milesBetween } from '@/features/players/geo';
 import { clockWords } from '@/features/players/openToHit';
 import { homeFor } from '@/features/players/positions';
 import { useMyCity } from '@/features/players/useMyCity';
-import { WEEKDAYS, WEEKDAYS_LONG, daysWords } from '@/features/teamPractice/words';
+import { NOT_THAT_MORNING, WEEKDAYS, WEEKDAYS_LONG, daysWords } from '@/features/teamPractice/words';
 import { goBack } from '@/lib/goBack';
 import * as haptics from '@/lib/haptics';
 import { KeyboardScrollContext, useFormKeyboard } from '@/lib/keyboardScroll';
@@ -142,7 +142,9 @@ function PracticeSheet({ group, was }: { group: FeedGroup; was?: TeamPractice })
   // ---- The rest ----
   const [courtCount, setCourtCount] = useState<number | null>(was?.courts ?? before?.courts ?? null);
   const [most, setMost] = useState<number | null>(was?.maxPlayers ?? null);
-  const [ask, setAsk] = useState(String(was?.askDays ?? 2));
+  const [askPicked, setAsk] = useState(String(was?.askDays ?? 2));
+  const early = mins <= NOT_THAT_MORNING;
+  const ask = early && askPicked === '0' ? '1' : askPicked;
   const [note, setNote] = useState(was?.note ?? '');
   const noteRef = useRef<TextInput>(null);
 
@@ -169,9 +171,14 @@ function PracticeSheet({ group, was }: { group: FeedGroup; was?: TeamPractice })
     } catch (e) { setError(e instanceof Error ? e.message : 'That didn’t go through.'); } finally { setSaving(false); }
   };
   const done = () => {
+    // Alerts go out from about 9:30am to 7:30pm: one that starts before the next of those gets none.
+    const starting = new Date(first); starting.setMinutes(mins);
+    const nextAlert = new Date(); if (nextAlert.getHours() >= 19) nextAlert.setDate(nextAlert.getDate() + 1);
+    if (nextAlert.getHours() >= 19 || nextAlert.getHours() < 10) nextAlert.setHours(10, 0, 0, 0); else nextAlert.setHours(nextAlert.getHours() + 1);
+    const soon = starting < nextAlert;
     goBack(`/g/${group.id}`);
     if (!saved.current) return;
-    showToast({ title: was ? 'Practice changed' : 'Practice scheduled', body: was ? 'If the day, time or court moved, players who said yes get an alert.' : 'Your team can answer now. They also get a phone alert before each one.', icon: 'checkmark-circle-outline' });
+    showToast({ title: was ? 'Practice changed' : 'Practice scheduled', body: was ? 'If the day, time or court moved, players who said yes get an alert.' : soon ? 'Your team can answer now. The first one is too soon for a phone alert, so tell them yourself too.' : 'Your team can answer now. They also get a phone alert before each one.', icon: 'checkmark-circle-outline' });
     // The practice you had open may be on a day it no longer has.
     if (!was) router.push({ pathname: '/team-practices', params: { group: group.id } });
   };
@@ -235,7 +242,7 @@ function PracticeSheet({ group, was }: { group: FeedGroup; was?: TeamPractice })
               {running ? null : <PickRow label="First one" value={startOptions.some((o) => o.value === startWeek) ? startWeek : starts[0].value} onChange={setStartWeek} {...line('starts')} options={startOptions} />}
               <PickRow label="Repeats" value={until} onChange={setUntil} {...line('until')} options={untilOptions} />
               <PickRow label="Ask the team" value={ask} onChange={setAsk} {...line('ask')} options={[
-                { value: '0', words: 'That morning' }, { value: '1', words: 'The day before' }, { value: '2', words: '2 days before' }, { value: '3', words: '3 days before' }, { value: '5', words: '5 days before' }, { value: '7', words: 'A week before' },
+                ...(early ? [] : [{ value: '0', words: 'That morning' }]), { value: '1', words: 'The day before' }, { value: '2', words: '2 days before' }, { value: '3', words: '3 days before' }, { value: '5', words: '5 days before' }, { value: '7', words: 'A week before' },
               ]} />
               <Stepper label="Courts" value={courtCount} none="Not set" first={1} max={50} onChange={setCourtCount} />
               <Stepper label="Most players" value={most} none="No limit" first={Math.max(4, Math.min(200, group.members.length - 1))} max={200} onChange={setMost} />
@@ -248,7 +255,7 @@ function PracticeSheet({ group, was }: { group: FeedGroup; was?: TeamPractice })
         <View style={styles.footer} onLayout={(e) => setFootH(Math.ceil(e.nativeEvent.layout.height))}>
           {error ? <Text style={styles.error}>{error}</Text> : null}
           <Submit radius={28} label={was ? 'Save changes' : 'Schedule practice'} onPress={() => { void save(); }} disabled={!place || tooEarly} busy={saving} waiting={!place ? 'Pick the court' : 'It ends before it starts'} onWaiting={() => { if (!place && openLine !== 'where') toggle('where'); }} />
-          <Fine>{group.ask ? `Only people in ${group.name} can see it.` : `Only people in ${group.name} can see it. New people will have to ask to join from now on.`}</Fine>
+          <Fine>{group.ask ? `Only people in ${group.name} can see it.` : `Only people in ${group.name} can see it. New people have to ask to join from now on, or be invited by someone in it.`}</Fine>
         </View>
       </View>
     </DragSheet>
