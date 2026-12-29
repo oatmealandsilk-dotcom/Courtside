@@ -15,6 +15,7 @@ import { TipBubble } from '@/components/TipBubble';
 import type { HitRequest } from '@/data/types';
 import { audienceLine, isHitOpen, joinedCount, savedSpots, spotsFor, spotsWords } from '@/features/hits/audience';
 import { FORMAT_LABEL, hitTime, hitWhen, levelText } from '@/features/hits/format';
+import { groupBars, groupLine, groupWayIn } from '@/features/hits/groupHit';
 import { canEditHit } from '@/features/hits/editHit';
 import { RepeatLine } from '@/features/hits/RepeatLine';
 import { confirmCallOff } from '@/features/hits/repeat';
@@ -107,7 +108,7 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
   const styles = useThemedStyles(styleDefinitions);
   const rested = usePaneRested(!!tip && restKey !== undefined, restKey);
   const tipReady = listReady && (restKey === undefined || rested);
-  const { users, currentUserId, currentUser, actions, blockedIds, blockedMeIds } = useApp();
+  const { users, currentUserId, currentUser, actions, blockedIds, blockedMeIds, feedGroups } = useApp();
   const [busy, setBusy] = useState(false);
   const cardRef = useRef<View>(null);
   const author = users.find((u) => u.id === hit.authorId);
@@ -115,6 +116,8 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
   // Never someone blocked either way (Oct 27 audit #4; the server leaves them out too, migration 191).
   const joined = hit.joinedIds.filter((id) => !blockedIds.includes(id) && !blockedMeIds.includes(id))
     .map((id) => users.find((u) => u.id === id)).filter((u): u is NonNullable<typeof u> => !!u);
+  // You first, as the words beside the faces say it.
+  const lineUp = currentUserId ? [...joined].sort((a, b) => (a.id === currentUserId ? -1 : b.id === currentUserId ? 1 : 0)) : joined;
   const mine = hit.authorId === currentUserId;
   const inIt = !!currentUserId && hit.joinedIds.includes(currentUserId);
   // "Can't make it" while the hit is still on the lists (until an hour after its start, openHits),
@@ -136,6 +139,10 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
   const twoLine = (mine && !!hit.conversationId) || canLeave;
   const open = isHitOpen(hit);
   const line = audienceLine(hit, currentUserId);
+  // For one group alone (features/hits/groupHit): who can join, and for anyone else the way into the group where I'm in would be.
+  const onlyGroup = groupLine(hit);
+  const barred = groupBars(hit, currentUserId, feedGroups);
+  const wayIn = barred ? groupWayIn(hit) : null;
   const invited = mine ? (hit.invitedIds ?? []).map((id) => users.find((u) => u.id === id)).filter((u): u is NonNullable<typeof u> => !!u) : [];
   const invitedText = invited.length === 0 ? (hit.includeGroups ? 'Your groups are invited' : null)
     : `${invited.length === 1 ? invited[0].name.split(' ')[0] : invited.length === 2 ? `${invited[0].name.split(' ')[0]} and ${invited[1].name.split(' ')[0]}` : `${invited[0].name.split(' ')[0]} and ${invited.length - 1} more`} invited${hit.includeGroups ? ', and your groups' : ''}`;
@@ -259,6 +266,14 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
         <RepeatLine hit={hit} />
       </View>
       {hit.note ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.note} numberOfLines={3}>{hit.note}</Text> : null}
+      {onlyGroup ? (
+        <View style={styles.audience}>
+          <View style={styles.audienceRow}>
+            <Ionicons name="people-outline" size={16} color={colors.brand} />
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.audienceText}>{onlyGroup}</Text>
+          </View>
+        </View>
+      ) : null}
       {line ? (
         <View style={styles.audience}>
           <View style={styles.audienceRow}>
@@ -283,7 +298,7 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
       ) : null}
       {/* The list's tip, if this card carries it: in the card's flow just above the foot,
           pointing down at I'm in (someone else's hit) or at who's in (the hit you just posted). */}
-      {tip && (tip === 'hit-posted' ? mine && total === 0 : !mine && !inIt && !full) ? <CardTip tip={tip} ready={tipReady} at={tipAt} cardRef={cardRef} /> : null}
+      {tip && (tip === 'hit-posted' ? mine && total === 0 : !mine && !inIt && !full && !barred) ? <CardTip tip={tip} ready={tipReady} at={tipAt} cardRef={cardRef} /> : null}
       {/* Who's in, as their faces overlapping and in words; then the one thing to do. Every
           button here is the same height, border and label weight, so none reads heavier by accident.
           Your own hit with people in it has two things to do (Chat, Call off): who's in takes the
@@ -294,7 +309,7 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
           {joined.length || empty ? (
             <View style={styles.faces}>
               {/* Each face its own way to that player's profile; the overlap and stacking sit on the View round each, so the first stays on top. */}
-              {joined.slice(0, 3).map((u, i) => <View key={u.id} style={{ marginLeft: i ? -10 : 0, zIndex: 3 - i }}><FaceLink userId={u.id} name={u.name}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={FACE} style={styles.face} /></FaceLink></View>)}
+              {lineUp.slice(0, 3).map((u, i) => <View key={u.id} style={{ marginLeft: i ? -10 : 0, zIndex: 3 - i }}><FaceLink userId={u.id} name={u.name}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={FACE} style={styles.face} /></FaceLink></View>)}
               {/* Then the spots not taken, so the hit reads as a line-up with room in it (Dec 25, owner: "find a way to show the people in more"). The tag above says the number. */}
               {Array.from({ length: empty }, (_, i) => (
                 <View key={`open-${i}`} accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden aria-hidden style={[styles.openSpot, { marginLeft: i || joined.length ? -6 : 0 }]}>
@@ -303,31 +318,31 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
               ))}
             </View>
           ) : null}
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.joinedText, inIt && styles.joinedTextMine]} numberOfLines={2}>{!total && !mine && left > 0 ? 'Be the first in' : whoIsIn(joined, total, currentUserId, twoLine)}</Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.joinedText, inIt && styles.joinedTextMine]} numberOfLines={2}>{!total && !mine && left > 0 && !barred ? 'Be the first in' : whoIsIn(joined, total, currentUserId, twoLine)}</Text>
         </View>
         {mine ? (
           <View style={[styles.actions, twoLine && styles.actionsTwoLine]}>
             {hit.conversationId ? (
-              <SwipePressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} accessibilityLabel="Chat with who’s in" onPress={(e) => { e.stopPropagation?.(); openChat(); }} style={({ pressed }) => [styles.button, styles.secondary, twoLine && styles.buttonWide, pressed && styles.buttonPressed]}>
-                <Ionicons name="chatbubble-ellipses-outline" size={16} color={colors.text} />
-                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.secondaryText}>Chat</Text>
+              <SwipePressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} accessibilityLabel="Chat with who’s in" onPress={(e) => { e.stopPropagation?.(); openChat(); }} style={({ pressed }) => [styles.button, styles.openChat, styles.buttonTall, styles.buttonWide, pressed && styles.buttonPressed]}>
+                <Ionicons name="chatbubble-ellipses-outline" size={16} color={colors.bg} />
+                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.openChatText}>Chat</Text>
               </SwipePressable>
             ) : null}
             <SwipePressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} onPress={(e) => { e.stopPropagation?.(); confirmCallOff(hit, total, actions); }} style={({ pressed }) => [styles.button, styles.quietButton, twoLine && styles.buttonWide, pressed && styles.buttonPressed]}>
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.dangerText}>Call off</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quietText}>Call off</Text>
             </SwipePressable>
           </View>
         ) : canLeave ? (
           // In it: the chat, and the way out of it, sharing the line under who's in (the poster's own pair).
           <View style={[styles.actions, styles.actionsTwoLine]}>
             {hit.conversationId ? (
-              <SwipePressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} accessibilityLabel="You’re in. Open the hit’s chat" onPress={(e) => { e.stopPropagation?.(); openChat(); }} style={({ pressed }) => [styles.button, styles.openChat, styles.buttonWide, pressed && styles.buttonPressed]}>
+              <SwipePressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} accessibilityLabel="You’re in. Open the hit’s chat" onPress={(e) => { e.stopPropagation?.(); openChat(); }} style={({ pressed }) => [styles.button, styles.openChat, styles.buttonTall, styles.buttonWide, pressed && styles.buttonPressed]}>
                 <Ionicons name="chatbubble-ellipses-outline" size={16} color={colors.bg} />
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.openChatText}>Open chat</Text>
               </SwipePressable>
             ) : null}
-            <SwipePressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} accessibilityLabel={`Can’t make it. Free your spot in ${posterFirst}’s hit`} onPress={(e) => { e.stopPropagation?.(); cantMakeIt(); }} style={({ pressed }) => [styles.button, styles.quietButton, styles.buttonWide, pressed && styles.buttonPressed]}>
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.dangerText}>Can’t make it</Text>
+            <SwipePressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} accessibilityLabel={`Can’t make it. Free your spot in ${posterFirst}’s hit`} onPress={(e) => { e.stopPropagation?.(); cantMakeIt(); }} style={({ pressed }) => [styles.button, styles.quietButton, styles.buttonTall, pressed && styles.buttonPressed]}>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quietText}>Can’t make it</Text>
             </SwipePressable>
           </View>
         ) : inIt ? (
@@ -336,7 +351,11 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
             <Ionicons name="chatbubble-ellipses-outline" size={16} color={colors.text} />
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.secondaryText}>Chat</Text>
           </SwipePressable>
-        ) : full ? null : (
+        ) : full ? null : barred ? (wayIn ? (
+          <SwipePressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} accessibilityLabel={`${wayIn.label}: ${hit.forGroup?.name ?? 'the group'}. Only its members can join this hit`} onPress={(e) => { e.stopPropagation?.(); router.push(wayIn.href); }} style={({ pressed }) => [styles.button, styles.secondary, pressed && styles.buttonPressed]}>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.secondaryText}>{wayIn.label}</Text>
+          </SwipePressable>
+        ) : null) : (
           <SwipePressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} disabled={busy} onPress={(e) => { e.stopPropagation?.(); void join(); }} style={({ pressed }) => [styles.button, styles.primary, PLAIN && styles.plainPrimary, busy && { opacity: 0.6 }, pressed && styles.buttonPressed]}>
             {/* No boxes: the ink of every other main button, no green wash. */}
             {PLAIN ? null : <BrandWash radius={buttonShape.smallRadius} curve />}
@@ -464,7 +483,9 @@ const styleDefinitions = StyleSheet.create({
   // every other card's button is, rather than stretching into a bar.
   footTwoLine: { flexDirection: 'column', alignItems: 'stretch', gap: spacing.md },
   actionsTwoLine: { alignSelf: 'stretch', justifyContent: 'flex-end' },
-  buttonWide: { flex: 1, maxWidth: 180 },
+  // The chat takes the room left; the way out beside it, only its words'.
+  buttonWide: { flex: 1, maxWidth: 260 },
+  buttonTall: { minHeight: 42 },
   // One button, three looks: the same height, border and label weight.
   button: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: buttonShape.smallHeight, paddingHorizontal: 16, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, borderWidth: 1 },
   buttonPressed: { transform: [{ scale: PRESS_SHRINK }] },
@@ -477,7 +498,7 @@ const styleDefinitions = StyleSheet.create({
   // You're in: its chat is the next thing to do, in ink.
   openChat: { backgroundColor: colors.text, borderColor: colors.text },
   openChatText: { ...typography.bodyStrong, color: colors.bg },
-  // Destructive, so quiet: an outline in the hairline and the word in red, never a filled or tinted pill.
-  quietButton: { backgroundColor: 'transparent', borderColor: colors.border },
-  dangerText: { ...typography.bodyStrong, color: colors.danger },
+  // The way out, plain words beside the chat, with no box, in red (Dec 28, owner: "should still be a bit red").
+  quietButton: { backgroundColor: 'transparent', borderColor: 'transparent' },
+  quietText: { ...typography.bodyStrong, color: colors.danger },
 });

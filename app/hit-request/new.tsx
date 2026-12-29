@@ -12,9 +12,10 @@ import { ChipStrip, Chips, Fine, Section, SheetTitle, Submit, Tiles, formBody } 
 import type { HitAudience, HitRequest, ID, User } from '@/data/types';
 import { EVERYONE_FRIENDS_LINE, MAX_SPOTS, opensAtFor, savedUntilFor, spotsFor } from '@/features/hits/audience';
 import { FLEXIBLE_COURT, FLEXIBLE_LINE, FLEXIBLE_TITLE, flexiblePlace, nearWord } from '@/features/hits/flexible';
+import { groupBars } from '@/features/hits/groupHit';
 import { markJustPosted } from '@/features/hits/hitTips';
 import { groupName } from '@/features/messages/groupRules';
-import { InviteFaces, InvitePlayersPage, whoOptions } from '@/features/hits/InvitePlayers';
+import { InviteFaces, InvitePlayersPage, groupOfWho, whoOptions, whoValue } from '@/features/hits/InvitePlayers';
 import { AudienceMenu, AudienceSettingRow, GroupsCard, HIT_INVITE_MAX, InviteRow, nameOf } from '@/features/hits/WhoSeesFirst';
 import { daysAhead, hitShort, levelText } from '@/features/hits/format';
 import { cleanHitName } from '@/features/hits/hitName';
@@ -118,7 +119,7 @@ const YOUR_COURT_MILES = 30;
  */
 export default function NewHit() {
   const styles = useThemedStyles(styleDefinitions);
-  const { currentUser, detectedCoords, users, openness, feedGroups, lastSeen, hitRequests, followedCourts, conversations, currentUserId, blockedIds, followEdges, actions } = useApp();
+  const { currentUser, detectedCoords, users, openness, feedGroups, feedGroupsOn, lastSeen, hitRequests, followedCourts, conversations, currentUserId, blockedIds, followEdges, actions } = useApp();
   const { findable } = useFindable();
   const [closeSignal, setCloseSignal] = useState(0);
   // Dec 16 (owner: "the scheudl to hit page needs to loook alot better"): new layouts of the same form, behind
@@ -198,8 +199,33 @@ export default function NewHit() {
   const [chosenAudience, setAudience] = useState<HitAudience>(params.audience === 'save_spot' || params.audience === 'invite_first' || params.audience === 'invite_only' ? params.audience : params.chat || params.group ? 'invite_only' : 'everyone');
   const askedIds = useMemo(() => asked.map((u) => u.id), [asked]);
   const [picked, setPicked] = useState<ID[]>([]);
+  // Look 1: everyone sees it, and only the people of this group can join (features/hits/groupHit). An adult's choice alone:
+  // a teen's hit reaches their followers, never a group.
+  const [groupOnlyId, setGroupOnly] = useState<ID | null>(null);
+  const joinGroups = look === '1' && currentUser && !notKnownAdult(currentUser) ? feedGroups : [];
+  const groupOnly = joinGroups.find((g) => g.id === groupOnlyId);
+  const groupOnlyIds = useMemo(() => groupOnly?.members.map((m) => m.id), [groupOnly]);
+  // The group's own chat, when you are in it: the hit's card goes there too.
+  const groupOnlyChat = groupOnly ? conversations.find((c) => c.feedGroupId === groupOnly.id) : undefined;
+  useEffect(() => { if (look === '1' && feedGroupsOn === null) void actions.loadFeedGroups(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Picked before a group was, and not in it: they come back if the hit opens up again, or goes to a group they are in.
+  const outside = useRef<ID[]>([]);
+  const pickAudience = (v: HitAudience) => {
+    if (outside.current.length) { setPicked([...new Set([...picked, ...outside.current])].slice(0, HIT_INVITE_MAX)); outside.current = []; }
+    setError(''); setGroupOnly(null); setAudience(v);
+  };
+  const pickGroupOnly = (id: ID) => {
+    const inIt = feedGroups.find((g) => g.id === id)?.members.map((m) => m.id) ?? [];
+    setAudience('everyone');
+    setError('');
+    setGroupOnly(id);
+    // Nobody from outside it could join: they are not asked.
+    const all = [...new Set([...picked, ...outside.current])];
+    outside.current = all.filter((x) => !inIt.includes(x));
+    setPicked(all.filter((x) => inIt.includes(x)));
+  };
   // Look 1 (Dec 28): anyone can join, and whoever you invite has a spot saved, with no choice to make between the two.
-  const audience: HitAudience = look === '1' && (chosenAudience === 'everyone' || chosenAudience === 'save_spot') ? (picked.length ? 'save_spot' : 'everyone') : chosenAudience;
+  const audience: HitAudience = look === '1' && (chosenAudience === 'everyone' || chosenAudience === 'save_spot') ? (picked.length && !groupOnly ? 'save_spot' : 'everyone') : chosenAudience;
   const inviting = audience !== 'everyone';
   // The players from "Ask to hit" start ticked, once they are known.
   const seeded = useRef(false);
@@ -340,6 +366,8 @@ export default function NewHit() {
   const post = async () => {
     // A second tap before the first has re-drawn the button (a quick double tap) posts nothing more.
     if (!ready || !where || posting.current || scheduled) return;
+    // Out of the picked group since (or it was deleted): never put up for everyone instead.
+    if (groupOnlyId && !groupOnly) { setError('You’re not in that group anymore. Pick who can join again.'); return; }
     setSaving(true);
     setError('');
     const going = (async () => {
@@ -350,6 +378,7 @@ export default function NewHit() {
           levelMin: level === 'mine' && rating ? Math.max(1, rating - step) : undefined,
           // The database keeps levels from 1 to 16.5 (a UTR of 15.6 or more would go past it, and fail to post).
           levelMax: level === 'mine' && rating ? Math.min(16.5, rating + step) : undefined,
+          ...(groupOnly ? { forGroup: { id: groupOnly.id, name: groupOnly.name, look: groupOnly.look, member: true }, invitedIds: pickedUsers.map((u) => u.id) } : {}),
           ...(inviting ? { audience, includeGroups: groupsOn, invitedIds: pickedUsers.map((u) => u.id) } : {}),
           ...(look === '1' && repeats ? { repeats } : {}),
         }, (took) => { invited.current = took; }, (why) => { noRepeat.current = why; });
@@ -359,6 +388,7 @@ export default function NewHit() {
         // Asked or invited: it lands in your chat with each of them, as the hit's own card.
         if (forChat) { if (posted.current) actions.shareToChats({ conversationIds: [forChat.id] }, { kind: 'hit-request', id: posted.current }); }
         else if (recipients.length && !forGroup) actions.shareToChats({ userIds: recipients.map((u) => u.id) }, { kind: 'hit-request', id: posted.current });
+        if (groupOnlyChat && groupOnlyChat.id !== forChat?.id && posted.current) actions.shareToChats({ conversationIds: [groupOnlyChat.id] }, { kind: 'hit-request', id: posted.current });
         return '';
       } catch (e) {
         return e instanceof Error ? e.message : 'That didn’t schedule. Try again.';
@@ -446,7 +476,7 @@ export default function NewHit() {
       title: 'Your hit is scheduled',
       // Short enough to sit beside "Send to a chat" on a phone without being cut off.
       // No court page lists a flexible hit or a place you typed (neither has a spot on the map).
-      body: forFriends ? EVERYONE_FRIENDS_LINE : where?.lat === undefined ? 'Players near you can see it.' : 'Players can see it at its court.',
+      body: groupOnly ? `Only ${groupOnly.name} can join.` : forFriends ? EVERYONE_FRIENDS_LINE : where?.lat === undefined ? 'Players near you can see it.' : 'Players can see it at its court.',
       icon: 'checkmark-circle-outline',
       href: popUp.hitUp(id),
       action: { label: 'Send to a chat', onPress: () => router.push({ pathname: '/share', params: { kind: 'hit-request', id } }) },
@@ -633,7 +663,7 @@ export default function NewHit() {
     t.until = Date.now() + LINE_MS + 250;
     const kept = setTimeout(() => { t.until = 0; setFormH(t.form); setFootH(t.foot); }, LINE_MS + 250);
     return () => clearTimeout(kept);
-  }, [look, openLine, anytime, format, place, repeats]);
+  }, [look, openLine, anytime, format, place, repeats, groupOnlyId]);
   // An opened line is brought into view once it has unfolded (and the sheet has grown to fit it, if it could).
   useEffect(() => {
     if (look !== '1' || !openLine) return undefined;
@@ -771,9 +801,9 @@ export default function NewHit() {
 
     // Under the button, only what picking someone adds: the spot kept for them.
     const kept = Math.min(spots, picked.length);
-    const savedLine = audience === 'everyone' || audience === 'save_spot' ? (kept ? `${kept === 1 ? 'A spot is' : `${kept} spots are`} saved for ${recipientNames} until ${savedText}.` : '') : fine;
+    const savedLine = audience === 'everyone' || audience === 'save_spot' ? (groupOnly ? `Everyone sees it. Only ${groupOnly.name} can join.` : kept ? `${kept === 1 ? 'A spot is' : `${kept} spots are`} saved for ${recipientNames} until ${savedText}.` : '') : fine;
     // How it reaches the people picked (a card in your chat with each), or the chat it was started from.
-    const fine1 = forChat ? alsoSent : picked.length && !forGroup ? (picked.length === 1 ? `${recipientNames} gets it in your chat.` : 'Each of them gets it in your chat.')
+    const fine1 = forChat ? alsoSent : groupOnlyChat ? 'It goes in the group’s chat too.' : picked.length && !forGroup ? (picked.length === 1 ? `${recipientNames} gets it in your chat.` : 'Each of them gets it in your chat.')
       : audience === 'everyone' && where?.flexible ? fine : '';
 
     // Someone's hit already up at this court within an hour of the time picked (or that day, when either is Anytime), the
@@ -781,7 +811,7 @@ export default function NewHit() {
     const near1 = (x: HitRequest) => (anytime || isAnytime(x.startsAt) ? daysAhead(dayMoment(x.startsAt), now) === day : Math.abs(Date.parse(x.startsAt) - startMs) <= 3_600_000);
     const startMs = start.getTime();
     const twin1 = spotE ? hereHits
-      .filter((x) => x.authorId !== me && !(me && x.joinedIds.includes(me)) && spotsFor(x, me) > 0 && x.format === format && near1(x))
+      .filter((x) => x.authorId !== me && !(me && x.joinedIds.includes(me)) && spotsFor(x, me) > 0 && !groupBars(x, me, feedGroups) && x.format === format && near1(x))
       .sort((a, b) => Math.abs(Date.parse(a.startsAt) - startMs) - Math.abs(Date.parse(b.startsAt) - startMs))[0] : undefined;
     // Not while the wheel turns (it would come and go under your thumb): once the time is set.
     const showJoin = !!twin1 && openLine !== 'when' && !scheduled;
@@ -821,12 +851,12 @@ export default function NewHit() {
                 <PickRow label="Game" options={GAME_OPTIONS} value={format} onChange={pickFormat} state={lineState('game')} together={together} onToggle={() => toggle('game')} onLayout={placed('game')} />
                 <PlayersRow spots={spots} onSpots={pickSpots} />
                 {levelRange1 ? <PickRow label="Level" options={levelOptions(levelRange1)} value={level} onChange={pickLevel} state={lineState('level')} together={together} onToggle={() => toggle('level')} onLayout={placed('level')} /> : null}
-                <PickRow label="Who can join" options={whoOptions(forFriends)} value={audience === 'save_spot' ? 'everyone' : audience} onChange={setAudience} state={lineState('who')} together={together} onToggle={() => toggle('who')} onLayout={placed('who')} />
+                <PickRow label="Who can join" options={whoOptions(forFriends, joinGroups)} value={whoValue(audience, groupOnlyId)} onChange={(v) => { const g = groupOfWho(v); if (g) pickGroupOnly(g); else pickAudience(v as HitAudience); }} state={lineState('who')} together={together} onToggle={() => toggle('who')} onLayout={placed('who')} />
                 <RepeatRow value={repeats} start={start} onChange={(v) => { haptics.untap(); setRepeats(v); }} state={lineState('repeat')} together={together} onToggle={() => toggle('repeat')} onLayout={placed('repeat')} />
                 <Row label="Note" value={openLine === 'note' ? 'Done' : note.trim() || 'Add'} state={lineState('note')} together={together} onToggle={() => (openLine === 'note' ? fold() : toggle('note'))} onLayout={placed('note')}>
                   <Field inputRef={noteRef} value={note} onChangeText={(v) => setNote(v.slice(0, 280))} maxLength={280} accessibilityLabel="Note" placeholder="Pace, match play, who brings balls" multiline minHeight={76} />
                 </Row>
-                <InviteFaces picked={picked} onPicked={pickFaces} first={askedIds} today={day === 0} nudged={nudged === 'invite'} onSeeAll={() => { Keyboard.dismiss(); setInvitePage(true); }} />
+                <InviteFaces picked={picked} onPicked={pickFaces} first={askedIds} today={day === 0} only={groupOnlyIds} nudged={nudged === 'invite'} onSeeAll={() => { Keyboard.dismiss(); setInvitePage(true); }} />
                 {inviting && groupCount && audience !== 'save_spot' ? <GroupsLine tint={colors.text} on={withGroups} onChange={setWithGroups} count={groupCount} /> : null}
               </View>
             </>
@@ -847,7 +877,7 @@ export default function NewHit() {
           </View>
           {scheduled ? <HitUp name={cleanHitName(hitTitle)} me={currentUser} invited={pickedUsers.filter((u) => invited.current?.includes(u.id))} waits={audience !== 'invite_only' || groupsOn || !!invited.current?.length || !pickedUsers.length} spots={spots} when={whenTitle} where={whereTitle} lead={court.lead} onDone={() => { clearTimeout(scheduledTimer.current); setCloseSignal((n) => n + 1); }} /> : null}
         </View>
-        <InvitePlayersPage visible={invitePage} focus={false} onClose={() => { setInvitePage(false); setNudged(null); }} picked={picked} onPicked={setPicked} first={askedIds} today={day === 0} />
+        <InvitePlayersPage visible={invitePage} focus={false} onClose={() => { setInvitePage(false); setNudged(null); }} picked={picked} onPicked={setPicked} first={askedIds} today={day === 0} only={groupOnlyIds} />
       </DragSheet>
     );
   }
@@ -869,7 +899,7 @@ export default function NewHit() {
     // minute and the same game, someone else's, a spot free), then one you could join at its own minute or game, else
     // any (yours, one you're in, a full one).
     const atPick = onDay.filter((x) => new Date(x.startsAt).getHours() === hour);
-    const joinable = (x: HitRequest) => x.authorId !== me && !(me && x.joinedIds.includes(me)) && spotsFor(x, me) > 0;
+    const joinable = (x: HitRequest) => x.authorId !== me && !(me && x.joinedIds.includes(me)) && spotsFor(x, me) > 0 && !groupBars(x, me, feedGroups);
     const twin = atPick.find((x) => joinable(x) && new Date(x.startsAt).getTime() === start.getTime() && x.format === format);
     const hint = twin ?? atPick.find(joinable) ?? atPick[0] ?? null;
     const poster = hint ? users.find((u) => u.id === hint.authorId) : undefined;
