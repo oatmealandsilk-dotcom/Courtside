@@ -116,7 +116,7 @@ export default function TennisProfile() {
   const shell = (children: React.ReactNode, right?: React.ReactNode) => <Screen title="Tennis profile" compactTitle onBack={() => goBack()} offsetY={offsetY} scrollRef={scrollRef} right={right}>{children}</Screen>;
 
   if (!user) {
-    return shell(loading ? <StillComing /> : <EmptyState icon="person-outline" title="No such player" action={wayOn.findPlayers} />);
+    return shell(loading ? <StillComing /> : <EmptyState icon="person-outline" title="Player not found" action={wayOn.findPlayers} />);
   }
   const first = firstName(user.name);
   // The same doors as their profile page (user/[id]): blocked or suspended shows nothing.

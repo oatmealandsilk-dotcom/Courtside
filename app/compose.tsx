@@ -162,7 +162,7 @@ const goBackNow = () => { if (router.canGoBack()) router.back(); else landOnFeed
  */
 const SHARE_DOCK_ROOM = 26 + 54 + 8 - spacing.xxxl;
 /** Each choice in the Create box arrives a moment after the one above it. */
-const arrive = (index: number) => FadeInDown.delay(90 + index * 55).duration(260).easing(EASE_OUT);
+const arrive = (index: number) => FadeInDown.delay(40 + index * 25).duration(180).easing(EASE_OUT);
 /** choose → library → form, with back always stepping one page left. */
 type Stage = 'choose' | 'library' | 'edit' | 'form';
 /**

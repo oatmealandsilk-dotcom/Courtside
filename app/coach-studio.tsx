@@ -177,6 +177,7 @@ export default function CoachStudio() {
       title: 'Discard your changes?',
       message: dirty ? 'Your changes to your page won’t be saved.' : 'Your service won’t be saved.',
       confirmLabel: 'Discard',
+      cancelLabel: 'Keep editing',
       destructive: true,
       onConfirm: () => { discarded.current = true; leave(); },
     });

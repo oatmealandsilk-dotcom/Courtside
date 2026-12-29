@@ -236,7 +236,7 @@ function UserProfile() {
     return (
       <Screen title="Player" compactTitle onBack={() => goBack()}>
         {/* "No such player" only once the server has said so: someone who joined since the app opened is asked for first (usePerson). */}
-        {person.state === 'none' ? <EmptyState icon="person-outline" title="No such player" body="They may have deleted their account." action={findPlayers} />
+        {person.state === 'none' ? <EmptyState icon="person-outline" title="Player not found" body="They may have deleted their account." action={findPlayers} />
           : person.state === 'failed' ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load this player" body="Check your connection and try again." action={{ label: 'Try again', onPress: person.retry }} />
           : <ProfileSkeleton />}
       </Screen>

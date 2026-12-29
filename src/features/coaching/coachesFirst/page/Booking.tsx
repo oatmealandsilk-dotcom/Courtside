@@ -4,7 +4,9 @@ import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { pickFromDevice, type PickedMedia } from '@/components/MediaPicker';
+import { PickGlyph } from '@/components/PickEase';
 import { Button, Collapse, Field } from '@/components/ui';
+import { Fold } from '@/components/ui/Fold';
 import type { Coach } from '@/data/types';
 import { KIND_LABEL, turnaround } from '@/features/coaching/bookings';
 import { money } from '@/lib/format';
@@ -64,7 +66,7 @@ export function Booking({ coach, first, owner, paid }: { coach: Coach; first: st
       const picked = await pickFromDevice('video');
       if (picked) setVideo(picked);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not open your videos.');
+      setError(e instanceof Error ? e.message : 'Couldn’t open your videos.');
     }
   };
 
@@ -86,10 +88,10 @@ export function Booking({ coach, first, owner, paid }: { coach: Coach; first: st
               <View style={styles.words}>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name}>{s.title}</Text>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>{KIND_LABEL[s.kind]} · {s.kind === 'live-session' ? 'replies' : 'answered'} within {turnaround(s.turnaroundHours)}</Text>
-                {on && s.description ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>{s.description}</Text> : null}
+                {s.description ? <Fold open={on}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>{s.description}</Text></Fold> : null}
               </View>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.price}>{money(s.priceCents)}</Text>
-              {bookable ? <Ionicons name={on ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={on ? colors.brand : colors.borderStrong} /> : null}
+              {bookable ? <PickGlyph on={on} kind="round" off={colors.borderStrong} /> : null}
             </Pressable>
           );
         }) : <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.small, styles.none]}>{owner ? 'Add a service in your studio so players can book you.' : 'No services on offer right now.'}</Text>}

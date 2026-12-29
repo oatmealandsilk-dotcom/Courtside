@@ -228,7 +228,7 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
       if (kept?.who === who) kept = null;
       onSent();
     } catch (error) {
-      setSendError(error instanceof Error ? error.message : 'Could not send your application. Check your connection and try again.');
+      setSendError(error instanceof Error ? error.message : 'Couldn’t send your application. Check your connection and try again.');
     } finally {
       setBusy(false);
     }

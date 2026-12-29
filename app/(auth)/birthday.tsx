@@ -147,7 +147,7 @@ export default function Birthday() {
       if (result === 'under13') { setBlocked(true); return; }
       done();
     } catch {
-      setError('Could not save that. Check your connection and try again.');
+      setError('Couldn’t save that. Check your connection and try again.');
     } finally {
       setBusy(false);
     }
@@ -161,7 +161,7 @@ export default function Birthday() {
       await actions.skipBirthday();
       leave(() => router.replace(next.current));
     } catch {
-      setError('Could not save that. Check your connection and try again.');
+      setError('Couldn’t save that. Check your connection and try again.');
     } finally {
       setBusy(false);
     }
@@ -176,7 +176,7 @@ export default function Birthday() {
 
   if (blocked) {
     return (
-      // A page that states one thing, placed and drawn as "Could not load your account" is (PlainPage).
+      // A page that states one thing, placed and drawn as "Couldn’t load your account" is (PlainPage).
       <View style={[styles.root, { paddingTop: space.top, paddingBottom: space.bottom, paddingHorizontal: spacing.xl }]}>
         <PlainPage groupStyle={styles.blocked}>
           {/* Signed in, there was no way off this page: the account signs out here. */}

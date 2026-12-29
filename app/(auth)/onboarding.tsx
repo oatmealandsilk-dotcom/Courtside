@@ -398,7 +398,7 @@ function OnboardingSteps() {
     self: "That’s you. Enter the username of whoever invited you.",
     already: 'Someone is already saved as your inviter.',
     'too-late': 'Codes can only be added on the day you join.',
-    offline: 'Could not check that code. Try again.',
+    offline: 'Couldn’t check that code. Try again.',
   };
   /** Claims a typed code. True when there is nothing left to claim (so setup may go on). */
   const claimCode = async (): Promise<boolean> => {

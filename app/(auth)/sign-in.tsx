@@ -115,7 +115,7 @@ export default function SignIn() {
       // The account's picture settles into the page colour, then the app opens.
       leave(() => router.replace('/'));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not switch accounts.');
+      setError(err instanceof Error ? err.message : 'Couldn’t switch accounts.');
       setSwitching(null);
       // A login that expired on this phone is dropped from the list; the email
       // form takes over, with its email filled in and the reason above the
@@ -347,7 +347,7 @@ export default function SignIn() {
       // round again through "I already have an account" after this, Oct 1).
       if (!done) { if (carried === 'carried') dropCarriedBirthDate(); setVia(null); if (Platform.OS !== 'web') setProviderError('Google didn’t finish logging you in. Tap Google again to carry on.'); }
     } catch (err) {
-      setProviderError(err instanceof Error ? err.message : 'Could not log in with Google.');
+      setProviderError(err instanceof Error ? err.message : 'Couldn’t log in with Google.');
       if (carried === 'carried') dropCarriedBirthDate();
       setVia(null);
     }
@@ -363,7 +363,7 @@ export default function SignIn() {
       if (again) setNotice('Email sent again.');
       setSent({ kind: 'reset', to: email.trim() });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not send the reset email.');
+      setError(err instanceof Error ? err.message : 'Couldn’t send the reset email.');
     } finally { setResetting(false); }
   };
 
@@ -413,7 +413,7 @@ export default function SignIn() {
             setHalf('login');
             setShowPassword(false);
             if (opened instanceof WrongLogin) setPassword('');
-            else setError(opened instanceof Error ? opened.message : 'Could not log in.');
+            else setError(opened instanceof Error ? opened.message : 'Couldn’t log in.');
             setKnown(email.trim());
             keyboard.scroller.current?.scrollTo({ y: 0, animated: false });
             return;
@@ -429,7 +429,7 @@ export default function SignIn() {
         void remoteAuth.resendConfirmation(email).catch(() => undefined);
       }
       else {
-        const words = err instanceof Error ? err.message : 'Could not log in.';
+        const words = err instanceof Error ? err.message : 'Couldn’t log in.';
         // The new password itself was turned down: its box is on the first half, so the page goes back to it to say so.
         if (mode === 'sign-up' && /^password\b/i.test(words)) {
           setHalf('login');
@@ -457,7 +457,7 @@ export default function SignIn() {
     } catch (err) {
       const message = err instanceof Error ? err.message : '';
       // This page has no Forgot password or Google; the code from the email is the way in here.
-      setError(err instanceof WrongLogin ? 'That password doesn’t match. Type the code from the email instead.' : /confirm/i.test(message) ? 'Not confirmed yet. Type the code from the email.' : message || 'Could not log in.');
+      setError(err instanceof WrongLogin ? 'That password doesn’t match. Type the code from the email instead.' : /confirm/i.test(message) ? 'Not confirmed yet. Type the code from the email.' : message || 'Couldn’t log in.');
     } finally { setBusy(false); }
   };
   // The code from the email, typed (or filled in by the phone, or pasted) here: once all six digits are in,
@@ -533,7 +533,7 @@ export default function SignIn() {
       setCode(''); triedCode.current = null;
       setNotice('New code sent.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not send the email again.');
+      setError(err instanceof Error ? err.message : 'Couldn’t send the email again.');
     } finally { setResending(false); }
   };
   // The line over the form's button. Trying again keeps the last words up until the answer is in, so the button does not

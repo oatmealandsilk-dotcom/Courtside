@@ -5,6 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { FoldList } from '@/components/ui/Fold';
 import { FoldChevron } from '@/components/ui/FoldChevron';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { DayLead } from '@/components/tennis/ProfileParts';
@@ -367,8 +368,9 @@ export default function YourSessions() {
             <Text style={styles.weekHours}>{todo}</Text>
           </View>
           <PlainRows>
-            {taggedYou.map((t, i) => <TaggedYou key={t.id} tag={t} tagger={users.find((u) => u.id === t.taggerId)!} line={i > 0} />)}
-            {waiting.map((a, i) => <Waiting key={a.id} activity={a} line={i > 0 || taggedYou.length > 0} />)}
+            {/* Answered, a row folds out and the ones under it glide up (as Notifications). */}
+            <FoldList items={taggedYou} keyOf={(t) => t.id} render={(t, i) => <TaggedYou tag={t} tagger={users.find((u) => u.id === t.taggerId)!} line={i > 0} />} />
+            <FoldList items={waiting} keyOf={(a) => a.id} render={(a, i) => <Waiting activity={a} line={i > 0 || taggedYou.length > 0} />} />
           </PlainRows>
         </>
       ) : null}
@@ -516,7 +518,7 @@ function WorkoutsOffer({ me }: { me: string }) {
       try {
         await actions.turnOnTennis('apple-health', { workouts: true });
       } catch (err) {
-        showToast({ title: 'Could not turn that on', body: err instanceof Error ? err.message : 'Try again in a moment.', icon: 'alert-circle-outline' });
+        showToast({ title: 'Couldn’t turn that on', body: err instanceof Error ? err.message : 'Try again in a moment.', icon: 'alert-circle-outline' });
       } finally {
         setBusy(false);
       }

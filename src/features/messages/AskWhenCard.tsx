@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-na
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Reanimated from 'react-native-reanimated';
 
-import { PickBox, PickMark } from '@/components/PickEase';
+import { PickBox, PickGlyph } from '@/components/PickEase';
 import { Avatar } from '@/components/ui';
 import type { ID, Message, User } from '@/data/types';
 import { ASK_MARKS, askDate, askVotes } from '@/features/messages/askWhen';
@@ -54,11 +54,7 @@ export function AskWhenCard({ message, times, me, faceOf, canVote, onVote, onHit
           >
             <PickBox style={[styles.option, mine && styles.optionMine]}>
             <Reanimated.View style={[styles.fill, { width: `${total ? Math.round((who.length / total) * 100) : 0}%` }, !still && BAR_EASE]} />
-            {/* The tick comes in over the empty circle, which steps aside for it. */}
-            <View style={styles.pick}>
-              {mine ? null : <Ionicons name="ellipse-outline" size={18} color={colors.textFaint} />}
-              <PickMark on={mine}><Ionicons name="checkmark-circle" size={18} color={colors.brand} /></PickMark>
-            </View>
+            <PickGlyph on={mine} kind="round" size={18} />
             <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.time, mine && styles.timeMine]} numberOfLines={winW < 360 ? 2 : 1}>{time}</Text>
             <View style={styles.faces}>
               {who.slice(0, 3).map((id, n) => {
@@ -85,7 +81,6 @@ const styleDefinitions = StyleSheet.create({
   title: { ...typography.bodyStrong, color: colors.text, marginBottom: 2 },
   option: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: spacing.sm, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
   optionMine: { borderColor: colors.brand },
-  pick: { width: 18, height: 18 },
   fill: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: colors.brandDim },
   pressed: { opacity: PRESS_DIM },
   time: { ...typography.body, fontSize: 14, color: colors.text, flex: 1, minWidth: 0 },

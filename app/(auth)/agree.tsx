@@ -73,7 +73,7 @@ export default function Agree() {
       await actions.acceptTerms();
       leave(() => router.replace(next.current));
     } catch {
-      setError('Could not save that. Check your connection and try again.');
+      setError('Couldn’t save that. Check your connection and try again.');
       setBusy(false);
     }
   };
