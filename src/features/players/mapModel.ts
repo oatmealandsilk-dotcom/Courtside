@@ -535,9 +535,14 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
     const last = lastRingCentre.current;
     if (last && milesBetween(last, centre) < 3) return;
     lastRingCentre.current = centre;
-    void loadCourtRings(ringBox(centre)).catch(() => undefined);
+    // An answer that failed lets the next small move here ask again.
+    void loadCourtRings(ringBox(centre)).catch(() => false).then((ok) => { if (!ok && lastRingCentre.current === centre) lastRingCentre.current = null; });
   }, [loadCourtRings]);
   const lastCentre = useRef<LatLng | null>(null);
+  // Each area asked for gets the next number: only the newest one's answer counts, so a slow one never replaces the courts where the map is now.
+  const courtsSeq = useRef(0);
+  // Where a failed ask was last said: a small move there asks again without saying it again.
+  const failedAt = useRef<LatLng | null>(null);
   /** Courts around a spot. `zoom` is given for a move of the map: too far out, it does not ask. */
   const loadCourts = useCallback(async (centre: LatLng, zoom?: number) => {
     if (zoom !== undefined && zoom < COURTS_MIN_ZOOM) return;
@@ -545,9 +550,12 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
     const last = lastCentre.current;
     if (last && milesBetween(last, centre) < 2) return;
     lastCentre.current = centre;
+    const seq = ++courtsSeq.current;
     setCourtsLoading(true);
     try {
       let list = await fetchCourts(centre);
+      if (seq !== courtsSeq.current) return;
+      failedAt.current = null;
       // The court whose card is up stays up when the courts around it reload:
       // the same park under the new area's id (a name search and an area can
       // file one park under different ids), or else the old court kept in front.
@@ -562,10 +570,13 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
       // With the courts it came with, so the glow asks once, for the new place.
       setCourtsAt(centre);
     } catch {
+      if (seq !== courtsSeq.current) return;
+      lastCentre.current = null;
+      if (failedAt.current && milesBetween(failedAt.current, centre) < 2) return;
+      failedAt.current = centre;
       showToast({ title: 'Could not load courts', body: 'Check your connection and try again.', icon: 'cloud-offline-outline' });
     } finally {
-      setCourtsLoading(false);
-      setCourtsLoads((n) => n + 1);
+      if (seq === courtsSeq.current) { setCourtsLoading(false); setCourtsLoads((n) => n + 1); }
     }
   }, []);
   // The still card never loads the full pins (it would load them around your
