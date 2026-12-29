@@ -6377,7 +6377,10 @@ export async function uploadMedia(me: ID, original: string, kind: 'photo' | 'vid
     const db = need();
     // A photo goes up at the size a feed shows it (1440 on its long edge),
     // not the camera's full size: ten times smaller, same on screen.
-    const uri = kind === 'photo' ? await shrinkPhoto(original) : original;
+    // Only the re-drawn JPEG goes up, as in a chat (uploadChatPhoto): one that cannot be re-drawn is refused.
+    const drawn = kind === 'photo' ? await shrinkPhotoSized(original) : null;
+    if (drawn && (!drawn.width || !drawn.height || drawn.uri === original)) throw new Error(CHAT_PHOTO_UNREADABLE);
+    const uri = drawn ? drawn.uri : original;
     // A video is shrunk too, when this build can (see shrinkVideo): the first
     // part of the upload bar is the shrinking, the rest the sending.
     const shrinking = kind === 'video' && canShrinkVideo();
@@ -6478,7 +6481,7 @@ const CHAT_PHOTO_LINK_SECONDS = 60 * 60;
 /** A chat photo's long edge once shrunk on the phone, and its JPEG quality: sharp full screen, a few hundred KB. */
 const CHAT_PHOTO_EDGE = 1600;
 const CHAT_PHOTO_QUALITY = 0.8;
-/** What a chat photo's sender is told when the phone could not re-draw it (an odd format, or too big for memory). */
+/** What a photo's sender (a chat's, or anything uploadMedia sends) is told when it could not be re-drawn (an odd format, or too big for memory). */
 export const CHAT_PHOTO_UNREADABLE = 'Couldn’t prepare this photo. Try another one.';
 
 /**

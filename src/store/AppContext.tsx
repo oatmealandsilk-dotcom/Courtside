@@ -2670,6 +2670,8 @@ const POST_REFUSED = /too big to send|^Only photos and videos|^A post can tag up
 function postFailure(error: unknown): { reason: string; retry: boolean } {
   const said = error instanceof Error ? error.message : '';
   if (POST_REFUSED.test(said) || offersTrim(said) || said === UPLOAD_LIMIT_REACHED || said === BLOCKED_WORDS_NOTE) return { reason: said, retry: false };
+  // Often only a phone short of memory for a moment, so the post is kept to try again.
+  if (said === CHAT_PHOTO_UNREADABLE) return { reason: 'A photo couldn’t be prepared. Try again, or use another one.', retry: true };
   return { reason: /^Your (post|Instant) could not be saved/.test(said) ? said : 'Check your connection and try again.', retry: true };
 }
 
@@ -4926,7 +4928,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           release();
           void reportError(err, { where: 'avatar upload' });
           patchCurrentUser(u => ({ ...u, avatarUrl: before }));
-          showToast({ title: 'Couldn’t save your photo', body: 'Check your connection and try again.', icon: 'cloud-offline-outline' });
+          showToast({ title: 'Couldn’t save your photo', body: err instanceof Error && err.message === CHAT_PHOTO_UNREADABLE ? 'This photo couldn’t be prepared. Try another one.' : 'Check your connection and try again.', icon: 'cloud-offline-outline' });
           return;
         }
         release();

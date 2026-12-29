@@ -30,6 +30,9 @@ export async function shrinkPhotoSized(uri: string, edge = PHOTO_EDGE, quality =
     canvas.height = Math.round(img.naturalHeight * scale);
     const ctx = canvas.getContext('2d');
     if (!ctx) return { uri, width: 0, height: 0 };
+    // A JPEG has no clear parts: a see-through picture gets white behind it, not black.
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
