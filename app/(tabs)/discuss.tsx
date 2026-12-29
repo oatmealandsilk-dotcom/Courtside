@@ -1222,7 +1222,9 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
         {/* The slim top (topBarLook 'slim', on a phone) and the floating top: the same three as round glass buttons. */}
         <NotificationButton round />
         <InboxButton variant="round" />
-        <TopRoundIcon icon="search" label={DISCUSSIONS_IN_FEED ? 'Search players' : 'Search discussions and players'} onPress={() => router.push(section === 'players' ? { pathname: '/search', params: { scope: 'players' } } : '/search')} />
+        {/* (Not on the iPhone's Community, DISCOVER: its search box is right under the title, so a magnifier beside it was the
+            same thing twice; Dec 28, owner: "Polish this screen to look better".) */}
+        {DISCOVER ? null : <TopRoundIcon icon="search" label={DISCUSSIONS_IN_FEED ? 'Search players' : 'Search discussions and players'} onPress={() => router.push(section === 'players' ? { pathname: '/search', params: { scope: 'players' } } : '/search')} />}
       </> :
         // Bell, chats, search: the same order as Profile (bell, chats, then the page's own button), so both pages match.
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>

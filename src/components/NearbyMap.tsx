@@ -1693,8 +1693,8 @@ function tempPicture(dataUrl: string): string | null {
 
 const styleDefinitions = StyleSheet.create({
   card: { height: HEIGHT, borderRadius: radius.xl, overflow: 'hidden', backgroundColor: colors.bgElevated, borderWidth: 1, borderColor: colors.border },
-  // The iPhone's Community map (edge): out to the screen's edges (past the page's side margins), square, a hairline above and below.
-  cardEdge: { marginHorizontal: -spacing.lg, borderRadius: 0, borderLeftWidth: 0, borderRightWidth: 0, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth },
+  // The iPhone's Community map (edge): out to the screen's edges (past the page's side margins), square, no line above or below: it fades into the page there (PreviewOverlay).
+  cardEdge: { marginHorizontal: -spacing.lg, borderRadius: 0, borderLeftWidth: 0, borderRightWidth: 0, borderTopWidth: 0, borderBottomWidth: 0 },
   // The card's own colour, solid, over the map while it loads.
   cover: { backgroundColor: colors.bgElevated },
   fill: { flex: 1, backgroundColor: colors.bgElevated, overflow: 'hidden' },

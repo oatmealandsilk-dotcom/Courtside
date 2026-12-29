@@ -1,4 +1,5 @@
 import { Press } from '@/components/Press';
+import { ShadeGradient } from '@/components/ui/ShadeGradient';
 import { brandShadow } from '@/theme/fillMode';
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { themes, useTheme, useThemedStyles } from '@/theme/ThemeProvider';
@@ -2083,6 +2084,8 @@ const LABEL_SLIDE_NARROW = LinearTransition.duration(PILL_NARROW_MS).easing(Easi
  * label's halo; a phone's one shadow is kept just as short. `ground` is the
  * court's page colour, the map's own ground.
  */
+/** The page's colour, seen through: an edge that fades to this never passes through grey. */
+const clearOf = (hex: string) => (/^#[0-9a-f]{6}$/i.test(hex) ? `${hex}00` : 'transparent');
 const labelEdge = (ground: string) => (Platform.OS === 'web'
   ? ({ textShadow: `0 0 1px ${ground}, 0 0 2px ${ground}, 0 0 3px ${ground}` } as object)
   : { textShadowColor: ground, textShadowRadius: 3, textShadowOffset: { width: 0, height: 0 } });
@@ -2100,7 +2103,8 @@ export function PreviewOverlay({ onNameRoom, cityName, count, placeCount = 0, hi
   const weatherAway = useGrowAway('bottom');
   const styles = useThemedStyles(styleDefinitions);
   const { theme } = useTheme();
-  const edge = labelEdge(themes[theme].bg);
+  const ground = themes[theme].bg;
+  const edge = labelEdge(ground);
   // A teen sees only friends who follow each other with them (migration 78),
   // so for anyone not known to be an adult an empty map says nothing about
   // the town: no "be the first" for them.
@@ -2208,6 +2212,14 @@ export function PreviewOverlay({ onNameRoom, cityName, count, placeCount = 0, hi
           </View>
         </Animated.View>
       ) : null}
+      {/* The iPhone's Community card: the map eases into the page above and below it, rather than stopping at a line (Dec 28,
+          owner: "Polish this screen to look better"). Under the words, and gone with them as the card grows into the full map. */}
+      {label ? (
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, labelsOut]}>
+          <ShadeGradient colors={[ground, clearOf(ground)]} style={[styles.mapEdge, styles.mapEdgeTop]} />
+          <ShadeGradient colors={[clearOf(ground), ground]} style={[styles.mapEdge, styles.mapEdgeFoot]} />
+        </Animated.View>
+      ) : null}
       {chip || small ? null : <>
       {/* The city's name is the top layer, so a player's ring or a court never
           sits over the words however busy the middle of town gets. Each word
@@ -2219,9 +2231,11 @@ export function PreviewOverlay({ onNameRoom, cityName, count, placeCount = 0, hi
         <View style={styles.cityGlow} onLayout={onNameRoom && !copy ? (e) => { const { width: w, height: h } = e.nativeEvent.layout; onNameRoom({ w: Math.round(w), h: Math.round(h) }); } : undefined}>
           {/* (headingTweaks 1C, the iPhone's Community card: a long town's name at a large Text Size, "Rancho Palos Verdes",
               shrinks a little to fit rather than ending in "…".) */}
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.cityName, edge]} numberOfLines={1} adjustsFontSizeToFit={label} minimumFontScale={label ? 0.8 : undefined}>{label ? labelPlace : cityName}</Text>
-          <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.cityCount, (count > 0 || placeCount > 0) && styles.cityCountOn, edge]}>{line}</Text>
-          {hitCount ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.cityHits, edge]}>{hitCount === 1 ? '1 open hit nearby' : `${hitCount} open hits nearby`}</Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.cityName, label && styles.cityNameBig, edge]} numberOfLines={1} adjustsFontSizeToFit={label} minimumFontScale={label ? 0.8 : undefined}>{label ? labelPlace : cityName}</Text>
+          {/* (The iPhone's Community card: who or where, and the open hits, on one line in ink, not a green line and a grey one:
+              small green words were hard to read where a road runs behind them.) */}
+          <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.cityCount, (count > 0 || placeCount > 0) && styles.cityCountOn, label && styles.cityCountInk, edge]}>{label && hitCount && (count || placeCount) ? `${line.replace(' nearby', '')} · ${hitCount} open ${hitCount === 1 ? 'hit' : 'hits'}` : line}</Text>
+          {label && hitCount && (count || placeCount) ? null : hitCount ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.cityHits, edge]}>{hitCount === 1 ? '1 open hit nearby' : `${hitCount} open hits nearby`}</Text>
             // Nobody to show, but courts to play on: how to see the players here, or (sharing already) a next step, not an empty town.
             : !count && placeCount && hint ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.cityHits, edge]}>{hint}</Text>
               // Not with the "You're early" card under the map: that card is the one ask for this moment.
@@ -2616,8 +2630,13 @@ const styleDefinitions = StyleSheet.create({
   // Holds the words, each with its thin edge (labelEdge); nothing is drawn behind them.
   cityGlow: { alignItems: 'center', gap: 2, paddingHorizontal: 12, paddingVertical: 6 },
   cityName: { ...typography.title, fontSize: 26, letterSpacing: -0.4, color: colors.text },
+  cityNameBig: { fontSize: 30, lineHeight: 36, letterSpacing: -0.6 },
   cityCount: { ...typography.smallStrong, color: colors.textMuted },
   cityCountOn: { color: colors.brand },
+  cityCountInk: { color: colors.text, textAlign: 'center' },
+  mapEdge: { position: 'absolute', left: 0, right: 0 },
+  mapEdgeTop: { top: 0, height: 20 },
+  mapEdgeFoot: { bottom: 0, height: 36 },
   cityHits: { ...typography.caption, letterSpacing: 0, color: colors.textMuted },
   // The map search's courts, under the bar: the bar's own glass, one row per place.
   resultsWrap: { paddingHorizontal: spacing.md },
