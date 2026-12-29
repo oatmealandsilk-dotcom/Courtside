@@ -663,7 +663,7 @@ function OnboardingSteps() {
   // The website's Back does the same while joining (changing saved answers, it closes the page as before). Your level is two
   // questions on one page, with a way back of its own, as it has for Android's.
   const levelBack = useRef<(() => void) | null>(null);
-  useBrowserBack(() => { if (onePage && BEATS[beat] === 'level' && levelBack.current) { levelBack.current(); return true; } return stepBack(); }, setupRun);
+  useBrowserBack(() => { if (onePage && BEATS[beat] === 'level' && levelBack.current) { levelBack.current(); return true; } return stepBack(); }, setupRun, setupRun && onePage && beat > 0);
   // Setup for joining, open for an account the server says is set up already (owner, Oct 20: "It's
   // making me reinput everything and my account basically got reset"): it leaves for the start page,
   // in place of this one, and the form is never shown, so its blank boxes can never be saved over

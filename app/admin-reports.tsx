@@ -2,7 +2,7 @@ import { Press } from '@/components/Press';
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect, type Href } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { goBack } from '@/lib/goBack';
@@ -347,6 +347,17 @@ export default function AdminReports() {
               </View>
 
               {what}
+              {/* The picture above is only a video's cover: the video itself, before anyone decides. */}
+              {item?.videos?.length ? (
+                <View style={styles.watchRow}>
+                  {item.videos.map((uri, i, all) => (
+                    <Pressable key={`${i}:${uri}`} accessibilityRole="link" hitSlop={8} onPress={() => { void Linking.openURL(uri); }} style={({ pressed }) => [styles.watch, pressed && styles.targetPressed]}>
+                      <Ionicons name="play-circle-outline" size={18} color={colors.text} />
+                      <Text style={styles.watchText}>{all.length > 1 ? `Watch video ${i + 1} of ${all.length}` : 'Watch the video'}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
 
               <Text style={styles.muted}>{reportedBy}{report.reason && report.kind !== 'ai-coach' ? ` · ${report.reason}` : ''}</Text>
 
@@ -538,6 +549,9 @@ const styleDefinitions = StyleSheet.create({
   body: { ...typography.body, color: colors.text },
   muted: { ...typography.small, color: colors.textMuted },
   removedLine: { ...typography.smallStrong, color: colors.danger },
+  watchRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
+  watch: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  watchText: { ...typography.smallStrong, color: colors.text },
   // One row of compact buttons; Dismiss at its far end.
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm, paddingTop: 2 },
   // Pushed to the row's far end, its word on the card's content edge rather than its own padding's.

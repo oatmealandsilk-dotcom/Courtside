@@ -2583,7 +2583,7 @@ function mergeRemote(prev: AppState, data: LoadedData, me: ID, email: string | n
       ...prev,
       users,
       posts: [...data.posts, ...left(prev.posts, held?.posts, data.posts).filter((p) => !remotePosts.has(p.id) && !(gone(p.id) && p.createdAt >= postFloor))],
-      comments: [...data.comments, ...leftUnder(prev.comments, held?.comments, data.comments, [...data.posts, ...data.stories], (c) => c.postId).filter((c) => !remoteComments.has(c.id) && !gone(c.id))],
+      comments: [...data.comments, ...leftUnder(prev.comments, held?.comments, data.comments, data.storyCommentsMissed ? data.posts : [...data.posts, ...data.stories], (c) => c.postId, (c) => c.authorId).filter((c) => !remoteComments.has(c.id) && !gone(c.id))],
       stories: [...data.stories, ...left(prev.stories, held?.stories, data.stories).filter((st) => !remoteStories.has(st.id) && !(gone(st.id) && st.createdAt >= storyFloor))],
       followingIds: blockedHere.size ? data.followingIds.filter((id) => !blockedHere.has(id)) : data.followingIds,
       followEdges: blockedHere.size ? data.followEdges.filter((e) => !blockedHere.has(e.followerId) && !blockedHere.has(e.followingId)) : data.followEdges,
@@ -2594,7 +2594,7 @@ function mergeRemote(prev: AppState, data: LoadedData, me: ID, email: string | n
       ...chats,
       // Saved discussions, coaching and notifications take the place of any local copy with the same id.
       questions: over(threads, left(prev.questions, held?.questions, data.questions, (q) => q.authorId)),
-      answers: over(data.answers, leftUnder(prev.answers, held?.answers, data.answers, data.questions ?? [], (a) => a.questionId)),
+      answers: over(data.answers, leftUnder(prev.answers, held?.answers, data.answers, data.questions ?? [], (a) => a.questionId, (a) => a.authorId)),
       coachQuestions: over(data.coachQuestions, left(prev.coachQuestions, held?.coachQuestions, data.coachQuestions, (q) => q.authorId)),
       coachReplies: over(data.coachReplies, leftUnder(prev.coachReplies, held?.coachReplies, data.coachReplies, data.coachQuestions ?? [], (r) => r.questionId, (r) => r.coachUserId)),
       coachingRequests: over(data.coachingRequests, prev.coachingRequests, false),
@@ -5226,6 +5226,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setState((prev) => ({ ...prev, sessions: prev.sessions.map((x) => (x.id === sessionId ? had : x)) }));
       throw e;
     }
+    groupWeekRef.current();
   }, [requireUser]);
 
   // Sessions the server logged for you (migration 185) since your log was
@@ -5367,7 +5368,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const was = known[r.userId];
       return [r.userId, r.openUntil && was?.openMiles && was.openUntil === r.openUntil ? { ...r, openMiles: was.openMiles } : r];
     }));
-    seenAround.current = loaded;
+    seenAround.current = { ...loaded };
     setState((prev) => ({ ...prev, lastSeen: loaded, lastSeenLoaded: true, users: withMapRings(prev.users, loaded, me, mapLive === true ? loaded : null) }));
     if (me) { mapCopyFailed.current = null; dropMapCopy(me, true); }
     if (mapLive === true && me) void addOpenMiles(loaded, me);
@@ -6040,9 +6041,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setState((prev) => ({
           ...prev,
           sessions: prev.sessions.map((x) => (x.id === copy.id ? copy : x)),
-          posts: prev.posts.map((p) => (p.authorId === me && p.session?.sessionId === copy.id ? { ...p, session: { ...p.session, minutes: copy.minutes, kind: copy.kind, won: copy.won, sets: copy.sets } } : p)),
+          posts: prev.posts.map((p) => (p.authorId === me && p.session?.sessionId === copy.id ? { ...p, session: { ...p.session, minutes: copy.minutes, kind: copy.kind, won: copy.won, sets: copy.sets, day: copy.day } } : p)),
         }));
       }
+      if (copy) groupWeekRef.current();
     } catch (e) {
       undo(guess?.id);
       throw new Error(tagWords(e instanceof Error ? e.message : ''));
@@ -6191,6 +6193,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }));
       throw e;
     }
+    groupWeekRef.current();
     // The server's word on who is waiting now.
     if (reasked.size) void refreshSessionTags();
   }, [requireUser, refreshSessionTags]);

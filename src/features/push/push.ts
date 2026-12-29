@@ -50,6 +50,8 @@ if (Platform.OS !== 'web') {
 let currentToken: string | null = null;
 /** The same address, kept on the phone from one open to the next, so logging out always knows which one to take off. */
 const ADDRESS_KEY = 'courtside-push-address';
+/** An address the server could not be asked to take off (no connection), kept so the next log out asks again: the phone may have been put back on it since. */
+const LEFT_KEY = 'courtside-push-address-left';
 
 export type PushState = 'on' | 'off' | 'unavailable';
 
@@ -77,6 +79,7 @@ export async function registerForPush({ ask = true }: { ask?: boolean } = {}): P
     const { error } = await supabase.rpc('save_push_token', { t: token, p: Platform.OS });
     if (error) throw error;
     currentToken = token;
+    await AsyncStorage.removeItem(LEFT_KEY).catch(() => undefined);
     return 'on';
   } catch (error) {
     // An Android build made without Firebase's file (google-services.json) cannot
@@ -114,13 +117,16 @@ export async function forgetPushToken(): Promise<void> {
 
 /** Whether the address came off the account. True too when there was none. */
 async function takeAddressOff(): Promise<boolean> {
-  const address = currentToken ?? await AsyncStorage.getItem(ADDRESS_KEY).catch(() => null);
+  const address = currentToken ?? await AsyncStorage.getItem(ADDRESS_KEY).catch(() => null) ?? await AsyncStorage.getItem(LEFT_KEY).catch(() => null);
   currentToken = null;
   if (!address) return true;
+  let off = false;
   try {
     const { data, error } = await supabase!.from('push_tokens').delete().eq('token', address).select('token');
-    return !error && !!data?.length;
-  } catch { return false; }
+    off = !error && !!data?.length;
+  } catch { /* not taken off */ }
+  await (off ? AsyncStorage.removeItem(LEFT_KEY) : AsyncStorage.setItem(LEFT_KEY, address)).catch(() => undefined);
+  return off;
 }
 
 /**

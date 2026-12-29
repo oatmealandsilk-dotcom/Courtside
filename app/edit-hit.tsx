@@ -116,7 +116,7 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
   const [openedOn] = useState(() => days[0]);
   const gone = daysAhead(days[0], openedOn);
   const [dayKept, keepDay] = useState(was.day);
-  const day = Math.max(0, dayKept - gone);
+  const day = Math.min(days.length - 1, Math.max(0, dayKept - gone));
   const setDay = (d: number) => keepDay(d + gone);
   const [mins, setMins] = useState(was.mins);
   const [anytime, setAnytime] = useState(was.anytime);

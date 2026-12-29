@@ -18,6 +18,9 @@ declare
   ];
   i int;
 begin
+  if to_regprocedure('private.hit_when(timestamptz, jsonb, uuid)') is not null then
+    raise exception 'Undo of 280 stopped before changing anything: migration 285 (the Dec 29 sweep) changed some of the same functions. Run supabase/rollback/285_undo.sql first.';
+  end if;
   -- With 277 in: the repeating ones stop too, or their next would go up for everyone.
   if to_regclass('public.hit_repeats') is not null then
     execute 'update public.hit_repeats r set ended_at = now(), ended_why = ''stopped''

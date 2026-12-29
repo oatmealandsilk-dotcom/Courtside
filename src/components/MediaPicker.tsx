@@ -20,6 +20,8 @@ import { useLightStatusWhile } from '@/lib/statusBarStyle';
 import { SwipeArea } from '@/features/navigation/swipePress';
 import { corner } from '@/theme/look';
 
+/** How several are picked at once (pickPostMedia). The last two are the website's, whose file box knows no limit and says nothing while it reads. */
+export interface PostPickOptions { photosOnly?: boolean; photosFirst?: boolean; onReading?: () => void }
 export interface PickedMedia {
   uri?: string;
   label: string;
@@ -128,7 +130,7 @@ export async function pickFromDevice(selection: 'video' | 'photo' | 'all', optio
  * is for adding photos to a session's carousel. Apple's trimmer does not work with several at once, so this is
  * never used for a clip. Null if cancelled.
  */
-export async function pickPostMedia(limit: number, options?: { photosOnly?: boolean }): Promise<PickedMedia[] | null> {
+export async function pickPostMedia(limit: number, options?: PostPickOptions): Promise<PickedMedia[] | null> {
   const most = Math.max(1, Math.min(10, limit));
   const kinds: ImagePicker.MediaType[] = options?.photosOnly ? ['images'] : ['images', 'videos'];
   try {

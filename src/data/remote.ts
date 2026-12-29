@@ -690,6 +690,8 @@ export type LoadedData = Omit<RemoteData, LoadedPart> & Partial<Pick<RemoteData,
   chatsPartial?: true;
   /** The threads came, but not their polls (or not your votes in them). */
   pollsMissed?: true;
+  /** The Instants came, but not the comments under them. */
+  storyCommentsMissed?: true;
 };
 /** The rows of one read: none on a database without that table yet, undefined when it could not be read. */
 function partOf<T>(read: { data: unknown; error: unknown }): T[] | undefined {
@@ -1734,6 +1736,7 @@ export async function fetchRemote(me: ID): Promise<LoadedData> {
       ...storyRows.flatMap((row) => (row.story_comments ?? []).map(toStoryComment)),
     ],
     stories: storyRows.map(toStory),
+    ...(stories === storiesTry ? null : { storyCommentsMissed: true as const }),
     followingIds: edges.filter((e) => e.follower_id === me).map((e) => e.following_id),
     followEdges: edges.map((e) => ({ followerId: e.follower_id, followingId: e.following_id })),
     savedPostIds: postRows.filter((row) => (row.post_saves ?? []).some((s) => s.user_id === me)).map((row) => row.id),
@@ -1968,6 +1971,8 @@ export interface ReportedItem {
   body: string; picture?: string; removed: boolean; reason?: TakedownReason;
   /** A carousel post's photos, cover first (two or more), so a moderator sees every one, not just the cover. */
   photos?: string[];
+  /** Its videos' addresses, to watch from the report: the picture is only their cover. */
+  videos?: string[];
   /** What it sits under, so the report opens it in place: a comment's post or Instant, a reply's thread or coach question. */
   parentId?: ID;
   /** A comment on an Instant (story_comments), not on a post: its own kind to take down. */
@@ -3871,7 +3876,7 @@ export const remote = {
       // Before migration 126: whatever the admin's own read rules let through.
       if (!missingFunction(error)) { fail('reported hit')(error); throw new Error(error.message); }
     }
-    type Row = { title?: string | null; body?: string | null; caption?: string | null; image_url?: string | null; thumbnail_url?: string | null; note?: string | null; place?: { name?: unknown } | null; post_id?: string | null; story_id?: string | null; question_id?: string | null } & RemovedColumns;
+    type Row = { title?: string | null; body?: string | null; caption?: string | null; image_url?: string | null; thumbnail_url?: string | null; note?: string | null; place?: { name?: unknown } | null; post_id?: string | null; story_id?: string | null; question_id?: string | null; video_url?: string | null; slide_videos?: unknown; media_url?: string | null; media_kind?: string | null; media_thumb?: string | null } & RemovedColumns;
     const shown = (table: string, row: Row): ReportedItem => {
       // An open hit has no words but its note, so its place goes with them.
       const where = table === 'hit_requests' && typeof row.place?.name === 'string' ? `At ${row.place.name}` : null;
@@ -3880,8 +3885,10 @@ export const remote = {
       // A comment, reply or coach reply opens where it sits: its post or Instant, its thread, its question.
       const parentId = kind === 'comment' ? row.story_id ?? row.post_id ?? undefined : kind === 'answer' || kind === 'coach-reply' ? row.question_id ?? undefined : undefined;
       const photos = table === 'posts' ? carouselOf(row as PostRow) : undefined;
+      const videos = [row.video_url, ...(Array.isArray(row.slide_videos) ? row.slide_videos : []), row.media_kind === 'video' ? row.media_url : null]
+        .filter((v): v is string => typeof v === 'string' && !!v).map((v) => media(v)).filter((v): v is string => !!v);
       return {
-        body: words, picture: media(row.thumbnail_url ?? row.image_url), removed: !!removed, ...(removed ? { reason: removed.reason } : {}),
+        body: words, picture: media(row.thumbnail_url ?? row.image_url ?? row.media_thumb ?? (row.media_kind === 'photo' ? row.media_url : null)), ...(videos.length ? { videos } : {}), removed: !!removed, ...(removed ? { reason: removed.reason } : {}),
         ...(parentId ? { parentId } : {}), ...(table === 'story_comments' ? { onHit: true } : {}), ...(photos ? { photos } : {}),
       };
     };

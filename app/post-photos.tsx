@@ -116,7 +116,7 @@ export default function PostPhotos() {
     askMediaSource('all', (source: MediaSource) => {
       if (source === 'trim') return;
       const hold = Platform.OS === 'web' ? null : setTimeout(() => setAdding(true), 600);
-      fromSourceMany(source, 'all', CAROUSEL_MAX)
+      fromSourceMany(source, 'all', CAROUSEL_MAX, true)
         .then((list) => { if (list?.length) take(list, shotsNow.current); })
         .catch((err) => showToast({ title: 'Couldn’t add photos', body: err instanceof Error ? err.message : String(err), icon: 'alert' }))
         .finally(() => { if (hold) clearTimeout(hold); setAdding(false); });
@@ -218,7 +218,7 @@ export default function PostPhotos() {
         onBack={leave}
         onNext={savePhotos}
         onCrop={(i) => setCropAt(i)}
-        canCrop={(i) => isLocalMedia(shots[i]?.uri)}
+        canCrop={(i) => shots[i]?.kind === 'photo' && isLocalMedia(shots[i]?.uri)}
         onRemove={(i) => setShots((was) => was.filter((_, k) => k !== i))}
         onCover={(i) => setShots((was) => [was[i], ...was.filter((_, k) => k !== i)])}
         onMove={(from, to) => setShots((was) => {

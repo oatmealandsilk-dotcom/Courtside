@@ -1,6 +1,6 @@
 -- Undo 285: every function it changed reads exactly as it did before, and what it added goes, with what was kept of the
 -- sessions waiting for a second yes. Nothing else is lost: people it made a group's admin, posters it put back in a chat and
--- lines it wrote stay. Undo this before 277 or anything older than it. All-or-nothing, and safe to run more than once.
+-- lines it wrote stay. Undo this before 280, 277 or anything older than them. All-or-nothing, and safe to run more than once.
 begin;
 set local lock_timeout = '5s';
 drop trigger if exists tell_hit_gone on public.hit_requests;
@@ -9,6 +9,9 @@ drop trigger if exists first_in_is_admin on public.feed_group_members;
 do $$
 declare
   edits constant text[][] := array[
+    ['public.weekly_recap_numbers(uuid, date, text)', $a$from public.posts p where p.author_id = u and p.removed_at is null and not p.auto_logged
+         and p.created_at >= (week_start - 401)$a$, $a$from public.posts p where p.author_id = u and p.removed_at is null
+         and p.created_at >= (week_start - 401)$a$],
     ['public.set_birth_date(date)', $a$if years < 13 then
     -- (285) Their birthday, where the day has begun already: asked again in a few hours, not turned away for good.
     if extract(year from age(private.own_day(me, (now() at time zone 'Etc/GMT-14')::date), stored)) >= 13 then raise exception 'not_yet'; end if;
@@ -21,6 +24,8 @@ declare
   -- A day, a length or a result they changed themselves stays theirs.
   select * into v_was from private.session_tag_was where tag_id = t;
   if found and v_m.id is not null and v_m.from_session_id = v_t.session_id then
+    v_side := v_s.kind = 'match' and v_t.role = 'partner';
+    v_wside := v_was.kind = 'match' and v_was.role = 'partner';
     v_same := v_m.kind = v_was.kind
       and v_m.won is not distinct from case when v_was.kind = 'match' then case when v_was.role = 'partner' then v_was.won else not v_was.won end end
       and v_m.sets is not distinct from case when v_was.kind = 'match' and v_was.sets is not null then case when v_was.role = 'partner' then v_was.sets else public.flip_sets(v_was.sets) end end;
@@ -30,7 +35,14 @@ declare
         kind = case when v_same then v_s.kind else v_m.kind end,
         won = case when not v_same then v_m.won when v_s.kind = 'match' then case when v_t.role = 'partner' then v_s.won else not v_s.won end end,
         sets = case when not v_same then v_m.sets when v_s.kind = 'match' and v_s.sets is not null then case when v_t.role = 'partner' then v_s.sets else public.flip_sets(v_s.sets) end end,
-        set_tiebreaks = case when not v_same then v_m.set_tiebreaks when v_s.kind = 'match' and v_s.sets is not null then v_s.set_tiebreaks end
+        set_tiebreaks = case when not v_same then v_m.set_tiebreaks when v_s.kind = 'match' and v_s.sets is not null then v_s.set_tiebreaks end,
+        -- "vs Ann" for the other side, "With Ann" for a doubles partner, as the first copy says it: moved over when that changed.
+        opponent = case when not v_same then v_m.opponent
+                        when v_wside and not v_side and v_m.opponent is null and v_m.note ~ '^With [^ ]+$' then substr(v_m.note, 6)
+                        when v_side and not v_wside and v_m.note is null then null else v_m.opponent end,
+        note = case when not v_same then v_m.note
+                    when v_wside and not v_side and v_m.opponent is null and v_m.note ~ '^With [^ ]+$' then null
+                    when v_side and not v_wside and v_m.note is null and v_m.opponent is not null then 'With ' || v_m.opponent else v_m.note end
       where id = v_m.id and user_id = me returning * into v_m;
   end if;
   delete from private.session_tag_was where tag_id = t;
@@ -42,6 +54,8 @@ declare
     ['public.respond_session_tag(uuid, boolean, boolean)', $a$  v_name text;
   v_was private.session_tag_was;
   v_same boolean;
+  v_side boolean;
+  v_wside boolean;
 begin$a$, $a$  v_name text;
 begin$a$],
     ['public.tag_session(uuid, uuid, text)', $a$if v_t.role <> v_role then

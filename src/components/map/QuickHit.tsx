@@ -65,7 +65,7 @@ export function useQuickHit({ place, here, onPosted, onCancel, onMore }: { place
   const [openedOn] = useState(() => days[0]);
   const gone = daysAhead(days[0], openedOn);
   const [dayKept, keepDay] = useState(today.length ? 0 : 1);
-  const day = Math.max(0, dayKept - gone);
+  const day = Math.min(days.length - 1, Math.max(0, dayKept - gone));
   const setDay = (d: number) => keepDay(d + gone);
   const [hour, setHour] = useState(() => pickFor(today.length ? 0 : 1));
   const [format, setFormat] = useState<HitRequest['format']>('singles');

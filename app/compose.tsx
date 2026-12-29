@@ -1487,8 +1487,8 @@ function Compose() {
     setAlbum((was) => was.filter((_, k) => k !== index - 1));
   };
   // Its +: straight to your photos and videos (a post's) for as many as are left of the ten. On a phone, one library at a
-  // time and the app's ring in the + while what was picked is got ready, as a first pick has (fetchMedia); a
-  // browser's file box holds the page by itself and converts nothing.
+  // time and the app's ring in the + while what was picked is got ready, as a first pick has (fetchMedia); in a
+  // browser the ring is there while several files are read (videos take a moment each).
   const [adding, setAdding] = useState(false);
   const mediaNow = useRef(media);
   mediaNow.current = media;
@@ -1499,12 +1499,12 @@ function Compose() {
     if (phone) picking.current = true;
     const hold = phone ? setTimeout(() => setAdding(true), 600) : null;
     const forPick = pickNo.current;
-    pickPostMedia(room, { photosOnly: mode !== 'post' })
+    pickPostMedia(room, { photosOnly: mode !== 'post', onReading: phone ? undefined : () => setAdding(true) })
       .then((list) => {
         // Videos too on a post (Dec 22), each with the still it is shown by.
         const photos = (list ?? []).filter((m) => !!m.uri && (m.kind === 'photo' || (mode === 'post' && !!m.thumbnailUrl)));
         // Said here too, as a first pick says it (pickMany).
-        if (list && photos.length < list.length && pickNo.current === forPick) showToast({ title: 'A video was left out', body: 'Its picture could not be read here. Try adding it again.', icon: 'images-outline' });
+        if (list && photos.length < list.length && pickNo.current === forPick) showToast({ title: 'A video was left out', body: mode === 'post' ? 'Its picture could not be read here. Try adding it again.' : 'Only photos can be added here.', icon: 'images-outline' });
         // Something else picked while these were being got ready: they were for the photo before it.
         if (!photos.length || pickNo.current !== forPick) return;
         photos.forEach(addToBank);
@@ -1514,10 +1514,10 @@ function Compose() {
       })
       .catch((err) => showToast({ title: 'Couldn’t add those', body: err instanceof Error ? err.message : String(err), icon: 'alert' }))
       .finally(() => {
+        setAdding(false);
         if (!hold) return;
         clearTimeout(hold);
         picking.current = false;
-        setAdding(false);
       });
   };
   // Photos picked and not on the page yet: getting several ready takes the phone seconds, and a Post tapped meanwhile

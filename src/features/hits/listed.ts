@@ -47,7 +47,7 @@ export function nearAndFurther(seen: HitRequest[], { from, users, lastSeen, me, 
   const keep = (hit: HitRequest) => hit.authorId === me || hit.joinedIds.includes(me ?? '') || followingIds.includes(hit.authorId);
   if (!from) return { near: seen.filter(keep).map((hit) => ({ hit, miles: undefined })), further: [] };
   const town0 = (myTown ?? '').split(',')[0].trim().toLowerCase();
-  const sameTown = (u: User) => !!town0 && (u.location ?? '').toLowerCase().startsWith(town0) && regionsAgree(myTown ?? '', u.location ?? '');
+  const sameTown = (u: User) => !!town0 && (u.location ?? '').toLowerCase().startsWith(town0) && regionsAgree(myTown ?? '', u.location ?? '', true);
   const near: ListedHit[] = [];
   const typed: ListedHit[] = [];
   const far: ListedHit[] = [];

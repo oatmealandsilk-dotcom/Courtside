@@ -67,7 +67,7 @@ export function pickPhotosFor(post: Post, from: { sessions: PracticeSession[]; a
     if (source === 'trim') return;
     const hold = Platform.OS === 'web' ? null : setTimeout(() => onBusy?.(true), 600);
     // (Called straight from the tap: a browser opens its file box only then.)
-    fromSourceMany(source, 'all', CAROUSEL_MAX)
+    fromSourceMany(source, 'all', CAROUSEL_MAX, true)
       .then((list) => {
         if (!list?.length) return;
         picked = { postId: post.id, media: list };

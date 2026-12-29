@@ -107,6 +107,10 @@ const COUNTRIES: Record<string, string> = {
 };
 /** Other everyday names for a state or country. */
 const ALSO: Record<string, string[]> = { US: ['USA', 'America'], GB: ['Great Britain', 'Britain'], NL: ['The Netherlands', 'Holland'], TR: ['Türkiye'], KR: ['Korea'], HK: ['China'], Queensland: ['QLD'] };
+/** Countries with no city on the built-in list, so a town there is never taken for one that is ("San José, Costa Rica"). */
+const ELSEWHERE = new Set(('afghanistan|albania|algeria|andorra|angola|antigua and barbuda|armenia|azerbaijan|bahamas|the bahamas|bahrain|bangladesh|barbados|belarus|belize|benin|bermuda|bhutan|bolivia|bosnia and herzegovina|bosnia|botswana|brunei|bulgaria|burkina faso|burundi|cambodia|cameroon|cape verde|chad|costa rica|croatia|cuba|cyprus|czechia|czech republic|dominica|dominican republic|ecuador|egypt|el salvador|estonia|eswatini|ethiopia|fiji|finland|gabon|gambia|ghana|grenada|guatemala|guinea|guyana|haiti|honduras|hungary|iceland|indonesia|iran|iraq|israel|ivory coast|jamaica|jordan|kazakhstan|kenya|kosovo|kuwait|kyrgyzstan|laos|latvia|lebanon|liberia|libya|liechtenstein|lithuania|luxembourg|macau|madagascar|malawi|malaysia|maldives|mali|malta|mauritania|mauritius|moldova|monaco|mongolia|montenegro|morocco|mozambique|myanmar|namibia|nepal|nicaragua|niger|nigeria|north korea|north macedonia|norway|oman|pakistan|palestine|panama|papua new guinea|paraguay|peru|philippines|the philippines|poland|puerto rico|romania|russia|rwanda|saint lucia|samoa|san marino|saudi arabia|senegal|serbia|seychelles|sierra leone|slovakia|slovenia|somalia|sri lanka|sudan|suriname|syria|taiwan|tajikistan|tanzania|thailand|togo|tonga|trinidad and tobago|trinidad|tunisia|turkmenistan|uganda|ukraine|uruguay|uzbekistan|vanuatu|vatican city|venezuela|vietnam|yemen|zambia|zimbabwe').split('|'));
+/** The parts of the United Kingdom, as people write them after a town. */
+const UK_PARTS = ['England', 'Scotland', 'Wales', 'Northern Ireland'];
 const byCode = (names: Record<string, string>) => Object.fromEntries(Object.entries(names).map(([name, code]) => [code, name]));
 const STATE_OF = byCode(US_STATES);
 const PROVINCE_OF = byCode(PROVINCES);
@@ -123,8 +127,15 @@ function readRegion(typed: string): Region | null {
   const province = PROVINCE_OF[code] ?? Object.keys(PROVINCES).find(is);
   if (province) return { state: province, country: 'Canada', countrycode: 'CA' };
   const short = COUNTRIES[code] ? code : Object.keys(COUNTRIES).find((c) => is(COUNTRIES[c]) || ALSO[c]?.some(is));
-  return short ? country(short) : null;
+  if (short) return country(short);
+  const part = UK_PARTS.find(is);
+  if (part) return { ...country('UK'), state: part };
+  return ELSEWHERE.has(mark(typed)) ? { country: typed.trim() } : null;
 }
+/** What was typed after a town, without the ZIP code or the country people put after a state ("NC 27601", "FL USA"). */
+const justRegion = (said: string) => said.replace(/\s*\b\d{5}(-\d{4})?$/, '').replace(/(\S)\s+(usa|us|u\.s\.a?\.?)$/i, '$1').trim();
+/** The states and countries among what was typed after a town. A postcode, a neighborhood or a word nobody here can read says nothing about which town it is. */
+export const readable = (after: string[]) => after.map(justRegion).filter((x) => !!x && !!readRegion(x));
 /** The part of its country people write after some of the built-in cities. */
 const WITHIN: Record<string, Region> = {
   'London, UK': { state: 'England' }, 'Wimbledon, UK': { state: 'England', city: 'London' }, 'Manchester, UK': { state: 'England' },
@@ -156,9 +167,9 @@ export const readTown = (typed: string) => {
   return { town, after: after.filter(Boolean) };
 };
 
-/** Whether two typed towns can be the same one, by the state or country after them (one that says neither can be either). */
-export function regionsAgree(a: string, b: string): boolean {
-  const [x, y] = [a, b].map((typed) => readTown(typed).after.pop());
+/** Whether two typed towns can be the same one, by the state or country after them (one that says neither can be either). `loose`: words that can't be read ("Fla.", "Durham") say neither. */
+export function regionsAgree(a: string, b: string, loose = false): boolean {
+  const [x, y] = [a, b].map((typed) => { const { after } = readTown(typed); return (loose ? readable(after) : after).pop(); });
   if (!x || !y) return true;
   return mark(x) === mark(y) || inRegion(readRegion(x) ?? {}, y) || inRegion(readRegion(y) ?? {}, x);
 }
@@ -218,7 +229,7 @@ export async function searchCitiesRemote(query: string, near?: LatLng | null, si
     return only(found);
   }
   const last = after[after.length - 1];
-  const known = readRegion(last);
+  const known = !!readRegion(last)?.countrycode;
   const there = (found: FoundCity[]) => {
     const exact = found.filter((c) => after.every((x) => inRegion(c.at, x)));
     // Still being typed ("Columbus, G"): the ones it could be on its way to.

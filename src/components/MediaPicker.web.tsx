@@ -4,7 +4,7 @@ import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { colors, radius, spacing, typography } from '@/theme';
-import type { MediaPickerProps, PickedMedia } from './MediaPicker';
+import type { MediaPickerProps, PickedMedia, PostPickOptions } from './MediaPicker';
 import { ClipPlayback } from './ClipPlayback';
 import { ClipVideo } from './ClipVideo';
 import { ZoomableMedia } from './ZoomableMedia';
@@ -18,7 +18,7 @@ import { SwipeArea } from '@/features/navigation/swipePress';
 import { corner } from '@/theme/look';
 import { Press } from '@/components/Press';
 
-export type { PickedMedia, MediaPickerProps } from './MediaPicker';
+export type { PickedMedia, MediaPickerProps, PostPickOptions } from './MediaPicker';
 
 /** Reads a video's duration so the caption can show "0:24" like Instagram. */
 function probeDuration(url: string): Promise<number | null> {
@@ -222,11 +222,12 @@ export function pickFromDevice(selection: 'video' | 'photo' | 'all', _options?: 
  * cannot open (an iPhone's HEIC in Chrome, say) is left out with a note, and
  * a video gets a still to show it by, as on the phone. One with none (or with
  * `photosOnly`) comes back bare for the composer to leave out. Must be called
- * from a click. Null when nothing was chosen.
+ * from a click. Null when nothing was chosen. `photosFirst`: past the limit,
+ * videos go before photos do. `onReading`: several were chosen, and reading them has begun.
  */
-export function pickPostMedia(limit: number, options?: { photosOnly?: boolean }): Promise<PickedMedia[] | null> {
+export function pickPostMedia(limit: number, options?: PostPickOptions): Promise<PickedMedia[] | null> {
   const most = Math.max(1, Math.min(10, limit));
-  return chooseFiles(options?.photosOnly ? 'image/*' : 'image/*,video/*', most);
+  return chooseFiles(options?.photosOnly ? 'image/*' : 'image/*,video/*', most, options);
 }
 
 /**
@@ -256,7 +257,7 @@ async function readAmong(file: File): Promise<PickedMedia> {
 }
 
 /** The file box with several allowed: one file is read as chooseFile reads it; several, as a carousel's pages. */
-function chooseFiles(accept: string, most: number): Promise<PickedMedia[] | null> {
+function chooseFiles(accept: string, most: number, options?: PostPickOptions): Promise<PickedMedia[] | null> {
   if (most <= 1) return chooseFile(accept, false).then((one) => (one ? [one] : null));
   return new Promise((resolve) => {
     const input = document.createElement('input');
@@ -269,7 +270,8 @@ function chooseFiles(accept: string, most: number): Promise<PickedMedia[] | null
     input.onchange = async () => {
       const media = Array.from(input.files ?? []).filter((f) => f.type.startsWith('image/') || f.type.startsWith('video/'));
       // Any past the limit are left out, and that is said.
-      const files = media.slice(0, most);
+      const inTurn = options?.photosFirst ? [...media.filter((f) => f.type.startsWith('image/')), ...media.filter((f) => !f.type.startsWith('image/'))] : media;
+      const files = inTurn.slice(0, most);
       if (media.length > most) sayKeptFirst(most);
       if (!files.length) {
         // Only kinds this browser cannot even name (a HEIC in some): said, rather than nothing happening.
@@ -282,6 +284,7 @@ function chooseFiles(accept: string, most: number): Promise<PickedMedia[] | null
         const one = await readFile(files[0]);
         return finish(one ? [one] : null);
       }
+      options?.onReading?.();
       // The videos are read one at a time, after each other: a phone's browser only opens a few at once.
       let line: Promise<unknown> = Promise.resolve();
       const opened = await Promise.all(files.map((file) => new Promise<PickedMedia | null>((done) => {

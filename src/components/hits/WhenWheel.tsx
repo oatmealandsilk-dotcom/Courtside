@@ -1,4 +1,4 @@
-import React, { memo, useCallback, useEffect, useRef } from 'react';
+import React, { memo, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { runOnJS, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated';
 
@@ -86,7 +86,8 @@ export function Wheel({ items, index, onIndex, min = 0, label, flex = 1 }: {
     onMomentumEnd: () => { runOnJS(slide)(false); },
   });
   // The page moved it (opened set to the time already chosen, or a time gone by once the day is today): there at once, with no tick.
-  useEffect(() => {
+  // Before the next row's tick can land, so a fast flick is never pulled back to the row before.
+  useLayoutEffect(() => {
     if (index === told.current) return;
     told.current = index;
     at.value = index;

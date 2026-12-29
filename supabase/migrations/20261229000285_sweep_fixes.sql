@@ -22,6 +22,7 @@
 --  11. "Light it up" lights the court from when the session was logged, not hours later in Australia and Asia.
 --  12. A 13th birthday that has begun where the player is, but not yet on the server's clock, answers "could not save, try
 --      again" instead of "under 13", so the account is not removed. Nobody gets in earlier than before.
+--  13. Monday's "Best streak yet." counts days as the app does: a session that posted itself late at night is no extra day.
 --
 -- What changes, by name. New, for the server alone: private.hit_zone, hit_when, own_day, practice_day, same_session_day,
 -- shared_post_words, keep_tags_as_they_were, the table private.session_tag_was; public.tell_hit_gone and first_in_is_admin
@@ -30,7 +31,7 @@
 -- send_hit_invite_nudges, tell_hit_called_off, leave_hit, invite_to_hit, edit_hit, send_catch_up_alerts, join_hit,
 -- refresh_active_courts, set_practice_days, settle_practice_group, my_practice_group, tell_practice_group, join_feed_group,
 -- note_detected_activity, auto_log_activity, log_unsure_tennis, session_tags_on_session_edit, session_score_changed,
--- tag_session, respond_session_tag, push_for_message, court_played_today, set_birth_date.
+-- tag_session, respond_session_tag, push_for_message, court_played_today, set_birth_date, weekly_recap_numbers.
 -- Who may call each of them stays as it is. No saved row is touched.
 
 begin;
@@ -293,6 +294,8 @@ $a$],
 begin$a$, $a$  v_name text;
   v_was private.session_tag_was;
   v_same boolean;
+  v_side boolean;
+  v_wside boolean;
 begin$a$],
     ['public.respond_session_tag(uuid, boolean, boolean)', $a$
   update public.session_tags
@@ -301,6 +304,8 @@ begin$a$],
   -- A day, a length or a result they changed themselves stays theirs.
   select * into v_was from private.session_tag_was where tag_id = t;
   if found and v_m.id is not null and v_m.from_session_id = v_t.session_id then
+    v_side := v_s.kind = 'match' and v_t.role = 'partner';
+    v_wside := v_was.kind = 'match' and v_was.role = 'partner';
     v_same := v_m.kind = v_was.kind
       and v_m.won is not distinct from case when v_was.kind = 'match' then case when v_was.role = 'partner' then v_was.won else not v_was.won end end
       and v_m.sets is not distinct from case when v_was.kind = 'match' and v_was.sets is not null then case when v_was.role = 'partner' then v_was.sets else public.flip_sets(v_was.sets) end end;
@@ -310,7 +315,14 @@ begin$a$],
         kind = case when v_same then v_s.kind else v_m.kind end,
         won = case when not v_same then v_m.won when v_s.kind = 'match' then case when v_t.role = 'partner' then v_s.won else not v_s.won end end,
         sets = case when not v_same then v_m.sets when v_s.kind = 'match' and v_s.sets is not null then case when v_t.role = 'partner' then v_s.sets else public.flip_sets(v_s.sets) end end,
-        set_tiebreaks = case when not v_same then v_m.set_tiebreaks when v_s.kind = 'match' and v_s.sets is not null then v_s.set_tiebreaks end
+        set_tiebreaks = case when not v_same then v_m.set_tiebreaks when v_s.kind = 'match' and v_s.sets is not null then v_s.set_tiebreaks end,
+        -- "vs Ann" for the other side, "With Ann" for a doubles partner, as the first copy says it: moved over when that changed.
+        opponent = case when not v_same then v_m.opponent
+                        when v_wside and not v_side and v_m.opponent is null and v_m.note ~ '^With [^ ]+$' then substr(v_m.note, 6)
+                        when v_side and not v_wside and v_m.note is null then null else v_m.opponent end,
+        note = case when not v_same then v_m.note
+                    when v_wside and not v_side and v_m.opponent is null and v_m.note ~ '^With [^ ]+$' then null
+                    when v_side and not v_wside and v_m.note is null and v_m.opponent is not null then 'With ' || v_m.opponent else v_m.note end
       where id = v_m.id and user_id = me returning * into v_m;
   end if;
   delete from private.session_tag_was where tag_id = t;
@@ -326,7 +338,11 @@ begin$a$],
     raise exception 'under_13';$a$, $a$if years < 13 then
     -- (285) Their birthday, where the day has begun already: asked again in a few hours, not turned away for good.
     if extract(year from age(private.own_day(me, (now() at time zone 'Etc/GMT-14')::date), stored)) >= 13 then raise exception 'not_yet'; end if;
-    raise exception 'under_13';$a$]
+    raise exception 'under_13';$a$],
+    -- (13) a session that posted itself adds no day of its own
+    ['public.weekly_recap_numbers(uuid, date, text)', $a$from public.posts p where p.author_id = u and p.removed_at is null
+         and p.created_at >= (week_start - 401)$a$, $a$from public.posts p where p.author_id = u and p.removed_at is null and not p.auto_logged
+         and p.created_at >= (week_start - 401)$a$]
   ];
   def text;
   i int;

@@ -178,7 +178,7 @@ export default function NewHit() {
   const [openedOn] = useState(() => days[0]);
   const gone = daysAhead(days[0], openedOn);
   const [dayKept, keepDay] = useState(look === '1' ? (seed1?.day ?? 1) : seedAt && (seedAt.day > 0 || todayOpen) ? seedAt.day : todayOpen ? 0 : 1);
-  const day = Math.max(0, dayKept - gone);
+  const day = Math.min(days.length - 1, Math.max(0, dayKept - gone));
   const setDay = (d: number) => keepDay(d + gone);
   // Look 1: the start as minutes after midnight, on the wheel's 15 minutes (the first guess replaces it as the sheet fills in).
   const [mins, setMins] = useState(seed1?.mins ?? 18 * 60);
