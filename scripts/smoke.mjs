@@ -1313,6 +1313,14 @@ const STEPS = [
       // The date picker (a wheel, or three boxes) is named "Birthday (optional)" (Oct 17 redesign).
       await page.waitFor({ label: 'Birthday (optional)' }, 45000);
       await page.waitFor({ text: /^Optional\. It keeps younger players safe/ });
+      // A long, slow drag, past the rows drawn when the finger lands, must still pick (Dec 28: Continue stayed grey on it).
+      const day = await page.eval(`(() => { const b = document.querySelector('[aria-label="Day"]').getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.bottom - 20 }; })()`);
+      const touch = (type, y) => page.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: day.x, y, radiusX: 2, radiusY: 2, force: 1, id: 1 }] });
+      await touch('touchStart', day.y);
+      for (let up = 8; up <= 288; up += 8) { await touch('touchMove', day.y - up); await sleep(16); }
+      await sleep(150);
+      await touch('touchEnd');
+      await page.waitUntil(() => page.eval(`/^\\d+$/.test(document.querySelector('[aria-label="Day"]').getAttribute('aria-valuetext') ?? '')`), 5000, 'the day picked by a long drag');
       await page.tap({ text: 'Skip for now' });
     },
     expect: [{ text: 'Are you 13 or older?' }, { label: 'I’m 13 or older' }, { label: 'I’m under 13' }, { text: 'Add my birthday' }],
