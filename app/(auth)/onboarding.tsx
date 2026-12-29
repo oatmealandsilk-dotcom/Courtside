@@ -1374,8 +1374,10 @@ function OnboardingSteps() {
         />
       ) : (
       <View style={[styles.footer, { paddingBottom: space.footer }]}>
-        {!firstHere ? <Button label="Back" variant="ghost" onPress={back} />
-          : editing ? <Button label="Cancel" variant="ghost" onPress={() => goBack(ratingOnly ? '/edit-profile' : '/profile-details')} /> : <View />}
+        <View style={styles.footerLeft}>
+          {!firstHere ? <Button label="Back" variant="ghost" onPress={back} />
+            : editing ? <Button label="Cancel" variant="ghost" onPress={() => goBack(ratingOnly ? '/edit-profile' : '/profile-details')} /> : null}
+        </View>
         <View style={styles.footerRight}>
           {editing ? (
             <>
@@ -1508,6 +1510,8 @@ const styleDefinitions = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
   },
+  // Words with no box: they start on the page's own left edge, not the button's padding in from it.
+  footerLeft: { marginLeft: -spacing.xl },
   footerRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   skip: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
   skipText: { ...typography.smallStrong, color: colors.textMuted },
