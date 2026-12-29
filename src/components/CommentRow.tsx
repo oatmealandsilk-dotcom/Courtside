@@ -133,9 +133,14 @@ export function CommentRow({ comment, big = false, plain = false, reply = false,
   } : undefined;
   // Your own comment: hold it to delete it.
   const mine = !!currentUserId && comment.authorId === currentUserId;
+  // Its replies go with it (deleteComment), so the card says so when there are any.
+  const repliesGoToo = () => {
+    const replies = comment.parentId ? 0 : comments.filter((c) => c.parentId === comment.id).length;
+    return replies ? `Its ${replies === 1 ? 'reply goes' : `${replies} replies go`} with it.` : undefined;
+  };
   const deleteOwn = mine ? () => {
     haptics.tap();
-    ask({ title: 'Delete comment?', message: 'This can’t be undone.', confirmLabel: 'Delete', destructive: true, onConfirm: () => actions.deleteComment(comment.id) });
+    ask({ title: 'Delete comment?', message: [repliesGoToo(), 'This can’t be undone.'].filter(Boolean).join(' '), confirmLabel: 'Delete', destructive: true, onConfirm: () => actions.deleteComment(comment.id) });
   } : undefined;
   // Someone else's, under your own post or Instant: delete it for everyone, or report it. Two taps to
   // delete, as on Instagram (the deliberate hold is the safety): a card naming whose comment it is and
@@ -143,10 +148,8 @@ export function CommentRow({ comment, big = false, plain = false, reply = false,
   const underMine = !!currentUserId && (posts.some((p) => p.id === comment.postId && p.authorId === currentUserId) || stories.some((st) => st.id === comment.postId && st.authorId === currentUserId));
   const deleteTheirs = canReport && underMine ? () => {
     haptics.tap();
-    // Its replies go with it (deleteComment), so the card says so when there are any.
-    const replies = comment.parentId ? 0 : comments.filter((c) => c.parentId === comment.id).length;
     const gist = commentGist(comment);
-    const along = replies ? `Its ${replies === 1 ? 'reply goes' : `${replies} replies go`} with it.` : undefined;
+    const along = repliesGoToo();
     ask({
       title: who ? `${who.name}’s comment` : 'This comment',
       message: gist && along ? `${gist}\n${along}` : gist ?? along,
