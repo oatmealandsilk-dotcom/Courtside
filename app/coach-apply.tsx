@@ -107,6 +107,8 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
   const [start] = useState(() => (kept && kept.who === who ? kept.draft : null));
 
   const [step, setStep] = useState(start?.step ?? 0);
+  // One page opened from the Review's Edit: Done goes straight back to the review, not through every page after it.
+  const [fixing, setFixing] = useState(false);
   const [fullName, setFullName] = useState(start?.fullName ?? me?.name ?? '');
   const [email, setEmail] = useState(start?.email ?? '');
   const [phone, setPhone] = useState(start?.phone ?? '');
@@ -164,7 +166,7 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
     }
     if (page === 2) {
       if (yearsNumber <= 0) p.years = 'How many years you have coached, as a number.';
-      if (certifications.trim().length < 2) p.certifications = 'Your certifications, or "none yet".';
+      if (certifications.trim().length < 2) p.certifications = 'Your certifications, or “none yet”.';
       if (!specialties.length) p.specialties = 'Pick at least one thing you coach.';
     }
     if (page === 4) {
@@ -183,11 +185,15 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
       return;
     }
     haptics.tap();
-    setStep((s) => Math.min(STEPS.length - 1, s + 1));
+    setFixing(false);
+    setStep((s) => (fixing ? STEPS.length - 1 : Math.min(STEPS.length - 1, s + 1)));
   };
-  const back = () => (step === 0 ? goBack() : setStep((s) => s - 1));
+  const back = () => {
+    if (fixing) { setFixing(false); setStep(STEPS.length - 1); return; }
+    if (step === 0) goBack(); else setStep((s) => s - 1);
+  };
   // Android's Back steps back through the application rather than losing it.
-  useAndroidBack(() => { if (step === 0) return false; back(); return true; });
+  useAndroidBack(() => { if (step === 0 && !fixing) return false; back(); return true; });
 
   const submit = async () => {
     if (busy) return;
@@ -195,6 +201,7 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
     const firstBad = [0, 1, 2, 4].find((page) => Object.keys(problems(page)).length > 0);
     if (firstBad !== undefined) {
       setTried((t) => new Set(t).add(firstBad));
+      setFixing(true);
       setStep(firstBad);
       return;
     }
@@ -242,8 +249,8 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
       <View style={styles.head}>
         <View style={styles.topRow}>
           {/* hitSlop on a phone, the same room on the website (which ignores hitSlop), drawn where it was. */}
-          <Press reach={false} accessibilityRole="button" accessibilityLabel={step === 0 ? 'Close' : 'Back'} onPress={back} hitSlop={10} style={webHitArea(10)}>
-            <Ionicons name={step === 0 ? 'close' : 'chevron-back'} size={24} color={colors.text} />
+          <Press reach={false} accessibilityRole="button" accessibilityLabel={step === 0 && !fixing ? 'Close' : 'Back'} onPress={back} hitSlop={10} style={webHitArea(10)}>
+            <Ionicons name={step === 0 && !fixing ? 'close' : 'chevron-back'} size={24} color={colors.text} />
           </Press>
           <Text style={styles.kicker}>Apply to coach</Text>
           <Text style={styles.count}>{step + 1} / {STEPS.length}</Text>
@@ -396,7 +403,7 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
                 <View key={section.title} style={styles.reviewCard}>
                   <View style={styles.reviewHead}>
                     <Text style={styles.reviewTitle}>{section.title}</Text>
-                    <Press reach={false} accessibilityRole="button" accessibilityLabel={`Edit ${section.title}`} onPress={() => setStep(section.page)} hitSlop={8}>
+                    <Press reach={false} accessibilityRole="button" accessibilityLabel={`Edit ${section.title}`} onPress={() => { setFixing(true); setStep(section.page); }} hitSlop={8}>
                       {withWebReach(<Text style={styles.reviewEdit}>Edit</Text>, 8)}
                     </Press>
                   </View>
@@ -418,8 +425,8 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
       </ScrollView>
 
       <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.md }]}>
-        {step > 0 ? <Button label="Back" variant="ghost" onPress={back} /> : <View />}
-        <Button label={last ? (busy ? 'Sending…' : 'Submit application') : 'Continue'} loading={busy} onPress={() => { if (last) void submit(); else next(); }} />
+        {step > 0 && !fixing ? <Button label="Back" variant="ghost" onPress={back} /> : <View />}
+        <Button label={last ? (busy ? 'Sending…' : 'Submit application') : fixing ? 'Done' : 'Continue'} loading={busy} onPress={() => { if (last) void submit(); else next(); }} />
       </View>
     </KeyboardAvoidingView>
   );
@@ -487,8 +494,9 @@ const styleDefinitions = StyleSheet.create({
   reviewTitle: { ...typography.bodyStrong, color: colors.text },
   reviewEdit: { ...typography.smallStrong, color: colors.brand },
   reviewRow: { flexDirection: 'row', gap: spacing.md },
-  reviewKey: { ...typography.small, color: colors.textFaint, width: 92 },
-  reviewValue: { ...typography.small, color: colors.text, flex: 1, lineHeight: 19 },
+  reviewKey: { ...typography.small, lineHeight: 19, color: colors.textFaint, width: 92, flexShrink: 0 },
+  // minWidth 0: a long link breaks onto a second line in its own column, rather than pushing the column out of line.
+  reviewValue: { ...typography.small, color: colors.text, flex: 1, minWidth: 0, lineHeight: 19 },
   agree: { ...typography.small, color: colors.textFaint, lineHeight: 18 },
   footer: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: spacing.xl, paddingTop: spacing.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, maxWidth: 560, width: '100%', alignSelf: 'center' },
   done: { gap: spacing.lg, paddingTop: spacing.xl, alignItems: 'center' },

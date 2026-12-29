@@ -605,7 +605,7 @@ function TaggedYou({ tag, tagger, line }: { tag: SessionTag; tagger: User; line:
         <FaceLink userId={tagger.id} name={tagger.name}><Avatar name={tagger.name} seed={tagger.avatarSeed} uri={tagger.avatarUrl} size={32} /></FaceLink>
         <View style={styles.words}>
           <Text style={styles.title} numberOfLines={1}>{first} tagged you</Text>
-          <Text style={styles.when} numberOfLines={2}>{`${what}\n${[dayWords(tag.day), duration(tag.minutes)].map(keep).join(' · ')}`}</Text>
+          <Text style={styles.when} numberOfLines={3}>{`${what}\n${[dayWords(tag.day), duration(tag.minutes)].map(keep).join(' · ')}`}</Text>
         </View>
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={`Accept ${first}’s tag`} accessibilityState={{ busy: busy === 'accept' }} disabled={!!busy} hitSlop={5} onPress={() => { void answer(true); }} style={({ pressed }) => [styles.outline, pressed && styles.pressed]}>

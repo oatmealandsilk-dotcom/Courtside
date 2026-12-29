@@ -227,7 +227,7 @@ export default function CoachQuestionDetail() {
 
   return (
     <Screen
-      title="Ask a coach"
+      title="Question"
       compactTitle
       onBack={() => goBack('/coaches')}
       scrollRef={jump.scrollRef}
@@ -424,6 +424,8 @@ export default function CoachQuestionDetail() {
             disabled={draft.trim().length < 20}
             full
           />
+          {/* Why the button is still grey, once there is something in the box. */}
+          {draft.trim() && draft.trim().length < 20 ? <Text style={styles.short}>A little more, please: {20 - draft.trim().length} more {20 - draft.trim().length === 1 ? 'character' : 'characters'}.</Text> : null}
         </View>
       ) : (
         <Press
@@ -520,6 +522,7 @@ const styleDefinitions = StyleSheet.create({
   waiting: { ...typography.small, color: colors.textMuted, lineHeight: 20, paddingBottom: spacing.lg },
   // Hidden replies (migration 117) sit clear of the line above them and of the answer box below.
   hiddenReplies: { marginTop: spacing.lg, marginBottom: spacing.lg },
+  short: { ...typography.small, color: colors.textMuted, textAlign: 'center' },
   composer: { gap: spacing.md, paddingTop: spacing.xl },
   applyPrompt: {
     flexDirection: 'row',

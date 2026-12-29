@@ -40,7 +40,8 @@ export default function PickSession() {
   // The pick to hand back once the sheet has slid away, and whether it was logged on the way.
   const chosen = useRef<{ pick: SessionPick; logged: boolean } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState('');
+  // The row that would not log, which says so itself: at the foot of the list, the words sat below the sheet's edge.
+  const [failed, setFailed] = useState<string | null>(null);
   // Logging one goes to the log sheet in this sheet's place; it comes back to the post when done.
   const toLog = useRef(false);
   // Whether your posts have been checked for these sessions. If they could
@@ -61,7 +62,7 @@ export default function PickSession() {
 
   const choose = async (pick: SessionPick) => {
     if (busy || !checked) return;
-    setError('');
+    setFailed(null);
     if (needsLogging(pick) && pick.type === 'tracker') {
       const a = pick.activity;
       setBusy(keyOf(pick));
@@ -73,7 +74,7 @@ export default function PickSession() {
       } catch (e) {
         const said = e instanceof Error ? e.message : '';
         // Logged already (on another phone, say): attach it all the same.
-        if (said !== 'Already logged.') { setBusy(null); setError('That session didn’t log. Try again.'); return; }
+        if (said !== 'Already logged.') { setBusy(null); setFailed(keyOf(pick)); return; }
         void actions.refreshActivities();
       }
       chosen.current = { pick: { ...pick, activity: { ...a, status: 'logged' } }, logged: true };
@@ -139,6 +140,7 @@ export default function PickSession() {
                   <View style={styles.words}>
                     <LoggedTitle label={pickTitle(pick)} people={people} style={styles.title} faint={styles.waiting} numberOfLines={1} />
                     <Text style={styles.sub} numberOfLines={2}>{line}</Text>
+                    {failed === key ? <Text accessibilityLiveRegion="polite" style={styles.error}>That session didn’t log. Try again.</Text> : null}
                   </View>
                   {busy === key ? <ActivityIndicator size="small" color={colors.textMuted} />
                     : used ? <Text style={styles.tag}>Already posted</Text>
@@ -146,7 +148,6 @@ export default function PickSession() {
                 </Pressable>
               );
             })}
-            {error ? <Text style={styles.error}>{error}</Text> : null}
           </>
         )}
       </ScrollView>
@@ -168,7 +169,7 @@ const styleDefinitions = StyleSheet.create({
   sub: { ...typography.small, color: colors.textMuted },
   waiting: { ...typography.small, ...font('500'), color: colors.textFaint },
   tag: { ...typography.caption, ...font('600'), letterSpacing: 0, color: colors.textMuted },
-  error: { ...typography.small, color: colors.danger, paddingHorizontal: spacing.sm },
+  error: { ...typography.small, color: colors.danger },
   // A row's height while your posts are checked, so the sheet doesn't jump much when the list arrives.
   wait: { alignItems: 'center', justifyContent: 'center', minHeight: 120 },
 });

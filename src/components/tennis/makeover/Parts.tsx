@@ -227,7 +227,7 @@ export function GoalRows({ user, max = 3 }: { user: User; max?: number }) {
   return (
     <View>
       {goals.slice(0, max).map((g, i) => {
-        const by = g.targetDate ? `By ${shortDate(g.targetDate)}${g.done ? '' : `, ${goalLeft(g.targetDate)}`}` : '';
+        const by = g.targetDate ? `By ${shortDate(g.targetDate)}${g.done ? '' : ` · ${goalLeft(g.targetDate)}`}` : '';
         return (
           <React.Fragment key={g.id}>
             {i ? <Hairline /> : null}
