@@ -161,6 +161,11 @@ export function townLook(p: MapPalette): Look {
     // Ice drew as white patches on the dark map (the Rockies, from far out).
     landcover_glacier: { fill: ground },
     landcover_ice_shelf: { fill: ground },
+    // An airport's runways, the style's own white bars across a dark town (Boston's), drawn as quiet as a street.
+    'aeroway-area': { fill: built },
+    'aeroway-runway-casing': { line: edge },
+    'aeroway-runway': { line: built },
+    'aeroway-taxiway': { line: built },
     // The states' lines, so the country is not one empty shape from far out.
     boundary_2: { line: dark ? mix(ground, p.text, 0.26) : '#C2BBAA' },
     boundary_3: { line: dark ? mix(ground, p.text, 0.15) : '#D6D0C2', minZoom: 2, width: 0.8 },

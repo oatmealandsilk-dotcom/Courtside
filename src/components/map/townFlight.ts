@@ -84,9 +84,9 @@ function build(){
   map.addSource('cs-aim',{type:'geojson',data:shapes([],null)});
   map.addLayer({id:'cs-aim-glow',type:'circle',source:'cs-aim',paint:{'circle-color':o.colors.dot,'circle-radius':26,'circle-blur':1,'circle-opacity':0}},labels);
   map.addLayer({id:'cs-aim',type:'circle',source:'cs-aim',paint:{'circle-color':o.colors.dot,'circle-radius':5,'circle-opacity':0,'circle-stroke-color':o.colors.edge,'circle-stroke-width':1.5,'circle-stroke-opacity':0}},labels);
-  // Unseen, over every dot, and placed before the names: a name is laid where no dot is.
+  // Unseen, over every dot, and placed before the courts' names: one is laid where no dot is. Both after the cities' own, which never give way.
   map.addImage('cs-none',{width:18,height:18,data:new Uint8Array(18*18*4)});
-  map.addLayer({id:'cs-court-room',type:'symbol',source:'cs-courts',layout:{'icon-image':'cs-none','icon-allow-overlap':true,'icon-padding':0}});
+  map.addLayer({id:'cs-court-room',type:'symbol',source:'cs-courts',layout:{'icon-image':'cs-none','icon-allow-overlap':true,'icon-padding':0}},map.getLayer('label_city')?'label_city':undefined);
   map.addLayer({id:'cs-court-name',type:'symbol',source:'cs-courts',filter:['has','label'],layout:{'text-field':['format',['get','label'],{},'\\n',{},['get','sub'],{'font-scale':0.86,'text-color':o.colors.quiet}],'text-font':font,'text-size':12,'text-max-width':9,'text-line-height':1.25,'text-variable-anchor':['top','bottom'],'text-radial-offset':1.3,'text-justify':'auto','text-padding':3,'symbol-sort-key':['get','rank']},
     paint:{'text-color':o.colors.ink,'text-halo-color':o.colors.edge,'text-halo-width':1.6,'text-opacity':0,'text-opacity-transition':{duration:o.still?0:420,delay:0}}},'cs-court-room');
 }
