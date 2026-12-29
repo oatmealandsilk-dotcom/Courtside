@@ -138,7 +138,7 @@ function QuestionCardInner({
         {LESS_AI_DISCUSS ? (
           // On the website its own tap area (TOPIC_HIT) is the reach: no hitSlop there too, which SwipePressable would draw
           // as a second reach round it (WebHitSlop).
-          <Press accessibilityRole="button" accessibilityLabel={`${meta.label} threads`} onPress={() => openTopic(question.topic)} hitSlop={TOPIC_HIT ? undefined : 8} style={[{ marginLeft: 'auto', flexShrink: 0 }, TOPIC_HIT]}>
+          <Press reach={false} accessibilityRole="button" accessibilityLabel={`${meta.label} threads`} onPress={() => openTopic(question.topic)} hitSlop={TOPIC_HIT ? undefined : 8} style={[{ marginLeft: 'auto', flexShrink: 0 }, TOPIC_HIT]}>
             <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.footerText}>{meta.label}{brandCorner ? '' : ` · ${relativeTime(question.createdAt)}${question.editedAt ? ' · Edited' : ''}`}</Text>
           </Press>
         ) : brandCorner ? null : <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.footerText, { marginLeft: 'auto' }]}>{relativeTime(question.createdAt)}{question.editedAt ? ' · Edited' : ''}</Text>}

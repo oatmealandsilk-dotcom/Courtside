@@ -780,7 +780,7 @@ function OnboardingSteps() {
       </View>
       <View style={styles.v2NoteRow}>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.v2Note, { flex: 1 }]}>{ratingValid ? band.label : ratingText.trim() ? `Enter ${scale.min.toFixed(1)}–${scale.max.toFixed(1)}` : ''}</Text>
-        <Press accessibilityRole="button" accessibilityState={{ expanded: levelsOpen }} accessibilityLabel="Not sure of your rating? Pick your level" hitSlop={NOT_SURE_SLOP} style={NOT_SURE_HIT} onPress={() => { haptics.tap(); setLevelsOpen((o) => !o); }}>
+        <Press reach={false} accessibilityRole="button" accessibilityState={{ expanded: levelsOpen }} accessibilityLabel="Not sure of your rating? Pick your level" hitSlop={NOT_SURE_SLOP} style={NOT_SURE_HIT} onPress={() => { haptics.tap(); setLevelsOpen((o) => !o); }}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2NotSure}>{levelsOpen ? 'Close' : 'Not sure?'}</Text>
         </Press>
       </View>
@@ -836,7 +836,7 @@ function OnboardingSteps() {
       ) : asksInviter && inviter?.canSet ? (
         <View style={styles.v2Section}>
           {inviteShown ? null : (
-            <Press accessibilityRole="button" accessibilityLabel="Invited by someone?" hitSlop={8} onPress={() => { haptics.tap(); setInviteOpen(true); }} style={[styles.v2InviteLink, INVITE_HIT]}>
+            <Press reach={false} accessibilityRole="button" accessibilityLabel="Invited by someone?" hitSlop={8} onPress={() => { haptics.tap(); setInviteOpen(true); }} style={[styles.v2InviteLink, INVITE_HIT]}>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2QuietLink}>Invited by someone?</Text>
             </Press>
           )}
@@ -1158,7 +1158,7 @@ function OnboardingSteps() {
               </View>
               <View style={styles.noteRow}>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.note, { flex: 1 }]}>{ratingValid ? band.label : ratingText.trim() ? `Enter ${scale.min.toFixed(1)}–${scale.max.toFixed(1)}` : 'Add your rating to continue.'}</Text>
-                <Press accessibilityRole="button" accessibilityState={{ expanded: levelsOpen }} accessibilityLabel="Not sure of your rating? Pick your level" hitSlop={OLD_NOT_SURE_SLOP} style={OLD_NOT_SURE_HIT} onPress={() => { haptics.tap(); setLevelsOpen((o) => !o); }}>
+                <Press reach={false} accessibilityRole="button" accessibilityState={{ expanded: levelsOpen }} accessibilityLabel="Not sure of your rating? Pick your level" hitSlop={OLD_NOT_SURE_SLOP} style={OLD_NOT_SURE_HIT} onPress={() => { haptics.tap(); setLevelsOpen((o) => !o); }}>
                   <Text style={styles.notSure}>{levelsOpen ? 'Close' : 'Not sure?'}</Text>
                 </Press>
               </View>

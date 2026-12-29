@@ -260,7 +260,7 @@ export default function Birthday() {
             onPress={() => { if (answer === 'over') void over13(); else if (answer === 'under') void under13(); }}
             full
           />
-          <Press accessibilityRole="button" disabled={busy} onPress={() => { setStep('date'); setError(''); setAnswer(null); }} hitSlop={10} style={[styles.linkWrap, LINK_HIT]}>
+          <Press reach={false} accessibilityRole="button" disabled={busy} onPress={() => { setStep('date'); setError(''); setAnswer(null); }} hitSlop={10} style={[styles.linkWrap, LINK_HIT]}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkV2}>Add my birthday instead</Text>
           </Press>
         </View>
@@ -302,7 +302,7 @@ export default function Birthday() {
             full
           />
           {/* The way back to the birthday stays in sight on the shortest phone, under Continue. */}
-          <Press accessibilityRole="button" disabled={busy} onPress={() => { setStep('date'); setError(''); setAnswer(null); }} hitSlop={10} style={[styles.linkWrap, LINK_HIT]}>
+          <Press reach={false} accessibilityRole="button" disabled={busy} onPress={() => { setStep('date'); setError(''); setAnswer(null); }} hitSlop={10} style={[styles.linkWrap, LINK_HIT]}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.link}>Add my birthday instead</Text>
           </Press>
         </View>

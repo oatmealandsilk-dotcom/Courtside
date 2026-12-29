@@ -2847,7 +2847,7 @@ function MessageMenu({ target, me, styles, canReply, canReact, pending, canDelet
             {!choosing ? (
               // Any emoji at all, from the whole emoji keyboard (Instagram's "+").
               <Reanimated.View entering={still ? undefined : ZoomIn.delay(40 + REACTIONS.length * 28).springify().damping(33).stiffness(260).mass(1)}>
-              <Press accessibilityRole="button" accessibilityLabel="React with another emoji" onPress={() => pick(onMoreEmoji)} hitSlop={MORE_SLOP} style={[styles.menuReactionMoreArea, MORE_AREA]}>
+              <Press reach={false} accessibilityRole="button" accessibilityLabel="React with another emoji" onPress={() => pick(onMoreEmoji)} hitSlop={MORE_SLOP} style={[styles.menuReactionMoreArea, MORE_AREA]}>
                 <View style={[styles.menuReaction, styles.menuReactionMore]}>
                   <Ionicons name="add" size={22} color={colors.textMuted} />
                 </View>
@@ -3072,7 +3072,7 @@ function ReactionChip({ emoji, count, mine, fresh, onPress, style }: {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Animated.View style={{ transform: [{ scale }] }}>
-      <Press onPress={onPress} accessibilityRole="button" hitSlop={CHIP_SLOP}
+      <Press reach={false} onPress={onPress} accessibilityRole="button" hitSlop={CHIP_SLOP}
         accessibilityLabel={`${emoji} ${count}${mine ? ', yours' : ''}. Show who reacted`} style={CHIP_AREA}>
         <View style={style}>
           <Text style={{ fontSize: 13 }}>{emoji}{count > 1 ? ` ${count}` : ''}</Text>
