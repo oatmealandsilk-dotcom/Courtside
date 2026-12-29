@@ -7,6 +7,7 @@ export interface YearInTennis {
   year: number;
   /** Days you logged a session or posted anything. */
   days: number;
+  /** The month with the most sessions on court, as Personal records counts it. */
   busiestMonth?: string;
   hours: number;
   /** Sessions on court, the ones the hours are from: never the gym. */
@@ -43,8 +44,9 @@ export function yearInTennis(me: ID, year: number, data: { sessions: PracticeSes
   const stories = data.stories.filter((s) => s.authorId === me && inYear(s.createdAt));
   const days = [...activeDays(me, sessions, posts, stories)].filter((d) => d.startsWith(`${year}-`)).sort();
 
+  const onCourt = sessions.filter((s) => s.kind !== 'fitness');
   const perMonth = new Array(12).fill(0) as number[];
-  for (const d of days) perMonth[Number(d.slice(5, 7)) - 1] += 1;
+  for (const s of onCourt) perMonth[Number(s.day.slice(5, 7)) - 1] += 1;
   const peak = Math.max(...perMonth);
 
   // The longest run of days in a row with something tennis in it.
@@ -82,7 +84,6 @@ export function yearInTennis(me: ID, year: number, data: { sessions: PracticeSes
     else if (t.taggedId === me) bump(t.taggerId);
   }
 
-  const onCourt = sessions.filter((s) => s.kind !== 'fitness');
   const clips = posts.filter((p) => p.kind === 'clip' || !!p.videoUrl);
   const topPost = [...posts].sort((a, b) => b.likedBy.length - a.likedBy.length)[0];
   return {

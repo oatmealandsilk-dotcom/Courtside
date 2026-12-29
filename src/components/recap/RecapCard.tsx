@@ -54,7 +54,7 @@ function matchStat(recap: Pick<WeekRecap, 'won' | 'lost'>): { value: string; lab
  * lockup and courtsidebase.com along its foot, as the session pictures
  * have. Nothing on it but your own numbers.
  */
-export function RecapCard({ recap, label = 'Last week', story = false }: { recap: WeekRecap; label?: string; /** The Instagram picture's tighter card, with the lockup at its foot. */ story?: boolean }) {
+export function RecapCard({ recap, label = 'Last week', streak = recap.streak, story = false }: { recap: WeekRecap; label?: string; /** The streak as it stands now (recapStreakNow), on the page; the picture keeps the week's own. */ streak?: number; /** The Instagram picture's tighter card, with the lockup at its foot. */ story?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const [hours, minutes] = bigLength(recap.minutes);
   const compare = compareLine(recap);
@@ -110,7 +110,7 @@ export function RecapCard({ recap, label = 'Last week', story = false }: { recap
         {/* A streak beside no sessions would read oddly (it counts posts and Instants too): only with a played week. */}
         {recap.sessions ? (
           <View style={[styles.stat, styles.statLine]}>
-            <Text style={styles.statValue}>{recap.streak}</Text>
+            <Text style={styles.statValue}>{streak}</Text>
             <Text style={styles.statLabel}>day streak</Text>
           </View>
         ) : null}

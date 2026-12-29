@@ -7,6 +7,7 @@ import { Avatar } from '@/components/ui';
 import { MentionSuggestions } from '@/components/MentionSuggestions';
 import { AttachButton, AttachedPreview, type ReplyAttachment } from '@/components/ReplyMedia';
 import { useMentionDraft } from '@/features/mentions/useMentionDraft';
+import { isDesktopBrowser } from '@/lib/browserDevice';
 import { cancelReply } from '@/lib/confirm';
 import { useRevealOnFocus } from '@/lib/keyboardScroll';
 import { Fold } from '@/components/ui/Fold';
@@ -89,8 +90,9 @@ export function EndReplyBox({ me, placeholder, label, draft, setDraft, media, se
                   style={styles.input}
                   // One line until there is more (a browser's text box is two lines tall otherwise).
                   {...(Platform.OS === 'web' ? ({ rows: 1 } as object) : {})}
-                  blurOnSubmit={Platform.OS === 'web' ? true : undefined}
-                  onSubmitEditing={Platform.OS === 'web' ? send : undefined}
+                  // Enter sends on a computer; a phone's return is a new line, in its browser too.
+                  blurOnSubmit={isDesktopBrowser() ? true : undefined}
+                  onSubmitEditing={isDesktopBrowser() ? send : undefined}
                 />
                 {media ? <View style={styles.attached}><AttachedPreview media={media} onRemove={() => setMedia(null)} /></View> : null}
               </View>

@@ -8,6 +8,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { SetupFooter, SetupProgress, setupLook, useFootEdge } from '@/components/setup/SetupBits';
 import { useSetupCount } from '@/features/onboarding/setupCount';
 import { ONBOARDING_V2 } from '@/features/onboarding/onboardingV2';
+import { catchSecondTap } from '@/components/ConfirmHost';
 import { StatusShade } from '@/components/StatusShade';
 import { Wash } from '@/components/Wash';
 import { SessionCard } from '@/components/session/SessionCard';
@@ -88,7 +89,8 @@ export default function AutoLog() {
   const [gaveUp, setGaveUp] = useState(false);
   useEffect(() => { const t = setTimeout(() => setGaveUp(true), WAIT_MS); return () => clearTimeout(t); }, []);
 
-  const onward = () => router.replace('/first-move');
+  // The next page's own button stands right where this one's did: a double tap's second is let go (catchSecondTap).
+  const onward = () => { router.replace('/first-move'); catchSecondTap(); };
   // Apple's 5.1.1(iv) (build 22 review, Nov 12): on an iPhone or iPad offering Apple Health, this page comes right
   // before Apple's Health sheet, so it may not let anyone close it or put the sheet off. Its one button, Continue,
   // always goes on to Apple's sheet (where a no is given), and the page moves on whatever the answer: no Not now and

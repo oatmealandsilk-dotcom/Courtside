@@ -16,6 +16,7 @@ import { openHits } from '@/features/hits/visible';
 import { goBack } from '@/lib/goBack';
 import { wayOn } from '@/lib/wayOn';
 import { useStillLoading } from '@/lib/useStillLoading';
+import { routeId } from '@/lib/routeId';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
@@ -41,7 +42,7 @@ const ASK_MS = 6_000;
  * off and when come from your note about it.
  */
 function HitRequestPage() {
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const id = routeId(useLocalSearchParams<{ id?: string }>().id);
   const { hitRequests, notifications, messages, conversations, users, currentUserId, actions } = useApp();
   const stillLoading = useStillLoading();
   // Round 1 #6, off until the owner says yes (features/inspo/seat): the hit laid out with its seats.

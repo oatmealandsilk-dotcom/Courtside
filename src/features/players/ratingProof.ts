@@ -88,9 +88,9 @@ export const shownUnverified = (system: string | undefined, rating: number) =>
 
 /**
  * Someone else's rating that is waiting for its check: no number is shown for it anywhere. A UTR marked Not verified
- * (migration 250) is shown.
+ * (migration 250) is shown. The same for anyone who never gave one (0, or none at all), you included.
  */
-export const ratingHidden = (p: Pick<PlayerProfile, 'ratingCheck' | 'ratingClaim' | 'ratingUnverified'>) => !!p.ratingCheck && !p.ratingClaim && !p.ratingUnverified;
+export const ratingHidden = (p: Pick<PlayerProfile, 'rating' | 'ratingCheck' | 'ratingClaim' | 'ratingUnverified'>) => !(p.rating > 0) || (!!p.ratingCheck && !p.ratingClaim && !p.ratingUnverified);
 
 /** Your own open check, as the small word beside your number ('' when there is none). */
 export const claimWord = (p: Pick<PlayerProfile, 'ratingClaim'>) => (!p.ratingClaim ? '' : p.ratingClaim.status === 'pending' ? 'Checking' : 'Needs link');

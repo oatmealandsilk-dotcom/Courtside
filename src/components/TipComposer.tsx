@@ -87,8 +87,9 @@ export function TipComposer({ onSubmit, onSent, initial = '', placeholder = 'You
           {...(Platform.OS === 'web' ? ({ rows: 1 } as object) : null)}
           // Return sends in a browser, Shift and Return starts a new line, as in Messages.
           onKeyPress={Platform.OS === 'web' ? (e) => {
-            const key = e.nativeEvent as unknown as { key: string; shiftKey?: boolean; isComposing?: boolean };
-            if (key.key !== 'Enter' || key.shiftKey || key.isComposing) return;
+            const key = e.nativeEvent as unknown as { key: string; keyCode?: number; shiftKey?: boolean; isComposing?: boolean };
+            // Not the Enter that picks a Chinese, Japanese or Korean word (Safari marks that one only by 229).
+            if (key.key !== 'Enter' || key.shiftKey || key.isComposing || key.keyCode === 229) return;
             (e as unknown as { preventDefault: () => void }).preventDefault();
             void send();
           } : undefined}
