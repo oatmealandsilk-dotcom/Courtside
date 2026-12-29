@@ -34,11 +34,11 @@ const TOPICS = Object.keys(TOPIC_META) as QuestionTopic[];
  */
 export default function Ask() {
   const styles = useThemedStyles(styleDefinitions);
-  const { actions } = useApp();
+  const { actions, currentUserId } = useApp();
   // On Clean the white boxes all but vanished on the white sheet: a thin outline there only (Nov 3).
   const edged = useTheme().theme === 'clean';
   // A thread that didn't post comes back already typed (its toast's "Post again").
-  const [unsent] = useState(peekUnsentThread);
+  const [unsent] = useState(() => peekUnsentThread(currentUserId));
   useEffect(() => { clearUnsentThread(); }, []);
   const [title, setTitle] = useState(unsent?.title ?? '');
   const [body, setBody] = useState(unsent?.body ?? '');

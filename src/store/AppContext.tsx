@@ -7568,7 +7568,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             }));
             if (questionsDeleted.current.has(question.id) || stateRef.current.currentUserId !== me) return false;
             // What was typed, and its photo or video, is kept: Ask the room opens with it filled in ("Post again" goes there).
-            keepUnsentThread({ title: question.title, body: question.body, topic: question.topic, poll: options && options.length >= 2 ? options : undefined, media: question.media });
+            keepUnsentThread({ by: question.authorId, title: question.title, body: question.body, topic: question.topic, poll: options && options.length >= 2 ? options : undefined, media: question.media });
             if (r === 'failed') showToast({ title: 'Your thread didn’t post', body: 'Your words are kept. Check your connection, then post it again.', icon: 'alert-circle-outline', action: { label: 'Post again', onPress: () => router.push('/ask') } });
             return false;
           }
