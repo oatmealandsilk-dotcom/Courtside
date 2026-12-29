@@ -51,7 +51,7 @@ export function SpreadComments({ postId, max, compact = false, from }: { postId:
     );
   }
   return (
-    <View style={styles.comments}>
+    <View style={[styles.comments, from && styles.underLines]}>
       {said.length > newest.length ? (
         <Press onPress={open} accessibilityRole="button" hitSlop={6} style={styles.moreTap}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.more}>{`View all ${said.length} comments`}</Text>
@@ -80,6 +80,8 @@ export function SpreadComments({ postId, max, compact = false, from }: { postId:
 
 const styleDefinitions = StyleSheet.create({
   comments: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, paddingTop: spacing.lg, marginBottom: spacing.md, gap: spacing.md },
+  // On the post's own page its #tags and who played stand right above: air between them and the rule.
+  underLines: { marginTop: spacing.md },
   moreTap: { alignSelf: 'flex-start' },
   compact: { marginTop: spacing.sm, gap: 3 },
   more: { ...typography.small, color: colors.textMuted },
