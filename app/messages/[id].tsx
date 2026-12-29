@@ -3283,7 +3283,8 @@ const styleDefinitions = StyleSheet.create({
   menuHint: { position: 'absolute', alignItems: 'center' },
   // A dark pill over the dimmed chat; its words take the over-a-picture white when drawn (see menuHint).
   menuHintText: { ...typography.smallStrong, paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: colors.overlay, overflow: 'hidden' },
-  menuCard: { position: 'absolute', borderRadius: radius.lg, backgroundColor: colors.bgElevated, overflow: 'hidden', shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 16, shadowOffset: { width: 0, height: 6 } },
+  // A CSS-style shadow: an iPhone cuts the older kind off with overflow: 'hidden' (as theme's lift says).
+  menuCard: { position: 'absolute', borderRadius: radius.lg, backgroundColor: colors.bgElevated, overflow: 'hidden', boxShadow: '0px 6px 16px rgba(0, 0, 0, 0.18)' },
   menuRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.lg },
   menuRowRule: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   menuRowPressed: { backgroundColor: colors.surfaceAlt },
