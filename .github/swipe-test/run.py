@@ -1,0 +1,48 @@
+"""Swipes a two-photo post on Discover and reads back what moved. Each result is a check-run of its own, with a small picture."""
+import base64, glob, json, os, re, subprocess, time
+def sh(*a, t=300, i=None):
+    try: return subprocess.run(a, capture_output=True, text=True, timeout=t, input=i or '')
+    except subprocess.TimeoutExpired as e: return subprocess.CompletedProcess(a, 99, str(e.stdout or ''), 'timed out')
+t0 = time.time()
+def say(title, msg, pic=True):
+    text = ''
+    if pic:
+        sh('xcrun', 'simctl', 'io', U, 'screenshot', '/tmp/s.png', t=90)
+        sh('sips', '-s', 'format', 'jpeg', '-s', 'formatOptions', '45', '--resampleWidth', '300', '/tmp/s.png', '--out', '/tmp/s.jpg')
+        try: text = base64.b64encode(open('/tmp/s.jpg', 'rb').read()).decode()
+        except OSError: pass
+    body = {'name': f"swipe-{os.environ['WHICH']}: {title}", 'head_sha': os.environ['GITHUB_SHA'], 'status': 'completed', 'conclusion': 'neutral',
+            'output': {'title': title, 'summary': f'{time.time() - t0:.0f}s {msg}'[:20000], 'text': text[:65000]}}
+    print(title, msg, sh('gh', 'api', f"repos/{os.environ['GITHUB_REPOSITORY']}/check-runs", '--input', '-', i=json.dumps(body)).stderr[-200:], flush=True)
+U = sh('xcrun', 'simctl', 'create', 'Swipe', 'iPhone 17 Pro').stdout.strip()
+sh('xcrun', 'simctl', 'boot', U); sh('xcrun', 'simctl', 'bootstatus', U, '-b', t=480)
+sh('xcrun', 'simctl', 'install', U, glob.glob('built/*.app')[0]); sh('xcrun', 'simctl', 'launch', U, 'co.courtside.app')
+D = sh('xcrun', 'simctl', 'get_app_container', U, 'co.courtside.app', 'data').stdout.strip() + '/Documents'
+os.makedirs(D, exist_ok=True)
+def log():
+    try: return open(D + '/sim-log.txt').read().splitlines()
+    except FileNotFoundError: return []
+def cmd(c, wait=2):
+    with open(D + '/sim-cmd.txt', 'a') as f: f.write(c + '\n')
+    time.sleep(wait)
+def box():
+    cmd('where'); b = [l for l in log() if '[t] box' in l]
+    return list(map(int, b[-1].split('box ')[1].split())) if b else None
+def place():
+    b = None
+    for n in range(15):
+        cmd('go to=/', 8); b = box()
+        if b and b[0] == 0: return b
+    say('setup failed', '\n'.join(log()[-40:])); raise SystemExit(1)
+time.sleep(25); x, top, w, h = place(); n = len(log())
+def flow(body, t=300):
+    open('/tmp/f.yaml', 'w').write('appId: co.courtside.app\n---\n' + body); return sh('maestro', '--udid', U, 'test', '/tmp/f.yaml', t=t)
+flow('- waitForAnimationToEnd:\n    timeout: 500\n')
+say('ready', f'photos at {[x, top, w, h]}')
+good = 0
+for k in range(6):
+    n = len(log()); r = flow('- tapOn:\n    point: "200,576"\n    retryTapIfNoChange: false\n'); time.sleep(3)
+    got = [l.split('[t] ')[1] for l in log()[n:] if '[t] ' in l]; opened = sum('opened' in g for g in got); good += opened == 1
+    say(f'tap {k + 1} ' + ('OPENED' if opened else 'NOTHING'), str(got) + (r.stdout + r.stderr)[-200:], k < 2 or not opened)
+    if opened: cmd('back', 4)
+say(f'{good} of 6 taps opened the photo', '', False)
