@@ -3178,7 +3178,7 @@ export const remote = {
     if (patch.responseTimeHours !== undefined) row.response_time_hours = patch.responseTimeHours;
     if (patch.listed !== undefined) row.listed = patch.listed;
     const { error } = await need().from('coaches').update(row).eq('id', coachId);
-    if (error) throw new Error(isBlockedWords(error) ? BLOCKED_WORDS_NOTE : error.message);
+    if (error) throw new Error(isBlockedWords(error) ? BLOCKED_WORDS_NOTE : error.code === '23514' ? 'Keep the headline to 140 letters.' : error.message);
   },
   /** Adds a service, or changes one; returns its id. */
   async saveService(coachId: ID, service: CoachService & { active?: boolean }, position: number): Promise<ID> {
@@ -3190,7 +3190,7 @@ export const remote = {
     const { data, error } = isNew
       ? await need().from('coach_services').insert(row).select('id').single()
       : await need().from('coach_services').update(row).eq('id', service.id).select('id').single();
-    if (error) throw new Error(isBlockedWords(error) ? BLOCKED_WORDS_NOTE : /price_cents/.test(error.message) ? 'Prices run from $5 to $1,000.' : error.message);
+    if (error) throw new Error(isBlockedWords(error) ? BLOCKED_WORDS_NOTE : /price_cents/.test(error.message) ? 'Prices run from $5 to $1,000.' : error.code === '23514' ? 'Keep the title to 80 letters and what the player gets to 600.' : error.message);
     return (data as { id: string }).id;
   },
   async removeService(serviceId: ID) {
@@ -3204,7 +3204,8 @@ export const remote = {
   },
   async insertCoachResult(result: CoachResult) {
     const { error } = await need().from('coach_results').insert({ id: result.id, coach_id: result.coachId, client_name: result.clientName, focus: result.focus, before: result.before, after: result.after, weeks: result.weeks, note: result.note ?? null });
-    if (error) throw new Error(isBlockedWords(error) ? BLOCKED_WORDS_NOTE : error.message);
+    // Said in plain words, as for a review: something past its limit (the form stops at them), or anything else.
+    if (error) throw new Error(isBlockedWords(error) ? BLOCKED_WORDS_NOTE : error.code === '23514' ? 'One of those is too long. Shorten it and try again.' : 'Check your connection and try again.');
   },
   /** Takes a result off your own coach page (migration 35's rule: the page's coach only). Throws when nothing was deleted. */
   async deleteCoachResult(id: ID) {

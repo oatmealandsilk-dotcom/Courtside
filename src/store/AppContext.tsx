@@ -1475,7 +1475,8 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   submitCoachApplication: (input: CoachApplicationInput, resume?: { uri: string; name: string; mimeType?: string }) => Promise<ID>;
 
   /* A coach's page */
-  addCoachResult: (input: Omit<CoachResult, 'id' | 'coachId'>) => void;
+  /** Resolves true once it is saved (at once in the demo), false when it did not save (a toast says why). */
+  addCoachResult: (input: Omit<CoachResult, 'id' | 'coachId'>) => Promise<boolean>;
   /** The coach takes a result off their own page. Puts it back with a toast if the server refuses. */
   deleteCoachResult: (resultId: ID) => void;
   /** Resolves true once it is saved (at once in the demo), false when it did not post (a toast says why). */
@@ -10141,18 +10142,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
   /* ---------------------------- A coach's page ---------------------------- */
 
   /** Only the coach who owns the page can add to it; anyone else is ignored. */
-  const addCoachResult = useCallback((input: Omit<CoachResult, 'id' | 'coachId'>) => {
+  const addCoachResult = useCallback(async (input: Omit<CoachResult, 'id' | 'coachId'>): Promise<boolean> => {
     const me = stateRef.current.currentUserId;
     const coach = stateRef.current.coaches.find((c) => c.userId === me);
-    if (!coach) return;
+    if (!coach) return false;
     haptics.commit();
     const result: CoachResult = { ...input, id: nextId('res'), coachId: coach.id };
     setState((prev) => ({ ...prev, coachResults: [result, ...prev.coachResults] }));
-    if (live(me, coach.id)) {
-      remote.insertCoachResult(result).catch((e: Error) => {
-        setState((prev) => ({ ...prev, coachResults: prev.coachResults.filter((r) => r.id !== result.id) }));
-        showToast({ title: 'That result did not save', body: e.message, icon: 'alert-circle-outline' });
-      });
+    if (!live(me, coach.id)) return true;
+    try {
+      await remote.insertCoachResult(result);
+      return true;
+    } catch (e) {
+      setState((prev) => ({ ...prev, coachResults: prev.coachResults.filter((r) => r.id !== result.id) }));
+      // Why, in plain words (insertCoachResult says them).
+      showToast({ title: 'That result did not save', body: e instanceof Error ? e.message : 'Check your connection and try again.', icon: 'alert-circle-outline' });
+      return false;
     }
   }, []);
 
