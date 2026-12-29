@@ -334,6 +334,9 @@ function FloatWord({ k, mid0, mid1, width, scale1, rowH, slop, selected, label, 
   );
 }
 
+/** How long after the Feed is first drawn (the website) its other two sections are built: the fade in from another tab, and a little over. */
+const BESIDE_AFTER_MS = 200;
+
 function Discover({ previewSection }: { previewSection?: string } = {}) {
   useSimTrace(previewSection ? 'DiscoverPreview' : 'Discover');
   const styles = useThemedStyles(styleDefinitions);
@@ -506,7 +509,15 @@ function Discover({ previewSection }: { previewSection?: string } = {}) {
   // page, never a second ranking of every post run in the middle of the thread opening. In a browser a picture of the
   // tab is what slides in under a finger (or the tutorial's slide), built as the finger starts to move: the section it
   // lands on is drawn (Posts as it was last dealt, `picture`), the two out of sight beside it are empty pages.
-  const standIn = (value: Section) => !!previewSection && (WEB_DISCOVER ? value !== section : value === 'posts');
+  // The website's Feed, first opened by a tap: the section on show is drawn with the tap, the two beside it just after, as
+  // background work (all three in one go held the tap up for most of a second on a mid-range phone).
+  const [besideIn, setBesideIn] = useState(!WEB_DISCOVER || !!previewSection);
+  useEffect(() => {
+    if (besideIn) return undefined;
+    const t = setTimeout(() => startTransition(() => setBesideIn(true)), BESIDE_AFTER_MS);
+    return () => clearTimeout(t);
+  }, [besideIn]);
+  const standIn = (value: Section) => (!!previewSection && (WEB_DISCOVER ? value !== section : value === 'posts')) || (!besideIn && value !== section);
   const sectionPanes: Record<Section, React.ReactNode> = {
     posts: standIn('posts') ? <View key="posts" style={styles.standIn} />
       : <DiscoverPosts key="posts" memoryKey="discover:posts" active={section === 'posts'} scrollRef={postsRef} offsetY={postsY} inStrip={postsStrip} onRefresh={refresh} column={cardColumn} paused={!!previewSection || section !== 'posts'} preview={false} picture={!!previewSection} />,

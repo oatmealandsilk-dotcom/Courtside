@@ -195,6 +195,11 @@ export function ThemeGate({ pane, children }: { pane: string; children: () => Re
 function OffScreenLater({ pane, children }: { pane: string; children: React.ReactNode }) {
   // On show: the route on top and, in the tab row, this tab on screen (see useIsFocused).
   const onShow = useIsFocused();
+  // In a browser (no tab row): the parts of the tab that follow useIsFocused hear a page opening over it, or closing
+  // again, as background work, just after that page is drawn. Heard in the same go, Community drew its whole list again
+  // (about 450 parts) before Notifications, a chat or the Create box could show. A clip's player still hears it at once
+  // (useIsFocusedNow: ClipVideo, ClipPlayback, WebCardClip), and the app's own state is handed over as before (AppStateLater, below).
+  const onShowSoon = useDeferredValue(onShow);
   // The check-in zoom's grow (mapGrow): Community is what you see starting to push in, under the full map opened over it at
   // once in a browser (see-through), so for that first moment it keeps the live state: the Up to hit pill's green comes on
   // the frame you are found, not a few frames later as background work.
@@ -219,5 +224,11 @@ function OffScreenLater({ pane, children }: { pane: string; children: React.Reac
   const hold = tapFast && inRow && covered && !onShow && (shownLater === true || navigating) && !sheetOnTop();
   const inner = <AppStateLater hidden={!onShow && !growing} hold={hold}>{children}</AppStateLater>;
   // Whether this tab sits in the row never changes while it is mounted.
-  return inRow ? inner : <TabOnShowLaterContext.Provider value={later}>{inner}</TabOnShowLaterContext.Provider>;
+  return inRow ? inner : (
+    <TabOnShowNowContext.Provider value={onShow}>
+      <TabOnShowContext.Provider value={onShowSoon}>
+        <TabOnShowLaterContext.Provider value={later}>{inner}</TabOnShowLaterContext.Provider>
+      </TabOnShowContext.Provider>
+    </TabOnShowNowContext.Provider>
+  );
 }
