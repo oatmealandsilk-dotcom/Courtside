@@ -80,6 +80,8 @@ interface Props {
    * everyone but you (your own face keeps its one colour, SELF_AVATAR_COLOR).
    */
   quiet?: boolean;
+  /** With no photo, plain grey rather than a tone of its own: Schedule a hit's faces (Dec 28, owner, of the tones there: they "look like toys"). */
+  grey?: boolean;
 }
 
 /**
@@ -89,7 +91,7 @@ interface Props {
  */
 const COACH_GREEN = '#4C9A5A';
 
-export const Avatar = React.memo(function Avatar({ uri, name, seed, size = 40, style, ring = false, plain = false, quiet: quietAsked }: Props) {
+export const Avatar = React.memo(function Avatar({ uri, name, seed, size = 40, style, ring = false, plain = false, quiet: quietAsked, grey = false }: Props) {
   const styles = useThemedStyles(styleDefinitions);
   // Only the people list, not the whole app: a like or a message elsewhere does not redraw every face on screen.
   const users = useUsers();
@@ -99,9 +101,9 @@ export const Avatar = React.memo(function Avatar({ uri, name, seed, size = 40, s
   const mySeed = myId ? users.find((user) => user.id === myId)?.avatarSeed : undefined;
   // 'today' leaves every other picture of you as it was: the colour of whatever seed the page passed.
   const mine = (SELF_AVATAR_COLOR as string) !== 'today' && !!myId && (seed === myId || seed === mySeed);
-  const quiet = quietAsked ?? !mine;
+  const quiet = grey || (quietAsked ?? !mine);
   // Always by your avatarSeed, whichever of your id or seed the caller passed, so you are one colour.
-  const tint = quiet ? quietTintFor(seed) : mine ? selfTint(mySeed ?? seed) : tintFor(seed);
+  const tint = grey ? colors.surfaceAlt : quiet ? quietTintFor(seed) : mine ? selfTint(mySeed ?? seed) : tintFor(seed);
   // The fill the initials actually sit on: a caller's own background (the profile's brand disc,
   // the player card's deeper shade) wins over the seed's tint, so the ink is chosen against that.
   const drawn = StyleSheet.flatten(style)?.backgroundColor;

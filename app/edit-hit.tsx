@@ -4,9 +4,10 @@ import { useLocalSearchParams } from 'expo-router';
 
 import { CourtSearch, type CourtsState } from '@/components/CourtSearch';
 import { DragSheet } from '@/components/DragSheet';
-import { GameChoice, LevelChoice, Line, PlayersChoice, WhenPanel, WhereList, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
+import { CourtTop } from '@/components/hits/CourtTop';
+import { GAME_OPTIONS, Line, PickRow, PlayersRow, Row, WhenPanel, WhereList, levelOptions, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
 import type { DayItem } from '@/components/hits/DayStrip';
-import { Fine, SheetTitle, Submit, formBody } from '@/components/sheet/SheetForm';
+import { Fine, Submit, formBody } from '@/components/sheet/SheetForm';
 import { Field } from '@/components/ui';
 import type { HitRequest } from '@/data/types';
 import { anytimeOn, dayMoment, isAnytime } from '@/features/hits/anytime';
@@ -39,7 +40,7 @@ const LEAD_MS = 10 * 60_000;
 const atMinutes = (day: Date, mins: number) => { const d = new Date(day); d.setHours(Math.floor(mins / 60), mins % 60, 0, 0); return d; };
 const keyOf = (p: HitRequest['place']) => (p.flexible ? 'flexible' : p.id ?? `${p.name}|${p.lat ?? ''}|${p.lng ?? ''}`);
 
-type LineName = 'when' | 'where' | 'note';
+type LineName = 'when' | 'where' | 'game' | 'level' | 'note';
 
 /**
  * Change a hit you posted (Dec 28, owner: "Should be able to edit a hit"): Schedule a hit's own lines (HitForm1), filled
@@ -239,13 +240,13 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
 
   return (
     <DragSheet closeSignal={closeSignal} onDismissed={done} peekFraction={0.9} slideOpen waitForFit refitAfterKeyboard contentHeight={formH && footH ? formH + footH : undefined}
-      header={<SheetTitle title="Edit your hit" titleSize={17} onClose={close} />}>
+      coverHeader header={<CourtTop title="Edit your hit" place={place} onClose={close} />}>
       <View style={styles.body}>
         <KeyboardScrollContext.Provider value={keyboard.reveal}>
           <ScrollView ref={keyboard.scroller} style={styles.scroll} contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled"
             onScrollBeginDrag={keyboard.letGo} onContentSizeChange={(_w, h) => { keyboard.contentChanged(); setFormH(Math.ceil(h)); }}>
             <Line name="When" state={lineState('when')} onToggle={() => toggle('when')} big
-              title={anytime ? `${dayWord}, anytime` : `${dayWord} at ${clockWords(atMinutes(shown, mins))}`}>
+              title={anytime ? `${dayWord}, anytime` : `${dayWord}, ${clockWords(atMinutes(shown, mins))}`}>
               <WhenPanel days={dayItems} day={Math.max(0, day - dayOffset)} onDay={onDay}
                 times={times.map((m) => ({ key: String(m), label: clockWords(atMinutes(days[0], m)) }))} time={Math.max(0, times.indexOf(mins))}
                 onTime={(i) => setMins(times[Math.min(times.length - 1, Math.max(timeMin, i))])} timeMin={timeMin} anytime={anytime} onAnytime={onAnytime} />
@@ -255,19 +256,19 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
               <CourtSearch pillOnly pillOnSurface home={home} nearby={courts} nearbyState={courtsState} chosen={null} onChoose={pickWhere} typed={typed} onType={setTyped} />
               {typed.trim() ? null : <WhereList rows={whereRows} chosen={keyOf(place)} onPick={pickWhere} />}
             </Line>
-            <View style={styles.choices}>
-              <GameChoice format={format} onFormat={pickFormat} />
-              <PlayersChoice spots={Math.max(spots, fewest)} fewest={fewest} onSpots={(n) => { haptics.untap(); setSpots(n); }} />
-              <LevelChoice level={level} onLevel={(v) => { haptics.untap(); setLevel(v); }} range={mineRange ? levelText(mineRange, scale).replace('–', ' to ') : undefined} />
+            <View style={styles.rows}>
+              <PickRow label="Game" options={GAME_OPTIONS} value={format} onChange={pickFormat} state={lineState('game')} onToggle={() => toggle('game')} />
+              <PlayersRow spots={Math.max(spots, fewest)} fewest={fewest} onSpots={(n) => { haptics.untap(); setSpots(n); }} />
+              {mineRange ? <PickRow label="Level" options={levelOptions(levelText(mineRange, scale).replace('–', ' to '))} value={level} onChange={setLevel} state={lineState('level')} onToggle={() => toggle('level')} /> : null}
+              <Row label="Note" value={openLine === 'note' ? 'Done' : note.trim() || 'Add'} state={lineState('note')} onToggle={() => toggle('note')}>
+                <Field inputRef={noteRef} value={note} onChangeText={(v) => setNote(v.slice(0, 280))} maxLength={280} accessibilityLabel="Note" placeholder="Pace, match play, who brings balls" multiline minHeight={76} />
+              </Row>
             </View>
-            <Line name="Note" state={lineState('note')} onToggle={() => toggle('note')} title={openLine !== 'note' && note.trim() ? note.trim() : hit.note ? 'Note' : 'Add a note'} muted={openLine === 'note' || !note.trim()}>
-              <Field inputRef={noteRef} value={note} onChangeText={(v) => setNote(v.slice(0, 280))} maxLength={280} accessibilityLabel="Note" placeholder="Pace, match play, who brings balls" multiline minHeight={76} />
-            </Line>
           </ScrollView>
         </KeyboardScrollContext.Provider>
         <View style={styles.footer} onLayout={(e) => setFootH(Math.ceil(e.nativeEvent.layout.height))}>
           {error ? <Text style={styles.error}>{error}</Text> : null}
-          <Submit label="Save changes" onPress={() => { void save(); }} disabled={!changed || past} busy={saving} waiting={past ? 'Pick a later time' : 'Nothing changed yet'} />
+          <Submit radius={28} label="Save changes" onPress={() => { void save(); }} disabled={!changed || past} busy={saving} waiting={past ? 'Pick a later time' : 'Nothing changed yet'} />
           {opensNow ? <Fine>It starts within 3 hours, so it opens to everyone now.</Fine> : null}
           <Fine>{fine}</Fine>
         </View>
@@ -280,7 +281,7 @@ const styleDefinitions = StyleSheet.create({
   body: { flex: 1, minHeight: 0 },
   scroll: { flex: 1, minHeight: 0 },
   form: { ...formBody, paddingTop: spacing.xs, paddingBottom: spacing.lg, gap: 0 },
-  choices: { gap: spacing.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, paddingTop: spacing.lg },
+  rows: { marginTop: spacing.md },
   footer: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.sm, gap: spacing.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, backgroundColor: colors.bg },
   error: { ...typography.small, color: colors.danger, textAlign: 'center' },
 });

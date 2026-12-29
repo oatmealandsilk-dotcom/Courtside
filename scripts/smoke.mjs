@@ -2602,6 +2602,7 @@ const STEPS = [
       await tapLine(page, { label: /^When: Tomorrow at 6:00pm/ });
       await page.reveal({ label: /^I’m in: Priya’s Singles here Tomorrow 6:00pm$/ }, 20000);
       await page.waitFor({ text: /^Schedule mine$/ });
+      await tapLine(page, { label: /^Game: / });
       await tapLine(page, { label: 'Doubles' });
       await page.gone({ label: /^I’m in: / });
       await tapLine(page, { label: /^Where: / });
@@ -2667,11 +2668,12 @@ const STEPS = [
     async run(page) {
       await page.reveal({ label: 'Edit this hit' }, 20000);
       await page.tap({ label: 'Edit this hit' });
-      await page.waitFor({ text: 'Edit your hit' });
+      await page.waitFor({ label: 'Edit your hit' });
       await page.waitFor({ text: 'Nothing changed yet' });
+      await tapLine(page, { label: /^Game: / });
       await tapLine(page, { label: 'Doubles' });
       await page.tap({ text: 'Save changes' });
-      await page.gone({ text: 'Edit your hit' });
+      await page.gone({ label: 'Edit your hit' });
     },
     expect: [{ text: 'Your hit is changed' }, { text: 'Your hit' }],
     },
@@ -2715,10 +2717,13 @@ const STEPS = [
       await page.waitFor({ label: 'Create a post' });
       await page.tap({ label: 'Schedule a hit' });
       // Players needed, in view with nothing opened, goes up to 7 besides you (Dec 28, owner: "So 8 total").
-      await page.tap({ label: '7 players needed' });
-      await page.waitFor({ label: '7 players needed' });
+      await page.waitFor({ label: '1 player needed' });
+      for (let n = 2; n <= 7; n += 1) {
+        await page.tap({ label: 'One more player' });
+        await page.waitFor({ label: `${n} players needed` });
+      }
     },
-    expect: [{ label: /^When: / }, { text: /^Schedule$/ }, { label: '7 players needed' }, { text: 'Invites only' }],
+    expect: [{ label: /^When: / }, { text: /^Schedule$/ }, { label: '7 players needed' }, { label: /^Who can join: / }],
     after: async (page) => { await page.tap({ label: 'Close' }); await page.gone({ text: /^Schedule$/ }); await page.waitFor({ label: 'Community' }); },
   },
   {

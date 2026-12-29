@@ -28,14 +28,14 @@ export function HitUp({ me, invited, waits, spots, when, where, onDone }: { me?:
   return (
     <Animated.View entering={FadeIn.duration(220)} style={styles.cover}>
       <Pressable accessibilityRole="button" accessibilityLabel={`Your hit is up. ${when}. ${where}. Close`} onPress={onDone} style={styles.page}>
-        <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.when}>{when}</Text>
+        <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.when}>{when.replace(' at ', ', ')}</Text>
         <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={2} style={styles.where}>{where}</Text>
         <Animated.View entering={FadeInDown.duration(320).delay(140)} style={styles.up}>
           <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>Your hit is up.</Text>
           {waits ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.line}>{line}</Text> : null}
         </Animated.View>
         <View style={styles.seats}>
-          {[...(me ? [me] : []), ...coming].map((u, i) => <Animated.View key={u.id} entering={seat(i)}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={52} /></Animated.View>)}
+          {[...(me ? [me] : []), ...coming].map((u, i) => <Animated.View key={u.id} entering={seat(i)}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={52} grey /></Animated.View>)}
         </View>
       </Pressable>
     </Animated.View>
@@ -46,10 +46,10 @@ const styleDefinitions = StyleSheet.create({
   cover: { ...StyleSheet.absoluteFill, backgroundColor: colors.bg, zIndex: 2 },
   page: { flex: 1, paddingHorizontal: spacing.lg, paddingTop: 10 },
   // As on the form (HitForm1's Line), so they don't move.
-  when: { ...font('500'), fontSize: 28, lineHeight: 34, letterSpacing: -0.9, color: colors.text },
-  where: { ...font('500'), fontSize: 17, lineHeight: 22, letterSpacing: -0.3, color: colors.text, marginTop: 18 },
+  when: { ...font('700'), fontSize: 30, lineHeight: 36, letterSpacing: -1.2, color: colors.text },
+  where: { ...typography.body, fontSize: 17, lineHeight: 22, letterSpacing: -0.3, color: colors.textMuted, marginTop: 16 },
   up: { marginTop: spacing.xxl, gap: 4 },
-  title: { ...font('500'), fontSize: 28, lineHeight: 34, letterSpacing: -0.9, color: colors.brand },
+  title: { ...font('500'), fontSize: 28, lineHeight: 34, letterSpacing: -0.9, color: colors.text },
   line: { ...typography.body, fontSize: 16, lineHeight: 22, color: colors.textMuted },
   seats: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.lg },
 });
