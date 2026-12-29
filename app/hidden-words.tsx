@@ -166,7 +166,7 @@ export default function HiddenWordsPage() {
               inputRef={input}
               value={draft}
               onChangeText={setDraft}
-              placeholder="Add a word, phrase or emoji"
+              placeholder="Word, phrase or emoji"
               accessibilityLabel="Add a word, phrase or emoji"
               autoCapitalize="none"
               autoCorrect={false}

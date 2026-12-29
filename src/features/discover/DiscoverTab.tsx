@@ -519,7 +519,7 @@ function Discover({ previewSection }: { previewSection?: string } = {}) {
       : <WebActivities key="activities" memoryKey="discover:activities" active={section === 'activities'} scrollRef={actsRef} offsetY={actsY} inStrip={actsStrip} onRefresh={refresh} paused={!!previewSection || section !== 'activities'} picture={!!previewSection} />,
   };
   const sectionsRow = (
-      <View style={[styles.sectionsColumn, column ? { maxWidth: column } : null]}>
+      <View style={[styles.sectionsColumn, cardColumn ? { maxWidth: cardColumn } : null]}>
         {/* A tab list to a screen reader ("Posts, tab, 1 of 2"). */}
         <View accessibilityRole="tablist" style={[styles.sections, fade ? styles.sectionsFaded : null]} onLayout={(e) => { setRowWidth(e.nativeEvent.layout.width); }}>
           {sections.map((value, i) => (
@@ -537,6 +537,8 @@ function Discover({ previewSection }: { previewSection?: string } = {}) {
     <Screen memoryKey="discover" wash scroll={false} scrollsInside padded={false} unconstrained
       // (The website's Feed keeps its own name, the one its side menu and bar give it.)
       title={WEB_DISCOVER ? 'Feed' : 'Discover'}
+      // On a computer the title and the row line up with the cards under them (postWide).
+      column={cardColumn}
       slimTop={topBarSlim}
       fadeTop={fade}
       // (The floating top: only the row's room here, under the title; the row itself is drawn over the frost.)

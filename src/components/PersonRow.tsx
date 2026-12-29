@@ -78,14 +78,12 @@ export function PersonRow({ user, reason, via, words = [], first = false, onPres
             <Highlighted text={user.name} words={words} style={styles.name} strong={styles.nameMatch} lines={1} wordStart /><OfficialCheck userId={user.id} size={13} style={styles.flame} />
             {/* The small flame here, close after the name: the row also holds the level and Follow. */}
             <StreakFlame days={streak} size="small" style={styles.flame} />
-            {streak ? (
-              // With a flame, the name and its flame keep their room and the level gives way: it shows
-              // when it fits beside them, and otherwise drops to a hidden second line (it is on their profile).
-              <View style={styles.levelRoom}>
-                <View style={styles.levelGate} />
-                <LevelPill profile={user.profile} userId={user.id} small style={styles.levelWhole} />
-              </View>
-            ) : <LevelPill profile={user.profile} userId={user.id} small />}
+            {/* The name and its flame keep their room and the level gives way: it shows when it fits beside them, and
+                otherwise drops to a hidden second line (it is on their profile), so a small phone never reads "Len…". */}
+            <View style={styles.levelRoom}>
+              <View style={styles.levelGate} />
+              <LevelPill profile={user.profile} userId={user.id} small style={styles.levelWhole} />
+            </View>
           </View>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta} numberOfLines={1}>
             @{bold(highlightParts(user.handle, words, { inside: 2 }))}

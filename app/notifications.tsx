@@ -16,7 +16,7 @@ import { FollowPill } from '@/components/FollowPill';
 import { TileCover } from '@/components/TileCover';
 import { BrandMark } from '@/components/BrandMark';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { duration, relativeTime } from '@/lib/format';
+import { duration, relativeTime, tightTimes } from '@/lib/format';
 import { fromWho, shortDay } from '@/features/activity/format';
 import { allTennis, foundBursts, foundLine, foundTitle } from '@/features/activity/found';
 import { tagState, yourResult } from '@/features/activity/sessionTags';
@@ -236,7 +236,7 @@ function reviewAsk(preview: string | undefined): { who: string; thing: string } 
  */
 function hitWords(kind: NotificationKind, preview: string | undefined): string | undefined {
   if (!preview || (kind !== 'hit-called-off' && kind !== 'hit-left' && kind !== 'hit-changed')) return preview;
-  return preview.charAt(0).toUpperCase() + preview.slice(1);
+  return tightTimes(preview.charAt(0).toUpperCase() + preview.slice(1));
 }
 
 /** Which heading a row sits under: new ones first, then by how long ago. */

@@ -472,7 +472,7 @@ export default function GroupForm() {
       closeSignal={closeSignal}
       onDismissed={done}
       beforeClose={() => guard.current()}
-      peekFraction={0.94}
+      peekFraction={gate === 'gone' ? 0.5 : 0.94}
       onSettled={() => { if (!isEdit && !gate && step === 0) nameBox.current?.focus(); }}
       header={(
         <FlowHeader

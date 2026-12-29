@@ -19,6 +19,9 @@ export function clockShort(d: Date): string {
 /** "6:04 PM" as the app writes a clock time, "6:04pm"; a 24-hour clock ("18:04") is left as the phone says it. */
 export const tightClock = (words: string): string => words.replace(/[\s\u202f\u00a0]*([AP])\.?M\.?/gi, (_, m: string) => `${m.toLowerCase()}m`);
 
+/** The clock times inside a sentence the server wrote ("today at 7:00 AM · Alder Park"), the app's way: "today at 7:00am · Alder Park". Nothing else in it changes. */
+export const tightTimes = (words: string): string => words.replace(/(\d{1,2}:\d{2})[\s\u202f\u00a0]?([AP])M\b/g, (_, t: string, m: string) => `${t}${m.toLowerCase()}m`);
+
 export const CLOCK_TIME: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' };
 const keptFormats = new Map<Intl.DateTimeFormatOptions, Intl.DateTimeFormat>();
 let keptZone: number | null = null;

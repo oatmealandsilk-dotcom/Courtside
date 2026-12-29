@@ -118,10 +118,10 @@ const PER_ROW = 6;
 const styleDefinitions = StyleSheet.create({
   wrap: { gap: spacing.md },
   pressed: { opacity: PRESS_DIM },
-  swatches: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, justifyContent: 'space-between' },
-  swatchRing: { width: 44, height: 44, borderRadius: 22, borderWidth: 2, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
+  swatches: { flexDirection: 'row', justifyContent: 'space-between' },
+  swatchRing: { width: 40, height: 40, borderRadius: 20, borderWidth: 2, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
   swatchRingOn: { borderColor: colors.text },
-  swatch: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  swatch: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
   cell: {
     width: CELL, height: CELL, borderRadius: corner(14), backgroundColor: colors.surface,

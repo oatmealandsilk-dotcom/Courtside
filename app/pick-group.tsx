@@ -5,7 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { DragSheet } from '@/components/DragSheet';
 import { SheetTitle } from '@/components/sheet/SheetForm';
-import { Avatar, Field } from '@/components/ui';
+import { Avatar, Button, Field } from '@/components/ui';
 import { GROUP_CAP, GroupAvatar, chatPhoto, groupLockNote, groupName, isGroupChat, named, othersIn } from '@/features/messages/groups';
 import { LockNote } from '@/features/messages/LockNote';
 import { confirm } from '@/lib/confirm';
@@ -112,7 +112,7 @@ export default function PickGroup() {
     >
       <ScrollView contentContainerStyle={styles.body} onContentSizeChange={(_, h) => setContentH(Math.ceil(h))} keyboardShouldPersistTaps="handled">
         {!person ? (
-          <Text style={styles.note}>This player isn’t on CourtSide anymore.</Text>
+          <><Text style={styles.note}>This player isn’t on CourtSide anymore.</Text><Button label="Close" full onPress={dismiss} /></>
         ) : blocked ? (
           <Text style={styles.note}>You blocked {first}. Unblock them first to add them to a group.</Text>
         ) : (

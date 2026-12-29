@@ -1,6 +1,6 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { router } from 'expo-router';
 import { goBack } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -23,6 +23,7 @@ const PEEK = 12;
 
 /** Everything you have done, newest first — the way Instagram's activity log works. */
 export default function Activity() {
+  const { width } = useWindowDimensions();
   const styles = useThemedStyles(styleDefinitions);
   const { posts, questions, users, currentUserId, saved, blockedIds, actions } = useApp();
   // Everything bookmarked, however far back, as Saved asks for it: without it the number here was short until Saved had been opened.
@@ -101,18 +102,21 @@ export default function Activity() {
     return <View>{rows.length ? rows : <EmptyState icon="time-outline" title={empty.title} body={empty.body} />}</View>;
   };
 
+  // On a small phone the dot goes, so "Upvotes 2" stays whole.
+  const gap = width < 360 ? ' ' : ' · ';
   return (
     <Screen title="Your activity" compactTitle onBack={() => goBack()}>
       <View style={{ paddingBottom: spacing.lg }}>
         <SegmentedControl<Section>
           slide
           calm
+          small={width < 360}
           value={section}
           onChange={setSection}
           segments={[
-            { value: 'likes', label: `Likes · ${likedPosts.length}` },
-            { value: 'upvotes', label: `Upvotes · ${upvoted.length}` },
-            { value: 'saved', label: `Saved · ${savedPosts.length + savedQuestions.length}` },
+            { value: 'likes', label: `Likes${gap}${likedPosts.length}` },
+            { value: 'upvotes', label: `Upvotes${gap}${upvoted.length}` },
+            { value: 'saved', label: `Saved${gap}${savedPosts.length + savedQuestions.length}` },
           ]}
         />
       </View>

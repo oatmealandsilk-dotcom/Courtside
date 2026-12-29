@@ -575,7 +575,7 @@ export default function ShareSession() {
                       // The website reads only the aria form (react-native-web drops accessibilityState).
                       aria-checked={on}
                       onPress={() => { if (!on) { haptics.tap(); setPaint(p.name); } }}
-                      style={({ pressed }) => [styles.paint, pressed && styles.pressed]}
+                      style={({ pressed }) => [styles.paint, windowW < 360 && { width: 38 }, pressed && styles.pressed]}
                     >
                       {/* The court's own card colour, with its lettering's colour in the middle; Clear, the checkerboard that means see-through. */}
                       <View style={[styles.paintRing, on && styles.paintRingOn]}>
