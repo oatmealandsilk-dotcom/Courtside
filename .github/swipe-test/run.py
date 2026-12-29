@@ -29,11 +29,11 @@ def box():
     cmd('where'); b = [l for l in log() if '[t] box' in l]
     return list(map(int, b[-1].split('box ')[1].split())) if b else None
 time.sleep(25); b = None
-for n in range(8):
-    cmd('go to=/', 5); b = box()
-    if b: break
+for n in range(15):
+    cmd('go to=/', 8); b = box()
+    if b and b[0] == 0: break
 say('open', f'photos at {b}')
-if not b: say('setup failed', '\n'.join(log()[-40:])); raise SystemExit(1)
+if not b or b[0]: say('setup failed', '\n'.join(log()[-40:])); raise SystemExit(1)
 if b[1] > 200: cmd(f'actscroll by={b[1] - 200}', 4); b = box()
 x, top, w, h = b; y = min(top + 200, 740); above = top - 40
 say('placed', f'photos at {b}, swiping at {y}, the page at {above}')
@@ -45,4 +45,4 @@ def go(steps):
     open('/tmp/f.yaml', 'w').write('appId: co.courtside.app\n---\n' + ''.join(f'- swipe:\n    start: "{a},{yy}"\n    end: "{z},{yy}"\n    duration: {ms}\n- waitForAnimationToEnd:\n    timeout: 2500\n' for _, a, z, ms, yy in steps))
     r = sh('maestro', '--udid', U, 'test', '/tmp/f.yaml', t=600); time.sleep(3)
     say(steps[0][0] + (' and the rest' if len(steps) > 1 else ''), '\n'.join(l for l in log()[n:] if '[t] ' in l) + '\n---\n' + (r.stdout + r.stderr)[-1200:])
-go(S[:1]); go(S[1:])
+go(S)

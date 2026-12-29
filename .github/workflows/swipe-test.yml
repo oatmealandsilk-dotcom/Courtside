@@ -15,7 +15,7 @@ jobs:
   swipe:
     strategy:
       fail-fast: false
-      matrix: { code: [fixed, old] }
+      matrix: { code: [fixed, fixed-again] }
     name: swipe ${{ matrix.code }}
     runs-on: macos-26
     timeout-minutes: 40
@@ -36,7 +36,7 @@ jobs:
         with: { path: built, key: swipe-app-148c03908c820b5bd615561b08918c06c3a885bb, fail-on-cache-miss: true }
       - name: This code in that build
         run: |
-          [ ${{ matrix.code }} = fixed ] || git checkout -q 148c03908c820b5bd615561b08918c06c3a885bb~1 -- src app
+          [ ${{ matrix.code }} != old ] || git checkout -q 148c03908c820b5bd615561b08918c06c3a885bb~1 -- src app
           python3 .github/swipe-test/patch.py
           npm ci --no-audit --no-fund 2>&1 | tail -1
           mkdir -p out; app=$(ls -d "$PWD"/built/*.app)
