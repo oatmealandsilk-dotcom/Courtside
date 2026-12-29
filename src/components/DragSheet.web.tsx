@@ -20,6 +20,8 @@ const SETTLE_MS = 220;
 const SLIDE_PAST = 48;
 /** Faster than this, in px per ms, and a drag counts as a flick regardless of distance. */
 const FLICK = 0.7;
+/** The widest a pull-up sheet grows (no phone held upright comes near it). */
+const SHEET_MAX_W = 640;
 
 /** The phone's sheet has a drag for a list inside it to hand a pull over to; a browser's list keeps its own scroll. */
 export interface SheetDrag { start: () => void; to: (translationY: number) => void; release: (velocityY: number) => void; keyboardUp: () => boolean }
@@ -572,6 +574,8 @@ function Sheet({
         aria-modal="true"
         style={{
           position: 'absolute', left: 0, right: 0, bottom: 0,
+          // On an iPad, or a phone on its side, a sheet in the middle rather than one stretched across the screen.
+          maxWidth: SHEET_MAX_W, marginLeft: 'auto', marginRight: 'auto',
           backgroundColor: colors.bg,
           borderTopLeftRadius: corner(24), borderTopRightRadius: corner(24),
           overflow: 'hidden',
