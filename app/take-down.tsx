@@ -5,9 +5,11 @@ import { useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { CarouselPhotoRow } from '@/components/CarouselPhotoRow';
-import { PickFill, PickGlyph } from '@/components/PickEase';
+import { PaneFade, PickFill, PickGlyph } from '@/components/PickEase';
 import { TileCover } from '@/components/TileCover';
 import { Avatar, Button, EmptyState, Field, Screen } from '@/components/ui';
+import { Fold } from '@/components/ui/Fold';
+import { HeightGlide } from '@/components/ui/HeightGlide';
 import { FaceLink } from '@/components/FaceLink';
 import type { ID, TakedownKind, TakedownReason } from '@/data/types';
 import { isCarousel, photosOf } from '@/features/compose/carousel';
@@ -158,7 +160,7 @@ export default function TakeDown() {
             })}
           </View>
 
-          {reason === 'other' ? (
+          <Fold open={reason === 'other'}>
             <Field
               label="A note for the admins (optional)"
               value={note}
@@ -168,19 +170,20 @@ export default function TakeDown() {
               minHeight={72}
               hint={`Only admins see this, never ${mine ? 'anyone else' : handle}. ${NOTE_MAX - note.length} characters left.`}
             />
-          ) : null}
+          </Fold>
 
           {/* What happens, once, before the button: who is told (word for word), and that it can come back. */}
           <View style={styles.what}>
             <Ionicons name={mine ? 'eye-off-outline' : 'notifications-outline'} size={18} color={colors.textMuted} style={styles.whatIcon} />
-            <View style={{ flex: 1, gap: 4 }}>
+            {/* Who is told what changes with the reason: the new words fade in and the button under them glides. */}
+            <HeightGlide style={{ flex: 1 }}><PaneFade of={reason ?? ''} style={{ gap: 4 }}>
               {mine
                 ? <Text style={styles.body}>Only admins will see it.</Text>
                 : told
                   ? <Text style={styles.body}>{author ? handle : 'Whoever posted it'} is told: <Text style={styles.quote}>“{told}”</Text></Text>
                   : <Text style={styles.body}>{author ? handle : 'Whoever posted it'} is told which rule it breaks.</Text>}
               <Text style={styles.muted}>Hidden from everyone else. Nothing is deleted, and you can restore it from Admin → Removed.</Text>
-            </View>
+            </PaneFade></HeightGlide>
           </View>
 
           <Button label={busy ? 'Taking it down…' : `Take down this ${word}`} variant="danger" loading={busy} disabled={!ready} onPress={ask} full />

@@ -1,12 +1,12 @@
 import { PRESS_DIM } from '@/theme/press';
 import { plainList } from '@/components/plain/settingsCard';
-import React, { useRef } from 'react';
+import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Reanimated, { FadeIn } from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { BrandMark } from '@/components/BrandMark';
 import { HitGlyph } from '@/components/HitGlyph';
+import { PaneFade } from '@/components/PickEase';
 import type { PracticeSession } from '@/data/types';
 import { spokenDuration } from '@/features/activity/format';
 import { compareLine, weekRange, type WeekRecap } from '@/features/recap/recap';
@@ -249,10 +249,8 @@ export function WeekSummary({ recap, label, look, onOpen, onClose, extra, childr
   const spokenAfter = onOpen ? shortCompare(recap, true) ?? otherwise : extra ?? null;
   const spoken = quiet ? `nothing on court. ${line}` : [`${spokenDuration(recap.minutes)} on court`, sessionsText, spokenAfter].filter(Boolean).join(', ');
   // Last week put away for this one: the box holds still and the new words fade in, rather than the whole card blinking.
-  const firstLabel = useRef(label);
-  if (label !== firstLabel.current) firstLabel.current = '';
   const body = (
-    <Reanimated.View key={label} style={{ gap: 6 }} entering={firstLabel.current ? undefined : FadeIn.duration(200)}>
+    <View style={{ gap: 6 }}>
       <View style={styles.sumTop}>
         <Text style={[styles.sumLabel, { color: look.eyebrow }]} numberOfLines={1}>{label}</Text>
         {onOpen ? <Ionicons name="chevron-forward" size={13} color={look.eyebrow} /> : null}
@@ -280,19 +278,21 @@ export function WeekSummary({ recap, label, look, onOpen, onClose, extra, childr
           </View>
         )}
       </View>
-    </Reanimated.View>
+    </View>
   );
   return (
     <View style={[styles.summary, { backgroundColor: look.fill, borderColor: look.border, borderWidth: look.dark ? 1 : 0 }]}>
       {/* Flat, no fade, under the hand-made look (Oct 24, "Do these quadrants": Your sessions' flat summary card). */}
       <CardWash look={look} radius={corner(22)} flat={LESS_AI || LESS_AI_SESSIONS} />
-      {onOpen ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={`Your week, ${weekRange(recap.week).replace(' – ', ' to ')}: ${spoken}. Open`} onPress={onOpen} style={({ pressed }) => [styles.sumMain, pressed && styles.pressed]}>
-          {body}
-        </Pressable>
-      ) : (
-        <View style={styles.sumMain} accessible accessibilityLabel={`This week: ${spoken}`}>{body}</View>
-      )}
+      <PaneFade of={label}>
+        {onOpen ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={`Your week, ${weekRange(recap.week).replace(' – ', ' to ')}: ${spoken}. Open`} onPress={onOpen} style={({ pressed }) => [styles.sumMain, pressed && styles.pressed]}>
+            {body}
+          </Pressable>
+        ) : (
+          <View style={styles.sumMain} accessible accessibilityLabel={`This week: ${spoken}`}>{body}</View>
+        )}
+      </PaneFade>
       {onClose ? (
         <Pressable accessibilityRole="button" accessibilityLabel="Hide this week’s recap" hitSlop={6} onPress={onClose} style={({ pressed }) => [styles.sumClose, pressed && styles.pressed]}>
           <Ionicons name="close" size={16} color={look.muted} />

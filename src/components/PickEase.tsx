@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useContext, useEffect, useRef } from 'react';
 import { StyleSheet, View, type TextProps, type ViewProps } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import Reanimated, { FadeIn, LayoutAnimationConfig } from 'react-native-reanimated';
+import Reanimated, { FadeIn, LayoutAnimationConfig, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
+import { LandingPane } from '@/components/ui/landingPane';
 import { colors } from '@/theme';
 import { EASE_OUT } from '@/theme/motion';
 
@@ -10,6 +11,8 @@ import { EASE_OUT } from '@/theme/motion';
 const PICK_MS = 140;
 /** How long another tab's contents take to come in. */
 const PANE_MS = 180;
+/** Where they start from: a light fade, never a blank frame, so nothing blinks (the pages' own rule, RouteTransition). */
+const PANE_FROM = 0.35;
 const boxEase = { transitionProperty: ['backgroundColor', 'borderColor', 'borderBottomColor'] as ('backgroundColor' | 'borderColor' | 'borderBottomColor')[], transitionDuration: PICK_MS, transitionTimingFunction: 'ease-out' as const };
 const fadeEase = { transitionProperty: 'opacity' as const, transitionDuration: PICK_MS, transitionTimingFunction: 'ease-out' as const };
 const wordEase = { transitionProperty: 'color' as const, transitionDuration: PICK_MS, transitionTimingFunction: 'ease-out' as const };
@@ -72,10 +75,21 @@ export function PickGlyph({ on, kind = 'radio', size = 22, color = colors.brand,
  * The list or note under a row of tabs: as another tab is picked, what it shows fades in instead of standing there from
  * one frame to the next. Nothing plays when the page first opens, nor for the gap while it loads.
  */
-export function PaneFade({ of, children, style, onLayout }: { of: string; children: React.ReactNode } & Pick<ViewProps, 'style' | 'onLayout'>) {
-  return (
-    <LayoutAnimationConfig skipEntering>
-      <Reanimated.View key={of} entering={FadeIn.duration(PANE_MS).easing(EASE_OUT)} style={style} onLayout={onLayout}>{children}</Reanimated.View>
-    </LayoutAnimationConfig>
-  );
+export function PaneFade({ of, ...rest }: { of: string; children: React.ReactNode } & Pick<ViewProps, 'style' | 'onLayout'>) {
+  const first = useRef<string | null>(of);
+  if (of !== first.current) first.current = null;
+  return <Pane key={of} still={first.current !== null} {...rest} />;
+}
+
+function Pane({ still, style, ...rest }: { still: boolean; children: React.ReactNode } & Pick<ViewProps, 'style' | 'onLayout'>) {
+  const shown = useSharedValue(still ? 1 : PANE_FROM);
+  // An empty note in the new contents comes in with them, not by a second fade of its own (EmptyState reads this as it first draws).
+  const outer = useContext(LandingPane);
+  const arriving = useRef(true);
+  useEffect(() => {
+    arriving.current = false;
+    shown.value = withTiming(1, { duration: PANE_MS, easing: EASE_OUT });
+  }, [shown]);
+  const ease = useAnimatedStyle(() => ({ opacity: shown.value }));
+  return <LandingPane.Provider value={still ? outer : arriving}><Reanimated.View style={[style, ease]} {...rest} /></LandingPane.Provider>;
 }
