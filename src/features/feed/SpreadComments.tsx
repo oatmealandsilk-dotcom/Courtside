@@ -16,6 +16,7 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
  * `compact` (a tile, two across): each a line, its name and words, no face or time.
  * (It reads only the comments and the people, useComments / useUsers: the card it sits in is never drawn again for
  * them, and it is drawn again for nothing else.)
+ * A comment that is only a photo says so.
  */
 export function SpreadComments({ postId, max, compact = false }: { postId: string; max: number; compact?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
@@ -37,10 +38,10 @@ export function SpreadComments({ postId, max, compact = false }: { postId: strin
           const who = users.find((u) => u.id === c.authorId);
           const name = who?.name?.trim() || who?.handle || 'Someone';
           return (
-            <Press key={c.id} onPress={open} accessibilityRole="button" accessibilityLabel={`${name}: ${c.body}. Opens the comments`}>
+            <Press key={c.id} onPress={open} accessibilityRole="button" accessibilityLabel={`${name}: ${c.body || 'A photo'}. Opens the comments`}>
               <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.BODY} style={styles.text}>
                 <Text style={styles.name}>{`${name} `}</Text>
-                {c.body}
+                {c.body || 'Photo'}
               </Text>
             </Press>
           );
@@ -59,13 +60,13 @@ export function SpreadComments({ postId, max, compact = false }: { postId: strin
         const who = users.find((u) => u.id === c.authorId);
         const name = who?.name?.trim() || who?.handle || 'Someone';
         return (
-          <Press key={c.id} onPress={open} accessibilityRole="button" accessibilityLabel={`${name}: ${c.body}. Opens the comments`} style={styles.comment}>
+          <Press key={c.id} onPress={open} accessibilityRole="button" accessibilityLabel={`${name}: ${c.body || 'A photo'}. Opens the comments`} style={styles.comment}>
             {/* The picture opens who wrote it (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"); the rest of the row still opens the comments. */}
             <FaceLink userId={c.authorId} name={name}><Avatar name={name} seed={who?.avatarSeed ?? c.authorId} uri={who?.avatarUrl} size={28} /></FaceLink>
             <View style={styles.words}>
               <Text numberOfLines={3} maxFontSizeMultiplier={TextScale.BODY} style={styles.text}>
                 <Text style={styles.name}>{`${name} `}</Text>
-                {c.body}
+                {c.body || 'Photo'}
               </Text>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.ago}>{agoInWords(c.createdAt)}</Text>
             </View>
