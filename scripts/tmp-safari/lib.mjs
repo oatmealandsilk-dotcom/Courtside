@@ -1,0 +1,7 @@
+import { createRequire } from 'node:module';const require=createRequire(import.meta.url);
+export const { chromium, webkit } = require('playwright');
+export async function boot(opts={}){const b=await webkit.launch();
+ const ctx=await b.newContext({viewport:{width:opts.w??390,height:opts.h??844},hasTouch:true,isMobile:true,timezoneId:opts.tz??'America/New_York',locale:'en-US',colorScheme:opts.scheme??'light',storageState:opts.state,permissions:opts.perms??[],geolocation:{latitude:35.79,longitude:-78.78},userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1'});
+ await ctx.route(/supabase\.(co|in)|courtsidebase\.com/,r=>r.abort());return {b,ctx};}
+export function watch(page,sink){page.on('pageerror',e=>sink.push('PAGEERROR '+(e.stack||e.message).slice(0,600)));page.on('console',m=>{const t=m.text();if(m.type()==='error'&&!/supabase\] EXPO|net::ERR|Failed to load resource/.test(t))sink.push('CONSOLE '+t.slice(0,500));if(m.type()==='warning'&&/unique|Warning|Maximum|NaN|shadow|invalid/i.test(t)&&!/GPU|WebGL|GL Driver/.test(t))sink.push('WARN '+t.slice(0,300))});page.on('requestfailed',r=>{if(/supabase|courtsidebase/.test(r.url()))sink.push('BACKEND '+r.url().slice(0,120))})}
+export async function login(ctx,base,path='/'){const page=await ctx.newPage();await page.goto(base+path);await page.getByLabel('Log in',{exact:true}).first().click({timeout:30000});await page.getByText('Enter',{exact:true}).click({timeout:15000});await page.waitForTimeout(3500);return page}

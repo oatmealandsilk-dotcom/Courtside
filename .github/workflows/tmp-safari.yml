@@ -1,0 +1,38 @@
+# Temporary: every page opened in Safari's engine. Taken out again once done.
+name: Temporary Safari sweep
+on:
+  push:
+    branches: [claude/project-thread-jvax6q]
+    paths: ['scripts/tmp-safari/**', '.github/workflows/tmp-safari.yml']
+jobs:
+  safari:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, as: you, shard: 0/2 }
+          - { os: ubuntu-24.04, as: you, shard: 1/2 }
+          - { os: ubuntu-24.04, as: new, shard: 0/1 }
+          - { os: macos-15, as: you, shard: 0/1, only: '/discuss /map /onboarding / /profile /court/demo-park-1 /hit-request/new', hold: 15000 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - run: npm install --legacy-peer-deps
+      - run: npx expo export -p web --output-dir "$RUNNER_TEMP/dist"
+        env: { EXPO_PUBLIC_SUPABASE_URL: '', EXPO_PUBLIC_SUPABASE_ANON_KEY: '' }
+      - run: npm install --no-save --legacy-peer-deps playwright@latest && npx playwright install --with-deps webkit
+      - name: Sweep
+        env: { ONLY: '${{ matrix.only }}', SHARD: '${{ matrix.shard }}', HOLD: '${{ matrix.hold || 1700 }}' }
+        run: |
+          cp -r scripts/tmp-safari node_modules/.sweep && cd node_modules/.sweep
+          node serve.mjs "$RUNNER_TEMP/dist" 5001 & sleep 2
+          node crawl.mjs ${{ matrix.as }} s 5001 390 844 America/New_York 3 > out.txt 2> err.txt || true
+          python3 - <<'P'
+          t=open('out.txt').read() or 'NOTHING FLAGGED'; e=open('err.txt').read()
+          t+='\npages opened: %d\n'%e.count('\n')
+          for i in range(0,min(len(t),36000),4000):
+              print('::warning title=sweep%d::'%(i//4000)+t[i:i+4000].replace('%','%25').replace('\r','').replace('\n','%0A'))
+          P
