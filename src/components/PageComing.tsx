@@ -1,15 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CourtSpinner } from '@/components/CourtSpinner';
+import { Press } from '@/components/Press';
 import { EmptyState, Screen } from '@/components/ui';
 import { goBack, isSheetPath } from '@/lib/goBack';
 import { useHoldWebLoader } from '@/lib/webLoader';
-import { colors, radius } from '@/theme';
+import { colors, radius, spacing } from '@/theme';
 import { useTheme } from '@/theme/ThemeProvider';
 
 /** Pages that are black from edge to edge (app/_layout.tsx), so the wheel is white on black there. */
 const BLACK = new Set(['story/[id]', 'group-memory', 'hit', 'post-photos', 'reel', 'court/[id]/reel']);
+/** Sign-up's pages, and the ones that have to be answered first: back only led to the same page again. */
+const isGate = (name: string) => name.startsWith('(auth)/') || name === 'need-group';
 /** A page that comes sooner than this is never announced by a wheel. */
 const QUIET_MS = 200;
 
@@ -20,13 +25,15 @@ const QUIET_MS = 200;
  */
 export function PageComing({ name, failed, onAgain }: { name: string; failed: boolean; onAgain: () => void }) {
   useTheme();
+  const insets = useSafeAreaInsets();
   useHoldWebLoader(!failed);
+  const back = isGate(name) ? undefined : () => goBack();
   const [wheel, setWheel] = useState(false);
   useEffect(() => { const t = setTimeout(() => setWheel(true), QUIET_MS); return () => clearTimeout(t); }, []);
   if (failed) {
     return (
       <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.bg }]}>
-        <Screen title="" compactTitle onBack={() => goBack()}>
+        <Screen title="" compactTitle onBack={back}>
           <EmptyState icon="cloud-offline-outline" title="Couldn’t load this page" body="Check your connection and try again." action={{ label: 'Try again', onPress: onAgain }} />
         </Screen>
       </View>
@@ -39,9 +46,21 @@ export function PageComing({ name, failed, onAgain }: { name: string; failed: bo
       </Pressable>
     );
   }
-  if (BLACK.has(name)) return <View style={[styles.middle, styles.black]}>{wheel ? <CourtSpinner size={28} ink="white" /> : null}</View>;
+  if (BLACK.has(name)) {
+    return (
+      <View style={[styles.middle, styles.black]}>
+        {wheel ? <CourtSpinner size={28} ink="white" /> : null}
+        {/* Where a story has it. */}
+        {wheel ? (
+          <Press accessibilityRole="button" accessibilityLabel="Close" onPress={back} style={[styles.close, { top: insets.top }]}>
+            <Ionicons name="close" size={28} color="#FFFFFF" />
+          </Press>
+        ) : null}
+      </View>
+    );
+  }
   return (
-    <Screen title="" compactTitle onBack={() => goBack()}>
+    <Screen title="" compactTitle onBack={back}>
       {wheel ? <View style={styles.wait}><CourtSpinner size={28} /></View> : null}
     </Screen>
   );
@@ -50,6 +69,7 @@ export function PageComing({ name, failed, onAgain }: { name: string; failed: bo
 const styles = StyleSheet.create({
   middle: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   black: { backgroundColor: '#000' },
+  close: { position: 'absolute', right: 0, padding: spacing.md },
   card: { width: 72, height: 72, borderRadius: radius.lg, alignItems: 'center', justifyContent: 'center' },
   wait: { paddingVertical: 60, alignItems: 'center' },
 });

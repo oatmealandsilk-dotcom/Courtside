@@ -79,11 +79,28 @@ export function bringLaterPages(): Promise<void> {
   return fetching;
 }
 
+/**
+ * On a connection that has stalled neither the file nor an error may ever come. A page that has waited this long says it
+ * couldn't be loaded, with Try again; should the file arrive after all, the page opens by itself.
+ */
+const STALLED_MS = 25_000;
+let stall: ReturnType<typeof setTimeout> | undefined;
+function bringForPage() {
+  void bringLaterPages();
+  clearTimeout(stall);
+  stall = setTimeout(() => { if (fetching && waiting.size) { failed = true; tell(); } }, STALLED_MS);
+}
+/** "Try again". A file still on its way can't be asked for a second time from here, so then the address is opened again. */
+function tryAgain() {
+  if (fetching) location.reload();
+  else bringForPage();
+}
+
 /** Hears when the second file is in, or could not be had. Hearing asks for it. */
 function hear(draw: () => void): () => void {
   if (later) return () => {};
   waiting.add(draw);
-  void bringLaterPages();
+  bringForPage();
   return () => {
     waiting.delete(draw);
     // The next page to wait starts with the wheel, not with what this one was told.
@@ -100,7 +117,7 @@ function laterPage(name: string): Page {
     if (typeof pages !== 'boolean') return React.createElement(pages(name).default, props);
     // Loaded here, not at the top (see above); it is in the first file, so it is always there.
     const { PageComing } = require('@/components/PageComing') as typeof Coming;
-    return <PageComing name={name.slice(2).replace(/(\/index)?\.tsx$/, '')} failed={pages} onAgain={bringLaterPages} />;
+    return <PageComing name={name.slice(2).replace(/(\/index)?\.tsx$/, '')} failed={pages} onAgain={tryAgain} />;
   }
   return { default: LaterPage };
 }
@@ -125,7 +142,7 @@ function isLater(path: string): boolean {
 
 if (typeof window !== 'undefined') {
   // The connection is back, and a page is waiting.
-  window.addEventListener('online', () => { if (waiting.size) void bringLaterPages(); });
+  window.addEventListener('online', () => { if (waiting.size) bringForPage(); });
   // A link straight to one of them: at once, beside the first page's own start.
   if (isLater(location.pathname)) void bringLaterPages();
   else {
