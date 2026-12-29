@@ -121,7 +121,7 @@ export default function TennisProfile() {
   const first = firstName(user.name);
   // The same doors as their profile page (user/[id]): blocked or suspended shows nothing.
   if (!isMe && (blockedIds.includes(user.id) || (!!user.suspended && !currentUser?.isAdmin))) {
-    return shell(<Text style={styles.gone}>This player isn’t available</Text>);
+    return shell(<EmptyState icon="person-outline" title="This player isn’t available" action={wayOn.findPlayers} />);
   }
   // A private account keeps its tennis (goals, gear, tournaments with their dates and places)
   // for followers they approved: until then, a lock and the way to ask.
@@ -815,7 +815,6 @@ const styleDefinitions = StyleSheet.create({
   // A tab's sections, each in its box, with room between them.
   tabBody: { gap: spacing.xxl, paddingTop: spacing.xl },
   theirBody: { gap: spacing.xxl, paddingTop: spacing.xxl },
-  gone: { ...typography.body, color: colors.textMuted, textAlign: 'center', paddingVertical: 64 },
   locked: { alignItems: 'center', paddingTop: 56, paddingHorizontal: spacing.xl, gap: spacing.sm },
   lockTile: { width: 56, height: 56, borderRadius: corner(16), backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.sm },
   lockedTitle: { ...typography.heading, color: colors.text, textAlign: 'center' },

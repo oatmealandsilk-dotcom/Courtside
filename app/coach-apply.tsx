@@ -164,7 +164,7 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
     }
     if (page === 2) {
       if (yearsNumber <= 0) p.years = 'How many years you have coached, as a number.';
-      if (certifications.trim().length < 2) p.certifications = 'Your certifications, or "none yet".';
+      if (certifications.trim().length < 2) p.certifications = 'Your certifications, or “none yet”.';
       if (!specialties.length) p.specialties = 'Pick at least one thing you coach.';
     }
     if (page === 4) {

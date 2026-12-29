@@ -61,6 +61,7 @@ import { isDesktopBrowser } from '@/lib/browserDevice';
 import { publicRoute } from '@/features/share/publicRoute';
 import { useModalSheetBottom } from '@/lib/modalSheet';
 import { OfficialCheck } from '@/components/OfficialCheck';
+import { shownName } from '@/features/people/shownName';
 import { FOLLOW_SLOP, GRID_GAP, PROFILE_POLISH, TILE_MARK_CENTRED, TILE_VIEWS_INSET, gridTile, gridTileStyle } from '@/features/profile/profilePolish';
 import { spokenKind } from '@/features/posts/postWord';
 import { PAGE_TOP, SECTION_ROW, useSectionFloor } from '@/features/profile/sectionFloor';
@@ -123,9 +124,6 @@ function UserProfile() {
   const toChat = (id: string) => openOrReturn(`/messages/${id}`, isChatOf(id));
   // The menu clears Android's navigation bar, and a message meanwhile shows as the phone's own alert (modalSheet).
   const menuBottom = useModalSheetBottom(menuOpen, spacing.xxl);
-  const [notice, setNotice] = useState('');
-  // One clock for the notice: a second one said within its time keeps its own full time, not what was left of the first's.
-  const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // More players under Follow (discoverPeople's PROFILE_MORE_PLAYERS): the profile followed with this page's Follow
   // in this visit, and whether its x closed them again.
   const { profileMore } = useDiscoverPeople();
@@ -267,12 +265,6 @@ function UserProfile() {
   const counts = { Posts: lists.Posts.length, Clips: lists.Clips.length, Activity: lists.Activity.length, Tagged: lists.Tagged.length };
   const profile = user.profile;
 
-  const say = (text: string) => {
-    setNotice(text);
-    clearTimeout(noticeTimer.current);
-    noticeTimer.current = setTimeout(() => setNotice(''), 2200);
-  };
-
   // One word, as on every app: a private account's Follow sends an ask, and the button then says so (QuickFollowArea).
   const followLabel = following ? 'Following' : requested ? 'Requested' : 'Follow';
   // Unblock, notifications and mute announce themselves, in a toast with Undo.
@@ -287,7 +279,7 @@ function UserProfile() {
         { icon: muted ? 'volume-high-outline' : 'volume-mute-outline', label: muted ? 'Unmute' : 'Mute', onPress: () => actions.toggleMute(user.id) },
         // Asked first, the same question as everywhere else; then thanks, with Block offered too.
         { icon: 'flag-outline', label: 'Report', danger: true, onPress: () => confirmReport('profile', () => afterReport(actions.reportUser(user.id, `profile:${user.id}`), user, actions), true) },
-        { icon: 'ban-outline', label: 'Block', danger: true, onPress: () => confirmBlock(user, () => { if (!actions.isBlocked(user.id)) actions.toggleBlock(user.id); say(`Blocked ${user.name}`); }, true) },
+        { icon: 'ban-outline', label: 'Block', danger: true, onPress: () => confirmBlock(user, () => { if (!actions.isBlocked(user.id)) actions.toggleBlock(user.id); showToast({ title: `Blocked ${shownName(user)}`, icon: 'ban-outline' }); }, true) },
       ];
 
   return (
@@ -343,7 +335,7 @@ function UserProfile() {
         {/* Follow and the follower count beside it, drawn together on the tap with taps answering sooner (QuickFollowArea). */}
         <QuickFollowArea userId={user.id} stored={following ? 'following' : requested ? 'requested' : 'none'} onPress={following ? () => confirmUnfollow(user, () => { actions.toggleFollow(user.id); setMoreFor(null); }) : () => { actions.toggleFollow(user.id); if (profileMore && !user.isPrivate && !requested) setMoreFor(user.id); }}>{(quick) => <>
         <View style={styles.followRow}>
-          {([['followers', user.followers + quick.delta, 'followers'], ['following', user.following, 'following']] as const).map(([which, n, label], i) => (
+          {([['followers', user.followers + quick.delta, user.followers + quick.delta === 1 ? 'follower' : 'followers'], ['following', user.following, 'following']] as const).map(([which, n, label], i) => (
             <React.Fragment key={which}>
               {i > 0 && <Text style={styles.followDot}>·</Text>}
               <Press accessibilityRole="link" accessibilityLabel={`${n} ${label}`} disabled={locked} hitSlop={PROFILE_POLISH ? FOLLOW_SLOP : undefined} onPress={() => router.push({ pathname: '/follows', params: { userId: user.id, tab: which } })} style={styles.follow}>
@@ -357,10 +349,14 @@ function UserProfile() {
         {/* Your streak with them as one line (item 12), in place of the card under Head to head. */}
         {(LESS_AI || LESS_AI_ROUND2) && !isMe && !blocked ? <PartnerStreakLine userId={user.id} gap={LESS_AI_ROUND2 ? 12 : 10} left={LESS_AI_ROUND2} /> : null}
         {blocked ? (
-          <View style={styles.blockedBox}>
-            <Ionicons name="ban-outline" size={18} color={colors.danger} />
-            <Text style={styles.blockedText}>You have blocked {user.name.split(' ')[0]}. They cannot see your posts or message you.</Text>
-          </View>
+          <>
+            <View style={styles.blockedBox}>
+              <Ionicons name="ban-outline" size={18} color={colors.danger} />
+              <Text style={styles.blockedText}>You blocked {user.name.split(' ')[0]}. They can’t see your posts or message you.</Text>
+            </View>
+            {/* The way back, where Follow was, as well as in the … menu. */}
+            <Button label="Unblock" variant="secondary" onPress={() => actions.toggleBlock(user.id)} full size="sm" style={tallButton} />
+          </>
         ) : !isMe ? (
           <View style={styles.buttons}>
             <View style={{ flex: 1 }}>
@@ -393,8 +389,6 @@ function UserProfile() {
       {moreFor === user.id && !moreClosed && !(emptyPosts && tab === 'Posts') && !blocked && !blockedMeIds.includes(user.id) && !user.isPrivate ? (
         <SuggestedPlayers grow least={3} friendsOf={[user.id]} near={user.location} exclude={[user.id, ...mutedIds]} onClose={() => setMoreClosed(true)} />
       ) : null}
-
-      {!!notice && <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text>}
 
       {/* Your record against them, from scored matches you are both confirmed on (migration 91); nothing with none, or with a block. */}
       {!isMe && !blocked ? <HeadToHeadCard userId={user.id} name={user.name} /> : null}
@@ -491,7 +485,6 @@ const styleDefinitions = StyleSheet.create({
     padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.bgElevated,
   },
   blockedText: { ...typography.small, color: colors.textMuted, flex: 1, lineHeight: 19 },
-  notice: { ...typography.small, color: colors.brand, textAlign: 'center', paddingVertical: spacing.sm },
   tabs: { flexDirection: 'row', marginTop: 16, borderBottomWidth: 2, borderBottomColor: colors.border },
   tab: { flex: 1, alignItems: 'center', paddingVertical: 18 },
   // Drawn over the row's grey rule, exactly where the selected tab's own green edge used to sit.
