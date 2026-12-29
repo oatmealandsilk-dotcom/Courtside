@@ -137,7 +137,7 @@ export default function AskCoach() {
       if (!picked || gone.current) return;
       setMedia(picked);
       focusTitle();
-    }).catch((e: unknown) => showToast({ title: e instanceof Error ? e.message : 'Could not open your videos.', icon: 'alert-circle-outline' }));
+    }).catch((e: unknown) => showToast({ title: e instanceof Error ? e.message : 'Couldn’t open your videos.', icon: 'alert-circle-outline' }));
   };
   // In a browser the question's box grows with the words, as a phone's does (a browser's box stays two lines
   // tall otherwise, and a longer question scrolled its first line out of sight).

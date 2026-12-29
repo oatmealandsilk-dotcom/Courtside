@@ -353,7 +353,7 @@ export function useCourtLife<S extends CourtLifeState & Reads>(
             : got.error === 'adults_only' ? '“I’m playing here” is for adults only.'
               : got.error === 'closed_court' ? 'Not at someone’s home court.'
                 : got.error === 'slow_down' ? 'That’s a lot of courts today. Try again tomorrow.'
-                  : got.error === 'hidden' ? seenWords('You chose No one on the map. Change it in Settings → Privacy.', 'You chose No one. Change it in Settings → Privacy.')
+                  : got.error === 'hidden' ? seenWords('You chose No one on the map. Change it in Settings → Privacy center.', 'You chose No one. Change it in Settings → Privacy center.')
                   : got.error === 'ask_first' ? seenWords('Say who can see you on the map first.', 'Say who can see where you play first.')
                   : 'That didn’t go through. Try again.';
       }

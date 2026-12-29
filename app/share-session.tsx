@@ -1,10 +1,11 @@
 import { PRESS_DIM } from '@/theme/press';
 import React, { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Animated, Pressable, ScrollView, StyleSheet, Switch, Text, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Animated, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewStyle } from 'react-native';
 import { PickBox } from '@/components/PickEase';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import Reanimated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Defs, Pattern, Rect } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -74,6 +75,8 @@ import { goTo as openPlace } from '@/features/notifications/goTo';
 const SHADOW_ROOM = 16;
 /** Space between the designs as they sit side by side. */
 const CARD_GAP = 14;
+/** On a computer the row ends inside the window, not at its edge: the cards beside it fade out there rather than being cut. */
+const EDGE_FADE = { maskImage: 'linear-gradient(to right, transparent, #000 56px, #000 calc(100% - 56px), transparent)' } as ViewStyle;
 /** How long after Send the share buttons in its place ignore a tap: a double tap's second (app/user/[id]'s guard). */
 const SEND_GUARD_MS = 400;
 /** What the page keeps for everything but the pictures: the title, the designs' names, the Photo background switch, the colour dots, Add score and the buttons. */
@@ -92,6 +95,8 @@ const SENDTO_WITH_SCORE = 48;
 const SENDTO_WORDS_H = 36;
 /** With the Send to row, the smallest the pictures get on a short window (9:16, as ever). */
 const SENDTO_CARD_MIN = 100;
+/** The size every design is drawn at, on screen as in the shared picture. */
+const ART = stageSize();
 /** One side of a square of the see-through checkerboard, in points: small, so it reads as a calm texture. */
 const CHECK = 6;
 
@@ -167,34 +172,72 @@ function Checker({ check = CHECK, light = false }: { check?: number; light?: boo
   );
 }
 
+/** How long a card takes to cross from one background to the next. */
+const CROSS_MS = 170;
+
+/**
+ * One look of a card. A colour, Clear or the photo picked crosses over instead of swapping in one frame: the look it had
+ * stays as it was drawn, over the new one, and fades away (`leaving`).
+ */
+function CardLook({ leaving, onGone, children }: { leaving: boolean; onGone: () => void; children: React.ReactNode }) {
+  const shown = useSharedValue(1);
+  const gone = useRef(onGone);
+  gone.current = onGone;
+  const end = useCallback(() => gone.current(), []);
+  useEffect(() => {
+    if (leaving) shown.value = withTiming(0, { duration: CROSS_MS }, (done) => { if (done) runOnJS(end)(); });
+  }, [leaving, shown, end]);
+  const fade = useAnimatedStyle(() => ({ opacity: shown.value }));
+  return (
+    <Reanimated.View pointerEvents={leaving ? 'none' : 'auto'} aria-hidden={leaving || undefined} accessibilityElementsHidden={leaving} importantForAccessibility={leaving ? 'no-hide-descendants' : 'auto'} style={[StyleSheet.absoluteFill, fade]}>
+      {children}
+    </Reanimated.View>
+  );
+}
+
 /**
  * One design's card in the row: the picture, its checkerboard when see-through, and
  * "Choose a photo" when it has the photo behind it. On its own and memoised, so the row crossing halfway to the next design
  * (which changes the one showing) does not redraw every card while the swipe is still moving.
  */
-const DesignCard = memo(function DesignCard({ design, label, court, story, cardW, cardH, photo, blockedIds, ground, onChoosePhoto, onFrame }: {
+const DesignCard = memo(function DesignCard({ design, label, court, story, cardW, cardH, photo, blockedIds, ground, crosses, onChoosePhoto, onFrame }: {
   design: StoryDesign; label: string; court: ThemeName; story: SessionStory; cardW: number; cardH: number;
-  photo: React.ComponentProps<typeof SessionStoryArt>['photo']; blockedIds: string[]; ground: StoryGround; onChoosePhoto: () => void;
+  photo: React.ComponentProps<typeof SessionStoryArt>['photo']; blockedIds: string[]; ground: StoryGround;
+  /** Whether this card is in view just now, so worth crossing over (read as the background changes, so a swipe never redraws it). */
+  crosses: (design: StoryDesign) => boolean;
+  onChoosePhoto: () => void;
   /** The card as it is on screen, checkerboard and all: the share sheet's little preview (storyImage). */
   onFrame: (design: StoryDesign, view: View | null) => void;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   // The words start 12% down (SessionStoryArt): on a small picture the chip is its icon alone, clear of them.
   const roomy = cardH * 0.12 >= CHIP_H;
+  // The background it has, and the one it had, still over it while that fades.
+  const [looks, setLooks] = useState<{ n: number; court: ThemeName; ground: StoryGround }[]>([{ n: 0, court, ground }]);
+  const now = looks[0];
+  if (now.court !== court || now.ground !== ground) setLooks([{ n: now.n + 1, court, ground }, ...(crosses(design) ? [now] : [])]);
   return (
     <View ref={(v) => { onFrame(design, v); }} collapsable={false} style={[styles.frame, { width: cardW, height: cardH }]} accessible accessibilityLabel={`${label} design`}>
-      {ground === 'none' ? <Checker /> : null}
-      <ThemeScope theme={court}>
-        <SessionStoryArt design={design} story={story} width={cardW} photo={photo} hidden={blockedIds} ground={ground} />
-      </ThemeScope>
-      {ground === 'photo' ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={photo ? 'Change photo' : 'Choose a photo'} onPress={onChoosePhoto} style={({ pressed }) => [styles.photoButton, pressed && styles.pressed]}>
-          <View style={styles.photoChip}>
-            <Ionicons name="image-outline" size={14} color={colors.onMedia} />
-            {roomy ? <Text maxFontSizeMultiplier={1} style={styles.photoButtonText}>{photo ? 'Change photo' : 'Choose a photo'}</Text> : null}
-          </View>
-        </Pressable>
-      ) : null}
+      {looks.map((look, i) => (
+        <CardLook key={look.n} leaving={i > 0} onGone={() => setLooks((all) => all.filter((l) => l.n !== look.n))}>
+          {look.ground === 'none' ? <Checker /> : null}
+          <ThemeScope theme={look.court}>
+            {/* A true miniature: drawn at the size it is shared at, then shrunk whole. Drawn small instead, its words held at
+                their least size, so the names were cut ("Alex Ri…") and lines ran into each other as the shared picture's don't. */}
+            <View style={{ width: ART.width, height: ART.height, transformOrigin: 'top left', transform: [{ scale: cardW / ART.width }] }}>
+              <SessionStoryArt design={design} story={story} width={ART.width} photo={photo} hidden={blockedIds} ground={look.ground} />
+            </View>
+          </ThemeScope>
+          {look.ground === 'photo' ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={photo ? 'Change photo' : 'Choose a photo'} onPress={onChoosePhoto} style={({ pressed }) => [styles.photoButton, !roomy && styles.photoButtonSmall, pressed && styles.pressed]}>
+              <View style={[styles.photoChip, !roomy && styles.photoChipSmall]}>
+                <Ionicons name="image-outline" size={roomy ? 14 : 12} color={colors.onMedia} />
+                {roomy ? <Text maxFontSizeMultiplier={1} style={styles.photoButtonText}>{photo ? 'Change photo' : 'Choose a photo'}</Text> : null}
+              </View>
+            </Pressable>
+          ) : null}
+        </CardLook>
+      ))}
     </View>
   );
 });
@@ -314,6 +357,10 @@ export default function ShareSession() {
   const [index, setIndex] = useState<number | null>(null);
   const shownIndex = Math.min(index ?? (story?.photo ? 0 : designs.findIndex((d) => d.key === 'card')), designs.length - 1);
   const design: StoryDesign = designs[shownIndex].key;
+  // The card in the middle and the two peeking in beside it.
+  const inView = useRef<StoryDesign[]>([]);
+  inView.current = designs.slice(Math.max(0, shownIndex - 1), shownIndex + 2).map((d) => d.key);
+  const crosses = useCallback((d: StoryDesign) => inView.current.includes(d), []);
 
   // With Story there are six names: on a narrow phone, or with the phone's text turned up, they sit closer and
   // grow less so all six stay on the one line. The five of today are as they were.
@@ -435,7 +482,7 @@ export default function ShareSession() {
       else if (storyNoteOk(said)) { haptics.commit(); showToast({ title: said, icon: 'checkmark-circle-outline', long: said.length > 40 }); }
       else showToast({ title: 'That didn’t work', body: said, icon: 'alert-circle-outline', long: true });
     } catch (error) {
-      showToast({ title: 'That didn’t work', body: error instanceof Error && error.message ? error.message : 'The picture could not be made. Try again.', icon: 'alert-circle-outline', long: true });
+      showToast({ title: 'That didn’t work', body: error instanceof Error && error.message ? error.message : 'The picture couldn’t be made. Try again.', icon: 'alert-circle-outline', long: true });
     } finally {
       setBigCopy(false);
       setBusy(null);
@@ -450,7 +497,7 @@ export default function ShareSession() {
       // A photo picked is a photo wanted behind it.
       setPaint('photo');
     } catch {
-      showToast({ title: 'Your photos could not be opened', icon: 'alert-circle-outline' });
+      showToast({ title: 'Your photos couldn’t be opened', icon: 'alert-circle-outline' });
     }
   };
   choosePhotoRef.current = choosePhoto;
@@ -521,13 +568,13 @@ export default function ShareSession() {
                   onScrollBeginDrag={() => { heading.current = null; }}
                   scrollEventThrottle={16}
                   contentContainerStyle={{ paddingHorizontal: sidePad }}
-                  style={{ width: pageW, height: cardH + SHADOW_ROOM * 2, flexGrow: 0 }}
+                  style={[{ width: pageW, height: cardH + SHADOW_ROOM * 2, flexGrow: 0 }, Platform.OS === 'web' && pageW < windowW - 100 && EDGE_FADE]}
                 >
                   {designs.map((d, i) => (
                     // The one in the middle full size; its neighbours a touch smaller and quieter, easing as you swipe.
                     <Animated.View key={d.key} style={[styles.pageSlot, { width: step, height: cardH + SHADOW_ROOM * 2 }, looks[i]]}>
                       <Pressable disabled={i === shownIndex} onPress={() => goTo(i)} accessible={false}>
-                        <DesignCard design={d.key} label={d.label} court={court} story={story} cardW={cardW} cardH={cardH} photo={photo} blockedIds={blockedIds} ground={ground} onChoosePhoto={onChoosePhoto} onFrame={onFrame} />
+                        <DesignCard design={d.key} label={d.label} court={court} story={story} cardW={cardW} cardH={cardH} photo={photo} blockedIds={blockedIds} ground={ground} crosses={crosses} onChoosePhoto={onChoosePhoto} onFrame={onFrame} />
                       </Pressable>
                     </Animated.View>
                   ))}
@@ -664,6 +711,9 @@ const styleDefinitions = StyleSheet.create({
   // "Change photo": a small chip on the picture, in a 44-point corner that takes the tap.
   photoButton: { position: 'absolute', top: 0, right: 0, minHeight: 44, minWidth: 44, paddingTop: 4, paddingHorizontal: 6, alignItems: 'flex-end' },
   photoChip: { flexDirection: 'row', alignItems: 'center', gap: 5, height: CHIP_H - 4, paddingHorizontal: 8, borderRadius: radius.pill, backgroundColor: colors.overlay },
+  // On the smallest pictures, small enough to end above their first line.
+  photoButtonSmall: { paddingTop: 2, paddingHorizontal: 3 },
+  photoChipSmall: { height: 18, paddingHorizontal: 6 },
   photoButtonText: { ...font('600'), fontSize: 12, color: colors.onMedia },
   pressed: { opacity: PRESS_DIM },
   // Done, straight after posting: the way out, in the brand's colour, level with the title (its line is

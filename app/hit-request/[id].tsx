@@ -12,6 +12,7 @@ import { FaceLink } from '@/components/FaceLink';
 import type { HitRequest } from '@/data/types';
 import { joinedCount, spotsFor } from '@/features/hits/audience';
 import { hitWhen } from '@/features/hits/format';
+import { openHits } from '@/features/hits/visible';
 import { goBack } from '@/lib/goBack';
 import { wayOn } from '@/lib/wayOn';
 import { useStillLoading } from '@/lib/useStillLoading';
@@ -63,6 +64,8 @@ function HitRequestPage() {
   }, [asking, id, refreshHits]);
   const loading = stillLoading || asking;
   const hit = found && !found.cancelled ? found : undefined;
+  // Played already, and nothing of yours (the app left open since before it): it says so, never "I'm in" for a day gone by.
+  const over = !!hit && hit.authorId !== currentUserId && !hit.joinedIds.includes(currentUserId ?? '') && !openHits([hit], { blockedIds: [], mutedIds: [] }).length;
   const note = !found ? notifications.find((n) => n.kind === 'hit-called-off' && n.targetId === id && n.userId === currentUserId) : undefined;
   const calledOff = found?.cancelled
     ? { by: found.authorId, words: `${hitWhen(found.startsAt)} · ${found.place.name}` }
@@ -79,6 +82,8 @@ function HitRequestPage() {
     <Screen title="Hit" compactTitle onBack={() => goBack('/discuss')} right={seatLook && hit ? <HitSeatsMenu hit={hit} /> : undefined}>
       {calledOff ? (
         <EmptyState glyph={<HitGlyph size={28} color={colors.textFaint} />} title={`${byName} called off this hit`} body={calledOff.words} action={chat ? { label: 'Open the chat', onPress: () => router.push(`/messages/${chat}`) } : undefined} />
+      ) : hit && over ? (
+        <EmptyState glyph={<HitGlyph size={28} color={colors.textFaint} />} title="This hit is over" body={`${hitWhen(hit.startsAt)} · ${hit.place.name}`} action={wayOn.seeHits} />
       ) : hit && seatLook ? (
         <HitSeats hit={hit} />
       ) : hit ? (
@@ -154,7 +159,8 @@ const styleDefinitions = StyleSheet.create({
   rowBody: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 14 },
   rowLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   rowWords: { flex: 1, minWidth: 0, gap: 2 },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  // On a narrow phone the level goes under the name rather than cutting it ("Mira O…").
+  nameRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 2 },
   name: { ...typography.body, ...font('500'), fontSize: 16, color: colors.text, flexShrink: 1 },
   meta: { ...typography.small, color: colors.textMuted },
   foot: { ...typography.small, color: colors.textMuted, paddingTop: spacing.sm },

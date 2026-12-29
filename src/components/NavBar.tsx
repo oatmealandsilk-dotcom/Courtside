@@ -17,6 +17,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { BrandWash } from '@/components/ui/BrandWash';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { isSheetPath } from '@/lib/goBack';
 import { LAYOUT, useResponsive } from '@/lib/useResponsive';
 import { Glass } from '@/components/ui/Glass';
 import { TAB_BAR_H } from '@/features/navigation/barInset';
@@ -182,7 +183,12 @@ export const NavBar = React.memo(function NavBar({ state, navigation, feedUnder 
   const warm = useCurtainReady();
   const pathname = usePathname();
   // The sidebar's own pages (not tabs): when on one, its row is the lit one.
-  const extra = pathname.startsWith('/search') ? 'search' : pathname.startsWith('/notifications') ? 'notifications' : pathname.startsWith('/messages') ? 'messages' : null;
+  const itsOwn = pathname.startsWith('/search') ? 'search' : pathname.startsWith('/notifications') ? 'notifications' : pathname.startsWith('/messages') ? 'messages' : null;
+  // A sheet over one of them (Forward, Send a court) leaves it lit: the page under it is still the one you are on.
+  const under = useRef<typeof itsOwn>(null);
+  const sheet = isSheetPath(pathname);
+  if (!sheet) under.current = itsOwn;
+  const extra = itsOwn ?? (sheet ? under.current : null);
   // The + is a toggle: a second tap closes the Create box with its own
   // animation. Mid-post (the box already gone) a tap there does nothing.
   // Read when tapped, so the + hands the bar the same function every time (the bar is drawn again

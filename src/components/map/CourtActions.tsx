@@ -17,6 +17,8 @@ import { TextScale, buttonShape, colors, oneLine, spacing, typography } from '@/
 const MAIN_H = 48;
 /** What sits beside the main button's words: its padding (12 each side in B) and the hit glyph with its gap. */
 const MAIN_CHROME = 12 * 2 + 18 + 8;
+/** Under this, half a narrow phone's row (320 wide), the pair is drawn closer in (tight). */
+const PAIR_ROOM = 160;
 /**
  * How far "Schedule a hit here" may shrink to fit before it says "Schedule a hit": 85% on a phone; on the website,
  * where words never shrink to fit (they would go to a second line, as they did on a 390-wide court page), not at all.
@@ -63,25 +65,31 @@ export function CourtActions({ look, court, place, mapCourt, closed, extras, acc
   // B's half-width button says "Schedule a hit" where "Schedule a hit here" would have to shrink past 85% to fit (a
   // 375pt phone, a bigger Text Size), so it is never cut short with "…" and never much smaller than I'm playing here
   // beside it. Measured: the words at their own width (hidden, below), and the button's room for them.
-  const [fit, setFit] = useState({ words: 0, button: 0 });
-  const fitTo = (key: 'words' | 'button') => (e: LayoutChangeEvent) => {
+  // (The room comes from the row, which never changes: I'm playing here joining it a moment later is counted in the same
+  // draw, or the long words stood on two lines for a frame.)
+  const [fit, setFit] = useState({ words: 0, row: 0 });
+  const fitTo = (key: 'words' | 'row') => (e: LayoutChangeEvent) => {
     const w = Math.ceil(e.nativeEvent.layout.width);
     setFit((was) => (was[key] === w ? was : { ...was, [key]: w }));
   };
-  const short = look === 'B' && fit.words > 0 && fit.button > 0 && fit.words * MAY_SHRINK > fit.button - MAIN_CHROME;
+  const inRow = fit.row > 0 ? fit.row - (flush ? 0 : spacing.lg * 2) : 0;
+  const button = offerPlay && !closed && inRow > 0 ? (inRow - spacing.sm) / 2 : inRow;
+  const short = look === 'B' && fit.words > 0 && button > 0 && fit.words * MAY_SHRINK > button - MAIN_CHROME;
+  // On a narrow phone (320 wide) the pair's words wrapped onto two lines: closer in from the sides, and Schedule's a size down.
+  const tight = look === 'B' && button > 0 && button < PAIR_ROOM;
   const scheduleWords = short ? 'Schedule a hit' : 'Schedule a hit here';
 
   const schedule = closed ? null : (
-    <Pressable accessibilityRole="button" accessibilityLabel={`Schedule a hit at ${court.name}`} onPress={() => playHere(place)} hitSlop={4} onLayout={look === 'B' ? fitTo('button') : undefined}
-      style={({ pressed }) => [styles.main, flush && styles.flushMain, flush && styles.quietMain, look === 'B' && styles.mainInRow, pressed && styles.pressed]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={`Schedule a hit at ${court.name}`} onPress={() => playHere(place)} hitSlop={4}
+      style={({ pressed }) => [styles.main, flush && styles.flushMain, flush && styles.quietMain, look === 'B' && styles.mainInRow, tight && styles.tight, pressed && styles.pressed]}>
       <HitGlyph size={18} color={flush ? colors.text : colors.bg} />
-      <Text {...oneLine(TextScale.TITLE, 0.8)} style={[styles.mainText, flush && styles.quietMainText]}>{scheduleWords}</Text>
+      <Text {...oneLine(TextScale.TITLE, 0.8)} style={[styles.mainText, flush && styles.quietMainText, tight && styles.tightText]}>{scheduleWords}</Text>
     </Pressable>
   );
   // I'm playing here as a button: today's tint and its green dot (a spinner while it asks).
   const playing = offerPlay ? (
     <Pressable accessibilityRole="button" accessibilityLabel="I’m playing here" accessibilityState={{ busy: p.busy }} disabled={p.busy} onPress={startPlaying} hitSlop={4}
-      style={({ pressed }) => [styles.play, look === 'B' ? styles.playBig : styles.playSmall, styles.grow, pressed && styles.pressed]}>
+      style={({ pressed }) => [styles.play, look === 'B' ? styles.playBig : styles.playSmall, styles.grow, tight && styles.tight, pressed && styles.pressed]}>
       {p.busy ? <ActivityIndicator size="small" color={colors.brand} /> : <View style={styles.dot} />}
       <Text {...oneLine(TextScale.TITLE, 0.8)} style={styles.playText}>I’m playing here</Text>
     </Pressable>
@@ -118,7 +126,7 @@ export function CourtActions({ look, court, place, mapCourt, closed, extras, acc
       <View style={[styles.block, flush && styles.flushBlock]} onLayout={measured}>
         <PlayingHereNote p={p} access={access} quiet={flush} />
         {/* Alone (a members-only court has no Schedule; once you're here, no I'm playing here), the one left is full width. */}
-        {schedule || playing ? <View style={[styles.row, flush && styles.flush]}>{schedule}{playing}</View> : null}
+        {schedule || playing ? <View style={[styles.row, flush && styles.flush]} onLayout={fitTo('row')}>{schedule}{playing}</View> : null}
         {/* "Schedule a hit here" at its own width, never seen or read out (see short). */}
         {schedule ? (
           <View pointerEvents="none" style={styles.measure} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
@@ -195,6 +203,8 @@ const styleDefinitions = StyleSheet.create({
   // The main button: the brand's fill, its soft top edge (BrandWash) and the page's one shadow (DESIGN.md, Lift).
   main: { minHeight: MAIN_H, marginHorizontal: spacing.lg, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: spacing.lg, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.text },
   measure: { position: 'absolute', left: 0, right: 0, top: 0, alignItems: 'flex-start', opacity: 0 },
+  tight: { paddingHorizontal: 8, gap: 6 },
+  tightText: { fontSize: buttonShape.smallLabel },
   mainInRow: { flex: 1, minWidth: 0, marginHorizontal: 0, paddingHorizontal: 12 },
   mainText: { ...typography.smallStrong, fontSize: buttonShape.label, color: colors.bg, flexShrink: 1 },
   // I'm playing here, in today's tint with its green dot.
@@ -210,7 +220,7 @@ const styleDefinitions = StyleSheet.create({
   round: { width: buttonShape.smallHeight + 6, height: buttonShape.smallHeight + 6, borderRadius: (buttonShape.smallHeight + 6) / 2, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.borderStrong },
   // B's quiet line under the two big ones.
   smallRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xl, paddingHorizontal: spacing.lg },
-  small: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 36 },
+  small: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36 },
   smallDisc: { width: 32, height: 32, borderRadius: 16, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   smallText: { ...typography.smallStrong, fontSize: buttonShape.smallLabel, color: colors.textMuted },
   // C's three: a round button, its word under it, a third of the card each.

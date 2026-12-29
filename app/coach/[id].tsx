@@ -142,7 +142,7 @@ function CoachDetail() {
       const picked = await pickFromDevice('video');
       if (picked) setVideo(picked);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not open your videos.');
+      setError(e instanceof Error ? e.message : 'Couldn’t open your videos.');
     }
   };
 

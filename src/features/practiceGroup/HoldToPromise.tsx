@@ -118,7 +118,7 @@ export function HoldToPromise({ days, words, label, kept, onPromise, onFinished 
         style={WEB_HOLD}
         {...(Platform.OS === 'web' ? { onContextMenu: (e: { preventDefault: () => void }) => e.preventDefault() } : null)}
       >
-        <Animated.View style={[styles.mark, circle]}>
+        <Animated.View style={circle}>
           <PromiseMark days={days} fill={fill} burst={burst}>
             {made ? (
               <Animated.View entering={FadeIn.duration(260)} style={styles.done}>
@@ -142,9 +142,8 @@ export function HoldToPromise({ days, words, label, kept, onPromise, onFinished 
 const WEB_HOLD = Platform.OS === 'web' ? ({ userSelect: 'none', WebkitTouchCallout: 'none', touchAction: 'none', cursor: 'pointer' } as unknown as ViewStyle) : undefined;
 
 const styleDefinitions = StyleSheet.create({
-  block: { alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm },
+  block: { alignItems: 'center', gap: spacing.md, paddingBottom: spacing.sm },
   words: { ...typography.display, fontSize: 24, lineHeight: 30, color: colors.text, textAlign: 'center' },
-  mark: { marginVertical: spacing.sm },
   done: { alignItems: 'center' },
   count: { ...typography.display, fontSize: 32, lineHeight: 38, color: colors.brandInk, fontVariant: ['tabular-nums'] },
   unit: { ...typography.smallStrong, color: colors.brandInk },
