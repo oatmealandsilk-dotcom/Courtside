@@ -247,6 +247,27 @@ export default function ShareSheet() {
   /** Whether the bottom has changed over since the sheet opened. */
   const swapped = useRef(false);
   const recentOrder = useRef(new Map<string, number>());
+  // The first pick brings the message box and Send, and the list above gives them its room: the face just picked moves
+  // up clear of them, never left half under the list's fade.
+  const list = useRef<ScrollView>(null);
+  const listBox = useRef<View>(null);
+  const listAt = useRef(0);
+  const listTall = useRef(0);
+  const tiles = useRef(new Map<string, View>());
+  const firstPick = useRef<string | null>(null);
+  const keepPickInView = (tall: number) => {
+    const shorter = tall < listTall.current - 1;
+    listTall.current = tall;
+    const face = shorter && firstPick.current ? tiles.current.get(firstPick.current) : undefined;
+    if (!face) return;
+    firstPick.current = null;
+    listBox.current?.measureInWindow((_x, top, _w, height) => {
+      face.measureInWindow((_fx, y, _fw, h) => {
+        const under = y + h + spacing.lg - (top + height);
+        if (h > 0 && under > 0) list.current?.scrollTo({ y: listAt.current + under, animated: true });
+      });
+    });
+  };
   const recent = useMemo(() => {
     for (const t of recentFresh) if (!recentOrder.current.has(t.key)) recentOrder.current.set(t.key, recentOrder.current.size);
     // Your groups stay in front, though they may be read a moment after your chats.
@@ -299,6 +320,7 @@ export default function ShareSheet() {
       return;
     }
     haptics.tap();
+    if (!selected.length) firstPick.current = target.key;
     setSelected((prev) => [...prev, target.key]);
     // Picked from a search: back to the full list, with the pick at its front.
     if (term) setSearch('');
@@ -438,6 +460,7 @@ export default function ShareSheet() {
         accessibilityState={{ checked: on }}
         accessibilityLabel={target.locked ? `${target.name}. Only people they follow can message them` : group ? `${target.name}, group` : target.name}
         onPress={() => toggle(target)}
+        ref={(v: View | null) => { if (v) tiles.current.set(target.key, v); else tiles.current.delete(target.key); }}
         style={[styles.tile, { width: tileWidth }, (target.locked || target.joinFirst) && styles.tileLocked]}
       >
         {({ pressed }) => (
@@ -602,8 +625,8 @@ export default function ShareSheet() {
 
         {/* Your groups as cards, then recent chats and people. The last row melts into the page under a
             short fade (a gradient drawn over the list, nothing faded on a parent), never sliced. */}
-        <View style={styles.list}>
-          <ScrollView style={styles.fill} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.listBody}>
+        <View ref={listBox} collapsable={false} style={styles.list} onLayout={(e) => keepPickInView(e.nativeEvent.layout.height)}>
+          <ScrollView ref={list} onScroll={(e) => { listAt.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={32} style={styles.fill} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.listBody}>
             <View onLayout={(e) => { const w = Math.floor(e.nativeEvent.layout.width); if (w > 0 && w !== gridWidth) setGridWidth(w); }}>
               {groupsShown.length ? <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.section}>Groups</Text> : null}
               {groupsShown.length ? <View style={styles.cards}>{groupsShown.map(card)}</View> : null}
