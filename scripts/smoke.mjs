@@ -751,7 +751,7 @@ const PAGE_HELPERS = String.raw`
         distinct: seen.size,
         words: words.replace(/\s+/g, ' ').trim().slice(0, 160),
         mounted: !!root && root.childElementCount > 0 && all.length > 0,
-        crashed: (all.match(/Something went wrong|Unmatched Route|This screen doesn.t exist|Page could not be found/) || [null])[0],
+        crashed: (all.match(/Something went wrong|Unmatched Route|This screen doesn.t exist|This page isn.t here|Page could not be found/) || [null])[0],
         path: location.pathname + location.search,
       };
     },
