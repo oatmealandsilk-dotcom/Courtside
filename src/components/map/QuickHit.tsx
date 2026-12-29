@@ -4,11 +4,12 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { InkButton, TextAction } from '@/components/plain/Plain';
 import { ChipStrip, Chips } from '@/components/sheet/SheetForm';
+import { useToday } from '@/components/tennis/month/useDays';
 import type { HitRequest } from '@/data/types';
 import { EVERYONE_FRIENDS_LINE, spotsFor } from '@/features/hits/audience';
 import { groupBars } from '@/features/hits/groupHit';
 import { anytimeOn } from '@/features/hits/anytime';
-import { FORMAT_LABEL, hitShort } from '@/features/hits/format';
+import { FORMAT_LABEL, daysAhead, hitShort } from '@/features/hits/format';
 import { markJustPosted } from '@/features/hits/hitTips';
 import { useJoinHit } from '@/features/hits/useJoinHit';
 import { notKnownAdult } from '@/features/players/age';
@@ -53,11 +54,19 @@ export function useQuickHit({ place, here, onPosted, onCancel, onMore }: { place
   onMore: (format: HitRequest['format'], startsAt?: string) => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const { currentUser, currentUserId, actions, feedGroups } = useApp();
-  const days = useMemo(() => Array.from({ length: 4 }, (_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + i); return d; }), []);
-  const today = useMemo(() => HOURS.filter(aheadToday).slice(0, TODAY_COUNT), []);
-  const timesFor = (d: number) => (d === 0 ? today : LATER);
+  // Counted again from the new today when the date changes with the step open.
+  const date = useToday();
+  const days = useMemo(() => Array.from({ length: 4 }, (_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + i); return d; }), [date]); // eslint-disable-line react-hooks/exhaustive-deps
+  const today = useMemo(() => HOURS.filter(aheadToday).slice(0, TODAY_COUNT), [date]); // eslint-disable-line react-hooks/exhaustive-deps
+  // (A time picked last night for the day that is now today stays among today's.)
+  const timesFor = (d: number) => (d !== 0 ? LATER : gone && aheadToday(hour) && !today.includes(hour) ? [...today, hour].sort((a, b) => a - b) : today);
   const pickFor = (d: number) => (d === 0 ? today[0] : LATER_PICK);
-  const [day, setDay] = useState(today.length ? 0 : 1);
+  // The day picked, kept as counted from the day the step opened, so past midnight it is still the same date.
+  const [openedOn] = useState(() => days[0]);
+  const gone = daysAhead(days[0], openedOn);
+  const [dayKept, keepDay] = useState(today.length ? 0 : 1);
+  const day = Math.max(0, dayKept - gone);
+  const setDay = (d: number) => keepDay(d + gone);
   const [hour, setHour] = useState(() => pickFor(today.length ? 0 : 1));
   const [format, setFormat] = useState<HitRequest['format']>('singles');
   const [saving, setSaving] = useState(false);
