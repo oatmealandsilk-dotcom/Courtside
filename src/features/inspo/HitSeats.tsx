@@ -5,6 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import Reanimated, { FadeIn, LayoutAnimationConfig } from 'react-native-reanimated';
 
 import { Avatar } from '@/components/ui';
+import { catchSecondTap } from '@/components/ConfirmHost';
 import { FaceLink } from '@/components/FaceLink';
 import { PaneFade } from '@/components/PickEase';
 import { CourtMapThumb } from '@/components/map/CourtMapThumb';
@@ -131,6 +132,8 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
     learned('join-hit');
     haptics.tap();
     setBusy(true);
+    // Open chat takes this button's place at once: a double tap's second is let go.
+    catchSecondTap();
     const result = await actions.joinHit(hit.id);
     setBusy(false);
     if (result.error) {

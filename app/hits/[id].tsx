@@ -53,8 +53,8 @@ function HitThread() {
   // Ticks once a minute so the countdown stays honest while you read.
   const [, tick] = useState(0);
   useEffect(() => { const timer = setInterval(() => tick((n) => n + 1), 60_000); return () => clearInterval(timer); }, []);
-  // New comments and replies arrive while the page is open.
-  useEffect(() => (id ? actions.watchComments(String(id), 'hit') : undefined), [id, actions]);
+  // New comments and replies arrive while the page is open (asked again once you are signed in: a reload is up before that).
+  useEffect(() => (id ? actions.watchComments(String(id), 'hit') : undefined), [id, actions, currentUserId]);
   // Replies, as in the comment sheet: "Reply" puts "@them " in the box with a
   // "Replying to June Park ×" line above it; each thread stays folded until opened.
   const input = useRef<TextInput>(null);

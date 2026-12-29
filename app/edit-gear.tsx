@@ -25,6 +25,15 @@ export default function EditGear() {
     const g = currentUser.profile.gear;
     setRacket(g?.racket ?? ''); setStrings(g?.strings ?? ''); setTension(g?.tension ?? ''); setShoes(g?.shoes ?? '');
   }, [currentUser]);
+  // Newer gear coming in (changed on another device) fills the boxes not typed in, so Save never puts the old back.
+  const seen = useRef(gear);
+  useEffect(() => {
+    const was = seen.current;
+    seen.current = gear;
+    if (was === gear || !filled.current) return;
+    const fresh = (key: keyof NonNullable<typeof gear>, now: string, set: (v: string) => void) => { if (now === (was?.[key] ?? '')) set(gear?.[key] ?? ''); };
+    fresh('racket', racket, setRacket); fresh('strings', strings, setStrings); fresh('tension', tension, setTension); fresh('shoes', shoes, setShoes);
+  }, [gear]); // eslint-disable-line react-hooks/exhaustive-deps
   const tidy = (v: string) => v.trim().slice(0, 80) || undefined;
   // Typed and not saved: going back asks first (AskBeforeLeaving), except as Save itself goes back.
   const leaving = useRef(false);

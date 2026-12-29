@@ -19,6 +19,7 @@ import { notKnownAdult } from '@/features/players/age';
 import { openPlacePicker } from '@/features/places/picker';
 import { TagPlayers } from '@/components/TagPlayers';
 import { EditPhotos } from '@/features/posts/EditPhotos';
+import { clearUnsavedEdit, peekUnsavedEdit } from '@/features/posts/unsavedEdit';
 import { hasMedia, hasMoreThanMedia } from '@/features/posts/postMedia';
 import { Button, EmptyState, Field, Toggle } from '@/components/ui';
 import { canBeFeatured } from '@/features/compose/featuring';
@@ -48,15 +49,20 @@ export default function EditPost() {
   const post = isQuestion ? undefined : posts.find((p) => p.id === id);
   const question = isQuestion ? questions.find((q) => q.id === id) : undefined;
   const mine = (post?.authorId ?? question?.authorId) === currentUserId;
+  // An edit of it that didn't save: the boxes open with what was typed then, not with the old words.
+  const [kept] = useState(() => peekUnsavedEdit(id));
+  useEffect(() => clearUnsavedEdit(id), [id]);
+  const fromPost = post && { ...post, ...kept };
+  const fromQuestion = question && { ...question, ...kept };
 
   // A session post made with a title (Dec 9): its title and its description, each in its own box (postTitle).
   const titled = !!post && editsAsTitle(post);
-  const [body, setBody] = useState((post && titled ? postWords(post).description : post?.body) ?? question?.body ?? '');
-  const [postTitle, setPostTitle] = useState(post && titled ? postWords(post).title ?? '' : '');
-  const [title, setTitle] = useState(question?.title ?? '');
-  const [tagged, setTagged] = useState<string[]>(post?.taggedUserIds ?? []);
-  const [location, setLocation] = useState(post?.location ?? '');
-  const [court, setCourt] = useState<TaggedCourt | null>(post?.court ?? null);
+  const [body, setBody] = useState((fromPost && titled ? postWords(fromPost).description : fromPost?.body) ?? fromQuestion?.body ?? '');
+  const [postTitle, setPostTitle] = useState(fromPost && titled ? postWords(fromPost).title ?? '' : '');
+  const [title, setTitle] = useState(fromQuestion?.title ?? '');
+  const [tagged, setTagged] = useState<string[]>(fromPost?.taggedUserIds ?? []);
+  const [location, setLocation] = useState(fromPost?.location ?? '');
+  const [court, setCourt] = useState<TaggedCourt | null>(fromPost?.court ?? null);
   const [feature, setFeature] = useState(post ? post.featureOk !== false : true);
   // A court goes on a post only for someone known to be an adult (owner
   // decision 7), and never on a group-only post (the server keeps those off

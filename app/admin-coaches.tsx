@@ -20,7 +20,7 @@ import { colors, font, spacing, typography } from '@/theme';
 import { PRESS_DIM } from '@/theme/press';
 import { corner } from '@/theme/look';
 
-type Payments = { stripe: boolean; live: boolean; webhook: boolean; feePercent: number } | 'off' | null;
+type Payments = { stripe: boolean; live: boolean; webhook: boolean; feePercent: number } | 'off' | 'failed' | null;
 
 /**
  * Admin: coach applications, with everything the applicant sent and the two
@@ -42,7 +42,11 @@ export default function AdminCoaches() {
   const load = useCallback(async () => {
     setError('');
     try { setApps(await actions.loadAllApplications()); setFailed(false); } catch { setFailed(true); }
-    try { setPayments(await remote.paymentsAdminStatus()); } catch { setPayments('off'); }
+    try { setPayments(await remote.paymentsAdminStatus()); } catch (e) {
+      // 'off' only when the server says so; a call that failed leaves what was known.
+      const off = (e as { off?: boolean }).off === true;
+      setPayments((was) => (off ? 'off' : was ?? 'failed'));
+    }
   }, [actions]);
   useEffect(() => { if (currentUser?.isAdmin) void load(); }, [currentUser?.isAdmin, load]);
 
@@ -79,22 +83,26 @@ export default function AdminCoaches() {
   const decided = (apps ?? []).filter((a) => a.status === 'approved' || a.status === 'rejected');
   const list = tab === 'waiting' ? waiting : decided;
 
+  const known = payments && payments !== 'off' && payments !== 'failed' ? payments : null;
+
   return (
     <Screen title="Coaches and payments" compactTitle onBack={() => goBack()} onRefresh={load}>
       {/* ------------------------------------------------------- payments */}
       <View style={styles.status}>
-        <Ionicons name={payments && payments !== 'off' && payments.webhook ? 'checkmark-circle' : 'card-outline'} size={20} color={payments && payments !== 'off' && payments.webhook ? colors.success : colors.textMuted} />
+        <Ionicons name={known?.webhook ? 'checkmark-circle' : 'card-outline'} size={20} color={known?.webhook ? colors.success : colors.textMuted} />
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={styles.statusTitle}>
-            {payments === null ? 'Checking payments…' : payments === 'off' ? 'Payments are off' : payments.webhook ? `Payments are on${payments.live ? '' : ' · test mode'}` : 'Payments need one more step'}
+            {payments === null ? 'Checking payments…' : payments === 'off' ? 'Payments are off' : payments === 'failed' ? 'Couldn’t check payments' : payments.webhook ? `Payments are on${payments.live ? '' : ' · test mode'}` : 'Payments need one more step'}
           </Text>
           <Text style={styles.meta}>
             {payments === 'off' ? 'Add Stripe’s secret key in Supabase to turn them on.'
+              : payments === 'failed' ? 'Check your connection and try again.'
               : payments && !payments.webhook ? 'So Stripe can tell CourtSide when a booking is paid, even if the player closes the page.'
               : payments ? `CourtSide keeps ${payments.feePercent}% of each booking.` : ''}
           </Text>
         </View>
-        {payments && payments !== 'off' && !payments.webhook ? <Button label="Finish" onPress={finishStripe} loading={busy === 'stripe'} /> : null}
+        {known && !known.webhook ? <Button label="Finish" onPress={finishStripe} loading={busy === 'stripe'} />
+          : payments === 'failed' ? <Button label="Try again" variant="secondary" onPress={() => { setPayments(null); void load(); }} /> : null}
       </View>
 
       <SegmentedControl slide calm segments={[{ value: 'waiting', label: waiting.length ? `Waiting · ${waiting.length}` : 'Waiting' }, { value: 'decided', label: 'Decided' }]} value={tab} onChange={setTab} />

@@ -31,7 +31,7 @@ import { StreakFlame } from '@/components/StreakFlame';
 import { shownStreak } from '@/features/practice/streakFlame';
 import { useApp } from '@/store/AppContext';
 import { openGridTile } from '@/features/posts/openTile';
-import { taggedPosts } from '@/features/posts/personPosts';
+import { isClipPost, taggedPosts } from '@/features/posts/personPosts';
 import { usePostsOf } from '@/features/posts/useLoads';
 import { InboxButton, NotificationButton, UnreadBadge } from '@/components/InboxButton';
 import { ROUND, ROUND_GAP, TopRoundIcon } from '@/features/topBar/TopBar';
@@ -96,7 +96,7 @@ function linkParts(styles: { linkLead: ViewStyle; linkBody: ViewStyle; linkLine:
 
 /** Whether a post of yours belongs in a section of the grid: Posts has every one but a session with no photo or clip (sessionOnly: those are Activity's alone), Clips the clips, Activity those carrying a hit's or a match's numbers. */
 function inSection(p: Post, section: string): boolean {
-  return section === 'Clips' ? p.kind === 'clip' : section === 'Activity' ? !!p.session && hasSessionStats(p.session) : !sessionOnly(p);
+  return section === 'Clips' ? isClipPost(p) : section === 'Activity' ? !!p.session && hasSessionStats(p.session) : !sessionOnly(p);
 }
 
 function Profile({ previewSection }: { previewSection?: string } = {}) {
@@ -189,7 +189,7 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  // How many of each, shown beside the section names.
  const counts: Record<typeof TABS[number], number> = {
    Posts: own.filter(p => inSection(p, 'Posts')).length,
-   Clips: own.filter(p => p.kind === 'clip').length,
+   Clips: own.filter(isClipPost).length,
    Activity: own.filter(p => inSection(p, 'Activity')).length,
    Tagged: tagged.length,
  };
@@ -234,7 +234,7 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
        {/* Several photos: the stacked mark, where a clip has its play mark. */}
        <CarouselMark post={p} inset={PROFILE_POLISH ? TILE_MARK_CENTRED : undefined}/>
        {/* White on a picture or a session tile; on the pale text tile, the muted ink, so it still shows. */}
-       {p.kind==='clip' && (() => { const bare = !p.thumbnailUrl && !(p.session && hasSessionStats(p.session) && !p.imageUrl && !p.videoUrl); return <Ionicons name="play" size={14} color={bare ? colors.textMuted : '#FFFFFF'} style={[styles.tilePlay, bare && styles.tilePlayFlat, PROFILE_POLISH && styles.tilePlayCentred]}/>; })()}
+       {isClipPost(p) && (() => { const bare = !p.thumbnailUrl && !(p.session && hasSessionStats(p.session) && !p.imageUrl && !p.videoUrl); return <Ionicons name="play" size={14} color={bare ? colors.textMuted : '#FFFFFF'} style={[styles.tilePlay, bare && styles.tilePlayFlat, PROFILE_POLISH && styles.tilePlayCentred]}/>; })()}
        {/* Views, bottom left, the way Reels and TikTok grids show them. */}
        {(p.videoUrl || p.kind === 'clip') && (p.views ?? 0) > 0 ? <TileViews views={p.views ?? 0} inset={PROFILE_POLISH ? TILE_VIEWS_INSET : undefined} /> : null}
        {/* Pinned, top left; the tile's own label says "pinned" to a screen reader. */}

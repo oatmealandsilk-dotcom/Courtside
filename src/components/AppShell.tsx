@@ -7,7 +7,7 @@ import { PracticeDaysAsk } from './PracticeDaysAsk';
 import { catchUpNow } from '@/theme/catchUp';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState, Platform, View, type GestureResponderEvent } from 'react-native';
-import { goBack, goHome, openedFromSetup, setRootNavigation } from '@/lib/goBack';
+import { goBack, goHome, openedFromSetup, setRootNavigation, takeEscape } from '@/lib/goBack';
 import { router, useGlobalSearchParams, useNavigationContainerRef, usePathname, useSegments } from 'expo-router';
 import { NavBar, useNavBarPrepare } from './NavBar';
 import { setInstantExit } from '@/features/navigation/instantExit';
@@ -183,7 +183,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       if (isTourOpen()) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
-      if (e.key === 'Escape' && SHEETS.has(pathname)) { e.preventDefault(); goBack('/'); return; }
+      if (e.key === 'Escape' && SHEETS.has(pathname)) { e.preventDefault(); if (!takeEscape()) goBack('/'); return; }
       if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && TAB_ORDER.includes(pathname) && !e.metaKey && !e.altKey) {
         const next = TAB_ORDER[TAB_ORDER.indexOf(pathname) + (e.key === 'ArrowRight' ? 1 : -1)];
         if (next) { e.preventDefault(); if (next === paths.discuss) askForCommunityMap(); noteTabSwitch(); router.navigate(next); }
@@ -566,8 +566,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // nor Settings and the account pages, where logging out is.
   const accountAway = isSupabaseConfigured && ready && authResolved && !!currentUserId && !remoteLoaded && !snapshotShown && !hideEverywhere && !onSplash && !detour
     && segments[0] !== '(auth)' && !['/settings', '/account', '/accounts', '/help', '/about', '/privacy-center'].includes(pathname) && !isPublicPath(pathname) && !/^\/messages\/(?!new|group)[^/]+$/.test(pathname);
+  // Whether two friends are asked for is not known for a moment after setup. A shared link waits for that, or the page that
+  // asks would take its place; a few seconds at most, for when it can't be found out.
+  const threeUnknown = THREE_LOCKS && !!currentUserId && !isGuest && three.waiting === undefined && !linkFirst;
+  const [threeLate, setThreeLate] = useState(false);
+  useEffect(() => {
+    if (!threeUnknown) { setThreeLate(false); return undefined; }
+    const t = setTimeout(() => setThreeLate(true), 8000);
+    return () => clearTimeout(t);
+  }, [threeUnknown]);
   // Signed up from a shared link: once in, the app opens on what they were looking at.
-  useShareLanding({ pathname, held: !!detour });
+  useShareLanding({ pathname, held: !!detour || (threeUnknown && !threeLate) });
   // The phone's own "Workout detected" alert (build 15): kept in step with the switches, and its tap opens Log it.
   useWorkoutWatch({ settled: !detour && !onSplash });
   // Court detection (Dec 22): watches the nearest courts again on each open, and looks while open; off until switched on.

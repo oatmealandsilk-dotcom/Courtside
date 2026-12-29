@@ -50,6 +50,8 @@ const FONT = "Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,
 const SHARE_BASE = 'https://courtsidebase.com/';
 const BETA_LINK = Deno.env.get('BETA_LINK') ?? 'https://apps.apple.com/us/app/courtside-tennis-community/id6816828306';
 const BETA_LIVE = Deno.env.get('BETA_LIVE') === 'on';
+/** The last line of every letter: how to get off the list (the privacy page says the same). */
+const LEAVE = "Don't want these? Reply with unsubscribe, or write to support@courtsidebase.com, and we'll take you off the list.";
 /** Welcome emails a day, everyone together. */
 const DAILY_CAP = Math.max(1, Number(Deno.env.get('WAITLIST_DAILY_CAP')) || 150);
 /** Welcome emails an hour asked for from one internet address. */
@@ -77,7 +79,9 @@ ${link}
 
 Also, who's your GOAT? Reply and tell me, I'm curious.
 
-Robert`;
+Robert
+
+${LEAVE}`;
   // A personal note in the app's own look: the cream page, the warm glow and
   // the name across the top, the words straight on the page, one picture, one link.
   const p = (inner: string) => `<p style="margin:0 0 18px;font-size:16px;line-height:1.6;color:#3A3A33">${inner}</p>`;
@@ -100,7 +104,7 @@ ${p('If you want in sooner, share your link. Everyone who joins with it pushes y
 ${p('Also, who&rsquo;s your GOAT? Reply and tell me, I&rsquo;m curious.')}
 <p style="margin:26px 0 0;font-size:16px;line-height:1.5;color:#24251F">Robert</p>
 </td></tr>
-<tr><td style="padding:36px 28px 40px;font-family:${FONT};font-size:12px;line-height:1.6;color:#8A8577">You&rsquo;re getting this because you joined the CourtSide waitlist at courtsidebase.com.</td></tr>
+<tr><td style="padding:36px 28px 40px;font-family:${FONT};font-size:12px;line-height:1.6;color:#8A8577">You&rsquo;re getting this because you joined the CourtSide waitlist at courtsidebase.com. ${LEAVE}</td></tr>
 </table></td></tr></table>
 </body></html>`;
   return { text, html };
@@ -123,7 +127,9 @@ It's brand new, so if something looks off, reply with a screenshot and I'll fix 
 
 Also, share it with anyone you play with. It's way more fun when your friends are on it.
 
-Robert`;
+Robert
+
+${LEAVE}`;
   const p = (inner: string) => `<p style="margin:0 0 18px;font-size:16px;line-height:1.6;color:#3A3A33">${inner}</p>`;
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light only">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet"></head>
@@ -143,26 +149,37 @@ ${p('It&rsquo;s brand new, so if something looks off, reply with a screenshot an
 ${p('Also, share it with anyone you play with. It&rsquo;s way more fun when your friends are on it.')}
 <p style="margin:26px 0 0;font-size:16px;line-height:1.5;color:#24251F">Robert</p>
 </td></tr>
-<tr><td style="padding:36px 28px 40px;font-family:${FONT};font-size:12px;line-height:1.6;color:#8A8577">You&rsquo;re getting this because you joined the CourtSide waitlist at courtsidebase.com.</td></tr>
+<tr><td style="padding:36px 28px 40px;font-family:${FONT};font-size:12px;line-height:1.6;color:#8A8577">You&rsquo;re getting this because you joined the CourtSide waitlist at courtsidebase.com. ${LEAVE}</td></tr>
 </table></td></tr></table>
 </body></html>`;
   return { text, html };
 }
 
-/** One email through Resend. */
-function send(to: string, subject: string, text: string, html: string) {
-  return fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: { authorization: `Bearer ${RESEND}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ from: FROM, to: [to], subject, text, html, ...(REPLY_TO ? { reply_to: REPLY_TO } : {}) }),
-  });
+/**
+ * One email through Resend; whether it went, and the answer's status. A call that breaks off is a failure like any
+ * other (599), so the claim is given back. `key` is this person and this letter: tried again within a day, Resend never
+ * sends a second copy, and its 409 means the first one went.
+ */
+async function send(key: string, to: string, subject: string, text: string, html: string): Promise<{ ok: boolean; status: number }> {
+  try {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${RESEND}`, 'content-type': 'application/json', 'idempotency-key': key },
+      body: JSON.stringify({ from: FROM, to: [to], subject, text, html, ...(REPLY_TO ? { reply_to: REPLY_TO } : {}) }),
+    });
+    await res.body?.cancel();
+    return { ok: res.ok || res.status === 409, status: res.status };
+  } catch (e) {
+    console.error('[waitlist-welcome] send', String(e));
+    return { ok: false, status: 599 };
+  }
 }
 
 /** The beta email to one claimed row; gives the claim back if the send fails. */
 async function invite(row: { id: string; email: string; name: string | null }) {
   const first = row.name ? (String(row.name).trim().split(/\s+/)[0].replace(/[^\p{L}'-]/gu, '').slice(0, 30) || null) : null;
   const { text, html } = betaLetter(first);
-  const res = await send(row.email, "CourtSide is on the App Store 🎾", text, html);
+  const res = await send(`waitlist-app-${row.id}`, row.email, "CourtSide is on the App Store 🎾", text, html);
   if (!res.ok) {
     await admin.from('waitlist').update({ beta_invited_at: null }).eq('id', row.id);
     return `resend ${res.status}`;
@@ -190,7 +207,7 @@ async function welcome(row: { id: string; email: string; name: string | null }) 
   const first = row.name ? (String(row.name).trim().split(/\s+/)[0].replace(/[^\p{L}'-]/gu, '').slice(0, 30) || null) : null;
   const { text, html } = letter(first, place, link);
 
-  const res = await send(row.email, `you're #${place} on CourtSide`, text, html);
+  const res = await send(`waitlist-welcome-${row.id}`, row.email, `you're #${place} on CourtSide`, text, html);
   if (!res.ok) {
     // Give the send back, so a fixed key or domain can try again for this person.
     await admin.from('waitlist').update({ welcomed_at: null }).eq('id', row.id);
@@ -222,6 +239,9 @@ async function backfill(body: { token?: string; dry?: boolean; limit?: number })
   return json({ sent, failed, waiting: await waiting() });
 }
 
+/** Rows read at a time. */
+const PAGE = 1000;
+
 /** Whether the request comes from someone signed in as a CourtSide admin. */
 async function callerIsAdmin(req: Request) {
   const bearer = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ?? '';
@@ -235,9 +255,14 @@ async function callerIsAdmin(req: Request) {
 /** The beta email to everyone on the list who has not had it, top of the list first. */
 async function betaInvites(req: Request, body: { dry?: boolean; limit?: number }) {
   if (!(await callerIsAdmin(req))) return json({ error: 'not allowed' }, 403);
-  const { data, error } = await admin.from('waitlist').select('id, email, name, referred_by, created_at, beta_invited_at');
-  if (error) return json({ error: 'run migration 50 (beta invites) first' }, 500);
-  const rows = (data ?? []) as { id: string; email: string; name: string | null; referred_by: string | null; created_at: string; beta_invited_at: string | null }[];
+  // A page at a time: one read stops at 1,000 rows.
+  const rows: { id: string; email: string; name: string | null; referred_by: string | null; created_at: string; beta_invited_at: string | null }[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await admin.from('waitlist').select('id, email, name, referred_by, created_at, beta_invited_at').order('id').range(from, from + PAGE - 1);
+    if (error) return json({ error: 'run migration 50 (beta invites) first' }, 500);
+    rows.push(...(data ?? []));
+    if ((data ?? []).length < PAGE) break;
+  }
   // The list's own order: most friends brought first, then earliest to join (see join_waitlist).
   const code = (id: string) => id.replace(/-/g, '').slice(0, 8);
   const brought = new Map<string, number>();

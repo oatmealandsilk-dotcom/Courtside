@@ -430,10 +430,18 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
   // follows the start when it is cut elsewhere.
   const coverFrom = useRef(initial?.cover ? initial.coverFrom : media.coverFrom);
   const coverFollows = useRef(!(initial?.cover ?? media.thumbnailUrl) || sameMoment(coverFrom.current, initial?.trimStart));
+  // The picture still being cut for the last moment picked: Next waits for it, and an earlier one landing late is let go.
+  const coverCut = useRef<Promise<string | undefined> | null>(null);
   const settleCover = (time: number) => {
     if (!media.uri) return;
     coverRepicked.current = true;
-    framesAt(media.uri, [time], 1080).then((got) => { if (got[0]) { setCover(got[0].uri); coverFrom.current = time; coverFollows.current = false; } });
+    const cut: Promise<string | undefined> = framesAt(media.uri, [time], 1080).then((got) => {
+      if (coverCut.current !== cut) return undefined;
+      coverCut.current = null;
+      if (got[0]) { setCover(got[0].uri); coverFrom.current = time; coverFollows.current = false; }
+      return got[0]?.uri;
+    });
+    coverCut.current = cut;
   };
   const scrubTo = (time: number) => {
     const [a, b] = rangeRef.current;
@@ -851,7 +859,11 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
   const done = async () => {
     if (isVideo) {
       const trimmed = duration && (range[0] > 0.05 || range[1] < duration - 0.05);
-      let poster = cover ?? media.thumbnailUrl;
+      // The cover is the frame on screen: one picked a moment ago is cut before the clip goes on.
+      if (settleTimer.current) { clearTimeout(settleTimer.current); settleTimer.current = null; settleCover(coverAtRef.current); }
+      let picked = cover;
+      while (coverCut.current) { setBusy(true); picked = (await coverCut.current) ?? picked; }
+      let poster = picked ?? media.thumbnailUrl;
       // Nobody picked one: the clip's first kept frame, cut at full size (a browser's pick comes with a small one, of the
       // file's start), and cut again when the start has moved since the last time here.
       const start = trimmed ? Number(range[0].toFixed(2)) : 0;
@@ -872,7 +884,7 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
         volume: !muted && volume > 0 && volume < 1 ? Number(volume.toFixed(2)) : undefined,
         speed: speed !== 1 ? speed : undefined,
         crop: cropChanged ? { scale: Number(crop.scale.toFixed(3)), x: Number(crop.x.toFixed(4)), y: Number(crop.y.toFixed(4)) } : undefined,
-        coverAt: !follows && cover !== media.thumbnailUrl ? coverAt : undefined,
+        coverAt: !follows && picked !== media.thumbnailUrl ? coverAt : undefined,
       });
     } else {
       if (!photoTouched || !nat || !media.uri) {
@@ -909,7 +921,7 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
       scrubTo(at);
       // The cover is cut once the keys stop, not on every press.
       if (settleTimer.current) clearTimeout(settleTimer.current);
-      settleTimer.current = setTimeout(() => settleCover(coverAtRef.current), 250);
+      settleTimer.current = setTimeout(() => { settleTimer.current = null; settleCover(coverAtRef.current); }, 250);
       return;
     }
     head.value = at;

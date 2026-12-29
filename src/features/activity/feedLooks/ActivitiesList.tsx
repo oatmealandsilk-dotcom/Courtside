@@ -2674,6 +2674,8 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   const askedSessions = useRef(0);
   const askedAt = useRef<number | null>(null);
   const tries = useRef(0);
+  // The end reached again, in the rows of a page still held (`asking`): see onEnd.
+  const endAgain = useRef(false);
   const [landed, setLanded] = useState(0);
   const loadMore = useCallback(() => {
     if (asking.current) return;
@@ -2707,7 +2709,9 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
     if (!landed || askedAt.current === null) return;
     const before = askedAt.current;
     askedAt.current = null;
-    if (rows.length > before) { tries.current = 0; setLoading(false); return; }
+    const again = endAgain.current;
+    endAgain.current = false;
+    if (rows.length > before) { tries.current = 0; setLoading(false); if (again) loadMore(); return; }
     if (!moreRef.current) { setEnded(true); setLoading(false); return; }
     // (5B, the iPhone's Community) Sessions came, all into a drop-down (a week's, or a day's row already there): the
     // list is no longer, so it asks on, but that was no quiet page: the run's count starts over. A week folded into one
@@ -2722,7 +2726,12 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   // A pull or a new page from elsewhere can bring more back.
   useEffect(() => { if (pagedMore) setEnded(false); else if (paging && !asking.current) setEnded(true); }, [pagedMore]); // eslint-disable-line react-hooks/exhaustive-deps
   /** The end of the list reached: the next page, unless a run of quiet pages stopped it (then the row's tap asks). */
-  const onEnd = useCallback(() => { if (!stalledRef.current) loadMore(); }, [loadMore]);
+  const onEnd = useCallback(() => {
+    if (stalledRef.current) return;
+    // Already past the page that is still being let go of: asked once it has, as the list says so once a length.
+    if (asking.current && askedAt.current !== null && lenRef.current > askedAt.current) endAgain.current = true;
+    loadMore();
+  }, [loadMore]);
   /** A pull brought the newest again: the run's count starts over. */
   const reopen = useCallback(() => {
     tries.current = 0; stalledRef.current = false; setStalled(false); setFailed(false);

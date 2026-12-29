@@ -194,9 +194,10 @@ async function forgetLocalSession() {
 // No style, hand, backhand or court (Dec 15, owner: "Start with nothing picked"): a profile that never had them
 // picked shows none, rather than an all-court, right-handed, two-handed, hard-court player nobody said they were.
 // No fitness either (Dec 15, the same evening): never a Recreational nobody picked. One saved before stays.
+// And no rating: 0 is "none given" everywhere (ratingHidden), never a level nobody said.
 export const emptyProfile: PlayerProfile = {
   skillSystem: 'NTRP',
-  rating: 3,
+  rating: 0,
   goals: [],
   constraints: [],
   tournaments: [],
@@ -333,6 +334,8 @@ type PostRow = {
   /** One of those held back until its player chooses who sees them (migration 193). */
   auto_held?: boolean | null;
   post_likes?: { user_id: string }[]; post_saves?: { user_id: string }[]; comments?: { id: string; parent_id?: string | null }[];
+  /** On a very busy post, how many likes and comments there are past the ones that came (wholeCounts). */
+  likes_more?: number; comments_more?: number;
 } & RemovedColumns;
 type CommentRow = {
   id: string; post_id: string; author_id: string; body: string; created_at: string; image_url?: string | null;
@@ -372,10 +375,13 @@ function media(url: string | null | undefined): string | undefined {
  * rule, so the server takes the rating from it, and may carry the link a high rating needs; before it (or with your
  * check not read), neither, and a link is never put on the public profile.
  */
-function profileToSend(profile: Partial<PlayerProfile>): Partial<PlayerProfile> & { ratingCheckLive?: true } {
+function profileToSend(profile: Partial<PlayerProfile>, withRating = true): Partial<PlayerProfile> & { ratingCheckLive?: true } {
   // The Verified and Not verified marks are the server's too (migration 250): never sent.
   const { ratingClaim: _c, ratingApproved: _a, ratingCheck: _m, ratingUnverified: _u, ratingVerified: _v, ratingProofLink, ...rest } = profile;
-  if (!ratingGateLive) return rest;
+  // None given is left out, as it is on a profile that never had one.
+  if (rest.rating !== undefined && !(rest.rating > 0)) delete rest.rating;
+  // One that does not touch the rating (`withRating` false) says nothing about it: an open check stays as it is.
+  if (!ratingGateLive || !withRating) return rest;
   return { ...rest, ...(ratingProofLink ? { ratingProofLink } : {}), ratingCheckLive: true };
 }
 
@@ -419,6 +425,39 @@ export const POST_PAGE = 40;
 /** A group's feed comes a page of this many at a time (group_feed, migration 74). */
 const GROUP_PAGE = 20;
 type FullPostRow = PostRow & { comments?: CommentRow[] };
+/** The most rows the server hands back of one list, the lists inside a post included. */
+const LIST_LIMIT = 1000;
+/** Ids that only count: likes, comments and replies there are but the app does not hold. No row has such an id. */
+const standIns = (n: number | undefined): ID[] => Array.from({ length: Math.min(Math.max(n ?? 0, 0), 99_999) }, (_, i) => `more-${i}`);
+export const isStandIn = (id: ID) => id.startsWith('more-');
+/**
+ * A very busy post comes with its likes and comments cut at LIST_LIMIT, in no set order. Its newest are asked for on
+ * their own, with how many there are and whether you are one of them, so the counts are true and your like and the
+ * newest comments always show. The older comments come when its comments are opened (fetchAllComments).
+ */
+async function wholeCounts(rows: FullPostRow[], me: ID | null): Promise<void> {
+  const db = need();
+  await Promise.all(rows.flatMap((row) => [
+    ...((row.post_likes?.length ?? 0) < LIST_LIMIT ? [] : [(async () => {
+      const [newest, mine] = await Promise.all([
+        db.from('post_likes').select('user_id', { count: 'exact' }).eq('post_id', row.id).order('created_at', { ascending: false }).limit(LIST_LIMIT),
+        me ? db.from('post_likes').select('user_id').eq('post_id', row.id).eq('user_id', me).limit(1) : null,
+      ]);
+      if (newest.error || !newest.data) return;
+      // Oldest first, as the likes of any post are kept.
+      const likes = [...newest.data].reverse() as { user_id: string }[];
+      if (mine?.data?.length && !likes.some((l) => l.user_id === me)) likes.unshift({ user_id: me! });
+      row.post_likes = likes;
+      row.likes_more = (newest.count ?? 0) - likes.length;
+    })()]),
+    ...((row.comments?.length ?? 0) < LIST_LIMIT ? [] : [(async () => {
+      const { data, count, error } = await db.from('comments').select('*, comment_likes(user_id)', { count: 'exact' }).eq('post_id', row.id).order('created_at', { ascending: false }).limit(LIST_LIMIT);
+      if (error || !data) return;
+      row.comments = data as CommentRow[];
+      row.comments_more = (count ?? 0) - data.length;
+    })()]),
+  ]));
+}
 /**
  * Rows to the posts and comments the app holds. A post an admin took down
  * comes back only to its author and to admins (the database decides), and
@@ -434,6 +473,7 @@ function toPosts(rows: FullPostRow[]): { posts: Post[]; comments: Comment[] } {
  */
 async function toPostsHeld(rows: FullPostRow[]): Promise<{ posts: Post[]; comments: Comment[] }> {
   const me = heldOwner();
+  await wholeCounts(rows, me);
   if (me) await learnHeld(sinceHeldRead(rows.filter((row) => row.author_id === me).flatMap((row) => ((row.comments ?? []) as CommentRow[]).filter((c) => c.author_id !== me))));
   return toPosts(rows);
 }
@@ -521,9 +561,9 @@ const postOf = (row: PostRow): Post => withRemoved<Post>({
   taggedUserIds: row.tagged_user_ids?.length ? row.tagged_user_ids : undefined,
   match: row.match ?? undefined,
   session: trustedSession(row.session),
-  likedBy: (row.post_likes ?? []).map((l) => l.user_id),
+  likedBy: [...standIns(row.likes_more), ...(row.post_likes ?? []).map((l) => l.user_id)],
   // One your Hidden words hid (migration 117), or a reply under it, is not counted for you, its owner.
-  commentIds: (row.comments ?? []).filter((c) => !heldHere(c.id, c.parent_id)).map((c) => c.id),
+  commentIds: [...standIns(row.comments_more), ...(row.comments ?? []).filter((c) => !heldHere(c.id, c.parent_id)).map((c) => c.id)],
   tags: row.tags ?? [],
   views: row.views,
   shares: row.shares,
@@ -576,6 +616,15 @@ const toStoryComment = (row: NonNullable<StoryRow['story_comments']>[number]): C
   parentId: row.parent_id ?? undefined,
   replyToId: row.reply_to_id ?? undefined,
 }, row), row.id);
+
+/** What a search asks of the server: the words in any of these columns, or as a tag. Null when too little was typed. */
+function searchFor(term: string, columns: string[]): string | null {
+  const words = term.trim().replace(/^#/, '');
+  const like = words.replace(/[%_*,.:()"'\\]/g, '_');
+  if (like.replace(/_/g, '').length < 2) return null;
+  const tag = words.toLowerCase().replace(/[^\p{L}\p{N}_-]/gu, '');
+  return [...columns.map((c) => `${c}.ilike.%${like}%`), ...(tag ? [`tags.cs.{${tag}}`] : [])].join(',');
+}
 
 /** How many comment watches have opened, for unique channel names. */
 let commentWatches = 0;
@@ -950,7 +999,7 @@ const toCourtReview = (r: CourtReviewRow): CourtReview => ({
   ...(r.from_hit ? { fromHit: r.from_hit } : {}),
   updatedAt: r.updated_at,
 });
-interface QuestionRow extends RemovedColumns { id: string; author_id: string; title: string; body: string; topic: string; tags: string[]; votes: number; voted_by: Record<string, 1 | -1>; accepted_answer_id: string | null; edited_at: string | null; created_at: string; media_url?: string | null; media_kind?: 'photo' | 'video' | null; media_thumb?: string | null }
+interface QuestionRow extends RemovedColumns { /** How many replies it has past the ones that came (replyCounts). */ answers_more?: number; id: string; author_id: string; title: string; body: string; topic: string; tags: string[]; votes: number; voted_by: Record<string, 1 | -1>; accepted_answer_id: string | null; edited_at: string | null; created_at: string; media_url?: string | null; media_kind?: 'photo' | 'video' | null; media_thumb?: string | null }
 interface AnswerRow extends RemovedColumns { id: string; question_id: string; author_id: string; parent_answer_id: string | null; body: string; votes: number; voted_by: Record<string, 1 | -1>; from_coach: boolean; created_at: string; media_url?: string | null; media_kind?: 'photo' | 'video' | null; media_thumb?: string | null }
 interface CoachQuestionRow extends RemovedColumns { id: string; author_id: string; title: string; body: string; specialty: string; video_url: string | null; media_label: string | null; resolved: boolean; created_at: string }
 interface CoachReplyRow extends RemovedColumns { id: string; question_id: string; coach_user_id: string; body: string; helpful_by: string[]; created_at: string }
@@ -1006,11 +1055,45 @@ function withPolls(questions: Question[], polls: PollRow[], mine: { question_id:
     return p ? { ...q, poll: { options: p.options, counts: (p.counts ?? []).slice(0, p.options.length), myVote: myVote.get(q.id) } } : q;
   });
 }
+/** How many threads come on open, the newest of every topic; older ones come a page at a time (fetchOlderThreads). */
+export const FIRST_THREADS = 300;
+const THREAD_PAGE = 50;
+/** How many of a thread's replies come with it, the newest; all of them load when it is opened. */
+const THREAD_REPLIES = 100;
+type ThreadRow = QuestionRow & { answers?: AnswerRow[] };
+const newestThreads = () => need().from('questions').select('*, answers(*)').order('created_at', { ascending: false })
+  .order('created_at', { referencedTable: 'answers', ascending: false })
+  .limit(THREAD_REPLIES, { referencedTable: 'answers' });
+/** How many replies a thread has when more than came with it, so its card says the true number. */
+async function replyCounts(rows: ThreadRow[]): Promise<void> {
+  await Promise.all(rows.filter((r) => (r.answers?.length ?? 0) >= THREAD_REPLIES).map(async (r) => {
+    const { count, error } = await need().from('answers').select('id', { count: 'exact', head: true }).eq('question_id', r.id);
+    if (!error) r.answers_more = (count ?? 0) - r.answers!.length;
+  }));
+}
+/** Threads past the first load's, whole: their newest replies, how many they have, and their polls. */
+async function toThreads(rows: ThreadRow[]): Promise<{ questions: Question[]; answers: Answer[] }> {
+  if (!rows.length) return { questions: [], answers: [] };
+  const me = heldOwner();
+  const ids = rows.map((r) => r.id);
+  const answers = rows.flatMap((r) => r.answers ?? []).sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0));
+  const [polls, votes] = await Promise.all([
+    need().from('polls').select('question_id, options, counts').in('question_id', ids),
+    me ? need().from('poll_votes').select('question_id, option').eq('user_id', me).in('question_id', ids) : null,
+    replyCounts(rows),
+    // Whether your Hidden words hid any written since the last full read (migration 117); only ever yours are found.
+    me ? learnHeld(sinceHeldRead(answers.filter((a) => a.author_id !== me))) : null,
+  ]);
+  return {
+    questions: withPolls(rows.map((r) => toQuestion(r, answers)), (polls.data ?? []) as PollRow[], (votes?.data ?? []) as { question_id: string; option: number }[]),
+    answers: answers.map(toAnswer),
+  };
+}
 /** The topics the app draws. A row with any other (written around the app) reads as Technique, never a crash. */
 const QUESTION_TOPICS: ReadonlySet<string> = new Set<Question['topic']>(['general', 'gear', 'technique', 'strategy', 'injury', 'fitness', 'rules', 'mental']);
 const toQuestion = (r: QuestionRow, answers: AnswerRow[]): Question => withRemoved<Question>({
   id: r.id, authorId: r.author_id, title: r.title, body: r.body, topic: QUESTION_TOPICS.has(r.topic) ? r.topic as Question['topic'] : 'general', tags: r.tags ?? [],
-  createdAt: r.created_at, votes: r.votes, votedBy: r.voted_by ?? {}, answerIds: answers.filter((a) => a.question_id === r.id && !heldHere(a.id, a.parent_answer_id)).map((a) => a.id),
+  createdAt: r.created_at, votes: r.votes, votedBy: r.voted_by ?? {}, answerIds: [...standIns(r.answers_more), ...answers.filter((a) => a.question_id === r.id && !heldHere(a.id, a.parent_answer_id)).map((a) => a.id)],
   acceptedAnswerId: r.accepted_answer_id ?? undefined, editedAt: r.edited_at ?? undefined,
   // Its photo or video (migration 255); before that runs the columns are not there, and there is none.
   media: r.media_url && r.media_kind ? { kind: r.media_kind, url: media(r.media_url), thumb: media(r.media_thumb) } : undefined,
@@ -1441,6 +1524,17 @@ const withStreak = (user: User, streaks: Map<ID, PublicStreak> | undefined): Use
   const streak = streaks?.get(user.id);
   return streak ? { ...user, streak } : user;
 };
+/** The server's list with only what was changed here (`mine` against each of `before`) added or taken off; the rest stays as it is there. */
+function withListChanges(theirs: ID[], mine: ID[], before: ID[][]): ID[] {
+  const changed = (id: ID) => before.some((b) => b.includes(id) !== mine.includes(id));
+  return [...theirs.filter((id) => !changed(id) || mine.includes(id)), ...mine.filter((id) => changed(id) && !theirs.includes(id))];
+}
+/** The same for a list of things with their own ids (your goals, your limits): one changed here is as it is here. */
+function withItemChanges<T extends { id: ID }>(theirs: T[], mine: T[], before: T[]): T[] {
+  const find = (list: T[], id: ID) => list.find((x) => x.id === id);
+  const changed = (id: ID) => JSON.stringify(find(mine, id)) !== JSON.stringify(find(before, id));
+  return [...theirs.flatMap((t) => (changed(t.id) ? find(mine, t.id) ?? [] : t)), ...mine.filter((m) => changed(m.id) && !find(theirs, m.id))];
+}
 /**
  * Every row of a read, fetched 1,000 at a time (the most the database hands
  * back at once) until there are no more, up to `cap` rows.
@@ -1458,6 +1552,18 @@ async function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data
 }
 
 /**
+ * Whether a channel's own word says the database's changes are coming now. SUBSCRIBED can be said a moment before they
+ * are, so a list that catches up then does it once more here: what was written in between is in neither.
+ */
+const listeningNow = (said: unknown) => {
+  const s = said as { extension?: string; status?: string } | null;
+  return s?.extension === 'postgres_changes' && s.status === 'ok';
+};
+
+/** The messages you deleted for yourself, all of them. */
+const myHiddenMessages = (me: ID) => allRows<{ message_id: string }>((from, to) => need().from('hidden_messages').select('message_id').eq('user_id', me).order('message_id').range(from, to));
+
+/**
  * Something the opening load can do without, asked by calling one of the database's functions, which the limit on reads
  * leaves alone (lib/supabase): with no answer by then it counts as not read, rather than holding up everything else.
  */
@@ -1469,6 +1575,11 @@ function inTime<T>(ask: PromiseLike<T | undefined>): Promise<T | undefined> {
   });
 }
 
+/** Notifications on open, the newest this many of the last month; older ones a page at a time (fetchOlderNotifications). */
+export const FIRST_NOTES = 600;
+const OLDER_NOTES = 200;
+/** Coach questions on open, the newest this many; a coach's come with every older one still waiting too. */
+const FIRST_COACH_QUESTIONS = 200;
 /** The open-hits list: the first this many by start time, anywhere. */
 const HITS_CAP = 100;
 /**
@@ -1596,19 +1707,17 @@ export async function fetchRemote(me: ID): Promise<LoadedData> {
     chatsLoad,
     // Threads and coach questions, each with its own newest replies (all of
     // them load when the thread is opened), so no app-wide cap cuts replies off.
-    db.from('questions').select('*, answers(*)').order('created_at', { ascending: false }).limit(300)
-      .order('created_at', { referencedTable: 'answers', ascending: false })
-      .limit(100, { referencedTable: 'answers' }),
-    db.from('coach_questions').select('*, coach_replies(*)').order('created_at', { ascending: false }).limit(200)
+    newestThreads().limit(FIRST_THREADS),
+    db.from('coach_questions').select('*, coach_replies(*)').order('created_at', { ascending: false }).limit(FIRST_COACH_QUESTIONS)
       .order('created_at', { referencedTable: 'coach_replies', ascending: false })
       .limit(100, { referencedTable: 'coach_replies' }),
     db.from('coaching_requests').select('*').order('created_at', { ascending: false }),
     // The last month of notifications, so the screen can show this week and the weeks before it.
-    db.from('notifications').select('*').gte('created_at', new Date(Date.now() - 31 * 86_400_000).toISOString()).order('created_at', { ascending: false }).limit(600),
+    db.from('notifications').select('*').gte('created_at', new Date(Date.now() - 31 * 86_400_000).toISOString()).order('created_at', { ascending: false }).limit(FIRST_NOTES),
     db.from('user_state').select('*').eq('user_id', me).maybeSingle(),
     db.from('tips').select('*').order('created_at', { ascending: false }).limit(300),
     // Messages you deleted for yourself; a database without the table yet just gives none.
-    db.from('hidden_messages').select('message_id').eq('user_id', me),
+    myHiddenMessages(me),
     // Your own coach application, so the form can show where it stands.
     db.from('coach_applications').select('*').eq('user_id', me).order('created_at', { ascending: false }).limit(3),
     // Your practice log for the last year and a bit: enough for streaks and totals.
@@ -1648,11 +1757,19 @@ export async function fetchRemote(me: ID): Promise<LoadedData> {
   if (qs.error) console.warn('[remote] community tables missing; run the pending migrations', qs.error.message);
   const byTime = <T extends { created_at: string }>(a: T, b: T) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0);
   const questionRows = threadRows ?? [];
+  await replyCounts(questionRows);
   const answerRows = questionRows.flatMap((q) => q.answers ?? []).sort(byTime);
-  const coachQuestionRows = coachThreadRows ?? [];
+  let coachQuestionRows = coachThreadRows ?? [];
+  // A coach answers the ones nobody has: any older than the newest page are asked for on their own, so they are seen and counted.
+  if (coachQuestionRows.length === FIRST_COACH_QUESTIONS && (profiles.data as ProfileRow[]).find((row) => row.id === me)?.is_coach) {
+    const before = coachQuestionRows[coachQuestionRows.length - 1].created_at;
+    const waiting = await allRows<CoachQuestionRow & { coach_replies?: CoachReplyRow[] }>((from, to) => db.from('coach_questions').select('*, coach_replies(*)').is('coach_replies', null)
+      .eq('resolved', false).lt('created_at', before).order('created_at', { ascending: false }).order('id').range(from, to), 2000);
+    coachQuestionRows = [...coachQuestionRows, ...waiting.data];
+  }
   const replyRows = coachQuestionRows.flatMap((q) => q.coach_replies ?? []).sort(byTime);
   if (convs.error) console.warn('[remote] messages tables missing; run the pending migrations', convs.error.message);
-  const hidden = new Set(((hiddenRows.data ?? []) as { message_id: string }[]).map((r) => r.message_id));
+  const hidden = new Set(hiddenRows.data.map((r) => r.message_id));
   const convRows = chatRows ?? [];
   const messageRows = convRows.flatMap((c) => c.messages ?? []).filter((m) => !hidden.has(m.id)).sort(byTime);
   const heldMessages = new Set(await heldLoad);
@@ -1681,7 +1798,8 @@ export async function fetchRemote(me: ID): Promise<LoadedData> {
   // A post or Instant an admin took down comes only to its author and to
   // admins (the database decides), marked: the feeds leave it out, and its
   // author sees it on their own pages as removed, with the reason.
-  const postRows = (posts.data ?? []) as (PostRow & { comments?: CommentRow[] })[];
+  const postRows = (posts.data ?? []) as FullPostRow[];
+  await wholeCounts(postRows, me);
   const storyRows = (stories.data ?? []) as StoryRow[];
   // Your own age: from your settings row, the only place it is since
   // migration 64; before that, from your profile row like everyone's.
@@ -1843,8 +1961,9 @@ async function coachPayments<T>(mode: string, body: Record<string, unknown> = {}
   if (error) {
     // A refused call still carries the function's own sentence in its body.
     const context = (error as { context?: Response }).context;
-    const said = context && typeof context.json === 'function' ? await context.json().catch(() => null) as { error?: string } | null : null;
-    throw new Error(plain(said?.error ?? 'Payments are unavailable right now. Try again in a minute.'));
+    const said = context && typeof context.json === 'function' ? await context.json().catch(() => null) as { error?: string; off?: boolean } | null : null;
+    // `off`: payments have no key yet, which is not the same as a call that failed.
+    throw Object.assign(new Error(plain(said?.error ?? 'Payments are unavailable right now. Try again in a minute.')), { off: said?.off === true });
   }
   return data as T;
 }
@@ -2300,6 +2419,12 @@ export const remote = {
    */
   async voteQuestion(questionId: ID, dir: 1 | -1): Promise<boolean> { const { error } = await need().rpc('vote_question', { q: questionId, dir }); if (error) fail('vote')(error); return !error; },
   async voteAnswer(answerId: ID, dir: 1 | -1): Promise<boolean> { const { error } = await need().rpc('vote_answer', { a: answerId, dir }); if (error) fail('vote')(error); return !error; },
+  /** The votes, "helpful" marks or reactions on one thing as the server has them now. Null when it could not be asked (one try: the screen waits on it). */
+  async marksOn(table: 'questions' | 'answers' | 'tips' | 'coach_replies' | 'messages', id: ID): Promise<unknown> {
+    const column = table === 'coach_replies' ? 'helpful_by' : table === 'messages' ? 'reactions' : 'voted_by';
+    const { data, error } = await need().from(table).select(column).eq('id', id).maybeSingle().retry(false);
+    return error || !data ? null : (data as unknown as Record<string, unknown>)[column] ?? {};
+  },
   async upsertCoachQuestion(q: CoachQuestion) {
     const { error } = await need().from('coach_questions').upsert({
       id: q.id, author_id: q.authorId, title: q.title, body: q.body, specialty: q.specialty, video_url: q.videoUrl ?? null, media_label: q.mediaLabel ?? null, resolved: q.resolved, created_at: q.createdAt,
@@ -2350,7 +2475,8 @@ export const remote = {
     if (!(data ?? []).length) throw new Error('thread not deleted');
   },
   async insertCoachReply(r: CoachReply) {
-    const { error } = await need().from('coach_replies').upsert({ id: r.id, question_id: r.questionId, coach_user_id: r.coachUserId, body: r.body, created_at: r.createdAt });
+    // (Sent again under the same id, the one already there is left alone: a coach's reply is never rewritten.)
+    const { error } = await need().from('coach_replies').upsert({ id: r.id, question_id: r.questionId, coach_user_id: r.coachUserId, body: r.body, created_at: r.createdAt }, { ignoreDuplicates: true });
     if (error) fail('coach reply save')(error);
     // As upsertCoachQuestion: 'blocked' for its words, 'failed' for anything else.
     return error ? (refusedFor(error) ?? ('failed' as const)) : undefined;
@@ -2400,20 +2526,22 @@ export const remote = {
     if (error) throw error;
     return data ? toUserState(data as UserStateRow) : null;
   },
-  /** True once the server has it; false when it did not save (no connection, say), so the caller keeps it and sends it again. */
-  async saveUserState(me: ID, s: UserState): Promise<boolean> {
-    const row: Record<string, unknown> = {
-      user_id: me, muted_ids: s.mutedIds, blocked_ids: s.blockedIds, saved_question_ids: s.savedQuestionIds, payment_methods: s.paymentMethods,
-      default_payment_id: s.defaultPaymentId, show_activity: s.showActivity, push_likes: s.pushLikes, push_coach: s.pushCoach, updated_at: new Date().toISOString(),
-    };
+  /**
+   * Saves what was changed here, and only that: the parts of `s` that differ from `was` (what the server was known to have,
+   * and anything sent since with no answer). Your lists (blocked, muted, saved threads) are read first, and only the names
+   * added or taken off here change in them; a save from another device in between is told by its time, and they are read again.
+   * True once the server has it; false when it did not save (no connection, say), so the caller keeps it and sends it again.
+   */
+  async saveUserState(me: ID, s: UserState, was: UserState[]): Promise<boolean> {
     // The "Message alerts" switch (migration 54), the "Tennis sessions" one
     // (migration 58), the four map alerts (migration 60) and "Let people find
     // me from their contacts" (migration 89) each have their
     // own columns. A database without one
     // refuses the whole save, so the rest is saved without it, and it is not
     // sent again this session.
-    const send = () => need().from('user_state').upsert({
-      ...row,
+    const columns = (s: UserState): Record<string, unknown> => ({
+      muted_ids: s.mutedIds, blocked_ids: s.blockedIds, saved_question_ids: s.savedQuestionIds, payment_methods: s.paymentMethods,
+      default_payment_id: s.defaultPaymentId, show_activity: s.showActivity, push_likes: s.pushLikes, push_coach: s.pushCoach,
       ...(s.pushMessages !== undefined && !userStateLacksPushMessages ? { push_messages: s.pushMessages } : {}),
       ...(s.pushActivity !== undefined && !userStateLacksPushActivity ? { push_activity: s.pushActivity } : {}),
       ...(s.pushMapFriends !== undefined && !userStateLacksMapAlerts
@@ -2442,6 +2570,24 @@ export const remote = {
       // "Questions you could answer" (migration 170).
       ...(s.pushQuestions !== undefined && !userStateLacksPushQuestions ? { push_questions: s.pushQuestions } : {}),
     });
+    const send = async (): Promise<{ error: { message: string } | null }> => {
+      const all = columns(s);
+      const before = was.map(columns);
+      const changed = Object.fromEntries(Object.entries(all).filter(([k, v]) => before.some((b) => JSON.stringify(b[k]) !== JSON.stringify(v))));
+      if (!Object.keys(changed).length) return { error: null };
+      for (let tries = 0; tries < 4; tries += 1) {
+        const { data, error } = await need().from('user_state').select('updated_at, muted_ids, blocked_ids, saved_question_ids').eq('user_id', me).maybeSingle();
+        if (error) return { error };
+        const now = data as (Record<string, unknown> & { updated_at: string }) | null;
+        // No row yet: this is the whole of it.
+        if (!now) return need().from('user_state').upsert({ user_id: me, ...all, updated_at: new Date().toISOString() });
+        const row: Record<string, unknown> = { ...changed, updated_at: new Date().toISOString() };
+        for (const k of ['muted_ids', 'blocked_ids', 'saved_question_ids']) if (k in changed) row[k] = withListChanges(now[k] as ID[], all[k] as ID[], before.map((b) => b[k] as ID[]));
+        const saved = await need().from('user_state').update(row).eq('user_id', me).eq('updated_at', now.updated_at).select('user_id');
+        if (saved.error || saved.data?.length) return { error: saved.error };
+      }
+      return { error: { message: 'settings kept changing elsewhere' } };
+    };
     let { error } = await send();
     for (let tries = 0; error && tries < 13; tries += 1) {
       if (/push_partner_streak/.test(error.message) && !userStateLacksPushPartnerStreak) userStateLacksPushPartnerStreak = true;
@@ -2782,6 +2928,8 @@ export const remote = {
       current_clients: application.currentClients, specialties: application.specialties, reference_contacts: application.references,
       about: application.about, status: 'submitted',
     });
+    // Sent again under the same id after an answer that was lost: it is on file.
+    if (error?.code === '23505') return;
     if (error) throw new Error(/relation|schema cache/i.test(error.message) ? 'Applications aren’t switched on yet. Try again soon.' : 'Your application didn’t send. Check your connection and try again.');
   },
 
@@ -2920,8 +3068,14 @@ export const remote = {
     const rows = ((msgs.data ?? []) as MessageRow[]).reverse();
     // Which of them your Hidden words hid (migration 117): marked, and not counted as unread.
     const theirs = rows.filter((m) => m.sender_id !== me && m.kind !== 'system' && !!m.body?.trim()).map((m) => m.id);
-    const heldIds = new Set(theirs.length ? await heldMessageIdsOf(theirs).catch(() => [] as ID[]) : []);
-    const dm = toConversations(me, [conv.data as unknown as ConversationRow], rows, toMutes(pref.error ? [] : pref.data), heldIds);
+    // And which you deleted for yourself, left out: a chat opened by its address is here before the load that knows them.
+    const [heldList, deleted] = await Promise.all([
+      theirs.length ? heldMessageIdsOf(theirs).catch(() => [] as ID[]) : [],
+      rows.length ? db.from('hidden_messages').select('message_id').eq('user_id', me).in('message_id', rows.map((m) => m.id)) : { data: [] },
+    ]);
+    const heldIds = new Set(heldList);
+    const gone = new Set(((deleted.data ?? []) as { message_id: string }[]).map((r) => r.message_id));
+    const dm = toConversations(me, [conv.data as unknown as ConversationRow], rows.filter((m) => !gone.has(m.id)), toMutes(pref.error ? [] : pref.data), heldIds);
     const messages = heldIds.size ? dm.messages.map((m) => (heldIds.has(m.id) ? { ...m, hiddenByWords: true } : m)) : dm.messages;
     const page = { ids: new Set(rows.map((m) => m.id)), since: rows.length < MESSAGE_PAGE ? null : rows[0].created_at };
     return dm.conversations[0] ? { conversation: dm.conversations[0], messages, page } : null;
@@ -2939,9 +3093,9 @@ export const remote = {
     const [members, first, hiddenRows] = await Promise.all([
       db.from('conversation_members').select('user_id, last_read_at').eq('conversation_id', conversationId),
       page(before),
-      db.from('hidden_messages').select('message_id').eq('user_id', me),
+      myHiddenMessages(me),
     ]);
-    const hidden = new Set(((hiddenRows.data ?? []) as { message_id: string }[]).map((r) => r.message_id));
+    const hidden = new Set(hiddenRows.data.map((r) => r.message_id));
     let msgs = first;
     let rows: MessageRow[] = [];
     let shown: MessageRow[] = [];
@@ -3183,8 +3337,8 @@ export const remote = {
   setupPaymentsWebhook: () => coachPayments<{ webhook: boolean }>('setup-webhook'),
 
   async answerBooking(requestId: ID, response: string) {
-    const { error } = await need().rpc('answer_coaching_request', { p_request: requestId, p_response: response });
-    if (error) throw new Error(isBlockedWords(error) ? BLOCKED_WORDS_NOTE : error.message);
+    const { error, status } = await need().rpc('answer_coaching_request', { p_request: requestId, p_response: response });
+    if (error) throw isBlockedWords(error) ? new Error(BLOCKED_WORDS_NOTE) : reachedOr(error, status);
   },
   async startBooking(requestId: ID) {
     await need().rpc('start_coaching_request', { p_request: requestId });
@@ -3198,33 +3352,38 @@ export const remote = {
     if (patch.yearsCoaching !== undefined) row.years_coaching = patch.yearsCoaching;
     if (patch.responseTimeHours !== undefined) row.response_time_hours = patch.responseTimeHours;
     if (patch.listed !== undefined) row.listed = patch.listed;
-    const { error } = await need().from('coaches').update(row).eq('id', coachId);
-    if (error) throw new Error(isBlockedWords(error) ? BLOCKED_WORDS_NOTE : error.code === '23514' ? 'Keep the headline to 140 letters.' : error.message);
+    const { error, status } = await need().from('coaches').update(row).eq('id', coachId);
+    if (error) throw isBlockedWords(error) ? new Error(BLOCKED_WORDS_NOTE) : error.code === '23514' ? new Error('Keep the headline to 140 letters.') : reachedOr(error, status);
   },
-  /** Adds a service, or changes one; returns its id. */
-  async saveService(coachId: ID, service: CoachService & { active?: boolean }, position: number): Promise<ID> {
+  /** Adds a service (under `wanted`, so the same one sent again is still one), or changes one; returns its id. */
+  async saveService(coachId: ID, service: CoachService & { active?: boolean }, position: number, wanted: ID): Promise<ID> {
     const row = {
       coach_id: coachId, title: service.title, description: service.description, price_cents: service.priceCents,
       turnaround_hours: service.turnaroundHours, kind: service.kind, active: service.active ?? true, position,
     };
     const isNew = !UUID_RE.test(service.id);
-    const { data, error } = isNew
-      ? await need().from('coach_services').insert(row).select('id').single()
+    const { data, error, status } = isNew
+      ? await need().from('coach_services').insert({ id: wanted, ...row }).select('id').single()
       : await need().from('coach_services').update(row).eq('id', service.id).select('id').single();
-    if (error) throw new Error(isBlockedWords(error) ? BLOCKED_WORDS_NOTE : /price_cents/.test(error.message) ? 'Prices run from $5 to $1,000.' : error.code === '23514' ? 'Keep the title to 80 letters and what the player gets to 600.' : error.message);
+    if (isNew && error?.code === '23505') return wanted;
+    if (error) throw isBlockedWords(error) ? new Error(BLOCKED_WORDS_NOTE) : /price_cents/.test(error.message) ? new Error('Prices run from $5 to $1,000.') : error.code === '23514' ? new Error('Keep the title to 80 letters and what the player gets to 600.') : reachedOr(error, status);
     return (data as { id: string }).id;
   },
   async removeService(serviceId: ID) {
-    const { error } = await need().from('coach_services').delete().eq('id', serviceId);
-    if (error) throw new Error(error.message);
+    const { error, status } = await need().from('coach_services').delete().eq('id', serviceId);
+    if (error) throw reachedOr(error, status);
   },
-  async insertCoachReview(review: CoachReview) {
+  /** One review each per coach. Resolves false when yours is there already (sent before, its answer lost): that one counts. */
+  async insertCoachReview(review: CoachReview): Promise<boolean> {
     const { error } = await need().from('coach_reviews').insert({ id: review.id, coach_id: review.coachId, author_id: review.authorId, rating: review.rating, body: review.body });
+    if (error?.code === '23505') return false;
     // Said in plain words, never the database's own text: too long (its 1,200-character check), or anything else.
     if (error) throw new Error(isBlockedWords(error) ? BLOCKED_WORDS_NOTE : /row-level security/.test(error.message) ? 'You can review a coach once they have answered one of your bookings.' : error.code === '23514' ? 'Keep it under 1,200 characters.' : 'Check your connection and try again.');
+    return true;
   },
   async insertCoachResult(result: CoachResult) {
     const { error } = await need().from('coach_results').insert({ id: result.id, coach_id: result.coachId, client_name: result.clientName, focus: result.focus, before: result.before, after: result.after, weeks: result.weeks, note: result.note ?? null });
+    if (error?.code === '23505') return;
     // Said in plain words, as for a review: something past its limit (the form stops at them), or anything else.
     if (error) throw new Error(isBlockedWords(error) ? BLOCKED_WORDS_NOTE : error.code === '23514' ? 'One of those is too long. Shorten it and try again.' : 'Check your connection and try again.');
   },
@@ -3236,22 +3395,22 @@ export const remote = {
   },
   /** Every application, for the admin's review screen. */
   async fetchAllApplications(): Promise<CoachApplication[]> {
-    const { data, error } = await need().from('coach_applications').select('*').order('created_at', { ascending: false }).limit(200);
-    if (error) throw new Error(error.message);
+    const { data, error, status } = await need().from('coach_applications').select('*').order('created_at', { ascending: false }).limit(200);
+    if (error) throw reachedOr(error, status);
     return ((data ?? []) as CoachApplicationRow[]).map(toCoachApplication);
   },
   async approveCoach(applicationId: ID, note?: string) {
-    const { error } = await need().rpc('approve_coach', { p_application: applicationId, p_note: note ?? null });
-    if (error) throw new Error(/approve_coach|does not exist|schema cache/.test(error.message) ? 'Run migration 35 in Supabase first.' : error.message);
+    const { error, status } = await need().rpc('approve_coach', { p_application: applicationId, p_note: note ?? null });
+    if (error) throw /approve_coach|does not exist|schema cache/.test(error.message) ? new Error('Run migration 35 in Supabase first.') : reachedOr(error, status);
   },
   async rejectCoach(applicationId: ID, note?: string) {
-    const { error } = await need().rpc('reject_coach', { p_application: applicationId, p_note: note ?? null });
-    if (error) throw new Error(error.message);
+    const { error, status } = await need().rpc('reject_coach', { p_application: applicationId, p_note: note ?? null });
+    if (error) throw reachedOr(error, status);
   },
   /** Admin: every rating above the line waiting for a check (migration 241), those with a link first. Throws when it could not be read. */
   async fetchRatingChecks(): Promise<RatingCheckEntry[]> {
-    const { data, error } = await need().rpc('rating_checks_for_review');
-    if (error) throw new Error(missingFunction(error) ? 'Run migration 241 in Supabase first.' : error.message);
+    const { data, error, status } = await need().rpc('rating_checks_for_review');
+    if (error) throw missingFunction(error) ? new Error('Run migration 241 in Supabase first.') : reachedOr(error, status);
     return (Array.isArray(data) ? data as Record<string, unknown>[] : []).flatMap((r): RatingCheckEntry[] => {
       const rating = Number(r.rating);
       if (typeof r.user_id !== 'string' || !Number.isFinite(rating)) return [];
@@ -3274,14 +3433,20 @@ export const remote = {
    * no longer waiting, or the player changed it meanwhile (another admin got there first, or a new number came).
    */
   async approveRating(userId: ID, system: SkillSystem, rating: number): Promise<boolean> {
-    const { data, error } = await need().rpc('approve_rating', { p_user: userId, p_system: system, p_rating: rating });
-    if (error) throw new Error(error.message);
+    const { data, error, status } = await need().rpc('approve_rating', { p_user: userId, p_system: system, p_rating: rating });
+    if (error) throw reachedOr(error, status);
     return data === true;
   },
-  /** Admin: the rating stays off their profile, and the app asks them, with the note, for a different link. */
-  async declineRating(userId: ID, note?: string): Promise<boolean> {
-    const { data, error } = await need().rpc('decline_rating', { p_user: userId, p_note: note ?? null });
-    if (error) throw new Error(error.message);
+  /**
+   * Admin: the rating stays off their profile, and the app asks them, with the note, for a different link. Only as the
+   * admin was shown it (its scale, number and link), as approving does: false when it changed meanwhile.
+   */
+  async declineRating({ userId, system, rating, link }: RatingCheckEntry, note?: string): Promise<boolean> {
+    const ask = { p_user: userId, p_note: note ?? null };
+    let { data, error, status } = await need().rpc('decline_rating', { ...ask, p_system: system, p_rating: rating, p_link: link ?? null });
+    // A server from before migration 287 takes only who and the note.
+    if (error && missingFunction(error)) ({ data, error, status } = await need().rpc('decline_rating', ask));
+    if (error) throw reachedOr(error, status);
     return data === true;
   },
   /** A short-lived link to an applicant's résumé (admins only). */
@@ -3363,9 +3528,10 @@ export const remote = {
       .map((r) => ({ id: r.id, handle: r.handle, name: r.name || undefined, avatarUrl: r.avatar_url || undefined, code: r.code || undefined }));
   },
 
-  /** "Who did you bring?" (migration 263): the newest players an affiliate can claim. Null: not an affiliate, or no server list yet. */
+  /** "Who did you bring?" (migration 263): the newest players an affiliate can claim. Null: not an affiliate, or no server list yet. Rejects when it could not be asked. */
   async fetchReferralCandidates(): Promise<ReferralCandidate[] | null> {
     const { data, error } = await need().rpc('referral_candidates');
+    if (error && !missingFunction(error)) throw error;
     if (error || data === null) return null;
     return ((data ?? []) as { id: ID; handle: string; name?: string; avatar_url?: string; joined_at: string; status?: ReferralCandidate['status'] }[])
       .map((r) => ({ id: r.id, handle: r.handle, name: r.name || undefined, avatarUrl: r.avatar_url || undefined, joinedAt: r.joined_at, status: r.status || undefined }));
@@ -3414,10 +3580,9 @@ export const remote = {
     return (data as ID | null) ?? null;
   },
 
-  async countReferrals(me: ID): Promise<number> {
-    const { count, error } = await need().from('profiles').select('id', { count: 'exact', head: true }).eq('referred_by', me);
-    if (error) return 0;
-    return count ?? 0;
+  /** How many joined through you: the length of your own list of them, the one the Invites page shows. */
+  async countReferrals(_me: ID): Promise<number> {
+    return (await remote.fetchMyInvitees())?.length ?? 0;
   },
 
   /**
@@ -3732,10 +3897,13 @@ export const remote = {
     if (error) throw new Error(missingTable(error) ? 'Reward picks need migration 244 in Supabase.' : error.message);
     return ((data ?? []) as RewardPickRow[]).map(toRewardPick);
   },
-  /** Admin: marks one pick sent (the server stamps its own time). After this the affiliate can't change it. */
-  async markRewardPickSent(affiliateId: ID, tier: number): Promise<RewardPick> {
-    const { data, error } = await need().from('affiliate_reward_picks').update({ sent_at: new Date().toISOString() })
-      .eq('affiliate_id', affiliateId).eq('tier', tier).is('sent_at', null).select(REWARD_PICK_COLUMNS).maybeSingle();
+  /** Admin: marks one pick sent (the server stamps its own time), as it was on screen: changed since, it is refused. After this the affiliate can't change it. */
+  async markRewardPickSent({ affiliateId, tier, item, colour, size }: RewardPick): Promise<RewardPick> {
+    let ask = need().from('affiliate_reward_picks').update({ sent_at: new Date().toISOString() })
+      .eq('affiliate_id', affiliateId).eq('tier', tier).eq('item', item).is('sent_at', null);
+    ask = colour === null ? ask.is('colour', null) : ask.eq('colour', colour);
+    ask = size === null ? ask.is('size', null) : ask.eq('size', size);
+    const { data, error } = await ask.select(REWARD_PICK_COLUMNS).maybeSingle();
     if (error) throw new Error(error.message);
     if (!data) throw new Error('That pick was already marked sent, or was changed. The list is refreshed.');
     return toRewardPick(data as RewardPickRow);
@@ -3788,6 +3956,16 @@ export const remote = {
     return toPostsHeld(data as FullPostRow[]);
   },
 
+  /** Every comment on one post, newest first: a very busy one comes with only its newest (wholeCounts). Null when they could not be read. */
+  async fetchAllComments(postId: ID): Promise<Comment[] | null> {
+    const { data, error } = await allRows<CommentRow>((from, to) => need().from('comments').select('*, comment_likes(user_id)').eq('post_id', postId).order('created_at', { ascending: false }).order('id').range(from, to), 5000);
+    if (error) { fail('all comments')(error); return null; }
+    // Whether your Hidden words hid any written since the last full read (migration 117); only ever yours are found.
+    const me = heldOwner();
+    if (me) await learnHeld(sinceHeldRead(data.filter((c) => c.author_id !== me)));
+    return data.map(toComment);
+  },
+
   /** First posts from the last month, newest first: the founder's list of people to welcome. */
   async fetchFirstPosts(): Promise<{ posts: Post[]; comments: Comment[] } | null> {
     const since = new Date(Date.now() - 30 * 86_400_000).toISOString();
@@ -3835,11 +4013,18 @@ export const remote = {
     return count ?? 0;
   },
 
-  /** Every report, newest first. Only admins can read them; for anyone else the list is empty. Null when they could not be loaded. */
+  /** Every open report, then the newest 300 closed ones, each newest first. Only admins can read them; for anyone else the list is empty. Null when they could not be loaded. */
   async fetchReports(): Promise<AdminReport[] | null> {
-    const { data, error } = await need().from('reports').select('*').order('created_at', { ascending: false }).limit(300);
+    // Asked for apart, so an old open one is never pushed out by newer closed ones.
+    const [waiting, closed] = await Promise.all([
+      need().from('reports').select('*').eq('status', 'open').order('created_at', { ascending: false }).limit(1000),
+      need().from('reports').select('*').neq('status', 'open').order('created_at', { ascending: false }).limit(300),
+    ]);
+    const error = waiting.error ?? closed.error;
     if (error) { fail('reports')(error); return null; }
-    return ((data ?? []) as ReportRow[]).map((r) => {
+    // By id: one closed between the two answers is in both.
+    const rows = [...new Map([...waiting.data ?? [], ...closed.data ?? []].map((r) => [(r as ReportRow).id, r as ReportRow])).values()];
+    return rows.map((r) => {
       const [kind, id] = (r.target ?? '').split(':');
       // A report about one message names it in the reason ("message:<id>"); the card points at it.
       const messageId = /^message:([0-9a-f-]{36})$/i.exec(r.reason ?? '')?.[1];
@@ -4064,11 +4249,8 @@ export const remote = {
    * character", so "4.0" or "Pullen, Park" still find themselves.
    */
   async searchPosts(term: string): Promise<{ posts: Post[]; comments: Comment[] } | null> {
-    const words = term.trim().replace(/^#/, '');
-    const like = words.replace(/[%_*,.:()"'\\]/g, '_');
-    if (like.replace(/_/g, '').length < 2) return null;
-    const tag = words.toLowerCase().replace(/[^\p{L}\p{N}_-]/gu, '');
-    const either = [`body.ilike.%${like}%`, `location.ilike.%${like}%`, ...(tag ? [`tags.cs.{${tag}}`] : [])].join(',');
+    const either = searchFor(term, ['body', 'location']);
+    if (!either) return null;
     const { data, error } = await need().from('posts').select(POST_SELECT)
       .eq('archived', false).or(either)
       .order('created_at', { ascending: false }).limit(30);
@@ -4219,6 +4401,24 @@ export const remote = {
     return got.data.map((row) => toQuestion(row, []));
   },
 
+  /** The page of threads just older than `before`, newest first, of one topic or all. Null when it could not be read. */
+  async fetchOlderThreads(before: string, topic: Question['topic'] | null): Promise<{ questions: Question[]; answers: Answer[]; more: boolean; oldest: string | null } | null> {
+    let ask = newestThreads().lt('created_at', before);
+    if (topic) ask = ask.eq('topic', topic);
+    const { data, error } = await ask.limit(THREAD_PAGE);
+    if (error) { fail('older threads')(error); return null; }
+    const rows = (data ?? []) as ThreadRow[];
+    return { ...(await toThreads(rows)), more: rows.length === THREAD_PAGE, oldest: rows.length ? rows[rows.length - 1].created_at : null };
+  },
+  /** Search, for threads the app does not hold: the 30 newest with what was typed in their title or words, or as a tag (as searchPosts). */
+  async searchThreads(term: string): Promise<{ questions: Question[]; answers: Answer[] } | null> {
+    const either = searchFor(term, ['title', 'body']);
+    if (!either) return null;
+    const { data, error } = await newestThreads().or(either).limit(30);
+    if (error) { fail('search threads')(error); return null; }
+    return toThreads((data ?? []) as ThreadRow[]);
+  },
+
   /** One thread by its id, for a link to one older than the first load brought. */
   /** One thread; null when there is none (or not for you). Throws when the server could not be asked. */
   async fetchQuestion(questionId: ID): Promise<Question | null> {
@@ -4250,9 +4450,8 @@ export const remote = {
 
   /** Every reply in one thread, oldest first: the whole conversation when it is opened. */
   async fetchThreadAnswers(questionId: ID): Promise<Answer[] | null> {
-    const { data, error } = await need().from('answers').select('*').eq('question_id', questionId).order('created_at', { ascending: true }).limit(1000);
+    const { data: rows, error } = await allRows<AnswerRow>((from, to) => need().from('answers').select('*').eq('question_id', questionId).order('created_at', { ascending: true }).order('id').range(from, to));
     if (error) { fail('thread replies')(error); return null; }
-    const rows = (data ?? []) as AnswerRow[];
     // Whether your Hidden words hid any written since the last full read (migration 117); only ever yours are found.
     const me = heldOwner();
     if (me) await learnHeld(sinceHeldRead(rows.filter((a) => a.author_id !== me)));
@@ -4281,13 +4480,29 @@ export const remote = {
 
   /**
    * Every message in your chats sent after `since`, oldest first: what the
-   * phone missed while it was asleep or the live connection was down.
+   * phone missed while it was asleep or the live connection was down. Cut
+   * short (the signal went), what came is still a run with no gaps, and the
+   * next ask goes on from there.
    */
   async fetchMessagesSince(since: string): Promise<Message[]> {
-    const { data, error } = await need().from('messages').select('*').gt('created_at', since).order('created_at', { ascending: true }).limit(500);
-    if (error || !data) return [];
+    const { data } = await allRows<MessageRow>((from, to) => need().from('messages').select('*').gt('created_at', since).order('created_at', { ascending: true }).order('id').range(from, to));
     // Only ever someone else's message is held for you, so your own are never marked.
-    return markHeld('', toConversations('', [], data as MessageRow[]).messages);
+    return markHeld('', toConversations('', [], data).messages);
+  },
+  /** These messages as they stand now; one that does not come back was unsent (or is no longer yours to read). Null when it could not be asked. */
+  async fetchMessagesNow(ids: ID[]): Promise<Message[] | null> {
+    const rows: MessageRow[] = [];
+    for (let i = 0; i < ids.length; i += 100) {
+      const { data, error } = await need().from('messages').select('*').in('id', ids.slice(i, i + 100));
+      if (error) return null;
+      rows.push(...((data ?? []) as MessageRow[]));
+    }
+    return toConversations('', [], rows).messages;
+  },
+  /** The chats you are in now. Null when it could not be asked. */
+  async fetchMyChatIds(me: ID): Promise<Set<ID> | null> {
+    const { data, error } = await allRows<{ conversation_id: string }>((from, to) => need().from('conversation_members').select('conversation_id').eq('user_id', me).order('conversation_id').range(from, to));
+    return error ? null : new Set(data.map((r) => r.conversation_id));
   },
 
   /**
@@ -4406,11 +4621,12 @@ export const remote = {
     const channel = db.channel('hits-live')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'hit_requests' }, () => changed())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'hit_joins' }, () => changed())
+      .on('system', {}, (said) => { if (listeningNow(said)) changed(); })
       .subscribe((status) => { if (status === 'SUBSCRIBED') changed(); });
     return () => { void db.removeChannel(channel); };
   },
 
-  onMessages(handle: { added: (message: Message) => void; changed: (message: Message) => void; removed: (messageId: ID) => void; connected?: () => void; dropped?: () => void }): () => void {
+  onMessages(handle: { added: (message: Message) => void; changed: (message: Message) => void; removed: (messageId: ID) => void; connected?: () => void; listening?: () => void; dropped?: () => void }): () => void {
     const db = need();
     const one = (row: MessageRow) => toConversations('', [{ id: row.conversation_id, updated_at: row.created_at }], [row]).messages[0];
     const channel = db.channel('messages-live')
@@ -4420,6 +4636,7 @@ export const remote = {
         const id = (payload.old as { id?: string } | null)?.id;
         if (id) handle.removed(id);
       })
+      .on('system', {}, (said) => { if (listeningNow(said)) handle.listening?.(); })
       // Connected (again): the caller catches up on anything sent meanwhile.
       // Dropped (a sleeping phone, a bad signal): the caller reconnects.
       .subscribe((status) => {
@@ -4500,6 +4717,8 @@ export const remote = {
       delete row.sets;
       ({ error } = await send(s.activityId ? { ...row, activity_id: s.activityId } : row));
     }
+    // This very session, sent again under the same id after an answer that was lost: it is in the log.
+    if (error?.code === '23505' && /practice_sessions_pkey/.test(error.message)) return { scoreDropped: false };
     if (error) {
       fail('session')(error);
       // Each tracker session can be logged once (a unique index on activity_id).
@@ -4932,6 +5151,7 @@ export const remote = {
         const gone = (payload.old as { id?: string } | null)?.id;
         if (gone && known().has(gone)) changed();
       })
+      .on('system', {}, (said) => { if (listeningNow(said)) changed(); })
       .subscribe((status) => { if (status === 'SUBSCRIBED') changed(); });
     return () => { void db.removeChannel(channel); };
   },
@@ -5026,6 +5246,13 @@ export const remote = {
     const { data, error } = await need().from('notifications').select('*').eq('user_id', me).gt('created_at', since).order('created_at', { ascending: false }).limit(200);
     if (error) return [];
     return ((data ?? []) as NotificationRow[]).map(toNotification);
+  },
+  /** The page of your notifications just older than `before`, within the month the list holds, newest first. Null when it could not be read. */
+  async fetchOlderNotifications(me: ID, before: string): Promise<{ rows: Notification[]; more: boolean } | null> {
+    const { data, error } = await need().from('notifications').select('*').eq('user_id', me).lt('created_at', before).gte('created_at', new Date(Date.now() - 31 * 86_400_000).toISOString())
+      .order('created_at', { ascending: false }).limit(OLDER_NOTES);
+    if (error) { fail('older notifications')(error); return null; }
+    return { rows: ((data ?? []) as NotificationRow[]).map(toNotification), more: (data ?? []).length === OLDER_NOTES };
   },
   /** The "Tennis detected" and "Workout detected" rows from the last two weeks, for a check that just filed some. */
   async fetchActivityNotes(me: ID): Promise<Notification[]> {
@@ -5595,6 +5822,8 @@ export const remote = {
       // Only this group can join (migration 280): named only then, as above.
       ...(h.forGroup?.id ? { join_group_id: h.forGroup.id } : {}),
     });
+    // Sent again under the same id after an answer that was lost: it is up.
+    if (error?.code === '23505') return;
     if (error) {
       // A note refused for its words (migration 117): saying so is the whole message.
       if (isBlockedWords(error)) throw new Error(BLOCKED_WORDS_NOTE);
@@ -5727,11 +5956,19 @@ export const remote = {
     return true;
   },
   /** Throws when it does not go through, so the hit can come back on screen. */
-  async cancelHit(hitId: ID) { const { error } = await need().from('hit_requests').update({ cancelled: true }).eq('id', hitId); if (error) { fail('cancel hit')(error); throw error; } },
+  async cancelHit(hitId: ID) {
+    const { error } = await need().from('hit_requests').update({ cancelled: true }).eq('id', hitId);
+    if (!error) return;
+    // Only its answer may have been lost: what the server says now settles it (one try: the screen waits on it).
+    const { data } = await need().from('hit_requests').select('cancelled').eq('id', hitId).maybeSingle().retry(false);
+    if (data?.cancelled) return;
+    fail('cancel hit')(error);
+    throw error;
+  },
   /** 'blocked' when refused for its words (the box says so itself, not a toast), 'failed' for anything else. */
   async insertTip(tip: Tip) {
     const { error } = await need().from('tips').insert({ id: tip.id, user_id: tip.authorId, body: tip.body, created_at: tip.createdAt });
-    if (!error) return undefined;
+    if (!error || error.code === '23505') return undefined;
     if (isBlockedWords(error)) return 'blocked' as const;
     fail('tip')(error);
     return 'failed' as const;
@@ -5748,8 +5985,30 @@ export const remote = {
   async updateProfile(me: ID, patch: ProfilePatch): Promise<boolean> {
     return (await remote.saveProfile(me, patch)) === 'ok';
   },
-  /** The same, saying why not: 'blocked' when its words were refused (migration 117). */
-  async saveProfile(me: ID, patch: ProfilePatch): Promise<'ok' | 'blocked' | 'failed'> {
+  /**
+   * Saves what was changed here in your tennis profile (`patch`; `before`: those parts as they were), laid over the profile
+   * as the server has it now, so a goal added on another device stays. Of your goals and limits, only the ones changed here
+   * change. One not set up yet is saved whole (`whole`): the parts left as they started were never sent.
+   */
+  async saveTennisProfile(me: ID, whole: PlayerProfile, patch: Partial<PlayerProfile>, before: Partial<PlayerProfile>): Promise<'ok' | 'blocked' | 'failed'> {
+    const { data, error } = await need().from('profiles').select('profile').eq('id', me).maybeSingle();
+    if (error) { fail('profile read')(error); return 'failed'; }
+    const theirs = (data as { profile?: Partial<PlayerProfile> | null } | null)?.profile;
+    if (!theirs?.onboardedAt) return remote.saveProfile(me, { profile: whole });
+    const next: Partial<PlayerProfile> = { ...theirs, ...patch };
+    if (patch.goals) next.goals = withItemChanges(theirs.goals ?? [], patch.goals, before.goals ?? []);
+    // Your limits are kept in your settings row (migration 19); before it, on the profile.
+    if (patch.constraints) next.constraints = withItemChanges((await remote.fetchUserState(me))?.constraints ?? theirs.constraints ?? [], patch.constraints, before.constraints ?? []);
+    // The number, its scale and the link that proves it go together.
+    const rating = 'rating' in patch || 'skillSystem' in patch || 'ratingProofLink' in patch;
+    if (rating) { next.rating = whole.rating; next.skillSystem = whole.skillSystem; }
+    return remote.saveProfile(me, { profile: next as PlayerProfile }, { rating, plans: 'tournaments' in patch });
+  },
+  /**
+   * The same, saying why not: 'blocked' when its words were refused (migration 117). `says`: whether a profile sent speaks
+   * for the rating and the tournament plans too (it does, unless it is only part of one: saveTennisProfile).
+   */
+  async saveProfile(me: ID, patch: ProfilePatch, says = { rating: true, plans: true }): Promise<'ok' | 'blocked' | 'failed'> {
     const row: Record<string, unknown> = {};
     if (patch.firstMove !== undefined) { row.first_move = patch.firstMove; row.first_move_at = new Date().toISOString(); }
     if (patch.openToHitUntil !== undefined) row.open_to_hit_until = patch.openToHitUntil;
@@ -5766,7 +6025,7 @@ export const remote = {
     // profile is saved; the flag says this app knows that, so the plans sent
     // are the whole list (none clears them). Without the flag (an older app)
     // the database only ever adds plans.
-    if (patch.profile !== undefined) row.profile = tournamentsPrivateLive ? { ...profileToSend(patch.profile), tournamentsPrivate: true } : profileToSend(patch.profile);
+    if (patch.profile !== undefined) row.profile = tournamentsPrivateLive && says.plans ? { ...profileToSend(patch.profile, says.rating), tournamentsPrivate: true } : profileToSend(patch.profile, says.rating);
     let { error } = await need().from('profiles').update(row).eq('id', me);
     // A database without the town's position yet (migration 49): save the rest.
     if (error && /city_l(at|ng)/.test(error.message) && ('city_lat' in row || 'city_lng' in row)) {
@@ -6172,6 +6431,7 @@ export const remote = {
         const id = (payload.old as { id?: string } | null)?.id;
         if (id) handle.removed(id);
       })
+      .on('system', {}, (said) => { if (listeningNow(said)) handle.connected?.(); })
       .subscribe((status) => { if (status === 'SUBSCRIBED') handle.connected?.(); });
     return () => { void db.removeChannel(channel); };
   },
@@ -7031,7 +7291,26 @@ export const auth = {
     const { error } = await need().auth.updateUser({ email: email.trim() });
     if (error) throw signInTrouble(error);
   },
-  async signOutEverywhere() {
+  /**
+   * Asks the sign-in server whether this login was ended somewhere else ("Log out everywhere", the account deleted). One
+   * that was is taken off this device too, which the app hears as a log out. False when it still stands, there is none,
+   * or the server could not be asked.
+   */
+  async endedElsewhere(me: ID): Promise<boolean> {
+    const auth = need().auth;
+    if ((await auth.getSession()).data.session?.user.id !== me) return false;
+    const { error } = await auth.getUser();
+    // (An account that is gone is the one the library leaves signed in.)
+    if (error?.code === 'user_not_found') await auth.signOut({ scope: 'local' });
+    return error?.code === 'user_not_found' || error?.name === 'AuthSessionMissingError';
+  },
+  /**
+   * Every login of the account ends, this one too. The alert address of each of its phones comes off first, while this
+   * login can still do it; a phone puts its own back once someone logs in there.
+   */
+  async signOutEverywhere(me: ID | null) {
+    const off = me ? await need().from('push_tokens').delete().eq('user_id', me) : null;
+    if (off?.error) { fail('alert addresses')(off.error); throw new Error('Couldn’t log out everywhere. Check your connection and try again.'); }
     const { error } = await need().auth.signOut({ scope: 'global' });
     if (error) throw signInTrouble(error);
   },

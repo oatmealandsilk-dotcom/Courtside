@@ -1,5 +1,5 @@
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 
 import { isLocalMedia, remote, uploadMedia } from '@/data/remote';
 import { demoDiscoverGroups, demoGroups } from '@/data/mock/groups';
@@ -261,6 +261,9 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
     await remote.setFeedGroupLook(id, plainLook({ ...look, photoUrl }));
   };
 
+  // A group whose start had no answer (the connection dropped) may have been made all the same: tried again with the same
+  // words, it is looked for among yours before another is made. `had`: the groups you were in at the first try.
+  const unsureStart = useRef<{ what: string; at: number; had: ID[] } | null>(null);
   const createFeedGroup = useCallback(async (input: { name: string; description: string; ask: boolean; discoverable?: boolean; look?: GroupLook }) => {
     const name = firstLetters(tidyGroupName(input.name), 40);
     const look = plainLook(input.look);
@@ -278,13 +281,25 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
     const id = await run(async () => {
       const discoverable = input.discoverable !== false;
       const colours = plainLook({ color: look.color, emoji: look.emoji });
+      const what = JSON.stringify([you, name, input.description.trim(), input.ask, discoverable, colours]);
+      const before = unsureStart.current?.what === what ? unsureStart.current : null;
+      const first = before ?? { what, at: Date.now(), had: stateRef.current.feedGroups.map((g) => g.id) };
+      let there: ID | undefined;
+      if (before) {
+        const mine = await remote.myFeedGroups();
+        if (!mine) throw new Error('failed');
+        // (An hour's room for a phone whose clock is off.)
+        there = mine.groups.find((g) => g.name === name && !first.had.includes(g.id) && Date.parse(g.createdAt) > first.at - 3_600_000 && g.members.some((m) => m.id === you && m.admin))?.id;
+      }
+      unsureStart.current = null;
       let made: ID;
       let lookDone = false;
       try {
         // Everything but a photo in one go (migration 73): a group asked to be hidden is never listed.
-        made = await remote.startFeedGroup({ name, description: firstLetters(input.description.trim(), 140), ask: input.ask, discoverable, look: colours });
+        made = there ?? await remote.startFeedGroup({ name, description: firstLetters(input.description.trim(), 140), ask: input.ask, discoverable, look: colours });
         lookDone = true;
       } catch (e) {
+        if (e instanceof Error && e.message === 'failed') unsureStart.current = first;
         if (!(e instanceof Error && e.message === 'not_ready')) throw e;
         // A database before 73: made as 67 makes it, then hidden (70). If hiding fails, it is said, not swallowed.
         made = await remote.createFeedGroup(name, firstLetters(input.description.trim(), 140), input.ask);

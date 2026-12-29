@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 /** How a question about someone is drawn (ToastMessage.look). */
-export type HitNoteLook = 'pill';
+export type HitNoteLook = 'hit';
 
 export interface ToastMessage {
   id: number;
@@ -51,9 +51,10 @@ export interface ToastMessage {
    */
   holdMs?: number;
   /**
-   * Drawn as a question about someone, not a quick note: their picture, the
+   * Drawn as a question about someone, not a quick note: a bigger card with a
+   * soft tint, their picture (or the hit's own mark, with no `person`), the
    * words, a filled button, and a thin line that runs down while it waits
-   * ("How was the hit with Mira?"). 'pill' sits over the page's title row.
+   * ("How was the hit with Mira?").
    */
   look?: HitNoteLook;
   /** Whose picture the `look` card shows. */

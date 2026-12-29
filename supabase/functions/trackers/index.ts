@@ -458,9 +458,10 @@ async function ouraTennis(uid: string, since: Date): Promise<Found> {
   for (let i = 0; i < 3; i += 1) {
     const q = new URLSearchParams({ start_date: day(new Date(since.getTime() - 86_400_000)), end_date: day(end), ...(next ? { next_token: next } : {}) });
     const res = await apiGet(uid, 'oura', `https://api.ouraring.com/v2/usercollection/workout?${q}`);
-    if (!res) return out;
+    // As Fitbit's: a list that never came is said to have failed, never "nothing new".
+    if (!res) { out.failed = 'no working key'; return out; }
     if (res.status === 401 || res.status === 403) { await res.body?.cancel(); out.refused = true; return out; }
-    if (!res.ok) { await res.body?.cancel(); return out; }
+    if (!res.ok) { await res.body?.cancel(); out.failed = `list ${res.status}`; return out; }
     const body = await res.json() as { data?: OuraWorkout[]; next_token?: string | null };
     tennis.push(...(body.data ?? []).filter(ouraIsTennis));
     next = body.next_token ?? undefined;
@@ -487,10 +488,10 @@ async function polarTennis(uid: string, since: Date): Promise<Found> {
   const out: Found = { sessions: [], tennisIds: new Set(), complete: false, refused: false };
   // Polar lists every exercise of the last 30 days in one go.
   const res = await apiGet(uid, 'polar', 'https://www.polaraccesslink.com/v3/exercises');
-  if (!res) return out;
+  if (!res) { out.failed = 'no working key'; return out; }
   if (res.status === 401 || res.status === 403) { await res.body?.cancel(); out.refused = true; return out; }
   if (res.status === 204) { out.complete = true; return out; }
-  if (!res.ok) { await res.body?.cancel(); return out; }
+  if (!res.ok) { await res.body?.cancel(); out.failed = `list ${res.status}`; return out; }
   const list = await res.json().catch(() => []) as PolarExercise[];
   for (const e of Array.isArray(list) ? list : []) {
     if (!polarIsTennis(e)) continue;

@@ -32,6 +32,9 @@ export interface GroupCardItem {
   onHold?: () => void;
 }
 
+/** A chat comes with its newest 40 messages, a few of them the chat's own lines ("Sam joined"): past this many new ones the true number is not known, so it says "30+". */
+const MOST_NEW = 30;
+
 /** Your groups, as pictures you flick through: each one opens its chat. */
 export function GroupCards({ items }: { items: GroupCardItem[] }) {
   const styles = useThemedStyles(styleDefinitions);
@@ -40,7 +43,7 @@ export function GroupCards({ items }: { items: GroupCardItem[] }) {
       {items.map((g) => {
         const icon = groupIcon(g.look?.emoji);
         const fresh = g.unread !== 0 && !g.muted;
-        const news = g.unread > 0 ? `${g.unread} new` : 'New';
+        const news = g.unread > MOST_NEW ? `${MOST_NEW}+ new` : g.unread > 0 ? `${g.unread} new` : 'New';
         return (
           <Pressable
             key={g.key}
