@@ -413,6 +413,23 @@ export function useBrowserBack(handle: () => boolean, enabled = true, firstPage 
   }, [navigation, enabled]);
 }
 
+/** The page in front that has a step of its own for Escape (useEscapeStep). */
+let escapeStep: (() => boolean) | null = null;
+/** For the app's own Escape (AppShell): whether the page took it as one step back, a question included. */
+export const takeEscape = (): boolean => !!escapeStep?.();
+/** Escape on a computer for a page with steps of its own, as useAndroidBack is for Android's Back. Nothing on a phone. */
+export function useEscapeStep(handle: () => boolean): void {
+  const navigation = useNavigation();
+  const latest = useRef(handle);
+  latest.current = handle;
+  useEffect(() => {
+    if (Platform.OS !== 'web') return undefined;
+    const step = () => navigation.isFocused() && latest.current();
+    escapeStep = step;
+    return () => { if (escapeStep === step) escapeStep = null; };
+  }, [navigation]);
+}
+
 /**
  * "Discard changes?" before an edit page with something typed and not saved goes away, whichever way it is left: its back
  * arrow, the iPhone's edge swipe, Android's or the browser's Back, a tap on a tab. Keep editing (or a tap outside) leaves

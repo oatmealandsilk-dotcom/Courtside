@@ -25,7 +25,7 @@ export function ChallengeEntries({ entries, from = 1 }: { entries: Post[]; from?
       {tileW ? entries.map((p, i) => {
         const place = from + i;
         return (
-          <Press key={p.id} accessibilityRole="link" accessibilityLabel={`Number ${place}, ${p.likedBy.length} likes: ${p.body}`} onPress={() => openPost(p)} style={[styles.tile, { width: tileW, height: Math.round((tileW * 4) / 3) }]}>
+          <Press key={p.id} accessibilityRole="link" accessibilityLabel={`Number ${place}, ${p.likedBy.length} ${p.likedBy.length === 1 ? 'like' : 'likes'}: ${p.body}`} onPress={() => openPost(p)} style={[styles.tile, { width: tileW, height: Math.round((tileW * 4) / 3) }]}>
             <View style={[StyleSheet.absoluteFill, styles.blank]}><Text numberOfLines={4} style={styles.blankText}>{p.body}</Text></View>
             {p.thumbnailUrl || p.imageUrl ? <TileCover accessibilityIgnoresInvertColors uri={p.thumbnailUrl || p.imageUrl} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" recyclingKey={p.id} transition={120} /> : null}
             <View style={[styles.place, place === 1 && styles.placeFirst]}><Text style={[styles.placeText, place === 1 && styles.placeTextFirst]}>{place}</Text></View>

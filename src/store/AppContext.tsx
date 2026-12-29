@@ -29,17 +29,19 @@ import { setGuestStatus } from '@/features/guest/guestStatus';
 import { noteCampaignSignup } from '@/features/guest/campaign';
 import * as demoApi from '@/data/api';
 import { cityBoardOn } from '@/features/cityBoard/flag';
-import { BLOCKED_WORDS_NOTE, CHAT_PHOTO_UNREADABLE, REVIEW_NOTE_MAX, UPLOAD_LIMIT_REACHED, auth as remoteAuth, fetchRemote, isLocalMedia, ratingGateIsLive, onWordsRefused, queueFeedSignal, remote, uploadChatPhoto, uploadFirstFrame, uploadMedia, emptyProfile, type AccountInfo, type GroupRefusal, type AdminReport, type ModerationResult, type ReviewAskResult, type ReportedChat, type ReportedItem, type ReportedItemKind, type ReportEvidence, type FeedSignal, type SiteFeedback, type WaitlistEntry, type BetaInviteStatus, type FirstDayStats, type FirstMove, type NewPlayer, type PinnedQuestion, type HandleStatus, type InviteCodeResult, type InviteMatch, type InvitePreview, type LoadedData, type MyInviter, type RemoteData, type UserState, standInName } from '@/data/remote';
+import { BLOCKED_WORDS_NOTE, CHAT_PHOTO_UNREADABLE, REVIEW_NOTE_MAX, UPLOAD_LIMIT_REACHED, auth as remoteAuth, fetchRemote, isLocalMedia, ratingGateIsLive, onWordsRefused, queueFeedSignal, remote, uploadChatPhoto, uploadFirstFrame, uploadMedia, emptyProfile, FIRST_THREADS, isStandIn, type AccountInfo, type GroupRefusal, type AdminReport, type ModerationResult, type ReviewAskResult, type ReportedChat, type ReportedItem, type ReportedItemKind, type ReportEvidence, type FeedSignal, type SiteFeedback, type WaitlistEntry, type BetaInviteStatus, type FirstDayStats, type FirstMove, type NewPlayer, type PinnedQuestion, type HandleStatus, type InviteCodeResult, type InviteMatch, type InvitePreview, type LoadedData, type MyInviter, type RemoteData, type UserState, standInName } from '@/data/remote';
 import { clearCardShots, dropPeopleShots, forgetPlaces } from '@/components/map/cardShot';
+import { useToday } from '@/components/tennis/month/useDays';
 import { clearSnapshot, markSnapshotOpened, markSnapshotOpening, readMapCopy, readSnapshot, saveMapCopy, saveSnapshot, snapshotFailedBefore } from '@/data/snapshot';
 import { comingBack } from '@/store/comingBack';
-import { Doing, coachThreadOver, copiedDrafts, heldNow, keepDoneHere, settleCopied, type Held } from '@/store/sinceLoad';
+import { Doing, SENT_AGAIN_MS, coachThreadOver, copiedDrafts, heldNow, keepDoneHere, settleCopied, type Held } from '@/store/sinceLoad';
 import { forgetAccount, listSavedAccounts, rememberAccount, type SavedAccount } from '@/features/accounts/savedAccounts';
 import { isAuthRetryableFetchError } from '@supabase/supabase-js';
-import { gaveUpWaiting, isSupabaseConfigured, storedLoginId, supabase } from '@/lib/supabase';
+import { gaveUpWaiting, isSupabaseConfigured, READ_LIMIT_MS, storedLoginId, supabase } from '@/lib/supabase';
 import { markMessagesOpened } from '@/features/messaging/readReceipts';
 import { GROUP_CAP, MAX_PINNED_CHATS, chatLockNote, eventText, findDirectChat, groupName, isDirectChat, isGroupAdmin, isGroupChat, named } from '@/features/messages/groupRules';
 import { heardMessage, heardUnsent } from '@/features/messages/incoming';
+import { isChatInFront } from '@/features/messages/chatInFront';
 import { MAX_CHAT_PHOTOS, clearSendProgress, keepLocalCopy, setSendProgress } from '@/features/messages/chatPhotos';
 import { readReceiptPreference, saveReceiptPreference } from '@/features/messaging/preferences';
 import { connectProvider, disconnectProvider, withCatalog } from '@/lib/integrations';
@@ -97,6 +99,7 @@ import { phoneZone, type MyRepeat } from '@/features/hits/repeat';
 import { hitPlayed, opensAtFor, savedUntilFor } from '@/features/hits/audience';
 import { canEditHit, changedWords, tellsPlayers, withChanges, type HitChanges } from '@/features/hits/editHit';
 import { isFlexibleHit, isFlexiblePlace } from '@/features/hits/flexible';
+import { keepUnsavedEdit, sendingEdit } from '@/features/posts/unsavedEdit';
 import { keepUnsentThread } from '@/features/community/unsentThread';
 import { holdCoachQuestionWhileUploading, keepUnsentCoachQuestion, releaseCoachQuestion } from '@/features/coaching/unsentQuestion';
 import { COACHES_FIRST } from '@/features/coaching/coachesFirst/switch';
@@ -828,6 +831,12 @@ function settingsRow(s: AppState): UserState {
   };
 }
 
+/** Your settings as they stood in one of these (`json`, as settingsJson wrote it), as the server keeps them. */
+function settingsRowAt(s: AppState, json: string): UserState {
+  const was = JSON.parse(json) as { m: ID[]; b: ID[]; s: ID[]; p: PaymentMethod[]; d: ID | null; f: Prefs };
+  return settingsRow({ ...s, mutedIds: was.m, blockedIds: was.b, saved: { ...s.saved, questionIds: was.s }, paymentMethods: was.p, defaultPaymentId: was.d, prefs: was.f });
+}
+
 /** Settings not saved: tried again this much later, then four times as long each time, up to SETTINGS_RETRY_MAX_MS (and at once when the app comes back). */
 const SETTINGS_RETRY_MS = 4000;
 const SETTINGS_RETRY_MAX_MS = 5 * 60_000;
@@ -1537,6 +1546,8 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LessonsActions
   /* Notifications */
   /** Fetches what came into Notifications since the newest one held (a like, a follow, "Tennis detected" filed by the server). */
   catchUpNotifications: () => Promise<void>;
+  /** The next page of older notifications, within the month the list holds: whether there are more still, or null when they could not be read. */
+  loadOlderNotifications: () => Promise<boolean | null>;
   markNotificationsRead: () => void;
   markNotificationRead: (notificationId: ID) => void;
   /** The "Tennis detected" and "Activity detected" rows of these workouts, read together (Workouts found opened them all). */
@@ -1673,7 +1684,7 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LessonsActions
   loadReportedChat: (conversationId: ID) => Promise<ReportedChat | null>;
   /** Admins only: the copy of a reported chat kept for its report, unsent and edited messages included (migration 115). */
   loadReportEvidence: (reportId: ID) => Promise<ReportEvidence[]>;
-  decideReport: (reportId: ID, decision: 'remove' | 'restore' | 'suspend' | 'unsuspend' | 'dismiss') => Promise<boolean>;
+  decideReport: (reportId: ID, decision: 'remove' | 'restore' | 'suspend' | 'unsuspend' | 'dismiss', userId?: ID) => Promise<boolean>;
   /** Admins only: takes one message (a photo, say) out of a reported chat, for everyone in it, and its photos off the shelf. */
   removeReportedMessage: (messageId: ID) => Promise<boolean>;
   /**
@@ -2690,6 +2701,11 @@ function heldItem(s: Pick<AppState, 'posts' | 'stories' | 'comments' | 'question
   }
 }
 
+/** Someone suspended or let back in, on the copy held here: every page then agrees, before the next load brings it. */
+function markSuspended(prev: AppState, userId: ID, suspended: boolean): AppState {
+  return { ...prev, users: prev.users.map((u) => (u.id === userId ? { ...u, suspended: suspended || undefined } : u)) };
+}
+
 /**
  * One thing marked taken down (or, with no `removed`, put back) where the
  * app holds it. Nothing else moves: a feed leaves it out by the mark, and
@@ -2766,6 +2782,15 @@ function putBackTag(prev: AppState, tag: SessionTag): Pick<AppState, 'posts' | '
     posts: who ? patchWith(prev.posts, tag.taggerId, tag.sessionId, who.id, withEntry(who, tag.role)) : prev.posts,
     sessionTags: prev.sessionTags.some((t) => t.id === tag.id) ? prev.sessionTags.map((t) => (t.id === tag.id ? tag : t)) : [...prev.sessionTags, tag],
   };
+}
+
+/** Threads fetched past the first load, with their replies: only the ones not here yet. */
+function addThreads(prev: AppState, got: { questions: Question[]; answers: Answer[] }): AppState {
+  const have = new Set([...prev.questions, ...prev.answers].map((x) => x.id));
+  const questions = got.questions.filter((q) => !have.has(q.id));
+  if (!questions.length) return prev;
+  const added = new Set(questions.map((q) => q.id));
+  return { ...prev, questions: [...prev.questions, ...questions], answers: [...prev.answers, ...got.answers.filter((a) => added.has(a.questionId) && !have.has(a.id))] };
 }
 
 /** Posts (or sessions) taken off here put back where they were (`was`: the list before), any that came back meanwhile left as they are. */
@@ -2852,8 +2877,13 @@ function addLiveComments(prev: AppState, got: Comment[], kind: 'post' | 'hit'): 
   // One your Hidden words hid (migration 117), or a reply under it, is not counted for you, its owner.
   const hiddenIds = new Set([...prev.comments, ...fresh].filter((c) => c.hiddenByWords).map((c) => c.id));
   const grow = <T extends { id: ID; commentIds: ID[] }>(x: T): T => {
-    const missing = shown.filter((c) => c.postId === x.id && !hiddenIds.has(c.id) && !(c.parentId && hiddenIds.has(c.parentId)) && !x.commentIds.includes(c.id)).map((c) => c.id);
-    return missing.length ? { ...x, commentIds: [...x.commentIds, ...missing] } : x;
+    const missing = shown.filter((c) => c.postId === x.id && !hiddenIds.has(c.id) && !(c.parentId && hiddenIds.has(c.parentId)) && !x.commentIds.includes(c.id));
+    if (!missing.length) return x;
+    // Older than the newest one here, on a very busy post (remote's wholeCounts): it was counted already, by a stand-in, so it takes that one's place.
+    const newest = x.commentIds.some(isStandIn) ? prev.comments.reduce((at, c) => (c.postId === x.id && c.createdAt > at ? c.createdAt : at), '') : '';
+    let older = newest ? missing.filter((c) => c.createdAt < newest).length : 0;
+    const kept = older ? x.commentIds.filter((id) => !(older > 0 && isStandIn(id) && older--)) : x.commentIds;
+    return { ...x, commentIds: [...kept, ...missing.map((c) => c.id)] };
   };
   const posts = kind === 'post' ? prev.posts.map(grow) : prev.posts;
   const stories = kind === 'hit' ? prev.stories.map(grow) : prev.stories;
@@ -3359,6 +3389,33 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const changed = new Set(fresh.filter((m) => m.kind === 'system' && known.has(m.conversationId)).map((m) => m.conversationId));
     changed.forEach((cid) => { void refreshChat(cid); });
   }, [refreshChat]);
+  // Back, or connected again: what the live word would have said meanwhile of what is already here. The chat in front is
+  // fetched as it stands (an edit, a reaction, something unsent). In the list, each chat's last message is brought up to
+  // date, a chat whose last one was unsent is fetched, and a group you are no longer in goes (refreshChat).
+  const recheckChats = useCallback(async () => {
+    const me = stateRef.current.currentUserId;
+    if (!live(me)) return;
+    const s = stateRef.current;
+    const chats = s.conversations.filter((c) => live(c.id));
+    const byId = new Map(s.messages.map((m) => [m.id, m]));
+    const last = chats.map((c) => byId.get(c.messageIds[c.messageIds.length - 1])).filter((m): m is Message => !!m && !m.sending && !m.failed && live(m.id));
+    const [now, mine] = await Promise.all([
+      remote.fetchMessagesNow(last.map((m) => m.id)).catch(() => null),
+      remote.fetchMyChatIds(me!).catch(() => null),
+    ]);
+    if (stateRef.current.currentUserId !== me) return;
+    // (Only the ones still here: one taken away meanwhile does not come back.)
+    if (now?.length) setState((prev) => { const here = new Set(prev.messages.map((m) => m.id)); return prev.currentUserId === me ? mergeFetchedMessages(prev, now.filter((m) => here.has(m.id)), me!) : prev; });
+    const there = new Set(now?.map((m) => m.id));
+    const again = new Set([
+      ...(now ? last.filter((m) => m.senderId !== me && m.kind !== 'system' && !there.has(m.id)).map((m) => m.conversationId) : []),
+      ...(mine ? chats.filter((c) => isGroupChat(c) && !mine.has(c.id)).map((c) => c.id) : []),
+      ...chats.filter((c) => isChatInFront(c.id)).map((c) => c.id),
+    ]);
+    again.forEach((cid) => { void refreshChat(cid, isChatInFront(cid)); });
+  }, [refreshChat]);
+  // Whose live messages have been connected (or dropped) since they loaded: from then on, connecting is coming back.
+  const heardChats = useRef<ID | null>(null);
   useEffect(() => {
     if (!isSupabaseConfigured || !remoteLoaded || !currentUserForLive || !UUID.test(currentUserForLive)) return;
     // Back to the front (a phone woken, a browser tab looked at again): reconnect and catch up. Not for a glance at
@@ -3394,10 +3451,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
     let disposed = false;
     try {
       off = remote.onMessages({
-        connected: () => { dropRetries.current = 0; void catchUpMessages(); },
+        connected: () => {
+          dropRetries.current = 0;
+          const back = heardChats.current === me;
+          heardChats.current = me;
+          void catchUpMessages().then(() => { if (back && !disposed) void recheckChats(); });
+        },
+        listening: () => { void catchUpMessages(); },
         // Dropped: try again after a moment, waiting a little longer each time (2s, 4s, 8s… up to 30s).
         dropped: () => {
           if (disposed || retry) return;
+          heardChats.current = me;
           const wait = Math.min(30_000, 2000 * 2 ** dropRetries.current);
           dropRetries.current += 1;
           retry = setTimeout(() => setLiveEpoch((n) => n + 1), wait);
@@ -3485,7 +3549,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       });
     } catch { /* live updates are a nicety */ }
     return () => { disposed = true; if (retry) clearTimeout(retry); off?.(); offReads?.(); };
-  }, [remoteLoaded, currentUserForLive, liveEpoch, catchUpMessages, refreshChat]);
+  }, [remoteLoaded, currentUserForLive, liveEpoch, catchUpMessages, recheckChats, refreshChat]);
 
   // Open hits, live: one posted, joined or called off anywhere is on Find
   // Players within seconds, and the list catches up whenever the app comes
@@ -3573,6 +3637,32 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const settingsMissed = useRef<{ times: number; told: boolean; timer: ReturnType<typeof setTimeout> | null }>({ times: 0, told: false, timer: null });
   // Bumped to send what is still to send again.
   const [settingsTry, setSettingsTry] = useState(0);
+  // Settings sent up with no yes for them (yet): any may have got there all the same, so what is sent next is told apart from
+  // these too.
+  const settingsTried = useRef<{ who: ID; json: string }[]>([]);
+  // One save at a time: each sends what differs from what the server has, known once the one before it is answered.
+  const settingsLine = useRef<Promise<unknown>>(Promise.resolve());
+  const sendSettings = (me: ID, s: AppState): Promise<boolean> => {
+    const now = settingsJson(s);
+    const known = () => (settingsKept.current?.who === me ? [settingsKept.current, ...settingsTried.current.filter((x) => x.who === me)] : null);
+    // As it is now, for a last save whose account has left the phone by its turn.
+    const atCall = known();
+    const run = settingsLine.current.then(async () => {
+      const was = known() ?? atCall;
+      if (!was) return false;
+      // (Not for an account that has left the phone by its turn: what it sent is nothing to go by at its next log in.)
+      if (settingsKept.current?.who === me) settingsTried.current = [...was.slice(1).filter((x) => x.json !== now), { who: me, json: now }];
+      const ok = await remote.saveUserState(me, settingsRow(s), was.map((x) => settingsRowAt(s, x.json))).catch(() => false);
+      // Only now is it known to be there.
+      if (ok && settingsKept.current?.who === me) settingsKept.current = { who: me, json: now };
+      if (ok) settingsTried.current = settingsTried.current.filter((x) => x.who !== me);
+      return ok;
+    });
+    // The next one waits for its answer, but not for ever: a save has no limit of its own, and one lost on a dead connection
+    // would hold back every change after it (a block, say). It counts among the tried ones meanwhile.
+    settingsLine.current = Promise.race([run, new Promise((r) => { setTimeout(r, READ_LIMIT_MS); })]);
+    return run;
+  };
   const settingsToSend = (me: ID | null) => !!me && settingsSeen.current?.who === me && settingsSeen.current.json === '';
   const restSettings = () => {
     if (settingsMissed.current.timer) clearTimeout(settingsMissed.current.timer);
@@ -3627,7 +3717,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [landSettings]);
   useEffect(() => {
     // Signed out: whoever signs in next (the same account too) starts from what it loads, not from this.
-    if (!currentUserForLive) { settingsSeen.current = null; settingsRead.current = null; settingsKept.current = null; restSettings(); return undefined; }
+    if (!currentUserForLive) { settingsSeen.current = null; settingsRead.current = null; settingsKept.current = null; settingsTried.current = []; restSettings(); return undefined; }
     if (!isSupabaseConfigured || !remoteLoaded || !UUID.test(currentUserForLive)) return undefined;
     if (settingsSeen.current?.who !== currentUserForLive) { settingsSeen.current = { who: currentUserForLive, json: settingsNow }; return undefined; }
     if (settingsSeen.current.json === settingsNow) return undefined;
@@ -3663,12 +3753,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const s = stateRef.current;
     const t = setTimeout(() => {
       sent = true;
-      void remote.saveUserState(me, settingsRow(s)).catch(() => false).then((ok) => {
+      void sendSettings(me, s).then((ok) => {
         settled();
         if (stateRef.current.currentUserId !== me) return;
         if (ok) {
-          // Only now is it known to be there.
-          settingsKept.current = { who: me, json: settingsNow };
           if (settingsJson(stateRef.current) === settingsNow) settingsSeen.current = { who: me, json: settingsNow };
           restSettings();
           return;
@@ -3697,16 +3785,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
    */
   const lastSettingsSave = (me: ID | null): Promise<void> => {
     const s = stateRef.current;
-    if (!live(me) || s.currentUserId !== me || settingsRead.current !== me || settingsKept.current?.who !== me || settingsKept.current.json === settingsJson(s)) return Promise.resolve();
+    if (!live(me) || s.currentUserId !== me || settingsRead.current !== me || settingsKept.current?.who !== me || (settingsKept.current.json === settingsJson(s) && !settingsTried.current.length)) return Promise.resolve();
     return Promise.race([
-      remote.saveUserState(me!, settingsRow(s)).then(() => undefined, () => undefined),
+      sendSettings(me!, s).then(() => undefined, () => undefined),
       new Promise<void>((resolve) => { setTimeout(resolve, LAST_SAVE_MS); }),
     ]);
   };
   // Back to the front: your mutes, blocks, saved threads and switches as the
-  // server has them now, whichever of your devices changed them last (the save
-  // above sends the whole row). A change made here and not saved yet is left to
-  // go up as it is.
+  // server has them now, whichever of your devices changed them last. A change
+  // made here and not saved yet is left to go up as it is.
   useEffect(() => {
     if (!liveEpoch || !isSupabaseConfigured || !remoteLoaded || !currentUserForLive || !UUID.test(currentUserForLive)) return undefined;
     const me = currentUserForLive;
@@ -3770,6 +3857,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
   /** The copy goes (logging out, the account deleted), and the next one is written whatever was kept before. */
   // (And setup's answers still waiting for the server, setupUnsaved: nothing of the account stays on the device.)
   const dropCopy = useCallback((me: ID) => { noteLeft(me); copyKept.current = null; void clearSnapshot(me); void forgetSetupUnsaved(me); }, []);
+  // Asked as the app opens and each time it comes back: whether this login was ended from another device (endedElsewhere).
+  // Then it is a log out here too (the listener's SIGNED_OUT), and nothing of the account stays on the device.
+  useEffect(() => {
+    if (!live(currentUserForLive)) return;
+    const me = currentUserForLive!;
+    const left = leftAccount.current.get(me);
+    void remoteAuth.endedElsewhere(me).then((ended) => {
+      // (Logged out here meanwhile: that has seen to it.)
+      if (!ended || leftAccount.current.get(me) !== left) return;
+      dropCopy(me);
+      void forgetPushToken();
+      void forgetAccount(me).then((savedAccounts) => setState(withAccounts(savedAccounts)));
+    }).catch(() => undefined);
+  }, [currentUserForLive, liveEpoch, dropCopy]);
 
   // The newest notification time the server itself gave (the open's load and
   // the catch-ups below), for catching up from. Never one this phone filed for
@@ -3808,6 +3909,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
     // A new invite to a group (migration 181): read the invites, so Join on it (and in Groups) works at once.
     if (fresh.some((n) => n.kind === 'group-invite')) void loadInvitesRef.current?.();
+  }, []);
+  const loadOlderNotifications = useCallback(async (): Promise<boolean | null> => {
+    const me = stateRef.current.currentUserId;
+    const oldest = stateRef.current.notifications.reduce((at, n) => (n.userId === me && (!at || n.createdAt < at) ? n.createdAt : at), '');
+    if (!me || !live(me) || !oldest) return false;
+    const got = await remote.fetchOlderNotifications(me, oldest).catch(() => null);
+    if (!got) return null;
+    await meet(got.rows.map((n) => n.actorId));
+    if (stateRef.current.currentUserId !== me) return false;
+    // Asked for by hand, so they count as seen: each takes its own day's place, below, not the New ones' at the top.
+    const unread = got.rows.filter((n) => !n.read).map((n) => n.id);
+    if (unread.length) void doing.current.follow('seen:notes', remote.markNotificationsRead(unread));
+    setState((prev) => { const have = new Set(prev.notifications.map((n) => n.id)); return { ...prev, notifications: [...prev.notifications, ...got.rows.filter((n) => !have.has(n.id)).map((n) => ({ ...n, read: true }))] }; });
+    return got.more;
   }, []);
   useEffect(() => {
     if (!liveEpoch || !isSupabaseConfigured || !remoteLoaded || !currentUserForLive || !UUID.test(currentUserForLive)) return;
@@ -4194,6 +4309,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       if (event === 'SIGNED_OUT') {
         loginEnded.current += 1;
+        // Ended from another device and heard of only now, by its renewal being refused (endedElsewhere asks while it still
+        // holds): the saved copy goes here too. (A log out made here has seen to it already.)
+        const was = stateRef.current.currentUserId;
+        if (was) dropCopy(was);
         // Logged out in another tab: the saved logins are as that tab left them.
         if (Platform.OS === 'web') void listSavedAccounts().then((savedAccounts) => { if (!cancelled) setState(withAccounts(savedAccounts)); });
         // Truly signed out (the session was ended, here or from another phone): this
@@ -4447,6 +4566,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // Your numbers come from what you logged and posted (features/practice/stats),
   // and a streak with nothing yet today gets its 7pm reminder on the phone.
+  // Again when the day changes with the app open: a missed day ends the streak, and each day has its own reminder.
+  const today = useToday();
   useEffect(() => {
     const me = state.currentUserId;
     if (!isSupabaseConfigured || !me || !UUID.test(me) || !(state.remoteLoaded || state.snapshotShown)) return;
@@ -4459,7 +4580,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // Streak reminders off (Settings → Notifications): 0 takes away one already set.
     const t = setTimeout(() => { void planStreakReminder(state.prefs.pushStreak ? streakAtRisk(me, state.sessions, state.posts, state.stories) : 0); }, 1500);
     return () => clearTimeout(t);
-  }, [state.currentUserId, state.sessions, state.posts, state.stories, state.users, state.remoteLoaded, state.snapshotShown, state.prefs.pushStreak]);
+  }, [state.currentUserId, state.sessions, state.posts, state.stories, state.users, state.remoteLoaded, state.snapshotShown, state.prefs.pushStreak, today]);
 
   // The account here has gone (logged out, deleted, ended from another device) or another took its place: the reminders this
   // phone set for it go too, and the phone's alerts address if it is still on it. Never on an open with nobody here yet.
@@ -4703,7 +4824,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // and your Up to hit ends (endCheckInFor).
       // Court detection stops too, and the court stops counting you (stopCourtDetect), while the login can say so.
       await Promise.all([endCheckInFor(me), forgetPushToken(), lastSettingsSave(me), stopCourtDetect()]);
-      try { await remoteAuth.signOutEverywhere(); } catch (err) { void registerForPush({ ask: !ALERTS_WHY }); throw err; }
+      try { await remoteAuth.signOutEverywhere(me); } catch (err) { void registerForPush({ ask: !ALERTS_WHY }); throw err; }
     }
     // Nor this iPhone's own "Workout detected" alerts (build 15, workoutWatch).
     void stopWorkoutWatch();
@@ -4897,14 +5018,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
       });
     }, 400);
   }, []);
-  // Your rating, goals, limits and gear: one piece of the account, saved whole. What the server has not taken yet is kept
-  // here, so the next change, or Try again, carries it too, whatever a load has laid over it meanwhile.
-  const profileUnsaved = useRef<{ me: ID; patch: Partial<PlayerProfile> } | null>(null);
-  const savePlayerProfile = useCallback((patch: Partial<PlayerProfile>) => {
+  // Your rating, goals, limits and gear: one piece of the account, of which only what changed here is sent (`before`: those
+  // parts as they were). What the server has not taken yet is kept here, so the next change, or Try again, carries it too,
+  // whatever a load has laid over it meanwhile.
+  const profileUnsaved = useRef<{ me: ID; patch: Partial<PlayerProfile>; before: Partial<PlayerProfile> } | null>(null);
+  const savePlayerProfile = useCallback((patch: Partial<PlayerProfile>, before: Partial<PlayerProfile> = {}) => {
     const me = stateRef.current.currentUserId;
     if (!live(me)) return;
-    const was = profileUnsaved.current;
-    const unsaved = { me: me!, patch: { ...(was?.me === me ? was.patch : {}), ...patch } };
+    const was = profileUnsaved.current?.me === me ? profileUnsaved.current : null;
+    // (Changed twice before the server had either: as it was before the first.)
+    const parts = Object.fromEntries((Object.keys(patch) as (keyof PlayerProfile)[]).map((k) => [k, before[k]]));
+    const unsaved = { me: me!, patch: { ...was?.patch, ...patch }, before: { ...parts, ...was?.before } as Partial<PlayerProfile> };
     profileUnsaved.current = unsaved;
     // The save that sets the account up is also kept on this device until the server has it (setupUnsaved): put away
     // unsaved, it is not let go like any other change, or the next open would run setup again (sweep Dec 15).
@@ -4919,7 +5043,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!self) return 'failed' as const;
       const profile = { ...self.profile, ...unsaved.patch };
       sentSetUp = !!profile.onboardedAt;
-      return remote.saveProfile(me!, { profile }).catch(() => 'failed' as const);
+      return remote.saveTennisProfile(me!, profile, unsaved.patch, unsaved.before).catch(() => 'failed' as const);
     };
     void (async () => {
       let r = await send();
@@ -4950,7 +5074,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const keys = [...new Set([...Object.keys(was ?? {}), ...Object.keys(profile)])] as (keyof PlayerProfile)[];
       const changed = Object.fromEntries(keys.filter((k) => JSON.stringify(was?.[k]) !== JSON.stringify(profile[k])).map((k) => [k, profile[k]]));
       // The link goes once, with this save, when the check took it.
-      savePlayerProfile(link && profile.ratingClaim?.link === link ? { ...changed, ratingProofLink: link } : changed);
+      savePlayerProfile(link && profile.ratingClaim?.link === link ? { ...changed, ratingProofLink: link } : changed, was);
     },
     [patchCurrentUser, savePlayerProfile],
   );
@@ -5090,8 +5214,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const updateProfile = useCallback(
     (patch: Partial<PlayerProfile>) => {
+      const was = stateRef.current.users.find((u) => u.id === stateRef.current.currentUserId)?.profile;
       patchCurrentUser((u) => ({ ...u, profile: { ...u.profile, ...patch } }));
-      savePlayerProfile(patch);
+      savePlayerProfile(patch, was);
     },
     [patchCurrentUser, savePlayerProfile],
   );
@@ -5100,8 +5225,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const me = requireUser();
     // A score (migration 91), on any tennis session since Oct 6: on a match the result follows the sets when one side took more, as the server makes it.
     const sets = canScore(input.kind) && input.sets?.length ? input.sets.slice(0, 5) : undefined;
+    const send = sendAs('ses', input);
     const session: PracticeSession = {
-      id: nextId('ses'), userId: me, day: input.day ?? localDay(new Date()), minutes: input.minutes, kind: input.kind,
+      id: send.id, userId: me, day: input.day ?? localDay(new Date()), minutes: input.minutes, kind: input.kind,
       won: input.kind === 'match' ? setsWinner(sets) ?? input.won : undefined, ...(sets ? { sets } : {}),
       // Within what the database keeps (60 characters, migration 39): a longer name never saved.
       opponent: input.opponent?.trim().slice(0, OPPONENT_MAX).trim() || undefined, note: input.note?.trim() || undefined,
@@ -5125,10 +5251,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // A tracker's session already on a post of yours: the post now says what the log says
     // (the server does the same, migration 65; this is the copy on this phone meanwhile).
     const before = stateRef.current.posts;
-    setState((prev) => ({ ...prev, sessions: [session, ...prev.sessions], detectedActivities: markActivity(prev, { status: 'logged', sessionId: session.id }), posts: input.activityId ? postsFollowLog(prev.posts, me, input.activityId, session) : prev.posts }));
+    setState((prev) => ({ ...prev, sessions: [session, ...prev.sessions.filter((x) => x.id !== session.id)], detectedActivities: markActivity(prev, { status: 'logged', sessionId: session.id }), posts: input.activityId ? postsFollowLog(prev.posts, me, input.activityId, session) : prev.posts }));
     if (!live(me)) return session.id;
     let saved: { scoreDropped: boolean };
     try { saved = await doing.current.follow(`add:${session.id}`, remote.insertSession(session)); } catch (e) {
+      send.unsure();
       setState((prev) => ({ ...prev, sessions: prev.sessions.filter((x) => x.id !== session.id), detectedActivities: markActivity(prev, { status: had?.status ?? 'new', sessionId: had?.sessionId }), posts: prev.posts.map((p) => (input.activityId && p.authorId === me && p.session?.activityId === input.activityId ? before.find((b) => b.id === p.id) ?? p : p)) }));
       throw e;
     }
@@ -5681,16 +5808,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // For one group alone (migration 280): its people can be asked too, with no spot kept, as nobody else could take one.
     const invite = audience || rest.forGroup ? Array.from(new Set((invitedIds ?? []).filter((x) => x !== me))).slice(0, 20) : [];
     const now = new Date();
+    const send = sendAs('hitreq', input);
     const hit: HitRequest = {
-      ...rest, id: nextId('hitreq'), authorId: me, createdAt: now.toISOString(), joinedIds: [], ...(repeats && !live(me) ? { repeats } : {}),
+      ...rest, id: send.id, authorId: me, createdAt: now.toISOString(), joinedIds: [], ...(repeats && !live(me) ? { repeats } : {}),
       // When it opens is the server's; the same rule here, so the card can say so straight away.
       ...(audience ? { audience, includeGroups: !!includeGroups, invitedIds: invite, ...(audience === 'invite_first' ? { opensAt: opensAtFor(rest.startsAt, now.getTime()) } : {}),
         ...(audience === 'save_spot' ? { savedUntil: savedUntilFor(rest.startsAt, now.getTime()), savedFor: invite.length } : {}) } : {}),
     };
     haptics.commit();
-    setState((prev) => ({ ...prev, hitRequests: [...prev.hitRequests, hit].sort((a, b) => a.startsAt.localeCompare(b.startsAt)) }));
+    setState((prev) => ({ ...prev, hitRequests: [...prev.hitRequests.filter((h) => h.id !== hit.id), hit].sort((a, b) => a.startsAt.localeCompare(b.startsAt)) }));
     if (live(me)) {
       try { await doing.current.follow(`add:${hit.id}`, remote.insertHit(hit)); } catch (e) {
+        send.unsure();
         setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.filter((h) => h.id !== hit.id) }));
         throw e;
       }
@@ -5796,7 +5925,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       });
       return { conversationId };
     }
-    const result = await doing.current.follow(`join:${hitId}`, remote.joinHit(hitId), (r) => !r.error);
+    const result = await doing.current.follow(`join:${hitId}`, inHitTurn(hitId, () => remote.joinHit(hitId)), (r) => !r.error);
+    // Tapped again meanwhile ("Can't make it"): the screen is that tap's to settle.
+    if (hitTurns.current.has(hitId)) return result;
     if (result.error) {
       setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hitId ? { ...h, joinedIds: h.joinedIds.filter((x) => x !== me) } : h)) }));
       return result;
@@ -5809,7 +5940,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // The hit's chat was just made (or joined) on the server: bring it in so it can open.
       const fetched = await remote.fetchConversation(me, conversationId);
       const got = fetched && chatUnhidden(me, fetched);
-      if (got && stateRef.current.currentUserId === me) setState((prev) => ({
+      // (Out again while it was on its way: its chat stays away.)
+      const out = stateRef.current.hitRequests.some((h) => h.id === hitId && !h.joinedIds.includes(me));
+      if (got && !out && stateRef.current.currentUserId === me) setState((prev) => ({
         ...prev,
         conversations: [got.conversation, ...prev.conversations.filter((c) => c.id !== conversationId)],
         messages: [...prev.messages.filter((m) => m.conversationId !== conversationId), ...got.messages],
@@ -5834,7 +5967,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }));
     if (!live(me, hitId)) return true;
     const left = chat ? doing.current.start(`gone:${chat.id}`) : undefined;
-    const ok = await doing.current.follow(`join:${hitId}`, remote.leaveHit(hitId, hit.conversationId)).catch(() => false);
+    const ok = await doing.current.follow(`join:${hitId}`, inHitTurn(hitId, () => remote.leaveHit(hitId, hit.conversationId))).catch(() => false);
     left?.(ok);
     if (ok || stateRef.current.currentUserId !== me) return ok;
     // Still in on the server: the spot and the chat come back here too.
@@ -6517,6 +6650,51 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
   };
 
+  // Votes, "helpful" and reactions are flips on the server, so one whose answer was lost is never guessed at: what the
+  // server holds now (`read`) settles it, and when that could not be asked either, it is asked before the next flip.
+  // For use inside saveSwitch, under the same key. `read` gives null when there was no answer.
+  const unsureFlips = useRef(new Set<string>());
+  const flipTo = async <T,>(key: string, has: T, want: T, read: () => Promise<{ mine: T } | null>, flip: (has: T) => Promise<boolean>): Promise<boolean> => {
+    const look = async () => {
+      const got = await read().catch(() => null);
+      if (got) { unsureFlips.current.delete(key); serverHas.current.set(key, got.mine); } else unsureFlips.current.add(key);
+      return got;
+    };
+    let now = has;
+    if (unsureFlips.current.has(key)) {
+      const got = await look();
+      if (!got) return false;
+      now = got.mine;
+    }
+    if (now === want || await flip(now).catch(() => false)) return true;
+    const got = await look();
+    return !!got && got.mine === want;
+  };
+
+  // Something new whose save had no clear answer may be on the server all the same. Sent again word for word within the
+  // hour it goes under the same id, so there is only ever one of it. Once it lands, or it says something else, it is a new one.
+  const unsureSends = useRef(new Map<string, { id: ID; at: number }>());
+  const sendAs = (prefix: string, content: unknown): { id: ID; unsure: () => void } => {
+    const key = `${prefix}:${stateRef.current.currentUserId}:${JSON.stringify(content)}`;
+    const had = unsureSends.current.get(key);
+    unsureSends.current.delete(key);
+    // (Not one deleted, left or called off here since: that one is over with.)
+    const again = had && Date.now() - had.at < SENT_AGAIN_MS && !doing.current.touched(had.at).has(`gone:${had.id}`);
+    const id = again ? had.id : nextId(prefix);
+    return { id, unsure: () => { unsureSends.current.set(key, { id, at: Date.now() }); } };
+  };
+
+  // "I'm in" and "Can't make it" on one hit reach the server one at a time, in the order they were tapped: the last one is what it keeps.
+  const hitTurns = useRef(new Map<ID, Promise<unknown>>());
+  const inHitTurn = <T,>(hitId: ID, ask: () => Promise<T>): Promise<T> => {
+    const before = hitTurns.current.get(hitId);
+    const run = before ? before.then(ask, ask) : ask();
+    hitTurns.current.set(hitId, run);
+    const over = () => { if (hitTurns.current.get(hitId) === run) hitTurns.current.delete(hitId); };
+    run.then(over, over);
+    return run;
+  };
+
   const toggleLike = useCallback(
     (postId: ID, wantOn?: boolean) => {
       learnedTip('double-tap');
@@ -6894,10 +7072,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const post = stateRef.current.posts.find((p) => p.id === postId);
     const archiving = !post?.archived;
     if (live(me, postId) && post?.authorId === me) {
-      void remote.setPostArchived(postId, archiving).then((ok) => {
-        if (ok) return;
-        // It didn't go through: back as it was (unless it has changed again since), and said.
-        setState((prev) => ({ ...prev, posts: prev.posts.map((p) => (p.id === postId && !!p.archived === archiving ? { ...p, archived: !archiving } : p)) }));
+      saveSwitch(`archive:${postId}`, me, !archiving, archiving, () => remote.setPostArchived(postId, archiving), (has) => {
+        // It didn't go through: back to what the server has, and said.
+        setState((prev) => ({ ...prev, posts: prev.posts.map((p) => (p.id === postId ? { ...p, archived: has } : p)) }));
         showToast({ title: archiving ? 'Couldn’t archive your post' : 'Couldn’t unarchive your post', body: 'Check your connection and try again.', icon: 'alert-circle-outline' });
       });
     }
@@ -6920,9 +7097,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const post = stateRef.current.posts.find((p) => p.id === postId);
     const pinning = !post?.pinned;
     if (live(me, postId) && post?.authorId === me) {
-      void remote.setPostPinned(postId, pinning).then((ok) => {
-        if (ok) return;
-        setState((prev) => ({ ...prev, posts: prev.posts.map((p) => (p.id === postId && !!p.pinned === pinning ? { ...p, pinned: !pinning } : p)) }));
+      saveSwitch(`pin:${postId}`, me, !pinning, pinning, () => remote.setPostPinned(postId, pinning), (has) => {
+        setState((prev) => ({ ...prev, posts: prev.posts.map((p) => (p.id === postId ? { ...p, pinned: has } : p)) }));
         showToast({ title: pinning ? 'Couldn’t pin your post' : 'Couldn’t unpin your post', body: 'Check your connection and try again.', icon: 'alert-circle-outline' });
       });
     }
@@ -6987,11 +7163,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       saveFeature();
       return;
     }
+    sendingEdit(postId, patch);
     if (live(me, postId)) void remote.updatePost(postId, { body: patch.body, tags, taggedUserIds: patch.taggedUserIds, location, court, editedAt }).then((r) => {
       if (!r) return;
       // Refused for its words (migration 117; that toast says why), or not
-      // saved at all: the post goes back to what it said.
-      if (r === 'failed') showToast({ title: 'Your changes didn’t save', body: 'Check your connection and try again.', icon: 'alert-circle-outline' });
+      // saved at all: the post goes back to what it said, and Edit opens with what was typed.
+      keepUnsavedEdit(postId, patch);
+      if (r === 'failed') showToast({ title: 'Your changes didn’t save', body: 'Your words are kept. Check your connection.', icon: 'alert-circle-outline', action: { label: 'Try again', onPress: () => editPost(postId, patch) } });
       if (r === 'too-many-tagged') showToast({ title: 'Your changes didn’t save', body: 'A post can tag up to 20 people. Take some off and save it again.', icon: 'alert-circle-outline' });
       setState((prev) => ({ ...prev, posts: prev.posts.map((p) => (p.id === postId && p.editedAt === editedAt ? { ...p, body: post.body, tags: post.tags, taggedUserIds: post.taggedUserIds, location: post.location, court: post.court, editedAt: post.editedAt } : p)) }));
     });
@@ -7089,11 +7267,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       questions: prev.questions.map((q) => (q.id === questionId && q.authorId === me ? { ...q, title: patch.title, body: patch.body, tags, editedAt: new Date().toISOString() } : q)),
     }));
     const saved = stateRef.current.questions.find((q) => q.id === questionId);
+    sendingEdit(questionId, patch);
     if (saved && live(me, questionId)) void remote.updateQuestion({ ...saved, title: patch.title, body: patch.body, tags, editedAt: new Date().toISOString() }).then((r) => {
       if (!r || !was) return;
-      // Refused for its words (migration 117; the toast says why) or not saved at all: the thread goes back to what it said.
+      // Refused for its words (migration 117; the toast says why) or not saved at all: the thread goes back to what it said, and Edit opens with what was typed.
+      keepUnsavedEdit(questionId, patch);
       setState((prev) => ({ ...prev, questions: prev.questions.map((q) => (q.id === questionId && q.title === patch.title && q.body === patch.body ? { ...q, title: was.title, body: was.body, tags: was.tags, editedAt: was.editedAt } : q)) }));
-      if (r === 'failed') showToast({ title: 'Your edit didn’t save', body: 'Check your connection and try again.', icon: 'alert-circle-outline' });
+      if (r === 'failed') showToast({ title: 'Your edit didn’t save', body: 'Your words are kept. Check your connection.', icon: 'alert-circle-outline', action: { label: 'Try again', onPress: () => editQuestion(questionId, patch) } });
     });
   }, [requireUser]);
   const acceptAnswer = useCallback((questionId: ID, answerId: ID) => {
@@ -7500,6 +7680,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // what it shows, and catches up on any it missed each time it connects.
   const watchComments = useCallback((targetId: ID, kind: 'post' | 'hit') => {
     if (!live(stateRef.current.currentUserId, targetId)) return () => undefined;
+    // A very busy post holds only its newest comments: opened, all of them come.
+    if (kind === 'post' && stateRef.current.posts.find((p) => p.id === targetId)?.commentIds.some(isStandIn)) {
+      void remote.fetchAllComments(targetId).then((got) => { if (got) setState((prev) => addLiveComments(prev, got, 'post')); }).catch(() => undefined);
+    }
     try {
       const me = stateRef.current.currentUserId;
       const ownerId = kind === 'hit' ? stateRef.current.stories.find((st) => st.id === targetId)?.authorId : stateRef.current.posts.find((p) => p.id === targetId)?.authorId;
@@ -7508,7 +7692,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
         removed: (commentId) => setState((prev) => dropComment(prev, commentId)),
         connected: () => {
           if (kind !== 'post') return;
-          void remote.fetchPost(targetId).then((got) => { if (got) setState((prev) => addLiveComments(prev, got.comments, 'post')); }).catch(() => undefined);
+          // Held as this set off, by someone else: one of these not in the answer was deleted since it was read. (Told only
+          // when the answer is all of them: the server hands back a thousand at most.)
+          const theirs = stateRef.current.comments.filter((c) => c.postId === targetId && c.authorId !== me).map((c) => c.id);
+          void remote.fetchPost(targetId).then((got) => {
+            if (!got) return;
+            const there = new Set(got.comments.map((c) => c.id));
+            const gone = there.size < 1000 ? theirs.filter((id) => !there.has(id)) : [];
+            setState((prev) => gone.reduce(dropComment, addLiveComments(prev, got.comments, 'post')));
+          }).catch(() => undefined);
         },
       });
     } catch { return () => undefined; /* live updates are a nicety */ }
@@ -7524,8 +7716,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const me = requireUser();
       const { poll, ...rest } = input;
       const options = poll?.map((o) => o.trim()).filter(Boolean).slice(0, 4);
+      const send = sendAs('q', [rest, options]);
       const question: Question = {
-        id: nextId('q'),
+        id: send.id,
         authorId: me,
         createdAt: new Date().toISOString(),
         votes: 0,
@@ -7534,7 +7727,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         ...rest,
         poll: options && options.length >= 2 ? { options, counts: options.map(() => 0) } : undefined,
       };
-      setState((prev) => celebratePosted({ ...prev, questions: [question, ...prev.questions] }, {
+      setState((prev) => celebratePosted({ ...prev, questions: [question, ...prev.questions.filter((q) => q.id !== question.id)] }, {
         userId: me, targetId: question.id, targetKind: 'question', preview: snippet(question.title),
         title: 'Question posted', body: 'The community can see it now.',
         href: popUp.threadPosted(question.id), icon: 'chatbubbles',
@@ -7576,6 +7769,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
               notifications: prev.notifications.filter((n) => !(n.kind === 'posted' && n.targetId === question.id)),
             }));
             if (questionsDeleted.current.has(question.id) || stateRef.current.currentUserId !== me) return false;
+            if (r === 'failed') send.unsure();
             // What was typed, and its photo or video, is kept: Ask the room opens with it filled in ("Post again" goes there).
             keepUnsentThread({ by: question.authorId, title: question.title, body: question.body, topic: question.topic, poll: options && options.length >= 2 ? options : undefined, media: question.media });
             if (r === 'failed') showToast({ title: 'Your thread didn’t post', body: 'Your words are kept. Check your connection, then post it again.', icon: 'alert-circle-outline', action: { label: 'Post again', onPress: () => router.push('/ask') } });
@@ -7635,9 +7829,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // A vote up or down on a thread, a reply or a tip. The same arrow again takes it back, and two taps faster than the
   // screen redraws go by what the first decided, as a poll's do. One that did not save goes back to the vote the server has;
-  // never sent again by itself, and never blind: the server flips by direction, so what is sent is the step from its vote to yours.
+  // never sent again by itself, and never blind: the server flips by direction, so what is sent is the step from its vote to yours (flipTo).
   const lastVote = useRef(new Map<ID, { vote: Vote; seen: unknown }>());
-  const castVote = (id: ID, on: { votedBy: Record<ID, 1 | -1> } | undefined, direction: 1 | -1, send: (dir: 1 | -1) => Promise<boolean>, show: (me: ID, vote: Vote) => void) => {
+  const castVote = (table: 'questions' | 'answers' | 'tips', id: ID, on: { votedBy: Record<ID, 1 | -1> } | undefined, direction: 1 | -1, send: (dir: 1 | -1) => Promise<boolean>, show: (me: ID, vote: Vote) => void) => {
     haptics.tap();
     const me = requireUser();
     if (!on) return;
@@ -7646,20 +7840,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const want = was === direction ? undefined : direction;
     lastVote.current.set(id, { vote: want, seen: on });
     show(me, want);
-    if (live(me, id)) saveSwitch<Vote>(`vote:${id}`, me, was, want, async (has) => (has === want ? true : send((want ?? has)!)), (has) => {
+    const read = async () => { const by = await remote.marksOn(table, id); return by ? { mine: (by as Record<ID, Vote>)[me] } : null; };
+    if (live(me, id)) saveSwitch<Vote>(`vote:${id}`, me, was, want, (has) => flipTo<Vote>(`vote:${id}`, has, want, read, (now) => send((want ?? now)!)), (has) => {
       lastVote.current.delete(id);
       show(me, has);
     });
   };
 
   const voteQuestion = useCallback(
-    (questionId: ID, direction: 1 | -1) => castVote(questionId, stateRef.current.questions.find((q) => q.id === questionId), direction, (dir) => remote.voteQuestion(questionId, dir),
+    (questionId: ID, direction: 1 | -1) => castVote('questions', questionId, stateRef.current.questions.find((q) => q.id === questionId), direction, (dir) => remote.voteQuestion(questionId, dir),
       (me, vote) => setState((prev) => ({ ...prev, questions: prev.questions.map((q) => (q.id === questionId ? withVote(q, me, vote) : q)) }))),
     [requireUser], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const voteAnswer = useCallback(
-    (answerId: ID, direction: 1 | -1) => castVote(answerId, stateRef.current.answers.find((a) => a.id === answerId), direction, (dir) => remote.voteAnswer(answerId, dir),
+    (answerId: ID, direction: 1 | -1) => castVote('answers', answerId, stateRef.current.answers.find((a) => a.id === answerId), direction, (dir) => remote.voteAnswer(answerId, dir),
       (me, vote) => setState((prev) => ({ ...prev, answers: prev.answers.map((a) => (a.id === answerId ? withVote(a, me, vote) : a)) }))),
     [requireUser], // eslint-disable-line react-hooks/exhaustive-deps
   );
@@ -7678,8 +7873,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // copy was being updated and read back straight after: with another change waiting just then (a message landing,
       // a load finishing) there was nothing to read yet, and the reply showed but was never sent (Dec 14).
       const now = stateRef.current;
+      const send = sendAs('a', [questionId, body, parentAnswerId, media?.url]);
       const answer: Answer = {
-        id: nextId('a'),
+        id: send.id,
         parentAnswerId: now.answers.some((a) => a.id === parentAnswerId && a.questionId === questionId) ? parentAnswerId : undefined,
         questionId,
         authorId: me,
@@ -7763,6 +7959,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
             // Refused for its words (migration 117; the toast says why), or not saved at all
             // (offline, say): it comes off the thread again, and the box gets the words back.
             refused = r;
+            // (Deleted while it went up: the same words sent later are a new reply, never this one again.)
+            if (r === 'failed' && !deleted()) send.unsure();
             if (!deleted()) { takeBack(); if (r === 'failed') didntPost(); }
             return false;
           }
@@ -7810,15 +8008,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const askCoach = useCallback(
     ({ clipSeconds, ...input }: NewCoachQuestionInput): ID => {
       const me = requireUser();
+      // (By its words alone: they are what is kept for "Ask again"; a clip is picked again.)
+      const send = sendAs('cq', [input.title, input.body, input.specialty]);
       const question: CoachQuestion = {
-        id: nextId('cq'),
+        id: send.id,
         authorId: me,
         createdAt: new Date().toISOString(),
         replyIds: [],
         resolved: false,
         ...input,
       };
-      setState((prev) => ({ ...prev, coachQuestions: [question, ...prev.coachQuestions] }));
+      setState((prev) => ({ ...prev, coachQuestions: [question, ...prev.coachQuestions.filter((x) => x.id !== question.id)] }));
       // Refused for its words (migration 117), or not saved at all (no
       // connection, a rule that said no): it comes down again, rather than
       // wait for an answer to a question no coach can see. The words toast
@@ -7828,6 +8028,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         // What was typed is kept: Ask a coach opens with it filled in ("Ask again", or the next time).
         if (r === 'blocked' || r === 'failed') keepUnsentCoachQuestion({ title: q.title, body: q.body, specialty: q.specialty }, q.authorId);
         if (r === 'failed') {
+          send.unsure();
           // Over the question's own page, which has nothing left to show, it takes that page's place: Back goes to where you asked from.
           const ask = () => (crashScreen() === `/coach-question/${q.id}` ? router.replace('/ask-coach') : router.push('/ask-coach'));
           showToast({ title: 'Your question didn’t post', body: 'Your words are kept. Check your connection, then ask again.', icon: 'alert-circle-outline', action: { label: 'Ask again', onPress: ask } });
@@ -7901,8 +8102,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const replyToCoachQuestion = useCallback(
     (questionId: ID, body: string, parentAnswerId?: ID): Promise<'blocked' | 'failed' | undefined> => {
       const me = requireUser();
+      const send = sendAs('cr', [questionId, body]);
       const reply: CoachReply = {
-        id: nextId('cr'),
+        id: send.id,
         questionId,
         coachUserId: me,
         body,
@@ -7921,6 +8123,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           coachReplies: prev.coachReplies.filter((x) => x.id !== reply.id),
           coachQuestions: prev.coachQuestions.map((q) => (q.id === questionId ? { ...q, replyIds: q.replyIds.filter((id) => id !== reply.id) } : q)),
         }));
+        if (r === 'failed') send.unsure();
         if (r === 'failed') showToast({ title: 'Your reply didn’t post', body: 'Check your connection and try again.', icon: 'alert-circle-outline' });
         return r;
       }) : Promise.resolve(undefined);
@@ -7931,9 +8134,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const question = prev.coachQuestions.find((q) => q.id === questionId);
         const next: AppState = {
           ...prev,
-          coachReplies: [...prev.coachReplies, reply],
+          coachReplies: [...prev.coachReplies.filter((x) => x.id !== reply.id), reply],
           coachQuestions: prev.coachQuestions.map((q) =>
-            q.id === questionId ? { ...q, replyIds: [...q.replyIds, reply.id] } : q,
+            q.id === questionId ? { ...q, replyIds: [...q.replyIds.filter((id) => id !== reply.id), reply.id] } : q,
           ),
         };
         return question
@@ -7966,7 +8169,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       marking ? haptics.tap() : haptics.untap();
       const mark = (prev: AppState, helpful: boolean): AppState => ({ ...prev, coachReplies: prev.coachReplies.map((r) => (r.id === replyId ? { ...r, helpfulBy: withOrWithout(r.helpfulBy, me, helpful) } : r)) });
       // (The server flips it, so it is only ever sent as the step from what it has to what was tapped.)
-      if (live(me, replyId)) saveSwitch(key, me, was, marking, async (has) => (has === marking ? true : remote.toggleReplyHelpful(replyId)), (has) => {
+      const read = async () => { const by = await remote.marksOn('coach_replies', replyId); return by ? { mine: Array.isArray(by) && by.includes(me) } : null; };
+      if (live(me, replyId)) saveSwitch(key, me, was, marking, (has) => flipTo(key, has, marking, read, () => remote.toggleReplyHelpful(replyId)), (has) => {
         asked.current.delete(key);
         setState((prev) => mark(prev, has));
       });
@@ -7993,17 +8197,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const submitCoachApplication = useCallback(
     async (input: CoachApplicationInput, resume?: { uri: string; name: string; mimeType?: string }): Promise<ID> => {
       const me = requireUser();
+      const send = sendAs('ca', [input, resume?.name]);
       const application: CoachApplication = {
-        id: nextId('ca'),
+        id: send.id,
         userId: me,
         status: 'submitted',
         createdAt: new Date().toISOString(),
         ...input,
       };
       // Sent first: the form only says "received" once the application is really on file.
-      if (live(me)) await remote.submitCoachApplication(me, application, resume);
+      if (live(me)) await remote.submitCoachApplication(me, application, resume).catch((e: unknown) => { send.unsure(); throw e; });
       haptics.commit();
-      setState((prev) => ({ ...prev, coachApplications: [application, ...prev.coachApplications] }));
+      setState((prev) => ({ ...prev, coachApplications: [application, ...prev.coachApplications.filter((a) => a.id !== application.id)] }));
       return application.id;
     },
     [requireUser],
@@ -8011,6 +8216,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   /* --------------------------------- Saved -------------------------------- */
 
+  // The reaction each message was last left with by a tap here, and the message as that tap saw it (as lastVote).
+  const lastReaction = useRef(new Map<ID, { mark: string | undefined; seen: Message }>());
   /**
    * Toggles your reaction on a message. Passing no emoji uses the double-tap
    * default; reacting again with the same emoji takes it back off.
@@ -8022,36 +8229,33 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // Event lines ("Mira added Dev") take no reactions.
     if (!me || !message || message.kind === 'system') return;
     const mark = emoji ?? s.defaultReaction;
-    const toggled = (had?: Record<ID, string>) => {
+    const tapped = lastReaction.current.get(messageId);
+    const before = tapped && tapped.seen === message ? tapped.mark : message.reactions?.[me];
+    const after = before === mark ? undefined : mark;
+    lastReaction.current.set(messageId, { mark: after, seen: message });
+    const withMine = (had: Record<ID, string> | undefined, mine: string | undefined) => {
       const reactions = { ...(had ?? {}) };
-      if (reactions[me] === mark) delete reactions[me];
-      else reactions[me] = mark;
+      if (mine) reactions[me] = mine;
+      else delete reactions[me];
       return reactions;
     };
-    message.reactions?.[me] === mark ? haptics.untap() : haptics.tap();
-    const before = message.reactions?.[me];
-    const after = toggled(message.reactions)[me];
-    setState((prev) => ({ ...prev, messages: prev.messages.map((m) => (m.id === messageId ? { ...m, reactions: toggled(m.reactions) } : m)) }));
+    after ? haptics.tap() : haptics.untap();
+    const put = (mine: string | undefined) => setState((prev) => ({ ...prev, messages: prev.messages.map((m) => (m.id === messageId ? { ...m, reactions: withMine(m.reactions, mine) } : m)) }));
+    put(after);
     // Saved after it shows. The server changes only your own reaction, so one
     // someone else left a moment ago stays; the live update then brings
-    // everyone's reactions as they stand.
+    // everyone's reactions as they stand. It flips by emoji, so what is sent is the step from yours there to yours here (flipTo).
     if (!live(me, messageId)) return;
-    void remote.toggleReaction(messageId, mark, toggled(message.reactions)).catch(() => null).then((saved) => {
-      if (saved) return;
-      // Not saved: your reaction goes back to what it was, unless you have changed it again since.
-      setState((prev) => ({
-        ...prev,
-        messages: prev.messages.map((m) => {
-          if (m.id !== messageId || m.reactions?.[me] !== after) return m;
-          const reactions = { ...(m.reactions ?? {}) };
-          if (before) reactions[me] = before;
-          else delete reactions[me];
-          return { ...m, reactions };
-        }),
-      }));
+    const key = `react:${messageId}`;
+    const read = async () => { const by = await remote.marksOn('messages', messageId); return by ? { mine: (by as Record<ID, string | undefined>)[me] } : null; };
+    saveSwitch<string | undefined>(key, me, before, after, (has) => flipTo<string | undefined>(key, has, after, read,
+      async (now) => !!(await remote.toggleReaction(messageId, (after ?? now)!, withMine(message.reactions, after)))), (has) => {
+      // Not saved: your reaction goes back to the one the server has.
+      lastReaction.current.delete(messageId);
+      put(has);
       showToast({ title: 'Your reaction didn’t save', body: 'Try again in a moment.', icon: 'alert-circle-outline' });
     });
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const setDefaultReaction = useCallback((emoji: string) => {
     setState((prev) => ({ ...prev, defaultReaction: emoji }));
@@ -8198,7 +8402,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const loadNewPlayers = useCallback(async (days = 7): Promise<NewPlayer[] | null> => {
     const s = stateRef.current;
     const me = s.currentUserId;
-    if (live(me)) return remote.fetchNewPlayers(days).catch(() => null);
+    if (live(me)) {
+      const got = await remote.fetchNewPlayers(days).catch(() => null);
+      // Whoever joined since the app opened is not held yet: their names come with the list.
+      if (got?.length) await loadPeople(got.map((p) => p.id));
+      return got;
+    }
     // The demo, by the server's rule: not you, not suspended, newest first; adult only when the age says so.
     const since = Date.now() - Math.min(Math.max(days, 1), 30) * 86_400_000;
     return s.users
@@ -8215,15 +8424,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const reportId = await remote.insertReport(me, userId, 'profile', `from a reported chat (${conversationId})`, true).catch(() => null);
     if (!reportId) return false;
     const ok = await remote.moderateReport(reportId, 'suspend');
-    if (ok) haptics.commit();
+    if (ok) { haptics.commit(); setState((prev) => markSuspended(prev, userId, true)); }
     return ok;
   }, []);
   const loadReportedChat = useCallback(async (conversationId: ID) => (live(stateRef.current.currentUserId, conversationId) ? remote.fetchReportedChat(conversationId).catch(() => null) : null), []);
   const loadReportEvidence = useCallback(async (reportId: ID) => (live(stateRef.current.currentUserId, reportId) ? remote.fetchReportEvidence(reportId).catch(() => []) : []), []);
-  const decideReport = useCallback(async (reportId: ID, decision: 'remove' | 'restore' | 'suspend' | 'unsuspend' | 'dismiss') => {
+  const decideReport = useCallback(async (reportId: ID, decision: 'remove' | 'restore' | 'suspend' | 'unsuspend' | 'dismiss', userId?: ID) => {
     if (!live(stateRef.current.currentUserId, reportId)) return false;
     const ok = await remote.moderateReport(reportId, decision);
     if (ok) haptics.commit();
+    if (ok && userId && (decision === 'suspend' || decision === 'unsuspend')) setState((prev) => markSuspended(prev, userId, decision === 'suspend'));
     return ok;
   }, []);
   const removeReportedMessage = useCallback(async (messageId: ID) => {
@@ -8596,12 +8806,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (key.length < 2 || searchedTerms.current.has(key)) return;
     searchedTerms.current.add(key);
     const me = stateRef.current.currentUserId;
-    const got = live(me) ? await remote.searchPosts(key).catch(() => null) : await apiSearchPosts(key);
+    // Threads older than the first load's too.
+    const [got, threads] = live(me) ? await Promise.all([remote.searchPosts(key).catch(() => null), remote.searchThreads(key).catch(() => null)]) : [await apiSearchPosts(key), null];
     // A failed ask may be asked again on the next keystroke.
-    if (!got) { searchedTerms.current.delete(key); return; }
+    if (!got) searchedTerms.current.delete(key);
     // Asked as another account: not this one's to see.
-    if (stateRef.current.currentUserId !== me) return;
-    setState((prev) => addPosts(prev, got));
+    if (stateRef.current.currentUserId !== me || (!got && !threads)) return;
+    setState((prev) => { const next = got ? addPosts(prev, got) : prev; return threads ? addThreads(next, threads) : next; });
   }, []);
   /** Opening Saved: everything bookmarked, however far back, not only what the feed holds. */
   const loadSavedPosts = useCallback((): Promise<boolean> => {
@@ -8675,8 +8886,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const kept = upvotedKept.current;
     return kept && kept.me === stateRef.current.currentUserId ? kept.threads : [];
   }, []);
-  // Signed in, the first load already brought the threads (the newest 300): nothing more to page in.
-  const loadThreads = useCallback(async (): Promise<boolean | null> => false, []);
+  // Signed in, the first load brought the newest threads of every topic; older ones come a page at a time, as a guest's do.
+  const threadPages = useRef<{ me: ID | null; at: Partial<Record<QuestionTopic | 'all', string>>; ended: Set<QuestionTopic | 'all'> }>({ me: null, at: {}, ended: new Set() });
+  const loadThreads = useCallback(async (topic: QuestionTopic | 'all', older: boolean): Promise<boolean | null> => {
+    const { currentUserId: me, questions } = stateRef.current;
+    if (!me || !live(me)) return false;
+    if (threadPages.current.me !== me) threadPages.current = { me, at: {}, ended: new Set() };
+    const pages = threadPages.current;
+    // Where the first load ended, counted from the newest: one opened from a link may be older still.
+    const from = pages.at[topic] ?? questions.map((q) => q.createdAt).sort().reverse()[FIRST_THREADS - 1];
+    const more = !!from && !pages.ended.has(topic);
+    if (!older || !more) return more;
+    const got = await remote.fetchOlderThreads(from, topic === 'all' ? null : topic).catch(() => null);
+    if (stateRef.current.currentUserId !== me) return false;
+    if (!got) {
+      showToast({ title: 'Couldn’t load more threads', body: 'Check your connection and try again.', icon: 'cloud-offline-outline' });
+      return true;
+    }
+    pages.at[topic] = got.oldest ?? from;
+    if (!got.more) pages.ended.add(topic);
+    setState((prev) => addThreads(prev, got));
+    return got.more;
+  }, []);
   // Opening a thread: all of its replies, not only the newest that came with the app.
   const loadThread = useCallback(async (questionId: ID, applyAfter?: Promise<unknown>) => {
     if (!live(stateRef.current.currentUserId, questionId)) {
@@ -8704,16 +8935,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setState((prev) => {
       // What the server sends is the thread now: its votes and pictures, and
       // no replies deleted since. Kept as well: replies of yours not saved
-      // yet, or written after this went out, and a vote of yours given since. (Past the
-      // 1,000 a fetch brings, the rest stay as they were.)
+      // yet, or written after this went out, and a vote of yours given since.
       const me = prev.currentUserId;
       const voted = (r: Answer): Answer => {
         const was = me && touched.has(`vote:${r.id}`) ? prev.answers.find((a) => a.id === r.id) : undefined;
         return was ? withVote(r, me!, was.votedBy[me!]) : r;
       };
       const fresh = new Map(replies.map((r) => [r.id, voted(r)]));
-      const whole = replies.length < 1000;
-      const keep = (a: Answer) => !whole || saving.has(a.id) || answerSaves.current.has(a.id) || Date.parse(a.createdAt) >= asked;
+      const keep = (a: Answer) => saving.has(a.id) || answerSaves.current.has(a.id) || Date.parse(a.createdAt) >= asked;
       const kept = prev.answers.flatMap((a) => (a.questionId !== questionId ? [a] : fresh.has(a.id) ? [fresh.get(a.id)!] : keep(a) ? [a] : []));
       const known = new Set(kept.map((a) => a.id));
       const answers = [...kept, ...replies.filter((r) => !known.has(r.id))];
@@ -9349,7 +9578,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (others.length < 2) return null;
     if (others.length + 1 > GROUP_CAP) return { ok: false, why: 'full', who: [] };
     const groupTitle = cleanTitle(title);
-    const wanted = nextId('cv');
+    const send = sendAs('cv', [[...others].sort(), groupTitle]);
+    const wanted = send.id;
     const made = (id: ID): Conversation => ({
       id, participantIds: [me, ...others], messageIds: [], updatedAt: new Date().toISOString(), unreadCount: 0,
       isGroup: true, title: groupTitle, createdBy: me, adminIds: [me],
@@ -9367,6 +9597,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // once and then taking it away on a no threw the picks away and left only
     // a toast that was gone before it could be read.
     const result = await remote.createGroup(others, groupTitle, wanted).catch(() => 'failed' as const);
+    if (result === 'failed') send.unsure();
     if (stateRef.current.currentUserId !== me) return { ok: false, why: 'failed', who: [] };
     if (isRefusal(result)) {
       const why = result === 'not-admin' ? 'failed' : result;
@@ -9702,9 +9933,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       );
     }
     if (!live(me, conversationId)) return;
-    void remote.setChatMute(conversationId, next).catch(() => false).then((ok) => {
-      if (ok) return;
-      if ((find()?.mutedUntil ?? null) === next) put(before);
+    saveSwitch(`mute:${conversationId}`, me, before, next, () => remote.setChatMute(conversationId, next), (has) => {
+      put(has);
       showToast({ title: next ? 'This chat wasn’t muted' : 'This chat wasn’t unmuted', body: 'Try again in a moment.', icon: 'alert-circle-outline' });
     });
   }, [requireUser]);
@@ -9723,9 +9953,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }) }));
     put(on);
     if (!live(me, conversationId)) return;
-    void remote.setChatReadReceipts(conversationId, on).catch(() => false).then((ok) => {
-      if (ok) return;
-      if (isOn() === on) put(!on);
+    saveSwitch(`chat-receipts:${conversationId}`, me, !on, on, () => remote.setChatReadReceipts(conversationId, on), (has) => {
+      put(has);
       showToast({ title: on ? 'Read receipts didn’t turn on' : 'Read receipts didn’t turn off', body: 'Try again in a moment.', icon: 'alert-circle-outline' });
     });
   }, [requireUser]);
@@ -10304,13 +10533,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const coach = stateRef.current.coaches.find((c) => c.userId === me);
     if (!coach) return false;
     haptics.commit();
-    const result: CoachResult = { ...input, id: nextId('res'), coachId: coach.id };
-    setState((prev) => ({ ...prev, coachResults: [result, ...prev.coachResults] }));
+    const send = sendAs('res', input);
+    const result: CoachResult = { ...input, id: send.id, coachId: coach.id };
+    setState((prev) => ({ ...prev, coachResults: [result, ...prev.coachResults.filter((r) => r.id !== result.id)] }));
     if (!live(me, coach.id)) return true;
     try {
       await remote.insertCoachResult(result);
       return true;
     } catch (e) {
+      send.unsure();
       setState((prev) => ({ ...prev, coachResults: prev.coachResults.filter((r) => r.id !== result.id) }));
       // Why, in plain words (insertCoachResult says them).
       showToast({ title: 'That result didn’t save', body: e instanceof Error ? e.message : 'Check your connection and try again.', icon: 'alert-circle-outline' });
@@ -10356,7 +10587,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }));
     if (!live(me, coachId)) return true;
     try {
-      await remote.insertCoachReview(review);
+      // One of yours was there already (sent before, its answer lost): that one counts, so it is what shows.
+      if (!(await remote.insertCoachReview(review))) void refreshCoaching().catch(() => undefined);
       return true;
     } catch (e) {
       setState((p) => ({
@@ -10491,12 +10723,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!coach) throw new Error('Only approved coaches can offer services.');
     const at = coach.services.findIndex((x) => x.id === service.id);
     const position = at >= 0 ? at : coach.services.length;
-    const id = live(stateRef.current.currentUserId, coach.id) ? await remote.saveService(coach.id, service, position) : (at >= 0 ? service.id : nextId('svc'));
+    const send = sendAs('svc', service);
+    const id = live(stateRef.current.currentUserId, coach.id)
+      ? await remote.saveService(coach.id, service, position, send.id).catch((e: unknown) => { send.unsure(); throw e; })
+      : (at >= 0 ? service.id : send.id);
     const saved = { ...service, id };
     haptics.commit();
     setState((p) => ({
       ...p,
-      coaches: p.coaches.map((c) => (c.id !== coach.id ? c : { ...c, services: at >= 0 ? c.services.map((x) => (x.id === service.id ? saved : x)) : [...c.services, saved] })),
+      coaches: p.coaches.map((c) => (c.id !== coach.id ? c : { ...c, services: at >= 0 ? c.services.map((x) => (x.id === service.id ? saved : x)) : [...c.services.filter((x) => x.id !== id), saved] })),
     }));
   }, []);
 
@@ -10576,7 +10811,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // An admin's answer, shown in this app at once: approved, the number is on their profile; declined, it stays off.
   const answerRating = useCallback(async (check: RatingCheckEntry, approve: boolean, note?: string) => {
     const ok = isSupabaseConfigured
-      ? await (approve ? remote.approveRating(check.userId, check.system, check.rating) : remote.declineRating(check.userId, note))
+      ? await (approve ? remote.approveRating(check.userId, check.system, check.rating) : remote.declineRating(check, note))
       // (The demo's own check, which loadRatingChecks adds: still yours to answer while it waits.)
       : check.userId === stateRef.current.currentUserId ? !!stateRef.current.users.find((u) => u.id === check.userId)?.profile.ratingClaim
       : await demoApi.answerRatingCheck(check.userId);
@@ -11044,15 +11279,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     patchCurrentUser((u) => ({ ...u, openToHitUntil: until }));
     if (!on && !liveCheckIn(stateRef.current.lastSeen, me)) endHitNote(me);
     if (!live(me)) return;
-    void remote.updateProfile(me, { openToHitUntil: until ?? null }).catch(() => false).then((ok) => {
-      // Not saved: nobody else sees it, so the switch goes back (unless a later tap has changed it since) and says so.
-      if (ok || stateRef.current.currentUserId !== me) return;
-      if (stateRef.current.users.find((u) => u.id === me)?.openToHitUntil !== until) return;
-      patchCurrentUser((u) => (u.openToHitUntil === until ? { ...u, openToHitUntil: was } : u));
+    saveSwitch(`up:${me}`, me, was, until, () => remote.updateProfile(me, { openToHitUntil: until ?? null }), (has) => {
+      // Not saved: nobody else sees it, so the switch goes back to what they do see, and says so.
+      patchCurrentUser((u) => ({ ...u, openToHitUntil: has }));
       haptics.untap();
       showToast({ title: on ? 'Couldn’t turn on Up to hit today' : 'Couldn’t turn off Up to hit today', body: 'Check your connection and try again.', icon: 'cloud-offline-outline' });
     });
-  }, [requireUser, patchCurrentUser]);
+  }, [requireUser, patchCurrentUser]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const editOpenToHit = useCallback((until: string, miles: number | null) => {
     const me = requireUser();
@@ -11184,15 +11417,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
    */
   const submitTip = useCallback(async (body: string) => {
     const me = requireUser();
-    const tip: Tip = { id: nextId('tip'), authorId: me, body, createdAt: new Date().toISOString(), votes: 0, votedBy: {} };
-    setState((prev) => ({ ...prev, tips: [tip, ...prev.tips] }));
+    const send = sendAs('tip', body);
+    const tip: Tip = { id: send.id, authorId: me, body, createdAt: new Date().toISOString(), votes: 0, votedBy: {} };
+    setState((prev) => ({ ...prev, tips: [tip, ...prev.tips.filter((t) => t.id !== tip.id)] }));
     const result = live(me, tip.id) ? await remote.insertTip(tip).catch(() => 'failed' as const) : undefined;
     if (!result) { haptics.commit(); return; }
+    if (result === 'failed') send.unsure();
     setState((prev) => ({ ...prev, tips: prev.tips.filter((t) => t.id !== tip.id) }));
     haptics.reject();
     throw new Error(result === 'blocked' ? 'It has words that break CourtSide’s rules. Change them and send it again.' : 'That didn’t send. Check your connection and try again.');
   }, [requireUser]);
-  const voteTip = useCallback((tipId: ID, direction: 1 | -1) => castVote(tipId, stateRef.current.tips.find((t) => t.id === tipId), direction, (dir) => remote.voteTip(tipId, dir),
+  const voteTip = useCallback((tipId: ID, direction: 1 | -1) => castVote('tips', tipId, stateRef.current.tips.find((t) => t.id === tipId), direction, (dir) => remote.voteTip(tipId, dir),
     (me, vote) => setState((prev) => ({ ...prev, tips: prev.tips.map((t) => (t.id === tipId ? withVote(t, me, vote) : t)) }))), [requireUser]); // eslint-disable-line react-hooks/exhaustive-deps
   const deleteTip = useCallback((tipId: ID) => {
     const me = requireUser();
@@ -11615,7 +11850,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Referral claims (migration 263): an affiliate says who they brought, that person says yes or no.
   const fetchReferralCandidates = useCallback(async (): Promise<ReferralCandidate[] | null> => {
     const me = stateRef.current.currentUserId;
-    if (live(me)) return remote.fetchReferralCandidates().catch(() => null);
+    if (live(me)) return remote.fetchReferralCandidates();
     return !isSupabaseConfigured && me ? demoApi.demoReferralCandidates() : null;
   }, []);
   const claimReferralOf = useCallback(async (id: ID): Promise<ReferralClaimResult> => {
@@ -12375,6 +12610,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       reactToMessage,
       setDefaultReaction,
       catchUpNotifications,
+      loadOlderNotifications,
       markNotificationsRead,
       markNotificationRead,
       markActivityNotesRead,
@@ -12661,6 +12897,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       reactToMessage,
       setDefaultReaction,
       catchUpNotifications,
+      loadOlderNotifications,
       markNotificationsRead,
       markNotificationRead,
       markActivityNotesRead,
@@ -12804,6 +13041,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
       };
       patch.posts = recount(patch.posts ?? state.posts);
       patch.stories = recount(patch.stories ?? state.stories);
+    }
+    // A like from someone you blocked is not counted: the list of who liked it leaves them out, so the number does too.
+    if (blocked.size) {
+      const unliked = <T extends { likedBy: ID[] }>(list: T[]): T[] => {
+        const next = list.map((x) => (x.likedBy.some((id) => blocked.has(id)) ? { ...x, likedBy: x.likedBy.filter((id) => !blocked.has(id)) } : x));
+        return next.some((x, i) => x !== list[i]) ? next : list;
+      };
+      patch.posts = unliked(patch.posts ?? state.posts);
+      patch.stories = unliked(patch.stories ?? state.stories);
     }
     // Threads and replies leave out anyone you blocked as well, at once (Oct 5): their
     // replies no longer stay on a thread you had open, nor their threads in Search's
@@ -13005,7 +13251,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       loadLikedPosts: async () => true, loadUpvotedThreads: async () => true, upvotedThreads: () => [],
       loadPeople: async (ids: ID[]) => (!guestRef.current ? 'failed' : guestRef.current.users.some((u) => ids.includes(u.id)) ? 'found' : 'none'),
       recordView: () => undefined, noteFeedSignal: () => undefined, markStoryViewed: () => undefined,
-      watchComments: () => () => undefined, catchUpNotifications: async () => undefined, markNotificationsRead: () => undefined,
+      watchComments: () => () => undefined, catchUpNotifications: async () => undefined, loadOlderNotifications: async () => false, markNotificationsRead: () => undefined,
       loadRecentSessionPosts: async () => false, loadMySessionPosts: async () => false,
     };
     return { ...actions, ...gated } as AppActions;

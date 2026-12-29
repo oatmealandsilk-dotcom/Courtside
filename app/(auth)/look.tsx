@@ -4,6 +4,7 @@ import { PickBox } from '@/components/PickEase';
 import { router } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
+import { catchSecondTap } from '@/components/ConfirmHost';
 import { SetupFooter, SetupProgress, setupLook, useFootEdge } from '@/components/setup/SetupBits';
 import { StatusShade } from '@/components/StatusShade';
 import { Wash } from '@/components/Wash';
@@ -49,7 +50,8 @@ export default function LookStep() {
   const asked = useRef<Look | null>(null);
 
   const hasPosted = !!currentUserId && (posts.some((p) => p.authorId === currentUserId && !p.autoLogged) || questions.some((q) => q.authorId === currentUserId) || answers.some((a) => a.authorId === currentUserId));
-  const onward = () => { if (hasPosted || peekShareTarget()) replaceWithStart(); else router.replace('/auto-log'); };
+  // The next page's own button stands right where this one's did: a double tap's second is let go (catchSecondTap).
+  const onward = () => { if (hasPosted || peekShareTarget()) replaceWithStart(); else router.replace('/auto-log'); catchSecondTap(); };
 
   if (!currentUser) return <View style={styles.root} />;
 

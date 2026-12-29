@@ -40,6 +40,7 @@ import { relativeTime } from '@/lib/format';
 import { RichText } from '@/components/RichText';
 import { PollView } from '@/components/PollView';
 import { useRevealOnFocus } from '@/lib/keyboardScroll';
+import { routeId } from '@/lib/routeId';
 import { useApp } from '@/store/AppContext';
 import type { Answer, Question } from '@/data/types';
 import { colors, inkOn, radius, spacing, typography, buttonShape } from '@/theme';
@@ -149,7 +150,8 @@ function QuestionDetail() {
   const styles = useThemedStyles(styleDefinitions);
   // `at`: a reply to open the thread at (a reported one, from Reports): scrolled to once the thread is in, and lit up.
   // An alert about a reply this phone did not have yet opens it there too, once that reply has come in (useAskedAt).
-  const { id, at: atParam } = useLocalSearchParams<{ id: string; at?: string }>();
+  const { id: idParam, at: atParam } = useLocalSearchParams<{ id: string; at?: string }>();
+  const id = routeId(idParam);
   const { questions, answers, users, currentUserId, currentUser, actions, isGuest, pinnedQuestion } = useApp();
   const { at, looking, asked } = useAskedAt(pageKey(toThread(String(id))), atParam, (look, late) => findSaid(repliesIn({ answers }, String(id)), look, users, late), [answers, users]);
   const view = actions.recordView;
@@ -427,8 +429,9 @@ function QuestionDetail() {
           <MentionSuggestions candidates={tag.rows} onPick={tag.pick} maxHeight={176} />
           <View ref={replyBox} collapsable={false} style={styles.composer}>
             <TextInput maxFontSizeMultiplier={TextScale.BODY} ref={replyInput} autoFocus keyboardType={Platform.OS === 'ios' ? 'twitter' : undefined} onFocus={() => reveal(replyBox.current ?? replyInput.current)} accessibilityLabel="Reply to this thread" placeholder="Add your reply… (@ to tag)" placeholderTextColor={colors.textFaint} multiline maxLength={10000} value={draft} onChangeText={setDraft} onSelectionChange={tag.onSelectionChange} style={styles.replyInput}
-              blurOnSubmit={Platform.OS === 'web' ? true : undefined}
-              onSubmitEditing={Platform.OS === 'web' ? () => submit() : undefined} />
+              // Enter sends on a computer; a phone's return is a new line, in its browser too.
+              blurOnSubmit={isDesktopBrowser() ? true : undefined}
+              onSubmitEditing={isDesktopBrowser() ? () => submit() : undefined} />
             {media ? <AttachedPreview media={media} onRemove={() => setMedia(null)} /> : null}
             <View style={styles.inlineActions}>
               <AttachButton onPick={setMedia} />

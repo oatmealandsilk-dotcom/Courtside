@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
+import { router } from 'expo-router';
 
 /*
  * Links in what people write: found the way iMessage and Instagram find them
@@ -142,12 +143,24 @@ export function splitLinks(body: string): { text: string; url?: string }[] {
   return parts;
 }
 
+/** Where in the app one of CourtSide's own shared links goes: a post, a player, a thread, a court, a group or a hit. Null for any other link. */
+export function pageInApp(url: string): string | null {
+  try {
+    const u = new URL(url);
+    if (!/^(app|share)\.courtsidebase\.com$/i.test(u.hostname)) return null;
+    const page = u.pathname.replace(/\/+$/, '');
+    return /^\/(post|user|question|court|g|hit-request)\/(?!new$)[^/]+$/.test(page) ? `${page}${u.search}` : null;
+  } catch {
+    return null;
+  }
+}
+
 let lastOpen = { url: '', at: 0 };
 
 /**
  * Opens a link without leaving CourtSide: Safari's own sheet on an iPhone
  * (Chrome's on Android), with Done to come straight back to the chat; a new
- * tab in a browser, so the chat stays where it was.
+ * tab in a browser, so the chat stays where it was. A CourtSide link opens its page in the app itself on a phone.
  */
 export function openLink(url: string) {
   // A quick second tap (a double tap, a bounce) opens it once, not twice: a phone turns the second away, a browser opens two tabs.
@@ -158,5 +171,8 @@ export function openLink(url: string) {
     if (typeof window !== 'undefined') window.open(url, '_blank', 'noopener,noreferrer');
     return;
   }
+  // CourtSide's own page opens right here: the phone's browser sheet doesn't know who is logged in.
+  const page = pageInApp(url);
+  if (page) { router.push(page as never); return; }
   void WebBrowser.openBrowserAsync(url, { dismissButtonStyle: 'done', enableBarCollapsing: true }).catch(() => undefined);
 }

@@ -1,5 +1,5 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useId, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
@@ -7,6 +7,7 @@ import { router } from 'expo-router';
 import { TipComposer } from '@/components/TipComposer';
 import { voteCounts } from '@/components/VoteControls';
 import { Wash } from '@/components/Wash';
+import { noteTyped } from '@/features/navigation/writing';
 import { useApp } from '@/store/AppContext';
 import { colors, font, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
@@ -22,6 +23,10 @@ export function TipPage({ onSubmit, snug = false }: { onSubmit: (body: string) =
   const styles = useThemedStyles(styleDefinitions);
   const { tips } = useApp();
   const [sent, setSent] = useState(false);
+  // A half-typed tip holds off an app update's restart, as a writing page does.
+  const box = useId();
+  const onText = useCallback((text: string) => noteTyped(box, text), [box]);
+  useEffect(() => () => noteTyped(box, ''), [box]);
   const net = (t: (typeof tips)[number]) => { const c = voteCounts(t); return c.up - c.down; };
   const top = tips.length ? [...tips].sort((a, b) => net(b) - net(a) || Date.parse(b.createdAt) - Date.parse(a.createdAt))[0] : undefined;
   return (
@@ -34,7 +39,7 @@ export function TipPage({ onSubmit, snug = false }: { onSubmit: (body: string) =
             <Text style={styles.title}>Submit a tip</Text>
             <Text style={styles.lead}>You’re one of the first people on CourtSide, so what you say now counts more than it ever will again. Tell us what you’d add or change.</Text>
           </View>
-          <TipComposer onSubmit={onSubmit} onSent={() => { setSent(true); router.push('/tips'); }} />
+          <TipComposer onSubmit={onSubmit} onText={onText} onSent={() => { setSent(true); router.push('/tips'); }} />
           {sent ? <Text style={styles.thanks} accessibilityLiveRegion="polite">Sent. It’s on the board now.</Text> : null}
 
           <Pressable

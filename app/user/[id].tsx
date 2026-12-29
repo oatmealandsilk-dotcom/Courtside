@@ -40,9 +40,10 @@ import { HeadToHeadCard } from '@/components/HeadToHeadCard';
 import { PartnerStreakCard, PartnerStreakLine } from '@/components/PartnerStreak';
 import { LESS_AI, LESS_AI_ROUND2 } from '@/theme/look';
 import { PROFILE_TABS_LOOK, ProfileTabRow } from '@/features/profile/ProfileTabRow';
+import { routeId } from '@/lib/routeId';
 import { useApp } from '@/store/AppContext';
 import { openGridTile } from '@/features/posts/openTile';
-import { taggedPosts } from '@/features/posts/personPosts';
+import { isClipPost, taggedPosts } from '@/features/posts/personPosts';
 import { usePostsOf } from '@/features/posts/useLoads';
 import { buttonShape, colors, radius, spacing, typography, font } from '@/theme';
 import { TextScale, oneLine } from '@/theme/textScale';
@@ -95,7 +96,7 @@ function UserProfile() {
   const oldTennis = useOldTennisCard();
   const tennisWash = oldTennis && between !== 'mid1' && between !== 'mid2' ? oldTennis : softWash;
   const tennisEdge = tennisCardEdge && between !== 'mid1' && between !== 'mid2';
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const id = routeId(useLocalSearchParams<{ id: string }>().id);
   const { users, posts, coaches, currentUser, currentUserId, followingIds, followEdges, followRequests, mutedIds, blockedIds, blockedMeIds, actions } = useApp();
   const person = usePerson(id);
   // Their posts come in when their profile is opened, so the grid and the
@@ -157,7 +158,7 @@ function UserProfile() {
     const own = posts.filter((p) => p.authorId === userId && !p.archived && !p.groupId);
     return {
       Posts: own.filter((p) => !sessionOnly(p)).sort(newestFirst),
-      Clips: own.filter((p) => p.kind === 'clip').sort(newestFirst),
+      Clips: own.filter(isClipPost).sort(newestFirst),
       Activity: own.filter((p) => !!p.session && hasSessionStats(p.session)).sort(newestFirst),
       Tagged: taggedPosts(posts, userId, blockedIds, mutedIds).sort(newestFirst),
     } as Record<(typeof TABS)[number], Post[]>;
@@ -204,7 +205,7 @@ function UserProfile() {
                   {/* Several photos: the stacked mark, where a clip has its play mark. */}
                   <CarouselMark post={p} inset={PROFILE_POLISH ? TILE_MARK_CENTRED : undefined} />
                   {/* White on a picture or a session tile; on the pale text tile, the muted ink, so it still shows. */}
-                  {p.kind === 'clip' && (() => { const bare = !p.thumbnailUrl && !(p.session && hasSessionStats(p.session) && !p.imageUrl && !p.videoUrl); return <Ionicons name="play" size={14} color={bare ? colors.textMuted : '#FFFFFF'} style={[styles.tilePlay, bare && styles.tilePlayFlat, PROFILE_POLISH && styles.tilePlayCentred]} />; })()}
+                  {isClipPost(p) && (() => { const bare = !p.thumbnailUrl && !(p.session && hasSessionStats(p.session) && !p.imageUrl && !p.videoUrl); return <Ionicons name="play" size={14} color={bare ? colors.textMuted : '#FFFFFF'} style={[styles.tilePlay, bare && styles.tilePlayFlat, PROFILE_POLISH && styles.tilePlayCentred]} />; })()}
                   {(p.videoUrl || p.kind === 'clip') && (p.views ?? 0) > 0 ? <TileViews views={p.views ?? 0} inset={PROFILE_POLISH ? TILE_VIEWS_INSET : undefined} /> : null}
                   {/* Pinned, top left; the tile's own label says "pinned" to a screen reader. */}
                   {p.pinned && section !== 'Tagged' ? <TilePin /> : null}
