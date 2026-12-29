@@ -1,0 +1,34 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+
+import type { TownFlightApi } from '@/components/map/townFlight';
+import type { TownFlightProps } from '@/components/map/TownFlight';
+
+/** How many times a map that would not start is made again. */
+const TRIES = 3;
+
+/** The browser's: the map engine on the page itself. See townFlight. */
+export function TownFlight({ setup, at, courts, pad, picker, onReady }: TownFlightProps) {
+  const box = useRef<View>(null);
+  const [api, setApi] = useState<TownFlightApi | null>(null);
+  const [turn, setTurn] = useState(0);
+  const now = useRef({ setup, at, pad, onReady });
+  now.current = { setup, at, pad, onReady };
+  useEffect(() => {
+    let gone = false;
+    let close: (() => void) | null = null;
+    let again: ReturnType<typeof setTimeout> | undefined;
+    const fail = () => { if (!gone && turn < TRIES - 1) { clearTimeout(again); again = setTimeout(() => setTurn((n) => n + 1), 2000 * (turn + 1)); } };
+    import('@/components/map/WebMap')
+      .then((m) => (gone ? null : m.openTownMap(box.current as unknown as HTMLElement, { ...now.current.setup, at: now.current.at, pad: now.current.pad }, { ready: () => { if (!gone) now.current.onReady(); }, fail })))
+      .then((made) => { if (!made) return; if (gone) { made.close(); return; } close = made.close; setApi(made.api); })
+      // No engine (no signal, a browser without WebGL): the page is whole without its map.
+      .catch(fail);
+    return () => { gone = true; clearTimeout(again); setApi(null); close?.(); };
+  }, [turn]);
+  useEffect(() => { api?.pad(pad); }, [api, pad]);
+  useEffect(() => { api?.go(at); }, [api, at]);
+  useEffect(() => { if (courts) api?.courts(courts); }, [api, courts]);
+  useEffect(() => { picker.current = api ? (x, y, got) => got(api.pick(x, y)) : null; return () => { picker.current = null; }; }, [api, picker]);
+  return <View ref={box} style={StyleSheet.absoluteFill} />;
+}

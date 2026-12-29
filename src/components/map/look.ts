@@ -158,6 +158,12 @@ export function townLook(p: MapPalette): Look {
     landcover_grass: { fill: dark ? mix(park, ground, 0.5) : '#DDEACF' },
     water: { fill: water },
     waterway: { line: water },
+    // Ice drew as white patches on the dark map (the Rockies, from far out).
+    landcover_glacier: { fill: ground },
+    landcover_ice_shelf: { fill: ground },
+    // The states' lines, so the country is not one empty shape from far out.
+    boundary_2: { line: dark ? mix(ground, p.text, 0.26) : '#C2BBAA' },
+    boundary_3: { line: dark ? mix(ground, p.text, 0.15) : '#D6D0C2', minZoom: 2, width: 0.8 },
     highway_minor: { line: road, minZoom: 12, opacity: fadeIn({ minor: 13, service: 15.8, track: 15.8 }) },
     highway_major_casing: { line: edge, minZoom: 9, opacity: main, width: byKind([9, 1.2, 0.8, 0.5], [11, 2.4, 1.7, 1.1], [13, 5, 4, 3], [15, 10, 8.5, 7]) },
     highway_major_inner: { line: road, minZoom: 9, opacity: main, width: byKind([9, 0.7, 0.4, 0.3], [11, 1.6, 1.1, 0.7], [13, 3.8, 2.9, 2.1], [15, 8.4, 7, 5.6]) },
