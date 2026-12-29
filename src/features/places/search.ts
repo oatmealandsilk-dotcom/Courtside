@@ -134,8 +134,14 @@ function readRegion(typed: string): Region | null {
 }
 /** What was typed after a town, without the ZIP code or the country people put after a state ("NC 27601", "FL USA"). */
 const justRegion = (said: string) => said.replace(/\s*\b\d{5}(-\d{4})?$/, '').replace(/(\S)\s+(usa|us|u\.s\.a?\.?)$/i, '$1').trim();
+/** States the way older addresses shorten them ("Melbourne, Fla."). */
+const SHORT: Record<string, string> = {
+  ala: 'AL', ariz: 'AZ', ark: 'AR', calif: 'CA', cali: 'CA', colo: 'CO', conn: 'CT', del: 'DE', fla: 'FL', ill: 'IL', ind: 'IN', kan: 'KS', kans: 'KS',
+  mass: 'MA', mich: 'MI', minn: 'MN', miss: 'MS', mont: 'MT', neb: 'NE', nebr: 'NE', nev: 'NV', okla: 'OK', ore: 'OR', oreg: 'OR', penn: 'PA', penna: 'PA',
+  tenn: 'TN', tex: 'TX', wash: 'WA', wis: 'WI', wisc: 'WI', wyo: 'WY', ont: 'ON', que: 'QC', alta: 'AB', sask: 'SK',
+};
 /** The states and countries among what was typed after a town. A postcode, a neighborhood or a word nobody here can read says nothing about which town it is. */
-export const readable = (after: string[]) => after.map(justRegion).filter((x) => !!x && !!readRegion(x));
+export const readable = (after: string[]) => after.map(justRegion).map((x) => SHORT[mark(x)] ?? x).filter((x) => !!x && !!readRegion(x));
 /** The part of its country people write after some of the built-in cities. */
 const WITHIN: Record<string, Region> = {
   'London, UK': { state: 'England' }, 'Wimbledon, UK': { state: 'England', city: 'London' }, 'Manchester, UK': { state: 'England' },

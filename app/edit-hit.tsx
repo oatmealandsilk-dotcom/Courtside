@@ -66,31 +66,36 @@ export default function EditHit() {
   // Someone else's, over or called off (an old link): nothing to change here. Before the hits are in, it waits.
   const coming = useStillLoading();
   // Loaded without it: the list is asked for once more before giving up on it.
-  const [asked, setAsked] = useState(false);
+  const [asked, setAsked] = useState<false | 'done' | 'failed'>(false);
   const refreshHits = actions.refreshHits;
   const asking = !opened.current && !coming && !!currentUserId && !live && !asked;
   useEffect(() => {
     if (!asking) return undefined;
     let on = true;
-    const done = () => { if (on) setAsked(true); };
-    void refreshHits().then(done, done);
+    void refreshHits().catch(() => false).then((ok) => { if (on) setAsked(ok ? 'done' : 'failed'); });
     return () => { on = false; };
   }, [asking, refreshHits]);
   // Still coming, it gives up only when loading failed (no connection), never on a saved copy that may be out of date.
-  const gone = !opened.current && (coming ? !!error : !currentUserId || !!live || asked);
+  const gone = !opened.current && (coming ? !!error : !currentUserId || !!live || !!asked);
   const out = gone && !currentUserId;
   useEffect(() => { if (out) goBack('/discuss'); }, [out]);
   if (opened.current) return <EditSheet hit={opened.current} inIt={joinedCount(live ?? opened.current)} />;
   if (!gone || out) return null;
-  return <NothingToEdit coming={coming} notYours={!!live && !live.cancelled && live.authorId !== currentUserId} />;
+  return <NothingToEdit coming={coming} notYours={!!live && !live.cancelled && live.authorId !== currentUserId}
+    again={!coming && !live && asked === 'failed' ? () => refreshHits().catch(() => false).then((ok) => { if (ok) setAsked('done'); return ok; }) : undefined} />;
 }
 
-/** No hit to change: the sheet says why, as a hit's own page does (`coming`: the account itself didn't load, with Try again). */
-function NothingToEdit({ coming, notYours }: { coming: boolean; notYours: boolean }) {
+/** No hit to change: the sheet says why, as a hit's own page does (`coming`: the account itself didn't load; `again`: the hits didn't; both with Try again). */
+function NothingToEdit({ coming, notYours, again }: { coming: boolean; notYours: boolean; again?: () => Promise<boolean> }) {
+  const [trying, setTrying] = useState(false);
+  const here = useRef(true);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
+  const tryAgain = () => { if (!again || trying) return; setTrying(true); void again().finally(() => { if (here.current) setTrying(false); }); };
   const [closeSignal, setCloseSignal] = useState(0);
   return (
     <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => goBack('/discuss')} peekFraction={0.5} header={<SheetTitle title="Edit your hit" onClose={() => setCloseSignal((n) => n + 1)} />}>
       {coming ? <StillComing />
+        : again ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load this" body="Check your connection and try again." action={{ label: trying ? 'Trying…' : 'Try again', onPress: tryAgain }} />
         : notYours ? <EmptyState icon="calendar-outline" title="This isn’t your hit" body="Only the player who posted it can change it." action={wayOn.seeHits} />
           : <EmptyState icon="calendar-outline" title="This hit is over" body="It has started, or it was called off." action={wayOn.seeHits} />}
     </DragSheet>

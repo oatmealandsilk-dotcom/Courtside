@@ -189,8 +189,7 @@ export function pickPhotos(limit: number, capture = false): Promise<PickedPhoto[
       if (skipped) sayUnopened(skipped);
       finish(picked.length ? picked : null);
     };
-    // Cancelling the dialog fires no change event; a focus return is the cue.
-    window.addEventListener('focus', () => setTimeout(() => { if (!input.files?.length) finish(null); }, 800), { once: true });
+    whenNothingChosen(input, () => finish(null));
     document.body.appendChild(input);
     input.click();
   });
@@ -256,6 +255,16 @@ async function readAmong(file: File): Promise<PickedMedia> {
   return { uri, label: seconds ? `${name} · ${clock(seconds)}` : name, kind: 'video', thumbnailUrl: still, coverFrom: still ? 0 : undefined, orientation };
 }
 
+/**
+ * The file box closed with nothing chosen. A browser says so itself; an older one says nothing, and coming back to the page
+ * is the cue. That cue waits: a phone's own picker can close seconds before a video is ready to hand over, and an answer
+ * given too soon would lose it.
+ */
+function whenNothingChosen(input: HTMLInputElement, nothing: () => void) {
+  input.addEventListener('cancel', nothing);
+  window.addEventListener('focus', () => setTimeout(() => { if (!input.files?.length) nothing(); }, 'oncancel' in input ? 10_000 : 800), { once: true });
+}
+
 /** The file box with several allowed: one file is read as chooseFile reads it; several, as a carousel's pages. */
 function chooseFiles(accept: string, most: number, options?: PostPickOptions): Promise<PickedMedia[] | null> {
   if (most <= 1) return chooseFile(accept, false).then((one) => (one ? [one] : null));
@@ -284,7 +293,7 @@ function chooseFiles(accept: string, most: number, options?: PostPickOptions): P
         const one = await readFile(files[0]);
         return finish(one ? [one] : null);
       }
-      options?.onReading?.();
+      if (!settled) options?.onReading?.();
       // The videos are read one at a time, after each other: a phone's browser only opens a few at once.
       let line: Promise<unknown> = Promise.resolve();
       const opened = await Promise.all(files.map((file) => new Promise<PickedMedia | null>((done) => {
@@ -303,8 +312,7 @@ function chooseFiles(accept: string, most: number, options?: PostPickOptions): P
       if (skipped) sayUnopened(skipped);
       finish(picked.length ? picked : null);
     };
-    // Cancelling the dialog fires no change event; a focus return is the cue.
-    window.addEventListener('focus', () => setTimeout(() => { if (!input.files?.length) finish(null); }, 800), { once: true });
+    whenNothingChosen(input, () => finish(null));
     document.body.appendChild(input);
     input.click();
   });
@@ -352,8 +360,7 @@ function chooseFile(accept: string, capture: boolean): Promise<PickedMedia | nul
       if (!file) return finish(null);
       finish(await readFile(file));
     };
-    // Cancelling the dialog fires no change event; a focus return is the cue.
-    window.addEventListener('focus', () => setTimeout(() => { if (!input.files?.length) finish(null); }, 800), { once: true });
+    whenNothingChosen(input, () => finish(null));
     document.body.appendChild(input);
     input.click();
   });

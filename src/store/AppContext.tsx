@@ -11647,8 +11647,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     else void demoApi.setFoundVia(choice);
   }, []);
   // You follow whoever invited you (or, if their account is private, ask
-  // to: true); they are never made to follow you back without saying so.
-  const showInviterFollow = (who: ID, handle?: string, quiet?: boolean): boolean => {
+  // to: true, or undefined when this phone can't tell); they are never made to follow you back without saying so.
+  const showInviterFollow = (who: ID, handle?: string, quiet?: boolean): boolean | undefined => {
     const me = stateRef.current.currentUserId;
     const them = stateRef.current.users.find((u) => u.id === who);
     if (them?.isPrivate) {
@@ -11659,7 +11659,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setState((prev) => ({ ...prev, followingIds: prev.followingIds.includes(who) ? prev.followingIds : [...prev.followingIds, who] }));
       if (!quiet) showToast({ title: them ? `You’re following ${shownName(them)}` : handle ? `You’re following @${handle}` : "You’re following who invited you", body: 'They invited you to CourtSide.', icon: 'people-outline', href: popUp.person(who) });
     }
-    return !!them?.isPrivate;
+    // (Not known yet whether they are private: neither is said.)
+    return them && !!them.isPrivate;
   };
   const followInviter = async () => {
     const me = stateRef.current.currentUserId;

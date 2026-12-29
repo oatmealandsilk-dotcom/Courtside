@@ -145,7 +145,7 @@ export function InvitedBy({ initial, search, preview, claim, skipLabel = 'No one
       haptics.reward();
       const name = found ? firstName(found) : `@${r.handle}`;
       // The follow that comes with it is said here too (the claim shows no toast over this page).
-      setSaved({ name, lead: !r.followed ? 'They get the credit for bringing you.' : r.asked ? 'They get the credit for bringing you, and you asked to follow them.' : 'They get the credit for bringing you, and you follow them now.' });
+      setSaved({ name, lead: !r.followed || r.asked === undefined ? 'They get the credit for bringing you.' : r.asked ? 'They get the credit for bringing you, and you asked to follow them.' : 'They get the credit for bringing you, and you follow them now.' });
       input.current?.blur();
       setTimeout(() => onDone(r), still ? 600 : 1500);
       return;
