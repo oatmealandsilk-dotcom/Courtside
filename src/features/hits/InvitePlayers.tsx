@@ -152,7 +152,7 @@ export function InviteFaces({ picked, onPicked, first, today, only, nudged, onSe
   return (
     <View style={styles.section}>
       <Pressable accessibilityRole="button" accessibilityLabel="See everyone you can invite" onPress={onSeeAll} style={({ pressed }) => [styles.inviteHead, pressed && styles.dim]}>
-        <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.heading}>Invite</Text>
+        <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={styles.heading}>Invite</Text>
         <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.seeAll, nudged && styles.seeAllNudged]}>See everyone</Text>
       </Pressable>
       <View style={[styles.facesRow, shown.length < rows && styles.facesFew]}>

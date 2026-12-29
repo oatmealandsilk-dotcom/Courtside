@@ -123,7 +123,7 @@ function Coaching() {
       {/* ------------------------------ Ask a coach ----------------------------- */}
       <View style={[styles.section, myCoach ? null : styles.sectionFirst]}>
         <View style={styles.sectionRow}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>Ask a coach</Text>
+          <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>Ask a coach</Text>
           {LESS_AI ? null : <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.sectionCount}>free</Text>}
         </View>
       </View>
@@ -164,7 +164,7 @@ function Coaching() {
       {/* ------------------------------ Coaches ---------------------------------- */}
       <View style={styles.section}>
         <View style={styles.sectionRow}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>Coaches</Text>
+          <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>Coaches</Text>
           {/* A visitor sees no bare "0" (Nov 27). */}
           {isGuest && !shown.length ? null : <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.sectionCount}>{shown.length}</Text>}
         </View>
@@ -230,7 +230,7 @@ function Coaching() {
         <>
           <View style={styles.section}>
             <View style={styles.sectionRow}>
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>Questions</Text>
+              <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>Questions</Text>
               <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.sectionCount}>{unanswered ? `${unanswered} waiting` : 'all answered'}</Text>
             </View>
             {/* No explainer line: a private booking already says "Private, with <coach>" and carries a lock. */}

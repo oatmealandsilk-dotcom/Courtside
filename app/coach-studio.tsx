@@ -511,7 +511,7 @@ function SectionHead({ title, caption }: { title: string; caption: string }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
     <View style={styles.sectionHead}>
-      <Text style={styles.sectionTitle}>{title}</Text>
+      <Text accessibilityRole="header" style={styles.sectionTitle}>{title}</Text>
       <Text style={styles.meta}>{caption}</Text>
     </View>
   );

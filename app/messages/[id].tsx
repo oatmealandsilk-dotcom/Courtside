@@ -1227,7 +1227,7 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
             <Avatar name={other.name} seed={other.avatarSeed} uri={other.avatarUrl} size={32} />
             <View style={styles.headerWords}>
               <View style={styles.headerNameRow}>
-                <PlayerName userId={other.id} style={[styles.headerName, styles.headerNameShrink]} numberOfLines={1}>{title}</PlayerName>
+                <PlayerName style={[styles.headerName, styles.headerNameShrink]} numberOfLines={1}>{title}</PlayerName>
                 {muted ? <Ionicons name="notifications-off-outline" size={13} color={colors.textFaint} accessibilityLabel="Muted" /> : null}
               </View>
               {statusLine ? (

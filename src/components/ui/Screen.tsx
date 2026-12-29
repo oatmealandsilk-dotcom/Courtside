@@ -796,6 +796,8 @@ const ScreenBody = React.memo(function ScreenBody({
   const titleText = (
     <Text
       ref={titleEl}
+      // Read out as the page's heading, on a phone and in a browser: the first thing a screen reader looks for on a page.
+      accessibilityRole="header"
       // A browser this narrow (a phone at 200% zoom, under ~260 CSS px) has no way to shrink the title to one line, and
       // broke "Community" mid-word: the title steps down there, and a step further under 200. Wider windows unchanged.
       style={[compactTitle || !isPhone ? styles.titleCompact : styles.title, titleSmall ? styles.titleCapped : null, titleTight ? styles.titleCompact : null,

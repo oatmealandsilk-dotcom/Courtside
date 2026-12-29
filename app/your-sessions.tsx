@@ -383,7 +383,7 @@ export default function YourSessions() {
       {/* (The last one answered, To do folds away whole, its heading with it: both used to go in one frame.) */}
       <Fold open={todo > 0}>
         <View style={styles.weekHead}>
-          <Text style={[styles.sectionTitle, styles.weekName]}>To do</Text>
+          <Text accessibilityRole="header" style={[styles.sectionTitle, styles.weekName]}>To do</Text>
           <Text style={styles.weekHours}>{todo}</Text>
         </View>
         <PlainRows>
@@ -400,7 +400,7 @@ export default function YourSessions() {
           // A week whose last session is removed folds shut as a whole, heading and all.
           <FoldAway key={start} gone={list.every((x) => leaving.has(x.id))}>
             <View style={styles.weekHead}>
-              <Text style={[styles.sectionTitle, styles.weekName]}>{weekLabel(start)}</Text>
+              <Text accessibilityRole="header" style={[styles.sectionTitle, styles.weekName]}>{weekLabel(start)}</Text>
               {records.week?.from === start ? <View style={styles.bestWeek}><RecordPill label="Best week" /></View> : null}
               {/* This week's hours are the card's at the top: said once under the hand-made look (Oct 24). */}
               {onCourt && !(LESS_AI_SESSIONS && weekLabel(start) === 'This week') ? <Text style={styles.weekHours}>{duration(onCourt)} on court</Text> : null}
