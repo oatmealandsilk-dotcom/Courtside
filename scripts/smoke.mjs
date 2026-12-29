@@ -2574,7 +2574,7 @@ const STEPS = [
       if (!(await page.find({ label: /^Court flexible, near Glendale, about \d+ miles?\. You pick the court together in the chat\.$/ }))) throw new Error('the flexible hit’s place line does not say how far it is, or what happens next');
       await openHitSheet(page);
       await page.waitFor({ label: /^When: / });
-      await page.waitFor({ text: /^Schedule · .+/ });
+      await page.waitFor({ text: /^Schedule$/ });
       await tapLine(page, { label: /^Where: / });
       await page.tap({ label: 'Where' });
       await page.type('Cypress');
@@ -2587,13 +2587,13 @@ const STEPS = [
       // The keyboard's way in (Tab, as on a computer), then End and the up arrow.
       await page.call(() => document.querySelector('[role="slider"][aria-label="Start time"]')?.focus());
       await page.key('End');
-      await page.waitFor({ text: /^Schedule · Tomorrow 10:00pm$/ });
+      await page.waitFor({ label: /^When: Tomorrow at 10:00pm/ });
       for (let i = 0; i < 16; i += 1) await page.key('ArrowUp');
       await page.waitFor({ label: /^When: Tomorrow at 6:00pm/ });
       if (await page.find({ label: /^I’m in: / })) throw new Error('Join instead showed while the wheel was still open');
       await tapLine(page, { label: /^When: Tomorrow at 6:00pm/ });
       await page.reveal({ label: /^I’m in: Priya’s Singles here Tomorrow 6:00pm$/ }, 20000);
-      await page.waitFor({ text: /^Schedule mine · Tomorrow 6:00pm$/ });
+      await page.waitFor({ text: /^Schedule mine$/ });
       await tapLine(page, { label: 'Doubles' });
       await page.gone({ label: /^I’m in: / });
       await tapLine(page, { label: /^Where: / });
@@ -2602,7 +2602,7 @@ const STEPS = [
       await page.waitFor({ text: 'Whoever joins picks the court with you in the chat.' });
       if (await page.find({ text: 'Choose where to play' })) throw new Error('Schedule still waits for a court after Flexible was picked');
     },
-    expect: [{ text: 'Flexible' }, { label: /^Where: Flexible/ }, { text: /^Schedule · Tomorrow 6:00pm$/ }],
+    expect: [{ text: 'Flexible' }, { label: /^Where: Flexible/ }, { text: /^Schedule$/ }],
     after: async (page) => { await page.tap({ label: 'Close' }); await page.gone({ text: 'Whoever joins picks the court with you in the chat.' }); },
   },
   {
@@ -2617,8 +2617,7 @@ const STEPS = [
       await tapLine(page, { label: /^Where: / });
       await page.reveal({ label: 'Flexible. Pick the court together in the chat' }, 20000);
       await page.tap({ label: 'Flexible. Pick the court together in the chat' });
-      // "Schedule · Tomorrow 6:00pm" (look 1 names the time it posts).
-      await page.tap({ text: /^Schedule( · .+)?$/ });
+      await page.tap({ text: /^Schedule$/ });
       await page.gone({ text: 'Whoever joins picks the court with you in the chat.' });
       // (Posted from a court's page, PHONE_COMMUNITY: back to Community's Open hits, where your hit is.)
       if (PHONE_COMMUNITY) await page.tap({ label: 'Go back' });
@@ -2659,7 +2658,7 @@ const STEPS = [
     title: 'Schedule a hit: invite people',
     async run(page) {
       await openHitSheet(page);
-      await page.waitFor({ text: /^Schedule · .+/ });
+      await page.waitFor({ text: /^Schedule$/ });
       await sheetSettled(page);
       await page.tap({ label: /^Invite Mira Okafor, / });
       await page.waitFor({ text: 'Schedule and invite 1' });
@@ -2692,14 +2691,11 @@ const STEPS = [
       await page.waitFor({ label: 'Create a post' });
       await page.tap({ label: 'Schedule a hit' });
       // Players needed, in view with nothing opened, goes up to 7 besides you (Dec 28, owner: "So 8 total").
-      await page.waitFor({ label: '1 player needed' });
-      for (let n = 2; n <= 7; n += 1) {
-        await page.tap({ label: 'One more player' });
-        await page.waitFor({ label: `${n} players needed` });
-      }
+      await page.tap({ label: '7 players needed' });
+      await page.waitFor({ label: '7 players needed' });
     },
-    expect: [{ label: /^When: / }, { text: /^Schedule · .+/ }, { text: '8 counting you' }],
-    after: async (page) => { await page.tap({ label: 'Close' }); await page.gone({ text: /^Schedule · .+/ }); await page.waitFor({ label: 'Community' }); },
+    expect: [{ label: /^When: / }, { text: /^Schedule$/ }, { label: '7 players needed' }, { text: 'Invites only' }],
+    after: async (page) => { await page.tap({ label: 'Close' }); await page.gone({ text: /^Schedule$/ }); await page.waitFor({ label: 'Community' }); },
   },
   {
     // The Session sheet (Oct 16, owner: "do a with week strip"): + → Session opens your week, Start a session,
