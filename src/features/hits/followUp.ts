@@ -139,7 +139,7 @@ export interface HitPrefill {
   placeId?: string;
   /** First names of the others: "Mira", "Mira and Dev", "Mira, Dev and Sam". Empty when none are known. */
   who: string;
-  /** The others who played, as CourtSide players: offered first in "Who you played", ready to tag. */
+  /** The others who played, as CourtSide players: tagged already in "Who was there" (useHitPlayers). */
   playerIds: ID[];
 }
 
