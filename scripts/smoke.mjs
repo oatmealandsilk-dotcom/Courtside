@@ -2984,8 +2984,8 @@ const STEPS = [
     title: 'Notifications: someone says they invited you, with Yes and No',
     async run(page) {
       await page.goto('/notifications?as=you');
-      await page.waitFor({ label: /^Yes, .+ invited me$/ }, 45000);
-      await page.reveal({ label: /^Yes, .+ invited me$/ });
+      // Scrolled to, not waited for on top: the rows above it can leave it under the tab bar.
+      await page.reveal({ label: /^Yes, .+ invited me$/ }, 45000);
     },
     expect: [{ label: /^Yes, .+ invited me$/ }, { label: /^No, .+ didn’t invite me$/ }],
   },

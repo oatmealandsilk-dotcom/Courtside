@@ -1624,6 +1624,12 @@ export type NotificationKind =
    */
   | 'weekly-recap'
   /**
+   * Your practice group's last week (migration 275): Tuesdays from 8am your time. Actor is you; the target is the group
+   * (target kind 'group'); the preview is the whole line: "5 weeks in a row", "Everyone kept their promise", or, when
+   * someone missed, "9 times on court. A new streak starts now." Never who missed.
+   */
+  | 'group-recap'
+  /**
    * Someone in a group invited you to it (migration 181): "Mira invited you
    * to Silver Lake sunrise". Target is the group (target kind 'group'); the
    * preview is its name. Join / Not now on the row while the invite is open.
