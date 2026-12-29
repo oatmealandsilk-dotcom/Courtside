@@ -42,7 +42,7 @@ export function TipBubble({ tip, words, shown, onClose, style, pointer = 'down',
     const t = setTimeout(() => setCatching(false), Platform.OS === 'web' ? 400 : 0);
     return () => clearTimeout(t);
   }, [shown]);
-  // Inline, it leaves the page altogether once it has eased shut (a page's gap would keep room for it otherwise).
+  // It leaves the page altogether once it has eased shut: unseen, a keyboard and a screen reader still found it, and inline a page's gap would keep room for it.
   const [present, setPresent] = useState(shown);
   useEffect(() => {
     if (shown) { setPresent(true); return undefined; }
@@ -73,8 +73,8 @@ export function TipBubble({ tip, words, shown, onClose, style, pointer = 'down',
       {pointer === 'down' ? <Animated.View style={[pointerStyle, styles.pointerDown, (edged || lifted) && styles.pointerDownLifted]} /> : null}
     </>
   );
+  if (!shown && !present) return null;
   if (inline) {
-    if (!shown && !present) return null;
     return (
       <Animated.View pointerEvents={shown || catching ? 'auto' : 'none'} style={[styles.room, room]}>
         <Animated.View onLayout={measure} style={[styles.inlineWrap, style, look]}>{body}</Animated.View>

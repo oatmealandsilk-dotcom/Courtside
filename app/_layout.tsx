@@ -8,6 +8,8 @@ import '@/lib/textScale';
 import '@/lib/launchSplash';
 // A keyboard's Enter opens a row drawn as a link, and its Space flips a switch drawn as a row (the website).
 import '@/lib/linkKeys';
+// What is ticked, chosen or open, said to a screen reader in a browser (the website).
+import '@/lib/spokenState';
 import React, { useEffect } from 'react';
 import { mapScreenOptions } from '@/features/players/mapGrow';
 import { clipZoomOn, mapZoomOn, moveInAnimation, movedIn } from '@/features/motion/moveIn';
