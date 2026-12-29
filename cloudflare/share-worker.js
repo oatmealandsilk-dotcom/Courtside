@@ -6,7 +6,7 @@
  * one static page for every address, so on its own every preview is the same
  * generic card. This small program runs on Cloudflare in front of the share
  * links: for a preview-fetching robot it answers with that post's picture,
- * caption and author, or that player's card; for a person it goes straight on to the post in the app.
+ * caption and author, that player's card, or an invite with the face of whoever sent it; for a person it goes straight on to the post in the app.
  *
  * It asks the same question the app's own shared-link page asks
  * (share_preview, migration 68), with the publishable key below (public by
@@ -34,23 +34,53 @@ const ROBOT = /bot\b|bot\/|crawler|spider|facebookexternalhit|facebot|twitterbot
 export default {
   async fetch(request) {
     const url = new URL(request.url);
+    // The sharer's handle rides along, so whoever joins through the link is counted as theirs.
+    // Any capitals, spaces or a leading @ are let go ("?ref=@Blick" is blick), as the app reads it.
+    const given = (url.searchParams.get('ref') || '').trim().toLowerCase().replace(/^@+/, '');
+    const ref = /^[a-z0-9_]{2,24}$/.test(given) ? given : '';
+    const agent = request.headers.get('user-agent') || '';
+    const person = agent && !ROBOT.test(agent);
+    // An invite: to a group (/g/<id>) or to CourtSide (/join). The address goes on exactly as it came, with whatever else it carries (a court).
+    const invited = url.pathname.match(/^\/(?:(g)\/[^/]+|join)\/?$/);
+    if (invited && !person) {
+      const group = !!invited[1];
+      let card = null;
+      try { card = await inviteCard(ref, group); } catch { /* the general invite */ }
+      return answer(card || { ...FALLBACK, title: group ? 'You’re invited to a tennis group' : 'You’re invited to hit' }, `${APP}${url.pathname}${url.search}`, url.href);
+    }
     const match = url.pathname.match(/^\/(post|user|question)\/([^/]+)\/?$/);
     if (!match) return Response.redirect(`${APP}${url.pathname}${url.search}`, 302);
     const [, kind, id] = match;
-    // The sharer's handle rides along, so whoever joins through the link is counted as theirs.
-    // Any capitals, spaces or a leading @ are let go ("?ref=@Blick" is blick), as the app reads it.
-    const ref = (url.searchParams.get('ref') || '').trim().toLowerCase().replace(/^@+/, '');
-    const path = `/${kind}/${encodeURIComponent(id)}${/^[a-z0-9_]{2,24}$/.test(ref) ? `?ref=${ref}` : ''}`;
+    const path = `/${kind}/${encodeURIComponent(id)}${ref ? `?ref=${ref}` : ''}`;
     const target = `${APP}${path}`;
-    const agent = request.headers.get('user-agent') || '';
-    if (agent && !ROBOT.test(agent)) return Response.redirect(target, 302);
+    if (person) return Response.redirect(target, 302);
     let card = FALLBACK;
     try { card = (await describe(kind, id)) || FALLBACK; } catch { /* the generic card */ }
-    return new Response(page(card, target, `${url.origin}${path}`), {
-      headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' },
-    });
+    return answer(card, target, `${url.origin}${path}`);
   },
 };
+
+const answer = (card, target, self) => new Response(page(card, target, self), {
+  headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' },
+});
+
+/**
+ * An invite link's card: the face and name of whoever is inviting, when a stranger may see them (share_preview's
+ * "referrer"). Null for anyone else (a teen, a private account), who gets the general invite. The group itself is never named.
+ */
+async function inviteCard(ref, group) {
+  const got = ref ? await preview('referrer', ref) : null;
+  const who = got && got.author;
+  if (!who) return null;
+  const name = clip(who.name, 60) || `@${who.handle}`;
+  return {
+    title: group ? `Join a tennis group with ${name}` : `Hit with ${name}`,
+    description: 'Find people to hit with, share your clips and keep your group playing.',
+    image: `${SUPABASE}/functions/v1/profile-card?ref=${ref}&for=${group ? 'group' : 'app'}&v=${mark([who.name, who.handle, who.avatarUrl])}`,
+    large: false,
+    size: [900, 900],
+  };
+}
 
 // What a stranger may see of one post, profile or question: null when locked.
 async function preview(kind, id) {
