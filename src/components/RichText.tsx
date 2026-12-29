@@ -1,10 +1,10 @@
 import { useTheme } from '@/theme/ThemeProvider';
 import React, { useMemo, useState } from 'react';
-import { Text, type StyleProp, type TextProps, type TextStyle } from 'react-native';
+import { Platform, Text, type StyleProp, type TextProps, type TextStyle } from 'react-native';
 import { router } from 'expo-router';
 
 import { useMyId, useUsers } from '@/store/AppContext';
-import { domainOf, openLink, splitLinks } from '@/lib/links';
+import { domainOf, openLink, pageInApp, splitLinks } from '@/lib/links';
 import { colors, font } from '@/theme';
 import { openPlayer } from '@/features/navigation/openPlayer';
 import { TextScale } from '@/theme/textScale';
@@ -114,7 +114,7 @@ function LinkSpan({ label, url, look, cap }: { label: string; url: string; look:
     <Text
       accessibilityRole="link"
       accessibilityLabel={`Link: ${domainOf(url)}`}
-      accessibilityHint="Opens in the browser"
+      accessibilityHint={Platform.OS !== 'web' && pageInApp(url) ? undefined : 'Opens in the browser'}
       maxFontSizeMultiplier={cap}
       style={[{ color: colors.link, ...font('500') }, look.style, down && { textDecorationLine: 'underline', opacity: 0.7 }]}
       suppressHighlighting

@@ -11,12 +11,13 @@
 const SECOND_TAP_MS = 400;
 
 let opened = 0;
+let held = SECOND_TAP_MS;
 
 /** A notification's page is being opened, now. */
-export function noteOpened() { opened = Date.now(); }
+export function noteOpened(ms = SECOND_TAP_MS) { opened = Date.now(); held = ms; }
 
 /** Either way round, so a phone whose clock is put back never goes deaf. */
-const isSecondTap = () => Math.abs(Date.now() - opened) < SECOND_TAP_MS;
+const isSecondTap = () => Math.abs(Date.now() - opened) < held;
 
 /** For the app's outermost view: asked as a touch lands, before anything under the finger. */
 export const SECOND_TAP_TOUCHES = { onStartShouldSetResponderCapture: isSecondTap };

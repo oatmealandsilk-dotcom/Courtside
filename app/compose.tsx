@@ -17,6 +17,7 @@ import Reanimated, { Easing, FadeIn, FadeInDown, FadeOut, LinearTransition, Slid
 import { MediaPicker, pickPostMedia, type PickedMedia } from '@/components/MediaPicker';
 import { askMediaSource, fromSource, fromSourceMany, type MediaSource } from '@/features/compose/mediaSource';
 import { CAROUSEL_MAX, SEVERAL_PHOTOS_EVERYWHERE } from '@/features/compose/carousel';
+import { catchSecondTap } from '@/components/ConfirmHost';
 import { CarouselStrip } from '@/components/CarouselStrip';
 import { MediaEditor, type EditedMedia } from '@/components/MediaEditor';
 import { firstFrameAt } from '@/features/compose/firstFrame';
@@ -1245,6 +1246,8 @@ function Compose() {
     });
   };
   const submitNow = () => {
+    // The page goes at once, and the bar's + stands where Share did: a double tap's second is let go.
+    catchSecondTap();
     if (mode === 'story' || mode === 'hit') {
       actions.addStory({
         caption: body.trim() || undefined,

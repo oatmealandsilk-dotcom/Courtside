@@ -8,16 +8,22 @@
 
 /** The second of two quick taps lands within this of the first one's page being asked for. */
 const SECOND_TAP_MS = 400;
+/** How much later than it was tapped a click may still be heard. */
+const LATE_MS = 2000;
 
-const keep = (e: Event) => { e.preventDefault(); e.stopPropagation(); };
+// Told by when it was tapped, not by when it is heard: a browser busy building the page hears the tap late. A click the page
+// makes itself (opening the photo chooser) is never held.
+let until = 0;
+const keep = (e: Event) => { if (e.isTrusted && e.timeStamp < until) { e.preventDefault(); e.stopPropagation(); } };
 let letGo: ReturnType<typeof setTimeout> | undefined;
 
-/** A notification's page is being opened, now. */
-export function noteOpened() {
+/** A notification's page is being opened, now (or another page, with its own button right where this one's was: catchSecondTap). */
+export function noteOpened(ms = SECOND_TAP_MS) {
   clearTimeout(letGo);
+  until = performance.now() + ms;
   // Heard on the way down, before anything on the page. (The click being answered right now is past here already.)
   window.addEventListener('click', keep, true);
-  letGo = setTimeout(() => window.removeEventListener('click', keep, true), SECOND_TAP_MS);
+  letGo = setTimeout(() => window.removeEventListener('click', keep, true), ms + LATE_MS);
 }
 
 /** Nothing for the app's outermost view to do here. */

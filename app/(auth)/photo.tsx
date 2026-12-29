@@ -4,6 +4,7 @@ import { Redirect, router } from 'expo-router';
 import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { catchSecondTap } from '@/components/ConfirmHost';
 import { SetupFooter, SetupProgress, setupLook, useFootEdge } from '@/components/setup/SetupBits';
 import { ProfilePhotoPicker } from '@/components/ProfilePhotoPicker';
 import { StatusShade } from '@/components/StatusShade';
@@ -48,7 +49,8 @@ export default function PhotoStep() {
   // The same way on as Your game's Finish had: anyone who has posted, or joined from a shared link, into the app;
   // everyone else to Pick your look, then Log your tennis automatically (which steps on to the first-move page itself).
   const hasPosted = !!currentUserId && (posts.some((p) => p.authorId === currentUserId && !p.autoLogged) || questions.some((q) => q.authorId === currentUserId) || answers.some((a) => a.authorId === currentUserId));
-  const onward = () => { if (hasPosted || peekShareTarget()) replaceWithStart(); else router.replace('/look'); };
+  // The next page's own button stands right where this one's did: a double tap's second is let go (catchSecondTap).
+  const onward = () => { if (hasPosted || peekShareTarget()) replaceWithStart(); else router.replace('/look'); catchSecondTap(); };
 
   if (!currentUser) return <View style={styles.root} />;
   if (currentUser.avatarUrl && !chose) return <Redirect href={hasPosted || peekShareTarget() ? '/' : '/look'} />;

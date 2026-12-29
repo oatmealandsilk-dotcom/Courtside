@@ -37,7 +37,7 @@ export function personPosts(posts: Post[], me: ID | null, userId: ID, set: Posts
       ? p.archived && p.authorId === userId && userId === me
       : !p.archived && (!p.groupId || p.id === start) && (set === 'tagged'
         ? isTaggedIn(p, userId)
-        : p.authorId === userId && (set === 'clips' ? p.kind === 'clip' : set === 'activity' ? !!p.session && hasSessionStats(p.session) : !sessionOnly(p) || p.id === start))))
+        : p.authorId === userId && (set === 'clips' ? isClipPost(p) : set === 'activity' ? !!p.session && hasSessionStats(p.session) : !sessionOnly(p) || p.id === start))))
     .sort((a, b) => (set === 'archived' ? 0 : Number(!!b.pinned) - Number(!!a.pinned)) || Date.parse(b.createdAt) - Date.parse(a.createdAt));
 }
 

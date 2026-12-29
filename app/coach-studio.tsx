@@ -98,6 +98,22 @@ export default function CoachStudio() {
     setYears(coach.yearsCoaching ? String(coach.yearsCoaching) : '');
     setReply(coach.responseTimeHours);
   }, [coach]);
+  // The page as the boxes last had it. A newer one coming in (this phone opened on its saved copy, or it was changed on
+  // another device) fills each box still holding the old words, so Save never puts those back; anything typed stays.
+  // Not while a save of these boxes is out: should it fail, what was typed is still there.
+  const boxesFrom = useRef(coach);
+  const savingBoxes = useRef(false);
+  useEffect(() => {
+    if (!coach || savingBoxes.current) return;
+    const was = boxesFrom.current;
+    boxesFrom.current = coach;
+    if (!was || was === coach) return;
+    if (headline.trim() === was.headline.trim()) setHeadline(coach.headline);
+    if (credentialList(credentials).join('\n') === credentialList(was.credentials.join('\n')).join('\n')) setCredentials(coach.credentials.join('\n'));
+    if ([...specialties].sort().join() === [...was.specialties].sort().join()) setSpecialties(coach.specialties);
+    if (yearsNumber(years) === yearsNumber(String(was.yearsCoaching))) setYears(coach.yearsCoaching ? String(coach.yearsCoaching) : '');
+    if (reply === was.responseTimeHours) setReply(coach.responseTimeHours);
+  }, [coach]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // One place for a coach: what is waiting (paid bookings, free questions) and their page.
   const [tab, setTab] = useState<'bookings' | 'questions' | 'page' | null>(back ? 'page' : null);
@@ -239,15 +255,19 @@ export default function CoachStudio() {
     if (settle.current) clearTimeout(settle.current);
     setPageSave('saving');
     setError(null);
+    savingBoxes.current = true;
     try {
       // Long enough to see it happen, even when the save itself is instant.
       await Promise.all([actions.saveCoachListing(pagePatch), wait(450)]);
+      if (boxesFrom.current) boxesFrom.current = { ...boxesFrom.current, ...pagePatch };
       if (Platform.OS !== 'web') haptics.reward();
       setPageSave('done');
       settle.current = setTimeout(() => setPageSave('idle'), 1600);
     } catch (e) {
       setPageSave('idle');
       setError({ key: 'page', message: e instanceof Error ? e.message : 'That did not save. Try again.' });
+    } finally {
+      savingBoxes.current = false;
     }
   };
 

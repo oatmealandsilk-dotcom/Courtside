@@ -3,6 +3,7 @@ import { useSimTrace } from '@/lib/simTrace';
 import { asTabRoute } from '@/features/navigation/tabFocus';
 import { COUNT_EDGE, FoldedWords, InstantMeta, RailShade, ReelCaption, ReelScrim, ReelWho, SwipeHint, swipedPastHint } from '@/components/ReelCaption';
 import { useSuggestedPlayers } from '@/features/people/suggestions';
+import { isClipPost } from '@/features/posts/personPosts';
 import { PlayersStrip } from '@/features/people/PlayersStrip';
 import { ThreadReplies } from '@/components/ThreadReplies';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
@@ -282,7 +283,7 @@ function dealScoped(data: { posts: Post[]; currentUserId: string | null }, scope
       .filter((p) => (set === 'archived'
         ? p.archived && p.authorId === userId && userId === data.currentUserId
         // A group-only post is let in only when it is the one that was tapped (a notification, Saved, a link), so it opens in place.
-        : !p.archived && (!p.groupId || p.id === scope.start) && (set === 'tagged' ? isTaggedIn(p, userId!) : p.authorId === userId && (set === 'clips' ? p.kind === 'clip' : set === 'activity' ? !!p.session && hasSessionStats(p.session) : !sessionOnly(p) || p.id === scope.start))))
+        : !p.archived && (!p.groupId || p.id === scope.start) && (set === 'tagged' ? isTaggedIn(p, userId!) : p.authorId === userId && (set === 'clips' ? isClipPost(p) : set === 'activity' ? !!p.session && hasSessionStats(p.session) : !sessionOnly(p) || p.id === scope.start))))
       // In the grid's own order: pinned first, then newest (the archive's set is newest first only),
       // so a pinned post opens where its tile sits and a swipe goes on in the grid's order.
       .sort((a, b) => (set === 'archived' ? 0 : Number(!!b.pinned) - Number(!!a.pinned)) || Date.parse(b.createdAt) - Date.parse(a.createdAt));
