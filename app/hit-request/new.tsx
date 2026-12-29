@@ -18,6 +18,7 @@ import { groupName } from '@/features/messages/groupRules';
 import { InviteFaces, InvitePlayersPage, groupOfWho, whoOptions, whoValue } from '@/features/hits/InvitePlayers';
 import { AudienceMenu, AudienceSettingRow, GroupsCard, HIT_INVITE_MAX, InviteRow, nameOf } from '@/features/hits/WhoSeesFirst';
 import { daysAhead, hitShort, levelText } from '@/features/hits/format';
+import { cleanHitName } from '@/features/hits/hitName';
 import { useHitFormLook } from '@/features/hits/hitFormLook';
 import { findDirectChat } from '@/features/messages/groupRules';
 import { held } from '@/features/notifications/held';
@@ -32,6 +33,7 @@ import { CourtHeader, CourtStrip, FlexibleRow, brandOn, FormRowE, GamePick, Grou
 import { CourtTop, useCourtTop } from '@/components/hits/CourtTop';
 import { GAME_OPTIONS, JoinInstead, LINE_MS, Line, PickRow, PlayersRow, Row, WhenPanel, WhereList, levelOptions, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
 import { anytimeOn, dayMoment, isAnytime } from '@/features/hits/anytime';
+import { HitNameField } from '@/components/hits/HitNameField';
 import { HIT_UP_MS, HitUp } from '@/components/hits/HitUp';
 import type { DayItem } from '@/components/hits/DayStrip';
 import type { WheelItem } from '@/components/hits/WhenWheel';
@@ -308,6 +310,8 @@ export default function NewHit() {
   const [spots, setSpots] = useState((look === 'E' || look === '1') && params.format === 'doubles' ? 3 : 1);
   // A rematch's note says the last score ("Rematch? Last time 6–4 3–6 10–7").
   const [note, setNote] = useState(() => (params.note ?? '').slice(0, 280));
+  // What they call it ("Open doubles"), said first on its card. Never needed.
+  const [hitTitle, setHitTitle] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   // The hit just posted, so the note after the sheet has gone can offer to send it.
@@ -370,7 +374,7 @@ export default function NewHit() {
       try {
         const step = currentUser?.profile.skillSystem === 'UTR' ? 1 : 0.5;
         posted.current = await actions.postHit({
-          startsAt: start.toISOString(), place: where, format, spots, note: note.trim() || undefined,
+          startsAt: start.toISOString(), place: where, format, spots, title: cleanHitName(hitTitle) || undefined, note: note.trim() || undefined,
           levelMin: level === 'mine' && rating ? Math.max(1, rating - step) : undefined,
           // The database keeps levels from 1 to 16.5 (a UTR of 15.6 or more would go past it, and fail to post).
           levelMax: level === 'mine' && rating ? Math.min(16.5, rating + step) : undefined,
@@ -659,7 +663,7 @@ export default function NewHit() {
     t.until = Date.now() + LINE_MS + 250;
     const kept = setTimeout(() => { t.until = 0; setFormH(t.form); setFootH(t.foot); }, LINE_MS + 250);
     return () => clearTimeout(kept);
-  }, [look, openLine, anytime, format, place, groupOnlyId, repeats]);
+  }, [look, openLine, anytime, format, place, repeats, groupOnlyId]);
   // An opened line is brought into view once it has unfolded (and the sheet has grown to fit it, if it could).
   useEffect(() => {
     if (look !== '1' || !openLine) return undefined;
@@ -829,6 +833,7 @@ export default function NewHit() {
         <View style={styles.body}>
           {scroller(filled ? (
             <>
+              <HitNameField value={hitTitle} onChange={setHitTitle} onFocus={() => setOpenLine(null)} />
               <View onLayout={inGroup('head')}>
                 <Line name="When" says={whenTitle} big state={lineState('when')} together={together} onToggle={() => toggle('when')} onLayout={placed('when')}
                   title={whenTitle.replace(' at ', ', ')} nudged={nudged === 'when'}>
@@ -870,7 +875,7 @@ export default function NewHit() {
             {savedLine ? <Fine>{savedLine}</Fine> : null}
             {fine1 ? <Fine>{fine1}</Fine> : null}
           </View>
-          {scheduled ? <HitUp me={currentUser} invited={pickedUsers.filter((u) => invited.current?.includes(u.id))} waits={audience !== 'invite_only' || groupsOn || !!invited.current?.length || !pickedUsers.length} spots={spots} when={whenTitle} where={whereTitle} lead={court.lead} onDone={() => { clearTimeout(scheduledTimer.current); setCloseSignal((n) => n + 1); }} /> : null}
+          {scheduled ? <HitUp name={cleanHitName(hitTitle)} me={currentUser} invited={pickedUsers.filter((u) => invited.current?.includes(u.id))} waits={audience !== 'invite_only' || groupsOn || !!invited.current?.length || !pickedUsers.length} spots={spots} when={whenTitle} where={whereTitle} lead={court.lead} onDone={() => { clearTimeout(scheduledTimer.current); setCloseSignal((n) => n + 1); }} /> : null}
         </View>
         <InvitePlayersPage visible={invitePage} focus={false} onClose={() => { setInvitePage(false); setNudged(null); }} picked={picked} onPicked={setPicked} first={askedIds} today={day === 0} only={groupOnlyIds} />
       </DragSheet>

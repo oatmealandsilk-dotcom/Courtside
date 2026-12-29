@@ -2050,12 +2050,12 @@ function MapHitCard({ hit, miles }: { hit: HitRequest; miles?: number }) {
   return (
     <Pressable
       accessibilityRole="link"
-      accessibilityLabel={`${mine ? 'Your hit' : 'Open hit'}: ${hitWhen(hit.startsAt)}, ${placeLabel(hit.place)}, ${far ? `${far}, ` : ''}${what}, ${spots}`}
+      accessibilityLabel={`${mine ? 'Your hit' : 'Open hit'}: ${hit.title ? `${hit.title}, ` : ''}${hitWhen(hit.startsAt)}, ${placeLabel(hit.place)}, ${far ? `${far}, ` : ''}${what}, ${spots}`}
       onPress={() => { haptics.tap(); router.push(`/hit-request/${hit.id}`); }}
       style={({ pressed }) => [styles.mapHit, pressed && styles.postedPressed]}
     >
       <View style={styles.mapHitTop}>
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.mapHitWhen} numberOfLines={1}>{hitWhen(hit.startsAt)}</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.mapHitWhen} numberOfLines={2}>{hit.title ? `${hit.title} · ` : ''}{hitWhen(hit.startsAt)}</Text>
         <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
       </View>
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.mapHitPlace} numberOfLines={1}>{placeLabel(hit.place)}{far ? <Text style={styles.mapHitMuted}>{` · ${far}`}</Text> : null}</Text>
