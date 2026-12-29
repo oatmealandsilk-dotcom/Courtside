@@ -27,6 +27,8 @@ const FALLBACK = {
   image: `${APP}/waitlist/og.png`,
   large: true,
 };
+// An invite from someone who can't be shown (a teen, a private account): the welcome's handshake photo, with a few words.
+const INVITE = { description: 'Find people to hit with, share your clips and keep your group playing.', image: `${APP}/waitlist/invite.jpg`, large: false, size: [1000, 1000] };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // The robots that draw link previews. A person is sent straight to the app.
 const ROBOT = /bot\b|bot\/|crawler|spider|facebookexternalhit|facebot|twitterbot|slackbot|discordbot|whatsapp|telegram|linkedin|embedly|pinterest|skypeuripreview|redditbot|applebot|snapchat|vkshare|iframely|mastodon|bluesky|preview|metainspector|google-inspectiontool/i;
@@ -46,7 +48,7 @@ export default {
       const group = !!invited[1];
       let card = null;
       try { if (!group || UUID.test(invited[1])) card = await inviteCard(ref, group); } catch { /* the general invite */ }
-      return answer(card || { ...FALLBACK, title: group ? 'You’re invited to a tennis group' : 'You’re invited to CourtSide' }, `${APP}${url.pathname}${url.search}`, url.href);
+      return answer(card || { ...INVITE, title: group ? 'You’re invited to a tennis group' : 'You’re invited to CourtSide' }, `${APP}${url.pathname}${url.search}`, url.href);
     }
     const match = url.pathname.match(/^\/(post|user|question)\/([^/]+)\/?$/);
     if (!match) return Response.redirect(`${APP}${url.pathname}${url.search}`, 302);
@@ -75,7 +77,7 @@ async function inviteCard(ref, group) {
   const name = clip(who.name, 60) || `@${who.handle}`;
   return {
     title: group ? `Join a tennis group with ${name}` : `Hit with ${name}`,
-    description: 'Find people to hit with, share your clips and keep your group playing.',
+    description: INVITE.description,
     image: `${SUPABASE}/functions/v1/profile-card?ref=${ref}&for=${group ? 'group' : 'app'}&v=${mark([who.name, who.handle, who.avatarUrl])}`,
     large: false,
     size: [900, 900],
