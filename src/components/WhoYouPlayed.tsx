@@ -35,8 +35,8 @@ const firstName = (u: User) => u.name.trim().split(/\s+/)[0] || u.handle;
  * CourtSide: it stays in your log, for your eyes only, as it always has.
  *
  * The people picked are asked to accept; their name goes on a post only once
- * they do. From "How was the hit?", the people from the hit are offered
- * first. Before the server can tag (`search` off), it is the free-text box alone.
+ * they do. From "How was the hit?", the people from the hit are picked
+ * already (features/hits/useHitPlayers) and first in the list. Before the server can tag (`search` off), it is the free-text box alone.
  *
  * Opened again on a session already logged (`status`), each person says
  * where their tag stands: asked (quietly), or accepted (a tick; their side is fixed,
