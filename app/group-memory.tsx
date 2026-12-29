@@ -23,6 +23,8 @@ import { PRESS_DIM } from '@/theme/press';
 import { TextScale } from '@/theme/textScale';
 
 const LONG_DAY: Intl.DateTimeFormatOptions = { weekday: 'long', month: 'long', day: 'numeric' };
+/** On the caption, short enough to keep its one line beside "Open post". */
+const DAY: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric' };
 
 /**
  * One of a practice group's memories, whole screen (Dec 27, owner: "pics and videos like memories"): the photo or the
@@ -118,7 +120,7 @@ function Memory({ post, hours, active, muted, width, height, bottom }: { post: P
           </View>
         ) : null}
         <View style={styles.who}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.words, styles.fill]}>{name}, {day}</Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.words, styles.fill]} accessibilityLabel={`${name}, ${day}`}>{name} · {inWords(new Date(post.createdAt), DAY)}</Text>
           <Pressable accessibilityRole="link" accessibilityLabel="Open the post" hitSlop={12} onPress={() => router.push(`/post/${post.id}`)} style={({ pressed }) => pressed && styles.dim}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.link}>Open post</Text>
           </Pressable>
