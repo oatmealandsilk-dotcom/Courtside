@@ -2172,8 +2172,8 @@ export interface HitRequest {
   includeGroups?: boolean;
   /** Who was invited. The poster has the whole list; an invited player only themselves. */
   invitedIds?: ID[];
-  /** It comes round every 1 or 2 weeks (migration 277): once it has been played, the server posts the next. Left out: just once. */
-  repeats?: 1 | 2;
+  /** It comes round every 1, 7 or 14 days (migration 277): once it has been played, the server posts the next. Left out: just once. */
+  repeats?: 1 | 7 | 14;
 }
 
 /** Who sees a hit first: 'everyone' is the same as leaving it out. */

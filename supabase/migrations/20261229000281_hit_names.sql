@@ -3,7 +3,7 @@
 --
 -- NOT APPLIED: needs the owner's OK. Run it in the Supabase SQL editor as one piece. All-or-nothing, and safe to run more
 -- than once. Undo: supabase/rollback/281_undo.sql. Needs 117 (blocked words), 276 (edit a hit) and 277 (hits that repeat):
--- run those first. If 276 or 126 is ever run again after this, run this again too.
+-- run those first. If 117, 126, 250 or 276 is ever run again after this, run this again too.
 --
 -- In plain words: a hit can have a name of up to 40 letters. It is seen by exactly the people who can see the hit's note,
 -- and its words are checked as a group's name is. The poster can change it or take it off, and a hit that repeats carries

@@ -16,7 +16,7 @@ import { groupName } from '@/features/messages/groupRules';
 import { InviteFaces, InvitePlayersPage, WhoPills } from '@/features/hits/InvitePlayers';
 import { AudienceMenu, AudienceSettingRow, GroupsCard, HIT_INVITE_MAX, InviteRow, nameOf } from '@/features/hits/WhoSeesFirst';
 import { daysAhead, hitShort, levelText } from '@/features/hits/format';
-import { HIT_NAME_MAX, cleanHitName } from '@/features/hits/hitName';
+import { cleanHitName } from '@/features/hits/hitName';
 import { useHitFormLook } from '@/features/hits/hitFormLook';
 import { findDirectChat } from '@/features/messages/groupRules';
 import { held } from '@/features/notifications/held';
@@ -30,6 +30,7 @@ import { HeightGlide } from '@/components/ui/HeightGlide';
 import { CourtHeader, CourtStrip, FlexibleRow, brandOn, FormRowE, GamePick, GroupsLine, HalfSwitch, HereHint, HourGrid, PillsE, StepperE, WeekRow, WhenHeading } from '@/components/hits/HitFormE';
 import { GamePills, JoinInstead, LINE_MS, LevelLine, Line, LineGroup, PlayersLine, WhenPanel, WhereList, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
 import { anytimeOn, dayMoment, isAnytime } from '@/features/hits/anytime';
+import { HitNameField } from '@/components/hits/HitNameField';
 import { HIT_UP_MS, HitUp } from '@/components/hits/HitUp';
 import type { DayItem } from '@/components/hits/DayStrip';
 import type { WheelItem } from '@/components/hits/WhenWheel';
@@ -172,7 +173,7 @@ export default function NewHit() {
   const [mins, setMins] = useState(seed1?.mins ?? 18 * 60);
   // Look 1: the day alone, with no start time (features/hits/anytime).
   const [anytime, setAnytime] = useState(seed1?.anytime ?? false);
-  // Look 1: it comes round every week or two (features/hits/repeat). Never remembered: each time it is chosen.
+  // Look 1: it comes round every day, week or two weeks (features/hits/repeat). Never remembered: each time it is chosen.
   const [repeats, setRepeats] = useState<HitRepeat | null>(null);
   const noRepeat = useRef<string | null>(null);
   // Left open past 9pm on Today: on to tomorrow.
@@ -519,11 +520,10 @@ export default function NewHit() {
   // The note is one quiet row until tapped (open from the start when it already says something: a rematch's score).
   const [noteOpen, setNoteOpen] = useState(() => !!(params.note ?? '').trim());
   const noteRef = useRef<TextInput>(null);
-  const nameRef = useRef<TextInput>(null);
   // Schedule tapped while something is missing: the part it needs is scrolled to and its words marked for a moment.
   const [nudged, setNudged] = useState<null | 'where' | 'when' | 'invite'>(null);
   // Look 1: which line is open (one at a time), where each line sits in the form, and how much of it is in view.
-  const [openLine, setOpenLine] = useState<null | 'when' | 'where' | 'name' | 'note'>(null);
+  const [openLine, setOpenLine] = useState<null | 'when' | 'where' | 'note'>(null);
   const lineAt = useRef<Record<string, { y: number; h: number }>>({});
   const groupAt = useRef<{ plan?: number; note?: number }>({});
   const scrollAt = useRef({ y: 0, h: 0, c: 0 });
@@ -682,7 +682,6 @@ export default function NewHit() {
       setTyped('');
       const opening = openLine !== l;
       setOpenLine(opening ? l : null);
-      if (opening && l === 'name') setTimeout(() => nameRef.current?.focus(), 300);
       if (opening && l === 'note') setTimeout(() => noteRef.current?.focus(), 300);
     };
     const fold = () => { Keyboard.dismiss(); setTyped(''); setOpenLine(null); };
@@ -795,12 +794,9 @@ export default function NewHit() {
         <View style={styles.body}>
           {scroller(filled ? (
             <>
+              <HitNameField value={hitTitle} onChange={setHitTitle} onFocus={() => setOpenLine(null)} />
               <LineGroup onLayout={inGroup('plan')}>
-                <Line name="Name" label="Name" state={lineState('name')} together={together} onToggle={() => (openLine === 'name' ? fold() : toggle('name'))} onLayout={placed('name')}
-                  icon={(c) => <Ionicons name="text-outline" size={20} color={c} />} title={openLine === 'name' ? 'Done' : cleanHitName(hitTitle) || 'Add'} muted={!cleanHitName(hitTitle)}>
-                  <Field inputRef={nameRef} value={hitTitle} onChangeText={(v) => setHitTitle(v.slice(0, HIT_NAME_MAX))} maxLength={HIT_NAME_MAX} accessibilityLabel="Name of the hit" placeholder="Open doubles, point play, pro league" onSubmitEditing={fold} />
-                </Line>
-                <Line name="When" label="When" state={lineState('when')} together={together} onToggle={() => toggle('when')} rule onLayout={placed('when')}
+                <Line name="When" label="When" state={lineState('when')} together={together} onToggle={() => toggle('when')} onLayout={placed('when')}
                   icon={(c) => <Ionicons name="calendar-clear-outline" size={20} color={c} />} title={whenTitle} nudged={nudged === 'when'}>
                   <WhenPanel days={dayItems} day={Math.max(0, day - dayOffset)} onDay={onDay} times={timeItems} time={Math.max(0, times1.indexOf(mins))} onTime={onTime} timeMin={timeMin} anytime={anytime} onAnytime={onAnytime} />
                     <RepeatPicker value={repeats} onChange={(v) => { if (v !== repeats) { haptics.untap(); setRepeats(v); } }} />
@@ -845,7 +841,7 @@ export default function NewHit() {
             {savedLine ? <Fine>{savedLine}</Fine> : null}
             {fine1 ? <Fine>{fine1}</Fine> : null}
           </View>
-          {scheduled ? <HitUp me={currentUser} invited={pickedUsers.filter((u) => invited.current?.includes(u.id))} waits={audience !== 'invite_only' || groupsOn || !!invited.current?.length || !pickedUsers.length} spots={spots} when={whenTitle} where={whereTitle} onDone={() => { clearTimeout(scheduledTimer.current); setCloseSignal((n) => n + 1); }} /> : null}
+          {scheduled ? <HitUp name={cleanHitName(hitTitle)} me={currentUser} invited={pickedUsers.filter((u) => invited.current?.includes(u.id))} waits={audience !== 'invite_only' || groupsOn || !!invited.current?.length || !pickedUsers.length} spots={spots} when={whenTitle} where={whereTitle} onDone={() => { clearTimeout(scheduledTimer.current); setCloseSignal((n) => n + 1); }} /> : null}
         </View>
         <InvitePlayersPage visible={invitePage} focus={false} onClose={() => { setInvitePage(false); setNudged(null); }} picked={picked} onPicked={setPicked} first={askedIds} today={day === 0} />
       </DragSheet>

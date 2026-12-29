@@ -91,7 +91,7 @@ import { forgetSetupUnsaved, keepSetupUnsaved, readSetupUnsaved } from '@/featur
 import { show as showToast } from '@/lib/toast';
 import { keepHeld } from '@/features/notifications/held';
 import { popUp } from '@/features/notifications/whereTo';
-import { phoneZone } from '@/features/hits/repeat';
+import { phoneZone, type MyRepeat } from '@/features/hits/repeat';
 import { opensAtFor, savedUntilFor } from '@/features/hits/audience';
 import { canEditHit, changedWords, tellsPlayers, withChanges, type HitChanges } from '@/features/hits/editHit';
 import { isFlexibleHit, isFlexiblePlace } from '@/features/hits/flexible';
@@ -1164,6 +1164,10 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   postHit: (input: Omit<HitRequest, 'id' | 'authorId' | 'createdAt' | 'joinedIds' | 'conversationId' | 'cancelled' | 'opensAt' | 'savedUntil' | 'savedFor'>, onTook?: (took: ID[] | null) => void, onNoRepeat?: (why: string) => void) => Promise<ID>;
   /** No more after this one: your repeating hit stays up as a one-time hit. False when it didn't go through (a note says so). */
   stopRepeating: (hitId: ID) => Promise<boolean>;
+  /** Your hits that repeat now, whether or not one is up at this moment. */
+  myRepeats: () => Promise<MyRepeat[]>;
+  /** Stops one of them (by myRepeats' id). */
+  stopRepeat: (id: ID) => Promise<boolean>;
   /** "Open to everyone now" on your own invite-first hit. */
   openHitNow: (hitId: ID) => Promise<void>;
   /** "Set court" on your own flexible hit: it is at that court now (and its chat named after it). False when it didn't go through (a note says why). */
@@ -5506,13 +5510,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const postHit = useCallback(async (input: Omit<HitRequest, 'id' | 'authorId' | 'createdAt' | 'joinedIds' | 'conversationId' | 'cancelled' | 'opensAt' | 'savedUntil' | 'savedFor'>, onTook?: (took: ID[] | null) => void, onNoRepeat?: (why: string) => void): Promise<ID> => {
     const me = requireUser();
-    const { audience: chosen, includeGroups, invitedIds, ...rest } = input;
+    const { audience: chosen, includeGroups, invitedIds, repeats, ...rest } = input;
     // "Everyone" is the same as saying nothing, so a hit for everyone posts on a database without migration 76.
     const audience = chosen && chosen !== 'everyone' ? chosen : undefined;
     const invite = audience ? Array.from(new Set((invitedIds ?? []).filter((x) => x !== me))).slice(0, 20) : [];
     const now = new Date();
     const hit: HitRequest = {
-      ...rest, id: nextId('hitreq'), authorId: me, createdAt: now.toISOString(), joinedIds: [],
+      ...rest, id: nextId('hitreq'), authorId: me, createdAt: now.toISOString(), joinedIds: [], ...(repeats && !live(me) ? { repeats } : {}),
       // When it opens is the server's; the same rule here, so the card can say so straight away.
       ...(audience ? { audience, includeGroups: !!includeGroups, invitedIds: invite, ...(audience === 'invite_first' ? { opensAt: opensAtFor(rest.startsAt, now.getTime()) } : {}),
         ...(audience === 'save_spot' ? { savedUntil: savedUntilFor(rest.startsAt, now.getTime()), savedFor: invite.length } : {}) } : {}),
@@ -5524,52 +5528,40 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.filter((h) => h.id !== hit.id) }));
         throw e;
       }
+      let unsent = false;
       if (invite.length) {
         // Who the server took (never someone blocked, or a teen you don't follow both ways).
         const saving = audience === 'save_spot';
         const took = await (saving ? remote.saveSpots(hit.id, invite) : remote.inviteToHit(hit.id, invite)).catch(() => null);
         onTook?.(took);
+        unsent = !took || (!took.length && !saving && !includeGroups);
         if (took) setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hit.id ? { ...h, invitedIds: took, ...(saving ? { savedFor: took.length } : {}) } : h)) }));
         else if (saving) {
           // Up for everyone all the same, with nothing kept.
           setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hit.id ? { ...h, audience: undefined, savedUntil: undefined, savedFor: undefined, invitedIds: undefined } : h)) }));
-          showToast({ title: 'Your hit is up, but the spot isn’t saved', body: 'Anyone can take it.', icon: 'alert-circle-outline', href: popUp.hitUp(hit.id) });
+          showToast({ title: 'Your hit is up, but the spot isn’t saved', body: `Anyone can take it.${repeats ? ' It won’t repeat.' : ''}`, icon: 'alert-circle-outline', href: popUp.hitUp(hit.id) });
         } else {
           // Nobody was asked: the hit says so too, not the list that never went.
           setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hit.id ? { ...h, invitedIds: undefined } : h)) }));
-          showToast({ title: 'Your hit is scheduled, but the invites didn’t go', body: 'Only you can see it for now. Call it off and schedule it again.', icon: 'alert-circle-outline', href: popUp.hitUp(hit.id) });
+          showToast({ title: 'Your hit is scheduled, but the invites didn’t go', body: `Only you can see it for now${repeats ? ', and it won’t repeat' : ''}. Call it off and schedule it again.`, icon: 'alert-circle-outline', href: popUp.hitUp(hit.id) });
         }
       }
-      // After the invites, which are part of what repeats. Not set: the hit is up all the same, just once.
-      if (hit.repeats) {
+      // After the invites, which are part of what repeats: with none gone, nothing would be asked again, so it doesn't repeat.
+      // Not set: the hit is up all the same, just once. The hit says it repeats only once it does.
+      if (repeats && !unsent) {
         const zone = phoneZone();
         try {
           if (!zone) throw new Error('This phone didn’t say its time zone.');
-          await doing.current.follow(`add:${hit.id}`, remote.repeatHit(hit.id, hit.repeats, zone));
+          await remote.repeatHit(hit.id, repeats, zone);
+          setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hit.id ? { ...h, repeats } : h)) }));
         } catch (e) {
-          setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hit.id ? { ...h, repeats: undefined } : h)) }));
           onNoRepeat?.(e instanceof Error ? e.message : 'Try again later.');
         }
-      }
+      } else if (repeats) onNoRepeat?.('The people you picked weren’t invited.');
       // The hit is up: someone joining it is worth an alert (the "why turn on alerts" card, off until he picks it).
       void askForAlertsAt('hit-posted');
     } else if (invite.length) onTook?.(invite);
     return hit.id;
-  }, [requireUser]);
-
-  const stopRepeating = useCallback(async (hitId: ID): Promise<boolean> => {
-    const me = requireUser();
-    const had = stateRef.current.hitRequests.find((h) => h.id === hitId);
-    if (!had || had.authorId !== me || !had.repeats) return true;
-    const set = (repeats: HitRequest['repeats']) => setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hitId ? { ...h, repeats } : h)) }));
-    haptics.commit();
-    set(undefined);
-    if (!live(me, hitId)) return true;
-    try { await remote.stopRepeating(hitId); return true; } catch (e) {
-      set(had.repeats);
-      showToast({ title: e instanceof Error ? e.message : 'That didn’t go through. It still repeats.', icon: 'alert-circle-outline' });
-      return false;
-    }
   }, [requireUser]);
 
   const openHitNow = useCallback(async (hitId: ID) => {
@@ -6233,6 +6225,35 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const back = new Set(now.followEdges.filter((e) => e.followingId === me).map((e) => e.followerId));
     return keep(now.users.flatMap((u) => (u.streak && back.has(u.id) ? [{ userId: u.id, ...u.streak }] : [])));
   }, []);
+
+  const stopRepeating = useCallback(async (hitId: ID): Promise<boolean> => {
+    const me = requireUser();
+    const had = stateRef.current.hitRequests.find((h) => h.id === hitId);
+    if (!had || had.authorId !== me || !had.repeats) return true;
+    const set = (repeats: HitRequest['repeats']) => setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hitId ? { ...h, repeats } : h)) }));
+    haptics.commit();
+    set(undefined);
+    if (!live(me, hitId)) return true;
+    try { await remote.stopRepeating(hitId); void refreshHits(); return true; } catch (e) {
+      set(had.repeats);
+      showToast({ title: e instanceof Error ? e.message : 'That didn’t go through. It still repeats.', icon: 'alert-circle-outline' });
+      return false;
+    }
+  }, [requireUser, refreshHits]);
+
+  const myRepeats = useCallback(async (): Promise<MyRepeat[]> => {
+    const me = stateRef.current.currentUserId;
+    if (!me) return [];
+    if (live(me)) return remote.myRepeats();
+    return stateRef.current.hitRequests.flatMap((h) => (h.authorId === me && h.repeats ? [{ id: h.id, every: h.repeats, start: new Date(h.startsAt), place: h.place.name }] : []));
+  }, []);
+  const stopRepeat = useCallback(async (id: ID): Promise<boolean> => {
+    if (!live(stateRef.current.currentUserId)) return stopRepeating(id);
+    try { await remote.stopRepeat(id); void refreshHits(); return true; } catch (e) {
+      showToast({ title: e instanceof Error ? e.message : 'That didn’t go through. It still repeats.', icon: 'alert-circle-outline' });
+      return false;
+    }
+  }, [stopRepeating, refreshHits]);
 
   // The hits this phone called off (id → the hit as it was): called off, a hit leaves every list, so without
   // this its own page would say "This hit is over" to the one who just called it off (calledOffHit).
@@ -11987,6 +12008,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       loadLastSeen,
       postHit,
       stopRepeating,
+      myRepeats,
+      stopRepeat,
       openHitNow,
       setHitCourt,
       editHit,
@@ -12270,6 +12293,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       loadLastSeen,
       postHit,
       stopRepeating,
+      myRepeats,
+      stopRepeat,
       openHitNow,
       setHitCourt,
       editHit,

@@ -9,16 +9,19 @@ import { confirm } from '@/lib/confirm';
  * ordinary hit with a chat of its own. Calling one off leaves the repeating on; Stop repeating ends it.
  */
 
-/** How often a hit comes round: every week, or every two. Left out: once. */
-export type HitRepeat = 1 | 2;
+/** Every how many days a hit comes round: every day, every week or every two. Left out: once. */
+export type HitRepeat = 1 | 7 | 14;
 
-/** "Every week", "Every 2 weeks". */
-export const repeatWords = (weeks: HitRepeat): string => (weeks === 1 ? 'Every week' : 'Every 2 weeks');
+/** One of your hits that repeats: its usual start by the clock, and where. */
+export interface MyRepeat { id: string; every: HitRepeat; start: Date; place: string }
 
-/** "Tuesdays at 6pm", "Every other Tuesday at 6pm", "Tuesdays, anytime". */
-export function repeatTitle(start: Date, weeks: HitRepeat): string {
+/** "Every day", "Every week", "Every 2 weeks". */
+export const repeatWords = (every: HitRepeat): string => (every === 1 ? 'Every day' : every === 7 ? 'Every week' : 'Every 2 weeks');
+
+/** "Every day at 9am", "Tuesdays at 6pm", "Every other Tuesday at 6pm", "Tuesdays, anytime". */
+export function repeatTitle(start: Date, every: HitRepeat): string {
   const day = dayMoment(start).toLocaleDateString([], { weekday: 'long' });
-  const days = weeks === 1 ? `${day}s` : `Every other ${day}`;
+  const days = every === 1 ? 'Every day' : every === 7 ? `${day}s` : `Every other ${day}`;
   return isAnytime(start) ? `${days}, anytime` : `${days} at ${clockWords(start)}`;
 }
 
@@ -43,6 +46,6 @@ export function confirmCallOff(hit: HitRequest, total: number, actions: { cancel
 }
 
 /** "Stop repeating?" The one that is up stays up. */
-export function confirmStopRepeating(hit: HitRequest, stop: (id: string) => Promise<boolean>) {
-  confirm({ title: 'Stop repeating?', message: 'This hit stays on. No more go up after it.', confirmLabel: 'Stop repeating', onConfirm: async () => { await stop(hit.id); } });
+export function confirmStopRepeating(id: string, stop: (id: string) => Promise<boolean>, then?: () => void) {
+  confirm({ title: 'Stop repeating?', message: 'A hit already up stays on. No more go up after it.', confirmLabel: 'Stop repeating', onConfirm: async () => { if (await stop(id)) then?.(); } });
 }
