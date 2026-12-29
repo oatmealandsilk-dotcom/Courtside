@@ -3636,10 +3636,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       new Promise<void>((resolve) => { setTimeout(resolve, LAST_SAVE_MS); }),
     ]);
   };
-  // Back to the front: your mutes, blocks and saved threads as the server has
-  // them now. The save above sends whole lists, so a phone left open since
-  // before a block made on another device would otherwise undo it with its
-  // next change. A change made here and not saved yet is left to go up as it is.
+  // Back to the front: your mutes, blocks, saved threads and switches as the
+  // server has them now, whichever of your devices changed them last (the save
+  // above sends the whole row). A change made here and not saved yet is left to
+  // go up as it is.
   useEffect(() => {
     if (!liveEpoch || !isSupabaseConfigured || !remoteLoaded || !currentUserForLive || !UUID.test(currentUserForLive)) return undefined;
     const me = currentUserForLive;
@@ -3656,11 +3656,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (settingsRead.current !== me) { takeServerSettings(me, got); return; }
       if (!got) return;
       if (settingsSeen.current?.who !== me || settingsSeen.current.json !== settingsJson(s)) return;
-      const lists = { mutedIds: got.mutedIds, blockedIds: got.blockedIds, saved: { ...s.saved, questionIds: got.savedQuestionIds } };
+      const here = settingsJson(s);
+      const theirs = (at: AppState) => {
+        const { mutedIds, blockedIds, saved, prefs } = withServerSettings(at, here, got);
+        return { mutedIds, blockedIds, saved, prefs };
+      };
       // Taken as already saved, so it is not sent straight back.
-      settingsSeen.current = { who: me, json: settingsJson({ ...s, ...lists }) };
+      settingsSeen.current = { who: me, json: settingsJson({ ...s, ...theirs(s) }) };
       settingsKept.current = settingsSeen.current;
-      setState((prev) => (prev.currentUserId === me ? { ...prev, mutedIds: got.mutedIds, blockedIds: got.blockedIds, saved: { ...prev.saved, questionIds: got.savedQuestionIds } } : prev));
+      setState((prev) => (prev.currentUserId === me ? { ...prev, ...theirs(prev) } : prev));
     }).catch(() => undefined);
     return () => { on = false; };
   }, [remoteLoaded, currentUserForLive, liveEpoch, takeServerSettings]);
