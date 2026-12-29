@@ -23,14 +23,15 @@ import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 
 import { brandOn } from './HitFormE';
+import { DayStrip, type DayItem } from './DayStrip';
 import { WHEEL_ROW, WHEEL_ROWS, Wheel, type WheelItem } from './WhenWheel';
 
 /*
  * The "Schedule a hit" sheet, look 1 "Ready to go" (Dec 17, owner: "1 is best show all screens in 1 like the drop downs";
  * pictures: ~/Desktop/CourtSide-Schedule-Hit-10/1-flow). It opens already filled in, one line each for When, Where, the
  * game, who can join and a note, so the quickest post is two taps. A tap on a line opens it in place like a drop-down:
- * the others shrink to their one line and stay, and picking an answer folds it back. When opens a day and time wheel
- * (WhenWheel), "in our way" (owner: "I like the apple dropdown more where you scroll on their thing for time etc").
+ * the others shrink to their one line and stay, and picking an answer folds it back. When opens a row of days
+ * (DayStrip) and a time wheel (WhenWheel), "in our way" (owner: "I like the apple dropdown more where you scroll on their thing for time etc").
  * The page (app/hit-request/new.tsx) keeps every bit of state and every rule; these are only its pieces.
  */
 
@@ -38,7 +39,7 @@ const EASE = Easing.bezier(0.22, 0.61, 0.36, 1);
 
 /**
  * Dec 22 polish: on Clean an open line's ground (bgElevated) and the white choices on it (surface) are all but the same
- * white, so the unpicked pills, the stepper's discs, the wheels and the lists lost their edges. There only, they take
+ * white, so the unpicked pills, the stepper's discs and the lists lost their edges. There only, they take
  * the thin outline the court's "How is it right now?" tiles take on Clean (court-now, Nov 3); every other court is as before.
  */
 const useEdged = () => useTheme().theme === 'clean';
@@ -110,25 +111,26 @@ export function Line({ name, icon, title, sub, muted = false, state, onToggle, d
 /* --------------------------------- When ---------------------------------- */
 
 /**
- * The When line, open: the day wheel and the time wheel side by side, the middle row of both on one band in the theme's
- * pale brand, as one answer. Under them, "Anytime": the day alone, the time settled in the chat; the time wheel goes.
+ * The When line, open: the days in a row (DayStrip, Dec 28), then the time on one wheel, its middle row large on a band in
+ * the theme's pale brand. Under them, "Anytime": the day alone, the time settled in the chat; the time wheel folds away.
  */
 export function WhenPanel({ days, day, onDay, times, time, onTime, timeMin, anytime, onAnytime }: {
-  days: WheelItem[]; day: number; onDay: (i: number) => void;
+  days: DayItem[]; day: number; onDay: (i: number) => void;
   times: WheelItem[]; time: number; onTime: (i: number) => void;
   /** Today: the first time not gone by (the ones before it show faint and are never chosen). */
   timeMin: number;
   anytime: boolean; onAnytime: (on: boolean) => void;
 }) {
   const styles = useThemedStyles(styleDefinitions);
-  const edged = useEdged();
   return (
     <View style={styles.when}>
-      <View style={[styles.wheels, edged && styles.wheelsEdge]}>
-        <View pointerEvents="none" style={styles.band} />
-        <Wheel items={days} index={day} onIndex={onDay} label="Day" flex={1.3} />
-        {anytime ? null : <Wheel items={times} index={time} onIndex={onTime} min={timeMin} label="Start time" />}
-      </View>
+      <DayStrip days={days} day={day} onDay={onDay} />
+      <Collapse open={!anytime}>
+        <View style={styles.wheels}>
+          <View pointerEvents="none" style={styles.band} />
+          <Wheel items={times} index={time} onIndex={onTime} min={timeMin} label="Start time" />
+        </View>
+      </Collapse>
       <Pressable accessibilityRole="switch" accessibilityLabel="Anytime that day" accessibilityState={{ checked: anytime }} aria-checked={anytime}
         onPress={() => onAnytime(!anytime)} style={({ pressed }) => [styles.anytime, pressed && styles.dim]}>
         <View style={styles.anytimeWords}>
@@ -203,13 +205,15 @@ function Tick({ on, ring = false }: { on: boolean; ring?: boolean }) {
 const FORMATS: HitRequest['format'][] = ['singles', 'doubles', 'hit'];
 
 /** The game line, open: Singles, Doubles or Just hitting; the level; how many players are needed. */
-export function GamePanel({ format, onFormat, level, onLevel, rating, levelHint, spots, onStep }: {
+export function GamePanel({ format, onFormat, level, onLevel, rating, levelHint, spots, fewest = 1, onStep }: {
   format: HitRequest['format']; onFormat: (f: HitRequest['format']) => void;
   level: 'mine' | 'any'; onLevel: (v: 'mine' | 'any') => void;
   /** Your rating, when you have one ("Around 4.0"); none, and the level is any level. */
   rating?: number;
   levelHint?: string;
   spots: number; onStep: (by: 1 | -1) => void;
+  /** The fewest it can say: a hit being edited never needs fewer than are in it already. */
+  fewest?: number;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const edged = useEdged();
@@ -248,11 +252,11 @@ export function GamePanel({ format, onFormat, level, onLevel, rating, levelHint,
       <View style={[styles.setting, styles.settingRule]}>
         <View style={styles.settingWords}>
           <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.settingLabel}>Players needed</Text>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.settingHint}>Not counting you</Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.settingHint}>{fewest > 1 ? `Not counting you · ${fewest} are in already` : 'Not counting you'}</Text>
         </View>
         <View style={styles.stepper}>
-          <Pressable accessibilityRole="button" accessibilityLabel="One fewer" disabled={spots <= 1} onPress={() => onStep(-1)} style={({ pressed }) => [styles.step, edged && styles.edge, pressed && styles.shrink]}>
-            <Ionicons name="remove" size={20} color={spots <= 1 ? colors.textFaint : colors.text} />
+          <Pressable accessibilityRole="button" accessibilityLabel="One fewer" disabled={spots <= fewest} onPress={() => onStep(-1)} style={({ pressed }) => [styles.step, edged && styles.edge, pressed && styles.shrink]}>
+            <Ionicons name="remove" size={20} color={spots <= fewest ? colors.textFaint : colors.text} />
           </Pressable>
           <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.stepValue} accessibilityLiveRegion="polite" accessibilityLabel={`${spots} ${spots === 1 ? 'player' : 'players'} needed`}>{spots}</Text>
           <Pressable accessibilityRole="button" accessibilityLabel="One more" disabled={spots >= 3} onPress={() => onStep(1)} style={({ pressed }) => [styles.step, edged && styles.edge, pressed && styles.shrink]}>
@@ -260,44 +264,6 @@ export function GamePanel({ format, onFormat, level, onLevel, rating, levelHint,
           </Pressable>
         </View>
       </View>
-    </View>
-  );
-}
-
-/* ------------------------------ Who can join ----------------------------- */
-
-/** The line's own words for an answer: "Everyone can join" (for a teen, their followers). */
-export const whoTitle = (v: HitAudience, forFriends: boolean) => (v === 'everyone' ? (forFriends ? 'Followers can join' : 'Everyone can join') : AUDIENCES.find((o) => o.value === v)!.title);
-
-/**
- * Who can join, open: the code's four answers, one plain line each, the chosen one ticked. All but Everyone
- * show the people to tick under them (`children`).
- */
-export function WhoPanel({ value, onChange, forFriends, children }: { value: HitAudience; onChange: (v: HitAudience) => void; forFriends: boolean; children?: React.ReactNode }) {
-  const styles = useThemedStyles(styleDefinitions);
-  const edged = useEdged();
-  return (
-    <View style={styles.who}>
-      <View style={[styles.box, edged && styles.edge]} accessibilityRole="radiogroup" accessibilityLabel="Who can join">
-        {AUDIENCES.map((o, i) => {
-          const on = o.value === value;
-          const name = o.value === 'everyone' && forFriends ? 'Followers' : o.title;
-          const line = o.value === 'everyone' && forFriends ? EVERYONE_FRIENDS_LINE : o.line;
-          return (
-            <Pressable key={o.value} accessibilityRole="radio" accessibilityState={{ checked: on, selected: on }} accessibilityLabel={`${name}. ${line}`}
-              onPress={() => onChange(o.value)} style={({ pressed }) => [styles.option, pressed && styles.dim]}>
-              <View style={[styles.optionInner, i > 0 && styles.choiceRule]}>
-                <View style={styles.choiceText}>
-                  <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.choiceName}>{name}</Text>
-                  <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.choiceMeta}>{line}</Text>
-                </View>
-                <Tick on={on} ring />
-              </View>
-            </Pressable>
-          );
-        })}
-      </View>
-      {children}
     </View>
   );
 }
@@ -316,7 +282,7 @@ function inSentence(startsAt: string, now = new Date()): string {
  * Someone's hit is already up at this court within an hour of the time picked, the same game, a spot free: join theirs
  * with one tap instead of posting a twin. Schedule under it still posts yours ("Schedule mine").
  */
-export function JoinInstead({ hit, poster, onJoined }: { hit: HitRequest; poster?: User; onJoined: (open: () => void) => void }) {
+export function JoinInstead({ hit, poster, onJoined }: { hit: HitRequest; poster?: User; onJoined: (say: () => void) => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const { join, busy } = useJoinHit(hit, { then: onJoined });
   const first = poster?.name.split(' ')[0] ?? 'Someone';
@@ -352,12 +318,12 @@ const styleDefinitions = StyleSheet.create({
   sub: { ...typography.body, lineHeight: 20, color: colors.textMuted, paddingTop: 2 },
   done: { ...typography.bodyStrong, fontSize: 16, paddingLeft: spacing.sm },
   panel: { paddingBottom: spacing.md, gap: spacing.md },
-  // When: the two wheels on one white ground, the middle row's band behind both.
+  // When: the days, then the time wheel straight on the open line's ground, the middle row's band behind it.
   when: { gap: spacing.sm },
   anytime: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 56, paddingHorizontal: spacing.xs },
   anytimeWords: { flex: 1, minWidth: 0 },
-  wheels: { flexDirection: 'row', height: WHEEL_ROW * WHEEL_ROWS + spacing.md, paddingVertical: spacing.sm - 2, paddingHorizontal: spacing.xs, borderRadius: corner(16), backgroundColor: colors.surface, overflow: 'hidden' },
-  band: { position: 'absolute', left: spacing.sm, right: spacing.sm, top: spacing.sm - 2 + WHEEL_ROW * Math.floor(WHEEL_ROWS / 2), height: WHEEL_ROW, borderRadius: corner(10), backgroundColor: colors.brandDim },
+  wheels: { flexDirection: 'row', height: WHEEL_ROW * WHEEL_ROWS },
+  band: { position: 'absolute', left: 0, right: 0, top: WHEEL_ROW * Math.floor(WHEEL_ROWS / 2), height: WHEEL_ROW, borderRadius: corner(12), backgroundColor: colors.brandDim },
   // Where and Who: the choices on one white ground, a hairline between them from the words on.
   box: { borderRadius: corner(16), backgroundColor: colors.surface, overflow: 'hidden' },
   choice: { flexDirection: 'row', alignItems: 'stretch', paddingLeft: spacing.md },
@@ -394,12 +360,6 @@ const styleDefinitions = StyleSheet.create({
   stepValue: { minWidth: 24, textAlign: 'center', fontSize: 18, ...font('600'), color: colors.text, fontVariant: ['tabular-nums'] },
   // Clean only (useEdged): the thin outline round a white ground on the open line's near-white.
   edge: { borderWidth: 1, borderColor: colors.border },
-  // The wheels' ground keeps its inside height with the outline on (a fixed height, so the last row is never cut).
-  wheelsEdge: { borderWidth: 1, borderColor: colors.border, height: WHEEL_ROW * WHEEL_ROWS + spacing.md + 2 },
-  // Who can join.
-  who: { gap: spacing.md },
-  option: { paddingLeft: spacing.md },
-  optionInner: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 12, paddingRight: spacing.md, minHeight: 60 },
   // A hit already up then: the brand's pale tint, the poster's face, one plain question and I'm in.
   join: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.md, borderRadius: corner(18), backgroundColor: colors.brandDim },
   joinWords: { flex: 1, minWidth: 0, gap: 2 },

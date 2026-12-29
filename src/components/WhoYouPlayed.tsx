@@ -44,7 +44,7 @@ const firstName = (u: User) => u.name.trim().split(/\s+/)[0] || u.handle;
  * no" or "Removed"; × takes them off your log, and they are still never
  * asked again on this session.
  */
-export function WhoYouPlayed({ kind, players, onPlayers, text, onText, search, suggested = [], status = {}, declined = [], closed = [], onDrop }: {
+export function WhoYouPlayed({ kind, players, onPlayers, text, onText, search, suggested = [], status = {}, declined = [], closed = [], onDrop, ready = true }: {
   kind: PracticeSession['kind'];
   players: SessionPlayer[];
   /** Takes a list or, like a state setter, a change to the list as it is when it lands. */
@@ -63,6 +63,8 @@ export function WhoYouPlayed({ kind, players, onPlayers, text, onText, search, s
   closed?: ID[];
   /** × on someone who said no: off your log (the server keeps the no). */
   onDrop?: (id: ID) => void;
+  /** False while the sheet it is on is still sliding up: the names (up to 30 rows, below the fold) wait until it has landed. */
+  ready?: boolean;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const { users, actions } = useApp();
@@ -106,14 +108,16 @@ export function WhoYouPlayed({ kind, players, onPlayers, text, onText, search, s
     return found.slice(0, query ? cap : Math.max(LISTED, suggested.length));
   }, [search, candidates, query, suggested, players.length, closedSet, focused]); // eslint-disable-line react-hooks/exhaustive-deps
   // The list is always there when people can be tagged: picking a group is a run of taps, not a search each time.
-  const open = search;
+  const open = search && ready;
   // From a hit, before anything is typed: its people as quick picks under the box (the list has them first anyway).
   const quick: User[] = [];
 
   // The box and the names under it stay above the phone's keys: lifted when
-  // the box gains focus, and again once names are listed under it.
+  // the box gains focus, and again as the names under it change while you type.
+  // Never without the box in use: the names are there from the start, so this
+  // scrolled the whole sheet down to them by itself as it opened (Dec 28).
   const showing = open && (listed.length > 0 || !!query);
-  useEffect(() => { if (showing) reveal(block.current); }, [showing, listed.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (showing && focused) reveal(block.current); }, [showing, listed.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // This phone's quick answer (the server is asked about each person listed, so a lock shows a moment later); the server's own check after each pick has the last word.
   const refusal = (u: User) => actions.tagHint(u.id);
