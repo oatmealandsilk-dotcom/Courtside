@@ -115,7 +115,7 @@ export default function Health() {
   const { healthHistory, actions, currentUserId } = app;
   // Your numbers and trackers come down by their own request, after the rest of the account. Until it has answered (or
   // 6 seconds have passed: it may never), the wheel: the page used to say "Connect a tracker", then push it all down 500 px.
-  const answered = app.ready && (isDemo(currentUserId) || !!app.healthIsReal);
+  const answered = app.ready && (!currentUserId || isDemo(currentUserId) || !!app.healthIsReal);
   const [waitedOut, setWaitedOut] = useState(false);
   useEffect(() => {
     if (answered) return undefined;
