@@ -817,6 +817,76 @@ export interface GroupHours {
   mostDays: { week: string; n: number } | null;
 }
 
+/** Where a coach's lessons are: a park off the map, or one only typed. */
+export interface LessonPlace { id?: string; name: string; lat?: number; lng?: number }
+
+/** A stretch a coach teaches in, every week: Monday 1 to Sunday 7, minutes after midnight by the clock there. */
+export interface LessonHours { day: number; from: number; to: number }
+
+/**
+ * A length of lesson, and its prices in cents: `price` for one player (null is "ask me"), `duo` and `group` each, for two and
+ * for four who come together (null: not offered). Paid to the coach in person: no money moves in the app.
+ */
+export interface LessonOffer { minutes: number; price: number | null; duo?: number | null; group?: number | null }
+
+/** How many come to a lesson; one of them books. */
+export type LessonPeople = 1 | 2 | 4;
+
+/** How a coach's private lessons are set up (migration 290): theirs alone to read whole. */
+export interface LessonSetup {
+  open: boolean;
+  place: LessonPlace;
+  hours: LessonHours[];
+  tz: string;
+  offers: LessonOffer[];
+  noticeHours: number;
+  /** Dates off, where the coach is ("2027-01-07"). */
+  daysOff: string[];
+  note: string | null;
+}
+
+/** What a coach's page shows of it: the free times of each length, soonest first. Never why another time is not there. */
+export interface LessonPage {
+  coachId: ID;
+  tz: string;
+  noticeHours: number;
+  place: LessonPlace;
+  note: string | null;
+  offers: (LessonOffer & { times: string[] })[];
+}
+
+/** A coach with a free time, for the open hits list. */
+export interface OpenLesson extends LessonOffer {
+  coachId: ID;
+  coachUserId: ID;
+  place: LessonPlace;
+  tz: string;
+  /** The next free times, three at most. */
+  next: string[];
+}
+
+/** A private lesson, as its player and its coach see it (nobody else can). */
+export interface Lesson {
+  id: ID;
+  coachId: ID;
+  coachUserId: ID;
+  /** Null: a time the coach put in for someone who booked outside the app (`heldFor`, for the coach alone). */
+  playerId: ID | null;
+  heldFor: string | null;
+  startsAt: string;
+  endsAt: string;
+  tz: string;
+  people: LessonPeople;
+  /** For all of them together. */
+  price: number | null;
+  place: LessonPlace;
+  forChild: boolean;
+  note: string | null;
+  cancelledBy: 'coach' | 'player' | 'courtside' | null;
+  /** You are its coach. */
+  yours: boolean;
+}
+
 /** What a group's invite link shows before you are in it. */
 export interface FeedGroupCard {
   id: ID;
@@ -1648,7 +1718,7 @@ export type NotificationKind =
   | 'referral-flag';
 
 /** 'court': a court you follow, by the map's id for it (migration 60). 'recap': a week, by its Monday (migration 130). */
-export type NotificationTarget = 'post' | 'hit' | 'question' | 'coach-question' | 'coach-reply' | 'coach-application' | 'report' | 'coaching-request' | 'profile' | 'hit-request' | 'activity' | 'court' | 'session-tag' | 'recap' | 'group' | 'referral' | 'user';
+export type NotificationTarget = 'post' | 'hit' | 'question' | 'coach-question' | 'coach-reply' | 'coach-application' | 'report' | 'coaching-request' | 'profile' | 'hit-request' | 'activity' | 'court' | 'session-tag' | 'recap' | 'group' | 'referral' | 'user' | 'lesson';
 
 /** A court a post is tagged with: the map's id for it, its name, and where it is. */
 export interface TaggedCourt { id: string; name: string; lat: number; lng: number }

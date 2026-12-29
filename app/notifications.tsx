@@ -611,6 +611,8 @@ function NotificationsBody() {
       if (statuses.every((st) => st === 'logged')) return 'All logged.';
       return statuses.every((st) => st === 'logged' || st === 'dismissed') ? 'Nothing left to log.' : 'Tap to log.';
     }
+    // A private lesson (migration 290): its day and time are on the line under it.
+    if (group.targetKind === 'lesson') return group.kind === 'booking' ? 'booked a lesson' : 'cancelled your lesson';
     if (group.kind === 'milestone') return `just passed ${group.preview ?? 'a milestone'}`;
     if (group.kind === 'referral-flag') return `has had ${group.preview || 5} people say they didn’t invite them`;
     if (group.kind === 'referral-claim') {
@@ -946,7 +948,7 @@ function NotificationsBody() {
             const followAsk = group.kind === 'follow-request' && followRequests.some((r) => r.fromId === first && r.toId === currentUserId);
             const logIt = onRow && logWaits(activity) ? activity : undefined;
             const yours = onRow && !!currentUser && (group.kind === 'weekly-recap' || group.kind === 'activity');
-            const courtTile = onRow && (group.kind === 'hit-called-off' || group.kind === 'hit-left' || group.kind === 'hit-changed' || group.kind === 'friend-court');
+            const courtTile = onRow && group.targetKind !== 'lesson' && (group.kind === 'hit-called-off' || group.kind === 'hit-left' || group.kind === 'hit-changed' || group.kind === 'friend-court');
             // "1 mi from you": never how near a person is (messages board, idea 2).
             const preview = photoWords ? photoWords.preview : onRow && group.kind === 'map-friend-hit' && / from you$/.test(group.preview ?? '') ? undefined : group.preview;
             const plainPreview = !!preview && group.kind !== 'milestone' && group.kind !== 'weekly-recap' && group.kind !== 'referral-flag' && preview !== INVITE_LINE;

@@ -117,6 +117,7 @@ import { emptyCourtLife, useCourtLife, type CourtLifeActions, type CourtLifeStat
 import { forgetLinkPreviews } from '@/features/messages/linkPreview';
 import { groupInviteText } from '@/features/groups/inviteMessage';
 import { KIND_WORD } from '@/features/moderation/reasons';
+import { emptyLessons, useLessons, type LessonsActions, type LessonsState } from '@/store/lessons';
 import { emptyFeedGroups, groupChatSentence, useFeedGroups, type FeedGroupsActions, type FeedGroupsState } from '@/store/feedGroups';
 import { emptyLiveSession, useLiveSession, type LiveSessionActions, type LiveSessionState } from '@/store/liveSession';
 import type {
@@ -526,7 +527,7 @@ export interface Prefs {
 export type PrefKey = keyof Prefs;
 const DEFAULT_PREFS: Prefs = { showActivity: true, pushLikes: true, pushCoach: true, pushMessages: true, pushActivity: true, pushMapFriends: true, pushMapHits: true, pushMapPlayers: true, pushCourts: true, contactsFindable: true, pushRecap: true, pushJoined: true, pushStreak: true, pushQuestions: true, pushHitNudges: true, pushPartnerStreak: true, pushCatchUp: true, pushAddPhoto: true, pushTrackerHelp: true, autoLog: true };
 
-interface AppState extends Bootstrap, CourtLifeState, FeedGroupsState, LiveSessionState {
+interface AppState extends Bootstrap, CourtLifeState, FeedGroupsState, LessonsState, LiveSessionState {
   ready: boolean;
   /** Health came from this account's own connections, not the demo; a reload must keep it. */
   healthIsReal?: boolean;
@@ -891,7 +892,7 @@ function signedOut(prev: AppState): AppState {
   return {
     ...prev, ...withoutUnsent(prev), currentUserId: null, onboardingComplete: false, healthIsReal: false, healthHistory: [], detectedActivities: [],
     // Friends' pins on the map go too: the next account never sees the last one's friends (Oct 28 review).
-    ...emptyCourtLife, ...emptyFeedGroups, ...emptyLiveSession, lastSeen: {}, lastSeenLoaded: false, hitNotes: {}, sessionTags: [], partnerStreaks: null, newOnCourtside: null, townPlayers: null, cityBoards: {}, cityPages: {}, reviewRequests: null, reviewsOff: false, reviewsFailed: false,
+    ...emptyCourtLife, ...emptyFeedGroups, ...emptyLessons, ...emptyLiveSession, lastSeen: {}, lastSeenLoaded: false, hitNotes: {}, sessionTags: [], partnerStreaks: null, newOnCourtside: null, townPlayers: null, cityBoards: {}, cityPages: {}, reviewRequests: null, reviewsOff: false, reviewsFailed: false,
     mapVisibility: isSupabaseConfigured ? undefined : prev.mapVisibility, teenMap: isSupabaseConfigured ? 'off' : prev.teenMap,
     autoLogSharing: isSupabaseConfigured ? undefined : prev.autoLogSharing,
     ...freshAccountSettings(),
@@ -901,7 +902,7 @@ function signedOut(prev: AppState): AppState {
 /** What is on screen as `me` comes up on it: with another account still there (switched in another tab), without anything of that one's. */
 const leftBehind = (prev: AppState, me: ID): AppState => (prev.currentUserId && prev.currentUserId !== me ? signedOut(prev) : prev);
 
-interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionActions {
+interface AppActions extends CourtLifeActions, FeedGroupsActions, LessonsActions, LiveSessionActions {
   /* Location */
   setLocationEnabled: (enabled: boolean) => Promise<string | null>;
   /** "Can friends see your check-ins?": takes effect at once ('none' also checks you out). Resolves false when it could not be saved. */
@@ -2071,6 +2072,8 @@ function unknownPeople(s: AppState): ID[] {
   for (const h of s.hitRequests) { by(h.authorId); h.joinedIds.forEach(by); }
   // Your groups: who is in them, and who is asking to be.
   for (const g of s.feedGroups) { g.members.forEach((m) => by(m.id)); g.requests.forEach(by); }
+  if (Array.isArray(s.lessons)) for (const l of s.lessons) { by(l.coachUserId); by(l.playerId ?? undefined); }
+  s.openLessons?.forEach((l) => by(l.coachUserId));
   if (s.practiceGroup && s.practiceGroup !== 'off') s.practiceGroup.rows.forEach((r) => by(r.id));
   for (const list of [s.posts, s.comments, s.stories, s.questions, s.answers]) for (const x of list) by(x.authorId);
   return [...out];
@@ -3127,6 +3130,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     pinnedQuestion: null,
     ...emptyCourtLife,
     ...emptyFeedGroups,
+    ...emptyLessons,
     ...emptyLiveSession,
     hitRequests: [],
     locationEnabled: readFlag(LOCATION_KEY),
@@ -12161,6 +12165,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const courtLife = useCourtLife(stateRef, setState, live);
   // Groups with a feed of their own (migration 67): its actions are written in store/feedGroups.
   const feedGroups = useFeedGroups(stateRef, setState, live);
+  // Private lessons (migration 290): their actions are written in store/lessons.
+  const lessons = useLessons(stateRef, setState, live);
   loadInvitesRef.current = feedGroups.loadFeedGroupInvites;
   // Your practice group's week and hours, counted by the server: read again once it has a session (or no longer has it).
   groupWeekRef.current = () => {
@@ -12174,6 +12180,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     () => ({
       ...courtLife,
       ...feedGroups,
+      ...lessons,
       ...liveSessionActions,
       addCoachResult,
       deleteCoachResult,
@@ -12465,6 +12472,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [
       courtLife,
       feedGroups,
+      lessons,
       liveSessionActions,
       addCoachResult,
       deleteCoachResult,
@@ -13003,7 +13011,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // What every screen reads while a guest: guest mode's own lists, and every
   // other list empty, so nothing of the demo's or anyone's own ever shows.
   const guestValue = useMemo(() => (!isGuest ? null : {
-    ...emptyBootstrap, ...emptyCourtLife, ...emptyFeedGroups, ...emptyLiveSession,
+    ...emptyBootstrap, ...emptyCourtLife, ...emptyFeedGroups, ...emptyLessons, ...emptyLiveSession,
     users: guest?.users ?? [], posts: guest?.posts ?? [], comments: guest?.comments ?? [],
     // The Question of the week rides beside the list (it can be older than the list reaches): in the threads only once.
     questions: guest?.pinned && !guest.questions.some((q) => q.id === guest.pinned!.question.id) ? [...guest.questions, guest.pinned.question] : guest?.questions ?? [],

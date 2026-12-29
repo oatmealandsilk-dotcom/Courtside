@@ -13,6 +13,7 @@ import { useStillLoading } from '@/lib/useStillLoading';
 import { Button, Chip, EmptyState, Field, GlideHeight, Screen, Toggle, SegmentedControl } from '@/components/ui';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { BookingsPanel } from './coach-bookings';
+import { LessonsPanel } from '@/features/lessons/LessonsPanel';
 import { QuestionsPanel } from './coach-inbox';
 import type { CoachService, CoachSpecialty, ID } from '@/data/types';
 import { confirm, useScopedConfirm } from '@/lib/confirm';
@@ -100,9 +101,9 @@ export default function CoachStudio() {
   }, [coach]);
 
   // One place for a coach: what is waiting (paid bookings, free questions) and their page.
-  const [tab, setTab] = useState<'bookings' | 'questions' | 'page' | null>(back ? 'page' : null);
+  const [tab, setTab] = useState<'lessons' | 'bookings' | 'questions' | 'page' | null>(back ? 'page' : null);
   // The tab it opens on is picked once, so handling the last waiting item does not switch tabs underneath.
-  const firstTab = useRef<'bookings' | 'questions' | 'page' | null>(null);
+  const firstTab = useRef<'lessons' | 'bookings' | 'questions' | 'page' | null>(null);
   const [draft, setDraft] = useState<Draft | null>(back?.draft ?? null);
   // The service as the editor opened on it: the same still, there is nothing in it to lose.
   const draftFrom = useRef(back?.draftFrom ?? '');
@@ -274,8 +275,9 @@ export default function CoachStudio() {
 
   const openCount = openBookingCount(coach, coachingRequests, currentUserId);
   const waitingCount = waitingQuestionCount(coachQuestions, currentUserId);
-  // Opens on whatever is waiting; with nothing waiting, on the page itself.
-  const opensOn = openCount ? 'bookings' : waitingCount ? 'questions' : 'page';
+  // Opens on the lessons, what a coach comes back for every day; on a paid booking waiting, or on the page until it is written.
+  // Paid bookings aren't open yet (Oct 3): their tab shows only once there is one.
+  const opensOn = !setup.page ? 'page' : openCount ? 'bookings' : 'lessons';
   // Picked only once everything has loaded, so bookings that arrive after the coach row still open their tab.
   if (firstTab.current === null && !loading) firstTab.current = opensOn;
   const shownTab = tab ?? firstTab.current ?? opensOn;
@@ -326,13 +328,14 @@ export default function CoachStudio() {
         value={shownTab}
         onChange={setTab}
         segments={[
-          { value: 'bookings', label: openCount ? `Bookings · ${openCount}` : 'Bookings' },
+          { value: 'lessons', label: 'Lessons' },
+          ...(paidBooking || coachingRequests.some((r) => r.coachId === coach.id) ? [{ value: 'bookings' as const, label: openCount ? `Bookings · ${openCount}` : 'Bookings' }] : []),
           { value: 'questions', label: waitingCount ? `Questions · ${waitingCount}` : 'Questions' },
           { value: 'page', label: 'Your page' },
         ]}
       />
       <View style={{ height: spacing.lg }} />
-      {shownTab === 'bookings' ? <BookingsPanel /> : shownTab === 'questions' ? <QuestionsPanel /> : (
+      {shownTab === 'lessons' ? <LessonsPanel coach={coach} onYourPage={() => setTab('page')} /> : shownTab === 'bookings' ? <BookingsPanel /> : shownTab === 'questions' ? <QuestionsPanel /> : (
       <View onLayout={(e) => { rootY.current = e.nativeEvent.layout.y; }}>
         {/* ------------------------------------------------- the checklist */}
         <View style={styles.card}>

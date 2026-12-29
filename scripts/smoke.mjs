@@ -2132,6 +2132,24 @@ const STEPS = [
     after: async (page) => { await page.tap({ label: 'Go back' }); await page.waitFor({ label: 'Ask a coach a question' }); },
   },
   {
+    // Private lessons (migration 290): a free time on the coach's page, said back, booked, then the lesson itself.
+    name: 'lesson-book',
+    title: 'Coaching: book a lesson',
+    async run(page) {
+      await page.tap({ label: /^Tomás Herrera, / });
+      await page.reveal({ label: /^Book \w+, \w+ \d+ at / });
+      await page.tap({ label: /^Book \w+, \w+ \d+ at / });
+      await page.waitFor({ text: 'For my child' });
+      await page.tap({ label: 'Book lesson' });
+      await page.waitFor({ text: 'Add to calendar' });
+    },
+    expect: [{ text: 'Message Tomás' }, { text: 'Cancel lesson' }],
+    after: async (page) => {
+      await page.goto('/coaches');
+      await page.waitFor({ label: 'Ask a coach a question' });
+    },
+  },
+  {
     name: 'coach-ask',
     title: 'Coaching: ask a question',
     async run(page) {
