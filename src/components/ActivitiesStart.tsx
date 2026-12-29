@@ -249,7 +249,8 @@ const styleDefinitions = StyleSheet.create({
   person: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 10 },
   personTap: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   personName: { ...typography.bodyStrong, color: colors.text, flexShrink: 1 },
-  personMeta: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  // Why they are here goes under the rating where it does not fit beside it ("L…" said nothing).
+  personMeta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 2 },
   reason: { ...typography.small, color: colors.textMuted, flexShrink: 1 },
   more: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingTop: spacing.sm },
   moreText: { ...typography.small, color: colors.textFaint },
