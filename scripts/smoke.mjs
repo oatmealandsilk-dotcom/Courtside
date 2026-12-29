@@ -2654,6 +2654,23 @@ const STEPS = [
     expect: [{ text: 'Your hit' }],
   },
   {
+    // Dec 28, owner: "Should be able to edit a hit". The pencil on your own hit opens it filled in; nothing to save until
+    // something changes; saved, the sheet goes and a note says so.
+    name: 'edit-hit',
+    title: 'Your hit: edit it',
+    async run(page) {
+      await page.reveal({ label: 'Edit this hit' }, 20000);
+      await page.tap({ label: 'Edit this hit' });
+      await page.waitFor({ text: 'Edit your hit' });
+      await page.waitFor({ text: 'Nothing changed yet' });
+      await tapLine(page, { label: /^Game: / });
+      await page.tap({ label: 'Doubles' });
+      await page.tap({ text: 'Save changes' });
+      await page.gone({ text: 'Edit your hit' });
+    },
+    expect: [{ text: 'Your hit is changed' }, { text: 'Your hit' }],
+    },
+    {
     // Dec 28, owner: "to invite ppl it seems kinda hard to find ppl": the likeliest people with Invite in the sheet, and
     // "See everyone" with your groups and a search over it. Closed again, nothing posted.
     name: 'hit-invite',
