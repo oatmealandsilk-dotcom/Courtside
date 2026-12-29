@@ -473,7 +473,9 @@ export function ConfirmHost() {
     return <FullWindowOverlay unstable_accessibilityContainerViewIsModal>{layer}</FullWindowOverlay>;
   }
   return (
-    <Modal visible transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={() => answer('cancel')}><SwipeArea on={false}>
+    // (In a browser this is Escape let go, which would answer the very question that Escape has just asked on a page with
+    // something to lose: Escape pressed is heard above instead.)
+    <Modal visible transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={() => { if (Platform.OS !== 'web') answer('cancel'); }}><SwipeArea on={false}>
       {layer}
     </SwipeArea></Modal>
   );
