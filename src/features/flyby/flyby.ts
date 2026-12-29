@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 
 import type { FlybyPerson, ID, User } from '@/data/types';
 import { popUp } from '@/features/notifications/whereTo';
-import { localDay } from '@/features/practice/stats';
+import { localDay, previous } from '@/features/practice/stats';
 import { show as showToast } from '@/lib/toast';
 
 /*
@@ -20,7 +20,7 @@ export const FLYBY_DELAY_MS = 3000;
 /** "today", "yesterday", or "on Saturday". */
 export function flybyDay(day: string, now = new Date()): string {
   if (day === localDay(now)) return 'today';
-  if (day === localDay(now.getTime() - 86_400_000)) return 'yesterday';
+  if (day === previous(localDay(now))) return 'yesterday';
   return `on ${new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long' })}`;
 }
 
