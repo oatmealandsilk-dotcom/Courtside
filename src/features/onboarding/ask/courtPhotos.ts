@@ -6,12 +6,15 @@ import type { SurfacePreference } from '@/data/types';
  * The four courts on "Pick your court", photographs of real courts: hard, clay and grass from above, and a hall seen from
  * its net, as no one can look into it from above. All are free for commercial use (Unsplash License); who took them is in
  * assets/courts/CREDITS.md. Each is a little darker at the foot, where the words stand.
+ * 1440 wide, cut from the full-size originals: a phone draws them about 1300 to 1600 wide as the camera moves in, and at 1080
+ * they went soft (owner, Dec 28: "the quality of the sign-up picture needs to be better").
+ * The hall's floor was yellow-green; it is recolored to Melbourne's two blues (owner, Dec 28), its light and wear kept.
  */
 export const COURT_PHOTOS: Record<SurfacePreference, ImageSourcePropType> = {
-  hard: require('../../../../assets/courts/hard.jpg'),
-  clay: require('../../../../assets/courts/clay.jpg'),
-  grass: require('../../../../assets/courts/grass.jpg'),
-  indoor: require('../../../../assets/courts/indoor.jpg'),
+  hard: require('../../../../assets/courts/hard.webp'),
+  clay: require('../../../../assets/courts/clay.webp'),
+  grass: require('../../../../assets/courts/grass.webp'),
+  indoor: require('../../../../assets/courts/indoor.webp'),
 };
 
 /** How far down each picture a shorter or wider screen looks, so the court itself is always in view. */

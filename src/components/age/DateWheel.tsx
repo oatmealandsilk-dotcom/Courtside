@@ -381,7 +381,9 @@ function Column({ items, index, onIndex, label, rowHeight, flex, align, plain, l
         onFocus={(e) => setFocused(showsRing(e.target))}
         onBlur={() => setFocused(false)}
       >
-        <Animated.View style={[StyleSheet.absoluteFill, rail]}>
+        {/* The rows take no touch: the column does. A row leaves the page once it is REACH rows away, and a browser never
+            tells the wheel that a finger which landed on that row has let go, so a long drag was shown but not picked. */}
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, rail]}>
           {shown.map((i) => (
             <Row key={i} i={i} text={items[wrap(i, count, loop)]} side={i < openAt ? -1 : 1} gap={gap} pos={pos} rowHeight={rowHeight} align={align} plain={plain} />
           ))}
