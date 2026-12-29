@@ -121,7 +121,8 @@ export default function AdminReports() {
   };
   // Null while the first load is on its way; 'failed' when it could not load (never shown as "nothing to review").
   const [reports, setReports] = useState<AdminReport[] | null | 'failed'>(null);
-  const [items, setItems] = useState<Record<string, ReportedItem | null>>({});
+  // Null: it is gone. Undefined under its own report: it could not be read.
+  const [items, setItems] = useState<Record<string, ReportedItem | null | undefined>>({});
   // Reported chats, by report, and which of them show every message.
   const [chats, setChats] = useState<Record<string, ReportedChat | null>>({});
   // The copy kept when each chat was reported, by report (migration 115).
@@ -141,7 +142,7 @@ export default function AdminReports() {
     const wanted = list.filter((r) => isItem(r.kind) && r.targetId);
     const chatReports = list.filter((r) => r.kind === 'conversation' && r.targetId);
     const [got, gotChats, gotCopies] = await Promise.all([
-      Promise.all(wanted.map((r) => actions.loadReportedItem(r.kind as ReportedItemKind, r.targetId!))),
+      Promise.all(wanted.map((r) => actions.loadReportedItem(r.kind as ReportedItemKind, r.targetId!).catch(() => undefined))),
       Promise.all(chatReports.map((r) => actions.loadReportedChat(r.targetId!))),
       Promise.all(chatReports.map((r) => actions.loadReportEvidence(r.id))),
     ]);
@@ -248,6 +249,8 @@ export default function AdminReports() {
           const reporter = users.find((u) => u.id === report.reporterId);
           const person = report.userId ? users.find((u) => u.id === report.userId) : undefined;
           const item = items[report.id];
+          // Asked for, and no answer came: never said to be gone.
+          const unread = report.id in items && item === undefined;
           const chat = report.kind === 'conversation' ? chats[report.id] : undefined;
           const isSuspended = report.userId ? suspended[report.userId] ?? !!person?.suspended : false;
           const waiting = (d: Decision) => busy === `${report.id}:${d}`;
@@ -315,7 +318,7 @@ export default function AdminReports() {
                   <FaceLink userId={target === `/user/${report.userId}` ? undefined : report.userId ?? undefined} name={person?.name}><Avatar name={person?.name ?? '?'} seed={person?.avatarSeed ?? report.userId ?? 'x'} uri={person?.avatarUrl} size={44} /></FaceLink>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.name} numberOfLines={1}>{person?.name ?? 'Unknown account'}</Text>
-                    <Text style={styles.muted} numberOfLines={1}>{person ? `@${person.handle}` : ''}{report.kind !== 'profile' && item === null ? `${person ? ' · ' : ''}This is gone` : ''}</Text>
+                    <Text style={styles.muted} numberOfLines={1}>{person ? `@${person.handle}` : ''}{report.kind !== 'profile' && (item === null || unread) ? `${person ? ' · ' : ''}${unread ? 'Couldn’t load this' : 'This is gone'}` : ''}</Text>
                   </View>
                 </>
               ) : (
