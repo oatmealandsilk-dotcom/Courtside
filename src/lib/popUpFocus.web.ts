@@ -12,9 +12,10 @@ const stops = (box: HTMLElement) => Array.from(box.querySelectorAll<HTMLElement>
  * top, rather than falling to the top of the page. Nothing on screen changes.
  * `into` (a computer): the focus goes into it as it opens, on the box itself (no ring), so the first Tab is its first
  * button. `keep`: Tab then stays in it, round and round, never on the page behind. Not while a page opened from it is
- * in front (`active` false), nor under a question asked over it.
+ * in front (`active` false), nor under a question asked over it. `escape`: Escape closes it, from a text box in it too
+ * (the shell's own Escape leaves a text box alone).
  */
-export function usePopUpFocus(box: RefObject<unknown>, { keep = false, into = false, active = true }: { keep?: boolean; into?: boolean; active?: boolean } = {}) {
+export function usePopUpFocus(box: RefObject<unknown>, { keep = false, into = false, active = true, escape }: { keep?: boolean; into?: boolean; active?: boolean; escape?: () => void } = {}) {
   // Read as it is first drawn: a text box in it may take the focus before the effect below runs.
   const opener = useRef<Element | null | undefined>(undefined);
   if (opener.current === undefined) opener.current = document.activeElement;
@@ -37,7 +38,7 @@ export function usePopUpFocus(box: RefObject<unknown>, { keep = false, into = fa
     return () => {
       // Never a text box: on a phone that would bring the keyboard up.
       if (!from || from.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(from.tagName)) return;
-      setTimeout(() => {
+      const giveBack = () => {
         const now = document.activeElement;
         if ((now && now !== document.body) || !from.isConnected) return;
         const r = from.getBoundingClientRect();
@@ -46,7 +47,10 @@ export function usePopUpFocus(box: RefObject<unknown>, { keep = false, into = fa
         const atop = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
         if (!atop || !from.contains(atop)) return;
         from.focus({ preventScroll: true });
-      }, 0);
+      };
+      setTimeout(giveBack, 0);
+      // Once more, for a box whose text box still held the focus as it went.
+      setTimeout(giveBack, 120);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as it opens
   }, []);
@@ -71,4 +75,16 @@ export function usePopUpFocus(box: RefObject<unknown>, { keep = false, into = fa
     document.addEventListener('keydown', onKey, true);
     return () => document.removeEventListener('keydown', onKey, true);
   }, [keep, box]);
+  const leave = useRef(escape);
+  leave.current = escape;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || !leave.current || !on.current || e.isComposing) return;
+      e.preventDefault();
+      e.stopPropagation();
+      leave.current();
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, []);
 }
