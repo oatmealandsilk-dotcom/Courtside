@@ -2599,18 +2599,23 @@ const STEPS = [
       for (let i = 0; i < 16; i += 1) await page.key('ArrowUp');
       await page.waitFor({ label: /^When: Tomorrow at 6:00pm/ });
       if (await page.find({ label: /^I’m in: / })) throw new Error('Join instead showed while the wheel was still open');
-      // Repeat (Dec 28): the line says it as a routine, then back to once. (Repeat sits below the wheel, so the line itself
-      // has scrolled up under the sheet's title: back up to it.)
-      await page.reveal({ label: 'Every week' }, 20000);
-      await page.tap({ label: 'Every week' });
-      await page.reveal({ label: /^When: [A-Z][a-z]+days at 6:00pm/ }, 20000);
-      await sheetSettled(page);
-      await page.reveal({ label: 'Once' }, 20000);
-      await page.tap({ label: 'Once' });
-      await page.reveal({ label: /^When: Tomorrow at 6:00pm/ }, 20000);
       await tapLine(page, { label: /^When: Tomorrow at 6:00pm/ });
       await page.reveal({ label: /^I’m in: Priya’s Singles here Tomorrow 6:00pm$/ }, 20000);
       await page.waitFor({ text: /^Schedule mine$/ });
+      // Repeat (Dec 28): a line of its own; picking one says how it works under it, and Never takes it back.
+      await sheetSettled(page);
+      await page.reveal({ label: 'Repeat: Never' }, 20000);
+      await tapLine(page, { label: 'Repeat: Never' });
+      await tapLine(page, { label: /^Every [A-Z][a-z]+day$/ });
+      await sheetSettled(page);
+      await page.reveal({ label: /^Repeat: Every [A-Z][a-z]+day$/ }, 20000);
+      await page.waitFor({ text: /^After each hit, the next one goes up/ });
+      await tapLine(page, { label: /^Repeat: Every [A-Z][a-z]+day$/ });
+      await tapLine(page, { label: 'Never' });
+      await sheetSettled(page);
+      await page.reveal({ label: 'Repeat: Never' }, 20000);
+      await page.gone({ text: /^After each hit, the next one goes up/ });
+      await page.reveal({ label: /^Game: / }, 20000);
       await tapLine(page, { label: /^Game: / });
       await tapLine(page, { label: 'Doubles' });
       await page.gone({ label: /^I’m in: / });
@@ -2698,6 +2703,7 @@ const STEPS = [
       await openHitSheet(page);
       await page.waitFor({ text: /^Schedule$/ });
       await sheetSettled(page);
+      // The faces sit under Repeat and Note, below the button on a small screen.
       await page.reveal({ label: /^Invite Mira Okafor, / }, 20000);
       await page.tap({ label: /^Invite Mira Okafor, / });
       await page.waitFor({ text: 'Schedule and invite 1' });

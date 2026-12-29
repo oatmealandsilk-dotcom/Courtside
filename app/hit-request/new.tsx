@@ -36,8 +36,8 @@ import { HitNameField } from '@/components/hits/HitNameField';
 import { HIT_UP_MS, HitUp } from '@/components/hits/HitUp';
 import type { DayItem } from '@/components/hits/DayStrip';
 import type { WheelItem } from '@/components/hits/WhenWheel';
-import { RepeatPicker } from '@/components/hits/RepeatPicker';
-import { repeatTitle, type HitRepeat } from '@/features/hits/repeat';
+import { RepeatRow } from '@/components/hits/RepeatRow';
+import type { HitRepeat } from '@/features/hits/repeat';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { lastHitNow, loadLastHit, saveLastHit, type LastHit } from '@/features/hits/lastHit';
 import { useFindable } from '@/features/people/findable';
@@ -526,7 +526,7 @@ export default function NewHit() {
   // Schedule tapped while something is missing: the part it needs is scrolled to and its words marked for a moment.
   const [nudged, setNudged] = useState<null | 'where' | 'when' | 'invite'>(null);
   // Look 1: which line is open (one at a time), where each line sits in the form, and how much of it is in view.
-  const [openLine, setOpenLine] = useState<null | 'when' | 'where' | 'game' | 'level' | 'who' | 'note'>(null);
+  const [openLine, setOpenLine] = useState<null | 'when' | 'where' | 'game' | 'level' | 'who' | 'repeat' | 'note'>(null);
   const lineAt = useRef<Record<string, { y: number; h: number }>>({});
   const groupAt = useRef<{ head?: number; rows?: number }>({});
   const scrollAt = useRef({ y: 0, h: 0, c: 0 });
@@ -633,7 +633,7 @@ export default function NewHit() {
     t.until = Date.now() + LINE_MS + 250;
     const kept = setTimeout(() => { t.until = 0; setFormH(t.form); setFootH(t.foot); }, LINE_MS + 250);
     return () => clearTimeout(kept);
-  }, [look, openLine, anytime, format, place]);
+  }, [look, openLine, anytime, format, place, repeats]);
   // An opened line is brought into view once it has unfolded (and the sheet has grown to fit it, if it could).
   useEffect(() => {
     if (look !== '1' || !openLine) return undefined;
@@ -731,7 +731,7 @@ export default function NewHit() {
     const onTime = (i: number) => { setGuessWhen(false); setMins(times1[Math.min(times1.length - 1, Math.max(timeMin, i))]); };
     const ahead = daysAhead(start, now);
     const dayWord1 = ahead === 0 ? 'Today' : ahead === 1 ? 'Tomorrow' : ahead < 7 ? start.toLocaleDateString([], { weekday: 'long' }) : start.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
-    const whenTitle = repeats ? repeatTitle(start, repeats) : anytime ? `${dayWord1}, anytime` : `${dayWord1} at ${clockWords(start)}`;
+    const whenTitle = anytime ? `${dayWord1}, anytime` : `${dayWord1} at ${clockWords(start)}`;
     const onAnytime = (on: boolean) => { haptics.untap(); setGuessWhen(false); setAnytime(on); };
 
     // Where: your court and the nearest ones, each with how far, how many courts and lights, then Flexible.
@@ -808,7 +808,6 @@ export default function NewHit() {
                 <Line name="When" says={whenTitle} big state={lineState('when')} together={together} onToggle={() => toggle('when')} onLayout={placed('when')}
                   title={whenTitle.replace(' at ', ', ')} nudged={nudged === 'when'}>
                   <WhenPanel days={dayItems} day={Math.max(0, day - dayOffset)} onDay={onDay} times={timeItems} time={Math.max(0, times1.indexOf(mins))} onTime={onTime} timeMin={timeMin} anytime={anytime} onAnytime={onAnytime} />
-                    <RepeatPicker value={repeats} onChange={(v) => { if (v !== repeats) { haptics.untap(); setRepeats(v); } }} />
                 </Line>
                 <Line name="Where" state={lineState('where')} together={together} onToggle={() => toggle('where')} onLayout={placed('where')}
                   title={whereTitle} nudged={nudged === 'where'}>
@@ -823,6 +822,7 @@ export default function NewHit() {
                 <PlayersRow spots={spots} onSpots={pickSpots} />
                 {levelRange1 ? <PickRow label="Level" options={levelOptions(levelRange1)} value={level} onChange={pickLevel} state={lineState('level')} together={together} onToggle={() => toggle('level')} onLayout={placed('level')} /> : null}
                 <PickRow label="Who can join" options={whoOptions(forFriends)} value={audience === 'save_spot' ? 'everyone' : audience} onChange={setAudience} state={lineState('who')} together={together} onToggle={() => toggle('who')} onLayout={placed('who')} />
+                <RepeatRow value={repeats} start={start} onChange={(v) => { haptics.untap(); setRepeats(v); }} state={lineState('repeat')} together={together} onToggle={() => toggle('repeat')} onLayout={placed('repeat')} />
                 <Row label="Note" value={openLine === 'note' ? 'Done' : note.trim() || 'Add'} state={lineState('note')} together={together} onToggle={() => (openLine === 'note' ? fold() : toggle('note'))} onLayout={placed('note')}>
                   <Field inputRef={noteRef} value={note} onChangeText={(v) => setNote(v.slice(0, 280))} maxLength={280} accessibilityLabel="Note" placeholder="Pace, match play, who brings balls" multiline minHeight={76} />
                 </Row>
