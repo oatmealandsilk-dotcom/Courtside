@@ -22,7 +22,7 @@ export function RepeatLine({ hit }: { hit: HitRequest }) {
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.words}>{repeatWords(hit.repeats)}</Text>
       {hit.authorId === currentUserId ? (
         <SwipePressable accessibilityRole="button" accessibilityLabel="Stop repeating this hit" hitSlop={12}
-          onPress={(e) => { e.stopPropagation?.(); confirmStopRepeating(hit, actions.stopRepeating); }} style={({ pressed }) => [styles.stop, pressed && styles.dim]}>
+          onPress={(e) => { e.stopPropagation?.(); confirmStopRepeating(hit.id, actions.stopRepeating); }} style={({ pressed }) => [styles.stop, pressed && styles.dim]}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.stopText}>Stop repeating</Text>
         </SwipePressable>
       ) : null}

@@ -170,7 +170,7 @@ export default function NewHit() {
   const [mins, setMins] = useState(seed1?.mins ?? 18 * 60);
   // Look 1: the day alone, with no start time (features/hits/anytime).
   const [anytime, setAnytime] = useState(seed1?.anytime ?? false);
-  // Look 1: it comes round every week or two (features/hits/repeat). Never remembered: each time it is chosen.
+  // Look 1: it comes round every day, week or two weeks (features/hits/repeat). Never remembered: each time it is chosen.
   const [repeats, setRepeats] = useState<HitRepeat | null>(null);
   const noRepeat = useRef<string | null>(null);
   // Left open past 9pm on Today: on to tomorrow.

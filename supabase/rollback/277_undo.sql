@@ -8,10 +8,29 @@ end $$;
 drop function if exists public.post_repeat_hits(timestamptz);
 drop function if exists public.repeat_hit(uuid, integer, text);
 drop function if exists public.stop_repeating(uuid);
+drop function if exists public.stop_repeat(uuid);
+drop function if exists public.my_repeats();
+do $$
+declare f text;
+begin
+  execute replace(pg_get_functiondef('public.hit_when(timestamptz, jsonb)'::regprocedure), 'when d > today + 6 then to_char(d, ''FMDay, Mon FMDD'') ', '');
+  execute replace(pg_get_functiondef('public.invite_to_hit(uuid, uuid[])'::regprocedure), 'continue when coalesce(current_setting(''courtside.quiet_invites'', true), '''') = ''on''; ', '');
+  execute replace(pg_get_functiondef('public.send_hit_invite_nudges(timestamptz, boolean)'::regprocedure), 'and not (h.auto_posted and h.repeat_days is not distinct from 1) ', '');
+  foreach f in array array['public.invite_second_day(uuid, timestamptz)'] loop
+    execute replace(pg_get_functiondef(f::regprocedure), ' and not auto_posted', '');
+  end loop;
+end $$;
+drop trigger if exists tell_hit_matches on public.hit_requests;
+create trigger tell_hit_matches after insert on public.hit_requests
+  for each row when (new.audience = 'everyone') execute function public.tell_hit_matches_open();
+drop trigger if exists tell_map_about_hit on public.hit_requests;
+create trigger tell_map_about_hit after insert on public.hit_requests
+  for each row when (new.audience = 'everyone') execute function public.tell_map_about_hit();
 drop trigger if exists guard_hit_repeat on public.hit_requests;
 drop function if exists public.guard_hit_repeat();
 alter table public.hit_requests drop column if exists repeat_id;
-alter table public.hit_requests drop column if exists repeat_weeks;
+alter table public.hit_requests drop column if exists repeat_days;
+alter table public.hit_requests drop column if exists auto_posted;
 drop table if exists public.hit_repeats;
 commit;
 notify pgrst, 'reload schema';
