@@ -3437,9 +3437,15 @@ export const remote = {
     if (error) throw reachedOr(error, status);
     return data === true;
   },
-  /** Admin: the rating stays off their profile, and the app asks them, with the note, for a different link. */
-  async declineRating(userId: ID, note?: string): Promise<boolean> {
-    const { data, error, status } = await need().rpc('decline_rating', { p_user: userId, p_note: note ?? null });
+  /**
+   * Admin: the rating stays off their profile, and the app asks them, with the note, for a different link. Only as the
+   * admin was shown it (its scale, number and link), as approving does: false when it changed meanwhile.
+   */
+  async declineRating({ userId, system, rating, link }: RatingCheckEntry, note?: string): Promise<boolean> {
+    const ask = { p_user: userId, p_note: note ?? null };
+    let { data, error, status } = await need().rpc('decline_rating', { ...ask, p_system: system, p_rating: rating, p_link: link ?? null });
+    // A server from before migration 287 takes only who and the note.
+    if (error && missingFunction(error)) ({ data, error, status } = await need().rpc('decline_rating', ask));
     if (error) throw reachedOr(error, status);
     return data === true;
   },

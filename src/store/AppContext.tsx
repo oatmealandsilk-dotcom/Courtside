@@ -10797,7 +10797,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // An admin's answer, shown in this app at once: approved, the number is on their profile; declined, it stays off.
   const answerRating = useCallback(async (check: RatingCheckEntry, approve: boolean, note?: string) => {
     const ok = isSupabaseConfigured
-      ? await (approve ? remote.approveRating(check.userId, check.system, check.rating) : remote.declineRating(check.userId, note))
+      ? await (approve ? remote.approveRating(check.userId, check.system, check.rating) : remote.declineRating(check, note))
       // (The demo's own check, which loadRatingChecks adds: still yours to answer while it waits.)
       : check.userId === stateRef.current.currentUserId ? !!stateRef.current.users.find((u) => u.id === check.userId)?.profile.ratingClaim
       : await demoApi.answerRatingCheck(check.userId);
