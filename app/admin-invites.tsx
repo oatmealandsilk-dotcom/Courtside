@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -96,6 +96,9 @@ export default function AdminInvites() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [open, setOpen] = useState<InviteSummaryRow | null>(null);
+  // Whose people are open now, for an answer that comes in after they were left.
+  const openNow = useRef<string | null>(null);
+  openNow.current = open?.id ?? null;
   const [people, setPeople] = useState<InviteeRow[] | null>(null);
   // Reward picks by affiliate (migration 244); empty before it runs.
   const [picks, setPicks] = useState<Record<string, RewardPick[]>>({});
@@ -124,7 +127,14 @@ export default function AdminInvites() {
     setOpen(row);
     setPeople(null);
     if (!isSupabaseConfigured) { setPeople(demoInviteeRows(row.id)); return; }
-    try { setPeople(await remote.fetchInvitees(row.id)); } catch (e) { setPeople([]); setError(e instanceof Error ? e.message : 'Could not load their people.'); }
+    try {
+      const got = await remote.fetchInvitees(row.id);
+      if (openNow.current === row.id) setPeople(got);
+    } catch (e) {
+      if (openNow.current !== row.id) return;
+      setPeople([]);
+      setError(e instanceof Error ? e.message : 'Could not load their people.');
+    }
   }, []);
 
   if (!currentUser?.isAdmin) {
@@ -166,7 +176,8 @@ export default function AdminInvites() {
           haptics.commit();
           showToast({ title: `${dollars(total)} to @${row.handle} recorded`, icon: 'checkmark-circle-outline' });
         } catch (e) {
-          setError(e instanceof Error ? e.message : 'That did not save.');
+          // A toast, seen however far down the row is: the line at the top is cleared as the list loads again.
+          showToast({ title: 'Not marked paid', body: e instanceof Error ? e.message : 'That did not save.', icon: 'alert-circle-outline', long: true });
         } finally {
           setBusy(null);
           if (isSupabaseConfigured) await load();

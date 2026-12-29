@@ -151,7 +151,9 @@ export default function AdminReports() {
     return true;
   }, [actions]);
   // Again each time the page comes back into view: a take-down from here closes its report on the server.
-  useFocusEffect(useCallback(() => { void load(); }, [load]));
+  // Asked once the account is in (the page opened by its address): before that there is nobody to answer.
+  const isAdmin = !!currentUser?.isAdmin;
+  useFocusEffect(useCallback(() => { if (isAdmin) void load(); }, [isAdmin, load]));
 
   // Takes one message out of a reported chat, for everyone in it (its photos come off the shelf too).
   const removeLine = (messageId: string, what: string) => confirm({

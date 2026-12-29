@@ -31,8 +31,10 @@ import { corner } from '@/theme/look';
  */
 export default function AdminWelcome() {
   const styles = useThemedStyles(styleDefinitions);
-  const { users, comments, currentUserId, actions } = useApp();
-  const [posts, setPosts] = useState<Post[] | null>(null);
+  const { users, comments, currentUser, currentUserId, actions } = useApp();
+  // Null while the first load is on its way; 'failed' when it could not load (never shown as "everyone welcomed").
+  const [loaded, setPosts] = useState<Post[] | null | 'failed'>(null);
+  const posts = loaded === 'failed' ? null : loaded;
   const [stats, setStats] = useState<FirstDayStats | null>(null);
   const [weeks, setWeeks] = useState<ComebackWeek[] | null>(null);
   const [joined, setJoined] = useState<NewPlayer[] | null>(null);
@@ -46,13 +48,18 @@ export default function AdminWelcome() {
       isSupabaseConfigured ? remote.fetchComebackWeeks().catch(() => null) : Promise.resolve(null),
       actions.loadNewPlayers(longer ? 30 : 7),
     ]);
-    // A first post an admin took down (migration 108) needs no welcome.
-    setPosts(got.filter((p) => !p.removed));
+    // A first post an admin took down (migration 108) needs no welcome. A list already on screen stays if a reload fails.
+    setPosts((was) => (got ? got.filter((p) => !p.removed) : Array.isArray(was) ? was : 'failed'));
     setStats(numbers);
     setWeeks(comeback);
     setJoined(fresh);
   }, [actions, longer]);
-  useEffect(() => { void load(); }, [load]);
+  const isAdmin = !!currentUser?.isAdmin;
+  useEffect(() => { if (isAdmin) void load(); }, [isAdmin, load]);
+
+  if (!isAdmin) {
+    return <Screen title="Welcome new players" compactTitle onBack={() => goBack()}><EmptyState icon="lock-closed-outline" title="Admins only" /></Screen>;
+  }
 
   const welcomed = (post: Post) => comments.some((c) => c.postId === post.id && c.authorId === currentUserId);
   const waiting = posts?.filter((p) => !welcomed(p)).length ?? 0;
@@ -66,7 +73,9 @@ export default function AdminWelcome() {
       {weeks?.length ? <Comebacks weeks={weeks} /> : null}
       {joined ? <NewThisWeek players={joined} longer={longer} onLonger={() => setLonger((l) => !l)} /> : null}
       {posts !== null ? <Text style={[styles.heading, styles.headingAlone]}>First posts</Text> : null}
-      {posts === null ? (
+      {loaded === 'failed' ? (
+        <EmptyState icon="cloud-offline-outline" title="Couldn’t load the first posts" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { setPosts(null); void load(); } }} />
+      ) : posts === null ? (
         <View style={styles.loading}><CourtSpinner size={28} /></View>
       ) : !posts.length ? (
         <EmptyState icon="people-outline" title="No first posts yet" body="When a new player posts for the first time, it shows up here." />

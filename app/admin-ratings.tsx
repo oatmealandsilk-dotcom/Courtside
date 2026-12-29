@@ -51,10 +51,11 @@ export default function AdminRatings() {
     setError('');
     try {
       const done = approve ? await actions.approveRating(check) : await actions.declineRating(check, note.trim() || undefined);
-      if (!done) setError(approve ? 'That one changed or was already answered, so nothing was approved. The list is up to date now.' : 'That one was already answered.');
       setNote('');
       setOpenId(null);
       await load();
+      // After the list, which clears what was said before it (and says so itself when it couldn't load).
+      if (!done) setError((said) => said || (approve ? 'That one changed or was already answered, so nothing was approved. The list is up to date now.' : 'That one was already answered.'));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'That did not save.');
     } finally {

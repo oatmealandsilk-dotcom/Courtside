@@ -13,6 +13,7 @@ import type { BetaInviteStatus, SiteFeedback, WaitlistEntry } from '@/data/remot
 import { relativeTime } from '@/lib/format';
 import { useApp } from '@/store/AppContext';
 import { confirm } from '@/lib/confirm';
+import { show as showToast } from '@/lib/toast';
 import { colors, radius, spacing, typography } from '@/theme';
 
 type Tab = 'list' | 'feedback';
@@ -29,6 +30,8 @@ export default function AdminWaitlist() {
   const [tab, setTab] = useState<Tab>('list');
   const [entries, setEntries] = useState<WaitlistEntry[] | null>(null);
   const [notes, setNotes] = useState<SiteFeedback[] | null>(null);
+  // Which of the two could not be loaded (never shown as an empty list).
+  const [failed, setFailed] = useState({ list: false, notes: false });
   const [copied, setCopied] = useState('');
   const [removing, setRemoving] = useState<string | null>(null);
   // The beta invite email: where it stands, and a send that asks first.
@@ -37,8 +40,10 @@ export default function AdminWaitlist() {
 
   const load = useCallback(async () => {
     const [list, feedback, invites] = await Promise.all([actions.loadWaitlist(), actions.loadSiteFeedback(), actions.betaInvites(false)]);
-    setEntries(list);
-    setNotes(feedback);
+    // A list already on screen stays if a reload fails.
+    if (list) setEntries(list);
+    if (feedback) setNotes(feedback);
+    setFailed({ list: !list, notes: !feedback });
     setBeta(invites);
   }, [actions]);
 
@@ -60,7 +65,11 @@ export default function AdminWaitlist() {
     : !beta.live ? `Turns on the day Apple approves the beta. ${beta.waiting} on the list will get it, top of the list first.`
     : beta.waiting ? `${beta.invited} sent · ${beta.waiting} waiting. It goes out top of the list first; new signups get it on their own.${beta.failed.length ? ` ${beta.failed.length} did not send; send again to retry them.` : ''}`
     : `Sent to everyone on the list (${beta.invited}). New signups get it on their own.`;
-  useEffect(() => { void load(); }, [load]);
+  const isAdmin = !!currentUser?.isAdmin;
+  useEffect(() => { if (isAdmin) void load(); }, [isAdmin, load]);
+  const loadFailed = (what: string) => (
+    <EmptyState icon="cloud-offline-outline" title={`Couldn’t load the ${what}`} body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { setFailed({ list: false, notes: false }); void load(); } }} />
+  );
 
   // Which posts are working: signups counted by the ?ref= on the link they came
   // from, with anyone brought by a friend's link counted under "a friend".
@@ -86,7 +95,7 @@ export default function AdminWaitlist() {
     setRemoving(id);
     const ok = await actions.removeFromWaitlistPage(table, id);
     setRemoving(null);
-    if (!ok) return;
+    if (!ok) { showToast({ title: 'That wasn’t removed', body: 'Check your connection and try again.', icon: 'alert-circle-outline' }); return; }
     if (table === 'waitlist') setEntries((list) => list?.filter((e) => e.id !== id) ?? null);
     else setNotes((list) => list?.filter((n) => n.id !== id) ?? null);
   };
@@ -121,7 +130,7 @@ export default function AdminWaitlist() {
       </View>
 
       {tab === 'list' ? (
-        entries === null ? (
+        entries === null && failed.list ? loadFailed('waitlist') : entries === null ? (
           // Dec 22 polish: the court spinner every other admin page waits on, not a bare line of text; the words stay for screen readers.
           <View style={styles.loading} accessible accessibilityLabel="Loading the waitlist…"><CourtSpinner size={28} /></View>
         ) : entries.length === 0 ? (
@@ -169,7 +178,7 @@ export default function AdminWaitlist() {
             </View>
           </>
         )
-      ) : notes === null ? (
+      ) : notes === null && failed.notes ? loadFailed('feedback') : notes === null ? (
         <View style={styles.loading} accessible accessibilityLabel="Loading feedback…"><CourtSpinner size={28} /></View>
       ) : notes.length === 0 ? (
         <EmptyState icon="chatbox-ellipses-outline" title="No feedback yet" body="Notes from the waitlist page’s feedback box show up here." />

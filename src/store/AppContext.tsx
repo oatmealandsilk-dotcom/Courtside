@@ -1623,8 +1623,8 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   loadReports: () => Promise<AdminReport[] | null>;
   /** Admins only: how many reports are open, counted by the database (no rows fetched), for Settings' Reports row. Null when it could not say. */
   countOpenReports: () => Promise<number | null>;
-  /** Admins only: the waitlist and the waitlist page's feedback. */
-  loadWaitlist: () => Promise<WaitlistEntry[]>;
+  /** Admins only: the waitlist and the waitlist page's feedback. Null when they could not be loaded. */
+  loadWaitlist: () => Promise<WaitlistEntry[] | null>;
   /** The pictures of posts the app has not loaded (older ones a notification is about). */
   loadPostThumbs: (ids: ID[]) => Promise<Record<ID, { thumb?: string; kind: PostKind }>>;
   /** Posts tagged at a court (within a few hundred feet), newest first, for its card on the map. */
@@ -1633,8 +1633,8 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   loadCourtPage: (at: { lat: number; lng: number }, how?: 'first' | 'older' | 'fresh') => Promise<{ more: boolean }>;
   /** The beta invite email: counts, or send it to everyone on the waitlist still waiting. Admins only. */
   betaInvites: (send: boolean) => Promise<BetaInviteStatus | null>;
-  /** Everyone's first post from the last month, for the founder to welcome. */
-  loadFirstPosts: () => Promise<Post[]>;
+  /** Everyone's first post from the last month, for the founder to welcome. Null when they could not be loaded. */
+  loadFirstPosts: () => Promise<Post[] | null>;
   /**
    * Admin: everyone who joined in the last `days` days (7 unless asked, at
    * most 30), newest first, for Welcome new players (Oct 20 sweep, R4: most
@@ -1651,7 +1651,7 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   loadPhoneAppSeen: () => Promise<boolean | null>;
   /** Which first move a new player chose, for the numbers behind the setup step. Kept once, the first time. */
   noteFirstMove: (move: FirstMove) => void;
-  loadSiteFeedback: () => Promise<SiteFeedback[]>;
+  loadSiteFeedback: () => Promise<SiteFeedback[] | null>;
   /** Admins only: take someone off the waitlist (they asked), or clear a feedback note. */
   removeFromWaitlistPage: (table: 'waitlist' | 'site_feedback', id: ID) => Promise<boolean>;
   loadReportedItem: (kind: ReportedItemKind, id: ID) => Promise<ReportedItem | null>;
@@ -8068,7 +8068,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const loadFirstPosts = useCallback(async () => {
     if (!live(stateRef.current.currentUserId)) return stateRef.current.posts.filter((p) => p.isFirst).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
     const got = await remote.fetchFirstPosts();
-    if (!got) return [];
+    if (!got) return null;
     setState((prev) => addPosts(prev, got));
     return got.posts;
   }, []);

@@ -3775,10 +3775,11 @@ export const remote = {
     return toPostsHeld((data ?? []) as FullPostRow[]);
   },
 
-  async fetchWaitlist(): Promise<WaitlistEntry[]> {
+  /** Everyone on the waitlist, newest first. Admins only. Null when it could not be read. */
+  async fetchWaitlist(): Promise<WaitlistEntry[] | null> {
     const { data, error } = await allRows<{ id: string; email: string; name: string | null; source: string | null; referred_by: string | null; created_at: string }>(
       (from, to) => need().from('waitlist').select('id, email, name, source, referred_by, created_at').order('created_at', { ascending: false }).range(from, to), 20000);
-    if (error) { fail('waitlist')(error); return []; }
+    if (error) { fail('waitlist')(error); return null; }
     return data.map((r) => ({ id: r.id, email: r.email, name: r.name ?? undefined, source: r.source ?? undefined, referredBy: r.referred_by ?? undefined, createdAt: r.created_at }));
   },
   /** The beta invite email: the counts, or (send) mail everyone still waiting, top of the list first. Admins only. */
@@ -3787,10 +3788,10 @@ export const remote = {
     if (error || !data || typeof (data as BetaInviteStatus).total !== 'number') { if (error) fail('beta invites')(error); return null; }
     return data as BetaInviteStatus;
   },
-  /** Notes left in the build log's feedback box, newest first. Admins only. */
-  async fetchSiteFeedback(): Promise<SiteFeedback[]> {
+  /** Notes left in the build log's feedback box, newest first. Admins only. Null when they could not be read. */
+  async fetchSiteFeedback(): Promise<SiteFeedback[] | null> {
     const { data, error } = await need().from('site_feedback').select('id, message, email, created_at').order('created_at', { ascending: false }).limit(500);
-    if (error) { fail('site feedback')(error); return []; }
+    if (error) { fail('site feedback')(error); return null; }
     return ((data ?? []) as { id: string; message: string; email: string | null; created_at: string }[])
       .map((r) => ({ id: r.id, message: r.message, email: r.email ?? undefined, createdAt: r.created_at }));
   },
