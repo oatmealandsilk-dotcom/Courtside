@@ -30,7 +30,8 @@ export function PostSpreadPage({ post }: { post: Post }) {
   const wide = usePostWide();
   const author = users.find((u) => u.id === post.authorId);
   if (!author) return null;
-  const any = comments.some((c) => c.postId === post.id && !c.parentId && !c.removed && !c.hiddenByWords);
+  // Its count (beside the comment button) says it has some before the words of them have arrived.
+  const any = post.commentIds.length > 0 || comments.some((c) => c.postId === post.id && !c.parentId && !c.removed && !c.hiddenByWords);
   const openComments = () => router.push({ pathname: '/comments', params: { kind: 'post', id: post.id } });
   const foot = (
     <Pressable onPress={openComments} accessibilityRole="button" style={({ pressed }) => [styles.add, pressed && styles.pressed]}>
