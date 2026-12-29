@@ -455,7 +455,7 @@ export default function NewHit() {
     // Who the server really invited, as it answered; null: the invites didn't go.
     const took = invited.current;
     // The invites didn't go: the store has already said so, and that note stays.
-    if (inviting && to.length && took === null) return;
+    if ((inviting || groupOnly) && to.length && took === null) return;
     // Up, but only this once: the one thing to know.
     if (noRepeat.current) { showToast({ title: 'Your hit is scheduled, but it won’t repeat', body: noRepeat.current, icon: 'alert-circle-outline', href: popUp.hitUp(id) }); return; }
     // Fewer than you ticked (the server leaves out anyone you can't invite): said, so nobody waits for them.
