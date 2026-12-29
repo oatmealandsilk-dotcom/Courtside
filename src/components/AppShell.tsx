@@ -100,6 +100,8 @@ const LIVE_LOOK_MS = 125_000;
 // owner: "the buttons like the settings. msg notifications, etc respond too slow").
 const ToastLayer = React.memo(Toast);
 const UploadLayer = React.memo(UploadBar);
+/** Setup's own pages (app/(auth)): a new account goes through them by itself, so a visitor's old link to one is not kept to come back to. */
+const SETUP_PAGES = /^\/(sign-in|onboarding|birthday|agree|look|photo|three|first-move|auto-log|need-group)$/;
 /** The pages that can take a clip's stage (see commentStage): its comments, and its session stats. */
 const STAGE_ROUTES = new Set(['/comments', '/session-stats']);
 /** The phone's tab bar in its place, said by its own style (see barSteady). */
@@ -498,7 +500,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // make you sign up"): a guest reads anywhere guestAskFor allows; a page that needs a profile
   // (a chat, the map, someone's profile, posting) goes back where they were and asks them to join.
   const landedAt = useRef<string | null>(null);
-  if (landedAt.current === null && ready && authResolved) landedAt.current = pathname;
+  const landedSearch = useRef('');
+  if (landedAt.current === null && ready && authResolved) {
+    landedAt.current = pathname;
+    // Its address's own words ("?id=…"), without who sent it (that is kept apart, as in JoinPlain).
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location.pathname.endsWith(pathname)) landedSearch.current = window.location.search.replace(/([?&])(ref|r)=[^&]*/g, '$1').replace(/[?&]+$/, '');
+  }
   useEffect(() => {
     if (!isGuest) return undefined;
     const check = () => {
@@ -508,9 +515,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       // A post's or Instant's ••• menu (its Report row) offers the same no-account way to report as a
       // thread or comment: an email to support naming only that post (found in review, Oct 17).
       const report = pathname === '/post-menu' && routeId ? `${routeKind === 'hit' ? 'hit' : 'post'}:${routeId}` : undefined;
-      if (pathname !== landedAt.current && r.canGoBack?.()) router.back();
-      else router.replace(HOME);
-      openJoinSheet(what, report ? { report } : undefined);
+      if (pathname !== landedAt.current && r.canGoBack?.()) { router.back(); openJoinSheet(what, report ? { report } : undefined); return; }
+      // Opened from a link: the page they came for is remembered, so signing up or logging in opens it, not the Feed under the ask.
+      const landed = pathname === landedAt.current && !SETUP_PAGES.test(pathname);
+      router.replace(HOME);
+      openJoinSheet(what, report ? { report } : landed ? { target: { href: `${pathname}${landedSearch.current}` } } : undefined);
     };
     // A log out on purpose (Log out, Log out everywhere, Add an account, Delete account) sends you on itself: the page it
     // was tapped on is left alone until that lands (features/guest/leaving), never asked "Join CourtSide to see this".
