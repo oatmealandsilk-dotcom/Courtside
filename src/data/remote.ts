@@ -112,7 +112,8 @@ export interface InviteSummaryRow {
  */
 export interface MyInviter { id?: ID; handle?: string; name?: string; canSet: boolean; suggested?: string }
 export type InviteCodeResult =
-  | { ok: true; id: ID; handle: string; followed: boolean; error?: undefined }
+  /** `asked`: a private account, so the follow is a request they answer. */
+  | { ok: true; id: ID; handle: string; followed: boolean; asked?: boolean; error?: undefined }
   | { ok?: undefined; error: 'not-found' | 'self' | 'already' | 'too-late' | 'offline'; handle?: string };
 /**
  * "Who invited you?" (migration 261): who a typed code or link would credit, before it is saved. 'closed': this

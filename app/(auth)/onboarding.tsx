@@ -932,7 +932,7 @@ function OnboardingSteps() {
       initial={prefilled}
       search={actions.searchInviteCodes}
       preview={actions.previewInviteCode}
-      claim={actions.claimInviteCode}
+      claim={(code) => actions.claimInviteCode(code, true)}
       onDone={(claimed) => {
         // A second tap lands on the court coming in: its Continue waits for the move, as after any page.
         movedAt.current = Date.now();

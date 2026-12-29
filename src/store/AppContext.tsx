@@ -1441,7 +1441,7 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   /** Who invited me (after any invite link has been claimed), or null offline / in the demo. */
   myInviter: () => Promise<MyInviter | null>;
   /** "Invited by?" at setup: the inviter's @handle. Set once, never changed. */
-  claimInviteCode: (code: string) => Promise<InviteCodeResult>;
+  claimInviteCode: (code: string, quiet?: boolean) => Promise<InviteCodeResult>;
   /** "Who invited you?": who a code would credit, before it is saved (migration 261). Null: no preview (an older server). */
   previewInviteCode: (code: string) => Promise<InvitePreview | null>;
   /** "Who invited you?": the players the letters could mean, to tap (migration 262). Null: no list (an older server). */
@@ -11587,13 +11587,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     await referralClaim.current?.catch(() => undefined);
     return remote.myInviter().catch(() => null);
   }, []);
-  const claimInviteCode = useCallback(async (code: string): Promise<InviteCodeResult> => {
+  // `quiet`: the page says who you now follow itself, so no toast lands over it.
+  const claimInviteCode = useCallback(async (code: string, quiet?: boolean): Promise<InviteCodeResult> => {
     if (!live(stateRef.current.currentUserId)) return demoApi.demoInviteOpen() ? demoApi.demoClaimInvite(code) : { error: 'offline' };
     const r = await remote.claimInviteCode(code).catch((): InviteCodeResult => ({ error: 'offline' }));
     // A code counted on its own (referral.ts), typed rather than tapped: its sign-up counted too, once per account.
     const typed = handleFromText(code);
     if (r.ok && isTrackedCode(typed)) void remote.noteSignupSource(typed);
-    if (r.ok && r.followed) showInviterFollow(r.id, r.handle);
+    if (r.ok && r.followed) return { ...r, asked: showInviterFollow(r.id, r.handle, quiet) };
     return r;
   }, []);
   const previewInviteCode = useCallback(async (code: string): Promise<InvitePreview | null> => {
@@ -11641,18 +11642,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
     else void demoApi.setFoundVia(choice);
   }, []);
   // You follow whoever invited you (or, if their account is private, ask
-  // to); they are never made to follow you back without saying so.
-  const showInviterFollow = (who: ID, handle?: string) => {
+  // to: true); they are never made to follow you back without saying so.
+  const showInviterFollow = (who: ID, handle?: string, quiet?: boolean): boolean => {
     const me = stateRef.current.currentUserId;
     const them = stateRef.current.users.find((u) => u.id === who);
     if (them?.isPrivate) {
       setState((prev) => ({ ...prev, followRequests: prev.followRequests.some((r) => r.fromId === me && r.toId === who) ? prev.followRequests : [...prev.followRequests, { fromId: me!, toId: who, createdAt: new Date().toISOString() }] }));
       // By their real name, as everywhere (Dec 15); their @handle when that is all this phone knows.
-      showToast({ title: `Asked to follow ${shownName(them)}`, body: 'They invited you. Once they say yes, you will see their posts.', icon: 'people-outline', href: popUp.person(who) });
+      if (!quiet) showToast({ title: `Asked to follow ${shownName(them)}`, body: 'They invited you. Once they say yes, you will see their posts.', icon: 'people-outline', href: popUp.person(who) });
     } else {
       setState((prev) => ({ ...prev, followingIds: prev.followingIds.includes(who) ? prev.followingIds : [...prev.followingIds, who] }));
-      showToast({ title: them ? `You’re following ${shownName(them)}` : handle ? `You’re following @${handle}` : "You’re following who invited you", body: 'They invited you to CourtSide.', icon: 'people-outline', href: popUp.person(who) });
+      if (!quiet) showToast({ title: them ? `You’re following ${shownName(them)}` : handle ? `You’re following @${handle}` : "You’re following who invited you", body: 'They invited you to CourtSide.', icon: 'people-outline', href: popUp.person(who) });
     }
+    return !!them?.isPrivate;
   };
   const followInviter = async () => {
     const me = stateRef.current.currentUserId;

@@ -124,7 +124,7 @@ export default function ThreePage() {
   if (!currentUser) return <View style={styles.root} />;
   // Someone's code gets them in (owner, Dec 26: "If they use someone’s code as well they can get in"), for whoever passed
   // "Who invited you?" by in setup.
-  if (coding && !full) return <InvitedBy lead="Add their code or @username and you’re in." search={actions.searchInviteCodes} preview={actions.previewInviteCode} claim={actions.claimInviteCode} skipLabel="Back" onDone={(claimed, late) => { if (claimed || late) leave(); else setCoding(false); }} />;
+  if (coding && !full) return <InvitedBy lead="Add their code or @username and you’re in." search={actions.searchInviteCodes} preview={actions.previewInviteCode} claim={(code) => actions.claimInviteCode(code, true)} skipLabel="Back" onDone={(claimed, late) => { if (claimed || late) leave(); else setCoding(false); }} />;
 
   const byId = new Map(users.map((u) => [u.id, u]));
   const nameOf = (id: ID) => byId.get(id)?.name.split(' ')[0] ?? 'A friend';
