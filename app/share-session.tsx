@@ -579,7 +579,7 @@ export default function ShareSession() {
                   {designs.map((d, i) => (
                     // The one in the middle full size; its neighbours a touch smaller and quieter, easing as you swipe.
                     <Animated.View key={d.key} style={[styles.pageSlot, { width: step, height: cardH + SHADOW_ROOM * 2 }, looks[i]]}>
-                      <Pressable disabled={i === shownIndex} onPress={() => goTo(i)} accessible={false}>
+                      <Pressable disabled={i === shownIndex} onPress={() => goTo(i)} accessible={false} tabIndex={-1}>
                         <DesignCard design={d.key} label={d.label} court={court} story={story} cardW={cardW} cardH={cardH} photo={photo} blockedIds={blockedIds} ground={ground} crosses={crosses} onChoosePhoto={onChoosePhoto} onFrame={onFrame} />
                       </Pressable>
                     </Animated.View>

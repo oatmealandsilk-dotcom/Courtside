@@ -13,6 +13,7 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, radius, spacing } from '@/theme';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useLightStatusWhile } from '@/lib/statusBarStyle';
+import { PICTURE_BUTTON } from '@/lib/spoken';
 import { show as showToast } from '@/lib/toast';
 import { SwipeArea } from '@/features/navigation/swipePress';
 
@@ -91,7 +92,7 @@ export function ReplyMediaView({ media, onLongPress }: { media: ReplyAttachment;
     const close = () => { if (zoom.current) zoom.current.close(); else setFull(false); };
     return (
       <>
-        <Press ref={frame} accessibilityRole="imagebutton" accessibilityLabel="Photo in this reply. Tap to see it full screen." onPress={open} onLongPress={onLongPress} delayLongPress={350} style={styles.media}>
+        <Press ref={frame} accessibilityRole={PICTURE_BUTTON} accessibilityLabel="Photo in this reply. Tap to see it full screen." onPress={open} onLongPress={onLongPress} delayLongPress={350} style={styles.media}>
           {later ? null : <ExpoImage source={{ uri: media.url }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" />}
         </Press>
         <Modal visible={fullShown} transparent animationType="none" statusBarTranslucent onRequestClose={close}><SwipeArea on={false}>

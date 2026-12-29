@@ -31,6 +31,7 @@ import { groupFailed } from '@/features/groups/groupFailed';
 import { openGroupFeed } from '@/features/groups/openGroupFeed';
 import { reportGroup } from '@/features/groups/reportGroup';
 import { confirm, confirmAfterMenu } from '@/lib/confirm';
+import { PICTURE_BUTTON } from '@/lib/spoken';
 import { PaneFade } from '@/components/PickEase';
 import { goBack } from '@/lib/goBack';
 import { wayOn } from '@/lib/wayOn';
@@ -367,7 +368,7 @@ function GroupPage() {
               <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.photoAddText}>Post</Text>
             </Pressable>
             {memories.slice(0, 12).map((p) => (
-              <Pressable key={p.id} accessibilityRole="imagebutton" accessibilityLabel={`${p.videoUrl ? 'Clip' : 'Photo'} by ${byId.get(p.authorId)?.name ?? 'a player'}`} onPress={() => router.push({ pathname: '/group-memory', params: { group: id, id: p.id } })} style={({ pressed }) => [styles.photo, pressed && styles.pillPressed]}>
+              <Pressable key={p.id} accessibilityRole={PICTURE_BUTTON} accessibilityLabel={`${p.videoUrl ? 'Clip' : 'Photo'} by ${byId.get(p.authorId)?.name ?? 'a player'}`} onPress={() => router.push({ pathname: '/group-memory', params: { group: id, id: p.id } })} style={({ pressed }) => [styles.photo, pressed && styles.pillPressed]}>
                 <ExpoImage source={{ uri: pictureOf(p) }} contentFit="cover" recyclingKey={p.id} transition={120} style={StyleSheet.absoluteFill} />
                 {p.videoUrl ? <Ionicons name="play" size={16} color={colors.onMedia} style={styles.photoPlay} /> : null}
               </Pressable>

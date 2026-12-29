@@ -15,6 +15,7 @@ import { shownStreak } from '@/features/practice/streakFlame';
 import type { Comment, TakedownKind } from '@/data/types';
 import { RemovedActions, RemovedNote } from '@/features/moderation/RemovedNote';
 import { confirm, reportQuestion, useScopedConfirm } from '@/lib/confirm';
+import { PICTURE_BUTTON } from '@/lib/spoken';
 import { relativeTime } from '@/lib/format';
 import * as haptics from '@/lib/haptics';
 import { useAhead } from '@/lib/useAhead';
@@ -133,9 +134,14 @@ export function CommentRow({ comment, big = false, plain = false, reply = false,
   } : undefined;
   // Your own comment: hold it to delete it.
   const mine = !!currentUserId && comment.authorId === currentUserId;
+  // Its replies go with it (deleteComment), so the card says so when there are any.
+  const repliesGoToo = () => {
+    const replies = comment.parentId ? 0 : comments.filter((c) => c.parentId === comment.id).length;
+    return replies ? `Its ${replies === 1 ? 'reply goes' : `${replies} replies go`} with it.` : undefined;
+  };
   const deleteOwn = mine ? () => {
     haptics.tap();
-    ask({ title: 'Delete comment?', message: 'This can’t be undone.', confirmLabel: 'Delete', destructive: true, onConfirm: () => actions.deleteComment(comment.id) });
+    ask({ title: 'Delete comment?', message: [repliesGoToo(), 'This can’t be undone.'].filter(Boolean).join(' '), confirmLabel: 'Delete', destructive: true, onConfirm: () => actions.deleteComment(comment.id) });
   } : undefined;
   // Someone else's, under your own post or Instant: delete it for everyone, or report it. Two taps to
   // delete, as on Instagram (the deliberate hold is the safety): a card naming whose comment it is and
@@ -143,10 +149,8 @@ export function CommentRow({ comment, big = false, plain = false, reply = false,
   const underMine = !!currentUserId && (posts.some((p) => p.id === comment.postId && p.authorId === currentUserId) || stories.some((st) => st.id === comment.postId && st.authorId === currentUserId));
   const deleteTheirs = canReport && underMine ? () => {
     haptics.tap();
-    // Its replies go with it (deleteComment), so the card says so when there are any.
-    const replies = comment.parentId ? 0 : comments.filter((c) => c.parentId === comment.id).length;
     const gist = commentGist(comment);
-    const along = replies ? `Its ${replies === 1 ? 'reply goes' : `${replies} replies go`} with it.` : undefined;
+    const along = repliesGoToo();
     ask({
       title: who ? `${who.name}’s comment` : 'This comment',
       message: gist && along ? `${gist}\n${along}` : gist ?? along,
@@ -182,7 +186,7 @@ export function CommentRow({ comment, big = false, plain = false, reply = false,
         {/* The photo is its own button beside the words' one, not inside it (a button may not hold another on
             the web): a tap opens it larger, and a hold does what holding the words does. */}
         {comment.imageUrl ? (
-          <Pressable accessibilityRole="imagebutton" accessibilityLabel="Photo in the comment. Open it larger" accessibilityHint={holdHint} onPress={() => setViewing(true)} onLongPress={hold} delayLongPress={400} style={({ pressed }) => [styles.photo, pressed && !!hold && styles.bodyHeld]}>
+          <Pressable accessibilityRole={PICTURE_BUTTON} accessibilityLabel="Photo in the comment. Open it larger" accessibilityHint={holdHint} onPress={() => setViewing(true)} onLongPress={hold} delayLongPress={400} style={({ pressed }) => [styles.photo, pressed && !!hold && styles.bodyHeld]}>
             <ExpoImage source={{ uri: comment.imageUrl }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={150} />
           </Pressable>
         ) : null}

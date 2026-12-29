@@ -26,7 +26,7 @@ import { usePressV2 } from '@/features/navigation/pressV2';
 import { PULL_GAP } from '@/lib/pullRefresh';
 import { NATIVE_PULL } from '@/features/topAlert/topAlertLook';
 import { useReducedMotion } from '@/lib/useReducedMotion';
-import { useResponsive } from '@/lib/useResponsive';
+import { LAYOUT, useResponsive } from '@/lib/useResponsive';
 import { useApp } from '@/store/AppContext';
 import { useDiscoverPeople } from '@/features/people/discoverPeople';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -506,7 +506,8 @@ const styleDefinitions = StyleSheet.create({
   // The bar over the top.
   bar: { position: 'absolute', left: 0, right: 0, top: 0 },
   barGround: { backgroundColor: colors.bg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-  barRow: { height: BAR_H, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, gap: 6 },
+  // On an iPad or a computer Back sits on the page's own column (Screen's), over the picture's corner, never out by the side menu.
+  barRow: { height: BAR_H, width: '100%', maxWidth: LAYOUT.soloColumn, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, gap: 6 },
   back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   backPressed: { transform: [{ scale: 0.95 }] },
   backGlass: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, boxShadow: '0px 2px 8px rgba(0, 0, 0, 0.12)' },

@@ -27,6 +27,7 @@ import { homeFor } from '@/features/players/positions';
 import { useMyCity } from '@/features/players/useMyCity';
 import { goBack } from '@/lib/goBack';
 import { useStillLoading } from '@/lib/useStillLoading';
+import { confirm } from '@/lib/confirm';
 import * as haptics from '@/lib/haptics';
 import { KeyboardScrollContext, useFormKeyboard } from '@/lib/keyboardScroll';
 import { show as showToast } from '@/lib/toast';
@@ -233,6 +234,16 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
     : tellsPlayers(changes) ? `${who} ${inIt === 1 ? 'gets' : 'get'} a note, and it’s said in the chat.`
       : `${who} ${inIt === 1 ? 'gets' : 'get'} a note if the time, court or game changes.`;
 
+  // Closing with something changed (the ×, a drag down, a tap outside, Escape, Android's Back) asks first, as a group's page does.
+  const mayClose = (): boolean => {
+    // Saving: it closes at once (a save on a bad line can hang, and the sheet must never be stuck open).
+    if (saving || !changed) return true;
+    confirm({ title: 'Discard your changes?', message: 'Your changes to this hit won’t be saved.', confirmLabel: 'Discard', cancelLabel: 'Keep editing', destructive: true, onConfirm: close });
+    return false;
+  };
+  const guard = useRef(mayClose);
+  guard.current = mayClose;
+
   // ---- The lines, one open at a time ----
   const [openLine, setOpenLine] = useState<LineName | null>(null);
   const lineState = (l: LineName): LineState => (openLine === l ? 'open' : openLine ? 'small' : 'rest');
@@ -259,8 +270,8 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
   };
 
   return (
-    <DragSheet closeSignal={closeSignal} onDismissed={done} peekFraction={0.9} slideOpen waitForFit refitAfterKeyboard contentHeight={formH && footH ? formH + footH : undefined}
-      coverHeader header={<CourtTop title="Edit your hit" place={place} scroll={court.scroll} tall={court.tall} onClose={close} />}>
+    <DragSheet closeSignal={closeSignal} beforeClose={() => guard.current()} onDismissed={done} peekFraction={0.9} slideOpen waitForFit refitAfterKeyboard contentHeight={formH && footH ? formH + footH : undefined}
+      coverHeader header={<CourtTop title="Edit your hit" place={place} scroll={court.scroll} tall={court.tall} onClose={() => { if (guard.current()) close(); }} />}>
       <View style={styles.body}>
         <KeyboardScrollContext.Provider value={keyboard.reveal}>
           <Animated.ScrollView ref={keyboard.scroller} onScroll={court.onScroll} scrollEventThrottle={16} style={styles.scroll} contentContainerStyle={[styles.form, { paddingTop: court.lead + spacing.xs }]} keyboardShouldPersistTaps="handled"

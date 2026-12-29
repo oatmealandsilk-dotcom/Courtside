@@ -2,6 +2,7 @@ import { useTheme } from '@/theme/ThemeProvider';
 import React, { createContext, useContext, useEffect, useLayoutEffect, useRef } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '@/theme';
+import { catchSecondTap } from '@/components/ConfirmHost';
 import { Wash } from '@/components/Wash';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { usePopUpFocus } from '@/lib/popUpFocus';
@@ -506,6 +507,8 @@ function Sheet({
   useEffect(() => {
     if (closeSignal === closeCount.current) return;
     closeCount.current = closeSignal;
+    // Closed by a button in it: the second tap of a double tap lands on nothing, never on what the page has under that button.
+    if (!leaving.current) catchSecondTap(SETTLE_MS);
     close();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [closeSignal]);
@@ -919,6 +922,8 @@ function StageSheet({
         data-stage-sheet=""
         style={{
           position: 'absolute', left: 0, right: 0, bottom: 0,
+          // As the plain sheet above: in the middle on an iPad, under the clip, never stretched across the screen.
+          maxWidth: SHEET_MAX_W, marginLeft: 'auto', marginRight: 'auto',
           backgroundColor: colors.bg,
           borderTopLeftRadius: corner(24), borderTopRightRadius: corner(24),
           // On black rather than a dimmed page: a hairline edge keeps the dark themes' sheets reading as a card.

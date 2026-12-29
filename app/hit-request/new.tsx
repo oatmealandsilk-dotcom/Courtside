@@ -48,6 +48,7 @@ import { clockWords, hitsWithinLine } from '@/features/players/openToHit';
 import { homeFor, placeFor } from '@/features/players/positions';
 import { nearestPlace } from '@/data/locations';
 import { useMyCity } from '@/features/players/useMyCity';
+import { confirm } from '@/lib/confirm';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { KeyboardScrollContext, useFormKeyboard } from '@/lib/keyboardScroll';
@@ -492,6 +493,17 @@ export default function NewHit() {
   // A number of players you chose yourself stays when the game changes; else it is the game's own.
   const countSet = useRef(false);
   const pickFormat = (f: HitRequest['format'] | undefined) => { if (!f || f === format) return; haptics.untap(); setFormat(f); if (!countSet.current) setSpots(f === 'doubles' ? 3 : 1); };
+  // Closing with a name or a note written, or people picked to invite, asks before it is thrown away (as Ask the room does).
+  // Nothing of yours in it, already posting or up, it closes at once.
+  const mayClose = (): boolean => {
+    const written = !!hitTitle.trim() || note.trim() !== (params.note ?? '').slice(0, 280).trim() || picked.some((id) => !askedIds.includes(id));
+    if (!written || saving || scheduled || posted.current || posting.current) return true;
+    confirm({ title: 'Discard this hit?', message: 'It hasn’t been scheduled yet, so what you’ve filled in will be lost.', confirmLabel: 'Discard', cancelLabel: 'Keep editing', destructive: true, onConfirm: () => setCloseSignal((n) => n + 1) });
+    return false;
+  };
+  const guard = useRef(mayClose);
+  guard.current = mayClose;
+  const askClose = () => { if (guard.current()) setCloseSignal((n) => n + 1); };
   const pickLevel = (v: 'any' | 'mine' | undefined) => { if (v && v !== level) { haptics.untap(); setLevel(v); } };
   const nudge = (by: 1 | -1) => { haptics.untap(); countSet.current = true; setSpots((n) => Math.min(MAX_SPOTS, Math.max(1, n + by))); };
   const pickSpots = (n: number) => { haptics.untap(); countSet.current = true; setSpots(n); };
@@ -832,9 +844,9 @@ export default function NewHit() {
     };
     const overflow = !!formH && !!scrollAt.current.h && formH > scrollAt.current.h + 1;
     return (
-      <DragSheet closeSignal={closeSignal} onDismissed={done} peekFraction={0.9} slideOpen waitForFit refitAfterKeyboard followRef={follow} onSettled={() => { tall.current.landed = true; }}
+      <DragSheet closeSignal={closeSignal} beforeClose={() => guard.current()} onDismissed={done} peekFraction={0.9} slideOpen waitForFit refitAfterKeyboard followRef={follow} onSettled={() => { tall.current.landed = true; }}
         contentHeight={filled && formH && footH ? formH + footH : undefined}
-        coverHeader header={<CourtTop title={title} place={place} scroll={court.scroll} tall={court.tall} onClose={() => setCloseSignal((n) => n + 1)} />}>
+        coverHeader header={<CourtTop title={title} place={place} scroll={court.scroll} tall={court.tall} onClose={askClose} />}>
         <View style={styles.body}>
           {scroller(filled ? (
             <>
@@ -935,8 +947,8 @@ export default function NewHit() {
     };
     const levelHint = level === 'mine' && rating ? levelText({ levelMin: Math.max(1, rating - stepFor), levelMax: Math.min(16.5, rating + stepFor) }, currentUser?.profile.skillSystem) : undefined;
     return (
-      <DragSheet closeSignal={closeSignal} onDismissed={done} peekFraction={0.86} slideOpen
-        header={<SheetTitle title={title} onClose={() => setCloseSignal((n) => n + 1)} />}>
+      <DragSheet closeSignal={closeSignal} beforeClose={() => guard.current()} onDismissed={done} peekFraction={0.86} slideOpen
+        header={<SheetTitle title={title} onClose={askClose} />}>
         <View style={styles.body}>
           {/* First, so the page covers it: where a phone draws the court maps (a browser needs nothing here). */}
           <CourtMapSnapshots />
@@ -1034,8 +1046,8 @@ export default function NewHit() {
 
   if (look === 'A') {
     return (
-      <DragSheet closeSignal={closeSignal} onDismissed={done} peekFraction={0.86} slideOpen
-        header={<SheetTitle title={title} line={summary} lines={2} onClose={() => setCloseSignal((n) => n + 1)} />}>
+      <DragSheet closeSignal={closeSignal} beforeClose={() => guard.current()} onDismissed={done} peekFraction={0.86} slideOpen
+        header={<SheetTitle title={title} line={summary} lines={2} onClose={askClose} />}>
         <View style={styles.body}>
           {scroller(
             <>
@@ -1104,8 +1116,8 @@ export default function NewHit() {
     };
     const whatWords = [FORMAT_LABEL[format], levelWords, spotsWords].join(' · ');
     return (
-      <DragSheet closeSignal={closeSignal} onDismissed={done} peekFraction={0.86} slideOpen
-        header={<SheetTitle title={title} onClose={() => setCloseSignal((n) => n + 1)} />}>
+      <DragSheet closeSignal={closeSignal} beforeClose={() => guard.current()} onDismissed={done} peekFraction={0.86} slideOpen
+        header={<SheetTitle title={title} onClose={askClose} />}>
         <View style={styles.body}>
           {scroller(
             <>
@@ -1140,8 +1152,8 @@ export default function NewHit() {
   }
 
   return (
-    <DragSheet closeSignal={closeSignal} onDismissed={done} peekFraction={0.86} slideOpen
-      header={<SheetTitle title={asked.length ? (params.rematch === '1' && asked.length === 1 ? `Rematch with ${askedNames}?` : chatName ? `Hit with ${askedNames}` : `Ask ${askedNames} to hit`) : 'Schedule a hit'} line={summary} lines={2} onClose={() => setCloseSignal((n) => n + 1)} />}>
+    <DragSheet closeSignal={closeSignal} beforeClose={() => guard.current()} onDismissed={done} peekFraction={0.86} slideOpen
+      header={<SheetTitle title={asked.length ? (params.rematch === '1' && asked.length === 1 ? `Rematch with ${askedNames}?` : chatName ? `Hit with ${askedNames}` : `Ask ${askedNames} to hit`) : 'Schedule a hit'} line={summary} lines={2} onClose={askClose} />}>
       <View style={styles.body}>
         <KeyboardScrollContext.Provider value={keyboard.reveal}>
         <ScrollView ref={keyboard.scroller} style={styles.scroll} contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled" scrollEventThrottle={32}

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Button, Field, Screen } from '@/components/ui';
+import { catchSecondTap } from '@/components/ConfirmHost';
 import { AskBeforeLeaving, goBack } from '@/lib/goBack';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -33,6 +34,8 @@ export default function EditGear() {
     leaving.current = true;
     actions.updateProfile({ gear: { racket: tidy(racket), strings: tidy(strings), tension: tidy(tension), shoes: tidy(shoes) } });
     goBack('/profile-details');
+    // A double tap on Save: the second one never opens what is under it on the page it goes back to.
+    catchSecondTap();
   };
   return (
     <Screen title="Gear bag" compactTitle onBack={() => goBack('/profile-details')}>

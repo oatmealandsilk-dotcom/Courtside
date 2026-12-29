@@ -249,7 +249,9 @@ export default function YourSessions() {
   // Personal records (Oct 5): from 3 sessions on. The sessions holding one wear a gold "Record", the best week "Best week".
   const tennisCount = useMemo(() => sessions.filter((s) => s.userId === currentUserId && s.kind !== 'fitness').length, [sessions, currentUserId]);
   const records = useMemo(() => (currentUserId ? computeRecords(currentUserId, sessions, posts, stories) : {}), [currentUserId, sessions, posts, stories]);
-  const recordIds = useMemo(() => recordSessionIds(records), [records]);
+  // The gold marks too: a first session, or a first week, is not yet the best of anything.
+  const enoughForRecords = tennisCount >= 3;
+  const recordIds = useMemo(() => recordSessionIds(enoughForRecords ? records : {}), [records, enoughForRecords]);
   const streakNow = useMemo(() => (currentUserId ? computeStats(currentUserId, sessions, posts, stories).currentStreakDays : 0), [currentUserId, sessions, posts, stories]);
 
   // "Your week" (the weekly recap, in the app): Monday to Wednesday, until put away for that week.
@@ -287,7 +289,7 @@ export default function YourSessions() {
   // Personal records fold into one row at the summary's foot; a tap opens them under it.
   const [recordsOpen, setRecordsOpen] = useState(false);
   const recordList = Object.values(records).filter((r): r is NonNullable<typeof r> => !!r);
-  const recordsShown = tennisCount >= 3 && recordList.length > 0;
+  const recordsShown = enoughForRecords && recordList.length > 0;
   const freshRecord = recordList.some((r) => r.reached >= localDay(Date.now() - 7 * 86_400_000));
 
   // The one filled green button on the page: everything else is a white outline or words.
@@ -383,7 +385,7 @@ export default function YourSessions() {
       {/* (The last one answered, To do folds away whole, its heading with it: both used to go in one frame.) */}
       <Fold open={todo > 0}>
         <View style={styles.weekHead}>
-          <Text style={[styles.sectionTitle, styles.weekName]}>To do</Text>
+          <Text accessibilityRole="header" style={[styles.sectionTitle, styles.weekName]}>To do</Text>
           <Text style={styles.weekHours}>{todo}</Text>
         </View>
         <PlainRows>
@@ -400,8 +402,8 @@ export default function YourSessions() {
           // A week whose last session is removed folds shut as a whole, heading and all.
           <FoldAway key={start} gone={list.every((x) => leaving.has(x.id))}>
             <View style={styles.weekHead}>
-              <Text style={[styles.sectionTitle, styles.weekName]}>{weekLabel(start)}</Text>
-              {records.week?.from === start ? <View style={styles.bestWeek}><RecordPill label="Best week" /></View> : null}
+              <Text accessibilityRole="header" style={[styles.sectionTitle, styles.weekName]}>{weekLabel(start)}</Text>
+              {enoughForRecords && records.week?.from === start ? <View style={styles.bestWeek}><RecordPill label="Best week" /></View> : null}
               {/* This week's hours are the card's at the top: said once under the hand-made look (Oct 24). */}
               {onCourt && !(LESS_AI_SESSIONS && weekLabel(start) === 'This week') ? <Text style={styles.weekHours}>{duration(onCourt)} on court</Text> : null}
             </View>

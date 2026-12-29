@@ -327,7 +327,7 @@ export default function Settings() {
 
       {sections.map((section) => (
         <View key={section.title} style={styles.section}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>{section.title}</Text>
+          <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>{section.title}</Text>
           <View style={styles.card}>
             {section.rows.map((row, index) => (
               <Pressable

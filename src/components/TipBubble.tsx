@@ -49,6 +49,8 @@ export function TipBubble({ tip, words, shown, onClose, style, pointer = 'down',
     const t = setTimeout(() => setPresent(false), 420);
     return () => clearTimeout(t);
   }, [shown]);
+  // Closed and faded away on the website: out of the Tab key's and a screen reader's way too, not only out of sight.
+  const away = Platform.OS === 'web' && !shown && !catching ? styles.away : null;
   const pointerStyle = [styles.pointer, edged && styles.pointerEdged, lifted && styles.pointerLifted, pointerInset !== undefined && { marginLeft: pointerInset }, pointerRight !== undefined && { marginRight: pointerRight }];
   const body = (
     <>
@@ -77,12 +79,12 @@ export function TipBubble({ tip, words, shown, onClose, style, pointer = 'down',
     if (!shown && !present) return null;
     return (
       <Animated.View pointerEvents={shown || catching ? 'auto' : 'none'} style={[styles.room, room]}>
-        <Animated.View onLayout={measure} style={[styles.inlineWrap, style, look]}>{body}</Animated.View>
+        <Animated.View onLayout={measure} style={[styles.inlineWrap, style, look, away]}>{body}</Animated.View>
       </Animated.View>
     );
   }
   return (
-    <Animated.View pointerEvents={shown || catching ? 'auto' : 'none'} style={[styles.wrap, style, look]}>{body}</Animated.View>
+    <Animated.View pointerEvents={shown || catching ? 'auto' : 'none'} style={[styles.wrap, style, look, away]}>{body}</Animated.View>
   );
 }
 
@@ -92,6 +94,7 @@ const EDGE = 'rgba(255, 255, 255, 0.28)';
 
 const styleDefinitions = StyleSheet.create({
   wrap: { position: 'absolute', zIndex: 30, alignItems: 'center' },
+  away: { visibility: 'hidden' } as object as ViewStyle,
   // Inline: the room in the page, and the tip laid out at its top (not clipped, so its shadow is never cut off).
   room: { zIndex: 1 },
   inlineWrap: { position: 'absolute', left: 0, right: 0, top: 0, paddingVertical: 4, alignItems: 'center' },

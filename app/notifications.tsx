@@ -1,7 +1,7 @@
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { LESS_AI, LESS_AI_ROUND2 } from '@/theme/look';
 import Animated, { Easing, FadeOut, LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type TextStyle } from 'react-native';
 import { show as showToast } from '@/lib/toast';
 import { requestSection } from '@/features/navigation/swipeOrder';
@@ -11,6 +11,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Press } from '@/components/Press';
 import { Avatar, EmptyState, Screen } from '@/components/ui';
+import { reduceMotionNow } from '@/lib/useReducedMotion';
 import { FaceLink } from '@/components/FaceLink';
 import { FollowPill } from '@/components/FollowPill';
 import { TileCover } from '@/components/TileCover';
@@ -991,6 +992,7 @@ function NotificationsBody() {
                 </Animated.View>
               ) : null,
               <Animated.View key={group.key} layout={glide ? ROW_GLIDE : undefined} exiting={glide ? ROW_OUT : undefined}>
+              <RowHeight still={!glide}>
               <Pressable
                 accessibilityRole="link"
                 accessibilityLabel={`${who} ${group.kind === 'group-recap' ? preview ?? '' : verb}`}
@@ -1253,6 +1255,7 @@ function NotificationsBody() {
                     </View>
                   ) : group.unread && !onRow ? <View style={styles.dot} /> : null}
               </Pressable>
+              </RowHeight>
               </Animated.View>,
             ];
           })}
@@ -1283,6 +1286,29 @@ function CourtTile() {
 /** A row changing place glides there; one that goes fades out. */
 const ROW_GLIDE = LinearTransition.duration(240).easing(Easing.bezier(0.25, 0.8, 0.25, 1));
 const ROW_OUT = FadeOut.duration(180);
+
+/**
+ * A row that gets shorter once answered (its buttons go, its words take fewer lines) glides to its new height. In a
+ * browser ROW_GLIDE stretches a box that changes size, words and face and all; here the height itself glides, so the
+ * words stay as they are and the rows below come up with it. `still`: the page is on its way in, and a row takes its
+ * height at once. On a phone the row is as it was.
+ */
+function RowHeight({ still, children }: { still: boolean; children: React.ReactNode }) {
+  const box = useRef<View>(null);
+  const was = useRef(0);
+  // Before the row's own ROW_GLIDE and the rows below look at where they are: they find nothing moved yet.
+  useLayoutEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const el = box.current as unknown as HTMLElement | null;
+    const tall = (el?.firstElementChild as HTMLElement | null)?.offsetHeight ?? 0;
+    const from = was.current;
+    if (!el || tall === from) return;
+    was.current = tall;
+    if (still || !from || !tall || reduceMotionNow()) return;
+    el.animate([{ height: `${from}px`, overflow: 'hidden' }, { height: `${tall}px`, overflow: 'hidden' }], { duration: 240, easing: 'cubic-bezier(0.25, 0.8, 0.25, 1)' });
+  });
+  return Platform.OS === 'web' ? <View ref={box}>{children}</View> : <>{children}</>;
+}
 
 /** Accept, Decline, Message and Chat are 31pt pills: the finger gets 44pt of room above and below them. */
 const PILL_SLOP = { top: 7, bottom: 7, left: 4, right: 4 };
