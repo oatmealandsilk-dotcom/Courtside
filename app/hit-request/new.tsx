@@ -344,6 +344,8 @@ export default function NewHit() {
   const post = async () => {
     // A second tap before the first has re-drawn the button (a quick double tap) posts nothing more.
     if (!ready || !where || posting.current || scheduled) return;
+    // Out of the picked group since (or it was deleted): never put up for everyone instead.
+    if (groupOnlyId && !groupOnly) { setError('You’re not in that group anymore. Pick who can join again.'); return; }
     setSaving(true);
     setError('');
     const going = (async () => {

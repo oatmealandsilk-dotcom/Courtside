@@ -12,10 +12,18 @@ declare
     ['public.peek_hits(double precision, double precision, integer)', ' and not h.group_only', ''],
     ['public.tell_hit_matches_open()', ' or new.group_only', ''],
     ['public.tell_hit_matches_open()', ' and not h.group_only', ''],
-    ['public.tell_map_about_hit()', ' or new.group_only', '']
+    ['public.tell_map_about_hit()', ' or new.group_only', ''],
+    ['public.send_catch_up_alerts(timestamptz, boolean)', ' and not h.group_only', ''],
+    ['public.share_preview(text, text)', ' ''groupOnly'', case when h.group_only then true end,', '']
   ];
   i int;
 begin
+  -- With 277 in: the repeating ones stop too, or their next would go up for everyone.
+  if to_regclass('public.hit_repeats') is not null then
+    execute 'update public.hit_repeats r set ended_at = now(), ended_why = ''stopped''
+              where r.ended_at is null and exists (select 1 from public.hit_requests h where h.repeat_id = r.id and h.group_only)';
+    execute 'update public.hit_requests set repeat_weeks = null where group_only and repeat_weeks is not null';
+  end if;
   update public.hit_requests set cancelled = true where group_only and not cancelled and starts_at > now() - interval '1 hour';
   for i in 1 .. array_length(edits, 1) loop
     execute replace(pg_get_functiondef(edits[i][1]::regprocedure), edits[i][2], edits[i][3]);

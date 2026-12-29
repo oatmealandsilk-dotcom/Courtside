@@ -18,8 +18,9 @@
 --   guard_hit_join: refuses someone not in the group.
 --   invite_to_hit: also works on a group's hit, and leaves out anyone not in the group.
 --   peek_hits: leaves these out (a visitor with no account could not join one).
---   tell_hit_matches_open, tell_map_about_hit: no "new hit near you" alert for a hit most of them could not join.
--- The last five are changed where they stand, and this stops before changing anything if one no longer reads as expected.
+--   tell_hit_matches_open, tell_map_about_hit, send_catch_up_alerts: no "hit near you" alert for a hit most of them could not join.
+--   share_preview: a shared link says it is for a group, so its page offers no spot in it.
+-- The last seven are changed where they stand, and this stops before changing anything if one no longer reads as expected.
 
 begin;
 
@@ -29,6 +30,7 @@ begin
      or to_regprocedure('public.guard_hit_join()') is null or to_regprocedure('public.invite_to_hit(uuid, uuid[])') is null
      or to_regprocedure('public.peek_hits(double precision, double precision, integer)') is null
      or to_regprocedure('public.tell_hit_matches_open()') is null or to_regprocedure('public.tell_map_about_hit()') is null
+     or to_regprocedure('public.send_catch_up_alerts(timestamptz, boolean)') is null or to_regprocedure('public.share_preview(text, text)') is null
      or to_regprocedure('public.known_adult(uuid)') is null or to_regprocedure('public.is_blocked_between(uuid, uuid)') is null
      or to_regnamespace('private') is null
      or (select count(*) from information_schema.columns where table_schema = 'public' and
@@ -82,6 +84,8 @@ begin
     if series is not null then
       execute 'select h.group_only as closed, g.group_id as id from public.hit_requests h left join public.hit_groups g on g.hit_id = h.id
                 where h.repeat_id = $1 order by h.starts_at desc limit 1' into earlier using series;
+      -- Nothing left to learn the group from: nothing goes up either.
+      if earlier.closed is null then raise exception 'not_in_group'; end if;
       if earlier.closed then
         -- The group is gone: nothing goes up, rather than a hit open to everyone.
         if earlier.id is null then raise exception 'not_in_group'; end if;
@@ -96,6 +100,8 @@ begin
      or not exists (select 1 from public.feed_group_members m where m.group_id = want and m.user_id = new.author_id) then
     raise exception 'not_in_group';
   end if;
+  -- A hit already there keeps the group it has.
+  if exists (select 1 from public.hit_requests h where h.id = new.id) then raise exception 'not_in_group'; end if;
   insert into public.hit_groups (hit_id, group_id) values (new.id, want);
   new.group_only := true;
   return new;
@@ -137,7 +143,7 @@ $$;
 revoke all on function public.my_hit_groups(uuid[]) from public, anon;
 grant execute on function public.my_hit_groups(uuid[]) to authenticated;
 
--- ------------------------------------------------------------- 3. the five changed where they stand
+-- ------------------------------------------------------------- 3. the ones changed where they stand
 do $$
 declare
   edits constant text[][] := array[
@@ -157,7 +163,11 @@ declare
     ['public.tell_hit_matches_open()', 'and public.hit_is_open(h.id)',
        'and public.hit_is_open(h.id) and not h.group_only'],
     ['public.tell_map_about_hit()', 'if new.cancelled or new.starts_at < now() then return new; end if;',
-       'if new.cancelled or new.group_only or new.starts_at < now() then return new; end if;']
+       'if new.cancelled or new.group_only or new.starts_at < now() then return new; end if;'],
+    ['public.send_catch_up_alerts(timestamptz, boolean)', 'and coalesce(h.audience, ''everyone'') = ''everyone''',
+       'and coalesce(h.audience, ''everyone'') = ''everyone'' and not h.group_only'],
+    ['public.share_preview(text, text)', '''id'', h.id, ''startsAt'', h.starts_at,',
+       '''id'', h.id, ''groupOnly'', case when h.group_only then true end, ''startsAt'', h.starts_at,']
   ];
   i int;
   def text;
