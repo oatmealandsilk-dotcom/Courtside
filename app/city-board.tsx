@@ -194,14 +194,16 @@ export default function CityBoard() {
         : `${per ? target.gap.toFixed(1) : target.gap} to pass ${cityLabel(target.city)}`
     : board[1] ? `${per ? (mine.value - board[1].value).toFixed(1) : mine.sessions - board[1].sessions} clear of ${cityLabel(board[1])}` : 'Only city ranked yet';
   const valueOf = (c: RankedCity) => (per ? c.value.toFixed(1) : String(c.sessions));
+  // A small phone (320 wide) has room for the first half only: "57 to pass Austin · you ..." was cut.
+  const narrow = windowW < 350;
   const subOf = (c: RankedCity) => {
     if (c.id === mine?.id) {
       // "you added": yours this month, only while your month counts here (after a move it stays where it began).
-      return per || !countsHere || !mySessions || board.length === 1 ? chaseWords : `${chaseWords} · you added ${mySessions}`;
+      return narrow || per || !countsHere || !mySessions || board.length === 1 ? chaseWords : `${chaseWords} · you added ${mySessions}`;
     }
     if (per) return `${sessionsWords(c.sessions)} · ${c.players} players`;
     // A city on a run says how long it has lasted (from 2 weeks: "1 weeks running" says nothing).
-    return isHot(c) && (c.run ?? 0) >= 2 ? `${c.players} players · up ${c.run} weeks in a row` : `${c.players} players`;
+    return !narrow && isHot(c) && (c.run ?? 0) >= 2 ? `${c.players} players · up ${c.run} weeks in a row` : `${c.players} players`;
   };
 
   return (
@@ -239,7 +241,7 @@ export default function CityBoard() {
         <PinnedHead key={`${status}-${mode}`} offsetY={offsetY} viewTop={viewTop} headTop={headTop} headH={headH}>
         <View style={styles.tableHead}>
           {/* Every city listed, and how many of them are ranked (the places, and a city page's "of 15", count those only). */}
-          <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={styles.headCount}>{status === 'loading' ? ' ' : `${board.length + zeros.length} ${board.length + zeros.length === 1 ? 'city' : 'cities'}${windowW < 350 ? '' : ` · ${board.length} ranked`}`}</Text>
+          <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={styles.headCount}>{status === 'loading' ? ' ' : `${board.length + zeros.length} ${board.length + zeros.length === 1 ? 'city' : 'cities'}${narrow ? '' : ` · ${board.length} ranked`}`}</Text>
           <View style={styles.sorts} accessibilityRole="tablist" accessibilityLabel="Rank cities by">
             {([['total', 'Sessions'], ['per', 'Per player']] as const).map(([value, label]) => {
               const on = mode === value;

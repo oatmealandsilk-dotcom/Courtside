@@ -18,6 +18,7 @@ const AI_SECTIONS: ('ask' | 'plan')[] = ['ask', 'plan'];
 import { TipComposer } from '@/components/TipComposer';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { askAiCoach, fetchAiPlan, type AiCoachReply, type CoachOption } from '@/data/api';
+import { upcoming } from '@/components/tennis/PlayerCard';
 import { generatePlan } from '@/features/aiCoach/planGenerator';
 import { keepWeek, keptWeek, keptWeekNow } from '@/features/aiCoach/weekCache';
 import { useAiCoachLive, useAiCoachOn } from '@/features/aiCoach/switch';
@@ -110,11 +111,13 @@ function gameLine(p: PlayerProfile) {
  * none was (setup starts with none picked, Dec 15): word for word as before for anyone who picked one.
  */
 function profileLines(p: PlayerProfile) {
+  // The soonest still to come, as the Tournaments page has it.
+  const next = upcoming({ profile: p })[0];
   return [
     `Rating: ${p.skillSystem} ${p.rating}. ${gameLine(p)} Fitness: ${p.fitnessLevel ?? 'not given'}. ${p.sessionsPerWeek !== undefined ? `${p.sessionsPerWeek} sessions a week` : 'Sessions a week not given'}, ${yearsLine(p)}.`,
     `Goals: ${p.goals.map((g) => g.label).join('; ') || 'none set'}.`,
     `Injury and schedule notes: ${p.constraints.filter((c) => c.active).map((c) => `${c.kind}: ${c.label}`).join('; ') || 'none'}.`,
-    p.tournaments[0] ? `Next tournament: ${p.tournaments[0].name} on ${formatDate(p.tournaments[0].startsAt)}.` : 'No tournament scheduled.',
+    next ? `Next tournament: ${next.name} on ${formatDate(next.startsAt)}.` : 'No tournament scheduled.',
   ];
 }
 
@@ -271,7 +274,7 @@ function Train() {
   const styles = useThemedStyles(styleDefinitions);
   const live = useAiCoachLive();
   const { fontScale } = useWindowDimensions();
-  const { currentUser, healthHistory, integrations, coaches, users, actions } = useApp();
+  const { currentUser, healthHistory, integrations, coaches, users, blockedIds, blockedMeIds, actions } = useApp();
   // Prices are only given to the coach where paid booking is open; otherwise it suggests coaches without one.
   const paidBooking = usePaidBooking();
   // A morning reminder opens straight onto that day of the plan.
@@ -379,9 +382,10 @@ function Train() {
     }
   };
 
-  // Coaches the AI may suggest when a person would help more: real ones only.
+  // Coaches the AI may suggest when a person would help more: real ones the Coaching tab would show you, never your own
+  // page. A service is only needed where it can be booked.
   const options: CoachOption[] = coaches
-    .filter((c) => UUID.test(c.id) && c.services.length)
+    .filter((c) => UUID.test(c.id) && c.listed !== false && c.userId !== currentUser?.id && !blockedIds.includes(c.userId) && !blockedMeIds.includes(c.userId) && (!paidBooking || c.services.length))
     .map((c) => ({ id: c.id, name: users.find((u) => u.id === c.userId)?.name ?? 'Coach', specialties: c.specialties, fromCents: paidBooking ? Math.min(...c.services.map((s) => s.priceCents)) : 0 }));
 
   if (!currentUser || !plan) {
@@ -610,7 +614,7 @@ function Train() {
                 <Text style={styles.remindTitle}>Morning reminder</Text>
                 <Text style={styles.remindBody}>Today’s session at 8am on training days.</Text>
               </View>
-              <Toggle value={remind} onChange={(v) => { void toggleRemind(v); }} accessibilityLabel="Morning reminder with today’s session" />
+              <Toggle value={remind} haptic onChange={(v) => { void toggleRemind(v); }} accessibilityLabel="Morning reminder with today’s session" />
             </View>
           ) : null}
         </>
@@ -653,10 +657,10 @@ function Stat({ label, value, hint, tint }: { label: string; value: string; hint
 /** The coach's suggestion to take this to a person, with the way to them. */
 function Handoff({ coachId, line }: { coachId: string; line: string }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { coaches, users } = useApp();
+  const { coaches, users, blockedIds } = useApp();
   const coach = coaches.find((c) => c.id === coachId);
   const user = users.find((u) => u.id === coach?.userId);
-  if (!coach) return null;
+  if (!coach || blockedIds.includes(coach.userId)) return null;
   return (
     <Press accessibilityRole="link" onPress={() => router.push(`/coach/${coach.id}`)} style={styles.handoff}>
       <Avatar name={user?.name ?? 'Coach'} seed={user?.avatarSeed ?? coach.id} uri={user?.avatarUrl} size={36} />

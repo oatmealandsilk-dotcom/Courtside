@@ -139,7 +139,7 @@ export function ThreadReply({ answer, thread, askerId, depth = 0, preview = fals
         </Press>
         <PlayerName userId={responder?.id} style={styles.answerName}>{responder?.name ?? 'Unknown'}</PlayerName><OfficialCheck userId={responder?.id} size={12} style={styles.flame} />
         <StreakFlame days={streak} size="small" style={styles.flame} />
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.time}>{relativeTime(answer.createdAt)}</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.time}>{relativeTime(answer.createdAt)}</Text>
         {askerId && answer.authorId === askerId ? <View style={styles.op}><Text maxFontSizeMultiplier={TextScale.BODY} style={styles.opText}>OP</Text></View> : null}
         {answer.fromCoach && <Ionicons name="shield-checkmark" size={14} color={colors.brand}/>}
         {collapsed ? <Press accessibilityRole="button" accessibilityLabel={`Expand reply by ${name}`} onPress={expand} hitSlop={12} style={styles.expand}>
@@ -198,7 +198,8 @@ export function ThreadReply({ answer, thread, askerId, depth = 0, preview = fals
 const styleDefinitions = StyleSheet.create({
   questionCard: { gap: spacing.md, borderWidth: 0, borderRadius: 0, backgroundColor: colors.bg, paddingHorizontal: 0, paddingBottom: 24, borderBottomWidth: 1, borderBottomColor: colors.border },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
-  time: { ...typography.small, color: colors.textFaint },
+  // A long name gives way to it: "Dec 28" never breaks in two.
+  time: { ...typography.small, color: colors.textFaint, flexShrink: 0 },
   op: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6, backgroundColor: colors.brandDim },
   opText: { fontSize: 10, ...font('700'), letterSpacing: 0.4, color: colors.brand },
   title: { ...typography.title, color: colors.text, lineHeight: 28 },

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -97,6 +97,9 @@ export default function AdminInvites() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [open, setOpen] = useState<InviteSummaryRow | null>(null);
+  // Whose people are open now, for an answer that comes in after they were left.
+  const openNow = useRef<string | null>(null);
+  openNow.current = open?.id ?? null;
   const [people, setPeople] = useState<InviteeRow[] | null>(null);
   // What didn't come, if anything: said with Try again, never as "No invites yet" or "Nobody here".
   const [failed, setFailed] = useState<'list' | 'people' | null>(null);
@@ -128,7 +131,12 @@ export default function AdminInvites() {
     setPeople(null);
     setFailed(null);
     if (!isSupabaseConfigured) { setPeople(demoInviteeRows(row.id)); return; }
-    try { setPeople(await remote.fetchInvitees(row.id)); } catch { setFailed('people'); }
+    try {
+      const got = await remote.fetchInvitees(row.id);
+      if (openNow.current === row.id) setPeople(got);
+    } catch {
+      if (openNow.current === row.id) setFailed('people');
+    }
   }, []);
 
   if (!currentUser?.isAdmin) {
@@ -170,7 +178,8 @@ export default function AdminInvites() {
           haptics.commit();
           showToast({ title: `${dollars(total)} to @${row.handle} recorded`, icon: 'checkmark-circle-outline' });
         } catch (e) {
-          setError(e instanceof Error ? e.message : 'That didn’t save. Try again.');
+          // A toast, seen however far down the row is: the line at the top is cleared as the list loads again.
+          showToast({ title: 'Not marked paid', body: e instanceof Error ? e.message : 'Try again.', icon: 'alert-circle-outline', long: true });
         } finally {
           setBusy(null);
           if (isSupabaseConfigured) await load();
@@ -393,7 +402,9 @@ export default function AdminInvites() {
         </>
       )}
 
-      {/* The rules, a paragraph each, each led by what it is about. */}
+      {/* The rules, a paragraph each, each led by what it is about. With the list, not before it: drawn under the wheel
+          they filled the page and were then thrown off it as the list landed. */}
+      {rows === null ? null : <>
       <DottedRule />
       <View style={styles.rules}>
         <Text style={styles.section}>How pay works</Text>
@@ -414,6 +425,7 @@ export default function AdminInvites() {
           Everyone else who has invited people is listed with counts only.
         </Text>
       </View>
+      </>}
     </Screen>
   );
 }

@@ -180,7 +180,7 @@ export function ActivitiesStart({ topInset, bottomInset, nearCount, sessions = 0
                   <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
                     {/* The name has the whole first line; the rating sits with the reason on the second, so names are not cut short. */}
                     <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personName} numberOfLines={1}>{user.name}</Text>
-                    <View style={styles.personMeta}><LevelPill profile={user.profile} userId={user.id} small /><Text style={styles.reason} numberOfLines={1}>{reason}</Text></View>
+                    <View style={styles.personMeta}><LevelPill profile={user.profile} userId={user.id} small /><Text style={styles.reason} numberOfLines={2}>{reason}</Text></View>
                   </View>
                 </Press>
                 <FollowPill small soft={LESS_AI_ROUND2} following={followingIds.includes(user.id)} userId={user.id} onPress={() => follow(user)} name={user.name.split(' ')[0]} />
@@ -249,7 +249,8 @@ const styleDefinitions = StyleSheet.create({
   person: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 10 },
   personTap: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   personName: { ...typography.bodyStrong, color: colors.text, flexShrink: 1 },
-  personMeta: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  // Why they are here goes under the rating where it does not fit beside it ("L…" said nothing).
+  personMeta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 2 },
   reason: { ...typography.small, color: colors.textMuted, flexShrink: 1 },
   more: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingTop: spacing.sm },
   moreText: { ...typography.small, color: colors.textFaint },

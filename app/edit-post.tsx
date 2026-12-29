@@ -1,7 +1,7 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Press } from '@/components/Press';
@@ -19,6 +19,7 @@ import { notKnownAdult } from '@/features/players/age';
 import { openPlacePicker } from '@/features/places/picker';
 import { TagPlayers } from '@/components/TagPlayers';
 import { EditPhotos } from '@/features/posts/EditPhotos';
+import { hasMedia, hasMoreThanMedia } from '@/features/posts/postMedia';
 import { Button, EmptyState, Field, Toggle } from '@/components/ui';
 import { canBeFeatured } from '@/features/compose/featuring';
 import * as haptics from '@/lib/haptics';
@@ -64,6 +65,8 @@ export default function EditPost() {
   // the server clears it too, migration 191): a place says where a minor plays.
   const placeOk = !!currentUser && !notKnownAdult(currentUser);
   const pickPlace = (typed: string) => openPlacePicker((value, picked) => { setLocation(value); setCourt(courtOk ? picked ?? null : null); }, typed);
+  // A page opened from it is in front: the Tab key and Escape are that page's then.
+  const focused = useIsFocused();
   const [closeSignal, setCloseSignal] = useState(0);
   // Opened before the post had loaded (a reload, a link): the fields fill in
   // once, when it arrives, and Save stays off until then, so saving can
@@ -150,7 +153,9 @@ export default function EditPost() {
       || (!!health && available.length > 0 && !sameShare(chosenShare(health, available), postShare(post.session)))
       || (featurable && feature !== (post.featureOk !== false))
     );
-  const canSave = filled && mine && dirty && (isQuestion ? title.trim().length >= 3 : true);
+  // Its words taken away with no picture, session or match on it: nothing would be left, so Save waits for some.
+  const emptied = !!post && !!startBody && !hasMedia(post) && !hasMoreThanMedia({ ...post, body: postBody });
+  const canSave = filled && mine && dirty && (isQuestion ? title.trim().length >= 3 : !emptied);
   // A quick second tap on Save would ask twice.
   const [checking, setChecking] = useState(false);
   const save = () => {
@@ -172,7 +177,7 @@ export default function EditPost() {
   };
 
   return (
-    <DragSheet fitContent
+    <DragSheet fitContent active={focused}
       closeSignal={closeSignal}
       onDismissed={() => goBack()}
       peekFraction={0.72}
@@ -230,7 +235,7 @@ export default function EditPost() {
                 accessibilityRole="switch"
                 accessibilityState={{ checked: feature }}
                 accessibilityLabel="Let CourtSide feature this on its Instagram"
-                onPress={() => setFeature((on) => !on)}
+                onPress={() => { (feature ? haptics.untap : haptics.tap)(); setFeature((on) => !on); }}
                 // The row is the switch: the toggle only shows its state, so one tap flips it once.
                 accessory={<View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><Toggle value={feature} onChange={setFeature} /></View>}
               />
@@ -240,7 +245,7 @@ export default function EditPost() {
         {filled && mine ? (
           <>
             <Button label="Save" onPress={save} disabled={!canSave} loading={checking} full />
-            <Text style={styles.note}>It will say “Edited” next to the date.</Text>
+            <Text style={styles.note}>{emptied ? 'Write something to save it.' : 'It will say “Edited” next to the date.'}</Text>
           </>
         ) : null}
       </ScrollView>

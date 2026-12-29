@@ -20,6 +20,7 @@ import { LockBadge, LockNote } from '@/features/messages/LockNote';
 import { GrowRoom } from '@/features/messages/ChatBits';
 import { useRestKey } from '@/components/ui/restMotion';
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
+import { usePopUpFocus } from '@/lib/popUpFocus';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import type { User } from '@/data/types';
 import { backToPage, goBack, isChatOf, nothingHalfWritten } from '@/lib/goBack';
@@ -189,6 +190,9 @@ export default function NewMessage() {
     const out = node(backdrop)?.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: 150, easing: 'ease-in', fill: 'forwards' });
     if (out) out.onfinish = () => goBack('/messages'); else goBack('/messages');
   };
+  // The box on a computer, for a keyboard: Tab stays in it, Escape closes it (from the To box too), and the focus goes back
+  // to the button that opened it.
+  usePopUpFocus(box, isPhone ? undefined : { into: true, keep: true, escape: close });
   const firstName = (u?: User) => u?.name.trim().split(/\s+/)[0] ?? 'They';
   // How notes name people: a first name, with the @handle when it's shared.
   const namesOf = (ids: string[]) => ids.map((id) => users.find((u) => u.id === id)).filter((u): u is User => !!u).map((u) => named(u, users));
@@ -354,7 +358,7 @@ export default function NewMessage() {
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name} numberOfLines={1}>{name}</Text>
                 {/* A named group says who is in it; an unnamed one is already called by its people. */}
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.handle} numberOfLines={1}>
-                  {conversation.title && people.length ? people.map((p) => p.name.split(' ')[0]).join(', ') : `${conversation.participantIds.length} members`}
+                  {conversation.title && people.length ? people.map((p) => p.name.split(' ')[0]).join(', ') : conversation.participantIds.length === 1 ? 'Just you' : `${conversation.participantIds.length} members`}
                 </Text>
               </View>
               <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />

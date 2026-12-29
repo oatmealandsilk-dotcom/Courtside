@@ -13,7 +13,7 @@ import { shownName } from '@/features/people/shownName';
 import { thenWords } from '@/features/practiceGroup/GroupNumber';
 import { along, hoursSpoken, hoursWords, shortDay, sum } from '@/features/practiceGroup/hours';
 import { pictureOf, useMemories } from '@/features/practiceGroup/useMemories';
-import { useGroupHours } from '@/features/practiceGroup/usePracticeGroup';
+import { useGroupHours, usePracticeGroup } from '@/features/practiceGroup/usePracticeGroup';
 import { inWords } from '@/lib/format';
 import { goBack } from '@/lib/goBack';
 import { useLightStatusWhileFocused } from '@/lib/statusBarStyle';
@@ -34,6 +34,8 @@ export default function GroupMemory() {
   // The page's own size: on a computer the menu beside it takes some of the window.
   const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
   const insets = useSafeAreaInsets();
+  // Its hours are only read once your practice group is known: asked here too, for this page opened by its address.
+  usePracticeGroup();
   const read = useGroupHours();
   const hours = read && read !== 'off' && read.groupId === groupId ? read : null;
   const { memories, ready } = useMemories(groupId);

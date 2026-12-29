@@ -91,7 +91,7 @@ function Known({ system, rating, onSystem, onRating }: { system: System; rating:
  * Your level, then how long you have played, over the court just picked: four plain answers each, and a tap on one goes
  * on to the next question, the court coming a little closer each time.
  */
-export function TapPick({ count, title, startAt, system, rating, picked, years, note, onSystem, onRating, onYears, onBack, onDone }: {
+export function TapPick({ count, title, startAt, system, rating, picked, years, note, onSystem, onRating, onYears, onBack, backRef, onDone }: {
   count: SetupCount | null;
   title: string;
   /** Coming back from the page after: the second question, the one just left. */
@@ -106,6 +106,8 @@ export function TapPick({ count, title, startAt, system, rating, picked, years, 
   onRating: (next: number) => void;
   onYears: (next: number) => void;
   onBack: () => void;
+  /** Handed this page's own way back, for the browser's Back (the page around it holds that). */
+  backRef?: { current: (() => void) | null };
   onDone: () => void;
 }) {
   const styles = useThemedStyles(styleDefinitions);
@@ -137,6 +139,7 @@ export function TapPick({ count, title, startAt, system, rating, picked, years, 
   const rise = (i: number) => (still ? undefined : FadeInDown.delay(60 + i * 55).duration(420).easing(EASE_OUT));
   const back = () => { drop(); if (knows) setKnows(false); else if (at === 'years') show('level'); else onBack(); };
   useAndroidBack(() => { back(); return true; }, useOnCourt());
+  if (backRef) backRef.current = back;
   const rows = at === 'level'
     ? LEVELS.map((l, i) => ({ key: l.name, name: l.name, line: l.line as string | undefined, on: i === level, pick: () => { if (early()) return; tap(); onSystem('NTRP'); onRating(l.rating); then(() => show('years')); } }))
     : YEARS_PLAYED.map((y) => ({ key: y.name, name: y.name, line: undefined as string | undefined, on: y.value === years, pick: () => { if (early()) return; tap(); onYears(y.value); then(onDone); } }));

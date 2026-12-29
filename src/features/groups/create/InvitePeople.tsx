@@ -85,12 +85,14 @@ export function InvitePeople({ groupId, groupName, picked, onPicked }: {
   const link = shareLink('group', groupId, currentUser?.handle);
   const here = feedGroups.find((g) => g.id === groupId);
   const inGroup = new Set(here?.members.map((m) => m.id) ?? []);
+  // Who was in it as this opened: under everyone you can still invite, or the list began with people already in.
+  const inAtOpen = useRef(inGroup);
   // Already asking to join (an admin sees the requests): Approve on the group's page lets them in, so not invited too.
   const asking = new Set(here?.requests ?? []);
   const sentHere = new Set(feedGroupInvitesLive ? feedGroupSentInvites[groupId] ?? [] : []);
 
   // Suggested: people you follow who follow you back, then people who follow you; then the rest
-  // you follow. In each, the people you talk to most first, then by name.
+  // you follow. In each, the people you talk to most first, then by name; those already in the group last.
   const { suggested, following } = useMemo(() => {
     const recent = [...conversations].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)).flatMap((c) => c.participantIds.filter((p) => p !== currentUserId));
     const rank = (u: User) => { const i = recent.indexOf(u.id); return i < 0 ? 9999 : i; };
@@ -102,7 +104,8 @@ export function InvitePeople({ groupId, groupName, picked, onPicked }: {
     const mutual = followingIds.filter((id) => followMe.has(id)).map((id) => byId.get(id)).filter(ok).sort(order);
     const fans = [...followMe].filter((id) => !iFollow.has(id)).map((id) => byId.get(id)).filter(ok).sort(order);
     const rest = followingIds.filter((id) => !followMe.has(id)).map((id) => byId.get(id)).filter(ok).sort(order);
-    return { suggested: [...mutual, ...fans], following: rest };
+    const inLast = (list: User[]) => [...list.filter((u) => !inAtOpen.current.has(u.id)), ...list.filter((u) => inAtOpen.current.has(u.id))];
+    return { suggested: inLast([...mutual, ...fans]), following: inLast(rest) };
   }, [users, followingIds, followEdges, blockedIds, conversations, currentUserId]);
   const people = useMemo(() => [...suggested, ...following], [suggested, following]);
   // The chat locks the app already knows about are asked about again as the step opens.

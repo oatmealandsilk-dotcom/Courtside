@@ -340,7 +340,7 @@ const ScreenBody = React.memo(function ScreenBody({
   // buttons on the right staying on the title's line in round glass, over a thin frost that slides in behind the clock.
   // The page's room under the top (fadeH) and its start are exactly the faded top's.
   const float = fade && isFloatVersion(TOP_FADE_NOW);
-  const [fadeH, setFadeH] = useState(() => insets.top + (fadeRow ? 113 : subtitle ? 92 : 70));
+  const [fadeH, setFadeH] = useState(() => insets.top + (fadeRow ? 113 : subtitle ? 92 : slimRowHold ? 74 : 70));
   const [topH, setTopH] = useState(() => insets.top + (topBelow ? 113 : subtitle ? 92 : 70));
   const [titleBox, setTitleBox] = useState<{ w: number; h: number } | null>(null);
   const [rightW, setRightW] = useState(ROUND);
@@ -366,6 +366,17 @@ const ScreenBody = React.memo(function ScreenBody({
   const floatPageY = floatY ?? floatOwnY;
   const floatUnder = rowMid + ROUND / 2;
   const floatCtx = React.useMemo<FloatTop | null>(() => (float && !floatY ? { y: floatOwnY, under: floatUnder, room: fadeH } : null), [float, floatY, floatOwnY, floatUnder, fadeH]);
+  // In a browser the top is measured before it is first painted: its height is only guessed above, and onLayout answers a
+  // frame late, so the page under it moved as it opened (by 4 where the buttons make the row taller than the title).
+  const topEl = useRef<unknown>(null);
+  const titleBoxEl = useRef<unknown>(null);
+  useLayoutEffect(() => {
+    if (Platform.OS !== 'web' || !fade) return;
+    const h = Math.round((topEl.current as HTMLElement | null)?.offsetHeight ?? 0);
+    if (h > 0) setFadeH(h);
+    const t = titleBoxEl.current as HTMLElement | null;
+    if (t && t.offsetHeight > 0) setTitleBox((was) => was ?? { w: t.offsetWidth, h: t.offsetHeight });
+  }, [fade]);
   // The page's own height. A short page must still be able to scroll past the
   // pull strip, or it rests on the strip and its disc shows for good.
   const [viewH, setViewH] = useState(0);
@@ -935,13 +946,13 @@ const ScreenBody = React.memo(function ScreenBody({
     <>
       {/* The title, its line under it (Profile's @handle) and the room of a row of the page's own (fadeRow): part of the
           page, so it takes no touch; a screen reader still reads the title. */}
-      <Reanimated.View testID="float-title" pointerEvents="none" style={[styles.slimLayer, floatTitleMove]} onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== fadeH) setFadeH(h); }}>
+      <Reanimated.View ref={topEl as never} testID="float-title" pointerEvents="none" style={[styles.slimLayer, floatTitleMove]} onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== fadeH) setFadeH(h); }}>
         <View style={{ paddingTop: insets.top }}>
           <View style={[styles.header, headerBelow !== undefined ? { paddingBottom: headerBelow } : null]}>
             {/* At the row's top, not the middle of a row held taller than it (slimRowHold): the buttons are centred on the
                 title from there (rowMid), and on a 320 wide phone its smaller title sat 7 lower than them. */}
             <View style={[styles.headerText, styles.headerTextTop]}>
-              <View style={styles.slimTitle} onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; setTitleBox((was) => (was && was.w === w && was.h === h ? was : { w, h })); }}>{titleText}</View>
+              <View ref={titleBoxEl as never} style={styles.slimTitle} onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; setTitleBox((was) => (was && was.w === w && was.h === h ? was : { w, h })); }}>{titleText}</View>
               {subtitle ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.subtitle}>{subtitle}</Text> : null}
             </View>
             {/* Where the buttons are (they float over this, in their rounds), so a long title keeps clear of them; and
@@ -1074,7 +1085,7 @@ const ScreenBody = React.memo(function ScreenBody({
       {slimLayer}
       {floatLayer}
       {fade && !float ? (
-        <View pointerEvents="box-none" style={styles.slimLayer} onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== fadeH) setFadeH(h); }}>
+        <View ref={topEl as never} pointerEvents="box-none" style={styles.slimLayer} onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== fadeH) setFadeH(h); }}>
           <TopFade status={insets.top} top={fadeH} />
           <View pointerEvents="box-none" style={{ paddingTop: insets.top }}>
             {headerWrapper ? headerWrapper(header) : header}

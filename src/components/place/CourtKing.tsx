@@ -12,7 +12,7 @@ import { Avatar } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
 import type { CourtKings, ID, User } from '@/data/types';
 import { useTennisFlags } from '@/features/activity/useTennisFlags';
-import { localDay } from '@/features/practice/stats';
+import { localDay, previous } from '@/features/practice/stats';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, radius, spacing, typography, withAlpha } from '@/theme';
@@ -28,7 +28,7 @@ export function courtShortName(name: string): string {
 function lastWin(day: string | undefined, now = new Date()): string {
   if (!day) return '';
   if (day === localDay(now)) return 'today';
-  if (day === localDay(now.getTime() - 86_400_000)) return 'yesterday';
+  if (day === previous(localDay(now))) return 'yesterday';
   const d = new Date(`${day}T12:00:00`);
   return now.getTime() - d.getTime() < 6 * 86_400_000
     ? d.toLocaleDateString(undefined, { weekday: 'long' })

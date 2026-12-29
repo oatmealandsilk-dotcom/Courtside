@@ -60,13 +60,21 @@ function flat(p,z){var w=512*Math.pow(2,z),s=Math.sin(p.lat*Math.PI/180);return{
 function apart(all,z,gap,most){var out=[];all.forEach(function(c,i){var q=flat(c,z),j,k;for(j=0;j<out.length;j++){k=out[j];var dx=k.x-q.x,dy=k.y-q.y;if(dx*dx+dy*dy<gap*gap){k.n+=c.count||0;return}}
   if(out.length<most)out.push({i:i,x:q.x,y:q.y,lat:c.lat,lng:c.lng,name:c.name||'',n:c.count||0})});return out}
 function shapes(a,more){return{type:'FeatureCollection',features:a.map(function(d,i){return{type:'Feature',id:i+1,properties:more(d,i),geometry:{type:'Point',coordinates:[d.lng,d.lat]}}})}}
-// Each spot grows in on its own moment ('d', 0 to 1), by the map's own feature state: nothing is laid out again.
+// Each spot comes in on its own moment ('d', 0 to 1), by the map's own feature state: nothing is laid out again.
 function rise(src,ds,ms){cancelAnimationFrame(raf[src]);if(o.still)ms=0;var t0=0,each=ms?320/(ms+320):1;
   function step(t){if(!t0)t0=t;var p=ms?Math.min(1,(t-t0)/(ms+320)):1;
     if(dead)return;
     ds.forEach(function(d,i){var u=Math.max(0,Math.min(1,(p-d*(1-each))/each));u=1-Math.pow(1-u,3);try{map.setFeatureState({source:src,id:i+1},{up:u})}catch(e){}});
     if(p<1)raf[src]=requestAnimationFrame(step)}
   if(ms)raf[src]=requestAnimationFrame(step);else step(1)}
+var dark=parseInt(o.colors.edge.slice(1,3),16)<128;
+// 14 by 20 points in a picture of 22 by 28 (room for its shadow), three times as sharp.
+function mini(){var S=3,c=document.createElement('canvas');c.width=22*S;c.height=28*S;var g=c.getContext('2d'),x=4,y=4,w=14,h=20,q=2.5;g.scale(S,S);
+  g.shadowColor='rgba(0,0,0,.2)';g.shadowBlur=3*S;g.shadowOffsetY=S;g.fillStyle=o.colors.dot;
+  g.beginPath();g.moveTo(x+q,y);g.arcTo(x+w,y,x+w,y+h,q);g.arcTo(x+w,y+h,x,y+h,q);g.arcTo(x,y+h,x,y,q);g.arcTo(x,y,x+w,y,q);g.closePath();g.fill();
+  g.shadowColor='transparent';g.strokeStyle=dark?o.colors.edge:'#FFFFFF';g.lineWidth=.9;
+  g.beginPath();g.rect(6.5,6.5,9,15);g.moveTo(5,14);g.lineTo(17,14);g.moveTo(11,10);g.lineTo(11,18);g.stroke();
+  return g.getImageData(0,0,c.width,c.height)}
 var UP=['coalesce',['feature-state','up'],0];
 function build(){
   var labels,ls=map.getStyle().layers,i,font=['Noto Sans Regular'];
@@ -76,31 +84,36 @@ function build(){
   map.addSource('cs-towns',{type:'geojson',data:shapes(lights,function(){return{}})});
   map.addSource('cs-courts',{type:'geojson',data:shapes([],null)});
   var z=o.wide.zoom,gone=function(v){return['interpolate',['linear'],['zoom'],z+1.2,['*',v,UP],z+3.2,0]};
-  map.addLayer({id:'cs-town-glow',type:'circle',source:'cs-towns',paint:{'circle-color':o.colors.dot,'circle-radius':11,'circle-blur':1,'circle-opacity':gone(0.34)}},labels);
+  map.addLayer({id:'cs-town-glow',type:'circle',source:'cs-towns',paint:{'circle-color':o.colors.dot,'circle-radius':11,'circle-blur':1,'circle-opacity':gone(dark?0.34:0)}},labels);
   map.addLayer({id:'cs-town',type:'circle',source:'cs-towns',paint:{'circle-color':o.colors.dot,'circle-radius':['*',2.6,UP],'circle-opacity':gone(1)}},labels);
-  map.addLayer({id:'cs-court-glow',type:'circle',source:'cs-courts',paint:{'circle-color':o.colors.dot,'circle-radius':['*',['get','r'],2.6],'circle-blur':1,'circle-opacity':['*',0.28,UP]}},labels);
-  map.addLayer({id:'cs-court',type:'circle',source:'cs-courts',paint:{'circle-color':o.colors.dot,'circle-radius':['*',['get','r'],UP],'circle-stroke-color':o.colors.edge,'circle-stroke-width':['*',1.5,UP]}},labels);
+  // Each place to play is a small court seen from above, all one size (Dec 29, owner, of dots, courts and numbers: "Little
+  // courts"; the ringed, glowing dots before it "kinda look disgusting").
+  map.addImage('cs-mini',mini(),{pixelRatio:3});
+  map.addLayer({id:'cs-court',type:'symbol',source:'cs-courts',layout:{'icon-image':'cs-mini','icon-allow-overlap':true,'icon-ignore-placement':true},paint:{'icon-opacity':UP}},labels);
   // The town flown to: one light to follow all the way down, gone as its courts come up around it.
   map.addSource('cs-aim',{type:'geojson',data:shapes([],null)});
   map.addLayer({id:'cs-aim-glow',type:'circle',source:'cs-aim',paint:{'circle-color':o.colors.dot,'circle-radius':26,'circle-blur':1,'circle-opacity':0}},labels);
   map.addLayer({id:'cs-aim',type:'circle',source:'cs-aim',paint:{'circle-color':o.colors.dot,'circle-radius':5,'circle-opacity':0,'circle-stroke-color':o.colors.edge,'circle-stroke-width':1.5,'circle-stroke-opacity':0}},labels);
-  // Unseen, over every dot, and placed before the courts' names: one is laid where no dot is. Both after the cities' own, which never give way.
-  map.addImage('cs-none',{width:18,height:18,data:new Uint8Array(18*18*4)});
+  // Unseen, over every court, and placed before the courts' names: one is laid where no court is. Both after the cities' own, which never give way.
+  map.addImage('cs-none',{width:16,height:22,data:new Uint8Array(16*22*4)});
   map.addLayer({id:'cs-court-room',type:'symbol',source:'cs-courts',layout:{'icon-image':'cs-none','icon-allow-overlap':true,'icon-padding':0}},map.getLayer('label_city')?'label_city':undefined);
   map.addLayer({id:'cs-court-name',type:'symbol',source:'cs-courts',filter:['has','label'],layout:{'text-field':['format',['get','label'],{},'\\n',{},['get','sub'],{'font-scale':0.86,'text-color':o.colors.quiet}],'text-font':font,'text-size':12,'text-max-width':9,'text-line-height':1.25,'text-variable-anchor':['top','bottom'],'text-radial-offset':1.3,'text-justify':'auto','text-padding':3,'symbol-sort-key':['get','rank']},
     paint:{'text-color':o.colors.ink,'text-halo-color':o.colors.edge,'text-halo-width':1.6,'text-opacity':0,'text-opacity-transition':{duration:o.still?0:420,delay:0}}},'cs-court-room');
 }
 function aim(on){if(o.still)return;try{if(on)map.getSource('cs-aim').setData(shapes([at],function(){return{}}));
-  [['cs-aim','circle-opacity',1],['cs-aim','circle-stroke-opacity',1],['cs-aim-glow','circle-opacity',0.4]].forEach(function(l){map.setPaintProperty(l[0],l[1]+'-transition',{duration:on?260:520,delay:0});map.setPaintProperty(l[0],l[1],on?l[2]:0)})}catch(e){}}
+  [['cs-aim','circle-opacity',1],['cs-aim','circle-stroke-opacity',1],['cs-aim-glow','circle-opacity',dark?0.4:0.16]].forEach(function(l){map.setPaintProperty(l[0],l[1]+'-transition',{duration:on?260:520,delay:0});map.setPaintProperty(l[0],l[1],on?l[2]:0)})}catch(e){}}
 function names(on){try{map.setPaintProperty('cs-court-name','text-opacity',on?1:0)}catch(e){}}
-// The town's courts, from its middle outward: a bigger dot for more courts, and the biggest few by name.
+// The town's courts, from its middle outward, the biggest few by name.
 function show(){
   if(dead||!up||!landed||!at||!list.length)return;
-  var a=apart(list.slice().sort(function(p,q){return q.count-p.count}),o.zoom,22,60),c=flat(at,o.zoom),far=1;
+  var a=apart(list.slice().sort(function(p,q){return q.count-p.count}),o.zoom,27,60),c=flat(at,o.zoom),far=1;
   a.forEach(function(d){d.d=Math.sqrt(Math.pow(d.x-c.x,2)+Math.pow(d.y-c.y,2));if(d.d>far)far=d.d});
+  // Only those the map is clear at: none half faded into the page, or cut by the screen's side.
+  var bx=map.getContainer(),hw=bx.clientWidth/2-14,hh=(bx.clientHeight-o.pad.top-o.pad.bottom)/2;
+  a=a.filter(function(d){return Math.abs(d.x-c.x)<hw&&d.y-c.y>58-hh&&d.y-c.y<hh-34});
   a.sort(function(p,q){return q.n-p.n});
   map.removeFeatureState({source:'cs-courts'});var said={},most=0,box=map.getContainer(),inX=box.clientWidth/2-64,inY=(box.clientHeight-o.pad.top-o.pad.bottom)/2-44;
-  map.getSource('cs-courts').setData(shapes(a,function(d,i){var p={r:Math.min(10,3.9+1.3*Math.sqrt(d.n||1)),rank:i};if(most<6&&Math.abs(d.x-c.x)<inX&&Math.abs(d.y-c.y)<inY&&d.name&&d.name!=='Tennis courts'&&d.n>1&&!said[d.name]){said[d.name]=1;most++;p.label=d.name;p.sub=d.n+' courts'}return p}));
+  map.getSource('cs-courts').setData(shapes(a,function(d,i){var p={rank:i};if(most<6&&Math.abs(d.x-c.x)<inX&&Math.abs(d.y-c.y)<inY&&d.name&&d.name!=='Tennis courts'&&d.n>1&&!said[d.name]){said[d.name]=1;most++;p.label=d.name;p.sub=d.n+' courts'}return p}));
   rise('cs-courts',a.map(function(d){return d.d/far}),620);
   setTimeout(function(){if(landed&&!dead)names(true)},o.still?0:560);
 }

@@ -24,6 +24,7 @@ import { canShrinkVideo, shrinkVideo } from '@/lib/shrinkVideo';
 import { tooBigReason } from '@/lib/uploads';
 import { blankVideoLocation } from '@/lib/videoLocation';
 import { noteStep } from '@/lib/crashReporting';
+import { caloriesEaten } from '@/lib/integrations';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Crypto from 'expo-crypto';
 import type { MyRepeat } from '@/features/hits/repeat';
@@ -111,7 +112,8 @@ export interface InviteSummaryRow {
  */
 export interface MyInviter { id?: ID; handle?: string; name?: string; canSet: boolean; suggested?: string }
 export type InviteCodeResult =
-  | { ok: true; id: ID; handle: string; followed: boolean; error?: undefined }
+  /** `asked`: a private account, so the follow is a request they answer. */
+  | { ok: true; id: ID; handle: string; followed: boolean; asked?: boolean; error?: undefined }
   | { ok?: undefined; error: 'not-found' | 'self' | 'already' | 'too-late' | 'offline'; handle?: string };
 /**
  * "Who invited you?" (migration 261): who a typed code or link would credit, before it is saved. 'closed': this
@@ -688,6 +690,8 @@ export type LoadedData = Omit<RemoteData, LoadedPart> & Partial<Pick<RemoteData,
   chatsPartial?: true;
   /** The threads came, but not their polls (or not your votes in them). */
   pollsMissed?: true;
+  /** The Instants came, but not the comments under them. */
+  storyCommentsMissed?: true;
 };
 /** The rows of one read: none on a database without that table yet, undefined when it could not be read. */
 function partOf<T>(read: { data: unknown; error: unknown }): T[] | undefined {
@@ -1732,6 +1736,7 @@ export async function fetchRemote(me: ID): Promise<LoadedData> {
       ...storyRows.flatMap((row) => (row.story_comments ?? []).map(toStoryComment)),
     ],
     stories: storyRows.map(toStory),
+    ...(stories === storiesTry ? null : { storyCommentsMissed: true as const }),
     followingIds: edges.filter((e) => e.follower_id === me).map((e) => e.following_id),
     followEdges: edges.map((e) => ({ followerId: e.follower_id, followingId: e.following_id })),
     savedPostIds: postRows.filter((row) => (row.post_saves ?? []).some((s) => s.user_id === me)).map((row) => row.id),
@@ -1978,6 +1983,8 @@ export interface ReportedItem {
   body: string; picture?: string; removed: boolean; reason?: TakedownReason;
   /** A carousel post's photos, cover first (two or more), so a moderator sees every one, not just the cover. */
   photos?: string[];
+  /** Its videos' addresses, to watch from the report: the picture is only their cover. */
+  videos?: string[];
   /** What it sits under, so the report opens it in place: a comment's post or Instant, a reply's thread or coach question. */
   parentId?: ID;
   /** A comment on an Instant (story_comments), not on a post: its own kind to take down. */
@@ -2368,10 +2375,14 @@ export const remote = {
     if (error) fail('coaching request save')(error);
     return refusedFor(error);
   },
-  async markNotificationsRead(ids: ID[]) {
-    if (!ids.length) return;
-    const { error } = await need().from('notifications').update({ read: true }).in('id', ids);
-    if (error) fail('notification read')(error);
+  /** Resolves whether it saved. A hundred at a time: one long list of ids makes a web address the database refuses. */
+  async markNotificationsRead(ids: ID[]): Promise<boolean> {
+    let ok = true;
+    for (let i = 0; i < ids.length; i += 100) {
+      const { error } = await need().from('notifications').update({ read: true }).in('id', ids.slice(i, i + 100));
+      if (error) { fail('notification read')(error); ok = false; }
+    }
+    return ok;
   },
   /**
    * Files a report. With `returnId` (an admin's own report: nobody else may
@@ -2617,12 +2628,13 @@ export const remote = {
     return 'failed';
   },
 
-  /** One message by its id (a reply's original, from further back than the chat has loaded); null when it is gone or not yours to read. */
-  async fetchMessage(me: ID, messageId: ID): Promise<Message | null> {
+  /** One message by its id (a reply's original, from further back than the chat has loaded), marked as the chat's own are. 'gone' when it is not there or not yours to read; null when there was no answer. */
+  async fetchMessage(me: ID, messageId: ID): Promise<Message | 'gone' | null> {
     const { data, error } = await need().from('messages').select('*').eq('id', messageId).maybeSingle();
-    if (error || !data) return null;
+    if (error) return null;
+    if (!data) return 'gone';
     const row = data as MessageRow;
-    return toConversations(me, [{ id: row.conversation_id, updated_at: row.created_at }], [row]).messages[0] ?? null;
+    return (await markHeld(me, toConversations(me, [{ id: row.conversation_id, updated_at: row.created_at }], [row]).messages))[0] ?? null;
   },
 
   /** This chat's own Read receipts switch, for you (migration 141). */
@@ -2703,14 +2715,16 @@ export const remote = {
    * `upTo`: the newest message read, as the server dated it. A phone whose
    * clock runs behind the server's would otherwise save a read time from
    * before that message, and it would count as unread (and never "Seen").
+   * Resolves whether it saved.
    */
-  async markConversationRead(conversationId: ID, me: ID, upTo?: string) {
+  async markConversationRead(conversationId: ID, me: ID, upTo?: string): Promise<boolean> {
     const now = Date.now();
     // A millisecond on: the server's dates carry finer time than the phone keeps.
     const newest = upTo ? Date.parse(upTo) + 1 : NaN;
     const readAt = new Date(newest > now ? newest : now).toISOString();
     const { error } = await need().from('conversation_members').update({ last_read_at: readAt }).eq('conversation_id', conversationId).eq('user_id', me);
     if (error) fail('mark read')(error);
+    return !error;
   },
 
   /**
@@ -3078,13 +3092,20 @@ export const remote = {
       const sources = { ...(known.get(d.date) ?? {}) };
       for (const [k, c] of Object.entries(col)) {
         const v = (d as Record<string, unknown>)[k];
+        // What a food app says was eaten stays: Apple Health's calories are the ones burned.
+        if (k === 'calories' && source === 'apple-health' && sources.calories && caloriesEaten(sources)) continue;
         if (v !== undefined && v !== null) { row[c] = v; sources[c] = source; }
       }
       row.sources = sources;
       return row;
     });
-    const { error } = await db.from('health_days').upsert(rows, { onConflict: 'user_id,date' });
-    if (error) throw new Error(error.message);
+    // Together only the days with the same numbers: in one save every row is written with every column any row has, empty where it has none.
+    const alike = new Map<string, Record<string, unknown>[]>();
+    for (const row of rows) { const cols = Object.keys(row).join(); alike.set(cols, [...(alike.get(cols) ?? []), row]); }
+    for (const group of alike.values()) {
+      const { error } = await db.from('health_days').upsert(group, { onConflict: 'user_id,date' });
+      if (error) throw new Error(error.message);
+    }
   },
 
   /**
@@ -3231,7 +3252,7 @@ export const remote = {
     if (patch.responseTimeHours !== undefined) row.response_time_hours = patch.responseTimeHours;
     if (patch.listed !== undefined) row.listed = patch.listed;
     const { error } = await need().from('coaches').update(row).eq('id', coachId);
-    if (error) throw new Error(isBlockedWords(error) ? BLOCKED_WORDS_NOTE : error.message);
+    if (error) throw new Error(isBlockedWords(error) ? BLOCKED_WORDS_NOTE : error.code === '23514' ? 'Keep the headline to 140 letters.' : error.message);
   },
   /** Adds a service, or changes one; returns its id. */
   async saveService(coachId: ID, service: CoachService & { active?: boolean }, position: number): Promise<ID> {
@@ -3243,7 +3264,7 @@ export const remote = {
     const { data, error } = isNew
       ? await need().from('coach_services').insert(row).select('id').single()
       : await need().from('coach_services').update(row).eq('id', service.id).select('id').single();
-    if (error) throw new Error(isBlockedWords(error) ? BLOCKED_WORDS_NOTE : /price_cents/.test(error.message) ? 'Prices run from $5 to $1,000.' : error.message);
+    if (error) throw new Error(isBlockedWords(error) ? BLOCKED_WORDS_NOTE : /price_cents/.test(error.message) ? 'Prices run from $5 to $1,000.' : error.code === '23514' ? 'Keep the title to 80 letters and what the player gets to 600.' : error.message);
     return (data as { id: string }).id;
   },
   async removeService(serviceId: ID) {
@@ -3257,7 +3278,8 @@ export const remote = {
   },
   async insertCoachResult(result: CoachResult) {
     const { error } = await need().from('coach_results').insert({ id: result.id, coach_id: result.coachId, client_name: result.clientName, focus: result.focus, before: result.before, after: result.after, weeks: result.weeks, note: result.note ?? null });
-    if (error) throw new Error(isBlockedWords(error) ? BLOCKED_WORDS_NOTE : error.message);
+    // Said in plain words, as for a review: something past its limit (the form stops at them), or anything else.
+    if (error) throw new Error(isBlockedWords(error) ? BLOCKED_WORDS_NOTE : error.code === '23514' ? 'One of those is too long. Shorten it and try again.' : 'Check your connection and try again.');
   },
   /** Takes a result off your own coach page (migration 35's rule: the page's coach only). Throws when nothing was deleted. */
   async deleteCoachResult(id: ID) {
@@ -3827,6 +3849,7 @@ export const remote = {
     return toPostsHeld((data ?? []) as FullPostRow[]);
   },
 
+  /** Everyone on the waitlist, newest first. Admins only. Null when it could not be read. */
   async fetchWaitlist(): Promise<WaitlistEntry[] | null> {
     const { data, error } = await allRows<{ id: string; email: string; name: string | null; source: string | null; referred_by: string | null; created_at: string }>(
       (from, to) => need().from('waitlist').select('id, email, name, source, referred_by, created_at').order('created_at', { ascending: false }).range(from, to), 20000);
@@ -3839,7 +3862,7 @@ export const remote = {
     if (error || !data || typeof (data as BetaInviteStatus).total !== 'number') { if (error) fail('beta invites')(error); return null; }
     return data as BetaInviteStatus;
   },
-  /** Notes left in the build log's feedback box, newest first. Admins only. */
+  /** Notes left in the build log's feedback box, newest first. Admins only. Null when they could not be read. */
   async fetchSiteFeedback(): Promise<SiteFeedback[] | null> {
     const { data, error } = await need().from('site_feedback').select('id, message, email, created_at').order('created_at', { ascending: false }).limit(500);
     if (error) { fail('site feedback')(error); return null; }
@@ -3888,6 +3911,7 @@ export const remote = {
    * What was reported, as it stands: a post or hit (removed or not: admins
    * can see removed ones), or the words of a thread, reply, comment or coach
    * question or reply, and why it was taken down. Null when it is gone.
+   * Rejects when it could not be read, so the screen never says "gone" for that.
    */
   async fetchReportedItem(kind: ReportedItemKind, id: ID): Promise<ReportedItem | null> {
     // An open hit's own read rules have no exception for admins (a teen's,
@@ -3903,8 +3927,31 @@ export const remote = {
         return { body: words, removed: false };
       }
       // Before migration 126: whatever the admin's own read rules let through.
-      if (!missingFunction(error)) { fail('reported hit')(error); return null; }
+      if (!missingFunction(error)) { fail('reported hit')(error); throw new Error(error.message); }
     }
+    type Row = { title?: string | null; body?: string | null; caption?: string | null; image_url?: string | null; thumbnail_url?: string | null; note?: string | null; place?: { name?: unknown } | null; post_id?: string | null; story_id?: string | null; question_id?: string | null; video_url?: string | null; slide_videos?: unknown; media_url?: string | null; media_kind?: string | null; media_thumb?: string | null } & RemovedColumns;
+    const shown = (table: string, row: Row): ReportedItem => {
+      // An open hit has no words but its note, so its place goes with them.
+      const where = table === 'hit_requests' && typeof row.place?.name === 'string' ? `At ${row.place.name}` : null;
+      const words = [row.title, row.body ?? row.caption ?? row.note, where].filter((x): x is string => !!x && !!x.trim()).join(' · ');
+      const removed = removedOf(row);
+      // A comment, reply or coach reply opens where it sits: its post or Instant, its thread, its question.
+      const parentId = kind === 'comment' ? row.story_id ?? row.post_id ?? undefined : kind === 'answer' || kind === 'coach-reply' ? row.question_id ?? undefined : undefined;
+      const photos = table === 'posts' ? carouselOf(row as PostRow) : undefined;
+      const videos = [row.video_url, ...(Array.isArray(row.slide_videos) ? row.slide_videos : []), row.media_kind === 'video' ? row.media_url : null]
+        .filter((v): v is string => typeof v === 'string' && !!v).map((v) => media(v)).filter((v): v is string => !!v);
+      return {
+        body: words, picture: media(row.thumbnail_url ?? row.image_url ?? row.media_thumb ?? (row.media_kind === 'photo' ? row.media_url : null)), ...(videos.length ? { videos } : {}), removed: !!removed, ...(removed ? { reason: removed.reason } : {}),
+        ...(parentId ? { parentId } : {}), ...(table === 'story_comments' ? { onHit: true } : {}), ...(photos ? { photos } : {}),
+      };
+    };
+    // Everything else reported comes from one place on the server, which says so when it is gone.
+    if (kind !== 'hit-request') {
+      const { data, error } = await need().rpc('report_item_context', { p_kind: kind, p_id: id });
+      if (!error) return data && typeof data === 'object' ? shown(String((data as { source?: unknown }).source ?? ''), data as Row) : null;
+      if (!missingFunction(error)) { fail('reported item')(error); throw new Error(error.message); }
+    }
+    // A server without that yet: straight from the tables, where an empty answer is not proof that it is gone.
     const tables: Record<ReportedItemKind, string[]> = {
       post: ['posts'], hit: ['stories'], 'hit-request': ['hit_requests'], question: ['questions'], answer: ['answers'],
       // A comment is under a post or under a hit: whichever has it.
@@ -3914,21 +3961,9 @@ export const remote = {
     };
     for (const table of tables[kind]) {
       const { data, error } = await need().from(table).select('*').eq('id', id).maybeSingle();
-      if (error || !data) continue;
-      const row = data as { title?: string | null; body?: string | null; caption?: string | null; image_url?: string | null; thumbnail_url?: string | null; note?: string | null; place?: { name?: unknown } | null; post_id?: string | null; story_id?: string | null; question_id?: string | null } & RemovedColumns;
-      // An open hit has no words but its note, so its place goes with them.
-      const where = table === 'hit_requests' && typeof row.place?.name === 'string' ? `At ${row.place.name}` : null;
-      const words = [row.title, row.body ?? row.caption ?? row.note, where].filter((x): x is string => !!x && !!x.trim()).join(' · ');
-      const removed = removedOf(row);
-      // A comment, reply or coach reply opens where it sits: its post or Instant, its thread, its question.
-      const parentId = kind === 'comment' ? row.story_id ?? row.post_id ?? undefined : kind === 'answer' || kind === 'coach-reply' ? row.question_id ?? undefined : undefined;
-      const photos = table === 'posts' ? carouselOf(data as PostRow) : undefined;
-      return {
-        body: words, picture: media(row.thumbnail_url ?? row.image_url), removed: !!removed, ...(removed ? { reason: removed.reason } : {}),
-        ...(parentId ? { parentId } : {}), ...(table === 'story_comments' ? { onHit: true } : {}), ...(photos ? { photos } : {}),
-      };
+      if (!error && data) return shown(table, data as Row);
     }
-    return null;
+    throw new Error('not readable');
   },
   /**
    * A reported chat, for the admin's Reports screen: admins cannot read
@@ -4309,6 +4344,23 @@ export const remote = {
   },
 
   /**
+   * How far your chats have been read since a moment: what onReads would have
+   * said meanwhile. No `userId`: you, with Read receipts off, which only your
+   * own chat settings know (migration 141).
+   */
+  async fetchReadsSince(since: string): Promise<{ conversationId: ID; userId?: ID; readAt: string }[]> {
+    const db = need();
+    const [members, own] = await Promise.all([
+      db.from('conversation_members').select('conversation_id, user_id, last_read_at').gt('last_read_at', since),
+      db.from('conversation_prefs').select('conversation_id, read_at').gt('read_at', since),
+    ]);
+    return [
+      ...((members.data ?? []) as { conversation_id: string; user_id: string; last_read_at: string }[]).map((r) => ({ conversationId: r.conversation_id, userId: r.user_id, readAt: r.last_read_at })),
+      ...((own.data ?? []) as { conversation_id: string; read_at: string }[]).map((r) => ({ conversationId: r.conversation_id, readAt: r.read_at })),
+    ];
+  },
+
+  /**
    * "Typing…" in one chat: a quick signal sent straight between phones (never
    * stored). `ping` says you are typing; `onTyping` hears who else is.
    * Both channels are private (migration 96): only people in the chat may
@@ -4386,6 +4438,20 @@ export const remote = {
     const { data, error } = await (ids.length ? base.or(`author_id.eq.${me},id.in.(${ids.join(',')})`) : base.eq('author_id', me)).order('starts_at', { ascending: false }).limit(20);
     if (error) return [];
     return (data as HitRow[]).map(toHit);
+  },
+  /** Your hits of one year that have begun, posted or joined, for Your year in tennis. Empty when they could not be read. */
+  async fetchMyHitsOf(me: ID, year: number): Promise<HitRequest[]> {
+    if (!UUID_RE.test(me)) return [];
+    const db = need();
+    const from = new Date(year, 0, 1).toISOString();
+    const to = new Date(Math.min(Date.now(), new Date(year + 1, 0, 1).getTime())).toISOString();
+    const [mine, joined] = await Promise.all([
+      allRows<HitRow>((a, b) => db.from('hit_requests').select('*, hit_joins(user_id)').eq('author_id', me).eq('cancelled', false).gte('starts_at', from).lt('starts_at', to).order('starts_at').order('id').range(a, b), 3000),
+      // Asked by who joined it (you), so no long list of ids is sent.
+      allRows<HitRow>((a, b) => db.from('hit_requests').select('*, hit_joins(user_id), me:hit_joins!inner(user_id)').eq('me.user_id', me).eq('cancelled', false).gte('starts_at', from).lt('starts_at', to).order('starts_at').order('id').range(a, b), 3000),
+    ]);
+    if (mine.error || joined.error) fail('your hits this year')(mine.error ?? joined.error);
+    return [...new Map([...mine.data, ...joined.data].map((r) => [r.id, toHit(r)])).values()];
   },
   /** A hit posted, changed, joined or left anywhere (migration 53): the caller asks for the list again. Also once on connecting, to catch up. */
   onHits(changed: () => void): () => void {
@@ -4562,13 +4628,17 @@ export const remote = {
   },
   /**
    * Your record against one player (head_to_head, migration 91): only scored
-   * matches you were both confirmed on. Null when it could not be asked (or
-   * the database has no head-to-head yet).
+   * matches you were both confirmed on. Null when the database has no
+   * head-to-head yet; throws when it could not be asked, so it is asked again.
    */
   async headToHead(other: ID): Promise<HeadToHead | null> {
     if (!UUID_RE.test(other)) return null;
     const { data, error } = await need().rpc('head_to_head', { other });
-    if (error) { if (!missingFunction(error)) fail('head to head')(error); return null; }
+    if (error) {
+      if (missingFunction(error)) return null;
+      fail('head to head')(error);
+      throw new Error('Could not read your head-to-head.');
+    }
     if (!data || typeof data !== 'object') return null;
     const r = data as { wins?: number; losses?: number; last?: { sessionId?: string; day?: string; won?: boolean; sets?: unknown; tiebreaks?: unknown } };
     // Its tiebreak points beside the games (migration 158; absent before it runs).
@@ -5916,7 +5986,8 @@ export const remote = {
       trim_start: media.trimStart ?? null,
       trim_end: media.trimEnd ?? null,
       crop: media.crop ?? null,
-      muted: media.muted ? true : null,
+      // (Never null: this column does not take it.)
+      muted: !!media.muted,
       speed: media.speed && media.speed !== 1 ? media.speed : null,
       volume: media.volume !== undefined && media.volume > 0 && media.volume < 1 ? media.volume : null,
     };
@@ -6430,7 +6501,10 @@ export async function uploadMedia(me: ID, original: string, kind: 'photo' | 'vid
     const db = need();
     // A photo goes up at the size a feed shows it (1440 on its long edge),
     // not the camera's full size: ten times smaller, same on screen.
-    const uri = kind === 'photo' ? await shrinkPhoto(original) : original;
+    // Only the re-drawn JPEG goes up, as in a chat (uploadChatPhoto): one that cannot be re-drawn is refused.
+    const drawn = kind === 'photo' ? await shrinkPhotoSized(original) : null;
+    if (drawn && (!drawn.width || !drawn.height || drawn.uri === original)) throw new Error(CHAT_PHOTO_UNREADABLE);
+    const uri = drawn ? drawn.uri : original;
     // A video is shrunk too, when this build can (see shrinkVideo): the first
     // part of the upload bar is the shrinking, the rest the sending.
     const shrinking = kind === 'video' && canShrinkVideo();
@@ -6531,7 +6605,7 @@ const CHAT_PHOTO_LINK_SECONDS = 60 * 60;
 /** A chat photo's long edge once shrunk on the phone, and its JPEG quality: sharp full screen, a few hundred KB. */
 const CHAT_PHOTO_EDGE = 1600;
 const CHAT_PHOTO_QUALITY = 0.8;
-/** What a chat photo's sender is told when the phone could not re-draw it (an odd format, or too big for memory). */
+/** What a photo's sender (a chat's, or anything uploadMedia sends) is told when it could not be re-drawn (an odd format, or too big for memory). */
 export const CHAT_PHOTO_UNREADABLE = 'Couldn’t prepare this photo. Try another one.';
 
 /**
@@ -6762,6 +6836,8 @@ export const auth = {
     const { data, error } = await check.auth.refreshSession({ refresh_token: refreshToken });
     if (error || !data.session) {
       if (error && isAuthRetryableFetchError(error)) throw new Error('Couldn’t reach CourtSide. Check your connection and try again.');
+      // Asked too often: the saved login was not looked at, so it is as good as it was.
+      if (error?.status === 429) throw new Error('That’s a lot of tries. Wait a few minutes and try again.');
       throw Object.assign(new Error('That login has expired on this phone. Log in with your email to add it again.'), { expired: true });
     }
     if (keep) await keep({ userId: data.session.user.id, email: data.session.user.email ?? undefined, refreshToken: data.session.refresh_token }).catch(() => undefined);
@@ -6960,16 +7036,16 @@ export const auth = {
   },
   async updatePassword(password: string) {
     const { error } = await need().auth.updateUser({ password });
-    if (error) throw new Error(error.message);
+    if (error) throw signInTrouble(error);
   },
   /** Supabase emails both addresses; the change lands when the new one is confirmed. */
   async updateEmail(email: string) {
     const { error } = await need().auth.updateUser({ email: email.trim() });
-    if (error) throw new Error(error.message);
+    if (error) throw signInTrouble(error);
   },
   async signOutEverywhere() {
     const { error } = await need().auth.signOut({ scope: 'global' });
-    if (error) throw new Error(error.message);
+    if (error) throw signInTrouble(error);
   },
   /** Adds Google as a second way into an email account. Needs "manual linking" on in Supabase. */
   async linkGoogle() {
@@ -6977,7 +7053,7 @@ export const auth = {
     const base = (process.env.EXPO_BASE_URL ?? '').replace(/\/$/, '');
     const redirectTo = Platform.OS === 'web' ? `${window.location.origin}${base}/account` : nativeReturnAddress();
     const { data, error } = await client.auth.linkIdentity({ provider: 'google', options: { redirectTo, skipBrowserRedirect: Platform.OS !== 'web' } });
-    if (error) throw new Error(error.message);
+    if (error) throw signInTrouble(error);
     if (Platform.OS !== 'web' && data.url) await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
   },
   /**
@@ -6987,7 +7063,9 @@ export const auth = {
    */
   async deleteAccount(appleCode?: string | null) {
     const { data, error } = await need().functions.invoke<{ ok?: boolean; error?: string }>('delete-account', { body: appleCode ? { appleCode } : {} });
-    if (error || !data?.ok) throw new Error(data?.error ?? error?.message ?? 'Couldn’t delete the account.');
+    // The helper's own error is for a programmer ("Failed to send a request to the Edge Function").
+    if (error?.name === 'FunctionsFetchError') throw new Error('Couldn’t reach CourtSide. Check your connection and try again.');
+    if (error || !data?.ok) throw new Error(data?.error ?? 'Couldn’t delete the account. Try again in a moment.');
     await need().auth.signOut();
   },
 };

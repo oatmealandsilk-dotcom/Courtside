@@ -25,9 +25,14 @@ export const AUDIENCES: { value: HitAudience; title: string; line: string }[] = 
 
 /**
  * "Everyone" for someone not known to be an adult: their hit reaches only
- * the people who follow them (hits/visible), so the card says that instead.
+ * the friends who follow each other with them (hits/visible), so the card says that instead.
  */
-export const EVERYONE_FRIENDS_LINE = 'Friends who follow you see it.';
+export const HIT_FRIENDS = 'friends who follow you back';
+export const EVERYONE_FRIENDS_LINE = 'Friends who follow you back see it.';
+export const INVITE_FIRST_FRIENDS_LINE = `Your invites get first go, then it opens to ${HIT_FRIENDS}.`;
+
+/** The button (and its question) that opens an invite-first hit before its time. */
+export const openNowWords = (forFriends: boolean) => (forFriends ? 'Open to friends now' : 'Open to everyone now');
 
 /** When an invite-first hit posted now opens to everyone: an hour from now, or three hours before it starts if that is sooner (the server's rule). */
 export function opensAtFor(startsAt: string, now = Date.now()): string {
@@ -47,6 +52,9 @@ export const MAX_SPOTS = 7;
 
 /** How many are in a hit, counting the people this account is not shown (hiddenJoins): what takes its spots. */
 export const joinedCount = (hit: Pick<HitRequest, 'joinedIds' | 'hiddenJoins'>): number => hit.joinedIds.length + (hit.hiddenJoins ?? 0);
+
+/** Over: an hour after its start nobody can join it any more (the server's rule, join_hit). */
+export const hitPlayed = (hit: Pick<HitRequest, 'startsAt'>, now = Date.now()): boolean => Date.parse(hit.startsAt) < now - HOUR;
 
 /** How many of a hit's free spots are being saved for invited players right now. */
 export function savedSpots(hit: HitRequest, now = Date.now()): number {
@@ -101,9 +109,9 @@ function opensWhen(at: string, now = new Date()): string {
 /**
  * The one line a hit that is not out for everyone (or that is saving a spot) carries, or null once it
  * is: for its poster, when it goes out ("Opens to everyone at 5:30pm");
- * for someone invited, that they were.
+ * for someone invited, that they were. `forFriends`: you are not known to be an adult, so your own opens to friends.
  */
-export function audienceLine(hit: HitRequest, me: ID | null, now = Date.now()): string | null {
+export function audienceLine(hit: HitRequest, me: ID | null, forFriends = false, now = Date.now()): string | null {
   const saved = savedSpots(hit, now);
   if (saved) {
     const until = opensWhen(hit.savedUntil!, new Date(now)).replace(/^at /, '');
@@ -120,7 +128,7 @@ export function audienceLine(hit: HitRequest, me: ID | null, now = Date.now()): 
   const when = hit.opensAt ? opensWhen(hit.opensAt, new Date(now)) : null;
   if (mine) {
     if (!when) return 'Invite first';
-    if (Date.parse(hit.opensAt!) > now) return full ? `Full · stays with your invites` : `Opens to everyone ${when}`;
+    if (Date.parse(hit.opensAt!) > now) return full ? `Full · stays with your invites` : forFriends ? `Opens ${when} to ${HIT_FRIENDS}` : `Opens to everyone ${when}`;
     return 'Full · stays with your invites';
   }
   const invited = !!me && !!hit.invitedIds?.includes(me);

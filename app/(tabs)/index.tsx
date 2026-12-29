@@ -80,7 +80,8 @@ import { CAUGHT_UP, NEWEST_FIRST, rankFeed, sinkDemoted, type FeedItem, type Ran
 import { demotedPosts, onDemotedChange } from '@/features/feed/demoted';
 import { feedScores, loadFeedScores } from '@/features/feed/feedScores';
 import { loadSeen, markSeen, seenOnPhone } from '@/features/feed/seenPosts';
-import { challengeFor, entriesFor } from '@/features/challenge/weekly';
+import { useChallenge } from '@/features/challenge/useChallenge';
+import { entriesFor } from '@/features/challenge/weekly';
 import { ChallengePage } from '@/components/ChallengePage';
 import { openPost } from '@/features/navigation/openPost';
 import { useSaysPosts } from '@/features/navigation/postInFront';
@@ -1295,9 +1296,13 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
   }, [order, posts, questions, stories, blockedIds, mutedIds, users, currentUserId, followingIds, scope?.set, scope?.groupId, scope?.start, scope?.reel, keepMuted, instantsOn]);
   // This week's challenge, and its top clips so far. They are settled once
   // per visit: a like arriving mid-scroll must not reshuffle the pages.
-  const challenge = useMemo(() => challengeFor(), []);
+  const challenge = useChallenge();
   const featured = useRef<string[] | null>(null);
+  // A new week's challenge has its own top clips, from the next deal on (never under a thumb).
+  const featuredFor = useRef({ startsAt: challenge.startsAt, deal: 0 });
+  if (featured.current && featuredFor.current.startsAt !== challenge.startsAt && featuredFor.current.deal !== dealCount.current) featured.current = null;
   if (featured.current === null && feedItems.length) {
+    featuredFor.current = { startsAt: challenge.startsAt, deal: dealCount.current };
     // Never one an admin pushed to the bottom: it is not lifted to the challenge.
     const down = demotedPosts();
     featured.current = entriesFor(challenge, feedItems.flatMap((i) => (i.type === 'post' && !down.has(i.post.id) ? [i.post] : [])), down).slice(0, 3).map((p) => p.id);
@@ -2486,7 +2491,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
                         accessibilityRole="image"
                         accessibilityLabel={post.mediaLabel ? `Clip: ${post.mediaLabel}` : 'Clip'}
                         accessibilityActions={[{ name: 'like', label: liked ? 'Unlike' : 'Like' }]}
-                        onAccessibilityAction={() => likeByTap(post.id, liked)}
+                        onAccessibilityAction={() => (liked ? actions.toggleLike(post.id, false) : likeByTap(post.id, liked))}
                         onPress={doubleTapFor(post.id, liked)}
                         style={post.orientation === 'landscape' || phone ? StyleSheet.absoluteFill : styles.clipPortrait}
                       >
@@ -2503,7 +2508,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
                       accessibilityRole="image"
                       accessibilityLabel={post.mediaLabel ? `Clip: ${post.mediaLabel}` : 'Clip'}
                       accessibilityActions={[{ name: 'like', label: liked ? 'Unlike' : 'Like' }]}
-                      onAccessibilityAction={() => likeByTap(post.id, liked)}
+                      onAccessibilityAction={() => (liked ? actions.toggleLike(post.id, false) : likeByTap(post.id, liked))}
                       onPress={doubleTapFor(post.id, liked)}
                       style={styles.preview}
                     >

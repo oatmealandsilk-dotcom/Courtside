@@ -152,7 +152,7 @@ export function KnownRow({ user, line, followsYou, first, onPress, onFollowed, o
             <OfficialCheck userId={user.id} size={13} style={styles.flame} />
             <StreakFlame days={streak} size="small" style={styles.flame} maxFontSizeMultiplier={TextScale.CARD} />
           </View>
-          {line ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.why} numberOfLines={1}>{line}</Text> : null}
+          {line ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.why} numberOfLines={2}>{line}</Text> : null}
         </View>
         {/* Follow back and the x go together: where the name would get too little room (large text), they go under it. */}
         <View style={styles.end}>

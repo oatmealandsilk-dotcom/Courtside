@@ -139,6 +139,14 @@ function ClipPlaybackInner({ uri, poster, active: asked, onDeck = false, preload
   // and a line saying so, rather than a placeholder that never clears.
   const [failed, setFailed] = useState(false);
   const fail = () => { setFailed(true); setReadyState(false); onReady?.(true); };
+  // A tap, or coming back to its page, asks for it again, as on the phone (ClipPlayback's tryAgain). `attempt` starts it.
+  const [attempt, setAttempt] = useState(0);
+  const tryAgain = () => {
+    setFailed(false);
+    if (pausedNow.current) togglePause();
+    video.current?.load();
+    setAttempt((n) => n + 1);
+  };
   const latestReady = useRef(onReady);
   latestReady.current = onReady;
   // The loading disc only for a wait you would notice: a clip fetched ahead to its first frame
@@ -275,7 +283,8 @@ function ClipPlaybackInner({ uri, poster, active: asked, onDeck = false, preload
       el.pause();
     }
     return () => { if (place) el.removeEventListener('loadedmetadata', place); el.pause(); };
-  }, [active, paused, trimStart, onTop, leaving]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [active, paused, trimStart, onTop, leaving, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (active && failed) tryAgain(); }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
   // Waiting off screen, a trimmed clip waits on its first kept frame, the one its poster is: the file's own first frame
   // (cut by its author) would show for a moment as it came on screen.
   const waitAtStart = (el: HTMLVideoElement) => {
@@ -332,7 +341,7 @@ function ClipPlaybackInner({ uri, poster, active: asked, onDeck = false, preload
     </div>
     {/* Over the picture, under the disc: the top shade darkens the video, never the disc. */}
     {discInk && !bare ? <div aria-hidden="true" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: insets.top + TOP_SHADE.below, background: TOP_SHADE_CSS, pointerEvents: 'none' }} /> : null}
-    <button aria-label={paused ? 'Play clip' : 'Pause clip'}
+    <button aria-label={failed ? 'This video didn’t load. Try again' : paused ? 'Play clip' : 'Pause clip'}
       onPointerDown={(e) => {
         const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
         if (paused || e.clientX - box.left < box.width * 0.66) return;
@@ -355,7 +364,7 @@ function ClipPlaybackInner({ uri, poster, active: asked, onDeck = false, preload
       if (onDoubleTap && now - lastTap.current < 280) { lastTap.current = 0; if (pending.current) { clearTimeout(pending.current); pending.current = null; } onDoubleTap(); return; }
       lastTap.current = now;
       if (pending.current) clearTimeout(pending.current);
-      pending.current = setTimeout(() => { pending.current = null; togglePause(); }, onDoubleTap ? 280 : 0);
+      pending.current = setTimeout(() => { pending.current = null; if (failed) tryAgain(); else togglePause(); }, onDoubleTap ? 280 : 0);
     }} style={{ position: 'absolute', inset: 0, width: '100%', background: 'transparent', border: 0, padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       {/* A quick zoom and fade in and out, the same as the phone's (Oct 22 sweep, item 24). */}
       <span aria-hidden="true" style={{ width: 64, height: 64, borderRadius: 32, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', paddingLeft: 4, boxSizing: 'border-box', pointerEvents: 'none', ...pop(paused && ready) }}><Ionicons name="play" size={30} color="white" /></span>

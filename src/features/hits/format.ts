@@ -17,6 +17,28 @@ export function daysAhead(d: Date, now: Date): number {
 /** "6:30pm", or "Anytime": a hit's time alone, on a card under its day's heading. */
 export const hitTime = (startsAt: string): string => (isAnytime(startsAt) ? 'Anytime' : clockShort(dayMoment(startsAt)));
 
+/** A hit's time in two parts, one over the other on its card: "6:30" and "pm", or "Any" and "time". */
+export function hitTimeParts(startsAt: string): [time: string, half: string] {
+  if (isAnytime(startsAt)) return ['Any', 'time'];
+  const time = hitTime(startsAt);
+  return [time.slice(0, -2), time.slice(-2)];
+}
+
+/** "Today", "Tomorrow", "Sat" or "Jan 9": a hit's day alone, over its time on a card with no day heading above it. */
+export function hitDay(startsAt: string, now = new Date()): string {
+  const d = dayMoment(startsAt);
+  const days = daysAhead(d, now);
+  return days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : inWords(d, days > 1 && days < 7 ? SHORT_WEEKDAY : SHORT_DATE);
+}
+
+/** What a card calls a hit: its name; with none, "Your hit" or the game and whose it is ("Singles with Rosa", "Hit with Priya"). */
+export function hitCalled(hit: Pick<HitRequest, 'title' | 'format'>, mine: boolean, posterFirst?: string): string {
+  if (hit.title) return hit.title;
+  if (mine) return 'Your hit';
+  const game = hit.format === 'hit' ? 'Hit' : FORMAT_LABEL[hit.format];
+  return posterFirst ? `${game} with ${posterFirst}` : FORMAT_LABEL[hit.format];
+}
+
 /** "Today 6:30pm", "Tomorrow 9:00am", "Sat 9:00am", or a date further out. With no time set: "Sat anytime". */
 export function hitWhen(startsAt: string, now = new Date()): string {
   const d = dayMoment(startsAt);

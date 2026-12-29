@@ -16,6 +16,7 @@ import { isTennisActivity } from '@/features/activity/workouts';
 import { whenWord } from '@/features/players/makeover/facts';
 import { gearValue, goalLeft, healthValue, inDays, sessionScore, sessionTitle, whoFrom } from '@/features/players/month/words';
 import { shortDate, shortLength, tournamentName } from '@/features/players/tennisProfile';
+import { lostOf } from '@/features/practice/stats';
 import { wrappedYear } from '@/features/wrapped/yearInTennis';
 import { evaluateAchievements } from '@/lib/badges';
 import { confirm } from '@/lib/confirm';
@@ -259,7 +260,7 @@ export function MoreRows({ user, leave = [] }: { user: User; leave?: ('health' |
   const goalsOpen = user.profile.goals.filter((g) => !g.done).length;
   const health = healthKnown ? healthValue(healthHistory[0], integrations) : undefined;
   const rows: React.ReactElement[] = [];
-  if (!leave.includes('record')) rows.push(<GoRow key="record" name="Match record" value={s.matchesPlayed ? `${s.matchesWon} won, ${s.matchesPlayed - s.matchesWon} lost` : 'No matches yet'} onPress={go('/your-sessions')} />);
+  if (!leave.includes('record')) rows.push(<GoRow key="record" name="Match record" value={s.matchesWon + lostOf(s) ? `${s.matchesWon} won, ${lostOf(s)} lost` : s.matchesPlayed ? `${s.matchesPlayed} played` : 'No matches yet'} onPress={go('/your-sessions')} />);
   if (!leave.includes('sessions')) rows.push(<GoRow key="sessions" name="All your sessions" value={s.sessionsLogged ? `${s.sessionsLogged} logged` : undefined} onPress={go('/your-days')} />);
   if (!leave.includes('tournament')) rows.push(<GoRow key="t" name="Next tournament" value={next ? `${tournamentName(next.name)}, ${inDays(next.startsAt)}` : 'Add one'} short={next ? inDays(next.startsAt).replace(/^./, (c) => c.toUpperCase()) : undefined} onPress={next ? go('/tournaments') : go(EDIT_TOURNAMENTS)} />);
   if (!leave.includes('goals')) rows.push(<GoRow key="g" name="Goals" value={user.profile.goals.length ? (goalsOpen ? `${goalsOpen} in progress` : 'All done') : 'Set one'} onPress={user.profile.goals.length ? go('/goals') : go(ADD_GOAL)} />);

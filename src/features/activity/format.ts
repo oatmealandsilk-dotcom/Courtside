@@ -1,5 +1,5 @@
 import type { DetectedActivity, HealthShareKey, ID, PracticeSession, SessionDetail, SessionWith, StatsSource } from '@/data/types';
-import { localDay } from '@/features/practice/stats';
+import { localDay, previous } from '@/features/practice/stats';
 import { sessionPeople } from './sessionTags';
 import { withShare } from './healthShare';
 import { duration } from '@/lib/format';
@@ -72,7 +72,7 @@ export function activityWhen(a: Pick<DetectedActivity, 'startedAt' | 'endedAt'>,
     : `${from.time}${from.mark}–${to.time}${to.mark}`;
   const day = localDay(start);
   const label = day === localDay(now) ? 'Today'
-    : day === localDay(now.getTime() - 86_400_000) ? 'Yesterday'
+    : day === previous(localDay(now)) ? 'Yesterday'
     // The locale's own order, without its commas, so the one comma left is the one before the times.
     : start.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }).replace(/,/g, '');
   return `${label}${sep}${range}`;
@@ -343,14 +343,14 @@ export function loggedTitle(s: Pick<PracticeSession, 'kind' | 'day'> & { workout
 /** "Today", "Yesterday" or "Mon Sep 29", for a day in your log. */
 export function dayWords(day: string, now = new Date()): string {
   if (day === localDay(now)) return 'Today';
-  if (day === localDay(now.getTime() - 86_400_000)) return 'Yesterday';
+  if (day === previous(localDay(now))) return 'Yesterday';
   return new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }).replace(/,/g, '');
 }
 
 /** "Today", "Yesterday" or "Sep 29": a day in a few letters, for a small tile. */
 export function shortDay(day: string, now = new Date()): string {
   if (day === localDay(now)) return 'Today';
-  if (day === localDay(now.getTime() - 86_400_000)) return 'Yesterday';
+  if (day === previous(localDay(now))) return 'Yesterday';
   return new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }).replace(/,/g, '');
 }
 

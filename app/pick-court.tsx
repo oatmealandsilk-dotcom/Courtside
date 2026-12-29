@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Press } from '@/components/Press';
 import { TextBox } from '@/components/ui/TextBox';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, type Href } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { CourtGlyph } from '@/components/map/CourtGlyph';
@@ -33,7 +33,8 @@ const CLEAR_REACH = { top: 14, bottom: 14, left: 8, right: 14 } as const;
  * near you, nearest first (one row per park), and a search box that also
  * finds parks further away by name. Tap one and it goes into the chat as a
  * card with a little map, which opens the court's page, so everyone knows
- * where to meet; the sheet slides away as it lands.
+ * where to meet; the sheet slides away as it lands. Opened with no chat (its
+ * address), the court tapped goes on to Send to, which asks who gets it.
  */
 export default function PickCourt() {
   // A finger's drag on the list puts the keyboard away (in a browser, not the list's own jump back to the top as you type).
@@ -53,6 +54,8 @@ export default function PickCourt() {
   // (The sheet takes the keyboard down with it as it goes, so the chat it uncovers is already at rest.)
   const close = () => setCloseSignal((n) => n + 1);
   const sent = useRef(false);
+  // Where the sheet makes way for, with no chat to send to.
+  const sendTo = useRef<Href | null>(null);
   useEffect(() => {
     if (!home) return;
     let on = true;
@@ -73,8 +76,13 @@ export default function PickCourt() {
     : isGroupChat(chat) ? groupName(chat, users, currentUserId)
       : othersIn(chat, users, currentUserId)[0]?.name.split(' ')[0];
   const send = (c: Court) => {
-    if (!conversation || sent.current) return;
+    if (sent.current) return;
     sent.current = true;
+    if (!conversation) {
+      sendTo.current = { pathname: '/share', params: { kind: 'court', id: c.id, name: labelOf(c), lat: String(c.lat), lng: String(c.lng) } };
+      close();
+      return;
+    }
     // The name as the map knows it, its id (so the card opens this court's
     // page) and how many courts stand there; the distance would be from
     // here, which means nothing to whoever reads it.
@@ -86,7 +94,7 @@ export default function PickCourt() {
       fitContent
       closeSignal={closeSignal}
       peekFraction={0.7}
-      onDismissed={() => goBack(conversation ? `/messages/${conversation}` : '/messages')}
+      onDismissed={() => { if (sendTo.current) router.replace(sendTo.current); else goBack(conversation ? `/messages/${conversation}` : '/messages'); }}
       header={<SheetTitle title="Send a court" line={to ? `To ${to}` : 'Where to meet'} onClose={close} />}
     >
       <View style={styles.searchRow}>

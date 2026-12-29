@@ -3,7 +3,7 @@ import { remapFor, themes, useThemedStyles, type ThemeName } from '@/theme/Theme
 import { activeFade, FadeCopy, FadeSpot, type FadeLayer } from '@/theme/ThemeFade';
 import { BrandMark } from './BrandMark';
 import React from 'react';
-import { PixelRatio, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { PixelRatio, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { interpolate, runOnJS, useAnimatedReaction, useAnimatedStyle } from 'react-native-reanimated';
 import { Animated as RNAnimated } from 'react-native';
 import { BAR_TUCK, barCompact, DUCK } from '@/features/navigation/barShrink';
@@ -402,9 +402,12 @@ export const NavBar = React.memo(function NavBar({ state, navigation, feedUnder 
       importantForAccessibility={hideFromReader}
       style={[
         styles.sidebar,
-        { width: compact ? LAYOUT.sidebarCompact : LAYOUT.sidebar, paddingTop: insets.top + spacing.xl },
+        { width: compact ? LAYOUT.sidebarCompact : LAYOUT.sidebar },
       ]}
     >
+      {/* In a window too short for all of it (a phone turned on its side) the menu keeps its size and scrolls (Dec 29,
+          Robert picked this over closer, tighter rows), so Messages and Create, the last two, can be reached. */}
+      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.sidebarScroll, { paddingTop: insets.top + spacing.xl }]}>
       <View style={[styles.brandRow, compact && styles.brandRowCompact]}>
         {compact ? (
           <BrandMark size={34} />
@@ -549,6 +552,7 @@ export const NavBar = React.memo(function NavBar({ state, navigation, feedUnder 
       {compact ? null : (
         <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.sidebarFootnote}>Early access</Text>
       )}
+      </ScrollView>
     </View>
   );
 });
@@ -637,13 +641,12 @@ const styleDefinitions = StyleSheet.create({
     backgroundColor: colors.bg,
     borderRightWidth: StyleSheet.hairlineWidth,
     borderRightColor: colors.border,
-    paddingHorizontal: spacing.md,
-    paddingBottom: spacing.xl,
   },
+  sidebarScroll: { flexGrow: 1, paddingHorizontal: spacing.md, paddingBottom: spacing.xl },
   brandRow: { paddingHorizontal: spacing.md, paddingBottom: spacing.xxl },
   brandRowCompact: { paddingHorizontal: 0, alignItems: 'center' },
   wordmark: { ...typography.title, ...wordmarkFont('500'), fontSize: 23, color: colors.text, letterSpacing: -0.8 },
-  sidebarItems: { flex: 1, gap: spacing.xs },
+  sidebarItems: { flexGrow: 1, gap: spacing.xs },
   sidebarItem: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -161,6 +161,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
     document.documentElement.style.overscrollBehavior = 'none';
     document.body.style.overscrollBehavior = 'none';
+    // The ring a keyboard moves round the page is drawn just inside what it is on: outside it, a row that runs to the edge
+    // of its list or menu had it cut off on three sides.
+    if (document.getElementById('cs-focus-ring')) return;
+    const css = document.createElement('style');
+    css.id = 'cs-focus-ring';
+    css.textContent = '[role]:focus-visible,[tabindex="0"]:focus-visible{outline-offset:-2px}';
+    document.head.appendChild(css);
   }, []);
   // Keyboard on a computer: Escape closes a sheet, the left and right arrows step between the four tabs in strip order.
   useEffect(() => {
@@ -534,7 +541,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const needsThree = THREE_LOCKS && !!currentUserId && !isGuest && three.waiting === true && !linkFirst && !openWhileWaiting(pathname, feedGroups, three.invited);
   // Everyone in a practice group (Dec 25, features/practiceGroup): off until NEED_GROUP_FROM is set, never in the phone apps.
   const lacksGroup = useNeedsGroup() === true && needGroupOn() && !!currentUserId && !isGuest && three.waiting === false && !linkFirst && !onSplash && !openWithoutGroup(pathname);
-  const detour = mustSignIn ? '/sign-in' : needsBirthday ? '/birthday' : needsTerms ? '/agree' : needsThree ? '/three' : lacksGroup ? '/need-group' : null;
+  // Setup not done, on one of the tabs (the browser's Back out of setup, a tab's address opened): back to setup, by the very
+  // rule the start page goes by. Only the server's own answer counts, never a saved copy, and only over the tabs.
+  const needsSetup = segments[0] === '(tabs)' && !!currentUserId && !!currentUser && (remoteLoaded || !isSupabaseConfigured) && !onboardingComplete;
+  const detour = mustSignIn ? '/sign-in' : needsBirthday ? '/birthday' : needsTerms ? '/agree' : needsSetup ? '/onboarding' : needsThree ? '/three' : lacksGroup ? '/need-group' : null;
   // Signed in, with nothing of the account here yet: a page opened from a link or an alert, or reloaded, on a device with no
   // saved copy. Every page would read as empty ("No messages yet", "No sessions yet") about things not read yet, so the wheel
   // stands over it, or "Couldn't load this" with Try again (sweep, Dec 29). Not over sign-up and the pages kept to themselves,
