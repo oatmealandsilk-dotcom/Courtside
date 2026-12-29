@@ -3448,6 +3448,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     let off: (() => void) | undefined;
     let offReads: (() => void) | undefined;
     let retry: ReturnType<typeof setTimeout> | undefined;
+    let emptied: ReturnType<typeof setTimeout> | undefined;
     // Closing it ourselves (leaving, reconnecting) also reports "closed"; that is not a drop.
     let disposed = false;
     try {
@@ -3489,8 +3490,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
         },
         // Unsent by its sender: gone from this chat too, and from the banner if it is on one.
         removed: (messageId) => {
+          const was = stateRef.current.messages.find((m) => m.id === messageId);
           heardUnsent(messageId);
           setState((prev) => withoutMessages(prev, new Set([messageId])));
+          // All the other person of a chat wrote is gone: taken back, or their whole account is deleted. The chat is asked
+          // for as it stands once the last has gone, so nothing more is written, and marked "Sent", to nobody.
+          const chat = was && was.senderId !== me && was.kind !== 'system' ? stateRef.current.conversations.find((c) => c.id === was.conversationId) : undefined;
+          if (!chat || isGroupChat(chat)) return;
+          clearTimeout(emptied);
+          emptied = setTimeout(() => {
+            if (stateRef.current.currentUserId === me && !stateRef.current.messages.some((m) => m.conversationId === chat.id && m.senderId !== me && m.kind !== 'system')) void refreshChat(chat.id);
+          }, 1200);
         },
       });
       function take(message: Message) {
@@ -3549,7 +3559,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (readAt) setState((prev) => withRead(prev, me, conversationId, userId, readAt));
       });
     } catch { /* live updates are a nicety */ }
-    return () => { disposed = true; if (retry) clearTimeout(retry); off?.(); offReads?.(); };
+    return () => { disposed = true; if (retry) clearTimeout(retry); clearTimeout(emptied); off?.(); offReads?.(); };
   }, [remoteLoaded, currentUserForLive, liveEpoch, catchUpMessages, recheckChats, refreshChat]);
 
   // Open hits, live: one posted, joined or called off anywhere is on Find
@@ -8456,7 +8466,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!me || !live(me, conversationId) || !UUID.test(userId)) return false;
     const reportId = await remote.insertReport(me, userId, 'profile', `from a reported chat (${conversationId})`, true).catch(() => null);
     if (!reportId) return false;
-    const ok = await remote.moderateReport(reportId, 'suspend');
+    const ok = (await remote.moderateReport(reportId, 'suspend')) === true;
     if (ok) { haptics.commit(); setState((prev) => markSuspended(prev, userId, true)); }
     return ok;
   }, []);
@@ -8464,10 +8474,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const loadReportEvidence = useCallback(async (reportId: ID) => (live(stateRef.current.currentUserId, reportId) ? remote.fetchReportEvidence(reportId).catch(() => []) : []), []);
   const decideReport = useCallback(async (reportId: ID, decision: 'remove' | 'restore' | 'suspend' | 'unsuspend' | 'dismiss', userId?: ID) => {
     if (!live(stateRef.current.currentUserId, reportId)) return false;
-    const ok = await remote.moderateReport(reportId, decision);
-    if (ok) haptics.commit();
-    if (ok && userId && (decision === 'suspend' || decision === 'unsuspend')) setState((prev) => markSuspended(prev, userId, decision === 'suspend'));
-    return ok;
+    const answer = await remote.moderateReport(reportId, decision).catch(() => false as const);
+    // Said, not left to a card that quietly stays as it was (the page asks for the reports again either way).
+    if (answer !== true) {
+      showToast(answer === 'answered' ? { title: 'Another admin already dealt with this one', icon: 'people-outline' }
+        : { title: 'Couldn’t save that', body: 'Check your connection and try again.', icon: 'alert-circle-outline', long: true });
+      return false;
+    }
+    haptics.commit();
+    if (userId && (decision === 'suspend' || decision === 'unsuspend')) setState((prev) => markSuspended(prev, userId, decision === 'suspend'));
+    return true;
   }, []);
   const removeReportedMessage = useCallback(async (messageId: ID) => {
     if (!live(stateRef.current.currentUserId, messageId)) return false;
@@ -8491,7 +8507,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     let result: ModerationResult = live(me, id) ? await remote.takeDown(kind, id, reason, note) : 'done';
     // Before migration 108, a reported post or Instant still comes down the old way (no reason kept, nobody told).
     const oldWay = result === 'not_ready' && !!reportId && (kind === 'post' || kind === 'hit') && live(reportId);
-    if (oldWay) result = (await remote.moderateReport(reportId!, 'remove')) ? 'done' : 'failed';
+    if (oldWay) result = (await remote.moderateReport(reportId!, 'remove')) === true ? 'done' : 'failed';
     if (result !== 'done') {
       setState((prev) => (heldItem(prev, kind, id)?.removed === removed ? markRemoved(prev, kind, id, before) : prev));
       showToast({ ...moderationRefusal(result, false), icon: 'alert-circle-outline', long: true });
@@ -8527,7 +8543,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     let result: ModerationResult = live(me, id) ? await remote.restoreContent(kind, id) : 'done';
     // Before migration 108, a reported post or Instant still goes back the old way (its report opens again).
     if (result === 'not_ready' && !!reportId && (kind === 'post' || kind === 'hit') && live(reportId)) {
-      result = (await remote.moderateReport(reportId, 'restore')) ? 'done' : 'failed';
+      result = (await remote.moderateReport(reportId, 'restore')) === true ? 'done' : 'failed';
     }
     if (result !== 'done') {
       setState((prev) => (before && !heldItem(prev, kind, id)?.removed ? markRemoved(prev, kind, id, before) : prev));
@@ -8665,11 +8681,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const me = stateRef.current.currentUserId;
     if (!me || !amAdmin()) return 'refused';
     const result = live(me, id) ? await remote.keepRemoved(kind, id).catch(() => 'failed' as const) : 'done';
-    if (result === 'done' || result === 'no_request') {
+    if (result === 'done') {
       haptics.commit();
       setState((prev) => closeReview(prev, kind, id, 'kept'));
       return result;
     }
+    // Another admin was first, and may have put it back: never shown as this answer going through.
+    if (result === 'no_request') { showToast({ title: 'Another admin already answered this one', icon: 'people-outline' }); return result; }
     showToast({
       title: result === 'refused' ? 'Only admins can do that' : result === 'not_ready' ? 'Reviews aren’t switched on yet' : result === 'gone' ? 'It’s already gone' : 'Couldn’t save that. Try again.',
       body: result === 'not_ready' ? 'It needs the database update (migration 20261006000139) first.' : undefined,

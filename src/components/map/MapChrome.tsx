@@ -784,7 +784,8 @@ function emptyLine(query: string, filter: MapFilter, courts: CourtRow[], locked:
   // The map's people are friends who are up to hit, at any age (migration 189; Oct 27 audit wording; Oct 28 "Up to hit").
   // People on the map off (mapPeople): nobody is ever on it, so nothing says "no friends" as if they could be.
   if (!mapPeopleOn) return courts.length ? `${courts.length} ${courts.length === 1 ? 'court' : 'courts'} nearby` : 'Tap a court to see what’s on';
-  return courts.length ? `No friends up to hit · ${courts.length} ${courts.length === 1 ? 'court' : 'courts'} nearby` : 'No friends up to hit yet';
+  // "On the map", not "up to hit": a friend can be up to hit with no pin here (the Up to hit chip lists them).
+  return courts.length ? `No friends on the map · ${courts.length} ${courts.length === 1 ? 'court' : 'courts'} nearby` : 'No friends on the map yet';
 }
 
 /**
@@ -1066,7 +1067,7 @@ export function PlayersSheet({ items, cityName, onSelect, onProfile, nearTown = 
                   : filter === 'open' ? (nearTown ? `No one up to hit in ${nearTown} yet.` : 'Add your city to your profile to see who is up to hit in your town.')
                   : filter !== 'all' ? 'Nobody matches that.'
                     // The map's people are friends who are up to hit, at any age (migration 189; the pill's own words, emptyLine).
-                    : mapWords('No friends up to hit yet. Tap a court to see what’s played there.', 'Tap a court to see what’s played there.')}
+                    : mapWords('No friends on the map yet. Tap a court to see what’s played there.', 'Tap a court to see what’s played there.')}
               {/* Following and My level list people, not only who is up to hit: an empty one points to where to find some. */}
               {!query.trim() && (filter === 'following' || (filter === 'level' && nearTown)) ? <Text accessibilityRole="link" onPress={() => { haptics.tap(); router.push('/search'); }} style={styles.findLink}>{'  ·  Find players'}</Text> : null}
             </Text>
@@ -1074,7 +1075,7 @@ export function PlayersSheet({ items, cityName, onSelect, onProfile, nearTown = 
             // Nobody sharing yet: the nearest places to play instead, side by side like the faces, each a tap from its card.
             <View style={styles.emptyCourts}>
               {locked ? <View style={styles.lockBox}><LockNote lock={locked} onUnlock={onUnlock} /></View> : null}
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.emptyCourtsTitle} numberOfLines={1}>{locked || !mapPeopleOn ? 'The nearest courts:' : 'No friends up to hit yet. The nearest courts:'}</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.emptyCourtsTitle} numberOfLines={1}>{locked || !mapPeopleOn ? 'The nearest courts:' : 'No friends on the map yet. The nearest courts:'}</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.courtStrip}>
                 {courts.map(({ c, miles }) => (
                   <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={`${c.name}, ${formatMiles(miles)}. Show on the map`} onPress={() => { haptics.tap(); onPickCourt?.(c.id); }} style={({ pressed }) => [styles.courtChip, pressed && styles.listPressed]}>

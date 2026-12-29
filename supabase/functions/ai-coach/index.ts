@@ -306,6 +306,22 @@ function shownHistory(exchanges: Exchange[]): Exchange[] {
   return shown;
 }
 
+/**
+ * A question that got no answer (the model or the database could not be reached) is not one of the day's: it is given
+ * back. Never one the model did answer, whatever came of it: that one was paid for.
+ */
+async function giveBack(userId: string): Promise<void> {
+  const day = today();
+  for (let i = 0; i < 3; i += 1) {
+    const { data } = await admin.from('coach_usage').select('messages').eq('user_id', userId).eq('day', day).maybeSingle();
+    const n = Number(data?.messages ?? 0);
+    if (n < 1) return;
+    // Only from the count just read: another question taken meanwhile is counted, then looked at again.
+    const { data: done } = await admin.from('coach_usage').update({ messages: n - 1 }).eq('user_id', userId).eq('day', day).eq('messages', n).select('user_id');
+    if (done?.length) return;
+  }
+}
+
 async function chat(userId: string, body: { prompt: string; context: string; coaches: CoachOption[] }) {
   // The question takes its place in today's count before the model is
   // called, in one step the database does atomically: a burst of questions
@@ -314,10 +330,15 @@ async function chat(userId: string, body: { prompt: string; context: string; coa
   if (taken.error) throw taken.error;
   if (taken.data == null) return { capped: true, remaining: 0 };
   const used = Number(taken.data) - 1;
-  // The day's ceiling for everyone, after the player's own cap (see ALL_CHATS_A_DAY).
-  if (!(await takeRate(admin, 'ai-chats', 'all', ALL_CHATS_A_DAY, 86400))) return { capped: true, remaining: 0 };
+  // The day's ceiling for everyone, after the player's own cap (see ALL_CHATS_A_DAY): not their 20, so in words of its own.
+  if (!(await takeRate(admin, 'ai-chats', 'all', ALL_CHATS_A_DAY, 86400))) {
+    await giveBack(userId);
+    return { error: 'A lot of players asked the coach today. Try again tomorrow.' };
+  }
 
   const memoryRow = await admin.from('coach_memory').select('summary, exchanges').eq('user_id', userId).maybeSingle();
+  // Not read is not empty: going on would save this one question over everything the coach remembers.
+  if (memoryRow.error) { await giveBack(userId); throw memoryRow.error; }
   const summary: string = memoryRow.data?.summary ?? '';
   const exchanges: Exchange[] = memoryRow.data?.exchanges ?? [];
   const recent = exchanges.slice(-REMEMBERED);
@@ -362,7 +383,7 @@ async function chat(userId: string, body: { prompt: string; context: string; coa
       { type: 'text', text: `About this player:\n${body.context}\n\nWhat you remember from earlier sessions:\n${summary || '(first conversations — nothing yet)'}`, cache_control: { type: 'ephemeral' } },
     ],
     messages,
-  });
+  }).catch(async (err: unknown) => { await giveBack(userId); throw err; });
   logUsage('chat', response);
   // Cut off mid-answer, the reply is not whole JSON: say so plainly rather than fail on parsing it.
   if (response.stop_reason === 'max_tokens') throw new Error('Chat reply ran past max_tokens.');

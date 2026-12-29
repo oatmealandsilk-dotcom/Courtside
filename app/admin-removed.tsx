@@ -122,8 +122,10 @@ export default function AdminRemoved() {
       setBusy(`keep:${key}`);
       setReviews((m) => { const next = new Map(m); next.delete(key); return next; });
       const result = await actions.keepRemoved(item.kind, item.id);
+      // Another admin was first: the list as it stands now (they may have put it back).
+      if (result === 'no_request') await load();
       // Not saved: the ask is back on its card.
-      if (result !== 'done' && result !== 'no_request' && ask) setReviews((m) => new Map(m).set(key, ask));
+      else if (result !== 'done' && ask) setReviews((m) => new Map(m).set(key, ask));
       setBusy(null);
     },
   });

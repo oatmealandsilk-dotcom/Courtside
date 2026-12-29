@@ -3,7 +3,8 @@
 // The app asks with {lat, lng, km}. Each square of the map (a quarter of a
 // degree, about 25 km across) is fetched from OpenStreetMap once, every
 // court in it is kept in public.courts, and later asks are answered from
-// there; a square is re-checked after two months. Only a signed-in player
+// there; a square is looked at again after two months, behind an answer that
+// never waits for it. Only a signed-in player
 // (or the seeding token) can make the function go to OpenStreetMap; anyone
 // else gets what is already stored.
 //
@@ -220,6 +221,30 @@ async function saveNamed(squares: SeedSquare[]): Promise<string | null> {
   return null;
 }
 
+// Work that goes on after the answer has gone out (as whoop, garmin and trackers do).
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
+const behind = (work: Promise<unknown>) => {
+  const quiet = work.catch((e) => console.warn('[courts] looking again', String(e).slice(0, 200)));
+  if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(quiet);
+};
+/** After a look that failed, a square is left alone this long before the next. */
+const AGAIN_MS = 24 * 60 * 60 * 1000;
+/**
+ * Squares we have, over two months old, fetched again. Each is claimed first (its date moved on to a day short of two
+ * months ago), so many people opening one town ask OpenStreetMap once, and a square it gives no answer for waits a day.
+ */
+async function lookAgain(cells: string[]) {
+  const { data: mine, error } = await admin.from('court_areas').update({ fetched_at: new Date(Date.now() - FRESH_MS + AGAIN_MS).toISOString() })
+    .in('cell', cells).lt('fetched_at', new Date(Date.now() - FRESH_MS).toISOString()).select('cell');
+  if (error) throw error;
+  const until = Date.now() + 60000;
+  for (const { cell } of mine ?? []) {
+    if (until - Date.now() < 5000) break;
+    const problem = await syncCell(cell, until);
+    if (problem) console.warn('[courts] looking again', `${cell}: ${problem}`);
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (req.method !== 'POST') return json({ error: 'post only' }, 405);
@@ -250,20 +275,30 @@ Deno.serve(async (req) => {
   let synced = 0;
   const problems: string[] = [];
   if (mayFetch) {
-    const cells: string[] = [];
+    const cells: { cell: string; far: number }[] = [];
     for (let i = Math.floor((lat - dLat) / CELL); i <= Math.floor((lat + dLat) / CELL); i++) {
-      for (let j = Math.floor((lng - dLng) / CELL); j <= Math.floor((lng + dLng) / CELL); j++) cells.push(`${i}:${j}`);
+      for (let j = Math.floor((lng - dLng) / CELL); j <= Math.floor((lng + dLng) / CELL); j++) {
+        // How far the square's nearest edge is, 0 for the one you stand in: the nearest go first, as four at most are fetched.
+        const up = Math.max(0, i * CELL - lat, lat - (i + 1) * CELL);
+        const across = Math.max(0, j * CELL - lng, lng - (j + 1) * CELL) * Math.cos((lat * Math.PI) / 180);
+        cells.push({ cell: `${i}:${j}`, far: Math.hypot(up, across) });
+      }
     }
-    const { data: known } = await admin.from('court_areas').select('cell, fetched_at').in('cell', cells);
-    const fresh = new Set((known ?? []).filter((a) => Date.now() - new Date(a.fetched_at).getTime() < FRESH_MS).map((a) => a.cell));
-    // At most four squares a call, one after another, within a minute, so a
+    const nearest = cells.sort((x, y) => x.far - y.far).map((c) => c.cell);
+    const { data: known } = await admin.from('court_areas').select('cell, fetched_at').in('cell', nearest);
+    const fetchedAt = new Map((known ?? []).map((a) => [a.cell as string, new Date(a.fetched_at).getTime()]));
+    // Only a square never fetched is waited for: at most four a call, one after another, within a minute, so a
     // wide ask cannot flood the servers or keep the app waiting.
+    const never = nearest.filter((c) => !fetchedAt.has(c)).slice(0, 4);
     const until = Date.now() + 60000;
-    for (const cell of cells.filter((c) => !fresh.has(c)).slice(0, 4)) {
+    for (const cell of never) {
       if (until - Date.now() < 5000) break;
       const problem = await syncCell(cell, until);
       if (problem) problems.push(`${cell}: ${problem}`); else synced++;
     }
+    // One fetched over two months ago has its courts here already: they are sent now, and it is looked at again behind the answer.
+    const old = nearest.filter((c) => Date.now() - (fetchedAt.get(c) ?? Infinity) >= FRESH_MS).slice(0, 4 - never.length);
+    if (old.length) behind(lookAgain(old));
   }
 
   // The database hands back a thousand rows at a time; a big city has more.

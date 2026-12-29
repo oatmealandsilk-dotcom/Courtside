@@ -3998,10 +3998,10 @@ export const remote = {
   },
   /** Notes left in the build log's feedback box, newest first. Admins only. Null when they could not be read. */
   async fetchSiteFeedback(): Promise<SiteFeedback[] | null> {
-    const { data, error } = await need().from('site_feedback').select('id, message, email, created_at').order('created_at', { ascending: false }).limit(500);
+    const { data, error } = await allRows<{ id: string; message: string; email: string | null; created_at: string }>(
+      (from, to) => need().from('site_feedback').select('id, message, email, created_at').order('created_at', { ascending: false }).order('id').range(from, to));
     if (error) { fail('site feedback')(error); return null; }
-    return ((data ?? []) as { id: string; message: string; email: string | null; created_at: string }[])
-      .map((r) => ({ id: r.id, message: r.message, email: r.email ?? undefined, createdAt: r.created_at }));
+    return data.map((r) => ({ id: r.id, message: r.message, email: r.email ?? undefined, createdAt: r.created_at }));
   },
 
   /** Takes one row off the waitlist or out of the feedback box. Admins only; resolves false when refused. */
@@ -4159,9 +4159,13 @@ export const remote = {
       photos: r.kind === 'photo' ? toChatPhotos(r.photos) : undefined, sentAt: r.sent_at ?? undefined, why: r.why,
     }));
   },
-  /** An admin's decision on a report. Resolves false when the database refused. */
-  async moderateReport(reportId: ID, decision: 'remove' | 'restore' | 'suspend' | 'unsuspend' | 'dismiss'): Promise<boolean> {
+  /**
+   * An admin's decision on a report. False when the database refused; 'answered' when another admin had already acted on
+   * a report this one is dismissing (migration 291: their decision stands).
+   */
+  async moderateReport(reportId: ID, decision: 'remove' | 'restore' | 'suspend' | 'unsuspend' | 'dismiss'): Promise<boolean | 'answered'> {
     const { error } = await need().rpc('moderate_report', { report: reportId, decision });
+    if (error && /already answered/i.test(error.message)) return 'answered';
     if (error) { fail('moderate')(error); return false; }
     return true;
   },
@@ -7317,6 +7321,9 @@ export const auth = {
     const { data, error } = await need().functions.invoke<{ ok?: boolean; error?: string }>('delete-account', { body: appleCode ? { appleCode } : {} });
     // The helper's own error is for a programmer ("Failed to send a request to the Edge Function").
     if (error?.name === 'FunctionsFetchError') throw new Error('Couldn’t reach CourtSide. Check your connection and try again.');
+    // Refused because there is no such account any more: the first tap did delete it, and only its answer got lost.
+    const gone = !!error && (await need().auth.getUser().catch(() => null))?.error?.code === 'user_not_found';
+    if (gone) { await need().auth.signOut({ scope: 'local' }); return; }
     if (error || !data?.ok) throw new Error(data?.error ?? 'Couldn’t delete the account. Try again in a moment.');
     await need().auth.signOut();
   },
