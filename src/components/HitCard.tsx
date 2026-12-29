@@ -328,7 +328,7 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.openChatText}>Chat</Text>
               </SwipePressable>
             ) : null}
-            <SwipePressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} onPress={(e) => { e.stopPropagation?.(); confirmCallOff(hit, total, actions); }} style={({ pressed }) => [styles.button, styles.quietButton, twoLine && styles.buttonWide, pressed && styles.buttonPressed]}>
+            <SwipePressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} onPress={(e) => { e.stopPropagation?.(); confirmCallOff(hit, total, actions); }} style={({ pressed }) => [styles.button, styles.quietButton, twoLine && styles.buttonTall, pressed && styles.buttonPressed]}>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quietText}>Call off</Text>
             </SwipePressable>
           </View>
