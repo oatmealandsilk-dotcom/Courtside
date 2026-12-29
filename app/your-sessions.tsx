@@ -557,7 +557,7 @@ function WorkoutsOffer({ me }: { me: string }) {
         <Pressable accessibilityRole="button" accessibilityLabel="Not now" disabled={busy} hitSlop={8} onPress={later} style={({ pressed }) => [styles.offerLater, pressed && styles.pressed]}>
           <Text style={styles.offerLaterText}>Not now</Text>
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Turn on every workout from Apple Health" accessibilityState={{ busy, disabled: busy }} disabled={busy} onPress={turnOn} style={({ pressed }) => [styles.action, styles.offerOn, pressed && styles.pressed]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Turn on every workout from Apple Health" accessibilityState={{ busy, disabled: busy }} disabled={busy} hitSlop={8} onPress={turnOn} style={({ pressed }) => [styles.action, styles.offerOn, pressed && styles.pressed]}>
           {busy ? <ActivityIndicator size="small" color={colors.textMuted} /> : <Text style={styles.actionText}>Turn on</Text>}
         </Pressable>
       </View>

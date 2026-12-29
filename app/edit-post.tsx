@@ -230,7 +230,7 @@ export default function EditPost() {
                 accessibilityRole="switch"
                 accessibilityState={{ checked: feature }}
                 accessibilityLabel="Let CourtSide feature this on its Instagram"
-                onPress={() => setFeature((on) => !on)}
+                onPress={() => { (feature ? haptics.untap : haptics.tap)(); setFeature((on) => !on); }}
                 // The row is the switch: the toggle only shows its state, so one tap flips it once.
                 accessory={<View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><Toggle value={feature} onChange={setFeature} /></View>}
               />

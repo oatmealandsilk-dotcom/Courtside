@@ -180,7 +180,7 @@ export function FoodSection({ userId, rowsBelow = false }: { userId: string | nu
         <View style={styles.card}>
           <Text style={styles.name}>Nothing from your food app yet</Text>
           <Text style={styles.how}>In Cronometer or MyFitnessPal, turn on sharing with Apple Health and log a meal. If you said no to CourtSide, switch it on in the Health app under Sharing → Apps → CourtSide.</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Check Apple Health again" onPress={() => { haptics.tap(); void read(); }} style={({ pressed }) => [styles.small, pressed && styles.pressedDim]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Check Apple Health again" hitSlop={8} onPress={() => { haptics.tap(); void read(); }} style={({ pressed }) => [styles.small, pressed && styles.pressedDim]}>
             <Ionicons name="refresh" size={14} color={colors.text} /><Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.smallText}>Check again</Text>
           </Pressable>
         </View>

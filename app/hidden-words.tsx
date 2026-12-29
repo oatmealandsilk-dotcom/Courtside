@@ -128,7 +128,7 @@ export default function HiddenWordsPage() {
       accessibilityState={{ checked: value, disabled }}
       aria-checked={value}
       disabled={disabled}
-      onPress={() => onChange(!value)}
+      onPress={() => { (value ? haptics.untap : haptics.tap)(); onChange(!value); }}
       style={({ pressed }) => [styles.row, pressed && !disabled && { backgroundColor: colors.surfaceAlt }]}
     >
       {/* Settings' row (Dec 22 polish): the icon in a fixed lead, and the hairline runs from the words, not across the icon. */}
