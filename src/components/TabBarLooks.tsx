@@ -1156,7 +1156,7 @@ function Face({ palette: c, look, calm, media, glassMedia, live, copyAlpha, item
           lit + stands out, and catches a tap there to close the box. Only this child fades, never the glass. */}
       {live ? (
         <Animated.View pointerEvents={veilBlocks ? 'auto' : 'none'} style={[st.veil, { backgroundColor: withAlpha(ground, BAR_RECEDE) }, veilStyle]}>
-          <Pressable accessible={false} importantForAccessibility="no" onPress={onVeil} style={StyleSheet.absoluteFill} />
+          <Pressable accessible={false} tabIndex={-1} importantForAccessibility="no" onPress={onVeil} style={StyleSheet.absoluteFill} />
         </Animated.View>
       ) : null}
     </>

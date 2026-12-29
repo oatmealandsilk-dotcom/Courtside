@@ -8,8 +8,8 @@ import { MenuSheet, type MenuSheetItem } from '@/components/MenuSheet';
 import { Bone, Breathing } from '@/components/Skeleton';
 import { Tappable } from '@/components/Tappable';
 import { Button, EmptyState, Screen } from '@/components/ui';
+import { GuestCoach } from '@/features/coaching/GuestCoach';
 import { statusLabel, usePaidBooking } from '@/features/coaching/bookings';
-import { openJoinSheet } from '@/features/guest/joinAsk';
 import { useMessageReady } from '@/features/messages/useMessageReady';
 import { afterReport } from '@/features/moderation/reportThanks';
 import { useTapFast } from '@/features/navigation/pressV2';
@@ -90,7 +90,7 @@ export function CoachPage() {
         {loading ? <Place />
           : failed ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load this coach" body="Check your connection and try again." action={{ label: retrying ? 'Trying…' : 'Try again', onPress: retry }} />
           // Signed out, only coaches anyone may see are sent (guest_coaches): the others need an account.
-          : isGuest ? <EmptyState icon="person-outline" title="Log in to see this coach" body="Some coaches only show to players with an account. This one may also have paused their listing." action={{ label: 'Log in or join', onPress: () => openJoinSheet('see this coach') }} />
+          : isGuest ? <GuestCoach id={String(id ?? '')} />
           : <EmptyState icon="alert-circle-outline" title="Coach not found" body="They may have paused their listing." action={wayOn.toCoaching} />}
       </Screen>
     );

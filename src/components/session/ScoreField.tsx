@@ -70,7 +70,7 @@ export function ScoreField({ value, onChange, kind = 'match', label, focus = fal
   if (row) {
     return (
       <View>
-        <Pressable accessible={false} onPress={() => box.current?.focus()} style={styles.row}>
+        <Pressable accessible={false} tabIndex={-1} onPress={() => box.current?.focus()} style={styles.row}>
           <View style={styles.rowLead}><Ionicons name="tennisball-outline" size={20} color={colors.textMuted} /></View>
           <Text style={styles.rowLabel} maxFontSizeMultiplier={TextScale.CARD} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">Score</Text>
           <TextBox

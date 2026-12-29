@@ -796,6 +796,8 @@ const ScreenBody = React.memo(function ScreenBody({
   const titleText = (
     <Text
       ref={titleEl}
+      // Read out as the page's heading, on a phone and in a browser: the first thing a screen reader looks for on a page.
+      accessibilityRole="header"
       // A browser this narrow (a phone at 200% zoom, under ~260 CSS px) has no way to shrink the title to one line, and
       // broke "Community" mid-word: the title steps down there, and a step further under 200. Wider windows unchanged.
       style={[compactTitle || !isPhone ? styles.titleCompact : styles.title, titleSmall ? styles.titleCapped : null, titleTight ? styles.titleCompact : null,
@@ -988,6 +990,16 @@ const ScreenBody = React.memo(function ScreenBody({
     !scroll || fill,
   );
 
+  // The browser's pull: the disc in the gap it opens. Under a title row that stands above the page it is drawn with the
+  // page, so it starts below the title and never turns beside it; under a floating top it is laid over everything.
+  const webDisc = onRefresh && Platform.OS === 'web' ? (
+    <Reanimated.View pointerEvents="none" style={[styles.webRefresh, underBar, slim ? { top: topH + 10 } : fade ? { top: fadeH + 10 } : null, webDiscStyle]}>
+      {/* REFRESH_LOOK 'new': a plain small spinner in the ring's place (a browser has no pull of its own). */}
+      {WEB_PLAIN_PULL ? (webPullOpen ? <ActivityIndicator size="small" color={colors.textFaint} /> : null)
+        : discIn ? <PullDisc gap={gap} disc={disc} line={WEB_PULL_LINE} /> : null}
+    </Reanimated.View>
+  ) : null;
+
   return (
     <KeyboardScrollContext.Provider value={scroll ? reveal : null}>
     <PageWashContext.Provider value={wash && scroll && Platform.OS === 'web' ? washFrame : null}>
@@ -1071,6 +1083,7 @@ const ScreenBody = React.memo(function ScreenBody({
             {discIn ? <PullDisc gap={gap} disc={disc} line={PULL_LINE} /> : null}
           </Reanimated.View>
         ) : null}
+        {slim || fade ? null : webDisc}
         {updatedNote}
         {scrollEdge && !slim && !fade ? <ScrollEdge y={scrollY} top={strip} style={styles.edge} /> : null}
         </View>
@@ -1093,13 +1106,7 @@ const ScreenBody = React.memo(function ScreenBody({
           </View>
         </View>
       ) : null}
-      {onRefresh && Platform.OS === 'web' ? (
-        <Reanimated.View pointerEvents="none" style={[styles.webRefresh, underBar, slim ? { top: topH + 10 } : fade ? { top: fadeH + 10 } : null, webDiscStyle]}>
-          {/* REFRESH_LOOK 'new': a plain small spinner in the ring's place (a browser has no pull of its own). */}
-          {WEB_PLAIN_PULL ? (webPullOpen ? <ActivityIndicator size="small" color={colors.textFaint} /> : null)
-            : discIn ? <PullDisc gap={gap} disc={disc} line={WEB_PULL_LINE} /> : null}
-        </Reanimated.View>
-      ) : null}
+      {slim || fade ? webDisc : null}
     </KeyboardAvoidingView>
     </FloatTopContext.Provider>
     </TopFadeContext.Provider>

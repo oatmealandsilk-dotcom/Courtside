@@ -120,7 +120,7 @@ export function ActivitiesStart({ topInset, bottomInset, nearCount, sessions = 0
     <View style={[styles.page, inList && styles.inList, { paddingTop: topInset, paddingBottom: bottomInset }]}>
       <Wash height={300} strength={0.6} />
       <View style={styles.head}>
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.title}>{!logs ? 'Start logging' : few ? 'Follow more players' : 'Your activities'}</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.title}>{!logs ? 'Start logging' : few ? (followingIds.length ? 'Follow more players' : 'Follow players') : 'Your activities'}</Text>
         {LESS_AI ? null : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>{logs && few ? 'Their sessions show up here, with yours.' : 'Your sessions and the people you follow show up here.'}</Text>}
       </View>
 

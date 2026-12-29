@@ -211,7 +211,7 @@ function Who({ author, onAuthor, newHere = false, place = '', court }: { author:
     <>
       <View style={styles.who}>
         {/* The face opens the profile too; the handle beside it is the one a screen reader hears. */}
-        <Pressable accessible={false} importantForAccessibility="no" onPress={onAuthor} hitSlop={6} style={({ pressed }) => [styles.avatarRing, pressed && styles.pressed]}>
+        <Pressable accessible={false} tabIndex={-1} importantForAccessibility="no" onPress={onAuthor} hitSlop={6} style={({ pressed }) => [styles.avatarRing, pressed && styles.pressed]}>
           <Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={32} />
         </Pressable>
         <View style={styles.whoWords}>
