@@ -5,7 +5,7 @@ import { OldEnoughCheck } from '@/components/OldEnoughCheck';
 import { AskGlow } from '@/features/onboarding/ask/AskGlow';
 import { blockDevice, carryBirthDate, dropCarriedBirthDate, isDeviceBlocked, toBirthDate, yearsOld } from '@/features/age/ageCheck';
 import { readableInk } from '@/lib/badges';
-import { ActivityIndicator, AppState, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, AppState, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Submit } from '@/components/sheet/SheetForm';
 import * as AppleAuthentication from 'expo-apple-authentication';
@@ -23,13 +23,16 @@ import { useLeave } from '@/components/LeaveCurtain';
 import { handleFromText, peekReferrer, peekShareTarget, shareTargetParams } from '@/features/invite/referral';
 import { savedCampaign } from '@/features/guest/campaignLabel';
 import { useApp } from '@/store/AppContext';
+import { StatusBar } from 'expo-status-bar';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useGateSpace } from '@/lib/useGateSpace';
 import { KeyboardScrollContext, useKeyboardReveal, useRevealOnFocus } from '@/lib/keyboardScroll';
 import { KEYBOARD_ROOM, useKeyboardRoom } from '@/lib/keyboardRoom';
 import { useAndroidBack } from '@/lib/androidBack';
 import { StatusShade } from '@/components/StatusShade';
 import { Welcome } from '@/features/welcome/Welcome';
-import { buttonShape, colors, radius, spacing, typography, font } from '@/theme';
+import { GoogleMark, PhotoAbove, PhotoBeside, logInPhotoPlace } from '@/features/welcome/LogInPhoto';
+import { buttonShape, colors, radius, spacing, typography, font, pageIsDark } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { preloadNearbyMap } from '@/components/NearbyMap';
 import { InkButton, PLAIN_ABOVE, PLAIN_BELOW, PlainActions, TextAction, plainText } from '@/components/plain/Plain';
@@ -121,6 +124,7 @@ export default function SignIn() {
   };
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [name, setName] = useState('');
   const [handle, setHandle] = useState('');
   const [demoHandle, setDemoHandle] = useState('you');
@@ -556,7 +560,7 @@ export default function SignIn() {
     if (WEB) { welcomeFade.value = withTiming(0, { duration: WELCOME_OUT_MS }); setLeaving('fading'); }
     setMode(next); setStarted(true); setError(null); setProviderError(null);
   };
-  const title = chooser ? 'Welcome back' : known ? 'You may already have an account' : secondHalf ? 'About you' : mode === 'sign-up' ? 'Create your account' : 'Log in';
+  const title = chooser ? 'Welcome back' : known ? 'You may already have an account' : secondHalf ? 'About you' : mode === 'sign-up' ? 'Create your account' : 'Welcome back';
   // Came from "I'm in" on the peek (Oct 17): the form says what it is for, "Make a free account to join Sam's hit at 6pm".
   const [joining] = useState(() => { const t = peekShareTarget(); return t?.joinHit && t.label ? t.label : null; });
   // Website: the shared thing waiting for this sign-up goes into the page's address too, so "open this page in
@@ -587,6 +591,40 @@ export default function SignIn() {
     : known ? `${known} looks like it’s already on CourtSide, so we didn’t make a new account. If you joined with ${Platform.OS === 'ios' ? 'Apple or Google' : 'Google'}, log in that way. If not, use your password, or tap Forgot password to set a new one.`
     : mode !== 'sign-up' ? null : secondHalf ? 'How other players will find you.' : joining;
 
+  // The welcome's photo carries on here (Dec 28, owner: "the login screen could be better"): across the top on a phone,
+  // down the left half on a computer. The tallest this window has been counts, so the keyboard opening (which shortens
+  // a browser's window) never takes the photo away from under a thumb.
+  const screen = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const tallest = useRef({ width: 0, height: 0 });
+  if (tallest.current.width !== screen.width || screen.height > tallest.current.height) tallest.current = { width: screen.width, height: screen.height };
+  const seen = tallest.current;
+  // What the form needs under the photo: its fixed parts, then its words, which grow with the phone's text size.
+  const formTall = chooser ? 200 + remembered.length * 77 + insets.bottom
+    : (270 + 145 * Math.max(1, screen.fontScale)) + (appleReady ? 60 : 0) + (firstHalf && inviteRoom ? 29 : 0) + (Platform.OS === 'android' && mode === 'sign-in' ? 88 : 0) + insets.bottom;
+  const place = logInPhotoPlace(seen.width, seen.height, insets.top, formTall);
+  const beside = place?.kind === 'beside';
+  // The pages that are mostly words (the inbox, About you, "already have an account") keep the whole phone screen.
+  const above = place?.kind === 'above' && !sent && !secondHalf && !known ? place : null;
+  // Scrolled past the photo, the page is under the clock again: its strip and its ink come back.
+  const [past, setPast] = useState(false);
+  const photoOnTop = !!above && !past;
+  // What went wrong is said over the button and pushes it down: with the photo there, the page follows it, so both show.
+  const saidBelowPhoto = !!above && !chooser && !!(error || notice);
+  useEffect(() => {
+    if (!saidBelowPhoto) return undefined;
+    const t = setTimeout(() => keyboard.scroller.current?.scrollToEnd({ animated: true }), 60);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only as the words come
+  }, [saidBelowPhoto]);
+
+  // Show or Hide, at the end of the password box once something is in it.
+  const showOrHide = (
+    <Pressable accessibilityRole="button" accessibilityLabel={showPassword ? 'Hide password' : 'Show password'} onPress={() => setShowPassword((v) => !v)} style={styles.show}>
+      <Text maxFontSizeMultiplier={1.2} style={styles.link}>{showPassword ? 'Hide' : 'Show'}</Text>
+    </Pressable>
+  );
+
   // The first visit: one big court with the name on it, one line, two ways in (src/features/welcome).
   // Each is a layer of its own, so one fades out while the other fades in.
   return (
@@ -605,12 +643,15 @@ export default function SignIn() {
       {welcome ? null : (
     <Animated.View key="form" entering={formWithPage.current ? undefined : PAGE_IN} exiting={PAGE_OUT} style={StyleSheet.absoluteFill}>
     <KeyboardScrollContext.Provider value={keyboard.reveal}>
-      <AskGlow />
+      {above ? <StatusBar style={photoOnTop ? 'light' : pageIsDark() ? 'light' : 'dark'} animated /> : null}
+      {above || beside ? null : <AskGlow />}
+      {beside ? <PhotoBeside w={screen.width} h={screen.height} /> : null}
       <ScrollView
         ref={keyboard.scroller}
-        onScroll={keyboard.onScroll}
+        style={beside ? styles.besidePhoto : undefined}
+        onScroll={(e) => { keyboard.onScroll(e); if (above) setPast(e.nativeEvent.contentOffset.y > above.height - insets.top - radius.xl); }}
         scrollEventThrottle={16}
-        contentContainerStyle={[styles.scroll, PLAIN && sent && styles.plainScroll, { paddingTop: space.top, paddingBottom: space.bottom }]}
+        contentContainerStyle={[styles.scroll, PLAIN && sent && styles.plainScroll, { paddingTop: above ? 0 : space.top, paddingBottom: above ? insets.bottom + spacing.sm : space.bottom }, beside && !sent && styles.middle]}
         keyboardShouldPersistTaps="handled"
         // The keyboard adds room below the form instead of squashing the page,
         // so the box you tapped can be scrolled clear of it (the line above
@@ -621,6 +662,16 @@ export default function SignIn() {
       >
         {/* No boxes: the inbox page states one thing, placed at the optical middle (as PlainPage places it). */}
         {PLAIN && sent ? <View style={styles.plainAbove} /> : null}
+        {above ? (
+          <Animated.View key="photo" entering={leftInbox ? BOXES_IN : undefined} exiting={BOXES_OUT} style={styles.photo}>
+            <PhotoAbove w={screen.width} place={above} />
+            {showBack ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={goBackHere} hitSlop={12} style={({ pressed }) => [styles.backOnPhoto, { top: insets.top + spacing.md }, pressed && styles.pressed]}>
+                <Ionicons name="chevron-back" size={20} color={colors.text} />
+              </Pressable>
+            ) : null}
+          </Animated.View>
+        ) : null}
         <Animated.View layout={GLIDE} style={styles.column}>
           {sent ? (
             // Where the link went, and what to do with it: a panel, not a line of green text.
@@ -708,7 +759,7 @@ export default function SignIn() {
             </Animated.View>
           ) : (
             <Animated.View key="form" entering={leftInbox ? BOXES_IN : undefined} exiting={BOXES_OUT} style={styles.column}>
-              {showBack ? (
+              {showBack && !above ? (
                 <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={goBackHere} hitSlop={12} style={styles.back}>
                   <Ionicons name="chevron-back" size={22} color={colors.text} />
                 </Pressable>
@@ -787,7 +838,7 @@ export default function SignIn() {
                         disabled={busy || !!via}
                         style={({ pressed }) => [styles.secondary, styles.provider, styles.google, pressed && styles.pressed, (busy || !!via) && { opacity: 0.6 }]}
                       >
-                        <Ionicons name="logo-google" size={18} color={colors.text} />
+                        <GoogleMark />
                         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.secondaryText}>{mode === 'sign-up' ? 'Sign up with Google' : 'Continue with Google'}</Text>
                       </Pressable>
                       )}
@@ -847,7 +898,7 @@ export default function SignIn() {
                       {secondHalf ? null : (
                         <>
                       <Field soft edged value={email} onChangeText={setEmail} placeholder="Email" autoCapitalize="none" keyboardType="email-address" autoComplete={fill('email')} />
-                      <Field soft edged value={password} onChangeText={setPassword} placeholder={mode === 'sign-up' ? 'Password, at least 6 characters' : 'Password'} autoCapitalize="none" secureTextEntry onSubmitEditing={firstHalf ? toYou : submit} autoComplete={fill(mode === 'sign-up' ? 'new-password' : 'password')} />
+                      <Field soft edged value={password} onChangeText={setPassword} placeholder={mode === 'sign-up' ? 'Password, at least 6 characters' : 'Password'} autoCapitalize="none" secureTextEntry={!showPassword} insideRight={password ? showOrHide : undefined} insideRightWidth={68} onSubmitEditing={firstHalf ? toYou : submit} autoComplete={fill(mode === 'sign-up' ? 'new-password' : 'password')} />
                         </>
                       )}
                       {mode === 'sign-in' ? (
@@ -904,7 +955,7 @@ export default function SignIn() {
         {PLAIN && sent ? <View style={styles.plainBelow} /> : null}
         {KEYBOARD_ROOM ? <Animated.View pointerEvents="none" style={keyboardRoom} /> : null}
       </ScrollView>
-      <StatusShade />
+      {photoOnTop || beside ? null : <StatusShade />}
     </KeyboardScrollContext.Provider>
     </Animated.View>
       )}
@@ -924,6 +975,13 @@ const styleDefinitions = StyleSheet.create({
   // The top and bottom padding come from useGateSpace, so they clear the status bar and the home bar.
   scroll: { flexGrow: 1, paddingHorizontal: spacing.xl, justifyContent: 'flex-start' },
   column: { width: '100%', maxWidth: 420, alignSelf: 'center', gap: spacing.xl },
+  // The photo runs to the screen's edges, past the page's own margins.
+  photo: { marginHorizontal: -spacing.xl },
+  // White in every theme's light pages, so the arrow reads on the dark fence.
+  backOnPhoto: { position: 'absolute', left: spacing.lg, width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg },
+  besidePhoto: { marginLeft: '50%' },
+  middle: { justifyContent: 'center' },
+  show: { height: 50, paddingHorizontal: spacing.lg, justifyContent: 'center' },
   hero: { gap: spacing.lg },
   // The chevron alone, its point on the words' left edge.
   back: { width: 36, height: 36, marginLeft: -9, alignItems: 'center', justifyContent: 'center' },
