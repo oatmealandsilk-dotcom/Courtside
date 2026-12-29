@@ -40,12 +40,13 @@ export default {
     // The sharer's handle rides along, so whoever joins through the link is counted as theirs.
     // Any capitals, spaces or a leading @ are let go ("?ref=@Blick" is blick), as the app reads it.
     const ref = (url.searchParams.get('ref') || '').trim().toLowerCase().replace(/^@+/, '');
-    const target = `${APP}/${kind}/${encodeURIComponent(id)}${/^[a-z0-9_]{2,24}$/.test(ref) ? `?ref=${ref}` : ''}`;
+    const path = `/${kind}/${encodeURIComponent(id)}${/^[a-z0-9_]{2,24}$/.test(ref) ? `?ref=${ref}` : ''}`;
+    const target = `${APP}${path}`;
     const agent = request.headers.get('user-agent') || '';
     if (agent && !ROBOT.test(agent)) return Response.redirect(target, 302);
     let card = FALLBACK;
     try { card = (await describe(kind, id)) || FALLBACK; } catch { /* the generic card */ }
-    return new Response(page(card, target, `${url.origin}/${kind}/${encodeURIComponent(id)}`), {
+    return new Response(page(card, target, `${url.origin}${path}`), {
       headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' },
     });
   },
@@ -102,14 +103,16 @@ async function describe(kind, id) {
     const got = await preview('profile', id);
     const person = got && got.author;
     if (!person) return null;
+    // Our own account shows no level (src/features/players/official.ts).
+    const rating = id.toLowerCase() === '44ea8c4f-3b74-459b-994e-ff3d28598324' ? '' : level(got.profile);
     return {
       // No "on CourtSide" here: Apple asks for the site's name to stay out of a title (og:site_name carries it).
       title: `${person.name || 'A player'} (@${person.handle})`,
       // "NTRP 4.0 · Austin, TX · Looking for morning hits": the same things the player's card in a chat shows.
-      description: clip([level(got.profile), person.location, got.profile && got.profile.bio].filter(Boolean).join(' · '), 200) || 'Tennis on CourtSide',
+      description: clip([rating, person.location, got.profile && got.profile.bio].filter(Boolean).join(' · '), 200) || 'Tennis on CourtSide',
       // Their card, drawn for them (supabase/functions/profile-card): photo, name, level and town. What is on it is
       // in the address as a short mark, so a new photo or level is a new address and no app shows an old card.
-      image: `${SUPABASE}/functions/v1/profile-card?id=${id.toLowerCase()}&v=${mark([person.name, person.handle, person.avatarUrl, person.location, person.isCoach, level(got.profile)])}`,
+      image: `${SUPABASE}/functions/v1/profile-card?id=${id.toLowerCase()}&v=${mark([person.name, person.handle, person.avatarUrl, person.location, person.isCoach, rating])}`,
       large: true,
       size: [1200, 630],
     };

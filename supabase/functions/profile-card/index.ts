@@ -32,6 +32,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PHOTO_HOSTS = new Set([hostOf(SUPABASE_URL), 'auth.courtsidebase.com', 'lh3.googleusercontent.com'].filter(Boolean));
 function hostOf(url: string) { try { return new URL(url).host; } catch { return ''; } }
 const PHOTO_MAX = 3_000_000;
+/** Longest side, in pixels. The app saves photos far smaller; a tiny file can unpack into a picture too big to hold. */
+const EDGE_MAX = 4096;
 
 let tools: Promise<Uint8Array[]> | null = null;
 /** The drawing program and the two fonts, loaded once for as long as this copy runs. */
@@ -56,11 +58,27 @@ function kindOf(b: Uint8Array): string | null {
   return null;
 }
 
+/** A JPEG's or PNG's size in pixels, read from its header without unpacking it; null when it is not there. */
+function sizeOf(b: Uint8Array, kind: string): [number, number] | null {
+  const two = (i: number) => (b[i] << 8) | b[i + 1];
+  if (kind === 'image/png') return b.length > 24 ? [two(16) * 65536 + two(18), two(20) * 65536 + two(22)] : null;
+  for (let i = 2; i + 9 < b.length;) {
+    if (b[i] !== 0xff) return null;
+    const m = b[i + 1];
+    if (m === 0xff) { i += 1; continue; }
+    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return [two(i + 7), two(i + 5)];
+    i += 2 + two(i + 2);
+  }
+  return null;
+}
+
 /** Their picture as a data: address; undefined (initials are drawn) when there is none or it cannot be read. */
 async function photo(url: unknown): Promise<string | undefined> {
   try {
     const at = new URL(String(url));
     if (at.protocol !== 'https:' || !PHOTO_HOSTS.has(at.host)) return undefined;
+    // On our own address, only an uploaded file: never another program there, this one included.
+    if (at.host !== 'lh3.googleusercontent.com' && !at.pathname.startsWith('/storage/v1/object/public/')) return undefined;
     const r = await fetch(at, { redirect: 'error', signal: AbortSignal.timeout(5000) });
     if (!r.ok || !r.body || Number(r.headers.get('content-length') ?? 0) > PHOTO_MAX) { await r.body?.cancel(); return undefined; }
     const parts: Uint8Array[] = [];
@@ -72,12 +90,17 @@ async function photo(url: unknown): Promise<string | undefined> {
     }
     const bytes = Buffer.concat(parts);
     const kind = kindOf(bytes);
+    const shape = kind && sizeOf(bytes, kind);
+    if (!shape || Math.min(...shape) < 1 || Math.max(...shape) > EDGE_MAX) return undefined;
     return kind ? `data:${kind};base64,${bytes.toString('base64')}` : undefined;
   } catch { return undefined; }
 }
 
+/** Our own account shows no level, as on its pages (src/features/players/official.ts). */
+const OFFICIAL = new Set(['44ea8c4f-3b74-459b-994e-ff3d28598324']);
+
 /** What a signed-out stranger may see of this player; null when that is nothing. */
-async function player(id: string): Promise<Player | null> {
+async function player(id: string): Promise<(Omit<Player, 'photo'> & { avatarUrl?: string }) | null> {
   const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/share_preview`, {
     method: 'POST',
     headers: { apikey: KEY, 'content-type': 'application/json', accept: 'application/json' },
@@ -91,7 +114,7 @@ async function player(id: string): Promise<Player | null> {
   // A UTR still waiting for its check comes under another name (unverifiedRating, migration 250) and is left out.
   return {
     id, name: String(author.name ?? ''), handle: String(author.handle ?? ''), location: author.location, isCoach: !!author.isCoach,
-    system: profile?.skillSystem, rating: profile?.rating, photo: await photo(author.avatarUrl),
+    system: profile?.skillSystem, rating: OFFICIAL.has(id) ? undefined : profile?.rating, avatarUrl: author.avatarUrl,
   };
 }
 
@@ -114,7 +137,8 @@ async function draw(p: Player): Promise<Uint8Array> {
   return new Uint8Array(out);
 }
 
-/* The last cards drawn, so a link in a busy group chat is drawn once. */
+/* The last cards drawn, so a link in a busy group chat is drawn once. Who may be seen is asked again every time, and a
+   card is kept under what is on it: someone who goes private stops at once, and a new photo or level is drawn afresh. */
 const CACHE_MAX = 60;
 const KEEP = 10 * 60_000;
 const cache = new Map<string, { at: number; card: Uint8Array }>();
@@ -123,23 +147,21 @@ const general = (seconds: number) => new Response(null, { status: 302, headers: 
 
 Deno.serve(async (request) => {
   if (request.method !== 'GET' && request.method !== 'HEAD') return new Response(null, { status: 405, headers: { allow: 'GET, HEAD' } });
-  const asked = new URL(request.url).searchParams;
-  const id = (asked.get('id') ?? '').toLowerCase();
-  // The share program's mark for what is on the card: a new photo or level comes with a new mark, so it is drawn afresh.
-  const key = `${id} ${(asked.get('v') ?? '').slice(0, 10)}`;
+  const id = (new URL(request.url).searchParams.get('id') ?? '').toLowerCase();
   if (!UUID.test(id)) return general(3600);
   try {
+    const p = await player(id);
+    if (!p) return general(60);
+    const key = JSON.stringify(p);
     let hit = cache.get(key);
     if (!hit || Date.now() - hit.at > KEEP) {
       cache.delete(key);
-      const p = await player(id);
-      if (!p) return general(300);
-      hit = { at: Date.now(), card: await draw(p) };
+      hit = { at: Date.now(), card: await draw({ ...p, photo: await photo(p.avatarUrl) }) };
       cache.set(key, hit);
       while (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value!);
     }
     return new Response(request.method === 'HEAD' ? null : hit.card, {
-      headers: { 'content-type': 'image/jpeg', 'content-length': String(hit.card.length), 'cache-control': 'public, max-age=600', 'x-content-type-options': 'nosniff' },
+      headers: { 'content-type': 'image/jpeg', 'content-length': String(hit.card.length), 'cache-control': 'public, max-age=60', 'x-content-type-options': 'nosniff' },
     });
   } catch (e) {
     console.error('profile-card', (e as Error).message);
