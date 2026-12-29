@@ -5,6 +5,7 @@ import Svg, { Path } from 'react-native-svg';
 
 import { OPENING_PHOTO } from '@/features/onboarding/ask/openingPhoto';
 import { ASK_PAGES } from '@/features/onboarding/ask/switch';
+import { barEdges } from '@/lib/barTint';
 import { colors, radius } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 
@@ -59,7 +60,7 @@ function Players({ w, drawn, up = 0, style }: { w: number; drawn: number; up?: n
 export function PhotoAbove({ w, place }: { w: number; place: Extract<LogInPhotoPlace, { kind: 'above' }> }) {
   const page = useThemedStyles(pageStyles);
   return (
-    <View style={{ height: place.height }}>
+    <View style={{ height: place.height }} {...(PHOTO ? barEdges(PHOTO.sky, PHOTO.ground) : null)}>
       <Players w={w} drawn={place.drawn} up={place.up} style={StyleSheet.absoluteFill} />
       <View pointerEvents="none" style={page.edge} />
     </View>

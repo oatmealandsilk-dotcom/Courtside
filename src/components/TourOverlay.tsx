@@ -5,6 +5,7 @@ import Animated, {
   withDelay, withRepeat, withSequence, withTiming, type SharedValue,
 } from 'react-native-reanimated';
 import { usePathname } from 'expo-router';
+import { barDim } from '@/lib/barTint';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/ui/Button';
@@ -1103,6 +1104,7 @@ function TourLayer({ run, open, onGone }: { run: TourRun; open: boolean; onGone:
       onAccessibilityEscape={() => act.current.skip()}
       onMagicTap={() => act.current.next()}
       {...webDialog}
+      {...barDim(open ? dimAlpha : 0)}
     >
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, dimStyle]}>
         <View style={[styles.region, pageRegion]}>
