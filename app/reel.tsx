@@ -1,13 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRoute } from 'expo-router';
 import { VideoView, type VideoPlayer } from 'expo-video';
 import { Image as ExpoImage } from 'expo-image';
 import Animated, { FadeOut } from 'react-native-reanimated';
 
 import Home from './(tabs)/index';
 import { GlassHoldContext } from '@/components/ui/Glass';
-import { markReelClosed, markReelOpen, onClipCovered, onClipFirstFrame, onClipPlaying, onReelClipReady, takeReelIds, type ReelBridge } from '@/features/feed/reelHandOver';
+import { keepReelIds, markReelClosed, markReelOpen, onClipCovered, onClipFirstFrame, onClipPlaying, onReelClipReady, takeReelIds, type ReelBridge } from '@/features/feed/reelHandOver';
 import { EDGE, MOVE_IN_PARAM, MoveInEdge, useMoveInSteady } from '@/features/motion/moveIn';
 import { PageSwipeBack } from '@/components/PageSwipeBack';
 import { goBack } from '@/lib/goBack';
@@ -53,6 +53,8 @@ export default function ClipReel() {
     ids.current = handed?.ids ?? (list.length ? list : theirs.length ? theirs : params.start ? [params.start] : []);
     bridge.current = moved && Platform.OS === 'ios' ? handed?.bridge ?? null : null;
   }
+  const { key: page } = useRoute();
+  useEffect(() => keepReelIds(page, ids.current ?? []), [page]);
   // Moved in (Apple's zoom from the card): only a swipe from the left edge shrinks it back, so paging the clips up and
   // down never does (MoveInEdge, below); and its glass (the back chevron, the sound disc) is a plain fill until it is at
   // rest, never glass being scaled (Oct 17: glass under a moving parent can turn see-through and stay that way).
