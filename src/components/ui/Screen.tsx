@@ -340,7 +340,7 @@ const ScreenBody = React.memo(function ScreenBody({
   // buttons on the right staying on the title's line in round glass, over a thin frost that slides in behind the clock.
   // The page's room under the top (fadeH) and its start are exactly the faded top's.
   const float = fade && isFloatVersion(TOP_FADE_NOW);
-  const [fadeH, setFadeH] = useState(() => insets.top + (fadeRow ? 113 : subtitle ? 92 : 70));
+  const [fadeH, setFadeH] = useState(() => insets.top + (fadeRow ? 113 : subtitle ? 92 : slimRowHold ? 74 : 70));
   const [topH, setTopH] = useState(() => insets.top + (topBelow ? 113 : subtitle ? 92 : 70));
   const [titleBox, setTitleBox] = useState<{ w: number; h: number } | null>(null);
   const [rightW, setRightW] = useState(ROUND);
@@ -366,8 +366,8 @@ const ScreenBody = React.memo(function ScreenBody({
   const floatPageY = floatY ?? floatOwnY;
   const floatUnder = rowMid + ROUND / 2;
   const floatCtx = React.useMemo<FloatTop | null>(() => (float && !floatY ? { y: floatOwnY, under: floatUnder, room: fadeH } : null), [float, floatY, floatOwnY, floatUnder, fadeH]);
-  // In a browser the top is measured before it is first painted: its height is only guessed above (from the iPhone's own
-  // font), and onLayout answers a frame late, so with any other font (an Android's) the page under it moved as it opened.
+  // In a browser the top is measured before it is first painted: its height is only guessed above, and onLayout answers a
+  // frame late, so the page under it moved as it opened (by 4 where the buttons make the row taller than the title).
   const topEl = useRef<unknown>(null);
   const titleBoxEl = useRef<unknown>(null);
   useLayoutEffect(() => {
