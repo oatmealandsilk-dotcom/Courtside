@@ -5,6 +5,7 @@ import { micInUse } from '@/lib/stopMusicOnOpen';
 import { pauseVoiceNotes } from '@/features/voice/nowPlaying';
 import { isMicOff, micSwitchRead } from '@/features/voice/micSwitch';
 import { packLevels, toLevel } from '@/features/voice/levels';
+import { stayAwake } from '@/lib/stayAwake';
 
 /** Longest voice note: two minutes, then it stops by itself. */
 export const VOICE_LIMIT_MS = 120_000;
@@ -31,6 +32,9 @@ const VOICE_OPTIONS: RecordingOptions = {
 };
 /** How often the loudness is read: one bar each time. */
 const LEVEL_EVERY_MS = 80;
+const NATIVE = Platform.OS !== 'web';
+/** Who keeps the screen on (lib/stayAwake). */
+const AWAKE_TAG = 'voice-note';
 
 /** A finished recording: the file, how long it runs, and its bars (voice/levels). */
 export interface VoiceRecording { uri: string; ms: number; levels?: string }
@@ -47,6 +51,16 @@ export function useVoiceRecorder() {
   const [recording, setRecording] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const startedAt = useRef(0);
+  /**
+   * How long it has recorded. A phone's recorder stops while the app is away (the lock button, a call, another app) and
+   * goes on when it is back, so its own clock says: by the clock on the wall a note left for two minutes was sent by
+   * itself on coming back, and a shorter one went out minutes long. A browser's goes on meanwhile.
+   */
+  const ranFor = () => {
+    const wall = Date.now() - startedAt.current;
+    if (!NATIVE) return wall;
+    try { const ms = recorder.getStatus().durationMillis; return ms > 0 ? Math.min(ms, wall) : wall; } catch { return wall; /* the recorder is being let go */ }
+  };
   const tick = useRef<ReturnType<typeof setInterval> | null>(null);
   const live = useRef(false);
   const heard = useRef<number[]>([]);
@@ -93,6 +107,7 @@ export function useVoiceRecorder() {
     stopListening();
     gen.current += 1;
     // (A phone's recorder goes with the box; a browser's has to be told.)
+    if (live.current) stayAwake(AWAKE_TAG, false);
     if (live.current && Platform.OS === 'web') void letGo();
     live.current = false;
     if (micMode.current) void toSpeaker();
@@ -135,11 +150,17 @@ export function useVoiceRecorder() {
       startedAt.current = Date.now();
       setElapsed(0);
       setRecording(true);
-      tick.current = setInterval(() => setElapsed(Date.now() - startedAt.current), 200);
+      stayAwake(AWAKE_TAG, true);
+      tick.current = setInterval(() => setElapsed(ranFor()), 200);
       heard.current = [];
       stopListening();
       listen.current = setInterval(() => {
-        try { heard.current.push(toLevel(recorder.getStatus().metering)); } catch { return; /* the recorder is being let go */ }
+        try {
+          const now = recorder.getStatus();
+          // (Stopped while the app is away: no bars for it.)
+          if (NATIVE && !now.isRecording) return;
+          heard.current.push(toLevel(now.metering));
+        } catch { return; /* the recorder is being let go */ }
         watchers.current.forEach((w) => w());
       }, LEVEL_EVERY_MS);
       return 'ok';
@@ -165,7 +186,8 @@ export function useVoiceRecorder() {
     if (tick.current) { clearInterval(tick.current); tick.current = null; }
     stopListening();
     const levels = packLevels(heard.current);
-    const ms = Math.min(VOICE_LIMIT_MS, Date.now() - startedAt.current);
+    const ms = Math.min(VOICE_LIMIT_MS, ranFor());
+    stayAwake(AWAKE_TAG, false);
     try { await recorder.stop(); } catch { /* already stopped */ }
     setRecording(false);
     setElapsed(0);

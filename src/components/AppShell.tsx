@@ -53,7 +53,7 @@ import { claimCarriedBirthDate, isDeviceBlocked, recallAnswered } from '@/featur
 import { auth as remoteAuth } from '@/data/remote';
 import { setCrashScreen } from '@/lib/crashReporting';
 import { goTo } from '@/features/notifications/goTo';
-import { listenForPushTaps, registerForPush } from '@/features/push/push';
+import { listenForPushTaps, registerForPush, registerIfAllowedNow } from '@/features/push/push';
 import { ALERTS_WHY, noteAlertsLaunch } from '@/features/push/alertsWhy';
 import { PhoneAppWelcome } from '@/features/phoneApp/PhoneAppCard';
 import { recoverChatPick } from '@/features/messages/pendingPick';
@@ -228,6 +228,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     void registerForPush({ ask: !ALERTS_WHY });
     void noteAlertsLaunch();
   }, [currentUserId, remoteLoaded, onboardingComplete, currentUser?.ageGroup, currentUser?.birthdaySkipped]);
+  // Back from the phone's Settings with alerts allowed there: they start now (registerIfAllowedNow).
+  useEffect(() => {
+    if (Platform.OS === 'web') return undefined;
+    const sub = AppState.addEventListener('change', (s) => { if (s === 'active' && pushAskedFor.current) void registerIfAllowedNow(); });
+    return () => sub.remove();
+  }, []);
   // Android: a chat photo taken or chosen just before the phone closed the app
   // (short of memory) is collected, and the app goes back to that chat with it
   // in the tray, once the app has settled on its first page (see pendingPick).

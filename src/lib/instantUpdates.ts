@@ -96,7 +96,11 @@ export function useInstantUpdates() {
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'background') { leftAt = Date.now(); return; }
       if (state !== 'active') return;
-      if (waiting && leftAt && Date.now() - leftAt >= AWAY_MS) {
+      // Counted from this time away alone: an iPhone also says "active" as Control Center or one of its own questions
+      // closes, over an app that never left, and the restart then came in the middle of using it.
+      const away = leftAt ? Date.now() - leftAt : 0;
+      leftAt = 0;
+      if (waiting && away >= AWAY_MS) {
         if (busy() || restarting) return;
         restarting = true;
         // Noted first, so the next open knows this was an update, not a crash.

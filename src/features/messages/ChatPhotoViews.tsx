@@ -19,6 +19,7 @@ import { DemoPhoto } from '@/features/messages/DemoPhoto';
 import { isDemoPhoto, photoCacheKey, useChatPhotoSource } from '@/features/messages/chatPhotos';
 import { show as showToast } from '@/lib/toast';
 import { PICTURE_BUTTON } from '@/lib/spoken';
+import { useStandsAside } from '@/lib/modalOpen';
 import { useLightStatusWhile } from '@/lib/statusBarStyle';
 import { colors, font, radius, spacing, typography } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -306,6 +307,7 @@ export function PhotoViewer({ photos, start, homes, homeRadius = ROUND, caption,
     if (i !== at.current) setIndex(i);
   };
   const close = () => { const zoom = zooms.current[at.current]; if (zoom) zoom.close(); else onClose(); };
+  useStandsAside(true, close);
   useEffect(() => () => { if (headingTimer.current) clearTimeout(headingTimer.current); }, []);
   useEffect(() => {
     if (Platform.OS !== 'web') return undefined;

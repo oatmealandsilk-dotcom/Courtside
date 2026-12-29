@@ -20,6 +20,7 @@ import { onSpaceBar } from '@/features/feed/keyboard';
 import { allowTurning, stayUpright } from '@/lib/orientation';
 import { useHoldTour } from '@/features/tour/tourHold';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { useStandsAside } from '@/lib/modalOpen';
 import { useLightStatusWhile } from '@/lib/statusBarStyle';
 import { SwipeArea } from '@/features/navigation/swipePress';
 
@@ -100,6 +101,7 @@ export function PostVideo({ uri, poster, active, preload = false, trimStart, tri
     node.measureInWindow((x, y, w, h) => { setHome(w > 0 && h > 0 ? { x, y, width: w, height: h, radius: 14 } : undefined); setFull(true); });
   };
   const closeFull = () => { if (zoom.current) zoom.current.close(); else setFull(false); };
+  useStandsAside(full, closeFull);
   // Full screen may turn with the phone; the rest of the app stays upright.
   useEffect(() => { if (full) void allowTurning(); else void stayUpright(); }, [full]);
   useEffect(() => {

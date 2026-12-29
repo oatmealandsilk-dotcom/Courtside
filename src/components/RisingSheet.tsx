@@ -5,6 +5,7 @@ import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withSpring
 import { HeightGlide } from '@/components/ui/HeightGlide';
 import { SwipeArea } from '@/features/navigation/swipePress';
 import { isDesktopBrowser } from '@/lib/browserDevice';
+import { useStandsAside } from '@/lib/modalOpen';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { colors, spacing } from '@/theme';
 import { corner } from '@/theme/look';
@@ -92,6 +93,7 @@ export function RisingSheet({ visible, onClose, onBackdropPress, closeLabel = 'C
   const sheetEl = useRef<unknown>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  useStandsAside(visible, onClose);
   const letGo = (dy: number, vy: number) => {
     const back = () => { pull.value = withSpring(0, { ...SHEET_SPRING, overshootClamping: true }); };
     if (dy > PULL_CLOSE || (dy > 0 && vy > PULL_FLICK)) {

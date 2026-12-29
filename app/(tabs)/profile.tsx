@@ -55,7 +55,7 @@ import { notKnownAdult } from '@/features/players/age';
 import { useShownAt } from '@/features/navigation/shownAt';
 import { useResponsive } from '@/lib/useResponsive';
 import { studioLine } from '@/features/coaching/studioSummary';
-import { useModalOpenWhile } from '@/lib/modalOpen';
+import { useModalOpenWhile, useStandsAside } from '@/lib/modalOpen';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import * as haptics from '@/lib/haptics';
 import { useInstantsOn, withoutInstantRows } from '@/features/stories/instantsSwitch';
@@ -434,6 +434,7 @@ function ProfileMenu({ groupsAsking, groupCount, invites, round = false }: { gro
   const go = (path: '/groups' | '/theme' | '/shop' | '/settings') => { close(); router.push(path); };
   // Android: a message that arrives while the menu is open shows as the phone's own alert, not under it (see modalOpen).
   useModalOpenWhile(up);
+  useStandsAside(!!at, close);
   const place = at ?? last.current;
   return <>
     <View ref={anchor} collapsable={false} onLayout={() => measure()}>

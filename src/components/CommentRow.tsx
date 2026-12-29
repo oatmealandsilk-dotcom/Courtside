@@ -24,6 +24,7 @@ import { afterReport } from '@/features/moderation/reportThanks';
 import { useApp } from '@/store/AppContext';
 import { colors, spacing, typography } from '@/theme';
 import { openPlayer } from '@/features/navigation/openPlayer';
+import { useStandsAside } from '@/lib/modalOpen';
 import { useLightStatusWhile } from '@/lib/statusBarStyle';
 import { TextScale } from '@/theme/textScale';
 import { SwipeArea } from '@/features/navigation/swipePress';
@@ -123,6 +124,7 @@ export function CommentRow({ comment, big = false, plain = false, reply = false,
   // The photo opened larger is a dark room: the clock and battery go light over it, and on Android
   // the message banner stands aside while it is up (it would be drawn under it), as in the other viewers.
   const viewerShown = useLightStatusWhile(viewing);
+  useStandsAside(viewing, () => setViewing(false));
   // Someone else's comment: hold it to report it. It leaves your screens at once.
   const canReport = !!currentUserId && comment.authorId !== currentUserId;
   const sendReport = () => {

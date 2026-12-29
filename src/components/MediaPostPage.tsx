@@ -24,6 +24,7 @@ import { lockPageSwipe } from '@/features/navigation/swipeLock';
 import { useHoldTour } from '@/features/tour/tourHold';
 import { BAR_OVERLAY_PX } from '@/features/navigation/barInset';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { useStandsAside } from '@/lib/modalOpen';
 import { useLightStatusWhile } from '@/lib/statusBarStyle';
 import { allowTurning, stayUpright } from '@/lib/orientation';
 import { Tappable } from '@/components/Tappable';
@@ -179,7 +180,12 @@ function MediaPostPageInner({ post, author, liked, saved, active, preload = fals
     node.measureInWindow((x, y, w, h) => { setHome(w > 0 && h > 0 ? { x, y, width: w, height: h, radius: FRAME_RADIUS } : undefined); setFull(true); });
   };
   const closeFull = () => { if (zoom.current) zoom.current.close(); else setFull(false); };
+  useStandsAside(full, closeFull);
   useEffect(() => { if (!post.videoUrl) { if (full) void allowTurning(); else void stayUpright(); } }, [full, post.videoUrl]);
+  // The page taken away with the photo still open (an alert that leads to a tab): the app stops turning with the phone all the same.
+  const turning = useRef(false);
+  turning.current = full && !post.videoUrl;
+  useEffect(() => () => { if (turning.current) void stayUpright(); }, []);
   useEffect(() => {
     if (!full || Platform.OS !== 'web') return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closeFull(); };
