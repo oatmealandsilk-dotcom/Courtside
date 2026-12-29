@@ -24,6 +24,7 @@ import { NextHit } from '@/features/hits/NextHit';
 import { nextGroupHit, nextHitIn } from '@/features/hits/nextHit';
 import { canSeeHitAt } from '@/features/hits/visible';
 import { hoursWords, sum } from '@/features/practiceGroup/hours';
+import { weekLine } from '@/features/practiceGroup/practiceGroup';
 import { pictureOf, useMemories } from '@/features/practiceGroup/useMemories';
 import { Image as ExpoImage } from 'expo-image';
 import { GroupTile } from '@/features/groups/GroupTile';
@@ -377,7 +378,7 @@ function GroupPage() {
             <Pressable accessibilityRole="link" onPress={() => router.push({ pathname: '/practice-group', params: { group: id } })} style={({ pressed }) => [styles.weekRow, pressed && styles.personPressed]}>
               <View style={styles.words}>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name}>{isPractice ? 'This week' : 'Practice together'}</Text>
-                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>{isPractice ? `${practice.rows.filter((r) => r.goal !== null && r.done >= r.goal).length} of ${practice.rows.length} have played their days` : 'Make this your practice group and keep a streak'}</Text>
+                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>{isPractice ? weekLine(practice, (who) => byId.get(who)?.name.split(' ')[0] ?? 'someone', currentUserId) : 'Make this your practice group and keep a streak'}</Text>
               </View>
               <Ionicons name="chevron-forward" size={17} color={colors.textFaint} />
             </Pressable>
