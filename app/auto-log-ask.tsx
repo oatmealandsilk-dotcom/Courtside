@@ -211,7 +211,7 @@ export default function AutoLogAsk() {
         </Animated.View>
       </View>
       {/* A tap outside closes it and saves nothing. Not a button for a screen reader: Keep private says no. */}
-      <Pressable accessible={false} focusable={false} importantForAccessibility="no" style={StyleSheet.absoluteFill} onPressIn={() => { touchAt.current = Date.now(); }} onPress={outsideTap} />
+      <Pressable accessible={false} focusable={false} tabIndex={-1} importantForAccessibility="no" style={StyleSheet.absoluteFill} onPressIn={() => { touchAt.current = Date.now(); }} onPress={outsideTap} />
     </View>
   );
 }

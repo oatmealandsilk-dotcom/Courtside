@@ -194,7 +194,7 @@ export default function EditPost() {
       contentHeight={contentH || undefined}
       header={
         <View style={styles.headerRow}>
-          <Text style={styles.heading}>{isQuestion ? 'Edit thread' : post?.kind === 'clip' ? 'Edit clip' : 'Edit post'}</Text>
+          <Text accessibilityRole="header" style={styles.heading}>{isQuestion ? 'Edit thread' : post?.kind === 'clip' ? 'Edit clip' : 'Edit post'}</Text>
           {/* 44 to a finger: the slop on an iPhone, padding taken back by margins on the website (it ignores hitSlop). */}
           <Press reach={false} accessibilityRole="button" accessibilityLabel="Close" hitSlop={11} onPress={() => { if (guard.current()) dismiss(); }} style={webHitArea(11)}>
             <Ionicons name="close" size={22} color={colors.textMuted} />

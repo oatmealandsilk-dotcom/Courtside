@@ -382,7 +382,7 @@ export function CourtTimeHost() {
         </Animated.View>
       </View>
       {/* A tap outside is Not now. Not a button for a screen reader: Not now on the card says it. */}
-      <Pressable accessible={false} focusable={false} importantForAccessibility="no" style={[StyleSheet.absoluteFill, styles.outside]} onPressIn={() => { touchAt.current = Date.now(); }} onPress={notNow} />
+      <Pressable accessible={false} focusable={false} tabIndex={-1} importantForAccessibility="no" style={[StyleSheet.absoluteFill, styles.outside]} onPressIn={() => { touchAt.current = Date.now(); }} onPress={notNow} />
     </View>
   );
 

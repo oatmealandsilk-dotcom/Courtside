@@ -76,7 +76,7 @@ export default function PrivacyCentre() {
   return (
     <Screen title="Privacy center" compactTitle onBack={() => goBack()}>
       {/* A visitor (a public page) has no account for these to change. */}
-      {currentUser ? <Text style={[styles.sectionTitle, styles.firstTitle]}>Your controls</Text> : null}
+      {currentUser ? <Text accessibilityRole="header" style={[styles.sectionTitle, styles.firstTitle]}>Your controls</Text> : null}
       {currentUser ? <View style={styles.card}>
         <View style={styles.row}>
           {lead('lock-closed-outline')}
@@ -127,7 +127,7 @@ export default function PrivacyCentre() {
       </View> : null}
 
       {/* Flyby (migration 130): what "I'm playing here" leaves behind, said plainly. */}
-      <Text style={[styles.sectionTitle, !currentUser && styles.firstTitle]}>Courts</Text>
+      <Text accessibilityRole="header" style={[styles.sectionTitle, !currentUser && styles.firstTitle]}>Courts</Text>
       <View style={styles.card}>
         <View style={styles.row}>
           {/* A paragraph, not a switch: its icon sits level with the first line rather than halfway down the words. */}

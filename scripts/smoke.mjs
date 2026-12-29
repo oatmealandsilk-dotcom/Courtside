@@ -1093,7 +1093,7 @@ const themeFadeDone = (page) => page.waitUntil(() => page.call(() => window.__co
  * left on an old court after a theme change would show here.
  */
 const profilePageColour = (page) => page.call(() => {
-  const el = [...document.querySelectorAll('div')].find((d) => d.childElementCount === 0 && d.textContent === 'Edit profile' && d.getBoundingClientRect().height > 0);
+  const el = [...document.querySelectorAll('div,h1')].find((d) => d.childElementCount === 0 && d.textContent === 'Edit profile' && d.getBoundingClientRect().height > 0);
   for (let x = el; x && x !== document.body; x = x.parentElement) {
     const colour = getComputedStyle(x).backgroundColor;
     if (x.getBoundingClientRect().width >= innerWidth - 1 && colour !== 'rgba(0, 0, 0, 0)') return colour;
@@ -1224,7 +1224,7 @@ async function matchPhoneCheck(page, seed, shot) {
     const savedCourt = await other.eval(`localStorage.getItem('courtside-theme')`);
     await other.waitFor({ text: 'Open hits near you' }, 45000);
     const pageBg = await other.call(() => {
-      const el = [...document.querySelectorAll('div')].find((d) => d.childElementCount === 0 && d.textContent === 'Open hits near you' && d.getBoundingClientRect().height > 0);
+      const el = [...document.querySelectorAll('div,h1')].find((d) => d.childElementCount === 0 && d.textContent === 'Open hits near you' && d.getBoundingClientRect().height > 0);
       for (let x = el; x && x !== document.body; x = x.parentElement) {
         const colour = getComputedStyle(x).backgroundColor;
         if (x.getBoundingClientRect().width >= innerWidth - 1 && colour !== 'rgba(0, 0, 0, 0)') return colour;

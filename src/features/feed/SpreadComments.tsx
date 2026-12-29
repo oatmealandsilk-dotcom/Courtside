@@ -5,6 +5,7 @@ import { Press } from '@/components/Press';
 import { Avatar } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
 import { agoInWords } from '@/lib/format';
+import { asSentence } from '@/lib/spoken';
 import type { Comment } from '@/data/types';
 import { useComments, useUsers } from '@/store/AppContext';
 import { colors, spacing, typography } from '@/theme';
@@ -39,7 +40,7 @@ export function SpreadComments({ postId, max, compact = false, from }: { postId:
           const who = users.find((u) => u.id === c.authorId);
           const name = who?.name?.trim() || who?.handle || 'Someone';
           return (
-            <Press key={c.id} onPress={open} accessibilityRole="button" accessibilityLabel={`${name}: ${c.body}. Opens the comments`}>
+            <Press key={c.id} onPress={open} accessibilityRole="button" accessibilityLabel={`${name}: ${asSentence(c.body)} Opens the comments`}>
               <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.BODY} style={styles.text}>
                 <Text style={styles.name}>{`${name} `}</Text>
                 {c.body}
@@ -61,7 +62,7 @@ export function SpreadComments({ postId, max, compact = false, from }: { postId:
         const who = users.find((u) => u.id === c.authorId);
         const name = who?.name?.trim() || who?.handle || 'Someone';
         return (
-          <Press key={c.id} onPress={open} accessibilityRole="button" accessibilityLabel={`${name}: ${c.body}. Opens the comments`} style={styles.comment}>
+          <Press key={c.id} onPress={open} accessibilityRole="button" accessibilityLabel={`${name}: ${asSentence(c.body)} Opens the comments`} style={styles.comment}>
             {/* The picture opens who wrote it (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"); the rest of the row still opens the comments. */}
             <FaceLink userId={c.authorId} name={name}><Avatar name={name} seed={who?.avatarSeed ?? c.authorId} uri={who?.avatarUrl} size={28} /></FaceLink>
             <View style={styles.words}>

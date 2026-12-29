@@ -80,7 +80,7 @@ export function AlertsWhyCard({ words, settings, onlyOn, dimStyle, cardStyle, re
       </View>
       {/* A tap outside is Not now. Not a button for a screen reader: Not now on the card says it. */}
       {/* With Continue the only way out (onlyOn), a tap outside does nothing. */}
-      <Pressable accessible={false} focusable={false} importantForAccessibility="no" style={StyleSheet.absoluteFill} onPressIn={onTouch} onPress={onlyOn ? undefined : onNotNow} />
+      <Pressable accessible={false} focusable={false} tabIndex={-1} importantForAccessibility="no" style={StyleSheet.absoluteFill} onPressIn={onTouch} onPress={onlyOn ? undefined : onNotNow} />
     </View>
   );
 }

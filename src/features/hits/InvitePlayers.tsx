@@ -156,7 +156,7 @@ export function InviteFaces({ picked, onPicked, first, today, only, nudged, onSe
   return (
     <View style={styles.section}>
       <Pressable accessibilityRole="button" accessibilityLabel={shown.length || only ? 'See everyone you can invite' : 'Search for players to invite'} onPress={onSeeAll} style={({ pressed }) => [styles.inviteHead, pressed && styles.dim]}>
-        <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.heading}>Invite</Text>
+        <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={styles.heading}>Invite</Text>
         <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.seeAll, nudged && styles.seeAllNudged]}>{shown.length || only ? 'See everyone' : 'Search'}</Text>
       </Pressable>
       <View style={[styles.facesRow, shown.length < rows && styles.facesFew]}>
