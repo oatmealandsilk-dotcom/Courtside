@@ -12,7 +12,7 @@ import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
 import { setUploadAside, whenLanded } from '@/lib/uploads';
 import { openShareAfterPost, opensAfterPost, warmShareAfterPost } from '@/features/share/afterPost';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
-import Reanimated, { Easing, FadeInDown, FadeOut, LinearTransition, SlideInLeft, SlideInRight, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Reanimated, { Easing, FadeIn, FadeInDown, FadeOut, LinearTransition, SlideInLeft, SlideInRight, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 
 import { MediaPicker, pickPostMedia, type PickedMedia } from '@/components/MediaPicker';
 import { askMediaSource, fromSource, fromSourceMany, type MediaSource } from '@/features/compose/mediaSource';
@@ -769,8 +769,9 @@ function Compose() {
   const fitPage = useRef<View>(null);
   const fitTop = useRef<View>(null);
   const fitLine = useRef<View | Text | null>(null);
-  // Which way the next step slides in: from the right going on (Next, a fresh pick), from the left going back.
-  const slideNext = useRef<null | 'on' | 'back'>(null);
+  // Which way the next step slides in: from the right going on (Next, a fresh pick), from the left going back. From the +
+  // menu's Post the page fades in over the menu's own dim, instead of taking the menu's place in one cut.
+  const slideNext = useRef<null | 'on' | 'back' | 'menu'>(null);
   // Step 1 opened from step 2's photos: its back arrow returns to step 2 with everything kept, not to picking again.
   const fromTiles = useRef(false);
   // Step 1 with several photos (round 2): which one it opens on, the one being cropped (null: the carousel), and each
@@ -781,7 +782,7 @@ function Compose() {
   // Step 2's post preview: the page's full width. Known from the window before the first frame (a phone's sheet has no
   // side lines), so the preview is there as the page rises; measuring it (stepBleed's onLayout) only corrects it.
   const [stepW, setStepW] = useState(() => (windowW <= SHEET_MAX ? windowW : SHEET_MAX - 2));
-  const stepIn = () => (!steps || !slideNext.current ? undefined : (slideNext.current === 'on' ? SlideInRight : SlideInLeft).duration(320).easing(Easing.bezier(0.32, 0.72, 0, 1)));
+  const stepIn = () => (!steps || !slideNext.current ? undefined : slideNext.current === 'menu' ? FadeIn.duration(180).easing(EASE_OUT) : (slideNext.current === 'on' ? SlideInRight : SlideInLeft).duration(320).easing(Easing.bezier(0.32, 0.72, 0, 1)));
   // While a step slides in over the whole phone screen, the step it leaves keeps its ground under it (black from step 1,
   // the page from step 2), so the page behind the post (Community, the Feed) never shows between the two. Only for
   // the slide's length; a computer's centred sheet keeps the page and its dim around it as before.
@@ -1717,7 +1718,8 @@ function Compose() {
   // each with its icon in a round tile beside its words, one short line under the name, so all are the same height.
   const choiceTile = (icon: React.ReactNode, on = false) => <View style={[styles.choiceTile, on && styles.choiceTileOn]}>{icon}</View>;
   const choiceWords = (label: string, note: string) => <View style={styles.choiceWords}><Text style={styles.choiceLabel}>{label}</Text><Text style={styles.choiceNote}>{note}</Text></View>;
-  if (stage === 'choose') return <View style={styles.choiceBackdrop}>
+  // (A key of its own, so the page after it is drawn afresh and can fade in.)
+  if (stage === 'choose') return <View key="menu-stage" style={styles.choiceBackdrop}>
     <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, dimStyle]}><SheetBackdrop /></Reanimated.View>
     <Pressable accessibilityRole="button" accessibilityLabel="Close create menu" onPress={closeMenu} style={StyleSheet.absoluteFill}/>
     <Reanimated.View style={[styles.choiceSheet, { maxHeight: menuMaxH }, popStyle]}>
@@ -1752,7 +1754,7 @@ function Compose() {
         {choiceTile(preparing === 'video' ? <PreparingRing size={CHOICE_ICON} done={prepDone} /> : <Ionicons name={entering ? 'trophy-outline' : 'videocam-outline'} size={CHOICE_ICON} color={entering ? colors.brand : colors.text}/>)}{choiceWords(entering ? 'Choose your clip' : 'Clip', preparing === 'video' ? 'Getting your video ready — shrinking it so it posts fast.' : entering ? `A video from your phone. #${challenge.tag} is already in the caption.` : 'Share a video from your device.')}
       </Press></Reanimated.View>}
       {/* Entering the challenge: the clip is the only way in, so nothing else is offered. */}
-      {entering ? null : <Reanimated.View entering={arrive(fromGroup ? 0 : 2)}><Press accessibilityRole="button" accessibilityLabel="Create a post" onPress={() => { setMode('post'); if (steps) setStage('form'); else void openDevice('all', true); }} style={styles.choiceOption}>
+      {entering ? null : <Reanimated.View entering={arrive(fromGroup ? 0 : 2)}><Press accessibilityRole="button" accessibilityLabel="Create a post" onPress={() => { setMode('post'); if (steps) { slideNext.current = 'menu'; setStage('form'); } else void openDevice('all', true); }} style={styles.choiceOption}>
         {choiceTile(preparing === 'all' ? <PreparingRing size={CHOICE_ICON} done={prepDone} /> : <Ionicons name="images-outline" size={CHOICE_ICON} color={colors.text}/>)}{choiceWords('Post', preparing === 'all' || preparing === 'video' ? 'Getting it ready…' : 'Share a photo or a video.')}
       </Press></Reanimated.View>}
       {pickError ? <Text style={styles.pickError}>{pickError}</Text> : null}
@@ -2333,7 +2335,7 @@ function Compose() {
   return (
     <View style={[styles.backdrop, mode === 'hit' && { backgroundColor: colors.bg }]}>
       {groundUnder}
-      {mode === 'hit' ? null : <SheetBackdrop />}
+      {mode === 'hit' ? null : <SheetBackdrop shown={slideNext.current === 'menu'} />}
       <Reanimated.View entering={mode === 'post' || mode === 'clip' ? stepIn() : undefined} style={[styles.sheet, steps && windowW <= SHEET_MAX && styles.sheetSides]}>
         <Screen
           title={mode === 'clip' || openedClip ? 'New clip' : mode === 'post' ? 'New post' : mode === 'story' ? 'New story' : 'New Instant'}
