@@ -6,6 +6,13 @@ const CAN_FOCUS = 'a[href], button, input, textarea, select, [tabindex], [conten
 const stops = (box: HTMLElement) => Array.from(box.querySelectorAll<HTMLElement>(CAN_FOCUS))
   .filter((el) => el.tabIndex >= 0 && !(el as HTMLButtonElement).disabled && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden');
 
+/** Is `box` what stands on the screen there, and not covered by a page opened from it (that page has the Tab key then)? */
+const onTop = (box: HTMLElement) => {
+  const r = box.getBoundingClientRect();
+  const there = r.width && r.height ? document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) : null;
+  return !!there && box.contains(there);
+};
+
 /**
  * A sheet, box or side panel as a keyboard and a screen reader know a pop-up (with role="dialog" on it): named by the
  * heading in its header, and once it closes, the focus goes back to what opened it, when that is still there and on
@@ -62,7 +69,7 @@ export function usePopUpFocus(box: RefObject<unknown>, { keep = false, into = fa
       const now = document.activeElement as HTMLElement | null;
       const inside = !!now && el.contains(now);
       // A question or a menu over it keeps the Tab key itself.
-      if (!inside && now?.closest('[aria-modal="true"]')) return;
+      if (!inside && (now?.closest('[aria-modal="true"]') || !onTop(el))) return;
       const all = stops(el);
       if (!all.length) { e.preventDefault(); return; }
       const first = all[0], last = all[all.length - 1];

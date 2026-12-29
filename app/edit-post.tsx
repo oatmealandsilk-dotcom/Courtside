@@ -1,7 +1,7 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Press } from '@/components/Press';
@@ -64,6 +64,8 @@ export default function EditPost() {
   // the server clears it too, migration 191): a place says where a minor plays.
   const placeOk = !!currentUser && !notKnownAdult(currentUser);
   const pickPlace = (typed: string) => openPlacePicker((value, picked) => { setLocation(value); setCourt(courtOk ? picked ?? null : null); }, typed);
+  // A page opened from it is in front: the Tab key and Escape are that page's then.
+  const focused = useIsFocused();
   const [closeSignal, setCloseSignal] = useState(0);
   // Opened before the post had loaded (a reload, a link): the fields fill in
   // once, when it arrives, and Save stays off until then, so saving can
@@ -172,7 +174,7 @@ export default function EditPost() {
   };
 
   return (
-    <DragSheet fitContent
+    <DragSheet fitContent active={focused}
       closeSignal={closeSignal}
       onDismissed={() => goBack()}
       peekFraction={0.72}

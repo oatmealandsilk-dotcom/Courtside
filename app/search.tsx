@@ -100,7 +100,7 @@ export default function Search() {
   const keyboardRoom = useKeyboardRoom();
   const { isPhone, width: windowWidth } = useResponsive();
   const barInset = useBarInset();
-  const { posts, questions, users, coaches, currentUserId, followingIds, followEdges, blockedIds, mutedIds, detectedLocation, detectedCoords, actions } = useApp();
+  const { posts, questions, users, coaches, currentUserId, followingIds, followEdges, blockedIds, mutedIds, detectedLocation, detectedCoords, snapshotShown, actions } = useApp();
   // People you know first, before you type (inspo/searchfirst.ts; off: exactly today).
   const searchFirst = useSearchFirstLook();
   const params = useLocalSearchParams<{ q?: string; scope?: string; find?: string }>();
@@ -236,7 +236,7 @@ export default function Search() {
   // hidden person never flashes.
   const { memory: knownMemory, hide: hideKnown } = usePymkMemory(searchFirst ? currentUserId : null);
   // Recent, the people and this week's tags come as one: drawn as each was read, the tags dropped down the page.
-  const told = recentsRead && !!knownMemory && !stillLoading;
+  const told = recentsRead && !!knownMemory && (!stillLoading || snapshotShown);
   const [allKnown, setAllKnown] = useState(false);
   const knownAll = useMemo(() => {
     if (!searchFirst || !knownMemory || !currentUserId) return [];

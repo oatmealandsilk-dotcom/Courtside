@@ -1,7 +1,7 @@
 import { PRESS_DIM } from '@/theme/press';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { CourtSpinner } from '@/components/CourtSpinner';
@@ -51,6 +51,8 @@ export default function SessionTagSheet() {
   const styles = useThemedStyles(styleDefinitions);
   const params = useLocalSearchParams<{ session?: string; tag?: string }>();
   const { currentUserId, sessionTags, users, posts, remoteLoaded, ready, actions } = useApp();
+  // A page opened from it is in front: the Tab key and Escape are that page's then.
+  const focused = useIsFocused();
   const [closeSignal, setCloseSignal] = useState(0);
   // As tall as what it holds: a short one (a tag that has gone) was mostly empty sheet.
   const [contentH, setContentH] = useState(0);
@@ -157,7 +159,7 @@ export default function SessionTagSheet() {
     : KIND_LABEL[tag.kind];
 
   return (
-    <DragSheet fitContent contentHeight={contentH || undefined} closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={height < 720 ? 0.8 : 0.62} header={header}>
+    <DragSheet fitContent active={focused} contentHeight={contentH || undefined} closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={height < 720 ? 0.8 : 0.62} header={header}>
       {waiting ? (
         <View style={styles.wait}><CourtSpinner size={34} /></View>
       ) : failed ? (
