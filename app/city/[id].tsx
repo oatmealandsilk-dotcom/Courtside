@@ -29,7 +29,7 @@ import { cityPlace, handPlace } from '@/features/places/geocode';
 import { isOpenToHit, tillLabel } from '@/features/players/openToHit';
 import { openPlayer } from '@/features/navigation/openPlayer';
 import { courtHref } from '@/features/players/courtLink';
-import { goBack } from '@/lib/goBack';
+import { backToPage, goBack } from '@/lib/goBack';
 import { useResponsive } from '@/lib/useResponsive';
 import { useApp } from '@/store/AppContext';
 import type { ActiveCourt, Post, User } from '@/data/types';
@@ -199,7 +199,7 @@ export default function CityPage() {
   if (status === 'off') return <Screen title={name} compactTitle onBack={() => goBack()}><EmptyState icon="podium-outline" title="City boards aren’t open yet" body="When they are, each city’s players and courts will show here." action={{ label: 'Back', onPress: () => goBack() }} /></Screen>;
   if (status === 'error') return <Screen title={name} compactTitle onBack={() => goBack()}><EmptyState icon="cloud-offline-outline" title={`Couldn’t load ${name}`} body="Check your connection and try again." action={{ label: 'Try again', onPress: retry }} /></Screen>;
   if (status === 'loading') return <Screen title={name} compactTitle onBack={() => goBack()}><LoadingPage /></Screen>;
-  if (!city || !page) return <Screen title="City" compactTitle onBack={() => goBack()}><EmptyState icon="location-outline" title="No board for this city" body="It may not have enough players yet." action={{ label: 'Back', onPress: () => goBack() }} /></Screen>;
+  if (!city || !page) return <Screen title="City" compactTitle onBack={() => goBack()}><EmptyState icon="location-outline" title="No board for this city" body="It may not have enough players yet." action={{ label: 'See all cities', onPress: () => { if (!backToPage((r) => r.name === 'city-board')) router.replace('/city-board'); } }} /></Screen>;
 
   const target = ranked ? nextTarget(board, ranked.id, 'total') : null;
   const placeNow = ranked?.rank ?? city.rank;

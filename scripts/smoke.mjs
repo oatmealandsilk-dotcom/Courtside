@@ -668,6 +668,16 @@ const PAGE_HELPERS = String.raw`
     }
     return false;
   };
+  // Where a note ("How was the hit? · Log it") is dropping in along the top. For its first half second (LANDS_MS in
+  // components/Toast) taps go through it to the page, so what is under it looks free; a tap begun just before it lands
+  // ends on the note (☰ on Profile opened Log it, Dec 29). Its place on the page, not where its slide has got to.
+  const underNote = (r) => {
+    const y = r.top + r.height / 2;
+    return [...document.querySelectorAll('[data-testid="note"]')].some((note) => {
+      const dropping = !!note.firstElementChild && getComputedStyle(note.firstElementChild).pointerEvents === 'none';
+      return dropping && y >= note.offsetTop && y <= note.offsetTop + note.offsetHeight;
+    });
+  };
   const topAt = (r) => document.elementFromPoint(
     Math.min(innerWidth - 1, Math.max(0, r.left + r.width / 2)),
     Math.min(innerHeight - 1, Math.max(0, r.top + r.height / 2)),
@@ -694,8 +704,9 @@ const PAGE_HELPERS = String.raw`
         const r = visible(el);
         if (!r) continue;
         if (!spec.any && !onTop(el, r)) { covered = covered || { covered: true, by: name(topAt(r)) }; continue; }
-        // arriving: on a page just opened, which takes no taps until it has slid in (RouteTransition.web's data-arriving).
-        found.push({ x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, label: el.getAttribute('aria-label'), text: (el.textContent || '').trim().slice(0, 80), arriving: !!el.closest('[data-arriving]') || moving(el) });
+        // arriving: on a page just opened, which takes no taps until it has slid in (RouteTransition.web's data-arriving),
+        // or with a note about to land on it.
+        found.push({ x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, label: el.getAttribute('aria-label'), text: (el.textContent || '').trim().slice(0, 80), arriving: !!el.closest('[data-arriving]') || moving(el) || underNote(r) });
       }
       return found[spec.index || 0] || covered;
     },
@@ -751,7 +762,7 @@ const PAGE_HELPERS = String.raw`
         distinct: seen.size,
         words: words.replace(/\s+/g, ' ').trim().slice(0, 160),
         mounted: !!root && root.childElementCount > 0 && all.length > 0,
-        crashed: (all.match(/Something went wrong|Unmatched Route|This screen doesn.t exist|Page could not be found/) || [null])[0],
+        crashed: (all.match(/Something went wrong|Unmatched Route|This screen doesn.t exist|This page isn.t here|Page could not be found/) || [null])[0],
         path: location.pathname + location.search,
       };
     },
@@ -884,8 +895,20 @@ class Page {
       // Still, and on a page that takes taps: one just opened takes none while it slides in (RouteTransition.web).
       const settled = at && !at.arriving && before && Math.abs(at.x - before.x) < 1 && Math.abs(at.y - before.y) < 1;
       before = at;
-      return settled ? at : null;
+      if (settled) return at;
+      // Looked at again only once the page has drawn: on a slow machine a sheet on its way up stood on one frame for
+      // longer than the wait between two looks, read as still, and "9:00am" was tapped where another time then came to
+      // rest ("When works?" stayed open, Dec 29).
+      if (at) await this.drawn();
+      return null;
     }, timeout, () => `${describe(spec)}${coveredBy ? ` (it is there, but under "${coveredBy}")` : ''}`);
+  }
+  /** Two more frames drawn (or a page drawing none, after 2 s). */
+  drawn() {
+    return this.call(() => new Promise((done) => {
+      const none = setTimeout(done, 2000);
+      requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(none); done(); }));
+    }));
   }
   waitForStill(spec, timeout) { return this.waitFor(spec, timeout, { still: true }); }
 
@@ -1366,7 +1389,8 @@ const STEPS = [
         const button = [...document.querySelectorAll('[role="button"]')].find((e) => e.getAttribute('aria-label') === 'Schedule the first hit');
         const heading = [...document.querySelectorAll('[role="heading"]')].find((e) => e.textContent.trim() === 'No open hits near you yet');
         if (!button || !heading) return 'the button or the heading is missing';
-        const fill = getComputedStyle(button).backgroundColor, text = getComputedStyle(heading).color;
+        // The fill is on a layer of its own under the word (it eases from waiting to ready), the button's first child.
+        const fill = getComputedStyle(button.firstElementChild || button).backgroundColor, text = getComputedStyle(heading).color;
         return fill === text ? 'ink' : 'filled ' + fill + ', the words are ' + text;
       })()`);
       if (ink !== 'ink') throw new Error(`"Schedule the first hit" is not the no-boxes ink button (${ink}; NO_BOXES_LIVE in src/features/noBoxes/noBoxes.ts)`);
@@ -2675,7 +2699,7 @@ const STEPS = [
     expect: [{ text: 'Your hit' }],
   },
   {
-    // Dec 28, owner: "Should be able to edit a hit". The pencil on your own hit opens it filled in; nothing to save until
+    // Dec 28, owner: "Should be able to edit a hit". Edit on your own hit opens it filled in; nothing to save until
     // something changes; saved, the sheet goes and a note says so.
     name: 'edit-hit',
     title: 'Your hit: edit it',
@@ -2693,7 +2717,7 @@ const STEPS = [
       await page.gone({ label: 'Edit your hit' });
     },
     // Which of your two hits is first depends on the time of day: the named one ("Pro league night") or the one just posted.
-    expect: [{ text: 'Your hit is changed' }, { text: 'Your hit' }, { text: /(^| )night$/ }],
+    expect: [{ text: 'Your hit is changed' }, { text: /(^| )night$/ }, { text: 'No one in yet' }],
     },
     {
     // Dec 28, owner: "I have an rrc group I should be able to send a hit to a groupchat": a group whose chat you are not in
@@ -2701,13 +2725,17 @@ const STEPS = [
     name: 'hit-to-group',
     title: 'Your hit: send it to a group',
     async run(page) {
-      await page.reveal({ label: 'Send this hit to a chat' }, 20000);
+      // The card is short (Dec 29): sending it on is on the hit's own page, a tap away.
+      await page.reveal({ text: /(^| )night$/ }, 20000);
+      await page.tap({ text: /(^| )night$/ });
+      await page.waitFor({ label: 'Send this hit to a chat' }, 20000);
       await page.tap({ label: 'Send this hit to a chat' });
       await page.tap({ label: 'JV team, group' });
       await page.tap({ text: 'Send' });
       await page.gone({ text: 'Send to' });
     },
     expect: [{ text: 'Sent to JV team' }],
+    after: async (page) => { await page.tap({ label: 'Go back' }); await page.gone({ label: 'Send this hit to a chat' }); },
     },
     {
     // Dec 28, owner: "to invite ppl it seems kinda hard to find ppl": the likeliest people with Invite in the sheet, and
@@ -3323,11 +3351,14 @@ const STEPS = [
   {
     // Dec 14, found on the live site: an address with no page left the green loading screen up for good.
     name: 'wrong-link',
-    title: 'A link to a page that is not there opens the start page',
+    // Dec 29: a player is told so, with a way on, instead of being put on Community without a word (app/+not-found.tsx).
+    title: 'A link to a page that is not there says so, and its button opens the start page',
     async run(page) {
       await page.goto('/no-such-page');
-      await page.waitUntil(() => page.call(() => location.pathname !== '/no-such-page'), 20000, 'a wrong link to leave its address');
+      await page.waitFor({ text: 'This page isn’t here' }, 45000);
       await page.gone({ text: 'Unmatched Route' });
+      await page.tap({ label: 'Go to Community' });
+      await page.waitUntil(() => page.call(() => location.pathname !== '/no-such-page'), 20000, 'a wrong link to leave its address');
     },
     expect: [{ label: 'Profile' }, { label: 'Coaching' }],
   },

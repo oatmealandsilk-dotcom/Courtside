@@ -6,6 +6,7 @@ import { router, useFocusEffect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { FoldList } from '@/components/ui/Fold';
+import { AdminsOnly } from '@/components/AdminsOnly';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { TileCover } from '@/components/TileCover';
 import { Avatar, Button, EmptyState, Screen } from '@/components/ui';
@@ -75,11 +76,7 @@ export default function AdminRemoved() {
   useFocusEffect(useCallback(() => { void load(); }, [load]));
 
   if (!currentUser?.isAdmin) {
-    return (
-      <Screen title="Removed" compactTitle onBack={() => goBack()}>
-        <EmptyState icon="lock-closed-outline" title="Only admins can see this" />
-      </Screen>
-    );
+    return <AdminsOnly title="Removed" />;
   }
 
   const handleOf = (item: RemovedItem) => { const who = users.find((u) => u.id === item.authorId); return who ? `@${who.handle}` : 'Its author'; };

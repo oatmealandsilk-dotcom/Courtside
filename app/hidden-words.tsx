@@ -7,6 +7,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Press } from '@/components/Press';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { EmptyState, Field, Screen, Toggle } from '@/components/ui';
+import { Fold } from '@/components/ui/Fold';
 import type { HiddenWords } from '@/data/types';
 import { HIDDEN_WORDS_MAX, HIDDEN_WORD_LENGTH, cleanWords } from '@/features/hiddenWords/hiddenWords';
 import * as haptics from '@/lib/haptics';
@@ -47,6 +48,10 @@ export default function HiddenWordsPage() {
   // The settings as they are now, for an Undo that comes after other changes.
   const latest = useRef(hiddenWords);
   latest.current = hiddenWords;
+  // The words on show: the last one taken off stays drawn while its row folds shut.
+  const lastWords = useRef<string[]>([]);
+  if (hiddenWords?.customWords.length) lastWords.current = hiddenWords.customWords;
+  const chips = hiddenWords?.customWords.length ? hiddenWords.customWords : lastWords.current;
 
   if (!hiddenWords) {
     return (
@@ -179,9 +184,10 @@ export default function HiddenWordsPage() {
           </Press>
         </View>
         {addNote ? <Text style={styles.addNote}>{addNote}</Text> : null}
-        {words.length ? (
+        {/* The first word opens the row and the last one off shuts it, so the switches under it glide rather than jump. */}
+        <Fold open={words.length > 0}>
           <View style={styles.words}>
-            {words.map((word) => (
+            {chips.map((word) => (
               // Only the × takes a word off: a tap on the word itself does nothing, so scrolling past never loses one.
               <View key={word} style={styles.word}>
                 <Text style={styles.wordText} numberOfLines={1}>{word}</Text>
@@ -191,7 +197,7 @@ export default function HiddenWordsPage() {
               </View>
             ))}
           </View>
-        ) : null}
+        </Fold>
         <Text style={styles.count}>{words.length ? `${words.length} of ${HIDDEN_WORDS_MAX}` : 'Nothing added yet'}</Text>
       </View>
       <View style={[styles.card, styles.cardGap]}>
@@ -231,7 +237,7 @@ const styleDefinitions = StyleSheet.create({
   addText: { ...typography.smallStrong, color: colors.bg },
   addTextOff: { color: colors.textMuted },
   addNote: { ...typography.small, color: colors.textMuted, paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
-  words: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingHorizontal: spacing.md, paddingTop: spacing.md },
+  words: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingTop: spacing.md },
   word: { flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '100%', paddingLeft: 12, paddingRight: 6, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: colors.surfaceAlt, borderWidth: 1, borderColor: colors.border },
   wordX: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   wordText: { ...typography.smallStrong, color: colors.text, flexShrink: 1 },

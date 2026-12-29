@@ -346,7 +346,7 @@ export default function PickLocation() {
                 <View style={styles.words}><Highlighted text={h.title} words={words} lines={1} style={styles.titleSoft} strong={styles.titleMatch} wordStart />{h.sub ? <Text style={styles.sub} numberOfLines={1}>{h.sub}</Text> : null}</View>
               </Pressable>
             ))}
-            {offline && !remote.length ? <Text style={styles.hint}>Could not reach the place search. Check your connection.</Text> : null}
+            {offline && !remote.length ? <Text style={styles.hint}>Couldn’t reach the place search. Check your connection.</Text> : null}
           </>
         )}
       </ScrollView>

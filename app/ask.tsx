@@ -69,6 +69,10 @@ export default function Ask() {
 
   const canSubmit = title.trim().length >= 3 && !!topic && pollOk;
 
+  // On a phone the sheet opens as tall as the empty form, so its button shows whole (it opened with the button half under
+  // the screen's foot). Measured once: a poll or a photo added later scrolls inside it.
+  const [contentH, setContentH] = useState(0);
+
   // A quick second tap would post it twice.
   const [checking, setChecking] = useState(false);
   const submit = () => {
@@ -110,18 +114,18 @@ export default function Ask() {
   guard.current = mayClose;
 
   return (
-    <DragSheet fitContent
+    <DragSheet fitContent peekFraction={0.86} contentHeight={contentH || undefined} waitForFit
       closeSignal={closeSignal}
       onDismissed={() => (posted ? router.replace(`/question/${posted}`) : goBack())}
       beforeClose={() => guard.current()}
       header={<SheetTitle title="Ask the room" line="Players and coaches can answer. Everyone sees it." lines={2} onClose={() => { if (guard.current()) close(); }} />}
     >
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={formBody} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}>
+        <ScrollView contentContainerStyle={formBody} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'} onContentSizeChange={(_, h) => { if (!contentH) setContentH(Math.ceil(h)); }}>
           <Section title="Your question">
             {/* The most the database keeps (300 for the question, 10,000 for the details): longer looked posted and was lost. */}
             {/* Grows up to three lines, so a long question never runs off the edge (Dec 15, fix 10). */}
-            <Field soft edged={edged} growTo={3} value={title} onChangeText={setTitle} placeholder={edged ? 'What do you want to know?' : undefined} accessibilityLabel="Your question" maxLength={300} />
+            <Field soft edged={edged} growTo={3} value={title} onChangeText={setTitle} placeholder="What do you want to know?" accessibilityLabel="Your question" maxLength={300} />
           </Section>
           <Section title="Details">
             <Field soft edged={edged} value={body} onChangeText={setBody} placeholder="Optional" accessibilityLabel="Details" multiline minHeight={96} mentions maxLength={10000} />

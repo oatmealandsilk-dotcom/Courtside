@@ -288,10 +288,10 @@ const AS_IS = {
 function explainPickError(err: unknown): string {
   const reason = err instanceof Error ? err.message : String(err);
   // Android has no iCloud and no iPhone error numbers: a plain sentence.
-  if (Platform.OS === 'android') return /cancel/i.test(reason) ? 'Nothing was chosen.' : 'Your photos could not be opened. Try again in a moment.';
-  if (/3164/.test(reason)) return 'That video lives in iCloud and could not be fetched. Check the phone has internet, or open the video once in the Photos app so it downloads, then try again.';
+  if (Platform.OS === 'android') return /cancel/i.test(reason) ? 'Nothing was chosen.' : 'Your photos couldn’t be opened. Try again in a moment.';
+  if (/3164/.test(reason)) return 'That video lives in iCloud and couldn’t be fetched. Check the phone has internet, or open the video once in the Photos app so it downloads, then try again.';
   if (/3072|cancel/i.test(reason)) return 'Nothing was chosen.';
-  return `Could not open your library: ${reason}`;
+  return `Couldn’t open your library: ${reason}`;
 }
 
 export function MediaPicker({ value, onChange, compact, selection = 'all', label, bare = false, orientation = 'portrait', thumb, portraitRatio = 9 / 16, trim, noCover = false, onCoverAt }: MediaPickerProps) {

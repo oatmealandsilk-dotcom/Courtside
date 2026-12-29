@@ -67,9 +67,10 @@ export const isOverdue = (r: CoachingRequest, now = Date.now()) =>
 export const isOpen = (r: CoachingRequest) =>
   r.status === 'submitted' || r.status === 'in-review';
 
-/** "Tue 3:00pm" */
-export const dueText = (iso: string) =>
-  tightClock(new Date(iso).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' }));
+/** "Tue 3:00pm"; a week or so off either way, "Dec 22": last Tuesday's read as today's. */
+export const dueText = (iso: string) => (Math.abs(Date.parse(iso) - Date.now()) > 6 * 86_400_000
+  ? new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  : tightClock(new Date(iso).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })));
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** The last answer, and whose it was: with a test key the answer differs per person (admins only). */

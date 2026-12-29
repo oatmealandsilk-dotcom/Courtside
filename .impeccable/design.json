@@ -333,14 +333,14 @@
     "clay": "#B4653A"
    },
    "ao": {
-    "bg": "#EBF5FC",
-    "surface": "#E1EFF8",
-    "border": "#AECFE5",
-    "text": "#0D2B43",
-    "brand": "#2E85BF",
+    "bg": "#EFF7FD",
+    "surface": "#FDFEFF",
+    "border": "#BFD9EC",
+    "text": "#0B2740",
+    "brand": "#0B66B0",
     "brand-ink": "#FFFFFF",
-    "brand-dim": "#CFE4F2",
-    "clay": "#B97753"
+    "brand-dim": "#D3E6F5",
+    "clay": "#A85C32"
    },
    "roland-garros": {
     "bg": "#F8F0E9",
