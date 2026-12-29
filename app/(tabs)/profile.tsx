@@ -1,7 +1,6 @@
 import { asTabRoute } from '@/features/navigation/tabFocus';
 import { useFloatTopOn, useTopFadeOn } from '@/features/topBar/topFade';
 import { isDesktopBrowser } from '@/lib/browserDevice';
-import { PlayerName } from '@/components/PlayerName';
 import { DEFAULT_THEME, themeList, useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import { ThemeTile } from '@/components/ThemeTile';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -300,11 +299,11 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
          {LESS_AI ? <>
            {/* The hand-made look (Oct 24): no streak or Log pills; the flame and number after the name are the way to Your sessions,
                the same number as the Tennis profile card (signed in, both come from what you logged, as Your sessions does). */}
-           <View style={styles.nameLine}><PlayerName userId={user.id} style={styles.name}>{user.name}</PlayerName><OfficialCheck userId={user.id} size={18}/>{shownStreak(user, currentUserId) ? <Pressable accessibilityRole="link" accessibilityLabel={`${shownStreak(user, currentUserId)}-day streak. See your sessions`} hitSlop={10} onPress={() => router.push('/your-sessions')} style={({ pressed }) => pressed && styles.pillPressed}><StreakFlame days={shownStreak(user, currentUserId)} size="large" silent/></Pressable> : null}</View>
+           <View style={styles.nameLine}><Text style={styles.name}>{user.name}</Text><OfficialCheck userId={user.id} size={18}/>{shownStreak(user, currentUserId) ? <Pressable accessibilityRole="link" accessibilityLabel={`${shownStreak(user, currentUserId)}-day streak. See your sessions`} hitSlop={10} onPress={() => router.push('/your-sessions')} style={({ pressed }) => pressed && styles.pillPressed}><StreakFlame days={shownStreak(user, currentUserId)} size="large" silent/></Pressable> : null}</View>
            {/* Your level stays under your name, on its own. */}
            <View style={styles.nameRow}><LevelPill profile={profile} userId={user.id} plain={quiet} neutral={greyTags} small={smallTags}/></View>
          </> : <>
-         <View style={styles.nameLine}><PlayerName userId={user.id} style={styles.name}>{user.name}</PlayerName><OfficialCheck userId={user.id} size={18}/></View>
+         <View style={styles.nameLine}><Text style={styles.name}>{user.name}</Text><OfficialCheck userId={user.id} size={18}/></View>
          {/* The streak opens your sessions (only you see them); Log beside it opens the log sheet, two taps from here to a logged session. */}
          {/* Quieter (profileQuiet): the level and the streak as plain words on the page ("NTRP 4.0 · 9-day streak"); Log keeps its pill, the one action here. */}
          {/* The streak and Log keep together: when the two don't fit beside the level (a longer one, "NTRP 5.5 · Checking", or large text) both go under it, never Log on a line of its own (walk Dec 17). */}
@@ -314,7 +313,7 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
      </View>
      {!!user.bio && <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.bio}>{user.bio}</Text>}
      <View style={styles.followRow}>
-       {([['followers', user.followers, 'followers'], ['following', user.following, 'following']] as const).map(([tab, n, label], i) => <React.Fragment key={tab}>
+       {([['followers', user.followers, user.followers === 1 ? 'follower' : 'followers'], ['following', user.following, 'following']] as const).map(([tab, n, label], i) => <React.Fragment key={tab}>
          {i > 0 && <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.followDot}>·</Text>}
          <Pressable accessibilityRole="link" accessibilityLabel={`${n} ${label}`} hitSlop={PROFILE_POLISH ? FOLLOW_SLOP : undefined} onPress={() => router.push({ pathname: '/follows', params: { userId: user.id, tab } })} style={({ pressed }) => [styles.follow, pressed && { opacity: PRESS_DIM }]}>
            <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.followCount}>{compactNumber(Number(n))}</Text><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}> {label}</Text>

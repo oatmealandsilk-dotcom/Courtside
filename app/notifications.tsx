@@ -851,8 +851,8 @@ function NotificationsBody() {
         <Pressable accessible={false} focusable={false} tabIndex={-1} onPress={welcomeStep.go} style={({ pressed }) => [styles.row, welcomeTint && styles.rowUnread, groups.length ? styles.welcomeGap : null, pressed && styles.rowPressed]}>
           <View style={[styles.brandFace, welcomeTint && styles.brandFaceOnTint]}><BrandMark size={24} /></View>
           <View style={styles.body}>
-            <Text style={styles.who}>Welcome, {currentUser.name.split(' ')[0]}.</Text>
-            <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.preview} numberOfLines={2}>{welcomeStep.line}</Text>
+            <Text style={onRow ? styles.whoOn : styles.who}>Welcome, {currentUser.name.split(' ')[0]}.</Text>
+            <Text maxFontSizeMultiplier={TextScale.BODY} style={onRow ? styles.previewOn : styles.preview} numberOfLines={3}>{welcomeStep.line}</Text>
           </View>
           {/* 32 drawn, 44 to the finger. */}
           <Press accessibilityRole="button" accessibilityLabel={welcomeStep.label} hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }} onPress={welcomeStep.go} style={styles.accept}>
@@ -872,8 +872,8 @@ function NotificationsBody() {
         <Pressable accessible={false} focusable={false} tabIndex={-1} onPress={openUnsure} style={({ pressed }) => [styles.row, styles.rowUnread, styles.welcomeGap, pressed && styles.rowPressed]}>
           <View style={[styles.brandFace, styles.brandFaceOnTint]}><BrandMark size={24} /></View>
           <View style={styles.body}>
-            <Text style={styles.who}>Was this tennis?</Text>
-            <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.preview} numberOfLines={2}>{`${unsure.length === 1 ? '1 session' : `${unsure.length} sessions`} from your ${unsure.every((a) => a.source === 'fitbit') ? 'Fitbit' : 'tracker'}, filed as Sport.`}</Text>
+            <Text style={onRow ? styles.whoOn : styles.who}>Was this tennis?</Text>
+            <Text maxFontSizeMultiplier={TextScale.BODY} style={onRow ? styles.previewOn : styles.preview} numberOfLines={4}>{`${unsure.length === 1 ? '1 session' : `${unsure.length} sessions`} from your ${unsure.every((a) => a.source === 'fitbit') ? 'Fitbit' : 'tracker'}, filed as Sport.`}</Text>
           </View>
           <Press accessibilityRole="button" accessibilityLabel={unsure.length === 1 ? 'Yes, this was tennis' : `Yes, these ${unsure.length} were tennis`} accessibilityState={{ busy: unsureBusy }} disabled={unsureBusy} hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }} onPress={() => { void yesAll(); }} style={styles.accept}>
             {unsureBusy ? <ActivityIndicator size="small" color={colors.text} /> : <Text style={styles.acceptText}>{unsure.length === 1 ? 'Yes' : `Yes, all ${unsure.length}`}</Text>}
@@ -886,8 +886,8 @@ function NotificationsBody() {
         <Pressable accessible={false} focusable={false} tabIndex={-1} onPress={tracker.act} style={({ pressed }) => [styles.row, styles.rowUnread, styles.welcomeGap, pressed && styles.rowPressed]}>
           <View style={[styles.brandFace, styles.brandFaceOnTint]}><BrandMark size={24} /></View>
           <View style={styles.body}>
-            <Text style={styles.who}>{tracker.help.title}</Text>
-            <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.preview} numberOfLines={3}>{tracker.help.line}</Text>
+            <Text style={onRow ? styles.whoOn : styles.who}>{tracker.help.title}</Text>
+            <Text maxFontSizeMultiplier={TextScale.BODY} style={onRow ? styles.previewOn : styles.preview} numberOfLines={5}>{tracker.help.line}</Text>
           </View>
           <View testID="tracker-help-row" style={styles.sideOn}>
             {sideYes(tracker.help.button, `${tracker.help.button}. ${tracker.help.title}`, tracker.act, tracker.busy, false, tracker.busy)}
@@ -951,7 +951,7 @@ function NotificationsBody() {
             const courtTile = onRow && (group.kind === 'hit-called-off' || group.kind === 'hit-left' || group.kind === 'hit-changed' || group.kind === 'friend-court');
             // "1 mi from you": never how near a person is (messages board, idea 2).
             const preview = photoWords ? photoWords.preview : onRow && group.kind === 'map-friend-hit' && / from you$/.test(group.preview ?? '') ? undefined : group.preview;
-            const plainPreview = !!preview && group.kind !== 'milestone' && group.kind !== 'weekly-recap' && preview !== INVITE_LINE;
+            const plainPreview = !!preview && group.kind !== 'milestone' && group.kind !== 'weekly-recap' && group.kind !== 'referral-flag' && preview !== INVITE_LINE;
             const when = relativeTime(group.createdAt);
             // The soft tint, while it is new: the next time the page opens it is a row like the rest.
             const special = group.unread && isSpecial(group.kind, group.preview);
@@ -967,11 +967,12 @@ function NotificationsBody() {
                 : !!group.found || (group.kind !== 'removed' && group.kind !== 'review' && group.kind !== 'review-request' && group.kind !== 'group-invite' && group.kind !== 'friend-court' && plainPreview)));
             // The time ends the preview only while both fit on one line (measured, below). Past that it left a line that began
             // with the dot ("· 1h"), so then it has its own line.
-            const timeCut = timeInline && !!cutTimes[group.key];
-            // Said once when a tag's words already end on that same day ("Accepted · Practice · Dec 24").
-            const saysWhen = !!tag && shortDay(tag.day) === when;
+            // Never two dates in a row: once a tag's own time is a date (past a day), the day it was played is the one to say
+            // ("Accepted · Practice · Dec 24").
+            const saysWhen = !!tag && !/^(just now|\d+[mh])$/.test(when);
+            const timeCut = timeInline && !saysWhen && !!cutTimes[group.key];
             const after = timeInline && !timeCut && !saysWhen && group.kind !== 'weekly-recap' ? ` · ${when}` : '';
-            const probe = (words: string, lines: number) => (timeInline && group.kind !== 'weekly-recap'
+            const probe = (words: string, lines: number) => (timeInline && !saysWhen && group.kind !== 'weekly-recap'
               ? <FitsWithTime words={words} after={` · ${when}`} lines={lines} style={onRow ? styles.previewOn : styles.preview} onFit={(fits) => noteTimeFit(group.key, fits)} />
               : null);
             // The answers drawn in the row (Accept or Decline a tag or a follow request, Join or Not now a group) are
@@ -1057,7 +1058,8 @@ function NotificationsBody() {
                   <Text maxFontSizeMultiplier={onRow ? TextScale.BODY : undefined} style={onRow ? styles.textOn : styles.text}>
                     <Text style={onRow ? styles.whoOn : styles.who}>{onRow && group.kind === 'weekly-recap' && !weekTint ? `${who}:` : who}</Text>
                     {/* With Log it beside it, "Tap to log it." would say the button again. */}
-                    {weekTint || (logIt && verb === VERB.activity) ? null : <Text> {verb}</Text>}
+                    {/* A length after its dot ("Tennis logged · 1h 2m"): on a small phone the line never begins with the dot. */}
+                    {weekTint || (logIt && verb === VERB.activity) ? null : <Text>{verb.startsWith('·') ? '\u00a0' : ' '}{verb}</Text>}
                     {onRow && group.kind === 'weekly-recap' && !weekTint ? <Text style={styles.timeAfterOn}> {when}</Text> : null}
                   </Text>
                   {weekTint ? <Text maxFontSizeMultiplier={TextScale.BODY} style={onRow ? styles.previewOn : styles.preview}>{verb}</Text> : null}
@@ -1082,16 +1084,16 @@ function NotificationsBody() {
                     // The reason (the whole sentence is already the row's words), then the way to the rule
                     // it broke: "Something else" opens the rules at the top, where a plain removal is explained.
                     <>
-                      {reasonOf(group) ? <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.preview} numberOfLines={2}>Reason: {reasonOf(group)}</Text> : null}
+                      {reasonOf(group) ? <Text maxFontSizeMultiplier={TextScale.BODY} style={onRow ? styles.previewOn : styles.preview} numberOfLines={2}>Reason: {reasonOf(group)}</Text> : null}
                       <View style={styles.whyRow}>
-                        <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.preview}>Why? </Text>
+                        <Text maxFontSizeMultiplier={TextScale.BODY} style={onRow ? styles.previewOn : styles.preview}>Why? </Text>
                         <Pressable accessibilityRole="link" accessibilityLabel="Why? See the rules" hitSlop={{ top: 8, bottom: 8, left: 4, right: 8 }} onPress={() => openRules(reasonFromLabel(reasonOf(group)), thingOf(group))} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}>
-                          <Text style={styles.whyLink}>See the rules</Text>
+                          <Text style={onRow ? styles.whyLinkOn : styles.whyLink}>See the rules</Text>
                         </Pressable>
                       </View>
                     </>
                   ) : group.kind === 'review' ? (
-                    <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.preview} numberOfLines={2}>Thanks for asking. It’s back where it was.</Text>
+                    <Text maxFontSizeMultiplier={TextScale.BODY} style={onRow ? styles.previewOn : styles.preview} numberOfLines={2}>Thanks for asking. It’s back where it was.</Text>
                   ) : group.kind === 'review-request' || group.kind === 'group-invite' || group.kind === 'friend-court' ? null : plainPreview ? (
                     <>
                     <Text maxFontSizeMultiplier={TextScale.BODY} style={onRow ? styles.previewOn : styles.preview} numberOfLines={onRow ? 2 : 1}>
@@ -1366,6 +1368,7 @@ const styleDefinitions = StyleSheet.create({
   rowOn: { paddingVertical: spacing.sm },
   headingOn: { ...typography.heading, color: colors.text, paddingHorizontal: spacing.sm, paddingBottom: spacing.xs },
   textOn: { ...typography.body, color: colors.text, lineHeight: 20 },
+  whyLinkOn: { ...typography.bodyStrong, color: colors.text, lineHeight: 20 },
   whoOn: { ...typography.bodyStrong, color: colors.text },
   previewOn: { ...typography.body, color: colors.textMuted, lineHeight: 20 },
   timeOn: { ...typography.body, color: colors.textMuted },

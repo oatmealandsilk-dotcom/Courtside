@@ -938,7 +938,9 @@ const ScreenBody = React.memo(function ScreenBody({
       <Reanimated.View testID="float-title" pointerEvents="none" style={[styles.slimLayer, floatTitleMove]} onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== fadeH) setFadeH(h); }}>
         <View style={{ paddingTop: insets.top }}>
           <View style={[styles.header, headerBelow !== undefined ? { paddingBottom: headerBelow } : null]}>
-            <View style={styles.headerText}>
+            {/* At the row's top, not the middle of a row held taller than it (slimRowHold): the buttons are centred on the
+                title from there (rowMid), and on a 320 wide phone its smaller title sat 7 lower than them. */}
+            <View style={[styles.headerText, styles.headerTextTop]}>
               <View style={styles.slimTitle} onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; setTitleBox((was) => (was && was.w === w && was.h === h ? was : { w, h })); }}>{titleText}</View>
               {subtitle ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.subtitle}>{subtitle}</Text> : null}
             </View>
@@ -1167,6 +1169,7 @@ const styleDefinitions = StyleSheet.create({
   },
   headerWide: { paddingTop: spacing.xxl, paddingBottom: spacing.xl },
   headerText: { flex: 1, gap: 4 },
+  headerTextTop: { alignSelf: 'flex-start' },
   title: { ...typography.display, color: colors.text },
   titleCompact: { ...typography.title, color: colors.text },
   // A long name that would wrap at the usual size: a step down, the same tight tracking, held to its lines.

@@ -65,6 +65,9 @@ const SEE_THROUGH = new Set([
   'shop-item',
 ]);
 
+/** Whether an address is a see-through sheet's (see SEE_THROUGH). */
+export const isSheetPath = (pathname: string): boolean => SEE_THROUGH.has(pathname.replace(/^\//, ''));
+
 /** Whether the page on top is a see-through sheet (see SEE_THROUGH): the page under it is still the one you are on. */
 export function sheetOnTop(): boolean {
   try {

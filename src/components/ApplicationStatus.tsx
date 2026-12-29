@@ -168,7 +168,7 @@ export function ApplicationStatus({ application, me, justSent = false, fromApp =
           ) : status === 'rejected' ? (
             <Button label="Apply again" onPress={onApplyAgain} full />
           ) : (
-            <Button label="Back to coaching" variant="secondary" onPress={() => goToTab('/coaches')} full />
+            <Button label="Back to Coaching" variant="secondary" onPress={() => goToTab('/coaches')} full />
           )}
         </Reanimated.View>
       </View>

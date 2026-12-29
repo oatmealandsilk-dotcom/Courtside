@@ -77,7 +77,7 @@ async function onThisPhone(url: string, id: string, kind: StoryMediaKind): Promi
     const file = await File.downloadFileAsync(url, target, { idempotent: true });
     return { uri: file.uri, ext };
   } catch {
-    throw new Error(kind === 'video' ? 'The clip could not be downloaded. Check your connection and try again.' : 'The photo could not be downloaded. Check your connection and try again.');
+    throw new Error(kind === 'video' ? 'The clip couldn’t be downloaded. Check your connection and try again.' : 'The photo couldn’t be downloaded. Check your connection and try again.');
   }
 }
 

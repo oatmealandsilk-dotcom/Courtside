@@ -38,7 +38,7 @@ export default function Accounts() {
       await actions.switchAccount(id);
       leave(() => router.replace('/'));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not switch accounts.');
+      setError(err instanceof Error ? err.message : 'Couldn’t switch accounts.');
       setBusy(null);
     }
   };
@@ -86,7 +86,7 @@ export default function Accounts() {
         </Pressable>
       </View>
       {error ? <Text style={styles.error}>{error}</Text> : null}
-      <Text style={styles.note}>Removing a login here only forgets it on this device. Logging out of all devices, in the account center, forgets it everywhere.</Text>
+      <Text style={styles.note}>Removing a login here only forgets it on this device. Log out everywhere, in Account center, forgets it on every device.</Text>
     </Screen>
     <Lingering value={switchingTo}>{(a) => <SigningInAs name={a.name} handle={a.handle} avatarUrl={a.avatarUrl} seed={a.id} />}</Lingering>
     {curtain}

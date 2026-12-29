@@ -1786,7 +1786,7 @@ export async function fetchRemote(me: ID): Promise<LoadedData> {
  */
 async function ownProfileRow(db: ReturnType<typeof need>, me: ID): Promise<ProfileRow | null> {
   const { data: { session }, error: sessionError } = await db.auth.getSession();
-  if (sessionError || session?.user.id !== me) throw new Error('Could not check your account just now.');
+  if (sessionError || session?.user.id !== me) throw new Error('Couldn’t check your account just now.');
   const named = await db.from('profiles').select(PROFILE_COLUMNS).eq('id', me).maybeSingle();
   const { data, error } = missingColumn(named.error) ? await db.from('profiles').select('*').eq('id', me).maybeSingle() : named;
   if (error) throw error;
@@ -1800,7 +1800,7 @@ async function ownProfileRow(db: ReturnType<typeof need>, me: ID): Promise<Profi
  */
 export class ProfileMissedError extends Error {
   constructor(readonly data: LoadedData, readonly self: User) {
-    super('Your profile did not come down with the rest of your account.');
+    super('Your profile didn’t come down with the rest of your account.');
   }
 }
 
@@ -1863,7 +1863,7 @@ const fail = (what: string) => (error: unknown) => {
 
 /* --------------------------------------------------------- not reached */
 
-const NOT_REACHED = 'Could not reach CourtSide. Check your connection and try again.';
+const NOT_REACHED = 'Couldn’t reach CourtSide. Check your connection and try again.';
 /**
  * The error to show for a database ask that failed (sweep Dec 15): one that never reached the server (no answer at
  * all, status 0: offline, or the connection dropped) says so in words that say what to do, never as the browser's or
@@ -2758,7 +2758,7 @@ export const remote = {
       const told = (resume.mimeType ?? '').toLowerCase();
       const contentType = Object.values(byEnding).includes(told) ? told : byEnding[ending] ?? 'application/pdf';
       const { error } = await db.storage.from('coach-applications').upload(resumePath, bytes, { contentType, upsert: false });
-      if (error) throw new Error('The résumé did not upload. Check your connection and try again.');
+      if (error) throw new Error('The résumé didn’t upload. Check your connection and try again.');
     }
     const { error } = await db.from('coach_applications').insert({
       id: application.id, user_id: me, full_name: application.fullName, email: application.email, phone: application.phone,
@@ -2768,7 +2768,7 @@ export const remote = {
       current_clients: application.currentClients, specialties: application.specialties, reference_contacts: application.references,
       about: application.about, status: 'submitted',
     });
-    if (error) throw new Error(/relation|schema cache/i.test(error.message) ? 'Applications are not switched on yet. Try again soon.' : 'Your application did not send. Check your connection and try again.');
+    if (error) throw new Error(/relation|schema cache/i.test(error.message) ? 'Applications aren’t switched on yet. Try again soon.' : 'Your application didn’t send. Check your connection and try again.');
   },
 
   /**
@@ -2868,7 +2868,7 @@ export const remote = {
       const { data, error } = missingColumn(named.error) ? await need().from('profiles').select('*').in('id', some) : named;
       if (error) throw error;
       const rows = (data ?? []) as unknown as ProfileRow[];
-      if (!rows.some((row) => row.id === me)) throw new Error('Could not check who that is just now.');
+      if (!rows.some((row) => row.id === me)) throw new Error('Couldn’t check who that is just now.');
       // As in the opening load: nobody else's town position, and no tournament plans (only friends who follow each other see those, and the next load brings them).
       people.push(...rows.filter((row) => row.id !== me).map((row) => toUser({ ...row, city_lat: null, city_lng: null, profile: { ...(row.profile ?? {}), tournaments: [] } }, 0, 0)));
     }
@@ -3427,7 +3427,7 @@ export const remote = {
   },
   async unlinkPhone() {
     const { error } = await need().rpc('unlink_my_phone');
-    if (error) throw new Error('That did not go through. Try again.');
+    if (error) throw new Error('That didn’t go through. Try again.');
   },
   /** Everyone who joined through my link or code: counted, or what is still missing (migration 85). Null while the function is missing. */
   async fetchMyInvitees(): Promise<Invitee[] | null> {
@@ -3774,10 +3774,10 @@ export const remote = {
     return toPostsHeld((data ?? []) as FullPostRow[]);
   },
 
-  async fetchWaitlist(): Promise<WaitlistEntry[]> {
+  async fetchWaitlist(): Promise<WaitlistEntry[] | null> {
     const { data, error } = await allRows<{ id: string; email: string; name: string | null; source: string | null; referred_by: string | null; created_at: string }>(
       (from, to) => need().from('waitlist').select('id, email, name, source, referred_by, created_at').order('created_at', { ascending: false }).range(from, to), 20000);
-    if (error) { fail('waitlist')(error); return []; }
+    if (error) { fail('waitlist')(error); return null; }
     return data.map((r) => ({ id: r.id, email: r.email, name: r.name ?? undefined, source: r.source ?? undefined, referredBy: r.referred_by ?? undefined, createdAt: r.created_at }));
   },
   /** The beta invite email: the counts, or (send) mail everyone still waiting, top of the list first. Admins only. */
@@ -3787,9 +3787,9 @@ export const remote = {
     return data as BetaInviteStatus;
   },
   /** Notes left in the build log's feedback box, newest first. Admins only. */
-  async fetchSiteFeedback(): Promise<SiteFeedback[]> {
+  async fetchSiteFeedback(): Promise<SiteFeedback[] | null> {
     const { data, error } = await need().from('site_feedback').select('id, message, email, created_at').order('created_at', { ascending: false }).limit(500);
-    if (error) { fail('site feedback')(error); return []; }
+    if (error) { fail('site feedback')(error); return null; }
     return ((data ?? []) as { id: string; message: string; email: string | null; created_at: string }[])
       .map((r) => ({ id: r.id, message: r.message, email: r.email ?? undefined, createdAt: r.created_at }));
   },
@@ -5828,7 +5828,7 @@ export const remote = {
       }
       if (post.groupId && /group_id|not_in_group/.test(error.message)) {
         fail('group post insert')(error);
-        throw new Error(/not_in_group/.test(error.message) ? 'You are not in that group anymore.' : 'Groups are not switched on yet. Share it with everyone instead.');
+        throw new Error(/not_in_group/.test(error.message) ? 'You are not in that group anymore.' : 'Groups aren’t switched on yet. Share it with everyone instead.');
       }
       // Refused for its words (migration 117): saying so is the whole message.
       if (isBlockedWords(error)) throw new Error(BLOCKED_WORDS_NOTE);
@@ -5838,10 +5838,10 @@ export const remote = {
       // Before saying it failed (and you post it again, as a second post): is it there after all?
       if (await landed()) return dropped;
       fail('post insert')(error);
-      throw new Error('Your post could not be saved. Check your connection and try again.');
+      throw new Error('Your post couldn’t be saved. Check your connection and try again.');
     }
     if (await landed()) return dropped;
-    throw new Error('Your post could not be saved. Try again in a moment.');
+    throw new Error('Your post couldn’t be saved. Try again in a moment.');
   },
 
   /** False when it did not go through (no connection, say): the app puts the post back. */
@@ -6018,7 +6018,7 @@ export const remote = {
     const { data: there } = await need().from('stories').select('id').eq('id', story.id).maybeSingle().then((r) => r, () => ({ data: null }));
     if (there) return;
     fail('story insert')(error);
-    throw new Error('Your Instant could not be saved. Check your connection and try again.');
+    throw new Error('Your Instant couldn’t be saved. Check your connection and try again.');
   },
 
   /** False when it did not go through: the app puts the Instant back as it was. */
@@ -6605,11 +6605,11 @@ export async function finishAndroidGoogle(returnUrl: string) {
   const back = new URL(returnUrl);
   const params = new URLSearchParams(back.hash.startsWith('#') ? back.hash.slice(1) : back.search.slice(1));
   const code = back.searchParams.get('code');
-  if (!code) throw new Error(params.get('error_description') ?? 'Google did not return a session.');
+  if (!code) throw new Error(params.get('error_description') ?? 'Google didn’t return a session.');
   const flowId = back.searchParams.get('sb_flow_id');
   try {
     const exchanged = await helper.auth.exchangeCodeForSession(code, flowId ? { flowId } : undefined);
-    if (exchanged.error || !exchanged.data.session) throw new Error(exchanged.error?.message ?? 'Google did not return a session.');
+    if (exchanged.error || !exchanged.data.session) throw new Error(exchanged.error?.message ?? 'Google didn’t return a session.');
     const { access_token, refresh_token } = exchanged.data.session;
     const set = await client.auth.setSession({ access_token, refresh_token });
     if (set.error) throw new Error(set.error.message);
@@ -6639,7 +6639,7 @@ export class WrongLogin extends Error {}
  * and "Email not confirmed" is what the log in page goes by to offer that email again.
  */
 function signInTrouble(error: { message: string; code?: string }): Error {
-  if (isAuthRetryableFetchError(error)) return new Error('Could not reach CourtSide. Check your connection and try again.');
+  if (isAuthRetryableFetchError(error)) return new Error('Couldn’t reach CourtSide. Check your connection and try again.');
   if (error.code === 'over_email_send_rate_limit') return new Error('That’s a lot of emails at once. Wait a minute and try again.');
   if (error.code === 'over_request_rate_limit') return new Error('That’s a lot of tries. Wait a few minutes and try again.');
   // The same words whether or not the email has an account: it may have been made with Google or Apple, with no password.
@@ -6749,12 +6749,12 @@ export const auth = {
     if (!check) throw new Error('Supabase is not configured');
     const { data, error } = await check.auth.refreshSession({ refresh_token: refreshToken });
     if (error || !data.session) {
-      if (error && isAuthRetryableFetchError(error)) throw new Error('Could not reach CourtSide. Check your connection and try again.');
+      if (error && isAuthRetryableFetchError(error)) throw new Error('Couldn’t reach CourtSide. Check your connection and try again.');
       throw Object.assign(new Error('That login has expired on this phone. Log in with your email to add it again.'), { expired: true });
     }
     if (keep) await keep({ userId: data.session.user.id, email: data.session.user.email ?? undefined, refreshToken: data.session.refresh_token }).catch(() => undefined);
     const set = await client.auth.setSession({ access_token: data.session.access_token, refresh_token: data.session.refresh_token });
-    if (set.error || !set.data.session) throw new Error('Could not switch accounts. Check your connection and try again.');
+    if (set.error || !set.data.session) throw new Error('Couldn’t switch accounts. Check your connection and try again.');
     return set.data.session;
   },
   /**
@@ -6784,7 +6784,7 @@ export const auth = {
         provider: 'google',
         options: { redirectTo, skipBrowserRedirect: true, queryParams: { prompt: 'select_account' } },
       });
-      if (started.error || !started.data.url) throw new Error(started.error?.message ?? 'Google login could not start.');
+      if (started.error || !started.data.url) throw new Error(started.error?.message ?? 'Google login couldn’t start.');
       const back = await WebBrowser.openAuthSessionAsync(started.data.url, redirectTo);
       if (back.type !== 'success') { await clearAndroidOAuth(); return null; }
       return finishAndroidGoogle(back.url);
@@ -6806,7 +6806,7 @@ export const auth = {
     }
     const access_token = params.get('access_token');
     const refresh_token = params.get('refresh_token');
-    if (!access_token || !refresh_token) throw new Error(params.get('error_description') ?? 'Google did not return a session.');
+    if (!access_token || !refresh_token) throw new Error(params.get('error_description') ?? 'Google didn’t return a session.');
     const set = await client.auth.setSession({ access_token, refresh_token });
     if (set.error) throw new Error(set.error.message);
     return set.data.session;
@@ -6828,7 +6828,7 @@ export const auth = {
       requestedScopes: [AppleAuthentication.AppleAuthenticationScope.FULL_NAME, AppleAuthentication.AppleAuthenticationScope.EMAIL],
       nonce: hashedNonce,
     });
-    if (!cred.identityToken) throw new Error('Apple did not finish logging you in.');
+    if (!cred.identityToken) throw new Error('Apple didn’t finish logging you in.');
     const { data, error } = await client.auth.signInWithIdToken({ provider: 'apple', token: cred.identityToken, nonce: rawNonce });
     if (error) throw new Error(error.message);
     // The login is on this device from here on; the name below takes a few more trips.
@@ -6975,7 +6975,7 @@ export const auth = {
    */
   async deleteAccount(appleCode?: string | null) {
     const { data, error } = await need().functions.invoke<{ ok?: boolean; error?: string }>('delete-account', { body: appleCode ? { appleCode } : {} });
-    if (error || !data?.ok) throw new Error(data?.error ?? error?.message ?? 'Could not delete the account.');
+    if (error || !data?.ok) throw new Error(data?.error ?? error?.message ?? 'Couldn’t delete the account.');
     await need().auth.signOut();
   },
 };

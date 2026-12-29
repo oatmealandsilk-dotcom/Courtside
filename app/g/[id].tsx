@@ -35,6 +35,7 @@ import { groupFailed } from '@/features/groups/groupFailed';
 import { openGroupFeed } from '@/features/groups/openGroupFeed';
 import { reportGroup } from '@/features/groups/reportGroup';
 import { confirm, confirmAfterMenu } from '@/lib/confirm';
+import { PaneFade } from '@/components/PickEase';
 import { goBack } from '@/lib/goBack';
 import { wayOn } from '@/lib/wayOn';
 import { publicRoute } from '@/features/share/publicRoute';
@@ -198,7 +199,7 @@ function GroupPage() {
   if (!group && !card) {
     return (
       <Screen title="Group" compactTitle onBack={() => goBack('/groups')}>
-        <EmptyState icon="people-outline" title="This group isn’t here" body="The link may be wrong, or the group has gone." action={wayOn.findGroups} />
+        <EmptyState icon="people-outline" title="This group isn’t here" body="The link may be wrong, or the group is gone." action={wayOn.findGroups} />
       </Screen>
     );
   }
@@ -236,6 +237,8 @@ function GroupPage() {
           onLayout={visitor ? measureAbove : undefined}
         />
       ) : null}
+      {/* Joined here: the visitor's head hands over to the group's cover softly, as the buttons under it unfold. */}
+      <PaneFade of={group ? 'in' : 'out'}>
       {group ? (
         <>
           <GroupCover name={title} look={group.look} photo={group.look?.photoUrl ?? (memories[0] ? pictureOf(memories[0]) : undefined)} line={together || `${members} · ${ask ? 'Ask to join' : 'Open'}`} />
@@ -262,6 +265,7 @@ function GroupPage() {
         <Text style={styles.headMeta}>{members} · {ask ? 'Ask to join' : 'Open'}</Text>
       </View>
       )}
+      </PaneFade>
 
       {/* Joined here: Feed / Post / Invite, the members and Leave unfold as the Join box folds away, rather
           than the whole lower page appearing at once (Oct 22 sweep, item 33). A member opening the page

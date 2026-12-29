@@ -19,18 +19,18 @@ export const PERMISSION_META: Record<DevicePermission, { label: string; why: str
   // Each reason is one short line: the answer (On, Off, Not asked) is shown
   // beside the name, so it no longer has to ride on the end of this sentence.
   // Android has no "All Photos" (and from Oct 5 no Photos row at all: its picker needs no permission).
-  photos: { label: 'Photos', why: Platform.OS === 'android' ? 'To post clips and photos.' : 'To post clips and photos. Pick All Photos so videos open.', icon: 'images-outline' },
+  photos: { label: 'Photos', why: Platform.OS !== 'ios' ? 'To post clips and photos.' : 'To post clips and photos. Pick All Photos so videos open.', icon: 'images-outline' },
   microphone: { label: 'Microphone', why: 'For voice notes in chats.', icon: 'mic-outline' },
   // A map pin rather than the compass arrow, since this is about where you are, not directions.
   location: { label: 'Location', why: 'For courts near you, and Up to hit for friends.', icon: 'location-outline' },
 };
 
 /**
- * The ones listed in Settings → Permissions and the setup steps. Android
- * leaves Photos out: its own Photo Picker hands over only what you choose
- * and needs no permission, so there is nothing there to allow or refuse.
+ * The ones listed in Settings → Permissions and the setup steps. Android and
+ * the website leave Photos out: their own pickers hand over only what you choose
+ * and need no permission, so there is nothing there to allow or refuse.
  */
-export const ALL_PERMISSIONS: DevicePermission[] = Platform.OS === 'android'
+export const ALL_PERMISSIONS: DevicePermission[] = Platform.OS !== 'ios'
   ? ['camera', 'microphone', 'location']
   : ['camera', 'photos', 'microphone', 'location'];
 

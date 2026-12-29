@@ -201,6 +201,9 @@ function Who({ author, onAuthor, newHere = false, place = '', court }: { author:
   // Instagram's Follow beside the name, for someone you do not follow yet (Oct 4); asked once, it steps away.
   const canFollow = !!currentUserId && author.id !== currentUserId && !followingIds.includes(author.id)
     && !followRequests.some((r) => r.fromId === currentUserId && r.toId === author.id);
+  // On the narrowest phones Follow and the level together left the name three letters ("De…"): there the level steps
+  // aside while Follow is up (the profile still says it).
+  const levelToo = !(useWindowDimensions().width < 350 && canFollow);
   // Unknown until measured, and the tag stays out of sight until then, so it never flashes in the wrong place.
   // The copy lays itself out again whenever the handle or the width changes, so the answer stays current.
   const [tagFits, setTagFits] = useState<boolean | null>(null);
@@ -215,7 +218,7 @@ function Who({ author, onAuthor, newHere = false, place = '', court }: { author:
           <Pressable accessibilityRole="link" accessibilityLabel={`${author.name}${newHere ? ', new to CourtSide' : ''}${streakWords(streak)}, open profile`} onPress={onAuthor} style={({ pressed }) => [styles.nameRow, pressed && styles.pressed]} hitSlop={NAME_SLOP}>
             <Text style={styles.handle} numberOfLines={1} maxFontSizeMultiplier={MAX_GROW}>{shownName(author)}</Text><OfficialCheck userId={author.id} size={13} onMedia style={styles.flame} />
             <StreakFlame days={streak} onMedia textStyle={EDGE_SMALL} maxFontSizeMultiplier={MAX_GROW} style={styles.flame} />
-            <LevelPill profile={author.profile} userId={author.id} small onMedia style={styles.badge} />
+            {levelToo ? <LevelPill profile={author.profile} userId={author.id} small onMedia style={styles.badge} /> : null}
             {newHere && tagFits ? <View style={styles.badge}><NewHereTag onMedia short /></View> : null}
             {canFollow ? (
               // Tapped, it fades out (180 ms) rather than vanishing under the finger (Oct 22 sweep, item 26).
@@ -253,7 +256,7 @@ function Who({ author, onAuthor, newHere = false, place = '', court }: { author:
           <View style={styles.avatarSpace} />
           <Text style={[styles.handle, styles.keep]} numberOfLines={1} maxFontSizeMultiplier={MAX_GROW}>{shownName(author)}</Text><OfficialCheck userId={author.id} size={13} onMedia style={styles.flame} />
           <StreakFlame days={streak} onMedia textStyle={EDGE_SMALL} maxFontSizeMultiplier={MAX_GROW} style={styles.flame} />
-          <LevelPill profile={author.profile} userId={author.id} small onMedia style={styles.badge} />
+          {levelToo ? <LevelPill profile={author.profile} userId={author.id} small onMedia style={styles.badge} /> : null}
           <View style={styles.badge}><NewHereTag onMedia short /></View>
         </View>
       ) : null}

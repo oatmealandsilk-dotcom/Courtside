@@ -1,9 +1,11 @@
-import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
+import { PRESS_DIM } from '@/theme/press';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 
+import { PickBox, PickFill, PickMark, PickWords } from '@/components/PickEase';
+import { Press } from '@/components/Press';
 import { Chip, BrandWash } from '@/components/ui';
 import { Collapse } from '@/components/ui/Collapse';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -40,9 +42,9 @@ export function SheetTitle({ title, line, lineTone = 'muted', lines = 1, onClose
         <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.title, titleSize ? { fontSize: titleSize, letterSpacing: -0.03 * titleSize } : null]}>{title}</Text>
         {line ? <Text style={[styles.line, lineTone === 'brand' && styles.lineBrand]} numberOfLines={lines}>{line}</Text> : null}
       </View>
-      <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={8} onPress={onClose} style={({ pressed }) => [styles.close, plainClose && styles.plainClose, pressed && { opacity: PRESS_DIM }]}>
+      <Press accessibilityRole="button" accessibilityLabel="Close" hitSlop={8} onPress={onClose} style={[styles.close, plainClose && styles.plainClose]}>
         <Ionicons name="close" size={plainClose ? 22 : 18} color={colors.textMuted} />
-      </Pressable>
+      </Press>
     </View>
   );
 }
@@ -82,9 +84,12 @@ const FADE = 32;
 function SoftPill({ label, a11y, on, onPress, fill = false, small = false, onLayout }: { label: string; a11y?: string; on: boolean; onPress: () => void; fill?: boolean; small?: boolean; onLayout?: (e: LayoutChangeEvent) => void }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
-    <Pressable onLayout={onLayout} accessibilityRole="radio" accessibilityState={{ checked: on, selected: on }} accessibilityLabel={a11y ?? label} hitSlop={small ? SMALL_REACH : 4} onPress={onPress}
-      style={({ pressed }) => [styles.pill, small && styles.pillSmall, fill && styles.pillFill, on && styles.pillOn, pressed && !on && styles.pressed]}>
-      <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.pillText, small && styles.pillTextSmall, on && styles.pillTextOn]} numberOfLines={1}>{label}</Text>
+    <Pressable onLayout={onLayout} accessibilityRole="radio" accessibilityState={{ checked: on, selected: on }} accessibilityLabel={a11y ?? label} hitSlop={small ? SMALL_REACH : 4} onPress={onPress} style={fill && styles.pillFill}>
+      {({ pressed }) => (
+        <PickBox style={[styles.pill, small && styles.pillSmall, fill && styles.pillFilled, on && styles.pillOn, pressed && !on && styles.pressed]}>
+          <PickWords maxFontSizeMultiplier={TextScale.CHROME} style={[styles.pillText, small && styles.pillTextSmall, on && styles.pillTextOn]} numberOfLines={1}>{label}</PickWords>
+        </PickBox>
+      )}
     </Pressable>
   );
 }
@@ -131,11 +136,12 @@ export function Tiles<T extends string | number>({ options, value, onChange, scr
   const tiles = options.map((o) => {
     const on = o.value === value;
     return (
-      <Pressable key={String(o.value)} onLayout={scroll && on && !seen.current.done ? (e) => { seen.current.x = e.nativeEvent.layout.x; seen.current.w = e.nativeEvent.layout.width; bringIn(); } : undefined} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={o.label ?? `${o.top} ${o.main}`} onPress={() => onChange(o.value)} style={({ pressed }) => [styles.tile, inCard && styles.tileInCard, scroll ? styles.tileFixed : styles.tileFlex, soft && styles.tileSoft, on && (soft ? styles.tileSoftOn : styles.tileOn), pressed && !on && { opacity: 0.8 }]}>
+      <Pressable key={String(o.value)} onLayout={scroll && on && !seen.current.done ? (e) => { seen.current.x = e.nativeEvent.layout.x; seen.current.w = e.nativeEvent.layout.width; bringIn(); } : undefined} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={o.label ?? `${o.top} ${o.main}`} onPress={() => onChange(o.value)} style={({ pressed }) => [styles.tile, inCard && styles.tileInCard, scroll ? styles.tileFixed : styles.tileFlex, soft && styles.tileSoft, pressed && !on && { opacity: 0.8 }]}>
+        <PickFill on={on} style={[styles.tilePick, soft ? styles.tileSoftOn : styles.tileOn]} />
         {o.draw ? o.draw(on) : (
           <>
-            <Text style={[styles.tileTop, on && (soft ? styles.tileSoftTopOn : styles.tileInk)]}>{o.top}</Text>
-            <Text style={[styles.tileMain, on && !soft && styles.tileInk]}>{o.main}</Text>
+            <PickWords style={[styles.tileTop, on && (soft ? styles.tileSoftTopOn : styles.tileInk)]}>{o.top}</PickWords>
+            <PickWords style={[styles.tileMain, on && !soft && styles.tileInk]}>{o.main}</PickWords>
           </>
         )}
       </Pressable>
@@ -247,20 +253,22 @@ export function Submit({ label, onPress, disabled = false, busy = false, waiting
   // waits for the form it is today's quiet grey with its hint, so a black slab never reads as pressable when it is not.
   if (noBoxes(42) && !page && !KEEP_SUBMIT.test(pathname)) {
     return (
-      <Pressable accessibilityRole="button" accessibilityState={{ disabled: shut, busy }} accessibilityHint={hint} disabled={shut} onPress={press} style={({ pressed }) => [styles.submit, styles.plainSubmit, short && styles.submitShort, corner != null && { borderRadius: corner }, busy ? [styles.plainSubmitOn, styles.submitBusy] : off ? styles.submitOff : styles.plainSubmitOn, pressed && !off && { transform: [{ scale: PRESS_SHRINK }] }, pressed && guides && { transform: [{ scale: 0.99 }] }]}>
+      <Press dip reach={false} accessibilityRole="button" accessibilityState={{ disabled: shut, busy }} accessibilityHint={hint} disabled={shut} onPress={press} style={[styles.submit, short && styles.submitShort, busy && styles.submitBusy]}>
+        <PickBox pointerEvents="none" style={[styles.submitFill, styles.plainSubmit, corner != null && { borderRadius: corner }, off && !busy ? styles.submitOff : styles.plainSubmitOn]} />
         {busy ? (
           <View style={styles.submitRow}>
             <ActivityIndicator size="small" color={colors.bg} />
             <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.submitText, styles.plainSubmitText]}>{busyLabel ?? label}</Text>
           </View>
         ) : (
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.submitText, off ? styles.submitTextOff : styles.plainSubmitText]}>{disabled && waiting ? waiting : label}</Text>
+          <PickWords maxFontSizeMultiplier={TextScale.CARD} style={[styles.submitText, off ? styles.submitTextOff : styles.plainSubmitText]}>{disabled && waiting ? waiting : label}</PickWords>
         )}
-      </Pressable>
+      </Press>
     );
   }
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ disabled: shut, busy }} accessibilityHint={hint} disabled={shut} onPress={press} style={({ pressed }) => [styles.submit, short && styles.submitShort, corner != null && { borderRadius: corner }, busy ? [styles.submitOn, styles.submitBusy] : off ? styles.submitOff : styles.submitOn, pressed && (!off || guides) && { transform: [{ scale: 0.99 }] }]}>
+    <Press dip reach={false} accessibilityRole="button" accessibilityState={{ disabled: shut, busy }} accessibilityHint={hint} disabled={shut} onPress={press} style={[styles.submit, short && styles.submitShort, busy && styles.submitBusy]}>
+      <PickBox pointerEvents="none" style={[styles.submitFill, corner != null && { borderRadius: corner }, off && !busy ? styles.submitOff : styles.submitOn]} />
       {busy ? (
         <View style={styles.submitRow}>
           <ActivityIndicator size="small" color={colors.brandInk} />
@@ -268,11 +276,11 @@ export function Submit({ label, onPress, disabled = false, busy = false, waiting
         </View>
       ) : (
         <>
-          {off ? null : <BrandWash radius={corner ?? buttonShape.radius} curve />}
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.submitText, off && styles.submitTextOff]}>{disabled && waiting ? waiting : label}</Text>
+          <PickMark fill on={!off}><BrandWash radius={corner ?? buttonShape.radius} curve /></PickMark>
+          <PickWords maxFontSizeMultiplier={TextScale.CARD} style={[styles.submitText, off && styles.submitTextOff]}>{disabled && waiting ? waiting : label}</PickWords>
         </>
       )}
-    </Pressable>
+    </Press>
   );
 }
 
@@ -347,7 +355,8 @@ const styleDefinitions = StyleSheet.create({
   // The soft pill: white on the page's shadow, with a ring on every pill (clear until chosen) so choosing never shifts the row.
   pill: { ...lift, minHeight: 38, paddingHorizontal: 15, borderRadius: radius.chip, borderWidth: 1.5, borderColor: 'transparent', backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   pillSmall: { minHeight: 30, minWidth: 46, paddingHorizontal: 10, backgroundColor: 'transparent', boxShadow: 'none' },
-  pillFill: { flex: 1, paddingHorizontal: spacing.sm },
+  pillFill: { flex: 1 },
+  pillFilled: { paddingHorizontal: spacing.sm },
   pillOn: { backgroundColor: colors.brandDim, borderColor: colors.brand, boxShadow: 'none' },
   pillText: { ...typography.smallStrong, fontSize: 14, color: colors.textMuted, fontVariant: ['tabular-nums'] },
   pillTextSmall: { fontSize: 13 },
@@ -368,13 +377,17 @@ const styleDefinitions = StyleSheet.create({
   tileMain: { fontSize: 20, ...font('600'), letterSpacing: -0.2, color: colors.text, fontVariant: ['tabular-nums'] },
   tileInk: { color: colors.bg },
   tileSoft: { borderWidth: 1.5, borderColor: 'transparent' },
-  tileSoftOn: { backgroundColor: colors.brandDim, borderColor: colors.brand, boxShadow: 'none' },
+  // The chosen tile's look, laid over its plain one (PickFill), so it fades in and out as you pick.
+  tilePick: { borderRadius: corner(18) },
+  tileSoftOn: { top: -1.5, left: -1.5, right: -1.5, bottom: -1.5, borderWidth: 1.5, backgroundColor: colors.brandDim, borderColor: colors.brand },
   tileSoftTopOn: { color: colors.text, ...font('600') },
   fadeRight: { position: 'absolute', right: 0, top: 0, bottom: 0, width: FADE },
   fadeGone: { opacity: 0 },
   // Instagram's shape (Oct 22): a rounded rectangle with Apple's smooth corner; a touch taller than a
   // page's button, as the one thing a sheet or sign-in asks you to tap.
   submit: { minHeight: 48, borderRadius: buttonShape.radius, ...buttonShape.curve, alignItems: 'center', justifyContent: 'center' },
+  // Its fill on a layer of its own under the words, so waiting to ready eases over instead of changing in one frame.
+  submitFill: { ...StyleSheet.absoluteFill, borderRadius: buttonShape.radius, ...buttonShape.curve },
   submitShort: { minHeight: buttonShape.height },
   plainSubmit: { borderRadius: radius.md },
   plainSubmitOn: { backgroundColor: colors.text },

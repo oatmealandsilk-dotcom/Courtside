@@ -20,6 +20,7 @@ import { isDesktopBrowser } from '@/lib/browserDevice';
 import { goBack } from '@/lib/goBack';
 import { money } from '@/lib/format';
 import * as haptics from '@/lib/haptics';
+import { applyWords } from '@/features/coaching/coachesFirst/model';
 import { KIND_LABEL, PAID_KINDS, SPECIALTY_LABEL, turnaround, usePaidBooking, usePayments } from '@/features/coaching/bookings';
 import { openBookingCount, studioSetup, waitingQuestionCount } from '@/features/coaching/studioSummary';
 import { useApp } from '@/store/AppContext';
@@ -72,7 +73,7 @@ const yearsNumber = (text: string) => Math.max(0, Math.min(70, Number(text) || 0
 export default function CoachStudio() {
   const styles = useThemedStyles(styleDefinitions);
   const { stripe: cameBack } = useLocalSearchParams<{ stripe?: string }>();
-  const { coaches, coachingRequests, coachQuestions, currentUserId, currentUser, actions, error: loadError } = useApp();
+  const { coaches, coachingRequests, coachQuestions, coachApplications, currentUserId, currentUser, actions, error: loadError } = useApp();
   // Opened cold (back from Stripe, a link): wait for the account before pitching the application.
   const loading = useStillLoading() && !loadError;
   const payments = usePayments();
@@ -176,6 +177,7 @@ export default function CoachStudio() {
       title: 'Discard your changes?',
       message: dirty ? 'Your changes to your page won’t be saved.' : 'Your service won’t be saved.',
       confirmLabel: 'Discard',
+      cancelLabel: 'Keep editing',
       destructive: true,
       onConfirm: () => { discarded.current = true; leave(); },
     });
@@ -185,6 +187,8 @@ export default function CoachStudio() {
   const refresh = isDesktopBrowser() ? undefined : actions.refresh;
 
   if (!coach) {
+    // Already applied: never "Apply to coach" again while someone is reading the application.
+    const applied = ['Received', 'In review'].includes(applyWords(coachApplications, currentUserId).link);
     return (
       // The same scroller as the studio below: this page can draw first, before the coach has loaded, and the scroller is kept.
       <Screen title="Coach studio" compactTitle onBack={() => goBack('/coaches')} scrollRef={scrollRef} onRefresh={refresh} fill={noBoxes(45) && !loading}>
@@ -192,7 +196,9 @@ export default function CoachStudio() {
           // No boxes (owner, Nov 28: "optimize 45 again"): one statement, centred at the page's optical
           // middle (PlainPage), the way on under the words in ink, not a slab at the foot of a half-empty page.
           <PlainPage center>
-            <EmptyState spot={45} page icon="ribbon-outline" title="For approved coaches" body="Coaches on CourtSide are checked by hand. Apply, and once you are approved your studio opens here." action={!currentUser?.isCoach ? { label: 'Apply to coach', onPress: () => router.push('/coach-apply?from=app') } : undefined} />
+            {applied
+              ? <EmptyState spot={45} page icon="ribbon-outline" title="We have your application" body="Every coach on CourtSide is checked by hand. Once you are approved your studio opens here." action={{ label: 'See your application', onPress: () => router.push('/coach-apply?from=app') }} />
+              : <EmptyState spot={45} page icon="ribbon-outline" title="For approved coaches" body="Coaches on CourtSide are checked by hand. Apply, and once you are approved your studio opens here." action={!currentUser?.isCoach ? { label: 'Apply to coach', onPress: () => router.push('/coach-apply?from=app') } : undefined} />}
           </PlainPage>
         ) : (
           <>

@@ -13,10 +13,12 @@ import { colors, radius, withAlpha } from '@/theme';
 export function SpecialTint() {
   const { theme } = useTheme();
   const lead = theme === 'clean' || theme === 'default' || theme === 'night' ? colors.open : colors.brand;
+  // Gold over Melbourne's blue goes grey: there it thins into the court's aqua.
+  const tail = theme === 'ao' ? withAlpha(colors.cardGlowBottom, 0.3) : withAlpha(colors.sun, 0.12);
   return (
     <LinearGradient
       pointerEvents="none"
-      colors={[withAlpha(lead, 0.2), withAlpha(lead, 0.09), withAlpha(colors.sun, 0.12)]}
+      colors={[withAlpha(lead, 0.2), withAlpha(lead, 0.09), tail]}
       locations={[0, 0.45, 1]}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 0.35 }}
