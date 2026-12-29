@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Press } from '@/components/Press';
 import { SheetBackdrop } from '@/components/SheetBackdrop';
-import { SHEET_CLOSE_CURVE, SHEET_CLOSE_MS, SHEET_SPRING } from '@/theme/motion';
+import { SHEET_CLOSE_CURVE, SHEET_CLOSE_MS, SHEET_DIM_OUT_MS, SHEET_SPRING } from '@/theme/motion';
 import { useApp } from '@/store/AppContext';
 import { shareOutside } from '@/lib/shareOutside';
 import { downloadMedia } from '@/lib/downloadMedia';
@@ -200,7 +200,9 @@ export default function PostMenu() {
     // nothing is left on it but "not available", so it goes too. Opened cold, with no page under that one, Home instead.
     const itsPage = !isHit && (deleted.current || takenAway) && under?.name === 'post/[id]' && (under.params as { id?: string } | undefined)?.id === id;
     const leave = itsPage && routes.length < 3 ? goHome : itsPage || leaveTheirFeed ? () => router.dismiss(2) : () => goBack('/');
-    Animated.timing(rise, { toValue: 1, duration: card ? 150 : SHEET_CLOSE_MS, easing: Easing.bezier(...SHEET_CLOSE_CURVE), useNativeDriver: true }).start(leave);
+    const away = Animated.timing(rise, { toValue: 1, duration: card ? 150 : SHEET_CLOSE_MS, easing: Easing.bezier(...SHEET_CLOSE_CURVE), useNativeDriver: true });
+    // The card goes a little before the dim behind it: the page waits for both.
+    (card ? Animated.parallel([away, Animated.delay(SHEET_DIM_OUT_MS)]) : away).start(leave);
   };
   const closeRef = useRef(close);
   closeRef.current = close;
