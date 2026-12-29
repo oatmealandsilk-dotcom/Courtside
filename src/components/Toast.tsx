@@ -13,6 +13,7 @@ import { FullWindowOverlay } from 'react-native-screens';
 
 import { Glass } from '@/components/ui/Glass';
 import { Avatar } from '@/components/ui/Avatar';
+import { SpecialTint } from '@/components/SpecialTint';
 import { HitGlyph } from '@/components/HitGlyph';
 import { ZoneGlyph } from '@/components/session/ZoneGlyph';
 import { DrawnTick } from '@/components/session/DrawnTick';
@@ -36,13 +37,11 @@ const ACTION_SCREEN_READER_MS = 10000;
 const LONG_MS = 9000;
 const LONG_SCREEN_READER_MS = 15000;
 /**
- * Where the 'pill' (option A) sits: over the page's own title row, in the
- * band the title, the bell and the Feed's "For you · group" row already use,
- * never down over what the page shows under it (the Community search field,
- * the Feed's "Players you might know"). Short enough to fit that band; for
- * its 6 seconds it is the header, and a flick up puts it away at once.
+ * Where the "How was the hit?" card sits: over the page's title row, just under the clock. In a browser it starts below
+ * the faint 12px box along the page's top edge (lib/barTint), which would show on its tint as a paler band.
  */
-const PILL_TOP = 2;
+const HIT_NOTE_GAP = 2;
+const HIT_NOTE_TOP_MIN = 12;
 /** Past the screen's edge by at least this much, so the card slides in from out of sight. */
 const OFF_MIN = 120;
 /**
@@ -143,7 +142,8 @@ export function Toast() {
     waiting.current = null;
     if (holdMax.current) { clearTimeout(holdMax.current); holdMax.current = null; }
     y.value = -away.value;
-    y.value = withTiming(0, { duration: 320, easing: IN });
+    // The question about a hit is a bigger card: a touch longer on the way in.
+    y.value = withTiming(0, { duration: toastRef.current?.look ? 380 : 320, easing: IN });
     shown.value = withTiming(1, { duration: 260, easing: IN });
   };
   // Its height, when laid out (again when it changes): the way out is as far as it is tall, never less than OFF_MIN.
@@ -163,7 +163,7 @@ export function Toast() {
       setToast(null);
       return;
     }
-    const note = !!(toastRef.current?.look && toastRef.current.person);
+    const note = !!toastRef.current?.look;
     // Clear of a message banner as it is now, which may have come down since it arrived.
     away.value = outOfSight();
     const flung = how === 'flick';
@@ -182,19 +182,19 @@ export function Toast() {
     clearTimers();
     tall.current = 0;
     setToast(incoming);
-    const note = !!(incoming.look && incoming.person);
+    const note = !!incoming.look;
     // From above the clock: far enough to start out of sight (and clear of a message banner it sits under).
     away.value = insets.top + OFF_MIN + below;
     waiting.current = null;
     y.value = -away.value;
     shown.value = 0;
-    if (!note && lookOf(incoming) !== 'now') {
+    if (note || lookOf(incoming) !== 'now') {
       // A picked look: held well out of sight until it is laid out (measured), then it slides in the same way.
       waiting.current = incoming.id;
       y.value = -(away.value + HOLD_OFF);
       holdMax.current = setTimeout(() => { if (waiting.current === incoming.id) arrive(); }, HOLD_MAX_MS);
     } else {
-      y.value = withTiming(0, { duration: note ? 380 : 320, easing: IN });
+      y.value = withTiming(0, { duration: 320, easing: IN });
       shown.value = withTiming(1, { duration: 260, easing: IN });
     }
     lands.current = setTimeout(() => setLanded(incoming.id), LANDS_MS);
@@ -254,13 +254,13 @@ export function Toast() {
 
   if (!toast) return null;
   const taps = landed === toast.id ? 'box-none' : 'none';
-  if (toast.look && toast.person) {
+  if (toast.look) {
     // Over the page's title row itself.
-    const place = { top: insets.top + PILL_TOP };
+    const place = { top: Math.max(insets.top + HIT_NOTE_GAP, HIT_NOTE_TOP_MIN) };
     const note = (
       <GestureDetector gesture={flick}>
         <Animated.View testID="note" pointerEvents={taps} onLayout={measureLane} style={[styles.wrap, place, slide]}>
-          <HitNote toast={toast} hide={hide} />
+          <HitNote key={toast.id} toast={toast} hide={hide} onHeight={measured} centred={bannerCentred} />
         </Animated.View>
       </GestureDetector>
     );
@@ -474,7 +474,7 @@ function HitBadge() {
   const styles = useThemedStyles(styleDefinitions);
   return (
     <View style={styles.hitBadge}>
-      <HitGlyph size={9} color={colors.brandInk} />
+      <HitGlyph size={11} color={colors.brandInk} />
     </View>
   );
 }
@@ -504,56 +504,53 @@ function HoldLine({ ms, token }: { ms: number; token: number }) {
 }
 
 /**
- * "How was the hit with Mira?": a question about someone, drawn as its own
- * card rather than a quick note. Their picture with the hit's mark on its
- * corner, the question and where, and Log it as a filled button.
- *
- * A glass card laid over the page's own title row, as wide as the page
- * allows, so it reads as placed there, not dropped in the middle, and never
- * covers what the page shows under its header.
+ * "How was the hit with Mira?": a question about someone, drawn as its own card rather than a quick note (Dec 29, Robert:
+ * "should be better", "Maybe even make it gradient and larger"). The soft tint the special alerts wear (SpecialTint), the
+ * other player's picture with the hit's mark on its corner, the question in full, where and when, and Log it beside them:
+ * all in one row, his pick of three. A hit with nobody to picture shows the hit's own mark instead.
  */
-function HitNote({ toast, hide }: { toast: ToastMessage; hide: (how?: ToastClosed) => void }) {
+function HitNote({ toast, hide, onHeight, centred }: { toast: ToastMessage; hide: (how?: ToastClosed) => void; onHeight: (height: number) => void; centred: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
-  const person = toast.person!;
-  const action = toast.action;
+  const { person, action } = toast;
   const open = () => {
     hide('tap');
     if (toast.href) goTo(toast.href);
   };
   return (
-    <View style={[styles.shadow, styles.noteShadow]}>
-      <Glass behind radius={20} style={[styles.card, styles.solid]}>
-        <View style={[styles.noteRow, styles.noteRowSlim]}>
-          <Pressable
-            accessibilityRole={toast.href ? 'link' : 'text'}
-            accessibilityLiveRegion="polite"
-            accessibilityLabel={toast.body ? `${toast.title}. ${toast.body}` : toast.title}
-            onPress={open}
-            style={[styles.noteInfo, styles.noteInfoSlim]}
-          >
+    <View style={[styles.bannerShadow, styles.noteShadow, centred && styles.bannerCentred]} onLayout={(e) => onHeight(e.nativeEvent.layout.height)}>
+      <View style={styles.note}>
+        <SpecialTint />
+        <Pressable
+          accessibilityRole={toast.href ? 'link' : 'text'}
+          accessibilityLiveRegion="polite"
+          accessibilityLabel={toast.body ? `${toast.title}. ${toast.body}` : toast.title}
+          onPress={open}
+          style={styles.noteInfo}
+        >
+          {person ? (
             <View>
-              <Avatar name={person.name} seed={person.seed} uri={person.uri} size={32} />
+              <Avatar name={person.name} seed={person.seed} uri={person.uri} size={48} />
               <HitBadge />
             </View>
-            <View style={styles.words}>
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.noteTitle} numberOfLines={1}>{toast.title}</Text>
-              {toast.body ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.noteBody} numberOfLines={1}>{toast.body}</Text> : null}
-            </View>
+          ) : <View style={styles.noteMark}><HitGlyph size={24} color={colors.brandInk} /></View>}
+          <View style={styles.noteWords}>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.noteTitle} numberOfLines={2}>{toast.title}</Text>
+            {toast.body ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.noteBody} numberOfLines={2}>{toast.body}</Text> : null}
+          </View>
+        </Pressable>
+        {action ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${action.label}: ${toast.title}`}
+            hitSlop={{ top: 12, bottom: 12, left: 6, right: 12 }}
+            onPress={() => { hide('action'); action.onPress(); }}
+            style={({ pressed }) => [styles.fill, pressed && styles.actionPressed]}
+          >
+            <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.fillLabel}>{action.label}</Text>
           </Pressable>
-          {action ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`${action.label}: ${toast.title}`}
-              hitSlop={8}
-              onPress={() => { hide('action'); action.onPress(); }}
-              style={({ pressed }) => [styles.fill, styles.fillSlim, pressed && styles.fillPressed]}
-            >
-              <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.fillLabel}>{action.label}</Text>
-            </Pressable>
-          ) : null}
-        </View>
+        ) : null}
         {toast.holdMs ? <HoldLine ms={toast.holdMs} token={toast.id} /> : null}
-      </Glass>
+      </View>
     </View>
   );
 }
@@ -634,22 +631,19 @@ const styleDefinitions = StyleSheet.create({
   actionAfterSecondary: { paddingLeft: spacing.sm },
   words: { flexShrink: 1, alignItems: 'flex-start' },
   // "How was the hit with Mira?" (HitNote).
-  noteShadow: { width: '100%', maxWidth: 380, borderRadius: 20, shadowOpacity: 0.12, shadowRadius: 18, shadowOffset: { width: 0, height: 8 } },
-  noteRow: { flexDirection: 'row', alignItems: 'center', paddingLeft: 10, paddingRight: 10, paddingVertical: 10, gap: 10 },
-  noteInfo: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 11, minHeight: 44 },
-  // Option A fits the title row's band (PILL_TOP): a little less padding, the same words and button.
-  noteRowSlim: { paddingVertical: 4 },
-  noteInfoSlim: { minHeight: 40 },
-  fillSlim: { minHeight: 32, borderRadius: buttonShape.smallRadius, ...buttonShape.curve },
-  noteTitle: { ...typography.bodyStrong, fontSize: 14, color: colors.text, letterSpacing: -0.1 },
-  noteBody: { ...typography.small, fontSize: 12, color: colors.textMuted, marginTop: 1 },
+  noteShadow: { shadowOpacity: 0.14, shadowRadius: 20, shadowOffset: { width: 0, height: 8 }, elevation: 8 },
+  note: { flexDirection: 'row', alignItems: 'center', borderRadius: 16, ...buttonShape.curve, overflow: 'hidden', backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, padding: 14, gap: 12 },
+  noteInfo: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 14 },
+  noteMark: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
+  noteWords: { flex: 1 },
+  noteTitle: { ...typography.bodyStrong, fontSize: 17, lineHeight: 22, color: colors.text, letterSpacing: -0.2 },
+  noteBody: { ...typography.small, fontSize: 14, lineHeight: 19, color: colors.textMuted, marginTop: 2 },
   // Dec 22 polish: a touch smaller and further out on the corner (was 18 at -3), so it no longer sits over the
   // second initial of a 32px initials face ("MO" read as "M" and a badge).
-  hitBadge: { position: 'absolute', right: -5, bottom: -5, width: 16, height: 16, borderRadius: 8, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.surface },
-  fill: { minHeight: 34, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
-  fillPressed: { opacity: 0.75 },
-  fillLabel: { ...typography.smallStrong, color: colors.bg, letterSpacing: -0.1 },
-  holdTrack: { position: 'absolute', left: 14, right: 14, bottom: 0, height: 2, borderRadius: 1, overflow: 'hidden' },
+  hitBadge: { position: 'absolute', right: -4, bottom: -3, width: 20, height: 20, borderRadius: 10, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.surface },
+  fill: { minHeight: 36, paddingHorizontal: 16, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
+  fillLabel: { ...typography.smallStrong, fontSize: 15, color: colors.bg, letterSpacing: -0.1 },
+  holdTrack: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 2, borderRadius: 1, overflow: 'hidden' },
   holdRun: { flex: 1, backgroundColor: colors.brand, opacity: 0.55 },
   // Look A, the iPhone banner: as wide as the phone's own (8 from each edge), its corner not a capsule's.
   // In a lane wider than the banner: its widest, in the lane's middle.

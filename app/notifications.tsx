@@ -1,7 +1,7 @@
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { LESS_AI, LESS_AI_ROUND2 } from '@/theme/look';
 import Animated, { Easing, FadeOut, LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type TextStyle } from 'react-native';
 import { show as showToast } from '@/lib/toast';
 import { requestSection } from '@/features/navigation/swipeOrder';
@@ -10,7 +10,8 @@ import { goBack } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Press } from '@/components/Press';
-import { Avatar, EmptyState, Screen } from '@/components/ui';
+import { Avatar, Button, EmptyState, Screen } from '@/components/ui';
+import { reduceMotionNow } from '@/lib/useReducedMotion';
 import { FaceLink } from '@/components/FaceLink';
 import { FollowPill } from '@/components/FollowPill';
 import { TileCover } from '@/components/TileCover';
@@ -20,6 +21,7 @@ import { dayThen, duration, relativeTime, tightTimes } from '@/lib/format';
 import { fromWho, shortDay } from '@/features/activity/format';
 import { allTennis, foundBursts, foundLine, foundTitle } from '@/features/activity/found';
 import { tagState, yourResult } from '@/features/activity/sessionTags';
+import { FIRST_NOTES } from '@/data/remote';
 import { AppStateLater, useApp } from '@/store/AppContext';
 import { useIsFocused } from '@/lib/useIsFocused';
 import { confirmUnfollow } from '@/lib/confirm';
@@ -30,6 +32,7 @@ import { fitbitTipAfterYes } from '@/features/activity/watchTip';
 import { useTrackerHelp } from '@/features/activity/trackerHelp';
 import { TextScale, colors, radius, spacing, surfaceColorFor, typography, buttonShape } from '@/theme';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
+import { useToday } from '@/components/tennis/month/useDays';
 import Svg, { Line, Rect } from 'react-native-svg';
 import { HitGlyph } from '@/components/HitGlyph';
 import { isSupabaseConfigured } from '@/lib/supabase';
@@ -690,6 +693,7 @@ function NotificationsBody() {
   };
 
   // Snapshot on first render so rows do not lose their tint as we mark them read.
+  const today = useToday();
   const groups = useMemo<Group[]>(() => {
     const byTarget = new Map<string, Group>();
     // More than three workouts found in one go: one row for them all (features/activity/found).
@@ -760,9 +764,9 @@ function NotificationsBody() {
       || (waiting ? Number(waiting.has(b.key)) - Number(waiting.has(a.key)) : 0)
       || Date.parse(b.createdAt) - Date.parse(a.createdAt));
     // Deliberately keyed on length only: re-grouping on every row marked read is
-    // not needed (the tint is kept above either way).
+    // not needed (the tint is kept above either way). And on the day: "Today" is yesterday's after midnight.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mine.length, followRequests.length, detectedActivities.length, onRow]);
+  }, [mine.length, followRequests.length, detectedActivities.length, onRow, today]);
 
   // The post each row is about, small on the right the way Instagram's inbox
   // shows it, so "liked your clip" says which clip. Posts the app hasn't
@@ -819,6 +823,18 @@ function NotificationsBody() {
   const [cutTimes, setCutTimes] = useState<Record<string, boolean>>({});
   const noteTimeFit = (key: string, fits: boolean) => setCutTimes((was) => (!!was[key] === !fits ? was : { ...was, [key]: !fits }));
   const shownGroups = arrived ? groups : groups.slice(0, FIRST_ROWS);
+  // The app opens with the newest FIRST_NOTES of the month: past those, older ones come a page a tap.
+  const [olderEnded, setOlderEnded] = useState(false);
+  const [olderBusy, setOlderBusy] = useState(false);
+  const olderLeft = !olderEnded && notifications.length >= FIRST_NOTES;
+  const showOlder = async () => {
+    if (olderBusy) return;
+    setOlderBusy(true);
+    const more = await actions.loadOlderNotifications();
+    setOlderBusy(false);
+    if (more === null) showToast({ title: 'Couldn’t load older ones', body: 'Check your connection and try again.', icon: 'cloud-offline-outline' });
+    else if (!more) setOlderEnded(true);
+  };
   // A take-down's or a kept review's reason and thing, from the row's own words.
   const reasonOf = (group: Group) => (group.kind === 'removed' ? removedNotice(group.preview).reason : reviewNotice(group.preview).reason);
   const thingOf = (group: Group) => (group.kind === 'removed' ? removedNotice(group.preview).thing : reviewNotice(group.preview).thing);
@@ -998,6 +1014,7 @@ function NotificationsBody() {
                 </Animated.View>
               ) : null,
               <Animated.View key={group.key} layout={glide ? ROW_GLIDE : undefined} exiting={glide ? ROW_OUT : undefined}>
+              <RowHeight still={!glide}>
               <Pressable
                 accessibilityRole="link"
                 accessibilityLabel={`${who} ${group.kind === 'group-recap' ? preview ?? '' : verb}`}
@@ -1260,12 +1277,18 @@ function NotificationsBody() {
                     </View>
                   ) : group.unread && !onRow ? <View style={styles.dot} /> : null}
               </Pressable>
+              </RowHeight>
               </Animated.View>,
             ];
           })}
         </View>
         </LayoutAnimationConfig>
       )}
+      {olderLeft && arrived ? (
+        <View style={styles.older}>
+          <Button label="Show older" variant="secondary" size="sm" loading={olderBusy} onPress={() => { void showOlder(); }} />
+        </View>
+      ) : null}
     </Screen>
   );
 }
@@ -1290,6 +1313,29 @@ function CourtTile() {
 /** A row changing place glides there; one that goes fades out. */
 const ROW_GLIDE = LinearTransition.duration(240).easing(Easing.bezier(0.25, 0.8, 0.25, 1));
 const ROW_OUT = FadeOut.duration(180);
+
+/**
+ * A row that gets shorter once answered (its buttons go, its words take fewer lines) glides to its new height. In a
+ * browser ROW_GLIDE stretches a box that changes size, words and face and all; here the height itself glides, so the
+ * words stay as they are and the rows below come up with it. `still`: the page is on its way in, and a row takes its
+ * height at once. On a phone the row is as it was.
+ */
+function RowHeight({ still, children }: { still: boolean; children: React.ReactNode }) {
+  const box = useRef<View>(null);
+  const was = useRef(0);
+  // Before the row's own ROW_GLIDE and the rows below look at where they are: they find nothing moved yet.
+  useLayoutEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const el = box.current as unknown as HTMLElement | null;
+    const tall = (el?.firstElementChild as HTMLElement | null)?.offsetHeight ?? 0;
+    const from = was.current;
+    if (!el || tall === from) return;
+    was.current = tall;
+    if (still || !from || !tall || reduceMotionNow()) return;
+    el.animate([{ height: `${from}px`, overflow: 'hidden' }, { height: `${tall}px`, overflow: 'hidden' }], { duration: 240, easing: 'cubic-bezier(0.25, 0.8, 0.25, 1)' });
+  });
+  return Platform.OS === 'web' ? <View ref={box}>{children}</View> : <>{children}</>;
+}
 
 /** Accept, Decline, Message and Chat are 31pt pills: the finger gets 44pt of room above and below them. */
 const PILL_SLOP = { top: 7, bottom: 7, left: 4, right: 4 };
@@ -1375,6 +1421,7 @@ const styleDefinitions = StyleSheet.create({
   sideOn: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   yesOn: { minWidth: 56, minHeight: 32, paddingHorizontal: spacing.md, alignItems: 'center', justifyContent: 'center', borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt },
   yesOnText: { ...typography.bodyStrong, color: colors.text },
+  older: { alignItems: 'center', paddingTop: spacing.lg },
   noOn: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   hidden: { opacity: 0 },
   spinOver: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' },

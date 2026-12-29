@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
+import { catchSecondTap } from '@/components/ConfirmHost';
 import { AskBeforeLeaving, goBack } from '@/lib/goBack';
 import { Press } from '@/components/Press';
 import { ProfilePhotoPicker } from '@/components/ProfilePhotoPicker';
@@ -56,17 +57,20 @@ export default function EditProfile() {
   // there reaches About you, which also has your name and city. Changed there, they show
   // here on the way back, so Save never puts the old ones back; anything you had typed
   // here yourself stays. (The old page has no link to those steps; this is harmless there.)
-  const seen = useRef({ name: currentUser?.name ?? '', location: currentUser?.location ?? '' });
+  // The bio and the picture too, when a newer account comes in (changed on another device).
+  const seen = useRef({ name: currentUser?.name ?? '', location: currentUser?.location ?? '', bio: currentUser?.bio ?? '', avatarUrl: currentUser?.avatarUrl });
   useEffect(() => {
     if (!currentUser) return;
     const was = seen.current;
-    seen.current = { name: currentUser.name, location: currentUser.location };
+    seen.current = { name: currentUser.name, location: currentUser.location, bio: currentUser.bio, avatarUrl: currentUser.avatarUrl };
+    if (currentUser.bio !== was.bio && bio === was.bio) setBio(currentUser.bio);
+    if (currentUser.avatarUrl !== was.avatarUrl && avatarUrl === was.avatarUrl) setAvatarUrl(currentUser.avatarUrl);
     if (currentUser.name !== was.name && name === was.name) setName(currentUser.name);
     if (currentUser.location !== was.location && location === was.location) {
       setLocation(currentUser.location);
       setCityAt(currentUser.cityAt ?? null);
     }
-  }, [currentUser?.name, currentUser?.location]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [currentUser?.name, currentUser?.location, currentUser?.bio, currentUser?.avatarUrl]); // eslint-disable-line react-hooks/exhaustive-deps
   // Your rating, edited right here (Oct 5, owner: no separate page for it). Saved with the rest by Save changes.
   const prof = currentUser?.profile;
   const hadRating = !!prof?.rating && prof.skillSystem !== 'ITF';
@@ -115,8 +119,8 @@ export default function EditProfile() {
     else delete typedOn.current[system];
     setSystem(next);
     // A number on one scale means nothing on the other: the new one shows what it last had, or its saved number, and
-    // only with neither the middle of the scale.
-    setRatingText(typedOn.current[next] ?? savedOn(next) ?? (next === 'UTR' ? 6 : 3.5).toFixed(1));
+    // only with neither the middle of the scale. No rating yet stays empty: switching scale is not picking a level.
+    setRatingText(typedOn.current[next] ?? savedOn(next) ?? (prof?.rating ? (next === 'UTR' ? 6 : 3.5).toFixed(1) : ''));
   };
   // Set as Save goes back, so it never asks about what it has just saved.
   const leaving = useRef(false);
@@ -135,6 +139,8 @@ export default function EditProfile() {
       if (!(EDIT_PROFILE_V2 && official)) saveRating();
       // Opened from a link or after a reload there is no page behind it: the profile, then.
       goBack('/profile');
+      // A double tap on Save: the second one never opens the menu that sits there on the profile.
+      catchSecondTap();
     });
   };
   const saveRating = () => {

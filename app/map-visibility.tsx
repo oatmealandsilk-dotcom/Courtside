@@ -16,7 +16,7 @@ import { quietTintFor, quietTints } from '@/components/ui/Avatar';
 import { SheetTitle, Submit } from '@/components/sheet/SheetForm';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { InkButton, PlainActions, TextAction, plainDialog, plainFoot, plainSheet, plainText } from '@/components/plain/Plain';
+import { InkButton, PlainActions, TextAction, plainDialog, plainFoot, plainSheet, plainSheetBox, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import type { MapVisibility, User } from '@/data/types';
 import { CONSENT_CHOICES, FIRST_YES, TEEN_NOTICE, onTeenMap, settleWhoSeesYou } from '@/features/players/mapPrivacy';
@@ -271,7 +271,7 @@ function FirstAsk({ upToHit }: { upToHit: boolean }) {
         </Animated.View>
       </View>
       {/* A tap outside is Not now. Not a button for a screen reader or the Tab key: Not now on the card says it. */}
-      <Pressable accessible={false} focusable={false} importantForAccessibility="no" style={StyleSheet.absoluteFill} onPressIn={() => { touchAt.current = Date.now(); }} onPress={outsideTap} />
+      <Pressable accessible={false} focusable={false} tabIndex={-1} importantForAccessibility="no" style={StyleSheet.absoluteFill} onPressIn={() => { touchAt.current = Date.now(); }} onPress={outsideTap} />
     </View>
   );
 }
@@ -605,7 +605,7 @@ const styleDefinitions = StyleSheet.create({
   noticeSmall: { ...typography.small, color: colors.textMuted, lineHeight: 18 },
   error: { ...typography.small, color: colors.danger },
   plainLayer: { justifyContent: 'flex-end', alignItems: 'stretch', paddingHorizontal: 0, paddingBottom: 0 },
-  plainBox: { maxWidth: '100%' as unknown as number },
+  plainBox: { ...plainSheetBox },
   plainSheet: { ...plainSheet, overflow: 'visible' },
   plainDialog: { ...plainDialog },
   plainTitle: { ...plainText.titleLg },

@@ -60,7 +60,7 @@ export default function Tips() {
         <Text style={styles.empty}>No tips yet. Yours would be the first.</Text>
       ) : (
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Most wanted</Text>
+          <Text accessibilityRole="header" style={styles.sectionTitle}>Most wanted</Text>
           <View style={styles.card}>
             {/* A tip sent folds in at the top; one deleted folds away. */}
             <FoldList items={list} keyOf={(tip) => tip.id} render={(tip, index) => {

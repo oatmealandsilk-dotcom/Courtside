@@ -42,13 +42,15 @@ export function TipBubble({ tip, words, shown, onClose, style, pointer = 'down',
     const t = setTimeout(() => setCatching(false), Platform.OS === 'web' ? 400 : 0);
     return () => clearTimeout(t);
   }, [shown]);
-  // Inline, it leaves the page altogether once it has eased shut (a page's gap would keep room for it otherwise).
+  // It leaves the page altogether once it has eased shut: unseen, a keyboard and a screen reader still found it, and inline a page's gap would keep room for it.
   const [present, setPresent] = useState(shown);
   useEffect(() => {
     if (shown) { setPresent(true); return undefined; }
     const t = setTimeout(() => setPresent(false), 420);
     return () => clearTimeout(t);
   }, [shown]);
+  // Closed and faded away on the website: out of the Tab key's and a screen reader's way too, not only out of sight.
+  const away = Platform.OS === 'web' && !shown && !catching ? styles.away : null;
   const pointerStyle = [styles.pointer, edged && styles.pointerEdged, lifted && styles.pointerLifted, pointerInset !== undefined && { marginLeft: pointerInset }, pointerRight !== undefined && { marginRight: pointerRight }];
   const body = (
     <>
@@ -73,16 +75,16 @@ export function TipBubble({ tip, words, shown, onClose, style, pointer = 'down',
       {pointer === 'down' ? <Animated.View style={[pointerStyle, styles.pointerDown, (edged || lifted) && styles.pointerDownLifted]} /> : null}
     </>
   );
+  if (!shown && !present) return null;
   if (inline) {
-    if (!shown && !present) return null;
     return (
       <Animated.View pointerEvents={shown || catching ? 'auto' : 'none'} style={[styles.room, room]}>
-        <Animated.View onLayout={measure} style={[styles.inlineWrap, style, look]}>{body}</Animated.View>
+        <Animated.View onLayout={measure} style={[styles.inlineWrap, style, look, away]}>{body}</Animated.View>
       </Animated.View>
     );
   }
   return (
-    <Animated.View pointerEvents={shown || catching ? 'auto' : 'none'} style={[styles.wrap, style, look]}>{body}</Animated.View>
+    <Animated.View pointerEvents={shown || catching ? 'auto' : 'none'} style={[styles.wrap, style, look, away]}>{body}</Animated.View>
   );
 }
 
@@ -92,6 +94,7 @@ const EDGE = 'rgba(255, 255, 255, 0.28)';
 
 const styleDefinitions = StyleSheet.create({
   wrap: { position: 'absolute', zIndex: 30, alignItems: 'center' },
+  away: { visibility: 'hidden' } as object as ViewStyle,
   // Inline: the room in the page, and the tip laid out at its top (not clipped, so its shadow is never cut off).
   room: { zIndex: 1 },
   inlineWrap: { position: 'absolute', left: 0, right: 0, top: 0, paddingVertical: 4, alignItems: 'center' },

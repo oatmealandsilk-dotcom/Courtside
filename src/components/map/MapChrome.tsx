@@ -35,6 +35,7 @@ import { FORMAT_LABEL, hitShort, hitWhen, levelText } from '@/features/hits/form
 import { isMapCourtId, labelOf } from '@/features/places/courtName';
 import { useCourtHits } from '@/features/places/useCourtHits';
 import { directionsTo } from '@/features/players/openInMaps';
+import { ratingHidden } from '@/features/players/ratingProof';
 import { useApp } from '@/store/AppContext';
 import { TipBubble } from '@/components/TipBubble';
 import { releaseTip, useTip } from '@/features/tips/tips';
@@ -229,7 +230,7 @@ export function MapTopBar({ onBack, query, onQuery, checkIn, results, onPickCour
         </Pressable>
       ) : null}
       {/* The whole bar is the search: a tap anywhere on it (its weather too) puts the cursor in. */}
-      <Pressable accessible={false} focusable={false} onPress={() => input.current?.focus()} style={styles.searchLift}>
+      <Pressable accessible={false} focusable={false} tabIndex={-1} onPress={() => input.current?.focus()} style={styles.searchLift}>
         <MapGlass radius={22} style={[styles.search, focused && styles.searchOn]}>
           <Ionicons name="search" size={17} color={colors.textMuted} />
           <View style={styles.searchField} onLayout={(e) => setFieldW(Math.floor(e.nativeEvent.layout.width))}>
@@ -762,12 +763,19 @@ function listTitle(items: Listed[], query: string, filter: MapFilter, courts: Co
   return `${who} near ${place}`;
 }
 
+/** You gave no rating: My level has nothing to go by, and its empty list says so. */
+function useNoRating(): boolean {
+  const { currentUser } = useApp();
+  return !!currentUser && ratingHidden(currentUser.profile);
+}
+
 /** With nobody to list, the pill's few words for why: the list's own reason, shortened. */
-function emptyLine(query: string, filter: MapFilter, courts: CourtRow[], locked: NearbyLock, nearTown = ''): string {
+function emptyLine(query: string, filter: MapFilter, courts: CourtRow[], locked: NearbyLock, nearTown = '', noRating = false): string {
   if (query.trim()) return `No players named “${query.trim()}”`;
   if (locked === 'location') return 'Turn on Location to see players';
   if (locked === 'hidden') return 'On Only me, players are hidden';
   if (filter === 'following') return 'You don’t follow anyone yet';
+  if (filter === 'level' && noRating) return 'Add your rating to see players';
   if (filter === 'level') return nearTown ? `No one at your level in ${nearTown} yet` : 'Add your city to see players';
   if (filter === 'near') return nearTown ? `No players in ${nearTown} yet` : 'Add your city to see players';
   if (filter === 'coaches') return nearTown ? `No coaches in ${nearTown} yet` : 'Add your city to see coaches';
@@ -788,8 +796,9 @@ function emptyLine(query: string, filter: MapFilter, courts: CourtRow[], locked:
  */
 export function PlayersPill({ items, query = '', filter = 'all', courts = [], lock = null, nearTown = '', courtsComing = false, onOpen }: { items: Listed[]; query?: string; filter?: MapFilter; courts?: CourtRow[]; lock?: NearbyLock; /** The town on your profile, which Near me lists. */ nearTown?: string; /** The map's first courts are still on their way (mapModel's courtsComing). */ courtsComing?: boolean; onOpen: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
+  const noRating = useNoRating();
   const n = items.length;
-  const said = n === 1 ? '1 player' : n ? `All ${n} players` : emptyLine(query, filter, courts, lockOf(lock, query, filter), nearTown);
+  const said = n === 1 ? '1 player' : n ? `All ${n} players` : emptyLine(query, filter, courts, lockOf(lock, query, filter), nearTown, noRating);
   // Its words held as they were (none yet, on a map just opened): while the courts are still coming, so it is drawn
   // once with the right words, never "Tap a court to see what's on" just before "3 courts nearby"; and while the Open
   // hits chip puts it away, so it only fades, its words and width as they were (it said "Nobody matches that", wider).
@@ -888,6 +897,7 @@ export function PlayersSheet({ items, cityName, onSelect, onProfile, nearTown = 
   // server sends only your friends, so an empty list says how to see the
   // players near you instead of "No one sharing nearby yet".
   const locked = lockOf(lock, query, filter);
+  const noRating = useNoRating();
   const grabber = <View style={[styles.grabber, styles.listGrabber]} />;
   // Back from a player's card: the faces scroll to where they were, once they are laid out.
   const strip = useRef<ScrollView>(null);
@@ -1049,6 +1059,7 @@ export function PlayersSheet({ items, cityName, onSelect, onProfile, nearTown = 
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sheetEmpty} numberOfLines={2}>
               {query.trim() ? `No players named “${query.trim()}”`
                 : filter === 'following' ? 'You don’t follow anyone yet.'
+                  : filter === 'level' && noRating ? 'Add your rating to your profile to see the players at your level.'
                   : filter === 'level' ? (nearTown ? `No players at your level in ${nearTown} yet.` : 'Add your city to your profile to see the players at your level.')
                   : filter === 'near' ? (nearTown ? `No players in ${nearTown} yet.` : 'Add your city to your profile to see the players in your town.')
                   : filter === 'coaches' ? (nearTown ? `No coaches in ${nearTown} yet.` : 'Add your city to your profile to see the coaches in your town.')

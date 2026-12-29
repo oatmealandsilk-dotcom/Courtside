@@ -58,7 +58,7 @@ export default function About() {
         ))}
       </View>
 
-      <Text style={styles.sectionTitle}>Good to know</Text>
+      <Text accessibilityRole="header" style={styles.sectionTitle}>Good to know</Text>
       <View style={styles.card}>
         {[
           'Training, injury, and nutrition content is general information, not medical advice.',
@@ -73,7 +73,7 @@ export default function About() {
         ))}
       </View>
 
-      <Text style={styles.sectionTitle}>Credits</Text>
+      <Text accessibilityRole="header" style={styles.sectionTitle}>Credits</Text>
       <View style={styles.card}>
         {MAP_CREDITS.map((c, index) => (
           <Pressable key={c.url} accessibilityRole="link" onPress={() => { void Linking.openURL(c.url); }} style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>

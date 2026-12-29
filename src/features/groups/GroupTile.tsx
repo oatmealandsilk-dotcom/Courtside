@@ -20,14 +20,17 @@ import { corner as lookCorner } from '@/theme/look';
  * invite in a chat and the Start a group preview.
  */
 
+/** A word's first whole character: an emoji is two halves to charAt(0). */
+const first = (word: string) => Array.from(word)[0] ?? '';
+
 export function groupInitials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
   if (!words.length) return '·';
   if (words.length === 1) {
     const w = words[0];
-    return (w.length <= 3 ? w : w.charAt(0)).toUpperCase();
+    return (w.length <= 3 ? w : first(w)).toUpperCase();
   }
-  return (words[0].charAt(0) + words[1].charAt(0)).toUpperCase();
+  return (first(words[0]) + first(words[1])).toUpperCase();
 }
 
 /**

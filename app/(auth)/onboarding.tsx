@@ -7,6 +7,7 @@ import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { goBack, useBrowserBack } from '@/lib/goBack';
 import { useAndroidBack } from '@/lib/androidBack';
 
+import { catchSecondTap } from '@/components/ConfirmHost';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { LocationField } from '@/components/LocationField';
 import { PermissionRows } from '@/components/PermissionRows';
@@ -291,7 +292,7 @@ function OnboardingSteps() {
   // from what you have.
   const joining = !editing && !forCoach && params.from !== 'profile' && !existing?.onboardedAt;
   const [rating, setRating] = useState(existing?.rating && existing.skillSystem !== 'ITF' ? existing.rating : 3.5);
-  const [ratingText, setRatingText] = useState(joining ? '' : String(existing?.rating && existing.skillSystem !== 'ITF' ? existing.rating : '3.5'));
+  const [ratingText, setRatingText] = useState(joining || !existing?.rating ? '' : String(existing.skillSystem !== 'ITF' ? existing.rating : '3.5'));
   const [levelsOpen, setLevelsOpen] = useState(false);
   // A rating above the line needs a UTR or USTA profile link (Dec 16, owner; features/players/ratingProof): the box
   // shows under the rating, starting with the link already sent for it.
@@ -531,6 +532,8 @@ function OnboardingSteps() {
 
   /* -------------------------------- Profile ------------------------------- */
 
+  // Never asked on the pages of this visit, or left empty: the rating stays what it was (none stays none).
+  const rated = order.includes(0) && !!ratingText.trim();
   const profile = useMemo<PlayerProfile>(() => {
     const { onboardedAt: _joined, ...kept } = existing ?? {};
     // A goal or tournament that did not change keeps everything it had (done, a target date, its id).
@@ -551,7 +554,7 @@ function OnboardingSteps() {
           startsAt: new Date(Date.now() + Math.max(1, tournamentDays) * 86_400_000).toISOString(),
           // The court picked under Your game; with none picked, the plan has none either.
           ...(surface ? { surface } : {}),
-          level: `${skillSystem} ${rating}`,
+          level: rated ? `${skillSystem} ${rating}` : existing?.rating ? `${existing.skillSystem} ${existing.rating}` : '',
           location: location.trim(),
           registered: true,
         }, ...otherTournaments]
@@ -561,7 +564,7 @@ function OnboardingSteps() {
       // the steps once dropped the gear bag. Everything below is what the steps hold now; when you
       // joined is stamped by the caller, as before.
       ...kept,
-      skillSystem: skillSystem as SkillSystem, rating,
+      ...(rated ? { skillSystem: skillSystem as SkillSystem, rating } : { skillSystem: existing?.skillSystem ?? 'NTRP', rating: existing?.rating ?? 0 }),
       // Only what was picked (here or before): one never picked is left out, not saved as a guess.
       ...(fitnessLevel ? { fitnessLevel } : {}),
       ...(playStyle ? { playStyle } : {}),
@@ -576,7 +579,7 @@ function OnboardingSteps() {
       constraints: existing?.constraints ?? [],
       tournaments,
     };
-  }, [skillSystem, rating, playStyle, handedness, backhand, fitnessLevel, surface, sessionsPerWeek, yearsPlaying, startedYear, goalOne, tournamentName, tournamentDays, location, existing, savedTournament]);
+  }, [skillSystem, rating, rated, playStyle, handedness, backhand, fitnessLevel, surface, sessionsPerWeek, yearsPlaying, startedYear, goalOne, tournamentName, tournamentDays, location, existing, savedTournament]);
 
   const finish = () => {
     if (leaving.current || settling() || askToJoin()) return;
@@ -612,6 +615,8 @@ function OnboardingSteps() {
     // The photo page first (Dec 22, owner: "push for pfp"), then Log your tennis automatically, which steps on to
     // the first-move page itself. The photo page steps straight past itself for anyone who already has a photo.
     else router.replace('/photo');
+    // The next page has its own button right where Continue was: a double tap's second is let go.
+    catchSecondTap();
   };
 
   // Skip moves on along this page's own steps, the same as Continue. The
@@ -1345,7 +1350,7 @@ function OnboardingSteps() {
                 {[
                   ['Name', name.trim() || currentUser?.name || ''],
                   ['From', location.trim() || '—'],
-                  ['Rating', `${skillSystem} ${rating.toFixed(1)} · ${band.label}`],
+                  ['Rating', rated ? `${skillSystem} ${rating.toFixed(1)} · ${band.label}` : 'Not set'],
                   ['Experience', playing ? yearsWords(playing) : 'Not set'],
                   // Style, hand, court and fitness only as picked: one never picked says so, as Experience and Goal do.
                   ['Style', styleNow?.label ?? 'Not set'],

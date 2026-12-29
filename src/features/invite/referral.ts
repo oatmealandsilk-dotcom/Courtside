@@ -100,6 +100,8 @@ export async function rememberReferrer(handle: string, court?: InviteCourt | nul
   // it is: the claim reads it the way "Invited by?" does.
   const clean = handleFromText(handle);
   if (!/^[a-z0-9_]{2,24}$/.test(clean) && !isWaitlistCode(clean)) return;
+  // Someone else's invite with no court: the last one's court goes with it, or the new player lands on the wrong page.
+  if (!court && (await peekReferrer()) !== clean) await take(COURT_KEY);
   await put(KEY, clean);
   if (isTrackedCode(clean)) { rememberCampaign(clean); await put(TRACKED_KEY, clean); }
   if (court && isMapCourtId(court.id) && Number.isFinite(court.lat) && Number.isFinite(court.lng)) {

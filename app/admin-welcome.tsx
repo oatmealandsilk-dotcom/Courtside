@@ -38,24 +38,26 @@ export default function AdminWelcome() {
   const [failed, setFailed] = useState(false);
   const [stats, setStats] = useState<FirstDayStats | null>(null);
   const [weeks, setWeeks] = useState<ComebackWeek[] | null>(null);
-  const [joined, setJoined] = useState<NewPlayer[] | null>(null);
-  // This week by default; one tap shows the last 30 days.
-  const [longer, setLonger] = useState(false);
+  // The list with how many days it is of, so its heading is always its own.
+  const [joined, setJoined] = useState<{ days: number; players: NewPlayer[] } | null>(null);
+  // This week by default; one tap asks for the last 30 days.
+  const [asked, setAsked] = useState({ days: 7 });
   const load = useCallback(async () => {
     const [got, numbers, comeback, fresh] = await Promise.all([
       actions.loadFirstPosts(),
       actions.loadFirstDayStats(),
       // The demo has no app opens to count.
       isSupabaseConfigured ? remote.fetchComebackWeeks().catch(() => null) : Promise.resolve(null),
-      actions.loadNewPlayers(longer ? 30 : 7),
+      actions.loadNewPlayers(asked.days),
     ]);
     // A first post an admin took down (migration 108) needs no welcome.
     if (got) setPosts(got.filter((p) => !p.removed));
     setFailed(!got);
     setStats(numbers);
     setWeeks(comeback);
-    if (fresh) setJoined(fresh);
-  }, [actions, longer]);
+    if (fresh) setJoined({ days: asked.days, players: fresh });
+    else showToast({ title: 'Couldn’t load new players', body: 'Check your connection and try again.', icon: 'alert-circle-outline' });
+  }, [actions, asked]);
   const isAdmin = !!currentUser?.isAdmin;
   useEffect(() => { if (isAdmin) void load(); }, [isAdmin, load]);
 
@@ -73,8 +75,8 @@ export default function AdminWelcome() {
       </Text>
       {stats ? <Numbers stats={stats} /> : null}
       {weeks?.length ? <Comebacks weeks={weeks} /> : null}
-      {joined ? <NewThisWeek players={joined} longer={longer} onLonger={() => setLonger((l) => !l)} /> : null}
-      {posts !== null ? <Text style={[styles.heading, styles.headingAlone]}>First posts</Text> : null}
+      {joined ? <NewThisWeek players={joined.players} longer={joined.days > 7} onLonger={() => setAsked({ days: joined.days > 7 ? 7 : 30 })} /> : null}
+      {posts !== null ? <Text accessibilityRole="header" style={[styles.heading, styles.headingAlone]}>First posts</Text> : null}
       {posts === null && failed ? (
         <EmptyState icon="cloud-offline-outline" title="Couldn’t load first posts" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { setFailed(false); void load(); } }} />
       ) : posts === null ? (
@@ -145,7 +147,7 @@ function NewThisWeek({ players, longer, onLonger }: { players: NewPlayer[]; long
   };
   return (
     <View style={styles.joined}>
-      <Text style={styles.heading}>{longer ? 'Joined in the last 30 days' : 'Joined this week'}</Text>
+      <Text accessibilityRole="header" style={styles.heading}>{longer ? 'Joined in the last 30 days' : 'Joined this week'}</Text>
       <Text style={styles.sub}>
         {!shown.length ? 'Nobody new yet.' : `${shown.length} new ${shown.length === 1 ? 'player' : 'players'}${!waiting ? '' : waiting < shown.length ? `, ${waiting} you don’t follow yet` : shown.length === 1 ? ' you don’t follow yet' : ', none you follow yet'}. A follow on day one brings people back. Say hi is for adults only; teens and players with no birthday get a follow.`}
       </Text>
@@ -223,7 +225,7 @@ const weekName = (week: string) => new Date(`${week}T12:00:00Z`).toLocaleDateStr
 function Comebacks({ weeks }: { weeks: ComebackWeek[] }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
-    <View style={[styles.num, styles.weeks]}>
+    <View style={styles.weeks}>
       <Text style={styles.numLabel}>Came back, by the week they joined (any open of the app)</Text>
       <View style={styles.weekRow}>
         <Text style={[styles.weekCell, styles.weekHead, styles.weekFirst]}>Joined</Text>
@@ -244,7 +246,8 @@ function Comebacks({ weeks }: { weeks: ComebackWeek[] }) {
 }
 
 const styleDefinitions = StyleSheet.create({
-  weeks: { flex: 0, gap: spacing.xs, marginBottom: spacing.lg },
+  // The same card as `num`, as tall as its rows.
+  weeks: { gap: spacing.xs, marginBottom: spacing.lg, padding: spacing.md, borderRadius: corner(16), backgroundColor: colors.surface },
   weekRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   weekCell: { ...typography.small, color: colors.text, flex: 1, textAlign: 'right', fontVariant: ['tabular-nums'] },
   weekFirst: { flex: 1.6, textAlign: 'left' },

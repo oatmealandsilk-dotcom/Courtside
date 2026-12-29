@@ -2235,6 +2235,8 @@ export interface SharePreview {
   };
   hit?: {
     id: ID; startsAt: string; format: HitRequest['format']; spots: number; spotsLeft: number;
+    /** None left, and this many of them only saved for someone invited (migration 287). */
+    spotsSaved?: number;
     /** Only the people in its group can join (migration 280). Which group is never said here. */
     groupOnly?: boolean;
     levelMin?: number; levelMax?: number; title?: string; note?: string; place: { id?: string; name: string; lat?: number; lng?: number };

@@ -2,6 +2,7 @@ import React, { useId, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
+import { useResponsive } from '@/lib/useResponsive';
 import { useApp } from '@/store/AppContext';
 import { spacing } from '@/theme';
 import { themes, useTheme, type ThemeName } from '@/theme/ThemeProvider';
@@ -30,8 +31,11 @@ export const COURTS_GLOW_FOR_EVERYONE = true;
 /** Whether this person sees the light: everyone once it is released, admins until then. */
 export function useCourtsGlowOn(): boolean {
   const { users, currentUserId } = useApp();
+  // Only where the page is the screen's width. In an iPad's or a computer's column the lights are cut in a straight line
+  // at the column's side, and the right one shows as a green block beside the narrower post under the section.
+  const { isPhone } = useResponsive();
   const admin = !!users.find((u) => u.id === currentUserId)?.isAdmin;
-  return COURTS_GLOW_FOR_EVERYONE || admin;
+  return isPhone && (COURTS_GLOW_FOR_EVERYONE || admin);
 }
 
 /** How far above the section the drawing starts, and how far below it runs (the right light lives down there). */

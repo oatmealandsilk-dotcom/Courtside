@@ -30,7 +30,7 @@ import { isOpenToHit, tillLabel } from '@/features/players/openToHit';
 import { openPlayer } from '@/features/navigation/openPlayer';
 import { courtHref } from '@/features/players/courtLink';
 import { backToPage, goBack } from '@/lib/goBack';
-import { useResponsive } from '@/lib/useResponsive';
+import { LAYOUT, useResponsive } from '@/lib/useResponsive';
 import { useApp } from '@/store/AppContext';
 import type { ActiveCourt, Post, User } from '@/data/types';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -588,7 +588,8 @@ const styleDefinitions = StyleSheet.create({
   muted: { position: 'absolute', right: spacing.lg, bottom: spacing.xl + 2, width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgba(0,0,0,0.35)', alignItems: 'center', justifyContent: 'center' },
   bar: { position: 'absolute', left: 0, right: 0, top: 0 },
   barGround: { backgroundColor: colors.bg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-  barRow: { height: BAR_H, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, gap: 6 },
+  // On an iPad or a computer Back sits on the page's own column (Screen's), over the picture's corner, never out by the side menu.
+  barRow: { height: BAR_H, width: '100%', maxWidth: LAYOUT.soloColumn, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, gap: 6 },
   back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   backGlass: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, boxShadow: '0px 2px 8px rgba(0, 0, 0, 0.12)' },
   backGlyph: { marginLeft: -2 },

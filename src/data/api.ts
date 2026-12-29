@@ -491,9 +491,9 @@ export async function fetchAllRewardPicks(): Promise<RewardPick[]> {
 }
 
 /** Admin: one pick sent. */
-export async function markRewardPickSent(affiliateId: ID, tier: number): Promise<RewardPick> {
+export async function markRewardPickSent({ affiliateId, tier, item, colour, size }: RewardPick): Promise<RewardPick> {
   const list = picksNow();
-  const was = list.find((p) => p.affiliateId === affiliateId && p.tier === tier && !p.sentAt);
+  const was = list.find((p) => p.affiliateId === affiliateId && p.tier === tier && p.item === item && p.colour === colour && p.size === size && !p.sentAt);
   if (!was) throw new Error('That pick was already marked sent, or was changed. The list is refreshed.');
   const sent = { ...was, sentAt: new Date().toISOString() };
   keepPicks(list.map((p) => (p === was ? sent : p)));
@@ -1278,6 +1278,9 @@ export async function fetchDemotedList(): Promise<DemotedPost[] | 'not_ready' | 
 
 /* ------------------------------ Shared links ------------------------------ */
 
+/** Someone on a shared link's page, named as everywhere on the signed-out website: by first name (guestPerson). */
+const byFirstName = (p: SharePerson): SharePerson => ({ ...p, name: p.name?.trim().split(/\s+/)[0] || p.handle });
+
 /**
  * The read-only look a link shared outside the app gives someone with no
  * account (share_preview, migration 68). Null when it could not be asked
@@ -1292,13 +1295,14 @@ export async function fetchSharePreview(kind: ShareKind, id: string): Promise<Sh
   if (supabase) {
     const { data, error } = await supabase.rpc('share_preview', { p_kind: kind, p_id: id });
     if (error || !data || typeof data !== 'object') return null;
-    return data as SharePreview;
+    const got = data as SharePreview;
+    return got.author ? { ...got, author: byFirstName(got.author) } : got;
   }
   const locked: SharePreview = { kind, open: false };
   const shareable = (userId: ID) => { const u = users.find((x) => x.id === userId); return !!u && !u.isPrivate && !u.suspended && u.ageGroup === 'adult'; };
   const person = (userId: ID): SharePerson => {
     const u = users.find((x) => x.id === userId)!;
-    return { id: u.id, name: u.name, handle: u.handle, avatarUrl: u.avatarUrl, location: u.location || undefined, isCoach: u.isCoach || undefined };
+    return byFirstName({ id: u.id, name: u.name, handle: u.handle, avatarUrl: u.avatarUrl, location: u.location || undefined, isCoach: u.isCoach || undefined });
   };
   const live = (p: Post) => !p.archived;
   const tile = (p: Post): ShareTile => ({ id: p.id, kind: p.kind, body: p.body.slice(0, 80), imageUrl: p.imageUrl, thumbnailUrl: p.thumbnailUrl });
@@ -1427,11 +1431,11 @@ export async function fetchShareReferrer(handle: string): Promise<SharePerson | 
     const { data, error } = await supabase.rpc('share_preview', { p_kind: 'referrer', p_id: clean });
     if (error || !data || typeof data !== 'object') return null;
     const got = data as { open?: boolean; author?: SharePerson };
-    return got.open && got.author ? got.author : null;
+    return got.open && got.author ? byFirstName(got.author) : null;
   }
   const u = users.find((x) => x.handle.toLowerCase() === clean);
   if (!u || u.isPrivate || u.suspended || u.ageGroup !== 'adult') return null;
-  return delay(clone({ id: u.id, name: u.name, handle: u.handle, avatarUrl: u.avatarUrl, location: u.location || undefined, isCoach: u.isCoach || undefined }));
+  return delay(byFirstName({ id: u.id, name: u.name, handle: u.handle, avatarUrl: u.avatarUrl, location: u.location || undefined, isCoach: u.isCoach || undefined }));
 }
 
 /* -------------------------------- Guest mode ------------------------------- */

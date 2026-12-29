@@ -58,7 +58,7 @@ export default function AdminRatings() {
       setOpenId(null);
       await load();
       // After the list, which clears what was said before it (and says so itself when it couldn't load).
-      if (!done) setError((said) => said || (approve ? 'That one changed or was already answered, so nothing was approved. The list is up to date now.' : 'That one was already answered.'));
+      if (!done) setError((said) => said || `That one changed or was already answered, so nothing was ${approve ? 'approved' : 'declined'}. The list is up to date now.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'That didn’t save. Try again.');
     } finally {

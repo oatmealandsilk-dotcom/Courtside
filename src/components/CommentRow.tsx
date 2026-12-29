@@ -1,7 +1,7 @@
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -15,8 +15,10 @@ import { shownStreak } from '@/features/practice/streakFlame';
 import type { Comment, TakedownKind } from '@/data/types';
 import { RemovedActions, RemovedNote } from '@/features/moderation/RemovedNote';
 import { confirm, reportQuestion, useScopedConfirm } from '@/lib/confirm';
+import { PICTURE_BUTTON } from '@/lib/spoken';
 import { relativeTime } from '@/lib/format';
 import * as haptics from '@/lib/haptics';
+import { fromKey } from '@/lib/fromKey';
 import { useAhead } from '@/lib/useAhead';
 import { afterReport } from '@/features/moderation/reportThanks';
 import { useApp } from '@/store/AppContext';
@@ -133,9 +135,14 @@ export function CommentRow({ comment, big = false, plain = false, reply = false,
   } : undefined;
   // Your own comment: hold it to delete it.
   const mine = !!currentUserId && comment.authorId === currentUserId;
+  // Its replies go with it (deleteComment), so the card says so when there are any.
+  const repliesGoToo = () => {
+    const replies = comment.parentId ? 0 : comments.filter((c) => c.parentId === comment.id).length;
+    return replies ? `Its ${replies === 1 ? 'reply goes' : `${replies} replies go`} with it.` : undefined;
+  };
   const deleteOwn = mine ? () => {
     haptics.tap();
-    ask({ title: 'Delete comment?', message: 'This can’t be undone.', confirmLabel: 'Delete', destructive: true, onConfirm: () => actions.deleteComment(comment.id) });
+    ask({ title: 'Delete comment?', message: [repliesGoToo(), 'This can’t be undone.'].filter(Boolean).join(' '), confirmLabel: 'Delete', destructive: true, onConfirm: () => actions.deleteComment(comment.id) });
   } : undefined;
   // Someone else's, under your own post or Instant: delete it for everyone, or report it. Two taps to
   // delete, as on Instagram (the deliberate hold is the safety): a card naming whose comment it is and
@@ -143,10 +150,8 @@ export function CommentRow({ comment, big = false, plain = false, reply = false,
   const underMine = !!currentUserId && (posts.some((p) => p.id === comment.postId && p.authorId === currentUserId) || stories.some((st) => st.id === comment.postId && st.authorId === currentUserId));
   const deleteTheirs = canReport && underMine ? () => {
     haptics.tap();
-    // Its replies go with it (deleteComment), so the card says so when there are any.
-    const replies = comment.parentId ? 0 : comments.filter((c) => c.parentId === comment.id).length;
     const gist = commentGist(comment);
-    const along = replies ? `Its ${replies === 1 ? 'reply goes' : `${replies} replies go`} with it.` : undefined;
+    const along = repliesGoToo();
     ask({
       title: who ? `${who.name}’s comment` : 'This comment',
       message: gist && along ? `${gist}\n${along}` : gist ?? along,
@@ -162,6 +167,8 @@ export function CommentRow({ comment, big = false, plain = false, reply = false,
     confirm({ title: 'Delete this comment?', message: 'It’s removed for everyone.', confirmLabel: 'Delete', destructive: true, onConfirm: () => actions.deleteComment(comment.id) });
   } : undefined;
   const hold = deleteOwn ?? moderate ?? deleteTheirs ?? report;
+  // A keyboard on the website cannot hold: its Enter asks what a hold does, where a tap does nothing of its own.
+  const byKey = Platform.OS === 'web' && hold ? (e: GestureResponderEvent) => { if (fromKey(e)) hold(); } : undefined;
   const holdHint = deleteOwn ? 'Hold to delete it' : moderate ? (comment.removed ? 'Hold to restore it' : 'Hold to take it down') : deleteTheirs ? 'Hold to delete or report it' : report ? 'Hold to report' : undefined;
   return (
     <View style={[styles.row, reply && { marginLeft: replyIndent(big, plain) }]} onLayout={onLayout ? (e) => onLayout(e.nativeEvent.layout.y) : undefined}>
@@ -169,7 +176,7 @@ export function CommentRow({ comment, big = false, plain = false, reply = false,
         <Avatar name={who?.name ?? '?'} seed={who?.avatarSeed ?? comment.authorId} uri={who?.avatarUrl} size={plain ? (reply ? PLAIN_REPLY_FACE : PLAIN_FACE) : reply ? (big ? 30 : 24) : big ? 40 : 32} />
       </Press>
       <View style={styles.body}>
-        <Pressable accessibilityRole={onPressBody || hold ? 'button' : undefined} accessibilityHint={holdHint} onPress={onPressBody} onLongPress={hold} delayLongPress={400} disabled={!onPressBody && !hold} style={({ pressed }) => [styles.bodyPress, pressed && !!hold && styles.bodyHeld]}>
+        <Pressable accessibilityRole={onPressBody || hold ? 'button' : undefined} accessibilityHint={holdHint} onPress={onPressBody ?? byKey} onLongPress={hold} delayLongPress={400} disabled={!onPressBody && !hold} style={({ pressed }) => [styles.bodyPress, pressed && !!hold && styles.bodyHeld]}>
           {/* Who, their streak's flame (3 days or more), when: one line, the name giving way first. */}
           <View style={styles.metaLine}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.name, big && styles.nameBig, plain && styles.namePlain]} numberOfLines={1} onPress={openProfile}>{who?.name ?? 'Unknown'}</Text><OfficialCheck userId={who?.id} size={12} style={styles.flame} />
@@ -182,7 +189,7 @@ export function CommentRow({ comment, big = false, plain = false, reply = false,
         {/* The photo is its own button beside the words' one, not inside it (a button may not hold another on
             the web): a tap opens it larger, and a hold does what holding the words does. */}
         {comment.imageUrl ? (
-          <Pressable accessibilityRole="imagebutton" accessibilityLabel="Photo in the comment. Open it larger" accessibilityHint={holdHint} onPress={() => setViewing(true)} onLongPress={hold} delayLongPress={400} style={({ pressed }) => [styles.photo, pressed && !!hold && styles.bodyHeld]}>
+          <Pressable accessibilityRole={PICTURE_BUTTON} accessibilityLabel="Photo in the comment. Open it larger" accessibilityHint={holdHint} onPress={() => setViewing(true)} onLongPress={hold} delayLongPress={400} style={({ pressed }) => [styles.photo, pressed && !!hold && styles.bodyHeld]}>
             <ExpoImage source={{ uri: comment.imageUrl }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={150} />
           </Pressable>
         ) : null}

@@ -105,7 +105,7 @@ export const HEADING_TWEAK_PYMK = 'B' as TwoWay;
  *    Raleigh: "This part looks a little bit rough. Can you fix that?"; then "Run/impeccable through"). What read rough:
  *    four grounds stacked in about 130pt (the map's grey, Open to hit's white, a 12pt gap under it, the activity's 6pt grey
  *    band, then a sliver of photo), so the white read as a boxed panel between two greys; Open to hit's room uneven (8
- *    above its title, about 16 under its names before that gap); and the empty line ("No one's open near you yet") set
+ *    above its title, about 16 under its names before that gap); and the empty line ("No one's up near you yet") set
  *    nearly as strong as "I'm free" beside it.
  *      'on'    one ground from the map's edge straight into the first photo: 12 above the title (16 to its letters), the
  *              faces 4 under it as before, 12 under them (16 to the photo from their names' letters), then the first

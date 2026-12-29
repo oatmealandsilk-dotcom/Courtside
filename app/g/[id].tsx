@@ -24,6 +24,7 @@ import { NextHit } from '@/features/hits/NextHit';
 import { nextGroupHit, nextHitIn } from '@/features/hits/nextHit';
 import { canSeeHitAt } from '@/features/hits/visible';
 import { hoursWords, sum } from '@/features/practiceGroup/hours';
+import { weekLine } from '@/features/practiceGroup/practiceGroup';
 import { pictureOf, useMemories } from '@/features/practiceGroup/useMemories';
 import { Image as ExpoImage } from 'expo-image';
 import { GroupTile } from '@/features/groups/GroupTile';
@@ -31,8 +32,10 @@ import { groupFailed } from '@/features/groups/groupFailed';
 import { openGroupFeed } from '@/features/groups/openGroupFeed';
 import { reportGroup } from '@/features/groups/reportGroup';
 import { confirm, confirmAfterMenu } from '@/lib/confirm';
+import { PICTURE_BUTTON } from '@/lib/spoken';
 import { PaneFade } from '@/components/PickEase';
 import { goBack } from '@/lib/goBack';
+import { routeId } from '@/lib/routeId';
 import { wayOn } from '@/lib/wayOn';
 import { publicRoute } from '@/features/share/publicRoute';
 import { notKnownAdult } from '@/features/players/age';
@@ -73,7 +76,7 @@ const SETTLE = Easing.bezier(0.22, 0.61, 0.36, 1);
 
 function GroupPage() {
   const styles = useThemedStyles(styleDefinitions);
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const id = routeId(useLocalSearchParams<{ id: string }>().id);
   const { feedGroups, feedGroupsAsked, feedGroupInvites, users, currentUser, currentUserId, conversations, messages, hitRequests, followingIds, blockedIds, mutedIds, seeing, actions } = useApp();
   // Its week and streak (features/practiceGroup), once the database has them.
   const practice = usePracticeGroup();
@@ -367,7 +370,7 @@ function GroupPage() {
               <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.photoAddText}>Post</Text>
             </Pressable>
             {memories.slice(0, 12).map((p) => (
-              <Pressable key={p.id} accessibilityRole="imagebutton" accessibilityLabel={`${p.videoUrl ? 'Clip' : 'Photo'} by ${byId.get(p.authorId)?.name ?? 'a player'}`} onPress={() => router.push({ pathname: '/group-memory', params: { group: id, id: p.id } })} style={({ pressed }) => [styles.photo, pressed && styles.pillPressed]}>
+              <Pressable key={p.id} accessibilityRole={PICTURE_BUTTON} accessibilityLabel={`${p.videoUrl ? 'Clip' : 'Photo'} by ${byId.get(p.authorId)?.name ?? 'a player'}`} onPress={() => router.push({ pathname: '/group-memory', params: { group: id, id: p.id } })} style={({ pressed }) => [styles.photo, pressed && styles.pillPressed]}>
                 <ExpoImage source={{ uri: pictureOf(p) }} contentFit="cover" recyclingKey={p.id} transition={120} style={StyleSheet.absoluteFill} />
                 {p.videoUrl ? <Ionicons name="play" size={16} color={colors.onMedia} style={styles.photoPlay} /> : null}
               </Pressable>
@@ -377,7 +380,7 @@ function GroupPage() {
             <Pressable accessibilityRole="link" onPress={() => router.push({ pathname: '/practice-group', params: { group: id } })} style={({ pressed }) => [styles.weekRow, pressed && styles.personPressed]}>
               <View style={styles.words}>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name}>{isPractice ? 'This week' : 'Practice together'}</Text>
-                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>{isPractice ? `${practice.rows.filter((r) => r.goal !== null && r.done >= r.goal).length} of ${practice.rows.length} have played their days` : 'Make this your practice group and keep a streak'}</Text>
+                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>{isPractice ? weekLine(practice, (who) => byId.get(who)?.name.split(' ')[0] ?? 'someone', currentUserId) : 'Make this your practice group and keep a streak'}</Text>
               </View>
               <Ionicons name="chevron-forward" size={17} color={colors.textFaint} />
             </Pressable>

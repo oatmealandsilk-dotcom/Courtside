@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { catchSecondTap } from '@/components/ConfirmHost';
 import type { HitRequest } from '@/data/types';
 import { holdInPlace, letGoOfPlace } from '@/features/hits/order';
 import { showHitAgeRefusal } from '@/features/share/hitAgeRefusal';
@@ -29,6 +30,8 @@ export function useJoinHere(hit: HitRequest): { busy: boolean; join: () => Promi
     // Tapping it is knowing it: the tip about it never shows now.
     learned('join-hit');
     setBusy(true);
+    // Chat and Can't make it take this button's place at once: a double tap's second is let go.
+    catchSecondTap();
     const result = await actions.joinHit(hit.id).finally(() => { going.current = false; });
     setBusy(false);
     if (!result.error) return;

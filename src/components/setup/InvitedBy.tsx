@@ -99,8 +99,9 @@ export function InvitedBy({ initial, search, preview, claim, skipLabel = 'No one
     setFound(null);
     setMatches([]);
     setNobody(false);
-    if (!code || code.length < 2) { setLooking(false); return; }
+    // Counted before the box is found empty, so an answer still on its way is an old one there too.
     const mine = ++asked.current;
+    if (!code || code.length < 2) { setLooking(false); return; }
     const fromLink = !!initial && code === handleFromText(initial);
     setLooking(true);
     const t = setTimeout(async () => {

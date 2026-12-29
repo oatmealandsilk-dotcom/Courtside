@@ -340,7 +340,7 @@ function ThisWeek({ user }: { user: User }) {
       <SectionHead title="This week" onlyYou />
       <Box padded>
         {/* A tap anywhere on the card but a bar goes back to the whole week. */}
-        <Pressable accessible={false} focusable={false} disabled={!pick} onPress={() => choose(null)} style={styles.weekCard}>
+        <Pressable accessible={false} focusable={false} tabIndex={-1} disabled={!pick} onPress={() => choose(null)} style={styles.weekCard}>
           {total > 0 ? (
             <View accessible accessibilityLabel={`${spokenDuration(minutes)} on court ${when}`} accessibilityLiveRegion="polite">
               {/* A new key for each day, so the figures count up afresh with every tap. */}
