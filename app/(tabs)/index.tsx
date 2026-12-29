@@ -28,7 +28,7 @@ import { useTip } from '@/features/tips/tips';
 import { useIsFocused } from '@/lib/useIsFocused';
 import { useArrived } from '@/lib/useArrived';
 import { useTourOpen } from '@/features/tour/tourStore';
-import { goBack, onPageChange, sheetOnTop } from '@/lib/goBack';
+import { goBack, onPageChange, sheetOnTop, useBrowserBack } from '@/lib/goBack';
 import { wayOn } from '@/lib/wayOn';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { ShadeGradient } from '@/components/ui/ShadeGradient';
@@ -3043,6 +3043,8 @@ function GroupedFeed() {
   // Android's Back on a group's feed goes back to For you rather than leaving
   // the Feed. A feed pinched in is let out first (its own Back, in Home).
   useAndroidBack(() => { if (closeFeedWindows()) return true; if (!groupId || chrome.hidden) return false; setGroupId(null); return true; });
+  // The browser's puts the feeds side by side away, and otherwise goes to the page before, as on any website.
+  useBrowserBack(closeFeedWindows);
   // Hold the row (or the bar's Feed tab) for every feed side by side (features/feed/feedWindows): admins first.
   const windowsOn = useFeedWindowsOn();
   const activitiesTip = useTip('activities', groupId === ACTIVITIES);

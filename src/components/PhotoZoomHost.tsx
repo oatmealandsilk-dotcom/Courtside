@@ -5,6 +5,7 @@ import { FullWindowOverlay } from 'react-native-screens';
 
 import { Avatar } from '@/components/ui';
 import { clearPhotoZoom, closePhotoZoom, photoZoomState, subscribePhotoZoom, type PhotoZoom } from '@/features/profile/photoZoom';
+import { useWindowBack } from '@/lib/goBack';
 import * as haptics from '@/lib/haptics';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { colors } from '@/theme';
@@ -96,7 +97,8 @@ function ZoomLayer({ zoom, closing }: { zoom: PhotoZoom; closing: boolean }) {
     return () => clearTimeout(t);
   }, [closing]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // A keyboard on a computer: Escape puts it back. Android's back button does the same.
+  // A keyboard on a computer: Escape puts it back. Android's back button does the same, and so does the browser's.
+  useWindowBack(!closing, () => closePhotoZoom());
   useEffect(() => {
     if (Platform.OS === 'web') {
       if (typeof window === 'undefined') return undefined;

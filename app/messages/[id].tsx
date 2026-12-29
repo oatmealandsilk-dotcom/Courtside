@@ -43,7 +43,7 @@ import { HitGlyph } from '@/components/HitGlyph';
 import { spotsWords } from '@/features/hits/audience';
 import { hitWhenHere } from '@/features/hits/courtClock';
 import { isFlexibleHit } from '@/features/hits/flexible';
-import { goBack, isProfilePageOf, openOrReturn } from '@/lib/goBack';
+import { goBack, isProfilePageOf, openOrReturn, useBrowserBack } from '@/lib/goBack';
 import { wayOn } from '@/lib/wayOn';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { Bone } from '@/components/Skeleton';
@@ -785,19 +785,23 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
   }, [rowCtx, byId, goneIds, hiddenAt, group, currentUserId, blockedIds, shownIds, menuId, flash, lastRealId, readLine, typingNow, canWrite, leaving, leavingLast, lastAnyId, leavingLine]);
 
   // Android's Back closes what is open over the typing bar before it leaves
-  // the chat: the "+" tray, then an edit or a reply (as
+  // the chat: the emoji, the "+" tray, then an edit or a reply (as
   // Escape does on a computer). With none of them open, the chat closes.
+  // The browser's Back does the same on the website.
   // Every hook stays above the "This chat is gone" page below: the chat
   // can go while this screen is open (you block them, leave the group) or
   // arrive after it opened (an alert tapped at launch), and React needs the
   // same hooks on every draw, or the whole app falls over.
-  useAndroidBack(() => {
+  const stepBack = () => {
+    if (emojiOpen) { setEmojiOpen(false); return true; }
     if (composer.current?.plusIsOpen()) { composer.current.closePlus(); return true; }
     // The edit called off (endEditing's steps, written out: that is made further down).
     if (editing) { setEditing(null); composer.current?.setText(draftBeforeEdit.current ?? ''); draftBeforeEdit.current = null; return true; }
     if (replyTo) { setReplyTo(null); return true; }
     return false;
-  });
+  };
+  useAndroidBack(stepBack);
+  useBrowserBack(stepBack);
   // While a message is on the go, keep saying so, even with the keyboard put
   // away, so the dots hold steady instead of blinking off in a pause. A
   // message left sitting stops counting a minute after the last key.

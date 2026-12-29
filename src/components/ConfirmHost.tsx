@@ -9,6 +9,7 @@ import { FullWindowOverlay } from 'react-native-screens';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { useHoldTour } from '@/features/tour/tourHold';
 import { alsoChoices, setConfirmHost, type ConfirmOptions } from '@/lib/confirm';
+import { closedByBrowserBack } from '@/lib/goBack';
 import * as haptics from '@/lib/haptics';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { colors, font, radius, spacing, typography } from '@/theme';
@@ -474,8 +475,8 @@ export function ConfirmHost() {
   }
   return (
     // (In a browser this is Escape let go, which would answer the very question that Escape has just asked on a page with
-    // something to lose: Escape pressed is heard above instead.)
-    <Modal visible transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={() => { if (Platform.OS !== 'web') answer('cancel'); }}><SwipeArea on={false}>
+    // something to lose: Escape pressed is heard above instead. The browser's Back comes this way too, and is Cancel.)
+    <Modal visible transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={() => { if (Platform.OS !== 'web' || closedByBrowserBack()) answer('cancel'); }}><SwipeArea on={false}>
       {layer}
     </SwipeArea></Modal>
   );

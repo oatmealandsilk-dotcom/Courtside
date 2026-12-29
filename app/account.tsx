@@ -86,9 +86,10 @@ export default function AccountCentre() {
   useEffect(() => {
     if (!signedIn || !linkError) return;
     forgetAuthError();
-    // Off the address too (the router keeps its #words as '#', and would put them back at the next change), or a reload would
-    // say it again. A reset link says so instead: reloaded, its page must not turn into the form, as if the link had worked.
-    router.setParams({ '#': undefined, ...(reset ? { reset: EXPIRED } : null) } as never);
+    // Off the address too (the router keeps its #words as '#', and would put them back at the next change: emptied, since one
+    // taken away is written as "#undefined"), or a reload would say it again. A reset link says so instead: reloaded, its page
+    // must not turn into the form, as if the link had worked.
+    router.setParams({ '#': '', ...(reset ? { reset: EXPIRED } : null) } as never);
     if (reset) return;
     fail(authErrorWords(linkError));
     setLinkError(null);
@@ -212,7 +213,7 @@ export default function AccountCentre() {
 
   // Straight off the reset email: a page of its own, not a sheet over settings. A link that was used already, or is too old,
   // changes nothing: said here, never the form as if it had worked.
-  if (reset && (linkError || reset === EXPIRED) && currentUser) return <MissingReset onChange={() => { setLinkError(null); router.setParams({ reset: undefined, '#': undefined } as never); setPassword(''); setPassword2(''); openSheet('password'); }} />;
+  if (reset && (linkError || reset === EXPIRED) && currentUser) return <MissingReset onChange={() => { setLinkError(null); router.setParams({ reset: undefined, '#': '' } as never); setPassword(''); setPassword2(''); openSheet('password'); }} />;
   if (reset) return <ResetPage email={info?.email} onSave={(pw) => actions.changePassword(pw)} />;
 
   return (

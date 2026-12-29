@@ -10,7 +10,7 @@ import Reanimated, { Easing as REasing, runOnJS, useAnimatedStyle, useSharedValu
 import { Press } from '@/components/Press';
 import { useRestKey } from '@/components/ui/restMotion';
 
-import { goBack } from '@/lib/goBack';
+import { goBack, useBrowserBack } from '@/lib/goBack';
 import { useAndroidBack } from '@/lib/androidBack';
 import { useStillLoading } from '@/lib/useStillLoading';
 import { Button, Collapse, Field, Screen } from '@/components/ui';
@@ -194,8 +194,10 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
     if (fixing) { setFixing(false); setStep(STEPS.length - 1); return; }
     if (step === 0) goBack(); else setStep((s) => s - 1);
   };
-  // Android's Back steps back through the application rather than losing it.
-  useAndroidBack(() => { if (step === 0 && !fixing) return false; back(); return true; });
+  // Android's Back, and the browser's, steps back through the application rather than leaving it.
+  const stepBack = () => { if (step === 0 && !fixing) return false; back(); return true; };
+  useAndroidBack(stepBack);
+  useBrowserBack(stepBack);
 
   const submit = async () => {
     if (busy) return;

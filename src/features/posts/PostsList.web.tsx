@@ -46,8 +46,8 @@ export function PostsList({ feed, startKey }: PostsListProps) {
   const room = useRef<View | null>(null);
   const roomPx = useRef(0);
   const box = () => (scroller.current as unknown as { getScrollableNode?: () => HTMLElement | null } | null)?.getScrollableNode?.() ?? null;
-  // The row at the top of the screen and how far below the scroller's top it stands.
-  const anchor = useRef<{ key: string; top: number } | null>(null);
+  // The row at the top of the screen, how far below the scroller's top it stands, and the rows after it.
+  const anchor = useRef<{ key: string; top: number; after: string[] } | null>(null);
   // The reader has scrolled off the tapped post: from then on the row at the top of the screen is the one that is held.
   const moved = useRef(false);
   // Where this page last put the scroller itself, so its own moves are never taken for the reader's.
@@ -64,12 +64,12 @@ export function PostsList({ feed, startKey }: PostsListProps) {
     // A list opened at its top, still at its top: nothing to hold, what arrives above shows.
     if (!startKey && node.scrollTop < AT_TOP_PX) return;
     const top = node.getBoundingClientRect().top;
-    for (const item of dataRef.current) {
+    for (const [i, item] of dataRef.current.entries()) {
       const row = rows.current.get(item.key);
       if (!row) continue;
       const r = row.getBoundingClientRect();
       // (A row at the top with no height yet counts: its author is still on the way.)
-      if (r.bottom - top > 1 || r.top - top >= -1) { anchor.current = { key: item.key, top: r.top - top }; return; }
+      if (r.bottom - top > 1 || r.top - top >= -1) { anchor.current = { key: item.key, top: r.top - top, after: dataRef.current.slice(i + 1).map((d) => d.key) }; return; }
     }
   }
   // Where the tapped post is. Once it has gone (deleted, archived), the place it had: the rows around it stay drawn.
@@ -149,8 +149,10 @@ export function PostsList({ feed, startKey }: PostsListProps) {
     const node = box();
     const off = moved.current ? null : startOff();
     if (!node || off === null) return false;
-    fitRoom(node.scrollTop + off);
-    if (Math.abs(off) > 0.5) node.scrollTop += off;
+    // (Worked out first: a smaller room can pull the page up by itself.)
+    const stand = node.scrollTop + off;
+    fitRoom(stand);
+    if (Math.abs(off) > 0.5) node.scrollTop = stand;
     return true;
   };
   // After the rows change: the row that was at the top goes back to where it stood, before the browser paints (the room
@@ -160,11 +162,17 @@ export function PostsList({ feed, startKey }: PostsListProps) {
     const a = anchor.current;
     anchor.current = null;
     if (node && !holdStart()) {
-      const row = a ? rows.current.get(a.key) : undefined;
-      const by = a && row ? row.getBoundingClientRect().top - node.getBoundingClientRect().top - a.top : 0;
-      // The row held has gone (the post was deleted): no blank room is kept for it, so the page closes up on what is left.
-      fitRoom(a && !row ? 0 : node.scrollTop + by);
-      if (Math.abs(by) > 0.5) node.scrollTop += by;
+      const kept = a ? rows.current.get(a.key) : undefined;
+      // The row held has gone (the post was deleted, or archived): the next one takes its place, at the top of the screen. No
+      // blank room is kept for it: with too little under it, the page closes up on what is left.
+      const next = a && !kept ? a.after.map((key) => rows.current.get(key)).find((r) => !!r) : undefined;
+      const row = kept ?? next;
+      const by = a && row ? row.getBoundingClientRect().top - node.getBoundingClientRect().top - (kept ? a.top : Math.max(a.top, 0)) : 0;
+      const stand = node.scrollTop + by;
+      fitRoom(a && !kept ? 0 : stand);
+      // (Off it and back: without a move of its own here, the browser holds what is under the gone row, and the post before it drops in.)
+      if (next) node.scrollTop = stand - 1;
+      if (next || Math.abs(by) > 0.5) node.scrollTop = stand;
     }
     if (node) put.current = node.scrollTop;
     look();

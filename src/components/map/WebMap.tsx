@@ -33,6 +33,7 @@ import { isOpenToHit, laterUntil } from '@/features/players/openToHit';
 import { useOpenClock } from '@/features/players/useOpenClock';
 import { show as showToast } from '@/lib/toast';
 import { confirmUnfollow } from '@/lib/confirm';
+import { useBrowserBack } from '@/lib/goBack';
 import { useApp } from '@/store/AppContext';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { levelBadge } from '@/lib/badges';
@@ -934,6 +935,19 @@ export function NearbyMap(props: NearbyMapProps) {
             : !model.homeKnown || forced('where') ? 'where'
               : listOpen ? (model.filter === 'hits' ? 'hits' : 'list') : 'bare';
   const bare = stageKey === 'bare';
+  // The browser's Back (Android's back swipe on the website) puts away what is up along the bottom, then clears a search,
+  // and only then leaves the map, as Android's own does in the app (NearbyMap). The card the page was opened for (a
+  // court's or a hit's "On the map") is the page itself: Back leaves with it.
+  useBrowserBack(() => {
+    if (meOpen) { setMeOpen(false); return true; }
+    if (model.selected) { if (model.selected.user.id === focusUser) return false; model.select(null); return true; }
+    if (model.selectedCourt) { if (model.selectedCourt.id === focusCourt?.id) return false; model.selectCourt(null); return true; }
+    if (model.selectedHit) { if (model.selectedHit.hit.id === focusHit) return false; model.selectHit(null); return true; }
+    if (model.place) { if (model.place.id === focusPlace?.id) return false; model.clearPlace(); return true; }
+    if (listOpen) { setListOpen(false); return true; }
+    if (model.query.trim()) { model.setQuery(''); return true; }
+    return false;
+  }, expanded);
   // Under a card, its own colour runs on beneath the home indicator, so no map shows below it; it
   // lies over the card's foot, so the card's shadow never darkens it into a band (Oct 7), and it rises and
   // sinks with its card. With nothing up the map runs to the bottom edge, and only the buttons keep clear

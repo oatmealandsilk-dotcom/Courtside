@@ -9,6 +9,7 @@ import { FOLD_AWAY_MS, FoldAway } from '@/components/ui/FoldAway';
 import { BrandMark } from '@/components/BrandMark';
 import { Button } from '@/components/ui';
 import { appStoreUrl, noteAppTap } from '@/features/guest/campaign';
+import { useWindowBack } from '@/lib/goBack';
 import { useTourBusy } from '@/features/tour/tourStore';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -150,7 +151,8 @@ export function PhoneAppWelcome({ calm }: { calm: boolean }) {
   }, [due, calm, touring, up]);
   // Once on screen it counts as shown, whatever is tapped.
   useEffect(() => { if (up && currentUserId) keep(welcomeKey(currentUserId)); }, [up, currentUserId]);
-  // Escape closes it on a computer, as every sheet does.
+  // Escape closes it on a computer, as every sheet does, and the browser's Back anywhere.
+  useWindowBack(up, () => setUp(false));
   useEffect(() => {
     if (!up) return undefined;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); setUp(false); } };

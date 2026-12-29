@@ -201,14 +201,6 @@ export const isProfilePageOf = (userId: string) => (r: { name: string; params?: 
   r.name === 'user/[id]' && (r.params as { id?: string } | undefined)?.id === userId;
 
 /**
- * When the app last went back itself (goBack). In a browser that Back reaches the address bar as a browser Back a moment
- * later, once the page under is in front again: it is the app's own, never one for useBrowserBack to hold (a picker
- * closing over the post page put the picker's address back, sweep Dec 15).
- */
-let inAppBackAt = -Infinity;
-const IN_APP_BACK_MS = 500;
-
-/**
  * Goes back to the page `isIt` picks out when it is the one right under this one (or under it past pages `through`
  * allows), and says whether it did. Any doubt, nothing moves and it says false.
  */
@@ -224,7 +216,6 @@ export function backToPage(isIt: RouteMatch, through?: RouteMatch): boolean {
         const count = top - i;
         // As goBack does it, so a theme picked meanwhile is on the page it uncovers.
         noteOwnBack();
-        inAppBackAt = Date.now();
         catchUpNow('active');
         if (count === 1) router.back(); else router.dismiss(count);
         return true;
@@ -360,7 +351,6 @@ export function goBack(fallback: Href = HOME) {
   // A theme just picked: the tab this may uncover is on it as it shows (catchUp), from the Theme page
   // too, since Profile is under it (Oct 24: Theme lives in Profile's ☰). A tab already caught up costs nothing.
   noteOwnBack();
-  inAppBackAt = Date.now();
   if (!router.canGoBack()) catchUpNow('all');
   else catchUpNow('active');
   if (router.canGoBack()) router.back();
@@ -368,21 +358,90 @@ export function goBack(fallback: Href = HOME) {
   else router.replace(fallback === '/' ? HOME : fallback);
 }
 
-/**
- * The pages with something unsaved, or steps of their own, up in a browser: asked first about every Back there, the newest
- * first, and true keeps it from the router. More than one can be up (a form's sheet over New post), and the one under is
- * still asked once the one over it has gone. Listened for from the app's first code, since the router's own listener, once
- * it is there, is told before any later one.
+/*
+ * The browser's own Back: its button, Android's back swipe on the website, Safari's swipe from the edge. The browser goes
+ * back first and tells the page after, so it is heard here before the router hears it (from the app's first code: the
+ * router's own listener, once it is there, is told before any later one). The first of these that is up keeps it, the
+ * page stays, and the address is put forward again:
+ *
+ *  1. the window in front of everything: a photo full screen, a "⋯" menu, a question. It used to stay up while the whole
+ *     page went from under it (sweep Dec 29). A React Native Modal is found by itself; a window the app draws itself says
+ *     so with useWindowBack.
+ *  2. a page with something unsaved, or steps of its own (useBrowserBack, AskBeforeLeaving), the newest first: more than
+ *     one can be up (a form's sheet over New post), and the one under is still asked once the one over it has gone.
+ *
+ * On the very first page of a visit there is nothing to go back to, so Back leaves the site and nothing here is asked.
  */
 const backHolds: (() => boolean)[] = [];
-if (Platform.OS === 'web' && typeof window !== 'undefined') {
-  window.addEventListener('popstate', (e) => { if ([...backHolds].reverse().some((hold) => hold())) e.stopImmediatePropagation(); }, true);
-}
-/** Puts `hold` in line to be asked about Back; returns the way to take it out again. */
-const holdBack = (hold: () => boolean) => {
-  backHolds.push(hold);
-  return () => { const at = backHolds.indexOf(hold); if (at >= 0) backHolds.splice(at, 1); };
+/** A step through the browser's pages is there within this long; most take a few hundredths of a second. */
+const STEP_MS = 1000;
+/** The windows the app draws itself over its pages, the newest last: what closes each. */
+const windows: (() => void)[] = [];
+/** A page's or a window's place in its line; returns the way to take it out again. */
+const inLine = <T,>(line: T[], one: T) => {
+  line.push(one);
+  return () => { const at = line.indexOf(one); if (at >= 0) line.splice(at, 1); };
 };
+
+/** Whether a Modal is hearing Escape because the browser's Back closes it (see closeModal). */
+let closingByBack = false;
+/** For a Modal that doesn't close on Escape's keyup in a browser (ConfirmHost): Back closes it all the same. */
+export const closedByBrowserBack = (): boolean => closingByBack;
+/** Closes the front one of react-native-web's Modals, the way it closes itself: as Escape is let go. */
+const closeModal = () => {
+  closingByBack = true;
+  try { document.dispatchEvent(new KeyboardEvent('keyup', { key: 'Escape' })); } finally { closingByBack = false; }
+};
+/** What closes the window in front of everything; null with none up. */
+function windowInFront(): (() => void) | null {
+  // react-native-web draws each Modal in a place of its own straight under <body>, beside the app's (#root) and over all of it.
+  const modal = Array.from(document.body.children).some((el) => el.id !== 'root' && !!el.querySelector('[aria-modal="true"]'));
+  if (modal) return closeModal;
+  const close = windows[windows.length - 1];
+  // (Closed meanwhile: nothing left to do.)
+  return close ? () => { if (windows.includes(close)) close(); } : null;
+}
+
+if (Platform.OS === 'web' && typeof window !== 'undefined') {
+  // The app's own steps back (an arrow, a page closing itself) reach the address the same way, a moment after the page has
+  // gone. The router asks for every one of them here, so each is marked as it is asked for, and none is taken for the person's.
+  const go = window.history.go.bind(window.history);
+  let ownStepAt = -Infinity;
+  window.history.go = (by?: number) => { if (by) ownStepAt = Date.now(); go(by); };
+  // A Back that was kept: the address on its way forward again, and what closes the window once it is there. Not before:
+  // a page changing its own address in between would write it over the page before.
+  let undoing: { gone: ReturnType<typeof setTimeout>; then: (() => void) | null } | null = null;
+  const undone = () => {
+    if (!undoing) return;
+    const { gone, then } = undoing;
+    undoing = null;
+    clearTimeout(gone);
+    then?.();
+  };
+  const keep = (then: (() => void) | null) => { undoing = { gone: setTimeout(undone, STEP_MS), then }; go(1); };
+  window.addEventListener('popstate', (e) => {
+    if (undoing) { e.stopImmediatePropagation(); undone(); return; }
+    const own = Date.now() - ownStepAt < STEP_MS;
+    ownStepAt = -Infinity;
+    if (own) return;
+    const close = windowInFront();
+    if (!close && ![...backHolds].reverse().some((hold) => hold())) return;
+    e.stopImmediatePropagation();
+    keep(close);
+  }, true);
+}
+
+/**
+ * The browser's own Back closes this window while `open`, rather than leaving the page under it (see above). For a window
+ * the app draws itself over every page (the visitors' "Join CourtSide" sheet, the tutorial): a React Native Modal needs
+ * nothing, and what a page opens on itself is a step of its own (useBrowserBack). `close` is the latest one. Nothing on an
+ * iPhone or Android, which have their own.
+ */
+export function useWindowBack(open: boolean, close: () => void): void {
+  const latest = useRef(close);
+  latest.current = close;
+  useEffect(() => (Platform.OS === 'web' && open ? inLine(windows, () => latest.current()) : undefined), [open]);
+}
 
 /**
  * The browser's own Back (Android's back gesture on the website, Safari's edge swipe) for a page with steps of its own,
@@ -403,20 +462,8 @@ export function useBrowserBack(handle: () => boolean, enabled = true, firstPage 
   }, [firstPage]);
   useEffect(() => {
     if (Platform.OS !== 'web' || !enabled) return undefined;
-    let undoing: ReturnType<typeof setTimeout> | null = null;
-    const hold = () => {
-      // The address coming forward again, our own doing.
-      if (undoing) { clearTimeout(undoing); undoing = null; return true; }
-      // The app's own Back (a page over this one closing), not the browser's.
-      if (Date.now() - inAppBackAt < IN_APP_BACK_MS) return false;
-      // Only while this page is the one showing: Back from a page opened over it is that page's.
-      if (!navigation.isFocused() || !latest.current()) return false;
-      undoing = setTimeout(() => { undoing = null; }, 400);
-      window.history.go(1);
-      return true;
-    };
-    const letGo = holdBack(hold);
-    return () => { if (undoing) clearTimeout(undoing); letGo(); };
+    // Only while this page is the one showing: Back from a page opened over it is that page's.
+    return inLine(backHolds, () => navigation.isFocused() && latest.current());
   }, [navigation, enabled]);
 }
 
@@ -464,21 +511,12 @@ export function AskBeforeLeaving({ saved }: { saved: { current: boolean } }) {
   // so the address stays this page's while the question is up and after Keep editing.
   useEffect(() => {
     if (Platform.OS !== 'web') return undefined;
-    let undoing: ReturnType<typeof setTimeout> | null = null;
-    const hold = () => {
+    return inLine(backHolds, () => {
       // Only while this page is the one showing: Back from a page opened over it (Change handle, Game details) is that page's.
       if (saved.current || !navigation.isFocused()) return false;
-      // The address coming forward again, our own doing.
-      if (undoing) { clearTimeout(undoing); undoing = null; return true; }
-      // The app's own Back (a page over this one closing), not the browser's.
-      if (Date.now() - inAppBackAt < IN_APP_BACK_MS) return false;
-      undoing = setTimeout(() => { undoing = null; }, 400);
-      window.history.go(1);
       ask(() => goBack());
       return true;
-    };
-    const letGo = holdBack(hold);
-    return () => { if (undoing) clearTimeout(undoing); letGo(); };
+    });
   }, [ask, navigation, saved]);
   return null;
 }
