@@ -40,7 +40,7 @@ export default function HealthShareSheet() {
   // A tracker's numbers say whose they are ("Data by WHOOP"); ones you typed in have no one to name.
   const source = request?.activity.source ? sourceLabel(statsSourceOf({ source: request.activity.source, device: request.activity.device })) : '';
   return (
-    <DragSheet fitContent contentHeight={contentH || undefined} closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.5} header={<SheetTitle title="Share health data" line={request ? 'Ticked numbers show on your post' : 'Open this from the post you’re writing'} onClose={close} />}>
+    <DragSheet fitContent contentHeight={contentH || undefined} closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.8} header={<SheetTitle title="Share health data" line={request ? 'Ticked numbers show on your post' : 'Open this from the post you’re writing'} onClose={close} />}>
       <ScrollView contentContainerStyle={formBody} onContentSizeChange={measure}>
         {request ? (
           <>
@@ -58,7 +58,7 @@ export default function HealthShareSheet() {
                     style={({ pressed }) => [styles.row, i > 0 && styles.line, pressed && styles.pressed]}
                   >
                     <PickGlyph kind="check" on={on} size={24} />
-                    <Text style={styles.label} numberOfLines={1}>{HEALTH_LABEL[k]}</Text>
+                    <Text style={styles.label} numberOfLines={2}>{HEALTH_LABEL[k]}</Text>
                     <Text style={styles.value} numberOfLines={1}>{healthValue(request.activity, k)}</Text>
                   </Pressable>
                 );

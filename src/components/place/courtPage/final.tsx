@@ -134,7 +134,7 @@ export function NowRow({ view }: { view: CourtView }) {
         {now.standing ? <Ionicons name={NOW_ICON[now.standing.status]} size={18} color={colors.brand} /> : now.playing ? <LiveDot size={8} /> : null}
         <View style={styles.nowWords}>
           <Text style={now.said || now.playing ? styles.nowSaid : styles.nowAsk} numberOfLines={1}>{now.title}</Text>
-          {now.said && now.playing ? <Text style={styles.nowSub} numberOfLines={1}>{now.playing}</Text> : null}
+          {now.said && now.playing ? <Text style={styles.nowSub} numberOfLines={2}>{now.playing}</Text> : null}
         </View>
         {now.said ? <Text style={[styles.update, noBoxes(35) && styles.plainUpdate]}>Update</Text> : <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />}
       </Pressable>
