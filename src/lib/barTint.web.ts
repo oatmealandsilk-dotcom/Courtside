@@ -86,6 +86,11 @@ function strip(edge: Edge) {
   let was = '';
   return {
     look() {
+      // Safari has no bar along the foot of an iPad or a phone on its side, and there the strip lay over the last 12px of a
+      // sheet standing in the middle as a faint band.
+      const none = edge === 'bottom' && window.innerWidth >= 700;
+      tint.style.display = none ? 'none' : '';
+      if (none) { melt.style.opacity = '0'; was = ''; return; }
       const now = look(edge);
       if (!now) return;
       const key = `${now.color}${now.photo}`;
