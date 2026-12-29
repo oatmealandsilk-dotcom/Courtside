@@ -112,7 +112,7 @@ export default function AdminCoaches() {
                 <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => { setOpenId(expanded ? null : a.id); setNote(''); }} style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.surfaceAlt }]}>
                   <View style={{ flex: 1, gap: 2 }}>
                     <Text style={styles.name}>{a.fullName}</Text>
-                    <Text style={styles.meta}>{[a.utr && `UTR ${a.utr}`, a.ntrp && `NTRP ${a.ntrp}`, `${a.yearsCoaching} ${a.yearsCoaching === 1 ? 'yr' : 'yrs'}`].filter(Boolean).join(' · ')} · {relativeTime(a.createdAt)}{a.status === 'approved' ? ' · approved' : a.status === 'rejected' ? ' · declined' : ''}</Text>
+                    <Text style={styles.meta}>{[a.utr && `UTR ${a.utr}`, a.ntrp && `NTRP ${a.ntrp}`, `${a.yearsCoaching} ${a.yearsCoaching === 1 ? 'yr' : 'yrs'}`].filter(Boolean).join(' · ')} · {relativeTime(a.createdAt)}{a.status === 'approved' ? ' · Approved' : a.status === 'rejected' ? ' · Declined' : ''}</Text>
                   </View>
                   <FoldChevron open={expanded} />
                 </Pressable>

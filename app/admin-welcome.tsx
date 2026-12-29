@@ -63,7 +63,7 @@ export default function AdminWelcome() {
   return (
     <Screen title="Welcome new players" compactTitle onBack={() => goBack()} onRefresh={load}>
       <Text style={styles.lead}>
-        {posts === null || !posts.length ? '' : waiting ? `${waiting} new ${waiting === 1 ? 'player has' : 'players have'} posted for the first time and nobody has replied yet. ` : 'Everyone has been welcomed. '}Saying hi on someone’s first day is the best way to get them to come back.
+        {posts === null || !posts.length ? '' : waiting ? `${waiting} new ${waiting === 1 ? 'player has' : 'players have'} posted for the first time, and you haven’t said hi yet. ` : 'Everyone has been welcomed. '}Saying hi on someone’s first day is the best way to get them to come back.
       </Text>
       {stats ? <Numbers stats={stats} /> : null}
       {weeks?.length ? <Comebacks weeks={weeks} /> : null}
