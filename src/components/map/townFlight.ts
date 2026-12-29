@@ -78,8 +78,18 @@ function build(){
   var z=o.wide.zoom,gone=function(v){return['interpolate',['linear'],['zoom'],z+1.2,['*',v,UP],z+3.2,0]};
   map.addLayer({id:'cs-town-glow',type:'circle',source:'cs-towns',paint:{'circle-color':o.colors.dot,'circle-radius':11,'circle-blur':1,'circle-opacity':gone(0.34)}},labels);
   map.addLayer({id:'cs-town',type:'circle',source:'cs-towns',paint:{'circle-color':o.colors.dot,'circle-radius':['*',2.6,UP],'circle-opacity':gone(1)}},labels);
-  map.addLayer({id:'cs-court-glow',type:'circle',source:'cs-courts',paint:{'circle-color':o.colors.dot,'circle-radius':['*',['get','r'],2.6],'circle-blur':1,'circle-opacity':['*',0.28,UP]}},labels);
-  map.addLayer({id:'cs-court',type:'circle',source:'cs-courts',paint:{'circle-color':o.colors.dot,'circle-radius':['*',['get','r'],UP],'circle-stroke-color':o.colors.edge,'circle-stroke-width':['*',1.5,UP]}},labels);
+  var L=window.__look||'A',dark=parseInt(o.colors.edge.slice(1,3),16)<128,card=dark?'#E9EFEA':'#FFFFFF',S=3;
+  function draw(w,h,fn){var c=document.createElement('canvas');c.width=w*S;c.height=h*S;var g=c.getContext('2d');g.scale(S,S);fn(g);return g.getImageData(0,0,w*S,h*S)}
+  function rr(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()}
+  map.addImage('cs-mini',draw(22,28,function(g){g.shadowColor='rgba(0,0,0,.2)';g.shadowBlur=3*S;g.shadowOffsetY=1*S;g.fillStyle=o.colors.dot;rr(g,4,4,14,20,2.5);g.fill();g.shadowColor='transparent';g.strokeStyle=dark?o.colors.edge:'#FFFFFF';g.lineWidth=.9;g.beginPath();g.rect(6.5,6.5,9,15);g.moveTo(5,14);g.lineTo(17,14);g.moveTo(11,10);g.lineTo(11,18);g.stroke()}),{pixelRatio:S});
+  map.addImage('cs-bubble',draw(30,30,function(g){g.shadowColor='rgba(0,0,0,.2)';g.shadowBlur=4*S;g.shadowOffsetY=1*S;g.fillStyle=card;g.beginPath();g.arc(15,15,10.5,0,7);g.fill()}),{pixelRatio:S});
+  var many=['>=',['get','n'],2],top=['<',['get','rank'],7];
+  var dot=function(id,f,r){map.addLayer({id:id,type:'circle',source:'cs-courts',filter:f,paint:{'circle-color':o.colors.dot,'circle-radius':['*',r,UP],'circle-stroke-color':o.colors.edge,'circle-stroke-width':['*',1,UP]}},labels)};
+  var mini=function(id,f){map.addLayer({id:id,type:'symbol',source:'cs-courts',filter:f,layout:{'icon-image':'cs-mini','icon-allow-overlap':true,'icon-ignore-placement':true},paint:{'icon-opacity':UP}},labels)};
+  if(L==='A')dot('cs-court',['has','n'],3.4);
+  if(L==='B')mini('cs-court',['has','n']);
+  if(L==='C'){dot('cs-court',['!',many],2.8);map.addLayer({id:'cs-num',type:'symbol',source:'cs-courts',filter:many,layout:{'icon-image':'cs-bubble','icon-allow-overlap':true,'icon-ignore-placement':true,'text-field':['to-string',['get','n']],'text-font':['Noto Sans Bold'],'text-size':11,'text-allow-overlap':true,'text-ignore-placement':true},paint:{'icon-opacity':UP,'text-opacity':UP,'text-color':'#0F1419'}},labels)}
+  if(L==='D'){dot('cs-court',['!',top],2.4);mini('cs-court-top',top)}
   // The town flown to: one light to follow all the way down, gone as its courts come up around it.
   map.addSource('cs-aim',{type:'geojson',data:shapes([],null)});
   map.addLayer({id:'cs-aim-glow',type:'circle',source:'cs-aim',paint:{'circle-color':o.colors.dot,'circle-radius':26,'circle-blur':1,'circle-opacity':0}},labels);
@@ -98,9 +108,12 @@ function show(){
   if(dead||!up||!landed||!at||!list.length)return;
   var a=apart(list.slice().sort(function(p,q){return q.count-p.count}),o.zoom,22,60),c=flat(at,o.zoom),far=1;
   a.forEach(function(d){d.d=Math.sqrt(Math.pow(d.x-c.x,2)+Math.pow(d.y-c.y,2));if(d.d>far)far=d.d});
+  // Only those the map is clear at: none half faded into the page, or cut by the screen's side.
+  var bx=map.getContainer(),hw=bx.clientWidth/2-14,hh=(bx.clientHeight-o.pad.top-o.pad.bottom)/2;
+  a=a.filter(function(d){return Math.abs(d.x-c.x)<hw&&d.y-c.y>58-hh&&d.y-c.y<hh-34});
   a.sort(function(p,q){return q.n-p.n});
   map.removeFeatureState({source:'cs-courts'});var said={},most=0,box=map.getContainer(),inX=box.clientWidth/2-64,inY=(box.clientHeight-o.pad.top-o.pad.bottom)/2-44;
-  map.getSource('cs-courts').setData(shapes(a,function(d,i){var p={r:Math.min(10,3.9+1.3*Math.sqrt(d.n||1)),rank:i};if(most<6&&Math.abs(d.x-c.x)<inX&&Math.abs(d.y-c.y)<inY&&d.name&&d.name!=='Tennis courts'&&d.n>1&&!said[d.name]){said[d.name]=1;most++;p.label=d.name;p.sub=d.n+' courts'}return p}));
+  map.getSource('cs-courts').setData(shapes(a,function(d,i){var p={n:d.n||1,rank:i};if(most<6&&Math.abs(d.x-c.x)<inX&&Math.abs(d.y-c.y)<inY&&d.name&&d.name!=='Tennis courts'&&d.n>1&&!said[d.name]){said[d.name]=1;most++;p.label=d.name;p.sub=(window.__look||'A')==='C'?'':d.n+' courts'}return p}));
   rise('cs-courts',a.map(function(d){return d.d/far}),620);
   setTimeout(function(){if(landed&&!dead)names(true)},o.still?0:560);
 }
