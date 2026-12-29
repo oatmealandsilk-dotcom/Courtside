@@ -43,7 +43,7 @@ export const SPECIALTY_LABEL: Record<CoachSpecialty, string> = {
 export function turnaround(hours: number): string {
   if (hours % 168 === 0) return hours === 168 ? '1 week' : `${hours / 168} weeks`;
   if (hours % 24 === 0) return hours === 24 ? '1 day' : `${hours / 24} days`;
-  return `${hours} hours`;
+  return hours === 1 ? '1 hour' : `${hours} hours`;
 }
 
 /** Where a booking stands, in a few words. */

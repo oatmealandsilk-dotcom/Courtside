@@ -6,6 +6,8 @@ import '@/lib/animatedValuesStay';
 // First, before any text is drawn: text follows the phone's size setting, with a ceiling.
 import '@/lib/textScale';
 import '@/lib/launchSplash';
+// A keyboard's Enter opens a row drawn as a link, and its Space flips a switch drawn as a row (the website).
+import '@/lib/linkKeys';
 import React, { useEffect } from 'react';
 import { mapScreenOptions } from '@/features/players/mapGrow';
 import { clipZoomOn, mapZoomOn, moveInAnimation, movedIn } from '@/features/motion/moveIn';

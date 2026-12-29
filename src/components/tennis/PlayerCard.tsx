@@ -711,12 +711,14 @@ function Strip({ items, look, size, filled, caps = false, even = false, quiet = 
   // Each a whole share of the width, the hairline and its 12 inside it, so the hairlines land on the thirds. Only at
   // ordinary text sizes: larger, a long record ("112–98") needs its own width or it would be cut ("11…").
   const equal = even && !grid && fontScale <= 1.15 && !items.some((i) => i.key === 'next');
+  // A tournament's name gives way, never the numbers beside it: a long one cut the record to "1,0…" and the hours to "12…".
+  const hasName = !grid && items.some((i) => i.key === 'next');
   return (
     <View style={[styles.strip, size < 24 && styles.stripSmall, grid && styles.stripGrid, { borderTopColor: look.lines }, quiet && styles.stripQuiet]}>
       {items.map((item, i) => {
         const divided = !quiet && (grid ? i % 2 === 1 : i > 0);
         return (
-          <View key={item.key} style={[styles.cell, equal && { flexGrow: 0, flexShrink: 0, flexBasis: `${100 / items.length}%` }, grid && styles.cellGrid, grid && i >= 2 && styles.cellLower, divided && { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: look.lines, paddingLeft: 12 }]}>
+          <View key={item.key} style={[styles.cell, hasName && item.key !== 'next' && styles.cellWhole, equal && { flexGrow: 0, flexShrink: 0, flexBasis: `${100 / items.length}%` }, grid && styles.cellGrid, grid && i >= 2 && styles.cellLower, divided && { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: look.lines, paddingLeft: 12 }]}>
             <Text numberOfLines={1} maxFontSizeMultiplier={1.25} style={[item.word ? { ...font('600'), fontSize: size - 4, lineHeight: Math.round(size * 1.15), letterSpacing: -0.2 } : { ...font(quiet ? '500' : '600'), fontSize: size, lineHeight: Math.round(size * 1.15), letterSpacing: -0.055 * size }, styles.tabular, { color: look.figure }]}>
               {item.figure}
               {item.unit ? <Text style={[styles.unit, { fontSize: Math.round(size * 0.62) }]}>{` ${item.unit}`}</Text> : null}
@@ -797,6 +799,8 @@ const styles = StyleSheet.create({
   stripSmall: { marginTop: 14, paddingTop: 12 },
   // Columns share the width by what they hold (a record is wider than a streak), so none is cut short.
   cell: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', minWidth: 0, gap: 2 },
+  // Beside a tournament's name, which gives way: the number keeps its own width, and a little room before the next.
+  cellWhole: { flexShrink: 0, paddingRight: 12 },
   cellLabel: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   stripGrid: { flexWrap: 'wrap' },
   cellGrid: { flexGrow: 0, flexBasis: '50%', width: '50%' },

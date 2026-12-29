@@ -12,13 +12,14 @@ import { GroupInvitesSection } from '@/features/groups/GroupInvitesSection';
 import { GroupTile } from '@/features/groups/GroupTile';
 import { groupFailed } from '@/features/groups/groupFailed';
 import { goBack } from '@/lib/goBack';
+import { useStillLoading } from '@/lib/useStillLoading';
 import { usePracticeGroup } from '@/features/practiceGroup/usePracticeGroup';
 import { useApp } from '@/store/AppContext';
 import { MAX_GROUPS } from '@/store/feedGroups';
 import { colors, font, radius, spacing, typography } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { LESS_AI } from '@/theme/look';
-import { InkButton } from '@/components/plain/Plain';
+import { InkButton, TextAction } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 
 /*
@@ -35,11 +36,14 @@ export default function Groups() {
 
   // The practice group's streak on its row, or a way to pick one (features/practiceGroup).
   const practice = usePracticeGroup();
+  const streak = practice && practice !== 'off' ? practice : null;
   const count = feedGroups.length;
   const full = count >= MAX_GROUPS;
   // They could not be read (no signal): said, with Try again, never "You're not in a group yet". Still on their way: the spinner.
   const off = feedGroupsOn === false;
-  const loading = feedGroupsOn === null && !!currentUserId && count === 0;
+  // (A link opened cold has no account yet for a moment: that is on its way too, not "You're not in a group yet".)
+  const arriving = useStillLoading();
+  const loading = feedGroupsOn === null && (!!currentUserId || arriving) && count === 0;
   const [retrying, setRetrying] = useState(false);
   const retry = () => { if (retrying) return; setRetrying(true); void actions.loadFeedGroups().catch(() => undefined).finally(() => setRetrying(false)); };
 
@@ -48,13 +52,15 @@ export default function Groups() {
       {LESS_AI ? null : <Text style={styles.intro}>A group’s feed shows everything its members post.</Text>}
 
       {/* The last invite answered folds the whole block away, so what is under it glides up rather than jumping; no
-          Manage here, the page it opened (sweep Dec 15). */}
-      <Fold open={feedGroupInvites.length > 0}><View style={styles.invites}><GroupInvitesSection hideManage invites={feedGroupInvites} /></View></Fold>
+          Manage here, the page it opened (sweep Dec 15). Not drawn until your groups are in: they come together, so a
+          page opened from a link has the invites there already, not unfolding and pushing your groups down. */}
+      {loading ? null : <Fold open={feedGroupInvites.length > 0}><View style={styles.invites}><GroupInvitesSection hideManage invites={feedGroupInvites} /></View></Fold>}
 
-      <View style={styles.sectionRow}>
+      {/* (Nor this heading, nor Start a group below, until then: only the wheel, so nothing already read moves.) */}
+      {loading ? null : <View style={styles.sectionRow}>
         <Text style={styles.section}>Your groups</Text>
-        {LESS_AI && !off && !loading ? <Text style={styles.sectionCount} accessibilityLabel={`${count} of ${MAX_GROUPS} groups`}>{count} of {MAX_GROUPS}</Text> : null}
-      </View>
+        {LESS_AI && !off ? <Text style={styles.sectionCount} accessibilityLabel={`${count} of ${MAX_GROUPS} groups`}>{count} of {MAX_GROUPS}</Text> : null}
+      </View>}
       {off ? (
         <EmptyState icon="cloud-offline-outline" title="Groups didn’t load" body="Check your connection and try again." action={{ label: retrying ? 'Trying again…' : 'Try again', onPress: retry }} />
       ) : loading ? (
@@ -63,7 +69,8 @@ export default function Groups() {
         <View style={[styles.card, styles.emptyCard]}>
           <Ionicons name="people-outline" size={22} color={colors.textFaint} />
           <Text style={styles.emptyTitle}>You’re not in a group yet</Text>
-          {LESS_AI ? null : <Text style={styles.emptyBody}>Start one below, or open a group’s invite link.</Text>}
+          {LESS_AI ? null : <Text style={styles.emptyBody}>Start one below, or find one near you.</Text>}
+          <TextAction label="Find a group" tone="brand" small onPress={() => router.push('/find-groups')} />
         </View>
       ) : (
         <View style={styles.card}>
@@ -97,23 +104,24 @@ export default function Groups() {
           }} />
         </View>
       )}
-      {count && practice !== undefined && practice !== 'off' ? (
+      {/* Read on its own, so it can come a moment after your groups: it unfolds, and what is under it glides. */}
+      <Fold open={count > 0 && practice !== undefined && practice !== 'off'}>
         <View style={[styles.card, styles.practice]}>
           <Pressable
             accessibilityRole="link"
-            accessibilityLabel={practice ? `Group streak, ${practice.streak} ${practice.streak === 1 ? 'week' : 'weeks'}` : 'Pick your practice group'}
+            accessibilityLabel={streak ? `Group streak, ${streak.streak} ${streak.streak === 1 ? 'week' : 'weeks'}` : 'Pick your practice group'}
             onPress={() => router.push('/practice-group')}
             style={({ pressed }) => [styles.row, pressed && styles.pressed]}
           >
-            <Ionicons name="flame" size={24} color={practice?.streak ? colors.clay : colors.textFaint} />
+            <Ionicons name="flame" size={24} color={streak?.streak ? colors.clay : colors.textFaint} />
             <View style={styles.words}>
-              <Text style={styles.name} numberOfLines={1}>{practice ? `${practice.streak}-week group streak` : 'Start a group streak'}</Text>
-              <Text style={styles.meta} numberOfLines={1}>{practice ? feedGroups.find((g) => g.id === practice.groupId)?.name ?? 'Your practice group' : 'Pick a group and how many days you’ll play'}</Text>
+              <Text style={styles.name} numberOfLines={1}>{streak ? `${streak.streak}-week group streak` : 'Start a group streak'}</Text>
+              <Text style={styles.meta} numberOfLines={1}>{streak ? feedGroups.find((g) => g.id === streak.groupId)?.name ?? 'Your practice group' : 'Pick a group and how many days you’ll play'}</Text>
             </View>
             <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
           </Pressable>
         </View>
-      ) : null}
+      </Fold>
       {off || loading ? null : LESS_AI ? (full ? <Text style={styles.footnote}>You can be in up to {MAX_GROUPS} groups.</Text> : null) : full ? null : <Text style={styles.footnote}>You can be in up to {MAX_GROUPS} groups · {count} of {MAX_GROUPS}</Text>}
 
       {/* A request called off folds away, the last one with the block (sweep Dec 15). */}
@@ -142,7 +150,7 @@ export default function Groups() {
         </View>
       </Fold>
 
-      <View style={styles.start}>
+      {loading ? null : <View style={styles.start}>
         {/* No boxes: ink, sized to its words, at the left, not a full-width green slab. */}
         {noBoxes(44) ? <View style={{ alignItems: 'flex-start' }}><InkButton label="Start a group" onPress={() => router.push('/group-form')} disabled={full || off} /></View> : <Button
           label="Start a group"
@@ -151,7 +159,7 @@ export default function Groups() {
           full
         />}
         {full ? <Text style={[styles.startWhy, noBoxes(44) && styles.startWhyLeft]}>You’re in {MAX_GROUPS} groups, the most anyone can be in. Leave one to start another.</Text> : null}
-      </View>
+      </View>}
     </Screen>
   );
 }

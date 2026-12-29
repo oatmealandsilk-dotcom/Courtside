@@ -30,7 +30,7 @@ import { useAhead } from '@/lib/useAhead';
 import { shownName } from '@/features/people/shownName';
 
 /** The topic word's tap area on the website (hitSlop does nothing there): about 36 px tall, drawn where it was. */
-const TOPIC_HIT = webHitArea(10, 8, { pushedRight: true });
+const TOPIC_HIT = webHitArea(10, 8);
 /** A window narrower than this squeezes the footer (`tight`): every phone at its usual display size is at least 320. */
 const TIGHT_BELOW = 320;
 
@@ -112,7 +112,9 @@ function QuestionCardInner({
 
   return (
     <Card onPress={open} style={styles.card}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: LESS_AI_DISCUSS && !LESS_AI_ROUND2 ? 'nowrap' : 'wrap' }}>
+      <View style={[styles.topLine, LESS_AI_DISCUSS && !LESS_AI_ROUND2 && { flexWrap: 'nowrap' }]}>
+        {/* Who, kept together; the topic and date at the right, or where they do not fit, under it at the left, level with the title. */}
+        <View style={[styles.who, LESS_AI_DISCUSS && !LESS_AI_ROUND2 && { flexWrap: 'nowrap' }]}>
         {/* The picture opens their profile (discoverPeople's TAPPABLE_FACES), as their name does; the rest of the card opens the thread. */}
         {author && <FaceLink userId={question.source ? undefined : author.id} name={author.name}><Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={30} /></FaceLink>}
         {/* Who wrote it, the way the feed says it: the name first, the handle
@@ -134,14 +136,15 @@ function QuestionCardInner({
           // The rating keeps its colour (Oct 25, owner: "I like the no @handle but I want to keep color for rating").
           <LevelPill profile={author.profile} userId={author.id} small style={styles.levelPill} />
         ) : null}
+        </View>
         {/* The hand-made look (Oct 24): the topic is a muted word on this line, not a ringed pill; still a tap to its threads. */}
         {LESS_AI_DISCUSS ? (
           // On the website its own tap area (TOPIC_HIT) is the reach: no hitSlop there too, which SwipePressable would draw
           // as a second reach round it (WebHitSlop).
-          <Press reach={false} accessibilityRole="button" accessibilityLabel={`${meta.label} threads`} onPress={() => openTopic(question.topic)} hitSlop={TOPIC_HIT ? undefined : 8} style={[{ marginLeft: 'auto', flexShrink: 0 }, TOPIC_HIT]}>
+          <Press reach={false} accessibilityRole="button" accessibilityLabel={`${meta.label} threads`} onPress={() => openTopic(question.topic)} hitSlop={TOPIC_HIT ? undefined : 8} style={[{ flexShrink: 0 }, TOPIC_HIT]}>
             <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.footerText}>{meta.label}{brandCorner ? '' : ` · ${relativeTime(question.createdAt)}${question.editedAt ? ' · Edited' : ''}`}</Text>
           </Press>
-        ) : brandCorner ? null : <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.footerText, { marginLeft: 'auto' }]}>{relativeTime(question.createdAt)}{question.editedAt ? ' · Edited' : ''}</Text>}
+        ) : brandCorner ? null : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.footerText}>{relativeTime(question.createdAt)}{question.editedAt ? ' · Edited' : ''}</Text>}
       </View>
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.title}>{question.title}</Text>
       {showBody && !!question.body && <RichText maxFontSizeMultiplier={TextScale.CARD} style={styles.preview}>{question.body}</RichText>}
@@ -202,6 +205,8 @@ const styleDefinitions = StyleSheet.create({
   media: { width: '100%', aspectRatio: 16 / 9, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.bgElevated, alignItems: 'center', justifyContent: 'center' },
   mediaPlay: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.overlay, alignItems: 'center', justifyContent: 'center', paddingLeft: 2 },
   card: { gap: 16, borderWidth: 0, borderBottomWidth: 1, borderRadius: 0, paddingHorizontal: 0, paddingVertical: 20, backgroundColor: 'transparent' },
+  topLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  who: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, flexShrink: 1, minWidth: 0 },
   row: { flexDirection: 'row', gap: spacing.lg },
   voteBox: { alignItems: 'center', width: 44, gap: 1 },
   voteCount: { ...typography.title, color: colors.brand },
