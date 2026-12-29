@@ -15,6 +15,7 @@ import { TipBubble } from '@/components/TipBubble';
 import type { HitRequest } from '@/data/types';
 import { audienceLine, isHitOpen, joinedCount, savedSpots, spotsFor, spotsWords } from '@/features/hits/audience';
 import { FORMAT_LABEL, hitWhen, levelText } from '@/features/hits/format';
+import { canEditHit } from '@/features/hits/editHit';
 import { holdInPlace, letGoOfPlace } from '@/features/hits/order';
 import { canLeaveHit, useLeaveHit } from '@/features/hits/useLeaveHit';
 import { FLEXIBLE_COURT, isFlexibleHit, placeLabel } from '@/features/hits/flexible';
@@ -217,6 +218,9 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
             <View style={styles.spacer} />
             {open ? <SwipePressable accessibilityRole="button" accessibilityLabel="Send this hit to a chat" hitSlop={6} onPress={(e) => { e.stopPropagation?.(); router.push({ pathname: '/share', params: { kind: 'hit-request', id: hit.id } }); }} style={({ pressed }) => [styles.icon, pressed && styles.iconPressed]}>
               <Ionicons name="paper-plane-outline" size={18} color={colors.textFaint} />
+            </SwipePressable> : null}
+            {canEditHit(hit, currentUserId) ? <SwipePressable accessibilityRole="button" accessibilityLabel="Edit this hit" hitSlop={6} onPress={(e) => { e.stopPropagation?.(); router.push({ pathname: '/edit-hit', params: { id: hit.id } }); }} style={({ pressed }) => [styles.icon, pressed && styles.iconPressed]}>
+              <Ionicons name="pencil-outline" size={18} color={colors.textFaint} />
             </SwipePressable> : null}
             {theirs ? <SwipePressable accessibilityRole="button" accessibilityLabel="Report this hit" hitSlop={6} onPress={(e) => { e.stopPropagation?.(); report(); }} style={({ pressed }) => [styles.icon, pressed && styles.iconPressed]}>
               <Ionicons name="flag-outline" size={17} color={colors.textFaint} />
