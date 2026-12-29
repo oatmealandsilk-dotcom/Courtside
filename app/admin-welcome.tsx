@@ -6,6 +6,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { AdminsOnly } from '@/components/AdminsOnly';
 import { TileCover } from '@/components/TileCover';
 import { FollowPill } from '@/components/FollowPill';
 import { EmptyState, Avatar, Screen } from '@/components/ui';
@@ -31,7 +32,7 @@ import { corner } from '@/theme/look';
  */
 export default function AdminWelcome() {
   const styles = useThemedStyles(styleDefinitions);
-  const { users, comments, currentUserId, actions } = useApp();
+  const { users, comments, currentUser, currentUserId, actions } = useApp();
   const [posts, setPosts] = useState<Post[] | null>(null);
   // First posts that didn't come say so, with Try again, never "No first posts yet".
   const [failed, setFailed] = useState(false);
@@ -55,7 +56,11 @@ export default function AdminWelcome() {
     setWeeks(comeback);
     if (fresh) setJoined(fresh);
   }, [actions, longer]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { if (currentUser?.isAdmin) void load(); }, [currentUser?.isAdmin, load]);
+
+  if (!currentUser?.isAdmin) {
+    return <AdminsOnly title="Welcome new players" />;
+  }
 
   const welcomed = (post: Post) => comments.some((c) => c.postId === post.id && c.authorId === currentUserId);
   const waiting = posts?.filter((p) => !welcomed(p)).length ?? 0;
