@@ -154,7 +154,8 @@ export async function pickPostMedia(limit: number, options?: { photosOnly?: bool
       for (const one of picked) {
         if (one.kind !== 'video' || !one.uri) continue;
         const [frame] = await framesAt(one.uri, [0.1], 1080).catch(() => []);
-        if (frame) one.thumbnailUrl = frame.uri;
+        // `coverFrom` 0: nobody chose it, it stands for the clip's start, so the editor cuts it again when the start is trimmed.
+        if (frame) { one.thumbnailUrl = frame.uri; one.coverFrom = 0; }
       }
     }
     return picked;

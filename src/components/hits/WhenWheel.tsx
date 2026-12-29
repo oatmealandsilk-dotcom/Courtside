@@ -44,6 +44,8 @@ export function Wheel({ items, index, onIndex, min = 0, label, flex = 1 }: {
   const styles = useThemedStyles(styleDefinitions);
   const ref = useAnimatedRef<Animated.ScrollView>();
   const n = items.length;
+  // Where it opens, once: a new contentOffset moves a phone's scroll view there at once, under the finger. Later moves are scrollTo's.
+  const opensAt = useRef({ x: 0, y: index * WHEEL_ROW }).current;
   const y = useSharedValue(index * WHEEL_ROW);
   // The row in the middle as the scroll last put it (never above min), on the animation thread, and as last told to the page.
   const at = useSharedValue(index);
@@ -110,7 +112,7 @@ export function Wheel({ items, index, onIndex, min = 0, label, flex = 1 }: {
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
       onAccessibilityAction={(e) => step(e.nativeEvent.actionName === 'increment' ? 1 : -1)}>
       <Animated.ScrollView ref={ref} onScroll={onScroll} scrollEventThrottle={16} showsVerticalScrollIndicator={false}
-        snapToOffsets={offsets} decelerationRate="normal" contentOffset={{ x: 0, y: index * WHEEL_ROW }}
+        snapToOffsets={offsets} decelerationRate="normal" contentOffset={opensAt}
         contentContainerStyle={styles.content} nestedScrollEnabled overScrollMode="never">
         {items.map((it, i) => (
           <WheelRow key={it.key} i={i} text={it.label} y={y} gone={i < min} onPress={() => go(i)} />
