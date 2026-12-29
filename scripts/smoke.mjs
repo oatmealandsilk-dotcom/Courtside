@@ -895,8 +895,20 @@ class Page {
       // Still, and on a page that takes taps: one just opened takes none while it slides in (RouteTransition.web).
       const settled = at && !at.arriving && before && Math.abs(at.x - before.x) < 1 && Math.abs(at.y - before.y) < 1;
       before = at;
-      return settled ? at : null;
+      if (settled) return at;
+      // Looked at again only once the page has drawn: on a slow machine a sheet on its way up stood on one frame for
+      // longer than the wait between two looks, read as still, and "9:00am" was tapped where another time then came to
+      // rest ("When works?" stayed open, Dec 29).
+      if (at) await this.drawn();
+      return null;
     }, timeout, () => `${describe(spec)}${coveredBy ? ` (it is there, but under "${coveredBy}")` : ''}`);
+  }
+  /** Two more frames drawn (or a page drawing none, after 2 s). */
+  drawn() {
+    return this.call(() => new Promise((done) => {
+      const none = setTimeout(done, 2000);
+      requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(none); done(); }));
+    }));
   }
   waitForStill(spec, timeout) { return this.waitFor(spec, timeout, { still: true }); }
 
