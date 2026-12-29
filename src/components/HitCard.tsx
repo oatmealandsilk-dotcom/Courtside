@@ -18,14 +18,13 @@ import { FORMAT_LABEL, hitTime, hitWhen, levelText } from '@/features/hits/forma
 import { groupBars, groupLine, groupWayIn } from '@/features/hits/groupHit';
 import { canEditHit } from '@/features/hits/editHit';
 import { RepeatLine } from '@/features/hits/RepeatLine';
-import { confirmCallOff } from '@/features/hits/repeat';
+import { confirmCallOff, repeatWords } from '@/features/hits/repeat';
 import { holdInPlace, letGoOfPlace } from '@/features/hits/order';
 import { canLeaveHit, useLeaveHit } from '@/features/hits/useLeaveHit';
 import { FLEXIBLE_COURT, isFlexibleHit, placeLabel } from '@/features/hits/flexible';
 import type { HitTip } from '@/features/hits/hitTips';
 import { learned, tipWaiting, useTip } from '@/features/tips/tips';
 import { useShownAt } from '@/features/navigation/shownAt';
-import { popUp } from '@/features/notifications/whereTo';
 import { useIsFocused } from '@/lib/useIsFocused';
 import { useOnScreen } from '@/lib/useOnScreen';
 import { openCourt } from '@/features/players/courtLink';
@@ -40,8 +39,7 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { buttonShape, colors, font, lift, radius, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { LESS_AI_HITS, LESS_AI_COURTS, corner } from '@/theme/look';
-import { surfaceTint } from '@/components/place/SurfaceTag';
-import { surfaceKind, surfaceLabel, surfaceAdjective } from '@/features/places/courtSurface';
+import { surfaceKind, surfaceLabel } from '@/features/places/courtSurface';
 import { useLoadedSurface } from '@/features/players/courts';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 
@@ -130,9 +128,6 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
   // Kept for invited players a while ("Save a spot").
   const saved = savedSpots(hit);
   const full = left === 0;
-  // The foot's line-up: its spots not taken, the last of them the ones saved for someone else (an invited player's own is theirs to take).
-  const empty = Math.max(0, Math.min(3, hit.spots - total));
-  const keptSpots = currentUserId && hit.invitedIds?.includes(currentUserId) ? 0 : saved;
   // Full, and neither yours nor one you are in: nothing to do here but look, so it reads that way.
   const quiet = full && !mine && !inIt;
   // Yours with people in it (Chat, Call off), or one you are in (Chat, Can't make it): two things to do, so the foot takes two lines (see the foot).
@@ -253,17 +248,14 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
               leaves a dot dangling at a line's end or the distance alone on the second line. */}
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.placeText} numberOfLines={2}>{placeWords}{milesText ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.placeMiles}>{`${placeWords ? ' · ' : ''}${milesText.replace(/ /g, ' ')}`}</Text> : null}</Text>
         </SwipePressable>)}
-        {/* What, then whether there is room, as a tag at the line's end: a grey "Full" once there is none. */}
+        {/* What, in one plain line. Whether there is room is said once, in the foot beside who's in. */}
         <View style={styles.metaRow}>
-          {surface ? <View style={styles.surfaceLead} accessible accessibilityLabel={`${surfaceAdjective[surface]} court`}><View style={[styles.surfaceDot, { backgroundColor: surfaceTint(surface) }]} /><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.details}>{surfaceLabel[surface]} ·</Text></View> : null}
-          <Text style={[styles.details, surface ? styles.detailsAfterSurface : null]} numberOfLines={1}>
-            <Text style={styles.detailsFormat}>{FORMAT_LABEL[hit.format]}</Text>{` · ${levelText(hit, author?.profile.skillSystem)}`}
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.details} numberOfLines={2}>
+            <Text style={styles.detailsFormat}>{FORMAT_LABEL[hit.format]}</Text>{[levelText(hit, author?.profile.skillSystem), surface ? surfaceLabel[surface] : null, linked && hit.repeats ? repeatWords(hit.repeats) : null].filter(Boolean).map((w) => ` · ${w}`).join('')}
           </Text>
-          <View style={[styles.tag, full && styles.tagFull]}>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.tagText, full && styles.tagTextFull]}>{spotsWords(hit, currentUserId)}</Text>
-          </View>
         </View>
-        <RepeatLine hit={hit} />
+        {/* Stop repeating is on the hit's own page (and in Schedule a hit's Repeat). */}
+        {linked ? null : <RepeatLine hit={hit} />}
       </View>
       {hit.note ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.note} numberOfLines={3}>{hit.note}</Text> : null}
       {onlyGroup ? (
@@ -306,19 +298,16 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
           names nor a button is ever squeezed (review, Oct 7: "Sam and …" on a 375pt phone). */}
       <View style={[styles.foot, twoLine && styles.footTwoLine, fill && styles.footFill]}>
         <View style={styles.joined}>
-          {joined.length || empty ? (
+          {joined.length ? (
             <View style={styles.faces}>
               {/* Each face its own way to that player's profile; the overlap and stacking sit on the View round each, so the first stays on top. */}
               {lineUp.slice(0, 3).map((u, i) => <View key={u.id} style={{ marginLeft: i ? -10 : 0, zIndex: 3 - i }}><FaceLink userId={u.id} name={u.name}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={FACE} style={styles.face} /></FaceLink></View>)}
-              {/* Then the spots not taken, so the hit reads as a line-up with room in it (Dec 25, owner: "find a way to show the people in more"). The tag above says the number. */}
-              {Array.from({ length: empty }, (_, i) => (
-                <View key={`open-${i}`} accessible={false} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden aria-hidden style={[styles.openSpot, { marginLeft: i || joined.length ? -6 : 0 }]}>
-                  <Ionicons name={i >= empty - keptSpots ? 'bookmark' : 'add'} size={i >= empty - keptSpots ? 14 : 19} color={colors.brand} />
-                </View>
-              ))}
             </View>
           ) : null}
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.joinedText, inIt && styles.joinedTextMine]} numberOfLines={2}>{!total && !mine && left > 0 && !barred ? 'Be the first in' : whoIsIn(joined, total, currentUserId, twoLine)}</Text>
+          <View style={styles.footWords}>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.spots, full && !inIt && styles.spotsFull]} numberOfLines={1}>{spotsWords(hit, currentUserId)}</Text>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.joinedText} numberOfLines={2}>{!total && !mine && left > 0 && !barred ? 'Be the first in' : whoIsIn(joined, total, currentUserId, twoLine)}</Text>
+          </View>
         </View>
         {mine ? (
           <View style={[styles.actions, twoLine && styles.actionsTwoLine]}>
@@ -424,23 +413,22 @@ const styleDefinitions = StyleSheet.create({
   // `fill`: the slot's full height, the foot held to the bottom.
   cardFill: { flex: 1 },
   footFill: { marginTop: 'auto' },
-  // The court's surface, when the courts already on the phone know it: its dot and word lead the details line.
-  surfaceLead: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 },
-  surfaceDot: { width: 7, height: 7, borderRadius: 4 },
-  detailsAfterSurface: { marginLeft: -4 },
-  head: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  // From the top, so a name on two lines doesn't push the face down.
+  head: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
   headWords: { flex: 1, minWidth: 0 },
-  whoRow: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  // The last icon's drawing, not its 32pt square, ends at the page's margin.
+  whoRow: { flexDirection: 'row', alignItems: 'center', gap: 2, marginRight: -7 },
   // 32 drawn, 44 to the finger; bare until pressed.
   icon: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   iconPressed: { backgroundColor: colors.surfaceAlt },
   whoPress: { flexShrink: 1, minWidth: 0 },
   spacer: { flex: 1 },
-  who: { ...typography.bodyStrong, color: colors.text },
-  whoMine: { color: colors.brand },
-  when: { ...typography.title, fontSize: 20, color: colors.text, marginTop: -2 },
+  who: { ...typography.body, ...font('500'), fontSize: 14, color: colors.textMuted },
+  whoMine: { color: colors.text },
+  // As Schedule a hit says it: heavy and tight.
+  when: { ...font('700'), fontSize: 21, lineHeight: 26, letterSpacing: -0.7, color: colors.text, marginTop: -3 },
   nameRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: spacing.sm },
-  whenBeside: { color: colors.textMuted },
+  whenBeside: { ...font('500'), letterSpacing: -0.4, color: colors.textMuted },
   whenQuiet: { color: colors.textMuted },
   facts: { gap: spacing.sm },
   place: { flexDirection: 'row', alignItems: 'center', gap: 10, alignSelf: 'flex-start', maxWidth: '100%' },
@@ -454,13 +442,6 @@ const styleDefinitions = StyleSheet.create({
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   details: { ...typography.small, color: colors.textMuted, flexShrink: 1 },
   detailsFormat: { ...font('600'), color: colors.text },
-  // Room left: a small tag, not a pill (only what can be pressed is fully round). Ink on Dim Green, so it reads on every court.
-  // "Full" is the same tag emptied out: no fill, a hairline and muted words. A grey fill was all but the
-  // same colour as Dim Green on the cream and Melbourne courts, so open and full looked alike (review, Oct 7).
-  tag: { marginLeft: 'auto', paddingHorizontal: 8, height: 22, borderRadius: 6, borderWidth: 1, borderColor: colors.brandDim, justifyContent: 'center', backgroundColor: colors.brandDim },
-  tagFull: { backgroundColor: 'transparent', borderColor: colors.borderStrong },
-  tagText: { ...typography.caption, fontSize: 12, letterSpacing: 0, color: colors.text },
-  tagTextFull: { color: colors.textMuted },
   note: { ...typography.body, color: colors.text, lineHeight: 21 },
   audience: { gap: spacing.sm, padding: spacing.md, borderRadius: radius.lg, backgroundColor: colors.bgElevated },
   audienceRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -469,14 +450,15 @@ const styleDefinitions = StyleSheet.create({
   faceSmall: { borderWidth: 1.5, borderColor: colors.bgElevated, borderRadius: 11 },
   openNow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 36, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surface, ...lift },
   openNowText: { ...typography.smallStrong, color: colors.text },
-  // The foot: who's in and the one thing to do, under a hairline.
-  foot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, paddingTop: spacing.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  // The foot: who's in and the one thing to do. No line over it: the only lines are between one hit and the next.
+  foot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, paddingTop: spacing.xs },
   joined: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1, minWidth: 0 },
   faces: { flexDirection: 'row', alignItems: 'center' },
   face: { borderWidth: 2, borderColor: colors.surface, borderRadius: FACE / 2 },
-  openSpot: { width: FACE - 4, height: FACE - 4, borderRadius: FACE / 2, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.brand, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },
   joinedText: { ...typography.small, color: colors.textMuted, flexShrink: 1 },
-  joinedTextMine: { ...font('600'), color: colors.text },
+  footWords: { flexShrink: 1, minWidth: 0, gap: 1 },
+  spots: { ...typography.smallStrong, fontSize: 14, lineHeight: 18, color: colors.text },
+  spotsFull: { color: colors.textMuted },
   actions: { flexDirection: 'row', gap: spacing.sm },
   // Your hit with people in it: who's in on the first line, the two buttons sharing the second.
   // On a phone they fill it; on a computer's wide card they stop at 180 and sit at the right, where
@@ -499,6 +481,6 @@ const styleDefinitions = StyleSheet.create({
   openChat: { backgroundColor: colors.text, borderColor: colors.text },
   openChatText: { ...typography.bodyStrong, color: colors.bg },
   // The way out, plain words beside the chat, with no box, in red (Dec 28, owner: "should still be a bit red").
-  quietButton: { backgroundColor: 'transparent', borderColor: 'transparent' },
+  quietButton: { backgroundColor: 'transparent', borderColor: 'transparent', paddingRight: 0, paddingLeft: spacing.md },
   quietText: { ...typography.bodyStrong, color: colors.danger },
 });

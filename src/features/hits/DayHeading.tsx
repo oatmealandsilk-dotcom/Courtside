@@ -18,6 +18,6 @@ export function DayHeading({ day, style }: { day: DayName | undefined; style?: S
 }
 
 const styleDefinitions = StyleSheet.create({
-  day: { ...typography.bodyStrong, fontSize: 16, color: colors.text },
+  day: { ...typography.bodyStrong, fontSize: 15, letterSpacing: -0.2, color: colors.text },
   date: { ...font('400'), color: colors.textMuted },
 });
