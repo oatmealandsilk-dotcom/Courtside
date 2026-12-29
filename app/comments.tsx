@@ -291,9 +291,9 @@ export default function CommentsSheet() {
     void Promise.resolve(actions.loadPost(id)).catch(() => { if (on) setFailed(true); }).finally(() => { if (on) setLooked(true); });
     return () => { on = false; };
   }, [exists, kind, id, ready, actions, tries]);
-  // New replies and comments arrive while the sheet is open.
-  // (Again once the post is here, for one opened from a link: a very busy one then gets its older comments.)
-  useEffect(() => (id ? actions.watchComments(id, kind) : undefined), [id, kind, actions, exists]); // eslint-disable-line react-hooks/exhaustive-deps
+  // New replies and comments arrive while the sheet is open. Opened from a link or reloaded, the page is up before the
+  // account and the post are: asked again once each is (a very busy post then gets its older comments).
+  useEffect(() => (id ? actions.watchComments(id, kind) : undefined), [id, kind, actions, currentUserId, ownerId, exists]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Threads whose replies are showing. Folded by default; opened by a tap, by
   // your own reply, or by arriving at a reply from a notification or the page.

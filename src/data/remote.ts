@@ -375,12 +375,13 @@ function media(url: string | null | undefined): string | undefined {
  * rule, so the server takes the rating from it, and may carry the link a high rating needs; before it (or with your
  * check not read), neither, and a link is never put on the public profile.
  */
-function profileToSend(profile: Partial<PlayerProfile>): Partial<PlayerProfile> & { ratingCheckLive?: true } {
+function profileToSend(profile: Partial<PlayerProfile>, withRating = true): Partial<PlayerProfile> & { ratingCheckLive?: true } {
   // The Verified and Not verified marks are the server's too (migration 250): never sent.
   const { ratingClaim: _c, ratingApproved: _a, ratingCheck: _m, ratingUnverified: _u, ratingVerified: _v, ratingProofLink, ...rest } = profile;
   // None given is left out, as it is on a profile that never had one.
   if (rest.rating !== undefined && !(rest.rating > 0)) delete rest.rating;
-  if (!ratingGateLive) return rest;
+  // One that does not touch the rating (`withRating` false) says nothing about it: an open check stays as it is.
+  if (!ratingGateLive || !withRating) return rest;
   return { ...rest, ...(ratingProofLink ? { ratingProofLink } : {}), ratingCheckLive: true };
 }
 
@@ -1523,6 +1524,17 @@ const withStreak = (user: User, streaks: Map<ID, PublicStreak> | undefined): Use
   const streak = streaks?.get(user.id);
   return streak ? { ...user, streak } : user;
 };
+/** The server's list with only what was changed here (`mine` against each of `before`) added or taken off; the rest stays as it is there. */
+function withListChanges(theirs: ID[], mine: ID[], before: ID[][]): ID[] {
+  const changed = (id: ID) => before.some((b) => b.includes(id) !== mine.includes(id));
+  return [...theirs.filter((id) => !changed(id) || mine.includes(id)), ...mine.filter((id) => changed(id) && !theirs.includes(id))];
+}
+/** The same for a list of things with their own ids (your goals, your limits): one changed here is as it is here. */
+function withItemChanges<T extends { id: ID }>(theirs: T[], mine: T[], before: T[]): T[] {
+  const find = (list: T[], id: ID) => list.find((x) => x.id === id);
+  const changed = (id: ID) => JSON.stringify(find(mine, id)) !== JSON.stringify(find(before, id));
+  return [...theirs.flatMap((t) => (changed(t.id) ? find(mine, t.id) ?? [] : t)), ...mine.filter((m) => changed(m.id) && !find(theirs, m.id))];
+}
 /**
  * Every row of a read, fetched 1,000 at a time (the most the database hands
  * back at once) until there are no more, up to `cap` rows.
@@ -1538,6 +1550,18 @@ async function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data
   }
   return { data: out, error: null };
 }
+
+/**
+ * Whether a channel's own word says the database's changes are coming now. SUBSCRIBED can be said a moment before they
+ * are, so a list that catches up then does it once more here: what was written in between is in neither.
+ */
+const listeningNow = (said: unknown) => {
+  const s = said as { extension?: string; status?: string } | null;
+  return s?.extension === 'postgres_changes' && s.status === 'ok';
+};
+
+/** The messages you deleted for yourself, all of them. */
+const myHiddenMessages = (me: ID) => allRows<{ message_id: string }>((from, to) => need().from('hidden_messages').select('message_id').eq('user_id', me).order('message_id').range(from, to));
 
 /**
  * Something the opening load can do without, asked by calling one of the database's functions, which the limit on reads
@@ -1693,7 +1717,7 @@ export async function fetchRemote(me: ID): Promise<LoadedData> {
     db.from('user_state').select('*').eq('user_id', me).maybeSingle(),
     db.from('tips').select('*').order('created_at', { ascending: false }).limit(300),
     // Messages you deleted for yourself; a database without the table yet just gives none.
-    db.from('hidden_messages').select('message_id').eq('user_id', me),
+    myHiddenMessages(me),
     // Your own coach application, so the form can show where it stands.
     db.from('coach_applications').select('*').eq('user_id', me).order('created_at', { ascending: false }).limit(3),
     // Your practice log for the last year and a bit: enough for streaks and totals.
@@ -1745,7 +1769,7 @@ export async function fetchRemote(me: ID): Promise<LoadedData> {
   }
   const replyRows = coachQuestionRows.flatMap((q) => q.coach_replies ?? []).sort(byTime);
   if (convs.error) console.warn('[remote] messages tables missing; run the pending migrations', convs.error.message);
-  const hidden = new Set(((hiddenRows.data ?? []) as { message_id: string }[]).map((r) => r.message_id));
+  const hidden = new Set(hiddenRows.data.map((r) => r.message_id));
   const convRows = chatRows ?? [];
   const messageRows = convRows.flatMap((c) => c.messages ?? []).filter((m) => !hidden.has(m.id)).sort(byTime);
   const heldMessages = new Set(await heldLoad);
@@ -2494,20 +2518,22 @@ export const remote = {
     if (error) throw error;
     return data ? toUserState(data as UserStateRow) : null;
   },
-  /** True once the server has it; false when it did not save (no connection, say), so the caller keeps it and sends it again. */
-  async saveUserState(me: ID, s: UserState): Promise<boolean> {
-    const row: Record<string, unknown> = {
-      user_id: me, muted_ids: s.mutedIds, blocked_ids: s.blockedIds, saved_question_ids: s.savedQuestionIds, payment_methods: s.paymentMethods,
-      default_payment_id: s.defaultPaymentId, show_activity: s.showActivity, push_likes: s.pushLikes, push_coach: s.pushCoach, updated_at: new Date().toISOString(),
-    };
+  /**
+   * Saves what was changed here, and only that: the parts of `s` that differ from `was` (what the server was known to have,
+   * and anything sent since with no answer). Your lists (blocked, muted, saved threads) are read first, and only the names
+   * added or taken off here change in them; a save from another device in between is told by its time, and they are read again.
+   * True once the server has it; false when it did not save (no connection, say), so the caller keeps it and sends it again.
+   */
+  async saveUserState(me: ID, s: UserState, was: UserState[]): Promise<boolean> {
     // The "Message alerts" switch (migration 54), the "Tennis sessions" one
     // (migration 58), the four map alerts (migration 60) and "Let people find
     // me from their contacts" (migration 89) each have their
     // own columns. A database without one
     // refuses the whole save, so the rest is saved without it, and it is not
     // sent again this session.
-    const send = () => need().from('user_state').upsert({
-      ...row,
+    const columns = (s: UserState): Record<string, unknown> => ({
+      muted_ids: s.mutedIds, blocked_ids: s.blockedIds, saved_question_ids: s.savedQuestionIds, payment_methods: s.paymentMethods,
+      default_payment_id: s.defaultPaymentId, show_activity: s.showActivity, push_likes: s.pushLikes, push_coach: s.pushCoach,
       ...(s.pushMessages !== undefined && !userStateLacksPushMessages ? { push_messages: s.pushMessages } : {}),
       ...(s.pushActivity !== undefined && !userStateLacksPushActivity ? { push_activity: s.pushActivity } : {}),
       ...(s.pushMapFriends !== undefined && !userStateLacksMapAlerts
@@ -2536,6 +2562,24 @@ export const remote = {
       // "Questions you could answer" (migration 170).
       ...(s.pushQuestions !== undefined && !userStateLacksPushQuestions ? { push_questions: s.pushQuestions } : {}),
     });
+    const send = async (): Promise<{ error: { message: string } | null }> => {
+      const all = columns(s);
+      const before = was.map(columns);
+      const changed = Object.fromEntries(Object.entries(all).filter(([k, v]) => before.some((b) => JSON.stringify(b[k]) !== JSON.stringify(v))));
+      if (!Object.keys(changed).length) return { error: null };
+      for (let tries = 0; tries < 4; tries += 1) {
+        const { data, error } = await need().from('user_state').select('updated_at, muted_ids, blocked_ids, saved_question_ids').eq('user_id', me).maybeSingle();
+        if (error) return { error };
+        const now = data as (Record<string, unknown> & { updated_at: string }) | null;
+        // No row yet: this is the whole of it.
+        if (!now) return need().from('user_state').upsert({ user_id: me, ...all, updated_at: new Date().toISOString() });
+        const row: Record<string, unknown> = { ...changed, updated_at: new Date().toISOString() };
+        for (const k of ['muted_ids', 'blocked_ids', 'saved_question_ids']) if (k in changed) row[k] = withListChanges(now[k] as ID[], all[k] as ID[], before.map((b) => b[k] as ID[]));
+        const saved = await need().from('user_state').update(row).eq('user_id', me).eq('updated_at', now.updated_at).select('user_id');
+        if (saved.error || saved.data?.length) return { error: saved.error };
+      }
+      return { error: { message: 'settings kept changing elsewhere' } };
+    };
     let { error } = await send();
     for (let tries = 0; error && tries < 13; tries += 1) {
       if (/push_partner_streak/.test(error.message) && !userStateLacksPushPartnerStreak) userStateLacksPushPartnerStreak = true;
@@ -3014,8 +3058,14 @@ export const remote = {
     const rows = ((msgs.data ?? []) as MessageRow[]).reverse();
     // Which of them your Hidden words hid (migration 117): marked, and not counted as unread.
     const theirs = rows.filter((m) => m.sender_id !== me && m.kind !== 'system' && !!m.body?.trim()).map((m) => m.id);
-    const heldIds = new Set(theirs.length ? await heldMessageIdsOf(theirs).catch(() => [] as ID[]) : []);
-    const dm = toConversations(me, [conv.data as unknown as ConversationRow], rows, toMutes(pref.error ? [] : pref.data), heldIds);
+    // And which you deleted for yourself, left out: a chat opened by its address is here before the load that knows them.
+    const [heldList, deleted] = await Promise.all([
+      theirs.length ? heldMessageIdsOf(theirs).catch(() => [] as ID[]) : [],
+      rows.length ? db.from('hidden_messages').select('message_id').eq('user_id', me).in('message_id', rows.map((m) => m.id)) : { data: [] },
+    ]);
+    const heldIds = new Set(heldList);
+    const gone = new Set(((deleted.data ?? []) as { message_id: string }[]).map((r) => r.message_id));
+    const dm = toConversations(me, [conv.data as unknown as ConversationRow], rows.filter((m) => !gone.has(m.id)), toMutes(pref.error ? [] : pref.data), heldIds);
     const messages = heldIds.size ? dm.messages.map((m) => (heldIds.has(m.id) ? { ...m, hiddenByWords: true } : m)) : dm.messages;
     const page = { ids: new Set(rows.map((m) => m.id)), since: rows.length < MESSAGE_PAGE ? null : rows[0].created_at };
     return dm.conversations[0] ? { conversation: dm.conversations[0], messages, page } : null;
@@ -3033,9 +3083,9 @@ export const remote = {
     const [members, first, hiddenRows] = await Promise.all([
       db.from('conversation_members').select('user_id, last_read_at').eq('conversation_id', conversationId),
       page(before),
-      db.from('hidden_messages').select('message_id').eq('user_id', me),
+      myHiddenMessages(me),
     ]);
-    const hidden = new Set(((hiddenRows.data ?? []) as { message_id: string }[]).map((r) => r.message_id));
+    const hidden = new Set(hiddenRows.data.map((r) => r.message_id));
     let msgs = first;
     let rows: MessageRow[] = [];
     let shown: MessageRow[] = [];
@@ -4399,13 +4449,29 @@ export const remote = {
 
   /**
    * Every message in your chats sent after `since`, oldest first: what the
-   * phone missed while it was asleep or the live connection was down.
+   * phone missed while it was asleep or the live connection was down. Cut
+   * short (the signal went), what came is still a run with no gaps, and the
+   * next ask goes on from there.
    */
   async fetchMessagesSince(since: string): Promise<Message[]> {
-    const { data, error } = await need().from('messages').select('*').gt('created_at', since).order('created_at', { ascending: true }).limit(500);
-    if (error || !data) return [];
+    const { data } = await allRows<MessageRow>((from, to) => need().from('messages').select('*').gt('created_at', since).order('created_at', { ascending: true }).order('id').range(from, to));
     // Only ever someone else's message is held for you, so your own are never marked.
-    return markHeld('', toConversations('', [], data as MessageRow[]).messages);
+    return markHeld('', toConversations('', [], data).messages);
+  },
+  /** These messages as they stand now; one that does not come back was unsent (or is no longer yours to read). Null when it could not be asked. */
+  async fetchMessagesNow(ids: ID[]): Promise<Message[] | null> {
+    const rows: MessageRow[] = [];
+    for (let i = 0; i < ids.length; i += 100) {
+      const { data, error } = await need().from('messages').select('*').in('id', ids.slice(i, i + 100));
+      if (error) return null;
+      rows.push(...((data ?? []) as MessageRow[]));
+    }
+    return toConversations('', [], rows).messages;
+  },
+  /** The chats you are in now. Null when it could not be asked. */
+  async fetchMyChatIds(me: ID): Promise<Set<ID> | null> {
+    const { data, error } = await allRows<{ conversation_id: string }>((from, to) => need().from('conversation_members').select('conversation_id').eq('user_id', me).order('conversation_id').range(from, to));
+    return error ? null : new Set(data.map((r) => r.conversation_id));
   },
 
   /**
@@ -4524,11 +4590,12 @@ export const remote = {
     const channel = db.channel('hits-live')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'hit_requests' }, () => changed())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'hit_joins' }, () => changed())
+      .on('system', {}, (said) => { if (listeningNow(said)) changed(); })
       .subscribe((status) => { if (status === 'SUBSCRIBED') changed(); });
     return () => { void db.removeChannel(channel); };
   },
 
-  onMessages(handle: { added: (message: Message) => void; changed: (message: Message) => void; removed: (messageId: ID) => void; connected?: () => void; dropped?: () => void }): () => void {
+  onMessages(handle: { added: (message: Message) => void; changed: (message: Message) => void; removed: (messageId: ID) => void; connected?: () => void; listening?: () => void; dropped?: () => void }): () => void {
     const db = need();
     const one = (row: MessageRow) => toConversations('', [{ id: row.conversation_id, updated_at: row.created_at }], [row]).messages[0];
     const channel = db.channel('messages-live')
@@ -4538,6 +4605,7 @@ export const remote = {
         const id = (payload.old as { id?: string } | null)?.id;
         if (id) handle.removed(id);
       })
+      .on('system', {}, (said) => { if (listeningNow(said)) handle.listening?.(); })
       // Connected (again): the caller catches up on anything sent meanwhile.
       // Dropped (a sleeping phone, a bad signal): the caller reconnects.
       .subscribe((status) => {
@@ -5009,6 +5077,7 @@ export const remote = {
         const gone = (payload.old as { id?: string } | null)?.id;
         if (gone && known().has(gone)) changed();
       })
+      .on('system', {}, (said) => { if (listeningNow(said)) changed(); })
       .subscribe((status) => { if (status === 'SUBSCRIBED') changed(); });
     return () => { void db.removeChannel(channel); };
   },
@@ -5832,8 +5901,30 @@ export const remote = {
   async updateProfile(me: ID, patch: ProfilePatch): Promise<boolean> {
     return (await remote.saveProfile(me, patch)) === 'ok';
   },
-  /** The same, saying why not: 'blocked' when its words were refused (migration 117). */
-  async saveProfile(me: ID, patch: ProfilePatch): Promise<'ok' | 'blocked' | 'failed'> {
+  /**
+   * Saves what was changed here in your tennis profile (`patch`; `before`: those parts as they were), laid over the profile
+   * as the server has it now, so a goal added on another device stays. Of your goals and limits, only the ones changed here
+   * change. One not set up yet is saved whole (`whole`): the parts left as they started were never sent.
+   */
+  async saveTennisProfile(me: ID, whole: PlayerProfile, patch: Partial<PlayerProfile>, before: Partial<PlayerProfile>): Promise<'ok' | 'blocked' | 'failed'> {
+    const { data, error } = await need().from('profiles').select('profile').eq('id', me).maybeSingle();
+    if (error) { fail('profile read')(error); return 'failed'; }
+    const theirs = (data as { profile?: Partial<PlayerProfile> | null } | null)?.profile;
+    if (!theirs?.onboardedAt) return remote.saveProfile(me, { profile: whole });
+    const next: Partial<PlayerProfile> = { ...theirs, ...patch };
+    if (patch.goals) next.goals = withItemChanges(theirs.goals ?? [], patch.goals, before.goals ?? []);
+    // Your limits are kept in your settings row (migration 19); before it, on the profile.
+    if (patch.constraints) next.constraints = withItemChanges((await remote.fetchUserState(me))?.constraints ?? theirs.constraints ?? [], patch.constraints, before.constraints ?? []);
+    // The number, its scale and the link that proves it go together.
+    const rating = 'rating' in patch || 'skillSystem' in patch || 'ratingProofLink' in patch;
+    if (rating) { next.rating = whole.rating; next.skillSystem = whole.skillSystem; }
+    return remote.saveProfile(me, { profile: next as PlayerProfile }, { rating, plans: 'tournaments' in patch });
+  },
+  /**
+   * The same, saying why not: 'blocked' when its words were refused (migration 117). `says`: whether a profile sent speaks
+   * for the rating and the tournament plans too (it does, unless it is only part of one: saveTennisProfile).
+   */
+  async saveProfile(me: ID, patch: ProfilePatch, says = { rating: true, plans: true }): Promise<'ok' | 'blocked' | 'failed'> {
     const row: Record<string, unknown> = {};
     if (patch.firstMove !== undefined) { row.first_move = patch.firstMove; row.first_move_at = new Date().toISOString(); }
     if (patch.openToHitUntil !== undefined) row.open_to_hit_until = patch.openToHitUntil;
@@ -5850,7 +5941,7 @@ export const remote = {
     // profile is saved; the flag says this app knows that, so the plans sent
     // are the whole list (none clears them). Without the flag (an older app)
     // the database only ever adds plans.
-    if (patch.profile !== undefined) row.profile = tournamentsPrivateLive ? { ...profileToSend(patch.profile), tournamentsPrivate: true } : profileToSend(patch.profile);
+    if (patch.profile !== undefined) row.profile = tournamentsPrivateLive && says.plans ? { ...profileToSend(patch.profile, says.rating), tournamentsPrivate: true } : profileToSend(patch.profile, says.rating);
     let { error } = await need().from('profiles').update(row).eq('id', me);
     // A database without the town's position yet (migration 49): save the rest.
     if (error && /city_l(at|ng)/.test(error.message) && ('city_lat' in row || 'city_lng' in row)) {
@@ -6256,6 +6347,7 @@ export const remote = {
         const id = (payload.old as { id?: string } | null)?.id;
         if (id) handle.removed(id);
       })
+      .on('system', {}, (said) => { if (listeningNow(said)) handle.connected?.(); })
       .subscribe((status) => { if (status === 'SUBSCRIBED') handle.connected?.(); });
     return () => { void db.removeChannel(channel); };
   },
@@ -7115,7 +7207,26 @@ export const auth = {
     const { error } = await need().auth.updateUser({ email: email.trim() });
     if (error) throw signInTrouble(error);
   },
-  async signOutEverywhere() {
+  /**
+   * Asks the sign-in server whether this login was ended somewhere else ("Log out everywhere", the account deleted). One
+   * that was is taken off this device too, which the app hears as a log out. False when it still stands, there is none,
+   * or the server could not be asked.
+   */
+  async endedElsewhere(me: ID): Promise<boolean> {
+    const auth = need().auth;
+    if ((await auth.getSession()).data.session?.user.id !== me) return false;
+    const { error } = await auth.getUser();
+    // (An account that is gone is the one the library leaves signed in.)
+    if (error?.code === 'user_not_found') await auth.signOut({ scope: 'local' });
+    return error?.code === 'user_not_found' || error?.name === 'AuthSessionMissingError';
+  },
+  /**
+   * Every login of the account ends, this one too. The alert address of each of its phones comes off first, while this
+   * login can still do it; a phone puts its own back once someone logs in there.
+   */
+  async signOutEverywhere(me: ID | null) {
+    const off = me ? await need().from('push_tokens').delete().eq('user_id', me) : null;
+    if (off?.error) { fail('alert addresses')(off.error); throw new Error('Couldn’t log out everywhere. Check your connection and try again.'); }
     const { error } = await need().auth.signOut({ scope: 'global' });
     if (error) throw signInTrouble(error);
   },

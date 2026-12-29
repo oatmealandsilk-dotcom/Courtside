@@ -148,6 +148,7 @@ function InboxBody() {
   // "typing…" in a row while someone types in that chat (Oct 4, owner). Heard
   // straight from their phone; it holds while they have a message on the go and goes when they send.
   // As background work: a typing signal never goes ahead of a scroll, or of a letter typed in the chat on top.
+  // Asked again once you are signed in: a reload is up before that.
   const [typingIn, setTypingIn] = useState<Record<string, { userId: string; at: number }>>({});
   useEffect(() => actions.watchInboxTyping((conversationId, userId, stopped) => {
     const at = Date.now();
@@ -156,7 +157,7 @@ function InboxBody() {
       if (t[conversationId]?.userId !== userId) return t;
       const next = { ...t }; delete next[conversationId]; return next;
     }));
-  }), [actions]);
+  }), [actions, currentUserId]);
   useEffect(() => {
     if (!Object.keys(typingIn).length) return;
     const timer = setInterval(() => startTransition(() => setTypingIn((cur) => {
