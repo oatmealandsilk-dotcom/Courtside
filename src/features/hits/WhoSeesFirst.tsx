@@ -140,7 +140,7 @@ export function GroupsCard({ on, onChange, count }: { on: boolean; onChange: (on
           <Text style={styles.title}>My groups</Text>
           <Text style={styles.line}>{line}</Text>
         </View>
-        <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <Toggle value={on} onChange={onChange} />
         </View>
       </View>

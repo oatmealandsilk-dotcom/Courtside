@@ -24,6 +24,7 @@ import { clockWords } from '@/features/players/openToHit';
 import { homeFor } from '@/features/players/positions';
 import { useMyCity } from '@/features/players/useMyCity';
 import { goBack } from '@/lib/goBack';
+import { useStillLoading } from '@/lib/useStillLoading';
 import * as haptics from '@/lib/haptics';
 import { KeyboardScrollContext, useFormKeyboard } from '@/lib/keyboardScroll';
 import { show as showToast } from '@/lib/toast';
@@ -57,7 +58,8 @@ export default function EditHit() {
   const opened = useRef<HitRequest | undefined>(undefined);
   if (!opened.current && live && canEditHit(live, currentUserId)) opened.current = live;
   // Someone else's, over or called off (an old link): nothing to change here. Before the hits are in, it waits.
-  const gone = !opened.current && hitRequests.length > 0;
+  const coming = useStillLoading();
+  const gone = !opened.current && !coming && (!currentUserId || hitRequests.length > 0);
   useEffect(() => { if (gone) goBack('/discuss'); }, [gone]);
   return opened.current ? <EditSheet hit={opened.current} inIt={joinedCount(live ?? opened.current)} /> : null;
 }

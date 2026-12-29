@@ -13,6 +13,7 @@ import { homeFor } from '@/features/players/positions';
 import { useMyCity } from '@/features/players/useMyCity';
 import { goBack } from '@/lib/goBack';
 import { show as showToast } from '@/lib/toast';
+import { useStillLoading } from '@/lib/useStillLoading';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, spacing, typography } from '@/theme';
@@ -56,7 +57,8 @@ export default function SetCourt() {
   // Not yours, or no longer flexible (set elsewhere, called off): nothing to do here. Opened from a
   // link before the hits have come in (a reload), it waits for them rather than closing at once.
   const listed = hitRequests.length > 0;
-  useEffect(() => { if ((hit || listed) && !yours && !set.current && !saving) close(); }, [yours, listed]); // eslint-disable-line react-hooks/exhaustive-deps
+  const coming = useStillLoading();
+  useEffect(() => { if (!coming && (hit || listed) && !yours && !set.current && !saving) close(); }, [yours, listed, coming]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = async () => {
     if (!hit || !place || saving) return;

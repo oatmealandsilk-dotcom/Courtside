@@ -65,16 +65,18 @@ export default function SessionStatsSheet() {
     return () => sub.remove();
   }, [close]));
 
-  const { posts, users, currentUserId, sessions, sessionTags, detectedActivities, blockedIds, actions } = useApp();
+  const { posts, users, currentUserId, sessions, sessionTags, detectedActivities, blockedIds, ready, actions } = useApp();
   const post = posts.find((p) => p.id === id);
   // A post opened from a link may not be loaded yet: it is fetched once.
   const [looked, setLooked] = useState(!!post);
   useEffect(() => {
     if (post || !id) { setLooked(true); return undefined; }
+    // Opened from a link or reloaded, the page is up before the account: nothing can be asked for yet.
+    if (!ready) return undefined;
     let on = true;
     void Promise.resolve(actions.loadPost(id)).catch(() => undefined).finally(() => { if (on) setLooked(true); });
     return () => { on = false; };
-  }, [post, id, actions]);
+  }, [post, id, ready, actions]);
   // Editing goes to the log's own sheet; this one steps out of the way first.
   const edit = (sessionId: string) => { router.push({ pathname: '/log-session', params: { edit: sessionId } }); };
   const share = () => { if (post) router.push({ pathname: '/share-session', params: { post: post.id } }); };

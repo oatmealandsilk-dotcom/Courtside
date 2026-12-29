@@ -92,7 +92,7 @@ export default function CommentsSheet() {
   const { kind: rawKind, id = '', focus, at: atParam, reply: replyParam, stage: stageParam } = useLocalSearchParams<{ kind?: string; id?: string; focus?: string; at?: string; reply?: string; stage?: string }>();
   const kind = rawKind === 'hit' ? 'hit' : 'post';
   const key = stageKeyOf(kind, id);
-  const { comments, posts, stories, users, currentUserId, actions, isGuest } = useApp();
+  const { comments, posts, stories, users, currentUserId, actions, isGuest, ready } = useApp();
   // The comment it is opened at: the address's, or the one an alert was about.
   const { at, looking, asked } = useAskedAt(pageKey(toComments(kind, id)), atParam, (look, late) => findSaid(commentsOn({ comments }, id), look, users, late), [comments, users]);
   // The new comments feel (COMMENTS_V2: admins first): read once as the sheet opens, so it never changes under you.
@@ -269,10 +269,12 @@ export default function CommentsSheet() {
   const [looked, setLooked] = useState(exists);
   useEffect(() => {
     if (exists || kind !== 'post' || !id) { setLooked(true); return; }
+    // Opened from a link or reloaded, the page is up before the account: nothing can be asked for yet.
+    if (!ready) return;
     let on = true;
     void Promise.resolve(actions.loadPost(id)).catch(() => undefined).finally(() => { if (on) setLooked(true); });
     return () => { on = false; };
-  }, [exists, kind, id, actions]);
+  }, [exists, kind, id, ready, actions]);
   // New replies and comments arrive while the sheet is open.
   useEffect(() => (id ? actions.watchComments(id, kind) : undefined), [id, kind, actions]);
 

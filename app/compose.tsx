@@ -292,11 +292,12 @@ function Compose() {
   // Opened from a group's feed, the groups are read first.
   const [groupsRead, setGroupsRead] = useState(feedGroupsOn !== null);
   useEffect(() => {
-    if (!params.group || groupsRead) return;
+    // (Waits for the account: opened from a link or reloaded, the page is up before it.)
+    if (!params.group || groupsRead || !currentUserId) return;
     let on = true;
     void actions.loadFeedGroups().catch(() => undefined).finally(() => { if (on) setGroupsRead(true); });
     return () => { on = false; };
-  }, [params.group]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [params.group, currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
   const groupWaiting = !!shareTo && !groupsRead;
   const groupGone = !!shareTo && groupsRead && !feedGroups.some((g) => g.id === shareTo);
   // A group post stays out of everything public: no map court, never offered for CourtSide's Instagram.

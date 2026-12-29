@@ -140,7 +140,7 @@ export default function YourSessions() {
     return () => clearTimeout(t);
   }, [tagParam]);
   // Your tags asked for fresh, so a "Waiting" that has since been answered says so.
-  useEffect(() => { void actions.refreshSessionTags(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (currentUserId) void actions.refreshSessionTags(); }, [currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
   const taggedYou = useMemo(
     () => sessionTags.filter((t) => t.taggedId === currentUserId && t.status === 'pending' && !t.dropped && users.some((u) => u.id === t.taggerId)).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
     [sessionTags, currentUserId, users],
@@ -163,10 +163,12 @@ export default function YourSessions() {
   // app holds are all there is to go on.
   const [checked, setChecked] = useState(false);
   useEffect(() => {
+    // Opened from a link or reloaded, the page is up before the account is known: it waits for it.
+    if (!currentUserId) return undefined;
     let on = true;
     void actions.loadMySessionPosts().finally(() => { if (on) setChecked(true); });
     return () => { on = false; };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const waiting = useMemo(
     () => detectedActivities.filter((a) => a.userId === currentUserId && a.status === 'new' && sourceOn(a, flags)).sort((a, b) => b.startedAt.localeCompare(a.startedAt)),

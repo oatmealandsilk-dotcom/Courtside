@@ -4,7 +4,6 @@ import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { webHitArea } from '@/lib/webHitArea';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import * as Clipboard from 'expo-clipboard';
 
 import { Press } from '@/components/Press';
 import { DragSheet } from '@/components/DragSheet';
@@ -15,7 +14,8 @@ import { inviteLink, shortInviteLink } from '@/features/invite/referral';
 import { FRIENDS_LINE } from '@/features/invite/friendsWords';
 import { notKnownAdult } from '@/features/players/age';
 import * as haptics from '@/lib/haptics';
-import { shareOutside } from '@/lib/shareOutside';
+import { copyLink, shareOutside } from '@/lib/shareOutside';
+import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { colors, radius, spacing, typography, buttonShape } from '@/theme';
 import { shownName } from '@/features/people/shownName';
@@ -129,15 +129,22 @@ export default function Invite() {
   const shortCode = mode === 'affiliate' ? affiliate?.code : undefined;
   const link = shortCode ? shortInviteLink(shortCode) : currentUser ? inviteLink(currentUser.handle) : '';
   const share = async () => {
-    try { if ((await shareOutside('Hit with me on CourtSide', link)) !== null) haptics.commit(); } catch { /* the sheet was closed */ }
+    try {
+      const said = await shareOutside('Hit with me on CourtSide', link);
+      // Closed without sending: nothing happened.
+      if (said === null) return;
+      haptics.commit();
+      // A browser with no share sheet copied it instead: said, or the button seems to do nothing.
+      if (said) showToast({ title: said, icon: 'link-outline' });
+    } catch { /* the sheet was closed */ }
   };
-  const copy = async () => { await Clipboard.setStringAsync(link); haptics.tap(); setCopied(true); clearTimeout(copiedTimer.current); copiedTimer.current = setTimeout(() => setCopied(false), 1600); };
+  const copy = async () => { if (!(await copyLink(link))) { showToast({ title: `Copy this link: ${link}`, icon: 'link-outline' }); return; } haptics.tap(); setCopied(true); clearTimeout(copiedTimer.current); copiedTimer.current = setTimeout(() => setCopied(false), 1600); };
   // An affiliate's code, typed at "Invited by?": their short code when they
   // have one (migration 157), else their @handle (migration 80).
   const code = shortCode ?? currentUser?.handle ?? '';
   const copyCode = async () => {
     if (!code) return;
-    await Clipboard.setStringAsync(code);
+    if (!(await copyLink(code))) return;
     haptics.tap();
     setCopiedCode(true);
     clearTimeout(copiedCodeTimer.current);

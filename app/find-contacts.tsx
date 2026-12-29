@@ -45,7 +45,7 @@ const PAGE = 40;
  */
 export default function FindContacts() {
   const styles = useThemedStyles(styleDefinitions);
-  const { currentUser, followingIds, actions, prefs, users } = useApp();
+  const { currentUser, currentUserId, followingIds, actions, prefs, users } = useApp();
   // An iPhone or iPad (Apple's 5.1.1(iv), build 22 review, Nov 12): opening this page is the ask, so Apple's Contacts
   // question comes first, with nothing of CourtSide's own on the page before or behind it ('asking'). Allowed: the
   // word about what goes to the server and the button, as before, so nothing leaves the phone until that tap.
@@ -60,7 +60,7 @@ export default function FindContacts() {
   const [others, setOthers] = useState<PhoneContact[]>([]);
   const [shown, setShown] = useState(PAGE);
   const [hasPhone, setHasPhone] = useState(true);
-  useEffect(() => { void actions.myPhone().then((p) => setHasPhone(!!p)).catch(() => undefined); }, [actions]);
+  useEffect(() => { if (currentUserId) void actions.myPhone().then((p) => setHasPhone(!!p)).catch(() => undefined); }, [actions, currentUserId]);
 
   const run = async () => {
     setPhase('reading');
