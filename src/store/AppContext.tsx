@@ -19,6 +19,7 @@ import { setMoveInAdmin } from '@/features/motion/moveIn';
 import { computeStats, localDay, publicStreak, streakAtRisk } from '@/features/practice/stats';
 import { streakSeen } from '@/features/practice/streakFlame';
 import { planStreakReminder } from '@/features/practice/reminder';
+import { clearPlanReminders } from '@/features/aiCoach/planReminder';
 import { isMapCourtId } from '@/features/places/courtName';
 import { TERMS_VERSION } from '@/lib/legal';
 
@@ -4076,7 +4077,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
           setTimeout(() => { void markSnapshotOpened(me); }, 8000);
         })();
         loadRemote(me, data.session.user.email);
-      } else setState((prev) => ({ ...prev, authResolved: true }));
+      } else {
+        setState((prev) => ({ ...prev, authResolved: true }));
+        // Nobody is signed in here: an address a log out could not take off is let go of now.
+        if (!error) void forgetPushToken();
+      }
     }).catch(() => setState((prev) => ({ ...prev, authResolved: true })));
     remembered.then((savedAccounts) => { if (!cancelled) setState(withAccounts(savedAccounts)); });
     const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
@@ -4378,6 +4383,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const t = setTimeout(() => { void planStreakReminder(state.prefs.pushStreak ? streakAtRisk(me, state.sessions, state.posts, state.stories) : 0); }, 1500);
     return () => clearTimeout(t);
   }, [state.currentUserId, state.sessions, state.posts, state.stories, state.users, state.remoteLoaded, state.snapshotShown, state.prefs.pushStreak]);
+
+  // The account here has gone (logged out, deleted, ended from another device) or another took its place: the reminders this
+  // phone set for it go too, and the phone's alerts address if it is still on it. Never on an open with nobody here yet.
+  const lastHere = useRef<ID | null>(null);
+  useEffect(() => {
+    const was = lastHere.current;
+    lastHere.current = state.currentUserId;
+    if (!was || was === state.currentUserId) return;
+    void planStreakReminder(0);
+    void clearPlanReminders();
+    if (isSupabaseConfigured) void forgetPushToken();
+  }, [state.currentUserId]);
 
   // Your streak's number (never what is behind it) goes up for the flame
   // others see beside your name (migration 134): once the full load is in,

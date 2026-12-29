@@ -48,6 +48,8 @@ if (Platform.OS !== 'web') {
 }
 
 let currentToken: string | null = null;
+/** The same address, kept on the phone from one open to the next, so logging out always knows which one to take off. */
+const ADDRESS_KEY = 'courtside-push-address';
 
 export type PushState = 'on' | 'off' | 'unavailable';
 
@@ -68,7 +70,10 @@ export async function registerForPush({ ask = true }: { ask?: boolean } = {}): P
     let { status } = await Notifications.getPermissionsAsync();
     if (status === 'undetermined' && ask) status = (await Notifications.requestPermissionsAsync()).status;
     if (status !== 'granted') return 'off';
+    // A log out still being finished goes first, so it never takes off what is put on here.
+    await forgetting?.done;
     const token = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
+    await AsyncStorage.setItem(ADDRESS_KEY, token).catch(() => undefined);
     const { error } = await supabase.rpc('save_push_token', { t: token, p: Platform.OS });
     if (error) throw error;
     currentToken = token;
@@ -91,11 +96,46 @@ const NO_FIREBASE_KEY = 'courtside-push-no-firebase';
 /** The last alert tap that was opened, kept across the app reloading itself for an instant update. */
 const LAST_TAP_KEY = 'courtside-last-push-tap';
 
-/** Signing out: this phone stops getting that account's alerts. */
-export async function forgetPushToken() {
-  if (!currentToken || !supabase) return;
-  try { await supabase.from('push_tokens').delete().eq('token', currentToken); } catch { /* best effort */ }
+let forgetting: { asked: Promise<boolean>; done: Promise<void> } | null = null;
+
+/**
+ * Signing out: this phone stops getting that account's alerts. Waited for only as far as the server's answer: what the
+ * phone still has to do by itself holds up no log out.
+ */
+export async function forgetPushToken(): Promise<void> {
+  if (!supabase) return;
+  if (!forgetting) {
+    const asked = takeAddressOff();
+    const mine = { asked, done: asked.then(letGo).finally(() => { if (forgetting === mine) forgetting = null; }) };
+    forgetting = mine;
+  }
+  await forgetting.asked;
+}
+
+/** Whether the address came off the account. True too when there was none. */
+async function takeAddressOff(): Promise<boolean> {
+  const address = currentToken ?? await AsyncStorage.getItem(ADDRESS_KEY).catch(() => null);
   currentToken = null;
+  if (!address) return true;
+  try {
+    const { data, error } = await supabase!.from('push_tokens').delete().eq('token', address).select('token');
+    return !error && !!data?.length;
+  } catch { return false; }
+}
+
+/**
+ * Not taken off (no connection, say): the phone itself takes no alerts until someone logs in and it registers again. The
+ * library, left on, would register it by itself at the next open. An Android phone needs a connection for this too, so the
+ * address is only forgotten once it is done: until then the next open tries again.
+ */
+async function letGo(off: boolean): Promise<void> {
+  try {
+    if (!off) {
+      await Notifications.setAutoServerRegistrationEnabledAsync(false);
+      await Notifications.unregisterForNotificationsAsync();
+    }
+    await AsyncStorage.removeItem(ADDRESS_KEY);
+  } catch { /* tried again at the next open */ }
 }
 
 /** When an alert arrived, in milliseconds: an iPhone says it in seconds, Android in milliseconds. */
