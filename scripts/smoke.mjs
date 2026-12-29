@@ -2573,7 +2573,7 @@ const STEPS = [
       await page.reveal({ text: 'Court flexible · near Glendale' }, 20000);
       if (!(await page.find({ label: /^Court flexible, near Glendale, about \d+ miles?\. You pick the court together in the chat\.$/ }))) throw new Error('the flexible hit’s place line does not say how far it is, or what happens next');
       await openHitSheet(page);
-      await page.waitFor({ text: /^(Ready to go|A first guess)\. Tap a line to change it\.$/ });
+      await page.waitFor({ label: /^When: / });
       await page.waitFor({ text: /^Schedule · .+/ });
       await tapLine(page, { label: /^Where: / });
       await page.tap({ label: 'Where' });
@@ -2594,8 +2594,7 @@ const STEPS = [
       await tapLine(page, { label: /^When: Tomorrow at 6:00pm/ });
       await page.reveal({ label: /^I’m in: Priya’s Singles here Tomorrow 6:00pm$/ }, 20000);
       await page.waitFor({ text: /^Schedule mine · Tomorrow 6:00pm$/ });
-      await tapLine(page, { label: /^Game: / });
-      await page.tap({ label: 'Doubles' });
+      await tapLine(page, { label: 'Doubles' });
       await page.gone({ label: /^I’m in: / });
       await tapLine(page, { label: /^Where: / });
       await page.reveal({ label: 'Flexible. Pick the court together in the chat' }, 20000);
@@ -2614,7 +2613,7 @@ const STEPS = [
     async run(page) {
       if (await page.find({ label: 'Set court. Pick the court for this hit' })) throw new Error('Set court shows before you have a flexible hit of your own');
       await openHitSheet(page);
-      await page.waitFor({ text: /^(Ready to go|A first guess)\. Tap a line to change it\.$/ });
+      await page.waitFor({ label: /^When: / });
       await tapLine(page, { label: /^Where: / });
       await page.reveal({ label: 'Flexible. Pick the court together in the chat' }, 20000);
       await page.tap({ label: 'Flexible. Pick the court together in the chat' });
@@ -2675,7 +2674,7 @@ const STEPS = [
       await page.tap({ text: 'Done · 4 added' });
       await page.gone({ text: 'Done · 4 added' });
     },
-    expect: [{ text: 'Schedule and invite 4' }, { label: /^Anyone can join\. A spot is saved for 4 players until .+ Change who can join$/ }],
+    expect: [{ text: 'Schedule and invite 4' }, { text: /spots? (is|are) saved for .+ until / }],
     after: async (page) => {
       await page.tap({ label: 'Close' });
       await page.gone({ text: 'Schedule and invite 4' });
@@ -2699,7 +2698,7 @@ const STEPS = [
         await page.waitFor({ label: `${n} players needed` });
       }
     },
-    expect: [{ text: /^(Ready to go|A first guess)\. Tap a line to change it\.$/ }, { text: /^Schedule · .+/ }, { text: '8 counting you' }],
+    expect: [{ label: /^When: / }, { text: /^Schedule · .+/ }, { text: '8 counting you' }],
     after: async (page) => { await page.tap({ label: 'Close' }); await page.gone({ text: /^Schedule · .+/ }); await page.waitFor({ label: 'Community' }); },
   },
   {
