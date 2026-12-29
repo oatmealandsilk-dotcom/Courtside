@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
@@ -148,6 +148,8 @@ export function TapPick({ count, title, startAt, system, rating, picked, years, 
     : whole === null
       ? UTRS.map((n) => ({ key: `u${n}`, text: String(n), label: `UTR ${n}`, on: picked && system === 'UTR' && Math.floor(rating) === n, pick: () => openWhole(n) }))
       : tenthsOf(whole).map((n) => ({ key: `t${n}`, text: n.toFixed(1), label: `UTR ${n.toFixed(1)}`, on: isMine('UTR', n), pick: () => give('UTR', n) }));
+  // Small phones: lower numbers, so the note and Continue fit under them without the title sliding under the Back arrow.
+  const short = useWindowDimensions().height < 640;
   // On a short screen the note and Continue start below the edge: the page moves down to them.
   const scroller = useRef<ScrollView>(null);
   useEffect(() => { if (!held) return; const t = setTimeout(() => scroller.current?.scrollToEnd({ animated: !still }), 60); return () => clearTimeout(t); }, [held, still]);
@@ -180,7 +182,7 @@ export function TapPick({ count, title, startAt, system, rating, picked, years, 
           ) : null}
           {at === 'level' && way !== 'words' ? (
             <Animated.View key={`${way}${whole}`} entering={rise(1)} style={styles.answers}>
-              <Numbers cells={cells} across={way === 'UTR' && whole !== null ? 5 : 4} tall={way === 'UTR' && whole === null ? 62 : 85} />
+              <Numbers cells={cells} across={way === 'UTR' && whole !== null ? 5 : 4} tall={way === 'UTR' && whole === null ? 62 : short ? 62 : 85} />
               {held ? (
                 <View style={styles.held}>
                   {note ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.note}>{note}</Text> : null}
