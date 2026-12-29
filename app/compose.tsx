@@ -1789,6 +1789,8 @@ function Compose() {
       // "Trim or edit" on one already chosen (returning) keeps it as it was.
       if (opened || liveOnly) { if (!returning) { setMedia(null); setPicked(null); setAlbum([]); } setStage('form'); return; }
       if (params.mode === 'story') { setStage('library'); return; }
+      // The + menu's Post: the photo was picked on the post's own page, so back is that page, its words kept.
+      if (steps && mode === 'post') { setMedia(null); setPicked(null); setEdit({}); setAlbum([]); setStage('form'); return; }
       setStage('choose');
       // Picking again starts the carousel again too.
       setAlbum([]);
@@ -2361,7 +2363,7 @@ function Compose() {
             {plainFirst ? stepPreview(
               <PostWriting ref={writer} noTitle look="card" bodyLines={2} bodyLabel="Caption" bodyHint="Write a caption…" title="" onTitle={noTitle} titleHint="" titleMax={0}
                 body={body} onBody={setBody} bodyMax={POST_MAX} onWriting={setWritingNow} />,
-              <PhotoPlace onPhoto={() => { void openDevice('all', SEVERAL_PHOTOS_EVERYWHERE); }} busy={preparing} done={prepDone} />,
+              <PhotoPlace needed onPhoto={() => { void openDevice('all', SEVERAL_PHOTOS_EVERYWHERE); }} busy={preparing} done={prepDone} />,
             ) : null}
             {plainFirst && pickError ? <Text style={[styles.pickError, styles.addMediaError]}>{pickError}</Text> : null}
             {withThumb || plainFirst ? null : <View style={styles.stage}>
