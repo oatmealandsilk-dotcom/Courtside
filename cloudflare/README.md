@@ -27,6 +27,11 @@ is needed.
 Paste the new `share-worker.js` over the old one in the same editor and click
 **Deploy**. Nothing else changes.
 
+A shared profile's picture is drawn by `supabase/functions/profile-card`. Going
+live in this order, or profile links show no picture for a while: the website
+(it carries that program's fonts, `public/profile-card/`), then the Supabase
+function, then this file.
+
 # Straight into the app (courtsidebase.com links, Nov 27)
 
 What it is for: a link like `courtsidebase.com/?ref=ig` today stops on a small
