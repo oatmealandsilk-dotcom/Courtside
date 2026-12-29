@@ -5535,7 +5535,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const saving = audience === 'save_spot';
         const took = await (saving ? remote.saveSpots(hit.id, invite) : remote.inviteToHit(hit.id, invite)).catch(() => null);
         onTook?.(took);
-        unsent = !took || (!took.length && !saving && !includeGroups && !rest.forGroup);
+        unsent = !rest.forGroup && (!took || (!took.length && !saving && !includeGroups));
         if (rest.forGroup) {
           if (!took) showToast({ title: 'Your hit is up, but the invites didn’t go', body: 'Your group can still see it and join.', icon: 'alert-circle-outline', href: popUp.hitUp(hit.id) });
         } else if (took) setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hit.id ? { ...h, invitedIds: took, ...(saving ? { savedFor: took.length } : {}) } : h)) }));
