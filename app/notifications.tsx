@@ -16,7 +16,7 @@ import { FollowPill } from '@/components/FollowPill';
 import { TileCover } from '@/components/TileCover';
 import { BrandMark } from '@/components/BrandMark';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { duration, relativeTime } from '@/lib/format';
+import { duration, relativeTime, tightTimes } from '@/lib/format';
 import { fromWho, shortDay } from '@/features/activity/format';
 import { allTennis, foundBursts, foundLine, foundTitle } from '@/features/activity/found';
 import { tagState, yourResult } from '@/features/activity/sessionTags';
@@ -236,7 +236,7 @@ function reviewAsk(preview: string | undefined): { who: string; thing: string } 
  */
 function hitWords(kind: NotificationKind, preview: string | undefined): string | undefined {
   if (!preview || (kind !== 'hit-called-off' && kind !== 'hit-left' && kind !== 'hit-changed')) return preview;
-  return preview.charAt(0).toUpperCase() + preview.slice(1);
+  return tightTimes(preview.charAt(0).toUpperCase() + preview.slice(1));
 }
 
 /** Which heading a row sits under: new ones first, then by how long ago. */
@@ -959,7 +959,9 @@ function NotificationsBody() {
             // The time ends the preview only while both fit on one line (measured, below). Past that it left a line that began
             // with the dot ("· 1h"), so then it has its own line.
             const timeCut = timeInline && !!cutTimes[group.key];
-            const after = timeInline && !timeCut && group.kind !== 'weekly-recap' ? ` · ${when}` : '';
+            // Said once when a tag's words already end on that same day ("Accepted · Practice · Dec 24").
+            const saysWhen = !!tag && shortDay(tag.day) === when;
+            const after = timeInline && !timeCut && !saysWhen && group.kind !== 'weekly-recap' ? ` · ${when}` : '';
             const probe = (words: string, lines: number) => (timeInline && group.kind !== 'weekly-recap'
               ? <FitsWithTime words={words} after={` · ${when}`} lines={lines} style={onRow ? styles.previewOn : styles.preview} onFit={(fits) => noteTimeFit(group.key, fits)} />
               : null);

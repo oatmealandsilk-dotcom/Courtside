@@ -1,6 +1,7 @@
 import { PRESS_DIM } from '@/theme/press';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { PickBox, PickMark } from '@/components/PickEase';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Toggle } from '@/components/ui';
@@ -38,16 +39,16 @@ export function JoinChoice({ ask, onChange }: { ask: boolean; onChange: (ask: bo
             onPress={() => { if (!on) { haptics.tap(); onChange(o.ask); } }}
             style={({ pressed }) => [styles.card, on && styles.cardOn, pressed && !on && styles.pressed]}
           >
-            <View style={[styles.icon, on && styles.iconOn]}>
+            <PickBox style={[styles.icon, on && styles.iconOn]}>
               <Ionicons name={o.icon} size={20} color={on ? colors.brandInk : colors.textMuted} />
-            </View>
+            </PickBox>
             <View style={styles.words}>
               <Text style={styles.title}>{o.title}</Text>
               <Text style={styles.line}>{o.line}</Text>
             </View>
-            <View style={[styles.radio, on && styles.radioOn]}>
-              {on ? <Ionicons name="checkmark" size={14} color={colors.brandInk} /> : null}
-            </View>
+            <PickBox style={[styles.radio, on && styles.radioOn]}>
+              <PickMark on={on}><Ionicons name="checkmark" size={14} color={colors.brandInk} /></PickMark>
+            </PickBox>
           </Pressable>
         );
       })}

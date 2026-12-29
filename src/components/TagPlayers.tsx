@@ -1,6 +1,7 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { PickBox, PickMark } from '@/components/PickEase';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Press } from '@/components/Press';
@@ -116,7 +117,7 @@ export function TagPlayers({ tagged, onChange, variant = 'button', line = false,
           <Text style={styles.tagHandle}>@{user.handle}{sub ? ` · ${sub}` : ''}</Text>
         </View>
         {lockedOut ? <View style={styles.lockBox}><Ionicons name="lock-closed-outline" size={16} color={colors.textFaint} /></View>
-          : <View style={[styles.check, on && styles.checkOn, off && styles.dim]}>{on ? <Ionicons name="checkmark" size={15} color={colors.brandInk} /> : null}</View>}
+          : <PickBox style={[styles.check, on && styles.checkOn, off && styles.dim]}><PickMark on={on}><Ionicons name="checkmark" size={15} color={colors.brandInk} /></PickMark></PickBox>}
       </Press>
     );
   });

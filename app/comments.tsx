@@ -605,9 +605,9 @@ export default function CommentsSheet() {
         >
           <Animated.View style={sendStyle}>
             <Pressable accessibilityRole="button" accessibilityLabel="Post comment" disabled={!canSend} onPress={send} style={({ pressed }) => [styles.target, pressed && { transform: [{ scale: PRESS_SHRINK }] }]}>
-              <View style={[inside ? styles.sendInside : styles.send, !canSend && { opacity: 0.4 }]}>
-                <BrandWash />
-                <Ionicons name="arrow-up" size={inside ? 17 : 19} color={colors.brandInk} />
+              <View style={[inside ? styles.sendInside : styles.send, !canSend && styles.sendOff]}>
+                {canSend ? <BrandWash /> : null}
+                <Ionicons name="arrow-up" size={inside ? 17 : 19} color={canSend ? colors.brandInk : colors.textFaint} />
               </View>
             </Pressable>
           </Animated.View>
@@ -632,9 +632,9 @@ export default function CommentsSheet() {
             <Animated.View key="send" entering={kind === 'post' ? ZoomIn.duration(160) : undefined} exiting={kind === 'post' ? ZoomOut.duration(110) : undefined} style={[StyleSheet.absoluteFill, styles.center]}>
               <Animated.View style={sendStyle}>
                 <Pressable accessibilityRole="button" accessibilityLabel="Post comment" disabled={!canSend} onPress={send} style={({ pressed }) => [styles.target, pressed && { transform: [{ scale: PRESS_SHRINK }] }]}>
-                  <View style={[inside ? styles.sendInside : styles.send, !canSend && { opacity: 0.4 }]}>
-                    <BrandWash />
-                    <Ionicons name="arrow-up" size={inside ? 17 : 19} color={colors.brandInk} />
+                  <View style={[inside ? styles.sendInside : styles.send, !canSend && styles.sendOff]}>
+                    {canSend ? <BrandWash /> : null}
+                    <Ionicons name="arrow-up" size={inside ? 17 : 19} color={canSend ? colors.brandInk : colors.textFaint} />
                   </View>
                 </Pressable>
               </Animated.View>
@@ -952,6 +952,8 @@ const styleDefinitions = StyleSheet.create({
   // The same two round buttons as the message box: a quiet one for the photo (like the mic there), the green one to send.
   photoButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   photoPressed: { backgroundColor: colors.surfaceAlt },
+  // Nothing written yet: the quiet grey every waiting button wears.
+  sendOff: { backgroundColor: colors.surfaceAlt, boxShadow: 'none', shadowOpacity: 0, elevation: 0 },
   send: { width: 40, height: 40, borderRadius: radius.pill, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center', ...brandShadow },
   // Comments like Instagram (look): a centred title over a hairline, the × quiet at the right.
   headerLook: { alignItems: 'center', justifyContent: 'center', minHeight: 44, paddingHorizontal: 56, paddingBottom: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },

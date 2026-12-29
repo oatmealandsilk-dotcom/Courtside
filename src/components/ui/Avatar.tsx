@@ -64,6 +64,9 @@ export function quietTints(): string[] {
   return [colors.avatarTint1, colors.avatarTint2, colors.avatarTint3, colors.avatarTint4, colors.avatarTint5, colors.avatarTint6];
 }
 
+/** Smaller than this, a face says one letter: two were specks, and the next face in a row sliced the second. */
+const SMALL_FACE = 30;
+
 interface Props {
   uri?: string;
   name: string;
@@ -125,7 +128,7 @@ export const Avatar = React.memo(function Avatar({ uri, name, seed, size = 40, s
       ]}
     >
       {/* White initials where white reads on the fill, else black: white alone fell to 1.5:1 on New York's yellow. */}
-      {plain ? null : <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.label, quietInk ? { fontSize: size * 0.36, color: colors.text, ...font('500') } : { fontSize: size * 0.38, color: inkOn(fill) }]}>{initials(name)}</Text>}
+      {plain ? null : <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.label, quietInk ? { fontSize: size * (size < SMALL_FACE ? 0.44 : 0.36), color: colors.text, ...font('500') } : { fontSize: size * 0.38, color: inkOn(fill) }]}>{size < SMALL_FACE ? initials(name).slice(0, 1) : initials(name)}</Text>}
       {/* Kept in memory too ("memory-disk"; the iPhone's own default is the disk alone): a face already seen is drawn at
           once, not read again from the disk with the initials showing meanwhile. A changed photo has a new address. */}
       {photo && <ExpoImage source={{uri:photo}} accessibilityLabel={`${name} profile photo`} contentFit="cover" cachePolicy="memory-disk" recyclingKey={photo} style={{position:"absolute",width:size,height:size,borderRadius:size/2}}/>}

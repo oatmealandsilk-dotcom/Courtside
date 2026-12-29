@@ -18,7 +18,7 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { createContext, startTransition, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { slidePagesTo } from '@/features/navigation/pageSlide';
 import { pressV2On, tapFastOn, useTapFast } from '@/features/navigation/pressV2';
-import { Platform, ScrollView, TextInput, Pressable, StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
+import { Platform, ScrollView, TextInput, Pressable, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import { TextBox } from '@/components/ui/TextBox';
 import { router } from 'expo-router';
 
@@ -356,8 +356,9 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   const [search, setSearch] = useState('');
   const [searching, setSearching] = useState(false);
   const searchInput = useRef<TextInput | null>(null);
-  // At a large phone text size the full example would be cut off in the box: a shorter one then.
-  const largeText = useLargeText();
+  // At a large phone text size, or on the smallest phones, the full example would be cut off in the box: a shorter one then.
+  const { width: windowW } = useWindowDimensions();
+  const largeText = useLargeText() || windowW < 360;
   /** Out of the search: the box cleared, the keyboard away, the page back at the top (the map). */
   const cancelSearch = () => {
     setSearch('');
@@ -1248,6 +1249,8 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
     <View ref={growRef} collapsable={false} style={styles.growHost}>
     <Screen memoryKey="discuss" wash scroll={false} scrollsInside padded={false} unconstrained slimTop={topBarSlim} fadeTop={topFade && DISCUSSIONS_IN_FEED} slimRowHold={!isGuest}
       title="Community"
+      // On a computer the title lines up with the page under it (postWide), not with the usual narrower column.
+      column={wideNow.column || undefined}
       // (headingTweaks TOP_TIGHT: less room under the title, for the map.)
       headerBelow={TOP_TIGHT_ON ? TOP_TIGHT_BELOW : undefined}
       right={isGuest ? <GuestSignIn floating={floatTop} /> : (topBarSlim && isPhone) || floatTop ? <>

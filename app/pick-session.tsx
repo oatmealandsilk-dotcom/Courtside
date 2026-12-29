@@ -93,7 +93,7 @@ export default function PickSession() {
   // Said once, under the title, where it is read before a row is tapped.
   const unlogged = list.some((p) => needsLogging(p) && !postOf(p, posted));
   const header = unlogged
-    ? <SheetTitle title="Add session stats" line="Your last two weeks. Adding one you haven’t logged logs it too, for your streak." lines={2} onClose={close} />
+    ? <SheetTitle title="Add session stats" line="Your last two weeks. Adding one you haven’t logged logs it too." lines={2} onClose={close} />
     : <SheetTitle title="Add session stats" line="Your sessions from the last two weeks" onClose={close} />;
 
   return (

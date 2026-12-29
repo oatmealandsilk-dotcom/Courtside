@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { Press } from '@/components/Press';
 import { SwipePressable } from '@/components/SwipePressable';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -156,9 +157,9 @@ function FirstWeekCard({ steps, done, fresh, follows, adult, onClose }: { steps:
           <Text style={styles.sub}>{all ? 'Your feed and map are filling up.' : 'A few ways to meet players here.'}</Text>
         </View>
         <Text style={styles.count}>{count}/{steps.length}</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close your first week list" hitSlop={10} onPress={onClose} style={styles.close}>
+        <Press accessibilityRole="button" accessibilityLabel="Close your first week list" hitSlop={10} onPress={onClose} style={styles.close}>
           <Ionicons name="close" size={16} color={colors.textMuted} />
-        </Pressable>
+        </Press>
       </View>
       <View style={styles.bar} onLayout={(e) => setBarW(e.nativeEvent.layout.width)}>
         <Reanimated.View style={[styles.barFill, fillStyle]} />

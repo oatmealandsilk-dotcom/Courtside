@@ -2,6 +2,7 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { plainList } from '@/components/plain/settingsCard';
 import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { PickBox, PickMark } from '@/components/PickEase';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { goBack } from '@/lib/goBack';
 
@@ -65,7 +66,7 @@ export default function AutoLogSharing() {
                 <Text style={styles.rowDetail}>{AUDIENCE_LINE[c]}</Text>
               </View>
               {busy === c ? <ActivityIndicator size="small" color={colors.textMuted} /> : (
-                <View style={[styles.radio, on && styles.radioOn]}>{on ? <View style={styles.radioDot} /> : null}</View>
+                <PickBox style={[styles.radio, on && styles.radioOn]}><PickMark on={on}><View style={styles.radioDot} /></PickMark></PickBox>
               )}
             </Pressable>
           );

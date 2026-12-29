@@ -107,7 +107,7 @@ function metaOf(post: Post): string {
 /** "Added to <session>" stays this long on show before the card folds away: time to see the tick and read the words. */
 const DONE_HOLD_MS = 1200;
 /** The tick's arrival: a spring with a touch of give, the one bit of play in the card. */
-const TICK_SPRING = { duration: 420, dampingRatio: 0.6 } as const;
+const TICK_SPRING = { duration: 380, dampingRatio: 1 } as const;
 
 /**
  * The proofs' handle on the card, in demo builds only (no backend): "hold" puts it away as "You're at <court>?" coming

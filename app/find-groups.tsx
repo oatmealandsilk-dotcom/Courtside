@@ -1,6 +1,7 @@
 import { PRESS_DIM } from '@/theme/press';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Fold } from '@/components/ui/Fold';
 import { Press } from '@/components/Press';
 import { TextBox } from '@/components/ui/TextBox';
 import { router } from 'expo-router';
@@ -241,7 +242,7 @@ export default function FindGroups() {
         {off ? failed : (
           <>
             {/* Invites waiting for you (migration 181) sit above your groups, before the slots. */}
-            {!searchOpen ? <GroupInvitesSection onOpen={go} /> : null}
+            <Fold open={!searchOpen && feedGroupInvites.length > 0} gap={spacing.xl}><GroupInvitesSection onOpen={go} invites={feedGroupInvites} /></Fold>
             {!searchOpen ? (
               <Slots
                 groups={feedGroups}

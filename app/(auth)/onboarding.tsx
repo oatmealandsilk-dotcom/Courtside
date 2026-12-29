@@ -1,6 +1,8 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { PickBox, PickMark } from '@/components/PickEase';
+import { Press } from '@/components/Press';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/goBack';
 import { useAndroidBack } from '@/lib/androidBack';
@@ -229,6 +231,8 @@ function OnboardingSteps() {
   // is where this visit starts, so it offers Cancel as the first step does, not Back to a step never come through
   // (sweep Dec 15). Steps reached from it with Next keep Back.
   const [openedOn] = useState(step);
+  // Come from the Tournaments page to change that one thing: it is named for it, with no count of steps never asked for.
+  const tournamentOnly = editing && openedOn === 4 && step === 4;
   const firstHere = position <= 0 || (editing && step === openedOn);
   // Joining (not changing saved answers): one step count across all of setup, and setup's shared buttons (Oct 20 sweep).
   const setupRun = !editing && !forCoach && params.from !== 'profile';
@@ -681,9 +685,9 @@ function OnboardingSteps() {
         {FOUND_VIA.map((o) => {
           const on = foundVia === o.value;
           return (
-            <Pressable key={o.value} accessibilityRole="radio" accessibilityState={{ selected: on, checked: on }} accessibilityLabel={o.label} onPress={() => pickFoundVia(o.value)} style={[styles.chip, on && styles.chipOn]}>
+            <Press key={o.value} accessibilityRole="radio" accessibilityState={{ selected: on, checked: on }} accessibilityLabel={o.label} onPress={() => pickFoundVia(o.value)} style={[styles.chip, on && styles.chipOn]}>
               <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.chipText, on && { color: colors.brandInk }]}>{o.label}</Text>
-            </Pressable>
+            </Press>
           );
         })}
       </View>
@@ -704,9 +708,9 @@ function OnboardingSteps() {
         {FOUND_VIA.map((o) => {
           const on = foundVia === o.value;
           return (
-            <Pressable key={o.value} accessibilityRole="radio" accessibilityState={{ selected: on, checked: on }} accessibilityLabel={o.label} onPress={() => pickFoundVia(o.value)} style={[styles.v2Chip, styles.v2GridChip, on && styles.v2ChipOn]}>
+            <Press key={o.value} accessibilityRole="radio" accessibilityState={{ selected: on, checked: on }} accessibilityLabel={o.label} onPress={() => pickFoundVia(o.value)} style={[styles.v2Chip, styles.v2GridChip, on && styles.v2ChipOn]}>
               <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.v2ChipText, styles.v2GridText, on && { color: colors.brandInk }]}>{o.label}</Text>
-            </Pressable>
+            </Press>
           );
         })}
       </View>
@@ -777,9 +781,9 @@ function OnboardingSteps() {
       </View>
       <View style={styles.v2NoteRow}>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.v2Note, { flex: 1 }]}>{ratingValid ? band.label : ratingText.trim() ? `Enter ${scale.min.toFixed(1)}–${scale.max.toFixed(1)}` : ''}</Text>
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: levelsOpen }} accessibilityLabel="Not sure of your rating? Pick your level" hitSlop={NOT_SURE_SLOP} style={NOT_SURE_HIT} onPress={() => { haptics.tap(); setLevelsOpen((o) => !o); }}>
+        <Press reach={false} accessibilityRole="button" accessibilityState={{ expanded: levelsOpen }} accessibilityLabel="Not sure of your rating? Pick your level" hitSlop={NOT_SURE_SLOP} style={NOT_SURE_HIT} onPress={() => { haptics.tap(); setLevelsOpen((o) => !o); }}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2NotSure}>{levelsOpen ? 'Close' : 'Not sure?'}</Text>
-        </Pressable>
+        </Press>
       </View>
       {/* Dec 22 polish: a shut Collapse still takes the section's 8pt gap, so the two shut ones under "Not sure?"
           left 16pt of air nobody could see the reason for (Years playing sat further down than Rating sat under
@@ -810,9 +814,9 @@ function OnboardingSteps() {
         <View style={styles.v2YearBox}>
           <Field accessibilityLabel="How many years have you played?" placeholder="e.g. 5" value={yearsText} onChangeText={typeYears} keyboardType="number-pad" selectTextOnFocus />
         </View>
-        <Pressable accessibilityRole="button" accessibilityState={{ selected: underOne }} accessibilityLabel="Less than 1 year" onPress={pickUnderOne} style={[styles.v2Chip, underOne && styles.v2ChipOn]}>
+        <Press accessibilityRole="button" accessibilityState={{ selected: underOne }} accessibilityLabel="Less than 1 year" onPress={pickUnderOne} style={[styles.v2Chip, underOne && styles.v2ChipOn]}>
           <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.v2ChipText, underOne && { color: colors.brandInk }]}>Less than 1</Text>
-        </Pressable>
+        </Press>
       </View>
       {yearNoteV2 ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2Note} accessibilityLiveRegion="polite">{yearNoteV2}</Text> : null}
     </View>
@@ -833,9 +837,9 @@ function OnboardingSteps() {
       ) : asksInviter && inviter?.canSet ? (
         <View style={styles.v2Section}>
           {inviteShown ? null : (
-            <Pressable accessibilityRole="button" accessibilityLabel="Invited by someone?" hitSlop={8} onPress={() => { haptics.tap(); setInviteOpen(true); }} style={[styles.v2InviteLink, INVITE_HIT]}>
+            <Press reach={false} accessibilityRole="button" accessibilityLabel="Invited by someone?" hitSlop={8} onPress={() => { haptics.tap(); setInviteOpen(true); }} style={[styles.v2InviteLink, INVITE_HIT]}>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2QuietLink}>Invited by someone?</Text>
-            </Pressable>
+            </Press>
           )}
           <Collapse open={inviteShown}>
             <Field
@@ -1082,17 +1086,18 @@ function OnboardingSteps() {
       {/* Setup's faint court wash (round 2), drawn once behind the whole page: it stays still while the steps move over it. */}
       {setupRun && ONBOARDING_V2 ? <Wash height={setupLook.wash.height} strength={setupLook.wash.strength} /> : null}
       <View style={[styles.head, v2 && styles.v2Narrow]}>
-        {setupRun ? <View style={v2 ? styles.v2Progress : styles.progress}><SetupProgress count={setupCount} /></View> : ratingOnly ? null : (
+        {setupRun ? <View style={v2 ? styles.v2Progress : styles.progress}><SetupProgress count={setupCount} /></View> : ratingOnly || tournamentOnly ? null : (
           <View style={styles.track}>
             <Animated.View style={[styles.fill, { transform: [{ scaleX: progress }] }]} />
           </View>
         )}
         <View style={styles.headRow}>
-          <Reanimated.Text key={ratingOnly ? 'rating' : STEPS[step].title} entering={stepIn} exiting={STEP_OUT} maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>{ratingOnly ? 'Your rating' : STEPS[step].title}</Reanimated.Text>
-          {ratingOnly || setupRun ? null : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.stepLabel}>{position + 1} / {order.length}</Text>}
+          <Reanimated.Text key={ratingOnly ? 'rating' : tournamentOnly ? 'tournament' : STEPS[step].title} entering={stepIn} exiting={STEP_OUT} maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>{ratingOnly ? 'Your rating' : tournamentOnly ? 'Next tournament' : STEPS[step].title}</Reanimated.Text>
+          {ratingOnly || tournamentOnly || setupRun ? null : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.stepLabel}>{position + 1} / {order.length}</Text>}
         </View>
         {v2 && v2Leads[step] ? <Reanimated.Text key={v2Leads[step]} entering={stepIn} exiting={STEP_OUT} maxFontSizeMultiplier={TextScale.CARD} style={styles.v2Lead}>{v2Leads[step]}</Reanimated.Text>
           : ratingOnly ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>NTRP or UTR, whichever you know. It shows on your profile.</Text>
+          : tournamentOnly ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>Your training plan builds up to it.</Text>
           : STEPS[step].lead ? <Reanimated.Text key={STEPS[step].lead} entering={stepIn} exiting={STEP_OUT} maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>{STEPS[step].lead}</Reanimated.Text> : null}
       </View>
 
@@ -1154,9 +1159,9 @@ function OnboardingSteps() {
               </View>
               <View style={styles.noteRow}>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.note, { flex: 1 }]}>{ratingValid ? band.label : ratingText.trim() ? `Enter ${scale.min.toFixed(1)}–${scale.max.toFixed(1)}` : 'Add your rating to continue.'}</Text>
-                <Pressable accessibilityRole="button" accessibilityState={{ expanded: levelsOpen }} accessibilityLabel="Not sure of your rating? Pick your level" hitSlop={OLD_NOT_SURE_SLOP} style={OLD_NOT_SURE_HIT} onPress={() => { haptics.tap(); setLevelsOpen((o) => !o); }}>
+                <Press reach={false} accessibilityRole="button" accessibilityState={{ expanded: levelsOpen }} accessibilityLabel="Not sure of your rating? Pick your level" hitSlop={OLD_NOT_SURE_SLOP} style={OLD_NOT_SURE_HIT} onPress={() => { haptics.tap(); setLevelsOpen((o) => !o); }}>
                   <Text style={styles.notSure}>{levelsOpen ? 'Close' : 'Not sure?'}</Text>
-                </Pressable>
+                </Press>
               </View>
               {/* Dec 22 polish: the two shut folds took the step's 16pt gap each (32pt of empty page between "Not sure?" and
                   the years). Held together with the gap taken back, each carries its own 16 inside: open, as before. */}
@@ -1191,9 +1196,9 @@ function OnboardingSteps() {
                       selectTextOnFocus
                     />
                   </View>
-                  <Pressable accessibilityRole="button" accessibilityState={{ selected: underOne }} accessibilityLabel="Less than 1 year" onPress={pickUnderOne} style={[styles.chip, underOne && styles.chipOn]}>
+                  <Press accessibilityRole="button" accessibilityState={{ selected: underOne }} accessibilityLabel="Less than 1 year" onPress={pickUnderOne} style={[styles.chip, underOne && styles.chipOn]}>
                     <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.chipText, underOne && { color: colors.brandInk }]}>Less than 1</Text>
-                  </Pressable>
+                  </Press>
                 </View>
               </Group>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.note} accessibilityLiveRegion="polite">{yearNote}</Text>
@@ -1226,7 +1231,7 @@ function OnboardingSteps() {
             <>
               <Group label="Style of play">
                 <View style={styles.list}>
-                  <Pressable accessibilityRole="button" accessibilityState={{ expanded: styleOpen }} accessibilityLabel="Style of play" onPress={() => setStyleOpen((o) => !o)} style={styles.dropdown}>
+                  <Press accessibilityRole="button" accessibilityState={{ expanded: styleOpen }} accessibilityLabel="Style of play" onPress={() => setStyleOpen((o) => !o)} style={styles.dropdown}>
                     <View style={{ flex: 1 }}>
                       {styleNow ? (
                         <>
@@ -1239,7 +1244,7 @@ function OnboardingSteps() {
                     <Animated.View style={{ transform: [{ rotate: chevronTurn.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '180deg'] }) }] }}>
                       <Ionicons name="chevron-down" size={16} color={colors.textMuted} />
                     </Animated.View>
-                  </Pressable>
+                  </Press>
                   {/* The other styles ease open underneath rather than popping in. */}
                   <Collapse open={styleOpen}>
                     {PLAY_STYLES.filter((p) => p.value !== playStyle).map((p) => (
@@ -1289,9 +1294,9 @@ function OnboardingSteps() {
                 {GOAL_IDEAS.map((idea) => {
                   const on = goalOne === idea;
                   return (
-                    <Pressable key={idea} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => { haptics.tap(); setGoalOne(on ? '' : idea); }} style={[styles.chip, on && styles.chipOn]}>
+                    <Press key={idea} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => { haptics.tap(); setGoalOne(on ? '' : idea); }} style={[styles.chip, on && styles.chipOn]}>
                       <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.chipText, on && { color: colors.brandInk }]}>{idea}</Text>
-                    </Pressable>
+                    </Press>
                   );
                 })}
               </View>
@@ -1300,7 +1305,7 @@ function OnboardingSteps() {
 
           {step === 4 ? (
             <>
-              <Field label="Next tournament" value={tournamentName} onChangeText={setTournamentName} />
+              <Field label={tournamentOnly ? 'Name' : 'Next tournament'} value={tournamentName} onChangeText={setTournamentName} />
               <Group label="Starts in">
                 {/* The smaller words: the calm look's own cut "2 months" short in a phone's browser. */}
                 <SegmentedControl<string> calm small
@@ -1375,16 +1380,16 @@ function OnboardingSteps() {
           {editing ? (
             <>
               {!last ? (
-                <Pressable accessibilityRole="button" accessibilityLabel="Next step" onPress={() => void next()} style={styles.skip}>
+                <Press accessibilityRole="button" accessibilityLabel="Next step" onPress={() => void next()} style={styles.skip}>
                   <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.skipText}>Next</Text>
-                </Pressable>
+                </Press>
               ) : null}
               <Button label="Save" disabled={!canContinue && !ratingMissing} dim={ratingMissing} onPress={ratingMissing ? askLevel : finish} />
             </>
           ) : STEPS[step].skip ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Skip this step" onPress={skipStep} style={styles.skip}>
+            <Press accessibilityRole="button" accessibilityLabel="Skip this step" onPress={skipStep} style={styles.skip}>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.skipText}>Skip</Text>
-            </Pressable>
+            </Press>
           ) : null}
           {editing ? null : <Button label={last ? 'Finish' : 'Continue'} disabled={!canContinue && !ratingMissing} dim={ratingMissing} onPress={() => (ratingMissing ? askLevel() : last ? finish() : void next())} />}
         </View>
@@ -1424,9 +1429,9 @@ function Row({ label, detail, selected, first, onPress, check }: { label: string
         {detail ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowDetail}>{detail}</Text> : null}
       </View>
       {check ? (selected ? <Ionicons name="checkmark" size={20} color={colors.brand} /> : null) : (
-        <View style={[styles.radio, selected && styles.radioOn]}>
-          {selected ? <View style={styles.radioDot} /> : null}
-        </View>
+        <PickBox style={[styles.radio, selected && styles.radioOn]}>
+          <PickMark on={selected}><View style={styles.radioDot} /></PickMark>
+        </PickBox>
       )}
     </Pressable>
   );

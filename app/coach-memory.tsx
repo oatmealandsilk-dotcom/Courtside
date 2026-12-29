@@ -9,7 +9,7 @@ import { fetchCoachMemory, clearCoachMemory, type CoachMemory } from '@/data/api
 import { useAiCoachOn } from '@/features/aiCoach/switch';
 import { useAiCoachConsent } from '@/features/aiCoach/consent';
 import { CourtSpinner } from '@/components/CourtSpinner';
-import { relativeTime } from '@/lib/format';
+import { relativeAgo } from '@/lib/format';
 import { confirm } from '@/lib/confirm';
 import { colors, radius, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
@@ -114,7 +114,7 @@ function CoachMemoryScreen() {
             <View style={styles.card}>
               <Text style={styles.cardTitle}>Notes</Text>
               <Text style={styles.summary}>{memory.summary}</Text>
-              {memory.updatedAt ? <Text style={styles.meta}>Updated {relativeTime(memory.updatedAt)}</Text> : null}
+              {memory.updatedAt ? <Text style={styles.meta}>Updated {relativeAgo(memory.updatedAt)}</Text> : null}
             </View>
           ) : null}
           <Text style={styles.cardTitle}>Recent conversation</Text>

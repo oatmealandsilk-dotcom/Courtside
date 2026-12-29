@@ -92,10 +92,13 @@ export default function ReviewRequestSheet() {
       <KeyboardScrollContext.Provider value={keyboard.reveal}>
       <ScrollView ref={keyboard.scroller} contentContainerStyle={formBody} keyboardShouldPersistTaps="handled" onScrollBeginDrag={keyboard.letGo} onContentSizeChange={(_, h) => { keyboard.contentChanged(); const r = Math.ceil(h); if (r !== contentH) setContentH(r); }}>
         {blocked ? (
+          <>
           <View style={styles.empty}>
             <Ionicons name="eye-outline" size={22} color={colors.textMuted} />
             <Text style={styles.body}>{!removed ? `This ${thing} isn’t removed, so there’s nothing to review.` : !mine ? 'Only whoever posted it can ask for a review.' : 'Reviews aren’t switched on yet. Try again later.'}</Text>
           </View>
+          <Submit label="Close" onPress={close} />
+          </>
         ) : (
           <>
             {/* Which one, so there's no doubt. */}

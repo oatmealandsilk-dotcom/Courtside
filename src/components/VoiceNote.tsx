@@ -1,5 +1,6 @@
 import React, { memo, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Press } from '@/components/Press';
 import Reanimated, { Easing, ReduceMotion, cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -92,14 +93,14 @@ function Playing({ url, ms, bars, mine, onDone }: { url: string; ms: number; bar
   const width = barsWidth(bars.length);
   const fill = useAnimatedStyle(() => ({ width: width * played.value }));
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={status.playing ? 'Pause voice note' : 'Play voice note'} onPress={() => { if (status.playing) { player.pause(); return; } nowPlaying(note); player.play(); }} style={[styles.note, mine ? styles.mine : styles.theirs]}>
+    <Press accessibilityRole="button" accessibilityLabel={status.playing ? 'Pause voice note' : 'Play voice note'} onPress={() => { if (status.playing) { player.pause(); return; } nowPlaying(note); player.play(); }} style={[styles.note, mine ? styles.mine : styles.theirs]}>
       <PlayDisc icon={status.playing ? 'pause' : 'play'} mine={mine} />
       <View>
         <View style={styles.ahead}><Bars bars={bars} color={ink} /></View>
         <Reanimated.View style={[styles.behind, fill]}><Bars bars={bars} color={ink} /></Reanimated.View>
       </View>
       <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.time, mine && styles.timeMine]}>{clock(status.playing || at > 0 ? at : total)}</Text>
-    </Pressable>
+    </Press>
   );
 }
 

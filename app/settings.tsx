@@ -378,7 +378,7 @@ export default function Settings() {
 
 const styleDefinitions = StyleSheet.create({
   // You, at the top, on the page's own wash: no card around it.
-  me: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingBottom: spacing.lg },
+  me: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingBottom: spacing.xl },
   meWords: { flex: 1, gap: 2 },
   meName: { ...typography.heading, color: colors.text },
   // A finger's height to tap (the name's line was all there was, sweep Dec 15), drawn where it was: a name has no

@@ -58,7 +58,7 @@ export default function ClubPoster() {
     <Screen title="Club poster" compactTitle onBack={() => goBack()}>
       <View style={styles.body}>
         <Text style={styles.lead}>For your club’s notice board. The QR code is your invite link: players who join from it follow you{court ? `, and land on ${court.name}’s page` : ''}.</Text>
-        <Field label="Your club or courts" value={club} onChangeText={setClub} autoCapitalize="words" autoCorrect={false} />
+        <Field label="Your club or courts" placeholder="e.g. Alder Park" value={club} onChangeText={setClub} autoCapitalize="words" autoCorrect={false} />
         <PosterPreview html={preview} />
         <View style={styles.actions}>
           {/* Each in a box of its own share of the row: Button draws its style on the pressable inside, where flex: 1
