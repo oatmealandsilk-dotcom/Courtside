@@ -22,7 +22,7 @@ begin
   if to_regclass('public.hit_repeats') is not null then
     execute 'update public.hit_repeats r set ended_at = now(), ended_why = ''stopped''
               where r.ended_at is null and exists (select 1 from public.hit_requests h where h.repeat_id = r.id and h.group_only)';
-    execute 'update public.hit_requests set repeat_weeks = null where group_only and repeat_weeks is not null';
+    execute 'update public.hit_requests set repeat_days = null where group_only and repeat_days is not null';
   end if;
   update public.hit_requests set cancelled = true where group_only and not cancelled and starts_at > now() - interval '1 hour';
   for i in 1 .. array_length(edits, 1) loop
