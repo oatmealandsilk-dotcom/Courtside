@@ -7,6 +7,7 @@ import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { goBack, useBrowserBack } from '@/lib/goBack';
 import { useAndroidBack } from '@/lib/androidBack';
 
+import { catchSecondTap } from '@/components/ConfirmHost';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { LocationField } from '@/components/LocationField';
 import { PermissionRows } from '@/components/PermissionRows';
@@ -614,6 +615,8 @@ function OnboardingSteps() {
     // The photo page first (Dec 22, owner: "push for pfp"), then Log your tennis automatically, which steps on to
     // the first-move page itself. The photo page steps straight past itself for anyone who already has a photo.
     else router.replace('/photo');
+    // The next page has its own button right where Continue was: a double tap's second is let go.
+    catchSecondTap();
   };
 
   // Skip moves on along this page's own steps, the same as Continue. The
