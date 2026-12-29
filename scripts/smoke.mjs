@@ -2690,11 +2690,11 @@ const STEPS = [
       await page.waitFor({ text: 'Schedule and invite 1' });
       // Only your group can join (Dec 28), then back to anyone. Mira is in the group, so she stays invited.
       await tapLine(page, { label: /^Who can join: Anyone/ });
-      await page.tap({ label: /^Only Wakefield crew\. / });
+      await tapLine(page, { label: /^Only Wakefield crew\. / });
       await page.waitFor({ text: 'Everyone sees it. Only Wakefield crew can join.' });
       await sheetSettled(page);
       await tapLine(page, { label: /^Who can join: Only Wakefield crew/ });
-      await page.tap({ label: /^Anyone\. / });
+      await tapLine(page, { label: /^Anyone\. / });
       await page.gone({ text: 'Everyone sees it. Only Wakefield crew can join.' });
       await sheetSettled(page);
       await page.waitFor({ text: 'Schedule and invite 1' });
