@@ -5,6 +5,7 @@ import { PickBox } from '@/components/PickEase';
 import type { DailyHealth } from '@/data/types';
 import * as haptics from '@/lib/haptics';
 import { hoursAndMinutes } from '@/lib/format';
+import { caloriesEaten } from '@/lib/integrations';
 import { TextScale, colors, font, spacing, typography } from '@/theme';
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -41,7 +42,9 @@ const METRICS: Metric[] = [
   { ...plain('hrv', 'HRV', (d) => d.hrvMs, ' ms'), spoken: 'Heart rate variability' },
   plain('rhr', 'Resting heart rate', (d) => d.restingHeartRate, ' bpm'),
   plain('steps', 'Steps', (d) => d.steps, ''),
-  plain('calories', 'Calories', (d) => d.calories, ' kcal'),
+  // A food app's and a watch's are two different numbers: each has its own row and its own week.
+  plain('calories', 'Calories eaten', (d) => (caloriesEaten(d.sources) ? d.calories : 0), ' kcal'),
+  plain('burned', 'Calories burned', (d) => (caloriesEaten(d.sources) ? 0 : d.calories), ' kcal'),
   plain('protein', 'Protein', (d) => d.proteinGrams, 'g'),
 ];
 
