@@ -60,11 +60,13 @@ export function CourtStage({ surface, surfaces, over, page, at }: {
   if (over) last.current.over = over;
   if (page) last.current.page = page;
   // Known in the same draw as the change, so what is leaving is never missing for a frame.
-  const moving = !settled || moved.current !== covered;
+  // The question asked before the first is found out a moment after the court shows: it is simply there, nothing moves.
+  const atOnce = still || (covered && at < 0);
+  const moving = !settled || (moved.current !== covered && !atOnce);
   const [width, setWidth] = useState(0);
   const lastAt = useRef(at);
   const way = useRef<1 | -1>(1);
-  if (lastAt.current !== at) { way.current = at > lastAt.current ? 1 : -1; lastAt.current = at; }
+  if (lastAt.current !== at) { way.current = at < 0 || at > lastAt.current ? 1 : -1; lastAt.current = at; }
   /** The side the page is on while it is not over the court: 1 the right, -1 the left. */
   const side = useSharedValue(1);
 
@@ -73,12 +75,11 @@ export function CourtStage({ surface, surfaces, over, page, at }: {
     moved.current = covered;
     // The page going off is still drawn for a moment: its box takes no more typing.
     if (!covered) Keyboard.dismiss();
-    // The question asked before the first is found out a moment after the court shows: it is simply there.
-    if (still || (covered && at < 0)) { up.value = covered ? 1 : 0; setSettled(true); return; }
+    if (atOnce) { up.value = covered ? 1 : 0; setSettled(true); return; }
     setSettled(false);
     side.value = covered ? way.current : -way.current;
     up.value = withTiming(covered ? 1 : 0, TURN, (done) => { 'worklet'; if (done) runOnJS(setSettled)(true); });
-  }, [covered, still, up, at, side]);
+  }, [covered, atOnce, up, side]);
 
   // The court and its words follow the page, more slowly.
   const court = useAnimatedStyle(() => ({ transform: [{ translateX: -TRAIL * width * up.value * side.value }, { scale: near.value }] }));

@@ -923,6 +923,8 @@ function OnboardingSteps() {
       preview={actions.previewInviteCode}
       claim={actions.claimInviteCode}
       onDone={(claimed) => {
+        // A second tap lands on the court coming in: its Continue waits for the move, as after any page.
+        movedAt.current = Date.now();
         setWhoAnswered(true);
         if (claimed) {
           setInviter({ id: claimed.id, handle: claimed.handle, canSet: false });
