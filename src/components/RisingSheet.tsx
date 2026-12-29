@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Dimensions, Modal, PanResponder, Platform, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Dimensions, Modal, PanResponder, Platform, Pressable, StyleSheet, View, useWindowDimensions, type StyleProp, type ViewProps, type ViewStyle } from 'react-native';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 
 import { HeightGlide } from '@/components/ui/HeightGlide';
 import { SwipeArea } from '@/features/navigation/swipePress';
+import { isDesktopBrowser } from '@/lib/browserDevice';
 import { useReducedMotion } from '@/lib/useReducedMotion';
-import { colors } from '@/theme';
+import { colors, spacing } from '@/theme';
+import { corner } from '@/theme/look';
 import { useTheme } from '@/theme/ThemeProvider';
 import { SHEET_CLOSE_CURVE, SHEET_CLOSE_MS, SHEET_DIM_IN_MS, SHEET_DIM_OUT_MS, SHEET_SPRING } from '@/theme/motion';
 
@@ -15,6 +17,21 @@ const HOLD_ZONE = 72;
 /** Let go past this far down, or this fast (points a millisecond), it closes; else it settles back (as the post menu). */
 const PULL_CLOSE = 72;
 const PULL_FLICK = 0.5;
+/** The narrowest window it is a card on, not a sheet, and the card's own motion (DragSheet's web twin). */
+const CARD_FROM_W = 700;
+const CARD_IN = { duration: 240, easing: Easing.bezier(0.22, 0.61, 0.36, 1) };
+const CARD_OUT = { duration: 150, easing: Easing.in(Easing.ease) };
+
+/** On a computer these are cards in the middle of the window, as every other sheet is there. */
+function useSheetIsCard(): boolean {
+  const { width } = useWindowDimensions();
+  return Platform.OS === 'web' && width >= CARD_FROM_W && isDesktopBrowser();
+}
+
+/** The short bar at a sheet's top that says it can be pulled down; a card on a computer has none. */
+export function SheetGrabber({ style }: Pick<ViewProps, 'style'>) {
+  return useSheetIsCard() ? null : <View style={style} />;
+}
 
 /**
  * The one motion every small "•••" sheet shares (Oct 22 sweep, item 10): a
@@ -30,6 +47,9 @@ const PULL_FLICK = 0.5;
  *
  * Its grabber does what it says: pulled down from its top (`pullWhole`: from anywhere on it, for a menu with nothing in it
  * that scrolls; a phone only) it follows the finger, and let go it closes or settles back.
+ *
+ * On a computer it is a card in the middle that fades and settles in, with no grabber (`SheetGrabber`), as DragSheet's
+ * dialogs and a post's menu are there: a sheet cut off by the window's foot belongs to a phone.
  *
  * With Reduce Motion the sheet only fades. Nothing here is glass.
  */
@@ -49,6 +69,7 @@ export function RisingSheet({ visible, onClose, onBackdropPress, closeLabel = 'C
 }) {
   useTheme();
   const reduce = useReducedMotion();
+  const card = useSheetIsCard();
   const [mounted, setMounted] = useState(visible);
   // Up and still: the sheet's and the dim's resting look is then said by plain styles as well
   // (AT_REST below), so an iPhone that drops the settled animation values (Reanimated keeps the
@@ -92,16 +113,17 @@ export function RisingSheet({ visible, onClose, onBackdropPress, closeLabel = 'C
       pull.value = 0;
       dim.value = withTiming(1, { duration: SHEET_DIM_IN_MS });
       const done = (finished?: boolean) => { 'worklet'; if (finished) runOnJS(setUp)(true); };
-      rise.value = reduce ? withTiming(1, { duration: SHEET_DIM_IN_MS }, done) : withSpring(1, SHEET_SPRING, done);
+      rise.value = reduce ? withTiming(1, { duration: SHEET_DIM_IN_MS }, done) : card ? withTiming(1, CARD_IN, done) : withSpring(1, SHEET_SPRING, done);
       return;
     }
     // Gone once it has left, and only then not at rest: the draw that starts a close keeps the plain
     // resting look (the close's own values win over it as they run), so it never blinks to the first
     // frame's look (off screen, clear) for a moment before dropping away.
     dim.value = withTiming(0, { duration: SHEET_DIM_OUT_MS });
-    rise.value = withTiming(0, { duration: SHEET_CLOSE_MS, easing: CLOSE_EASE }, (finished) => {
+    rise.value = withTiming(0, card ? CARD_OUT : { duration: SHEET_CLOSE_MS, easing: CLOSE_EASE }, (finished) => {
       if (finished) runOnJS(gone)();
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, reduce, rise, dim, pull, gone]);
   // Pulled down, the page behind brightens with it.
   const dimStyle = useAnimatedStyle(() => ({ opacity: dim.value * (1 - Math.min(1, pull.value / Math.max(1, height.value))) }));
@@ -110,12 +132,13 @@ export function RisingSheet({ visible, onClose, onBackdropPress, closeLabel = 'C
   const atRest = up && Platform.OS !== 'web';
   const sheetMotion = useAnimatedStyle(() => (reduce
     ? { opacity: rise.value, transform: [{ translateY: pull.value }] }
+    : card ? { opacity: rise.value, transform: [{ translateY: (1 - rise.value) * 10 }, { scale: 0.97 + rise.value * 0.03 }] }
     // Never above where it rests: the spring's faint settle would lift its bottom edge off the screen's.
     : { transform: [{ translateY: Math.max(0, (1 - rise.value) * (height.value + 24)) + pull.value }] }));
   return (
     <Modal visible={mounted} transparent animationType="none" onRequestClose={onClose}><SwipeArea on={false}>
       {/* A sheet opened from a tab presses at once: the tab's swipe press wait stops at the sheet (swipePress). */}
-      <View style={styles.page}>
+      <View style={[styles.page, card && styles.pageCard]}>
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }, dimStyle, atRest && DIM_AT_REST]} />
         {/* The dimmed page is its own surface beside the sheet, not around it: a
             button may not hold the sheet's buttons in a browser. */}
@@ -123,12 +146,12 @@ export function RisingSheet({ visible, onClose, onBackdropPress, closeLabel = 'C
         <Animated.View
           pointerEvents={visible ? 'auto' : 'none'}
           onLayout={(e) => { height.value = e.nativeEvent.layout.height; tall.current = e.nativeEvent.layout.height; }}
-          {...pan.panHandlers}
-          style={[styles.sheet, sheetStyle, sheetMotion, atRest && (reduce ? FADE_AT_REST : SHEET_AT_REST)]}
+          {...(card ? null : pan.panHandlers)}
+          style={[styles.sheet, sheetStyle, card && styles.card, card && CARD_CORNERS(), sheetMotion, atRest && (reduce ? FADE_AT_REST : SHEET_AT_REST)]}
         >
           <HeightGlide duration={220}>{visible ? children : lastShown.current}</HeightGlide>
           {/* The grabber's own strip, for a mouse: it shows it can be held, and dragging it selects no words. */}
-          {Platform.OS === 'web' ? <View style={[styles.strip, HOLD]} /> : null}
+          {Platform.OS === 'web' && !card ? <View style={[styles.strip, HOLD]} /> : null}
         </Animated.View>
       </View>
     </SwipeArea></Modal>
@@ -139,6 +162,9 @@ export function RisingSheet({ visible, onClose, onBackdropPress, closeLabel = 'C
 const DIM_AT_REST = { opacity: 1 } as const;
 const SHEET_AT_REST = { transform: [{ translateY: 0 }] };
 const FADE_AT_REST = { opacity: 1 } as const;
+
+/** Each look's own corner, as DragSheet's dialog. */
+const CARD_CORNERS = (): ViewStyle => ({ borderRadius: corner(22), borderTopLeftRadius: corner(22), borderTopRightRadius: corner(22) });
 
 const HOLD = { cursor: 'grab', userSelect: 'none', touchAction: 'none' } as unknown as ViewStyle;
 
@@ -154,5 +180,7 @@ const styles = StyleSheet.create({
   // Round the grabber alone: across the whole top it lay over the upper third of Invite players' ×, which took no tap there.
   strip: { position: 'absolute', top: 0, alignSelf: 'center', width: 140, height: 24 },
   page: { flex: 1, justifyContent: 'flex-end' },
+  pageCard: { justifyContent: 'center' },
+  card: { paddingTop: spacing.lg, paddingBottom: spacing.md, maxHeight: '80%', overflow: 'hidden', boxShadow: '0 24px 60px rgba(0,0,0,0.28), 0 4px 14px rgba(0,0,0,0.12)' },
   sheet: { maxWidth: 520, width: '100%', alignSelf: 'center' },
 });

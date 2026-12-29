@@ -3,7 +3,7 @@ import { Press } from '@/components/Press';
 import { PlayerName } from '@/components/PlayerName';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
-import { RisingSheet } from '@/components/RisingSheet';
+import { RisingSheet, SheetGrabber } from '@/components/RisingSheet';
 import { MenuSheet } from '@/components/MenuSheet';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/goBack';
@@ -443,7 +443,7 @@ export default function CoachQuestionDetail() {
 
       {/* The question's menu, the same sheet a profile's "…" opens: Delete for the asker, Report for anyone else. */}
       <RisingSheet visible={menuOpen} onClose={() => setMenuOpen(false)} closeLabel="Close menu" pullWhole sheetStyle={[styles.sheet, { paddingBottom: menuBottom }]}>
-          <View style={styles.grabber} />
+          <SheetGrabber style={styles.grabber} />
           {mine ? (
             <Pressable
               accessibilityRole="button"

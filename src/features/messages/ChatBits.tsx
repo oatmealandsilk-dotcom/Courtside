@@ -10,7 +10,7 @@ import { Avatar } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
 import { EmojiKeyboard } from '@/components/EmojiKeyboard';
 import { useRestLength } from '@/components/ui/restMotion';
-import { RisingSheet } from '@/components/RisingSheet';
+import { RisingSheet, SheetGrabber } from '@/components/RisingSheet';
 import type { ID, Message, User } from '@/data/types';
 import { chatStamp } from '@/lib/format';
 import { useReducedMotion } from '@/lib/useReducedMotion';
@@ -329,7 +329,7 @@ function Sheet({ visible, title, onClose, children }: { visible: boolean; title?
   return (
     // Rises from the bottom and drops away on close, like every "•••" sheet (RisingSheet, Oct 22).
     <RisingSheet visible={visible} onClose={onClose} sheetStyle={[styles.sheet, { paddingBottom: Math.max(insets.bottom, spacing.lg) + spacing.sm }]}>
-      <View style={styles.grabber} />
+      <SheetGrabber style={styles.grabber} />
       {title ? <Text style={styles.sheetTitle} numberOfLines={1}>{title}</Text> : null}
       {children}
     </RisingSheet>
@@ -409,7 +409,7 @@ export function EmojiReactSheet({ visible, onPick, onClose }: { visible: boolean
   return (
     // Rises and drops away as the other sheets here do; it used to bring its dim up with it as one dark slab.
     <RisingSheet visible={visible} onClose={onClose} sheetStyle={styles.emojiSheet}>
-      <View style={styles.grabber} />
+      <SheetGrabber style={styles.grabber} />
       <Text style={styles.sheetTitle}>React with any emoji</Text>
       <EmojiKeyboard height={300} bottomInset={insets.bottom} onPick={(e) => { onClose(); onPick(e); }} />
     </RisingSheet>

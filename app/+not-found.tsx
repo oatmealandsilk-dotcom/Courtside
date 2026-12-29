@@ -21,8 +21,8 @@ import { useApp } from '@/store/AppContext';
 export default function NotFound() {
   const { currentUserId, isGuest, ready } = useApp();
   const loading = useStillLoading();
-  // The site's front page by its file's name (courtsidebase.com/index.html) is the front page.
-  const front = /^\/index(\.html)?\/?$/.test(usePathname());
+  // The site's front page by its file's name (courtsidebase.com/index.html) is the front page; so is /feed, the name people type.
+  const front = /^\/(index(\.html)?|feed)\/?$/.test(usePathname());
   if (Platform.OS !== 'web' || front || (ready && (!currentUserId || isGuest))) return <Redirect href="/" />;
   return (
     <Screen title="" compactTitle onBack={() => goBack()}>

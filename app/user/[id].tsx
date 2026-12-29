@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { show as showToast } from '@/lib/toast';
 import { Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Press } from '@/components/Press';
-import { RisingSheet } from '@/components/RisingSheet';
+import { RisingSheet, SheetGrabber } from '@/components/RisingSheet';
 import { router, useLocalSearchParams } from 'expo-router';
 import { goBack, isChatOf, openOrReturn } from '@/lib/goBack';
 import { requestSection } from '@/features/navigation/swipeOrder';
@@ -425,7 +425,7 @@ function UserProfile() {
       )}
 
       {menuBuilt || !quick ? <RisingSheet visible={menuOpen} onClose={() => setMenuOpen(false)} closeLabel="Close menu" pullWhole sheetStyle={[styles.sheet, { paddingBottom: menuBottom }]}>
-          <View style={styles.grabber} />
+          <SheetGrabber style={styles.grabber} />
           <Text style={styles.sheetTitle}>{user.name}</Text>
           {menu.map((item, index) => (
             <Pressable

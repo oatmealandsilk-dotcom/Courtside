@@ -22,7 +22,7 @@ import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { openJoinSheet } from '@/features/guest/joinAsk';
 import { goBack } from '@/lib/goBack';
 import { afterMenu, cancelReply, confirmAfterMenu, confirmReport } from '@/lib/confirm';
-import { RisingSheet } from '@/components/RisingSheet';
+import { RisingSheet, SheetGrabber } from '@/components/RisingSheet';
 import { useModalSheetBottom } from '@/lib/modalSheet';
 import { afterReport } from '@/features/moderation/reportThanks';
 import { CourtSpinner } from '@/components/CourtSpinner';
@@ -500,7 +500,7 @@ function QuestionDetail() {
 
       {/* The thread's menu, the same sheet a profile's and a coach question's "⋯" opens. */}
       <RisingSheet visible={menuOpen} onClose={() => setMenuOpen(false)} closeLabel="Close menu" pullWhole sheetStyle={[styles.sheet, { paddingBottom: menuBottom }]}>
-        <View style={styles.grabber} />
+        <SheetGrabber style={styles.grabber} />
         {menu.map((row) => (
           <Pressable
             key={row.key}
