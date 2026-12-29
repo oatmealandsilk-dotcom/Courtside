@@ -2128,8 +2128,9 @@ const STEPS = [
     async run(page) {
       await page.tap({ label: /^Tomás Herrera, / });
     },
-    expect: [{ label: 'Ask for free' }, { label: 'Message Tomás' }, { text: /^Teaches / }, { text: 'Results' }],
-    after: async (page) => { await page.tap({ label: 'Go back' }); await page.waitFor({ label: 'Ask a coach a question' }); },
+    expect: [{ label: 'Ask for free' }, { label: 'Message Tomás' }, { text: /^Teaches / }, { text: 'Book a lesson' }],
+    // Their results stand under the lesson times: a scroll down, as a thumb would.
+    after: async (page) => { await page.reveal({ text: 'Results' }); await page.tap({ label: 'Go back' }); await page.waitFor({ label: 'Ask a coach a question' }); },
   },
   {
     // Private lessons (migration 290): a free time on the coach's page, said back, booked, then the lesson itself.
@@ -2140,12 +2141,14 @@ const STEPS = [
       await page.reveal({ label: /^Book \w+, \w+ \d+ at / });
       await page.tap({ label: /^Book \w+, \w+ \d+ at / });
       await page.waitFor({ text: 'For my child' });
-      await page.tap({ label: 'Book lesson' });
+      await page.tap({ text: 'Book lesson' });
       await page.waitFor({ text: 'Add to calendar' });
     },
     expect: [{ text: 'Message Tomás' }, { text: 'Cancel lesson' }],
     after: async (page) => {
-      await page.goto('/coaches');
+      await page.tap({ label: 'Close' });
+      await page.gone({ text: 'Cancel lesson' });
+      await page.tap({ label: 'Go back' });
       await page.waitFor({ label: 'Ask a coach a question' });
     },
   },
