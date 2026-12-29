@@ -1,6 +1,7 @@
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, ActionSheetIOS, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { noteOpened } from '@/lib/oneTap';
 import { useModalOpenWhile } from '@/lib/modalOpen';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { FullWindowOverlay } from 'react-native-screens';
@@ -67,6 +68,8 @@ let startCatch: ((ms: number) => void) | null = null;
  * the cover's place.
  */
 export function catchSecondTap(leavingMs = 0) {
+  // A browser still building the next page can hear that tap once the cover has gone, so it is kept by its own time too.
+  if (Platform.OS === 'web') noteOpened(leavingMs + CATCH_MS);
   startCatch?.(leavingMs + CATCH_MS);
 }
 const TITLE_ID = 'courtside-confirm-title';
