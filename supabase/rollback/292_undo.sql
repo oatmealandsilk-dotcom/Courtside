@@ -1,4 +1,4 @@
--- Takes migration 290 (the first day) back out. Paste the whole file into Supabase, SQL Editor, Run. Safe to run twice.
+-- Takes migration 292 (the first day) back out. Paste the whole file into Supabase, SQL Editor, Run. Safe to run twice.
 --
 -- The matching, the admins' first-day number and the "first post" mark and the day on a kept photo go back to how they were. Two things stay on purpose:
 -- answers already given stay on their accounts, and the check keeps allowing them (narrowing it would make those players'
@@ -15,7 +15,7 @@ declare
 begin
   if position('anytime_that_day' in def) > 0 then
     if (length(def) - length(replace(def, now_is, ''))) / length(now_is) <> 1 then
-      raise exception 'Undo 290 stopped, and nothing was changed: tell_hit_matches_open reads differently from when this was written.';
+      raise exception 'Undo 292 stopped, and nothing was changed: tell_hit_matches_open reads differently from when this was written.';
     end if;
     execute replace(def, now_is, was);
   end if;
@@ -23,7 +23,7 @@ end $$;
 do $$
 declare
   was constant text := 'new.created_at := now();';
-  now_is constant text := $w$-- 290: a photo kept for yourself from the start keeps the day it was taken; everything else is now.
+  now_is constant text := $w$-- 292: a photo kept for yourself from the start keeps the day it was taken; everything else is now.
   if tg_table_name = 'posts' then
     if new.archived is not true or new.auto_logged or new.group_id is not null or new.created_at is null
        or new.created_at > now() or new.created_at < now() - interval '3 years'
@@ -31,9 +31,9 @@ declare
   else new.created_at := now(); end if;$w$;
   def text := pg_get_functiondef('public.stamp_new_row()'::regprocedure);
 begin
-  if position('-- 290:' in def) > 0 then
+  if position('-- 292:' in def) > 0 then
     if position(now_is in def) = 0 then
-      raise exception 'Undo 290 stopped, and nothing was changed: stamp_new_row reads differently from when this was written.';
+      raise exception 'Undo 292 stopped, and nothing was changed: stamp_new_row reads differently from when this was written.';
     end if;
     execute replace(def, now_is, was);
   end if;

@@ -194,7 +194,7 @@ const DID_LABEL = { hit: 'Hits', follow: 'Follows', vote: 'Votes', message: 'Mes
 
 /**
  * Whether the first-move step works. Day one: what share of new players
- * do something within a day of joining (post, answer or ask; since migration 290 also a hit, follow, vote, message or log). Week two: of players old
+ * do something within a day of joining (post, answer or ask; since migration 292 also a hit, follow, vote, message or log). Week two: of players old
  * enough to tell, how often those who moved came back, against those who
  * did not. If movers come back more, push the step harder; if people stop
  * at it, soften it.
@@ -204,7 +204,7 @@ function Numbers({ stats }: { stats: FirstDayStats }) {
   const others = stats.cohort - stats.movers;
   // The first-move page's new moves (invite, follow, find) come with migration 133; before it they are not in the numbers at all.
   const picks = (['invite', 'follow', 'find', 'post', 'instant', 'answer', 'ask', 'later'] as const).filter((k) => (stats.picked[k] ?? 0) > 0);
-  // What brings them here (features/dayOne, migration 290): of those who answered, most picked first.
+  // What brings them here (features/dayOne, migration 292): of those who answered, most picked first.
   const came = (['hits', 'people', 'talk', 'memories', 'look'] as const).filter((k) => (stats.picked[k] ?? 0) > 0).sort((a, b) => stats.picked[b] - stats.picked[a]);
   const did = (Object.keys(DID_LABEL) as (keyof typeof DID_LABEL)[]).filter((k) => (stats.did?.[k] ?? 0) > 0).sort((a, b) => (stats.did?.[b] ?? 0) - (stats.did?.[a] ?? 0));
   return (

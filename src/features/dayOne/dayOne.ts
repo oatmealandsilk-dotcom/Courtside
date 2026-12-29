@@ -15,7 +15,7 @@ import { useSyncExternalStore } from 'react';
  */
 export const DAY_ONE: boolean = true;
 
-/** What they came for; 'look' is "Just looking around". Kept on their profile (first_move, migration 290) for the admins' count. */
+/** What they came for; 'look' is "Just looking around". Kept on their profile (first_move, migration 292) for the admins' count. */
 export type DayOneAnswer = 'hits' | 'people' | 'talk' | 'memories' | 'look';
 
 const key = (userId: string) => `courtside-day-one:${userId}`;

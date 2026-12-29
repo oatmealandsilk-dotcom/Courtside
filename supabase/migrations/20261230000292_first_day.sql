@@ -1,11 +1,11 @@
--- CourtSide · migration 290: the first day ("What brings you to CourtSide?").
+-- CourtSide · migration 292: the first day ("What brings you to CourtSide?").
 --
 -- NOT APPLIED: needs the owner's OK.
 --
 -- HOW TO RUN IT: Supabase, SQL Editor, paste the whole file, Run, as one piece. All-or-nothing, and safe to run more than
 -- once. Needs 193, 280 and everything before them. It can go before or after 285. Run it BEFORE the app that uses it goes
 -- live: without it a kept photo is saved on the day it was added, not the day picked, and that is not put right later.
--- Undo: supabase/rollback/290_undo.sql.
+-- Undo: supabase/rollback/292_undo.sql.
 --
 -- In plain words:
 --   1. A new player's answer to "What brings you to CourtSide?" can be kept on their account, for the admins' count.
@@ -37,7 +37,7 @@ begin
      or not exists (select 1 from pg_attribute where attrelid = 'public.posts'::regclass and attname = 'auto_logged' and not attisdropped)
      or not exists (select 1 from pg_attribute where attrelid = 'public.hit_requests'::regclass and attname = 'auto_posted' and not attisdropped)
      or not exists (select 1 from pg_attribute where attrelid = 'public.profiles'::regclass and attname = 'referred_by' and not attisdropped) then
-    raise exception 'Migration 290 stopped before changing anything: something it needs is missing. Run the steps up to 281 first.';
+    raise exception 'Migration 292 stopped before changing anything: something it needs is missing. Run the steps up to 281 first.';
   end if;
 end $$;
 
@@ -65,7 +65,7 @@ declare
 begin
   if position(now_is in def) = 0 then
     if (length(def) - length(replace(def, was, ''))) / length(was) <> 1 then
-      raise exception 'Migration 290 stopped, and nothing was changed: tell_hit_matches_open reads differently from when this was written.';
+      raise exception 'Migration 292 stopped, and nothing was changed: tell_hit_matches_open reads differently from when this was written.';
     end if;
     execute replace(def, was, now_is);
   end if;
@@ -130,7 +130,7 @@ create or replace function public.mark_first_post()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
   -- 193: a session that logged itself is never a first post, and never stops the player's own first one being it.
-  -- 290: nor is a photo kept for yourself from the start.
+  -- 292: nor is a photo kept for yourself from the start.
   new.is_first := not new.auto_logged and not new.archived
     and not exists (select 1 from public.posts p where p.author_id = new.author_id and not p.auto_logged and (p.is_first or not p.archived));
   return new;
@@ -140,7 +140,7 @@ end $$;
 do $$
 declare
   was constant text := 'new.created_at := now();';
-  now_is constant text := $w$-- 290: a photo kept for yourself from the start keeps the day it was taken; everything else is now.
+  now_is constant text := $w$-- 292: a photo kept for yourself from the start keeps the day it was taken; everything else is now.
   if tg_table_name = 'posts' then
     if new.archived is not true or new.auto_logged or new.group_id is not null or new.created_at is null
        or new.created_at > now() or new.created_at < now() - interval '3 years'
@@ -148,9 +148,9 @@ declare
   else new.created_at := now(); end if;$w$;
   def text := pg_get_functiondef('public.stamp_new_row()'::regprocedure);
 begin
-  if position('-- 290:' in def) = 0 then
+  if position('-- 292:' in def) = 0 then
     if (length(def) - length(replace(def, was, ''))) / length(was) <> 1 then
-      raise exception 'Migration 290 stopped, and nothing was changed: stamp_new_row reads differently from when this was written.';
+      raise exception 'Migration 292 stopped, and nothing was changed: stamp_new_row reads differently from when this was written.';
     end if;
     execute replace(def, was, now_is);
   end if;
@@ -163,5 +163,5 @@ notify pgrst, 'reload schema';
 -- Afterwards, read-only checks. Expect true, true, false (tomorrow at 6 is not today's Anytime), then true three times:
 -- select private.anytime_that_day('2027-01-07 23:59:59-05', '2027-01-07 18:00-05'), private.anytime_that_day('2027-01-07 08:00-05', '2027-01-07 23:59:59-05'),
 --        private.anytime_that_day('2027-01-07 23:59:59-05', '2027-01-08 18:00-05');
--- select proname, position('anytime_that_day' in prosrc) > 0 or position('did_hit' in prosrc) > 0 or position('290:' in prosrc) > 0 as is_in from pg_proc
+-- select proname, position('anytime_that_day' in prosrc) > 0 or position('did_hit' in prosrc) > 0 or position('292:' in prosrc) > 0 as is_in from pg_proc
 --  where proname in ('tell_hit_matches_open', 'first_day_stats', 'stamp_new_row') and pronamespace = 'public'::regnamespace;

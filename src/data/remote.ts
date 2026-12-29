@@ -61,7 +61,7 @@ export type HandleStatus = 'ok' | 'yours' | 'invalid' | 'taken' | 'held' | 'word
  * and nothing is kept (the save is quiet either way).
  */
 export type FirstMove = 'post' | 'instant' | 'answer' | 'ask' | 'later' | 'invite' | 'follow' | 'find'
-  /** What brings them here (features/dayOne, migration 290). */
+  /** What brings them here (features/dayOne, migration 292). */
   | 'hits' | 'people' | 'talk' | 'memories' | 'look';
 /** What a profile save can change. */
 export type ProfilePatch = { name?: string; bio?: string; location?: string; cityAt?: { lat: number; lng: number } | null; avatarUrl?: string; profile?: PlayerProfile; isPrivate?: boolean; readReceipts?: boolean; openToHitUntil?: string | null; firstMove?: FirstMove };
@@ -158,7 +158,7 @@ export interface NewPlayer { id: ID; joinedAt: string; adult: boolean; posted: b
 export interface PinnedQuestion { id: ID; pinnedAt: string }
 
 export interface FirstDayStats { new30: number; moved30: number; cohort: number; movers: number; moversBack: number; othersBack: number; picked: Record<FirstMove, number>;
-  /** What they did, last 30 days (migration 290); not there before it. */
+  /** What they did, last 30 days (migration 292); not there before it. */
   did?: Record<'hit' | 'follow' | 'vote' | 'message' | 'log' | 'post', number> }
 
 const need = () => {
