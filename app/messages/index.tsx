@@ -27,6 +27,7 @@ import { GroupCards, type GroupCardItem } from '@/features/messages/GroupCards';
 import { usePracticeGroup } from '@/features/practiceGroup/usePracticeGroup';
 import { isOpenToHit } from '@/features/players/openToHit';
 import { friendUp } from '@/features/players/friendUp';
+import { notKnownAdult } from '@/features/players/age';
 import { Avatar, EmptyState, Screen } from '@/components/ui';
 import { Fold } from '@/components/ui/Fold';
 import { FoldChevron } from '@/components/ui/FoldChevron';
@@ -117,7 +118,7 @@ const BODY = <InboxBody />;
  */
 function InboxBody() {
   const styles = useThemedStyles(styleDefinitions);
-  const { conversations, messages, users, posts, currentUserId, blockedIds, followingIds, hitRequests, actions, lastSeen, feedGroups, feedGroupsOn, mutedIds, seeing } = useApp();
+  const { conversations, messages, users, posts, currentUserId, blockedIds, followingIds, hitRequests, actions, lastSeen, feedGroups, feedGroupsOn, mutedIds, seeing, currentUser, followEdges } = useApp();
   const practice = usePracticeGroup();
   useEffect(() => { if (currentUserId && feedGroupsOn === null) void actions.loadFeedGroups(); }, [currentUserId, feedGroupsOn, actions]);
   const [search, setSearch] = useState('');
@@ -241,7 +242,10 @@ function InboxBody() {
   const isUp = (u: User | undefined) => !!u && !blockedIds.includes(u.id)
     && (isOpenToHit(u) || (!!lastSeen[u.id]?.openUntil && Date.parse(lastSeen[u.id].openUntil!) > now) || friendUp(lastSeen[u.id], followingIds, now));
   const talking = new Set(all.filter((t) => !t.group && t.other).map((t) => t.other!.id));
-  const alsoUp = currentUserId ? users.filter((u) => u.id !== currentUserId && !talking.has(u.id) && isUp(u) && actions.canMessage(u.id)).slice(0, 4) : [];
+  // Under 18, or with no birthday given, it is friends who follow each other, the same as Community's list (useUpToday's friendsOnly).
+  const friendsOnly = !!currentUser && notKnownAdult(currentUser);
+  const friends = (id: string) => followingIds.includes(id) && followEdges.some((e) => e.followerId === id && e.followingId === currentUserId);
+  const alsoUp = currentUserId ? users.filter((u) => u.id !== currentUserId && !talking.has(u.id) && isUp(u) && (!friendsOnly || friends(u.id)) && actions.canMessage(u.id)).slice(0, 4) : [];
   // Someone in the list already is up to hit (its ring, and the key saying what the ring is): the ones under it are "also".
   const upAbove = threads.some((t) => !t.group && isUp(t.other));
 
