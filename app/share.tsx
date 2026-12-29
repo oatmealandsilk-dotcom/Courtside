@@ -41,6 +41,7 @@ import { goBack } from '@/lib/goBack';
 import { notKnownAdult } from '@/features/players/age';
 import { useGroupCovers } from '@/features/groups/useGroupCovers';
 import { useFindable } from '@/features/people/findable';
+import { plain, sought } from '@/features/search/words';
 import { TextAction } from '@/components/plain/Plain';
 
 /**
@@ -194,7 +195,7 @@ export default function ShareSheet() {
     return { item: { kind: 'message', id }, label, icon: glyph('arrow-redo-outline') };
   }, [kind, id, params.name, params.lat, params.lng, posts, questions, users, hitRequests, messages, currentUserId]);
 
-  const term = search.trim().replace(/^@/, '').toLowerCase();
+  const term = sought(search);
 
   // A post shared to a group only goes only to people in that group: a chat
   // with anyone else is not offered (they could not open it anyway).
@@ -229,7 +230,7 @@ export default function ShareSheet() {
       if (groupOnly && g.id !== groupOnly) continue;
       const chat = conversations.find((c) => c.feedGroupId === g.id && c.participantIds.includes(currentUserId));
       const people = chat ? othersIn(chat, users, currentUserId) : g.members.flatMap((m) => users.find((u) => u.id === m.id && u.id !== currentUserId) ?? []);
-      list.push({ key: `g:${g.id}`, name: g.name, people, photoUrl: g.look?.photoUrl, joinFirst: !chat && teen, words: `${g.name} ${people.map((p) => `${p.name} ${p.handle}`).join(' ')}`.toLowerCase() });
+      list.push({ key: `g:${g.id}`, name: g.name, people, photoUrl: g.look?.photoUrl, joinFirst: !chat && teen, words: plain(`${g.name} ${people.map((p) => `${p.name} ${p.handle}`).join(' ')}`) });
     }
     for (const c of [...conversations].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))) {
       if (!c.participantIds.includes(currentUserId)) continue;
@@ -240,14 +241,14 @@ export default function ShareSheet() {
         const people = othersIn(c, users, currentUserId);
         const hit = chatHit(c, hitRequests);
         const name = hit ? hitChatName(c, hit) : groupName(c, users, currentUserId);
-        list.push({ key: c.feedGroupId ? `g:${c.feedGroupId}` : `c:${c.id}`, name, people, hit, photoUrl: chatPhoto(c, feedGroups), past: isPastHitChat(c, hitRequests), words: `${name} ${people.map((p) => `${p.name} ${p.handle}`).join(' ')}`.toLowerCase() });
+        list.push({ key: c.feedGroupId ? `g:${c.feedGroupId}` : `c:${c.id}`, name, people, hit, photoUrl: chatPhoto(c, feedGroups), past: isPastHitChat(c, hitRequests), words: plain(`${name} ${people.map((p) => `${p.name} ${p.handle}`).join(' ')}`) });
         continue;
       }
       if (!isDirectChat(c) || !c.messageIds.length) continue;
       const other = users.find((u) => u.id !== currentUserId && c.participantIds.includes(u.id));
       if (!other || !findable(other) || seen.has(other.id)) continue;
       seen.add(other.id);
-      list.push({ key: `u:${other.id}`, name: other.name, user: other, words: `${other.name} ${other.handle}`.toLowerCase() });
+      list.push({ key: `u:${other.id}`, name: other.name, user: other, words: plain(`${other.name} ${other.handle}`) });
     }
     return list;
   }, [conversations, users, currentUserId, currentUser, findable, members, groupOnly, hitRequests, feedGroups]);
@@ -294,7 +295,7 @@ export default function ShareSheet() {
     return users
       .filter((u) => findable(u) && !inRecent.has(`u:${u.id}`) && (!members || members.has(u.id)))
       .sort((a, b) => Number(followingIds.includes(b.id)) - Number(followingIds.includes(a.id)) || a.name.localeCompare(b.name))
-      .map((u) => ({ key: `u:${u.id}`, name: u.name, user: u, words: `${u.name} ${u.handle}`.toLowerCase() }));
+      .map((u) => ({ key: `u:${u.id}`, name: u.name, user: u, words: plain(`${u.name} ${u.handle}`) }));
   }, [users, findable, followingIds, recent, members]);
 
   /**

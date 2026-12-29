@@ -10,6 +10,7 @@ import { plainLook, sameLook } from '@/features/groups/look';
 import { weekKey } from '@/features/commit/week';
 import { demoGroupHours, demoPickDays, demoPracticeGroup, demoSetGroupHours } from '@/features/practiceGroup/demo';
 import { popUp } from '@/features/notifications/whereTo';
+import { holds, plain } from '@/features/search/words';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 
@@ -196,6 +197,11 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
   setState: (update: (prev: S) => S) => void,
   live: (...ids: (ID | null | undefined)[]) => boolean,
 ): FeedGroupsActions {
+  // Each read of your groups is numbered as it sets off. One asked for before a change of yours (joined, left, made one), or
+  // older than what is on screen, tells how things were: its answer is let go, however late it comes.
+  const asks = useRef({ groups: { sent: 0, from: 0 }, invites: { sent: 0, from: 0 }, letGo: false }).current;
+  const changed = () => { asks.groups.from = asks.groups.sent + 1; asks.invites.from = asks.invites.sent + 1; };
+
   const reload = useCallback(async () => {
     const me = stateRef.current.currentUserId;
     if (!me) return;
@@ -213,8 +219,11 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
       }
       return;
     }
+    const n = (asks.groups.sent += 1);
     const [got] = await Promise.all([remote.myFeedGroups().catch(() => null), readInvites()]);
     if (stateRef.current.currentUserId !== me) return;
+    if (got && n < asks.groups.from) { asks.letGo = true; return; }
+    if (got) { asks.groups.from = n; asks.letGo = false; }
     setState((prev) => {
       if (!got) return { ...prev, feedGroupsOn: prev.feedGroupsOn ?? false };
       // Out of one since (an admin took you out, or it was deleted): its members' posts go with it, as when you leave it yourself.
@@ -230,21 +239,32 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
   async function readInvites() {
     const me = stateRef.current.currentUserId;
     if (!me || !live(me)) return;
+    const n = (asks.invites.sent += 1);
     const got = await remote.myFeedGroupInvites().catch(() => null);
-    if (!got || stateRef.current.currentUserId !== me) return;
+    if (!got || stateRef.current.currentUserId !== me || n < asks.invites.from) return;
+    asks.invites.from = n;
     setState((prev) => ({ ...prev, feedGroupInvites: got.invites, feedGroupSentInvites: got.sent, feedGroupInvitesLive: got.live }));
   }
 
   /** Runs a server call, turning its word into a sentence, then reads the groups again. */
   const run = useCallback(async <T,>(call: () => Promise<T>): Promise<T> => {
+    const before = { groups: asks.groups.from, invites: asks.invites.from };
+    changed();
+    const mine = { groups: asks.groups.from, invites: asks.invites.from };
     try {
       const out = await call();
+      // (Once more: a read sent off while it was being done may have looked a moment too early.)
+      changed();
       await reload();
       return out;
     } catch (e) {
+      // Nothing changed after all: an answer on its way counts again, and one let go meanwhile is asked for once more.
+      if (asks.groups.from === mine.groups) asks.groups.from = before.groups;
+      if (asks.invites.from === mine.invites) asks.invites.from = before.invites;
+      if (asks.letGo) void reload();
       throw new Error(groupSentence(e instanceof Error ? e.message : ''));
     }
-  }, [reload]);
+  }, [reload]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const me = () => stateRef.current.currentUserId;
   const patchGroup = (id: ID, change: (g: FeedGroup) => FeedGroup | null) => setState((prev) => ({
@@ -361,10 +381,10 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
     const you = me();
     if (!you) return null;
     if (!live(you)) {
-      const term = q.trim().toLowerCase();
+      const term = plain(q);
       const { feedGroups, feedGroupsAsked } = stateRef.current;
       return demoDiscoverGroups
-        .filter((g) => !term || `${g.name} ${g.description ?? ''}`.toLowerCase().includes(term))
+        .filter((g) => holds(`${g.name} ${g.description ?? ''}`, term))
         .sort((a, b) => Number(b.near) - Number(a.near) || b.members.length - a.members.length)
         .map((g) => {
           const mine = feedGroups.find((x) => x.id === g.id);
@@ -528,6 +548,7 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
     }
     try {
       const invited = await remote.inviteToFeedGroup(id, wanted);
+      asks.invites.from = asks.invites.sent + 1;
       markSent();
       haptics.reward();
       return { ok: true, invited };
@@ -569,6 +590,7 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
     }
     try {
       const outcome = await remote.answerFeedGroupInvite(id, accept);
+      changed();
       setState(settle);
       if (accept) haptics.commit();
       await reload().catch(() => undefined);

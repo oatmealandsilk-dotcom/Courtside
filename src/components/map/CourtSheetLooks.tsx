@@ -335,7 +335,7 @@ function NextHit({ hits, first, onPost, courtName }: { hits: HitRequest[]; first
           {hits.map((h) => {
             const on = h.id === hit.id;
             return (
-              <Pressable key={h.id} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`Show the hit ${hitShort(h.startsAt)}`} hitSlop={{ top: 5, bottom: 5 }} onPress={() => setPick(h.id)} style={({ pressed }) => [styles.chip, on && styles.chipOn, pressed && styles.shrink]}>
+              <Pressable key={h.id} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`Show the hit ${hitWhenHere(h)}`} hitSlop={{ top: 5, bottom: 5 }} onPress={() => setPick(h.id)} style={({ pressed }) => [styles.chip, on && styles.chipOn, pressed && styles.shrink]}>
                 <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.chipText, on && styles.chipTextOn]}>{hitShort(h.startsAt)}</Text>
               </Pressable>
             );

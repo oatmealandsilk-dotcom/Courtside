@@ -23,8 +23,8 @@ import { TextScale } from '@/theme/textScale';
  */
 /** How many leading letters of a place the typed text already covers. */
 const matchLength = (name: string, typed: string) => {
-  const t = typed.trim().toLowerCase();
-  return t && name.toLowerCase().startsWith(t) ? t.length : 0;
+  const t = plain(typed);
+  return t && plain(name).startsWith(t) ? t.length : 0;
 };
 
 type At = { lat: number; lng: number };

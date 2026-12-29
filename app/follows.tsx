@@ -28,6 +28,7 @@ import { LESS_AI_ROUND2 } from '@/theme/look';
 import { OfficialCheck } from '@/components/OfficialCheck';
 import { shownName } from '@/features/people/shownName';
 import { useDiscoverPeople } from '@/features/people/discoverPeople';
+import { holds, sought } from '@/features/search/words';
 
 type Tab = 'followers' | 'following';
 const TABS: Tab[] = ['followers', 'following'];
@@ -84,10 +85,11 @@ export default function Follows() {
     };
   }, [followEdges, userId, currentUserId, myFollowing, blockedIds]);
 
+  const wanted = sought(search);
   const listOf = (which: Tab) => idsOf[which]
     .map((id) => users.find((u) => u.id === id))
     .filter((u): u is NonNullable<typeof u> => Boolean(u))
-    .filter((u) => `${u.name} ${u.handle}`.toLowerCase().includes(search.trim().toLowerCase()));
+    .filter((u) => holds(`${u.name} ${u.handle}`, wanted));
 
   const counts = {
     followers: subject?.followers ?? 0,

@@ -14,6 +14,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar, Button, Field, Screen } from '@/components/ui';
 import { isSupabaseConfigured } from '@/lib/supabase';
+import { authErrorKept, authErrorWords, forgetAuthError } from '@/lib/authError';
 import { show as showToast } from '@/lib/toast';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
@@ -40,6 +41,9 @@ import { noBoxes } from '@/features/noBoxes/noBoxes';
 const PLAIN = noBoxes(20);
 
 type Sheet = 'password' | 'email' | 'delete' | null;
+
+/** `?reset=` once its link turned out to be used already, or too old. */
+const EXPIRED = 'expired';
 
 /**
  * Account centre — the account itself, as distinct from the profile people
@@ -81,10 +85,12 @@ export default function AccountCentre() {
   const signedIn = !!currentUser;
   useEffect(() => {
     if (!signedIn || !linkError) return;
-    // Off the address too, or a reload would say it again.
-    try { sessionStorage.removeItem('courtside-auth-error'); window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search); } catch { /* nothing kept */ }
+    forgetAuthError();
+    // Off the address too (the router keeps its #words as '#', and would put them back at the next change), or a reload would
+    // say it again. A reset link says so instead: reloaded, its page must not turn into the form, as if the link had worked.
+    router.setParams({ '#': undefined, ...(reset ? { reset: EXPIRED } : null) } as never);
     if (reset) return;
-    fail(/already (linked|registered|exists)/i.test(linkError) ? 'That Google account is already used by another CourtSide account.' : /email link|otp/i.test(linkError) ? 'That email link has expired or was used already.' : 'That didn’t go through. Try again.');
+    fail(authErrorWords(linkError));
     setLinkError(null);
   }, [signedIn]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -206,7 +212,7 @@ export default function AccountCentre() {
 
   // Straight off the reset email: a page of its own, not a sheet over settings. A link that was used already, or is too old,
   // changes nothing: said here, never the form as if it had worked.
-  if (reset && linkError && currentUser) return <MissingReset onChange={() => { setLinkError(null); router.setParams({ reset: undefined }); setPassword(''); setPassword2(''); openSheet('password'); }} />;
+  if (reset && (linkError || reset === EXPIRED) && currentUser) return <MissingReset onChange={() => { setLinkError(null); router.setParams({ reset: undefined, '#': undefined } as never); setPassword(''); setPassword2(''); openSheet('password'); }} />;
   if (reset) return <ResetPage email={info?.email} onSave={(pw) => actions.changePassword(pw)} />;
 
   return (
@@ -336,12 +342,6 @@ function PasswordFields({ password, again, onPassword, onAgain, onSubmit }: { pa
       </View>
     </View>
   );
-}
-
-/** The words the server put on the address when a link didn't work; none on a phone, or when all went well. */
-function authErrorKept(): string | null {
-  if (Platform.OS !== 'web' || typeof window === 'undefined') return null;
-  try { return sessionStorage.getItem('courtside-auth-error'); } catch { return null; }
 }
 
 /** A reset link that no longer works, opened while logged in. */

@@ -40,7 +40,7 @@ export function NextHit({ hit, chatId, onLeft }: { hit: HitRequest; chatId?: ID;
       <Pressable accessibilityRole="link" accessibilityLabel={`Next hit: ${hitWhenHere(hit)}, ${where}. ${count} in, ${spots}`} onPress={() => openOrReturn(`/hit-request/${hit.id}`, isHitPageOf(hit.id))} style={({ pressed }) => [styles.open, pressed && styles.pressed]}>
         <DayTile startsAt={hit.startsAt} />
         <View style={styles.words}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.when} numberOfLines={1}>{hitWhenHere(hit)} <Text style={styles.where}>{isFlexibleHit(hit) ? '' : 'at '}{where}</Text></Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.when} numberOfLines={2}>{hitWhenHere(hit)} <Text style={styles.where}>{isFlexibleHit(hit) ? '' : 'at '}{where}</Text></Text>
           <View style={styles.who}>
             <View style={styles.faces}>
               {inIt.slice(0, 4).map((u, i) => <View key={u.id} style={[styles.face, i > 0 && styles.faceOver]}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={18} /></View>)}

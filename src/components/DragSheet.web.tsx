@@ -5,6 +5,7 @@ import { colors } from '@/theme';
 import { catchSecondTap } from '@/components/ConfirmHost';
 import { Wash } from '@/components/Wash';
 import { isDesktopBrowser } from '@/lib/browserDevice';
+import { useBrowserBack } from '@/lib/goBack';
 import { usePopUpFocus } from '@/lib/popUpFocus';
 import { setSidePanel } from '@/features/feed/sidePanel';
 import { HAND_IN_FROM, HAND_IN_MS, HAND_LEAVE_MS, HAND_OUT_MS, arrivingHeight, handOverSheet, takeHandOver } from '@/components/sheetHandOver';
@@ -151,14 +152,19 @@ export function DragSheet({
   return <Sheet header={header} onDismissed={onDismissed} peekFraction={peekFraction} closeSignal={closeSignal} onSettled={onSettled} active={active} contentHeight={contentHeight} waitForFit={waitForFit} beforeClose={beforeClose} handOverSignal={handOverSignal} plain={plain} slideOpen={slideOpen} bleed={bleed} refitAfterKeyboard={refitAfterKeyboard} followRef={followRef} coverHeader={coverHeader}>{children}</Sheet>;
 }
 
-/** What is closing a sheet, as beforeClose hears it (see the native twin; a browser has no Back of its own). */
+/** What is closing a sheet, as beforeClose hears it (see the native twin; 'back' is the browser's own, Android's gesture and Safari's edge swipe included). */
 export type SheetCloseHow = 'drag' | 'outside' | 'back' | 'escape';
 
-/** The latest beforeClose, and whether a close the person started (`how`) may go ahead now. */
+/**
+ * The latest beforeClose, and whether a close the person started (`how`) may go ahead now. The browser's Back asks it too:
+ * it used to take the page away with everything typed in it (a thread, a group, a hit half filled in) and no question.
+ */
 function useMayClose(beforeClose?: (how: SheetCloseHow) => boolean) {
   const latest = useRef(beforeClose);
   latest.current = beforeClose;
-  return (how: SheetCloseHow) => !latest.current || latest.current(how);
+  const mayClose = (how: SheetCloseHow) => !latest.current || latest.current(how);
+  useBrowserBack(() => !mayClose('back'), !!beforeClose);
+  return mayClose;
 }
 
 /**

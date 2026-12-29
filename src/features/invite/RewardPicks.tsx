@@ -184,7 +184,7 @@ function PickSheet({ reward, pick, onClose, onSave }: {
     }
   };
   return (
-    <RisingSheet visible={visible} onClose={onClose} closeLabel="Close" sheetStyle={[styles.sheet, { paddingBottom: bottom }]}>
+    <RisingSheet visible={visible} onClose={onClose} closeLabel="Close" stays={saving || (!same && (cash || !!colour || !!size || (!!item && !single)))} sheetStyle={[styles.sheet, { paddingBottom: bottom }]}>
       <SheetGrabber style={styles.grabber} />
       <View style={styles.body}>
         <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.title} accessibilityRole="header">{pick ? `Your reward at ${r.at} players` : `You reached ${r.at} players`}</Text>

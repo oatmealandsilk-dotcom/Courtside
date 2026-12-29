@@ -2763,7 +2763,9 @@ const POST_REFUSED = /too big to send|^Only photos and videos|^A post can tag up
  */
 function postFailure(error: unknown): { reason: string; retry: boolean } {
   const said = error instanceof Error ? error.message : '';
-  if (POST_REFUSED.test(said) || offersTrim(said) || said === UPLOAD_LIMIT_REACHED || said === BLOCKED_WORDS_NOTE || said === SUSPENDED_WORDS) return { reason: said, retry: false };
+  if (POST_REFUSED.test(said) || offersTrim(said) || said === UPLOAD_LIMIT_REACHED || said === BLOCKED_WORDS_NOTE) return { reason: said, retry: false };
+  // Nothing wrong with the post itself: it is kept, for when the account is let back in.
+  if (said === SUSPENDED_WORDS) return { reason: said, retry: true };
   // Often only a phone short of memory for a moment, so the post is kept to try again.
   if (said === CHAT_PHOTO_UNREADABLE) return { reason: 'A photo couldn’t be prepared. Try again, or use another one.', retry: true };
   return { reason: /^Your (post|Instant) (could not|couldn’t) be saved/.test(said) ? said : 'Check your connection and try again.', retry: true };
@@ -9438,6 +9440,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
   }, [requireUser, appendMessage, makeMessage, refreshChat, patchMessage, saveMessage, resolveChatId]);
 
+  /** This account is suspended, found out with the app open: said as that, and marked on the copy held here. */
+  const saySuspended = useCallback(() => {
+    sayWhy(SUSPENDED_NOTE);
+    setState((prev) => (prev.currentUserId && !prev.users.find((u) => u.id === prev.currentUserId)?.suspended ? markSuspended(prev, prev.currentUserId, true) : prev));
+  }, []);
+  /** After a refusal that leaves it open: the server is asked, and only a suspended account is told so. */
+  const sayIfSuspended = useCallback(async () => {
+    const me = stateRef.current.currentUserId;
+    if (me && live(me) && (await remote.suspendedAmong([me]).catch(() => null))?.length && stateRef.current.currentUserId === me) saySuspended();
+  }, [saySuspended]);
+
   /**
    * Puts a voice note's recording up (when it is still only on this phone),
    * then saves the message. A retry goes through here too, so a recording
@@ -9453,6 +9466,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!/^https?:/i.test(url)) {
       try { url = await uploadMedia(me, url, 'audio'); } catch {
         patchMessage(message.id, { sending: undefined, failed: true });
+        void sayIfSuspended();
         return;
       }
       voiceUploads.current.add(url);
@@ -9473,7 +9487,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (result === 'blocked') { dropRecording(); takeBackRefused(message); return; }
     patchMessage(message.id, { sending: undefined, ...(result === 'failed' || result === 'refused' ? { failed: true } : null) });
     if (result === 'refused') void refreshChat(resolveChatId(message.conversationId));
-  }, [refreshChat, patchMessage, saveMessage, resolveChatId]);
+  }, [refreshChat, patchMessage, saveMessage, resolveChatId, sayIfSuspended]);
 
   const sendVoice = useCallback((conversationId: ID, recording: VoiceRecording, replyToId?: ID) => {
     haptics.commit();
@@ -9529,6 +9543,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setFailed();
       // A photo the phone could not re-draw will not go on a retry either: say so.
       if (error instanceof Error && error.message === CHAT_PHOTO_UNREADABLE) showToast({ title: 'Couldn’t send that photo', body: 'This photo couldn’t be prepared. Try another one.', icon: 'image-outline' });
+      // The photos' store turns a suspended account down without saying why.
+      else void sayIfSuspended();
       return undefined;
     }
     if (!stillThere()) {
@@ -9687,7 +9703,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // migration 54 stops at its first no); its "added" line then brings the
     // group fully up to date.
     if (Array.isArray(result)) { haptics.commit(); put(result); return { ok: true, id: conversationId }; }
-    const why = result === 'not-admin' ? 'failed' : result;
+    // Said of whoever is suspended: usually one of those picked ("can't be added"), and of you only if it is so.
+    if (result === 'suspended') void sayIfSuspended();
+    const why = result === 'not-admin' ? 'failed' : result === 'suspended' ? 'blocked' : result;
     // Full by the server's count but not by this phone's: people were added
     // from somewhere else meanwhile. Re-read the group so the room left that
     // the picker shows is the real one.
@@ -11830,10 +11848,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Outcome first, then why and what to do; the same words for a comment, a reply or an edit.
   useEffect(() => onWordsRefused(() => showToast({ title: 'That didn’t go through', body: 'It has words that break CourtSide’s rules. Change them and try again.', icon: 'alert-circle-outline', long: true })), []);
   // Turned down because this account was suspended with the app open: said as that, never "Check your connection and try again".
-  useEffect(() => onSuspended(() => {
-    sayWhy(SUSPENDED_NOTE);
-    setState((prev) => (prev.currentUserId && !prev.users.find((u) => u.id === prev.currentUserId)?.suspended ? markSuspended(prev, prev.currentUserId, true) : prev));
-  }), []);
+  useEffect(() => onSuspended(saySuspended), [saySuspended]);
 
   /* ------------------------------------------------------------- health */
   // The three real sources: Apple Health (read on the phone), WHOOP (through
@@ -11872,7 +11887,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (isWaitlistCode(handle)) {
         const r = await remote.claimInviteCode(handle).catch((): InviteCodeResult => ({ error: 'offline' }));
         if (r.error === 'offline') return;
-        await forgetReferrer();
+        await forgetReferrer(me!);
         if (r.ok && r.followed) showInviterFollow(r.id, r.handle);
         return;
       }
@@ -11881,7 +11896,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // again the next time the app opens signed in, and offered in setup's
       // "Invited by?" meanwhile.
       if (!answer.ok) return;
-      await forgetReferrer();
+      await forgetReferrer(me!);
       // Null when no follow was made: a teen, or someone whose age is not on
       // file yet, is never made to follow the sharer (followInviter makes it
       // once the birthday says adult).

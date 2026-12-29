@@ -32,7 +32,7 @@ import { MediaPlaceholder } from '@/components/MediaPlaceholder';
 import { PLAYED_TODAY_GLOW, playedAge, playedClip, playedDot, playedFade, playedWords, type PlayedDay } from '@/features/places/playedToday';
 import { spotsFor, spotsWords } from '@/features/hits/audience';
 import { hitWhenHere } from '@/features/hits/courtClock';
-import { FORMAT_LABEL, hitShort, levelText } from '@/features/hits/format';
+import { FORMAT_LABEL, levelText } from '@/features/hits/format';
 import { isMapCourtId, labelOf } from '@/features/places/courtName';
 import { useCourtHits } from '@/features/places/useCourtHits';
 import { directionsTo } from '@/features/players/openInMaps';
@@ -1732,7 +1732,7 @@ function CourtSheetToday({ court, miles, ringed = false, played, onClose }: Cour
   const hitLine = (h: HitRequest) => {
     // People on the map off (mapPeople): a hit over the map says its time, never whose it is (only "You" for your own).
     const who = h.authorId === currentUserId ? 'You' : mapPeopleOn ? users.find((u) => u.id === h.authorId)?.name.split(' ')[0] : undefined;
-    return [hitShort(h.startsAt), FORMAT_LABEL[h.format], spotsWords(h, currentUserId), who].filter(Boolean).join(' · ');
+    return [hitWhenHere(h), FORMAT_LABEL[h.format], spotsWords(h, currentUserId), who].filter(Boolean).join(' · ');
   };
   // The ring plays the court's newest post, the way a story ring does; without one to play, the disc opens the page.
   const lead = here[0];
@@ -1957,7 +1957,7 @@ export function PlaceSheet({ place, rows, loading, failed, onPickCourt, onRetry,
 function AnonymousHitRow({ hit, miles }: { hit: HitRequest; miles?: number }) {
   const styles = useThemedStyles(styleDefinitions);
   const { currentUserId } = useApp();
-  const words = [hitShort(hit.startsAt), FORMAT_LABEL[hit.format], spotsWords(hit, currentUserId), hit.authorId === currentUserId ? 'You' : null].filter(Boolean).join(' · ');
+  const words = [hitWhenHere(hit), FORMAT_LABEL[hit.format], spotsWords(hit, currentUserId), hit.authorId === currentUserId ? 'You' : null].filter(Boolean).join(' · ');
   const far = miles === undefined ? null : isFlexibleHit(hit) ? formatSpotMiles(miles, true) : formatMiles(miles);
   const where = [placeLabel(hit.place), far].filter(Boolean).join(' · ');
   return (

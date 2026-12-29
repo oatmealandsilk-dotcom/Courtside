@@ -131,7 +131,7 @@ export default function AdminReports() {
   // The copy kept when each chat was reported, by report (migration 115).
   const [evidence, setEvidence] = useState<Record<string, ReportEvidence[]>>({});
   const [chatOpen, setChatOpen] = useState<Record<string, boolean>>({});
-  // Suspensions decided here, before the next app open brings them in.
+  // Who on the list is suspended, read again with it: another admin may have decided since this phone's copy of them.
   const [suspended, setSuspended] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState<string | null>(null);
   // A reported photo opened full screen.
@@ -152,6 +152,9 @@ export default function AdminReports() {
     setItems(Object.fromEntries(wanted.map((r, i) => [r.id, got[i]])));
     setChats(Object.fromEntries(chatReports.map((r, i) => [r.id, gotChats[i]])));
     setEvidence(Object.fromEntries(chatReports.map((r, i) => [r.id, gotCopies[i]])));
+    const about = [...new Set([...list.map((r) => r.userId), ...gotChats.flatMap((c) => c?.memberIds ?? [])].filter((id): id is ID => !!id))];
+    const now = isSupabaseConfigured && about.length ? await remote.suspendedAmong(about).catch(() => null) : null;
+    if (now) setSuspended(Object.fromEntries(about.map((id) => [id, now.includes(id)])));
     return true;
   }, [actions]);
   // Again each time the page comes back into view: a take-down from here closes its report on the server.

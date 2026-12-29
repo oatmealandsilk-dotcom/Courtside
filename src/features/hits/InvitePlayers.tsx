@@ -14,6 +14,7 @@ import { GroupTile } from '@/features/groups/GroupTile';
 import { chatLockNote, named } from '@/features/messages/groups';
 import { useFindable } from '@/features/people/findable';
 import { notKnownAdult } from '@/features/players/age';
+import { holds, sought } from '@/features/search/words';
 import { levelLabel } from '@/lib/badges';
 import * as haptics from '@/lib/haptics';
 import { useModalSheetBottom } from '@/lib/modalSheet';
@@ -218,15 +219,15 @@ function InviteList({ focus, onClose, picked, onPicked, first, today, only }: Pi
     if (locked.length) void actions.recheckFollows(locked);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const term = query.trim().replace(/^@/, '').toLowerCase();
-  const matches = (u: User) => `${u.name} ${u.handle}`.toLowerCase().includes(term);
+  const term = sought(query);
+  const matches = (u: User) => holds(`${u.name} ${u.handle}`, term);
   const known = [...playWith, ...following];
   const found: InviteChoice[] = !term ? [] : [
     ...known.filter((c) => matches(c.user)),
     ...users.filter((u) => findable(u) && matches(u) && (!only || only.includes(u.id)) && !known.some((c) => c.user.id === u.id))
       .sort((a, b) => a.name.localeCompare(b.name)).map((user) => ({ user, why: null, up: false })),
   ].slice(0, 30);
-  const groups = (only ? [] : feedGroups).map((g) => ({ g, ids: groupPeople(g, currentUserId, hidden) })).filter((x) => x.ids.length && (!term || x.g.name.toLowerCase().includes(term)));
+  const groups = (only ? [] : feedGroups).map((g) => ({ g, ids: groupPeople(g, currentUserId, hidden) })).filter((x) => x.ids.length && holds(x.g.name, term));
   const pickedUsers = picked.flatMap((id) => { const u = users.find((x) => x.id === id); return u ? [u] : []; });
 
   const row = (c: InviteChoice) => {

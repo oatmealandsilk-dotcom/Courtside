@@ -79,7 +79,7 @@ import { useDragDownDismiss, useKeyboardLift } from '@/features/messages/keyboar
 import { useAndroidBack } from '@/lib/androidBack';
 import { phoneSaysCopied } from '@/lib/copied';
 import { copyLink } from '@/lib/shareOutside';
-import { useModalOpenWhile } from '@/lib/modalOpen';
+import { useModalOpenWhile, useStandsAside } from '@/lib/modalOpen';
 import * as Notifications from 'expo-notifications';
 import { clearChatPick, noteChatPick, takeRecoveredPick } from '@/features/messages/pendingPick';
 import { chatCameToFront } from '@/features/messages/chatInFront';
@@ -2859,6 +2859,8 @@ function MessageMenu({ target, me, styles, canReply, canReact, pending, canDelet
     lift.value = withTiming(1, { duration: 130, easing: Easing.out(Easing.quad) });
     p.value = withTiming(0, { duration: 130, easing: Easing.in(Easing.quad) }, (done) => { if (done) runOnJS(after)(); });
   };
+  // An alert tapped with the menu up: it folds away, and what the alert opens is seen.
+  useStandsAside(true, () => leave(onClose));
   const dimLook = useAnimatedStyle(() => ({ opacity: Math.min(1, p.value) }));
   const liftLook = useAnimatedStyle(() => ({ transform: [{ scale: lift.value }] }));
   const barLook = useAnimatedStyle(() => ({ opacity: Math.min(1, p.value * 1.4), transform: [{ translateY: (1 - p.value) * 10 }, { scale: 0.55 + 0.45 * p.value }] }));

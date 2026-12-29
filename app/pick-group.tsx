@@ -12,6 +12,7 @@ import { chatHit, hitChatName } from '@/features/messages/hitChat';
 import { DayTile } from '@/features/hits/DayTile';
 import { hitEnd } from '@/features/hits/followUp';
 import { isPastHitChat } from '@/features/hits/pastHits';
+import { plain, sought } from '@/features/search/words';
 import { goBack } from '@/lib/goBack';
 import { wayOn } from '@/lib/wayOn';
 import { confirm } from '@/lib/confirm';
@@ -72,10 +73,10 @@ export default function PickGroup() {
         // A hit's chat goes by its day, time and place, as in Messages and New message.
         const hit = chatHit(c, hitRequests);
         const name = hit ? hitChatName(c, hit) : groupName(c, users, currentUserId);
-        return { conversation: c, people, hit, name, past: isPastHitChat(c, hitRequests), words: `${name} ${people.map((p) => `${p.name} ${p.handle}`).join(' ')}`.toLowerCase() };
+        return { conversation: c, people, hit, name, past: isPastHitChat(c, hitRequests), words: plain(`${name} ${people.map((p) => `${p.name} ${p.handle}`).join(' ')}`) };
       });
   }, [conversations, users, currentUserId, hitRequests]);
-  const term = search.trim().replace(/^@/, '').toLowerCase();
+  const term = sought(search);
   // A hit long over is under Past hits in Messages: only a search finds its chat here (New message's rule).
   const current = groups.filter((g) => !g.past);
   const shown = term ? groups.filter((g) => g.words.includes(term)) : current;

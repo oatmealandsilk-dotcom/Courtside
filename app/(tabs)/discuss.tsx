@@ -91,7 +91,7 @@ import { useMyCity } from '@/features/players/useMyCity';
 import { useTownPlayers } from '@/features/players/nearMe';
 import { useFindable } from '@/features/people/findable';
 import { isOpenToHit as isOpenToHitNow } from '@/features/players/openToHit';
-import { plain } from '@/features/search/words';
+import { holds, plain, sought } from '@/features/search/words';
 import { askedSection, reportSection, subscribeSectionRequest, takeAskedSection } from '@/features/navigation/swipeOrder';
 import { START_SECTION, START_TAB } from '@/features/navigation/startTab';
 import { AddPhotoCard, useAddPhotoPrompt } from '@/features/posts/AddPhotoPrompt';
@@ -391,10 +391,12 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // nothing it is made from changes: a new list each time this tab drew made
   // the map work out and send every pin again (Oct 10, owner: "the buttons
   // like the settings. msg notifications, etc respond too slow").
+  // Handles are kept without their '@', so '@miraplays' looks for 'miraplays'.
+  const who = sought(search);
   const players = useMemo(() => users
-    .filter(u => u.id !== currentUserId && !blockedIds.includes(u.id) && `${u.name} ${u.handle} ${u.location}`.toLowerCase().includes(search.toLowerCase()))
+    .filter(u => u.id !== currentUserId && !blockedIds.includes(u.id) && holds(`${u.name} ${u.handle} ${u.location}`, who))
     .sort((a, b) => Number(sameCity(b)) - Number(sameCity(a))),
-  [users, currentUserId, blockedIds, search, myCity]); // eslint-disable-line react-hooks/exhaustive-deps
+  [users, currentUserId, blockedIds, who, myCity]); // eslint-disable-line react-hooks/exhaustive-deps
   // The players a search lists: search's own rule for every account (teens
   // like anyone; never someone blocked either way or a suspended account),
   // found by name or @handle only, never by town, and never sorted or
@@ -402,10 +404,8 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // is. A town typed here still finds places and courts (below). The map
   // keeps its own list above, and its own server rules.
   const { findable } = useFindable();
-  // Handles are kept without their '@', so '@miraplays' looks for 'miraplays'.
-  const who = search.trim().replace(/^@/, '').toLowerCase();
   const foundPlayers = who
-    ? users.filter((u) => findable(u) && `${u.name} ${u.handle}`.toLowerCase().includes(who))
+    ? users.filter((u) => findable(u) && holds(`${u.name} ${u.handle}`, who))
     : [];
   // One spot for every distance on Find Players (Courts near you, which hits
   // are near and how far, Your courts, the court search): where you are

@@ -51,7 +51,8 @@ function minutesAhead(at: Date, zone: string): number | null {
     }
     const part = Object.fromEntries(reader.formatToParts(at).map((p) => [p.type, Number(p.value)]));
     const there = Date.UTC(part.year, part.month - 1, part.day, part.hour, part.minute);
-    return Number.isFinite(there) ? Math.round((there - at.getTime()) / 60_000) : null;
+    // (To the minute: the parts have no seconds, and a start saved with some would read as another clock.)
+    return Number.isFinite(there) ? Math.round((there - Math.floor(at.getTime() / 60_000) * 60_000) / 60_000) : null;
   } catch { return null; }
 }
 
@@ -85,27 +86,34 @@ export function hitWhenHere(hit: Placed): string {
 function atCourt(hit: Placed): { startsAt: string; now: Date } | null {
   const c = clocks(hit);
   if (!c || c.there === null || c.there === c.here) return null;
-  const by = c.there - c.here;
-  const move = (d: Date) => {
+  const move = (d: Date, by: number) => {
     const moved = new Date(d.getTime() + by * 60_000);
     // Moved over one of this phone's own clock changes: that hour is taken back out.
     const drift = d.getTimezoneOffset() - moved.getTimezoneOffset();
     return drift ? new Date(moved.getTime() - drift * 60_000) : moved;
   };
-  return { startsAt: move(new Date(hit.startsAt)).toISOString(), now: move(new Date()) };
+  // Now, by how far apart the clocks are today: one of them may change before the day of the hit.
+  const now = new Date();
+  const today = clocks({ startsAt: now.toISOString(), place: hit.place });
+  return { startsAt: move(new Date(hit.startsAt), c.there - c.here).toISOString(), now: move(now, (today?.there ?? c.there) - (today?.here ?? c.here)) };
 }
 
-/** A hit's time in words sent to other people, outside the app: on the court's clock, as they will read it there. */
+/**
+ * A hit's time in words sent to other people, outside the app: on the court's clock, as they will read it there. Where that
+ * clock surely differs but isn't known (outside the US), the sender's, and it says so: "Fri 3:30pm my time".
+ */
 export function hitWhenThere(hit: Placed): string {
   const there = atCourt(hit);
-  return there ? hitWhen(there.startsAt, there.now) : hitWhen(hit.startsAt);
+  if (there) return hitWhen(there.startsAt, there.now);
+  return `${hitWhen(hit.startsAt)}${!isAnytime(hit.startsAt) && clocksDiffer(hit) ? ' my time' : ''}`;
 }
 
 /** Under a time being picked for a court with another clock: "On your clock. It’s 12:00pm at the court." Nothing when they agree. */
 export function otherClockLine(startsAt: string, place: Placed['place'] | null | undefined): string | null {
   if (!place || isAnytime(startsAt)) return null;
   const there = atCourt({ startsAt, place });
-  if (!there) return null;
+  // Another clock, but not known which: whose time this is still goes without guessing.
+  if (!there) return clocksDiffer({ startsAt, place }) ? 'On your clock, not the court’s.' : null;
   // Far enough away it is another day there too: "It’s Fri 5:00pm at the court."
   const day = new Date(there.startsAt);
   const otherDay = day.getDate() !== new Date(startsAt).getDate();

@@ -1,3 +1,5 @@
+import { plain } from '@/features/search/words';
+
 /**
  * The place bank. Typing a city offers these; turning Location on picks the
  * nearest one to where the device says you are. A real build would ask a
@@ -102,10 +104,11 @@ export const PLACES: Place[] = [
 
 /** Prefix matches first ("aus" → Austin before Los Angeles), then anywhere. */
 export function searchPlaces(query: string, limit = 5): Place[] {
-  const q = query.trim().toLowerCase();
+  // "sao paulo" and "bogota", as most people type them, find São Paulo and Bogotá.
+  const q = plain(query);
   if (!q) return [];
-  const starts = PLACES.filter((p) => p.name.toLowerCase().startsWith(q));
-  const within = PLACES.filter((p) => !p.name.toLowerCase().startsWith(q) && p.name.toLowerCase().includes(q));
+  const starts = PLACES.filter((p) => plain(p.name).startsWith(q));
+  const within = PLACES.filter((p) => !plain(p.name).startsWith(q) && plain(p.name).includes(q));
   return [...starts, ...within].slice(0, limit);
 }
 

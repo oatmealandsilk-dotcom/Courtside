@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Platform } from 'react-native';
 
 import type { FeedGroup, ID, User } from '@/data/types';
-import { cameByTrackedCode, peekReferrer, peekShareTarget } from '@/features/invite/referral';
+import { cameByLink, cameByTrackedCode, peekReferrer, peekShareTarget } from '@/features/invite/referral';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useApp } from '@/store/AppContext';
 
@@ -179,9 +179,10 @@ function useInvited(me: ID | null, ask: () => Promise<{ id?: ID; canSet: boolean
     let live = true;
     let again: ReturnType<typeof setTimeout> | undefined;
     const look = async (tries: number) => {
-      // An invite link still to be claimed counts already.
-      const [who, kept, tracked] = await Promise.all([ask().catch(() => null), peekReferrer(), cameByTrackedCode()]);
-      const link = !!kept || tracked;
+      // An invite link still to be claimed counts already, and one the server has answered about still does: it credits nobody
+      // for an account over a day old, and whoever logs in to one from a friend's link must not meet the page with no Skip.
+      const [who, kept, tracked, came] = await Promise.all([ask().catch(() => null), peekReferrer(), cameByTrackedCode(), cameByLink(me)]);
+      const link = !!kept || tracked || came;
       if (!live) return;
       if (who || link || !isSupabaseConfigured) setGot({ me, invited: !!who?.id || link, canSay: who?.canSet !== false });
       else if (tries) again = setTimeout(() => { void look(tries - 1); }, 2000);

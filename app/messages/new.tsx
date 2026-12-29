@@ -18,6 +18,7 @@ import { isPastHitChat } from '@/features/hits/pastHits';
 import { chatHit, hitChatName } from '@/features/messages/hitChat';
 import { LockBadge, LockNote } from '@/features/messages/LockNote';
 import { GrowRoom } from '@/features/messages/ChatBits';
+import { holds, sought } from '@/features/search/words';
 import { useRestKey } from '@/components/ui/restMotion';
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { usePopUpFocus } from '@/lib/popUpFocus';
@@ -135,10 +136,10 @@ export default function NewMessage() {
     const locked = actions.lockedNow(users.filter((u) => u.id !== currentUserId && !blockedIds.includes(u.id)).map((u) => u.id));
     if (locked.length) void actions.recheckFollows(locked);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const term = query.trim().replace(/^@/, '').toLowerCase();
+  const term = sought(query);
   const recent = [...conversations].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)).flatMap((c) => c.participantIds.filter((id) => id !== currentUserId));
   const matches = users
-    .filter((u) => u.id !== currentUserId && !blockedIds.includes(u.id) && `${u.name} ${u.handle}`.toLowerCase().includes(term))
+    .filter((u) => u.id !== currentUserId && !blockedIds.includes(u.id) && holds(`${u.name} ${u.handle}`, term))
     .sort((a, b) => (recent.includes(a.id) ? recent.indexOf(a.id) : 999) - (recent.includes(b.id) ? recent.indexOf(b.id) : 999))
     .slice(0, 50);
   // Your groups, newest first, found by their name or anyone in them. Only
@@ -149,7 +150,7 @@ export default function NewMessage() {
     // A hit's chat goes by its time and place, as in the inbox; one long over is under Past hits there, so only a search finds it here.
     .filter((c) => !!term || !isPastHitChat(c, hitRequests))
     .map((c) => { const hit = chatHit(c, hitRequests); return { conversation: c, hit, name: hit ? hitChatName(c, hit) : groupName(c, users, currentUserId), people: othersIn(c, users, currentUserId) }; })
-    .filter(({ name, people }) => !term || `${name} ${people.map((p) => `${p.name} ${p.handle}`).join(' ')}`.toLowerCase().includes(term))
+    .filter(({ name, people }) => holds(`${name} ${people.map((p) => `${p.name} ${p.handle}`).join(' ')}`, term))
     .sort((a, b) => Date.parse(b.conversation.updatedAt) - Date.parse(a.conversation.updatedAt))
     .slice(0, term ? 20 : 5);
   // The same people, with no new name: the unnamed group you already have.

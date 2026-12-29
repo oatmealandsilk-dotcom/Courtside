@@ -61,7 +61,9 @@ const BACK_ACTIONS = ['GO_BACK', 'POP'];
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /** Credentials as saved: one per line, blank lines dropped, eight at most. */
 const credentialList = (text: string) => text.split('\n').map((c) => c.trim()).filter(Boolean).slice(0, 8);
-const yearsNumber = (text: string) => Math.max(0, Math.min(70, Number(text) || 0));
+/** Whole years, from what is in the box: "3.5" is 3, never 35. */
+const yearsTyped = (text: string) => Number(text.split(/[.,]/)[0]) || 0;
+const yearsNumber = (text: string) => Math.max(0, Math.min(70, yearsTyped(text)));
 
 /**
  * A coach's own studio: the four steps to being bookable (your page,
@@ -255,7 +257,7 @@ export default function CoachStudio() {
     if (pageSave === 'saving' || !dirty) return;
     if (settle.current) clearTimeout(settle.current);
     // Never changed to 70 without a word.
-    if (Number(years) > 70) { setError({ key: 'page', message: 'Years coaching can be 70 at most.' }); return; }
+    if (yearsTyped(years) > 70) { setError({ key: 'page', message: 'Years coaching can be 70 at most.' }); return; }
     setPageSave('saving');
     setError(null);
     savingBoxes.current = true;
@@ -430,7 +432,7 @@ export default function CoachStudio() {
             <View style={[styles.detailRow, styles.line]}>
               <Text style={[styles.label, styles.rowWords]}>Years coaching</Text>
               <View style={styles.yearsBox}>
-                <Field well accessibilityLabel="Years coaching" placeholder="0" value={years} onChangeText={(v) => setYears(v.replace(/[^0-9.,]/g, '').split(/[.,]/)[0].slice(0, 2))} keyboardType="number-pad" selectTextOnFocus />
+                <Field well accessibilityLabel="Years coaching" placeholder="0" value={years} onChangeText={(v) => setYears(v.replace(/[^0-9.,]/g, '').slice(0, 4))} keyboardType="number-pad" selectTextOnFocus />
               </View>
             </View>
             <View style={[styles.block, styles.line]}>

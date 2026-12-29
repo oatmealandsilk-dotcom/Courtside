@@ -54,7 +54,7 @@ export function SheetGrabber({ style }: Pick<ViewProps, 'style'>) {
  *
  * With Reduce Motion the sheet only fades. Nothing here is glass.
  */
-export function RisingSheet({ visible, onClose, onBackdropPress, closeLabel = 'Close', sheetStyle, pullWhole = false, children }: {
+export function RisingSheet({ visible, onClose, onBackdropPress, closeLabel = 'Close', sheetStyle, pullWhole = false, stays = false, children }: {
   visible: boolean;
   /** Android's Back. */
   onClose: () => void;
@@ -66,6 +66,8 @@ export function RisingSheet({ visible, onClose, onBackdropPress, closeLabel = 'C
   sheetStyle?: StyleProp<ViewStyle>;
   /** Pulled down from anywhere on it, not only from its top: nothing in it scrolls. */
   pullWhole?: boolean;
+  /** It holds something half made (times picked, a reward chosen): a tapped alert doesn't put it away (lib/modalOpen). */
+  stays?: boolean;
   children: React.ReactNode;
 }) {
   useTheme();
@@ -93,7 +95,7 @@ export function RisingSheet({ visible, onClose, onBackdropPress, closeLabel = 'C
   const sheetEl = useRef<unknown>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
-  useStandsAside(visible, onClose);
+  useStandsAside(visible && !stays, onClose);
   const letGo = (dy: number, vy: number) => {
     const back = () => { pull.value = withSpring(0, { ...SHEET_SPRING, overshootClamping: true }); };
     if (dy > PULL_CLOSE || (dy > 0 && vy > PULL_FLICK)) {

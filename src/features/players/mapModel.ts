@@ -27,6 +27,7 @@ import { friendUp, friendUpEnds, friendUpOver } from '@/features/players/friendU
 import { useOpenClock } from '@/features/players/useOpenClock';
 import { isOpenToHit, laterUntil } from '@/features/players/openToHit';
 import { mapPeopleOn } from '@/features/players/mapPeople';
+import { holds, plain } from '@/features/search/words';
 import { show as showToast } from '@/lib/toast';
 
 /** The map's chips. 'hits' (Open hits) changes nobody on the map: it opens the open hits as cards (MapChrome's HitsSheet). */
@@ -253,9 +254,9 @@ const ringCourt = (r: CourtRing): Court => ({ id: r.courtId, name: r.name ?? 'Te
  * away (fuzzy.ts, Dec 17: "Jonh" still finds John).
  */
 function personAnswers(typed: string, u: User): boolean {
-  const q = typed.trim().toLowerCase();
+  const q = plain(typed);
   if (!q) return true;
-  return u.name.toLowerCase().includes(q) || u.handle.toLowerCase().includes(q) || u.location.toLowerCase().includes(q) || fuzzyAny(typed, [u.name, u.location]);
+  return holds(u.name, q) || holds(u.handle, q) || holds(u.location, q) || fuzzyAny(typed, [u.name, u.location]);
 }
 
 export function useMapModel(me: User, players: User[], fix?: LatLng | null, focus?: TaggedCourt | null, card = false, focusHit?: string | null, focusUser?: string | null, focusSpot?: LatLng | null, locationOn = false, focusPlace?: FoundPlace | null, cardHint?: { lat: number; lng: number; name: string } | null, opts?: { full?: boolean; seed?: Court[] | null; onTown?: boolean; ownTown?: boolean; seen?: () => boolean; savedFirst?: boolean; townOnly?: boolean }) {

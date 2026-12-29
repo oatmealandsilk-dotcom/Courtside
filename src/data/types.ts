@@ -1488,7 +1488,7 @@ export interface Conversation {
    */
   hiddenAt?: string;
   /** A hit's own chat: when that hit is, and whether it was called off (features/hits/pastHits). Missing on any other chat. */
-  hits?: { startsAt: string; cancelled?: boolean }[];
+  hits?: { startsAt: string; cancelled?: boolean; place?: HitRequest['place'] }[];
   messageIds: ID[];
   updatedAt: string;
   /** Messages from other people the current user has not opened (event lines never count). */

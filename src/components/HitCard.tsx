@@ -8,7 +8,9 @@ import { SwipePressable } from '@/components/SwipePressable';
 import { TipBubble } from '@/components/TipBubble';
 import { Avatar } from '@/components/ui';
 import type { HitRequest } from '@/data/types';
+import { isAnytime } from '@/features/hits/anytime';
 import { audienceLine, hitPlayed, joinedCount, spotsFor, spotsWords } from '@/features/hits/audience';
+import { clocksDiffer } from '@/features/hits/courtClock';
 import { canEditHit } from '@/features/hits/editHit';
 import { FLEXIBLE_COURT, isFlexibleHit, placeLabel } from '@/features/hits/flexible';
 import { FORMAT_LABEL, hitCalled, hitDay, hitTimeParts, levelText } from '@/features/hits/format';
@@ -81,6 +83,8 @@ export function HitCard({ hit, miles, tip, tipReady: listReady = false, tipAt, r
   // Not known to be an adult: your hits reach only friends (features/hits/visible), and their words say so.
   const limits = [groupLine(hit), audienceLine(hit, currentUserId, !!currentUser && notKnownAdult(currentUser))].filter((w): w is string => !!w);
   const [time, half] = hitTimeParts(hit.startsAt);
+  // The court's clock shows something else: the time says whose it is, as on the hit's own page (courtClock).
+  const yours = !isAnytime(hit.startsAt) && clocksDiffer(hit);
   // The names behind the faces: "with Marcus and Sam". A hit with no name says whose it is already ("Doubles with Marcus"), so only who else: "Sam is in".
   // People this account is not shown are counted, never named.
   const others = joinedCount(hit) - (inIt ? 1 : 0);
@@ -137,6 +141,7 @@ export function HitCard({ hit, miles, tip, tipReady: listReady = false, tipAt, r
       <View style={styles.when}>
         {underDay ? null : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.day} numberOfLines={1}>{hitDay(hit.startsAt)}</Text>}
         <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.time, quiet && styles.quiet]} numberOfLines={1}>{time}<Text style={styles.half}>{` ${half}`}</Text></Text>
+        {yours ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.day} numberOfLines={1}>your time</Text> : null}
         <View style={styles.poster}>
           <FaceLink userId={author?.id} name={author?.name}><Avatar grey name={author?.name ?? '?'} seed={author?.avatarSeed ?? hit.id} uri={author?.avatarUrl} size={POSTER} /></FaceLink>
         </View>

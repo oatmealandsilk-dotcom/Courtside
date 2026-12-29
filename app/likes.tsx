@@ -22,6 +22,7 @@ import { openPlayer } from '@/features/navigation/openPlayer';
 import { LESS_AI_ROUND2 } from '@/theme/look';
 import { OfficialCheck } from '@/components/OfficialCheck';
 import { shownName } from '@/features/people/shownName';
+import { holds, sought } from '@/features/search/words';
 
 /**
  * Who liked a post or a hit, the way Instagram shows it: opened by holding
@@ -67,8 +68,8 @@ export default function Likes() {
     return ordered.map((id) => users.find((u) => u.id === id)).filter((u): u is NonNullable<typeof u> => Boolean(u));
   }, [item, users, lead, blockedIds, currentUserId, tagged, played]);
 
-  const wanted = search.trim().toLowerCase().replace(/^@/, '');
-  const shown = wanted ? people.filter((u) => `${u.name} ${u.handle}`.toLowerCase().includes(wanted)) : people;
+  const wanted = sought(search);
+  const shown = wanted ? people.filter((u) => holds(`${u.name} ${u.handle}`, wanted)) : people;
   const count = tagged ? people.length : item?.likedBy.length ?? 0;
 
   return (

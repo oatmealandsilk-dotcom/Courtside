@@ -49,6 +49,7 @@ import { learned } from '@/features/tips/tips';
 import { useArrived } from '@/lib/useArrived';
 import { TextScale } from '@/theme/textScale';
 import { useUnreadLook } from '@/features/inspo/unread';
+import { holds, sought } from '@/features/search/words';
 
 /** Opened from the Coaching tab: only those chats, until Show all. */
 type Only = 'coaches' | 'clients' | null;
@@ -217,10 +218,10 @@ function InboxBody() {
     if (pa || pb) return !pa ? 1 : !pb ? -1 : Date.parse(pa) - Date.parse(pb);
     return Date.parse(b.at) - Date.parse(a.at);
   });
-  const words = search.trim().toLowerCase();
+  const words = sought(search);
   // The chats in the list: searched, every one that matches; else people and hits (groups are the cards above).
   const threads = useMemo(() => inOrder(all.filter((t) => (words
-    ? `${t.name} ${t.group ? `${t.conversation.title ?? ''} ${t.people.map((p) => p.name).join(' ')}` : t.other?.handle}`.toLowerCase().includes(words)
+    ? holds(`${t.name} ${t.group ? `${t.conversation.title ?? ''} ${t.people.map((p) => p.name).join(' ')}` : t.other?.handle}`, words)
     : only ? !t.group && Boolean(t.other?.isCoach) === (only === 'coaches')
     : !t.past && (!t.group || !!t.hit)))), [all, words, only]);
   const past = useMemo(() => inOrder(all.filter((t) => t.past)), [all]);

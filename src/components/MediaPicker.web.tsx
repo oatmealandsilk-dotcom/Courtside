@@ -10,6 +10,7 @@ import { ClipVideo } from './ClipVideo';
 import { ZoomableMedia } from './ZoomableMedia';
 import { cropCss } from '@/lib/crop';
 import { show as showToast } from '@/lib/toast';
+import { useStandsAside } from '@/lib/modalOpen';
 import { framesAt } from '@/features/compose/frames';
 import { CAROUSEL_MAX } from '@/features/compose/carousel';
 import { CoverPage } from './CoverPage';
@@ -144,8 +145,8 @@ function openPhoto(url: string): Promise<{ width: number; height: number } | nul
 const shapeOf = (size: { width: number; height: number }) => (size.width > size.height ? 'landscape' as const : 'portrait' as const);
 /** Says that many photos were left out because this browser cannot open them. */
 const sayUnopened = (n: number) => showToast({ title: n === 1 ? 'One photo couldn’t be opened' : `${n} photos couldn’t be opened`, body: 'This browser can’t read that kind of photo. Try a JPEG or PNG.', icon: 'image-outline' });
-/** More photos picked than a post has room for: the first ones are kept, and that is said (CarouselStrip's own words). */
-const sayKeptFirst = (n: number) => showToast({ title: 'Some photos left out', body: `${CAROUSEL_MAX} photos is the most a post can hold. The first ${n} were kept.`, icon: 'images-outline' });
+/** More photos picked than a post has room for: the first ones are kept, and that is said (CarouselStrip's own words), and how many of them couldn't be opened. */
+const sayKeptFirst = (n: number, unopened = 0) => showToast({ title: 'Some photos left out', body: `${CAROUSEL_MAX} photos is the most a post can hold. The first ${n} ${unopened ? 'that opened ' : ''}were kept.${unopened ? ` ${unopened === 1 ? 'One' : unopened} couldn’t be opened: this browser can’t read that kind.` : ''}`, icon: 'images-outline', long: !!unopened });
 
 /** A photo picked for a chat: the file in this browser and its size in pixels. */
 export interface PickedPhoto { uri: string; width: number; height: number }
@@ -278,25 +279,22 @@ function chooseFiles(accept: string, most: number, options?: PostPickOptions): P
     const finish = (value: PickedMedia[] | null) => { if (!settled) { settled = true; resolve(value); input.remove(); } };
     input.onchange = async () => {
       const media = Array.from(input.files ?? []).filter((f) => f.type.startsWith('image/') || f.type.startsWith('video/'));
-      // Any past the limit are left out, and that is said.
       const inTurn = options?.photosFirst ? [...media.filter((f) => f.type.startsWith('image/')), ...media.filter((f) => !f.type.startsWith('image/'))] : media;
-      const files = inTurn.slice(0, most);
-      if (media.length > most) sayKeptFirst(most);
-      if (!files.length) {
+      if (!inTurn.length) {
         // Only kinds this browser cannot even name (a HEIC in some): said, rather than nothing happening.
         const unknown = Array.from(input.files ?? []).filter((f) => !f.type).length;
         if (unknown) sayUnopened(unknown);
         return finish(null);
       }
       // Just one: the very same reading as a single pick, a video's frames and all.
-      if (files.length === 1) {
-        const one = await readFile(files[0]);
+      if (inTurn.length === 1) {
+        const one = await readFile(inTurn[0]);
         return finish(one ? [one] : null);
       }
       if (!settled) options?.onReading?.();
       // The videos are read one at a time, after each other: a phone's browser only opens a few at once.
       let line: Promise<unknown> = Promise.resolve();
-      const opened = await Promise.all(files.map((file) => new Promise<PickedMedia | null>((done) => {
+      const open = (file: File) => new Promise<PickedMedia | null>((done) => {
         if (file.type.startsWith('video/') && accept.includes('video/')) { line = line.then(() => readAmong(file)).then(done); return; }
         const uri = URL.createObjectURL(file);
         const label = file.name.replace(/\.[^.]+$/, '');
@@ -306,10 +304,18 @@ function chooseFiles(accept: string, most: number, options?: PostPickOptions): P
           if (!size) URL.revokeObjectURL(uri);
           done(size ? { uri, label, kind: 'photo', thumbnailUrl: uri, orientation: shapeOf(size) } : null);
         });
-      })));
-      const picked = opened.filter((p): p is PickedMedia => !!p);
-      const skipped = opened.length - picked.length;
-      if (skipped) sayUnopened(skipped);
+      });
+      // The first ones that open, up to the limit: one this browser can't read leaves its place to the next one picked.
+      const picked: PickedMedia[] = [];
+      let at = 0;
+      while (picked.length < most && at < inTurn.length) {
+        const next = inTurn.slice(at, at + most - picked.length);
+        at += next.length;
+        picked.push(...(await Promise.all(next.map(open))).filter((p): p is PickedMedia => !!p));
+      }
+      const skipped = at - picked.length;
+      // Any past the limit are left out, and that is said.
+      if (at < inTurn.length) sayKeptFirst(picked.length, skipped); else if (skipped) sayUnopened(skipped);
       finish(picked.length ? picked : null);
     };
     whenNothingChosen(input, () => finish(null));
@@ -388,6 +394,7 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
   // most), so a Share tapped straight after carries the frame you chose.
   const capture = useRef<Promise<void> | null>(null);
   const [expanded, setExpanded] = useState(false);
+  useStandsAside(expanded, () => setExpanded(false));
 
   // Release the blob URL when the picker unmounts or the choice changes.
   const revoke = useCallback(() => {

@@ -32,6 +32,7 @@ import { KeyboardScrollContext, useKeyboardReveal, useRevealOnFocus } from '@/li
 import { KEYBOARD_ROOM, useKeyboardRoom } from '@/lib/keyboardRoom';
 import { useAndroidBack } from '@/lib/androidBack';
 import { useBrowserBack } from '@/lib/goBack';
+import { authErrorKept, forgetAuthError } from '@/lib/authError';
 import { StatusShade } from '@/components/StatusShade';
 import { Welcome } from '@/features/welcome/Welcome';
 import { GoogleMark, PhotoAbove, PhotoBeside, logInPhotoPlace } from '@/features/welcome/LogInPhoto';
@@ -198,8 +199,7 @@ export default function SignIn() {
     try {
       const fromHash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
       const fromQuery = new URLSearchParams(window.location.search);
-      const stored = sessionStorage.getItem('courtside-auth-error');
-      const message = fromHash.get('error_description') || fromQuery.get('error_description') || stored;
+      const message = fromHash.get('error_description') || fromQuery.get('error_description') || authErrorKept();
       if (message) {
         const said = message.replace(/\+/g, ' ');
         // An emailed link (confirming an account, a new password, a new email)
@@ -210,7 +210,7 @@ export default function SignIn() {
         // The form, which shows it, opens straight away: the first-visit
         // welcome has no room for it, and its buttons would clear it.
         setStarted(true);
-        sessionStorage.removeItem('courtside-auth-error');
+        forgetAuthError();
       }
     } catch { /* No storage, no message to show. */ }
   }, []);

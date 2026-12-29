@@ -17,6 +17,7 @@ import { canShrinkVideo } from '@/lib/shrinkVideo';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLightStatusWhile } from '@/lib/statusBarStyle';
+import { useStandsAside } from '@/lib/modalOpen';
 import { SwipeArea } from '@/features/navigation/swipePress';
 import { corner } from '@/theme/look';
 
@@ -305,6 +306,7 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
   const [expanded, setExpanded] = useState(false);
   // The larger preview is dark: light status-bar icons over it.
   const expandedShown = useLightStatusWhile(expanded);
+  useStandsAside(expanded, () => setExpanded(false));
   const insets = useSafeAreaInsets();
   // The Cover page, opened from the Edit cover pill on the preview. It keeps
   // the moment the cover came from, and whether the cover is a photo of

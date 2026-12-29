@@ -192,6 +192,9 @@ const expiry = (t: Record<string, unknown>) => (typeof t.expires_in === 'number'
 /** Tennis sessions on or off for this person's tracker (the app offers to turn them on again when off). */
 const setReadsWorkouts = (uid: string, p: ProviderId, on: boolean) =>
   admin.from('health_connections').update({ reads_workouts: on }).match({ user_id: uid, provider: p }).then(() => undefined);
+/** Whether tennis is off now because the login has ended for good (tokensFor turned it off): the app then shows Reconnect, not "Couldn't sync". */
+const loginEnded = async (uid: string, p: ProviderId): Promise<boolean> =>
+  (await admin.from('health_connections').select('reads_workouts').match({ user_id: uid, provider: p }).maybeSingle()).data?.reads_workouts === false;
 /**
  * As far back as a sync looks: record_activity keeps 30 days, and Past
  * workouts shows 31. A sync looks this far on connecting, when asked, and
@@ -896,7 +899,7 @@ Deno.serve(async (req) => {
     let days = typeof posted.days === 'number' && posted.days > 0 ? Math.min(posted.days, LOOK_BACK_DAYS) : 1.5;
     // An older connection still owed its one 30-day look (catchUpDue) gets it now.
     if (days < LOOK_BACK_DAYS && await catchUpDue(uid, p)) days = LOOK_BACK_DAYS;
-    try { return json({ fresh: await syncTennis(uid, p, days * 24), days }); } catch (e) { if (e instanceof NotRead) return json({ error: 'sync failed' }, 502); console.error(`[trackers] ${p} sync`, e); await report(uid, `[trackers] ${p} sync: ${String(e)}`, { tag: `[trackers] ${p} sync:`, hours: 6 }); return json({ error: 'sync failed' }, 500); }
+    try { return json({ fresh: await syncTennis(uid, p, days * 24), days }); } catch (e) { if (e instanceof NotRead) return (await loginEnded(uid, p)) ? json({ fresh: [], days }) : json({ error: 'sync failed' }, 502); console.error(`[trackers] ${p} sync`, e); await report(uid, `[trackers] ${p} sync: ${String(e)}`, { tag: `[trackers] ${p} sync:`, hours: 6 }); return json({ error: 'sync failed' }, 500); }
   }
 
   if (path === '/disconnect') {

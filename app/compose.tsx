@@ -305,13 +305,14 @@ function Compose() {
   const [shareTo, setShareTo] = useState<string | null>(params.group ?? null);
   // Never falls back to Everyone on its own: a group that is not (or no
   // longer) yours stops Share instead, so nothing goes public by accident.
-  // Opened from a group's feed, the groups are read first.
+  // The groups are read here when no page before this one has: opened from a link or reloaded, the choice was missing, and
+  // nothing said the post goes to everyone.
   const [groupsAsked, setGroupsAsked] = useState(false);
   // Read by anyone counts (Home, say, a moment after a quick tap on +), not only by this page.
   const groupsRead = groupsAsked || feedGroupsOn !== null;
   useEffect(() => {
     // (Waits for the account: opened from a link or reloaded, the page is up before it.)
-    if (!params.group || groupsRead || !currentUserId) return;
+    if (groupsRead || !currentUserId) return;
     let on = true;
     void actions.loadFeedGroups().catch(() => undefined).finally(() => { if (on) setGroupsAsked(true); });
     return () => { on = false; };
@@ -482,13 +483,15 @@ function Compose() {
   // Escape on a computer too.
   useEscapeStep(() => stageBack.current());
   // The website: the browser's Back (Android's back gesture there, Safari's edge swipe) takes the same step back once a
-  // photo is picked (the photos, the post), so one habit-swipe never throws the photos and words away. A session's post
+  // photo is picked (the photos, the post) or the caption written before one, so one habit-swipe never throws the photos and
+  // words away. A session's post
   // with words, a title or a photo added and not saved asks "Discard post?" first, as its ×. Nothing picked or added,
   // and a hit, leave as before.
   useBrowserBack(() => {
     if (mode === 'hit') return false;
     if (logMode) return added && !busy && !ticked ? stageBack.current() : false;
-    return !!media && (stage === 'edit' || stage === 'form') ? stageBack.current() : false;
+    const caption = mode === 'post' && !params.activity && !!body.trim();
+    return (!!media || caption) && (stage === 'edit' || stage === 'form') ? stageBack.current() : false;
   });
   const [mode, setMode] = useState<Mode>(isHit ? 'hit' : params.mode === 'story' ? 'story' : entering || trimming ? 'clip' : 'post');
   const [media, setMedia] = useState<PickedMedia | null>(isHit ? { uri: shotUri as string, label: 'Instant', kind: 'photo', thumbnailUrl: shotUri as string, orientation: 'portrait' } : null);

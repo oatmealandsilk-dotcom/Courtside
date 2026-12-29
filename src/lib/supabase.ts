@@ -79,6 +79,8 @@ export function onSuspended(fn: () => void): () => void {
   suspendedListeners.add(fn);
   return () => { suspendedListeners.delete(fn); };
 }
+/** The one place the database says it about somebody else: the person being added to a group's own chat. Whoever asks sorts it out (addGroupMembers). */
+const SAID_OF_THEM = /\/rpc\/add_group_members(\?|$)/;
 /** Whether an error is that refusal. */
 export const isSuspendedRefusal = (error: unknown): boolean => (error as { message?: unknown } | null | undefined)?.message === 'suspended';
 
@@ -86,7 +88,8 @@ export const isSuspendedRefusal = (error: unknown): boolean => (error as { messa
 const appFetch: typeof fetch = async (input, init) => {
   const answer = await readsInTime(input, init);
   if (answer.status >= 400 && answer.status < 500 && suspendedListeners.size) {
-    const said = await answer.clone().text().catch(() => '');
+    const address = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const said = SAID_OF_THEM.test(address) ? '' : await answer.clone().text().catch(() => '');
     if (/"message"\s*:\s*"suspended"/.test(said)) suspendedListeners.forEach((fn) => fn());
   }
   return answer;

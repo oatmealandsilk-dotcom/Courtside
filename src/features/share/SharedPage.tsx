@@ -143,7 +143,7 @@ export function SharedPage({ kind, id }: { kind: ShareKind; id: string }) {
                 // A friend's group link is their invite (features/three): their face, and the spot it holds.
                 <>
                   <Avatar uri={sharer.avatarUrl} name={sharer.name} seed={sharer.id} size={72} style={styles.inviteFace} />
-                  <PlainWords size="xl" title={`${first(sharer)} saved you a spot`} body={THREE_ON ? `${first(sharer)}’s link gets you straight in, and into their hitting group.` : `Join CourtSide from ${first(sharer)}’s link to get into their hitting group.`} />
+                  <PlainWords size="xl" title={`${first(sharer)} saved you a spot`} body={THREE_ON ? `${first(sharer)}’s link gets you straight in, and to their hitting group.` : `Join CourtSide from ${first(sharer)}’s link to get into their hitting group.`} />
                 </>
               ) : (
                 <>
@@ -289,6 +289,8 @@ function HitCardPublic({ preview }: { preview: SharePreview }) {
   const styles = useThemedStyles(styleDefinitions);
   const hit = preview.hit!;
   const over = !!preview.gone;
+  // The server says "gone" for either; one that hasn't started yet was called off.
+  const off = over && Date.parse(hit.startsAt) > Date.now();
   const full = !over && hit.spotsLeft === 0;
   // The level's scale (NTRP, UTR or ITF) is the poster's own, as on the hit
   // in the app: their shared profile says which, the hit's preview doesn't.
@@ -304,7 +306,7 @@ function HitCardPublic({ preview }: { preview: SharePreview }) {
     <View style={styles.card}>
       <View style={styles.eyebrowRow}>
         <HitGlyph size={16} color={over ? colors.textFaint : colors.brand} />
-        <Text style={[styles.eyebrow, over && { color: colors.textFaint }]}>{over ? 'This hit is over' : hit.groupOnly ? 'Only their group can join' : full ? (hit.spotsSaved ? (hit.spotsSaved === 1 ? 'Spot saved' : 'Spots saved') : 'This hit is full') : 'Open hit · looking for players'}</Text>
+        <Text style={[styles.eyebrow, over && { color: colors.textFaint }]}>{off ? 'This hit was called off' : over ? 'This hit is over' : hit.groupOnly ? 'Only their group can join' : full ? (hit.spotsSaved ? (hit.spotsSaved === 1 ? 'Spot saved' : 'Spots saved') : 'This hit is full') : 'Open hit · looking for players'}</Text>
       </View>
       {hit.title ? <Text style={styles.hitWhen}>{hit.title}</Text> : null}
       <Text style={hit.title ? styles.hitWhenUnder : styles.hitWhen}>{hitWhenHere(hit)}</Text>

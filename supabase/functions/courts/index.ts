@@ -230,6 +230,12 @@ const behind = (work: Promise<unknown>) => {
 /** After a look that failed, a square is left alone this long before the next. */
 const AGAIN_MS = 24 * 60 * 60 * 1000;
 /**
+ * Squares never fetched that could not be fetched just now, and when: left alone for ten minutes by this copy of the function,
+ * so while the map servers are down one such square doesn't hold back a town's own courts for everyone who opens it.
+ */
+const failed = new Map<string, number>();
+const LEFT_ALONE_MS = 10 * 60 * 1000;
+/**
  * Squares we have, over two months old, fetched again. Each is claimed first (its date moved on to a day short of two
  * months ago), so many people opening one town ask OpenStreetMap once, and a square it gives no answer for waits a day.
  */
@@ -285,16 +291,17 @@ Deno.serve(async (req) => {
       }
     }
     const nearest = cells.sort((x, y) => x.far - y.far).map((c) => c.cell);
-    const { data: known } = await admin.from('court_areas').select('cell, fetched_at').in('cell', nearest);
+    const { data: known, error: unread } = await admin.from('court_areas').select('cell, fetched_at').in('cell', nearest);
     const fetchedAt = new Map((known ?? []).map((a) => [a.cell as string, new Date(a.fetched_at).getTime()]));
     // Only a square never fetched is waited for: at most four a call, one after another, within a minute, so a
-    // wide ask cannot flood the servers or keep the app waiting.
-    const never = nearest.filter((c) => !fetchedAt.has(c)).slice(0, 4);
-    const until = Date.now() + 60000;
+    // wide ask cannot flood the servers or keep the app waiting. Where part of the area is known already, its courts
+    // wait a few seconds at most. (The list of squares not read is not a list of none: nothing is fetched then.)
+    const never = unread ? [] : nearest.filter((c) => !fetchedAt.has(c) && Date.now() - (failed.get(c) ?? 0) > LEFT_ALONE_MS).slice(0, 4);
+    const until = Date.now() + (fetchedAt.size ? 15000 : 60000);
     for (const cell of never) {
       if (until - Date.now() < 5000) break;
       const problem = await syncCell(cell, until);
-      if (problem) problems.push(`${cell}: ${problem}`); else synced++;
+      if (problem) { problems.push(`${cell}: ${problem}`); failed.set(cell, Date.now()); } else { synced++; failed.delete(cell); }
     }
     // One fetched over two months ago has its courts here already: they are sent now, and it is looked at again behind the answer.
     const old = nearest.filter((c) => Date.now() - (fetchedAt.get(c) ?? Infinity) >= FRESH_MS).slice(0, 4 - never.length);

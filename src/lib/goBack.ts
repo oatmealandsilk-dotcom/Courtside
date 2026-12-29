@@ -369,13 +369,20 @@ export function goBack(fallback: Href = HOME) {
 }
 
 /**
- * Set while a page with something unsaved is up in a browser: asked first about every Back there, and true keeps it from the
- * router. Listened for from the app's first code, since the router's own listener, once it is there, is told before any later one.
+ * The pages with something unsaved, or steps of their own, up in a browser: asked first about every Back there, the newest
+ * first, and true keeps it from the router. More than one can be up (a form's sheet over New post), and the one under is
+ * still asked once the one over it has gone. Listened for from the app's first code, since the router's own listener, once
+ * it is there, is told before any later one.
  */
-let browserBackHeld: (() => boolean) | null = null;
+const backHolds: (() => boolean)[] = [];
 if (Platform.OS === 'web' && typeof window !== 'undefined') {
-  window.addEventListener('popstate', (e) => { if (browserBackHeld?.()) e.stopImmediatePropagation(); }, true);
+  window.addEventListener('popstate', (e) => { if ([...backHolds].reverse().some((hold) => hold())) e.stopImmediatePropagation(); }, true);
 }
+/** Puts `hold` in line to be asked about Back; returns the way to take it out again. */
+const holdBack = (hold: () => boolean) => {
+  backHolds.push(hold);
+  return () => { const at = backHolds.indexOf(hold); if (at >= 0) backHolds.splice(at, 1); };
+};
 
 /**
  * The browser's own Back (Android's back gesture on the website, Safari's edge swipe) for a page with steps of its own,
@@ -408,8 +415,8 @@ export function useBrowserBack(handle: () => boolean, enabled = true, firstPage 
       window.history.go(1);
       return true;
     };
-    browserBackHeld = hold;
-    return () => { if (undoing) clearTimeout(undoing); if (browserBackHeld === hold) browserBackHeld = null; };
+    const letGo = holdBack(hold);
+    return () => { if (undoing) clearTimeout(undoing); letGo(); };
   }, [navigation, enabled]);
 }
 
@@ -453,7 +460,7 @@ export function AskBeforeLeaving({ saved }: { saved: { current: boolean } }) {
     const go = () => navigation.dispatch(data.action);
     if (saved.current) go(); else ask(go);
   });
-  // The browser's own Back changes the address first and never asks the stack (see browserBackHeld): it is put forward again,
+  // The browser's own Back changes the address first and never asks the stack (see backHolds): it is put forward again,
   // so the address stays this page's while the question is up and after Keep editing.
   useEffect(() => {
     if (Platform.OS !== 'web') return undefined;
@@ -463,13 +470,15 @@ export function AskBeforeLeaving({ saved }: { saved: { current: boolean } }) {
       if (saved.current || !navigation.isFocused()) return false;
       // The address coming forward again, our own doing.
       if (undoing) { clearTimeout(undoing); undoing = null; return true; }
+      // The app's own Back (a page over this one closing), not the browser's.
+      if (Date.now() - inAppBackAt < IN_APP_BACK_MS) return false;
       undoing = setTimeout(() => { undoing = null; }, 400);
       window.history.go(1);
       ask(() => goBack());
       return true;
     };
-    browserBackHeld = hold;
-    return () => { if (undoing) clearTimeout(undoing); if (browserBackHeld === hold) browserBackHeld = null; };
+    const letGo = holdBack(hold);
+    return () => { if (undoing) clearTimeout(undoing); letGo(); };
   }, [ask, navigation, saved]);
   return null;
 }

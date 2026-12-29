@@ -11,6 +11,11 @@ export const straight = (s: string) => s.replace(/[\u2018\u2019\u02BC\u0060\u00B
 /** Lower case, no accents, one kind of apostrophe, single spaces: "Pullen  Park" and "pullen park" are the same search. */
 export const plain = (s: string) => straight(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 
+/** What is typed in a box that finds people or chats, ready to look for: plain, and "@mira" as the handle, which is kept without its "@". */
+export const sought = (typed: string) => plain(typed.trim().replace(/^@/, ''));
+/** Whether these words hold what was typed (`wanted`: from `sought`), however either spells its accents and apostrophes. */
+export const holds = (words: string, wanted: string) => !wanted || plain(words).includes(wanted);
+
 /** Whether position `i` of `text` begins a word: the start, or after a space or a mark. */
 export const atWordStart = (text: string, i: number) => i === 0 || !/[\p{L}\p{N}]/u.test(text[i - 1]);
 

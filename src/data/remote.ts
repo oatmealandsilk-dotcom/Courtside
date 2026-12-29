@@ -832,16 +832,20 @@ const flexibleFrom = (p: Record<string, unknown>): HitRequest['place'] => {
   const area = a && typeof a.lat === 'number' && typeof a.lng === 'number' && Number.isFinite(a.lat) && Number.isFinite(a.lng) ? { lat: a.lat, lng: a.lng } : undefined;
   return { flexible: true, name: flexibleName(near), ...(near ? { near } : {}), ...(area ? { area } : {}) };
 };
+/**
+ * A hit's place as saved. The court's map id when it was picked from the courts list (kept only if it is one), so the hit
+ * lands on that court's page. "Flexible" (no court yet, migration 187): never an id or a spot, only its town and rough area
+ * (features/hits/flexible).
+ */
+const toHitPlace = (p: HitRow['place']): HitRequest['place'] => (p?.flexible === true ? flexibleFrom(p)
+  : { id: isMapCourtId(p?.id) ? p.id : undefined, name: String(p?.name ?? 'A court').slice(0, 120), lat: typeof p?.lat === 'number' ? p.lat : undefined, lng: typeof p?.lng === 'number' ? p.lng : undefined });
 const toHit = (r: HitRow): HitRequest => {
   const joinedIds = (r.hit_joins ?? []).map((j) => j.user_id);
   // How many are in that this account is not shown (migration 95's count, kept by the server); none before it.
   const hiddenJoins = typeof r.joined_count === 'number' ? Math.max(0, r.joined_count - joinedIds.length) : 0;
   return {
     id: r.id, authorId: r.author_id, startsAt: r.starts_at,
-    // The court's map id when it was picked from the courts list (kept only if it is one), so the hit lands on that court's page.
-    // "Flexible" (no court yet, migration 187): never an id or a spot, only its town and rough area (features/hits/flexible).
-    place: r.place?.flexible === true ? flexibleFrom(r.place)
-      : { id: isMapCourtId(r.place?.id) ? r.place.id : undefined, name: String(r.place?.name ?? 'A court').slice(0, 120), lat: typeof r.place?.lat === 'number' ? r.place.lat : undefined, lng: typeof r.place?.lng === 'number' ? r.place.lng : undefined },
+    place: toHitPlace(r.place),
     levelMin: r.level_min ?? undefined, levelMax: r.level_max ?? undefined, format: r.format, spots: r.spots, title: r.title ?? undefined, note: r.note ?? undefined,
     conversationId: r.conversation_id ?? undefined, cancelled: r.cancelled, createdAt: r.created_at, joinedIds,
     ...(hiddenJoins ? { hiddenJoins } : {}),
@@ -1172,7 +1176,7 @@ const toCoachApplication = (r: CoachApplicationRow): CoachApplication => ({
 
 /** A chat member's row. `role` came with migration 54 (admin or member); a database without it leaves it out. */
 interface MemberRow { user_id: string; last_read_at: string | null; role?: string | null; read_receipts?: boolean | null }
-interface ConversationRow { id: string; updated_at: string; title?: string | null; is_group?: boolean | null; created_by?: string | null; photo_url?: string | null; feed_group_id?: string | null; conversation_members?: MemberRow[]; messages?: MessageRow[]; hit_requests?: { starts_at: string; cancelled: boolean | null }[] }
+interface ConversationRow { id: string; updated_at: string; title?: string | null; is_group?: boolean | null; created_by?: string | null; photo_url?: string | null; feed_group_id?: string | null; conversation_members?: MemberRow[]; messages?: MessageRow[]; hit_requests?: { starts_at: string; cancelled: boolean | null; place: HitRow['place'] }[] }
 interface MessageRow { id: string; conversation_id: string; sender_id: string; body: string; kind: string; shared_id: string | null; reactions: Record<string, string> | null; created_at: string; edited_at?: string | null; place?: { id?: string; name: string; lat: number; lng: number; count?: unknown } | null; audio_url?: string | null; audio_ms?: number | null; audio_levels?: string | null; event?: { type?: string; targets?: unknown; title?: string | null; on?: boolean | null; hit?: unknown } | null; photos?: unknown; reply_to_id?: string | null }
 
 /**
@@ -1267,7 +1271,7 @@ export function toConversations(me: ID, convRows: ConversationRow[], messageRows
       pinnedAt: pref?.pinnedAt,
       markedUnread: pref?.markedUnread || undefined,
       hiddenAt: pref?.hiddenAt,
-      hits: c.hit_requests?.length ? c.hit_requests.map((h) => ({ startsAt: h.starts_at, cancelled: h.cancelled || undefined })) : undefined,
+      hits: c.hit_requests?.length ? c.hit_requests.map((h) => ({ startsAt: h.starts_at, cancelled: h.cancelled || undefined, place: toHitPlace(h.place) })) : undefined,
       messageIds: mine.map((m) => m.id),
       updatedAt: c.updated_at,
       // Never one your Hidden words hid (migration 117): like Instagram's hidden requests, it raises no badge.
@@ -1283,8 +1287,8 @@ export function toConversations(me: ID, convRows: ConversationRow[], messageRows
  * again without it (and still load).
  */
 const MEMBERS_NOW = 'conversation_members(user_id, last_read_at, role, read_receipts)';
-/** The same, with the hit a hit's chat is for (its time: features/hits/pastHits). Refused for any reason, the chats load without it. */
-const MEMBERS_AND_HITS = `${MEMBERS_NOW}, hit_requests(starts_at, cancelled)`;
+/** The same, with the hit a hit's chat is for (its time and place: features/hits/pastHits, messages/hitChat). Refused for any reason, the chats load without it. */
+const MEMBERS_AND_HITS = `${MEMBERS_NOW}, hit_requests(starts_at, cancelled, place)`;
 const MEMBERS_BEFORE_141 = 'conversation_members(user_id, last_read_at, role)';
 const MEMBERS_BEFORE_54 = 'conversation_members(user_id, last_read_at)';
 
@@ -2660,12 +2664,14 @@ export const remote = {
 
   /**
    * Adds people to a group you are in. Resolves with who was actually added
-   * (anyone already in it is skipped), or why not, as createGroup.
+   * (anyone already in it is skipped), or why not, as createGroup. 'suspended':
+   * one of you is, them or you (suspendedAmong tells which).
    */
-  async addGroupMembers(conversationId: ID, memberIds: ID[]): Promise<ID[] | GroupRefusal | 'failed'> {
+  async addGroupMembers(conversationId: ID, memberIds: ID[]): Promise<ID[] | GroupRefusal | 'suspended' | 'failed'> {
     const db = need();
     const { data, error } = await db.rpc('add_group_members', { conv: conversationId, member_ids: memberIds });
     if (!error) return Array.isArray(data) ? (data as string[]) : [];
+    if (isSuspendedRefusal(error)) return 'suspended';
     if (!missingFunction(error)) { const why = groupRefusal(error.message); if (why) return why; fail('add to group')(error); return 'failed'; }
     // Before migration 54: one at a time, stopping at the first refusal.
     const added: ID[] = [];
@@ -2679,6 +2685,15 @@ export const remote = {
       return 'failed';
     }
     return added;
+  },
+
+  /**
+   * Which of these accounts are suspended as of now: your own, for a refusal that doesn't say why (a photo's store only says
+   * "not allowed"), or the ones an admin's list is about. Null when it can't be read.
+   */
+  async suspendedAmong(ids: ID[]): Promise<ID[] | null> {
+    const { data, error } = await need().from('profiles').select('id').in('id', ids.slice(0, 300)).not('suspended_at', 'is', null);
+    return error ? null : (data as { id: string }[]).map((r) => r.id);
   },
 
   /** An admin takes someone out of a group. */

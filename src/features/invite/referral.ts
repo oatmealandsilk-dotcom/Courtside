@@ -131,8 +131,19 @@ export function referrerHandleOnWeb(): string | null {
   } catch { return null; }
 }
 
-export async function forgetReferrer(): Promise<void> {
+/** The account whose link the server has answered about, on this phone or browser. */
+const USED_KEY = 'courtside-ref-used';
+
+/** The server has answered (someone was credited, or nobody could be): the link is used up, and `me` came here by one (cameByLink). */
+export async function forgetReferrer(me: string): Promise<void> {
+  await put(USED_KEY, me);
   await take(KEY);
+}
+
+/** `me` logged in here from someone's link, whatever became of the credit. */
+export async function cameByLink(me: string): Promise<boolean> {
+  if (Platform.OS === 'web') { try { return localStorage.getItem(USED_KEY) === me; } catch { return false; } }
+  return (await AsyncStorage.getItem(USED_KEY).catch(() => null)) === me;
 }
 
 /** The court an invite carried, once, for the first page after joining. */
@@ -162,6 +173,8 @@ export interface ShareTarget {
   label?: string;
   /** The host's first name, for the landing's words when the join can't go through. */
   host?: string;
+  /** A link opened while already logged in, kept past a page that had to be answered first (AppShell): opened again, never joined by itself. */
+  opened?: boolean;
   at: number;
   /**
    * Read off a page's address (readShareTargetFromAddress), not tapped in this browser. Anyone can make such an
@@ -188,6 +201,7 @@ const fresh = (raw: string | null): ShareTarget | null => {
       href: t.href, joinHit: typeof t.joinHit === 'string' ? t.joinHit : undefined,
       label: typeof t.label === 'string' ? t.label.slice(0, 120) : undefined,
       host: typeof t.host === 'string' ? t.host.slice(0, 30) : undefined,
+      opened: t.opened === true ? true : undefined,
       at: t.at,
       fromAddress: t.fromAddress === true ? true : undefined,
     };
@@ -199,8 +213,8 @@ if (Platform.OS !== 'web') {
   AsyncStorage.getItem(TARGET_KEY).then((raw) => { if (pendingTarget === undefined) pendingTarget = fresh(raw); }).catch(() => { pendingTarget = null; });
 }
 
-export async function rememberShareTarget(href: string, joinHit?: string, words?: { label?: string; host?: string }) {
-  const target: ShareTarget = { href, joinHit, label: words?.label, host: words?.host, at: Date.now() };
+export async function rememberShareTarget(href: string, joinHit?: string, words?: { label?: string; host?: string; opened?: boolean }) {
+  const target: ShareTarget = { href, joinHit, label: words?.label, host: words?.host, opened: words?.opened, at: Date.now() };
   pendingTarget = target;
   await put(TARGET_KEY, JSON.stringify(target));
 }

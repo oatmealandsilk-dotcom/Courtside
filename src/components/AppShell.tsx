@@ -42,7 +42,7 @@ import { guestCheckWait } from '@/features/guest/leaving';
 import { openJoinSheet } from '@/features/guest/joinAsk';
 import { JoinSheet } from '@/features/guest/JoinSheet';
 import { GetAppBar } from '@/features/guest/GetAppBar';
-import { readShareTargetFromAddress, rememberReferrer } from '@/features/invite/referral';
+import { peekShareTarget, readShareTargetFromAddress, rememberReferrer, rememberShareTarget } from '@/features/invite/referral';
 import { readLanding } from '@/features/guest/campaign';
 import { HOME } from '@/lib/goBack';
 import { useShareLanding } from '@/features/share/useShareLanding';
@@ -60,6 +60,8 @@ import { recoverChatPick } from '@/features/messages/pendingPick';
 import { setUpNotificationChannels } from '@/features/push/channels';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { SECOND_TAP_TOUCHES } from '@/lib/oneTap';
+import { authErrorKept, authErrorWords, forgetAuthError, keepAuthError } from '@/lib/authError';
+import { show as showToast } from '@/lib/toast';
 import { TERMS_VERSION } from '@/lib/legal';
 import { colors } from '@/theme';
 import { stageKeyOf, useStageSelect } from '@/features/feed/commentStage';
@@ -104,6 +106,11 @@ const ToastLayer = React.memo(Toast);
 const UploadLayer = React.memo(UploadBar);
 /** Setup's own pages (app/(auth)): a new account goes through them by itself, so a visitor's old link to one is not kept to come back to. */
 const SETUP_PAGES = /^\/(sign-in|onboarding|birthday|agree|look|photo|three|first-move|auto-log|need-group)$/;
+/** The pages a link opens on (publicPaths), a coach's too. */
+const LINKED_PAGE = /^\/(post|user|question|court|g|coach|hit-request)\/[^/]+\/?$/;
+/** A page's own words on the browser's address ("?id=…"), without who sent it (that is kept apart, as in JoinPlain). */
+const addressWords = (pathname: string) => (Platform.OS === 'web' && typeof window !== 'undefined' && window.location.pathname.endsWith(pathname)
+  ? window.location.search.replace(/([?&])(ref|r)=[^&]*/g, '$1').replace(/[?&]+$/, '') : '');
 /** The pages that can take a clip's stage (see commentStage): its comments, and its session stats. */
 const STAGE_ROUTES = new Set(['/comments', '/session-stats']);
 /** The phone's tab bar in its place, said by its own style (see barSteady). */
@@ -123,13 +130,7 @@ const TAP_TOUCHES = TAP_TIMING ? {
 // back with error_description on the address. Kept for the sign-in page to say, whatever page the
 // link lands on: a new password's link lands on /account, and the sign-in detour below replaced
 // that address (and the error with it) before the start page, which used to keep it, ever drew.
-if (Platform.OS === 'web' && typeof window !== 'undefined') {
-  try {
-    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-    const message = hash.get('error_description') || new URLSearchParams(window.location.search).get('error_description');
-    if (message) sessionStorage.setItem('courtside-auth-error', message);
-  } catch { /* Nothing to carry forward. */ }
-}
+keepAuthError();
 // The person a link to the app's front door carried (courtsidebase.com/?ref=handle, or a friend's
 // ?r=code, forwarded by public/waitlist.html, Oct 17), read once as the page loads, before the
 // splash's hand-over drops the address: a guest who signs up is still credited to them.
@@ -513,8 +514,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const landedSearch = useRef('');
   if (landedAt.current === null && ready && authResolved) {
     landedAt.current = pathname;
-    // Its address's own words ("?id=…"), without who sent it (that is kept apart, as in JoinPlain).
-    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location.pathname.endsWith(pathname)) landedSearch.current = window.location.search.replace(/([?&])(ref|r)=[^&]*/g, '$1').replace(/[?&]+$/, '');
+    landedSearch.current = addressWords(pathname);
   }
   useEffect(() => {
     if (!isGuest) return undefined;
@@ -598,8 +598,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (!detour) { sentTo.current = null; return; }
     if (sentTo.current === detour) return;
     sentTo.current = detour;
+    // A friend's link opened with one of these pages still to be answered (the terms changed, two friends not asked yet): kept,
+    // and opened once it is (useShareLanding), as a link opened before signing up is. It used to be thrown away.
+    // Never in the place of a hit they said they're in for, nor a group already theirs, whose link opens before /three.
+    const words = addressWords(pathname);
+    if (currentUserId && LINKED_PAGE.test(pathname) && pathname !== '/hit-request/new' && !(detour === '/three' && pathname.startsWith('/g/'))
+      && (words || !pathname.startsWith('/court/')) && !peekShareTarget()?.joinHit) void rememberShareTarget(`${pathname}${words}`, undefined, { opened: true });
     router.replace(detour);
   }, [detour]);
+  // An emailed link (or Google's login) that didn't go through, opened while already logged in: said once, wherever it landed.
+  // The sign-in page and Account center say it themselves.
+  useEffect(() => {
+    if (!currentUserId || !curtainDown || onSplash || detour || segments[0] === '(auth)' || pathname === '/account') return;
+    const said = authErrorKept();
+    if (!said) return;
+    forgetAuthError();
+    showToast({ title: authErrorWords(said), icon: 'alert-circle-outline', long: true });
+  }, [currentUserId, curtainDown, onSplash, detour, pathname]); // eslint-disable-line react-hooks/exhaustive-deps
   // The bar's tab taps. Made once and read through a ref (navigate below), so the bar is handed the
   // same thing every time and is drawn again only when what it shows changes (Oct 25 audit).
   const navigateNow = useRef<(name: string) => void>(() => undefined);

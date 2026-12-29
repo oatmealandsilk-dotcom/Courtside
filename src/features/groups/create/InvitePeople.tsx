@@ -11,6 +11,7 @@ import { Avatar } from '@/components/ui';
 import { SearchField } from '@/components/SearchField';
 import type { ID, User } from '@/data/types';
 import { chatLockNote, named } from '@/features/messages/groups';
+import { holds, sought } from '@/features/search/words';
 import * as haptics from '@/lib/haptics';
 import { shareLink } from '@/lib/shareLink';
 import { show as showToast } from '@/lib/toast';
@@ -117,8 +118,8 @@ export function InvitePeople({ groupId, groupName, picked, onPicked }: {
   const pickedNow = useRef(picked);
   pickedNow.current = picked;
 
-  const term = query.trim().replace(/^@/, '').toLowerCase();
-  const matches = (u: User) => !term || `${u.name} ${u.handle}`.toLowerCase().includes(term);
+  const term = sought(query);
+  const matches = (u: User) => holds(`${u.name} ${u.handle}`, term);
   const shownSuggested = suggested.filter(matches);
   const shownFollowing = following.filter(matches);
   const shown = [...shownSuggested, ...shownFollowing];

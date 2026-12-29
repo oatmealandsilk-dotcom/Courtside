@@ -37,6 +37,14 @@ const SUMMARISE_EVERY = 10;     // questions between refreshes of the coach's no
 const KEPT_BEFORE_NOTES = 4;    // entries from before the last refresh still shown word for word
 const HANDOFF_COOLDOWN_DAYS = 7;
 const PLAN_CAP_PER_WEEK = 3;    // regenerations a player gets for one week
+// Tries a day, answered or not. One that failed is given back to the player but not to everyone's ceiling below, so without
+// these an account that only ever fails could use up the day for every player.
+const CHAT_TRIES_A_DAY = 3 * DAILY_CAP;
+const PLAN_TRIES_A_DAY = PLAN_CAP_PER_WEEK + 1;
+// How long the model may take. The platform ends a call that has not answered after 150 seconds, and then nothing is given back.
+const CHAT_WAIT = { timeout: 45_000, maxRetries: 1 };
+const PLAN_WAIT = { timeout: 135_000, maxRetries: 0 };
+const NOTES_WAIT = { timeout: 30_000, maxRetries: 0 };
 const LIMITS = { prompt: 2000, context: 6000, coaches: 12 };
 // Ceilings for everyone together, a day (security review, Oct 5): each
 // account has its own cap above, but accounts are free, so without these a
@@ -133,7 +141,8 @@ function logUsage(kind: 'plan' | 'chat' | 'notes', r: Anthropic.Message) {
  */
 function clean(raw: unknown) {
   const b = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
-  const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
+  // Cut to size, an emoji on the edge can be left in half, and half an emoji (\p{Cs}) makes the model refuse the whole request.
+  const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max).replace(/\p{Cs}/gu, '') : '');
   const coaches: CoachOption[] = Array.isArray(b.coaches)
     ? (b.coaches as unknown[]).slice(0, LIMITS.coaches).flatMap((c) => {
         const o = c as Record<string, unknown>;
@@ -205,6 +214,17 @@ function settleWeek(plan: any) {
   return plan;
 }
 
+/** A week that was not written (the model could not be reached, or the day was full) is not one of the player's few: it is given back. */
+async function givePlanBack(userId: string, weekOf: string): Promise<void> {
+  for (let i = 0; i < 3; i += 1) {
+    const { data } = await admin.from('plan_usage').select('plans').eq('user_id', userId).eq('week_of', weekOf).maybeSingle();
+    const n = Number(data?.plans ?? 0);
+    if (n < 1) return;
+    const { data: done } = await admin.from('plan_usage').update({ plans: n - 1 }).eq('user_id', userId).eq('week_of', weekOf).eq('plans', n).select('user_id');
+    if (done?.length) return;
+  }
+}
+
 async function buildPlan(userId: string, weekOf: string, body: { context: string; profileHash: string }) {
   const cached = await admin.from('training_plans').select('plan, profile_hash, generations').eq('user_id', userId).eq('week_of', weekOf).maybeSingle();
   if (cached.data && cached.data.profile_hash === body.profileHash) return { plan: cached.data.plan, cached: true };
@@ -221,7 +241,8 @@ async function buildPlan(userId: string, weekOf: string, body: { context: string
   }
   // The day's ceiling for everyone (counted after the player's own cap, so
   // someone already over theirs cannot use it up for everyone else).
-  if (!(await takeRate(admin, 'ai-plans', 'all', ALL_PLANS_A_DAY, 86400))) {
+  if (!(await takeRate(admin, 'ai-plan-tries', userId, PLAN_TRIES_A_DAY, 86400)) || !(await takeRate(admin, 'ai-plans', 'all', ALL_PLANS_A_DAY, 86400))) {
+    await givePlanBack(userId, weekOf);
     if (cached.data) return { plan: cached.data.plan, cached: true, capped: true };
     throw new Error('The coach is busy today. Try again tomorrow.');
   }
@@ -241,7 +262,7 @@ async function buildPlan(userId: string, weekOf: string, body: { context: string
       { type: 'text', text: `About this player:\n${body.context}\n\nThe week starts ${weekOf} (a Monday).` },
     ],
     messages: [{ role: 'user', content: 'Write this week.' }],
-  });
+  }, PLAN_WAIT).catch(async (err: unknown) => { await givePlanBack(userId, weekOf); throw err; });
   logUsage('plan', response);
   if (response.stop_reason === 'refusal') throw new Error('The model declined to write a plan.');
   const text = response.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
@@ -310,8 +331,7 @@ function shownHistory(exchanges: Exchange[]): Exchange[] {
  * A question that got no answer (the model or the database could not be reached) is not one of the day's: it is given
  * back. Never one the model did answer, whatever came of it: that one was paid for.
  */
-async function giveBack(userId: string): Promise<void> {
-  const day = today();
+async function giveBack(userId: string, day: string): Promise<void> {
   for (let i = 0; i < 3; i += 1) {
     const { data } = await admin.from('coach_usage').select('messages').eq('user_id', userId).eq('day', day).maybeSingle();
     const n = Number(data?.messages ?? 0);
@@ -326,19 +346,24 @@ async function chat(userId: string, body: { prompt: string; context: string; coa
   // The question takes its place in today's count before the model is
   // called, in one step the database does atomically: a burst of questions
   // sent at once cannot all slip past the cap.
+  const day = today(); // the day it is counted on, also when the answer fails after midnight
   const taken = await admin.rpc('take_coach_message', { p_user: userId, p_cap: DAILY_CAP });
   if (taken.error) throw taken.error;
   if (taken.data == null) return { capped: true, remaining: 0 };
   const used = Number(taken.data) - 1;
+  if (!(await takeRate(admin, 'ai-tries', userId, CHAT_TRIES_A_DAY, 86400))) {
+    await giveBack(userId, day);
+    return { error: 'The coach is unavailable right now. Try again tomorrow.' };
+  }
   // The day's ceiling for everyone, after the player's own cap (see ALL_CHATS_A_DAY): not their 20, so in words of its own.
   if (!(await takeRate(admin, 'ai-chats', 'all', ALL_CHATS_A_DAY, 86400))) {
-    await giveBack(userId);
+    await giveBack(userId, day);
     return { error: 'A lot of players asked the coach today. Try again tomorrow.' };
   }
 
   const memoryRow = await admin.from('coach_memory').select('summary, exchanges').eq('user_id', userId).maybeSingle();
   // Not read is not empty: going on would save this one question over everything the coach remembers.
-  if (memoryRow.error) { await giveBack(userId); throw memoryRow.error; }
+  if (memoryRow.error) { await giveBack(userId, day); throw memoryRow.error; }
   const summary: string = memoryRow.data?.summary ?? '';
   const exchanges: Exchange[] = memoryRow.data?.exchanges ?? [];
   const recent = exchanges.slice(-REMEMBERED);
@@ -383,7 +408,7 @@ async function chat(userId: string, body: { prompt: string; context: string; coa
       { type: 'text', text: `About this player:\n${body.context}\n\nWhat you remember from earlier sessions:\n${summary || '(first conversations — nothing yet)'}`, cache_control: { type: 'ephemeral' } },
     ],
     messages,
-  }).catch(async (err: unknown) => { await giveBack(userId); throw err; });
+  }, CHAT_WAIT).catch(async (err: unknown) => { await giveBack(userId, day); throw err; });
   logUsage('chat', response);
   // Cut off mid-answer, the reply is not whole JSON: say so plainly rather than fail on parsing it.
   if (response.stop_reason === 'max_tokens') throw new Error('Chat reply ran past max_tokens.');
@@ -427,7 +452,7 @@ async function chat(userId: string, body: { prompt: string; context: string; coa
         output_config: { effort: 'low' },
         system: 'You keep a coach\'s private notes on one player. Update the notes from the transcript. One paragraph, under 120 words, plain sentences: what they are working on, what was advised, what they said helped or did not, anything to watch (injury, schedule). Drop what is no longer relevant. Output only the paragraph.',
         messages: [{ role: 'user', content: `Current notes:\n${summary || '(none)'}\n\nTranscript since:\n${unfolded.map((e) => `${e.role}: ${e.body}`).join('\n')}` }],
-      });
+      }, NOTES_WAIT);
       logUsage('notes', folded);
       const text = folded.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
       // Only a finished paragraph replaces the notes; otherwise the old notes stay

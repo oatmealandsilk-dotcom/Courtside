@@ -33,6 +33,7 @@ import { TextScale } from '@/theme/textScale';
 import { corner } from '@/theme/look';
 import { EASE_OUT } from '@/theme/motion';
 import { shownName } from '@/features/people/shownName';
+import { holds, sought } from '@/features/search/words';
 
 // How a picked person's chip comes and goes, and the others make room (New message's own).
 const CHIP_IN = ZoomIn.duration(180).easing(EASE_OUT);
@@ -314,11 +315,11 @@ export default function ChatDetails() {
 
   // Who can be added: people you follow first, then people you talk to, then
   // everyone else. Never someone blocked, or already in it.
-  const term = query.trim().replace(/^@/, '').toLowerCase();
+  const term = sought(query);
   const recent = [...conversations].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)).flatMap((c) => c.participantIds);
   const rank = (uid: string) => (followingIds.includes(uid) ? 0 : recent.includes(uid) ? 1 : 2);
   const candidates = users
-    .filter((u) => u.id !== currentUserId && !conversation.participantIds.includes(u.id) && !blockedIds.includes(u.id) && `${u.name} ${u.handle}`.toLowerCase().includes(term))
+    .filter((u) => u.id !== currentUserId && !conversation.participantIds.includes(u.id) && !blockedIds.includes(u.id) && holds(`${u.name} ${u.handle}`, term))
     .sort((a, b) => rank(a.id) - rank(b.id) || (rank(a.id) === 1 ? recent.indexOf(a.id) - recent.indexOf(b.id) : a.name.localeCompare(b.name)))
     .slice(0, 30);
   const pickedUsers = picks.map((p) => users.find((u) => u.id === p)).filter((u): u is User => !!u);

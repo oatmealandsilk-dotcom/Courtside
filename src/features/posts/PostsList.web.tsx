@@ -72,7 +72,11 @@ export function PostsList({ feed, startKey }: PostsListProps) {
       if (r.bottom - top > 1 || r.top - top >= -1) { anchor.current = { key: item.key, top: r.top - top }; return; }
     }
   }
-  const at = Math.max(0, startIndex(feed, startKey));
+  // Where the tapped post is. Once it has gone (deleted, archived), the place it had: the rows around it stay drawn.
+  const lastAt = useRef(0);
+  const found = startIndex(feed, startKey);
+  if (found >= 0) lastAt.current = found;
+  const at = Math.max(0, Math.min(lastAt.current, feed.data.length - 1));
   // How many rows are drawn above the tapped one, and from it down.
   const [above, setAbove] = useState(0);
   const [below, setBelow] = useState(FIRST_ROWS);
@@ -158,7 +162,8 @@ export function PostsList({ feed, startKey }: PostsListProps) {
     if (node && !holdStart()) {
       const row = a ? rows.current.get(a.key) : undefined;
       const by = a && row ? row.getBoundingClientRect().top - node.getBoundingClientRect().top - a.top : 0;
-      fitRoom(node.scrollTop + by);
+      // The row held has gone (the post was deleted): no blank room is kept for it, so the page closes up on what is left.
+      fitRoom(a && !row ? 0 : node.scrollTop + by);
       if (Math.abs(by) > 0.5) node.scrollTop += by;
     }
     if (node) put.current = node.scrollTop;

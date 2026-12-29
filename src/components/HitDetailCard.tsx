@@ -152,7 +152,7 @@ export function HitDetailCard({ hit }: { hit: HitRequest }) {
           {/* Its name with the time beside it on one line (Dec 28); a long name puts the time under it, never cut. No name: the time. */}
           <View style={styles.nameRow}>
             {hit.title ? <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.when, quiet && styles.whenQuiet]} numberOfLines={2}>{hit.title}</Text> : null}
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.when, quiet && styles.whenQuiet, !!hit.title && styles.whenBeside]} numberOfLines={1}>{hitWhenHere(hit)}</Text>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.when, quiet && styles.whenQuiet, !!hit.title && styles.whenBeside]} numberOfLines={2}>{hitWhenHere(hit)}</Text>
           </View>
         </View>
       </View>
