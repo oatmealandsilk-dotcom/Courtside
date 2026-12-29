@@ -42,6 +42,7 @@ import { reasonFromLabel } from '@/features/moderation/reasons';
 import { openRules } from '@/features/moderation/RemovedNote';
 import { useInstantsOn, withoutInstantRows } from '@/features/stories/instantsSwitch';
 import { useArrived } from '@/lib/useArrived';
+import { useStillLoading } from '@/lib/useStillLoading';
 import { toastForJoin } from '@/features/groups/GroupInvitesSection';
 import { goTo } from '@/features/notifications/goTo';
 import { held } from '@/features/notifications/held';
@@ -229,6 +230,8 @@ function reviewAsk(preview: string | undefined): { who: string; thing: string } 
   return m ? { who: m[1], thing: m[2] } : { who: 'Someone', thing: 'post' };
 }
 
+/** The kinds whose words hold a hit's day and time. */
+const SAYS_WHEN: NotificationKind[] = ['hit-called-off', 'hit-left', 'hit-changed', 'hit-match', 'hit-invite', 'court-activity', 'map-new-hit'];
 /**
  * The server says when a hit is the way a sentence does ("today at 8:00 AM ·
  * Alder Park", hit_when), for the phone alert, where it follows the verb. On
@@ -236,7 +239,7 @@ function reviewAsk(preview: string | undefined): { who: string; thing: string } 
  * "tomorrow" are as of `at`, when it was said.
  */
 function hitWords(kind: NotificationKind, preview: string | undefined, at: string): string | undefined {
-  if (!preview || (kind !== 'hit-called-off' && kind !== 'hit-left' && kind !== 'hit-changed')) return preview;
+  if (!preview || !SAYS_WHEN.includes(kind)) return preview;
   const words = dayThen(preview, at);
   return tightTimes(words.charAt(0).toUpperCase() + words.slice(1));
 }
@@ -795,11 +798,13 @@ function NotificationsBody() {
 
   // Anything that came in since the app last asked shows first (as new), then all of it counts as seen.
   // A slow connection never holds up the badge: after a moment it is all marked seen anyway, and again once the ask lands.
+  // Opened by its address, it does the same again once the account is in (`coming`): before that there is nothing to mark.
+  const coming = useStillLoading();
   useEffect(() => {
     const t = setTimeout(() => actions.markNotificationsRead(), 1500);
     void actions.catchUpNotifications().finally(() => { clearTimeout(t); actions.markNotificationsRead(); });
     return () => clearTimeout(t);
-  }, [actions]);
+  }, [actions, coming]);
 
   // Their real name; their @handle when they have none (Dec 15).
   const nameOf = (id: string) => { const u = usersById.get(id); return u ? shownName(u) : 'Someone'; };
