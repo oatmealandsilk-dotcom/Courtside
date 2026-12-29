@@ -1042,7 +1042,7 @@ function Compose() {
     const first = (id: ID) => { const u = users.find((x) => x.id === id); return u ? firstName(u.name) : 'They'; };
     void actions.setSessionPlayers(peopleLog.id, drafted.players).then((refused) => {
       for (const r of refused) showToast({ title: `${first(r.id)} wasn’t tagged`, body: r.why, icon: 'pricetag-outline' });
-    }).catch(() => undefined);
+    }).catch(() => showToast({ title: 'Who played didn’t save', body: 'Check your connection and try again.', icon: 'alert-circle-outline' }));
   };
   const added = !!body.trim() || titleText !== null || !!media;
   // One of Save privately and Post session at a time, held from the first tap

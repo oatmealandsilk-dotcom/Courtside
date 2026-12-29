@@ -2704,6 +2704,15 @@ const NOT_REMOVED = { title: 'That didn’t remove', body: 'Check your connectio
 /** Every file a post carries from this phone. */
 const postFiles = (post: Post): string[] => [...new Set([post.imageUrl, post.videoUrl, post.thumbnailUrl, ...(post.imageUrls ?? []), ...(post.slideVideos ?? [])])].filter((uri): uri is string => !!uri && isLocalMedia(uri));
 
+/** One session tag as it was (`tag`), its name back on the tagger's posts if they had said yes: for a change to it the server did not take. */
+function putBackTag(prev: AppState, tag: SessionTag): Pick<AppState, 'posts' | 'sessionTags'> {
+  const who = tag.status === 'accepted' ? prev.users.find((u) => u.id === tag.taggedId) : undefined;
+  return {
+    posts: who ? patchWith(prev.posts, tag.taggerId, tag.sessionId, who.id, withEntry(who, tag.role)) : prev.posts,
+    sessionTags: prev.sessionTags.some((t) => t.id === tag.id) ? prev.sessionTags.map((t) => (t.id === tag.id ? tag : t)) : [...prev.sessionTags, tag],
+  };
+}
+
 /** Posts (or sessions) taken off here put back where they were (`was`: the list before), any that came back meanwhile left as they are. */
 function putBackPosts<T extends { id: ID }>(now: T[], was: T[], off: T[]): T[] {
   const have = new Set(now.map((p) => p.id));
@@ -5898,8 +5907,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       return refused;
     }
-    for (const t of drop) await remote.untagSession(t.id).catch(() => undefined);
-    for (const t of turn) await remote.tagSession(sessionId, t.taggedId, turned.get(t.id)).catch(() => undefined);
+    // Someone who could not be taken out, or moved to the other side, is back as they were, and it is said below.
+    let unsaved = false;
+    const notSaved = (t: SessionTag) => () => { unsaved = true; setState((prev) => ({ ...prev, ...putBackTag(prev, t) })); };
+    for (const t of drop) await remote.untagSession(t.id).catch(notSaved(t));
+    for (const t of turn) await remote.tagSession(sessionId, t.taggedId, turned.get(t.id)).catch(notSaved(t));
     for (const t of fresh) {
       try {
         await remote.tagSession(sessionId, t.taggedId, t.role);
@@ -5910,6 +5922,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     // The server's own rows (their real ids) replace the ones made here.
     await refreshSessionTags();
+    if (unsaved) throw new Error('Who played didn’t save. Try again.');
     return refused;
   }, [requireUser, tagWords, sessionTagRefusal, refreshSessionTags]);
 
@@ -6001,7 +6014,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (live(me, tagId)) await remote.untagSession(tagId, dropMine);
       else await demoApi.untagSession({ me, tag });
     } catch (e) {
-      setState((prev) => ({ ...prev, posts: before.posts, sessionTags: before.sessionTags, sessions: before.sessions }));
+      // Only this tag, its name and your copy: whatever else came or changed meanwhile stays.
+      const copy = dropMine ? before.sessions.filter((x) => x.id === tag.mirroredSessionId) : [];
+      setState((prev) => ({ ...prev, ...putBackTag(prev, tag), sessions: putBackPosts(prev.sessions, before.sessions, copy) }));
       throw new Error(tagWords(e instanceof Error ? e.message : ''));
     }
   }, [requireUser, tagWords]);
