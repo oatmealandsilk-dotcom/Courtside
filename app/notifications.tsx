@@ -16,7 +16,7 @@ import { FollowPill } from '@/components/FollowPill';
 import { TileCover } from '@/components/TileCover';
 import { BrandMark } from '@/components/BrandMark';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { duration, relativeTime, tightTimes } from '@/lib/format';
+import { dayThen, duration, relativeTime, tightTimes } from '@/lib/format';
 import { fromWho, shortDay } from '@/features/activity/format';
 import { allTennis, foundBursts, foundLine, foundTitle } from '@/features/activity/found';
 import { tagState, yourResult } from '@/features/activity/sessionTags';
@@ -232,11 +232,13 @@ function reviewAsk(preview: string | undefined): { who: string; thing: string } 
 /**
  * The server says when a hit is the way a sentence does ("today at 8:00 AM ·
  * Alder Park", hit_when), for the phone alert, where it follows the verb. On
- * its own line under the verb here, it starts with a capital.
+ * its own line under the verb here, it starts with a capital. "today" and
+ * "tomorrow" are as of `at`, when it was said.
  */
-function hitWords(kind: NotificationKind, preview: string | undefined): string | undefined {
+function hitWords(kind: NotificationKind, preview: string | undefined, at: string): string | undefined {
   if (!preview || (kind !== 'hit-called-off' && kind !== 'hit-left' && kind !== 'hit-changed')) return preview;
-  return tightTimes(preview.charAt(0).toUpperCase() + preview.slice(1));
+  const words = dayThen(preview, at);
+  return tightTimes(words.charAt(0).toUpperCase() + words.slice(1));
 }
 
 /** Which heading a row sits under: new ones first, then by how long ago. */
@@ -742,7 +744,7 @@ function NotificationsBody() {
         actorIds: [n.actorId],
         createdAt: n.createdAt,
         // The server's stand-in for an Instant with no caption; the row already says what it was.
-        preview: n.preview === 'your hit' ? undefined : n.kind === 'activity' && n.preview ? shortLength(n.preview) : hitWords(n.kind, n.preview),
+        preview: n.preview === 'your hit' ? undefined : n.kind === 'activity' && n.preview ? shortLength(n.preview) : hitWords(n.kind, n.preview, n.createdAt),
         unread: fresh(n),
       });
     }

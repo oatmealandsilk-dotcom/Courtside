@@ -1,4 +1,4 @@
-import { tightTimes } from '@/lib/format';
+import { dayThen, tightTimes } from '@/lib/format';
 import type { Conversation, FeedGroup, HitRequest, ID, Message, Post, User } from '@/data/types';
 import { postWord } from '@/features/posts/postWord';
 import { readAskWhen } from '@/features/messages/askWhen';
@@ -20,6 +20,9 @@ import { shownName } from '@/features/people/shownName';
  * both together.
  */
 export const GROUP_CAP = 16;
+
+/** The longest a message can be, in characters. The server keeps the same number (messages_body_len, migration 36). */
+export const MESSAGE_MAX = 4000;
 
 /** How many chats can be pinned to the top of the inbox at once (iMessage keeps a handful; the owner's brief: 3). The server agrees (migration 75). */
 export const MAX_PINNED_CHATS = 3;
@@ -260,7 +263,7 @@ export function eventText(m: Message, users: User[], me: ID | null): string {
     case 'joined-chat': return `${actor} ${e.on ? 'started' : 'joined'} the chat`;
     // The poster called the hit off (migration 151): said in the chat everyone in it already has.
     case 'called-off': return `${actor} called off this hit`;
-    case 'hit-changed': return e.title ? `${actor} changed the hit: ${tightTimes(e.title)}` : `${actor} changed the hit`;
+    case 'hit-changed': return e.title ? `${actor} changed the hit: ${tightTimes(dayThen(e.title, m.createdAt))}` : `${actor} changed the hit`;
     default: return m.body;
   }
 }
