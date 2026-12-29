@@ -5,11 +5,12 @@ import { isLocalMedia, remote, uploadMedia } from '@/data/remote';
 import { demoDiscoverGroups, demoGroups } from '@/data/mock/groups';
 import { demoGroupInvites } from '@/data/mock/groupInvites';
 import { demoNewPlayer } from '@/data/api';
-import type { Comment, Conversation, DiscoverGroup, FeedGroup, FeedGroupCard, FeedGroupInvite, GroupHours, GroupInviteAnswer, GroupLook, ID, Message, Notification, Post, PracticeGroup, PracticeSession } from '@/data/types';
+import type { Comment, Conversation, DiscoverGroup, FeedGroup, FeedGroupCard, FeedGroupInvite, GroupHours, GroupInviteAnswer, GroupLook, ID, Message, Notification, Post, PracticeGroup, PracticeSession, TeamPractice } from '@/data/types';
 import { plainLook, sameLook } from '@/features/groups/look';
 import { weekKey } from '@/features/commit/week';
 import { demoGroupHours, demoPickDays, demoPracticeGroup, demoSetGroupHours } from '@/features/practiceGroup/demo';
 import { popUp } from '@/features/notifications/whereTo';
+import { useTeamPractices, type TeamPracticesActions } from '@/store/teamPractices';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 
@@ -70,16 +71,18 @@ export interface FeedGroupsState {
   practiceGroup: PracticeGroup | null | 'off' | undefined;
   /** Its hours between you (migration 272), the same way. */
   groupHours: GroupHours | null | 'off' | undefined;
+  /** Practices in your groups (migration 285, store/teamPractices): undefined until read, 'off' on a database without them. */
+  teamPractices: TeamPractice[] | 'off' | undefined;
 }
 
-export const emptyFeedGroups: FeedGroupsState = { feedGroups: [], feedGroupsAsked: [], feedGroupsOn: null, feedGroupsLooks: false, feedGroupInvites: [], feedGroupInvitesLive: false, feedGroupSentInvites: {}, practiceGroup: undefined, groupHours: undefined };
+export const emptyFeedGroups: FeedGroupsState = { feedGroups: [], feedGroupsAsked: [], feedGroupsOn: null, feedGroupsLooks: false, feedGroupInvites: [], feedGroupInvitesLive: false, feedGroupSentInvites: {}, practiceGroup: undefined, groupHours: undefined, teamPractices: undefined };
 
 /** How Join or Not now on an invite went: what happened, or the server's word and its sentence. */
 export type InviteAnswerResult = { ok: true; outcome: GroupInviteAnswer } | { ok: false; word: string; error: string };
 
 interface Reads { conversations: Conversation[]; messages: Message[]; currentUserId: ID | null; posts: Post[]; comments: Comment[]; notifications: Notification[]; sessions: PracticeSession[] }
 
-export interface FeedGroupsActions {
+export interface FeedGroupsActions extends TeamPracticesActions {
   /** Your groups, their members and (for an admin) their requests. */
   loadFeedGroups: () => Promise<void>;
   /**
@@ -152,6 +155,7 @@ export function groupSentence(word: string): string {
     case 'their_limit': return `They’re in ${MAX_GROUPS} groups already, the most anyone can be in.`;
     case 'not_admin': return 'Only the group’s admin can do that.';
     case 'not_found': return 'This group doesn’t exist anymore.';
+    case 'has_practices': return 'This group has practices, so people ask to join. End its practices first.';
     case 'name_needed': return 'Give the group a name.';
     case 'slow_down': return 'That’s a lot of groups at once. Try again tomorrow.';
     case 'not_ready': return 'Groups aren’t switched on yet.';
@@ -605,8 +609,9 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
     return when;
   }, [live, loadPracticeGroup]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const teamPractices = useTeamPractices(stateRef, setState, live);
   return useMemo(
-    () => ({ loadGroupHours, setGroupHours, loadPracticeGroup, setPracticeDays, loadFeedGroups: reload, createFeedGroup, discoverFeedGroups, feedGroupCard, joinFeedGroup, leaveFeedGroup, answerFeedGroupRequest, removeFeedGroupMember, updateFeedGroup, loadFeedGroupPosts, loadFeedGroupInvites, inviteToFeedGroup, answerFeedGroupInvite }),
-    [loadGroupHours, setGroupHours, loadPracticeGroup, setPracticeDays, reload, createFeedGroup, discoverFeedGroups, feedGroupCard, joinFeedGroup, leaveFeedGroup, answerFeedGroupRequest, removeFeedGroupMember, updateFeedGroup, loadFeedGroupPosts, loadFeedGroupInvites, inviteToFeedGroup, answerFeedGroupInvite],
+    () => ({ ...teamPractices, loadGroupHours, setGroupHours, loadPracticeGroup, setPracticeDays, loadFeedGroups: reload, createFeedGroup, discoverFeedGroups, feedGroupCard, joinFeedGroup, leaveFeedGroup, answerFeedGroupRequest, removeFeedGroupMember, updateFeedGroup, loadFeedGroupPosts, loadFeedGroupInvites, inviteToFeedGroup, answerFeedGroupInvite }),
+    [teamPractices, loadGroupHours, setGroupHours, loadPracticeGroup, setPracticeDays, reload, createFeedGroup, discoverFeedGroups, feedGroupCard, joinFeedGroup, leaveFeedGroup, answerFeedGroupRequest, removeFeedGroupMember, updateFeedGroup, loadFeedGroupPosts, loadFeedGroupInvites, inviteToFeedGroup, answerFeedGroupInvite],
   );
 }

@@ -20,6 +20,9 @@ import { duration, relativeTime, tightTimes } from '@/lib/format';
 import { fromWho, shortDay } from '@/features/activity/format';
 import { allTennis, foundBursts, foundLine, foundTitle } from '@/features/activity/found';
 import { tagState, yourResult } from '@/features/activity/sessionTags';
+import { PracticeAsk } from '@/features/teamPractice/PracticeAsk';
+import { useTeamPractices } from '@/features/teamPractice/useTeamPractices';
+import { practiceKey, practiceWaits } from '@/features/teamPractice/words';
 import { AppStateLater, useApp } from '@/store/AppContext';
 import { useIsFocused } from '@/lib/useIsFocused';
 import { confirmUnfollow } from '@/lib/confirm';
@@ -654,6 +657,8 @@ function NotificationsBody() {
     return `${act} your ${thing}`;
   };
 
+  const { practices } = useTeamPractices();
+  const asks = Array.isArray(practices) ? practices.filter((p) => practiceWaits(p)).slice(0, 3) : [];
   // Nothing from someone you blocked: their likes, follows and comments go with them.
   // Nothing about an Instant while Instants are hidden (features/stories/instantsSwitch): the row would open nothing.
   const instantsOn = useInstantsOn();
@@ -855,6 +860,10 @@ function NotificationsBody() {
           </Press>
         </Pressable>
       ) : null}
+      {asks.map((p) => (
+        // A practice its coach is waiting on (migration 285): here until it is answered, both answers on the row.
+        <PracticeAsk key={practiceKey(p)} practice={p} group={feedGroups.find((g) => g.id === p.groupId)} />
+      ))}
       {unsure.length && autoLogSharing !== undefined ? (
         // Fitbit files tennis as "Sport" (migration 185); a yes logs every one waiting, and after two yeses
         // its Sport sessions log themselves as tennis (migration 193; owner, Oct 27: "mutuals default auto log fitbit.").

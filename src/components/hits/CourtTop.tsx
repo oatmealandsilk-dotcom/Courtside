@@ -11,7 +11,7 @@ import { spacing } from '@/theme';
 import { PRESS_DIM } from '@/theme/press';
 
 /** Which of the four court photos stands for a surface as the map writes it ("clay", "artificial_turf", "grass"…): hard unless it says otherwise. */
-const photoFor = (surface?: string): SurfacePreference => (/clay/i.test(surface ?? '') ? 'clay' : /grass|turf/i.test(surface ?? '') ? 'grass' : 'hard');
+export const photoFor = (surface?: string): SurfacePreference => (/clay/i.test(surface ?? '') ? 'clay' : /grass|turf/i.test(surface ?? '') ? 'grass' : 'hard');
 
 /** What stays of the photo however far the page scrolls: room for the close and the grabber. It is all the sheet counts as its header. */
 const BAR = 74;
