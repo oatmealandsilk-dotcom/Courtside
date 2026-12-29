@@ -2,6 +2,7 @@ import { useTheme } from '@/theme/ThemeProvider';
 import React, { createContext, useContext, useEffect, useLayoutEffect, useRef } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '@/theme';
+import { catchSecondTap } from '@/components/ConfirmHost';
 import { Wash } from '@/components/Wash';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { usePopUpFocus } from '@/lib/popUpFocus';
@@ -506,6 +507,8 @@ function Sheet({
   useEffect(() => {
     if (closeSignal === closeCount.current) return;
     closeCount.current = closeSignal;
+    // Closed by a button in it: the second tap of a double tap lands on nothing, never on what the page has under that button.
+    if (!leaving.current) catchSecondTap(SETTLE_MS);
     close();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [closeSignal]);

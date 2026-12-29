@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
+import { catchSecondTap } from '@/components/ConfirmHost';
 import { AskBeforeLeaving, goBack } from '@/lib/goBack';
 import { Press } from '@/components/Press';
 import { ProfilePhotoPicker } from '@/components/ProfilePhotoPicker';
@@ -135,6 +136,8 @@ export default function EditProfile() {
       if (!(EDIT_PROFILE_V2 && official)) saveRating();
       // Opened from a link or after a reload there is no page behind it: the profile, then.
       goBack('/profile');
+      // A double tap on Save: the second one never opens the menu that sits there on the profile.
+      catchSecondTap();
     });
   };
   const saveRating = () => {
