@@ -10,6 +10,7 @@ import { goBack } from '@/lib/goBack';
 
 import { AdminsOnly } from '@/components/AdminsOnly';
 import { CourtSpinner } from '@/components/CourtSpinner';
+import { PaneFade } from '@/components/PickEase';
 import { Button, EmptyState, Screen, SegmentedControl } from '@/components/ui';
 import type { BetaInviteStatus, SiteFeedback, WaitlistEntry } from '@/data/remote';
 import { relativeTime } from '@/lib/format';
@@ -127,6 +128,7 @@ export default function AdminWaitlist() {
         />
       </View>
 
+      <PaneFade of={tab}>
       {tab === 'list' ? (
         entries === null && failed.list ? (
           <EmptyState icon="cloud-offline-outline" title="Couldn’t load the waitlist" body="Check your connection and try again." action={{ label: 'Try again', onPress: again }} />
@@ -203,6 +205,7 @@ export default function AdminWaitlist() {
           )} />
         </View>
       )}
+      </PaneFade>
     </Screen>
   );
 }
