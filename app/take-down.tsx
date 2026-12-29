@@ -163,15 +163,18 @@ export default function TakeDown() {
           </View>
 
           <Fold open={reason === 'other'}>
-            <Field
-              label="A note for the admins (optional)"
-              value={note}
-              onChangeText={(t) => setNote(t.slice(0, NOTE_MAX))}
-              placeholder="What it breaks, in a few words"
-              multiline
-              minHeight={72}
-              hint={`Only admins see this, never ${mine ? 'anyone else' : handle}. ${NOTE_MAX - note.length} characters left.`}
-            />
+            {/* Its air folds with it, so its hint never sits on the line below. */}
+            <View style={styles.noteBox}>
+              <Field
+                label="A note for the admins (optional)"
+                value={note}
+                onChangeText={(t) => setNote(t.slice(0, NOTE_MAX))}
+                placeholder="What it breaks, in a few words"
+                multiline
+                minHeight={72}
+                hint={`Only admins see this, never ${mine ? 'anyone else' : handle}. ${NOTE_MAX - note.length} characters left.`}
+              />
+            </View>
           </Fold>
 
           {/* What happens, once, before the button: who is told (word for word), and that it can come back. */}
@@ -212,6 +215,7 @@ const styleDefinitions = StyleSheet.create({
   muted: { ...typography.small, color: colors.textMuted },
   body: { ...typography.small, color: colors.text, lineHeight: 20 },
   quote: { ...typography.smallStrong, color: colors.text },
+  noteBox: { paddingBottom: spacing.md },
   // Dec 22 polish: the bell sits in the radios' column and its words start on the reasons' left edge, so the
   // page reads as one column instead of two indents 12pt apart.
   what: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, paddingHorizontal: spacing.md, marginTop: spacing.sm, marginBottom: spacing.xl },
