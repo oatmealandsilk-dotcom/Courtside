@@ -328,6 +328,8 @@ function OnboardingSteps() {
   // "Invited by?": only while joining, and only while no invite link has set it.
   const asksInviter = !editing && !forCoach;
   const [inviter, setInviter] = useState<MyInviter | null>(null);
+  // Whether that has been answered (or there is nothing to ask): "Who invited you?" may still turn up until then.
+  const [inviterKnown, setInviterKnown] = useState(!asksInviter);
   // One adult and one teen: no automatic follow; a Follow button instead (Oct 4, owner).
   const [followOffer, setFollowOffer] = useState<{ id: string; handle: string } | null>(null);
   const [inviteCode, setInviteCode] = useState('');
@@ -339,9 +341,10 @@ function OnboardingSteps() {
     if (!asksInviter) return;
     let live = true;
     void (async () => {
-      const r = await actions.myInviter();
+      const r = await actions.myInviter().catch(() => null);
       if (!live) return;
       setInviter(r);
+      setInviterKnown(true);
       if (!r?.canSet) return;
       // Filled in for them, still theirs to change: first the invite link this
       // phone opened (kept only when its claim did not get through), then the
@@ -1018,8 +1021,10 @@ function OnboardingSteps() {
         ) : null}
       </View>
     );
+    // Hard is picked from the start, as the picture behind shows it (Dec 28, owner: "it starts on hard even though it’s not
+    // selected"); Continue is what saves it.
     const over = page === 'court' ? (
-      <CourtPick count={setupCount} title={words.title} lead={words.lead} options={SURFACES} value={surface} onChange={pick(setSurface)} onContinue={() => void beatOn()} />
+      <CourtPick count={setupCount} title={words.title} lead={words.lead} options={SURFACES} value={surface ?? 'hard'} onChange={pick(setSurface)} onContinue={() => { if (!surface) setSurface('hard'); void beatOn(); }} />
     ) : page === 'level' ? (
       <TapPick
         count={setupCount}
@@ -1071,7 +1076,7 @@ function OnboardingSteps() {
     // "The transition from that screen to this is not smooth"; it was laid on top, and gone in one frame).
     return (
       <View style={styles.root}>
-        <CourtStage surface={surface ?? 'hard'} surfaces={page === 'court' ? SURFACES.map((o) => o.value) : [surface ?? 'hard']} over={over} page={invitedBy ?? plain} at={invitedBy ? -1 : beat} />
+        <CourtStage surface={surface ?? 'hard'} surfaces={page === 'court' ? SURFACES.map((o) => o.value) : [surface ?? 'hard']} over={over} page={invitedBy ?? plain} at={invitedBy ? -1 : beat} wait={!inviterKnown} />
       </View>
     );
   }
