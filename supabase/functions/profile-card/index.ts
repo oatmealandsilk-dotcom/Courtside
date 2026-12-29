@@ -1,7 +1,7 @@
 // CourtSide: the picture a shared profile shows in iMessage, WhatsApp and the
 // rest (a Supabase Edge Function).
 //
-//   GET /functions/v1/profile-card?id=<player's id>   ->   a 1200 x 1200 JPEG
+//   GET /functions/v1/profile-card?id=<player's id>   ->   a 900 x 900 JPEG
 //
 // share.courtsidebase.com (cloudflare/share-worker.js) names this address as
 // a profile link's preview picture: the player's photo, name, level and town. card.ts draws it.
@@ -19,7 +19,7 @@
 import { initWasm, Resvg } from 'npm:@resvg/resvg-wasm@2.6.2';
 import jpeg from 'npm:jpeg-js@0.4.4';
 import { Buffer } from 'node:buffer';
-import { backdrop, cardSvg, H, SMALL, smallSvg, W, type Measure, type Player } from './card.ts';
+import { backdrop, cardSvg, SMALL, smallSvg, type Measure, type Player } from './card.ts';
 
 const SUPABASE_URL = (Deno.env.get('SUPABASE_URL') ?? '').replace(/\/$/, '');
 const KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
@@ -32,7 +32,9 @@ const PHOTO_HOSTS = new Set([hostOf(SUPABASE_URL), 'auth.courtsidebase.com', 'lh
 function hostOf(url: string) { try { return new URL(url).host; } catch { return ''; } }
 const PHOTO_MAX = 3_000_000;
 /** Longest side, in pixels. The app saves photos far smaller; a tiny file can unpack into a picture too big to hold. */
-const EDGE_MAX = 4096;
+const EDGE_MAX = 2048;
+/** The picture's side, in pixels: as wide as Apple asks a preview to be, and quicker to draw than anything larger. */
+const SIDE = 900;
 
 let tools: Promise<Uint8Array[]> | null = null;
 /** The drawing program and the two fonts, loaded once for as long as this copy runs. */
@@ -138,10 +140,10 @@ async function draw(p: Player): Promise<Uint8Array> {
     drawn.free(); tiny.free();
     behind = `data:image/jpeg;base64,${jpeg.encode({ data: pixels, width: SMALL, height: SMALL }, 95).data.toString('base64')}`;
   }
-  const resvg = new Resvg(cardSvg({ ...p, behind }, measure), { font });
+  const resvg = new Resvg(cardSvg({ ...p, behind }, measure), { font, fitTo: { mode: 'width', value: SIDE } });
   const image = resvg.render();
   // JPEG, not PNG: a photo comes to about 100 KB instead of 800, and WhatsApp drops large pictures.
-  const out = jpeg.encode({ data: Buffer.from(image.pixels), width: W, height: H }, 88).data;
+  const out = jpeg.encode({ data: Buffer.from(image.pixels), width: image.width, height: image.height }, 88).data;
   image.free(); resvg.free();
   return new Uint8Array(out);
 }
@@ -165,8 +167,10 @@ Deno.serve(async (request) => {
     let hit = cache.get(key);
     if (!hit || Date.now() - hit.at > KEEP) {
       cache.delete(key);
-      hit = { at: Date.now(), card: await draw({ ...p, photo: await photo(p.avatarUrl) }) };
-      cache.set(key, hit);
+      const face = await photo(p.avatarUrl);
+      hit = { at: Date.now(), card: await draw({ ...p, photo: face }) };
+      // A photo that did not load this time is tried again next time, not remembered as initials.
+      if (face || !p.avatarUrl) cache.set(key, hit);
       while (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value!);
     }
     return new Response(request.method === 'HEAD' ? null : hit.card, {

@@ -115,7 +115,7 @@ async function describe(kind, id) {
       image: `${SUPABASE}/functions/v1/profile-card?id=${id.toLowerCase()}&v=${mark([person.name, person.handle, person.avatarUrl, person.location, person.isCoach, rating])}`,
       // Square, so X's wide kind of card would cut the words off.
       large: false,
-      size: [1200, 1200],
+      size: [900, 900],
     };
   }
   const got = await preview('question', id);
