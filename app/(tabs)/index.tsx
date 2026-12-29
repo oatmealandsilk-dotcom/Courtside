@@ -2486,7 +2486,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
                         accessibilityRole="image"
                         accessibilityLabel={post.mediaLabel ? `Clip: ${post.mediaLabel}` : 'Clip'}
                         accessibilityActions={[{ name: 'like', label: liked ? 'Unlike' : 'Like' }]}
-                        onAccessibilityAction={() => likeByTap(post.id, liked)}
+                        onAccessibilityAction={() => (liked ? actions.toggleLike(post.id, false) : likeByTap(post.id, liked))}
                         onPress={doubleTapFor(post.id, liked)}
                         style={post.orientation === 'landscape' || phone ? StyleSheet.absoluteFill : styles.clipPortrait}
                       >
@@ -2503,7 +2503,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
                       accessibilityRole="image"
                       accessibilityLabel={post.mediaLabel ? `Clip: ${post.mediaLabel}` : 'Clip'}
                       accessibilityActions={[{ name: 'like', label: liked ? 'Unlike' : 'Like' }]}
-                      onAccessibilityAction={() => likeByTap(post.id, liked)}
+                      onAccessibilityAction={() => (liked ? actions.toggleLike(post.id, false) : likeByTap(post.id, liked))}
                       onPress={doubleTapFor(post.id, liked)}
                       style={styles.preview}
                     >

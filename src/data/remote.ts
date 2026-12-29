@@ -5863,7 +5863,8 @@ export const remote = {
       trim_start: media.trimStart ?? null,
       trim_end: media.trimEnd ?? null,
       crop: media.crop ?? null,
-      muted: media.muted ? true : null,
+      // (Never null: this column does not take it.)
+      muted: !!media.muted,
       speed: media.speed && media.speed !== 1 ? media.speed : null,
       volume: media.volume !== undefined && media.volume > 0 && media.volume < 1 ? media.volume : null,
     };

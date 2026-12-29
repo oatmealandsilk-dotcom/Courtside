@@ -36,6 +36,7 @@ import type { Post, Story } from '@/data/types';
 import { autoLogPage } from '@/features/activity/autoLogPage';
 import { addPhotoPage } from '@/features/posts/addPhotos';
 import { canAddPhotos } from '@/features/posts/postMedia';
+import { reelIdsOf } from '@/features/feed/reelHandOver';
 import { corner } from '@/theme/look';
 import { InkButton, PlainActions, TextAction, plainFoot, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
@@ -190,8 +191,14 @@ export default function PostMenu() {
     const leaveTheirFeed = takenAway && !!author && under?.name === 'posts/[userId]' && (under.params as { userId?: string } | undefined)?.userId === author.id && router.canDismiss();
     // The post's own page (from a notification or a link), and the post just deleted, reported or its author blocked:
     // nothing is left on it but "not available", so it goes too. Opened cold, with no page under that one, Home instead.
-    const itsPage = !isHit && (deleted.current || takenAway) && under?.name === 'post/[id]' && (under.params as { id?: string } | undefined)?.id === id;
-    const leave = itsPage && routes.length < 3 ? goHome : itsPage || leaveTheirFeed ? () => router.dismiss(2) : () => goBack('/');
+    // Its author blocked from another of their posts, further down that page: the same.
+    const pageOf = under?.name === 'post/[id]' ? (under.params as { id?: string } | undefined)?.id : undefined;
+    const itsPage = !isHit && !!pageOf && (((deleted.current || takenAway) && pageOf === id) || (blockedHere.current && !!author && posts.find((p) => p.id === pageOf)?.authorId === author.id));
+    // The full-screen clips, when the one taken away was the last of them: only an empty page is left, so it goes the same way.
+    const reel = !isHit && (deleted.current || takenAway) && under?.name === 'reel' ? reelIdsOf(under.key) : undefined;
+    const reelEmpty = !!reel && !posts.some((p) => p.id !== id && reel.includes(p.id) && !(blockedHere.current && p.authorId === author?.id));
+    const itGoes = itsPage || reelEmpty;
+    const leave = itGoes && routes.length < 3 ? goHome : itGoes || leaveTheirFeed ? () => router.dismiss(2) : () => goBack('/');
     Animated.timing(rise, { toValue: 1, duration: SHEET_CLOSE_MS, easing: Easing.bezier(...SHEET_CLOSE_CURVE), useNativeDriver: true }).start(leave);
   };
   const closeRef = useRef(close);
