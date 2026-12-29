@@ -9,6 +9,7 @@ import { localDay } from '@/features/practice/stats';
 import { isMapCourtId } from '@/features/places/courtName';
 import { dayMoment, earliestStart, isAnytime } from '@/features/hits/anytime';
 import { placeForLog } from '@/features/hits/flexible';
+import { clockShort } from '@/lib/format';
 
 /*
  * "How was the hit?": once a hit you posted or joined is over, the next
@@ -130,6 +131,8 @@ export interface HitPrefill {
   minutes: number;
   /** The day it was played, on this phone's clock. */
   day: string;
+  /** When it was set for, "6:00pm", on this phone's clock (Dec 28, owner: "should these have time stamps on them"); none for a hit set for Anytime. */
+  time?: string;
   /** Where: the court, or for a hit with no court yet (Flexible) its town, or nothing ("") when it had none. */
   place: string;
   /** The map's id for the court, when the hit was at one: kept with the session in your log (migration 130), for Flyby. */
@@ -154,7 +157,8 @@ export function prefillFor(h: HitRequest, me: ID, users: User[]): HitPrefill {
   const others = [h.authorId, ...h.joinedIds].filter((id, i, all) => id !== me && all.indexOf(id) === i);
   const names = others.map((id) => users.find((u) => u.id === id)?.name.split(' ')[0]).filter((n): n is string => !!n);
   return {
-    hitId: h.id, kind: h.format === 'hit' ? 'practice' : 'match', minutes: HIT_MINUTES, day: localDay(dayMoment(h.startsAt)), place: placeForLog(h.place),
+    hitId: h.id, kind: h.format === 'hit' ? 'practice' : 'match', minutes: HIT_MINUTES, day: localDay(dayMoment(h.startsAt)),
+    ...(isAnytime(h.startsAt) ? {} : { time: clockShort(new Date(h.startsAt)) }), place: placeForLog(h.place),
     ...(isMapCourtId(h.place.id) ? { placeId: h.place.id } : {}),
     who: namesOf(names), playerIds: others.filter((id) => users.some((u) => u.id === id)),
   };

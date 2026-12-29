@@ -10,6 +10,12 @@
 export const SHORT_DATE: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' };
 export const SHORT_DATE_YEAR: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', year: 'numeric' };
 export const SHORT_WEEKDAY: Intl.DateTimeFormatOptions = { weekday: 'short' };
+/** "9:00am", "6:30pm", "12:00pm": a hit's time and everything beside it, always with its minutes (Dec 28, owner: "Whole number should be 9:00 not 9"). */
+export function clockShort(d: Date): string {
+  const h = d.getHours();
+  return `${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}${h < 12 ? 'am' : 'pm'}`;
+}
+
 export const CLOCK_TIME: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' };
 const keptFormats = new Map<Intl.DateTimeFormatOptions, Intl.DateTimeFormat>();
 let keptZone: number | null = null;
