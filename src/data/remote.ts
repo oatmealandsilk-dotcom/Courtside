@@ -2418,6 +2418,12 @@ export const remote = {
    */
   async voteQuestion(questionId: ID, dir: 1 | -1): Promise<boolean> { const { error } = await need().rpc('vote_question', { q: questionId, dir }); if (error) fail('vote')(error); return !error; },
   async voteAnswer(answerId: ID, dir: 1 | -1): Promise<boolean> { const { error } = await need().rpc('vote_answer', { a: answerId, dir }); if (error) fail('vote')(error); return !error; },
+  /** The votes, "helpful" marks or reactions on one thing as the server has them now. Null when it could not be asked (one try: the screen waits on it). */
+  async marksOn(table: 'questions' | 'answers' | 'tips' | 'coach_replies' | 'messages', id: ID): Promise<unknown> {
+    const column = table === 'coach_replies' ? 'helpful_by' : table === 'messages' ? 'reactions' : 'voted_by';
+    const { data, error } = await need().from(table).select(column).eq('id', id).maybeSingle().retry(false);
+    return error || !data ? null : (data as unknown as Record<string, unknown>)[column] ?? {};
+  },
   async upsertCoachQuestion(q: CoachQuestion) {
     const { error } = await need().from('coach_questions').upsert({
       id: q.id, author_id: q.authorId, title: q.title, body: q.body, specialty: q.specialty, video_url: q.videoUrl ?? null, media_label: q.mediaLabel ?? null, resolved: q.resolved, created_at: q.createdAt,
@@ -2468,7 +2474,8 @@ export const remote = {
     if (!(data ?? []).length) throw new Error('thread not deleted');
   },
   async insertCoachReply(r: CoachReply) {
-    const { error } = await need().from('coach_replies').upsert({ id: r.id, question_id: r.questionId, coach_user_id: r.coachUserId, body: r.body, created_at: r.createdAt });
+    // (Sent again under the same id, the one already there is left alone: a coach's reply is never rewritten.)
+    const { error } = await need().from('coach_replies').upsert({ id: r.id, question_id: r.questionId, coach_user_id: r.coachUserId, body: r.body, created_at: r.createdAt }, { ignoreDuplicates: true });
     if (error) fail('coach reply save')(error);
     // As upsertCoachQuestion: 'blocked' for its words, 'failed' for anything else.
     return error ? (refusedFor(error) ?? ('failed' as const)) : undefined;
@@ -2920,6 +2927,8 @@ export const remote = {
       current_clients: application.currentClients, specialties: application.specialties, reference_contacts: application.references,
       about: application.about, status: 'submitted',
     });
+    // Sent again under the same id after an answer that was lost: it is on file.
+    if (error?.code === '23505') return;
     if (error) throw new Error(/relation|schema cache/i.test(error.message) ? 'Applications aren’t switched on yet. Try again soon.' : 'Your application didn’t send. Check your connection and try again.');
   },
 
@@ -3327,8 +3336,8 @@ export const remote = {
   setupPaymentsWebhook: () => coachPayments<{ webhook: boolean }>('setup-webhook'),
 
   async answerBooking(requestId: ID, response: string) {
-    const { error } = await need().rpc('answer_coaching_request', { p_request: requestId, p_response: response });
-    if (error) throw new Error(isBlockedWords(error) ? BLOCKED_WORDS_NOTE : error.message);
+    const { error, status } = await need().rpc('answer_coaching_request', { p_request: requestId, p_response: response });
+    if (error) throw isBlockedWords(error) ? new Error(BLOCKED_WORDS_NOTE) : reachedOr(error, status);
   },
   async startBooking(requestId: ID) {
     await need().rpc('start_coaching_request', { p_request: requestId });
@@ -3342,33 +3351,38 @@ export const remote = {
     if (patch.yearsCoaching !== undefined) row.years_coaching = patch.yearsCoaching;
     if (patch.responseTimeHours !== undefined) row.response_time_hours = patch.responseTimeHours;
     if (patch.listed !== undefined) row.listed = patch.listed;
-    const { error } = await need().from('coaches').update(row).eq('id', coachId);
-    if (error) throw new Error(isBlockedWords(error) ? BLOCKED_WORDS_NOTE : error.code === '23514' ? 'Keep the headline to 140 letters.' : error.message);
+    const { error, status } = await need().from('coaches').update(row).eq('id', coachId);
+    if (error) throw isBlockedWords(error) ? new Error(BLOCKED_WORDS_NOTE) : error.code === '23514' ? new Error('Keep the headline to 140 letters.') : reachedOr(error, status);
   },
-  /** Adds a service, or changes one; returns its id. */
-  async saveService(coachId: ID, service: CoachService & { active?: boolean }, position: number): Promise<ID> {
+  /** Adds a service (under `wanted`, so the same one sent again is still one), or changes one; returns its id. */
+  async saveService(coachId: ID, service: CoachService & { active?: boolean }, position: number, wanted: ID): Promise<ID> {
     const row = {
       coach_id: coachId, title: service.title, description: service.description, price_cents: service.priceCents,
       turnaround_hours: service.turnaroundHours, kind: service.kind, active: service.active ?? true, position,
     };
     const isNew = !UUID_RE.test(service.id);
-    const { data, error } = isNew
-      ? await need().from('coach_services').insert(row).select('id').single()
+    const { data, error, status } = isNew
+      ? await need().from('coach_services').insert({ id: wanted, ...row }).select('id').single()
       : await need().from('coach_services').update(row).eq('id', service.id).select('id').single();
-    if (error) throw new Error(isBlockedWords(error) ? BLOCKED_WORDS_NOTE : /price_cents/.test(error.message) ? 'Prices run from $5 to $1,000.' : error.code === '23514' ? 'Keep the title to 80 letters and what the player gets to 600.' : error.message);
+    if (isNew && error?.code === '23505') return wanted;
+    if (error) throw isBlockedWords(error) ? new Error(BLOCKED_WORDS_NOTE) : /price_cents/.test(error.message) ? new Error('Prices run from $5 to $1,000.') : error.code === '23514' ? new Error('Keep the title to 80 letters and what the player gets to 600.') : reachedOr(error, status);
     return (data as { id: string }).id;
   },
   async removeService(serviceId: ID) {
-    const { error } = await need().from('coach_services').delete().eq('id', serviceId);
-    if (error) throw new Error(error.message);
+    const { error, status } = await need().from('coach_services').delete().eq('id', serviceId);
+    if (error) throw reachedOr(error, status);
   },
-  async insertCoachReview(review: CoachReview) {
+  /** One review each per coach. Resolves false when yours is there already (sent before, its answer lost): that one counts. */
+  async insertCoachReview(review: CoachReview): Promise<boolean> {
     const { error } = await need().from('coach_reviews').insert({ id: review.id, coach_id: review.coachId, author_id: review.authorId, rating: review.rating, body: review.body });
+    if (error?.code === '23505') return false;
     // Said in plain words, never the database's own text: too long (its 1,200-character check), or anything else.
     if (error) throw new Error(isBlockedWords(error) ? BLOCKED_WORDS_NOTE : /row-level security/.test(error.message) ? 'You can review a coach once they have answered one of your bookings.' : error.code === '23514' ? 'Keep it under 1,200 characters.' : 'Check your connection and try again.');
+    return true;
   },
   async insertCoachResult(result: CoachResult) {
     const { error } = await need().from('coach_results').insert({ id: result.id, coach_id: result.coachId, client_name: result.clientName, focus: result.focus, before: result.before, after: result.after, weeks: result.weeks, note: result.note ?? null });
+    if (error?.code === '23505') return;
     // Said in plain words, as for a review: something past its limit (the form stops at them), or anything else.
     if (error) throw new Error(isBlockedWords(error) ? BLOCKED_WORDS_NOTE : error.code === '23514' ? 'One of those is too long. Shorten it and try again.' : 'Check your connection and try again.');
   },
@@ -3380,22 +3394,22 @@ export const remote = {
   },
   /** Every application, for the admin's review screen. */
   async fetchAllApplications(): Promise<CoachApplication[]> {
-    const { data, error } = await need().from('coach_applications').select('*').order('created_at', { ascending: false }).limit(200);
-    if (error) throw new Error(error.message);
+    const { data, error, status } = await need().from('coach_applications').select('*').order('created_at', { ascending: false }).limit(200);
+    if (error) throw reachedOr(error, status);
     return ((data ?? []) as CoachApplicationRow[]).map(toCoachApplication);
   },
   async approveCoach(applicationId: ID, note?: string) {
-    const { error } = await need().rpc('approve_coach', { p_application: applicationId, p_note: note ?? null });
-    if (error) throw new Error(/approve_coach|does not exist|schema cache/.test(error.message) ? 'Run migration 35 in Supabase first.' : error.message);
+    const { error, status } = await need().rpc('approve_coach', { p_application: applicationId, p_note: note ?? null });
+    if (error) throw /approve_coach|does not exist|schema cache/.test(error.message) ? new Error('Run migration 35 in Supabase first.') : reachedOr(error, status);
   },
   async rejectCoach(applicationId: ID, note?: string) {
-    const { error } = await need().rpc('reject_coach', { p_application: applicationId, p_note: note ?? null });
-    if (error) throw new Error(error.message);
+    const { error, status } = await need().rpc('reject_coach', { p_application: applicationId, p_note: note ?? null });
+    if (error) throw reachedOr(error, status);
   },
   /** Admin: every rating above the line waiting for a check (migration 241), those with a link first. Throws when it could not be read. */
   async fetchRatingChecks(): Promise<RatingCheckEntry[]> {
-    const { data, error } = await need().rpc('rating_checks_for_review');
-    if (error) throw new Error(missingFunction(error) ? 'Run migration 241 in Supabase first.' : error.message);
+    const { data, error, status } = await need().rpc('rating_checks_for_review');
+    if (error) throw missingFunction(error) ? new Error('Run migration 241 in Supabase first.') : reachedOr(error, status);
     return (Array.isArray(data) ? data as Record<string, unknown>[] : []).flatMap((r): RatingCheckEntry[] => {
       const rating = Number(r.rating);
       if (typeof r.user_id !== 'string' || !Number.isFinite(rating)) return [];
@@ -3418,14 +3432,14 @@ export const remote = {
    * no longer waiting, or the player changed it meanwhile (another admin got there first, or a new number came).
    */
   async approveRating(userId: ID, system: SkillSystem, rating: number): Promise<boolean> {
-    const { data, error } = await need().rpc('approve_rating', { p_user: userId, p_system: system, p_rating: rating });
-    if (error) throw new Error(error.message);
+    const { data, error, status } = await need().rpc('approve_rating', { p_user: userId, p_system: system, p_rating: rating });
+    if (error) throw reachedOr(error, status);
     return data === true;
   },
   /** Admin: the rating stays off their profile, and the app asks them, with the note, for a different link. */
   async declineRating(userId: ID, note?: string): Promise<boolean> {
-    const { data, error } = await need().rpc('decline_rating', { p_user: userId, p_note: note ?? null });
-    if (error) throw new Error(error.message);
+    const { data, error, status } = await need().rpc('decline_rating', { p_user: userId, p_note: note ?? null });
+    if (error) throw reachedOr(error, status);
     return data === true;
   },
   /** A short-lived link to an applicant's résumé (admins only). */
@@ -4686,6 +4700,8 @@ export const remote = {
       delete row.sets;
       ({ error } = await send(s.activityId ? { ...row, activity_id: s.activityId } : row));
     }
+    // This very session, sent again under the same id after an answer that was lost: it is in the log.
+    if (error?.code === '23505' && /practice_sessions_pkey/.test(error.message)) return { scoreDropped: false };
     if (error) {
       fail('session')(error);
       // Each tracker session can be logged once (a unique index on activity_id).
@@ -5748,6 +5764,8 @@ export const remote = {
       // Only this group can join (migration 280): named only then, as above.
       ...(h.forGroup?.id ? { join_group_id: h.forGroup.id } : {}),
     });
+    // Sent again under the same id after an answer that was lost: it is up.
+    if (error?.code === '23505') return;
     if (error) {
       // A note refused for its words (migration 117): saying so is the whole message.
       if (isBlockedWords(error)) throw new Error(BLOCKED_WORDS_NOTE);
@@ -5880,11 +5898,19 @@ export const remote = {
     return true;
   },
   /** Throws when it does not go through, so the hit can come back on screen. */
-  async cancelHit(hitId: ID) { const { error } = await need().from('hit_requests').update({ cancelled: true }).eq('id', hitId); if (error) { fail('cancel hit')(error); throw error; } },
+  async cancelHit(hitId: ID) {
+    const { error } = await need().from('hit_requests').update({ cancelled: true }).eq('id', hitId);
+    if (!error) return;
+    // Only its answer may have been lost: what the server says now settles it (one try: the screen waits on it).
+    const { data } = await need().from('hit_requests').select('cancelled').eq('id', hitId).maybeSingle().retry(false);
+    if (data?.cancelled) return;
+    fail('cancel hit')(error);
+    throw error;
+  },
   /** 'blocked' when refused for its words (the box says so itself, not a toast), 'failed' for anything else. */
   async insertTip(tip: Tip) {
     const { error } = await need().from('tips').insert({ id: tip.id, user_id: tip.authorId, body: tip.body, created_at: tip.createdAt });
-    if (!error) return undefined;
+    if (!error || error.code === '23505') return undefined;
     if (isBlockedWords(error)) return 'blocked' as const;
     fail('tip')(error);
     return 'failed' as const;
