@@ -125,7 +125,7 @@ export default function Ask() {
           <Section title="Your question">
             {/* The most the database keeps (300 for the question, 10,000 for the details): longer looked posted and was lost. */}
             {/* Grows up to three lines, so a long question never runs off the edge (Dec 15, fix 10). */}
-            <Field soft edged={edged} growTo={3} value={title} onChangeText={setTitle} placeholder={edged ? 'What do you want to know?' : undefined} accessibilityLabel="Your question" maxLength={300} />
+            <Field soft edged={edged} growTo={3} value={title} onChangeText={setTitle} placeholder="What do you want to know?" accessibilityLabel="Your question" maxLength={300} />
           </Section>
           <Section title="Details">
             <Field soft edged={edged} value={body} onChangeText={setBody} placeholder="Optional" accessibilityLabel="Details" multiline minHeight={96} mentions maxLength={10000} />
