@@ -385,7 +385,7 @@ export const NavBar = React.memo(function NavBar({ state, navigation, feedUnder 
               );
             })}
             <Animated.View pointerEvents={veilBlocks ? 'auto' : 'none'} style={[styles.veil, { backgroundColor: withAlpha(colors.bg, BAR_RECEDE) }, veilStyle]}>
-              <Pressable accessible={false} importantForAccessibility="no" onPress={() => { closeCreateMenu(); }} style={StyleSheet.absoluteFill} />
+              <Pressable accessible={false} tabIndex={-1} importantForAccessibility="no" onPress={() => { closeCreateMenu(); }} style={StyleSheet.absoluteFill} />
             </Animated.View>
           </Glass>
           {/* A theme picked on the Theme page: the whole pill in the court being left, edge included, laid over

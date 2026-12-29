@@ -229,7 +229,7 @@ export function MapTopBar({ onBack, query, onQuery, checkIn, results, onPickCour
         </Pressable>
       ) : null}
       {/* The whole bar is the search: a tap anywhere on it (its weather too) puts the cursor in. */}
-      <Pressable accessible={false} focusable={false} onPress={() => input.current?.focus()} style={styles.searchLift}>
+      <Pressable accessible={false} focusable={false} tabIndex={-1} onPress={() => input.current?.focus()} style={styles.searchLift}>
         <MapGlass radius={22} style={[styles.search, focused && styles.searchOn]}>
           <Ionicons name="search" size={17} color={colors.textMuted} />
           <View style={styles.searchField} onLayout={(e) => setFieldW(Math.floor(e.nativeEvent.layout.width))}>

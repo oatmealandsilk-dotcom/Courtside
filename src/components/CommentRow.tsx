@@ -15,6 +15,7 @@ import { shownStreak } from '@/features/practice/streakFlame';
 import type { Comment, TakedownKind } from '@/data/types';
 import { RemovedActions, RemovedNote } from '@/features/moderation/RemovedNote';
 import { confirm, reportQuestion, useScopedConfirm } from '@/lib/confirm';
+import { PICTURE_BUTTON } from '@/lib/spoken';
 import { relativeTime } from '@/lib/format';
 import * as haptics from '@/lib/haptics';
 import { useAhead } from '@/lib/useAhead';
@@ -182,7 +183,7 @@ export function CommentRow({ comment, big = false, plain = false, reply = false,
         {/* The photo is its own button beside the words' one, not inside it (a button may not hold another on
             the web): a tap opens it larger, and a hold does what holding the words does. */}
         {comment.imageUrl ? (
-          <Pressable accessibilityRole="imagebutton" accessibilityLabel="Photo in the comment. Open it larger" accessibilityHint={holdHint} onPress={() => setViewing(true)} onLongPress={hold} delayLongPress={400} style={({ pressed }) => [styles.photo, pressed && !!hold && styles.bodyHeld]}>
+          <Pressable accessibilityRole={PICTURE_BUTTON} accessibilityLabel="Photo in the comment. Open it larger" accessibilityHint={holdHint} onPress={() => setViewing(true)} onLongPress={hold} delayLongPress={400} style={({ pressed }) => [styles.photo, pressed && !!hold && styles.bodyHeld]}>
             <ExpoImage source={{ uri: comment.imageUrl }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={150} />
           </Pressable>
         ) : null}

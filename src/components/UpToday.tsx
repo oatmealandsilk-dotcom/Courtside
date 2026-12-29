@@ -14,6 +14,7 @@ import { FillDivider, FilledFace } from '@/features/cityBoard/BoardBits';
 import type { FillFace } from '@/features/cityBoard/fill';
 import { formatSpotMiles, milesBetween, spotMilesKey } from '@/features/players/geo';
 import { appleWouldAsk, appleWouldAskLast } from '@/lib/geo';
+import { asSentence } from '@/lib/spoken';
 import { IN_TOWN_MILES } from '@/features/players/mapModel';
 import { notKnownAdult } from '@/features/players/age';
 import { friendUp, friendUpEnds } from '@/features/players/friendUp';
@@ -389,7 +390,7 @@ const UpFace = memo(function UpFace({ p, note, room, face, item, compact, order,
   const far = p.town ? p.town : p.miles !== undefined ? formatSpotMiles(p.miles, p.rough) : null;
   return (
     <Animated.View entering={FadeIn.duration(220)} layout={LinearTransition.duration(220)} style={{ paddingTop: room }}>
-      {note ? <NoteBubble note={note} item={item ?? ITEM} room={room} label={`${p.user.name.split(' ')[0]}’s note: ${note}. Read it`} onPress={() => { haptics.tap(); router.push({ pathname: '/hit-note', params: { user: p.user.id } }); }} /> : null}
+      {note ? <NoteBubble note={note} item={item ?? ITEM} room={room} label={`${p.user.name.split(' ')[0]}’s note: ${asSentence(note)} Read it`} onPress={() => { haptics.tap(); router.push({ pathname: '/hit-note', params: { user: p.user.id } }); }} /> : null}
       <Pressable accessibilityRole="link" accessibilityLabel={p.town ? `${p.user.name}, up to hit in ${p.town}${theirs ? `, ${theirs}` : ''}. Open profile` : `${p.user.name}, up to hit${theirs ? ` ${theirs}` : ''}${far && !compact ? `, ${far}` : ''}. ${mapWords('Show on the map', 'Open profile')}`} onPress={() => (p.town || !mapPeopleOn ? router.push(`/user/${p.user.id}`) : router.push({ pathname: '/map', params: { user: p.user.id } }))} style={({ pressed }) => [styles.item, itemW, styles.face, pressed && styles.pressed]}>
         <OpenRing open={drawn} size={face} hairline halo="small"><Avatar name={p.user.name} seed={p.user.avatarSeed} uri={p.user.avatarUrl} size={face} ring={p.user.isCoach} /></OpenRing>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name} numberOfLines={1}>{p.user.name.split(' ')[0]}</Text>
