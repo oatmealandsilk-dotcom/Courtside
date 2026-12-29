@@ -1,7 +1,9 @@
 warm http://localhost:8123/sign-in 30
-welcome http://localhost:8123/sign-in 10
-court http://localhost:8123/onboarding?as=you 14
-court-clay http://localhost:8123/onboarding?as=you&drive=Clay 14
-login http://localhost:8123/sign-in?drive=Log+in 14
-community http://localhost:8123/?admin=1&drive=Log+in|Log+in|Enter 32
-sheet http://localhost:8123/?admin=1&drive=Log+in|Log+in|Enter|(Create|New+post|Add+a+post|Post) 30
+court http://localhost:8123/onboarding?as=you 15
+court-later - 30
+welcome http://localhost:8123/sign-in 15
+welcome-later - 30
+main-community http://localhost:8124/sign-in?admin=1&drive=in 45
+community http://localhost:8123/sign-in?admin=1&drive=in 45
+community-later - 25
+sheet http://localhost:8123/sign-in?admin=1&drive=in|Create 45

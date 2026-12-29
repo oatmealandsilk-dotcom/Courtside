@@ -17,7 +17,6 @@ jobs:
         include:
           - { ios: iOS-26-5, look: dark }
           - { ios: iOS-26-5, look: light }
-          - { ios: iOS-26-2, look: dark }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,12 +29,15 @@ jobs:
           EXPO_PUBLIC_SUPABASE_KEY: ''
         run: |
           npm install --legacy-peer-deps > /dev/null 2>&1
+          git fetch -q --depth 1 origin main
           npx expo export -p web --output-dir "$RUNNER_TEMP/web" > export.log 2>&1 || { tail -30 export.log; exit 1; }
-          cp .github/bars-lab/drive.js "$RUNNER_TEMP/web/drive.js"
-          sed -i '' 's#</body>#<script src="/drive.js"></script></body>#' "$RUNNER_TEMP/web/index.html"
+          rm -rf node_modules/.cache "${TMPDIR:-/tmp}"/metro-* || true
+          mkdir -p "$RUNNER_TEMP/webmain"; git stash -q -u || true; git checkout -q FETCH_HEAD; npx expo export -p web --output-dir "$RUNNER_TEMP/webmain" > export2.log 2>&1 || tail -30 export2.log; git checkout -q "$GITHUB_SHA"
+          for w in web webmain; do cp .github/bars-lab/drive.js "$RUNNER_TEMP/$w/drive.js"; sed -i '' 's#</body>#<script src="/drive.js"></script></body>#' "$RUNNER_TEMP/$w/index.html"; done
       - name: Take the pictures
         run: |
           (python3 .github/bars-lab/serve.py "$RUNNER_TEMP/web" 8123 >/dev/null 2>&1 &)
+          (python3 .github/bars-lab/serve.py "$RUNNER_TEMP/webmain" 8124 >/dev/null 2>&1 &)
           bash .github/bars-lab/shoot.sh "iPhone 17 Pro" com.apple.CoreSimulator.SimRuntime.${{ matrix.ios }} ${{ matrix.ios }}-${{ matrix.look }} ${{ matrix.look }}
       - name: Hand them over
         if: always()

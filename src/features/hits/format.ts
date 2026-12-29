@@ -1,6 +1,7 @@
 import type { HitRequest } from '@/data/types';
 import { dayMoment, isAnytime } from '@/features/hits/anytime';
 import { CLOCK_TIME, SHORT_DATE, SHORT_WEEKDAY, inWords } from '@/lib/format';
+import { clockShort } from '@/lib/format';
 
 const DAY = 86_400_000;
 // From kept formatters (see inWords): every hit card says when, each time its list is drawn.
@@ -41,17 +42,10 @@ export function levelText(h: Pick<HitRequest, 'levelMin' | 'levelMax'>, scale?: 
   return h.levelMin !== undefined ? `${on}${h.levelMin.toFixed(1)}+` : `Up to ${on}${h.levelMax!.toFixed(1)}`;
 }
 
-/** "6pm" or "6:30pm": as short as a pin or a badge wants. */
-const shortClock = (d: Date) => {
-  const h = d.getHours() % 12 || 12;
-  const m = d.getMinutes();
-  return `${h}${m ? `:${String(m).padStart(2, '0')}` : ''}${d.getHours() < 12 ? 'am' : 'pm'}`;
-};
-
-/** "Today 6pm", "Tomorrow 9am", "Sat 9am", or "Oct 9 9am" further out: for a map flag, a badge, a one-line row. */
+/** "Today 6:00pm", "Tomorrow 9:00am", "Sat 9:00am", or "Oct 9 9:00am" further out: for a map flag, a badge, a one-line row. */
 export function hitShort(startsAt: string, now = new Date()): string {
   const d = dayMoment(startsAt);
-  const shortTime = isAnytime(startsAt) ? () => 'anytime' : shortClock;
+  const shortTime = isAnytime(startsAt) ? () => 'anytime' : clockShort;
   const days = daysAhead(d, now);
   if (days === 0) return `Today ${shortTime(d)}`;
   if (days === 1) return `Tomorrow ${shortTime(d)}`;

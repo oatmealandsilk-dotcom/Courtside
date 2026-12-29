@@ -17,6 +17,7 @@ import { AccessTag, CourtFactsLine, FollowHeart, NowTags } from '@/components/pl
 import { useUpToday } from '@/components/UpToday';
 import type { HitRequest } from '@/data/types';
 import { savedSpots, spotsFor, spotsWords } from '@/features/hits/audience';
+import { groupBars, groupWayIn } from '@/features/hits/groupHit';
 import { FORMAT_LABEL, hitShort, levelText } from '@/features/hits/format';
 import { useJoinHit } from '@/features/hits/useJoinHit';
 import { countLabel } from '@/features/places/court';
@@ -261,13 +262,13 @@ function FreeLine({ count }: { count: number }) {
 
 /** What a hit is, after its time: "Singles · 3.5–4.5 · 1 spot left" (and whose, only with people on the map on). */
 function useHitWords(hit: HitRequest) {
-  const { currentUserId, users } = useApp();
+  const { currentUserId, users, feedGroups } = useApp();
   const left = spotsFor(hit, currentUserId);
   const mine = hit.authorId === currentUserId;
   const inIt = !!currentUserId && hit.joinedIds.includes(currentUserId);
   const who = mine ? undefined : mapPeopleOn ? users.find((u) => u.id === hit.authorId)?.name.split(' ')[0] : undefined;
-  const what = [FORMAT_LABEL[hit.format], levelText(hit), spotsWords(hit, currentUserId), who].filter(Boolean).join(' · ');
-  return { left, mine, inIt, what };
+  const what = [FORMAT_LABEL[hit.format], levelText(hit), spotsWords(hit, currentUserId), hit.forGroup ? 'Group only' : null, who].filter(Boolean).join(' · ');
+  return { left, mine, inIt, what, barred: groupBars(hit, currentUserId, feedGroups) };
 }
 
 /** What a row or the big hit offers at its end: I'm in, or that you're in (its chat), that it is yours, or full. */
@@ -275,7 +276,7 @@ function HitAction({ hit, wide = false }: { hit: HitRequest; wide?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const { join, busy } = useJoinHit(hit);
   const { currentUserId } = useApp();
-  const { left, mine, inIt } = useHitWords(hit);
+  const { left, mine, inIt, barred } = useHitWords(hit);
   if (mine) return wide ? <InkButton label="See your hit" onPress={() => router.push(`/hit-request/${hit.id}`)} style={styles.heroButton} /> : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.stateQuiet}>Yours</Text>;
   if (inIt) {
     const chat = hit.conversationId;
@@ -288,6 +289,11 @@ function HitAction({ hit, wide = false }: { hit: HitRequest; wide?: boolean }) {
     );
   }
   if (!left) return wide ? <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.stateQuiet, styles.heroFull]}>{savedSpots(hit) ? 'This spot is saved for now' : 'This one is full'}</Text> : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.stateQuiet}>{spotsWords(hit, currentUserId)}</Text>;
+  if (barred) {
+    const wayIn = groupWayIn(hit);
+    return wayIn ? <InkButton small={!wide} label={wayIn.label} accessibilityLabel={`${wayIn.label}: only ${hit.forGroup?.name ?? 'the group'} can join this hit`} onPress={() => router.push(wayIn.href)} style={wide ? styles.heroButton : undefined} />
+      : <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.stateQuiet, wide && styles.heroFull]}>{wide ? 'Only their group can join' : 'Group only'}</Text>;
+  }
   return <InkButton small={!wide} label="I’m in" loading={busy} accessibilityLabel={`I’m in: ${hitShort(hit.startsAt)}`} onPress={() => { void join(); }} style={wide ? styles.heroButton : undefined} />;
 }
 
