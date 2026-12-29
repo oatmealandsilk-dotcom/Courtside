@@ -3,13 +3,16 @@ import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, type La
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { HitGlyph } from '@/components/HitGlyph';
+import { PaneFade } from '@/components/PickEase';
 import { PlayingHereNote } from '@/components/place/PlayingHere';
 import type { CourtAccess } from '@/data/types';
 import type { CourtActionsLook } from '@/features/places/courtActionsLook';
 import { usePlayingHere } from '@/features/places/playingHere';
 import { playHere, postFromCourt } from '@/features/players/courtLink';
+import { canCheckIn } from '@/features/players/mapPrivacy';
 import { directionsTo } from '@/features/players/openInMaps';
 import { PRESS_SHRINK } from '@/theme/press';
+import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale, buttonShape, colors, oneLine, spacing, typography } from '@/theme';
 
@@ -33,7 +36,7 @@ const TILE_DISC = 40;
  * playing here, Post and Directions. What each offers follows today's card: a members-only or private court has no
  * Schedule a hit, a place with no court on the map no Post, and I'm playing here only where it is on offer.
  */
-export function CourtActions({ look, court, place, mapCourt, closed, extras, access, onHeight, page }: {
+export function CourtActions({ look, court, place, mapCourt, closed, extras, soon = false, access, onHeight, page }: {
   look: Exclude<CourtActionsLook, 'today'>;
   court: { id: string; name: string; lat: number; lng: number };
   /** The court as the hit sheet and the composer take it (an id only for a court on the map). */
@@ -42,6 +45,8 @@ export function CourtActions({ look, court, place, mapCourt, closed, extras, acc
   closed: boolean;
   /** The court's own life has loaded (courtExtras): only then is I'm playing here offered, as today. */
   extras: boolean;
+  /** Still being asked: I'm playing here's half of the row is held (empty), so Schedule a hit never changes size as it comes. */
+  soon?: boolean;
   access: CourtAccess;
   /** How tall the foot is, so the card's middle gives way and the card stays within about 60% of the screen. */
   onHeight?: (h: number) => void;
@@ -54,9 +59,11 @@ export function CourtActions({ look, court, place, mapCourt, closed, extras, acc
   page?: { onDirections: () => void; onPost?: () => void; onShare: () => void };
 }) {
   const styles = useThemedStyles(styleDefinitions);
+  const { currentUser } = useApp();
   const p = usePlayingHere(extras ? court.id : null, access, court.name);
   // Once you're here it is said, with Leave (PlayingHereNote, above the buttons), not offered again.
   const offerPlay = p.can && !p.here;
+  const holdPlay = !offerPlay && !extras && soon && (!currentUser || canCheckIn(currentUser, access));
   const startPlaying = () => { void p.start(); };
   const post = page?.onPost ?? (() => postFromCourt({ id: court.id, name: court.name, lat: court.lat, lng: court.lng }));
   const go = page?.onDirections ?? (() => directionsTo(court));
@@ -73,7 +80,7 @@ export function CourtActions({ look, court, place, mapCourt, closed, extras, acc
     setFit((was) => (was[key] === w ? was : { ...was, [key]: w }));
   };
   const inRow = fit.row > 0 ? fit.row - (flush ? 0 : spacing.lg * 2) : 0;
-  const button = offerPlay && !closed && inRow > 0 ? (inRow - spacing.sm) / 2 : inRow;
+  const button = (offerPlay || holdPlay) && !closed && inRow > 0 ? (inRow - spacing.sm) / 2 : inRow;
   const short = look === 'B' && fit.words > 0 && button > 0 && fit.words * MAY_SHRINK > button - MAIN_CHROME;
   // On a narrow phone (320 wide) the pair's words wrapped onto two lines: closer in from the sides, and Schedule's a size down.
   const tight = look === 'B' && button > 0 && button < PAIR_ROOM;
@@ -87,12 +94,17 @@ export function CourtActions({ look, court, place, mapCourt, closed, extras, acc
     </Pressable>
   );
   // I'm playing here as a button: today's tint and its green dot (a spinner while it asks).
-  const playing = offerPlay ? (
-    <Pressable accessibilityRole="button" accessibilityLabel="I’m playing here" accessibilityState={{ busy: p.busy }} disabled={p.busy} onPress={startPlaying} hitSlop={4}
-      style={({ pressed }) => [styles.play, look === 'B' ? styles.playBig : styles.playSmall, styles.grow, tight && styles.tight, pressed && styles.pressed]}>
-      {p.busy ? <ActivityIndicator size="small" color={colors.brand} /> : <View style={styles.dot} />}
-      <Text {...oneLine(TextScale.TITLE, 0.8)} style={styles.playText}>I’m playing here</Text>
-    </Pressable>
+  // Its half of the row is there before it is (holdPlay); it fades in where it stands.
+  const playing = offerPlay || holdPlay ? (
+    <PaneFade of={holdPlay ? 'asked' : 'offered'} style={[styles.playHalf, tight && styles.playHalfTight]}>
+      {holdPlay ? null : (
+        <Pressable accessibilityRole="button" accessibilityLabel="I’m playing here" accessibilityState={{ busy: p.busy }} disabled={p.busy} onPress={startPlaying} hitSlop={4}
+          style={({ pressed }) => [styles.play, look === 'B' ? styles.playBig : styles.playSmall, styles.grow, tight && styles.tight, pressed && styles.pressed]}>
+          {p.busy ? <ActivityIndicator size="small" color={colors.brand} /> : <View style={styles.dot} />}
+          <Text {...oneLine(TextScale.TITLE, 0.8)} style={styles.playText}>I’m playing here</Text>
+        </Pressable>
+      )}
+    </PaneFade>
   ) : null;
 
   if (look === 'A') {
@@ -199,6 +211,9 @@ const styleDefinitions = StyleSheet.create({
   // Directions, Post and Share: a little closer, and a second line rather than off the edge at the biggest text.
   smallRowThree: { gap: spacing.lg, flexWrap: 'wrap' },
   grow: { flex: 1, minWidth: 0 },
+  // Starts from the button's own side padding, as Schedule's does, so the two halves come out the same width.
+  playHalf: { flexGrow: 1, flexShrink: 1, flexBasis: 12 * 2, minWidth: 0, flexDirection: 'row' },
+  playHalfTight: { flexBasis: 8 * 2 },
   pressed: { transform: [{ scale: PRESS_SHRINK }] },
   // The main button: the brand's fill, its soft top edge (BrandWash) and the page's one shadow (DESIGN.md, Lift).
   main: { minHeight: MAIN_H, marginHorizontal: spacing.lg, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: spacing.lg, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.text },

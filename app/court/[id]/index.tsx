@@ -50,7 +50,7 @@ const later = (fn: () => void) => { if (pressV2On()) startTransition(fn); else f
 function CourtPage() {
   const styles = useThemedStyles(styleDefinitions);
   const params = useLocalSearchParams<Params>();
-  const { posts, users, currentUser, currentUserId, detectedCoords, courtFacts, courtFollows, courtExtras, actions, liveSession } = useApp();
+  const { posts, users, currentUser, currentUserId, detectedCoords, courtFacts, courtFollows, courtExtras, courtNow, actions, liveSession } = useApp();
   const stillLoading = useStillLoading();
   const parsed = parseCourtParams(params, posts);
   // One place object per court, however often the posts change (a like, a new page).
@@ -97,7 +97,14 @@ function CourtPage() {
   const noteId = mapCourt?.id ?? place?.id;
   const factsId = isMapCourtId(noteId) ? noteId : undefined;
   // Asked again once you are signed in: a link opened cold can draw the page a moment before.
-  useEffect(() => { if (factsId && currentUserId) void actions.loadCourtInfo([factsId]).catch(() => undefined); }, [factsId, currentUserId, actions]);
+  // Which court has been answered for (or could not be): until then the rows that come with it keep their room.
+  const [infoFor, setInfoFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (!factsId || !currentUserId) return undefined;
+    let on = true;
+    void actions.loadCourtInfo([factsId]).catch(() => undefined).then(() => { if (on) later(() => setInfoFor(factsId)); });
+    return () => { on = false; };
+  }, [factsId, currentUserId, actions]);
   // The court's own life (migration 60), shown once a read has said the
   // database has it: on one without it, nothing appears that cannot work.
   const extras = !!factsId && courtExtras === true;
@@ -105,6 +112,11 @@ function CourtPage() {
   const access = said && said.access !== 'unknown' ? said.access : mapCourt?.access ?? 'unknown';
   const bookUrl = said?.bookUrl ?? mapCourt?.bookUrl;
   const closed = isClosedCourt({ access });
+  // Its heart, "How is it right now?" and I'm playing here, still on their way: their room is held from the first
+  // frame, so Start a session here and Schedule a hit under them never move (a tap landed in the gap). A place opened
+  // by its spot alone holds it until the map says whether a court is there; none there, it all folds away together.
+  const lifePending = access !== 'private' && (!!currentUserId || stillLoading) && courtExtras !== false
+    && (factsId ? infoFor !== factsId && (courtExtras === null || !courtNow[factsId]) : !mapDone);
   const followers = factsId ? courtFollows[factsId]?.followers ?? 0 : 0;
   const name = params.name?.trim() || (mapCourt && mapCourt.name !== 'Tennis courts' ? mapCourt.name : null) || place?.name || 'Court';
   // Only from somewhere real: where the phone says you are, or the city on your profile. Never a guess.
@@ -177,10 +189,12 @@ function CourtPage() {
     name,
     area,
     distance,
-    areaPending: !areaDone,
+    // On the map with no town found: the line stays empty for this visit rather than folding away under a tap.
+    areaPending: !areaDone || !mapDone || stillLoading || !!mapCourt,
     here,
     factsId,
     extras,
+    lifePending,
     access,
     bookUrl,
     closed,
