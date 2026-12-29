@@ -1003,6 +1003,7 @@ function OnboardingSteps() {
               {p.value === playStyle ? <Ionicons name="checkmark" size={20} color={colors.brand} /> : null}
             </Pressable>
           ))}
+          <View style={styles.askStylesEnd} />
         </Collapse>
         {asksFoundVia ? (
           <View style={styles.askFound} accessibilityRole="radiogroup" accessibilityLabel="How did you find CourtSide? Optional">
@@ -1522,6 +1523,8 @@ const styleDefinitions = StyleSheet.create({
   askLabel: { ...typography.body, fontSize: 16, lineHeight: 22, color: colors.text },
   askPicked: { ...font('600'), color: colors.text },
   askQuiet: { color: colors.textMuted },
+  // The last style keeps clear of the hairline under the open list.
+  askStylesEnd: { height: spacing.sm },
   askStyle: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 56, paddingVertical: spacing.sm },
   askFound: { gap: spacing.md, paddingTop: spacing.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   askChips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
