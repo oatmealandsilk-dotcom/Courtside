@@ -314,7 +314,7 @@ type WhoFacts = { value: HitAudience; forFriends: boolean; /** It starts too soo
 const whoMeans = ({ value, forFriends, opensNow, groups, mapped }: WhoFacts) => (value === 'invite_only' ? (groups ? 'Only your invites and your groups see it.' : 'No one else sees it.')
   : value === 'invite_first' ? (opensNow ? 'It starts soon, so it opens right away.' : `Your invites get first go, then ${forFriends ? 'your followers' : 'everyone'}.`)
     : forFriends ? EVERYONE_FRIENDS_LINE : mapped ? 'It shows in Open hits and on the map.' : 'It shows in Open hits.');
-const GROUP_MEANS = 'Everyone sees it and who’s going. Only this group can join.';
+const GROUP_MEANS = 'Everyone sees it. Only this group can join.';
 const WHO_SHORT: Record<Exclude<HitAudience, 'save_spot'>, string> = { everyone: 'Anyone', invite_first: 'Invites first', invite_only: 'Invites only' };
 
 /**
@@ -407,8 +407,8 @@ const styleDefinitions = StyleSheet.create({
   who: { paddingVertical: spacing.md, gap: spacing.sm },
   whoPills: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   whoPill: { flexGrow: 1, flexBasis: 78, minHeight: 44, paddingHorizontal: 2, borderRadius: radius.chip, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
-  // A group's name needs the room: two to a line.
-  whoGroup: { flexBasis: 140, paddingHorizontal: 10 },
+  // A group's name takes the room it needs: two to a line when they fit.
+  whoGroup: { flexBasis: 'auto', flexShrink: 1, maxWidth: '100%', paddingHorizontal: 14 },
   whoEdge: { borderColor: colors.border },
   whoOn: { backgroundColor: colors.brandDim, borderColor: colors.brand },
   whoText: { ...font('500'), fontSize: 15, color: colors.textMuted },
