@@ -2663,6 +2663,16 @@ const STEPS = [
       await sheetSettled(page);
       await page.tap({ label: /^Invite Mira Okafor, / });
       await page.waitFor({ text: 'Schedule and invite 1' });
+      // Only your group can join (Dec 28), then back to anyone. Mira is in the group, so she stays invited.
+      await page.reveal({ label: /^My group\. / }, 20000);
+      await page.tap({ label: /^My group\. / });
+      await page.waitFor({ text: 'Everyone sees it. Only Wakefield crew can join.' });
+      await sheetSettled(page);
+      await page.tap({ label: /^Anyone\. / });
+      await page.gone({ text: 'Everyone sees it. Only Wakefield crew can join.' });
+      await sheetSettled(page);
+      await page.waitFor({ text: 'Schedule and invite 1' });
+      await page.reveal({ label: 'See everyone you can invite' }, 20000);
       await page.tap({ label: 'See everyone you can invite' });
       await page.waitFor({ text: 'People you play with' });
       await page.tap({ label: /^Invite everyone in JV team, / });
