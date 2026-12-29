@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, ScrollView, StyleSheet, Text, View, type TextInput } from 'react-native';
+import { Keyboard, StyleSheet, Text, View, type TextInput } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { useLocalSearchParams } from 'expo-router';
 
 import { CourtSearch, type CourtsState } from '@/components/CourtSearch';
 import { DragSheet } from '@/components/DragSheet';
-import { CourtTop } from '@/components/hits/CourtTop';
+import { CourtTop, useCourtTop } from '@/components/hits/CourtTop';
 import { GAME_OPTIONS, Line, PickRow, PlayersRow, Row, WhenPanel, WhereList, levelOptions, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
 import type { DayItem } from '@/components/hits/DayStrip';
 import { Fine, Submit, formBody } from '@/components/sheet/SheetForm';
@@ -218,6 +219,7 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
   const [openLine, setOpenLine] = useState<LineName | null>(null);
   const lineState = (l: LineName): LineState => (openLine === l ? 'open' : openLine ? 'small' : 'rest');
   const keyboard = useFormKeyboard();
+  const court = useCourtTop();
   // The sheet is as tall as its lines need, as Schedule a hit's is.
   const [formH, setFormH] = useState(0);
   const [footH, setFootH] = useState(0);
@@ -240,10 +242,10 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
 
   return (
     <DragSheet closeSignal={closeSignal} onDismissed={done} peekFraction={0.9} slideOpen waitForFit refitAfterKeyboard contentHeight={formH && footH ? formH + footH : undefined}
-      coverHeader header={<CourtTop title="Edit your hit" place={place} onClose={close} />}>
+      coverHeader header={<CourtTop title="Edit your hit" place={place} scroll={court.scroll} tall={court.tall} onClose={close} />}>
       <View style={styles.body}>
         <KeyboardScrollContext.Provider value={keyboard.reveal}>
-          <ScrollView ref={keyboard.scroller} style={styles.scroll} contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled"
+          <Animated.ScrollView ref={keyboard.scroller} onScroll={court.onScroll} scrollEventThrottle={16} style={styles.scroll} contentContainerStyle={[styles.form, { paddingTop: court.lead + spacing.xs }]} keyboardShouldPersistTaps="handled"
             onScrollBeginDrag={keyboard.letGo} onContentSizeChange={(_w, h) => { keyboard.contentChanged(); setFormH(Math.ceil(h)); }}>
             <Line name="When" state={lineState('when')} onToggle={() => toggle('when')} big
               title={anytime ? `${dayWord}, anytime` : `${dayWord}, ${clockWords(atMinutes(shown, mins))}`}>
@@ -264,7 +266,7 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
                 <Field inputRef={noteRef} value={note} onChangeText={(v) => setNote(v.slice(0, 280))} maxLength={280} accessibilityLabel="Note" placeholder="Pace, match play, who brings balls" multiline minHeight={76} />
               </Row>
             </View>
-          </ScrollView>
+          </Animated.ScrollView>
         </KeyboardScrollContext.Provider>
         <View style={styles.footer} onLayout={(e) => setFootH(Math.ceil(e.nativeEvent.layout.height))}>
           {error ? <Text style={styles.error}>{error}</Text> : null}

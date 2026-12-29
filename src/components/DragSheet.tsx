@@ -958,7 +958,8 @@ const styleDefinitions = StyleSheet.create({
     shadowOpacity: 0, elevation: 0,
   },
   handle: { paddingTop: 10, gap: 10 },
-  handleCover: { paddingTop: 0, gap: 0 },
+  // Over the page: the picture may hang below its own box.
+  handleCover: { paddingTop: 0, gap: 0, zIndex: 3 },
   grabberOver: { position: 'absolute', top: 10, backgroundColor: 'rgba(255,255,255,0.8)' },
   // The grab strip is a full 60pt: an easy thing to catch with a thumb.
   stageHandle: { minHeight: 60 },

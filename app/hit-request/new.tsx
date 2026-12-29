@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent, type TextInput } from 'react-native';
+import Animated, { withTiming } from 'react-native-reanimated';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -27,7 +28,7 @@ import { CourtMapSnapshots } from '@/components/map/CourtMapThumb';
 import { Fold, useFoldTogether } from '@/components/ui/Fold';
 import { HeightGlide } from '@/components/ui/HeightGlide';
 import { CourtHeader, CourtStrip, FlexibleRow, brandOn, FormRowE, GamePick, GroupsLine, HalfSwitch, HereHint, HourGrid, PillsE, StepperE, WeekRow, WhenHeading } from '@/components/hits/HitFormE';
-import { CourtTop } from '@/components/hits/CourtTop';
+import { CourtTop, useCourtTop } from '@/components/hits/CourtTop';
 import { GAME_OPTIONS, JoinInstead, LINE_MS, Line, PickRow, PlayersRow, Row, WhenPanel, WhereList, levelOptions, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
 import { anytimeOn, dayMoment, isAnytime } from '@/features/hits/anytime';
 import { HIT_UP_MS, HitUp } from '@/components/hits/HitUp';
@@ -517,6 +518,10 @@ export default function NewHit() {
   const lineAt = useRef<Record<string, { y: number; h: number }>>({});
   const groupAt = useRef<{ head?: number; rows?: number }>({});
   const scrollAt = useRef({ y: 0, h: 0, c: 0 });
+  const onPageY = useCallback((y: number) => { scrollAt.current.y = y; setScrolled(y > 2); }, []);
+  // Look 1's court photo, going up with the page; it comes back whole for "Your hit is up".
+  const court = useCourtTop(onPageY);
+  useEffect(() => { if (scheduled) court.scroll.value = withTiming(0, { duration: 220 }); }, [scheduled]); // eslint-disable-line react-hooks/exhaustive-deps
   const [formH, setFormH] = useState(0);
   const [footH, setFootH] = useState(0);
   // Look 1: while a line folds or unfolds, the sheet is told its contents' height as it changes and moves with them
@@ -646,6 +651,7 @@ export default function NewHit() {
   const settleTop = (contentH: number, viewH: number) => {
     if (!viewH || contentH > viewH + 1) return;
     scrollAt.current.y = 0;
+    court.scroll.value = 0;
     setScrolled(false);
   };
   // The first pick adds a line under Schedule, which would cover the faces: they come back up above it.
@@ -656,14 +662,14 @@ export default function NewHit() {
   const scroller = (children: React.ReactNode) => (
     <>
       <KeyboardScrollContext.Provider value={keyboard.reveal}>
-        <ScrollView ref={keyboard.scroller} pointerEvents={look === '1' && saving ? 'none' : 'auto'} style={styles.scroll} contentContainerStyle={[styles.form, look === 'B' && styles.formB, look === '1' && styles.form1]} keyboardShouldPersistTaps="handled" scrollEventThrottle={32}
-          onScroll={(e) => { scrollAt.current.y = e.nativeEvent.contentOffset.y; const sc = e.nativeEvent.contentOffset.y > 2; if (sc !== scrolled) setScrolled(sc); }}
+        <Animated.ScrollView ref={keyboard.scroller} pointerEvents={look === '1' && saving ? 'none' : 'auto'} style={styles.scroll} contentContainerStyle={[styles.form, look === 'B' && styles.formB, look === '1' && [styles.form1, { paddingTop: court.lead + spacing.xs }]]} keyboardShouldPersistTaps="handled" scrollEventThrottle={16}
+          onScroll={court.onScroll}
           onLayout={(e) => { scrollAt.current.h = e.nativeEvent.layout.height; if (look === '1') settleTop(scrollAt.current.c, e.nativeEvent.layout.height); }}
           onScrollBeginDrag={keyboard.letGo} onContentSizeChange={(w, h) => { keyboard.contentChanged(); if (look === '1') { scrollAt.current.c = h; measuredTall('form', h); settleTop(h, scrollAt.current.h); } }}>
           {children}
-        </ScrollView>
+        </Animated.ScrollView>
       </KeyboardScrollContext.Provider>
-      <View pointerEvents="none" style={[styles.topRule, scrolled && styles.topRuleOn]} />
+      {look === '1' ? null : <View pointerEvents="none" style={[styles.topRule, scrolled && styles.topRuleOn]} />}
     </>
   );
 
@@ -781,7 +787,7 @@ export default function NewHit() {
     return (
       <DragSheet closeSignal={closeSignal} onDismissed={done} peekFraction={0.9} slideOpen waitForFit refitAfterKeyboard followRef={follow} onSettled={() => { tall.current.landed = true; }}
         contentHeight={filled && formH && footH ? formH + footH : undefined}
-        coverHeader header={<CourtTop title={title} place={place} onClose={() => setCloseSignal((n) => n + 1)} />}>
+        coverHeader header={<CourtTop title={title} place={place} scroll={court.scroll} tall={court.tall} onClose={() => setCloseSignal((n) => n + 1)} />}>
         <View style={styles.body}>
           {scroller(filled ? (
             <>
@@ -825,7 +831,7 @@ export default function NewHit() {
             {savedLine ? <Fine>{savedLine}</Fine> : null}
             {fine1 ? <Fine>{fine1}</Fine> : null}
           </View>
-          {scheduled ? <HitUp me={currentUser} invited={pickedUsers.filter((u) => invited.current?.includes(u.id))} waits={audience !== 'invite_only' || groupsOn || !!invited.current?.length || !pickedUsers.length} spots={spots} when={whenTitle} where={whereTitle} onDone={() => { clearTimeout(scheduledTimer.current); setCloseSignal((n) => n + 1); }} /> : null}
+          {scheduled ? <HitUp me={currentUser} invited={pickedUsers.filter((u) => invited.current?.includes(u.id))} waits={audience !== 'invite_only' || groupsOn || !!invited.current?.length || !pickedUsers.length} spots={spots} when={whenTitle} where={whereTitle} lead={court.lead} onDone={() => { clearTimeout(scheduledTimer.current); setCloseSignal((n) => n + 1); }} /> : null}
         </View>
         <InvitePlayersPage visible={invitePage} focus={false} onClose={() => { setInvitePage(false); setNudged(null); }} picked={picked} onPicked={setPicked} first={askedIds} today={day === 0} />
       </DragSheet>
