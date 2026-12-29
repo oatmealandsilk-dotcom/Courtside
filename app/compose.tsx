@@ -11,12 +11,13 @@ import { holdLightStatusBar } from '@/lib/statusBarStyle';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
 import { setUploadAside, whenLanded } from '@/lib/uploads';
 import { openShareAfterPost, opensAfterPost, warmShareAfterPost } from '@/features/share/afterPost';
-import { router, useLocalSearchParams, useNavigation } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams, useNavigation } from 'expo-router';
 import Reanimated, { Easing, FadeIn, FadeInDown, FadeOut, LinearTransition, SlideInLeft, SlideInRight, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 
 import { MediaPicker, pickPostMedia, type PickedMedia } from '@/components/MediaPicker';
 import { askMediaSource, fromSource, fromSourceMany, type MediaSource } from '@/features/compose/mediaSource';
 import { CAROUSEL_MAX, SEVERAL_PHOTOS_EVERYWHERE } from '@/features/compose/carousel';
+import { catchSecondTap } from '@/components/ConfirmHost';
 import { CarouselStrip } from '@/components/CarouselStrip';
 import { MediaEditor, type EditedMedia } from '@/components/MediaEditor';
 import { firstFrameAt } from '@/features/compose/firstFrame';
@@ -24,6 +25,8 @@ import { takePendingShot } from '@/features/compose/pendingShot';
 import { markCreateLeaving, registerCreateClose } from '@/features/compose/createMenu';
 import { SheetBackdrop } from '@/components/SheetBackdrop';
 import { HAND_IN_FROM, arrivingHeight, takeHandOver } from '@/components/sheetHandOver';
+import { isDesktopBrowser } from '@/lib/browserDevice';
+import { usePopUpFocus } from '@/lib/popUpFocus';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { Button, Chip, Field, Screen, Toggle } from '@/components/ui';
 import { alsoShowsIn } from '@/features/groups/groupFeed';
@@ -77,7 +80,7 @@ import { getPosition } from '@/lib/geo';
 import type { TaggedCourt } from '@/data/types';
 import { buttonShape, colors, radius, spacing, typography, font, TextScale } from '@/theme';
 import { challengeFor } from '@/features/challenge/weekly';
-import { goHome, useBrowserBack } from '@/lib/goBack';
+import { goHome, useBrowserBack, useEscapeStep } from '@/lib/goBack';
 import { askDiscoverPosts } from '@/features/navigation/discussionsTab';
 import { DISCOVER } from '@/features/community/communityMapLook';
 import { WEB_DISCOVER } from '@/features/feed/webNewFeed';
@@ -215,7 +218,15 @@ export default function ComposeRoute() {
   }
   // Logged or thrown away since (a reload after Save): the plain log sheet instead.
   if (decided.current === 'gone') return <ToLogSheet />;
-  return <Compose />;
+  return desktop ? <KeysStayIn><Compose /></KeysStayIn> : <Compose />;
+}
+
+const desktop = isDesktopBrowser();
+/** On a computer, a pop-up as a keyboard knows one: Tab stays in it, never on the page behind, and the focus goes back to what opened it. */
+function KeysStayIn({ children }: { children: React.ReactNode }) {
+  const box = useRef<View>(null);
+  usePopUpFocus(box, { into: true, keep: true, active: useIsFocused() });
+  return <View ref={box} role="dialog" aria-modal aria-label="Create" style={{ flex: 1 }}>{children}</View>;
 }
 
 function ToLogSheet() {
@@ -462,6 +473,8 @@ function Compose() {
   // asks "Discard post?". Without it Back threw the whole post away at once.
   const stageBack = useRef<() => boolean>(() => false);
   useAndroidBack(() => stageBack.current());
+  // Escape on a computer too.
+  useEscapeStep(() => stageBack.current());
   // The website: the browser's Back (Android's back gesture there, Safari's edge swipe) takes the same step back once a
   // photo is picked (the photos, the post), so one habit-swipe never throws the photos and words away. A session's post
   // with words, a title or a photo added and not saved asks "Discard post?" first, as its ×. Nothing picked or added,
@@ -1235,6 +1248,8 @@ function Compose() {
     });
   };
   const submitNow = () => {
+    // The page goes at once, and the bar's + stands where Share did: a double tap's second is let go.
+    catchSecondTap();
     if (mode === 'story' || mode === 'hit') {
       actions.addStory({
         caption: body.trim() || undefined,

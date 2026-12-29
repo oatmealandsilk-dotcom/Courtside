@@ -28,9 +28,13 @@ export default function InviteClaim() {
   const { actions, currentUserId } = useApp();
   // undefined: loading; null: not an affiliate (or no server list yet).
   const [people, setPeople] = useState<ReferralCandidate[] | null | undefined>(undefined);
+  const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
 
-  const load = useCallback(async () => { setPeople(await actions.fetchReferralCandidates()); }, [actions]);
+  // One that fails never says "not an affiliate", and leaves a list already here as it was.
+  const load = useCallback(async () => {
+    try { setPeople(await actions.fetchReferralCandidates()); setFailed(false); return true; } catch { setFailed(true); return false; }
+  }, [actions]);
   // Once signed in: opened straight from a link, the account is still loading on the first draw.
   useEffect(() => { if (currentUserId) void load(); }, [currentUserId, load]);
 
@@ -61,6 +65,13 @@ export default function InviteClaim() {
             : { title: 'That didn’t go through', body: 'Check your connection and try again.', icon: 'alert-circle-outline' });
   };
 
+  if (people === undefined && failed) {
+    return (
+      <Screen title="Who did you bring?" compactTitle onBack={() => goBack()} onRefresh={load}>
+        <EmptyState icon="cloud-offline-outline" title="Couldn’t load this" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { setFailed(false); void load(); } }} />
+      </Screen>
+    );
+  }
   if (people === undefined) {
     return <Screen title="Who did you bring?" compactTitle onBack={() => goBack()}><View style={styles.loading}><CourtSpinner /></View></Screen>;
   }

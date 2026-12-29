@@ -1,7 +1,7 @@
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Press } from '@/components/Press';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Reanimated, { Easing, FadeInDown, FadeOut } from 'react-native-reanimated';
@@ -103,20 +103,22 @@ export function Stepper({ label, value, unit, onMinus, onPlus, minusOff, plusOff
     <View
       style={styles.stepper}
       accessible
-      accessibilityRole="adjustable"
+      // In a browser the − and + are what is used, so it is a named pair of buttons there; as a slider they went unsaid and it always read 50.
+      accessibilityRole={Platform.OS === 'web' ? undefined : 'adjustable'}
+      role={Platform.OS === 'web' ? 'group' : undefined}
       accessibilityLabel={label}
       accessibilityValue={{ text: `${Number(value)} ${label.toLowerCase()}` }}
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
       onAccessibilityAction={(e) => { if (e.nativeEvent.actionName === 'increment' && !plusOff) onPlus(); if (e.nativeEvent.actionName === 'decrement' && !minusOff) onMinus(); }}
     >
-      <Pressable accessibilityLabel={`Fewer ${label.toLowerCase()}`} hitSlop={6} disabled={minusOff} onPress={onMinus} style={({ pressed }) => [styles.step, minusOff && styles.off, pressed && styles.pressed]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Fewer ${label.toLowerCase()}`} hitSlop={6} disabled={minusOff} onPress={onMinus} style={({ pressed }) => [styles.step, minusOff && styles.off, pressed && styles.pressed]}>
         <Ionicons name="remove" size={18} color={colors.text} />
       </Pressable>
-      <View style={styles.figure}>
+      <View style={styles.figure} {...(Platform.OS === 'web' ? { 'aria-live': 'polite' as const } : null)}>
         <Text style={styles.value}>{value}</Text>
         <Text style={styles.unit}>{unit}</Text>
       </View>
-      <Pressable accessibilityLabel={`More ${label.toLowerCase()}`} hitSlop={6} disabled={plusOff} onPress={onPlus} style={({ pressed }) => [styles.step, plusOff && styles.off, pressed && styles.pressed]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`More ${label.toLowerCase()}`} hitSlop={6} disabled={plusOff} onPress={onPlus} style={({ pressed }) => [styles.step, plusOff && styles.off, pressed && styles.pressed]}>
         <Ionicons name="add" size={18} color={colors.text} />
       </Pressable>
     </View>

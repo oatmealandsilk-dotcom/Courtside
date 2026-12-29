@@ -303,7 +303,7 @@ function HitCardPublic({ preview }: { preview: SharePreview }) {
     <View style={styles.card}>
       <View style={styles.eyebrowRow}>
         <HitGlyph size={16} color={over ? colors.textFaint : colors.brand} />
-        <Text style={[styles.eyebrow, over && { color: colors.textFaint }]}>{over ? 'This hit is over' : hit.groupOnly ? 'Only their group can join' : full ? 'This hit is full' : 'Open hit · looking for players'}</Text>
+        <Text style={[styles.eyebrow, over && { color: colors.textFaint }]}>{over ? 'This hit is over' : hit.groupOnly ? 'Only their group can join' : full ? (hit.spotsSaved ? (hit.spotsSaved === 1 ? 'Spot saved' : 'Spots saved') : 'This hit is full') : 'Open hit · looking for players'}</Text>
       </View>
       {hit.title ? <Text style={styles.hitWhen}>{hit.title}</Text> : null}
       <Text style={hit.title ? styles.hitWhenUnder : styles.hitWhen}>{hitWhen(hit.startsAt)}</Text>

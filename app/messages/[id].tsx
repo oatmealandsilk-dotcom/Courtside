@@ -1761,8 +1761,9 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
                   submitBehavior="submit"
                   // In a browser a multi-line box would put a new line in: Return sends, Shift+Return is a new line.
                   onKeyPress={Platform.OS === 'web' ? (e) => {
-                    const key = e.nativeEvent as unknown as { key: string; shiftKey?: boolean; isComposing?: boolean };
-                    if (key.key === 'Enter' && !key.shiftKey && !key.isComposing) { (e as unknown as { preventDefault: () => void }).preventDefault(); submit(); }
+                    const key = e.nativeEvent as unknown as { key: string; keyCode?: number; shiftKey?: boolean; isComposing?: boolean };
+                    // Not the Enter that picks a Chinese, Japanese or Korean word (Safari marks that one only by 229).
+                    if (key.key === 'Enter' && !key.shiftKey && !key.isComposing && key.keyCode !== 229) { (e as unknown as { preventDefault: () => void }).preventDefault(); submit(); }
                     if (key.key === 'Escape') call.escape();
                   } : undefined}
                   returnKeyType="send"
@@ -2708,7 +2709,8 @@ interface HoverTools { mine: boolean; styles: Styles; reaction: string; onReact?
  * on screen (and its row where to line up the time a swipe shows). On a
  * computer, a right click opens the same menu, and while the pointer is over
  * the message a small bar beside it offers React, Reply and More, as
- * Messenger's and WhatsApp's do on the web (there is no hold with a mouse).
+ * Messenger's and WhatsApp's do on the web (there is no hold with a mouse). The bar is there too while a keyboard is on
+ * the message, so Tab reaches it.
  */
 function HoldArea({ onHold, style, hover, children }: { onHold: (rect: Rect) => void; style?: any; hover?: HoverTools; children: (hold: () => void) => React.ReactNode }) {
   const ref = useRef<View>(null);
@@ -2723,8 +2725,11 @@ function HoldArea({ onHold, style, hover, children }: { onHold: (rect: Rect) => 
     if (!desktopWeb) return undefined;
     const el = ref.current as unknown as HTMLElement | null;
     if (!el?.addEventListener) return undefined;
+    const onKeys = () => { const at = document.activeElement; return !!at && el.contains(at) && at.matches(':focus-visible'); };
     const enter = () => setOver(true);
-    const leave = () => setOver(false);
+    const leave = () => setOver(onKeys());
+    const focusIn = () => { if (onKeys()) setOver(true); };
+    const focusOut = (e: FocusEvent) => { if (!el.contains(e.relatedTarget as Node | null)) setOver(el.matches(':hover')); };
     const menu = (e: MouseEvent) => {
       // A link keeps the browser's own menu (copy its address, open it in a new tab).
       if ((e.target as HTMLElement | null)?.closest?.('a[href]')) return;
@@ -2735,10 +2740,14 @@ function HoldArea({ onHold, style, hover, children }: { onHold: (rect: Rect) => 
     el.addEventListener('mouseenter', enter);
     el.addEventListener('mouseleave', leave);
     el.addEventListener('contextmenu', menu);
+    el.addEventListener('focusin', focusIn);
+    el.addEventListener('focusout', focusOut);
     return () => {
       el.removeEventListener('mouseenter', enter);
       el.removeEventListener('mouseleave', leave);
       el.removeEventListener('contextmenu', menu);
+      el.removeEventListener('focusin', focusIn);
+      el.removeEventListener('focusout', focusOut);
     };
   }, []);
   return (
@@ -3140,6 +3149,8 @@ function SendOrMic({ showSend, ready, editing, micOn: micAllowed, onTurnMicOn, l
           accessibilityLabel={recording ? 'Recording. Let go to send' : micAllowed ? 'Record a voice note' : 'Microphone is off. Turn it on'}
           accessibilityHint={micAllowed ? 'Hold to record, let go to send' : undefined}
           onAccessibilityTap={() => { if (!latest.current.micAllowed) { latest.current.onTurnMicOn(); return; } latest.current.onMicDown(); latest.current.onMicUp(0, true); }}
+          // A keyboard's way to it in a browser: Enter or Space held down records, let go sends, as a mouse does (the gesture hears those keys itself).
+          {...(Platform.OS === 'web' ? { tabIndex: showSend ? -1 : 0 } as object : null)}
           // Only the layer in front takes touches, and it is drawn in front: in a browser the hidden layer's
           // own insides still caught them through "none" on the layer.
           style={[styles.endLayer, { pointerEvents: showSend ? 'none' : 'auto', zIndex: showSend ? 1 : 2 }, micLook]}

@@ -200,7 +200,7 @@ export default function AdminReports() {
 
   const decide = async (report: AdminReport, decision: Decision) => {
     setBusy(`${report.id}:${decision}`);
-    const ok = await actions.decideReport(report.id, decision);
+    const ok = await actions.decideReport(report.id, decision, report.userId);
     if (ok && report.userId && (decision === 'suspend' || decision === 'unsuspend')) setSuspended((s) => ({ ...s, [report.userId!]: decision === 'suspend' }));
     await load();
     setBusy(null);
