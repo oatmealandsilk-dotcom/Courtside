@@ -235,7 +235,7 @@ function Choose({ groups, first, leaving, onPromising, onStarted }: { groups: Fe
 }
 
 const styleDefinitions = StyleSheet.create({
-  page: { paddingTop: spacing.md, paddingBottom: spacing.xxl, gap: spacing.lg, width: '100%', maxWidth: 520, alignSelf: 'center' },
+  page: { paddingTop: spacing.md, paddingBottom: spacing.xxl, gap: spacing.lg },
   top: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm },
   streak: { ...typography.display, fontSize: 34, lineHeight: 40, fontVariant: ['tabular-nums'], marginRight: spacing.sm },
   words: { flex: 1, minWidth: 0, gap: 2 },

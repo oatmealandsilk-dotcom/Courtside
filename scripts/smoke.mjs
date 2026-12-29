@@ -1366,7 +1366,8 @@ const STEPS = [
         const button = [...document.querySelectorAll('[role="button"]')].find((e) => e.getAttribute('aria-label') === 'Schedule the first hit');
         const heading = [...document.querySelectorAll('[role="heading"]')].find((e) => e.textContent.trim() === 'No open hits near you yet');
         if (!button || !heading) return 'the button or the heading is missing';
-        const fill = getComputedStyle(button).backgroundColor, text = getComputedStyle(heading).color;
+        // The fill is on a layer of its own under the word (it eases from waiting to ready), the button's first child.
+        const fill = getComputedStyle(button.firstElementChild || button).backgroundColor, text = getComputedStyle(heading).color;
         return fill === text ? 'ink' : 'filled ' + fill + ', the words are ' + text;
       })()`);
       if (ink !== 'ink') throw new Error(`"Schedule the first hit" is not the no-boxes ink button (${ink}; NO_BOXES_LIVE in src/features/noBoxes/noBoxes.ts)`);
