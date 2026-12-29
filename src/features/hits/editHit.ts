@@ -3,13 +3,14 @@ import { dayMoment, isAnytime } from './anytime';
 import { joinedCount } from './audience';
 import { daysAhead } from './format';
 
-/** What the poster can change on a hit already up (migration 276). Only what is there is changed; `null` takes a level or a note off. */
+/** What the poster can change on a hit already up (migration 276). Only what is there is changed; `null` takes a level, a name or a note off. */
 export interface HitChanges {
   startsAt?: string;
   place?: HitRequest['place'];
   format?: HitRequest['format'];
   spots?: number;
   level?: { min: number; max: number } | null;
+  title?: string | null;
   note?: string | null;
 }
 
@@ -26,6 +27,7 @@ export function withChanges(hit: HitRequest, c: HitChanges): HitRequest {
     ...(c.format ? { format: c.format } : {}),
     ...(c.spots ? { spots: Math.max(c.spots, joinedCount(hit)) } : {}),
     ...(c.level !== undefined ? { levelMin: c.level?.min, levelMax: c.level?.max } : {}),
+    ...(c.title !== undefined ? { title: c.title || undefined } : {}),
     ...(c.note !== undefined ? { note: c.note || undefined } : {}),
   };
 }

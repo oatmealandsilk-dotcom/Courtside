@@ -26,6 +26,9 @@ create trigger tell_hit_matches after insert on public.hit_requests
 drop trigger if exists tell_map_about_hit on public.hit_requests;
 create trigger tell_map_about_hit after insert on public.hit_requests
   for each row when (new.audience = 'everyone') execute function public.tell_map_about_hit();
+-- 281's (hit names), if it is still in: it reads repeat_id, and without that column no hit could be scheduled.
+drop trigger if exists name_next_hit on public.hit_requests;
+drop function if exists public.name_next_hit();
 drop trigger if exists guard_hit_repeat on public.hit_requests;
 drop function if exists public.guard_hit_repeat();
 alter table public.hit_requests drop column if exists repeat_id;

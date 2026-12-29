@@ -14,6 +14,9 @@ export function daysAhead(d: Date, now: Date): number {
   return Math.round((to.getTime() - from.getTime()) / DAY);
 }
 
+/** "6:30pm", or "Anytime": a hit's time alone, on a card under its day's heading. */
+export const hitTime = (startsAt: string): string => (isAnytime(startsAt) ? 'Anytime' : clockShort(dayMoment(startsAt)));
+
 /** "Today 6:30pm", "Tomorrow 9:00am", "Sat 9:00am", or a date further out. With no time set: "Sat anytime". */
 export function hitWhen(startsAt: string, now = new Date()): string {
   const d = dayMoment(startsAt);

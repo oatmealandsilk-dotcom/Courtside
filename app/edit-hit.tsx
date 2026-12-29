@@ -7,15 +7,17 @@ import { CourtSearch, type CourtsState } from '@/components/CourtSearch';
 import { DragSheet } from '@/components/DragSheet';
 import { CourtTop, useCourtTop } from '@/components/hits/CourtTop';
 import { GAME_OPTIONS, Line, PickRow, PlayersRow, Row, WhenPanel, WhereList, levelOptions, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
+import { HitNameField } from '@/components/hits/HitNameField';
 import type { DayItem } from '@/components/hits/DayStrip';
 import { Fine, Submit, formBody } from '@/components/sheet/SheetForm';
 import { Field } from '@/components/ui';
 import type { HitRequest } from '@/data/types';
 import { anytimeOn, dayMoment, isAnytime } from '@/features/hits/anytime';
-import { joinedCount, opensAtFor } from '@/features/hits/audience';
+import { MAX_SPOTS, joinedCount, opensAtFor } from '@/features/hits/audience';
 import { canEditHit, tellsPlayers, type HitChanges } from '@/features/hits/editHit';
 import { FLEXIBLE_LINE, FLEXIBLE_TITLE } from '@/features/hits/flexible';
 import { daysAhead, levelText } from '@/features/hits/format';
+import { cleanHitName } from '@/features/hits/hitName';
 import { popUp } from '@/features/notifications/whereTo';
 import { labelOf } from '@/features/places/courtName';
 import { courtRows, fetchCourts, isClosedCourt, type Court } from '@/features/players/courts';
@@ -168,7 +170,8 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
     : rating ? { levelMin: Math.max(1, rating - step), levelMax: Math.min(16.5, rating + step) } : null;
   const range = level === 'any' ? null : mineRange;
 
-  // ---- Note ----
+  // ---- Name and note ----
+  const [hitTitle, setHitTitle] = useState(hit.title ?? '');
   const [note, setNote] = useState(hit.note ?? '');
   const noteRef = useRef<TextInput>(null);
 
@@ -179,6 +182,7 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
     ...(format === hit.format ? {} : { format }),
     ...(Math.max(spots, fewest) === hit.spots ? {} : { spots: Math.max(spots, fewest) }),
     ...((level === 'mine') === hadLevel ? {} : { level: range ? { min: range.levelMin!, max: range.levelMax! } : null }),
+    ...(cleanHitName(hitTitle) === (hit.title ?? '') ? {} : { title: cleanHitName(hitTitle) || null }),
     ...(note.trim() === (hit.note ?? '').trim() ? {} : { note: note.trim() || null }),
   };
   const changed = Object.keys(changes).length > 0;
@@ -247,6 +251,7 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
         <KeyboardScrollContext.Provider value={keyboard.reveal}>
           <Animated.ScrollView ref={keyboard.scroller} onScroll={court.onScroll} scrollEventThrottle={16} style={styles.scroll} contentContainerStyle={[styles.form, { paddingTop: court.lead + spacing.xs }]} keyboardShouldPersistTaps="handled"
             onScrollBeginDrag={keyboard.letGo} onContentSizeChange={(_w, h) => { keyboard.contentChanged(); setFormH(Math.ceil(h)); }}>
+            <HitNameField value={hitTitle} onChange={setHitTitle} onFocus={() => setOpenLine(null)} />
             <Line name="When" state={lineState('when')} onToggle={() => toggle('when')} big
               title={anytime ? `${dayWord}, anytime` : `${dayWord}, ${clockWords(atMinutes(shown, mins))}`}>
               <WhenPanel days={dayItems} day={Math.max(0, day - dayOffset)} onDay={onDay}
@@ -272,7 +277,7 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
           {error ? <Text style={styles.error}>{error}</Text> : null}
           <Submit radius={28} label="Save changes" onPress={() => { void save(); }} disabled={!changed || past} busy={saving} waiting={past ? 'Pick a later time' : 'Nothing changed yet'} />
           {opensNow ? <Fine>It starts within 3 hours, so it opens to everyone now.</Fine> : null}
-          {hit.repeats ? <Fine>It repeats, and changes are for this one only. A new note stays for the next ones too.</Fine> : null}
+          {hit.repeats ? <Fine>It repeats, and changes are for this one only. A new name or note stays for the next ones too.</Fine> : null}
           <Fine>{fine}</Fine>
         </View>
       </View>
