@@ -63,7 +63,7 @@ function LinkPhonePage() {
     try {
       await actions.confirmPhoneLink(sentTo, entered);
       showToast({ title: 'Phone number linked', body: findable ? 'Friends with it in their contacts can find you now.' : 'No one finds you by it while “Let people find me from their contacts” is off.', icon: 'checkmark-circle-outline' });
-      router.back();
+      goBack('/settings');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'That code didn’t work.');
       setBusy(false);

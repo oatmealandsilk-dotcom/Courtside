@@ -8,6 +8,7 @@ import { SheetTitle } from '@/components/sheet/SheetForm';
 import { Avatar, Field } from '@/components/ui';
 import { GROUP_CAP, GroupAvatar, chatPhoto, groupLockNote, groupName, isGroupChat, named, othersIn } from '@/features/messages/groups';
 import { LockNote } from '@/features/messages/LockNote';
+import { goBack } from '@/lib/goBack';
 import { confirm } from '@/lib/confirm';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
@@ -91,7 +92,7 @@ export default function PickGroup() {
 
   // Away first, then the note, so a tap on it (it opens the group) never lands on this sheet on its way out.
   const done = () => {
-    router.back();
+    goBack();
     const pending = added.current;
     if (pending) showToast({ title: `Added to ${pending.name}`, icon: 'people-outline', href: `/messages/${pending.id}` });
   };

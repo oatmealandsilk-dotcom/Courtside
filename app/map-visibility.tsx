@@ -3,6 +3,7 @@ import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, Text, V
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { goBack } from '@/lib/goBack';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useAndroidBack } from '@/lib/androidBack';
 
@@ -146,7 +147,7 @@ function FirstAsk({ upToHit }: { upToHit: boolean }) {
     if (done.current) return;
     done.current = true;
     if (fallback.current) clearTimeout(fallback.current);
-    router.back();
+    goBack();
     settleWhoSeesYou(answer.current);
   };
   const leave = () => {
@@ -476,7 +477,7 @@ function ManageSheet() {
       waitForFit
       onSettled={() => { sizes.current.settled = true; checkOverflow(); }}
       closeSignal={closeSignal}
-      onDismissed={() => { router.back(); settleWhoSeesYou(settled()); }}
+      onDismissed={() => { goBack(); settleWhoSeesYou(settled()); }}
       // A touch smaller than other sheets' titles, so the question stays on one line on a phone. Under it, the promise
       // that matters most, in one short line (Dec 15, fix 6).
       header={<SheetTitle title={seenWords('Who can see you on the map?', 'Who can see where you play?')} titleSize={21} line="Strangers never see where you are." lines={2} onClose={close} />}

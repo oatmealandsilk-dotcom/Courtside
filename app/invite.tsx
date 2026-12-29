@@ -1,6 +1,7 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { goBack } from '@/lib/goBack';
 import { webHitArea } from '@/lib/webHitArea';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -122,7 +123,7 @@ export default function Invite() {
   const dismissed = () => {
     const id = goingTo.current;
     if (id) router.replace(`/user/${id}`);
-    else router.back();
+    else goBack('/profile');
   };
   // An affiliate with a short code (migration 157) shares the short link
   // (courtsidebase.com/?ref=blick); everyone else their join link.

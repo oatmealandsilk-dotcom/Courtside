@@ -1915,7 +1915,7 @@ function Compose() {
       seen.add(item.uri);
       return true;
     });
-    const libraryBack = () => (params.mode === 'story' ? router.back() : setStage('choose'));
+    const libraryBack = () => (params.mode === 'story' ? goBackNow() : setStage('choose'));
     stageBack.current = () => { libraryBack(); return true; };
 
     return (
