@@ -218,9 +218,10 @@ export function pickFromDevice(selection: 'video' | 'photo' | 'all', _options?: 
  * The browser twin of the phone's post library (Oct 15, carousels): the file
  * dialog with several allowed, up to `limit` (any past that are left out).
  * One file is read exactly as pickFromDevice reads it. Several are a
- * carousel: their photos are read in order, a photo this browser cannot open
- * (an iPhone's HEIC in Chrome, say) is left out with a note, and a video
- * among them comes back bare for the composer to leave out. Must be called
+ * carousel of photos and videos, in the order picked: a photo this browser
+ * cannot open (an iPhone's HEIC in Chrome, say) is left out with a note, and
+ * a video gets a still to show it by, as on the phone. One with none (or with
+ * `photosOnly`) comes back bare for the composer to leave out. Must be called
  * from a click. Null when nothing was chosen.
  */
 export function pickPostMedia(limit: number, options?: { photosOnly?: boolean }): Promise<PickedMedia[] | null> {
@@ -239,7 +240,22 @@ export function captureFromCamera(kind: 'photo' | 'video'): Promise<PickedMedia 
   return chooseFile(kind === 'video' ? 'video/*' : 'image/*', true);
 }
 
-/** The file box with several allowed: one file is read as chooseFile reads it; several, as photos. */
+/**
+ * A video among several: its length and shape, and its first frame at full size as the still it is shown by (the phone's
+ * picker does the same). The still has an address of its own, so two videos that open on the same picture stay two pages.
+ */
+async function readAmong(file: File): Promise<PickedMedia> {
+  const uri = URL.createObjectURL(file);
+  lastProbedShape = null;
+  const seconds = await probeDuration(uri);
+  const orientation = lastProbedShape ?? 'portrait';
+  const [frame] = await framesAt(uri, [0], 1080).catch(() => []);
+  const still = frame && await fetch(frame.uri).then((r) => r.blob()).then((b) => URL.createObjectURL(b)).catch(() => frame.uri);
+  const name = file.name.replace(/\.[^.]+$/, '');
+  return { uri, label: seconds ? `${name} · ${clock(seconds)}` : name, kind: 'video', thumbnailUrl: still, coverFrom: still ? 0 : undefined, orientation };
+}
+
+/** The file box with several allowed: one file is read as chooseFile reads it; several, as a carousel's pages. */
 function chooseFiles(accept: string, most: number): Promise<PickedMedia[] | null> {
   if (most <= 1) return chooseFile(accept, false).then((one) => (one ? [one] : null));
   return new Promise((resolve) => {
@@ -252,12 +268,9 @@ function chooseFiles(accept: string, most: number): Promise<PickedMedia[] | null
     const finish = (value: PickedMedia[] | null) => { if (!settled) { settled = true; resolve(value); input.remove(); } };
     input.onchange = async () => {
       const media = Array.from(input.files ?? []).filter((f) => f.type.startsWith('image/') || f.type.startsWith('video/'));
-      // Several: a carousel is photos only, so videos never take a photo's place under the limit (they still come
-      // back bare, for the composer to say they were left out). Photos past the limit are left out, and that is said.
-      const photosIn = media.filter((f) => f.type.startsWith('image/'));
-      const several = media.length > 1;
-      const files = several ? [...photosIn.slice(0, most), ...media.filter((f) => f.type.startsWith('video/')).slice(0, most)] : media.slice(0, most);
-      if (several && photosIn.length > most) sayKeptFirst(most);
+      // Any past the limit are left out, and that is said.
+      const files = media.slice(0, most);
+      if (media.length > most) sayKeptFirst(most);
       if (!files.length) {
         // Only kinds this browser cannot even name (a HEIC in some): said, rather than nothing happening.
         const unknown = Array.from(input.files ?? []).filter((f) => !f.type).length;
@@ -269,10 +282,13 @@ function chooseFiles(accept: string, most: number): Promise<PickedMedia[] | null
         const one = await readFile(files[0]);
         return finish(one ? [one] : null);
       }
+      // The videos are read one at a time, after each other: a phone's browser only opens a few at once.
+      let line: Promise<unknown> = Promise.resolve();
       const opened = await Promise.all(files.map((file) => new Promise<PickedMedia | null>((done) => {
+        if (file.type.startsWith('video/') && accept.includes('video/')) { line = line.then(() => readAmong(file)).then(done); return; }
         const uri = URL.createObjectURL(file);
         const label = file.name.replace(/\.[^.]+$/, '');
-        // A video among several is never read (no frames cut): the composer leaves it out.
+        // Only photos are wanted here: the composer leaves it out.
         if (file.type.startsWith('video/')) { done({ uri, label, kind: 'video' }); return; }
         void openPhoto(uri).then((size) => {
           if (!size) URL.revokeObjectURL(uri);

@@ -1503,6 +1503,8 @@ function Compose() {
       .then((list) => {
         // Videos too on a post (Dec 22), each with the still it is shown by.
         const photos = (list ?? []).filter((m) => !!m.uri && (m.kind === 'photo' || (mode === 'post' && !!m.thumbnailUrl)));
+        // Said here too, as a first pick says it (pickMany).
+        if (list && photos.length < list.length && pickNo.current === forPick) showToast({ title: 'A video was left out', body: 'Its picture could not be read here. Try adding it again.', icon: 'images-outline' });
         // Something else picked while these were being got ready: they were for the photo before it.
         if (!photos.length || pickNo.current !== forPick) return;
         photos.forEach(addToBank);
