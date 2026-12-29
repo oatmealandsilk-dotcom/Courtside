@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { remote } from '@/data/remote';
 import type { CoachingRequest, CoachService, CoachSpecialty } from '@/data/types';
+import { tightClock } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import { useApp } from '@/store/AppContext';
 
@@ -66,9 +67,9 @@ export const isOverdue = (r: CoachingRequest, now = Date.now()) =>
 export const isOpen = (r: CoachingRequest) =>
   r.status === 'submitted' || r.status === 'in-review';
 
-/** "Tue 3:00 PM" */
+/** "Tue 3:00pm" */
 export const dueText = (iso: string) =>
-  new Date(iso).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+  tightClock(new Date(iso).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' }));
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** The last answer, and whose it was: with a test key the answer differs per person (admins only). */

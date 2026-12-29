@@ -28,7 +28,8 @@ export const EMPTY_NOTE = '+ Note';
 function widthOf(words: string): number {
   let w = 0;
   for (const c of words) w += /[\sil.,'’!:;|()]/.test(c) ? 3 : /[jtfr\-]/.test(c) ? 4 : /[mwMW@]/.test(c) ? 9 : /[A-Z0-9?+]/.test(c) ? 6.6 : c.length > 1 ? 13 : 5.7;
-  return w;
+  // A little over: a line guessed to fit that didn't broke again on its own, leaving one word alone in the middle.
+  return w * 1.06;
 }
 /**
  * The note broken into the lines it takes inside a face's own slot (`item`), so the bubble hugs its words (left to

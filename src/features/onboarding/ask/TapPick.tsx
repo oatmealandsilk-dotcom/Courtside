@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Press } from '@/components/Press';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
@@ -25,7 +26,7 @@ export type System = 'NTRP' | 'UTR';
 
 /**
  * Four answers in the words people use, each standing for a rating. None is above the line that needs a check
- * (ratingProof), so nobody's number is held back for a tap; a higher one is given through "I know my rating".
+ * (ratingProof), so nobody's number is held back for a tap; a higher one is given through "I know my NTRP or UTR".
  */
 export const LEVELS = [
   { name: 'Just starting', line: 'Learning the strokes', rating: 2.5 },
@@ -72,9 +73,9 @@ function Known({ system, rating, onSystem, onRating }: { system: System; rating:
     <View>
       <View style={styles.systems} accessibilityRole="radiogroup" aria-label="Rating system">
         {(['NTRP', 'UTR'] as const).map((s) => (
-          <Pressable key={s} accessibilityRole="radio" accessibilityState={{ checked: s === system }} aria-checked={s === system} accessibilityLabel={s} onPress={() => onSystem(s)} style={[styles.system, { borderColor: s === system ? CREAM : 'transparent' }]}>
+          <Press key={s} accessibilityRole="radio" accessibilityState={{ checked: s === system }} aria-checked={s === system} accessibilityLabel={s} onPress={() => onSystem(s)} style={[styles.system, { borderColor: s === system ? CREAM : 'transparent' }]}>
             <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.systemText, { color: s === system ? CREAM : withAlpha(CREAM, 0.6) }]}>{s}</Text>
-          </Pressable>
+          </Press>
         ))}
       </View>
       <View style={styles.known}>
@@ -131,6 +132,8 @@ export function TapPick({ count, title, startAt, system, rating, picked, years, 
   const early = () => Date.now() - freshAt.current < FRESH_MS;
   const then = (next: () => void) => { drop(); later.current = setTimeout(next, still ? 120 : SEEN_MS); };
   const level = picked && system === 'NTRP' ? LEVELS.findIndex((l) => l.rating === rating) : -1;
+  // Their own number, not one of the four answers.
+  const ownNumber = picked && level < 0;
   const rise = (i: number) => (still ? undefined : FadeInDown.delay(60 + i * 55).duration(420).easing(EASE_OUT));
   const back = () => { drop(); if (knows) setKnows(false); else if (at === 'years') show('level'); else onBack(); };
   useAndroidBack(() => { back(); return true; }, useOnCourt());
@@ -159,25 +162,39 @@ export function TapPick({ count, title, startAt, system, rating, picked, years, 
             </Animated.View>
           ) : (
             <View style={styles.rows}>
+              {/* The number, for the many who know theirs: first, as a button like the answers (Dec 28, owner: "it's just tucked away"). */}
+              {at === 'level' ? (
+                <Animated.View entering={rise(1)}>
+                  <Pressable accessibilityRole="button" accessibilityState={{ selected: ownNumber }} accessibilityLabel={ownNumber ? `Your rating: ${system} ${rating.toFixed(1)}. Change it` : 'I know my NTRP or UTR'} onPress={() => { if (early()) return; tap(); drop(); setKnows(true); }} style={({ pressed }) => [styles.row, styles.knowRow, ownNumber && styles.rowOn, pressed && { opacity: PRESS_DIM }]}>
+                    <View style={{ flex: 1 }}>
+                      <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.rowName, ownNumber && { color: DEEP }]}>{ownNumber ? `${system} ${rating.toFixed(1)}` : 'I know my NTRP or UTR'}</Text>
+                      <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.rowLine, ownNumber && { color: DEEP }]}>{ownNumber ? 'Your rating' : 'Enter my number'}</Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={20} color={ownNumber ? DEEP : CREAM} />
+                  </Pressable>
+                </Animated.View>
+              ) : null}
               {rows.map((r, i) => (
-                <Animated.View key={r.key} entering={rise(i + 1)}>
+                <Animated.View key={r.key} entering={rise(at === 'level' ? i + 2 : i + 1)}>
                   <Pressable accessibilityRole="button" accessibilityState={{ selected: r.on }} accessibilityLabel={r.line ? `${r.name}. ${r.line}` : r.name} onPress={r.pick} style={({ pressed }) => [styles.row, r.on && styles.rowOn, pressed && { opacity: PRESS_DIM }]}>
                     <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.rowName, r.on && { color: DEEP }]}>{r.name}</Text>
                     {r.line ? <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.rowLine, r.on && { color: DEEP }]}>{r.line}</Text> : null}
                   </Pressable>
                 </Animated.View>
               ))}
-              <Animated.View entering={rise(5)}>
-                <Pressable accessibilityRole="button" onPress={() => { if (early()) return; drop(); if (at === 'level') setKnows(true); else onDone(); }} style={({ pressed }) => [styles.quiet, pressed && { opacity: PRESS_DIM }]}>
-                  <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quietText}>{at === 'years' ? (years === undefined ? 'Skip' : 'Continue') : picked && level < 0 ? `Your rating: ${system} ${rating.toFixed(1)}` : 'I know my NTRP or UTR'}</Text>
-                </Pressable>
-              </Animated.View>
+              {at === 'years' ? (
+                <Animated.View entering={rise(5)}>
+                  <Pressable accessibilityRole="button" onPress={() => { if (early()) return; drop(); onDone(); }} style={({ pressed }) => [styles.quiet, pressed && { opacity: PRESS_DIM }]}>
+                    <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quietText}>{years === undefined ? 'Skip' : 'Continue'}</Text>
+                  </Pressable>
+                </Animated.View>
+              ) : null}
             </View>
           )}
         </Animated.View>
       </ScrollView>
       <View style={[styles.bar, { top: space.header - spacing.sm }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={8} onPress={() => { if (!early()) back(); }} style={styles.back}><Ionicons name="chevron-back" size={24} color={CREAM} /></Pressable>
+        <Press accessibilityRole="button" accessibilityLabel="Back" hitSlop={8} onPress={() => { if (!early()) back(); }} style={styles.back}><Ionicons name="chevron-back" size={24} color={CREAM} /></Press>
         {count ? <AskProgress count={count} onPhoto /> : null}
         <View style={{ width: 44 }} />
       </View>
@@ -195,6 +212,7 @@ const styleDefinitions = StyleSheet.create({
   title: { ...typography.display, fontSize: 32, lineHeight: 38, color: CREAM },
   rows: { gap: spacing.sm, marginTop: spacing.lg },
   row: { minHeight: 62, justifyContent: 'center', paddingHorizontal: spacing.lg, paddingVertical: 9, borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255,253,246,0.26)', backgroundColor: 'rgba(16,34,25,0.38)' },
+  knowRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, borderColor: 'rgba(255,253,246,0.7)' },
   rowOn: { backgroundColor: CREAM, borderColor: CREAM },
   rowName: { ...font('600'), fontSize: 18, lineHeight: 23, letterSpacing: -0.2, color: CREAM },
   rowLine: { ...typography.small, fontSize: 14, lineHeight: 19, color: 'rgba(255,253,246,0.8)' },

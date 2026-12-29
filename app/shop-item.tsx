@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { PickBox } from '@/components/PickEase';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
 
@@ -42,6 +43,8 @@ export default function MerchItemSheet() {
   const [chosen, setChosen] = useState(id);
   const [closeSignal, setCloseSignal] = useState(0);
   const [contentH, setContentH] = useState(0);
+  // The picture last on show, so a new color comes in over it instead of over an empty box.
+  const last = useRef<Seen>({});
   const close = () => setCloseSignal((n) => n + 1);
   const item = items?.find((x) => x.id === chosen) ?? items?.find((x) => x.id === id);
   const colours = items && item ? coloursOf(items, item) : [];
@@ -87,7 +90,7 @@ export default function MerchItemSheet() {
       <ScrollView contentContainerStyle={formBody} onContentSizeChange={(_, h) => { const r = Math.ceil(h); if (r !== contentH) setContentH(r); }}>
         {item ? (
           <>
-            <Picture key={item.id} item={item} short={!!using} />
+            <Picture key={item.id} item={item} short={!!using} last={last} />
             {colours.length > 1 ? (
               <Section title="Color">
                 <Chips soft fill label="Color" value={item.id} onChange={(v) => { if (v) setChosen(v); }} options={colours.map((c) => ({ value: c.id, label: c.colour }))} />
@@ -110,6 +113,8 @@ export default function MerchItemSheet() {
   );
 }
 
+interface Seen { uri?: string; aspect?: number }
+
 /**
  * The piece's pictures (Dec 19, owner: "Should be able to see front of sweatshirt design": the hoodie's main picture is
  * its back print), in the print partner's order (front, back, then the sides) and starting on the front: swiped
@@ -118,16 +123,26 @@ export default function MerchItemSheet() {
  * (held between a tall pair of trousers and a cap, so nothing is cropped much), as wide as the sheet and never taller
  * than 44% of the screen. A new colour starts again on its front.
  */
-function Picture({ item, short }: { item: MerchItem; /** With a code in use there is more under it (sizes, the code): lower, so Buy stays in view. */ short: boolean }) {
+function Picture({ item, short, last }: { item: MerchItem; /** With a code in use there is more under it (sizes, the code): lower, so Buy stays in view. */ short: boolean; last: React.RefObject<Seen> }) {
   const styles = useThemedStyles(styleDefinitions);
   const { width: screenW, height: screenH } = useWindowDimensions();
-  const [aspect0, setAspect0] = useState<number | undefined>(undefined);
+  const [aspect0, setAspect0] = useState<number | undefined>(last.current.aspect);
   const [broken, setBroken] = useState<Record<string, boolean>>({});
   const [room, setRoom] = useState(Math.min(screenW, 560) - spacing.lg * 2);
   const [at, setAt] = useState(0);
   const strip = useRef<ScrollView>(null);
   const pictures = item.images?.length ? item.images : item.imageUrl ? [item.imageUrl] : [];
   const count = Math.max(1, pictures.length);
+  // The last color's picture stays underneath until this one's has loaded and faded in over it.
+  const [under, setUnder] = useState(last.current.uri);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    if (!loaded) return undefined;
+    const t = setTimeout(() => setUnder(undefined), 260);
+    return () => clearTimeout(t);
+  }, [loaded]);
+  const now = pictures[at];
+  useEffect(() => { if (loaded) last.current = { uri: now, aspect: aspect0 }; }, [loaded, now, aspect0, last]);
   const aspect = Math.min(WIDEST, Math.max(TALLEST, aspect0 ?? FIRST_ASPECT));
   const height = Math.round(Math.min(room / aspect, screenH * (short ? 0.3 : 0.44)));
   const width = Math.round(height * aspect);
@@ -142,8 +157,8 @@ function Picture({ item, short }: { item: MerchItem; /** With a code in use ther
         {uri && !broken[uri]
           ? <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} accessibilityIgnoresInvertColors
               accessible accessibilityLabel={label}
-              onLoad={i === 0 ? (e) => { const { width: w, height: h } = e.source; if (w && h && aspect0 !== w / h) setAspect0(w / h); } : undefined}
-              onError={() => setBroken((was) => ({ ...was, [uri]: true }))} />
+              onLoad={i === 0 ? (e) => { setLoaded(true); const { width: w, height: h } = e.source; if (w && h && aspect0 !== w / h) setAspect0(w / h); } : undefined}
+              onError={() => { if (i === 0) setUnder(undefined); setBroken((was) => ({ ...was, [uri]: true })); }} />
           : <MediaPlaceholder label={`${item.name} · ${item.colour}`} seed={item.id} fill />}
       </View>
     );
@@ -152,6 +167,7 @@ function Picture({ item, short }: { item: MerchItem; /** With a code in use ther
   return (
     <View onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); if (w && w !== room) setRoom(w); }}>
       <View style={[styles.picture, { width, height }]}>
+        {under ? <Image source={{ uri: under }} style={StyleSheet.absoluteFill} contentFit="cover" accessible={false} aria-hidden /> : null}
         {count > 1 ? (
           <ScrollView ref={strip} horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={16}
             nestedScrollEnabled directionalLockEnabled
@@ -165,7 +181,7 @@ function Picture({ item, short }: { item: MerchItem; /** With a code in use ther
           {pictures.map((uri, i) => (
             <Press reach={false} key={uri} accessibilityRole="tab" accessibilityLabel={`Picture ${i + 1} of ${count}`} accessibilityState={{ selected: i === at }} aria-selected={i === at}
               hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }} onPress={() => go(i)} style={styles.dotHit}>
-              <View style={[styles.dot, i === at && styles.dotOn]} />
+              <PickBox style={[styles.dot, i === at && styles.dotOn]} />
             </Press>
           ))}
         </View>

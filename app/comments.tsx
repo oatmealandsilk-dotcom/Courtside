@@ -92,7 +92,7 @@ export default function CommentsSheet() {
   const { kind: rawKind, id = '', focus, at: atParam, reply: replyParam, stage: stageParam } = useLocalSearchParams<{ kind?: string; id?: string; focus?: string; at?: string; reply?: string; stage?: string }>();
   const kind = rawKind === 'hit' ? 'hit' : 'post';
   const key = stageKeyOf(kind, id);
-  const { comments, posts, stories, users, currentUserId, actions, isGuest } = useApp();
+  const { comments, posts, stories, users, currentUserId, actions, isGuest, ready } = useApp();
   // The comment it is opened at: the address's, or the one an alert was about.
   const { at, looking, asked } = useAskedAt(pageKey(toComments(kind, id)), atParam, (look, late) => findSaid(commentsOn({ comments }, id), look, users, late), [comments, users]);
   // The new comments feel (COMMENTS_V2: admins first): read once as the sheet opens, so it never changes under you.
@@ -269,10 +269,12 @@ export default function CommentsSheet() {
   const [looked, setLooked] = useState(exists);
   useEffect(() => {
     if (exists || kind !== 'post' || !id) { setLooked(true); return; }
+    // Opened from a link or reloaded, the page is up before the account: nothing can be asked for yet.
+    if (!ready) return;
     let on = true;
     void Promise.resolve(actions.loadPost(id)).catch(() => undefined).finally(() => { if (on) setLooked(true); });
     return () => { on = false; };
-  }, [exists, kind, id, actions]);
+  }, [exists, kind, id, ready, actions]);
   // New replies and comments arrive while the sheet is open.
   useEffect(() => (id ? actions.watchComments(id, kind) : undefined), [id, kind, actions]);
 
@@ -603,9 +605,9 @@ export default function CommentsSheet() {
         >
           <Animated.View style={sendStyle}>
             <Pressable accessibilityRole="button" accessibilityLabel="Post comment" disabled={!canSend} onPress={send} style={({ pressed }) => [styles.target, pressed && { transform: [{ scale: PRESS_SHRINK }] }]}>
-              <View style={[inside ? styles.sendInside : styles.send, !canSend && { opacity: 0.4 }]}>
-                <BrandWash />
-                <Ionicons name="arrow-up" size={inside ? 17 : 19} color={colors.brandInk} />
+              <View style={[inside ? styles.sendInside : styles.send, !canSend && styles.sendOff]}>
+                {canSend ? <BrandWash /> : null}
+                <Ionicons name="arrow-up" size={inside ? 17 : 19} color={canSend ? colors.brandInk : colors.textFaint} />
               </View>
             </Pressable>
           </Animated.View>
@@ -630,9 +632,9 @@ export default function CommentsSheet() {
             <Animated.View key="send" entering={kind === 'post' ? ZoomIn.duration(160) : undefined} exiting={kind === 'post' ? ZoomOut.duration(110) : undefined} style={[StyleSheet.absoluteFill, styles.center]}>
               <Animated.View style={sendStyle}>
                 <Pressable accessibilityRole="button" accessibilityLabel="Post comment" disabled={!canSend} onPress={send} style={({ pressed }) => [styles.target, pressed && { transform: [{ scale: PRESS_SHRINK }] }]}>
-                  <View style={[inside ? styles.sendInside : styles.send, !canSend && { opacity: 0.4 }]}>
-                    <BrandWash />
-                    <Ionicons name="arrow-up" size={inside ? 17 : 19} color={colors.brandInk} />
+                  <View style={[inside ? styles.sendInside : styles.send, !canSend && styles.sendOff]}>
+                    {canSend ? <BrandWash /> : null}
+                    <Ionicons name="arrow-up" size={inside ? 17 : 19} color={canSend ? colors.brandInk : colors.textFaint} />
                   </View>
                 </Pressable>
               </Animated.View>
@@ -950,6 +952,8 @@ const styleDefinitions = StyleSheet.create({
   // The same two round buttons as the message box: a quiet one for the photo (like the mic there), the green one to send.
   photoButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   photoPressed: { backgroundColor: colors.surfaceAlt },
+  // Nothing written yet: the quiet grey every waiting button wears.
+  sendOff: { backgroundColor: colors.surfaceAlt, boxShadow: 'none', shadowOpacity: 0, elevation: 0 },
   send: { width: 40, height: 40, borderRadius: radius.pill, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center', ...brandShadow },
   // Comments like Instagram (look): a centred title over a hairline, the × quiet at the right.
   headerLook: { alignItems: 'center', justifyContent: 'center', minHeight: 44, paddingHorizontal: 56, paddingBottom: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },

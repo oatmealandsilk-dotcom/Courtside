@@ -1,4 +1,5 @@
 import type { HitAudience, HitRequest, ID } from '@/data/types';
+import { clockShort } from '@/lib/format';
 import { daysAhead } from './format';
 
 /*
@@ -86,10 +87,10 @@ export function hitReaches(hit: HitRequest, me: ID | null, now = Date.now()): bo
   return hit.authorId === me || !!hit.invitedIds?.includes(me) || hit.joinedIds.includes(me) || !!hit.includeGroups;
 }
 
-/** "5:30 PM", or "tomorrow at 5:30 PM", or "Sat at 5:30 PM": when it opens, said from today. */
+/** "5:30pm", or "tomorrow at 5:30pm", or "Sat at 5:30pm": when it opens, said from today. */
 function opensWhen(at: string, now = new Date()): string {
   const d = new Date(at);
-  const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const time = clockShort(d);
   // Calendar days, so a day the clocks change on never says "tomorrow" for tonight.
   const days = daysAhead(d, now);
   if (days <= 0) return `at ${time}`;
@@ -99,7 +100,7 @@ function opensWhen(at: string, now = new Date()): string {
 
 /**
  * The one line a hit that is not out for everyone (or that is saving a spot) carries, or null once it
- * is: for its poster, when it goes out ("Opens to everyone at 5:30 PM");
+ * is: for its poster, when it goes out ("Opens to everyone at 5:30pm");
  * for someone invited, that they were.
  */
 export function audienceLine(hit: HitRequest, me: ID | null, now = Date.now()): string | null {

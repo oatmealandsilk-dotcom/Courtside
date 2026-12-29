@@ -255,7 +255,7 @@ const styleDefinitions = StyleSheet.create({
   copy: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minWidth: 88, gap: 4, height: 32, paddingHorizontal: 12, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surfaceAlt },
   copyText: { ...typography.smallStrong, color: colors.text },
   range: { paddingTop: spacing.xl, paddingBottom: spacing.md },
-  statRow: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingVertical: spacing.md, paddingHorizontal: spacing.md },
+  statRow: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingVertical: spacing.md, paddingHorizontal: spacing.lg },
   headRow: { paddingVertical: spacing.sm, backgroundColor: colors.surfaceAlt },
   headText: { ...typography.caption, letterSpacing: 0, color: colors.textMuted },
   labelCol: { flex: 1, minWidth: 0 },

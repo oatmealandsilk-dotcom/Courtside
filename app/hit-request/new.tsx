@@ -18,6 +18,7 @@ import { groupName } from '@/features/messages/groupRules';
 import { InviteFaces, InvitePlayersPage, groupOfWho, whoOptions, whoValue } from '@/features/hits/InvitePlayers';
 import { AudienceMenu, AudienceSettingRow, GroupsCard, HIT_INVITE_MAX, InviteRow, nameOf } from '@/features/hits/WhoSeesFirst';
 import { daysAhead, hitShort, levelText } from '@/features/hits/format';
+import { cleanHitName } from '@/features/hits/hitName';
 import { useHitFormLook } from '@/features/hits/hitFormLook';
 import { findDirectChat } from '@/features/messages/groupRules';
 import { held } from '@/features/notifications/held';
@@ -32,6 +33,7 @@ import { CourtHeader, CourtStrip, FlexibleRow, brandOn, FormRowE, GamePick, Grou
 import { CourtTop, useCourtTop } from '@/components/hits/CourtTop';
 import { GAME_OPTIONS, JoinInstead, LINE_MS, Line, PickRow, PlayersRow, Row, WhenPanel, WhereList, levelOptions, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
 import { anytimeOn, dayMoment, isAnytime } from '@/features/hits/anytime';
+import { HitNameField } from '@/components/hits/HitNameField';
 import { HIT_UP_MS, HitUp } from '@/components/hits/HitUp';
 import type { DayItem } from '@/components/hits/DayStrip';
 import type { WheelItem } from '@/components/hits/WhenWheel';
@@ -53,6 +55,7 @@ import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale, colors, font, lift, radius, spacing, typography } from '@/theme';
 import { goBack } from '@/lib/goBack';
+import { useStillLoading } from '@/lib/useStillLoading';
 
 const HOURS = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21];
 /**
@@ -205,7 +208,8 @@ export default function NewHit() {
   const groupOnlyIds = useMemo(() => groupOnly?.members.map((m) => m.id), [groupOnly]);
   // The group's own chat, when you are in it: the hit's card goes there too.
   const groupOnlyChat = groupOnly ? conversations.find((c) => c.feedGroupId === groupOnly.id) : undefined;
-  useEffect(() => { if (look === '1' && feedGroupsOn === null) void actions.loadFeedGroups(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // (Once the account is known: opened by a link or a reload, the page is here before it.)
+  useEffect(() => { if (look === '1' && currentUserId && feedGroupsOn === null) void actions.loadFeedGroups(); }, [currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
   // Picked before a group was, and not in it: they come back if the hit opens up again, or goes to a group they are in.
   const outside = useRef<ID[]>([]);
   const pickAudience = (v: HitAudience) => {
@@ -308,6 +312,8 @@ export default function NewHit() {
   const [spots, setSpots] = useState((look === 'E' || look === '1') && params.format === 'doubles' ? 3 : 1);
   // A rematch's note says the last score ("Rematch? Last time 6–4 3–6 10–7").
   const [note, setNote] = useState(() => (params.note ?? '').slice(0, 280));
+  // What they call it ("Open doubles"), said first on its card. Never needed.
+  const [hitTitle, setHitTitle] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   // The hit just posted, so the note after the sheet has gone can offer to send it.
@@ -370,7 +376,7 @@ export default function NewHit() {
       try {
         const step = currentUser?.profile.skillSystem === 'UTR' ? 1 : 0.5;
         posted.current = await actions.postHit({
-          startsAt: start.toISOString(), place: where, format, spots, note: note.trim() || undefined,
+          startsAt: start.toISOString(), place: where, format, spots, title: cleanHitName(hitTitle) || undefined, note: note.trim() || undefined,
           levelMin: level === 'mine' && rating ? Math.max(1, rating - step) : undefined,
           // The database keeps levels from 1 to 16.5 (a UTR of 15.6 or more would go past it, and fail to post).
           levelMax: level === 'mine' && rating ? Math.min(16.5, rating + step) : undefined,
@@ -584,14 +590,16 @@ export default function NewHit() {
   // of day, what game. With neither, you're new to hits and the sheet makes a first guess (the next evening, the nearest
   // court) and says so.
   const meId = currentUser?.id ?? null;
-  const [memory, setMemory] = useState<LastHit | null | undefined>(() => (look === '1' ? lastHitNow(meId) : null));
+  const [memory, setMemory] = useState<LastHit | null | undefined>(() => (look === '1' ? (meId ? lastHitNow(meId) : undefined) : null));
+  // Opened by a link or a reload, the account comes a moment after the page: what was scheduled last waits for it.
+  const accountComing = useStillLoading();
   useEffect(() => {
     if (look !== '1' || memory !== undefined) return undefined;
-    if (!meId) { setMemory(null); return undefined; }
+    if (!meId) { if (!accountComing) setMemory(null); return undefined; }
     let on = true;
     void loadLastHit(meId).then((m) => { if (on) setMemory(m); });
     return () => { on = false; };
-  }, [look, memory, meId]);
+  }, [look, memory, meId, accountComing]);
   const mineLast = useMemo<LastHit | null>(() => {
     if (look !== '1' || !meId) return null;
     const mine = hitRequests.filter((h) => h.authorId === meId);
@@ -620,12 +628,13 @@ export default function NewHit() {
       setMins(next.mins);
       setGuessWhen(!last1);
     }
-    if (last1 && params.format !== 'doubles' && params.format !== 'hit') { setFormat(last1.format); setSpots(last1.spots); }
+    // (A game the page was opened with, a rematch's singles, is kept.)
+    if (last1 && params.format !== 'singles' && params.format !== 'doubles' && params.format !== 'hit') { setFormat(last1.format); setSpots(last1.spots); }
     setFilled(true);
   }, [look, filled, memory]); // eslint-disable-line react-hooks/exhaustive-deps
   // Where: your court (the last hit's, else one you follow), else the nearest. The courts you follow are asked for once;
   // after a moment without them the nearest is used.
-  useEffect(() => { if (look === '1' && followedCourts === null) void actions.loadFollowedCourts(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (look === '1' && currentUserId && followedCourts === null) void actions.loadFollowedCourts(); }, [currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [followWaitOver, setFollowWaitOver] = useState(false);
   useEffect(() => { if (look !== '1') return undefined; const t = setTimeout(() => setFollowWaitOver(true), 1200); return () => clearTimeout(t); }, [look]);
   const whereSet = useRef(!!place);
@@ -659,7 +668,7 @@ export default function NewHit() {
     t.until = Date.now() + LINE_MS + 250;
     const kept = setTimeout(() => { t.until = 0; setFormH(t.form); setFootH(t.foot); }, LINE_MS + 250);
     return () => clearTimeout(kept);
-  }, [look, openLine, anytime, format, place, groupOnlyId, repeats]);
+  }, [look, openLine, anytime, format, place, repeats, groupOnlyId]);
   // An opened line is brought into view once it has unfolded (and the sheet has grown to fit it, if it could).
   useEffect(() => {
     if (look !== '1' || !openLine) return undefined;
@@ -829,6 +838,7 @@ export default function NewHit() {
         <View style={styles.body}>
           {scroller(filled ? (
             <>
+              <HitNameField value={hitTitle} onChange={setHitTitle} onFocus={() => setOpenLine(null)} />
               <View onLayout={inGroup('head')}>
                 <Line name="When" says={whenTitle} big state={lineState('when')} together={together} onToggle={() => toggle('when')} onLayout={placed('when')}
                   title={whenTitle.replace(' at ', ', ')} nudged={nudged === 'when'}>
@@ -870,7 +880,7 @@ export default function NewHit() {
             {savedLine ? <Fine>{savedLine}</Fine> : null}
             {fine1 ? <Fine>{fine1}</Fine> : null}
           </View>
-          {scheduled ? <HitUp me={currentUser} invited={pickedUsers.filter((u) => invited.current?.includes(u.id))} waits={audience !== 'invite_only' || groupsOn || !!invited.current?.length || !pickedUsers.length} spots={spots} when={whenTitle} where={whereTitle} lead={court.lead} onDone={() => { clearTimeout(scheduledTimer.current); setCloseSignal((n) => n + 1); }} /> : null}
+          {scheduled ? <HitUp name={cleanHitName(hitTitle)} me={currentUser} invited={pickedUsers.filter((u) => invited.current?.includes(u.id))} waits={audience !== 'invite_only' || groupsOn || !!invited.current?.length || !pickedUsers.length} when={whenTitle} where={whereTitle} lead={court.lead} onDone={() => { clearTimeout(scheduledTimer.current); setCloseSignal((n) => n + 1); }} /> : null}
         </View>
         <InvitePlayersPage visible={invitePage} focus={false} onClose={() => { setInvitePage(false); setNudged(null); }} picked={picked} onPicked={setPicked} first={askedIds} today={day === 0} only={groupOnlyIds} />
       </DragSheet>

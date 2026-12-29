@@ -40,7 +40,7 @@ export function WorkoutRow({ w, line, busy, disabled, onLog, onOpen }: { w: Work
         <View style={styles.icon}><Ionicons name={tennis ? 'stopwatch-outline' : workoutIcon(w.sport)} size={18} color={w.status === 'new' ? colors.court : colors.textMuted} /></View>
         <View style={styles.words}>
           <View style={styles.heroLine}>
-            <Text style={styles.hero}>{duration(w.minutes)}</Text>
+            <Text style={styles.hero} numberOfLines={1}>{duration(w.minutes)}</Text>
             <View style={styles.tag}><Text style={styles.tagText} numberOfLines={1}>{source}</Text></View>
           </View>
           <Text style={styles.title} numberOfLines={2}>{far ? `${title} · ${far}` : title}</Text>
@@ -84,9 +84,9 @@ const styleDefinitions = StyleSheet.create({
   rowMain: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
   icon: { width: 22, height: HERO_LINE, alignItems: 'center', justifyContent: 'center' },
   words: { flex: 1, minWidth: 0, gap: 3 },
-  heroLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: HERO_LINE, paddingRight: 96 },
+  heroLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: HERO_LINE, paddingRight: 82 },
   // Dec 22 polish: medium, not semibold (DESIGN.md, the Medium Top Rule: nothing above 17px heavier than 500), tracked as the scale tightens.
-  hero: { fontSize: 21, lineHeight: 26, ...font('500'), letterSpacing: -0.5, color: colors.text, fontVariant: ['tabular-nums'] },
+  hero: { flexShrink: 0, fontSize: 21, lineHeight: 26, ...font('500'), letterSpacing: -0.5, color: colors.text, fontVariant: ['tabular-nums'] },
   // Dec 22 polish: a tag, not a pill: it can't be pressed (DESIGN.md, the Pill Rule), so the small corner Log a session's tag has.
   tag: { flexShrink: 1, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, backgroundColor: colors.surfaceAlt },
   tagText: { fontSize: 11, lineHeight: 15, ...font('600'), letterSpacing: 0.2, color: colors.textMuted },

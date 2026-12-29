@@ -508,7 +508,7 @@ export function FilterChips({ filter, onFilter, onAgain, courtsOn, onCourts, cou
         {measured ? FILTERS.map((f) => { const spot = spots.current[f.key]; return spot ? <View key={`plate-${f.key}`} pointerEvents="none" style={[styles.chipPlate, { left: spot.x, width: spot.w }]} /> : null; }) : null}
         {measured ? <Animated.View pointerEvents="none" style={[styles.chipPill, pill]}><BrandWash /></Animated.View> : null}
         {FILTERS.map((f) => (
-          <Pressable
+          <Press
             key={f.key}
             hitSlop={CHIP_REACH}
             accessibilityRole="tab"
@@ -522,16 +522,16 @@ export function FilterChips({ filter, onFilter, onAgain, courtsOn, onCourts, cou
             style={[styles.chip, measured ? styles.chipClear : active === f.key && styles.chipOn]}
           >
             {measured && spots.current[f.key] ? <ChipLabel label={f.label} x={x} w={w} spot={spots.current[f.key]!} style={styles.chipText} /> : <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.chipText, active === f.key && styles.chipTextOn]}>{f.label}</Text>}
-          </Pressable>
+          </Press>
         ))}
         {/* Courts is an on/off switch, not one of the choices: a hairline sets it apart, and it scrolls with the row so nothing is ever tucked behind it. */}
         <View style={styles.chipGap} />
-        <Pressable accessibilityRole="switch" accessibilityState={{ checked: courtsOn }} accessibilityLabel="Show courts" hitSlop={CHIP_REACH} onPress={() => { haptics.tap(); onCourts(); }} style={styles.chip}>
+        <Press accessibilityRole="switch" accessibilityState={{ checked: courtsOn }} accessibilityLabel="Show courts" hitSlop={CHIP_REACH} onPress={() => { haptics.tap(); onCourts(); }} style={styles.chip}>
           {/* The green fades in and out over 180 ms, in step with the filter pill sliding beside it. */}
           <GreenFill key={`fill${courtsV.key}`} v={courtsV.v} radius={999} edge={1} />
           {courtsLoading ? <ActivityIndicator size="small" color={courtsOn ? colors.brandInk : colors.text} /> : <TwoTone key={`icon${courtsV.key}`} v={courtsV.v} off={<CourtGlyph size={15} color={colors.text} />} lit={<CourtGlyph size={15} color={colors.brandInk} />} />}
           <Animated.Text key={`words${courtsV.key}`} maxFontSizeMultiplier={TextScale.TITLE} style={[styles.chipText, courtsLit]}>Courts</Animated.Text>
-        </Pressable>
+        </Press>
       </ScrollView>
     </View>
   );
@@ -688,9 +688,9 @@ export function MapCredit({ style, align = 'left' }: { style?: object; align?: '
       {open ? (
         <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(120)} style={[styles.creditCard, align === 'right' ? { right: 0 } : { left: 0 }]}>
           {MAP_CREDITS.map((c) => (
-            <Pressable key={c.url} accessibilityRole="link" accessibilityLabel={c.label} hitSlop={4} onPress={() => { setOpen(false); void Linking.openURL(c.url); }}>
+            <Press key={c.url} accessibilityRole="link" accessibilityLabel={c.label} hitSlop={4} onPress={() => { setOpen(false); void Linking.openURL(c.url); }}>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.creditText} numberOfLines={1}>{c.label}</Text>
-            </Pressable>
+            </Press>
           ))}
         </Animated.View>
       ) : null}
@@ -2050,12 +2050,12 @@ function MapHitCard({ hit, miles }: { hit: HitRequest; miles?: number }) {
   return (
     <Pressable
       accessibilityRole="link"
-      accessibilityLabel={`${mine ? 'Your hit' : 'Open hit'}: ${hitWhen(hit.startsAt)}, ${placeLabel(hit.place)}, ${far ? `${far}, ` : ''}${what}, ${spots}`}
+      accessibilityLabel={`${mine ? 'Your hit' : 'Open hit'}: ${hit.title ? `${hit.title}, ` : ''}${hitWhen(hit.startsAt)}, ${placeLabel(hit.place)}, ${far ? `${far}, ` : ''}${what}, ${spots}`}
       onPress={() => { haptics.tap(); router.push(`/hit-request/${hit.id}`); }}
       style={({ pressed }) => [styles.mapHit, pressed && styles.postedPressed]}
     >
       <View style={styles.mapHitTop}>
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.mapHitWhen} numberOfLines={1}>{hitWhen(hit.startsAt)}</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.mapHitWhen} numberOfLines={2}>{hit.title ? `${hit.title} · ` : ''}{hitWhen(hit.startsAt)}</Text>
         <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
       </View>
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.mapHitPlace} numberOfLines={1}>{placeLabel(hit.place)}{far ? <Text style={styles.mapHitMuted}>{` · ${far}`}</Text> : null}</Text>
@@ -2098,7 +2098,7 @@ const labelEdge = (ground: string) => (Platform.OS === 'web'
  * says "open" — a map is plainly a thing you tap. (Oct 5 moved the name to
  * the top; Oct 6 the owner wanted it back in the middle, as it always was.)
  */
-export function PreviewOverlay({ onNameRoom, cityName, count, placeCount = 0, hitCount = 0, weather, checkIn, lock = null, inviting = false, uthTip = false, reask = false, chip = false, copy = false, label = false, topInset = 0 }: { /** The page's search box lies on this much of the card's top (the iPhone's Community): Up to hit and its tips hang from under it. */ topInset?: number; /** headingTweaks MAP_ALIVE: told the town's name block's measured size (it sits exactly in the card's middle), so the card keeps its hit courts, flags and quiet courts from under it (the card's own copy only, never `copy`). */ onNameRoom?: (r: { w: number; h: number }) => void; /** The iPhone's Community map (COMMUNITY_MAP_LOOK 'overlay'): one small label top left ("Los Angeles · 7 open hits") instead of the city's name in the middle, and no weather. */ label?: boolean; /** A copy drawn over the check-in zoom's layer (v7, ZoomLayer): exactly the card's, but with no tips of its own. */ copy?: boolean; /** The No one re-ask may come now (noOneReask: the Community card, due for this person). */ reask?: boolean; /** The card draws the full map's own pins (fullCard: the zoom, admins first): the words go in a small chip by the weather, out of the pins' way. */ chip?: boolean; /** Up to hit's one tip may come now (upToHitTip: the Community card, the right visit, the right person). */ uthTip?: boolean; cityName: string; count: number; /** Places to play in town (one per park, not single courts). */ placeCount?: number; /** Open hits in town. */ hitCount?: number; weather: Weather | null; /** The Check in button (useCheckIn, migration 189). */ checkIn?: CheckInControl; /** What keeps "Players nearby" from you (nearbyLock). */ lock?: NearbyLock; /** The "You're early" card sits right under this one, asking for the first players already. */ inviting?: boolean }) {
+export function PreviewOverlay({ onNameRoom, cityName, count, placeCount = 0, hitCount = 0, weather, checkIn, lock = null, inviting = false, uthTip = false, reask = false, chip = false, copy = false, label = false, fade = label, topInset = 0 }: { /** The map eases into the page above and below it (the iPhone's Community card, and the website's on a phone). */ fade?: boolean; /** The page's search box lies on this much of the card's top (the iPhone's Community): Up to hit and its tips hang from under it. */ topInset?: number; /** headingTweaks MAP_ALIVE: told the town's name block's measured size (it sits exactly in the card's middle), so the card keeps its hit courts, flags and quiet courts from under it (the card's own copy only, never `copy`). */ onNameRoom?: (r: { w: number; h: number }) => void; /** The iPhone's Community map (COMMUNITY_MAP_LOOK 'overlay'): one small label top left ("Los Angeles · 7 open hits") instead of the city's name in the middle, and no weather. */ label?: boolean; /** A copy drawn over the check-in zoom's layer (v7, ZoomLayer): exactly the card's, but with no tips of its own. */ copy?: boolean; /** The No one re-ask may come now (noOneReask: the Community card, due for this person). */ reask?: boolean; /** The card draws the full map's own pins (fullCard: the zoom, admins first): the words go in a small chip by the weather, out of the pins' way. */ chip?: boolean; /** Up to hit's one tip may come now (upToHitTip: the Community card, the right visit, the right person). */ uthTip?: boolean; cityName: string; count: number; /** Places to play in town (one per park, not single courts). */ placeCount?: number; /** Open hits in town. */ hitCount?: number; weather: Weather | null; /** The Check in button (useCheckIn, migration 189). */ checkIn?: CheckInControl; /** What keeps "Players nearby" from you (nearbyLock). */ lock?: NearbyLock; /** The "You're early" card sits right under this one, asking for the first players already. */ inviting?: boolean }) {
   const labelsOut = useGrowLabels();
   // The check-in zoom's grow (mapGrow): the weather slips down out of the card at its own size as the page pushes in.
   const weatherAway = useGrowAway('bottom');
@@ -2215,7 +2215,7 @@ export function PreviewOverlay({ onNameRoom, cityName, count, placeCount = 0, hi
       ) : null}
       {/* The iPhone's Community card: the map eases into the page above and below it, rather than stopping at a line (Dec 28,
           owner: "Polish this screen to look better"). Under the words, and gone with them as the card grows into the full map. */}
-      {label ? (
+      {fade ? (
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, labelsOut]}>
           <ShadeGradient colors={[ground, clearOf(ground)]} style={[styles.mapEdge, styles.mapEdgeTop]} />
           <ShadeGradient colors={[clearOf(ground), ground]} style={[styles.mapEdge, styles.mapEdgeFoot]} />
@@ -2291,10 +2291,10 @@ function HideTip({ where, style }: { where: TipSpot; style: object }) {
   if (!shown) return null;
   return (
     <Animated.View entering={FadeIn.duration(260).delay(120)} exiting={FadeOut.duration(180)} style={[styles.tip, style]}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${text} Got it`} onPress={dismissHideTip} style={styles.tipBody}>
+      <Press accessibilityRole="button" accessibilityLabel={`${text} Got it`} onPress={dismissHideTip} style={styles.tipBody}>
         <View style={styles.tipArrow} />
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.tipText}>{text}</Text>
-      </Pressable>
+      </Press>
     </Animated.View>
   );
 }

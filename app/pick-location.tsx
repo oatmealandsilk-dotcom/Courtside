@@ -266,7 +266,7 @@ export default function PickLocation() {
       <View style={[styles.disc, styles.discCourt]}><CourtGlyph size={15} color={colors.brand} /></View>
       <View style={styles.words}>
         <Highlighted text={c.name} words={highlight} lines={1} style={highlight.length ? styles.titleSoft : styles.title} strong={styles.titleMatch} wordStart />
-        <Text style={styles.sub} numberOfLines={1}>{near ? formatMiles(miles) : 'Court'}{c.count > 1 ? ` · ${c.count} courts` : ''}{c.lit ? ' · lights' : ''}</Text>
+        <Text style={styles.sub} numberOfLines={1}>{near ? formatMiles(miles) : 'Court'}{c.count > 1 ? ` · ${c.count} courts` : ''}{c.lit ? ' · Lights' : ''}</Text>
       </View>
     </Pressable>
   );

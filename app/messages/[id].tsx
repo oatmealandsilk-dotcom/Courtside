@@ -25,6 +25,7 @@ import {
   type NativeSyntheticEvent,
   type ViewStyle,
 } from 'react-native';
+import { Press } from '@/components/Press';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
@@ -32,7 +33,6 @@ import { useIsFocused } from '@/lib/useIsFocused';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import * as Clipboard from 'expo-clipboard';
 import { Gesture, GestureDetector, State } from 'react-native-gesture-handler';
 
 import { Avatar, BrandWash, EmptyState } from '@/components/ui';
@@ -78,6 +78,7 @@ import { PROFILE_CARD_W, ProfileCard } from '@/features/messages/ProfileCard';
 import { useDragDownDismiss, useKeyboardLift } from '@/features/messages/keyboardLift';
 import { useAndroidBack } from '@/lib/androidBack';
 import { phoneSaysCopied } from '@/lib/copied';
+import { copyLink } from '@/lib/shareOutside';
 import { useModalOpenWhile } from '@/lib/modalOpen';
 import * as Notifications from 'expo-notifications';
 import { clearChatPick, noteChatPick, takeRecoveredPick } from '@/features/messages/pendingPick';
@@ -1061,12 +1062,18 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
     setTypingFocus(on);
     if (on && emojiOpen && !desktopWeb) setEmojiOpen(false);
   };
+  /** Copies a message or a link, and says so only when it was (a browser can refuse). */
+  const copyOut = async (words: string, said: 'Copied' | 'Link copied') => {
+    if (!(await copyLink(words))) { showToast({ title: 'Your browser didn’t copy it', icon: 'alert-circle-outline' }); return; }
+    haptics.tap();
+    if (!phoneSaysCopied) showToast({ title: said, icon: said === 'Copied' ? 'copy-outline' : 'link-outline' });
+  };
   live.current = {
     openMenu,
     startReply,
     react,
     anyEmoji: (m) => setAnyEmojiFor(m),
-    copy: (text) => { void Clipboard.setStringAsync(text); haptics.tap(); if (!phoneSaysCopied) showToast({ title: 'Copied', icon: 'copy-outline' }); },
+    copy: (text) => { void copyOut(text, 'Copied'); },
     retry: (messageId) => actions.retryMessage(messageId),
     openReactions: (m) => setReactionsOf(m),
     jumpTo: (messageId) => { void jumpTo(messageId); },
@@ -1152,7 +1159,7 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
           ) : null}
           {feedGroupId ? (
             // Said where the chat starts: who can read it.
-            <Text style={styles.helloLine}>Anyone who joins the group may be able to join this chat and read all of it.</Text>
+            <Text style={styles.helloLine}>Anyone who joins the group can read all of this chat.</Text>
           ) : null}
           {!group && other ? (
             <Pressable accessibilityRole="link" onPress={() => openOrReturn(`/user/${other.id}`, isProfilePageOf(other.id))} hitSlop={8} style={({ pressed }) => [styles.helloProfile, pressed && styles.pressedDim]}>
@@ -1327,8 +1334,8 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
           onMoreEmoji={() => { const m = menuMessage; afterMenu(() => setAnyEmojiFor(m)); }}
           onReply={() => startReply(menuMessage)}
           onInfo={() => { const m = menuMessage; afterMenu(() => setInfoOf(m)); }}
-          onCopy={() => { void Clipboard.setStringAsync(menuMessage.body); haptics.tap(); if (!phoneSaysCopied) showToast({ title: 'Copied', icon: 'copy-outline' }); }}
-          onCopyLink={(url) => { void Clipboard.setStringAsync(url); haptics.tap(); if (!phoneSaysCopied) showToast({ title: 'Link copied', icon: 'link-outline' }); }}
+          onCopy={() => { void copyOut(menuMessage.body, 'Copied'); }}
+          onCopyLink={(url) => { void copyOut(url, 'Link copied'); }}
           onEdit={() => startEditing(menuMessage)}
           // Both ask first; the card comes over the closing menu.
           onUnsend={() => { const messageId = menuMessage.id; confirmAfterMenu({ title: 'Unsend message?', message: "It’s removed for everyone in the chat.", confirmLabel: 'Unsend', destructive: true, onConfirm: () => leaveThen(messageId, () => actions.unsendMessage(messageId)) }); }}
@@ -1930,9 +1937,9 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalBlock
   // run off the side of a small phone.
   const reach = (beside: boolean) => Math.floor((Math.min(700, ctx.winW) - spacing.lg * 2 - (beside ? FACE + spacing.sm : 0)) * 0.84);
   const notSent = message.failed ? (
-    <Pressable accessibilityRole="button" accessibilityLabel="Not sent. Tap to try again" onPress={() => call.retry(message.id)} hitSlop={8} style={styles.notSentWrap}>
+    <Press accessibilityRole="button" accessibilityLabel="Not sent. Tap to try again" onPress={() => call.retry(message.id)} hitSlop={8} style={styles.notSentWrap}>
       <Text style={[styles.edited, styles.notSent]}>Not sent · Tap to retry</Text>
-    </Pressable>
+    </Press>
   ) : null;
 
   // A group invite is a plain message (its words and the group's link), drawn as the group's card.
@@ -2011,7 +2018,7 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalBlock
     const hitCard = (onLongPress?: () => void) => (
       <Tappable
         accessibilityRole="link"
-        accessibilityLabel={`${hit ? `Looking for a hit, ${hitWhen(hit.startsAt)}, ${hit.place.name}` : 'This hit isn’t available'}, sent ${sentAt}`}
+        accessibilityLabel={`${hit ? `Looking for a hit, ${hit.title ? `${hit.title}, ` : ''}${hitWhen(hit.startsAt)}, ${hit.place.name}` : 'This hit isn’t available'}, sent ${sentAt}`}
         scaleTo={0.97}
         onLongPress={onLongPress}
         onPress={() => (hit ? router.push(`/hit-request/${hit.id}`) : undefined)}
@@ -2023,8 +2030,8 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalBlock
         </View>
         {hit ? (
           <>
-            <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.courtName}>{hitWhen(hit.startsAt)}</Text>
-            <Text maxFontSizeMultiplier={TextScale.BODY} numberOfLines={2} style={styles.sharedBody}>{hit.place.name} · {spotsWords(hit, ctx.me)}</Text>
+            <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={hit.title ? 2 : 1} style={styles.courtName}>{hit.title ?? hitWhen(hit.startsAt)}</Text>
+            <Text maxFontSizeMultiplier={TextScale.BODY} numberOfLines={hit.title ? 3 : 2} style={styles.sharedBody}>{hit.title ? `${hitWhen(hit.startsAt)} · ` : ''}{hit.place.name} · {spotsWords(hit, ctx.me)}</Text>
           </>
         ) : (
           // Gone (played or called off), or only for the people invited: a quiet card that says so, not a live-looking one.
@@ -2444,9 +2451,9 @@ function Bubble({ message, rowProps, joinBottom, ctx, cardWidth, held = false, q
       </HoldArea>
       {message.editedAt ? <Text style={styles.edited}>Edited</Text> : null}
       {message.failed ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Not sent. Tap to try again" onPress={() => call.retry(message.id)} hitSlop={8}>
+        <Press accessibilityRole="button" accessibilityLabel="Not sent. Tap to try again" onPress={() => call.retry(message.id)} hitSlop={8}>
           <Text style={[styles.edited, styles.notSent]}>Not sent · Tap to retry</Text>
-        </Pressable>
+        </Press>
       ) : null}
     </Row>
   );
@@ -2553,9 +2560,9 @@ function PhotoMessage({ message, rowProps, joinBottom, ctx, width, held = false,
       </HoldArea>
       {message.editedAt ? <Text style={styles.edited}>Edited</Text> : null}
       {message.failed && progress === null ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Not sent. Tap to try again" onPress={() => call.retry(message.id)} hitSlop={8}>
+        <Press accessibilityRole="button" accessibilityLabel="Not sent. Tap to try again" onPress={() => call.retry(message.id)} hitSlop={8}>
           <Text style={[styles.edited, styles.notSent]}>Not sent · Tap to retry</Text>
-        </Pressable>
+        </Press>
       ) : null}
     </Row>
   );
@@ -2832,7 +2839,7 @@ function MessageMenu({ target, me, styles, canReply, canReact, pending, canDelet
           <Reanimated.View style={[styles.menuReactions, { top: top - shift, height: BAR_H, transformOrigin: mine ? 'right bottom' : 'left bottom' }, side(BAR_W), barLook, menuAtRest && MENU_POP_REST]}>
             {REACTIONS.map((emoji, i) => (
               <Reanimated.View key={emoji} entering={still ? undefined : ZoomIn.delay(40 + i * 28).springify().damping(33).stiffness(260).mass(1)}>
-              <Pressable
+              <Press
                 key={emoji}
                 accessibilityRole="button"
                 accessibilityLabel={choosing ? `Double tap leaves ${emoji}` : `React with ${emoji}`}
@@ -2840,17 +2847,17 @@ function MessageMenu({ target, me, styles, canReply, canReact, pending, canDelet
                 style={[styles.menuReaction, (choosing ? doubleTap === emoji : mark === emoji) && styles.menuReactionOn]}
               >
                 <Text style={{ fontSize: 22 }}>{emoji}</Text>
-              </Pressable>
+              </Press>
               </Reanimated.View>
             ))}
             {!choosing ? (
               // Any emoji at all, from the whole emoji keyboard (Instagram's "+").
               <Reanimated.View entering={still ? undefined : ZoomIn.delay(40 + REACTIONS.length * 28).springify().damping(33).stiffness(260).mass(1)}>
-              <Pressable accessibilityRole="button" accessibilityLabel="React with another emoji" onPress={() => pick(onMoreEmoji)} hitSlop={MORE_SLOP} style={[styles.menuReactionMoreArea, MORE_AREA]}>
+              <Press reach={false} accessibilityRole="button" accessibilityLabel="React with another emoji" onPress={() => pick(onMoreEmoji)} hitSlop={MORE_SLOP} style={[styles.menuReactionMoreArea, MORE_AREA]}>
                 <View style={[styles.menuReaction, styles.menuReactionMore]}>
                   <Ionicons name="add" size={22} color={colors.textMuted} />
                 </View>
-              </Pressable>
+              </Press>
               </Reanimated.View>
             ) : null}
           </Reanimated.View>
@@ -2982,7 +2989,8 @@ function SendOrMic({ showSend, ready, editing, micOn: micAllowed, onTurnMicOn, l
   const ring = useAnimatedStyle(() => ({ opacity: 0.22 * grow.value, transform: [{ translateX: Math.max(-40, slide.value * 0.25) }, { scale: 1 + 0.7 * loud.value }] }));
   const micLook = useAnimatedStyle(() => ({ opacity: 1 - shown.value, transform: [{ translateX: Math.max(-40, slide.value * 0.25) }, { scale: (1 - 0.4 * shown.value) * (1 + 0.22 * grow.value) }] }));
   const holdDisc = useAnimatedStyle(() => ({ opacity: grow.value, transform: [{ translateX: Math.max(-40, slide.value * 0.25) }, { scale: 0.6 + 0.5 * grow.value }] }));
-  const sendLook = useAnimatedStyle(() => ({ opacity: Math.min(1, shown.value) * (0.45 + 0.55 * live.value), transform: [{ scale: 0.4 + 0.6 * shown.value }] }));
+  const waitingLook = useAnimatedStyle(() => ({ opacity: 1 - live.value }));
+  const sendLook = useAnimatedStyle(() => ({ opacity: Math.min(1, shown.value), transform: [{ scale: 0.4 + 0.6 * shown.value }] }));
   // The latest handlers, so the gesture (made once) always calls the current ones.
   const latest = useRef({ onMicDown, onMicUp, onMicCancel, micAllowed, onTurnMicOn });
   latest.current = { onMicDown, onMicUp, onMicCancel, micAllowed, onTurnMicOn };
@@ -3038,6 +3046,10 @@ function SendOrMic({ showSend, ready, editing, micOn: micAllowed, onTurnMicOn, l
         <Tappable immediate onPress={onSend} disabled={!ready} accessibilityLabel={recording ? 'Send voice note' : editing ? 'Save edit' : 'Send message'} style={[styles.sendCircle, pageIsDark() && styles.sendCircleDark]}>
           <BrandWash />
           <Ionicons name={editing ? 'checkmark' : 'arrow-up'} size={18} color={colors.brandInk} />
+          {/* Nothing to send yet: the quiet grey every waiting button wears, melting away as there is. */}
+          <Reanimated.View style={[styles.sendWaiting, waitingLook]}>
+            <Ionicons name={editing ? 'checkmark' : 'arrow-up'} size={18} color={colors.textFaint} />
+          </Reanimated.View>
         </Tappable>
       </Reanimated.View>
     </View>
@@ -3066,12 +3078,12 @@ function ReactionChip({ emoji, count, mine, fresh, onPress, style }: {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Animated.View style={{ transform: [{ scale }] }}>
-      <Pressable onPress={onPress} accessibilityRole="button" hitSlop={CHIP_SLOP}
+      <Press reach={false} onPress={onPress} accessibilityRole="button" hitSlop={CHIP_SLOP}
         accessibilityLabel={`${emoji} ${count}${mine ? ', yours' : ''}. Show who reacted`} style={CHIP_AREA}>
         <View style={style}>
           <Text style={{ fontSize: 13 }}>{emoji}{count > 1 ? ` ${count}` : ''}</Text>
         </View>
-      </Pressable>
+      </Press>
     </Animated.View>
   );
 }
@@ -3406,6 +3418,7 @@ const styleDefinitions = StyleSheet.create({
   endLayer: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
   // Holding the mic: it sits in a brand circle a little larger than Send.
   holdDisc: { position: 'absolute', width: 40, height: 40, borderRadius: 20, overflow: 'hidden', backgroundColor: colors.brand },
+  sendWaiting: { position: 'absolute', left: -1, right: -1, top: -1, bottom: -1, borderRadius: radius.pill, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   sendCircle: {
     width: 34,
     height: 34,

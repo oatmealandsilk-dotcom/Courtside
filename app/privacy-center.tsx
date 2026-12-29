@@ -75,8 +75,9 @@ export default function PrivacyCentre() {
 
   return (
     <Screen title="Privacy" compactTitle onBack={() => goBack()}>
-      <Text style={styles.sectionTitle}>Your controls</Text>
-      <View style={styles.card}>
+      {/* A visitor (a public page) has no account for these to change. */}
+      {currentUser ? <Text style={styles.sectionTitle}>Your controls</Text> : null}
+      {currentUser ? <View style={styles.card}>
         <View style={styles.row}>
           {lead('lock-closed-outline')}
           <View style={styles.rowBody}>
@@ -123,7 +124,7 @@ export default function PrivacyCentre() {
         {link('time-outline', 'Your activity', undefined, () => router.push('/activity'))}
         {/* Who sees the tennis your tracker logs for you (migration 193): "Not chosen" (only you) until chosen. */}
         {autoLogSharing !== undefined ? link('pulse-outline', 'Sessions that log themselves', audienceValue(autoLogSharing, currentUser), () => router.push('/auto-log-sharing')) : null}
-      </View>
+      </View> : null}
 
       {/* Flyby (migration 130): what "I'm playing here" leaves behind, said plainly. */}
       <Text style={styles.sectionTitle}>Courts</Text>

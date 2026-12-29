@@ -18,7 +18,7 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { createContext, startTransition, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { slidePagesTo } from '@/features/navigation/pageSlide';
 import { pressV2On, tapFastOn, useTapFast } from '@/features/navigation/pressV2';
-import { Platform, ScrollView, TextInput, Pressable, StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
+import { Platform, ScrollView, TextInput, Pressable, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import { TextBox } from '@/components/ui/TextBox';
 import { router } from 'expo-router';
 
@@ -36,6 +36,8 @@ import { GuestSignIn } from '@/features/guest/GuestSignIn';
 import { UpToday, useUpToday } from '@/components/UpToday';
 import { PostHitField } from '@/components/PostHitField';
 import { useCheckIn, useLocationToggle, useOpenToHitToggle } from '@/features/players/useLocationToggle';
+import { DayHeading } from '@/features/hits/DayHeading';
+import { byDay } from '@/features/hits/byDay';
 import { OPEN_HITS_FIRST } from '@/features/hits/openHitsPlaces';
 import { HitCard } from '@/components/HitCard';
 import { Avatar, EmptyState, Screen } from '@/components/ui';
@@ -148,6 +150,8 @@ const SEARCH_ON_MAP = spacing.sm;
 const SEARCH_BOX_H = 40;
 /** The iPhone's Community page: the room above its first part, inside its scroller (none with TOP_TIGHT: it is the header's). */
 const HOME_PANE_TOP = TOP_TIGHT_ON ? 0 : PANE_TOP;
+/** The website's map on a phone runs to the screen's sides, as the iPhone's does (Dec 28, owner: "Website should be edge to edge"). A computer keeps the card. */
+const MAP_SIDE_TO_SIDE = Platform.OS === 'web';
 /** Find Players' head column: the gap between its parts. */
 const HEAD_GAP = 12;
 /** "Add a photo to <session>" (AddPhotoCard): its room above, as it always had, inside its fold so it goes with it. */
@@ -352,8 +356,9 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   const [search, setSearch] = useState('');
   const [searching, setSearching] = useState(false);
   const searchInput = useRef<TextInput | null>(null);
-  // At a large phone text size the full example would be cut off in the box: a shorter one then.
-  const largeText = useLargeText();
+  // At a large phone text size, or on the smallest phones, the full example would be cut off in the box: a shorter one then.
+  const { width: windowW } = useWindowDimensions();
+  const largeText = useLargeText() || windowW < 360;
   /** Out of the search: the box cleared, the keyboard away, the page back at the top (the map). */
   const cancelSearch = () => {
     setSearch('');
@@ -441,7 +446,9 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   const [furtherOpen, setFurtherOpen] = useState(false);
   const [moreHitsOpen, setMoreHitsOpen] = useState(false);
   const moreHits = Math.max(0, listedHits.length - HITS_SHOWN);
-  const shownHits = moreHitsOpen ? listedHits : listedHits.slice(0, HITS_SHOWN);
+  // Which ones show is picked in that order (yours first), then they are laid out under their days.
+  const { items: shownHits, starts: shownDays } = byDay(moreHitsOpen ? listedHits : listedHits.slice(0, HITS_SHOWN), (x) => x.hit);
+  const { items: furtherShown, starts: furtherDays } = byDay(furtherOpen ? listedFurther : NO_HITS, (x) => x.hit);
   // The hit tips (Oct 7, audit item 3): one card in the list carries one, once it is in view, and
   // only while this page is on show with no tutorial or search over it (see HitCard's tip).
   // "On show" is asked by the tip itself (tipAt), not here: the address changes with every page
@@ -873,7 +880,12 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
         );
       })()}
       {/* Cards fold in and out (a hit posted or called off, More open hits) and the rest glide (Oct 22 sweep, item 7). */}
-      <FoldList items={shownHits} keyOf={hitKey} gap={spacing.md} render={({ hit, miles }) => <HitCard hit={hit} miles={miles} {...(hitTip?.hitId === hit.id ? { tip: hitTip.tip, tipReady: hitTipReady, tipAt: '/discuss', restKey: section } : {})} />} />
+      <FoldList items={shownHits} keyOf={hitKey} gap={spacing.md} render={({ hit, miles }) => (
+        <View style={styles.hitUnderDay}>
+          <DayHeading day={shownDays.get(hit.id)} />
+          <HitCard hit={hit} miles={miles} underDay {...(hitTip?.hitId === hit.id ? { tip: hitTip.tip, tipReady: hitTipReady, tipAt: '/discuss', restKey: section } : {})} />
+        </View>
+      )} />
       {moreHits ? (
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: moreHitsOpen }} onPress={() => setMoreHitsOpen((o) => !o)} hitSlop={FURTHER_SLOP} style={({ pressed }) => [styles.further, MORE_HITS_HIT, pressed && { opacity: PRESS_DIM }]}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.furtherText}>{moreHitsOpen ? 'Fewer open hits' : `More open hits (${moreHits})`}</Text>
@@ -886,7 +898,12 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.furtherText}>Further away ({listedFurther.length})</Text>
             <Ionicons name={furtherOpen ? 'chevron-up' : 'chevron-down'} size={14} color={colors.textMuted} />
           </Pressable>
-          <FoldList items={furtherOpen ? listedFurther : NO_HITS} keyOf={hitKey} gap={spacing.md} render={({ hit, miles }) => <HitCard hit={hit} miles={miles} />} />
+          <FoldList items={furtherShown} keyOf={hitKey} gap={spacing.md} render={({ hit, miles }) => (
+            <View style={styles.hitUnderDay}>
+              <DayHeading day={furtherDays.get(hit.id)} />
+              <HitCard hit={hit} miles={miles} underDay />
+            </View>
+          )} />
         </>
       ) : null}
     </View>
@@ -897,9 +914,9 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // map and the bar's + already post one. With no hit anywhere the row is left out.
   const [homeHitsOpen, setHomeHitsOpen] = useState(false);
   const homeHitsRow = () => {
-    const near = homeHitsOpen ? listedHits : listedHits.slice(0, HOME_HITS_SHOWN);
+    const { items: near, starts: nearDays } = byDay(homeHitsOpen ? listedHits : listedHits.slice(0, HOME_HITS_SHOWN), (x) => x.hit);
     // None near you: the first two further away (Dec 14: all of them, up to 100 miles off, had filled the page).
-    const far = homeHitsOpen ? listedFurther : listedHits.length ? NO_HITS : listedFurther.slice(0, HOME_HITS_SHOWN);
+    const { items: far, starts: farDays } = byDay(homeHitsOpen ? listedFurther : listedHits.length ? NO_HITS : listedFurther.slice(0, HOME_HITS_SHOWN), (x) => x.hit);
     const rest = listedHits.length - near.length + listedFurther.length - far.length;
     const label = homeHitsOpen ? 'Show fewer' : listedHits.length > HOME_HITS_SHOWN ? `See all ${listedHits.length} open hits` : listedHits.length ? `See ${listedFurther.length} further away` : `See all ${listedFurther.length} further away`;
     // Who is in the hits behind the row (their posters and who joined), so it shows people, not just a number (Dec 25, owner:
@@ -915,9 +932,9 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
     return (
       <View>
         <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.homeRowTitle}>Open hits</Text>
-        {near.map(({ hit, miles }, i) => <View key={hit.id} style={line(i)}><HitCard flat hit={hit} miles={miles} /></View>)}
+        {near.map(({ hit, miles }, i) => <View key={hit.id} style={line(i)}><DayHeading day={nearDays.get(hit.id)} style={styles.homeDay} /><HitCard flat underDay hit={hit} miles={miles} /></View>)}
         {far.length ? <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.homeFurther, near.length > 0 && styles.homeHitLine]}>Further away</Text> : null}
-        {far.map(({ hit, miles }, i) => <View key={hit.id} style={line(i)}><HitCard flat hit={hit} miles={miles} /></View>)}
+        {far.map(({ hit, miles }, i) => <View key={hit.id} style={line(i)}><DayHeading day={farDays.get(hit.id)} style={styles.homeDay} /><HitCard flat underDay hit={hit} miles={miles} /></View>)}
         {rest > 0 || homeHitsOpen ? (
           <Pressable accessibilityRole="button" accessibilityState={{ expanded: homeHitsOpen }} onPress={() => setHomeHitsOpen((o) => !o)} style={({ pressed }) => [styles.homeMore, homeHitsOpen && styles.homeFewer, pressed && styles.playerPressed]}>
             {inThem.length ? (
@@ -1051,9 +1068,9 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
           // instead of building a new map in front of you (Oct 22, owner: "The map blips in").
           // Its own view always (collapsable), so hiding it only changes how it looks, never where it is mounted.
           // (One page, DISCOVER: what a finger does on it is noted, mapTouches, so only a tap opens the full map: tapOk.)
-          ? <View collapsable={false} pointerEvents={search ? 'none' : 'auto'} accessibilityElementsHidden={!!search} importantForAccessibility={search ? 'no-hide-descendants' : 'auto'} style={frosted ? styles.mapBehind : search ? styles.mapHidden : searchOnMap ? { marginTop: -(SEARCH_ON_MAP + searchH + HEAD_GAP) } : TOP_TIGHT_ON ? styles.mapTight : null} onLayout={HOME_FEED ? homeMap.onSlotLayout : MAP_OVERLAY ? tallMap.onSlotLayout : undefined} {...mapTouches}><NearbyMap visible={(!previewSection || section === 'players') && !search} inView={mapInView} me={currentUser} players={players} at={detectedCoords} locationOn={location.locationOn} locating={location.locating} onToggleLocation={location.toggle} onOpen={id => router.push(`/user/${id}`)} onExpand={() => router.push('/map')} grow hitCount={openHits.length} inviting={early} {...(HOME_FEED ? { edge: true, cardHeight: homeMap.height, cardTop: searchOnMap ? SEARCH_ON_MAP + searchH : 0, onCityless: setMapCityless, ...(DISCOVER ? { tapOk: mapTapOk } : null), ...(MAP_OLD_MIDDLE ? { onCardTown: setCardTown } : null) } : MAP_OVERLAY ? { edge: true, cardHeight: tallMap.height, cardCover: mapCover, foot: mapStrip, onCityless: setMapCityless } : null)} /><View style={frosted ? styles.stripAway : null}>{homeStrip}</View>{frosted ? <SearchFrost /> : null}</View>
+          ? <View collapsable={false} pointerEvents={search ? 'none' : 'auto'} accessibilityElementsHidden={!!search} importantForAccessibility={search ? 'no-hide-descendants' : 'auto'} style={frosted ? styles.mapBehind : search ? styles.mapHidden : searchOnMap ? { marginTop: -(SEARCH_ON_MAP + searchH + HEAD_GAP) } : TOP_TIGHT_ON ? styles.mapTight : null} onLayout={HOME_FEED ? homeMap.onSlotLayout : MAP_OVERLAY ? tallMap.onSlotLayout : undefined} {...mapTouches}><NearbyMap visible={(!previewSection || section === 'players') && !search} inView={mapInView} me={currentUser} players={players} at={detectedCoords} locationOn={location.locationOn} locating={location.locating} onToggleLocation={location.toggle} onOpen={id => router.push(`/user/${id}`)} onExpand={() => router.push('/map')} grow hitCount={openHits.length} inviting={early} {...(HOME_FEED ? { edge: true, cardHeight: homeMap.height, cardTop: searchOnMap ? SEARCH_ON_MAP + searchH : 0, onCityless: setMapCityless, ...(DISCOVER ? { tapOk: mapTapOk } : null), ...(MAP_OLD_MIDDLE ? { onCardTown: setCardTown } : null) } : MAP_OVERLAY ? { edge: true, cardHeight: tallMap.height, cardCover: mapCover, foot: mapStrip, onCityless: setMapCityless } : MAP_SIDE_TO_SIDE && isPhone ? { edge: true } : null)} /><View style={frosted ? styles.stripAway : null}>{homeStrip}</View>{frosted ? <SearchFrost /> : null}</View>
           // The same footprint, empty: keeps the list from jumping when the map mounts on arrival.
-          : search ? null : <View style={styles.mapStandIn} />) : null}
+          : search ? null : <View style={[styles.mapStandIn, MAP_SIDE_TO_SIDE && isPhone && styles.mapStandInEdge]} />) : null}
         {/* "You're at <court>? Light it up" (AT_COURT_PROMPT, Oct 29, owner: "make it easy for ppl to say they are at a court"):
             only when the phone already knows you're standing at one; one tap, nothing shared before it. With Open to hit on
             the iPhone's map (stripOn), it is on that panel instead. */}
@@ -1232,6 +1249,8 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
     <View ref={growRef} collapsable={false} style={styles.growHost}>
     <Screen memoryKey="discuss" wash scroll={false} scrollsInside padded={false} unconstrained slimTop={topBarSlim} fadeTop={topFade && DISCUSSIONS_IN_FEED} slimRowHold={!isGuest}
       title="Community"
+      // On a computer the title lines up with the page under it (postWide), not with the usual narrower column.
+      column={wideNow.column || undefined}
       // (headingTweaks TOP_TIGHT: less room under the title, for the map.)
       headerBelow={TOP_TIGHT_ON ? TOP_TIGHT_BELOW : undefined}
       right={isGuest ? <GuestSignIn floating={floatTop} /> : (topBarSlim && isPhone) || floatTop ? <>
@@ -1495,6 +1514,8 @@ const styleDefinitions = StyleSheet.create({
   // Open hits as a row among the activity (homeHitsRow): its title as People you may know's, the hits on hairlines
   // running to the screen's edges, the words in the page's margins, and one full-width row that opens the rest.
   homeRowTitle: { ...typography.heading, color: colors.text, marginTop: spacing.sm, marginBottom: spacing.xs },
+  hitUnderDay: { gap: spacing.sm },
+  homeDay: { paddingTop: spacing.lg },
   homeHit: { marginHorizontal: -spacing.lg, paddingHorizontal: spacing.lg },
   homeHitLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   homeFurther: { ...typography.smallStrong, color: colors.textMuted, marginHorizontal: -spacing.lg, paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: 2 },
@@ -1559,6 +1580,7 @@ const styleDefinitions = StyleSheet.create({
   mapStripFill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg },
   // The map card's own height, so nothing jumps when the card takes its place.
   mapStandIn: { height: CARD_HEIGHT, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  mapStandInEdge: { marginHorizontal: -spacing.lg, borderRadius: 0, borderWidth: 0 },
   playersHead: { gap: 3, paddingTop: spacing.sm },
   playersTitle: { ...typography.title, color: colors.text },
   playersBody: { ...typography.small, color: colors.textMuted },

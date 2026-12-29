@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, Text, View, type TextStyle } from 'react-native';
+import { PickBox, PickMark } from '@/components/PickEase';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { goBack } from '@/lib/goBack';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useAndroidBack } from '@/lib/androidBack';
 
@@ -146,7 +148,7 @@ function FirstAsk({ upToHit }: { upToHit: boolean }) {
     if (done.current) return;
     done.current = true;
     if (fallback.current) clearTimeout(fallback.current);
-    router.back();
+    goBack();
     settleWhoSeesYou(answer.current);
   };
   const leave = () => {
@@ -476,7 +478,7 @@ function ManageSheet() {
       waitForFit
       onSettled={() => { sizes.current.settled = true; checkOverflow(); }}
       closeSignal={closeSignal}
-      onDismissed={() => { router.back(); settleWhoSeesYou(settled()); }}
+      onDismissed={() => { goBack(); settleWhoSeesYou(settled()); }}
       // A touch smaller than other sheets' titles, so the question stays on one line on a phone. Under it, the promise
       // that matters most, in one short line (Dec 15, fix 6).
       header={<SheetTitle title={seenWords('Who can see you on the map?', 'Who can see where you play?')} titleSize={21} line="Strangers never see where you are." lines={2} onClose={close} />}
@@ -497,12 +499,12 @@ function ManageSheet() {
             const on = picked === c.value;
             return (
               <Pressable key={c.value} accessibilityRole="radio" accessibilityState={{ selected: on, busy: busy === c.value }} accessibilityLabel={`${c.label}. ${c.line}`} onPress={() => { void save(c.value); }} style={({ pressed }) => [styles.choice, on && styles.choiceOn, pressed && { transform: [{ scale: 0.985 }] }]}>
-                <View style={[styles.tile, on && styles.tileOn]}><Ionicons name={c.value === 'none' ? 'eye-off-outline' : 'swap-horizontal-outline'} size={19} color={on ? colors.bg : colors.textMuted} /></View>
+                <PickBox style={[styles.tile, on && styles.tileOn]}><Ionicons name={c.value === 'none' ? 'eye-off-outline' : 'swap-horizontal-outline'} size={19} color={on ? colors.bg : colors.textMuted} /></PickBox>
                 <View style={styles.words}>
                   <Text style={styles.label}>{c.label}</Text>
                   <Text style={styles.line}>{c.line}</Text>
                 </View>
-                <View style={[styles.radio, on && styles.radioOn]}>{on ? <View style={styles.radioDot} /> : null}</View>
+                <PickBox style={[styles.radio, on && styles.radioOn]}><PickMark on={on}><View style={styles.radioDot} /></PickMark></PickBox>
               </Pressable>
             );
           })}

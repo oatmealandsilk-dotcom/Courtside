@@ -166,6 +166,18 @@ const need = () => {
  * The auth client reads its session from storage every time, so removing it
  * there is enough.
  */
+/** The login kept on this device, as it is stored (never renewed or waited for). */
+async function storedLogin(): Promise<{ access_token: string; refresh_token: string } | null> {
+  const key = (need().auth as unknown as { storageKey?: string }).storageKey;
+  if (!key) return null;
+  try {
+    const raw = Platform.OS === 'web' ? window.localStorage.getItem(key) : await AsyncStorage.getItem(key);
+    const kept = raw ? (JSON.parse(raw) as { access_token?: string; refresh_token?: string }) : null;
+    return kept?.access_token && kept.refresh_token ? { access_token: kept.access_token, refresh_token: kept.refresh_token } : null;
+  } catch { return null; }
+}
+/** Logins logged out of since the app opened, by their refresh token: a save still on its way when they went must not put one back. */
+const goneLogins = new Set<string>();
 async function forgetLocalSession() {
   const client = need();
   const key = (client.auth as unknown as { storageKey?: string }).storageKey;
@@ -759,7 +771,7 @@ const toActivity = (r: ActivityRow): DetectedActivity => ({
 const activitiesQuery = (me: ID, days = 14, limit = 150) => need().from('detected_activities').select('*').eq('user_id', me)
   .gte('ended_at', new Date(Date.now() - days * 86_400_000).toISOString()).order('started_at', { ascending: false }).limit(limit);
 
-interface HitRow { id: string; author_id: string; starts_at: string; place: { id?: string; name?: string; lat?: number; lng?: number; flexible?: unknown; near?: unknown; area?: unknown } | null; level_min: number | null; level_max: number | null; format: HitRequest['format']; spots: number; note: string | null; conversation_id: string | null; cancelled: boolean; created_at: string; hit_joins?: { user_id: string }[]; audience?: string | null; opens_at?: string | null; include_groups?: boolean | null; joined_count?: number | null ; saved_until?: string | null; saved_for?: number | null; group_only?: boolean | null; repeat_days?: number | null }
+interface HitRow { id: string; author_id: string; starts_at: string; place: { id?: string; name?: string; lat?: number; lng?: number; flexible?: unknown; near?: unknown; area?: unknown } | null; level_min: number | null; level_max: number | null; format: HitRequest['format']; spots: number; title?: string | null; note: string | null; conversation_id: string | null; cancelled: boolean; created_at: string; hit_joins?: { user_id: string }[]; audience?: string | null; opens_at?: string | null; include_groups?: boolean | null; joined_count?: number | null ; saved_until?: string | null; saved_for?: number | null; group_only?: boolean | null; repeat_days?: number | null }
 /** A flexible hit's place as saved (migration 187 rebuilds it on the server): its town and its rough area, nothing else. */
 const flexibleFrom = (p: Record<string, unknown>): HitRequest['place'] => {
   const near = nearWord(p.near);
@@ -777,7 +789,7 @@ const toHit = (r: HitRow): HitRequest => {
     // "Flexible" (no court yet, migration 187): never an id or a spot, only its town and rough area (features/hits/flexible).
     place: r.place?.flexible === true ? flexibleFrom(r.place)
       : { id: isMapCourtId(r.place?.id) ? r.place.id : undefined, name: String(r.place?.name ?? 'A court').slice(0, 120), lat: typeof r.place?.lat === 'number' ? r.place.lat : undefined, lng: typeof r.place?.lng === 'number' ? r.place.lng : undefined },
-    levelMin: r.level_min ?? undefined, levelMax: r.level_max ?? undefined, format: r.format, spots: r.spots, note: r.note ?? undefined,
+    levelMin: r.level_min ?? undefined, levelMax: r.level_max ?? undefined, format: r.format, spots: r.spots, title: r.title ?? undefined, note: r.note ?? undefined,
     conversationId: r.conversation_id ?? undefined, cancelled: r.cancelled, createdAt: r.created_at, joinedIds,
     ...(hiddenJoins ? { hiddenJoins } : {}),
     // It comes round again (migration 277; none without it).
@@ -2545,11 +2557,14 @@ export const remote = {
 
   /** Leaving a group. True when it took (false: you are still in it). */
   /**
-   * Joins a group's own chat, starting it if nobody has (migration 273); its id. Throws the server's word:
+   * Your way into a group's own chat, starting it if there is none (migration 273); its id. `teenOk`: the page this was
+   * tapped on said that everyone in the group can message you there, which lets a teen in with people they don't follow
+   * (migration 283; before it, the older function and its rule). Throws the server's word:
    * 'not_member', 'suspended', 'teen_closed', 'blocked', 'group_full', or 'not_ready' before 273.
    */
-  async openGroupChat(groupId: ID): Promise<ID> {
-    const { data, error } = await need().rpc('open_feed_group_chat', { g: groupId });
+  async openGroupChat(groupId: ID, teenOk: boolean): Promise<ID> {
+    let { data, error } = await need().rpc('join_feed_group_chat', { g: groupId, teen_ok: teenOk });
+    if (error && missingFunction(error)) ({ data, error } = await need().rpc('open_feed_group_chat', { g: groupId }));
     if (error) throw new Error(missingFunction(error) ? 'not_ready' : /not_member|suspended|teen_closed|blocked|group_full|age_rule_limit/.exec(error.message)?.[0] ?? 'failed');
     return data as string;
   },
@@ -3882,8 +3897,8 @@ export const remote = {
       const { data, error } = await need().rpc('report_hit_context', { hit: id });
       if (!error) {
         if (!data || typeof data !== 'object') return null;
-        const raw = data as { note?: unknown; place?: unknown };
-        const words = [typeof raw.note === 'string' ? raw.note : null, typeof raw.place === 'string' && raw.place.trim() ? `At ${raw.place}` : null]
+        const raw = data as { title?: unknown; note?: unknown; place?: unknown };
+        const words = [typeof raw.title === 'string' ? raw.title : null, typeof raw.note === 'string' ? raw.note : null, typeof raw.place === 'string' && raw.place.trim() ? `At ${raw.place}` : null]
           .filter((x): x is string => !!x && !!x.trim()).join(' · ');
         return { body: words, removed: false };
       }
@@ -5513,6 +5528,8 @@ export const remote = {
     const { error } = await need().from('hit_requests').insert({
       id: h.id, author_id: h.authorId, starts_at: h.startsAt, place: h.place, level_min: h.levelMin ?? null, level_max: h.levelMax ?? null,
       format: h.format, spots: h.spots, note: h.note ?? null,
+      // Only a hit with a name says so, so one without still posts on a database without migration 281.
+      ...(h.title ? { title: h.title } : {}),
       // Only an invite-first or invite-only hit names who sees it (migration 76), so a hit for everyone still posts on a database without it.
       // When it opens is the server's to work out.
       // "Save a spot" is posted for everyone; saveSpots keeps the spots.
@@ -5524,6 +5541,7 @@ export const remote = {
       // A note refused for its words (migration 117): saying so is the whole message.
       if (isBlockedWords(error)) throw new Error(BLOCKED_WORDS_NOTE);
       fail('hit request')(error);
+      if (h.title && /title/.test(error.message)) throw new Error('Names on hits aren’t ready yet. Take the name off, or try again later.');
       // Never posted for everyone instead: a database without migration 76 says no, and so does the app.
       if (h.audience && /audience|include_groups/.test(error.message)) throw new Error('Invite-first hits aren’t ready yet. Schedule it for everyone, or try again later.');
       if (/not_in_group/.test(error.message)) throw new Error('You’re not in that group anymore. Pick who can join again.');
@@ -5606,6 +5624,7 @@ export const remote = {
       ...(c.format ? { format: c.format } : {}),
       ...(c.spots ? { spots: c.spots } : {}),
       ...(c.level !== undefined ? { level_min: c.level?.min ?? null, level_max: c.level?.max ?? null } : {}),
+      ...(c.title !== undefined ? { title: c.title } : {}),
       ...(c.note !== undefined ? { note: c.note } : {}),
     } });
     if (!error) return;
@@ -6689,17 +6708,40 @@ export const auth = {
     // Supabase's own sign-out ends it there too, which threw away the token
     // the sign-in screen keeps for this account, and tapping the account
     // then failed with "Invalid Refresh Token".
+    const kept = await storedLogin();
+    if (kept) goneLogins.add(kept.refresh_token);
     await forgetLocalSession();
+  },
+  /**
+   * A change to the account (its email, its agreement) writes the whole login back once the server answers, even one
+   * logged out of meanwhile. True when this is such a login, which is then taken off the device again.
+   */
+  putBackAfterLogOut(session: { refresh_token: string }): boolean {
+    if (!goneLogins.has(session.refresh_token)) return false;
+    void storedLogin().then((kept) => (kept && goneLogins.has(kept.refresh_token) ? forgetLocalSession() : undefined));
+    return true;
   },
   /**
    * Logs out and ends this login on the server too (only this one: the
    * account's other phones and computers stay signed in), so its saved token
    * stops working. For a browser, which may be shared (see signOut).
    */
-  async endSession() {
-    // Supabase takes the login off this device even when the server cannot be reached.
-    await need().auth.signOut({ scope: 'local' }).catch(() => undefined);
+  async endSession(still: () => boolean = () => true) {
+    const client = need();
+    // Off this device first, and the server told after (below), so a slow answer holds nothing up.
+    const kept = await storedLogin();
+    if (kept) goneLogins.add(kept.refresh_token);
     await forgetLocalSession();
+    // The client is told too, which signs out the site's other tabs. With nothing kept this asks the server nothing.
+    // `still`: nobody has signed in since; once someone has, the login on this device is theirs.
+    await client.auth.initialize().catch(() => undefined);
+    if (still()) { await forgetLocalSession(); await client.auth.signOut({ scope: 'local' }).catch(() => undefined); }
+    // On a client of its own, so it can only ever end the login that was here.
+    const own = kept ? throwawayAuthClient() : null;
+    if (!own || !kept) return;
+    const told = await own.auth.admin.signOut(kept.access_token, 'local').then(({ error }) => !error, () => false);
+    // Refused, as for a login an hour old: renewed first, then ended.
+    if (!told) await own.auth.setSession(kept).then(() => own.auth.signOut({ scope: 'local' })).catch(() => undefined);
   },
   /**
    * Signs in as a remembered account from its refresh token, replacing whoever
@@ -6790,7 +6832,7 @@ export const auth = {
    * sheet hands back a signed token, Supabase checks it against the app's
    * bundle id. Apple gives the person's name once, on the first sign-in.
    */
-  async signInWithApple() {
+  async signInWithApple(signedIn?: (session: AuthSession) => void) {
     const client = need();
     const rawNonce = Crypto.randomUUID();
     const hashedNonce = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, rawNonce);
@@ -6801,6 +6843,8 @@ export const auth = {
     if (!cred.identityToken) throw new Error('Apple did not finish logging you in.');
     const { data, error } = await client.auth.signInWithIdToken({ provider: 'apple', token: cred.identityToken, nonce: rawNonce });
     if (error) throw new Error(error.message);
+    // The login is on this device from here on; the name below takes a few more trips.
+    if (data.session) signedIn?.(data.session);
     const name = [cred.fullName?.givenName, cred.fullName?.familyName].filter(Boolean).join(' ').trim();
     if (name && !data.user?.user_metadata?.name) await client.auth.updateUser({ data: { name } }).catch(() => undefined);
     // The profile was made by the sign-up step before Apple's name could reach it, from the

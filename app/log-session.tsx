@@ -243,7 +243,7 @@ function LogSession() {
   // One session, one post: a logged session already on one of your posts
   // offers no "Post it". Your posts with a session are asked for fresh, as
   // the app may hold only the newest few (the post page checks again).
-  useEffect(() => { if (activity) void actions.loadMySessionPosts(); }, [activity]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (activity) void actions.loadMySessionPosts(); }, [activity, currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
   const alreadyPosted = !!done && !!postOf({ type: 'tracker', activity: done }, postedIndex(posts, currentUserId));
 
   const [kind, setKind] = useState<PracticeSession['kind']>(fromHit?.kind ?? 'practice');

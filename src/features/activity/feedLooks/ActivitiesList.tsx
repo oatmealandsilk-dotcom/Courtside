@@ -1,16 +1,20 @@
 import React, { createContext, forwardRef, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Animated, AppState, FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text, useWindowDimensions, View, type AccessibilityActionEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewStyle, type ViewToken } from 'react-native';
+import { PickBox } from '@/components/PickEase';
 import Reanimated, { Easing as REasing, FadeIn, FadeOut, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image as ExpoImage } from 'expo-image';
 import { VideoView, type VideoPlayer } from 'expo-video';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { SaveMark } from '@/components/SaveMark';
 import { router, useFocusEffect } from 'expo-router';
 import { Press } from '@/components/Press';
 import { openCourt } from '@/features/players/courtLink';
 
 import type { ID, MediaCrop, Post, SessionDetail, SessionWith, User } from '@/data/types';
 import { Avatar, EmptyState } from '@/components/ui';
+import { StillComing } from '@/components/StillComing';
+import { useStillLoading } from '@/lib/useStillLoading';
 import { FaceLink } from '@/components/FaceLink';
 import { MediaPlaceholder } from '@/components/MediaPlaceholder';
 import { ActivitiesStart, NearYouTag } from '@/components/ActivitiesStart';
@@ -443,7 +447,7 @@ function Dots({ n, at, inline = false }: { n: number; at: number; inline?: boole
   const from = inline && n > INLINE_DOTS ? Math.max(0, Math.min(n - INLINE_DOTS, at - Math.floor(INLINE_DOTS / 2))) : 0;
   return (
     <View pointerEvents="none" style={inline ? styles.dotsInline : styles.dots} accessible accessibilityLabel={`Photo ${at + 1} of ${n}`}>
-      {Array.from({ length: shown }, (_, i) => <View key={from + i} style={[styles.dot, from + i === at && styles.dotOn]} />)}
+      {Array.from({ length: shown }, (_, i) => <PickBox key={from + i} style={[styles.dot, from + i === at && styles.dotOn]} />)}
     </View>
   );
 }
@@ -685,7 +689,7 @@ function GalleryActions({ post, me, like, pop, children, page = false, menu = tr
       ) : null}
       {children}
       <Pressable onPress={() => save.send((on) => !on, () => actions.toggleSavePost(post.id))} hitSlop={{ left: 8, right: 8 }} style={({ pressed }) => [styles.act, styles.save, SAVE_HIT, pressed && DIMMED]} accessibilityRole="button" accessibilityLabel={saved ? 'Remove from saved' : 'Save this post'} accessibilityState={{ selected: saved }}>
-        <Ionicons name={saved ? 'bookmark' : 'bookmark-outline'} size={20} color={colors.text} />
+        <SaveMark saved={saved} size={20} color={colors.text} />
       </Pressable>
       {menu ? (
         <Pressable onPress={() => openMenu(post)} hitSlop={{ left: 8, right: 8 }} style={({ pressed }) => [styles.act, ACT_HIT, pressed && DIMMED]} accessibilityRole="button" accessibilityLabel="More options">
@@ -3199,11 +3203,15 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   // player (following fewer than five) has the start block, with its follow suggestions, instead.
   // (Both kept as they are between unrelated draws, so a list that draws them is not drawn again for nothing.)
   const settled = (ended || stalled) && !loading;
+  const unread = useStillLoading();
   const anyRows = rows.length > 0;
   const quiet = useMemo(() => ((empty ? !anyRows && settled : !fromOthers && settled && !showStart) ? (
     // (Discover's Posts, `everything`, has no bands between its posts: none over its note either, right under its row.)
     <View style={[styles.column, { maxWidth: cardW }, (anyRows || inPage) && !everything && !postGapOn ? styles.emptyUnder : null]}>
-      {empty ? (
+      {unread ? (
+        // The account is still on its way, or couldn't be read: never "No posts yet" about posts nobody has asked for.
+        <StillComing />
+      ) : empty ? (
         <EmptyState icon={empty.icon ?? 'images-outline'} title={empty.title} body={empty.body} />
       ) : everything && app.isGuest && app.guestPostsFailed ? (
         // A visitor whose posts never came (weak signal): said as that, with Discussions' own words, never as an empty community.
@@ -3224,7 +3232,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
         />
       )}
     </View>
-  ) : null), [fromOthers, settled, showStart, styles, cardW, anyRows, inPage, rollup, everything, empty, app.isGuest, app.guestPostsFailed, actions]);
+  ) : null), [unread, fromOthers, settled, showStart, styles, cardW, anyRows, inPage, rollup, everything, empty, app.isGuest, app.guestPostsFailed, actions]);
   // One fixed height whatever it holds, so swapping spinner, button and words never changes the list's length.
   const end = useMemo(() => (
     <View style={styles.end}>

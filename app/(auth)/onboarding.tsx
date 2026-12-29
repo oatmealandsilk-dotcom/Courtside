@@ -1,6 +1,8 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { PickBox, PickMark } from '@/components/PickEase';
+import { Press } from '@/components/Press';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/goBack';
 import { useAndroidBack } from '@/lib/androidBack';
@@ -17,10 +19,9 @@ import { InvitedBy } from '@/components/setup/InvitedBy';
 import { threeAsks } from '@/features/three/three';
 import { useSetupCount } from '@/features/onboarding/setupCount';
 import { ONBOARDING_V2 } from '@/features/onboarding/onboardingV2';
-import { CourtMapSnapshots } from '@/components/map/CourtMapThumb';
 import { AskPage } from '@/features/onboarding/ask/AskPage';
 import { CourtPick } from '@/features/onboarding/ask/CourtPick';
-import { TownMap, useTownCourts } from '@/features/onboarding/ask/TownMap';
+import { TownMap, TownTaps, useTownCourts } from '@/features/onboarding/ask/TownMap';
 import { useMyCity } from '@/features/players/useMyCity';
 import { AskInput, AskRow, AskWords } from '@/features/onboarding/ask/AskBits';
 import { CourtStage } from '@/features/onboarding/ask/CourtStage';
@@ -155,9 +156,6 @@ const FOUND_VIA_STEP: number = 1;
 /** Sign-up's questions, one a page (ASK_PAGES), in order. */
 const BEATS = ['court', 'about', 'town', 'level', 'game'] as const;
 
-/** Drawn this much taller than its room, so the room growing a little (Skip for now going) never has the map drawn again. */
-const MAP_SPARE = 72;
-
 const round = (n: number, decimals: number) => Number(n.toFixed(decimals));
 
 /** How long after Continue, Finish or Skip moves on that another tap on them is let go (a double tap's second). */
@@ -233,6 +231,8 @@ function OnboardingSteps() {
   // is where this visit starts, so it offers Cancel as the first step does, not Back to a step never come through
   // (sweep Dec 15). Steps reached from it with Next keep Back.
   const [openedOn] = useState(step);
+  // Come from the Tournaments page to change that one thing: it is named for it, with no count of steps never asked for.
+  const tournamentOnly = editing && openedOn === 4 && step === 4;
   const firstHere = position <= 0 || (editing && step === openedOn);
   // Joining (not changing saved answers): one step count across all of setup, and setup's shared buttons (Oct 20 sweep).
   const setupRun = !editing && !forCoach && params.from !== 'profile';
@@ -276,10 +276,13 @@ function OnboardingSteps() {
   // The narrowest phones (320): "Your game"'s switches keep the plain look's smaller words, and Hand and Backhand share
   // the row evenly, or a browser cuts them short ("Ri…", "Indo…").
   const narrow = windowWidth < 350;
-  const changeTown = (next: string, at: { lat: number; lng: number } | null) => { setLocation(next); setCityAt(at); typedTown.current = next; if (at) { setCardTown(next); if (onePage) Keyboard.dismiss(); } };
-  // The town's own page has a map under the box, as tall as the page leaves it.
-  const [mapTall, setMapTall] = useState(0);
-  const { city: mapTown } = useMyCity(onePage && currentUser && cardTown.trim() ? { ...currentUser, location: cardTown.trim(), cityAt: cityAt && location === cardTown ? cityAt : undefined } : null);
+  // Where the town on the card is, kept while its name is being edited: the map stays on it until the box is left.
+  const [townAt, setTownAt] = useState({ name: location, at: cityAt });
+  const changeTown = (next: string, at: { lat: number; lng: number } | null) => { setLocation(next); setCityAt(at); typedTown.current = next; if (at) { setCardTown(next); setTownAt({ name: next, at }); if (onePage) Keyboard.dismiss(); } };
+  // The town's own page stands on a map, which answers for a tap on it.
+  const [townMapUp, setTownMapUp] = useState(false);
+  const townPicker = useRef<((x: number, y: number, got: (town: number) => void) => void) | null>(null);
+  const { city: mapTown } = useMyCity(onePage && currentUser && cardTown.trim() ? { ...currentUser, location: cardTown.trim(), cityAt: townAt.name === cardTown ? townAt.at ?? undefined : undefined } : null);
   const townCourts = useTownCourts(onePage ? mapTown : null);
   const [skillSystem, setSkillSystem] = useState<'NTRP' | 'UTR'>(existing?.skillSystem === 'UTR' ? 'UTR' : 'NTRP');
   // Joining, the rating starts empty (Oct 5): it used to start at 3.5, and
@@ -682,9 +685,9 @@ function OnboardingSteps() {
         {FOUND_VIA.map((o) => {
           const on = foundVia === o.value;
           return (
-            <Pressable key={o.value} accessibilityRole="radio" accessibilityState={{ selected: on, checked: on }} accessibilityLabel={o.label} onPress={() => pickFoundVia(o.value)} style={[styles.chip, on && styles.chipOn]}>
+            <Press key={o.value} accessibilityRole="radio" accessibilityState={{ selected: on, checked: on }} accessibilityLabel={o.label} onPress={() => pickFoundVia(o.value)} style={[styles.chip, on && styles.chipOn]}>
               <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.chipText, on && { color: colors.brandInk }]}>{o.label}</Text>
-            </Pressable>
+            </Press>
           );
         })}
       </View>
@@ -705,9 +708,9 @@ function OnboardingSteps() {
         {FOUND_VIA.map((o) => {
           const on = foundVia === o.value;
           return (
-            <Pressable key={o.value} accessibilityRole="radio" accessibilityState={{ selected: on, checked: on }} accessibilityLabel={o.label} onPress={() => pickFoundVia(o.value)} style={[styles.v2Chip, styles.v2GridChip, on && styles.v2ChipOn]}>
+            <Press key={o.value} accessibilityRole="radio" accessibilityState={{ selected: on, checked: on }} accessibilityLabel={o.label} onPress={() => pickFoundVia(o.value)} style={[styles.v2Chip, styles.v2GridChip, on && styles.v2ChipOn]}>
               <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.v2ChipText, styles.v2GridText, on && { color: colors.brandInk }]}>{o.label}</Text>
-            </Pressable>
+            </Press>
           );
         })}
       </View>
@@ -778,9 +781,9 @@ function OnboardingSteps() {
       </View>
       <View style={styles.v2NoteRow}>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.v2Note, { flex: 1 }]}>{ratingValid ? band.label : ratingText.trim() ? `Enter ${scale.min.toFixed(1)}–${scale.max.toFixed(1)}` : ''}</Text>
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: levelsOpen }} accessibilityLabel="Not sure of your rating? Pick your level" hitSlop={NOT_SURE_SLOP} style={NOT_SURE_HIT} onPress={() => { haptics.tap(); setLevelsOpen((o) => !o); }}>
+        <Press reach={false} accessibilityRole="button" accessibilityState={{ expanded: levelsOpen }} accessibilityLabel="Not sure of your rating? Pick your level" hitSlop={NOT_SURE_SLOP} style={NOT_SURE_HIT} onPress={() => { haptics.tap(); setLevelsOpen((o) => !o); }}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2NotSure}>{levelsOpen ? 'Close' : 'Not sure?'}</Text>
-        </Pressable>
+        </Press>
       </View>
       {/* Dec 22 polish: a shut Collapse still takes the section's 8pt gap, so the two shut ones under "Not sure?"
           left 16pt of air nobody could see the reason for (Years playing sat further down than Rating sat under
@@ -811,9 +814,9 @@ function OnboardingSteps() {
         <View style={styles.v2YearBox}>
           <Field accessibilityLabel="How many years have you played?" placeholder="e.g. 5" value={yearsText} onChangeText={typeYears} keyboardType="number-pad" selectTextOnFocus />
         </View>
-        <Pressable accessibilityRole="button" accessibilityState={{ selected: underOne }} accessibilityLabel="Less than 1 year" onPress={pickUnderOne} style={[styles.v2Chip, underOne && styles.v2ChipOn]}>
+        <Press accessibilityRole="button" accessibilityState={{ selected: underOne }} accessibilityLabel="Less than 1 year" onPress={pickUnderOne} style={[styles.v2Chip, underOne && styles.v2ChipOn]}>
           <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.v2ChipText, underOne && { color: colors.brandInk }]}>Less than 1</Text>
-        </Pressable>
+        </Press>
       </View>
       {yearNoteV2 ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2Note} accessibilityLiveRegion="polite">{yearNoteV2}</Text> : null}
     </View>
@@ -834,9 +837,9 @@ function OnboardingSteps() {
       ) : asksInviter && inviter?.canSet ? (
         <View style={styles.v2Section}>
           {inviteShown ? null : (
-            <Pressable accessibilityRole="button" accessibilityLabel="Invited by someone?" hitSlop={8} onPress={() => { haptics.tap(); setInviteOpen(true); }} style={[styles.v2InviteLink, INVITE_HIT]}>
+            <Press reach={false} accessibilityRole="button" accessibilityLabel="Invited by someone?" hitSlop={8} onPress={() => { haptics.tap(); setInviteOpen(true); }} style={[styles.v2InviteLink, INVITE_HIT]}>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2QuietLink}>Invited by someone?</Text>
-            </Pressable>
+            </Press>
           )}
           <Collapse open={inviteShown}>
             <Field
@@ -947,12 +950,12 @@ function OnboardingSteps() {
     const near = cardTown.split(',')[0].trim();
     // By the name just given, on a line of its own from the page after it (left out where it would crowd the map: a very long one, the smallest phones).
     const first = name.trim().split(/\s+/)[0] ?? '';
-    const hi = first && first.length <= (windowWidth >= 375 ? 11 : 8) && windowWidth >= 350 ? `Welcome, ${first}.\n` : '';
+    const hi = first && first.length <= (windowWidth >= 375 ? 11 : 8) && windowWidth >= 350 ? `Welcome, ${first}.` : '';
     const words = [
       { title: 'Pick your court', lead: 'The surface you play on most.' },
       { title: 'What’s your name?', lead: teen ? 'Your friends find you by it.' : 'It’s how other players know you.' },
       // The town on a map, with its courts, as it is asked for (Dec 25, owner: "push the city more in the sign up to show the map").
-      { title: `${hi}Where do you play?`, lead: !near ? 'See the courts and players near you.' : townCourts?.length ? `${townCourts.length === 1 ? '1 place' : `${townCourts.length} places`} to play around ${near}.` : `Your map opens on ${near}.` },
+      { title: 'Where do you play?', lead: !near ? townMapUp ? 'Search your town, or tap a dot.' : 'Search your town.' : townCourts?.length ? `${townCourts.length === 1 ? '1 place' : `${townCourts.length} places`} to play around ${near}.` : `Your map opens on ${near}.` },
       { title: 'What’s your level?', lead: '' },
       { title: 'How do you play?', lead: 'All optional. It shows on your profile.' },
     ][beat];
@@ -1045,22 +1048,18 @@ function OnboardingSteps() {
     ) : null;
     const plain = over ? null : (
       <>
-        {/* Where a phone draws the town page's map pictures: first, so the page covers it. */}
-        {page === 'town' ? <CourtMapSnapshots /> : null}
         <AskPage
           count={setupCount}
           step={page}
+          hello={page === 'town' && hi ? hi : undefined}
           title={words.title}
           lead={words.lead}
           onBack={beat > 0 ? beatBack : undefined}
-          bleed={page === 'town' ? (
-            <View style={styles.askMap} onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); setMapTall((was) => (h > was ? h + MAP_SPARE : was)); }}>
-              {mapTall > 0 ? <TownMap height={mapTall} at={mapTown} courts={townCourts} /> : null}
-            </View>
-          ) : undefined}
+          behind={page === 'town' ? (top, foot) => <TownMap top={top} foot={foot} at={mapTown} courts={townCourts} picker={townPicker} onReady={() => setTownMapUp(true)} /> : undefined}
+          bleed={page === 'town' ? <TownTaps picker={townPicker} asks={!location.trim()} onPick={changeTown} /> : undefined}
           foot={(under) => (
             <SetupFooter
-              edge={under || page === 'town'}
+              edge={under && page !== 'town'}
               primary={{ label: page === 'game' && (!setupCount || setupCount.index === setupCount.total - 1) ? 'Finish' : 'Continue', disabled: !ready, loading: claiming, onPress: () => void beatOn() }}
               // Asked for, never required: with no town yet the way past it is its own words, and Continue waits for one.
               link={noTown ? { label: 'Skip for now', onPress: () => void beatOn() } : undefined}
@@ -1087,17 +1086,18 @@ function OnboardingSteps() {
       {/* Setup's faint court wash (round 2), drawn once behind the whole page: it stays still while the steps move over it. */}
       {setupRun && ONBOARDING_V2 ? <Wash height={setupLook.wash.height} strength={setupLook.wash.strength} /> : null}
       <View style={[styles.head, v2 && styles.v2Narrow]}>
-        {setupRun ? <View style={v2 ? styles.v2Progress : styles.progress}><SetupProgress count={setupCount} /></View> : ratingOnly ? null : (
+        {setupRun ? <View style={v2 ? styles.v2Progress : styles.progress}><SetupProgress count={setupCount} /></View> : ratingOnly || tournamentOnly ? null : (
           <View style={styles.track}>
             <Animated.View style={[styles.fill, { transform: [{ scaleX: progress }] }]} />
           </View>
         )}
         <View style={styles.headRow}>
-          <Reanimated.Text key={ratingOnly ? 'rating' : STEPS[step].title} entering={stepIn} exiting={STEP_OUT} maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>{ratingOnly ? 'Your rating' : STEPS[step].title}</Reanimated.Text>
-          {ratingOnly || setupRun ? null : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.stepLabel}>{position + 1} / {order.length}</Text>}
+          <Reanimated.Text key={ratingOnly ? 'rating' : tournamentOnly ? 'tournament' : STEPS[step].title} entering={stepIn} exiting={STEP_OUT} maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>{ratingOnly ? 'Your rating' : tournamentOnly ? 'Next tournament' : STEPS[step].title}</Reanimated.Text>
+          {ratingOnly || tournamentOnly || setupRun ? null : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.stepLabel}>{position + 1} / {order.length}</Text>}
         </View>
         {v2 && v2Leads[step] ? <Reanimated.Text key={v2Leads[step]} entering={stepIn} exiting={STEP_OUT} maxFontSizeMultiplier={TextScale.CARD} style={styles.v2Lead}>{v2Leads[step]}</Reanimated.Text>
           : ratingOnly ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>NTRP or UTR, whichever you know. It shows on your profile.</Text>
+          : tournamentOnly ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>Your training plan builds up to it.</Text>
           : STEPS[step].lead ? <Reanimated.Text key={STEPS[step].lead} entering={stepIn} exiting={STEP_OUT} maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>{STEPS[step].lead}</Reanimated.Text> : null}
       </View>
 
@@ -1159,9 +1159,9 @@ function OnboardingSteps() {
               </View>
               <View style={styles.noteRow}>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.note, { flex: 1 }]}>{ratingValid ? band.label : ratingText.trim() ? `Enter ${scale.min.toFixed(1)}–${scale.max.toFixed(1)}` : 'Add your rating to continue.'}</Text>
-                <Pressable accessibilityRole="button" accessibilityState={{ expanded: levelsOpen }} accessibilityLabel="Not sure of your rating? Pick your level" hitSlop={OLD_NOT_SURE_SLOP} style={OLD_NOT_SURE_HIT} onPress={() => { haptics.tap(); setLevelsOpen((o) => !o); }}>
+                <Press reach={false} accessibilityRole="button" accessibilityState={{ expanded: levelsOpen }} accessibilityLabel="Not sure of your rating? Pick your level" hitSlop={OLD_NOT_SURE_SLOP} style={OLD_NOT_SURE_HIT} onPress={() => { haptics.tap(); setLevelsOpen((o) => !o); }}>
                   <Text style={styles.notSure}>{levelsOpen ? 'Close' : 'Not sure?'}</Text>
-                </Pressable>
+                </Press>
               </View>
               {/* Dec 22 polish: the two shut folds took the step's 16pt gap each (32pt of empty page between "Not sure?" and
                   the years). Held together with the gap taken back, each carries its own 16 inside: open, as before. */}
@@ -1196,9 +1196,9 @@ function OnboardingSteps() {
                       selectTextOnFocus
                     />
                   </View>
-                  <Pressable accessibilityRole="button" accessibilityState={{ selected: underOne }} accessibilityLabel="Less than 1 year" onPress={pickUnderOne} style={[styles.chip, underOne && styles.chipOn]}>
+                  <Press accessibilityRole="button" accessibilityState={{ selected: underOne }} accessibilityLabel="Less than 1 year" onPress={pickUnderOne} style={[styles.chip, underOne && styles.chipOn]}>
                     <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.chipText, underOne && { color: colors.brandInk }]}>Less than 1</Text>
-                  </Pressable>
+                  </Press>
                 </View>
               </Group>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.note} accessibilityLiveRegion="polite">{yearNote}</Text>
@@ -1231,7 +1231,7 @@ function OnboardingSteps() {
             <>
               <Group label="Style of play">
                 <View style={styles.list}>
-                  <Pressable accessibilityRole="button" accessibilityState={{ expanded: styleOpen }} accessibilityLabel="Style of play" onPress={() => setStyleOpen((o) => !o)} style={styles.dropdown}>
+                  <Press accessibilityRole="button" accessibilityState={{ expanded: styleOpen }} accessibilityLabel="Style of play" onPress={() => setStyleOpen((o) => !o)} style={styles.dropdown}>
                     <View style={{ flex: 1 }}>
                       {styleNow ? (
                         <>
@@ -1244,7 +1244,7 @@ function OnboardingSteps() {
                     <Animated.View style={{ transform: [{ rotate: chevronTurn.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '180deg'] }) }] }}>
                       <Ionicons name="chevron-down" size={16} color={colors.textMuted} />
                     </Animated.View>
-                  </Pressable>
+                  </Press>
                   {/* The other styles ease open underneath rather than popping in. */}
                   <Collapse open={styleOpen}>
                     {PLAY_STYLES.filter((p) => p.value !== playStyle).map((p) => (
@@ -1294,9 +1294,9 @@ function OnboardingSteps() {
                 {GOAL_IDEAS.map((idea) => {
                   const on = goalOne === idea;
                   return (
-                    <Pressable key={idea} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => { haptics.tap(); setGoalOne(on ? '' : idea); }} style={[styles.chip, on && styles.chipOn]}>
+                    <Press key={idea} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => { haptics.tap(); setGoalOne(on ? '' : idea); }} style={[styles.chip, on && styles.chipOn]}>
                       <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.chipText, on && { color: colors.brandInk }]}>{idea}</Text>
-                    </Pressable>
+                    </Press>
                   );
                 })}
               </View>
@@ -1305,7 +1305,7 @@ function OnboardingSteps() {
 
           {step === 4 ? (
             <>
-              <Field label="Next tournament" value={tournamentName} onChangeText={setTournamentName} />
+              <Field label={tournamentOnly ? 'Name' : 'Next tournament'} value={tournamentName} onChangeText={setTournamentName} />
               <Group label="Starts in">
                 {/* The smaller words: the calm look's own cut "2 months" short in a phone's browser. */}
                 <SegmentedControl<string> calm small
@@ -1380,16 +1380,16 @@ function OnboardingSteps() {
           {editing ? (
             <>
               {!last ? (
-                <Pressable accessibilityRole="button" accessibilityLabel="Next step" onPress={() => void next()} style={styles.skip}>
+                <Press accessibilityRole="button" accessibilityLabel="Next step" onPress={() => void next()} style={styles.skip}>
                   <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.skipText}>Next</Text>
-                </Pressable>
+                </Press>
               ) : null}
               <Button label="Save" disabled={!canContinue && !ratingMissing} dim={ratingMissing} onPress={ratingMissing ? askLevel : finish} />
             </>
           ) : STEPS[step].skip ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Skip this step" onPress={skipStep} style={styles.skip}>
+            <Press accessibilityRole="button" accessibilityLabel="Skip this step" onPress={skipStep} style={styles.skip}>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.skipText}>Skip</Text>
-            </Pressable>
+            </Press>
           ) : null}
           {editing ? null : <Button label={last ? 'Finish' : 'Continue'} disabled={!canContinue && !ratingMissing} dim={ratingMissing} onPress={() => (ratingMissing ? askLevel() : last ? finish() : void next())} />}
         </View>
@@ -1429,9 +1429,9 @@ function Row({ label, detail, selected, first, onPress, check }: { label: string
         {detail ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowDetail}>{detail}</Text> : null}
       </View>
       {check ? (selected ? <Ionicons name="checkmark" size={20} color={colors.brand} /> : null) : (
-        <View style={[styles.radio, selected && styles.radioOn]}>
-          {selected ? <View style={styles.radioDot} /> : null}
-        </View>
+        <PickBox style={[styles.radio, selected && styles.radioOn]}>
+          <PickMark on={selected}><View style={styles.radioDot} /></PickMark>
+        </PickBox>
       )}
     </Pressable>
   );
@@ -1526,7 +1526,6 @@ const styleDefinitions = StyleSheet.create({
   askChipText: { ...typography.body, lineHeight: 20, color: colors.textMuted },
   askFollow: { minHeight: 36, minWidth: 92, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', borderRadius: buttonShape.smallRadius, borderWidth: 1, borderColor: colors.borderStrong },
   askFollowText: { ...typography.smallStrong, fontSize: 14, color: colors.text },
-  askMap: { flex: 1, overflow: 'hidden' },
   // The sign-up redraw (ONBOARDING_V2), joining only.
   v2Narrow: { maxWidth: 460 },
   // The title 24pt under the bar (the head's own 4pt gap and this).

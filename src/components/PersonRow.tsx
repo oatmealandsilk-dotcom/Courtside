@@ -78,14 +78,12 @@ export function PersonRow({ user, reason, via, words = [], first = false, onPres
             <Highlighted text={user.name} words={words} style={styles.name} strong={styles.nameMatch} lines={1} wordStart /><OfficialCheck userId={user.id} size={13} style={styles.flame} />
             {/* The small flame here, close after the name: the row also holds the level and Follow. */}
             <StreakFlame days={streak} size="small" style={styles.flame} />
-            {streak ? (
-              // With a flame, the name and its flame keep their room and the level gives way: it shows
-              // when it fits beside them, and otherwise drops to a hidden second line (it is on their profile).
-              <View style={styles.levelRoom}>
-                <View style={styles.levelGate} />
-                <LevelPill profile={user.profile} userId={user.id} small />
-              </View>
-            ) : <LevelPill profile={user.profile} userId={user.id} small />}
+            {/* The name and its flame keep their room and the level gives way: it shows when it fits beside them, and
+                otherwise drops to a hidden second line (it is on their profile), so a small phone never reads "Len…". */}
+            <View style={styles.levelRoom}>
+              <View style={styles.levelGate} />
+              <LevelPill profile={user.profile} userId={user.id} small style={styles.levelWhole} />
+            </View>
           </View>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta} numberOfLines={1}>
             @{bold(highlightParts(user.handle, words, { inside: 2 }))}
@@ -119,6 +117,8 @@ const styleDefinitions = StyleSheet.create({
   flame: { marginLeft: -2 },
   // The rest of the line after the flame, one small level pill tall: a pill that does not fit wraps out of sight.
   levelRoom: { flex: 1, minWidth: 0, height: 19, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', overflow: 'hidden' },
+  // Never squeezed to the room left (LevelPill's own 100% cap): whole, or on the hidden line.
+  levelWhole: { maxWidth: 200 },
   levelGate: { width: 0, height: 19 },
   nameMatch: { ...font('700') },
   meta: { ...typography.small, color: colors.textFaint },

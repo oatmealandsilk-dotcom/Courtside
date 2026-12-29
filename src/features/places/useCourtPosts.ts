@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { ID, Post, User } from '@/data/types';
 import { sameCourt } from '@/features/places/court';
-import { useStillLoading } from '@/lib/useStillLoading';
+import { useLoadFailed, useStillLoading } from '@/lib/useStillLoading';
 import { useApp } from '@/store/AppContext';
 
 /**
@@ -66,7 +66,9 @@ export function useCourtPosts(place: { id?: string; lat: number; lng: number } |
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   // A link opened cold: nothing is asked, and nothing is "ready", until the account's data is in.
-  const stillLoading = useStillLoading();
+  // (The account's own load failed: the court is asked for all the same, and says so if that fails too.)
+  const loadFailed = useLoadFailed();
+  const stillLoading = useStillLoading() && !loadFailed;
 
   useEffect(() => {
     const spot = at.current;

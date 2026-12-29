@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { PickBox, PickMark } from '@/components/PickEase';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Press } from '@/components/Press';
@@ -205,7 +206,7 @@ function PickSheet({ reward, pick, onClose, onSave }: {
                     onPress={() => pickItem(id)}
                     style={[styles.item, i > 0 && styles.rule]}
                   >
-                    <View style={[styles.radio, on && styles.radioOn]}>{on ? <View style={styles.radioDot} /> : null}</View>
+                    <PickBox style={[styles.radio, on && styles.radioOn]}><PickMark on={on}><View style={styles.radioDot} /></PickMark></PickBox>
                     <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.itemName, on && styles.itemNameOn]}>{REWARD_ITEMS[id].name}</Text>
                   </Press>
                 );

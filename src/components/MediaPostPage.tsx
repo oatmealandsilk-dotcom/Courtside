@@ -12,6 +12,7 @@ import { ZoomableMedia, type HomeRect, type ZoomableMediaHandle } from '@/compon
 import { router } from 'expo-router';
 import * as haptics from '@/lib/haptics';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { SaveMark } from '@/components/SaveMark';
 import { Heart } from '@/components/Heart';
 
 import { PostVideo } from '@/components/PostVideo';
@@ -458,7 +459,7 @@ function MediaPostPageInner({ post, author, liked, saved, active, preload = fals
             )}
             <View style={styles.flex} />
             <Tappable onPress={onToggleSave} dim style={styles.action} accessibilityLabel={saved ? 'Remove from saved' : 'Save this post'}>
-              <Ionicons name={saved ? 'bookmark' : 'bookmark-outline'} size={ICON - 1} color={colors.text} />
+              <SaveMark saved={saved} size={ICON - 1} color={colors.text} />
               {post.savedBy?.length ? <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.actionText}>{compactNumber(post.savedBy.length)}</Text> : null}
             </Tappable>
             <Tappable onPress={onMore} dim style={styles.action} accessibilityLabel="More options">

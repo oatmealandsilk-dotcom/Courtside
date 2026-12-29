@@ -90,8 +90,10 @@ export default function ThreePage() {
     setSharing(true);
     try {
       const said = await shareOutside('Join my hitting group on CourtSide', link);
+      // Nothing could be shared or copied: the link is written on the page, to send by hand.
+      if (said?.includes(link)) { setWritten(link); noteSent(currentUserId); }
       // Null: the share sheet was closed without sending.
-      if (said !== null) { if (said) showToast({ title: said, icon: 'link-outline' }); noteSent(currentUserId); }
+      else if (said !== null) { if (said) showToast({ title: said, icon: 'link-outline' }); noteSent(currentUserId); }
     } catch {
       // No share sheet and nothing may be copied: the link is written on the page, to send by hand.
       setWritten(link);

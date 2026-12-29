@@ -36,6 +36,7 @@ import { launchSettle, useCurtainDown } from '@/features/feed/warmup';
 import { preloadNearbyMap } from '@/components/NearbyMap';
 import { useApp } from '@/store/AppContext';
 import { isPublicPath } from '@/features/share/publicPaths';
+import { AccountAway } from '@/components/StillComing';
 import { guestAskFor } from '@/features/guest/guestPaths';
 import { guestCheckWait } from '@/features/guest/leaving';
 import { openJoinSheet } from '@/features/guest/joinAsk';
@@ -185,7 +186,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => { setRootNavigation(rootNavigation); return () => setRootNavigation(null); }, [rootNavigation]);
   // The simulator's tap timing (tapTiming, demo builds with EXPO_PUBLIC_SIM_DRIVER only): the router's calls and page changes.
   useEffect(() => (TAP_TIMING ? listenToRouter(rootNavigation as unknown as Parameters<typeof listenToRouter>[0]) : undefined), [rootNavigation]);
-  const { currentUserId, currentUser, feedGroups, ready, authResolved, remoteLoaded, onboardingComplete, termsVersion, healthIsReal, actions, liveSession, isGuest, guestLoaded } = useApp();
+  const { currentUserId, currentUser, feedGroups, ready, authResolved, remoteLoaded, snapshotShown, onboardingComplete, termsVersion, healthIsReal, actions, liveSession, isGuest, guestLoaded } = useApp();
   // The simulator harness keeps the message banner away until the Mac asks for one ("banner": features/topAlert/simBanner).
   const simBanners = useSimBanners();
   // Apple's bottom bar (A, admins first): its icons drawn from the first moment it is known this person has it (NavBar).
@@ -534,6 +535,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Everyone in a practice group (Dec 25, features/practiceGroup): off until NEED_GROUP_FROM is set, never in the phone apps.
   const lacksGroup = useNeedsGroup() === true && needGroupOn() && !!currentUserId && !isGuest && three.waiting === false && !linkFirst && !onSplash && !openWithoutGroup(pathname);
   const detour = mustSignIn ? '/sign-in' : needsBirthday ? '/birthday' : needsTerms ? '/agree' : needsThree ? '/three' : lacksGroup ? '/need-group' : null;
+  // Signed in, with nothing of the account here yet: a page opened from a link or an alert, or reloaded, on a device with no
+  // saved copy. Every page would read as empty ("No messages yet", "No sessions yet") about things not read yet, so the wheel
+  // stands over it, or "Couldn't load this" with Try again (sweep, Dec 29). Not over sign-up and the pages kept to themselves,
+  // the start page (which has its own), a shared link's page or a chat, which ask for their own thing and say how that went,
+  // nor Settings and the account pages, where logging out is.
+  const accountAway = isSupabaseConfigured && ready && authResolved && !!currentUserId && !remoteLoaded && !snapshotShown && !hideEverywhere && !onSplash && !detour
+    && segments[0] !== '(auth)' && !['/settings', '/account', '/accounts', '/help', '/about', '/privacy-center'].includes(pathname) && !isPublicPath(pathname) && !/^\/messages\/(?!new|group)[^/]+$/.test(pathname);
   // Signed up from a shared link: once in, the app opens on what they were looking at.
   useShareLanding({ pathname, held: !!detour });
   // The phone's own "Workout detected" alert (build 15): kept in step with the switches, and its tap opens Log it.
@@ -615,7 +623,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return <View style={{ flex: 1, minHeight: 0, backgroundColor: colors.bg, flexDirection: isPhone ? 'column' : 'row' }} {...TAP_TOUCHES} {...SECOND_TAP_TOUCHES}>
     {showNav && !isPhone && nav}
     {/* While the tour is up, TalkBack reads only the tour, not the page under the dim. */}
-    <Reanimated.View importantForAccessibility={tourOpen ? 'no-hide-descendants' : 'auto'} style={[{ flex: 1, minWidth: 0, minHeight: 0 }, settle]}>{isGuest && Platform.OS === 'web' && !hideEverywhere && !onSplash && !guestOwnPage ? <GetAppBar /> : null}<RouteTransition>{children}</RouteTransition>{/* The check-in zoom's layer (v7, iPhone admins): over the pages, under the toasts. */}{currentUserId ? <ZoomLayer /> : null}{liveBarOn && !isPhone ? <LiveBar phone={false} /> : null}<ToastLayer /><UploadLayer /></Reanimated.View>
+    <Reanimated.View importantForAccessibility={tourOpen ? 'no-hide-descendants' : 'auto'} style={[{ flex: 1, minWidth: 0, minHeight: 0 }, settle]}>{isGuest && Platform.OS === 'web' && !hideEverywhere && !onSplash && !guestOwnPage ? <GetAppBar /> : null}<RouteTransition>{children}</RouteTransition>{accountAway ? <AccountAway /> : null}{/* The check-in zoom's layer (v7, iPhone admins): over the pages, under the toasts. */}{currentUserId ? <ZoomLayer /> : null}{liveBarOn && !isPhone ? <LiveBar phone={false} /> : null}<ToastLayer /><UploadLayer /></Reanimated.View>
     {(showNav || (barKept && barWanted)) && isPhone ? (
       <Reanimated.View pointerEvents={showNav ? 'box-none' : 'none'} style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, barSlide, barSteady ? BAR_IN_PLACE : null]}>
       <Reanimated.View ref={((node: unknown) => { navLayer.current = node as HTMLElement | null; navFade.ref?.(node); }) as never} pointerEvents={barOnStage || !showNav ? 'none' : 'box-none'} style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, barOnStage && { overflow: 'hidden' }, navFade.style]}>

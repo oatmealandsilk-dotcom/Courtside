@@ -6,7 +6,7 @@
  * one static page for every address, so on its own every preview is the same
  * generic card. This small program runs on Cloudflare in front of the share
  * links: for a preview-fetching robot it answers with that post's picture,
- * caption and author; for a person it goes straight on to the post in the app.
+ * caption and author, that player's card, or an invite with the face of whoever sent it; for a person it goes straight on to the post in the app.
  *
  * It asks the same question the app's own shared-link page asks
  * (share_preview, migration 68), with the publishable key below (public by
@@ -27,6 +27,8 @@ const FALLBACK = {
   image: `${APP}/waitlist/og.png`,
   large: true,
 };
+// An invite from someone who can't be shown (a teen, a private account): the welcome's handshake photo, with a few words.
+const INVITE = { description: 'Find people to hit with, share your clips and keep your group playing.', image: `${APP}/waitlist/invite.jpg`, large: false, size: [1000, 1000] };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // The robots that draw link previews. A person is sent straight to the app.
 const ROBOT = /bot\b|bot\/|crawler|spider|facebookexternalhit|facebot|twitterbot|slackbot|discordbot|whatsapp|telegram|linkedin|embedly|pinterest|skypeuripreview|redditbot|applebot|snapchat|vkshare|iframely|mastodon|bluesky|preview|metainspector|google-inspectiontool/i;
@@ -34,22 +36,53 @@ const ROBOT = /bot\b|bot\/|crawler|spider|facebookexternalhit|facebot|twitterbot
 export default {
   async fetch(request) {
     const url = new URL(request.url);
+    // The sharer's handle rides along, so whoever joins through the link is counted as theirs.
+    // Any capitals, spaces or a leading @ are let go ("?ref=@Blick" is blick), as the app reads it.
+    const given = (url.searchParams.get('ref') || '').trim().toLowerCase().replace(/^@+/, '');
+    const ref = /^[a-z0-9_]{2,24}$/.test(given) ? given : '';
+    const agent = request.headers.get('user-agent') || '';
+    const person = agent && !ROBOT.test(agent);
+    // An invite: to a group (/g/<id>) or to CourtSide (/join). The address goes on exactly as it came, with whatever else it carries (a court).
+    const invited = url.pathname.match(/^\/(?:g\/([^/]+)|join)\/?$/);
+    if (invited && !person) {
+      const group = !!invited[1];
+      let card = null;
+      try { if (!group || UUID.test(invited[1])) card = await inviteCard(ref, group); } catch { /* the general invite */ }
+      return answer(card || { ...INVITE, title: group ? 'You’re invited to a tennis group' : 'You’re invited to CourtSide' }, `${APP}${url.pathname}${url.search}`, url.href);
+    }
     const match = url.pathname.match(/^\/(post|user|question)\/([^/]+)\/?$/);
     if (!match) return Response.redirect(`${APP}${url.pathname}${url.search}`, 302);
     const [, kind, id] = match;
-    // The sharer's handle rides along, so whoever joins through the link is counted as theirs.
-    // Any capitals, spaces or a leading @ are let go ("?ref=@Blick" is blick), as the app reads it.
-    const ref = (url.searchParams.get('ref') || '').trim().toLowerCase().replace(/^@+/, '');
-    const target = `${APP}/${kind}/${encodeURIComponent(id)}${/^[a-z0-9_]{2,24}$/.test(ref) ? `?ref=${ref}` : ''}`;
-    const agent = request.headers.get('user-agent') || '';
-    if (agent && !ROBOT.test(agent)) return Response.redirect(target, 302);
+    const path = `/${kind}/${encodeURIComponent(id)}${ref ? `?ref=${ref}` : ''}`;
+    const target = `${APP}${path}`;
+    if (person) return Response.redirect(target, 302);
     let card = FALLBACK;
     try { card = (await describe(kind, id)) || FALLBACK; } catch { /* the generic card */ }
-    return new Response(page(card, target), {
-      headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' },
-    });
+    return answer(card, target, `${url.origin}${path}`);
   },
 };
+
+const answer = (card, target, self) => new Response(page(card, target, self), {
+  headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' },
+});
+
+/**
+ * An invite link's card: the face and name of whoever is inviting, when a stranger may see them (share_preview's
+ * "referrer"). Null for anyone else (a teen, a private account), who gets the general invite. The group itself is never named.
+ */
+async function inviteCard(ref, group) {
+  const got = ref ? await preview('referrer', ref) : null;
+  const who = got && got.author;
+  if (!who) return null;
+  const name = clip(who.name, 60) || `@${who.handle}`;
+  return {
+    title: group ? `Join a tennis group with ${name}` : `Hit with ${name}`,
+    description: INVITE.description,
+    image: `${SUPABASE}/functions/v1/profile-card?ref=${ref}&for=${group ? 'group' : 'app'}&v=${mark([who.name, who.handle, who.avatarUrl])}`,
+    large: false,
+    size: [900, 900],
+  };
+}
 
 // What a stranger may see of one post, profile or question: null when locked.
 async function preview(kind, id) {
@@ -75,6 +108,13 @@ function level(profile) {
   return `${system} ${system === 'ITF' ? Math.round(rating) : rating.toFixed(1)}`;
 }
 
+/** A short mark for some values: the same values, the same mark. */
+function mark(values) {
+  let hash = 5381;
+  for (const c of JSON.stringify(values)) hash = (hash * 33 + c.codePointAt(0)) >>> 0;
+  return hash.toString(36);
+}
+
 async function describe(kind, id) {
   if (!UUID.test(id)) return null;
   if (kind === 'post') {
@@ -95,12 +135,19 @@ async function describe(kind, id) {
     const got = await preview('profile', id);
     const person = got && got.author;
     if (!person) return null;
+    // Our own account shows no level (src/features/players/official.ts).
+    const rating = id.toLowerCase() === '44ea8c4f-3b74-459b-994e-ff3d28598324' ? '' : level(got.profile);
     return {
-      title: `${person.name || 'A player'} (@${person.handle}) on CourtSide`,
+      // No "on CourtSide" here: Apple asks for the site's name to stay out of a title (og:site_name carries it).
+      title: `${person.name || 'A player'} (@${person.handle})`,
       // "NTRP 4.0 · Austin, TX · Looking for morning hits": the same things the player's card in a chat shows.
-      description: clip([level(got.profile), person.location, got.profile && got.profile.bio].filter(Boolean).join(' · '), 200) || 'Tennis on CourtSide',
-      image: person.avatarUrl || FALLBACK.image,
-      large: !person.avatarUrl,
+      description: clip([rating, person.location, got.profile && got.profile.bio].filter(Boolean).join(' · '), 200) || 'Tennis on CourtSide',
+      // Their card, drawn for them (supabase/functions/profile-card): photo, name, level and town. What is on it is
+      // in the address as a short mark, so a new photo or level is a new address and no app shows an old card.
+      image: `${SUPABASE}/functions/v1/profile-card?id=${id.toLowerCase()}&v=${mark([person.name, person.handle, person.avatarUrl, person.location, person.isCoach, rating])}`,
+      // Square, so X's wide kind of card would cut the words off.
+      large: false,
+      size: [900, 900],
     };
   }
   const got = await preview('question', id);
@@ -116,10 +163,13 @@ async function describe(kind, id) {
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-function page(card, target) {
+// `target` is the page in the app; `self` is this address. A robot is told `self` (og:url, canonical): the app's own
+// address answers a robot "not found" (it is one static page), so one that followed it would lose the card.
+function page(card, target, self) {
   const t = esc(card.title);
   const d = esc(card.description);
   const u = esc(target);
+  const s = esc(self);
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <title>${t}</title>
 <meta name="description" content="${d}">
@@ -128,12 +178,15 @@ function page(card, target) {
 <meta property="og:title" content="${t}">
 <meta property="og:description" content="${d}">
 <meta property="og:image" content="${esc(card.image)}">
-<meta property="og:url" content="${u}">
+${card.size ? `<meta property="og:image:width" content="${card.size[0]}">
+<meta property="og:image:height" content="${card.size[1]}">
+` : ''}<meta property="og:url" content="${s}">
 <meta name="twitter:card" content="${card.large ? 'summary_large_image' : 'summary'}">
 <meta name="twitter:title" content="${t}">
 <meta name="twitter:description" content="${d}">
 <meta name="twitter:image" content="${esc(card.image)}">
-<link rel="canonical" href="${u}">
+<link rel="canonical" href="${s}">
+<link rel="apple-touch-icon" href="${APP}/apple-touch-icon.png">
 <meta http-equiv="refresh" content="0;url=${u}">
 </head><body><p><a href="${u}">Open on CourtSide</a></p><script>location.replace(${JSON.stringify(target)})</script></body></html>`;
 }

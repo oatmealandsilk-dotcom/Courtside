@@ -2145,6 +2145,8 @@ export interface HitRequest {
   format: 'singles' | 'doubles' | 'hit';
   /** How many people the poster is looking for. */
   spots: number;
+  /** What the poster calls it ("Open doubles", "Point play"; migration 281): it leads the card, its time beside it. Left out: the time leads. */
+  title?: string;
   note?: string;
   /** The group chat the joiners land in, once someone has joined. */
   conversationId?: ID;
@@ -2233,7 +2235,7 @@ export interface SharePreview {
     id: ID; startsAt: string; format: HitRequest['format']; spots: number; spotsLeft: number;
     /** Only the people in its group can join (migration 280). Which group is never said here. */
     groupOnly?: boolean;
-    levelMin?: number; levelMax?: number; note?: string; place: { id?: string; name: string; lat?: number; lng?: number };
+    levelMin?: number; levelMax?: number; title?: string; note?: string; place: { id?: string; name: string; lat?: number; lng?: number };
   };
   question?: { id: ID; title: string; body: string; createdAt: string; answers: number };
   court?: { name?: string; openHits: number; posts: number; players: number; recent: ShareTile[] };

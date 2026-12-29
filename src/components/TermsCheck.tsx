@@ -1,5 +1,6 @@
 import React from 'react';
-import { type GestureResponderEvent, Pressable, StyleSheet, Text, View } from 'react-native';
+import { type GestureResponderEvent, StyleSheet, Text, View } from 'react-native';
+import { Press } from '@/components/Press';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { openLegal } from '@/lib/legal';
@@ -27,7 +28,7 @@ export function TermsCheck({ checked, onChange, onGuidelines }: {
     openLegal(page);
   };
   return (
-    <Pressable
+    <Press
       accessibilityRole="checkbox"
       accessibilityState={{ checked }}
       aria-checked={checked}
@@ -53,7 +54,7 @@ export function TermsCheck({ checked, onChange, onGuidelines }: {
         </Text>
         <Text style={styles.rule}>CourtSide has no tolerance for objectionable content or abusive users.{onGuidelines ? ' It may feature your posts on its Instagram; switch that off on any post.' : ''}</Text>
       </View>
-    </Pressable>
+    </Press>
   );
 }
 
