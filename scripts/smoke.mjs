@@ -2698,6 +2698,7 @@ const STEPS = [
       await openHitSheet(page);
       await page.waitFor({ text: /^Schedule$/ });
       await sheetSettled(page);
+      await page.reveal({ label: /^Invite Mira Okafor, / }, 20000);
       await page.tap({ label: /^Invite Mira Okafor, / });
       await page.waitFor({ text: 'Schedule and invite 1' });
       await page.tap({ label: 'See everyone you can invite' });
