@@ -5,6 +5,7 @@ import { useLocalSearchParams } from 'expo-router';
 
 import { CourtSearch, type CourtsState } from '@/components/CourtSearch';
 import { DragSheet } from '@/components/DragSheet';
+import { useToday } from '@/components/tennis/month/useDays';
 import { CourtTop, useCourtTop } from '@/components/hits/CourtTop';
 import { GAME_OPTIONS, Line, PickRow, PlayersRow, Row, WhenPanel, WhereList, levelOptions, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
 import { HitNameField } from '@/components/hits/HitNameField';
@@ -86,12 +87,19 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
 
   // ---- When ----
   const was = useMemo(() => {
+  // Counted again from the new today when the date changes with the sheet open.
+  const today = useToday();
     const at = dayMoment(hit.startsAt);
     const anytime = isAnytime(hit.startsAt);
-    return { day: daysAhead(at, new Date()), mins: anytime ? 18 * 60 : at.getHours() * 60 + at.getMinutes(), anytime };
-  }, [hit]);
+    return { day: Math.max(0, daysAhead(at, new Date())), mins: anytime ? 18 * 60 : at.getHours() * 60 + at.getMinutes(), anytime };
+  }, [hit, today]);
   const days = useMemo(() => Array.from({ length: Math.max(DAYS, was.day + 1) }, (_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + i); return d; }), [was]);
-  const [day, setDay] = useState(was.day);
+  // The day picked, kept as counted from the day the sheet opened, so past midnight it is still the same date.
+  const [openedOn] = useState(() => days[0]);
+  const gone = daysAhead(days[0], openedOn);
+  const [dayKept, keepDay] = useState(was.day);
+  const day = Math.max(0, dayKept - gone);
+  const setDay = (d: number) => keepDay(d + gone);
   const [mins, setMins] = useState(was.mins);
   const [anytime, setAnytime] = useState(was.anytime);
   const now = new Date();

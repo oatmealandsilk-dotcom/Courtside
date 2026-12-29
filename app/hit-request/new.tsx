@@ -40,6 +40,7 @@ import type { WheelItem } from '@/components/hits/WhenWheel';
 import { RepeatRow } from '@/components/hits/RepeatRow';
 import type { HitRepeat } from '@/features/hits/repeat';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
+import { useToday } from '@/components/tennis/month/useDays';
 import { lastHitNow, loadLastHit, saveLastHit, type LastHit } from '@/features/hits/lastHit';
 import { useFindable } from '@/features/people/findable';
 import { notKnownAdult } from '@/features/players/age';
@@ -126,8 +127,9 @@ export default function NewHit() {
   // Dec 16 (owner: "the scheudl to hit page needs to loook alot better"): new layouts of the same form, behind
   // HIT_FORM_LOOK (src/features/hits/hitFormLook.ts). Same state, rules and post; only the layout changes.
   const look = useHitFormLook();
-  // The days offered: a week, or two on look 1's day wheel.
-  const days = useMemo(() => Array.from({ length: look === '1' ? WHEEL_DAYS : 7 }, (_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + i); return d; }), []); // eslint-disable-line react-hooks/exhaustive-deps
+  // The days offered: a week, or two on look 1's day wheel. Counted again from the new today when the date changes with the sheet open.
+  const today = useToday();
+  const days = useMemo(() => Array.from({ length: look === '1' ? WHEEL_DAYS : 7 }, (_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + i); return d; }), [today]); // eslint-disable-line react-hooks/exhaustive-deps
   // "Play here" on a court's page or card: that court is chosen, its map id kept
   // (when it has one) so the hit shows on the court's page.
   const params = useLocalSearchParams<{ courtId?: string; courtName?: string; lat?: string; lng?: string; ask?: string; audience?: string; format?: string; note?: string; rematch?: string; at?: string; chat?: string; group?: string }>();
@@ -172,7 +174,12 @@ export default function NewHit() {
   // The soonest start, as the sheet opened: an extra row on today's time wheel, there to pick until it has gone by.
   const [soonest] = useState(soonestToday);
   const todayHas = look === '1' ? todayOpen1 : todayOpen;
-  const [day, setDay] = useState(look === '1' ? (seed1?.day ?? 1) : seedAt && (seedAt.day > 0 || todayOpen) ? seedAt.day : todayOpen ? 0 : 1);
+  // The day picked, kept as counted from the day the sheet opened, so past midnight it is still the same date (Tomorrow is then Today).
+  const [openedOn] = useState(() => days[0]);
+  const gone = daysAhead(days[0], openedOn);
+  const [dayKept, keepDay] = useState(look === '1' ? (seed1?.day ?? 1) : seedAt && (seedAt.day > 0 || todayOpen) ? seedAt.day : todayOpen ? 0 : 1);
+  const day = Math.max(0, dayKept - gone);
+  const setDay = (d: number) => keepDay(d + gone);
   // Look 1: the start as minutes after midnight, on the wheel's 15 minutes (the first guess replaces it as the sheet fills in).
   const [mins, setMins] = useState(seed1?.mins ?? 18 * 60);
   // Look 1: the day alone, with no start time (features/hits/anytime).
