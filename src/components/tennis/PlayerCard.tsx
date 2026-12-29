@@ -382,7 +382,7 @@ function ShownCard({ user, variant, onPress, quiet = false, between, wash = fals
           <Text maxFontSizeMultiplier={1.3} style={[styles.quietFigure, accent && styles.quietFigureAccent, { color: accent || inked ? ratingInk : colors.text }]}>{ratingText(p)}</Text>
           <Text maxFontSizeMultiplier={1.3} style={[styles.quietSystem, { color: inked ? look.eyebrow : colors.textMuted }]}>{system}{mark ? <Text style={[styles.claimMark, { color: muted }]}>{'  ·  '}{markWords(mark, 13, muted)}</Text> : null}</Text>
         </View>}
-        <GameLine p={p} look={plain} word={[styles.quietSmall, { color: muted }]} max={TextScale.CARD} line={styles.quietPlay} empty={plainLine(user)} />
+        <GameLine p={p} look={plain} word={[styles.quietSmall, { color: muted }]} max={TextScale.CARD} line={styles.quietPlay} empty={official ? '' : plainLine(user)} />
         {items.length ? <Strip items={items} look={plain} size={20} filled={inked && look.filled} even={PROFILE_POLISH} quiet /> : null}
       </Press>
     );
@@ -415,7 +415,7 @@ function ShownCard({ user, variant, onPress, quiet = false, between, wash = fals
             <Text maxFontSizeMultiplier={1.3} style={[styles.bannerFigure, { color: ratingInk }]}>{ratingText(p)}</Text>
             <Text maxFontSizeMultiplier={1.3} style={[styles.system, styles.bannerSystem, PROFILE_POLISH && styles.bannerSystemPolished, { color: soft ? colors.textMuted : systemInk }]}>{system}{markText}</Text>
           </View>}
-          <GameLine p={p} look={soft ? stripLook : look} word={[styles.small, { color: muted }]} empty={plainLine(user)} />
+          <GameLine p={p} look={soft ? stripLook : look} word={[styles.small, { color: muted }]} empty={official ? '' : plainLine(user)} />
           {items.length ? <Strip items={items} look={stripLook} size={20} filled={soft ? false : filled} even={PROFILE_POLISH} /> : null}
         </SwipePressable>
       );
@@ -440,7 +440,7 @@ function ShownCard({ user, variant, onPress, quiet = false, between, wash = fals
           <Text maxFontSizeMultiplier={1.3} style={[styles.bannerFigure, { color: pop === 'now' || pop === 'A' ? look.figure : look.touch ?? colors.brand }]}>{ratingText(p)}</Text>
           <Text maxFontSizeMultiplier={1.3} style={[styles.system, styles.bannerSystem, PROFILE_POLISH && styles.bannerSystemPolished, { color: systemInk }]}>{system}{mark ? <Text style={[styles.claimMark, { color: look.muted }]}>{'  ·  '}{markWords(mark, 11, look.muted)}</Text> : null}</Text>
         </View>}
-        <GameLine p={p} look={look} word={[styles.small, { color: look.muted }]} empty={plainLine(user)} />
+        <GameLine p={p} look={look} word={[styles.small, { color: look.muted }]} empty={official ? '' : plainLine(user)} />
         {items.length ? <Strip items={items} look={look} size={20} filled={filled} caps={look.plain} even={PROFILE_POLISH} /> : null}
       </SwipePressable>
     );
@@ -651,7 +651,7 @@ function bannerItems(user: User, next: ReturnType<typeof upcoming>[number] | und
 }
 
 function bannerSaid(user: User, rated: string, items: StripItem[]): string {
-  const game = gameSaid(user.profile);
+  const game = gameSaid(user.profile) || (isOfficial(user.id) ? '' : plainLine(user));
   return `${user.name}'s tennis profile.${rated ? `${rated}.` : ''}${game ? ` ${game}.` : ''} ${items.map((i) => i.spoken).join(', ')}`;
 }
 

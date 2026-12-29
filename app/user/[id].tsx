@@ -34,6 +34,8 @@ import { TilePin } from '@/components/TilePin';
 import { TileRemoved } from '@/features/moderation/RemovedNote';
 import { SuggestedPlayers } from '@/components/SuggestedPlayers';
 import { useDiscoverPeople } from '@/features/people/discoverPeople';
+import { notKnownAdult } from '@/features/players/age';
+import { isOfficial } from '@/features/players/official';
 import { askToHit } from '@/features/players/courtLink';
 import { HeadToHeadCard } from '@/components/HeadToHeadCard';
 import { PartnerStreakCard, PartnerStreakLine } from '@/components/PartnerStreak';
@@ -94,7 +96,7 @@ function UserProfile() {
   const tennisWash = oldTennis && between !== 'mid1' && between !== 'mid2' ? oldTennis : softWash;
   const tennisEdge = tennisCardEdge && between !== 'mid1' && between !== 'mid2';
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { users, posts, coaches, currentUser, currentUserId, followingIds, followRequests, mutedIds, blockedIds, blockedMeIds, alertIds, actions } = useApp();
+  const { users, posts, coaches, currentUser, currentUserId, followingIds, followEdges, followRequests, mutedIds, blockedIds, blockedMeIds, alertIds, actions } = useApp();
   const person = usePerson(id);
   // Their posts come in when their profile is opened, so the grid and the
   // counts are whole however old the posts are.
@@ -184,8 +186,12 @@ function UserProfile() {
   // Each section at least the screen under its row, so landing on a short one never jumps the page up (sectionFloor).
   const floor = useSectionFloor(PAGE_TOP.pushed + SECTION_ROW);
   // Nothing posted yet (Dec 28, owner, of a new player's page: "looks like super plain"): their Posts say how to meet them,
-  // with players you may know under it. Only for someone you may message, as Head to head's Rematch; not after a block.
-  const mayAsk = !!userId && userId !== currentUserId && !blockedIds.includes(userId) && !blockedMeIds.includes(userId) && actions.canMessage(userId);
+  // with players you may know under it. Only for someone the hit form
+  // itself would invite (its mayAsk): one you may message, and following each other unless you are known to be an adult.
+  const mayAsk = !!userId && userId !== currentUserId && !blockedIds.includes(userId) && !blockedMeIds.includes(userId) && !isOfficial(userId) && actions.canMessage(userId)
+    && !!currentUser && (!notKnownAdult(currentUser) || (followEdges.some((e) => e.followerId === currentUserId && e.followingId === userId) && followEdges.some((e) => e.followerId === userId && e.followingId === currentUserId)));
+  // That page has its own row of players, so Follow opens no second one.
+  const emptyPosts = loads.state === 'done' && !lists.Posts.length;
   const firstName = user?.name.split(' ')[0] ?? '';
   const grid = (section: (typeof TABS)[number]) => {
     const items = arrived ? lists[section] : lists[section].slice(0, firstTiles);
@@ -216,7 +222,8 @@ function UserProfile() {
             {section === 'Posts' && !lists.Posts.length && loads.state === 'done' && userId && userId !== currentUserId ? (
               <>
                 <EmptyState title="No posts yet" body={mayAsk ? `Hit with ${firstName} and be in the first one.` : 'Their shared moments will appear here.'} action={mayAsk ? { label: `Ask ${firstName} to hit`, onPress: () => askToHit([userId]) } : undefined} />
-                {moreFor === userId && !moreClosed ? null : <SuggestedPlayers near={user?.location} exclude={[userId, ...mutedIds]} />}
+                {/* Not leaned to their town (near): the same few players on every empty page, so browsing asks the server nothing new. */}
+                <SuggestedPlayers exclude={[userId, ...mutedIds]} />
               </>
             ) : !lists[section].length && loads.state === 'done' && <EmptyState title={section === 'Tagged' ? 'No tagged posts yet' : section === 'Activity' ? 'No activity yet' : `No ${section.toLowerCase()} yet`} body={section === 'Activity' ? 'Hits and matches they post with their stats show up here.' : 'Their shared moments will appear here.'} />}
         </View>
@@ -225,7 +232,7 @@ function UserProfile() {
   // Built again only when what they show changes, not on every redraw of the page (a Follow, the menu).
   const panes = useMemo(
     () => TABS.map((section) => (built.has(section) ? grid(section) : <View style={{ minHeight: floor }} />)),
-    [lists, builtKey, arrived, firstTiles, gridW, tileW, tileH, styles, userId, loads.state, floor, blockedIds, mutedIds, mayAsk, firstName, user?.location, moreFor, moreClosed], // eslint-disable-line react-hooks/exhaustive-deps
+    [lists, builtKey, arrived, firstTiles, gridW, tileW, tileH, styles, userId, loads.state, floor, blockedIds, mutedIds, mayAsk, firstName], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   if (!user) {
@@ -383,7 +390,7 @@ function UserProfile() {
       {/* Followed with the Follow above, in this visit: a few more players open under it (people they follow, their town,
           your level), never on a private account (its own suggestions are further down) or one that blocked you, gone
           with the x or an unfollow. */}
-      {moreFor === user.id && !moreClosed && !blocked && !blockedMeIds.includes(user.id) && !user.isPrivate ? (
+      {moreFor === user.id && !moreClosed && !(emptyPosts && tab === 'Posts') && !blocked && !blockedMeIds.includes(user.id) && !user.isPrivate ? (
         <SuggestedPlayers grow least={3} friendsOf={[user.id]} near={user.location} exclude={[user.id, ...mutedIds]} onClose={() => setMoreClosed(true)} />
       ) : null}
 
