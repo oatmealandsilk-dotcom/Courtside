@@ -200,9 +200,10 @@ export function FollowPillAs({ stored, onPress, small = false, name, userId, wid
   // Read inside it, they were copied once, from whichever theme the pill first drew in (it stayed
   // Paris orange in every other theme until the app restarted).
   const { surfaceAlt, brand, borderStrong, text, brandInk, surface } = colors;
-  // Quiet: the fill is the page showing through (a see-through brand, so the colour change into Following stays smooth).
+  // Quiet: the fill is the page showing through. It is Following's own grey, see-through: from a see-through brand, the
+  // change passed through a murky green darker than either end.
   const softInk = !ink && readsOn(brand, surface) ? brand : text;
-  const rest = soft ? withAlpha(brand, 0) : brand;
+  const rest = soft ? withAlpha(surfaceAlt, 0) : brand;
   const restInk = soft ? softInk : brandInk;
   // Follow is the coloured one, the thing to tap; once you follow (or have asked to), the pill
   // goes quiet, the way Instagram does it (Oct 2, William: reverse the colours).
