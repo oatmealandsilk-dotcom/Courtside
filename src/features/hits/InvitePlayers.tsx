@@ -153,7 +153,7 @@ export function InviteFaces({ picked, onPicked, first, today, only, nudged, onSe
         <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.heading}>Invite</Text>
         <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.seeAll, nudged && styles.seeAllNudged]}>See everyone</Text>
       </Pressable>
-      <View style={styles.facesRow}>
+      <View style={[styles.facesRow, shown.length < rows && styles.facesFew]}>
         {shown.map(({ user: u, why }) => {
           const on = picked.includes(u.id);
           return (
@@ -334,6 +334,8 @@ const styleDefinitions = StyleSheet.create({
   seeAll: { ...typography.body, fontSize: 17, lineHeight: 22, letterSpacing: -0.3, color: colors.textMuted },
   seeAllNudged: { ...font('600'), color: colors.text },
   // Added: a ring and a tick in ink.
+  // Fewer than a row's worth (a small group): together at the start, not stretched across it.
+  facesFew: { justifyContent: 'flex-start', gap: spacing.md },
   facesRow: { flexDirection: 'row', justifyContent: 'space-between' },
   faceCell: { width: 54, alignItems: 'center', gap: 4 },
   faceRing: { padding: 2, borderRadius: 28, borderWidth: 2, borderColor: 'transparent' },
