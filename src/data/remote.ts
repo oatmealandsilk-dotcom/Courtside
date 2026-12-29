@@ -4509,13 +4509,17 @@ export const remote = {
   },
   /**
    * Your record against one player (head_to_head, migration 91): only scored
-   * matches you were both confirmed on. Null when it could not be asked (or
-   * the database has no head-to-head yet).
+   * matches you were both confirmed on. Null when the database has no
+   * head-to-head yet; throws when it could not be asked, so it is asked again.
    */
   async headToHead(other: ID): Promise<HeadToHead | null> {
     if (!UUID_RE.test(other)) return null;
     const { data, error } = await need().rpc('head_to_head', { other });
-    if (error) { if (!missingFunction(error)) fail('head to head')(error); return null; }
+    if (error) {
+      if (missingFunction(error)) return null;
+      fail('head to head')(error);
+      throw new Error('Could not read your head-to-head.');
+    }
     if (!data || typeof data !== 'object') return null;
     const r = data as { wins?: number; losses?: number; last?: { sessionId?: string; day?: string; won?: boolean; sets?: unknown; tiebreaks?: unknown } };
     // Its tiebreak points beside the games (migration 158; absent before it runs).

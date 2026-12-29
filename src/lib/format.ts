@@ -121,7 +121,8 @@ export function chatStampParts(iso: string, now: Date = new Date()): { day: stri
 
 export function compactNumber(value: number): string {
   if (value < 1000) return String(value);
-  if (value < 1_000_000) return `${(value / 1000).toFixed(value < 10_000 ? 1 : 0)}k`;
+  // By what it rounds to: 9,950 is "10k", never "10.0k", and 999,500 is "1.0m", never "1000k".
+  if (value < 999_500) return `${(value / 1000).toFixed(value < 9_950 ? 1 : 0)}k`;
   return `${(value / 1_000_000).toFixed(1)}m`;
 }
 
@@ -170,7 +171,8 @@ export function formatDate(iso: string): string {
 export function timeLeft(expiresIso: string, now: Date = new Date()): string {
   const diff = new Date(expiresIso).getTime() - now.getTime();
   if (diff <= 60_000) return 'ending';
-  if (diff < 3_600_000) return `${Math.ceil(diff / 60_000)}m left`;
+  const minutes = Math.ceil(diff / 60_000);
+  if (minutes < 60) return `${minutes}m left`;
   return `${Math.ceil(diff / 3_600_000)}h left`;
 }
 
