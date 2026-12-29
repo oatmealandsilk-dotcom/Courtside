@@ -87,11 +87,15 @@ function useInvitePicks({ picked, onPicked }: Picks) {
   return { toggle, toggleGroup, canInvite, note, setNote };
 }
 
-function useChoices(first: ID[], today: boolean) {
+/** `only`: the people of the one group the hit is for; nobody else can be asked. */
+function useChoices(first: ID[], today: boolean, only?: ID[]) {
   const { users, followingIds, conversations, sessionTags, hitRequests, currentUserId } = useApp();
   const { findable } = useFindable();
-  return useMemo(() => inviteChoices({ me: currentUserId, users, followingIds, findable, conversations, sessionTags, hitRequests, first, today }),
-    [currentUserId, users, followingIds, findable, conversations, sessionTags, hitRequests, first, today]);
+  return useMemo(() => {
+    const all = inviteChoices({ me: currentUserId, users, followingIds: only ? only.filter((id) => id !== currentUserId) : followingIds, findable, conversations, sessionTags, hitRequests, first, today });
+    const keep = (list: InviteChoice[]) => (only ? list.filter((c) => only.includes(c.user.id)) : list);
+    return { playWith: keep(all.playWith), following: keep(all.following), likely: keep(all.likely) };
+  }, [currentUserId, users, followingIds, findable, conversations, sessionTags, hitRequests, first, today, only]);
 }
 
 /** One person: their face, name and why they are offered, and at the end whatever the list offers. */
@@ -116,15 +120,15 @@ function PersonRow({ choice, on, locked, onPress, children }: { choice: InviteCh
  * its search. Anyone picked there shows here first, so every pick can be seen. Dec 28, owner: "hella clean good ui": before,
  * four rows, each with a black button as heavy as Schedule itself.
  */
-export function InviteFaces({ picked, onPicked, first, today, nudged, onSeeAll }: Picks & {
-  first: ID[]; today: boolean; nudged: boolean; onSeeAll: () => void;
+export function InviteFaces({ picked, onPicked, first, today, only, nudged, onSeeAll }: Picks & {
+  first: ID[]; today: boolean; only?: ID[]; nudged: boolean; onSeeAll: () => void;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   // As many as fit, none cut off: four on the smallest phones, five on the others.
   const { width } = useWindowDimensions();
   const rows = width < 360 ? 4 : 5;
   const { users } = useApp();
-  const { likely } = useChoices(first, today);
+  const { likely } = useChoices(first, today, only);
   const { toggle, canInvite, note } = useInvitePicks({ picked, onPicked });
   // The few stay where they are as you tap Invite: only someone picked elsewhere takes a place, from the last not picked.
   const base = likely.filter((c) => picked.includes(c.user.id) || canInvite(c.user.id)).slice(0, rows);
@@ -149,7 +153,7 @@ export function InviteFaces({ picked, onPicked, first, today, nudged, onSeeAll }
         <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.heading}>Invite</Text>
         <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.seeAll, nudged && styles.seeAllNudged]}>See everyone</Text>
       </Pressable>
-      <View style={styles.facesRow}>
+      <View style={[styles.facesRow, shown.length < rows && styles.facesFew]}>
         {shown.map(({ user: u, why }) => {
           const on = picked.includes(u.id);
           return (
@@ -164,7 +168,7 @@ export function InviteFaces({ picked, onPicked, first, today, nudged, onSeeAll }
           );
         })}
       </View>
-      {!shown.length ? <Text style={styles.quiet}>Follow players and they show up here.</Text> : null}
+      {!shown.length ? <Text style={styles.quiet}>{only ? 'Nobody else is in this group yet.' : 'Follow players and they show up here.'}</Text> : null}
       {more > 0 ? <Text style={styles.quiet}>{`and ${more} more added`}</Text> : null}
       {note ? <Text accessibilityLiveRegion="polite" style={styles.quiet}>{note}</Text> : null}
     </View>
@@ -172,7 +176,7 @@ export function InviteFaces({ picked, onPicked, first, today, nudged, onSeeAll }
 }
 
 /** The whole list, over the sheet. What you tick counts at once; the button only closes it. */
-export function InvitePlayersPage({ visible, focus, onClose, picked, onPicked, first, today }: Picks & { visible: boolean; /** Opened from the search box: the keyboard comes up with it. */ focus: boolean; onClose: () => void; first: ID[]; today: boolean }) {
+export function InvitePlayersPage({ visible, focus, onClose, picked, onPicked, first, today, only }: Picks & { visible: boolean; /** Opened from the search box: the keyboard comes up with it. */ focus: boolean; onClose: () => void; first: ID[]; today: boolean; only?: ID[] }) {
   const styles = useThemedStyles(styleDefinitions);
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -181,17 +185,17 @@ export function InvitePlayersPage({ visible, focus, onClose, picked, onPicked, f
   return (
     <RisingSheet visible={visible} onClose={close} closeLabel="Close invite players" sheetStyle={styles.sheet}>
       <View style={{ height: height - insets.top - spacing.md, paddingBottom: bottom }}>
-        <InviteList key={String(visible)} focus={visible && focus} onClose={close} picked={picked} onPicked={onPicked} first={first} today={today} />
+        <InviteList key={String(visible)} focus={visible && focus} onClose={close} picked={picked} onPicked={onPicked} first={first} today={today} only={only} />
       </View>
     </RisingSheet>
   );
 }
 
-function InviteList({ focus, onClose, picked, onPicked, first, today }: Picks & { focus: boolean; onClose: () => void; first: ID[]; today: boolean }) {
+function InviteList({ focus, onClose, picked, onPicked, first, today, only }: Picks & { focus: boolean; onClose: () => void; first: ID[]; today: boolean; only?: ID[] }) {
   const styles = useThemedStyles(styleDefinitions);
   const { findable, hidden } = useFindable();
   const { users, currentUserId, feedGroups, feedGroupsOn, actions } = useApp();
-  const { playWith, following } = useChoices(first, today);
+  const { playWith, following } = useChoices(first, today, only);
   const { toggle, toggleGroup, canInvite, note, setNote } = useInvitePicks({ picked, onPicked });
   const [query, setQuery] = useState('');
   const box = useRef<TextInput>(null);
@@ -213,10 +217,10 @@ function InviteList({ focus, onClose, picked, onPicked, first, today }: Picks & 
   const known = [...playWith, ...following];
   const found: InviteChoice[] = !term ? [] : [
     ...known.filter((c) => matches(c.user)),
-    ...users.filter((u) => findable(u) && matches(u) && !known.some((c) => c.user.id === u.id))
+    ...users.filter((u) => findable(u) && matches(u) && (!only || only.includes(u.id)) && !known.some((c) => c.user.id === u.id))
       .sort((a, b) => a.name.localeCompare(b.name)).map((user) => ({ user, why: null, up: false })),
   ].slice(0, 30);
-  const groups = feedGroups.map((g) => ({ g, ids: groupPeople(g, currentUserId, hidden) })).filter((x) => x.ids.length && (!term || x.g.name.toLowerCase().includes(term)));
+  const groups = (only ? [] : feedGroups).map((g) => ({ g, ids: groupPeople(g, currentUserId, hidden) })).filter((x) => x.ids.length && (!term || x.g.name.toLowerCase().includes(term)));
   const pickedUsers = picked.flatMap((id) => { const u = users.find((x) => x.id === id); return u ? [u] : []; });
 
   const row = (c: InviteChoice) => {
@@ -288,8 +292,8 @@ function InviteList({ focus, onClose, picked, onPicked, first, today }: Picks & 
             {groups.map(groupRow)}
           </View>
         ) : null}
-        {term ? part('Players', found) : <>{part('People you play with', playWith)}{part('People you follow', following)}</>}
-        {nothing ? <Text style={[styles.quiet, styles.none]}>{term ? `Nobody matches “${query.trim()}”.` : 'Follow players and they show up here.'}</Text> : null}
+        {term ? part('Players', found) : <>{part('People you play with', playWith)}{part(only ? 'In the group' : 'People you follow', following)}</>}
+        {nothing ? <Text style={[styles.quiet, styles.none]}>{term ? `Nobody matches “${query.trim()}”.` : only ? 'Nobody else is in this group yet.' : 'Follow players and they show up here.'}</Text> : null}
       </ScrollView>
       <InkButton label={picked.length ? `Done · ${picked.length} added` : 'Done'} onPress={onClose} />
     </View>
@@ -306,8 +310,20 @@ export const whoElse = (forFriends: boolean): { value: Exclude<HitAudience, 'sav
 
 const WHO_SHORT: Record<Exclude<HitAudience, 'save_spot'>, string> = { everyone: 'Anyone', invite_first: 'Invites first', invite_only: 'Invites only' };
 
-/** Who can join, as answers for its line on the sheet (HitForm1's PickRow). What one leads to is said once, under Schedule. */
-export const whoOptions = (forFriends: boolean) => whoElse(forFriends).map((o) => { const words = o.value === 'everyone' ? o.title : WHO_SHORT[o.value]; return { value: o.value, words, a11y: `${words}. ${o.line}` }; });
+/**
+ * Who can join, as answers for its line on the sheet (HitForm1's PickRow). What one leads to is said once, under Schedule.
+ * `groups`: the ones you can keep the hit to (features/hits/groupHit; three at most), an answer each, right after Anyone:
+ * everyone sees those too.
+ */
+export const whoOptions = (forFriends: boolean, groups: FeedGroup[] = []): { value: string; words: string; a11y: string }[] => {
+  const [anyone, ...invites] = whoElse(forFriends).map((o) => { const words = o.value === 'everyone' ? o.title : WHO_SHORT[o.value]; return { value: o.value as string, words, a11y: `${words}. ${o.line}` }; });
+  return [anyone, ...groups.map((g) => ({ value: `${GROUP_ANSWER}${g.id}`, words: `Only ${g.name}`, a11y: `Only ${g.name}. Everyone sees it and who’s going. Only the group can join.` })), ...invites];
+};
+const GROUP_ANSWER = 'group:';
+/** The answer chosen. A group you have left since is no answer: the line asks again. */
+export const whoValue = (audience: HitAudience, group: ID | null): string => (group ? `${GROUP_ANSWER}${group}` : audience === 'save_spot' ? 'everyone' : audience);
+/** The group an answer is for; none, and it is a HitAudience. */
+export const groupOfWho = (answer: string): ID | null => (answer.startsWith(GROUP_ANSWER) ? answer.slice(GROUP_ANSWER.length) : null);
 
 const styleDefinitions = StyleSheet.create({
   dim: { opacity: PRESS_DIM },
@@ -318,6 +334,8 @@ const styleDefinitions = StyleSheet.create({
   seeAll: { ...typography.body, fontSize: 17, lineHeight: 22, letterSpacing: -0.3, color: colors.textMuted },
   seeAllNudged: { ...font('600'), color: colors.text },
   // Added: a ring and a tick in ink.
+  // Fewer than a row's worth (a small group): together at the start, not stretched across it.
+  facesFew: { justifyContent: 'flex-start', gap: spacing.md },
   facesRow: { flexDirection: 'row', justifyContent: 'space-between' },
   faceCell: { width: 54, alignItems: 'center', gap: 4 },
   faceRing: { padding: 2, borderRadius: 28, borderWidth: 2, borderColor: 'transparent' },

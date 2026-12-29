@@ -272,6 +272,7 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
           {error ? <Text style={styles.error}>{error}</Text> : null}
           <Submit radius={28} label="Save changes" onPress={() => { void save(); }} disabled={!changed || past} busy={saving} waiting={past ? 'Pick a later time' : 'Nothing changed yet'} />
           {opensNow ? <Fine>It starts within 3 hours, so it opens to everyone now.</Fine> : null}
+          {hit.repeats ? <Fine>It repeats, and changes are for this one only. A new note stays for the next ones too.</Fine> : null}
           <Fine>{fine}</Fine>
         </View>
       </View>

@@ -114,7 +114,7 @@ export function PickRow<T extends string>({ label, options, value, onChange, onT
 }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
-    <Row label={label} value={options.find((o) => o.value === value)?.words} onToggle={onToggle} {...line}>
+    <Row label={label} value={options.find((o) => o.value === value)?.words ?? 'Choose'} onToggle={onToggle} {...line}>
       <View accessibilityRole="radiogroup" accessibilityLabel={label}>
         {options.map((o) => {
           const on = o.value === value;

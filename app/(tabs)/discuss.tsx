@@ -919,14 +919,14 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
         {far.length ? <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.homeFurther, near.length > 0 && styles.homeHitLine]}>Further away</Text> : null}
         {far.map(({ hit, miles }, i) => <View key={hit.id} style={line(i)}><HitCard flat hit={hit} miles={miles} /></View>)}
         {rest > 0 || homeHitsOpen ? (
-          <Pressable accessibilityRole="button" accessibilityState={{ expanded: homeHitsOpen }} onPress={() => setHomeHitsOpen((o) => !o)} style={({ pressed }) => [styles.homeMore, pressed && styles.playerPressed]}>
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: homeHitsOpen }} onPress={() => setHomeHitsOpen((o) => !o)} style={({ pressed }) => [styles.homeMore, homeHitsOpen && styles.homeFewer, pressed && styles.playerPressed]}>
             {inThem.length ? (
               <View style={styles.homeMoreFaces}>
                 {inThem.slice(0, 3).map((u, i) => <View key={u.id} style={{ marginLeft: i ? -12 : 0, zIndex: 3 - i }}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={40} style={styles.homeMoreFace} /></View>)}
               </View>
             ) : null}
-            <View style={styles.homeMoreWords}>
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.homeMoreText}>{label}</Text>
+            <View style={homeHitsOpen ? undefined : styles.homeMoreWords}>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.homeMoreText, homeHitsOpen && styles.homeFewerText]}>{label}</Text>
               {whoPlays ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.homeMoreWho} numberOfLines={1}>{whoPlays}</Text> : null}
             </View>
             <Ionicons name={homeHitsOpen ? 'chevron-up' : 'chevron-down'} size={16} color={colors.textMuted} />
@@ -1500,6 +1500,9 @@ const styleDefinitions = StyleSheet.create({
   homeFurther: { ...typography.smallStrong, color: colors.textMuted, marginHorizontal: -spacing.lg, paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: 2 },
   homeMore: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, minHeight: 52, marginHorizontal: -spacing.lg, marginBottom: -spacing.lg, paddingHorizontal: spacing.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   homeMoreText: { ...typography.bodyStrong, color: colors.text },
+  // Open, it only folds the list back: small and quiet in the middle, not a row as loud as the hits above it.
+  homeFewer: { justifyContent: 'center', gap: 6, minHeight: 44 },
+  homeFewerText: { ...typography.smallStrong, color: colors.textMuted },
   homeMoreFaces: { flexDirection: 'row', alignItems: 'center' },
   homeMoreFace: { borderWidth: 2, borderColor: colors.bg, borderRadius: 20 },
   homeMoreWords: { flex: 1, minWidth: 0, paddingVertical: 10 },
