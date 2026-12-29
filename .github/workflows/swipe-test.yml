@@ -12,8 +12,12 @@ concurrency:
   cancel-in-progress: true
 jobs:
   swipe:
+    strategy:
+      fail-fast: false
+      matrix: { code: [fixed, old] }
+    name: swipe ${{ matrix.code }}
     runs-on: macos-26
-    timeout-minutes: 75
+    timeout-minutes: 35
     env:
       EXPO_PUBLIC_SIM_DRIVER: '1'
       EXPO_PUBLIC_SIM_SIGNED_IN: '1'
@@ -21,29 +25,19 @@ jobs:
       MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000'
     steps:
       - uses: actions/checkout@v4
-        with: { path: kit }
-      - uses: actions/checkout@v4
-        with: { ref: 148c03908c820b5bd615561b08918c06c3a885bb, path: code, fetch-depth: 2 }
+        with: { fetch-depth: 0 }
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
-      - id: app
-        uses: actions/cache/restore@v4
-        with: { path: built, key: swipe-app-148c03908c820b5bd615561b08918c06c3a885bb }
-      - name: Packages
-        run: cd code && npm ci --no-audit --no-fund 2>&1 | tail -3
-      - name: Build the demo app
-        if: steps.app.outputs.cache-hit != 'true'
+      # The app as built in full by the first run; only its own code is swapped in below.
+      - uses: actions/cache/restore@v4
+        with: { path: built, key: swipe-app-148c03908c820b5bd615561b08918c06c3a885bb, fail-on-cache-miss: true }
+      - name: This code in that build
         run: |
-          mkdir -p out built && cd code
-          npx expo prebuild -p ios > ../out/prebuild.log 2>&1 || { tail -40 ../out/prebuild.log; exit 1; }
-          ws=$(ls -d ios/*.xcworkspace); scheme=$(basename "$ws" .xcworkspace)
-          xcodebuild -workspace "$ws" -scheme "$scheme" -configuration Release -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath dd ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
-            CODE_SIGNING_ALLOWED=NO > ../out/xcodebuild.log 2>&1 || { grep "error:" ../out/xcodebuild.log | head -20; exit 1; }
-          cp -R dd/Build/Products/Release-iphonesimulator/*.app ../built/
-      - if: steps.app.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with: { path: built, key: swipe-app-148c03908c820b5bd615561b08918c06c3a885bb }
+          [ ${{ matrix.code }} = fixed ] || git checkout -q 148c03908c820b5bd615561b08918c06c3a885bb~1 -- src app
+          npm ci --no-audit --no-fund 2>&1 | tail -1
+          mkdir -p out; app=$(ls -d "$PWD"/built/*.app)
+          npx expo export:embed --entry-file node_modules/expo-router/entry.js --platform ios --dev false --reset-cache --bundle-output out/main.jsbundle --assets-dest "$app" > out/bundle.log 2>&1 || { tail -30 out/bundle.log; exit 1; }
+          node_modules/hermes-compiler/hermesc/osx-bin/hermesc -emit-binary -max-diagnostic-width=80 -O -out "$app/main.jsbundle" out/main.jsbundle > out/hermes.log 2>&1
       - name: Maestro, which does the swipes
         run: |
           curl -fsSL -o /tmp/maestro.zip https://github.com/mobile-dev-inc/maestro/releases/latest/download/maestro.zip
@@ -51,8 +45,5 @@ jobs:
           echo "$HOME/maestro/bin" >> "$GITHUB_PATH"
           echo "JAVA_HOME=$JAVA_HOME_17_arm64" >> "$GITHUB_ENV"
       - name: Swipe
-        timeout-minutes: 30
-        run: bash kit/.github/swipe-test/run.sh
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: swipe, path: out, retention-days: 3 }
+        timeout-minutes: 22
+        run: python3 .github/swipe-test/run.py
