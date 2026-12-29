@@ -65,18 +65,22 @@ export function CourtActions({ look, court, place, mapCourt, closed, extras, acc
   // B's half-width button says "Schedule a hit" where "Schedule a hit here" would have to shrink past 85% to fit (a
   // 375pt phone, a bigger Text Size), so it is never cut short with "…" and never much smaller than I'm playing here
   // beside it. Measured: the words at their own width (hidden, below), and the button's room for them.
-  const [fit, setFit] = useState({ words: 0, button: 0 });
-  const fitTo = (key: 'words' | 'button') => (e: LayoutChangeEvent) => {
+  // (The room comes from the row, which never changes: I'm playing here joining it a moment later is counted in the same
+  // draw, or the long words stood on two lines for a frame.)
+  const [fit, setFit] = useState({ words: 0, row: 0 });
+  const fitTo = (key: 'words' | 'row') => (e: LayoutChangeEvent) => {
     const w = Math.ceil(e.nativeEvent.layout.width);
     setFit((was) => (was[key] === w ? was : { ...was, [key]: w }));
   };
-  const short = look === 'B' && fit.words > 0 && fit.button > 0 && fit.words * MAY_SHRINK > fit.button - MAIN_CHROME;
+  const inRow = fit.row > 0 ? fit.row - (flush ? 0 : spacing.lg * 2) : 0;
+  const button = offerPlay && !closed && inRow > 0 ? (inRow - spacing.sm) / 2 : inRow;
+  const short = look === 'B' && fit.words > 0 && button > 0 && fit.words * MAY_SHRINK > button - MAIN_CHROME;
   // On a narrow phone (320 wide) the pair's words wrapped onto two lines: closer in from the sides, and Schedule's a size down.
-  const tight = look === 'B' && fit.button > 0 && fit.button < PAIR_ROOM;
+  const tight = look === 'B' && button > 0 && button < PAIR_ROOM;
   const scheduleWords = short ? 'Schedule a hit' : 'Schedule a hit here';
 
   const schedule = closed ? null : (
-    <Pressable accessibilityRole="button" accessibilityLabel={`Schedule a hit at ${court.name}`} onPress={() => playHere(place)} hitSlop={4} onLayout={look === 'B' ? fitTo('button') : undefined}
+    <Pressable accessibilityRole="button" accessibilityLabel={`Schedule a hit at ${court.name}`} onPress={() => playHere(place)} hitSlop={4}
       style={({ pressed }) => [styles.main, flush && styles.flushMain, flush && styles.quietMain, look === 'B' && styles.mainInRow, tight && styles.tight, pressed && styles.pressed]}>
       <HitGlyph size={18} color={flush ? colors.text : colors.bg} />
       <Text {...oneLine(TextScale.TITLE, 0.8)} style={[styles.mainText, flush && styles.quietMainText, tight && styles.tightText]}>{scheduleWords}</Text>
@@ -122,7 +126,7 @@ export function CourtActions({ look, court, place, mapCourt, closed, extras, acc
       <View style={[styles.block, flush && styles.flushBlock]} onLayout={measured}>
         <PlayingHereNote p={p} access={access} quiet={flush} />
         {/* Alone (a members-only court has no Schedule; once you're here, no I'm playing here), the one left is full width. */}
-        {schedule || playing ? <View style={[styles.row, flush && styles.flush]}>{schedule}{playing}</View> : null}
+        {schedule || playing ? <View style={[styles.row, flush && styles.flush]} onLayout={fitTo('row')}>{schedule}{playing}</View> : null}
         {/* "Schedule a hit here" at its own width, never seen or read out (see short). */}
         {schedule ? (
           <View pointerEvents="none" style={styles.measure} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
