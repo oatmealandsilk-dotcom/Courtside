@@ -96,34 +96,36 @@ export const TOUR_STEPS: TourStep[] = [
     onPage: { phone: { id: 'map-lead', shape: 'box' }, wide: { id: 'map-lead', shape: 'box' } },
     barOnlyIfNotOnPage: true,
     page: MAP,
-    phone: { title: 'Your map', body: mapWords('Courts near you, and friends up to hit.', 'Courts near you, and the open hits at them.') },
-    wide: { title: 'Your map', body: mapWords('Courts near you, and friends up to hit.', 'Courts near you, and the open hits at them.') },
+    phone: { title: 'Your map', body: mapWords('Find courts near you, and see which friends are up to hit.', 'Find courts near you, and the open hits at each one.') },
+    wide: { title: 'Your map', body: mapWords('Find courts near you, and see which friends are up to hit.', 'Find courts near you, and the open hits at each one.') },
     byLead: {
       // Short: the lit card says "Send them your link", and a short tip keeps clear of the map's own lines above it.
       // The clause about hits (Oct 7, audit item 3) is the only word of them a new city's player gets here; it
       // makes the tip two lines, which still clears "15 places to play nearby" on a phone. Never longer than this.
       invite: { title: 'Send your link', body: 'Anyone who joins follows you, and can join your hits.' },
       friends: { title: 'Start here', body: 'Share your link, or find a friend by @username.' },
-      // Never "Tap I'm free" now: a tap during the tutorial only moves it on, so the ring stayed
+      // Never "Tap Up to hit now": a tap during the tutorial only moves it on, so the ring stayed
       // off while a new player thought they had turned it on (Oct 5). The words say what the ring
       // is for, for whenever they are free.
-      free: { title: 'Up for a hit?', body: seenWords('Tap your ring any time you’re free. Friends see it on the map.', 'Tap your ring any time you’re free. Friends see you’re up to hit.') },
-      'free-friends': { title: 'Up for a hit?', body: 'Tap your ring any time you’re free. Friends who follow you back see it.' },
+      free: { title: 'Up to hit?', body: seenWords('Tap Up to hit any time you’re free. Friends see it on the map.', 'Tap Up to hit any time you’re free, and friends can see it.') },
+      'free-friends': { title: 'Up to hit?', body: 'Tap Up to hit any time you’re free. Friends who follow you back see it.' },
     },
   },
   {
     // The pages slide from the map to Discussions on their own under this
-    // tip, while a fingertip above the card shows the swipe that does it.
+    // tip, while a fingertip above the card shows the swipe that does it. Where
+    // they slide to the Feed (or Discover, in its place), its button is lit in
+    // the bar, so the light goes from the map to the Feed to the +.
     // (DISCOVER: from the map to Discover's Posts, the page next door now; on the website, to its Feed's Posts.)
     key: 'swipe',
-    target: { phone: null, wide: null },
+    target: { phone: DISCUSSIONS_IN_FEED ? { id: 'tab-home', shape: 'pill' } : null, wide: null },
     page: MAP,
     slidesTo: DISCUSSIONS_IN_FEED ? POSTS : THREADS,
     // True before the pages slide and after: they move while the tip is up.
     phone: DISCOVER
-      ? { title: 'Swipe for more', body: 'Swipe sideways from the map to Discover: posts from players, and Discussions.' }
+      ? { title: 'Swipe to Discover', body: 'Swipe left from the map for players’ posts and discussions.' }
       : DISCUSSIONS_IN_FEED
-        ? { title: 'Swipe for more', body: 'Swipe sideways from the map to your Feed: posts from players, and Discussions.' }
+        ? { title: 'Swipe to your Feed', body: 'Swipe left from the map for players’ posts and discussions.' }
         : { title: 'Swipe for more', body: 'Swipe sideways between the map, Discussions and your Feed.' },
     // A computer has no swipe: its sidebar already names every page.
     wide: null,
@@ -136,8 +138,8 @@ export const TOUR_STEPS: TourStep[] = [
     key: 'create',
     target: { phone: { id: 'create', shape: 'circle' }, wide: { id: 'create', shape: 'row' } },
     page: DISCOVER_FEED ? POSTS : FEED,
-    phone: { title: 'Share your tennis', body: 'Post a clip, log a session, or ask a question.' },
-    wide: { title: 'Share your tennis', body: 'Post a clip, log a session, or ask a question.' },
+    phone: { title: 'Share your tennis', body: 'Tap + to post a clip, log a session or ask a question.' },
+    wide: { title: 'Share your tennis', body: 'Post a clip, log a session or ask a question, all from Create.' },
   },
 ];
 
