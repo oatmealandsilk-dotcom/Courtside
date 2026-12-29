@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 
-import { goToTab } from '@/features/navigation/startTab';
+import { goToStart, goToTab } from '@/features/navigation/startTab';
 import { requestSection } from '@/features/navigation/swipeOrder';
 
 /**
@@ -17,5 +17,7 @@ export const wayOn = {
   seeQuestions: { label: 'See all questions', onPress: () => router.replace('/coach-questions') },
   findGroups: { label: 'See your groups', onPress: () => router.replace('/groups') },
   toMessages: { label: 'Go to Messages', onPress: () => router.replace('/messages') },
+  community: { label: 'Go to Community', onPress: goToStart },
+  seeShop: { label: 'See the Shop', onPress: () => router.replace('/shop') },
   seeSessions: { label: 'Your sessions', onPress: () => router.replace('/your-sessions') },
 };
