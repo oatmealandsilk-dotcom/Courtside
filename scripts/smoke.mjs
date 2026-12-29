@@ -3459,6 +3459,32 @@ const STEPS = [
     after: async (page) => { await page.eval("sessionStorage.removeItem('courtside-needgroup'); true"); },
   },
   {
+    // The new player tutorial (src/components/TourOverlay): its three tips by their buttons, back one, and at the end
+    // the map again, where the app opens.
+    name: 'tutorial',
+    title: 'The tutorial: three tips, back one, and home to the map',
+    async run(page) {
+      await page.goto('/discuss?as=you&tour=1');
+      await page.waitFor({ label: 'Skip tutorial' }, 45000);
+      await page.tap({ label: 'Next tip' });
+      await page.waitFor({ text: 'Swipe to your Feed' }, 15000);
+      await page.waitUntil(() => page.call(() => location.pathname === '/'), 15000, 'the pages to slide to the Feed');
+      await sleep(900); // the tip holds its taps until its slide has played
+      await page.tap({ label: 'Next tip' });
+      await page.waitFor({ text: 'Share your tennis' }, 15000);
+      await sleep(600);
+      await page.tap({ label: 'Previous tip' });
+      await page.waitFor({ text: 'Swipe to your Feed' }, 15000);
+      await sleep(1100);
+      await page.tap({ label: 'Next tip' });
+      await sleep(600);
+      await page.tap({ label: 'Got it' });
+      await page.waitUntil(() => page.call(() => location.pathname === '/discuss'), 15000, 'the tutorial to end on the map');
+      await page.gone({ label: 'Got it' });
+    },
+    expect: [ON_COMMUNITY],
+  },
+  {
     // Oct 18 ("build tracking"): courtsidebase.com/?ref=fb&go=app, in a tab of its own (see checkAppHop).
     name: 'app-link',
     title: 'Website link straight to the iPhone app',
