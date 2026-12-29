@@ -2770,7 +2770,10 @@ const STEPS = [
     },
     expect: [{ text: 'Schedule and invite 4' }, { text: /spots? (is|are) saved for .+ until / }],
     after: async (page) => {
+      // People picked: closing asks first, as with anything written in it (Dec 29).
       await page.tap({ label: 'Close' });
+      await page.waitFor({ text: 'Discard this hit?' });
+      await page.tap({ text: 'Discard' });
       await page.gone({ text: 'Schedule and invite 4' });
       if (PHONE_COMMUNITY) await page.tap({ label: 'Go back' });
       await page.waitFor({ label: 'Community' });
