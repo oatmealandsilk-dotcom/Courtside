@@ -6426,9 +6426,11 @@ export const remote = {
       asks: (asks.data as { requester_id: ID; target_id: ID; created_at: string }[]).map((r) => ({ fromId: r.requester_id, toId: r.target_id, createdAt: r.created_at })),
     };
   },
-  async cancelFollowRequest(me: ID, userId: ID): Promise<'failed' | void> {
-    const { error } = await need().from('follow_requests').delete().match({ requester_id: me, target_id: userId });
+  /** 'none': there was no ask to take back (they had answered it already). */
+  async cancelFollowRequest(me: ID, userId: ID): Promise<'failed' | 'none' | void> {
+    const { data, error } = await need().from('follow_requests').delete().match({ requester_id: me, target_id: userId }).select('target_id');
     if (error) { fail('cancel follow request')(error); return 'failed'; }
+    if (!data?.length) return 'none';
   },
   /** The server adds the follow and clears the ask in one go, as the account being followed. Resolves false when it did not go through. */
   async acceptFollowRequest(requesterId: ID): Promise<boolean> {

@@ -3898,8 +3898,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const fresh = await remote.fetchNotificationsSince(me!, since).catch(() => [] as Notification[]);
     heardNotes(me!, fresh);
     await meet(fresh.map((n) => n.actorId));
-    if (!fresh.length || stateRef.current.currentUserId !== me) return;
-    setState((prev) => {
+    if (stateRef.current.currentUserId !== me) return;
+    if (fresh.length) setState((prev) => {
       const add = fresh.filter((n) => !prev.notifications.some((x) => x.id === n.id));
       if (!add.length) return prev;
       // An answer to an ask for a review: your asks are read again the next time one shows, so
@@ -3910,8 +3910,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // A new invite to a group (migration 181): read the invites, so Join on it (and in Groups) works at once.
     if (fresh.some((n) => n.kind === 'group-invite')) void loadInvitesRef.current?.();
     // An ask to follow you, or a yes to yours, is more than a line in the list: Accept and Decline, and Following in place of
-    // Requested, come with it. As the server has it now, except where something was tapped here meanwhile.
-    const about = [...new Set(fresh.filter((n) => n.kind === 'follow-request' || n.kind === 'follow-accepted').map((n) => n.actorId))];
+    // Requested, come with it. Your own asks still waiting are read each time: a yes given a second time says nothing new.
+    // As the server has it now, except where something was tapped here meanwhile.
+    const about = [...new Set([
+      ...fresh.filter((n) => n.kind === 'follow-request' || n.kind === 'follow-accepted').map((n) => n.actorId),
+      ...stateRef.current.followRequests.filter((r) => r.fromId === me).map((r) => r.toId),
+    ])].slice(0, 100);
     if (!about.length) return;
     const asOf = Date.now();
     const now = await remote.fetchFollowsWith(me!, about).catch(() => null);
@@ -11117,6 +11121,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
           saveSwitch(key, me, waiting, asking, async () => {
             const r = asking ? await remote.sendFollowRequest(me, userId) : await remote.cancelFollowRequest(me, userId);
             refused = r === 'refused';
+            // Nothing to take back: they had said yes meanwhile. You follow them, and the button says so.
+            if (r === 'none') {
+              const now = await remote.fetchFollowsWith(me, [userId]).catch(() => null);
+              if (now?.following.has(userId) && asked.current.get(key)?.on !== true) {
+                setState((prev) => (prev.currentUserId === me ? withFollow(prev, me, userId, true) : prev));
+                showToast({ title: `You’re following${theirName(userId) || ' them'}`, body: 'They had already said yes.', icon: 'checkmark-circle-outline' });
+              }
+              return true;
+            }
             return !r;
           }, (has) => {
             asked.current.delete(key);
