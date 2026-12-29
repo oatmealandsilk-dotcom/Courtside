@@ -272,10 +272,13 @@ function OnboardingSteps() {
   // The narrowest phones (320): "Your game"'s switches keep the plain look's smaller words, and Hand and Backhand share
   // the row evenly, or a browser cuts them short ("Ri…", "Indo…").
   const narrow = windowWidth < 350;
-  const changeTown = (next: string, at: { lat: number; lng: number } | null) => { setLocation(next); setCityAt(at); typedTown.current = next; if (at) { setCardTown(next); if (onePage) Keyboard.dismiss(); } };
+  // Where the town on the card is, kept while its name is being edited: the map stays on it until the box is left.
+  const [townAt, setTownAt] = useState({ name: location, at: cityAt });
+  const changeTown = (next: string, at: { lat: number; lng: number } | null) => { setLocation(next); setCityAt(at); typedTown.current = next; if (at) { setCardTown(next); setTownAt({ name: next, at }); if (onePage) Keyboard.dismiss(); } };
   // The town's own page stands on a map, which answers for a tap on it.
+  const [townMapUp, setTownMapUp] = useState(false);
   const townPicker = useRef<((x: number, y: number, got: (town: number) => void) => void) | null>(null);
-  const { city: mapTown } = useMyCity(onePage && currentUser && cardTown.trim() ? { ...currentUser, location: cardTown.trim(), cityAt: cityAt && location === cardTown ? cityAt : undefined } : null);
+  const { city: mapTown } = useMyCity(onePage && currentUser && cardTown.trim() ? { ...currentUser, location: cardTown.trim(), cityAt: townAt.name === cardTown ? townAt.at ?? undefined : undefined } : null);
   const townCourts = useTownCourts(onePage ? mapTown : null);
   const [skillSystem, setSkillSystem] = useState<'NTRP' | 'UTR'>(existing?.skillSystem === 'UTR' ? 'UTR' : 'NTRP');
   // Joining, the rating starts empty (Oct 5): it used to start at 3.5, and
@@ -945,7 +948,7 @@ function OnboardingSteps() {
       { title: 'Pick your court', lead: 'The surface you play on most.' },
       { title: 'What’s your name?', lead: teen ? 'Your friends find you by it.' : 'It’s how other players know you.' },
       // The town on a map, with its courts, as it is asked for (Dec 25, owner: "push the city more in the sign up to show the map").
-      { title: 'Where do you play?', lead: !near ? 'Search your town, or tap a dot.' : townCourts?.length ? `${townCourts.length === 1 ? '1 place' : `${townCourts.length} places`} to play around ${near}.` : `Your map opens on ${near}.` },
+      { title: 'Where do you play?', lead: !near ? townMapUp ? 'Search your town, or tap a dot.' : 'Search your town.' : townCourts?.length ? `${townCourts.length === 1 ? '1 place' : `${townCourts.length} places`} to play around ${near}.` : `Your map opens on ${near}.` },
       { title: 'What’s your level?', lead: '' },
       { title: 'How do you play?', lead: 'All optional. It shows on your profile.' },
     ][beat];
@@ -1042,8 +1045,8 @@ function OnboardingSteps() {
           title={words.title}
           lead={words.lead}
           onBack={beat > 0 ? beatBack : undefined}
-          behind={page === 'town' ? (top, foot) => <TownMap top={top} foot={foot} at={mapTown} courts={townCourts} picker={townPicker} /> : undefined}
-          bleed={page === 'town' ? <TownTaps picker={townPicker} onPick={changeTown} /> : undefined}
+          behind={page === 'town' ? (top, foot) => <TownMap top={top} foot={foot} at={mapTown} courts={townCourts} picker={townPicker} onReady={() => setTownMapUp(true)} /> : undefined}
+          bleed={page === 'town' ? <TownTaps picker={townPicker} asks={!location.trim()} onPick={changeTown} /> : undefined}
           foot={(under) => (
             <SetupFooter
               edge={under && page !== 'town'}

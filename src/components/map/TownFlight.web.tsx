@@ -28,7 +28,8 @@ export function TownFlight({ setup, at, courts, pad, picker, onReady }: TownFlig
   }, [turn]);
   useEffect(() => { api?.pad(pad); }, [api, pad]);
   useEffect(() => { api?.go(at); }, [api, at]);
-  useEffect(() => { if (courts) api?.courts(courts); }, [api, courts]);
+  // Sent again for each town: two spots close together can share one list, and a new flight clears it.
+  useEffect(() => { if (courts) api?.courts(courts); }, [api, courts, at]);
   useEffect(() => { picker.current = api ? (x, y, got) => got(api.pick(x, y)) : null; return () => { picker.current = null; }; }, [api, picker]);
   return <View ref={box} style={StyleSheet.absoluteFill} />;
 }

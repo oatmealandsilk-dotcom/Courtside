@@ -29,7 +29,8 @@ export function TownFlight({ setup, at, courts, pad, picker, onReady }: TownFlig
   const asked = useRef<((town: number) => void) | null>(null);
   const again = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(again.current), []);
-  const fail = () => { setUp(false); if (turn < TRIES - 1) { clearTimeout(again.current); again.current = setTimeout(() => setTurn((n) => n + 1), 2000 * (turn + 1)); } };
+  // Out of tries, the last one is left as it is: its streets can still come, and it goes on listening.
+  const fail = () => { if (turn < TRIES - 1) { setUp(false); clearTimeout(again.current); again.current = setTimeout(() => setTurn((n) => n + 1), 2000 * (turn + 1)); } };
   // In a page's script: a "<" in a court's name must not end it.
   const json = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
   const html = useMemo(() => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
@@ -47,7 +48,7 @@ ${ENGINE_JS}
   const tell = (js: string) => web.current?.injectJavaScript(`try{${js}}catch(e){}true;`);
   useEffect(() => { if (up) tell(`api.pad(${json(pad)})`); }, [up, pad]);
   useEffect(() => { if (up) tell(`api.go(${json(at)})`); }, [up, at]);
-  useEffect(() => { if (up && courts) tell(`api.courts(${json(courts)})`); }, [up, courts]);
+  useEffect(() => { if (up && courts) tell(`api.courts(${json(courts)})`); }, [up, courts, at]);
   useEffect(() => {
     picker.current = up ? (x, y, got) => { asked.current = got; tell(`post({type:'pick',i:api.pick(${x},${y})})`); } : null;
     return () => { picker.current = null; };

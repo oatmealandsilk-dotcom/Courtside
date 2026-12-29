@@ -40,11 +40,13 @@ export interface TownFlightApi {
   pad: (pad: TownPad) => void;
   /** Which of `towns` is under a tap at x, y of the map, or -1. */
   pick: (x: number, y: number) => number;
+  /** The map is about to go: nothing waiting to happen on it happens. */
+  stop: () => void;
 }
 
 /** `function(map, setup, tell)`: run as the map is made. `tell('ready')` once it has drawn what is on screen. */
 export const TOWN_FLIGHT_JS = `function(map,o,tell){
-var swoop=${SWOOP_JS},at=o.at,list=[],up=false,landed=!!o.at,run=null,raf={},told=false,lights=[];
+var swoop=${SWOOP_JS},at=o.at,list=[],up=false,landed=!!o.at,run=null,raf={},told=false,lights=[],dead=false;
 function look(l){for(var id in l){if(!map.getLayer(id))continue;var r=l[id];
   var paint=function(n,v){map.setPaintProperty(id,n+'-transition',{duration:0,delay:0});map.setPaintProperty(id,n,v)};
   try{if(r.hide){map.setLayoutProperty(id,'visibility','none');continue}
@@ -61,6 +63,7 @@ function shapes(a,more){return{type:'FeatureCollection',features:a.map(function(
 // Each spot grows in on its own moment ('d', 0 to 1), by the map's own feature state: nothing is laid out again.
 function rise(src,ds,ms){cancelAnimationFrame(raf[src]);if(o.still)ms=0;var t0=0,each=ms?320/(ms+320):1;
   function step(t){if(!t0)t0=t;var p=ms?Math.min(1,(t-t0)/(ms+320)):1;
+    if(dead)return;
     ds.forEach(function(d,i){var u=Math.max(0,Math.min(1,(p-d*(1-each))/each));u=1-Math.pow(1-u,3);try{map.setFeatureState({source:src,id:i+1},{up:u})}catch(e){}});
     if(p<1)raf[src]=requestAnimationFrame(step)}
   if(ms)raf[src]=requestAnimationFrame(step);else step(1)}
@@ -92,14 +95,14 @@ function aim(on){if(o.still)return;try{if(on)map.getSource('cs-aim').setData(sha
 function names(on){try{map.setPaintProperty('cs-court-name','text-opacity',on?1:0)}catch(e){}}
 // The town's courts, from its middle outward: a bigger dot for more courts, and the biggest few by name.
 function show(){
-  if(!up||!landed||!at||!list.length)return;
+  if(dead||!up||!landed||!at||!list.length)return;
   var a=apart(list.slice().sort(function(p,q){return q.count-p.count}),o.zoom,22,60),c=flat(at,o.zoom),far=1;
   a.forEach(function(d){d.d=Math.sqrt(Math.pow(d.x-c.x,2)+Math.pow(d.y-c.y,2));if(d.d>far)far=d.d});
   a.sort(function(p,q){return q.n-p.n});
   map.removeFeatureState({source:'cs-courts'});var said={},most=0,box=map.getContainer(),inX=box.clientWidth/2-64,inY=(box.clientHeight-o.pad.top-o.pad.bottom)/2-44;
   map.getSource('cs-courts').setData(shapes(a,function(d,i){var p={r:Math.min(10,3.9+1.3*Math.sqrt(d.n||1)),rank:i};if(most<6&&Math.abs(d.x-c.x)<inX&&Math.abs(d.y-c.y)<inY&&d.name&&d.name!=='Tennis courts'&&d.n>1&&!said[d.name]){said[d.name]=1;most++;p.label=d.name;p.sub=d.n+' courts'}return p}));
   rise('cs-courts',a.map(function(d){return d.d/far}),620);
-  setTimeout(function(){if(landed)names(true)},o.still?0:560);
+  setTimeout(function(){if(landed&&!dead)names(true)},o.still?0:560);
 }
 function clear(){cancelAnimationFrame(raf['cs-courts']);names(false);list=[];try{map.getSource('cs-courts').setData(shapes([],null));map.removeFeatureState({source:'cs-courts'})}catch(e){}}
 function fly(){
@@ -113,7 +116,7 @@ function fly(){
   run=me;var h=swoop(map,{lat:at.lat,lng:at.lng,zoom:o.zoom,still:o.still,up:true,now:true,wait:0,id:1,ms:ms,ease:[0.45,0,0.12,1],pitch:near?18:42,peak:0.4,turn:0,turnPeak:0.5,pull:0,pullEnd:0},function(){});
   if(run===me)run=h;
   // The last of the landing is a drift: the courts come up in it, not after it.
-  setTimeout(function(){if(run===h){landed=true;aim(false);show()}},o.still?0:ms*0.74);
+  setTimeout(function(){if(run===h&&!dead){landed=true;aim(false);show()}},o.still?0:ms*0.74);
 }
 // The ground the flight passes over, asked for as it sets off (the swoop asks for where it lands).
 function under(p){try{var st=map.getStyle(),id,src,z,n,x,y,i;for(id in st.sources){src=map.getSource(id);if(!src||src.type!=='vector'||!src.tiles||!src.tiles.length)continue;
@@ -122,11 +125,12 @@ function under(p){try{var st=map.getStyle(),id,src,z,n,x,y,i;for(id in st.source
 function same(a,b){return a===b||(!!a&&!!b&&a.lat===b.lat&&a.lng===b.lng)}
 map.setPadding({top:o.pad.top,bottom:o.pad.bottom,left:0,right:0});
 map.jumpTo(at?{center:[at.lng,at.lat],zoom:o.zoom}:{center:[o.wide.center.lng,o.wide.center.lat],zoom:o.wide.zoom});
-function ready(){if(told)return;told=true;tell('ready');if(at===null)rise('cs-towns',lights.map(function(d){return Math.max(0,Math.min(1,(d.lng+125)/60))}),900);else rise('cs-towns',lights.map(function(){return 0}),0);show()}
+function ready(){if(told||dead)return;told=true;tell('ready');if(at===null)rise('cs-towns',lights.map(function(d){return Math.max(0,Math.min(1,(d.lng+125)/60))}),900);else rise('cs-towns',lights.map(function(){return 0}),0);show()}
 map.on('style.load',function(){if(up)return;look(o.look);try{build()}catch(e){}up=true;map.once('idle',ready);setTimeout(ready,2500);if(!landed&&at)fly()});
 return{
   go:function(to){if(same(to,at))return;at=to;list=[];if(up)fly();else{landed=!!at;map.jumpTo(at?{center:[at.lng,at.lat],zoom:o.zoom}:{center:[o.wide.center.lng,o.wide.center.lat],zoom:o.wide.zoom})}},
   courts:function(l){list=l||[];if(told)show()},
   pad:function(p){if(p.top===o.pad.top&&p.bottom===o.pad.bottom)return;o.pad=p;var q={top:p.top,bottom:p.bottom,left:0,right:0};if(!map.isMoving())map.easeTo({padding:q,duration:o.still||!told?0:300,essential:true})},
-  pick:function(x,y){if(!up||at)return -1;var best=-1,far=30*30;lights.forEach(function(d){var q=map.project([d.lng,d.lat]),e=Math.pow(q.x-x,2)+Math.pow(q.y-y,2);if(e<far){far=e;best=d.i}});return best}
+  pick:function(x,y){if(!up||at)return -1;var best=-1,far=22*22;lights.forEach(function(d){var q=map.project([d.lng,d.lat]),e=Math.pow(q.x-x,2)+Math.pow(q.y-y,2);if(e<far){far=e;best=d.i}});return best},
+  stop:function(){dead=true;for(var k in raf)cancelAnimationFrame(raf[k]);if(run){var h=run;run=null;if(h.stop)h.stop()}}
 }}`;

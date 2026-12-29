@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Keyboard, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
@@ -48,7 +48,7 @@ export type TownPicker = React.RefObject<((x: number, y: number, got: (town: num
  * the button take, where the map fades into the page (Dec 28, owner: "Screen could be a bit better"; it was a band
  * between them, cut off along a line at its foot).
  */
-export function TownMap({ top, foot, at, courts, picker }: { top: number; foot: number; at: LatLng | null; courts: Court[] | null; picker: TownPicker }) {
+export function TownMap({ top, foot, at, courts, picker, onReady }: { onReady?: () => void; top: number; foot: number; at: LatLng | null; courts: Court[] | null; picker: TownPicker }) {
   const still = useReducedMotion();
   const { theme } = useTheme();
   const { width } = useWindowDimensions();
@@ -77,7 +77,7 @@ export function TownMap({ top, foot, at, courts, picker }: { top: number; foot: 
   return (
     <View style={[StyleSheet.absoluteFill, styles.stage]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
       <Animated.View style={[StyleSheet.absoluteFill, shown]}>
-        <TownFlight setup={setup} at={spot} courts={dots} pad={pad} picker={picker} onReady={() => setReady(true)} />
+        <TownFlight setup={setup} at={spot} courts={dots} pad={pad} picker={picker} onReady={() => { setReady(true); onReady?.(); }} />
       </Animated.View>
       <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: Math.max(0, top - spacing.md), backgroundColor: colors.bg }} />
       <LinearGradient colors={[colors.bg, withAlpha(colors.bg, 0.72), withAlpha(colors.bg, 0.24), clear]} locations={[0, 0.32, 0.7, 1]} style={{ position: 'absolute', left: 0, right: 0, top: Math.max(0, top - spacing.md) - 1, height: MELT }} />
@@ -87,7 +87,7 @@ export function TownMap({ top, foot, at, courts, picker }: { top: number; foot: 
 }
 
 /** The part of the page the map is seen through: a tap on one of its lights picks that town. */
-export function TownTaps({ picker, onPick }: { picker: TownPicker; onPick: (name: string, at: LatLng) => void }) {
+export function TownTaps({ picker, asks, onPick }: { picker: TownPicker; /** The box is empty: a tap answers it. Otherwise it only puts the keyboard away, and what was typed stays. */ asks: boolean; onPick: (name: string, at: LatLng) => void }) {
   return (
     <View style={styles.taps}>
       <Pressable
@@ -98,6 +98,8 @@ export function TownTaps({ picker, onPick }: { picker: TownPicker; onPick: (name
         importantForAccessibility="no"
         style={StyleSheet.absoluteFill}
         onPress={(e) => {
+          Keyboard.dismiss();
+          if (!asks) return;
           // Where on the screen, which the map fills whatever has scrolled over it.
           const { pageX, pageY } = e.nativeEvent;
           picker.current?.(pageX, pageY, (i) => { const p = PLACES[i]; if (p) onPick(p.name, { lat: p.lat, lng: p.lng }); });

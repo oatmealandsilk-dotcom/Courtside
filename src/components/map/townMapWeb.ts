@@ -28,5 +28,5 @@ export async function openTownMap(box: HTMLElement, setup: TownFlightSetup, on: 
   });
   const paint = watch(map, (what) => { if (what === 'fail') on.fail(); });
   const api = run(map, setup, on.ready);
-  return { api, close: () => { paint.stop(); try { map.remove(); } catch { /* already gone */ } holder.remove(); } };
+  return { api, close: () => { api.stop(); paint.stop(); try { map.remove(); } catch { /* already gone */ } holder.remove(); } };
 }
