@@ -32,7 +32,9 @@ export function TrackerProof() {
     try {
       setOn(await actions.setTrackerProof(next));
     } catch (e) {
-      setOn(!next);
+      // The save may have landed and only its answer been lost: ask again before putting the switch back.
+      const now = await actions.fetchTrackerProof();
+      setOn(now ?? !next);
       showToast({ title: e instanceof Error ? e.message : 'That didn’t save. Try again.', icon: 'cloud-offline-outline' });
     } finally {
       setBusy(false);
@@ -46,7 +48,7 @@ export function TrackerProof() {
         <Toggle value={on} onChange={(v) => { void flip(v); }} disabled={busy} accessibilityLabel="Prove hits with my tracker" />
       </View>
       <Text style={styles.text}>
-        Hits you play earn affiliate points. With this on, CourtSide checks whether your watch or band recorded tennis, with a heart rate, during a hit. Our admins see that it was recorded, never your heart rate or times. Without it, a hit still counts for fewer points when you and the other player both log it.
+        Hits you play earn affiliate points. With this on, CourtSide checks whether your watch or band recorded tennis, with a heart rate, during a hit, and on days you post a session or are Up to hit. Our admins see that it was recorded, never your heart rate or times. Turn it off and those points go. Without it, a hit still counts for fewer points when you and the other player both log it.
       </Text>
     </View>
   );

@@ -144,7 +144,7 @@ export default function AdminPoints() {
               </View>
             ))}
             <Text style={styles.foot}>
-              {`Scheduling a hit or tapping I’m in earns nothing until it’s played. Recorded means their tracker, with a heart rate, saw at least 30 minutes of tennis at the time of a hit someone else joined. Without a tracker, both players have to log it: the same person counts once a month, ${month.values.confirmedPerWeek} hits a week at most. Other posts count ${month.values.postsPerWeek} times a week, and comments, messages and likes stop at ${month.values.smallPerWeek} points a week. Months run on US Eastern time. Admins aren’t ranked.`}
+              {`Scheduling a hit or tapping I’m in earns nothing until it’s played. Recorded means their tracker, with a heart rate, saw at least 30 minutes of tennis at the time of a hit someone else joined. It can’t tell who they played, so the same person counts ${month.values.samePersonPerMonth} times a month at most. Without a tracker, both players have to log it: the same person counts once a month, ${month.values.confirmedPerWeek} hits a week at most. Other posts count ${month.values.postsPerWeek} times a week, and comments, messages and likes stop at ${month.values.smallPerWeek} points a week. Months run on US Eastern time, and last month can still change for its first 3 days. Admins aren’t ranked.`}
             </Text>
           </View>
         ) : null}

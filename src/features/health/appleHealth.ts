@@ -159,7 +159,7 @@ export async function readWorkouts(sinceIso: string, opts: { sports?: ('tennis' 
         const hr = await settle(call<HrSample[]>((cb) => h.getHeartRateSamples({ startDate: w.start, endDate: w.end, ascending: true }, cb)));
         // The workout's own watch first; any other source's beats only when it saved none.
         const own = (hr ?? []).filter((s) => s.sourceId === w.sourceId);
-        const picked = own.length ? own : hr ?? [];
+        const picked = own.length ? own : w.tracked === false ? [] : hr ?? []; // typed in by hand: nothing measured it
         const vals = picked.map((s) => s.value).filter((v) => v >= 30 && v <= 250);
         maxHr = vals.length ? Math.round(Math.max(...vals)) : undefined;
         avgHr = vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : undefined;

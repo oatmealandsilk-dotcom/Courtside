@@ -297,7 +297,7 @@ export async function demoAffiliatePoints(month: string): Promise<AffiliatePoint
   const rows = current
     ? [row(a, true, 5, { tracked: 6, confirmed: 1, hosted: 4, sessions: 5, up: 8, posts: 3 }, 14, 60, 41, 40), row(b, false, 3, { confirmed: 3, sessions: 4, up: 6, posts: 2 }, 8, 22, 30, 32), row(c, false, 0, { up: 12, posts: 4 }, 21, 96, 210, 40)]
     : [row(b, false, 4, { confirmed: 4, sessions: 3, up: 5, posts: 1 }, 9, 31, 25, 34), row(a, true, 2, { tracked: 2, hosted: 1, sessions: 2, up: 3, posts: 2 }, 6, 40, 18, 30), row(c, false, 0, {}, 0, 0, 0, 0)].sort((x, y) => y.points - x.points);
-  return { values: { tracked: 50, confirmed: 20, hosted: 10, sessionPost: 20, up: 10, post: 5, comment: 2, message: 1, like: 1, confirmedPerWeek: 2, postsPerWeek: 2, smallPerWeek: 10 }, rows };
+  return { values: { tracked: 50, confirmed: 20, hosted: 10, sessionPost: 20, up: 10, post: 5, comment: 2, message: 1, like: 1, samePersonPerMonth: 4, confirmedPerWeek: 2, postsPerWeek: 2, smallPerWeek: 10 }, rows };
 }
 /** The demo affiliate's "my tracker proves my hits" switch: kept in memory for the tab, off to start. */
 let demoTrackerProof = false;
