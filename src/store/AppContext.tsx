@@ -4467,12 +4467,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
   };
 
   /** Someone signed in just now, on purpose: a Log out still finishing leaves this login alone, even before its account is on screen. */
-  const arrived = () => { loggingOut.current = null; signInTurn.current += 1; };
+  const arrived = (session?: { user: { id: string; email?: string }; refresh_token: string }) => {
+    // Signed back in while that account's Log out was finishing: the listener left its login out of the saved ones.
+    const back = !!session && loggingOut.current?.id === session.user.id;
+    loggingOut.current = null;
+    signInTurn.current += 1;
+    if (back) void rememberAccount({ id: session.user.id, email: session.user.email, refreshToken: session.refresh_token }).then((savedAccounts) => setState(withAccounts(savedAccounts)));
+  };
 
   const signIn = useCallback(async (identity: string, password?: string) => {
     if (isSupabaseConfigured && password !== undefined) {
       const session = await remoteAuth.signIn(identity, password);
-      if (session) { arrived(); await loadRemote(session.user.id, session.user.email); }
+      if (session) { arrived(session); await loadRemote(session.user.id, session.user.email); }
       return;
     }
     const user = await apiSignIn(identity);
@@ -4503,7 +4509,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return;
     }
     const session = await remoteAuth.confirmSignUpCode(email, code);
-    if (session) { arrived(); await loadRemote(session.user.id, session.user.email); }
+    if (session) { arrived(session); await loadRemote(session.user.id, session.user.email); }
   }, [loadRemote, signIn]);
 
   const signUp = useCallback(async (email: string, password: string, name: string, handle: string, birthDate?: string) => {
@@ -4511,7 +4517,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const session = await remoteAuth.signUp(email, password, name, handle, birthDate, invitedBy);
     if (!session) return 'confirm' as const;
     if (session === 'taken') return 'taken' as const;
-    arrived();
+    arrived(session);
     // The birthday typed on the sign-up form is kept before the account
     // opens, so it is never asked for a second time.
     if (birthDate) {
@@ -4528,16 +4534,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // On the web the page has left for Google by now; the auth listener
     // finishes the job when it comes back.
     if (!session) return Platform.OS === 'web';
-    arrived();
+    arrived(session);
     await loadRemote(session.user.id, session.user.email);
     return true;
   }, [loadRemote]);
 
   const signInWithApple = useCallback(async () => {
-    const signedIn = await remoteAuth.signInWithApple();
+    const signedIn = await remoteAuth.signInWithApple(arrived);
     if (!signedIn) return false;
     const { session, name } = signedIn;
-    arrived();
     // The sign-in listener began loading the account (SIGNED_IN) while Apple's sign-in was still
     // finishing, so before Apple's name went on the profile: that load read the stand-in made from
     // the email ("X7k2m9qbzt"), and the setup's Name box showed it (App Review 4.0). Every load
@@ -4635,7 +4640,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       throw err;
     }
-    arrived();
+    arrived(session);
     const was = stateRef.current.currentUserId;
     if (was && was !== session.user.id) noteLeft(was);
     // One account's chat link cards never show for the next.
@@ -4739,8 +4744,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const goes = leaving && isSupabaseConfigured ? { id: leaving, forget: endLogin } : null;
     if (goes) loggingOut.current = goes;
     if (isSupabaseConfigured) void Promise.all([checkedOut, settingsSent, forgetPushToken(), courtsStopped])
-      .finally(() => (signInTurn.current !== turnAt ? undefined : endLogin ? remoteAuth.endSession() : remoteAuth.signOut()))
-      .finally(() => { if (loggingOut.current === goes) loggingOut.current = null; });
+      .finally(() => (signInTurn.current !== turnAt ? undefined : endLogin ? remoteAuth.endSession(() => signInTurn.current === turnAt) : remoteAuth.signOut()))
+      .finally(() => {
+        if (!goes || loggingOut.current !== goes) return;
+        loggingOut.current = null;
+        // Once more: another tab on this account may have saved it again meanwhile.
+        if (goes.forget) void forgetAccount(goes.id).catch(() => undefined);
+      });
     if (endLogin && leaving) void forgetAccount(leaving).catch(() => undefined);
     // Nor this iPhone's own "Workout detected" alerts (build 15, workoutWatch): only signing out
     // stops them, never an open that merely could not read the session (useWorkoutWatch).
@@ -9734,7 +9744,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // The server could not be told: the login still comes off this device.
       const goes = { id: me, forget: true };
       loggingOut.current = goes;
-      void remoteAuth.endSession().finally(() => { if (loggingOut.current === goes) loggingOut.current = null; });
+      const turnAt = signInTurn.current;
+      void remoteAuth.endSession(() => signInTurn.current === turnAt).finally(() => { if (loggingOut.current === goes) loggingOut.current = null; });
     }
     void stopWorkoutWatch();
     const savedAccounts = await forgetAccount(me).catch(() => stateRef.current.savedAccounts);

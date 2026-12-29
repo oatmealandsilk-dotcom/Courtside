@@ -166,6 +166,16 @@ const need = () => {
  * The auth client reads its session from storage every time, so removing it
  * there is enough.
  */
+/** The login kept on this device, as it is stored (never renewed or waited for). */
+async function storedLogin(): Promise<{ access_token: string; refresh_token: string } | null> {
+  const key = (need().auth as unknown as { storageKey?: string }).storageKey;
+  if (!key) return null;
+  try {
+    const raw = Platform.OS === 'web' ? window.localStorage.getItem(key) : await AsyncStorage.getItem(key);
+    const kept = raw ? (JSON.parse(raw) as { access_token?: string; refresh_token?: string }) : null;
+    return kept?.access_token && kept.refresh_token ? { access_token: kept.access_token, refresh_token: kept.refresh_token } : null;
+  } catch { return null; }
+}
 async function forgetLocalSession() {
   const client = need();
   const key = (client.auth as unknown as { storageKey?: string }).storageKey;
@@ -6650,10 +6660,19 @@ export const auth = {
    * account's other phones and computers stay signed in), so its saved token
    * stops working. For a browser, which may be shared (see signOut).
    */
-  async endSession() {
-    // Supabase takes the login off this device even when the server cannot be reached.
-    await need().auth.signOut({ scope: 'local' }).catch(() => undefined);
+  async endSession(still: () => boolean = () => true) {
+    const client = need();
+    // Off this device first, and the server told after (below), so a slow answer holds nothing up.
+    const kept = await storedLogin();
     await forgetLocalSession();
+    // The client is told too, which signs out the site's other tabs. With nothing kept this asks the server nothing.
+    // `still`: nobody has signed in since; once someone has, the login on this device is theirs.
+    await client.auth.initialize().catch(() => undefined);
+    if (still()) { await forgetLocalSession(); await client.auth.signOut({ scope: 'local' }).catch(() => undefined); }
+    // On a client of its own, so it can only ever end the login that was here.
+    const own = kept ? throwawayAuthClient() : null;
+    if (!own || !kept) return;
+    await own.auth.setSession(kept).then(() => own.auth.signOut({ scope: 'local' })).catch(() => undefined);
   },
   /**
    * Signs in as a remembered account from its refresh token, replacing whoever
@@ -6744,7 +6763,7 @@ export const auth = {
    * sheet hands back a signed token, Supabase checks it against the app's
    * bundle id. Apple gives the person's name once, on the first sign-in.
    */
-  async signInWithApple() {
+  async signInWithApple(signedIn?: (session: AuthSession) => void) {
     const client = need();
     const rawNonce = Crypto.randomUUID();
     const hashedNonce = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, rawNonce);
@@ -6755,6 +6774,8 @@ export const auth = {
     if (!cred.identityToken) throw new Error('Apple did not finish logging you in.');
     const { data, error } = await client.auth.signInWithIdToken({ provider: 'apple', token: cred.identityToken, nonce: rawNonce });
     if (error) throw new Error(error.message);
+    // The login is on this device from here on; the name below takes a few more trips.
+    if (data.session) signedIn?.(data.session);
     const name = [cred.fullName?.givenName, cred.fullName?.familyName].filter(Boolean).join(' ').trim();
     if (name && !data.user?.user_metadata?.name) await client.auth.updateUser({ data: { name } }).catch(() => undefined);
     // The profile was made by the sign-up step before Apple's name could reach it, from the
