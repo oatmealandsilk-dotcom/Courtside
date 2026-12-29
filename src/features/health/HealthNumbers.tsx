@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { PickBox } from '@/components/PickEase';
 
 import type { DailyHealth } from '@/data/types';
 import * as haptics from '@/lib/haptics';
@@ -115,7 +116,7 @@ export function HealthNumbers({ history }: { history: DailyHealth[] }) {
             <Pressable key={d.key} accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={`${dayWords(d)}: ${v ? metric.show(v) : 'nothing measured'}`}
               onPress={() => { haptics.tap(); setDayKey(d.key); }} style={({ pressed }) => [styles.col, pressed && styles.pressed]}>
               <View style={styles.track}>
-                <View style={[styles.bar, v ? { height: `${Math.max(6, Math.round((v / top) * 100))}%` } : styles.barNone, v && on ? styles.barOn : null]} />
+                <PickBox style={[styles.bar, v ? { height: `${Math.max(6, Math.round((v / top) * 100))}%` } : styles.barNone, v && on ? styles.barOn : null]} />
               </View>
               <Text style={[styles.letter, on && styles.letterOn]} maxFontSizeMultiplier={TextScale.CARD}>{d.when.toLocaleDateString(undefined, { weekday: 'narrow' })}</Text>
             </Pressable>

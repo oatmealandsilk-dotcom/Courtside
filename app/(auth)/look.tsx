@@ -1,5 +1,6 @@
 import React, { useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { PickBox } from '@/components/PickEase';
 import { router } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
@@ -88,7 +89,7 @@ export default function LookStep() {
             onPress={() => choose(look)}
             style={({ pressed }) => [styles.choice, pressed && styles.pressed]}
           >
-            <View style={[styles.ring, on && styles.ringOn]}>
+            <PickBox style={[styles.ring, on && styles.ringOn]}>
               {look === 'phone' ? (
                 <View style={styles.shotClip}>
                   <Shot theme={lightCourt} />
@@ -98,7 +99,7 @@ export default function LookStep() {
               ) : (
                 <View style={styles.shotClip}><Shot theme={look === 'dark' ? 'night' : lightCourt} /></View>
               )}
-            </View>
+            </PickBox>
             <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={[styles.label, on && styles.labelOn]}>{label}</Text>
           </Pressable>
         );

@@ -28,7 +28,7 @@ export default function ChallengeScreen() {
   // until then the button says so (and waits), so it is not entered twice.
   const posting = useTagPosting(challenge.tag);
   return (
-    <Screen title={challenge.title} onBack={() => goBack()} fill={noBoxes(47) && !entries.length}>
+    <Screen title={challenge.title} compactTitle onBack={() => goBack()} fill={noBoxes(47) && !entries.length}>
       <View style={[styles.body, noBoxes(47) && !entries.length && styles.plainBody]}>
         <View style={styles.head}>
           <View style={styles.eyebrow}>

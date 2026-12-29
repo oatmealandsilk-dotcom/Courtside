@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Press } from '@/components/Press';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
@@ -72,9 +73,9 @@ function Known({ system, rating, onSystem, onRating }: { system: System; rating:
     <View>
       <View style={styles.systems} accessibilityRole="radiogroup" aria-label="Rating system">
         {(['NTRP', 'UTR'] as const).map((s) => (
-          <Pressable key={s} accessibilityRole="radio" accessibilityState={{ checked: s === system }} aria-checked={s === system} accessibilityLabel={s} onPress={() => onSystem(s)} style={[styles.system, { borderColor: s === system ? CREAM : 'transparent' }]}>
+          <Press key={s} accessibilityRole="radio" accessibilityState={{ checked: s === system }} aria-checked={s === system} accessibilityLabel={s} onPress={() => onSystem(s)} style={[styles.system, { borderColor: s === system ? CREAM : 'transparent' }]}>
             <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.systemText, { color: s === system ? CREAM : withAlpha(CREAM, 0.6) }]}>{s}</Text>
-          </Pressable>
+          </Press>
         ))}
       </View>
       <View style={styles.known}>
@@ -193,7 +194,7 @@ export function TapPick({ count, title, startAt, system, rating, picked, years, 
         </Animated.View>
       </ScrollView>
       <View style={[styles.bar, { top: space.header - spacing.sm }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={8} onPress={() => { if (!early()) back(); }} style={styles.back}><Ionicons name="chevron-back" size={24} color={CREAM} /></Pressable>
+        <Press accessibilityRole="button" accessibilityLabel="Back" hitSlop={8} onPress={() => { if (!early()) back(); }} style={styles.back}><Ionicons name="chevron-back" size={24} color={CREAM} /></Press>
         {count ? <AskProgress count={count} onPhoto /> : null}
         <View style={{ width: 44 }} />
       </View>

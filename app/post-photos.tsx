@@ -59,7 +59,7 @@ export default function PostPhotos() {
   const had = useRef(false);
 
   // Not here yet (the alert opened the app): asked for once; until the answer, a spinner.
-  const [looked, setLooked] = useState<'gone' | 'failed' | null>(null);
+  const [looked, setLooked] = useState<'gone' | 'failed' | null>(id ? null : 'gone');
   useEffect(() => {
     if (!ready || post || looked || !id) return undefined;
     let on = true;
@@ -155,7 +155,7 @@ export default function PostPhotos() {
   if (!post || !mine || (post.autoLogged && !setUp)) {
     return (
       <Screen title="Photos" compactTitle onBack={leave}>
-        {post && !mine ? <EmptyState icon="lock-closed-outline" title="Only the person who posted this can change it" />
+        {post && !mine ? <EmptyState icon="lock-closed-outline" title="Only the person who posted this can change it" action={{ label: 'See the post', onPress: () => router.replace(`/post/${post.id}`) }} />
           : looked === 'failed' && !post ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load this post" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => setLooked(null) }} />
           : looked && !post ? <EmptyState icon="lock-closed-outline" title="This post isn’t available" body="It may have been deleted." action={wayOn.browseFeed} />
           : <View style={styles.wait}><CourtSpinner size={28} /></View>}

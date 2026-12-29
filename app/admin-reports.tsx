@@ -18,7 +18,7 @@ import { isSupabaseConfigured } from '@/lib/supabase';
 import { GroupAvatar, groupName } from '@/features/messages/groups';
 import { ChatPhotoImage, PhotoViewer } from '@/features/messages/ChatPhotoViews';
 import { confirm } from '@/lib/confirm';
-import { relativeTime } from '@/lib/format';
+import { relativeAgo, relativeTime } from '@/lib/format';
 import { reasonLabel } from '@/features/moderation/reasons';
 import type { ChatPhoto, ID, TakedownKind, User } from '@/data/types';
 import { useApp } from '@/store/AppContext';
@@ -495,7 +495,7 @@ function SavedCopy({ chat, copies, flagged, styles, users, onOpenPhotos }: {
         <View key={`${c.messageId ?? 'm'}-${c.why}-${i}`} style={styles.chatItem}>
           <Text style={styles.chatLine}>
             <Text style={styles.chatWho}>{firstName(c.senderId)}</Text>
-            <Text style={styles.muted}>{` · ${WHY[c.why]}${c.sentAt ? ` · sent ${relativeTime(c.sentAt)}` : ''}  `}</Text>
+            <Text style={styles.muted}>{` · ${WHY[c.why]}${c.sentAt ? ` · sent ${relativeAgo(c.sentAt)}` : ''}  `}</Text>
             {chatLineWords(c.kind, c.body, c.photos?.length)}
           </Text>
           {c.photos?.length ? (

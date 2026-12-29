@@ -1,6 +1,7 @@
 import { PRESS_DIM } from '@/theme/press';
 import React, { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Animated, Pressable, ScrollView, StyleSheet, Switch, Text, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { PickBox } from '@/components/PickEase';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -475,7 +476,7 @@ export default function ShareSession() {
       <Screen {...header} compactTitle bar={false}>
         {/* Opened from a link while the app is still loading: wait for it before saying it is gone. */}
         {!ready ? <View style={styles.wait}><CourtSpinner size={28} /></View> : (
-          <EmptyState icon="image-outline" title="This session is not here anymore" body="It may have been deleted, or it is not yours to share." action={wayOn.seeSessions} />
+          <EmptyState icon="image-outline" title="This session isn’t available" body="It may have been deleted, or it isn’t yours to share." action={wayOn.seeSessions} />
         )}
       </Screen>
     );
@@ -540,7 +541,7 @@ export default function ShareSession() {
                   return (
                     <Press key={d.key} accessibilityRole="tab" accessibilityState={{ selected: on }} aria-selected={on} onPress={() => goTo(i)} style={[styles.design, six && { paddingHorizontal: namesPad }]}>
                       <Text maxFontSizeMultiplier={namesScale} style={[styles.designText, on && styles.designTextOn]}>{d.label}</Text>
-                      <View style={[styles.designDot, on && styles.designDotOn]} />
+                      <PickBox style={[styles.designDot, on && styles.designDotOn]} />
                     </Press>
                   );
                 })}
@@ -575,10 +576,10 @@ export default function ShareSession() {
                       // The website reads only the aria form (react-native-web drops accessibilityState).
                       aria-checked={on}
                       onPress={() => { if (!on) { haptics.tap(); setPaint(p.name); } }}
-                      style={({ pressed }) => [styles.paint, pressed && styles.pressed]}
+                      style={({ pressed }) => [styles.paint, windowW < 360 && { width: 38 }, pressed && styles.pressed]}
                     >
                       {/* The court's own card colour, with its lettering's colour in the middle; Clear, the checkerboard that means see-through. */}
-                      <View style={[styles.paintRing, on && styles.paintRingOn]}>
+                      <PickBox style={[styles.paintRing, on && styles.paintRingOn]}>
                         {dot ? (
                           <View style={[styles.paintDot, { backgroundColor: dot.cardFill }]}>
                             <View style={[styles.paintInner, { backgroundColor: dot.cardFigure }]} />
@@ -588,7 +589,7 @@ export default function ShareSession() {
                             <Checker check={4} light />
                           </View>
                         )}
-                      </View>
+                      </PickBox>
                     </Pressable>
                   );
                 })}

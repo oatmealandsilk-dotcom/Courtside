@@ -24,15 +24,16 @@ export default function WhoPlayedSheet() {
   const [request] = useState(() => peekWhoPlayed());
   const [players, setPlayers] = useState<SessionPlayer[]>(request?.players ?? []);
   const [text, setText] = useState(request?.text ?? '');
+  const [contentH, setContentH] = useState(0);
   const [closeSignal, setCloseSignal] = useState(0);
   const close = () => setCloseSignal((n) => n + 1);
   const { scroller, onScroll, reveal } = useKeyboardReveal();
   useEffect(() => () => { if (request) clearWhoPlayed(request); }, [request]);
   const done = () => { request?.onDone(players, text); close(); };
   return (
-    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.62} header={<SheetTitle title="Who was there" line={request ? undefined : 'Open this from the post you’re writing'} onClose={close} />}>
+    <DragSheet fitContent contentHeight={!request && contentH ? contentH : undefined} closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.62} header={<SheetTitle title="Who was there" line={request ? undefined : 'Open this from the post you’re writing'} onClose={close} />}>
       <KeyboardScrollContext.Provider value={reveal}>
-        <ScrollView ref={scroller} onScroll={onScroll} scrollEventThrottle={32} contentContainerStyle={formBody} keyboardShouldPersistTaps="handled">
+        <ScrollView ref={scroller} onScroll={onScroll} scrollEventThrottle={32} contentContainerStyle={formBody} onContentSizeChange={(_, h) => setContentH(Math.ceil(h))} keyboardShouldPersistTaps="handled">
           {request ? (
             <>
               <WhoYouPlayed kind={request.kind} players={players} onPlayers={setPlayers} text={text} onText={setText} search={sessionTagsReady} suggested={request.suggested} status={request.status} declined={request.declined} closed={request.closed} />

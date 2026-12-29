@@ -166,6 +166,18 @@ const need = () => {
  * The auth client reads its session from storage every time, so removing it
  * there is enough.
  */
+/** The login kept on this device, as it is stored (never renewed or waited for). */
+async function storedLogin(): Promise<{ access_token: string; refresh_token: string } | null> {
+  const key = (need().auth as unknown as { storageKey?: string }).storageKey;
+  if (!key) return null;
+  try {
+    const raw = Platform.OS === 'web' ? window.localStorage.getItem(key) : await AsyncStorage.getItem(key);
+    const kept = raw ? (JSON.parse(raw) as { access_token?: string; refresh_token?: string }) : null;
+    return kept?.access_token && kept.refresh_token ? { access_token: kept.access_token, refresh_token: kept.refresh_token } : null;
+  } catch { return null; }
+}
+/** Logins logged out of since the app opened, by their refresh token: a save still on its way when they went must not put one back. */
+const goneLogins = new Set<string>();
 async function forgetLocalSession() {
   const client = need();
   const key = (client.auth as unknown as { storageKey?: string }).storageKey;
@@ -2533,11 +2545,14 @@ export const remote = {
 
   /** Leaving a group. True when it took (false: you are still in it). */
   /**
-   * Joins a group's own chat, starting it if nobody has (migration 273); its id. Throws the server's word:
+   * Your way into a group's own chat, starting it if there is none (migration 273); its id. `teenOk`: the page this was
+   * tapped on said that everyone in the group can message you there, which lets a teen in with people they don't follow
+   * (migration 283; before it, the older function and its rule). Throws the server's word:
    * 'not_member', 'suspended', 'teen_closed', 'blocked', 'group_full', or 'not_ready' before 273.
    */
-  async openGroupChat(groupId: ID): Promise<ID> {
-    const { data, error } = await need().rpc('open_feed_group_chat', { g: groupId });
+  async openGroupChat(groupId: ID, teenOk: boolean): Promise<ID> {
+    let { data, error } = await need().rpc('join_feed_group_chat', { g: groupId, teen_ok: teenOk });
+    if (error && missingFunction(error)) ({ data, error } = await need().rpc('open_feed_group_chat', { g: groupId }));
     if (error) throw new Error(missingFunction(error) ? 'not_ready' : /not_member|suspended|teen_closed|blocked|group_full|age_rule_limit/.exec(error.message)?.[0] ?? 'failed');
     return data as string;
   },
@@ -6640,17 +6655,40 @@ export const auth = {
     // Supabase's own sign-out ends it there too, which threw away the token
     // the sign-in screen keeps for this account, and tapping the account
     // then failed with "Invalid Refresh Token".
+    const kept = await storedLogin();
+    if (kept) goneLogins.add(kept.refresh_token);
     await forgetLocalSession();
+  },
+  /**
+   * A change to the account (its email, its agreement) writes the whole login back once the server answers, even one
+   * logged out of meanwhile. True when this is such a login, which is then taken off the device again.
+   */
+  putBackAfterLogOut(session: { refresh_token: string }): boolean {
+    if (!goneLogins.has(session.refresh_token)) return false;
+    void storedLogin().then((kept) => (kept && goneLogins.has(kept.refresh_token) ? forgetLocalSession() : undefined));
+    return true;
   },
   /**
    * Logs out and ends this login on the server too (only this one: the
    * account's other phones and computers stay signed in), so its saved token
    * stops working. For a browser, which may be shared (see signOut).
    */
-  async endSession() {
-    // Supabase takes the login off this device even when the server cannot be reached.
-    await need().auth.signOut({ scope: 'local' }).catch(() => undefined);
+  async endSession(still: () => boolean = () => true) {
+    const client = need();
+    // Off this device first, and the server told after (below), so a slow answer holds nothing up.
+    const kept = await storedLogin();
+    if (kept) goneLogins.add(kept.refresh_token);
     await forgetLocalSession();
+    // The client is told too, which signs out the site's other tabs. With nothing kept this asks the server nothing.
+    // `still`: nobody has signed in since; once someone has, the login on this device is theirs.
+    await client.auth.initialize().catch(() => undefined);
+    if (still()) { await forgetLocalSession(); await client.auth.signOut({ scope: 'local' }).catch(() => undefined); }
+    // On a client of its own, so it can only ever end the login that was here.
+    const own = kept ? throwawayAuthClient() : null;
+    if (!own || !kept) return;
+    const told = await own.auth.admin.signOut(kept.access_token, 'local').then(({ error }) => !error, () => false);
+    // Refused, as for a login an hour old: renewed first, then ended.
+    if (!told) await own.auth.setSession(kept).then(() => own.auth.signOut({ scope: 'local' })).catch(() => undefined);
   },
   /**
    * Signs in as a remembered account from its refresh token, replacing whoever
@@ -6741,7 +6779,7 @@ export const auth = {
    * sheet hands back a signed token, Supabase checks it against the app's
    * bundle id. Apple gives the person's name once, on the first sign-in.
    */
-  async signInWithApple() {
+  async signInWithApple(signedIn?: (session: AuthSession) => void) {
     const client = need();
     const rawNonce = Crypto.randomUUID();
     const hashedNonce = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, rawNonce);
@@ -6752,6 +6790,8 @@ export const auth = {
     if (!cred.identityToken) throw new Error('Apple did not finish logging you in.');
     const { data, error } = await client.auth.signInWithIdToken({ provider: 'apple', token: cred.identityToken, nonce: rawNonce });
     if (error) throw new Error(error.message);
+    // The login is on this device from here on; the name below takes a few more trips.
+    if (data.session) signedIn?.(data.session);
     const name = [cred.fullName?.givenName, cred.fullName?.familyName].filter(Boolean).join(' ').trim();
     if (name && !data.user?.user_metadata?.name) await client.auth.updateUser({ data: { name } }).catch(() => undefined);
     // The profile was made by the sign-up step before Apple's name could reach it, from the

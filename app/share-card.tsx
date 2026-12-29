@@ -76,11 +76,11 @@ export default function ShareCardScreen() {
     return (
       <Screen title="Share as image" compactTitle onBack={() => goBack()} bar={false}>
         {!post ? (
-          <EmptyState icon="image-outline" title="This post is not here anymore" body="It may have been deleted or archived." action={wayOn.browseFeed} />
+          <EmptyState icon="image-outline" title="This post isn’t available" body="It may have been deleted or archived." action={wayOn.browseFeed} />
         ) : open === null ? (
           <View style={styles.wait}><CourtSpinner size={28} /></View>
         ) : (
-          <EmptyState icon="lock-closed-outline" title="This post stays on CourtSide" body={post.groupId ? 'It was shared with a group only.' : 'Only posts from public accounts can be shared as an image.'} />
+          <EmptyState icon="lock-closed-outline" title="This post stays on CourtSide" body={post.groupId ? 'It was shared with a group only.' : 'Only posts from public accounts can be shared as an image.'} action={{ label: 'Back to the post', onPress: () => goBack(`/post/${post.id}`) }} />
         )}
       </Screen>
     );

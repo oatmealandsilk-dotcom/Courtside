@@ -1,6 +1,7 @@
 import { PRESS_DIM } from '@/theme/press';
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { PickBox } from '@/components/PickEase';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar, Toggle } from '@/components/ui';
@@ -111,9 +112,9 @@ export function InviteRow({ picked, onPicked, first }: { picked: ID[]; onPicked:
             <Pressable key={u.id} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={`Invite ${u.name}${locked ? '. Can’t message yet' : ''}`}
               onPress={() => { void toggle(u); }} style={({ pressed }) => [styles.face, pressed && styles.pressed]}>
               <View>
-                <View style={[styles.ring, on && styles.ringOn]}>
+                <PickBox style={[styles.ring, on && styles.ringOn]}>
                   <Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={48} style={locked ? { opacity: 0.45 } : undefined} />
-                </View>
+                </PickBox>
                 {on ? <View style={styles.tick}><Ionicons name="checkmark" size={12} color={colors.brandInk} /></View> : null}
                 {locked ? <View style={styles.lock}><Ionicons name="lock-closed" size={10} color={colors.textMuted} /></View> : null}
               </View>
@@ -134,13 +135,13 @@ export function GroupsCard({ on, onChange, count }: { on: boolean; onChange: (on
   return (
     <Pressable accessibilityRole="switch" accessibilityState={{ checked: on }} accessibilityLabel="My groups" accessibilityHint={line}
       onPress={() => { (on ? haptics.untap : haptics.tap)(); onChange(!on); }} style={({ pressed }) => [styles.group, styles.option, pressed && styles.pressed]}>
-      <View style={[styles.optionIcon, on && styles.optionIconOn]}><Ionicons name="people-circle-outline" size={19} color={on ? colors.brand : colors.textMuted} /></View>
+      <PickBox style={[styles.optionIcon, on && styles.optionIconOn]}><Ionicons name="people-circle-outline" size={19} color={on ? colors.brand : colors.textMuted} /></PickBox>
       <View style={styles.optionBody}>
         <View style={styles.words}>
           <Text style={styles.title}>My groups</Text>
           <Text style={styles.line}>{line}</Text>
         </View>
-        <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <Toggle value={on} onChange={onChange} />
         </View>
       </View>

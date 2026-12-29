@@ -200,9 +200,9 @@ export default function Peek() {
             {!near && areas.length > 1 ? (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.areas}>
                 {[null, ...areas].map((a) => (
-                  <Pressable key={a ?? 'all'} accessibilityRole="button" accessibilityState={{ selected: area === a }} onPress={() => setArea(a)} style={[styles.pill, area === a && styles.pillOn]}>
+                  <Press key={a ?? 'all'} accessibilityRole="button" accessibilityState={{ selected: area === a }} onPress={() => setArea(a)} style={[styles.pill, area === a && styles.pillOn]}>
                     <Text style={[styles.pillText, area === a && styles.pillOnText]}>{a ?? 'Everywhere'}</Text>
-                  </Pressable>
+                  </Press>
                 ))}
               </ScrollView>
             ) : null}

@@ -15,7 +15,7 @@ import type { Post } from '@/data/types';
 import { remote, type ComebackWeek, type FirstDayStats, type FirstMove, type NewPlayer } from '@/data/remote';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { goBack } from '@/lib/goBack';
-import { relativeTime } from '@/lib/format';
+import { relativeAgo, relativeTime } from '@/lib/format';
 import { show as showToast } from '@/lib/toast';
 import { confirmUnfollow } from '@/lib/confirm';
 import { useApp } from '@/store/AppContext';
@@ -146,7 +146,7 @@ function NewThisWeek({ players, longer, onLonger }: { players: NewPlayer[]; long
               <View style={styles.words}>
                 <Text style={styles.name} numberOfLines={1}>{user.name}</Text>
                 <Text style={styles.meta} numberOfLines={1}>{[`@${user.handle}`, user.location.split(',')[0] || null].filter(Boolean).join(' · ')}</Text>
-                <Text style={styles.body} numberOfLines={1}>{posted ? `Joined ${relativeTime(joinedAt)} · posted` : `Joined ${relativeTime(joinedAt)}`}</Text>
+                <Text style={styles.body} numberOfLines={1}>{posted ? `Joined ${relativeAgo(joinedAt)} · posted` : `Joined ${relativeAgo(joinedAt)}`}</Text>
               </View>
               <View style={styles.buttons}>
                 <FollowPill small following={followingIds.includes(user.id)} userId={user.id} onPress={() => follow(user.id)} name={user.name.split(' ')[0]} />
@@ -265,7 +265,7 @@ const styleDefinitions = StyleSheet.create({
   headingAlone: { paddingBottom: spacing.sm },
   sub: { ...typography.small, color: colors.textMuted, lineHeight: 19, paddingBottom: spacing.md },
   buttons: { alignItems: 'flex-end', gap: 6 },
-  hiQuiet: { height: 28, paddingHorizontal: 12, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
+  hiQuiet: { height: 28, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   hiQuietText: { ...typography.smallStrong, color: colors.text },
   teen: { ...typography.caption, letterSpacing: 0, color: colors.textFaint, height: 28, lineHeight: 28 },
   longer: { alignSelf: 'flex-start', paddingTop: spacing.sm },

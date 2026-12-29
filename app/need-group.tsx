@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AppState, StyleSheet, Text, View } from 'react-native';
+import { Fold } from '@/components/ui/Fold';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -43,11 +44,11 @@ export default function NeedGroupPage() {
 
   useEffect(() => {
     const look = () => { if (AppState.currentState !== 'background') void actions.loadFeedGroups(); };
-    void actions.loadPracticeGroup();
+    if (currentUserId) void actions.loadPracticeGroup();
     const t = setInterval(look, LOOK_EVERY_MS);
     const sub = AppState.addEventListener('change', (s) => { if (s === 'active') look(); });
     return () => { clearInterval(t); sub.remove(); };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // In: on to picking their days, or into the app where the database has no practice groups yet.
   useEffect(() => {
@@ -87,7 +88,8 @@ export default function NeedGroupPage() {
         </View>
         <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>{day ? `Join a practice group by ${day}` : 'Join a practice group to keep playing'}</Text>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>{day ? 'From then on, CourtSide only opens for people in a group. You need at least one other person in yours.' : 'Everyone on CourtSide plays with a group now. You need at least one other person in yours.'}</Text>
-        {feedGroupInvites.length ? <GroupInvitesSection /> : null}
+        {/* The last one answered folds away, as on Groups, and the buttons glide up. */}
+        <Fold open={feedGroupInvites.length > 0} gap={spacing.md}><GroupInvitesSection invites={feedGroupInvites} /></Fold>
         {solo
           ? <Button label="Share my invite link" onPress={() => { void share(); }} full />
           : <Button label="Start a practice group" onPress={() => { void start(); }} loading={busy} disabled={busy} full />}

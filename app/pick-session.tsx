@@ -48,10 +48,12 @@ export default function PickSession() {
   // go on, and posting would not go through just then anyway.
   const [checked, setChecked] = useState(false);
   useEffect(() => {
+    // Opened from a link or reloaded, the page is up before the account is known: it waits for it.
+    if (!currentUserId) return undefined;
     let on = true;
     void actions.loadMySessionPosts().finally(() => { if (on) setChecked(true); });
     return () => { on = false; };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const list = useMemo(() => recentSessions({ me: currentUserId, sessions, activities: detectedActivities, flags }), [currentUserId, sessions, detectedActivities, flags]);
   const posted = useMemo(() => postedIndex(posts, currentUserId), [posts, currentUserId]);
@@ -91,7 +93,7 @@ export default function PickSession() {
   // Said once, under the title, where it is read before a row is tapped.
   const unlogged = list.some((p) => needsLogging(p) && !postOf(p, posted));
   const header = unlogged
-    ? <SheetTitle title="Add session stats" line="Your last two weeks. Adding one you haven’t logged logs it too, for your streak." lines={2} onClose={close} />
+    ? <SheetTitle title="Add session stats" line="Your last two weeks. Adding one you haven’t logged logs it too." lines={2} onClose={close} />
     : <SheetTitle title="Add session stats" line="Your sessions from the last two weeks" onClose={close} />;
 
   return (

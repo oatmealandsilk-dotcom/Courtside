@@ -1,6 +1,7 @@
 import { PRESS_DIM } from '@/theme/press';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { PickBox } from '@/components/PickEase';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar, Field } from '@/components/ui';
@@ -34,8 +35,8 @@ const firstName = (u: User) => u.name.trim().split(/\s+/)[0] || u.handle;
  * CourtSide: it stays in your log, for your eyes only, as it always has.
  *
  * The people picked are asked to accept; their name goes on a post only once
- * they do. From "How was the hit?", the people from the hit are offered
- * first. Before the server can tag (`search` off), it is the free-text box alone.
+ * they do. From "How was the hit?", the people from the hit are picked
+ * already (features/hits/useHitPlayers) and first in the list. Before the server can tag (`search` off), it is the free-text box alone.
  *
  * Opened again on a session already logged (`status`), each person says
  * where their tag stands: asked (quietly), or accepted (a tick; their side is fixed,
@@ -273,7 +274,7 @@ export function WhoYouPlayed({ kind, players, onPlayers, text, onText, search, s
                   <Text style={styles.sub} numberOfLines={1}>@{user.handle}{sub ? ` · ${sub}` : ''}</Text>
                 </View>
                 {lockedOut ? <Ionicons name="lock-closed-outline" size={16} color={colors.textFaint} />
-                  : <View style={[styles.check, on && styles.checkOn]}>{on ? <Ionicons name="checkmark" size={15} color={colors.brandInk} /> : <Ionicons name="add" size={16} color={colors.brand} />}</View>}
+                  : <PickBox style={[styles.check, on && styles.checkOn]}>{on ? <Ionicons name="checkmark" size={15} color={colors.brandInk} /> : <Ionicons name="add" size={16} color={colors.brand} />}</PickBox>}
               </Pressable>
             );
           })}

@@ -1,17 +1,20 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { PickBox } from '@/components/PickEase';
 import { Press } from '@/components/Press';
 import { TextBox } from '@/components/ui/TextBox';
 import { TileCover } from '@/components/TileCover';
 import { router, useLocalSearchParams } from 'expo-router';
+import Reanimated, { FadeIn } from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { Image as ExpoImage } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 
 import { DragSheet } from '@/components/DragSheet';
 import { HitGlyph } from '@/components/HitGlyph';
 import { copyLink, shareOutside, shareToWhatsApp } from '@/lib/shareOutside';
-import { Avatar, Button, quietTintFor } from '@/components/ui';
+import { Avatar, Button } from '@/components/ui';
 import { initials } from '@/lib/format';
 import type { ShareItem, User } from '@/data/types';
 import { isLocalMedia } from '@/data/remote';
@@ -31,16 +34,18 @@ import { courtShareText, hitShareText, postShareText, profileShareText, question
 import { isMapCourtId } from '@/features/places/courtName';
 import { corner, inputCorner } from '@/theme/look';
 import { goBack } from '@/lib/goBack';
+import { notKnownAdult } from '@/features/players/age';
+import { useGroupCovers } from '@/features/groups/useGroupCovers';
 import { useFindable } from '@/features/people/findable';
 import { TextAction } from '@/components/plain/Plain';
 
 /**
  * Instagram's Send sheet, CourtSide's way (Oct 22, owner picked B): a
  * "Send to" title with a round close, one quiet line saying what is being
- * sent, a search, and one grid of faces three across (your recent chats
- * first, groups and hit chats included, then people) with a tick on each
+ * sent, a search, and one grid of faces three across (your groups
+ * first, then recent chats, hit chats included, then people) with a tick on each
  * pick. Search finds people by name or @handle and groups by their name or
- * anyone in them. Nobody picked: a row of round ways out of the app (Copy
+ * anyone in them. Nobody picked: a row of plain ways out of the app (Copy
  * link, WhatsApp, More = the phone's own share sheet). Someone picked: a
  * message box and Send, which puts the item in every chat picked: each group
  * gets it in the group, each person in your one-to-one chat with them.
@@ -62,6 +67,8 @@ const RECENT_SHOWN = 16;
 const PEOPLE_SHOWN = 40;
 /** Faces this big, always three across. */
 const FACE = 64;
+/** A group with no picture yet: black in every theme, as a photo would be, under white words (onMedia). */
+const CARD_BLACK = '#141517';
 /** The message box: one line (40 high) growing to four as you type. */
 const NOTE_MIN = 40;
 const NOTE_MAX = 104;
@@ -70,8 +77,9 @@ type Kind = 'post' | 'question' | 'profile' | 'hit-request' | 'court' | 'message
 const KINDS: Kind[] = ['post', 'question', 'profile', 'hit-request', 'court', 'message'];
 
 /**
- * Somewhere to send it. `c:<id>` is a group, by its chat; `u:<id>` is a
- * person, whose one-to-one chat it lands in (made if there is none yet), so
+ * Somewhere to send it. `g:<id>` is one of your groups (the kind with a feed),
+ * whether or not you are in its chat yet; `c:<id>` is any other group chat, by
+ * its chat; `u:<id>` is a person, whose one-to-one chat it lands in (made if there is none yet), so
  * someone you already talk to is never listed twice.
  */
 interface Target {
@@ -86,6 +94,8 @@ interface Target {
   photoUrl?: string;
   /** Someone who only gets messages from people they follow, and doesn't follow you. */
   locked?: boolean;
+  /** Your group, when you are a teen who hasn't joined its chat: joining is your own tap, on the group's page. */
+  joinFirst?: boolean;
   /** A hit's chat, a day after the hit: only a search finds it here, as in Messages (features/hits/pastHits). */
   past?: boolean;
 }
@@ -97,7 +107,7 @@ export default function ShareSheet() {
   const kind: Kind = KINDS.includes(params.kind as Kind) ? (params.kind as Kind) : 'post';
   const id = params.id ?? '';
 
-  const { users, posts, questions, hitRequests, messages, conversations, currentUserId, followingIds, feedGroups, actions } = useApp();
+  const { users, posts, questions, hitRequests, messages, conversations, currentUserId, currentUser, followingIds, feedGroups, feedGroupsOn, actions } = useApp();
   // Who can be offered: search's own rule (never you, anyone blocked either way, or a suspended account).
   const { findable } = useFindable();
   const [selected, setSelected] = useState<string[]>([]);
@@ -120,6 +130,7 @@ export default function ShareSheet() {
    * (shown at the top so you know), its icon, and its link for sharing
    * outside the app (a forwarded message is private, so it has none).
    */
+  const [goneH, setGoneH] = useState(0);
   const sending = useMemo((): { item: ShareItem; label: string; icon: React.ReactNode; outside?: { title: string; url: string } } | null => {
     const glyph = (name: keyof typeof Ionicons.glyphMap) => <Ionicons name={name} size={20} color={colors.brand} />;
     // Your handle rides on every link you share, so whoever joins through it is counted as yours.
@@ -190,25 +201,37 @@ export default function ShareSheet() {
     void actions.loadFeedGroups().catch(() => undefined).finally(() => setGroupRead('done'));
   };
   useEffect(() => { if (groupOnly && currentUserId && !feedGroups.some((g) => g.id === groupOnly)) readGroup(); }, [groupOnly, currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Your groups are always offered, so they are read if they have not been yet.
+  useEffect(() => { if (currentUserId && feedGroupsOn === null && !groupOnly) void actions.loadFeedGroups().catch(() => undefined); }, [currentUserId, feedGroupsOn, groupOnly]); // eslint-disable-line react-hooks/exhaustive-deps
   const groupWaiting = !!groupOnly && !group;
   const groupFailed = groupWaiting && (groupRead === 'done' || !currentUserId);
 
   /**
-   * Your chats, newest first: every group you are in, and the people you
-   * have actually talked to. Someone you blocked is left out (a group they
+   * Your groups (Dec 28, owner: "I have an rrc group I should be able to send a
+   * hit to a groupchat"), then your chats, newest first: every other group chat
+   * you are in, and the people you have actually talked to. Someone you blocked is left out (a group they
    * are in stays: both of you can still write there).
    */
   const recentFresh = useMemo((): Target[] => {
     if (!currentUserId) return [];
     const list: Target[] = [];
     const seen = new Set<string>();
+    const teen = !!currentUser && notKnownAdult(currentUser);
+    for (const g of feedGroups) {
+      if (groupOnly && g.id !== groupOnly) continue;
+      const chat = conversations.find((c) => c.feedGroupId === g.id && c.participantIds.includes(currentUserId));
+      const people = chat ? othersIn(chat, users, currentUserId) : g.members.flatMap((m) => users.find((u) => u.id === m.id && u.id !== currentUserId) ?? []);
+      list.push({ key: `g:${g.id}`, name: g.name, people, photoUrl: g.look?.photoUrl, joinFirst: !chat && teen, words: `${g.name} ${people.map((p) => `${p.name} ${p.handle}`).join(' ')}`.toLowerCase() });
+    }
     for (const c of [...conversations].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))) {
       if (!c.participantIds.includes(currentUserId)) continue;
       if (members && !c.participantIds.every((p) => p === currentUserId || members.has(p))) continue;
       if (isGroupChat(c)) {
+        // Listed above, as the group.
+        if (c.feedGroupId && feedGroups.some((g) => g.id === c.feedGroupId)) continue;
         const people = othersIn(c, users, currentUserId);
         const name = groupName(c, users, currentUserId);
-        list.push({ key: `c:${c.id}`, name, people, photoUrl: chatPhoto(c, feedGroups), past: isPastHitChat(c, hitRequests), words: `${name} ${people.map((p) => `${p.name} ${p.handle}`).join(' ')}`.toLowerCase() });
+        list.push({ key: c.feedGroupId ? `g:${c.feedGroupId}` : `c:${c.id}`, name, people, photoUrl: chatPhoto(c, feedGroups), past: isPastHitChat(c, hitRequests), words: `${name} ${people.map((p) => `${p.name} ${p.handle}`).join(' ')}`.toLowerCase() });
         continue;
       }
       if (!isDirectChat(c) || !c.messageIds.length) continue;
@@ -218,13 +241,17 @@ export default function ShareSheet() {
       list.push({ key: `u:${other.id}`, name: other.name, user: other, words: `${other.name} ${other.handle}`.toLowerCase() });
     }
     return list;
-  }, [conversations, users, currentUserId, findable, members, hitRequests, feedGroups]);
+  }, [conversations, users, currentUserId, currentUser, findable, members, groupOnly, hitRequests, feedGroups]);
   // The grid keeps the order it opened with (as the Send to row does): Send makes the chats it went to the
   // newest, but their faces stay where your finger left them while the sheet closes. Anyone new joins at the end.
+  /** Whether the bottom has changed over since the sheet opened. */
+  const swapped = useRef(false);
   const recentOrder = useRef(new Map<string, number>());
   const recent = useMemo(() => {
     for (const t of recentFresh) if (!recentOrder.current.has(t.key)) recentOrder.current.set(t.key, recentOrder.current.size);
-    return [...recentFresh].sort((a, b) => (recentOrder.current.get(a.key) ?? 0) - (recentOrder.current.get(b.key) ?? 0));
+    // Your groups stay in front, though they may be read a moment after your chats.
+    const at = (t: Target) => (t.key.startsWith('g:') ? 0 : 1e6) + (recentOrder.current.get(t.key) ?? 0);
+    return [...recentFresh].sort((a, b) => at(a) - at(b));
   }, [recentFresh]);
 
   /**
@@ -263,6 +290,10 @@ export default function ShareSheet() {
       showToast({ title: `Only people ${target.name.split(' ')[0]} follows can message them`, icon: 'lock-closed-outline' });
       return;
     }
+    if (target.joinFirst) {
+      showToast({ title: `Join ${target.name}’s chat first`, icon: 'people-outline', action: { label: 'Open group', onPress: () => router.push(`/g/${target.key.slice(2)}`) } });
+      return;
+    }
     if (selected.length >= MAX_PICKS) {
       showToast({ title: `You can send to up to ${MAX_PICKS} chats at once`, icon: 'paper-plane-outline' });
       return;
@@ -287,9 +318,25 @@ export default function ShareSheet() {
         return;
       }
     }
+    // A group's chat you are not in yet is joined first. One that can't be: nothing goes, it is unpicked, and the note says why.
+    const groupChats = new Map<string, string>();
+    const groupKeys = selected.filter((k) => k.startsWith('g:'));
+    if (groupKeys.length) {
+      setChecking(true);
+      for (const k of groupKeys) {
+        try { groupChats.set(k, await actions.openGroupChat(k.slice(2))); } catch (e) {
+          setChecking(false);
+          setSelected((prev) => prev.filter((x) => x !== k));
+          haptics.reject();
+          showToast({ title: `Not sent to ${recent.find((t) => t.key === k)?.name ?? 'the group'}`, body: e instanceof Error ? e.message : 'That didn’t go through.', icon: 'alert-circle-outline', long: true });
+          return;
+        }
+      }
+      setChecking(false);
+    }
     actions.shareToChats(
       {
-        conversationIds: selected.filter((k) => k.startsWith('c:')).map((k) => k.slice(2)),
+        conversationIds: [...groupChats.values(), ...selected.filter((k) => k.startsWith('c:')).map((k) => k.slice(2))],
         userIds: selected.filter((k) => k.startsWith('u:')).map((k) => k.slice(2)),
       },
       sending.item,
@@ -307,7 +354,7 @@ export default function ShareSheet() {
     setTimeout(() => {
       dismiss();
       // One chat: a tap opens it. Several: Messages, where they all are.
-      const chat = only?.startsWith('c:') ? only.slice(2) : only && currentUserId ? findDirectChat(held().conversations ?? [], currentUserId, only.slice(2))?.id : undefined;
+      const chat = only?.startsWith('g:') ? groupChats.get(only) : only?.startsWith('c:') ? only.slice(2) : only && currentUserId ? findDirectChat(held().conversations ?? [], currentUserId, only.slice(2))?.id : undefined;
       showToast({ title: to ? `Sent to ${to}` : 'Sent', icon: 'paper-plane-outline', href: popUp.sent(chat) });
     }, 350);
   };
@@ -328,10 +375,10 @@ export default function ShareSheet() {
     if (!outside) return;
     shareToWhatsApp(`${outside.title} ${outside.url}`).catch(() => setFallbackNote(`Share this link: ${outside.url}`));
   };
-  const outsideActions: { key: string; label: string; icon: keyof typeof Ionicons.glyphMap; run: () => void }[] = outside ? [
-    { key: 'copy', label: 'Copy link', icon: 'link-outline', run: () => { void copy(); } },
-    { key: 'wa', label: 'WhatsApp', icon: 'logo-whatsapp', run: whatsApp },
-    { key: 'more', label: 'More', icon: 'ellipsis-horizontal', run: () => { void shareOut(); } },
+  const outsideActions: { key: string; label: string; run: () => void }[] = outside ? [
+    { key: 'copy', label: 'Copy link', run: () => { void copy(); } },
+    { key: 'wa', label: 'WhatsApp', run: whatsApp },
+    { key: 'more', label: 'More', run: () => { void shareOut(); } },
   ] : [];
 
   // Three across, whatever the width (a phone, or a computer's box).
@@ -348,7 +395,7 @@ export default function ShareSheet() {
       if (!u) return icon('person-outline');
       return u.avatarUrl
         ? <Image source={{ uri: u.avatarUrl }} style={styles.thumb} />
-        : <View style={[styles.thumb, { backgroundColor: quietTintFor(u.avatarSeed) }]}><Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.thumbInk}>{initials(u.name)}</Text></View>;
+        : <View style={styles.thumb}><Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.thumbInk}>{initials(u.name)}</Text></View>;
     }
     if (kind === 'post') {
       const post = posts.find((x) => x.id === id);
@@ -365,7 +412,7 @@ export default function ShareSheet() {
   };
   /** The one plain line beside it: "Mira's clip", "Sam Lee's profile", "A hit at Albert Park, Sat 9am". */
   const itemLine = (): string => {
-    if (!sending) return kind === 'message' ? 'That message can’t be forwarded' : 'This item is no longer available';
+    if (!sending) return kind === 'message' ? 'This message can’t be forwarded.' : kind === 'hit-request' ? 'This hit isn’t available. It may have been called off.' : 'This isn’t available. It may have been deleted.';
     const whose = (name?: string) => (name ? `${name}’s` : 'A');
     if (kind === 'profile') return id === currentUserId ? 'Your profile' : `${whose(users.find((x) => x.id === id)?.name)} profile`;
     if (kind === 'post') {
@@ -374,10 +421,11 @@ export default function ShareSheet() {
       return `${by} ${post?.kind === 'clip' ? 'clip' : 'post'}`;
     }
     // "A hit at Pullen Park, …", or with no court yet (Flexible) "A hit near Cary, …".
-    if (kind === 'hit-request') { const h = hitRequests.find((x) => x.id === id); return h ? `A hit${placeInSentence(h.place) ? ` ${placeInSentence(h.place)}` : ''}, ${hitWhen(h.startsAt)}` : 'A hit'; }
+    if (kind === 'hit-request') { const h = hitRequests.find((x) => x.id === id); return h ? `A hit${placeInSentence(h.place) ? ` ${placeInSentence(h.place)}` : ''}, ${midSentence(hitWhen(h.startsAt))}` : 'A hit'; }
     return sending.label;
   };
 
+  const hitSent = kind === 'hit-request' && sending ? hitRequests.find((h) => h.id === id) : undefined;
   const tile = (target: Target) => {
     const on = selected.includes(target.key);
     const group = !!target.people;
@@ -390,16 +438,16 @@ export default function ShareSheet() {
         accessibilityState={{ checked: on }}
         accessibilityLabel={target.locked ? `${target.name}. Only people they follow can message them` : group ? `${target.name}, group` : target.name}
         onPress={() => toggle(target)}
-        style={[styles.tile, { width: tileWidth }, target.locked && styles.tileLocked]}
+        style={[styles.tile, { width: tileWidth }, (target.locked || target.joinFirst) && styles.tileLocked]}
       >
         {({ pressed }) => (
           <>
             <View style={pressed ? styles.pressed : null}>
               {group
-                ? <GroupAvatar people={target.people ?? []} size={FACE} photoUrl={target.photoUrl} name={target.name} quiet />
-                : <Avatar name={target.name} seed={target.user?.avatarSeed ?? target.key} uri={target.user?.avatarUrl} size={FACE} quiet />}
+                ? <GroupAvatar people={target.people ?? []} size={FACE} photoUrl={target.photoUrl} name={target.name} grey />
+                : <Avatar name={target.name} seed={target.user?.avatarSeed ?? target.key} uri={target.user?.avatarUrl} size={FACE} grey />}
               {on ? (
-                <View style={styles.tick}><Ionicons name="checkmark" size={13} color={colors.brandInk} /></View>
+                <Reanimated.View entering={FadeIn.duration(120)} style={styles.tick}><Ionicons name="checkmark" size={13} color={colors.brandInk} /></Reanimated.View>
               ) : target.locked ? (
                 <View style={[styles.tick, styles.tickQuiet]}><Ionicons name="lock-closed" size={10} color={colors.textMuted} /></View>
               ) : hitAt ? (
@@ -413,6 +461,40 @@ export default function ShareSheet() {
     );
   };
 
+  const covers = useGroupCovers();
+  const groupsShown = recentShown.filter((t) => t.key.startsWith('g:'));
+  const chatsShown = [...recentShown.filter((t) => !t.key.startsWith('g:')), ...peopleShown];
+  /** A group (Dec 28, owner's pick, "Groups on cards"): its picture, or black, with its name and how many are in it. */
+  const card = (target: Target) => {
+    const on = selected.includes(target.key);
+    const photo = target.photoUrl ?? covers.get(target.key.slice(2));
+    const count = feedGroups.find((g) => `g:${g.id}` === target.key)?.members.length ?? 0;
+    return (
+      <Press
+        key={target.key}
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: on }}
+        aria-checked={on}
+        accessibilityLabel={target.joinFirst ? `${target.name}, group. Join its chat first` : `${target.name}, group`}
+        onPress={() => toggle(target)}
+        style={styles.cardPress}
+      >
+        {({ pressed }) => (
+          <PickBox style={[styles.card, on && styles.cardOn, pressed && styles.pressed]}>
+            <View style={styles.cardPicture}>
+              {photo ? <ExpoImage source={{ uri: photo }} contentFit="cover" recyclingKey={photo} transition={120} style={StyleSheet.absoluteFill} /> : null}
+              {/* White words over any picture, in any theme. */}
+              {photo ? <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0.05)', 'rgba(0,0,0,0.75)']} style={StyleSheet.absoluteFill} /> : null}
+              <Text numberOfLines={2} maxFontSizeMultiplier={TextScale.CARD} style={styles.cardName}>{target.name}</Text>
+              <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.cardLine}>{target.joinFirst ? 'Join chat first' : count ? `${count} ${count === 1 ? 'member' : 'members'}` : 'Group'}</Text>
+              {on ? <View style={styles.cardTick}><Ionicons name="checkmark" size={14} color={CARD_BLACK} /></View> : null}
+            </View>
+          </PickBox>
+        )}
+      </Press>
+    );
+  };
+
   const nothingFound = !groupWaiting && !!term && !recentShown.length && !peopleShown.length;
   // Nobody to send to at all (a new account, or a group-only post in a group of one, once that group is here).
   const nobody = !groupWaiting && !term && !recentShown.length && !peopleShown.length;
@@ -420,8 +502,12 @@ export default function ShareSheet() {
   const noteMax = NOTE_MAX * Math.min(fontScale || 1, TextScale.TITLE);
 
   // Nothing picked: ways out of the app. Someone picked: a message and Send (Instagram never shows a dead Send).
-  const bottom = selected.length ? (
-    <View style={styles.bar}>
+  // The first pick swaps one for the other: the new one fades in, never on the sheet's own first draw.
+  const picking = selected.length > 0;
+  if (picking) swapped.current = true;
+  const swapIn = swapped.current ? FadeIn.duration(180) : undefined;
+  const bottom = picking ? (
+    <Reanimated.View key="note" entering={swapIn} style={styles.bar}>
       <TextInput
         value={note}
         onChangeText={setNote}
@@ -443,25 +529,22 @@ export default function ShareSheet() {
         disabled={!sending}
         full
       />
-    </View>
+    </Reanimated.View>
   ) : outsideActions.length ? (
-    <View style={styles.bar}>
+    <Reanimated.View key="out" entering={swapIn} style={styles.bar}>
       <View style={styles.actions}>
         {outsideActions.map((a) => (
           <Press key={a.key} onPress={a.run} accessibilityRole="button" accessibilityLabel={a.label} style={styles.action}>
             {({ pressed }) => (
-              <>
-                <View style={[styles.actionDisc, pressed && styles.pressed]}>
-                  <Ionicons name={a.icon} size={24} color={colors.text} />
-                </View>
+              <View style={[styles.actionPill, pressed && styles.pressed]}>
                 <Text {...oneLine(TextScale.TITLE, 0.8)} style={styles.actionLabel}>{a.label}</Text>
-              </>
+              </View>
             )}
           </Press>
         ))}
       </View>
       {fallbackNote ? <Text selectable style={styles.fallback}>{fallbackNote}</Text> : null}
-    </View>
+    </Reanimated.View>
   ) : null;
 
   return (
@@ -470,19 +553,35 @@ export default function ShareSheet() {
       onDismissed={() => goBack()}
       peekFraction={0.72}
       plain
+      fitContent={!sending}
+      contentHeight={!sending && goneH ? goneH : undefined}
       header={
         <View style={styles.headerRow}>
-          <Text maxFontSizeMultiplier={TextScale.TITLE} accessibilityRole="header" style={styles.heading}>{kind === 'message' ? 'Forward to' : 'Send to'}</Text>
+          <Text maxFontSizeMultiplier={TextScale.TITLE} accessibilityRole="header" style={styles.heading}>{!sending ? 'Can’t send this' : kind === 'message' ? 'Forward to' : 'Send to'}</Text>
           <Pressable onPress={dismiss} accessibilityRole="button" accessibilityLabel="Close" hitSlop={10} style={({ pressed }) => [styles.close, pressed && styles.pressed]}>
             <Ionicons name="close" size={16} color={colors.textMuted} />
           </Pressable>
         </View>
       }
     >
+      {!sending ? (
+        // Nothing to send: said once, with the way out, and no faces to pick for it.
+        <View style={styles.gone} onLayout={(e) => setGoneH(Math.ceil(e.nativeEvent.layout.height))}>
+          <Text style={styles.goneText}>{itemLine()}</Text>
+          <Button label="Close" onPress={dismiss} full />
+        </View>
+      ) : (
       <View style={styles.sheet}>
         <View style={styles.itemRow} accessible accessibilityLabel={`Sending: ${itemLine()}`}>
-          {thumb()}
-          <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.itemLine}>{itemLine()}</Text>
+          {/* A hit says when, then where, with no picture beside it. */}
+          {hitSent ? (
+            <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.itemLine}><Text style={styles.itemWhen}>{hitWhen(hitSent.startsAt)}</Text>{`  ${placeLabel(hitSent.place)}`}</Text>
+          ) : (
+            <>
+              {thumb()}
+              <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.itemLine}>{itemLine()}</Text>
+            </>
+          )}
         </View>
 
         <View style={styles.search}>
@@ -501,12 +600,15 @@ export default function ShareSheet() {
           />
         </View>
 
-        {/* One list, recent chats first and then people. The last row melts into the page under a
+        {/* Your groups as cards, then recent chats and people. The last row melts into the page under a
             short fade (a gradient drawn over the list, nothing faded on a parent), never sliced. */}
         <View style={styles.list}>
           <ScrollView style={styles.fill} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.listBody}>
             <View onLayout={(e) => { const w = Math.floor(e.nativeEvent.layout.width); if (w > 0 && w !== gridWidth) setGridWidth(w); }}>
-              <View style={styles.grid}>{[...recentShown, ...peopleShown].map(tile)}</View>
+              {groupsShown.length ? <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.section}>Groups</Text> : null}
+              {groupsShown.length ? <View style={styles.cards}>{groupsShown.map(card)}</View> : null}
+              {groupsShown.length && chatsShown.length ? <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.section}>{chatsShown.some((t) => t.people) ? 'People and chats' : 'People'}</Text> : null}
+              <View style={styles.grid}>{chatsShown.map(tile)}</View>
               {nothingFound ? <Text style={styles.empty}>No one matches “{search.trim()}”</Text> : null}
               {nobody ? <Text style={styles.empty}>{members ? 'No one else is in this group yet' : 'No one to send to yet'}</Text> : null}
               {groupFailed ? (
@@ -522,17 +624,24 @@ export default function ShareSheet() {
 
         {bottom}
       </View>
+      )}
     </DragSheet>
   );
 }
+
+/** "Tomorrow 6:00pm" inside a line: "tomorrow 6:00pm". Weekdays keep their capital. */
+const midSentence = (when: string) => when.replace(/^(Today|Tomorrow|Tonight|Anytime)\b/, (w) => w.toLowerCase());
 
 const styleDefinitions = StyleSheet.create({
   sheet: { flex: 1, paddingBottom: spacing.xl },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingBottom: spacing.xs },
   heading: { ...typography.heading, letterSpacing: -0.2, color: colors.text, flex: 1 },
   close: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
+  gone: { paddingHorizontal: spacing.lg, paddingTop: spacing.xs, paddingBottom: spacing.lg, gap: spacing.lg },
+  goneText: { ...typography.body, color: colors.textMuted },
   itemRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.xs },
   itemLine: { ...typography.body, color: colors.textMuted, flex: 1 },
+  itemWhen: { ...font('600'), color: colors.text },
   thumb: { width: 40, height: 40, borderRadius: radius.sm, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   thumbInk: { ...font('500'), fontSize: 14, color: colors.text },
   // Dec 22 polish: a search is a pill (DESIGN.md, the Pill Rule), as on Add location and Send a court, and 40 tall
@@ -544,6 +653,17 @@ const styleDefinitions = StyleSheet.create({
   fill: { flex: 1 },
   listBody: { paddingHorizontal: spacing.lg, paddingTop: spacing.xs, paddingBottom: spacing.lg },
   fade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 16 },
+  section: { ...typography.small, ...font('600'), color: colors.textMuted, paddingTop: spacing.sm, paddingBottom: spacing.sm },
+  // Out by the ring's room, so the pictures line up with the search above.
+  cards: { flexDirection: 'row', gap: 2, marginHorizontal: -4, paddingBottom: spacing.xs },
+  cardPress: { flex: 1 },
+  // Picked: a ring in the text's colour, a gap away from the picture. The room for it is always there, so nothing moves.
+  card: { borderRadius: corner(17), borderWidth: 2, borderColor: 'transparent', padding: 2 },
+  cardOn: { borderColor: colors.text },
+  cardPicture: { minHeight: 92, borderRadius: corner(13), overflow: 'hidden', backgroundColor: CARD_BLACK, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, justifyContent: 'flex-end', padding: 10 },
+  cardName: { ...font('700'), fontSize: 15, lineHeight: 19, letterSpacing: -0.2, color: colors.onMedia },
+  cardLine: { ...typography.small, fontSize: 12, lineHeight: 16, color: colors.onMedia, opacity: 0.88 },
+  cardTick: { position: 'absolute', right: 8, top: 8, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.onMedia, alignItems: 'center', justifyContent: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   // Face 64, 6 below it, a one-line name: rows about 94 apart, as Instagram's are.
   tile: { alignItems: 'center', gap: 6, paddingVertical: spacing.xs, paddingHorizontal: 4 },
@@ -568,8 +688,8 @@ const styleDefinitions = StyleSheet.create({
     ...(Platform.OS === 'web' ? ({ outlineStyle: 'none', resize: 'none' } as object) : {}),
   },
   // Each way out takes an equal share of the row, so the three fill it edge to edge.
-  actions: { flexDirection: 'row' },
-  action: { flex: 1, alignItems: 'center', gap: 6 },
-  actionDisc: { width: 52, height: 52, borderRadius: 26, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
-  actionLabel: { ...typography.small, fontSize: 12, color: colors.textMuted },
+  actions: { flexDirection: 'row', gap: spacing.sm },
+  action: { flex: 1 },
+  actionPill: { height: 44, borderRadius: 22, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xs },
+  actionLabel: { ...typography.small, ...font('600'), fontSize: 14, color: colors.text },
 });

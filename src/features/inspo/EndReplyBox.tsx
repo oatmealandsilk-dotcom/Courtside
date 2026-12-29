@@ -110,7 +110,7 @@ export function EndReplyBox({ me, placeholder, label, draft, setDraft, media, se
                 <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.cancel}>Cancel</Text>
               </Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel="Post reply" disabled={!canSend} onPress={send} hitSlop={5} style={({ pressed }) => [styles.send, !canSend && styles.sendOff, pressed && { transform: [{ scale: PRESS_SHRINK }] }]}>
-                <Ionicons name="arrow-up" size={18} color={colors.brandInk} />
+                <Ionicons name="arrow-up" size={18} color={canSend ? colors.brandInk : colors.textFaint} />
               </Pressable>
             </View>
           </Fold>
@@ -149,5 +149,5 @@ const styleDefinitions = StyleSheet.create({
   actions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 16 },
   cancel: { ...typography.smallStrong, color: colors.textMuted },
   send: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.brand },
-  sendOff: { opacity: 0.35 },
+  sendOff: { backgroundColor: colors.border },
 });

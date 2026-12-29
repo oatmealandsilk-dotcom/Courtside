@@ -18,6 +18,7 @@ import { LookPicker } from '@/features/groups/create/LookPicker';
 import { plainLook } from '@/features/groups/look';
 import { openGroupFeed } from '@/features/groups/openGroupFeed';
 import { popUp } from '@/features/notifications/whereTo';
+import { goBack } from '@/lib/goBack';
 import { confirm } from '@/lib/confirm';
 import * as haptics from '@/lib/haptics';
 import { KeyboardScrollContext, afterKeyboard, visibleAboveKeyboard, type Measurable } from '@/lib/keyboardScroll';
@@ -303,7 +304,7 @@ export default function GroupForm() {
 
   const done = () => {
     gone.current = true;
-    router.back();
+    goBack('/groups');
     const next = landing.current;
     if (next?.group) openGroupFeed(next.group);
     else if (next?.href) router.push(next.href as never);
@@ -340,7 +341,7 @@ export default function GroupForm() {
 
   // ---------------------------------------------------------------- the button
   let primary: { label: string; busyLabel?: string; waiting?: string; disabled: boolean; onPress: () => void } | null = null;
-  if (gate === 'gone') primary = { label: 'OK', disabled: false, onPress: dismiss };
+  if (gate === 'gone') primary = { label: 'Close', disabled: false, onPress: dismiss };
   else if (gate === 'off') primary = { label: retrying ? 'Trying again…' : 'Try again', disabled: retrying, onPress: () => { void retry(); } };
   else if (gate === 'full') primary = { label: 'See your groups', disabled: false, onPress: () => { landing.current = { href: '/groups' }; dismiss(); } };
   else if (gate === 'loading') primary = null;
@@ -472,7 +473,7 @@ export default function GroupForm() {
       closeSignal={closeSignal}
       onDismissed={done}
       beforeClose={() => guard.current()}
-      peekFraction={0.94}
+      peekFraction={gate === 'gone' ? 0.5 : 0.94}
       onSettled={() => { if (!isEdit && !gate && step === 0) nameBox.current?.focus(); }}
       header={(
         <FlowHeader

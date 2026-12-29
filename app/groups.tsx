@@ -107,7 +107,7 @@ export default function Groups() {
           >
             <Ionicons name="flame" size={24} color={practice?.streak ? colors.clay : colors.textFaint} />
             <View style={styles.words}>
-              <Text style={styles.name} numberOfLines={1}>{practice ? `${practice.streak} week group streak` : 'Start a group streak'}</Text>
+              <Text style={styles.name} numberOfLines={1}>{practice ? `${practice.streak}-week group streak` : 'Start a group streak'}</Text>
               <Text style={styles.meta} numberOfLines={1}>{practice ? feedGroups.find((g) => g.id === practice.groupId)?.name ?? 'Your practice group' : 'Pick a group and how many days you’ll play'}</Text>
             </View>
             <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { PickBox } from '@/components/PickEase';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image as ExpoImage } from 'expo-image';
 
@@ -172,7 +173,7 @@ function CalendarMonth({ month, latest, onOpen }: { month: ActivityMonth; /** Th
             const pictured = items.find((i) => i.picture);
             const on = day === picked;
             return (
-              <View key={d} style={[styles.dayRing, on && styles.dayRingOn]}>
+              <PickBox key={d} style={[styles.dayRing, on && styles.dayRingOn]}>
                 <Press
                   accessibilityRole="button"
                   accessibilityState={{ selected: on }}
@@ -189,7 +190,7 @@ function CalendarMonth({ month, latest, onOpen }: { month: ActivityMonth; /** Th
                   <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.dayNumber, pictured && { color: colors.onMedia }]}>{dayNumber(day)}</Text>
                   {pictured ? null : <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.dayTime} numberOfLines={1}>{tinyTime(minutes)}</Text>}
                 </Press>
-              </View>
+              </PickBox>
             );
           })}
         </View>

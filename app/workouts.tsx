@@ -85,6 +85,6 @@ export default function PastWorkouts() {
 }
 
 const styleDefinitions = StyleSheet.create({
-  note: { ...typography.small, color: colors.textMuted, lineHeight: 20, paddingHorizontal: spacing.sm, paddingBottom: spacing.md },
+  note: { ...typography.small, color: colors.textMuted, lineHeight: 20, paddingBottom: spacing.md },
   wait: { paddingVertical: spacing.xxl, alignItems: 'center' },
 });
