@@ -481,6 +481,8 @@ function Sheet({
     // refitAfterKeyboard: back to the full visible height (the keyboard gone) with no finger on it since, it fits its contents again.
     const tallest = vv?.height ?? 0;
     const onViewport = () => {
+      // On its way out (a tap outside also puts the keyboard away): it carries on down.
+      if (leaving.current) return;
       measure();
       if (refitAfterKeyboard && !byFinger.current && fit.current && vv && vv.height >= tallest - 1) {
         touched.current = false;
