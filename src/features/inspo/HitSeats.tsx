@@ -8,7 +8,7 @@ import { FaceLink } from '@/components/FaceLink';
 import { CourtMapThumb } from '@/components/map/CourtMapThumb';
 import { surfaceTint } from '@/components/place/SurfaceTag';
 import type { HitRequest, User } from '@/data/types';
-import { audienceLine, isHitOpen, joinedCount, savedSpots, spotsFor, spotsWords } from '@/features/hits/audience';
+import { HIT_FRIENDS, audienceLine, isHitOpen, joinedCount, openNowWords, savedSpots, spotsFor, spotsWords } from '@/features/hits/audience';
 import { groupBars, groupLine, groupWayIn } from '@/features/hits/groupHit';
 import { canEditHit } from '@/features/hits/editHit';
 import { canLeaveHit, useLeaveHit } from '@/features/hits/useLeaveHit';
@@ -20,6 +20,7 @@ import { afterReport } from '@/features/moderation/reportThanks';
 import { sameCourt } from '@/features/places/court';
 import { courtSurfaceOf, surfaceAdjective, surfaceKind, surfaceLabel, type SurfaceKind } from '@/features/places/courtSurface';
 import { areaOf } from '@/features/places/search';
+import { notKnownAdult } from '@/features/players/age';
 import { openCourt } from '@/features/players/courtLink';
 import { fetchCourts, useLoadedSurface, type Court } from '@/features/players/courts';
 import { isOfficial } from '@/features/players/official';
@@ -56,7 +57,7 @@ const RING = 64;
  */
 export function HitSeats({ hit }: { hit: HitRequest }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { users, currentUserId, currentUser, actions, blockedIds, blockedMeIds, feedGroups } = useApp();
+  const { users, conversations, currentUserId, currentUser, actions, blockedIds, blockedMeIds, feedGroups } = useApp();
   const [busy, setBusy] = useState(false);
   const author = users.find((u) => u.id === hit.authorId);
   const posterFirst = author?.name.split(' ')[0] ?? 'The poster';
@@ -64,6 +65,8 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
   const joined = hit.joinedIds.filter((id) => !blockedIds.includes(id) && !blockedMeIds.includes(id))
     .map((id) => users.find((u) => u.id === id)).filter((u): u is User => !!u);
   const mine = hit.authorId === currentUserId;
+  // Your own hit's chat, while you are in it: you can leave the chat and the hit stays up.
+  const myChat = mine && !!hit.conversationId && conversations.some((c) => c.id === hit.conversationId);
   const inIt = !!currentUserId && hit.joinedIds.includes(currentUserId);
   const canLeave = canLeaveHit(hit, currentUserId);
   const total = joinedCount(hit);
@@ -108,7 +111,9 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
 
   const scale = author?.profile.skillSystem;
   const level = levelText(hit, scale === 'NTRP' ? undefined : scale);
-  const line = audienceLine(hit, currentUserId);
+  // Not known to be an adult: your hits reach only friends (features/hits/visible), and their words say so.
+  const forFriends = !!currentUser && notKnownAdult(currentUser);
+  const line = audienceLine(hit, currentUserId, forFriends);
   const invited = mine ? (hit.invitedIds ?? []).map((id) => users.find((u) => u.id === id)).filter((u): u is User => !!u) : [];
   const invitedText = invited.length === 0 ? (hit.includeGroups ? 'Your groups are invited' : null)
     : `${invited.length === 1 ? invited[0].name.split(' ')[0] : invited.length === 2 ? `${invited[0].name.split(' ')[0]} and ${invited[1].name.split(' ')[0]}` : `${invited[0].name.split(' ')[0]} and ${invited.length - 1} more`} invited${hit.includeGroups ? ', and your groups' : ''}`;
@@ -218,9 +223,9 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
             </View>
           ) : null}
           {mine && ((hit.audience === 'invite_first' && left > 0) || saved > 0) ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={saved ? 'Let anyone take it now' : 'Open to everyone now'} onPress={() => confirm({ ...(saved ? { title: 'Let anyone take it now?', message: 'The spot is no longer saved. The people you invited can still join if there’s room.', confirmLabel: 'Let anyone take it' } : { title: 'Open to everyone now?', message: 'It shows at its court, in Open hits and on the map, for everyone, not just the people you invited.', confirmLabel: 'Open it' }), onConfirm: () => { void actions.openHitNow(hit.id); } })} style={({ pressed }) => [styles.openNow, pressed && styles.shrink]}>
+            <Pressable accessibilityRole="button" accessibilityLabel={saved ? 'Let anyone take it now' : openNowWords(forFriends)} onPress={() => confirm({ ...(saved ? { title: 'Let anyone take it now?', message: 'The spot is no longer saved. The people you invited can still join if there’s room.', confirmLabel: 'Let anyone take it' } : { title: `${openNowWords(forFriends)}?`, message: `It shows at its court, in Open hits and on the map, for ${forFriends ? HIT_FRIENDS : 'everyone'}, not just the people you invited.`, confirmLabel: 'Open it' }), onConfirm: () => { void actions.openHitNow(hit.id); } })} style={({ pressed }) => [styles.openNow, pressed && styles.shrink]}>
               <Ionicons name="earth-outline" size={15} color={colors.text} />
-              <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.openNowText}>{saved ? 'Let anyone take it now' : 'Open to everyone now'}</Text>
+              <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.openNowText}>{saved ? 'Let anyone take it now' : openNowWords(forFriends)}</Text>
             </Pressable>
           ) : null}
         </View>
@@ -285,7 +290,7 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
         </View>
       ) : mine ? (
         <View style={styles.pair}>
-          {hit.conversationId ? (
+          {myChat ? (
             <Pressable accessibilityRole="button" accessibilityLabel="Chat with who’s in" onPress={openChat} style={({ pressed }) => [styles.wide, styles.openChat, pressed && styles.shrink]}>
               <Ionicons name="chatbubble-ellipses-outline" size={17} color={colors.bg} />
               <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.openChatText}>Chat</Text>

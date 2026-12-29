@@ -12,7 +12,7 @@ export interface PlaceHit {
   sub: string;
 }
 
-interface PhotonProps { name?: string; city?: string; state?: string; country?: string; countrycode?: string; osm_value?: string; type?: string }
+interface PhotonProps { name?: string; city?: string; district?: string; county?: string; state?: string; country?: string; countrycode?: string; osm_value?: string; type?: string }
 
 /** Streets and single buildings are not places a post is "at". */
 const SKIP = new Set(['house', 'street']);
@@ -93,6 +93,76 @@ export const US_STATES: Record<string, string> = {
   Vermont: 'VT', Virginia: 'VA', Washington: 'WA', 'West Virginia': 'WV', Wisconsin: 'WI', Wyoming: 'WY',
 };
 
+/** Canada's provinces, as the built-in list writes them. */
+const PROVINCES: Record<string, string> = {
+  Alberta: 'AB', 'British Columbia': 'BC', Manitoba: 'MB', 'New Brunswick': 'NB', 'Newfoundland and Labrador': 'NL', 'Northwest Territories': 'NT',
+  'Nova Scotia': 'NS', Nunavut: 'NU', Ontario: 'ON', 'Prince Edward Island': 'PE', Quebec: 'QC', Saskatchewan: 'SK', Yukon: 'YT',
+};
+/** The countries of the built-in list's cities, by the letters it writes them with. */
+const COUNTRIES: Record<string, string> = {
+  MX: 'Mexico', UK: 'United Kingdom', IE: 'Ireland', FR: 'France', ES: 'Spain', PT: 'Portugal', IT: 'Italy', DE: 'Germany', NL: 'Netherlands',
+  BE: 'Belgium', CH: 'Switzerland', AT: 'Austria', SE: 'Sweden', DK: 'Denmark', GR: 'Greece', TR: 'Turkey', AE: 'United Arab Emirates', QA: 'Qatar',
+  IN: 'India', SG: 'Singapore', HK: 'Hong Kong', CN: 'China', JP: 'Japan', KR: 'South Korea', AU: 'Australia', NZ: 'New Zealand', ZA: 'South Africa',
+  BR: 'Brazil', AR: 'Argentina', CL: 'Chile', CO: 'Colombia', CA: 'Canada', US: 'United States',
+};
+/** Other everyday names for a state or country. */
+const ALSO: Record<string, string[]> = { US: ['USA', 'America'], GB: ['Great Britain', 'Britain'], NL: ['The Netherlands', 'Holland'], TR: ['Türkiye'], KR: ['Korea'], HK: ['China'], Queensland: ['QLD'] };
+const byCode = (names: Record<string, string>) => Object.fromEntries(Object.entries(names).map(([name, code]) => [code, name]));
+const STATE_OF = byCode(US_STATES);
+const PROVINCE_OF = byCode(PROVINCES);
+
+type Region = Pick<PhotonProps, 'city' | 'district' | 'county' | 'state' | 'country' | 'countrycode'>;
+const country = (code: string): Region => ({ country: COUNTRIES[code], countrycode: code === 'UK' ? 'GB' : code });
+const mark = (s: string) => plain(s).replace(/\./g, '');
+/** What a state or country is, however it was typed ("GA", "Georgia", "ON", "France"). Two letters are a US state first, the way the app writes towns. */
+function readRegion(typed: string): Region | null {
+  const is = (name: string) => mark(name) === mark(typed);
+  const code = mark(typed).toUpperCase();
+  const state = STATE_OF[code] ?? Object.keys(US_STATES).find(is);
+  if (state) return { state, country: 'United States', countrycode: 'US' };
+  const province = PROVINCE_OF[code] ?? Object.keys(PROVINCES).find(is);
+  if (province) return { state: province, country: 'Canada', countrycode: 'CA' };
+  const short = COUNTRIES[code] ? code : Object.keys(COUNTRIES).find((c) => is(COUNTRIES[c]) || ALSO[c]?.some(is));
+  return short ? country(short) : null;
+}
+/** The part of its country people write after some of the built-in cities. */
+const WITHIN: Record<string, Region> = {
+  'London, UK': { state: 'England' }, 'Wimbledon, UK': { state: 'England', city: 'London' }, 'Manchester, UK': { state: 'England' },
+  'Sydney, AU': { state: 'New South Wales' }, 'Melbourne, AU': { state: 'Victoria' }, 'Brisbane, AU': { state: 'Queensland' }, 'Perth, AU': { state: 'Western Australia' },
+};
+/** Where a city on the built-in list is: "CO" is Colorado after Denver and Colombia after Bogotá. */
+export const regionOfPlace = (p: Place): Region => {
+  const code = p.name.split(',')[1].trim();
+  const abroad = p.lat < 24 || p.lng > -60;
+  return abroad && COUNTRIES[code] ? { ...country(code), ...WITHIN[p.name] } : readRegion(code) ?? {};
+};
+
+/** Whether what was typed after a town's comma is where that town is: "ME", "Maine", "N.C.", "NSW", "UK". `begun`: or the start of it ("Mai"). */
+export function inRegion(at: Region, typed: string, begun = false): boolean {
+  const t = mark(typed).replace(/ (county|city|state)$/, '');
+  const cc = at.countrycode?.toUpperCase() ?? '';
+  const names = [at.state, at.state && (US_STATES[at.state] ?? PROVINCES[at.state]), at.country, cc, at.county, at.city, at.district, ...(ALSO[cc] ?? []), ...(ALSO[at.state ?? ''] ?? [])];
+  return names.some((name) => {
+    if (!name) return false;
+    const n = mark(name);
+    const firsts = n.split(/[\s-]+/).filter((w) => w !== 'of' && w !== 'and').map((w) => w[0]).join('');
+    return n === t || (t.length > 1 && firsts === t) || (begun && n.startsWith(t));
+  });
+}
+
+/** "Portland, ME" → its town and what was typed after it. */
+export const readTown = (typed: string) => {
+  const [town, ...after] = typed.split(',').map((x) => x.trim());
+  return { town, after: after.filter(Boolean) };
+};
+
+/** Whether two typed towns can be the same one, by the state or country after them (one that says neither can be either). */
+export function regionsAgree(a: string, b: string): boolean {
+  const [x, y] = [a, b].map((typed) => readTown(typed).after.pop());
+  if (!x || !y) return true;
+  return mark(x) === mark(y) || inRegion(readRegion(x) ?? {}, y) || inRegion(readRegion(y) ?? {}, x);
+}
+
 /** How long a town left half typed waits for the world's towns before the built-in list alone decides. */
 const FINISH_WAIT = 2500;
 
@@ -126,26 +196,55 @@ export interface CityHit { name: string; lat: number; lng: number }
  * Cities, towns and villages from Photon, so a profile can say Cary, NC or
  * any other town, not only the built-in list of big cities. US places read
  * "Town, ST"; elsewhere "Town, Country". Biased toward where you are.
+ * With a state or country typed after the town, only towns there: none at
+ * all rather than another town of the same name.
  */
 export async function searchCitiesRemote(query: string, near?: LatLng | null, signal?: AbortSignal): Promise<CityHit[]> {
-  const q = query.split(',')[0].trim();
-  if (q.length < 2) return [];
+  const { town, after } = readTown(query);
+  if (town.length < 2) return [];
+  // Each name once: the first of them.
+  const only = (found: FoundCity[]) => found.filter((c, i) => found.findIndex((x) => x.name === c.name) === i).map(({ name, lat, lng }) => ({ name, lat, lng }));
+  if (!after.length) {
+    const found = await askCities(town, 8, near, signal);
+    // "Paris TX", without the comma: no town starts that way, so its last words are read as the state or country.
+    const words = town.split(/\s+/);
+    if (found.some((c) => plain(c.name).startsWith(plain(town)))) return only(found);
+    for (let n = Math.min(3, words.length - 1); n > 0; n -= 1) {
+      const last = words.slice(-n).join(' ');
+      if (!readRegion(last)) continue;
+      const there = await searchCitiesRemote(`${words.slice(0, -n).join(' ')}, ${last}`, near, signal);
+      return there.length ? there : only(found);
+    }
+    return only(found);
+  }
+  const last = after[after.length - 1];
+  const known = readRegion(last);
+  const there = (found: FoundCity[]) => {
+    const exact = found.filter((c) => after.every((x) => inRegion(c.at, x)));
+    // Still being typed ("Columbus, G"): the ones it could be on its way to.
+    const fits = exact.length || known ? exact : found.filter((c) => after.every((x) => inRegion(c.at, x, true)));
+    return only([...fits].sort((a, b) => Number(plain(b.town) === plain(town)) - Number(plain(a.town) === plain(town))));
+  };
+  // Asked in full first, as the map search knows them ("Columbus, Georgia"); then by the town's name alone, and picked from those.
+  const full = known || last.length > 2 ? after.map((x) => { const r = readRegion(x); return r?.state ?? r?.country ?? x; }).join(', ') : null;
+  const first = full ? there(await askCities(`${town}, ${full}`, 8, near, signal)) : [];
+  return first.length ? first : there(await askCities(town, 20, near, signal));
+}
+
+interface FoundCity extends CityHit { town: string; at: Region }
+async function askCities(q: string, limit: number, near?: LatLng | null, signal?: AbortSignal): Promise<FoundCity[]> {
   const bias = near ? `&lat=${near.lat.toFixed(3)}&lon=${near.lng.toFixed(3)}` : '';
   const tags = ['place:city', 'place:town', 'place:village', 'place:suburb'].map((t) => `&osm_tag=${t}`).join('');
-  const res = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=8&lang=en${tags}${bias}`, { signal });
+  const res = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=${limit}&lang=en${tags}${bias}`, { signal });
   if (!res.ok) throw new Error(`cities ${res.status}`);
   const json = (await res.json()) as { features?: { properties: PhotonProps; geometry?: { coordinates?: [number, number] } }[] };
-  const seen = new Set<string>();
-  const out: CityHit[] = [];
+  const out: FoundCity[] = [];
   for (const f of json.features ?? []) {
     const p = f.properties;
     const at = f.geometry?.coordinates;
     if (!p.name || !at) continue;
     const region = p.countrycode === 'US' ? (p.state ? US_STATES[p.state] ?? p.state : null) : p.country;
-    const name = region ? `${p.name}, ${region}` : p.name;
-    if (seen.has(name)) continue;
-    seen.add(name);
-    out.push({ name, lat: at[1], lng: at[0] });
+    out.push({ name: region ? `${p.name}, ${region}` : p.name, lat: at[1], lng: at[0], town: p.name, at: p });
   }
   return out;
 }

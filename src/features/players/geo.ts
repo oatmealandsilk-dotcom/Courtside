@@ -13,7 +13,7 @@ export function milesBetween(a: LatLng, b: LatLng): number {
 /** "0.4 mi", "12 mi", "1,300 mi" — the way a phone says it. */
 export function formatMiles(miles: number): string {
   if (miles < 0.15) return 'right here';
-  if (miles < 10) return `${miles.toFixed(1)} mi`;
+  if (miles < 9.95) return `${miles.toFixed(1)} mi`;
   return `${Math.round(miles).toLocaleString()} mi`;
 }
 

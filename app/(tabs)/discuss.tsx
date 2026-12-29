@@ -871,7 +871,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
           elsewhere is a photo or clip. */}
       {(() => {
         const court = !listedHits.length ? promptCourt : null;
-        const who = hitsForFriends ? 'Friends who follow you' : 'Players';
+        const who = hitsForFriends ? 'Friends who follow you back' : 'Players';
         return (
           <PostHitField
             label={court ? `Play at ${labelOf(court)}?` : 'Schedule a hit'}

@@ -13,7 +13,7 @@ import { brandShadow } from '@/theme/fillMode';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { TipBubble } from '@/components/TipBubble';
 import type { HitRequest } from '@/data/types';
-import { audienceLine, isHitOpen, joinedCount, savedSpots, spotsFor, spotsWords } from '@/features/hits/audience';
+import { HIT_FRIENDS, audienceLine, isHitOpen, joinedCount, openNowWords, savedSpots, spotsFor, spotsWords } from '@/features/hits/audience';
 import { FORMAT_LABEL, hitTime, hitWhen, levelText } from '@/features/hits/format';
 import { groupBars, groupLine, groupWayIn } from '@/features/hits/groupHit';
 import { canEditHit } from '@/features/hits/editHit';
@@ -28,6 +28,7 @@ import { useShownAt } from '@/features/navigation/shownAt';
 import { popUp } from '@/features/notifications/whereTo';
 import { useIsFocused } from '@/lib/useIsFocused';
 import { useOnScreen } from '@/lib/useOnScreen';
+import { notKnownAdult } from '@/features/players/age';
 import { openCourt } from '@/features/players/courtLink';
 import { formatMiles, formatSpotMiles } from '@/features/players/geo';
 import { confirm, confirmReport } from '@/lib/confirm';
@@ -108,7 +109,7 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
   const styles = useThemedStyles(styleDefinitions);
   const rested = usePaneRested(!!tip && restKey !== undefined, restKey);
   const tipReady = listReady && (restKey === undefined || rested);
-  const { users, currentUserId, currentUser, actions, blockedIds, blockedMeIds, feedGroups } = useApp();
+  const { users, conversations, currentUserId, currentUser, actions, blockedIds, blockedMeIds, feedGroups } = useApp();
   const [busy, setBusy] = useState(false);
   const cardRef = useRef<View>(null);
   const author = users.find((u) => u.id === hit.authorId);
@@ -119,6 +120,8 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
   // You first, as the words beside the faces say it.
   const lineUp = currentUserId ? [...joined].sort((a, b) => (a.id === currentUserId ? -1 : b.id === currentUserId ? 1 : 0)) : joined;
   const mine = hit.authorId === currentUserId;
+  // Your own hit's chat, while you are in it: you can leave the chat and the hit stays up.
+  const myChat = mine && !!hit.conversationId && conversations.some((c) => c.id === hit.conversationId);
   const inIt = !!currentUserId && hit.joinedIds.includes(currentUserId);
   // "Can't make it" while the hit is still on the lists (until an hour after its start, openHits),
   // the same window in which the server tells the poster. A hit already played, opened on its
@@ -136,9 +139,11 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
   // Full, and neither yours nor one you are in: nothing to do here but look, so it reads that way.
   const quiet = full && !mine && !inIt;
   // Yours with people in it (Chat, Call off), or one you are in (Chat, Can't make it): two things to do, so the foot takes two lines (see the foot).
-  const twoLine = (mine && !!hit.conversationId) || canLeave;
+  const twoLine = myChat || canLeave;
   const open = isHitOpen(hit);
-  const line = audienceLine(hit, currentUserId);
+  // Not known to be an adult: your hits reach only friends (features/hits/visible), and their words say so.
+  const forFriends = !!currentUser && notKnownAdult(currentUser);
+  const line = audienceLine(hit, currentUserId, forFriends);
   // For one group alone (features/hits/groupHit): who can join, and for anyone else the way into the group where I'm in would be.
   const onlyGroup = groupLine(hit);
   const barred = groupBars(hit, currentUserId, feedGroups);
@@ -289,9 +294,9 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
             </View>
           ) : null}
           {mine && ((hit.audience === 'invite_first' && left > 0) || saved > 0) ? (
-            <Press accessibilityRole="button" accessibilityLabel={saved ? 'Let anyone take it now' : 'Open to everyone now'} onPress={(e) => { e.stopPropagation?.(); confirm({ ...(saved ? { title: 'Let anyone take it now?', message: 'The spot is no longer saved. The people you invited can still join if there’s room.', confirmLabel: 'Let anyone take it' } : { title: 'Open to everyone now?', message: 'It shows at its court, in Open hits and on the map, for everyone, not just the people you invited.', confirmLabel: 'Open it' }), onConfirm: () => { void actions.openHitNow(hit.id); } }); }} style={styles.openNow}>
+            <Press accessibilityRole="button" accessibilityLabel={saved ? 'Let anyone take it now' : openNowWords(forFriends)} onPress={(e) => { e.stopPropagation?.(); confirm({ ...(saved ? { title: 'Let anyone take it now?', message: 'The spot is no longer saved. The people you invited can still join if there’s room.', confirmLabel: 'Let anyone take it' } : { title: `${openNowWords(forFriends)}?`, message: `It shows at its court, in Open hits and on the map, for ${forFriends ? HIT_FRIENDS : 'everyone'}, not just the people you invited.`, confirmLabel: 'Open it' }), onConfirm: () => { void actions.openHitNow(hit.id); } }); }} style={styles.openNow}>
               <Ionicons name="earth-outline" size={15} color={colors.text} />
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.openNowText}>{saved ? 'Let anyone take it now' : 'Open to everyone now'}</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.openNowText}>{saved ? 'Let anyone take it now' : openNowWords(forFriends)}</Text>
             </Press>
           ) : null}
         </View>
@@ -322,7 +327,7 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
         </View>
         {mine ? (
           <View style={[styles.actions, twoLine && styles.actionsTwoLine]}>
-            {hit.conversationId ? (
+            {myChat ? (
               <SwipePressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} accessibilityLabel="Chat with who’s in" onPress={(e) => { e.stopPropagation?.(); openChat(); }} style={({ pressed }) => [styles.button, styles.openChat, styles.buttonTall, styles.buttonWide, pressed && styles.buttonPressed]}>
                 <Ionicons name="chatbubble-ellipses-outline" size={16} color={colors.bg} />
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.openChatText}>Chat</Text>
