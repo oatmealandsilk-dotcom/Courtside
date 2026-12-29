@@ -14,6 +14,7 @@ import { WeekPlain, WeekPlainFoot } from '@/components/recap/WeekPlain';
 import { Button, Screen } from '@/components/ui';
 import { requestSection } from '@/features/navigation/swipeOrder';
 import { goToTab } from '@/features/navigation/startTab';
+import { usePostsOf } from '@/features/posts/useLoads';
 import { lastWeekStart, weekRange, weekRecap } from '@/features/recap/recap';
 import { weekStart } from '@/features/records/records';
 import { canCopyStory, canSaveStory, exportStory, stageSize, warmStory, type StoryAction } from '@/features/share/storyImage';
@@ -58,6 +59,8 @@ export default function WeeklyRecap() {
   const styles = useThemedStyles(styleDefinitions);
   const { week: weekParam } = useLocalSearchParams<{ week?: string }>();
   const { currentUserId, sessions, posts, stories, ready } = useApp();
+  // Opened by its own address, the app holds only the newest few of your posts, and a streak counts them all.
+  usePostsOf(currentUserId);
   const week = weekParam && /^\d{4}-\d{2}-\d{2}$/.test(weekParam) ? weekStart(weekParam) : lastWeekStart();
   // "Your week says what happened" (features/inspo/weekrecap): no boxed card, off unless switched on.
   const plain = useWeekRecapLook();

@@ -128,6 +128,7 @@ import { TextScale } from '@/theme/textScale';
 import { SwipeArea } from '@/features/navigation/swipePress';
 import { openPost } from '@/features/navigation/openPost';
 import { postWord } from '@/features/posts/postWord';
+import { MESSAGE_MAX } from '@/features/messages/groupRules';
 import { shownName } from '@/features/people/shownName';
 
 /** One line of words in the typing box, and how many it grows to before it scrolls inside. */
@@ -156,6 +157,8 @@ const HOLD_MS = 350;
 const MIC_POINTER = 3 + 20 - 6;
 /** An older page of a chat: one came (or may still), there is nothing older (or nothing to ask), or it didn't come. */
 type OlderPage = 'more' | 'end' | 'failed';
+/** How long until a reply's original that could not be loaded is asked for again. */
+const QUOTE_AGAIN_MS = 8000;
 /** How many older pages (40 messages each) a reply's quote may load looking for its original: high, only so it can never run on. */
 const JUMP_PAGES_MAX = 60;
 /** Slid this far to the left while holding the mic: the recording is thrown away. */
@@ -548,6 +551,14 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
   const loadingOlder = useRef<Promise<OlderPage> | null>(null);
   const noMoreOlder = useRef(false);
   useEffect(() => { noMoreOlder.current = false; }, [id]);
+  // A full load brings only the newest page: when the oldest message here has gone with it, there are older ones to ask for again.
+  // Done while drawing, not after: the list asks for more as soon as it is drawn.
+  const oldestAt = thread[0]?.createdAt;
+  const oldestWas = useRef(oldestAt);
+  if (oldestAt !== oldestWas.current) {
+    if (oldestAt && oldestWas.current && oldestAt > oldestWas.current) noMoreOlder.current = false;
+    oldestWas.current = oldestAt;
+  }
   const loadOlder = useCallback((): Promise<OlderPage> => {
     if (loadingOlder.current) return loadingOlder.current;
     if (noMoreOlder.current || !conversation || removed) return Promise.resolve('end');
@@ -653,16 +664,25 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
     dragDown.onScrollY(y);
   };
 
-  // A reply's original from further back than this chat has loaded: fetched, so its quote can show.
+  // A reply's original from further back than this chat has loaded: fetched, so its quote can show. One the server says
+  // is gone is not asked for again; with no answer, it is, a little later, for as long as the chat is open.
   const askedFor = useRef(new Set<string>());
+  const [goneIds, setGoneIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [quoteTries, setQuoteTries] = useState(0);
+  const quoteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (quoteTimer.current) clearTimeout(quoteTimer.current); }, []);
   useEffect(() => {
     for (const m of thread) {
       const want = m.replyToId;
-      if (!want || byId.has(want) || askedFor.current.has(want)) continue;
+      if (!want || byId.has(want) || goneIds.has(want) || askedFor.current.has(want)) continue;
       askedFor.current.add(want);
-      void actions.loadMessage(want);
+      void actions.loadMessage(want).catch(() => 'failed' as const).then((got) => {
+        askedFor.current.delete(want);
+        if (got === 'gone') setGoneIds((now) => new Set(now).add(want));
+        else if (got === 'failed' && !quoteTimer.current) quoteTimer.current = setTimeout(() => { quoteTimer.current = null; setQuoteTries((n) => n + 1); }, QUOTE_AGAIN_MS);
+      });
     }
-  }, [thread, byId, actions]);
+  }, [thread, byId, actions, goneIds, quoteTries]);
 
   /**
    * Goes to the message a reply answers (loading older pages for it if need be: page after page until it is here or
@@ -736,6 +756,8 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
         item={item}
         ctx={rowCtx}
         original={original}
+        // From before you deleted this chat, or the server says it is gone: it will not come.
+        originalGone={!original && !!m.replyToId && (!!got || goneIds.has(m.replyToId))}
         // Answering someone you blocked, whose words are folded away here: the quote keeps them hidden too.
         originalBlocked={!!original && group && original.senderId !== currentUserId && blockedIds.includes(original.senderId) && !shownIds.includes(original.id)}
         originalHidden={!!original && !!original.hiddenByWords && original.senderId !== currentUserId && !shownIds.includes(original.id)}
@@ -749,7 +771,7 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
       />
       </LeaveRow>
     );
-  }, [rowCtx, byId, hiddenAt, group, currentUserId, blockedIds, shownIds, menuId, flash, lastRealId, readLine, typingNow, canWrite, leaving, leavingLast, lastAnyId, leavingLine]);
+  }, [rowCtx, byId, goneIds, hiddenAt, group, currentUserId, blockedIds, shownIds, menuId, flash, lastRealId, readLine, typingNow, canWrite, leaving, leavingLast, lastAnyId, leavingLine]);
 
   // Android's Back closes what is open over the typing bar before it leaves
   // the chat: the "+" tray, then an edit or a reply (as
@@ -985,6 +1007,13 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
   };
 
   const send = (text: string) => {
+    // More than the server takes would never go: said now, with the words left in the box to shorten.
+    const long = [...text.trim()].length;
+    if (long > MESSAGE_MAX) {
+      haptics.reject();
+      showToast({ title: 'That message is too long', body: `Keep it under ${MESSAGE_MAX.toLocaleString('en-US')} letters. It has ${long.toLocaleString('en-US')} now.`, icon: 'alert-circle-outline', long: true });
+      return;
+    }
     if (draftNow.current.trim()) { draftNow.current = ''; lastPing.current = 0; typingLink.current?.stop(); }
     const body = text.trim();
     const answering = replyTo?.id;
@@ -1009,11 +1038,11 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
     if (!body) return;
     if (editing) {
       const edited = editing;
-      // Refused for its words (migration 117): the message goes back to what
-      // it said, the toast says why, and the edit opens again with your new
-      // words (what you were writing waits, as for any edit).
+      // Refused for its words (migration 117), or not saved: the message goes
+      // back to what it said, the toast says why, and the edit opens again with
+      // your new words (what you were writing waits, as for any edit).
       void actions.editMessage(edited.id, body).then((result) => {
-        if (result !== 'blocked' || !stillHere() || editingNow.current) return;
+        if (!result || !stillHere() || editingNow.current) return;
         startEditing(edited);
         composer.current?.setText(body);
       });
@@ -1579,7 +1608,8 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
     focus: () => inputRef.current?.focus(),
     blur: () => inputRef.current?.blur(),
     getText: () => now.current.draft,
-    setText: (text) => { setDraft(text); placeCaret(text.length); },
+    // Words put there by the app are not you typing: the others' "typing…" goes until the next key.
+    setText: (text) => { setDraft(text); placeCaret(text.length); call.typed(''); },
     insert: (emoji) => {
       const { draft: d, caret: c } = now.current;
       const at = Math.min(c, d.length);
@@ -1593,6 +1623,7 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
       const before = dropLastCharacter(d.slice(0, at));
       setDraft(before + d.slice(at));
       placeCaret(before.length);
+      if (!(before + d.slice(at)).trim()) call.typed('');
     },
     closePlus: () => setPlusOpen(false),
     plusIsOpen: () => plusNow.current,
@@ -1835,11 +1866,12 @@ const noop = () => {};
  * read line), an event line, or a folded run. Drawn again only when one of
  * its own values changes (see Thread's renderRow).
  */
-const MessageRow = memo(function MessageRow({ item, ctx, original, originalBlocked, originalHidden = false, senderBlocked = false, held, flashKey, readLine, readGrow = false, seenHidden, canWrite }: {
+const MessageRow = memo(function MessageRow({ item, ctx, original, originalGone, originalBlocked, originalHidden = false, senderBlocked = false, held, flashKey, readLine, readGrow = false, seenHidden, canWrite }: {
   item: ThreadRow;
   ctx: RowCtx;
   /** The message it answers, when it is here (undefined: gone, or not loaded yet). */
   original?: Message;
+  originalGone: boolean;
   /** That message is from someone you blocked, folded away here. */
   originalBlocked: boolean;
   /** That message is hidden here by your Hidden words (migration 117): the quote keeps its words hidden too. */
@@ -1967,6 +1999,7 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalBlock
   const quote = (standalone: boolean, hold?: () => void) => (message.replyToId ? (
     <ReplyQuote
       original={original}
+      gone={originalGone}
       post={original?.kind === 'post' ? ctx.posts.find((p) => p.id === original.sharedId) : undefined}
       blocked={originalBlocked}
       hidden={originalHidden}

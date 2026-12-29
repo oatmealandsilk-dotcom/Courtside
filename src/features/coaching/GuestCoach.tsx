@@ -17,7 +17,7 @@ export function GuestCoach({ id }: { id: string }) {
   };
   return (
     <View style={styles.page}>
-      <PlainWords size="xl" title="Join CourtSide to see this coach" body="Make a free account and it opens right here." />
+      <PlainWords size="xl" title="Join CourtSide to see this coach" body="Some coaches only show to players with an account. Joining is free." />
       <PlainActions align="start" style={styles.actions}>
         <InkButton label="Join CourtSide" onPress={() => { void go(true); }} />
         <TextAction label="Log in" onPress={() => { void go(false); }} />

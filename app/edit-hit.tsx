@@ -5,27 +5,31 @@ import { useLocalSearchParams } from 'expo-router';
 
 import { CourtSearch, type CourtsState } from '@/components/CourtSearch';
 import { DragSheet } from '@/components/DragSheet';
+import { useToday } from '@/components/tennis/month/useDays';
 import { CourtTop, useCourtTop } from '@/components/hits/CourtTop';
 import { GAME_OPTIONS, Line, PickRow, PlayersRow, Row, WhenPanel, WhereList, levelOptions, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
 import { HitNameField } from '@/components/hits/HitNameField';
 import type { DayItem } from '@/components/hits/DayStrip';
-import { Fine, Submit, formBody } from '@/components/sheet/SheetForm';
-import { Field } from '@/components/ui';
+import { Fine, SheetTitle, Submit, formBody } from '@/components/sheet/SheetForm';
+import { StillComing } from '@/components/StillComing';
+import { EmptyState, Field } from '@/components/ui';
 import type { HitRequest } from '@/data/types';
 import { anytimeOn, dayMoment, isAnytime } from '@/features/hits/anytime';
-import { MAX_SPOTS, joinedCount, opensAtFor } from '@/features/hits/audience';
+import { HIT_FRIENDS, MAX_SPOTS, joinedCount, opensAtFor } from '@/features/hits/audience';
 import { canEditHit, tellsPlayers, type HitChanges } from '@/features/hits/editHit';
 import { FLEXIBLE_LINE, FLEXIBLE_TITLE } from '@/features/hits/flexible';
 import { daysAhead, levelText } from '@/features/hits/format';
 import { cleanHitName } from '@/features/hits/hitName';
 import { popUp } from '@/features/notifications/whereTo';
 import { labelOf } from '@/features/places/courtName';
+import { notKnownAdult } from '@/features/players/age';
 import { courtRows, fetchCourts, isClosedCourt, type Court } from '@/features/players/courts';
 import { formatMiles, milesBetween } from '@/features/players/geo';
 import { clockWords } from '@/features/players/openToHit';
 import { homeFor } from '@/features/players/positions';
 import { useMyCity } from '@/features/players/useMyCity';
 import { goBack } from '@/lib/goBack';
+import { wayOn } from '@/lib/wayOn';
 import { useStillLoading } from '@/lib/useStillLoading';
 import { confirm } from '@/lib/confirm';
 import * as haptics from '@/lib/haptics';
@@ -63,20 +67,40 @@ export default function EditHit() {
   // Someone else's, over or called off (an old link): nothing to change here. Before the hits are in, it waits.
   const coming = useStillLoading();
   // Loaded without it: the list is asked for once more before giving up on it.
-  const [asked, setAsked] = useState(false);
+  const [asked, setAsked] = useState<false | 'done' | 'failed'>(false);
   const refreshHits = actions.refreshHits;
   const asking = !opened.current && !coming && !!currentUserId && !live && !asked;
   useEffect(() => {
     if (!asking) return undefined;
     let on = true;
-    const done = () => { if (on) setAsked(true); };
-    void refreshHits().then(done, done);
+    void refreshHits().catch(() => false).then((ok) => { if (on) setAsked(ok ? 'done' : 'failed'); });
     return () => { on = false; };
   }, [asking, refreshHits]);
   // Still coming, it gives up only when loading failed (no connection), never on a saved copy that may be out of date.
-  const gone = !opened.current && (coming ? !!error : !currentUserId || !!live || asked);
-  useEffect(() => { if (gone) goBack('/discuss'); }, [gone]);
-  return opened.current ? <EditSheet hit={opened.current} inIt={joinedCount(live ?? opened.current)} /> : null;
+  const gone = !opened.current && (coming ? !!error : !currentUserId || !!live || !!asked);
+  const out = gone && !currentUserId;
+  useEffect(() => { if (out) goBack('/discuss'); }, [out]);
+  if (opened.current) return <EditSheet hit={opened.current} inIt={joinedCount(live ?? opened.current)} />;
+  if (!gone || out) return null;
+  return <NothingToEdit coming={coming} notYours={!!live && !live.cancelled && live.authorId !== currentUserId}
+    again={!coming && !live && asked === 'failed' ? () => refreshHits().catch(() => false).then((ok) => { if (ok) setAsked('done'); return ok; }) : undefined} />;
+}
+
+/** No hit to change: the sheet says why, as a hit's own page does (`coming`: the account itself didn't load; `again`: the hits didn't; both with Try again). */
+function NothingToEdit({ coming, notYours, again }: { coming: boolean; notYours: boolean; again?: () => Promise<boolean> }) {
+  const [trying, setTrying] = useState(false);
+  const here = useRef(true);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
+  const tryAgain = () => { if (!again || trying) return; setTrying(true); void again().finally(() => { if (here.current) setTrying(false); }); };
+  const [closeSignal, setCloseSignal] = useState(0);
+  return (
+    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => goBack('/discuss')} peekFraction={0.5} header={<SheetTitle title="Edit your hit" onClose={() => setCloseSignal((n) => n + 1)} />}>
+      {coming ? <StillComing />
+        : again ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load this" body="Check your connection and try again." action={{ label: trying ? 'Trying…' : 'Try again', onPress: tryAgain }} />
+        : notYours ? <EmptyState icon="calendar-outline" title="This isn’t your hit" body="Only the player who posted it can change it." action={wayOn.seeHits} />
+          : <EmptyState icon="calendar-outline" title="This hit is over" body="It has started, or it was called off." action={wayOn.seeHits} />}
+    </DragSheet>
+  );
 }
 
 function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
@@ -86,13 +110,20 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
   const close = () => setCloseSignal((n) => n + 1);
 
   // ---- When ----
+  // Counted again from the new today when the date changes with the sheet open.
+  const today = useToday();
   const was = useMemo(() => {
     const at = dayMoment(hit.startsAt);
     const anytime = isAnytime(hit.startsAt);
-    return { day: daysAhead(at, new Date()), mins: anytime ? 18 * 60 : at.getHours() * 60 + at.getMinutes(), anytime };
-  }, [hit]);
+    return { day: Math.max(0, daysAhead(at, new Date())), mins: anytime ? 18 * 60 : at.getHours() * 60 + at.getMinutes(), anytime };
+  }, [hit, today]);
   const days = useMemo(() => Array.from({ length: Math.max(DAYS, was.day + 1) }, (_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + i); return d; }), [was]);
-  const [day, setDay] = useState(was.day);
+  // The day picked, kept as counted from the day the sheet opened, so past midnight it is still the same date.
+  const [openedOn] = useState(() => days[0]);
+  const gone = daysAhead(days[0], openedOn);
+  const [dayKept, keepDay] = useState(was.day);
+  const day = Math.min(days.length - 1, Math.max(0, dayKept - gone));
+  const setDay = (d: number) => keepDay(d + gone);
   const [mins, setMins] = useState(was.mins);
   const [anytime, setAnytime] = useState(was.anytime);
   const now = new Date();
@@ -228,6 +259,7 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
     });
   };
   // Invite first, not open yet, and moved so near that its hour for the invited is over (the server's rule): said before saving.
+  const forFriends = !!currentUser && notKnownAdult(currentUser);
   const opensNow = hit.audience === 'invite_first' && !whenSame && !!hit.opensAt && Date.parse(hit.opensAt) > now.getTime()
     && Date.parse(opensAtFor(start.toISOString(), Date.parse(hit.createdAt))) <= now.getTime() + 60_000;
   const fine = !inIt ? 'Nobody’s in yet, so nobody gets a note.'
@@ -301,7 +333,7 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
         <View style={styles.footer} onLayout={(e) => setFootH(Math.ceil(e.nativeEvent.layout.height))}>
           {error ? <Text style={styles.error}>{error}</Text> : null}
           <Submit radius={28} label="Save changes" onPress={() => { void save(); }} disabled={!changed || past} busy={saving} waiting={past ? 'Pick a later time' : 'Nothing changed yet'} />
-          {opensNow ? <Fine>It starts within 3 hours, so it opens to everyone now.</Fine> : null}
+          {opensNow ? <Fine>{`It starts within 3 hours, so it opens ${forFriends ? `now to ${HIT_FRIENDS}` : 'to everyone now'}.`}</Fine> : null}
           {hit.repeats ? <Fine>It repeats, and changes are for this one only. A new name or note stays for the next ones too.</Fine> : null}
           <Fine>{fine}</Fine>
         </View>

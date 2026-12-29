@@ -99,12 +99,22 @@ async function agreed(userId: string): Promise<boolean> {
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-/** The Monday of the current week, decided here and never by the client. */
-function thisMonday(): string {
-  const d = new Date();
+/** The Monday of the week it is `hours` from now, by UTC's calendar. */
+function mondayIn(hours: number): string {
+  const d = new Date(Date.now() + hours * 3_600_000);
   d.setUTCHours(0, 0, 0, 0);
   d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
   return d.toISOString().slice(0, 10);
+}
+
+/**
+ * The Monday of the player's week. The app sends its phone's own, taken only
+ * when it is this week's Monday somewhere right now (clocks run from 12 hours
+ * behind UTC to 14 ahead); anything else, or an older app that sends none,
+ * gets UTC's.
+ */
+function weekFor(asked: string): string {
+  return asked === mondayIn(-12) || asked === mondayIn(14) ? asked : mondayIn(0);
 }
 
 /**
@@ -132,7 +142,7 @@ function clean(raw: unknown) {
       })
     : [];
   const mode = ['status', 'plan', 'chat', 'memory'].includes(String(b.mode)) ? (String(b.mode) as 'status' | 'plan' | 'chat' | 'memory') : 'chat';
-  return { mode, prompt: str(b.prompt, LIMITS.prompt), context: str(b.context, LIMITS.context), profileHash: str(b.profileHash, 64), coaches };
+  return { mode, prompt: str(b.prompt, LIMITS.prompt), context: str(b.context, LIMITS.context), profileHash: str(b.profileHash, 64), week: str(b.week, 10), coaches };
 }
 
 /* ------------------------------------------------------------------- plan */
@@ -195,8 +205,7 @@ function settleWeek(plan: any) {
   return plan;
 }
 
-async function buildPlan(userId: string, body: { context: string; profileHash: string }) {
-  const weekOf = thisMonday();
+async function buildPlan(userId: string, weekOf: string, body: { context: string; profileHash: string }) {
   const cached = await admin.from('training_plans').select('plan, profile_hash, generations').eq('user_id', userId).eq('week_of', weekOf).maybeSingle();
   if (cached.data && cached.data.profile_hash === body.profileHash) return { plan: cached.data.plan, cached: true };
   // A profile edit earns a fresh plan, but only so many times a week — the
@@ -437,8 +446,11 @@ Deno.serve(async (req) => {
       return json({ error: 'Open the AI coach in the app and agree first.', consent: true }, 403);
     }
     switch (body.mode) {
-      case 'plan':
-        return json(await buildPlan(userId, body));
+      case 'plan': {
+        const weekOf = weekFor(body.week);
+        // With the week it is for, so the app names it right.
+        return json({ ...(await buildPlan(userId, weekOf, body)), weekOf });
+      }
       case 'chat':
         if (!body.prompt?.trim()) return json({ error: 'Empty prompt' }, 400);
         return json(await chat(userId, body));

@@ -1,5 +1,12 @@
 -- Undo 260: the gold courts count posts and open hits only again (court_played_today exactly as it was before 260),
--- and the Light it up mark comes off sessions.
+-- and the Light it up mark comes off sessions. If migration 269 (lit courts seen from far away) is in, undo it first.
+begin;
+do $$
+begin
+  if to_regprocedure('public.lit_courts_in(double precision, double precision, double precision, double precision, timestamptz)') is not null then
+    raise exception 'Undo of 260 stopped before changing anything: migration 269 (lit courts seen from far away) uses it. Run supabase/rollback/269_undo.sql first.';
+  end if;
+end $$;
 CREATE OR REPLACE FUNCTION public.court_played_today(ids text[], since timestamp with time zone)
  RETURNS TABLE(court_id text, posts integer, hits integer, last_at timestamp with time zone, author_ids uuid[])
  LANGUAGE sql
@@ -41,3 +48,4 @@ AS $function$
 $function$;
 
 alter table public.practice_sessions drop column if exists lights_court;
+commit;

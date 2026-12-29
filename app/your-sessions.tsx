@@ -35,7 +35,8 @@ import { useTennisFlags } from '@/features/activity/useTennisFlags';
 import { askWithSharing, formatDistance, isTennisActivity, workoutIcon, WORKOUTS_ASK } from '@/features/activity/workouts';
 import { consentLine, onConnect } from '@/features/activity/autoLogSharing';
 import { appleHealthAvailable } from '@/features/health/appleHealth';
-import { computeStats, localDay } from '@/features/practice/stats';
+import { computeStats, localDay, previous } from '@/features/practice/stats';
+import { usePostsOf } from '@/features/posts/useLoads';
 import { lastWeekStart, showWeekCard, weekRange, weekRecap } from '@/features/recap/recap';
 import { putRecapAway as storeRecapAway, readRecapAway, recapAwayKnown } from '@/features/recap/recapAway';
 import { computeRecords, RECORD_ICON, recordSessionIds, weekStart } from '@/features/records/records';
@@ -119,6 +120,8 @@ export default function YourSessions() {
   const styles = useThemedStyles(styleDefinitions);
   const monthLook = useMonthLook();
   const { currentUserId, sessions, detectedActivities, posts, stories, sessionTags, users, actions, integrations, partnerStreaks, ready, snapshotShown } = useApp();
+  // Opened by its own address, the app holds only the newest few of your posts, and a streak counts them all.
+  usePostsOf(currentUserId);
   const flags = useTennisFlags();
   const apple = integrations.find((i) => i.provider === 'apple-health');
   // Past workouts (Oct 5): once every workout is switched on and Apple Health reads them (their own yes
@@ -271,7 +274,7 @@ export default function YourSessions() {
   };
 
   // Flyby (Oct 5): today's and yesterday's sessions played at a court carry "3 others here today".
-  const flybyDays = [localDay(new Date()), localDay(Date.now() - 86_400_000)];
+  const flybyDays = [localDay(new Date()), previous(localDay(new Date()))];
 
   // The page's cards wear the Share card's cream (Oct 6, owner: "those are better than green"), read from the live theme.
   const { theme } = useTheme();

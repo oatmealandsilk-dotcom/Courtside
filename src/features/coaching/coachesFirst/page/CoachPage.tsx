@@ -44,7 +44,7 @@ import { shownName } from '@/features/people/shownName';
 export function CoachPage() {
   const styles = useThemedStyles(styleDefinitions);
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { coaches, users, coachingRequests, coachQuestions, coachReplies, coachResults, coachReviews, currentUserId: me, reportedIds, blockedIds, actions, error, remoteLoaded, isGuest } = useApp();
+  const { coaches, users, coachingRequests, coachQuestions, coachReplies, coachResults, coachReviews, currentUserId: me, reportedIds, blockedIds, actions, error, remoteLoaded, isGuest, guestLoaded, guestPostsFailed } = useApp();
   // Paid booking is not part of this release (owner, Oct 3): until it is, only admins see prices and booking.
   const paid = usePaidBooking();
   const opened = useOpenedQuestions();
@@ -56,7 +56,7 @@ export function CoachPage() {
   // Taps answering sooner (pressV2's TAP_FAST, admins first), as on a player's page.
   const tapFast = useTapFast();
   // Opened cold (a link, a notification, a reload): wait for the data before saying "not found".
-  const loading = useStillLoading() && !error;
+  const loading = (useStillLoading() && !error) || (isGuest && !guestLoaded);
 
   const coach = coaches.find((c) => c.id === id);
   const user = users.find((u) => u.id === coach?.userId);
@@ -83,12 +83,13 @@ export function CoachPage() {
   }, [reviewAsked, shown]);
 
   if (!coach || !user) {
-    const failed = !!error && !!me && !remoteLoaded;
-    const retry = () => { setRetrying(true); void Promise.resolve(actions.retryLoad()).finally(() => setRetrying(false)); };
+    const failed = isGuest ? guestPostsFailed : !!error && !!me && !remoteLoaded;
+    const retry = () => { setRetrying(true); void Promise.resolve(isGuest ? actions.refresh() : actions.retryLoad()).finally(() => setRetrying(false)); };
     return (
       <Screen title="Coach" compactTitle onBack={() => goBack('/coaches')}>
         {loading ? <Place />
           : failed ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load this coach" body="Check your connection and try again." action={{ label: retrying ? 'Trying…' : 'Try again', onPress: retry }} />
+          // Signed out, only coaches anyone may see are sent (guest_coaches): the others need an account.
           : isGuest ? <GuestCoach id={String(id ?? '')} />
           : <EmptyState icon="alert-circle-outline" title="Coach not found" body="They may have paused their listing." action={wayOn.toCoaching} />}
       </Screen>

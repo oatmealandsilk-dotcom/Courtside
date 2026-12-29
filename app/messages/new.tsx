@@ -358,7 +358,7 @@ export default function NewMessage() {
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name} numberOfLines={1}>{name}</Text>
                 {/* A named group says who is in it; an unnamed one is already called by its people. */}
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.handle} numberOfLines={1}>
-                  {conversation.title && people.length ? people.map((p) => p.name.split(' ')[0]).join(', ') : `${conversation.participantIds.length} members`}
+                  {conversation.title && people.length ? people.map((p) => p.name.split(' ')[0]).join(', ') : conversation.participantIds.length === 1 ? 'Just you' : `${conversation.participantIds.length} members`}
                 </Text>
               </View>
               <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />

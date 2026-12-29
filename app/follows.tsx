@@ -5,6 +5,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { requestSection } from '@/features/navigation/swipeOrder';
 import { goToTab } from '@/features/navigation/startTab';
 import { goBack } from '@/lib/goBack';
+import { wayOn } from '@/lib/wayOn';
 
 import { FollowPill } from '@/components/FollowPill';
 import { SectionPager } from '@/components/SectionPager';
@@ -19,6 +20,7 @@ import { Avatar, EmptyState, Screen, SegmentedControl } from '@/components/ui';
 import { SearchField } from '@/components/SearchField';
 import { useApp } from '@/store/AppContext';
 import { useFollowsOf } from '@/features/posts/useLoads';
+import { usePerson } from '@/features/players/usePerson';
 import { confirmUnfollow } from '@/lib/confirm';
 import { compactNumber } from '@/lib/format';
 import { colors, font, spacing, typography } from '@/theme';
@@ -60,6 +62,8 @@ export default function Follows() {
   // Their followers and following come in when the list opens. Until they have, a spinner, and a list that could not
   // be read says so with Try again: never "No followers yet" over someone with 9.1k.
   const loads = useFollowsOf(userId);
+  // Someone this phone has not met is asked for first; "No such player" only once the server has said so (as on user/[id]).
+  const person = usePerson(userId);
 
   // Your own Following keeps someone you unfollow here in their place, now offering "Follow", until
   // you leave the page (Oct 22, as Instagram does): the row no longer vanishes and the list no longer jumps.
@@ -165,6 +169,15 @@ export default function Follows() {
     );
   };
 
+  if (person.state !== 'here') {
+    return (
+      <Screen title="Players" compactTitle onBack={() => goBack()}>
+        {person.state === 'none' ? <EmptyState icon="person-outline" title="No such player" body="They may have deleted their account." action={wayOn.findPlayers} />
+          : person.state === 'failed' ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load this player" body="Check your connection and try again." action={{ label: 'Try again', onPress: person.retry }} />
+          : <View style={styles.loading}><ActivityIndicator color={colors.textMuted} /></View>}
+      </Screen>
+    );
+  }
   return (
     <Screen title={subject ? shownName(subject) : 'Players'} compactTitle onBack={() => goBack()}>
       <View style={styles.tabs}>

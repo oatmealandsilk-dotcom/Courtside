@@ -10,7 +10,7 @@ import { CourtSearch, type CourtsState } from '@/components/CourtSearch';
 import { DottedRule, Field } from '@/components/ui';
 import { ChipStrip, Chips, Fine, Section, SheetTitle, Submit, Tiles, formBody } from '@/components/sheet/SheetForm';
 import type { HitAudience, HitRequest, ID, User } from '@/data/types';
-import { EVERYONE_FRIENDS_LINE, MAX_SPOTS, opensAtFor, savedUntilFor, spotsFor } from '@/features/hits/audience';
+import { EVERYONE_FRIENDS_LINE, HIT_FRIENDS, MAX_SPOTS, opensAtFor, savedUntilFor, spotsFor } from '@/features/hits/audience';
 import { FLEXIBLE_COURT, FLEXIBLE_LINE, FLEXIBLE_TITLE, flexiblePlace, nearWord } from '@/features/hits/flexible';
 import { groupBars } from '@/features/hits/groupHit';
 import { markJustPosted } from '@/features/hits/hitTips';
@@ -40,6 +40,7 @@ import type { WheelItem } from '@/components/hits/WhenWheel';
 import { RepeatRow } from '@/components/hits/RepeatRow';
 import type { HitRepeat } from '@/features/hits/repeat';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
+import { useToday } from '@/components/tennis/month/useDays';
 import { lastHitNow, loadLastHit, saveLastHit, type LastHit } from '@/features/hits/lastHit';
 import { useFindable } from '@/features/people/findable';
 import { notKnownAdult } from '@/features/players/age';
@@ -127,8 +128,9 @@ export default function NewHit() {
   // Dec 16 (owner: "the scheudl to hit page needs to loook alot better"): new layouts of the same form, behind
   // HIT_FORM_LOOK (src/features/hits/hitFormLook.ts). Same state, rules and post; only the layout changes.
   const look = useHitFormLook();
-  // The days offered: a week, or two on look 1's day wheel.
-  const days = useMemo(() => Array.from({ length: look === '1' ? WHEEL_DAYS : 7 }, (_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + i); return d; }), []); // eslint-disable-line react-hooks/exhaustive-deps
+  // The days offered: a week, or two on look 1's day wheel. Counted again from the new today when the date changes with the sheet open.
+  const today = useToday();
+  const days = useMemo(() => Array.from({ length: look === '1' ? WHEEL_DAYS : 7 }, (_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + i); return d; }), [today]); // eslint-disable-line react-hooks/exhaustive-deps
   // "Play here" on a court's page or card: that court is chosen, its map id kept
   // (when it has one) so the hit shows on the court's page.
   const params = useLocalSearchParams<{ courtId?: string; courtName?: string; lat?: string; lng?: string; ask?: string; audience?: string; format?: string; note?: string; rematch?: string; at?: string; chat?: string; group?: string }>();
@@ -173,7 +175,12 @@ export default function NewHit() {
   // The soonest start, as the sheet opened: an extra row on today's time wheel, there to pick until it has gone by.
   const [soonest] = useState(soonestToday);
   const todayHas = look === '1' ? todayOpen1 : todayOpen;
-  const [day, setDay] = useState(look === '1' ? (seed1?.day ?? 1) : seedAt && (seedAt.day > 0 || todayOpen) ? seedAt.day : todayOpen ? 0 : 1);
+  // The day picked, kept as counted from the day the sheet opened, so past midnight it is still the same date (Tomorrow is then Today).
+  const [openedOn] = useState(() => days[0]);
+  const gone = daysAhead(days[0], openedOn);
+  const [dayKept, keepDay] = useState(look === '1' ? (seed1?.day ?? 1) : seedAt && (seedAt.day > 0 || todayOpen) ? seedAt.day : todayOpen ? 0 : 1);
+  const day = Math.min(days.length - 1, Math.max(0, dayKept - gone));
+  const setDay = (d: number) => keepDay(d + gone);
   // Look 1: the start as minutes after midnight, on the wheel's 15 minutes (the first guess replaces it as the sheet fills in).
   const [mins, setMins] = useState(seed1?.mins ?? 18 * 60);
   // Look 1: the day alone, with no start time (features/hits/anytime).
@@ -202,7 +209,7 @@ export default function NewHit() {
   const askedIds = useMemo(() => asked.map((u) => u.id), [asked]);
   const [picked, setPicked] = useState<ID[]>([]);
   // Look 1: everyone sees it, and only the people of this group can join (features/hits/groupHit). An adult's choice alone:
-  // a teen's hit reaches their followers, never a group.
+  // a teen's hit reaches the friends who follow them back, never a group.
   const [groupOnlyId, setGroupOnly] = useState<ID | null>(null);
   const joinGroups = look === '1' && currentUser && !notKnownAdult(currentUser) ? feedGroups : [];
   const groupOnly = joinGroups.find((g) => g.id === groupOnlyId);
@@ -263,7 +270,7 @@ export default function NewHit() {
   // So an empty Where says why: still on their way, or couldn't load.
   const [courtsState, setCourtsState] = useState<CourtsState>('loading');
   // A typed town ("Cary, NC") is looked up first, as the map does, so the courts are never another city's in the same state.
-  // Not known to be an adult: a hit reaches only the people who follow you (hits/visible), and the sheet says so.
+  // Not known to be an adult: a hit reaches only the friends who follow you back (hits/visible), and the sheet says so.
   const forFriends = !!currentUser && notKnownAdult(currentUser);
   const { town, city: myCityAt, pending: townPending } = useMyCity(currentUser);
   const home = useMemo(() => (currentUser && !(townPending && !detectedCoords) ? homeFor(currentUser, detectedCoords, town) : null), [currentUser, detectedCoords, town, townPending]);
@@ -351,14 +358,14 @@ export default function NewHit() {
   // Started from a group's page with no chat of yours, nothing more is sent.
   const alsoSent = forChat ? `It goes in ${chatName} too.` : forGroup || !asked.length || look === '1' ? '' : `${askedNames} ${asked.length === 1 ? 'gets' : 'get'} it in your chat too.`;
   // One short line under Post that adds only what "Who sees it" doesn't say.
-  // Who an invite-first hit opens to afterwards: someone not known to be an adult is only ever seen by their followers.
-  const thenWho = forFriends ? 'your followers' : 'everyone';
+  // Who an invite-first hit opens to afterwards: someone not known to be an adult is only ever seen by friends who follow them back.
+  const opens = (at: string) => (forFriends ? `opens ${at} to ${HIT_FRIENDS}` : `opens to everyone ${at}`);
   const fine = audience === 'save_spot'
     ? `${recipients.length ? `${recipientNames} ${recipients.length === 1 ? 'has' : 'have'}` : 'They have'} until ${savedText}. Then anyone can take a saved spot.`
     : audience === 'invite_only'
     ? `Only ${recipients.length ? recipientNames : 'the people you invite'}${groupsOn ? ' and your groups' : ''} can see it.${overCap ? ` An invite goes to ${HIT_INVITE_MAX} people at most.` : ''}`
     : audience === 'invite_first'
-      ? (opensNow ? `It starts within 3 hours, so it opens to ${thenWho} now.` : `If a spot’s left ${opensText}, it opens to ${thenWho}.`)
+      ? (opensNow ? `It starts within 3 hours, so it ${opens('now')}.` : `If a spot’s left ${opensText}, it opens to ${forFriends ? HIT_FRIENDS : 'everyone'}.`)
       : forFriends
         ? `${EVERYONE_FRIENDS_LINE}${alsoSent ? ` ${alsoSent}` : ''}`
         : alsoSent ? alsoSent
@@ -449,7 +456,7 @@ export default function NewHit() {
     // Who the server really invited, as it answered; null: the invites didn't go.
     const took = invited.current;
     // The invites didn't go: the store has already said so, and that note stays.
-    if (inviting && to.length && took === null) return;
+    if ((inviting || groupOnly) && to.length && took === null) return;
     // Up, but only this once: the one thing to know.
     if (noRepeat.current) { showToast({ title: 'Your hit is scheduled, but it won’t repeat', body: noRepeat.current, icon: 'alert-circle-outline', href: popUp.hitUp(id) }); return; }
     // Fewer than you ticked (the server leaves out anyone you can't invite): said, so nobody waits for them.
@@ -466,7 +473,7 @@ export default function NewHit() {
         title: to.length && !none ? `Sent to ${namesOf(to)}` : 'Your hit is scheduled',
         body: body ?? (audience === 'save_spot' ? (forFriends ? EVERYONE_FRIENDS_LINE : `Everyone can see it. Saved until ${savedText}`)
           : audience === 'invite_only' ? 'Only the people you invited can see it'
-          : audience === 'invite_first' ? (opensNow ? 'It’s in Open hits too' : `It opens to ${thenWho} ${opensText}`)
+          : audience === 'invite_first' ? (opensNow ? 'It’s in Open hits too' : `It ${opens(opensText)}`)
           : 'It’s in Open hits too'),
         icon: 'paper-plane-outline',
         // Sent to one person: your chat with them, where the hit's card is. Otherwise the hit itself.

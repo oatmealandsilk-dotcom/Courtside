@@ -56,9 +56,10 @@ export default function AdminWelcome() {
     setWeeks(comeback);
     if (fresh) setJoined(fresh);
   }, [actions, longer]);
-  useEffect(() => { if (currentUser?.isAdmin) void load(); }, [currentUser?.isAdmin, load]);
+  const isAdmin = !!currentUser?.isAdmin;
+  useEffect(() => { if (isAdmin) void load(); }, [isAdmin, load]);
 
-  if (!currentUser?.isAdmin) {
+  if (!isAdmin) {
     return <AdminsOnly title="Welcome new players" />;
   }
 

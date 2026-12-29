@@ -19,6 +19,7 @@ import { notKnownAdult } from '@/features/players/age';
 import { openPlacePicker } from '@/features/places/picker';
 import { TagPlayers } from '@/components/TagPlayers';
 import { EditPhotos } from '@/features/posts/EditPhotos';
+import { hasMedia, hasMoreThanMedia } from '@/features/posts/postMedia';
 import { Button, EmptyState, Field, Toggle } from '@/components/ui';
 import { canBeFeatured } from '@/features/compose/featuring';
 import { confirm } from '@/lib/confirm';
@@ -153,7 +154,9 @@ export default function EditPost() {
       || (!!health && available.length > 0 && !sameShare(chosenShare(health, available), postShare(post.session)))
       || (featurable && feature !== (post.featureOk !== false))
     );
-  const canSave = filled && mine && dirty && (isQuestion ? title.trim().length >= 3 : true);
+  // Its words taken away with no picture, session or match on it: nothing would be left, so Save waits for some.
+  const emptied = !!post && !!startBody && !hasMedia(post) && !hasMoreThanMedia({ ...post, body: postBody });
+  const canSave = filled && mine && dirty && (isQuestion ? title.trim().length >= 3 : !emptied);
   // A quick second tap on Save would ask twice.
   const [checking, setChecking] = useState(false);
   const save = () => {
@@ -255,7 +258,7 @@ export default function EditPost() {
         {filled && mine ? (
           <>
             <Button label="Save" onPress={save} disabled={!canSave} loading={checking} full />
-            <Text style={styles.note}>It will say “Edited” next to the date.</Text>
+            <Text style={styles.note}>{emptied ? 'Write something to save it.' : 'It will say “Edited” next to the date.'}</Text>
           </>
         ) : null}
       </ScrollView>

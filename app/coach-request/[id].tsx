@@ -6,11 +6,13 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Press } from '@/components/Press';
 import { CourtSpinner } from '@/components/CourtSpinner';
+import { StillComing } from '@/components/StillComing';
 import { TipComposer } from '@/components/TipComposer';
 import { Avatar, Button, EmptyState, Screen } from '@/components/ui';
 import { confirm } from '@/lib/confirm';
 import { goBack, openOrReturn } from '@/lib/goBack';
 import { wayOn } from '@/lib/wayOn';
+import { useStillLoading } from '@/lib/useStillLoading';
 import { askToReview } from '@/features/coaching/coachesFirst/page/reviewAsk';
 import { money, relativeAgo, relativeTime } from '@/lib/format';
 import { dueText, isOpen, isOverdue, KIND_LABEL, statusLabel } from '@/features/coaching/bookings';
@@ -28,17 +30,19 @@ import { withWebReach } from '@/components/WebHitSlop';
 export default function Booking() {
   const styles = useThemedStyles(styleDefinitions);
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { coachingRequests, coaches, users, coachReviews, currentUserId, currentUser, ready, actions } = useApp();
-  const [looked, setLooked] = useState(false);
+  const { coachingRequests, coaches, users, coachReviews, currentUserId, currentUser, actions } = useApp();
+  // 'gone' only when the bookings were read without it; 'failed' when they could not be, with Try again.
+  const [looked, setLooked] = useState<'gone' | 'failed' | null>(null);
+  const coming = useStillLoading();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   const request = coachingRequests.find((r) => r.id === id);
   // Opened from a notification before the app had it: fetch once.
   useEffect(() => {
-    if (!ready || request || looked) return;
-    void actions.refreshCoaching().finally(() => setLooked(true));
-  }, [ready, request, looked, actions]);
+    if (coming || request || looked) return;
+    void actions.refreshCoaching().catch(() => false).then((read) => setLooked(read ? 'gone' : 'failed'));
+  }, [coming, request, looked, actions]);
 
   const coach = coaches.find((c) => c.id === request?.coachId);
   const asCoach = !!request && (request.coachUserId === currentUserId || coach?.userId === currentUserId);
@@ -53,7 +57,9 @@ export default function Booking() {
   if (!request) {
     return (
       <Screen title="Booking" compactTitle onBack={() => goBack('/coaches')}>
-        {!looked ? <View style={styles.wait}><CourtSpinner size={28} /></View> : <EmptyState icon="alert-circle-outline" title="Booking not found" body="It may have been cancelled before it was paid for." action={wayOn.toCoaching} />}
+        {coming ? <StillComing />
+          : looked === 'failed' ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load this" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => setLooked(null) }} />
+          : !looked ? <View style={styles.wait}><CourtSpinner size={28} /></View> : <EmptyState icon="alert-circle-outline" title="Booking not found" body="It may have been cancelled before it was paid for." action={wayOn.toCoaching} />}
       </Screen>
     );
   }
