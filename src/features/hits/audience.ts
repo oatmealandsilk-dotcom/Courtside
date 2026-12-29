@@ -41,6 +41,9 @@ export function savedUntilFor(startsAt: string, now = Date.now()): string {
   return new Date(Math.min(now + 3 * HOUR, Math.max(Date.parse(startsAt) - HOUR, now + HOUR / 4))).toISOString();
 }
 
+/** The most players a hit can need besides whoever posts it: eight in all (Dec 28, owner: "up to 8", "So 8 total"; the database's own limit, migration 279). */
+export const MAX_SPOTS = 7;
+
 /** How many are in a hit, counting the people this account is not shown (hiddenJoins): what takes its spots. */
 export const joinedCount = (hit: Pick<HitRequest, 'joinedIds' | 'hiddenJoins'>): number => hit.joinedIds.length + (hit.hiddenJoins ?? 0);
 
