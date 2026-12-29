@@ -1,6 +1,6 @@
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import React, { useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 
@@ -268,6 +268,7 @@ export function HitsSection({ view, count }: { view: CourtView; count: number })
  */
 export function SaysSection({ courtId, name }: { courtId: string; name: string }) {
   const styles = useThemedStyles(styleDefinitions);
+  const { width } = useWindowDimensions();
   const { said, mine } = useCourtSaid(courtId);
   const add = () => openCourtReview(courtId, { name });
   const addLabel = mine ? 'Update yours' : 'Add what you know';
@@ -292,7 +293,8 @@ export function SaysSection({ courtId, name }: { courtId: string; name: string }
       <SectionHead
         title="What players say"
         sub={`From ${said.players} ${said.players === 1 ? 'player' : 'players'}`}
-        link={{ label: addLabel, a11y: addA11y, onPress: add }}
+        // On a narrow phone the long words cut the title beside them ("What players …").
+        link={{ label: !mine && width < 360 ? 'Add yours' : addLabel, a11y: addA11y, onPress: add }}
       />
       <View style={styles.card}><PlayersSayRows courtId={courtId} name={name} /></View>
     </View>
