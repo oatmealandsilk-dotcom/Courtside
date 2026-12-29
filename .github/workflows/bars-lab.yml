@@ -15,14 +15,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { ios: iOS-26-5, look: dark }
-          - { ios: iOS-26-5, look: light }
+          - { ios: iOS-26-5, look: light, set: lab }
+          - { ios: iOS-26-5, look: light, set: site }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
       - name: The demo website (made-up players, no database)
+        if: matrix.set == 'site'
         env:
           EXPO_NO_DOTENV: '1'
           EXPO_PUBLIC_SUPABASE_URL: ''
@@ -36,9 +37,10 @@ jobs:
           for w in web webmain; do cp .github/bars-lab/drive.js "$RUNNER_TEMP/$w/drive.js"; sed -i '' 's#</body>#<script src="/drive.js"></script></body>#' "$RUNNER_TEMP/$w/index.html"; done
       - name: Take the pictures
         run: |
+          mkdir -p "$RUNNER_TEMP/web" "$RUNNER_TEMP/webmain"; cp .github/bars-lab/lab.html "$RUNNER_TEMP/web/"
           (python3 .github/bars-lab/serve.py "$RUNNER_TEMP/web" 8123 >/dev/null 2>&1 &)
           (python3 .github/bars-lab/serve.py "$RUNNER_TEMP/webmain" 8124 >/dev/null 2>&1 &)
-          bash .github/bars-lab/shoot.sh "iPhone 17 Pro" com.apple.CoreSimulator.SimRuntime.${{ matrix.ios }} ${{ matrix.ios }}-${{ matrix.look }} ${{ matrix.look }}
+          bash .github/bars-lab/shoot.sh "iPhone 17 Pro" com.apple.CoreSimulator.SimRuntime.${{ matrix.ios }} ${{ matrix.ios }}-${{ matrix.look }} ${{ matrix.look }} ${{ matrix.set }}
       - name: Hand them over
         if: always()
         env:
@@ -46,4 +48,4 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           tar czf shots.tgz out
-          gh release create "bars-lab-$GITHUB_RUN_ID-${{ matrix.ios }}-${{ matrix.look }}" shots.tgz --draft --title "Safari bars (run $GITHUB_RUN_ID)" --notes "Working pictures, made-up pages only. Deleted when done."
+          gh release create "bars-lab-$GITHUB_RUN_ID-${{ matrix.ios }}-${{ matrix.set }}" shots.tgz --draft --title "Safari bars (run $GITHUB_RUN_ID)" --notes "Working pictures, made-up pages only. Deleted when done."

@@ -1,0 +1,6 @@
+warm http://localhost:8123/lab.html?m=color 25
+color http://localhost:8123/lab.html?m=color 13
+height http://localhost:8123/lab.html?m=height 13
+swap http://localhost:8123/lab.html?m=swap 13
+blink http://localhost:8123/lab.html?m=blink 13
+fade http://localhost:8123/lab.html?m=fade 13

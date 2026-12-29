@@ -9,6 +9,6 @@ within 30 xcrun simctl ui "$u" appearance "${4:-dark}"
 while read -r name url wait; do
   [ "$url" = - ] || within 60 xcrun simctl openurl "$u" "$url"; sleep "${wait:-6}"
   within 90 xcrun simctl io "$u" screenshot "out/$3-$name.png" >/dev/null 2>&1; echo "$3 $name $(date +%T)"
-done < .github/bars-lab/pages
+done < ".github/bars-lab/pages.$5"
 ls -t ~/Library/Logs/DiagnosticReports | head -20 > "out/$3-crashes.txt"; for f in $(ls -t ~/Library/Logs/DiagnosticReports/*WebKit* 2>/dev/null | head -3); do head -c 60000 "$f" > "out/$(basename "$f").txt"; done
 xcrun simctl shutdown "$u"
