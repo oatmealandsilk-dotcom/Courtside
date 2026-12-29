@@ -31,14 +31,15 @@ import { courtShareText, hitShareText, postShareText, profileShareText, question
 import { isMapCourtId } from '@/features/places/courtName';
 import { corner, inputCorner } from '@/theme/look';
 import { goBack } from '@/lib/goBack';
+import { notKnownAdult } from '@/features/players/age';
 import { useFindable } from '@/features/people/findable';
 import { TextAction } from '@/components/plain/Plain';
 
 /**
  * Instagram's Send sheet, CourtSide's way (Oct 22, owner picked B): a
  * "Send to" title with a round close, one quiet line saying what is being
- * sent, a search, and one grid of faces three across (your recent chats
- * first, groups and hit chats included, then people) with a tick on each
+ * sent, a search, and one grid of faces three across (your groups
+ * first, then recent chats, hit chats included, then people) with a tick on each
  * pick. Search finds people by name or @handle and groups by their name or
  * anyone in them. Nobody picked: a row of round ways out of the app (Copy
  * link, WhatsApp, More = the phone's own share sheet). Someone picked: a
@@ -70,8 +71,9 @@ type Kind = 'post' | 'question' | 'profile' | 'hit-request' | 'court' | 'message
 const KINDS: Kind[] = ['post', 'question', 'profile', 'hit-request', 'court', 'message'];
 
 /**
- * Somewhere to send it. `c:<id>` is a group, by its chat; `u:<id>` is a
- * person, whose one-to-one chat it lands in (made if there is none yet), so
+ * Somewhere to send it. `g:<id>` is one of your groups (the kind with a feed),
+ * whether or not you are in its chat yet; `c:<id>` is any other group chat, by
+ * its chat; `u:<id>` is a person, whose one-to-one chat it lands in (made if there is none yet), so
  * someone you already talk to is never listed twice.
  */
 interface Target {
@@ -86,6 +88,8 @@ interface Target {
   photoUrl?: string;
   /** Someone who only gets messages from people they follow, and doesn't follow you. */
   locked?: boolean;
+  /** Your group, when you are a teen who hasn't joined its chat: joining is your own tap, on the group's page. */
+  joinFirst?: boolean;
   /** A hit's chat, a day after the hit: only a search finds it here, as in Messages (features/hits/pastHits). */
   past?: boolean;
 }
@@ -97,7 +101,7 @@ export default function ShareSheet() {
   const kind: Kind = KINDS.includes(params.kind as Kind) ? (params.kind as Kind) : 'post';
   const id = params.id ?? '';
 
-  const { users, posts, questions, hitRequests, messages, conversations, currentUserId, followingIds, feedGroups, actions } = useApp();
+  const { users, posts, questions, hitRequests, messages, conversations, currentUserId, currentUser, followingIds, feedGroups, feedGroupsOn, actions } = useApp();
   // Who can be offered: search's own rule (never you, anyone blocked either way, or a suspended account).
   const { findable } = useFindable();
   const [selected, setSelected] = useState<string[]>([]);
@@ -190,25 +194,37 @@ export default function ShareSheet() {
     void actions.loadFeedGroups().catch(() => undefined).finally(() => setGroupRead('done'));
   };
   useEffect(() => { if (groupOnly && currentUserId && !feedGroups.some((g) => g.id === groupOnly)) readGroup(); }, [groupOnly, currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Your groups are always offered, so they are read if they have not been yet.
+  useEffect(() => { if (currentUserId && feedGroupsOn === null && !groupOnly) void actions.loadFeedGroups().catch(() => undefined); }, [currentUserId, feedGroupsOn, groupOnly]); // eslint-disable-line react-hooks/exhaustive-deps
   const groupWaiting = !!groupOnly && !group;
   const groupFailed = groupWaiting && (groupRead === 'done' || !currentUserId);
 
   /**
-   * Your chats, newest first: every group you are in, and the people you
-   * have actually talked to. Someone you blocked is left out (a group they
+   * Your groups (Dec 28, owner: "I have an rrc group I should be able to send a
+   * hit to a groupchat"), then your chats, newest first: every other group chat
+   * you are in, and the people you have actually talked to. Someone you blocked is left out (a group they
    * are in stays: both of you can still write there).
    */
   const recentFresh = useMemo((): Target[] => {
     if (!currentUserId) return [];
     const list: Target[] = [];
     const seen = new Set<string>();
+    const teen = !!currentUser && notKnownAdult(currentUser);
+    for (const g of feedGroups) {
+      if (groupOnly && g.id !== groupOnly) continue;
+      const chat = conversations.find((c) => c.feedGroupId === g.id && c.participantIds.includes(currentUserId));
+      const people = chat ? othersIn(chat, users, currentUserId) : g.members.flatMap((m) => users.find((u) => u.id === m.id && u.id !== currentUserId) ?? []);
+      list.push({ key: `g:${g.id}`, name: g.name, people, photoUrl: g.look?.photoUrl, joinFirst: !chat && teen, words: `${g.name} ${people.map((p) => `${p.name} ${p.handle}`).join(' ')}`.toLowerCase() });
+    }
     for (const c of [...conversations].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))) {
       if (!c.participantIds.includes(currentUserId)) continue;
       if (members && !c.participantIds.every((p) => p === currentUserId || members.has(p))) continue;
       if (isGroupChat(c)) {
+        // Listed above, as the group.
+        if (c.feedGroupId && feedGroups.some((g) => g.id === c.feedGroupId)) continue;
         const people = othersIn(c, users, currentUserId);
         const name = groupName(c, users, currentUserId);
-        list.push({ key: `c:${c.id}`, name, people, photoUrl: chatPhoto(c, feedGroups), past: isPastHitChat(c, hitRequests), words: `${name} ${people.map((p) => `${p.name} ${p.handle}`).join(' ')}`.toLowerCase() });
+        list.push({ key: c.feedGroupId ? `g:${c.feedGroupId}` : `c:${c.id}`, name, people, photoUrl: chatPhoto(c, feedGroups), past: isPastHitChat(c, hitRequests), words: `${name} ${people.map((p) => `${p.name} ${p.handle}`).join(' ')}`.toLowerCase() });
         continue;
       }
       if (!isDirectChat(c) || !c.messageIds.length) continue;
@@ -218,13 +234,15 @@ export default function ShareSheet() {
       list.push({ key: `u:${other.id}`, name: other.name, user: other, words: `${other.name} ${other.handle}`.toLowerCase() });
     }
     return list;
-  }, [conversations, users, currentUserId, findable, members, hitRequests, feedGroups]);
+  }, [conversations, users, currentUserId, currentUser, findable, members, groupOnly, hitRequests, feedGroups]);
   // The grid keeps the order it opened with (as the Send to row does): Send makes the chats it went to the
   // newest, but their faces stay where your finger left them while the sheet closes. Anyone new joins at the end.
   const recentOrder = useRef(new Map<string, number>());
   const recent = useMemo(() => {
     for (const t of recentFresh) if (!recentOrder.current.has(t.key)) recentOrder.current.set(t.key, recentOrder.current.size);
-    return [...recentFresh].sort((a, b) => (recentOrder.current.get(a.key) ?? 0) - (recentOrder.current.get(b.key) ?? 0));
+    // Your groups stay in front, though they may be read a moment after your chats.
+    const at = (t: Target) => (t.key.startsWith('g:') ? 0 : 1e6) + (recentOrder.current.get(t.key) ?? 0);
+    return [...recentFresh].sort((a, b) => at(a) - at(b));
   }, [recentFresh]);
 
   /**
@@ -263,6 +281,10 @@ export default function ShareSheet() {
       showToast({ title: `Only people ${target.name.split(' ')[0]} follows can message them`, icon: 'lock-closed-outline' });
       return;
     }
+    if (target.joinFirst) {
+      showToast({ title: `Join ${target.name}’s chat first`, icon: 'people-outline', action: { label: 'Open group', onPress: () => router.push(`/g/${target.key.slice(2)}`) } });
+      return;
+    }
     if (selected.length >= MAX_PICKS) {
       showToast({ title: `You can send to up to ${MAX_PICKS} chats at once`, icon: 'paper-plane-outline' });
       return;
@@ -287,9 +309,25 @@ export default function ShareSheet() {
         return;
       }
     }
+    // A group's chat you are not in yet is joined first. One that can't be: nothing goes, it is unpicked, and the note says why.
+    const groupChats = new Map<string, string>();
+    const groupKeys = selected.filter((k) => k.startsWith('g:'));
+    if (groupKeys.length) {
+      setChecking(true);
+      for (const k of groupKeys) {
+        try { groupChats.set(k, await actions.openGroupChat(k.slice(2))); } catch (e) {
+          setChecking(false);
+          setSelected((prev) => prev.filter((x) => x !== k));
+          haptics.reject();
+          showToast({ title: `Not sent to ${recent.find((t) => t.key === k)?.name ?? 'the group'}`, body: e instanceof Error ? e.message : 'That didn’t go through.', icon: 'alert-circle-outline', long: true });
+          return;
+        }
+      }
+      setChecking(false);
+    }
     actions.shareToChats(
       {
-        conversationIds: selected.filter((k) => k.startsWith('c:')).map((k) => k.slice(2)),
+        conversationIds: [...groupChats.values(), ...selected.filter((k) => k.startsWith('c:')).map((k) => k.slice(2))],
         userIds: selected.filter((k) => k.startsWith('u:')).map((k) => k.slice(2)),
       },
       sending.item,
@@ -307,7 +345,7 @@ export default function ShareSheet() {
     setTimeout(() => {
       dismiss();
       // One chat: a tap opens it. Several: Messages, where they all are.
-      const chat = only?.startsWith('c:') ? only.slice(2) : only && currentUserId ? findDirectChat(held().conversations ?? [], currentUserId, only.slice(2))?.id : undefined;
+      const chat = only?.startsWith('g:') ? groupChats.get(only) : only?.startsWith('c:') ? only.slice(2) : only && currentUserId ? findDirectChat(held().conversations ?? [], currentUserId, only.slice(2))?.id : undefined;
       showToast({ title: to ? `Sent to ${to}` : 'Sent', icon: 'paper-plane-outline', href: popUp.sent(chat) });
     }, 350);
   };
@@ -390,7 +428,7 @@ export default function ShareSheet() {
         accessibilityState={{ checked: on }}
         accessibilityLabel={target.locked ? `${target.name}. Only people they follow can message them` : group ? `${target.name}, group` : target.name}
         onPress={() => toggle(target)}
-        style={[styles.tile, { width: tileWidth }, target.locked && styles.tileLocked]}
+        style={[styles.tile, { width: tileWidth }, (target.locked || target.joinFirst) && styles.tileLocked]}
       >
         {({ pressed }) => (
           <>
