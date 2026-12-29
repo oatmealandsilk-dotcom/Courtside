@@ -66,8 +66,8 @@ const GLIDE = Platform.OS === 'web' ? undefined : LinearTransition.duration(260)
 const WEB = Platform.OS === 'web';
 const WELCOME_OUT_MS = 220;
 
-/** A long email may break before its @, not in the middle of a word ("…club.co / m"). */
-const emailLines = (email: string) => email.replace('@', '\u200B@');
+/** An email too long for a line of its own may break before its @, not in the middle of a word ("…club.co / m"). Any other stays whole and takes the next line. */
+const emailLines = (email: string) => (email.length > 26 ? email.replace('@', '\u200B@') : email);
 
 /** A username made from a name: "Alex Reed" → "alexreed" (accents off, letters and numbers only, 20 at most); too short to use, nothing. */
 function suggestedHandle(name: string): string {
