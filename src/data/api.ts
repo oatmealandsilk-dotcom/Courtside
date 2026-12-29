@@ -1750,18 +1750,21 @@ interface RawPlan {
  */
 export async function fetchAiPlan(context: string, profileHash: string): Promise<TrainingPlan | null> {
   if (!supabase) return null;
-  const { data, error } = await supabase.functions.invoke<{ plan?: RawPlan; error?: string }>('ai-coach', {
-    body: { mode: 'plan', context, profileHash },
-  });
-  if (error || !data?.plan?.days?.length) return null;
-  const raw = data.plan;
   const monday = new Date();
   monday.setHours(0, 0, 0, 0);
   monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const { data, error } = await supabase.functions.invoke<{ plan?: RawPlan; weekOf?: string; error?: string }>('ai-coach', {
+    // This phone's own Monday: by the server's clock (UTC) the week turns on Sunday evening in the US.
+    body: { mode: 'plan', context, profileHash, week: localDay(monday) },
+  });
+  if (error || !data?.plan?.days?.length) return null;
+  const raw = data.plan;
+  // The week it was written for, when the server says; this phone's week otherwise.
+  const week = data.weekOf && /^\d{4}-\d{2}-\d{2}$/.test(data.weekOf) ? new Date(`${data.weekOf}T00:00:00`) : monday;
   return {
     id: `ai-${profileHash}`,
     generatedAt: new Date().toISOString(),
-    weekOf: monday.toISOString(),
+    weekOf: week.toISOString(),
     headline: raw.headline,
     summary: raw.summary,
     focusAreas: raw.focusAreas ?? [],
