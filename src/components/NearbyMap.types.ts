@@ -51,8 +51,8 @@ export interface NearbyMapProps {
    */
   cardHeight?: number;
   /**
-   * The iPhone's Community map (COMMUNITY_MAP_LOOK 'overlay'; the phone's own file only, never the website): the still card
-   * edge to edge with square corners, one small label top left instead of the city's name in its middle, no weather.
+   * The iPhone's Community map (COMMUNITY_MAP_LOOK 'overlay'; and since Dec 28 the website's on a phone): the still card
+   * edge to edge with square corners. The rest below is the iPhone's only.
    */
   edge?: boolean;
   /**

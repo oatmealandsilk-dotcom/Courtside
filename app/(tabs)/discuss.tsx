@@ -150,6 +150,8 @@ const SEARCH_ON_MAP = spacing.sm;
 const SEARCH_BOX_H = 40;
 /** The iPhone's Community page: the room above its first part, inside its scroller (none with TOP_TIGHT: it is the header's). */
 const HOME_PANE_TOP = TOP_TIGHT_ON ? 0 : PANE_TOP;
+/** The website's map on a phone runs to the screen's sides, as the iPhone's does (Dec 28, owner: "Website should be edge to edge"). A computer keeps the card. */
+const MAP_SIDE_TO_SIDE = Platform.OS === 'web';
 /** Find Players' head column: the gap between its parts. */
 const HEAD_GAP = 12;
 /** "Add a photo to <session>" (AddPhotoCard): its room above, as it always had, inside its fold so it goes with it. */
@@ -1065,9 +1067,9 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
           // instead of building a new map in front of you (Oct 22, owner: "The map blips in").
           // Its own view always (collapsable), so hiding it only changes how it looks, never where it is mounted.
           // (One page, DISCOVER: what a finger does on it is noted, mapTouches, so only a tap opens the full map: tapOk.)
-          ? <View collapsable={false} pointerEvents={search ? 'none' : 'auto'} accessibilityElementsHidden={!!search} importantForAccessibility={search ? 'no-hide-descendants' : 'auto'} style={frosted ? styles.mapBehind : search ? styles.mapHidden : searchOnMap ? { marginTop: -(SEARCH_ON_MAP + searchH + HEAD_GAP) } : TOP_TIGHT_ON ? styles.mapTight : null} onLayout={HOME_FEED ? homeMap.onSlotLayout : MAP_OVERLAY ? tallMap.onSlotLayout : undefined} {...mapTouches}><NearbyMap visible={(!previewSection || section === 'players') && !search} inView={mapInView} me={currentUser} players={players} at={detectedCoords} locationOn={location.locationOn} locating={location.locating} onToggleLocation={location.toggle} onOpen={id => router.push(`/user/${id}`)} onExpand={() => router.push('/map')} grow hitCount={openHits.length} inviting={early} {...(HOME_FEED ? { edge: true, cardHeight: homeMap.height, cardTop: searchOnMap ? SEARCH_ON_MAP + searchH : 0, onCityless: setMapCityless, ...(DISCOVER ? { tapOk: mapTapOk } : null), ...(MAP_OLD_MIDDLE ? { onCardTown: setCardTown } : null) } : MAP_OVERLAY ? { edge: true, cardHeight: tallMap.height, cardCover: mapCover, foot: mapStrip, onCityless: setMapCityless } : null)} /><View style={frosted ? styles.stripAway : null}>{homeStrip}</View>{frosted ? <SearchFrost /> : null}</View>
+          ? <View collapsable={false} pointerEvents={search ? 'none' : 'auto'} accessibilityElementsHidden={!!search} importantForAccessibility={search ? 'no-hide-descendants' : 'auto'} style={frosted ? styles.mapBehind : search ? styles.mapHidden : searchOnMap ? { marginTop: -(SEARCH_ON_MAP + searchH + HEAD_GAP) } : TOP_TIGHT_ON ? styles.mapTight : null} onLayout={HOME_FEED ? homeMap.onSlotLayout : MAP_OVERLAY ? tallMap.onSlotLayout : undefined} {...mapTouches}><NearbyMap visible={(!previewSection || section === 'players') && !search} inView={mapInView} me={currentUser} players={players} at={detectedCoords} locationOn={location.locationOn} locating={location.locating} onToggleLocation={location.toggle} onOpen={id => router.push(`/user/${id}`)} onExpand={() => router.push('/map')} grow hitCount={openHits.length} inviting={early} {...(HOME_FEED ? { edge: true, cardHeight: homeMap.height, cardTop: searchOnMap ? SEARCH_ON_MAP + searchH : 0, onCityless: setMapCityless, ...(DISCOVER ? { tapOk: mapTapOk } : null), ...(MAP_OLD_MIDDLE ? { onCardTown: setCardTown } : null) } : MAP_OVERLAY ? { edge: true, cardHeight: tallMap.height, cardCover: mapCover, foot: mapStrip, onCityless: setMapCityless } : MAP_SIDE_TO_SIDE && isPhone ? { edge: true } : null)} /><View style={frosted ? styles.stripAway : null}>{homeStrip}</View>{frosted ? <SearchFrost /> : null}</View>
           // The same footprint, empty: keeps the list from jumping when the map mounts on arrival.
-          : search ? null : <View style={styles.mapStandIn} />) : null}
+          : search ? null : <View style={[styles.mapStandIn, MAP_SIDE_TO_SIDE && isPhone && styles.mapStandInEdge]} />) : null}
         {/* "You're at <court>? Light it up" (AT_COURT_PROMPT, Oct 29, owner: "make it easy for ppl to say they are at a court"):
             only when the phone already knows you're standing at one; one tap, nothing shared before it. With Open to hit on
             the iPhone's map (stripOn), it is on that panel instead. */}
@@ -1575,6 +1577,7 @@ const styleDefinitions = StyleSheet.create({
   mapStripFill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg },
   // The map card's own height, so nothing jumps when the card takes its place.
   mapStandIn: { height: CARD_HEIGHT, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  mapStandInEdge: { marginHorizontal: -spacing.lg, borderRadius: 0, borderWidth: 0 },
   playersHead: { gap: 3, paddingTop: spacing.sm },
   playersTitle: { ...typography.title, color: colors.text },
   playersBody: { ...typography.small, color: colors.textMuted },

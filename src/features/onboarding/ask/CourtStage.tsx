@@ -3,7 +3,8 @@ import { Keyboard, Platform, StyleSheet, View, type ViewStyle } from 'react-nati
 import { Image } from 'expo-image';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 
-import { COURT_FOCUS, COURT_PHOTOS, COURT_SOFT } from '@/features/onboarding/ask/courtPhotos';
+import { barEdges } from '@/lib/barTint';
+import { COURT_EDGES, COURT_FOCUS, COURT_PHOTOS, COURT_SOFT } from '@/features/onboarding/ask/courtPhotos';
 import type { SurfacePreference } from '@/data/types';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { colors } from '@/theme';
@@ -105,7 +106,7 @@ export function CourtStage({ surface, surfaces, over, page, at, wait }: {
   const showPage = covered || moving;
   return (
     <Near.Provider value={near}>
-      <View style={styles.root} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      <View style={styles.root} {...barEdges(...COURT_EDGES[surface])} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
         <View style={[StyleSheet.absoluteFill, styles.clip]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
           <Animated.View style={[StyleSheet.absoluteFill, court]}>
             {/* The one on show first; the rest are fetched once it is in. */}
