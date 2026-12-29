@@ -66,6 +66,8 @@ function sizeOf(b: Uint8Array, kind: string): [number, number] | null {
     if (b[i] !== 0xff) return null;
     const m = b[i + 1];
     if (m === 0xff) { i += 1; continue; }
+    // Marks with no length after them: no real photo has one before its size, and stepping over one would misread it.
+    if (m < 0xc0 || (m >= 0xd0 && m <= 0xd9)) return null;
     if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return [two(i + 7), two(i + 5)];
     i += 2 + two(i + 2);
   }
@@ -78,7 +80,7 @@ async function photo(url: unknown): Promise<string | undefined> {
     const at = new URL(String(url));
     if (at.protocol !== 'https:' || !PHOTO_HOSTS.has(at.host)) return undefined;
     // On our own address, only an uploaded file: never another program there, this one included.
-    if (at.host !== 'lh3.googleusercontent.com' && !at.pathname.startsWith('/storage/v1/object/public/')) return undefined;
+    if (at.host !== 'lh3.googleusercontent.com' && (!at.pathname.startsWith('/storage/v1/object/public/') || at.pathname.includes('%'))) return undefined;
     const r = await fetch(at, { redirect: 'error', signal: AbortSignal.timeout(5000) });
     if (!r.ok || !r.body || Number(r.headers.get('content-length') ?? 0) > PHOTO_MAX) { await r.body?.cancel(); return undefined; }
     const parts: Uint8Array[] = [];
