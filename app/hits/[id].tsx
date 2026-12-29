@@ -154,7 +154,7 @@ function HitThread() {
       {story.caption ? <RichText maxFontSizeMultiplier={TextScale.CARD} style={styles.caption}>{story.caption}</RichText> : null}
 
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>{count} {count === 1 ? 'comment' : 'comments'}</Text>
+        <Text accessibilityRole="header" style={styles.sectionTitle}>{count} {count === 1 ? 'comment' : 'comments'}</Text>
         {thread.map((t) => (
           <CommentThread key={t.top.id} thread={t} open={openThreads.has(t.top.id)} onToggle={() => toggleThread(t.top.id)} onReply={story.removed ? undefined : startReply} />
         ))}

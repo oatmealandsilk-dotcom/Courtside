@@ -15,6 +15,7 @@ import type { ID, MediaCrop, Post, SessionDetail, SessionWith, User } from '@/da
 import { Avatar, EmptyState } from '@/components/ui';
 import { StillComing } from '@/components/StillComing';
 import { useStillLoading } from '@/lib/useStillLoading';
+import { PICTURE_BUTTON, asSentence } from '@/lib/spoken';
 import { FaceLink } from '@/components/FaceLink';
 import { MediaPlaceholder } from '@/components/MediaPlaceholder';
 import { ActivitiesStart, NearYouTag } from '@/components/ActivitiesStart';
@@ -335,10 +336,7 @@ const openLikes = (post: Post) => router.push({ pathname: '/likes', params: { id
 const UNSPOKEN = { 'aria-hidden': true, accessibilityElementsHidden: true, importantForAccessibility: 'no-hide-descendants' } as const;
 
 /** A caption read out with what its tap does, one stop between them: "Great match! Open comments", not "Great match!. Open comments". */
-const openCommentsWords = (words: string) => {
-  const said = words.trim();
-  return /[.!?…]$/.test(said) ? `${said} Open comments` : `${said}. Open comments`;
-};
+const openCommentsWords = (words: string) => `${asSentence(words)} Open comments`;
 
 /* ------------------------------------------------------------------ the picture */
 
@@ -1392,7 +1390,9 @@ const GalleryCard = React.memo(function GalleryCard({ post, author, ago, me, onO
       {clip ? null : (
         <Pressable
           onPress={tapPicture}
-          accessibilityRole={canOpen ? 'imagebutton' : 'image'}
+          // A picture that can't open is no stop for the website's Tab key: there is nothing for a key to do on it.
+          tabIndex={WEB && !canOpen ? -1 : undefined}
+          accessibilityRole={canOpen ? PICTURE_BUTTON : 'image'}
           accessibilityLabel={`${who}'s photo${post.mediaLabel ? `, ${post.mediaLabel}` : ''}${photos ? `, ${photos} photos` : ''}`}
           accessibilityHint={canOpen ? 'Opens the photo full screen' : undefined}
           accessibilityActions={[{ name: 'like', label: 'Like' }]}

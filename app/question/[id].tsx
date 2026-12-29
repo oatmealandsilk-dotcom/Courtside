@@ -384,7 +384,7 @@ function QuestionDetail() {
             </Pressable>
           ) : <Chip label={meta.label} selected tint={tint} ink={inkOn(tint)} small onPress={() => openTopic(question.topic)} />}
         </View>
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.title}>{question.title}</Text>
+        <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.title}>{question.title}</Text>
         <RichText style={styles.body}>{question.body}</RichText>
         {/* The thread's own photo or video (migration 255): shown as a reply's is, tap for full screen or to play. */}
         {question.media ? <ReplyMediaView media={question.media} /> : null}
@@ -450,7 +450,7 @@ function QuestionDetail() {
 
       <View style={styles.section}>
         <View style={styles.sectionHead}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>Replies</Text>
+          <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>Replies</Text>
           {thread.length > 0 ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.sectionCount}>{thread.length}</Text> : null}
         </View>
 

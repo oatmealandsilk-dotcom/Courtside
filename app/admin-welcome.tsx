@@ -76,7 +76,7 @@ export default function AdminWelcome() {
       {stats ? <Numbers stats={stats} /> : null}
       {weeks?.length ? <Comebacks weeks={weeks} /> : null}
       {joined ? <NewThisWeek players={joined.players} longer={joined.days > 7} onLonger={() => setAsked({ days: joined.days > 7 ? 7 : 30 })} /> : null}
-      {posts !== null ? <Text style={[styles.heading, styles.headingAlone]}>First posts</Text> : null}
+      {posts !== null ? <Text accessibilityRole="header" style={[styles.heading, styles.headingAlone]}>First posts</Text> : null}
       {posts === null && failed ? (
         <EmptyState icon="cloud-offline-outline" title="Couldn’t load first posts" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { setFailed(false); void load(); } }} />
       ) : posts === null ? (
@@ -147,7 +147,7 @@ function NewThisWeek({ players, longer, onLonger }: { players: NewPlayer[]; long
   };
   return (
     <View style={styles.joined}>
-      <Text style={styles.heading}>{longer ? 'Joined in the last 30 days' : 'Joined this week'}</Text>
+      <Text accessibilityRole="header" style={styles.heading}>{longer ? 'Joined in the last 30 days' : 'Joined this week'}</Text>
       <Text style={styles.sub}>
         {!shown.length ? 'Nobody new yet.' : `${shown.length} new ${shown.length === 1 ? 'player' : 'players'}${!waiting ? '' : waiting < shown.length ? `, ${waiting} you don’t follow yet` : shown.length === 1 ? ' you don’t follow yet' : ', none you follow yet'}. A follow on day one brings people back. Say hi is for adults only; teens and players with no birthday get a follow.`}
       </Text>

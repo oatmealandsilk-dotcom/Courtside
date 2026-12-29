@@ -134,6 +134,8 @@ export function ThreadReply({ answer, thread, askerId, depth = 0, preview = fals
           by mistake, with nothing on screen to bring it back), only the ⊖ under it does. */}
       <Press accessibilityRole={collapsed ? 'button' : undefined} accessibilityLabel={collapsed ? `Expand reply by ${name}${streakWords(streak)}` : undefined}
         accessibilityState={collapsed ? { expanded: false } : undefined}
+        // Open, a click does nothing here: no stop for the website's Tab key, unless there is no text under it to ask from.
+        tabIndex={collapsed || (byKey && !answer.body) ? undefined : -1}
         onPress={collapsed ? expand : byKey} onLongPress={hold} style={styles.answerHead}>
         {/* The picture opens their profile, as the name beside it does (and a comment's picture): open, that is; folded,
             a tap on it opens the reply like the rest of its top line. Held, it deletes or reports as the line does. */}
@@ -155,7 +157,7 @@ export function ThreadReply({ answer, thread, askerId, depth = 0, preview = fals
           it again, instead of snapping (Oct 22 sweep, item 9). */}
       <Fold open={!collapsed} gap={12} onClosed={() => setFolded(true)}><View style={styles.answerBodyFold}>
         {answer.body ? (hold
-          ? <Pressable accessibilityHint={askModerate ? (answer.removed ? 'Hold to restore it' : 'Hold to take it down') : mine ? 'Hold to delete' : 'Hold to report'} onPress={byKey} onLongPress={hold} delayLongPress={350}><RichText style={styles.replyBody}>{answer.body}</RichText></Pressable>
+          ? <Pressable tabIndex={byKey ? undefined : -1} accessibilityHint={askModerate ? (answer.removed ? 'Hold to restore it' : 'Hold to take it down') : mine ? 'Hold to delete' : 'Hold to report'} onPress={byKey} onLongPress={hold} delayLongPress={350}><RichText style={styles.replyBody}>{answer.body}</RichText></Pressable>
           : <RichText style={styles.replyBody}>{answer.body}</RichText>) : null}
         {answer.media ? <View style={{ paddingLeft: 42 }}><ReplyMediaView media={answer.media} onLongPress={hold} /></View> : null}
         {/* Taken down by an admin: only its author and admins get it, and see why. */}

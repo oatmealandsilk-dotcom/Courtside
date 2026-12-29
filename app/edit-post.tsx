@@ -23,6 +23,7 @@ import { clearUnsavedEdit, peekUnsavedEdit } from '@/features/posts/unsavedEdit'
 import { hasMedia, hasMoreThanMedia } from '@/features/posts/postMedia';
 import { Button, EmptyState, Field, Toggle } from '@/components/ui';
 import { canBeFeatured } from '@/features/compose/featuring';
+import { confirm } from '@/lib/confirm';
 import * as haptics from '@/lib/haptics';
 import { KeyboardScrollContext, useFormKeyboard } from '@/lib/keyboardScroll';
 import { show as showToast } from '@/lib/toast';
@@ -182,17 +183,29 @@ export default function EditPost() {
     });
   };
 
+  // Closing with something changed (the ×, a drag down, a tap outside, Escape, Android's Back) asks first, as a group's page does.
+  const dismiss = () => setCloseSignal((n) => n + 1);
+  const mayClose = (): boolean => {
+    if (checking) return false;
+    if (!filled || !mine || !dirty) return true;
+    confirm({ title: 'Discard your changes?', message: `Your changes to this ${isQuestion ? 'thread' : post?.kind === 'clip' ? 'clip' : 'post'} won’t be saved.`, confirmLabel: 'Discard', cancelLabel: 'Keep editing', destructive: true, onConfirm: dismiss });
+    return false;
+  };
+  const guard = useRef(mayClose);
+  guard.current = mayClose;
+
   return (
     <DragSheet fitContent active={focused}
       closeSignal={closeSignal}
+      beforeClose={() => guard.current()}
       onDismissed={() => goBack()}
       peekFraction={0.72}
       contentHeight={contentH || undefined}
       header={
         <View style={styles.headerRow}>
-          <Text style={styles.heading}>{isQuestion ? 'Edit thread' : post?.kind === 'clip' ? 'Edit clip' : 'Edit post'}</Text>
+          <Text accessibilityRole="header" style={styles.heading}>{isQuestion ? 'Edit thread' : post?.kind === 'clip' ? 'Edit clip' : 'Edit post'}</Text>
           {/* 44 to a finger: the slop on an iPhone, padding taken back by margins on the website (it ignores hitSlop). */}
-          <Press reach={false} accessibilityRole="button" accessibilityLabel="Close" hitSlop={11} onPress={() => setCloseSignal((n) => n + 1)} style={webHitArea(11)}>
+          <Press reach={false} accessibilityRole="button" accessibilityLabel="Close" hitSlop={11} onPress={() => { if (guard.current()) dismiss(); }} style={webHitArea(11)}>
             <Ionicons name="close" size={22} color={colors.textMuted} />
           </Press>
         </View>

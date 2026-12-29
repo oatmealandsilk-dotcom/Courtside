@@ -154,7 +154,7 @@ export default function HiddenWordsPage() {
         Hide comments and messages you’d rather not see. Nobody is told.
       </Text>
 
-      <Text style={styles.sectionTitle}>Offensive words and phrases</Text>
+      <Text accessibilityRole="header" style={styles.sectionTitle}>Offensive words and phrases</Text>
       <View style={styles.card}>
         {switchRow('chatbubble-outline', 'Hide offensive comments', 'From people you don’t follow', settings.hideOffensiveComments, (v) => save({ hideOffensiveComments: v }), true, locked)}
         {switchRow('paper-plane-outline', 'Hide offensive messages', 'From people you don’t follow', settings.hideOffensiveRequests, (v) => save({ hideOffensiveRequests: v }), false, locked)}
@@ -164,7 +164,7 @@ export default function HiddenWordsPage() {
         {locked ? (ageUnknown(currentUser) ? 'Always on for accounts under 18 or with no birthday on file (add one in Settings → Account center).' : 'Always on for accounts under 18.') : 'CourtSide keeps this list up to date.'}
       </Text>
 
-      <Text style={styles.sectionTitle}>Your words and phrases</Text>
+      <Text accessibilityRole="header" style={styles.sectionTitle}>Your words and phrases</Text>
       {/* Your words first, then what they hide (Instagram's order): each switch then reads as being about them. */}
       <View style={styles.card}>
         <View style={styles.addRow}>

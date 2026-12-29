@@ -208,7 +208,7 @@ export default function AccountCentre() {
       {!isSupabaseConfigured ? <Text style={styles.demo}>This is the demo build. There is no real account behind this screen, so the login and password options do nothing.</Text> : null}
       {notice ? <Text style={styles.notice}>{notice}</Text> : null}
 
-      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>Profile</Text>
+      <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>Profile</Text>
       <View style={styles.card}>
         {row('person-outline', 'Name, bio and city', undefined, () => router.push('/edit-profile'), false, 0)}
         {row('at-outline', 'Username', `@${currentUser?.handle ?? ''}`, () => router.push('/change-handle'), false, 1)}
@@ -218,7 +218,7 @@ export default function AccountCentre() {
         {row('gift-outline', 'Birthday', currentUser?.ageGroup ? 'Added, private' : 'Optional · Add', !currentUser?.ageGroup ? () => router.push('/birthday?from=settings') : undefined, false, 3)}
       </View>
 
-      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>Login</Text>
+      <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>Login</Text>
       <View style={styles.card}>
         {row('key-outline', !known ? 'Password' : hasEmail ? 'Change password' : 'Set a password', undefined, isSupabaseConfigured ? () => { setPassword(''); setPassword2(''); openSheet('password'); } : undefined, false, 0)}
         {/* Android (Oct 5): linking Google there would bring the login back in an address any
@@ -228,7 +228,7 @@ export default function AccountCentre() {
         {row('log-out-outline', 'Log out everywhere', undefined, () => confirm({ title: 'Log out everywhere?', message: "You’ll be logged out on every phone and computer, this one included.", confirmLabel: 'Log out', destructive: true, onConfirm: () => leave('/sign-in', () => actions.signOutEverywhere(), 'Logged out everywhere') }), false, 3)}
       </View>
 
-      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>Your data</Text>
+      <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>Your data</Text>
       <View style={styles.card}>
         {/* Payments and Coach memory only show once there is something behind them: paid booking
             open to this person, and the AI coach switched on (confirmed, not just "not off yet").

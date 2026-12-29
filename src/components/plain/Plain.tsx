@@ -258,6 +258,9 @@ export const plainSpace = {
   section: spacing.xxl,
 } as const;
 
+/** The sheet's box: the screen's width on a phone; on an iPad or a phone on its side no wider than the pull-up sheets (DragSheet.web's 640), in the middle. */
+export const plainSheetBox = { maxWidth: 640, alignSelf: 'center' } as const;
+
 /** The sheet a pop-up becomes on a phone: the surface from the foot, small top corners, a hairline edge. */
 export const plainSheet = {
   backgroundColor: colors.surface,

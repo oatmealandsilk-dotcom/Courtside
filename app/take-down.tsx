@@ -138,7 +138,7 @@ export default function TakeDown() {
         </View>
       ) : (
         <>
-          <Text style={styles.heading}>Which rule does it break?</Text>
+          <Text accessibilityRole="header" style={styles.heading}>Which rule does it break?</Text>
           <View style={styles.list} accessibilityRole="radiogroup">
             {TAKEDOWN_REASONS.map((r) => {
               const on = reason === r.code;

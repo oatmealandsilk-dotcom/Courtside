@@ -93,7 +93,7 @@ export function TownTaps({ picker, asks, onPick }: { picker: TownPicker; /** The
       <Pressable
         // The box above does the same by name: nothing here for a screen reader or the Tab key.
         accessible={false}
-        focusable={false}
+        focusable={false} tabIndex={-1}
         aria-hidden
         importantForAccessibility="no"
         style={StyleSheet.absoluteFill}
