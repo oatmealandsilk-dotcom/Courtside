@@ -1,10 +1,10 @@
 import { PRESS_DIM } from '@/theme/press';
 import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 
 import { DragSheet } from '@/components/DragSheet';
+import { PickGlyph } from '@/components/PickEase';
 import { Fine, SheetTitle, Submit, formBody } from '@/components/sheet/SheetForm';
 import type { HealthShareKey } from '@/data/types';
 import { sourceLabel, statsSourceOf } from '@/features/activity/format';
@@ -57,7 +57,7 @@ export default function HealthShareSheet() {
                     onPress={() => flip(k)}
                     style={({ pressed }) => [styles.row, i > 0 && styles.line, pressed && styles.pressed]}
                   >
-                    <Ionicons name={on ? 'checkbox' : 'square-outline'} size={24} color={on ? colors.brand : colors.textFaint} />
+                    <PickGlyph kind="check" on={on} size={24} />
                     <Text style={styles.label} numberOfLines={1}>{HEALTH_LABEL[k]}</Text>
                     <Text style={styles.value} numberOfLines={1}>{healthValue(request.activity, k)}</Text>
                   </Pressable>

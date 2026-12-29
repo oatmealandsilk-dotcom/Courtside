@@ -1,9 +1,9 @@
-import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React from 'react';
-import { Pressable, StyleSheet, Text, View, type AccessibilityRole, type AccessibilityState } from 'react-native';
+import { StyleSheet, Text, View, type AccessibilityRole, type AccessibilityState } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { Press } from '@/components/Press';
 import { colors, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 
@@ -42,7 +42,7 @@ export const FormRow = React.forwardRef<View, {
   const styles = useThemedStyles(styleDefinitions);
   return (
     <View ref={ref} style={styles.row}>
-      <Pressable
+      <Press
         accessible={accessible}
         accessibilityRole={accessibilityRole}
         accessibilityLabel={accessibilityLabel ?? (value ? `${label}, ${value}` : label)}
@@ -51,7 +51,7 @@ export const FormRow = React.forwardRef<View, {
         aria-checked={accessibilityState?.checked}
         onPress={onPress}
         disabled={!onPress}
-        style={({ pressed }) => [styles.main, pressed && onPress ? styles.pressed : null]}
+        style={styles.main}
       >
         <View style={styles.lead}>{lead ?? (icon ? <Ionicons name={icon} size={20} color={colors.textMuted} /> : null)}</View>
         <View style={[styles.body, line && styles.line]}>
@@ -61,7 +61,7 @@ export const FormRow = React.forwardRef<View, {
           {accessory}
           {chevron ? <Ionicons name="chevron-forward" size={16} color={colors.textFaint} /> : null}
         </View>
-      </Pressable>
+      </Press>
       {control ? <View style={[styles.control, line && styles.line]}>{control}</View> : null}
     </View>
   );
@@ -70,7 +70,6 @@ export const FormRow = React.forwardRef<View, {
 const styleDefinitions = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'stretch' },
   main: { flex: 1, flexDirection: 'row', alignItems: 'stretch' },
-  pressed: { opacity: PRESS_DIM },
   lead: { width: 26, alignItems: 'center', justifyContent: 'center', marginRight: spacing.md },
   body: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 50, paddingVertical: 11 },
   control: { flexDirection: 'row', alignItems: 'center', paddingLeft: spacing.sm },

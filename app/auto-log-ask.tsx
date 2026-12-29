@@ -12,6 +12,7 @@ import { isDemo } from '@/features/activity/flags';
 import { useAndroidBack } from '@/lib/androidBack';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Fold } from '@/components/ui/Fold';
 import { InkButton, PlainActions, TextAction, plainDialog, plainFoot, plainSheet, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { useReducedMotion } from '@/lib/useReducedMotion';
@@ -188,7 +189,7 @@ export default function AutoLogAsk() {
           </ScrollView>
           {PLAIN ? (
             <View>
-              {error ? <Text style={[styles.error, styles.plainError]}>{error}</Text> : null}
+              <Fold open={!!error}><Text style={[styles.error, styles.plainError]}>{error}</Text></Fold>
               {/* The no stays plain words in the page's own ink, never hidden, one tap; the yes the one filled button. */}
               <PlainActions>
                 <TextAction nativeRef={keepRef} label={busy === 'private' ? 'Saving…' : 'Keep private'} disabled={!!busy} onPress={() => { void choose('private'); }} />

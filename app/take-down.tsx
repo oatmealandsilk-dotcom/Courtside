@@ -5,8 +5,11 @@ import { useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { CarouselPhotoRow } from '@/components/CarouselPhotoRow';
+import { PaneFade, PickFill, PickGlyph } from '@/components/PickEase';
 import { TileCover } from '@/components/TileCover';
 import { Avatar, Button, EmptyState, Field, Screen } from '@/components/ui';
+import { Fold } from '@/components/ui/Fold';
+import { HeightGlide } from '@/components/ui/HeightGlide';
 import { FaceLink } from '@/components/FaceLink';
 import type { ID, TakedownKind, TakedownReason } from '@/data/types';
 import { isCarousel, photosOf } from '@/features/compose/carousel';
@@ -144,9 +147,10 @@ export default function TakeDown() {
                   accessibilityState={{ checked: on }}
                   accessibilityLabel={`${r.label}. ${r.hint}`}
                   onPress={() => setReason(r.code)}
-                  style={({ pressed }) => [styles.row, on && styles.rowOn, pressed && styles.rowPressed]}
+                  style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
                 >
-                  <Ionicons name={on ? 'radio-button-on' : 'radio-button-off'} size={22} color={on ? colors.danger : colors.textFaint} />
+                  <PickFill on={on} style={styles.rowOn} />
+                  <PickGlyph on={on} color={colors.danger} />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.label}>{r.label}</Text>
                     <Text style={styles.muted}>{r.hint}</Text>
@@ -156,7 +160,7 @@ export default function TakeDown() {
             })}
           </View>
 
-          {reason === 'other' ? (
+          <Fold open={reason === 'other'}>
             <Field
               label="A note for the admins (optional)"
               value={note}
@@ -166,19 +170,20 @@ export default function TakeDown() {
               minHeight={72}
               hint={`Only admins see this, never ${mine ? 'anyone else' : handle}. ${NOTE_MAX - note.length} characters left.`}
             />
-          ) : null}
+          </Fold>
 
           {/* What happens, once, before the button: who is told (word for word), and that it can come back. */}
           <View style={styles.what}>
             <Ionicons name={mine ? 'eye-off-outline' : 'notifications-outline'} size={18} color={colors.textMuted} style={styles.whatIcon} />
-            <View style={{ flex: 1, gap: 4 }}>
+            {/* Who is told what changes with the reason: the new words fade in and the button under them glides. */}
+            <HeightGlide style={{ flex: 1 }}><PaneFade of={reason ?? ''} style={{ gap: 4 }}>
               {mine
                 ? <Text style={styles.body}>Only admins will see it.</Text>
                 : told
-                  ? <Text style={styles.body}>{handle} is told: <Text style={styles.quote}>“{told}”</Text></Text>
-                  : <Text style={styles.body}>{handle === 'whoever posted it' ? 'Whoever posted it' : handle} is told which rule it breaks.</Text>}
+                  ? <Text style={styles.body}>{author ? handle : 'Whoever posted it'} is told: <Text style={styles.quote}>“{told}”</Text></Text>
+                  : <Text style={styles.body}>{author ? handle : 'Whoever posted it'} is told which rule it breaks.</Text>}
               <Text style={styles.muted}>Hidden from everyone else. Nothing is deleted, and you can restore it from Admin → Removed.</Text>
-            </View>
+            </PaneFade></HeightGlide>
           </View>
 
           <Button label={busy ? 'Taking it down…' : `Take down this ${word}`} variant="danger" loading={busy} disabled={!ready} onPress={ask} full />
@@ -198,7 +203,8 @@ const styleDefinitions = StyleSheet.create({
   list: { gap: 4, marginBottom: spacing.lg },
   // Dec 22 polish: the radio sits 12pt from its words, the house gap between a mark and the words beside it (was an off-scale 14).
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: 'transparent' },
-  rowOn: { borderColor: colors.danger, backgroundColor: colors.surface },
+  // Over the row's own clear edge, so the ring lies exactly on it.
+  rowOn: { top: -1, left: -1, right: -1, bottom: -1, borderRadius: radius.md, borderWidth: 1, borderColor: colors.danger, backgroundColor: colors.surface },
   rowPressed: { backgroundColor: colors.surfaceAlt },
   label: { ...typography.bodyStrong, color: colors.text },
   muted: { ...typography.small, color: colors.textMuted },
