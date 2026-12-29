@@ -1495,8 +1495,8 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
    * browser the page itself went to Stripe and comes back later).
    */
   bookCoach: (serviceId: ID, question: string, video?: { uri?: string } | null) => Promise<{ outcome: 'paid' | 'cancelled' | 'pending' | 'closed' | 'left'; requestId?: ID }>;
-  /** Reloads coaches, services, reviews and bookings. */
-  refreshCoaching: () => Promise<void>;
+  /** Reloads coaches, services, reviews and bookings. False when the coaches or the bookings could not be read. */
+  refreshCoaching: () => Promise<boolean>;
   /** Asks Stripe directly whether a booking has been paid for. */
   confirmBooking: (requestId: ID) => Promise<boolean>;
   answerBooking: (requestId: ID, response: string) => Promise<void>;
@@ -10361,11 +10361,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   /* ------------------------------------------------------ coach marketplace */
 
-  const refreshCoaching = useCallback(async () => {
+  const refreshCoaching = useCallback(async (): Promise<boolean> => {
     const me = stateRef.current.currentUserId;
-    if (!live(me)) return;
+    if (!live(me)) return true;
     const [coaching, bookings] = await Promise.all([remote.fetchCoaching(me!), remote.fetchCoachingRequests()]);
-    if (stateRef.current.currentUserId !== me) return;
+    if (stateRef.current.currentUserId !== me) return false;
+    const read = !!coaching.coaches && !!bookings;
     // What could not be read stays as it is, never an empty list in its place.
     setState((p) => ({
       ...p, coaches: coaching.coaches ?? p.coaches, coachReviews: coaching.coachReviews ?? p.coachReviews, coachResults: coaching.coachResults ?? p.coachResults,
@@ -10377,13 +10378,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // Stripe is asked about each once per app run; any that turn out paid
     // show up straight away.
     const unsure = requests.filter((r) => r.userId === me && r.status === 'awaiting-payment' && !askedAboutPayment.current.has(r.id) && Date.now() - Date.parse(r.createdAt) < 24 * 3_600_000);
-    if (!unsure.length) return;
+    if (!unsure.length) return read;
     unsure.forEach((r) => askedAboutPayment.current.add(r.id));
     const paid = await Promise.all(unsure.map((r) => remote.confirmPayment(r.id).then((x) => x.paid).catch(() => false)));
     if (paid.some(Boolean)) {
       const fresh = await remote.fetchCoachingRequests();
       if (fresh && stateRef.current.currentUserId === me) setState((p) => ({ ...p, coachingRequests: fresh }));
     }
+    return read;
   }, []);
 
   const confirmBooking = useCallback(async (requestId: ID) => {
