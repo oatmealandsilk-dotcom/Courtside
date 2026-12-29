@@ -3057,11 +3057,6 @@ const STEPS = [
       await page.tap({ text: 'Continue' });
       await page.waitFor({ text: 'What’s your level?' });
       await sleep(900);
-      // It opens on the numbers; the four answers in words are under Not sure.
-      await page.waitFor({ label: 'NTRP 4.0' });
-      await page.tap({ label: 'Not sure' });
-      await page.waitFor({ label: 'Casual. I can rally and play sets' });
-      await sleep(600);
       await page.tap({ label: 'Casual. I can rally and play sets' });
       await page.waitFor({ text: 'How long have you played?' });
       await sleep(900);
