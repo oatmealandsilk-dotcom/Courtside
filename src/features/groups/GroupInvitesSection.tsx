@@ -37,7 +37,7 @@ const LESS_AI = LESS_AI_LOOK || PLAIN;
  * in); only someone an admin took out, invited by a member who isn't an
  * admin, is asked about to the admins instead; Not now clears it and tells nobody. Already in 3
  * groups, Join is dimmed from the start (as Create a group is) and the cap
- * is said under each row, with a way to your groups; Not now still works. Tapping the
+ * is said once under them, with a way to your groups; Not now still works. Tapping the
  * group opens its page, where the same Join waits. Nothing at all when there
  * are no invites.
  */
@@ -50,7 +50,7 @@ export function inviterName(inv: FeedGroupInvite, users: { id: ID; name: string 
 /** Manage's reach: a 16pt word to 44pt, sideways no further than before. */
 const MANAGE_SLOP = { top: 14, bottom: 14, left: 8, right: 8 } as const;
 
-/** Under an invite when you're already in the most groups anyone can be in. */
+/** Under the invites when you're already in the most groups anyone can be in. */
 export const INVITE_FULL = `You’re in ${MAX_GROUPS} groups, the most anyone can be in. Leave one to join another.`;
 
 /** What a finished Join says, as a toast. `id`: a tap on it opens the group (none from the group's own page, where you already are). */
@@ -92,6 +92,21 @@ export function GroupInvitesSection({ onOpen, hideManage = false, invites }: {
     setProblem({ id: inv.groupId, text: out.error, full: out.word === 'group_limit' });
   };
 
+  // Why a Join can't be: under its own row, or under them all when it is the cap.
+  const note = (text: string, manage: boolean, style?: object) => (
+    <View style={[styles.problem, style]} accessibilityLiveRegion="polite">
+      <Ionicons name="information-circle-outline" size={16} color={colors.textMuted} />
+      <Text style={styles.problemText}>{text}</Text>
+      {/* Not on the Groups page itself, where it opened a second Groups page over the first (sweep Dec 15). */}
+      {manage && !hideManage ? (
+        <Press reach={false} accessibilityRole="link" accessibilityLabel="Manage your groups" hitSlop={MANAGE_SLOP} onPress={() => open('/groups')}>
+          <WebHitLayer slop={MANAGE_SLOP} />
+          <Text style={styles.link}>Manage</Text>
+        </Press>
+      ) : null}
+    </View>
+  );
+
   return (
     <View style={styles.part}>
       <Text style={styles.section} accessibilityRole="header">Invites</Text>
@@ -101,7 +116,7 @@ export function GroupInvitesSection({ onOpen, hideManage = false, invites }: {
           const who = inviterName(inv, users);
           const members = `${inv.memberCount} ${inv.memberCount === 1 ? 'member' : 'members'}`;
           const busyHere = answering?.id === inv.groupId;
-          const p = problem?.id === inv.groupId ? problem : full ? { id: inv.groupId, text: INVITE_FULL, full: true } : null;
+          const p = problem?.id === inv.groupId && !(full && problem.full) ? problem : null;
           return (
             <View style={[styles.row, i > 0 && styles.line]}>
               <View style={LESS_AI ? styles.groupLine : undefined}>
@@ -177,23 +192,12 @@ export function GroupInvitesSection({ onOpen, hideManage = false, invites }: {
                   {busyHere && !answering?.accept ? <ActivityIndicator size="small" color={colors.textMuted} /> : <Text style={[styles.btnText, styles.btnTextQuiet]}>Not now</Text>}
                 </SwipePressable>
               </View>}
-              {p ? (
-                <View style={styles.problem} accessibilityLiveRegion="polite">
-                  <Ionicons name="information-circle-outline" size={16} color={colors.textMuted} />
-                  <Text style={styles.problemText}>{p.text}</Text>
-                  {/* Not on the Groups page itself, where it opened a second Groups page over the first (sweep Dec 15). */}
-                  {p.full && !hideManage ? (
-                    <Press reach={false} accessibilityRole="link" accessibilityLabel="Manage your groups" hitSlop={MANAGE_SLOP} onPress={() => open('/groups')}>
-                      <WebHitLayer slop={MANAGE_SLOP} />
-                      <Text style={styles.link}>Manage</Text>
-                    </Press>
-                  ) : null}
-                </View>
-              ) : null}
+              {p ? note(p.text, p.full, styles.problemIn) : null}
             </View>
           );
         }} />
       </View>
+      {full ? note(INVITE_FULL, true) : null}
     </View>
   );
 }
@@ -229,7 +233,8 @@ const styleDefinitions = StyleSheet.create({
   btnText: { ...typography.smallStrong },
   btnTextJoin: { color: colors.text },
   btnTextQuiet: { color: colors.textMuted },
-  problem: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.surfaceAlt, marginLeft: 44 + spacing.md },
+  problem: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.surfaceAlt },
+  problemIn: { marginLeft: 44 + spacing.md },
   problemText: { ...typography.small, color: colors.text, flex: 1, lineHeight: 18 },
   link: { ...typography.smallStrong, color: colors.brand },
 });
