@@ -4917,14 +4917,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
       });
     }, 400);
   }, []);
-  // Your rating, goals, limits and gear: one piece of the account, saved whole. What the server has not taken yet is kept
-  // here, so the next change, or Try again, carries it too, whatever a load has laid over it meanwhile.
-  const profileUnsaved = useRef<{ me: ID; patch: Partial<PlayerProfile> } | null>(null);
-  const savePlayerProfile = useCallback((patch: Partial<PlayerProfile>) => {
+  // Your rating, goals, limits and gear: one piece of the account, of which only what changed here is sent (`before`: those
+  // parts as they were). What the server has not taken yet is kept here, so the next change, or Try again, carries it too,
+  // whatever a load has laid over it meanwhile.
+  const profileUnsaved = useRef<{ me: ID; patch: Partial<PlayerProfile>; before: Partial<PlayerProfile> } | null>(null);
+  const savePlayerProfile = useCallback((patch: Partial<PlayerProfile>, before: Partial<PlayerProfile> = {}) => {
     const me = stateRef.current.currentUserId;
     if (!live(me)) return;
-    const was = profileUnsaved.current;
-    const unsaved = { me: me!, patch: { ...(was?.me === me ? was.patch : {}), ...patch } };
+    const was = profileUnsaved.current?.me === me ? profileUnsaved.current : null;
+    // (Changed twice before the server had either: as it was before the first.)
+    const parts = Object.fromEntries((Object.keys(patch) as (keyof PlayerProfile)[]).map((k) => [k, before[k]]));
+    const unsaved = { me: me!, patch: { ...was?.patch, ...patch }, before: { ...parts, ...was?.before } as Partial<PlayerProfile> };
     profileUnsaved.current = unsaved;
     // The save that sets the account up is also kept on this device until the server has it (setupUnsaved): put away
     // unsaved, it is not let go like any other change, or the next open would run setup again (sweep Dec 15).
@@ -4939,7 +4942,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!self) return 'failed' as const;
       const profile = { ...self.profile, ...unsaved.patch };
       sentSetUp = !!profile.onboardedAt;
-      return remote.saveProfile(me!, { profile }).catch(() => 'failed' as const);
+      return remote.saveTennisProfile(me!, profile, unsaved.patch, unsaved.before).catch(() => 'failed' as const);
     };
     void (async () => {
       let r = await send();
@@ -4970,7 +4973,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const keys = [...new Set([...Object.keys(was ?? {}), ...Object.keys(profile)])] as (keyof PlayerProfile)[];
       const changed = Object.fromEntries(keys.filter((k) => JSON.stringify(was?.[k]) !== JSON.stringify(profile[k])).map((k) => [k, profile[k]]));
       // The link goes once, with this save, when the check took it.
-      savePlayerProfile(link && profile.ratingClaim?.link === link ? { ...changed, ratingProofLink: link } : changed);
+      savePlayerProfile(link && profile.ratingClaim?.link === link ? { ...changed, ratingProofLink: link } : changed, was);
     },
     [patchCurrentUser, savePlayerProfile],
   );
@@ -5110,8 +5113,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const updateProfile = useCallback(
     (patch: Partial<PlayerProfile>) => {
+      const was = stateRef.current.users.find((u) => u.id === stateRef.current.currentUserId)?.profile;
       patchCurrentUser((u) => ({ ...u, profile: { ...u.profile, ...patch } }));
-      savePlayerProfile(patch);
+      savePlayerProfile(patch, was);
     },
     [patchCurrentUser, savePlayerProfile],
   );

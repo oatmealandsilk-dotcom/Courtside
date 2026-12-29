@@ -372,10 +372,11 @@ function media(url: string | null | undefined): string | undefined {
  * rule, so the server takes the rating from it, and may carry the link a high rating needs; before it (or with your
  * check not read), neither, and a link is never put on the public profile.
  */
-function profileToSend(profile: Partial<PlayerProfile>): Partial<PlayerProfile> & { ratingCheckLive?: true } {
+function profileToSend(profile: Partial<PlayerProfile>, withRating = true): Partial<PlayerProfile> & { ratingCheckLive?: true } {
   // The Verified and Not verified marks are the server's too (migration 250): never sent.
   const { ratingClaim: _c, ratingApproved: _a, ratingCheck: _m, ratingUnverified: _u, ratingVerified: _v, ratingProofLink, ...rest } = profile;
-  if (!ratingGateLive) return rest;
+  // One that does not touch the rating (`withRating` false) says nothing about it: an open check stays as it is.
+  if (!ratingGateLive || !withRating) return rest;
   return { ...rest, ...(ratingProofLink ? { ratingProofLink } : {}), ratingCheckLive: true };
 }
 
@@ -5738,8 +5739,30 @@ export const remote = {
   async updateProfile(me: ID, patch: ProfilePatch): Promise<boolean> {
     return (await remote.saveProfile(me, patch)) === 'ok';
   },
-  /** The same, saying why not: 'blocked' when its words were refused (migration 117). */
-  async saveProfile(me: ID, patch: ProfilePatch): Promise<'ok' | 'blocked' | 'failed'> {
+  /**
+   * Saves what was changed here in your tennis profile (`patch`; `before`: those parts as they were), laid over the profile
+   * as the server has it now, so a goal added on another device stays. Of your goals and limits, only the ones changed here
+   * change. One not set up yet is saved whole (`whole`): the parts left as they started were never sent.
+   */
+  async saveTennisProfile(me: ID, whole: PlayerProfile, patch: Partial<PlayerProfile>, before: Partial<PlayerProfile>): Promise<'ok' | 'blocked' | 'failed'> {
+    const { data, error } = await need().from('profiles').select('profile').eq('id', me).maybeSingle();
+    if (error) { fail('profile read')(error); return 'failed'; }
+    const theirs = (data as { profile?: Partial<PlayerProfile> | null } | null)?.profile;
+    if (!theirs?.onboardedAt) return remote.saveProfile(me, { profile: whole });
+    const next: Partial<PlayerProfile> = { ...theirs, ...patch };
+    if (patch.goals) next.goals = withItemChanges(theirs.goals ?? [], patch.goals, before.goals ?? []);
+    // Your limits are kept in your settings row (migration 19); before it, on the profile.
+    if (patch.constraints) next.constraints = withItemChanges((await remote.fetchUserState(me))?.constraints ?? theirs.constraints ?? [], patch.constraints, before.constraints ?? []);
+    // The number, its scale and the link that proves it go together.
+    const rating = 'rating' in patch || 'skillSystem' in patch || 'ratingProofLink' in patch;
+    if (rating) { next.rating = whole.rating; next.skillSystem = whole.skillSystem; }
+    return remote.saveProfile(me, { profile: next as PlayerProfile }, { rating, plans: 'tournaments' in patch });
+  },
+  /**
+   * The same, saying why not: 'blocked' when its words were refused (migration 117). `says`: whether a profile sent speaks
+   * for the rating and the tournament plans too (it does, unless it is only part of one: saveTennisProfile).
+   */
+  async saveProfile(me: ID, patch: ProfilePatch, says = { rating: true, plans: true }): Promise<'ok' | 'blocked' | 'failed'> {
     const row: Record<string, unknown> = {};
     if (patch.firstMove !== undefined) { row.first_move = patch.firstMove; row.first_move_at = new Date().toISOString(); }
     if (patch.openToHitUntil !== undefined) row.open_to_hit_until = patch.openToHitUntil;
@@ -5756,7 +5779,7 @@ export const remote = {
     // profile is saved; the flag says this app knows that, so the plans sent
     // are the whole list (none clears them). Without the flag (an older app)
     // the database only ever adds plans.
-    if (patch.profile !== undefined) row.profile = tournamentsPrivateLive ? { ...profileToSend(patch.profile), tournamentsPrivate: true } : profileToSend(patch.profile);
+    if (patch.profile !== undefined) row.profile = tournamentsPrivateLive && says.plans ? { ...profileToSend(patch.profile, says.rating), tournamentsPrivate: true } : profileToSend(patch.profile, says.rating);
     let { error } = await need().from('profiles').update(row).eq('id', me);
     // A database without the town's position yet (migration 49): save the rest.
     if (error && /city_l(at|ng)/.test(error.message) && ('city_lat' in row || 'city_lng' in row)) {
