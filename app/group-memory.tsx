@@ -7,6 +7,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ClipVideo } from '@/components/ClipVideo';
+import { Duration } from '@/components/session/Duration';
 import type { GroupHours, Post } from '@/data/types';
 import { useSoundMuted } from '@/features/feed/sound';
 import { shownName } from '@/features/people/shownName';
@@ -111,10 +112,9 @@ function Memory({ post, hours, active, muted, width, height, bottom }: { post: P
       <View style={[styles.foot, { paddingBottom: bottom + spacing.xl }]} pointerEvents="box-none">
         {then ? (
           <View accessible accessibilityLabel={`${hoursSpoken(then.minutes)} ${then.words}`}>
-            <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.number}>
-              {then.h ? <>{then.h}<Text style={styles.unit}>h </Text></> : null}{then.m || !then.h ? <>{then.m}<Text style={styles.unit}>m</Text></> : null}
-            </Text>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.words}>{then.words}</Text>
+            {/* The number on the group's page and on a session's sheet, in white. */}
+            <Duration minutes={then.minutes} size={56} color="#FFFFFF" unitColor="rgba(255,255,255,0.78)" seated />
           </View>
         ) : null}
         <View style={styles.who}>
@@ -146,8 +146,6 @@ const styles = StyleSheet.create({
   round: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.35)' },
   footHold: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center' },
   foot: { paddingHorizontal: spacing.xl, gap: spacing.md, width: '100%', maxWidth: 640 },
-  number: { ...typography.display, fontSize: 60, lineHeight: 66, letterSpacing: -2.5, fontWeight: '300', color: '#FFFFFF', fontVariant: ['tabular-nums'] },
-  unit: { fontSize: 24, letterSpacing: -0.4 },
   words: { ...typography.body, lineHeight: 21, color: '#FFFFFF' },
   link: { ...typography.bodyStrong, color: '#FFFFFF' },
   who: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.md },

@@ -5,11 +5,12 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 
 import { InkButton } from '@/components/plain/Plain';
+import { Duration } from '@/components/session/Duration';
 import { TileCover } from '@/components/TileCover';
 import type { FeedGroup, GroupHours, ID, Post } from '@/data/types';
 import { shownName } from '@/features/people/shownName';
 import { openGroupFeed } from '@/features/groups/openGroupFeed';
-import { along, byThen, climb, hoursSpoken, lastDay, shortDay, smooth, split, sum } from '@/features/practiceGroup/hours';
+import { along, byThen, climb, hoursSpoken, lastDay, shortDay, smooth, sum } from '@/features/practiceGroup/hours';
 import { pictureOf, useMemories } from '@/features/practiceGroup/useMemories';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
@@ -43,7 +44,6 @@ function TheNumber({ hours, memories, groupId }: { hours: GroupHours; memories: 
   const styles = useThemedStyles(styleDefinitions);
   const total = sum(hours.weeks);
   // (Only someone else's hours in it so far, or someone you are blocked with: no number, one line or the question under it, the same words whichever it is.)
-  const { h, m } = split(total);
   const since = shortDay(hours.start);
   // Nobody has said yes yet, or nothing has been played: no zero to look at, just what it will be.
   if (!hours.shown) return hours.on ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quiet}>Your group’s hours show up here once more of you have played.</Text> : null;
@@ -59,14 +59,30 @@ function TheNumber({ hours, memories, groupId }: { hours: GroupHours; memories: 
     );
   }
   const who = hours.people > 1 ? `between ${hours.on && PEOPLE[hours.people] ? PEOPLE[hours.people] : `${hours.people} people`}` : 'so far';
+  const past = hours.weeks.slice(0, -1);
+  const before = hours.before ? sum(hours.before) : 0;
+  const stats = [
+    { name: 'This week', n: hours.weeks[hours.weeks.length - 1] ?? 0 },
+    ...(past.length > 1 ? [{ name: 'Average week', n: sum(past) / past.length }] : []),
+    ...(before ? [{ name: 'Last time', n: before }] : []),
+  ];
   return (
     <View>
       <View accessible accessibilityLabel={`${hoursSpoken(total)} on court ${who} since ${since}`}>
-        <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={1} adjustsFontSizeToFit style={styles.number}>
-          {h ? <>{h}<Text style={styles.unit}>h </Text></> : null}{m || !h ? <>{m}<Text style={styles.unit}>m</Text></> : null}
-        </Text>
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.under}>on court {who} since {since}</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.eyebrow}>On court {who}</Text>
+        {/* The same number a session from WHOOP opens with (SessionSheet; owner, Dec 29: "more like the whoop one"). */}
+        <Duration minutes={total} size={68} color={colors.text} unitColor={colors.textMuted} play delay={120} duration={900} seated />
       </View>
+      {stats.length > 1 ? (
+        <View style={styles.stats}>
+          {stats.map((x) => (
+            <View key={x.name} style={styles.stat} accessible accessibilityLabel={`${x.name}, ${hoursSpoken(Math.round(x.n))}`}>
+              <Text maxFontSizeMultiplier={1.2} style={styles.statName}>{x.name}</Text>
+              <Duration minutes={x.n} size={26} color={colors.text} unitColor={colors.textMuted} seated />
+            </View>
+          ))}
+        </View>
+      ) : null}
       <TheLine hours={hours} memories={memories} groupId={groupId} />
     </View>
   );
@@ -109,7 +125,6 @@ function TheLine({ hours, memories, groupId }: { hours: GroupHours; memories: Po
     return { mine: path(mine), theirs: theirs ? path(theirs) : null, dot: { x: last[0] * width, y: y(last[1]) }, was: theirs ? y(theirs[theirs.length - 1][1]) : 0, pins };
   }, [hours, memories, width, now]);
   const was = hours.before ? sum(hours.before) : 0;
-  const wasWords = was >= 60 ? `Last time, ${Math.floor(was / 60)}h` : `Last time, ${was}m`;
   return (
     <View style={styles.chart} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
       <View style={styles.plot}>
@@ -141,7 +156,7 @@ function TheLine({ hours, memories, groupId }: { hours: GroupHours; memories: Po
       </View>
       <View style={styles.ends} accessible accessibilityLabel={`${shortDay(hours.start)} to ${shortDay(lastDay(hours))}${was ? `. The eight weeks before came to ${hoursSpoken(was)}` : ''}`}>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>{shortDay(hours.start)}</Text>
-        {was ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>{wasWords}</Text> : null}
+        {was ? <View style={styles.key}><View style={styles.keyLine} /><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>Last time</Text></View> : null}
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>{shortDay(lastDay(hours))}</Text>
       </View>
     </View>
@@ -220,18 +235,22 @@ function Memories({ memories, ready, group }: { memories: Post[]; ready: boolean
   );
 }
 
-/** "By the end of that week", for a memory's own page. */
+/** "On court by the end of week 3", for a memory's own page. */
 export const thenWords = (h: GroupHours, iso: string) => {
   const then = byThen(h, iso);
-  return then && then.minutes ? { ...split(then.minutes), minutes: then.minutes, words: then.now ? 'on court so far' : `on court by the end of week ${then.week}` } : null;
+  return then && then.minutes ? { minutes: then.minutes, words: then.now ? 'On court so far' : `On court by the end of week ${then.week}` } : null;
 };
 
 const styleDefinitions = StyleSheet.create({
   block: { gap: spacing.md },
   title: { ...typography.display, fontSize: 26, lineHeight: 31, color: colors.text },
-  number: { ...font('400'), fontSize: 80, lineHeight: 88, letterSpacing: -3.5, fontWeight: '300', color: colors.text, fontVariant: ['tabular-nums'], marginLeft: -3 },
-  unit: { fontSize: 28, letterSpacing: -0.5 },
-  under: { ...typography.body, lineHeight: 21, marginTop: -4, color: colors.textMuted },
+  // As the session sheet's: what it is, the number, then its numbers in a row with their names over them.
+  eyebrow: { ...font('600'), fontSize: 15, lineHeight: 20, color: colors.textMuted, marginBottom: spacing.xs },
+  stats: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 20, rowGap: spacing.md, marginTop: spacing.lg },
+  stat: { gap: 4 },
+  statName: { ...font('500'), fontSize: 13, lineHeight: 16, color: colors.textMuted },
+  key: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  keyLine: { width: 14, height: 1.5, backgroundColor: colors.borderStrong },
   chart: { marginTop: spacing.sm },
   plot: { height: ABOVE + PLOT + 6 },
   ends: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm, marginTop: 6 },
