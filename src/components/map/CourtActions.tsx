@@ -81,7 +81,9 @@ export function CourtActions({ look, court, place, mapCourt, closed, extras, soo
   };
   const inRow = fit.row > 0 ? fit.row - (flush ? 0 : spacing.lg * 2) : 0;
   const button = (offerPlay || holdPlay) && !closed && inRow > 0 ? (inRow - spacing.sm) / 2 : inRow;
-  const short = look === 'B' && fit.words > 0 && button > 0 && fit.words * MAY_SHRINK > button - MAIN_CHROME;
+  // (Not measured yet, with a button beside it: the shorter words, which fit everywhere, rather than two lines for a moment.)
+  const sized = fit.words > 0 && button > 0;
+  const short = look === 'B' && (sized ? fit.words * MAY_SHRINK > button - MAIN_CHROME : offerPlay || holdPlay);
   // On a narrow phone (320 wide) the pair's words wrapped onto two lines: closer in from the sides, and Schedule's a size down.
   const tight = look === 'B' && button > 0 && button < PAIR_ROOM;
   const scheduleWords = short ? 'Schedule a hit' : 'Schedule a hit here';
