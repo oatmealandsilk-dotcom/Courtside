@@ -612,7 +612,8 @@ const tryAgain = () => {
 const phoneFade = {
   land: landPhone,
   held: underFinger,
-  retry: tryAgain,
+  // A look picked meanwhile never waits on the phone.
+  retry: () => { if (waitingPick) landPhone(); else tryAgain(); },
 };
 
 function followPhone() {
