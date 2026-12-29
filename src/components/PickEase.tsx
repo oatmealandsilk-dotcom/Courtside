@@ -8,7 +8,7 @@ import { EASE_OUT } from '@/theme/motion';
 const PICK_MS = 140;
 /** How long another tab's contents take to come in. */
 const PANE_MS = 180;
-const boxEase = { transitionProperty: ['backgroundColor', 'borderColor'] as ('backgroundColor' | 'borderColor')[], transitionDuration: PICK_MS, transitionTimingFunction: 'ease-out' as const };
+const boxEase = { transitionProperty: ['backgroundColor', 'borderColor', 'borderBottomColor'] as ('backgroundColor' | 'borderColor' | 'borderBottomColor')[], transitionDuration: PICK_MS, transitionTimingFunction: 'ease-out' as const };
 const wordEase = { transitionProperty: 'color' as const, transitionDuration: PICK_MS, transitionTimingFunction: 'ease-out' as const };
 
 /**

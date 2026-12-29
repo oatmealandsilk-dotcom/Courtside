@@ -3416,7 +3416,7 @@ const STEPS = [
     title: 'Practice group: the streak and your days',
     async run(page) {
       await page.goto('/groups?as=you');
-      await page.waitFor({ text: '3 week group streak' }, 45000);
+      await page.waitFor({ text: '3-week group streak' }, 45000);
       await page.tap({ label: 'Group streak, 3 weeks' });
       // The hours and their photos open the page since Dec 27, so your days are a scroll down.
       await page.reveal({ text: 'Your days this week' }, 15000);

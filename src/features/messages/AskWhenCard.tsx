@@ -48,7 +48,7 @@ export function AskWhenCard({ message, times, me, faceOf, canVote, onVote, onHit
           >
             <View style={[styles.fill, { width: total ? `${Math.round((who.length / total) * 100)}%` : 0 }]} />
             <Ionicons name={mine ? 'checkmark-circle' : 'ellipse-outline'} size={18} color={mine ? colors.brand : colors.textFaint} />
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.time, mine && styles.timeMine]} numberOfLines={1}>{time}</Text>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.time, mine && styles.timeMine]} numberOfLines={winW < 360 ? 2 : 1}>{time}</Text>
             <View style={styles.faces}>
               {who.slice(0, 3).map((id, n) => {
                 const u = faceOf(id);

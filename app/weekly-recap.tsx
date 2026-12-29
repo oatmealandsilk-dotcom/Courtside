@@ -69,6 +69,12 @@ export default function WeeklyRecap() {
   useEffect(() => { warmStory(); }, []);
   const [busy, setBusy] = useState<StoryAction | null>(null);
   const [note, setNote] = useState('');
+  // It has the place of "Only you see this…" for a few seconds, then that line is back.
+  useEffect(() => {
+    if (!note) return undefined;
+    const t = setTimeout(() => setNote(''), 5000);
+    return () => clearTimeout(t);
+  }, [note]);
   const run = async (action: StoryAction) => {
     if (busy) return;
     setBusy(action);
