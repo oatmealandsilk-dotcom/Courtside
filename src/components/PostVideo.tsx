@@ -340,9 +340,9 @@ export function PostVideo({ uri, poster, active, preload = false, trimStart, tri
           </ZoomableMedia>
           {/* On a computer the close button comes and goes with the controls; a phone keeps it, always a way out. */}
           <Animated.View pointerEvents={desktopWeb && !shown ? 'none' : 'box-none'} style={[styles.close, { top: insets.top + 12 }, desktopWeb ? { opacity: fade } : null]}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Close full screen" onPress={closeFull} style={styles.closeHit}>
+            <Press accessibilityRole="button" accessibilityLabel="Close full screen" onPress={closeFull} style={styles.closeHit}>
               <Ionicons name="close" size={22} color="white" />
-            </Pressable>
+            </Press>
           </Animated.View>
         </View>
         </GestureHandlerRootView>

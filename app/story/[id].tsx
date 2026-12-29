@@ -127,7 +127,7 @@ function StoryViewer() {
         {loading ? <StillComing onDark /> : (
           <View style={styles.gone}>
             <Text accessibilityRole="header" style={styles.goneTitle}>Nothing to show</Text>
-            <Text style={styles.goneBody}>This Instant has gone.</Text>
+            <Text style={styles.goneBody}>Instants last 24 hours. This one has gone.</Text>
           </View>
         )}
       </View>

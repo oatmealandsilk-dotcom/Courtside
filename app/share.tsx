@@ -1,10 +1,12 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { PickBox } from '@/components/PickEase';
 import { Press } from '@/components/Press';
 import { TextBox } from '@/components/ui/TextBox';
 import { TileCover } from '@/components/TileCover';
 import { router, useLocalSearchParams } from 'expo-router';
+import Reanimated, { FadeIn } from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image as ExpoImage } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -128,6 +130,7 @@ export default function ShareSheet() {
    * (shown at the top so you know), its icon, and its link for sharing
    * outside the app (a forwarded message is private, so it has none).
    */
+  const [goneH, setGoneH] = useState(0);
   const sending = useMemo((): { item: ShareItem; label: string; icon: React.ReactNode; outside?: { title: string; url: string } } | null => {
     const glyph = (name: keyof typeof Ionicons.glyphMap) => <Ionicons name={name} size={20} color={colors.brand} />;
     // Your handle rides on every link you share, so whoever joins through it is counted as yours.
@@ -241,6 +244,8 @@ export default function ShareSheet() {
   }, [conversations, users, currentUserId, currentUser, findable, members, groupOnly, hitRequests, feedGroups]);
   // The grid keeps the order it opened with (as the Send to row does): Send makes the chats it went to the
   // newest, but their faces stay where your finger left them while the sheet closes. Anyone new joins at the end.
+  /** Whether the bottom has changed over since the sheet opened. */
+  const swapped = useRef(false);
   const recentOrder = useRef(new Map<string, number>());
   const recent = useMemo(() => {
     for (const t of recentFresh) if (!recentOrder.current.has(t.key)) recentOrder.current.set(t.key, recentOrder.current.size);
@@ -407,7 +412,7 @@ export default function ShareSheet() {
   };
   /** The one plain line beside it: "Mira's clip", "Sam Lee's profile", "A hit at Albert Park, Sat 9am". */
   const itemLine = (): string => {
-    if (!sending) return kind === 'message' ? 'That message can’t be forwarded' : 'This item is no longer available';
+    if (!sending) return kind === 'message' ? 'This message can’t be forwarded.' : kind === 'hit-request' ? 'This hit isn’t available. It may have been called off.' : 'This isn’t available. It may have been deleted.';
     const whose = (name?: string) => (name ? `${name}’s` : 'A');
     if (kind === 'profile') return id === currentUserId ? 'Your profile' : `${whose(users.find((x) => x.id === id)?.name)} profile`;
     if (kind === 'post') {
@@ -416,7 +421,7 @@ export default function ShareSheet() {
       return `${by} ${post?.kind === 'clip' ? 'clip' : 'post'}`;
     }
     // "A hit at Pullen Park, …", or with no court yet (Flexible) "A hit near Cary, …".
-    if (kind === 'hit-request') { const h = hitRequests.find((x) => x.id === id); return h ? `A hit${placeInSentence(h.place) ? ` ${placeInSentence(h.place)}` : ''}, ${hitWhen(h.startsAt)}` : 'A hit'; }
+    if (kind === 'hit-request') { const h = hitRequests.find((x) => x.id === id); return h ? `A hit${placeInSentence(h.place) ? ` ${placeInSentence(h.place)}` : ''}, ${midSentence(hitWhen(h.startsAt))}` : 'A hit'; }
     return sending.label;
   };
 
@@ -442,7 +447,7 @@ export default function ShareSheet() {
                 ? <GroupAvatar people={target.people ?? []} size={FACE} photoUrl={target.photoUrl} name={target.name} grey />
                 : <Avatar name={target.name} seed={target.user?.avatarSeed ?? target.key} uri={target.user?.avatarUrl} size={FACE} grey />}
               {on ? (
-                <View style={styles.tick}><Ionicons name="checkmark" size={13} color={colors.brandInk} /></View>
+                <Reanimated.View entering={FadeIn.duration(120)} style={styles.tick}><Ionicons name="checkmark" size={13} color={colors.brandInk} /></Reanimated.View>
               ) : target.locked ? (
                 <View style={[styles.tick, styles.tickQuiet]}><Ionicons name="lock-closed" size={10} color={colors.textMuted} /></View>
               ) : hitAt ? (
@@ -475,7 +480,7 @@ export default function ShareSheet() {
         style={styles.cardPress}
       >
         {({ pressed }) => (
-          <View style={[styles.card, on && styles.cardOn, pressed && styles.pressed]}>
+          <PickBox style={[styles.card, on && styles.cardOn, pressed && styles.pressed]}>
             <View style={styles.cardPicture}>
               {photo ? <ExpoImage source={{ uri: photo }} contentFit="cover" recyclingKey={photo} transition={120} style={StyleSheet.absoluteFill} /> : null}
               {/* White words over any picture, in any theme. */}
@@ -484,7 +489,7 @@ export default function ShareSheet() {
               <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.cardLine}>{target.joinFirst ? 'Join chat first' : count ? `${count} ${count === 1 ? 'member' : 'members'}` : 'Group'}</Text>
               {on ? <View style={styles.cardTick}><Ionicons name="checkmark" size={14} color={CARD_BLACK} /></View> : null}
             </View>
-          </View>
+          </PickBox>
         )}
       </Press>
     );
@@ -497,8 +502,12 @@ export default function ShareSheet() {
   const noteMax = NOTE_MAX * Math.min(fontScale || 1, TextScale.TITLE);
 
   // Nothing picked: ways out of the app. Someone picked: a message and Send (Instagram never shows a dead Send).
-  const bottom = selected.length ? (
-    <View style={styles.bar}>
+  // The first pick swaps one for the other: the new one fades in, never on the sheet's own first draw.
+  const picking = selected.length > 0;
+  if (picking) swapped.current = true;
+  const swapIn = swapped.current ? FadeIn.duration(180) : undefined;
+  const bottom = picking ? (
+    <Reanimated.View key="note" entering={swapIn} style={styles.bar}>
       <TextInput
         value={note}
         onChangeText={setNote}
@@ -520,9 +529,9 @@ export default function ShareSheet() {
         disabled={!sending}
         full
       />
-    </View>
+    </Reanimated.View>
   ) : outsideActions.length ? (
-    <View style={styles.bar}>
+    <Reanimated.View key="out" entering={swapIn} style={styles.bar}>
       <View style={styles.actions}>
         {outsideActions.map((a) => (
           <Press key={a.key} onPress={a.run} accessibilityRole="button" accessibilityLabel={a.label} style={styles.action}>
@@ -535,7 +544,7 @@ export default function ShareSheet() {
         ))}
       </View>
       {fallbackNote ? <Text selectable style={styles.fallback}>{fallbackNote}</Text> : null}
-    </View>
+    </Reanimated.View>
   ) : null;
 
   return (
@@ -544,15 +553,24 @@ export default function ShareSheet() {
       onDismissed={() => goBack()}
       peekFraction={0.72}
       plain
+      fitContent={!sending}
+      contentHeight={!sending && goneH ? goneH : undefined}
       header={
         <View style={styles.headerRow}>
-          <Text maxFontSizeMultiplier={TextScale.TITLE} accessibilityRole="header" style={styles.heading}>{kind === 'message' ? 'Forward to' : 'Send to'}</Text>
+          <Text maxFontSizeMultiplier={TextScale.TITLE} accessibilityRole="header" style={styles.heading}>{!sending ? 'Can’t send this' : kind === 'message' ? 'Forward to' : 'Send to'}</Text>
           <Pressable onPress={dismiss} accessibilityRole="button" accessibilityLabel="Close" hitSlop={10} style={({ pressed }) => [styles.close, pressed && styles.pressed]}>
             <Ionicons name="close" size={16} color={colors.textMuted} />
           </Pressable>
         </View>
       }
     >
+      {!sending ? (
+        // Nothing to send: said once, with the way out, and no faces to pick for it.
+        <View style={styles.gone} onLayout={(e) => setGoneH(Math.ceil(e.nativeEvent.layout.height))}>
+          <Text style={styles.goneText}>{itemLine()}</Text>
+          <Button label="Close" onPress={dismiss} full />
+        </View>
+      ) : (
       <View style={styles.sheet}>
         <View style={styles.itemRow} accessible accessibilityLabel={`Sending: ${itemLine()}`}>
           {/* A hit says when, then where, with no picture beside it. */}
@@ -606,15 +624,21 @@ export default function ShareSheet() {
 
         {bottom}
       </View>
+      )}
     </DragSheet>
   );
 }
+
+/** "Tomorrow 6:00pm" inside a line: "tomorrow 6:00pm". Weekdays keep their capital. */
+const midSentence = (when: string) => when.replace(/^(Today|Tomorrow|Tonight|Anytime)\b/, (w) => w.toLowerCase());
 
 const styleDefinitions = StyleSheet.create({
   sheet: { flex: 1, paddingBottom: spacing.xl },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingBottom: spacing.xs },
   heading: { ...typography.heading, letterSpacing: -0.2, color: colors.text, flex: 1 },
   close: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
+  gone: { paddingHorizontal: spacing.lg, paddingTop: spacing.xs, paddingBottom: spacing.lg, gap: spacing.lg },
+  goneText: { ...typography.body, color: colors.textMuted },
   itemRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.xs },
   itemLine: { ...typography.body, color: colors.textMuted, flex: 1 },
   itemWhen: { ...font('600'), color: colors.text },

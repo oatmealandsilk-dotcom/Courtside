@@ -35,11 +35,12 @@ export default function AdminCoaches() {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [failed, setFailed] = useState(false);
   const [payments, setPayments] = useState<Payments>(null);
 
   const load = useCallback(async () => {
     setError('');
-    try { setApps(await actions.loadAllApplications()); } catch (e) { setApps([]); setError(e instanceof Error ? e.message : 'Could not load applications.'); }
+    try { setApps(await actions.loadAllApplications()); setFailed(false); } catch { setFailed(true); }
     try { setPayments(await remote.paymentsAdminStatus()); } catch { setPayments('off'); }
   }, [actions]);
   useEffect(() => { if (currentUser?.isAdmin) void load(); }, [currentUser?.isAdmin, load]);
@@ -97,8 +98,10 @@ export default function AdminCoaches() {
 
       <SegmentedControl slide calm segments={[{ value: 'waiting', label: waiting.length ? `Waiting · ${waiting.length}` : 'Waiting' }, { value: 'decided', label: 'Decided' }]} value={tab} onChange={setTab} />
       {error ? <Text style={styles.error}>{error}</Text> : null}
-      {apps === null ? <View style={styles.wait}><CourtSpinner size={28} /></View> : list.length === 0 ? (
-        <EmptyState icon="ribbon-outline" title={tab === 'waiting' ? 'No applications waiting' : 'Nothing decided yet'} body="New applications arrive here." />
+      {failed && !apps ? (
+        <EmptyState icon="cloud-offline-outline" title="Couldn’t load applications" body="Check your connection, then try again." action={{ label: 'Try again', onPress: () => { setFailed(false); void load(); } }} />
+      ) : apps === null ? <View style={styles.wait}><CourtSpinner size={28} /></View> : list.length === 0 ? (
+        <EmptyState icon="ribbon-outline" title={tab === 'waiting' ? 'No applications waiting' : 'Nothing decided yet'} body={tab === 'waiting' ? 'New applications arrive here.' : 'Applications you approve or decline are kept here.'} />
       ) : (
         <View style={styles.group}>
           {list.map((a, index) => {

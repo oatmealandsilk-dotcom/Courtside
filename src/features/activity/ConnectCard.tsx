@@ -10,7 +10,6 @@ import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
-import { corner } from '@/theme/look';
 import { Press } from '@/components/Press';
 
 /**
@@ -58,7 +57,7 @@ export function ConnectCard() {
   return (
     <View style={styles.row}>
       <Press accessibilityRole="button" accessibilityLabel={`Connect your watch. ${line}`} disabled={busy} onPress={connect} style={styles.rowMain}>
-        <Ionicons name="watch-outline" size={20} color={colors.brand} />
+        <Ionicons name="watch-outline" size={20} color={colors.text} />
         <View style={{ flex: 1 }}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowTitle}>Connect your watch</Text>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowMeta}>{busy ? 'Connecting…' : line}</Text>
@@ -73,11 +72,11 @@ export function ConnectCard() {
 }
 
 const styleDefinitions = StyleSheet.create({
-  // The same card as Profile's "Make your first move" and the website's "Get CourtSide on your iPhone".
-  row: { marginTop: 16, borderRadius: corner(16), backgroundColor: colors.brandDim, flexDirection: 'row', alignItems: 'center' },
-  rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, paddingLeft: 14 },
+  // A line on the page between hairlines, as the website's "Get CourtSide on your iPhone" (PhoneAppRow): no tinted box.
+  row: { marginTop: 16, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border, flexDirection: 'row', alignItems: 'center' },
+  rowMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
   rowTitle: { ...typography.smallStrong, fontSize: 14, color: colors.text },
   rowMeta: { fontSize: 12, color: colors.textMuted, lineHeight: 19 },
-  notNow: { minHeight: 44, paddingHorizontal: 14, justifyContent: 'center' },
+  notNow: { minHeight: 44, paddingLeft: 14, justifyContent: 'center' },
   notNowText: { ...typography.smallStrong, fontSize: 13, color: colors.textMuted },
 });

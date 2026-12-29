@@ -4,6 +4,7 @@ import { Press } from '@/components/Press';
 import { plainList } from '@/components/plain/settingsCard';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { PickBox, PickMark } from '@/components/PickEase';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar } from '@/components/ui';
@@ -241,7 +242,7 @@ export function InvitePeople({ groupId, groupName, picked, onPicked }: {
                     {w === 'locked' ? <Ionicons name="lock-closed" size={14} color={colors.textFaint} /> : null}
                     {w === 'member' ? <Ionicons name="checkmark-circle" size={24} color={colors.textFaint} />
                       : w === 'invited' ? <Ionicons name="paper-plane" size={18} color={colors.brand} />
-                      : <View style={[styles.tick, on && styles.tickOn]}>{on ? <Ionicons name="checkmark" size={15} color={colors.brandInk} /> : null}</View>}
+                      : <PickBox style={[styles.tick, on && styles.tickOn]}><PickMark on={on}><Ionicons name="checkmark" size={15} color={colors.brandInk} /></PickMark></PickBox>}
                   </Pressable>
                 );
               })}

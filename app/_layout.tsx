@@ -84,7 +84,7 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
         <View style={{ width: '100%', maxWidth: PLAIN_MEASURE, alignSelf: 'center' }}>
           <Text accessibilityRole="header" style={[plainText.titleXl, { color: colors.text }]}>Something went wrong</Text>
           <Text style={[plainText.bodyLg, { color: colors.textMuted }]}>It has been reported, so we can fix it. Nothing you saved is lost.</Text>
-          <Pressable accessibilityRole="button" onPress={retry} style={{ marginTop: spacing.xl, alignSelf: 'flex-start', minHeight: buttonShape.height, justifyContent: 'center', paddingHorizontal: spacing.xl, borderRadius: radius.md, ...buttonShape.curve, backgroundColor: colors.text }}>
+          <Pressable accessibilityRole="button" onPress={retry} style={({ pressed }) => ({ marginTop: spacing.xl, alignSelf: 'flex-start', minHeight: buttonShape.height, justifyContent: 'center', paddingHorizontal: spacing.xl, borderRadius: radius.md, ...buttonShape.curve, backgroundColor: colors.text, opacity: pressed ? 0.6 : 1 })}>
             <Text style={{ color: colors.bg, fontSize: buttonShape.label, ...font('600') }}>Try again</Text>
           </Pressable>
         </View>
@@ -97,7 +97,7 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
       <BrandMark size={52} />
       <Text style={{ fontSize: 20, ...font('700'), color: colors.text, textAlign: 'center' }}>Something went wrong</Text>
       <Text style={{ fontSize: 15, color: colors.textMuted, textAlign: 'center', maxWidth: 320 }}>It has been reported, so we can fix it. Nothing you saved is lost.</Text>
-      <Pressable accessibilityRole="button" onPress={retry} style={{ marginTop: 8, minHeight: buttonShape.height, justifyContent: 'center', paddingHorizontal: 22, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.brand }}>
+      <Pressable accessibilityRole="button" onPress={retry} style={({ pressed }) => ({ marginTop: 8, minHeight: buttonShape.height, justifyContent: 'center', paddingHorizontal: 22, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.brand, opacity: pressed ? 0.6 : 1 })}>
         <Text style={{ color: colors.brandInk, ...font('700') }}>Try again</Text>
       </Pressable>
     </View>

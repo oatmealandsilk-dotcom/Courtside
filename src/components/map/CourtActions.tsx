@@ -73,9 +73,9 @@ export function CourtActions({ look, court, place, mapCourt, closed, extras, acc
 
   const schedule = closed ? null : (
     <Pressable accessibilityRole="button" accessibilityLabel={`Schedule a hit at ${court.name}`} onPress={() => playHere(place)} hitSlop={4} onLayout={look === 'B' ? fitTo('button') : undefined}
-      style={({ pressed }) => [styles.main, flush && styles.flushMain, look === 'B' && styles.mainInRow, pressed && styles.pressed]}>
-      <HitGlyph size={18} color={colors.bg} />
-      <Text {...oneLine(TextScale.TITLE, 0.8)} style={styles.mainText}>{scheduleWords}</Text>
+      style={({ pressed }) => [styles.main, flush && styles.flushMain, flush && styles.quietMain, look === 'B' && styles.mainInRow, pressed && styles.pressed]}>
+      <HitGlyph size={18} color={flush ? colors.text : colors.bg} />
+      <Text {...oneLine(TextScale.TITLE, 0.8)} style={[styles.mainText, flush && styles.quietMainText]}>{scheduleWords}</Text>
     </Pressable>
   );
   // I'm playing here as a button: today's tint and its green dot (a spinner while it asks).
@@ -184,6 +184,9 @@ const styleDefinitions = StyleSheet.create({
   // On a court's page (page): its gutter pads, so none of the card's own.
   flush: { paddingHorizontal: 0 },
   flushMain: { marginHorizontal: 0 },
+  // On a court's own page Start a session here leads, so this one is the quiet grey.
+  quietMain: { backgroundColor: colors.surfaceAlt },
+  quietMainText: { color: colors.text },
   flushBlock: { paddingBottom: 0, marginTop: spacing.md },
   // Directions, Post and Share: a little closer, and a second line rather than off the edge at the biggest text.
   smallRowThree: { gap: spacing.lg, flexWrap: 'wrap' },

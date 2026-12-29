@@ -262,7 +262,7 @@ function InboxBody() {
   const cardLine = (t: Thread | undefined, hit: HitRequest | undefined, else_: string): { line: string; typing: boolean } => {
     const typer = t ? typingIn[t.conversation.id] : undefined;
     if (typer && !blockedIds.includes(typer.userId)) return { line: `${usersById.get(typer.userId)?.name.split(' ')[0] ?? 'Someone'} is typing…`, typing: true };
-    if (hit) return { line: `${hitShort(hit.startsAt)}, ${spotsWords(hit, currentUserId)}`, typing: false };
+    if (hit) return { line: `${hitShort(hit.startsAt)}\n${spotsWords(hit, currentUserId)}`, typing: false };
     if (t?.last && (t.unread || !else_)) return { line: preview(true, t.last, messageSummary(t.last, t.sharedPost)), typing: false };
     return { line: else_, typing: false };
   };

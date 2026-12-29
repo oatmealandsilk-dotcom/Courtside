@@ -1,6 +1,7 @@
 import React, { useCallback, useContext, useEffect, useRef, useState, memo } from 'react';
 import { useSoundMuted } from '@/features/feed/sound';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Press } from '@/components/Press';
 import * as haptics from '@/lib/haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { Easing, FadeOut, runOnJS, useAnimatedReaction, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -329,12 +330,12 @@ function ClipPlaybackInner({ uri, poster, active: wanted, onDeck = false, preloa
         </View>
       </Pressable>
       {silent || bare ? null : (
-        <Pressable accessibilityRole="button" accessibilityLabel={muted ? 'Unmute clip' : 'Mute clip'} hitSlop={12} onPress={() => { setMuted((v) => !v); if (!discPinned) showDisc(); }} style={[styles.soundHit, { top: insets.top + drop + (discInk ? 25 : 22) }]}>
+        <Press accessibilityRole="button" accessibilityLabel={muted ? 'Unmute clip' : 'Mute clip'} hitSlop={12} onPress={() => { setMuted((v) => !v); if (!discPinned) showDisc(); }} style={[styles.soundHit, { top: insets.top + drop + (discInk ? 25 : 22) }]}>
           <Animated.View key={discKey} style={[styles.sound, discInk ? styles.soundThemed : null, glassDisc ? styles.soundLiquid : null, discStyle]}>
             {glassDisc ? <GlassFill radius={18} tint={colors.brand} strength={0.22} present={growDisc ? discShown : undefined} fade={growDisc ? undefined : discShown} /> : null}
             <Ionicons name={muted ? 'volume-mute' : 'volume-high'} size={17} color="white" />
           </Animated.View>
-        </Pressable>
+        </Press>
       )}
       {bare ? null : <View pointerEvents="none" style={styles.track}>
         <Animated.View style={[styles.bar, barStyle]} />

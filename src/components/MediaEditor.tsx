@@ -2,6 +2,7 @@ import { PRESS_SHRINK } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated as RNAnimated, PanResponder, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { PickBox } from '@/components/PickEase';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { Easing, FadeIn, FadeInUp, FadeOut, ReduceMotion, useAnimatedStyle, useFrameCallback, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
@@ -1105,7 +1106,7 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
       <View style={[styles.speedRow, roomy && styles.speedRowDesktop]}>
         {SPEEDS.map((v) => (
           <Press reach={false} key={v} accessibilityRole="radio" accessibilityLabel={`${v}×`} accessibilityState={{ checked: speed === v }} onPress={() => setSpeed(v)} style={pressable(styles.speedHit)}>
-            <View style={[styles.speedPill, speed === v && styles.speedPillOn]}><Text style={[styles.speedText, speed === v && styles.speedTextOn]}>{v}×</Text></View>
+            <PickBox style={[styles.speedPill, speed === v && styles.speedPillOn]}><Text style={[styles.speedText, speed === v && styles.speedTextOn]}>{v}×</Text></PickBox>
           </Press>
         ))}
       </View>

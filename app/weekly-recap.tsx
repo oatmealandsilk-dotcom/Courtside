@@ -1,6 +1,7 @@
 import { PRESS_DIM } from '@/theme/press';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { PaneFade } from '@/components/PickEase';
 import { useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -68,6 +69,12 @@ export default function WeeklyRecap() {
   useEffect(() => { warmStory(); }, []);
   const [busy, setBusy] = useState<StoryAction | null>(null);
   const [note, setNote] = useState('');
+  // It has the place of "Only you see this…" for a few seconds, then that line is back.
+  useEffect(() => {
+    if (!note) return undefined;
+    const t = setTimeout(() => setNote(''), 5000);
+    return () => clearTimeout(t);
+  }, [note]);
   const run = async (action: StoryAction) => {
     if (busy) return;
     setBusy(action);
@@ -153,11 +160,11 @@ export default function WeeklyRecap() {
                 );
               })}
             </View>
-            {note ? <Text style={styles.note}>{note}</Text> : null}
-            <View style={styles.only}>
-              {plain ? null : <Ionicons name="eye-off-outline" size={13} color={colors.textMuted} />}
-              <Text style={styles.onlyText}>Only you see this until you share it.</Text>
-            </View>
+            {/* What a button did takes this line's own place, so nothing under it moves. */}
+            <PaneFade of={note || 'only'} style={styles.only}>
+              {plain || note ? null : <Ionicons name="eye-off-outline" size={13} color={colors.textMuted} />}
+              <Text accessibilityLiveRegion="polite" style={note ? styles.note : styles.onlyText}>{note || 'Only you see this until you share it.'}</Text>
+            </PaneFade>
             {plain ? <WeekPlainFoot recap={recap} sessions={sessions} /> : null}
             {/* Friends on a streak: only here, never on the picture above. */}
             {plain ? <View style={styles.friendsPlain}><FriendsOnStreak /></View> : <FriendsOnStreak />}

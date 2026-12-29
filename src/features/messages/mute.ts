@@ -1,3 +1,4 @@
+import { tightClock } from '@/lib/format';
 import { MUTED_FOREVER } from './groupRules';
 
 /**
@@ -15,7 +16,7 @@ export const MUTE_CHOICES: { key: string; label: string; ms: number | null }[] =
 export const muteUntil = (ms: number | null) => (ms === null ? MUTED_FOREVER : new Date(Date.now() + ms).toISOString());
 
 const DAY = 86_400_000;
-const time = (d: Date) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const time = (d: Date) => tightClock(d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
 
 /**
  * The line under "Mute messages": "Muted until 6:00 PM", "Muted until

@@ -303,7 +303,8 @@ const styleDefinitions = StyleSheet.create({
   flameTile: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.brandDim },
   flameTileOn: { backgroundColor: colors.brand },
   spark: { position: 'absolute', width: 6, height: 6, borderRadius: 3, backgroundColor: colors.brand },
-  rowTitle: { ...font('600'), fontSize: 16, color: colors.text, fontVariant: ['tabular-nums'] },
+  // No equal-width figures here: they widen the hyphen too, and it read "4 - week".
+  rowTitle: { ...font('600'), fontSize: 16, color: colors.text },
   rowFlame: { fontSize: 15 },
   rowSub: { ...typography.small, color: colors.textMuted, marginTop: 2 },
   rowSubOn: { ...font('600'), color: colors.brand },

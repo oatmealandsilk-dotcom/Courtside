@@ -57,7 +57,8 @@ export function Button({
   const inactive = disabled || loading;
   const faded = inactive || dim;
   // A main button waiting for the form is the sheets' quiet grey (Submit), not a washed-out black: one look for "not yet".
-  const waiting = variant === 'primary' && !loading && faded;
+  // A red one the same (Delete my account before the word is typed): a washed-out red outline read as a mistake.
+  const waiting = (variant === 'primary' || variant === 'danger') && !loading && faded;
 
   return (
     <Tappable
@@ -72,7 +73,7 @@ export function Button({
         styles.base,
         size === 'sm' && styles.small,
         full && styles.full,
-        { backgroundColor: waiting ? colors.surfaceAlt : palette.bg, borderColor: palette.border, opacity: loading ? 0.92 : faded && !waiting ? 0.5 : 1 },
+        { backgroundColor: waiting ? colors.surfaceAlt : palette.bg, borderColor: waiting ? 'transparent' : palette.border, opacity: loading ? 0.92 : faded && !waiting ? 0.5 : 1 },
         style,
       ]}
     >

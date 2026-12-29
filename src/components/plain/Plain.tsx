@@ -31,15 +31,14 @@ const ActionsSide = React.createContext<'end' | 'start' | null>(null);
 type Tone = 'ink' | 'danger' | 'brand' | 'quiet';
 
 /** The one filled button: ink, sized to its word. `danger` for an answer that deletes or cuts someone off; `brand` is the app's green; `quiet` for one that repeats down a list. */
-export function InkButton({ label, onPress, onPressIn, tone = 'ink', small = false, loading = false, disabled = false, quietOff = false, accessibilityLabel, style, nativeRef }: {
+export function InkButton({ label, onPress, onPressIn, tone = 'ink', small = false, loading = false, disabled = false, accessibilityLabel, style, nativeRef }: {
   label: string;
   onPress: () => void;
   onPressIn?: () => void;
   tone?: Tone;
   small?: boolean;
   loading?: boolean;
-  /** While it can't be tapped yet: a light button with quiet words, not a faded dark one (sign-up's pages, as Submit has it). */
-  quietOff?: boolean;
+  /** Can't be tapped yet: quiet grey with quiet words, never a faded dark one (as Submit and Button have it). */
   disabled?: boolean;
   accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
@@ -47,7 +46,7 @@ export function InkButton({ label, onPress, onPressIn, tone = 'ink', small = fal
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const off = disabled || loading;
-  const light = quietOff && disabled && !loading;
+  const light = disabled && !loading;
   // Words on a red button are read from the colours when drawing (theme's onDanger note: white is also a page colour).
   const labelColor = tone === 'danger' ? { color: colors.onDanger } : tone === 'brand' ? { color: colors.brandInk } : tone === 'quiet' ? { color: colors.text } : null;
   return (

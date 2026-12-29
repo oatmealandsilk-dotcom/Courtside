@@ -9,6 +9,7 @@ import { CourtSpinner } from '@/components/CourtSpinner';
 import { DragSheet } from '@/components/DragSheet';
 import { SessionSheet, SessionSheetHeader } from '@/components/session/SessionSheet';
 import { BETTER, POPUP_LOOK, betterPeek } from '@/components/session/popupLook';
+import { SheetTitle, Submit } from '@/components/sheet/SheetForm';
 import { StageRail } from '@/components/StageRail';
 import { getStage, markGone, markMounted, setCovered, stageKeyOf, useStageSelect } from '@/features/feed/commentStage';
 import { useApp } from '@/store/AppContext';
@@ -84,6 +85,8 @@ export default function SessionStatsSheet() {
   // No zone rows and no "Only you" box: a short sheet, opened only as tall as it needs.
   const ownTracker = !!post?.session?.activityId && post.authorId === currentUserId && detectedActivities.some((a) => a.id === post.session?.activityId);
   const short = !!post?.session && !postZones(post.session) && !ownTracker;
+  // Looked for and not there: a short sheet with its title and a way out, never half a blank one.
+  const gone = looked && !post?.session;
   const [contentH, setContentH] = useState(0);
   // The numbers run to the phone's bottom edge and the last of them clears the home bar (DragSheet's bleed);
   // today's look still stops above it.
@@ -102,14 +105,14 @@ export default function SessionStatsSheet() {
         closeSignal={closeSignal}
         onDismissed={leave}
         peekFraction={peek}
-        fitContent={short && !staged}
-        contentHeight={short && contentH ? contentH : undefined}
+        fitContent={(short || gone) && !staged}
+        contentHeight={(short || gone) && contentH ? contentH : undefined}
         active={focused}
         side
         bleed={bleed}
         stage={stage}
         stageOverlay={staged ? <StageRail kind="post" id={id} /> : undefined}
-        header={post ? <SessionSheetHeader post={post} onClose={close} onShare={post.session && post.authorId === currentUserId ? share : undefined} /> : <View style={styles.headPad} />}
+        header={post ? <SessionSheetHeader post={post} onClose={close} onShare={post.session && post.authorId === currentUserId ? share : undefined} /> : gone ? <SheetTitle title="Session stats" onClose={close} /> : <View style={styles.headPad} />}
       >
         <ScrollView contentContainerStyle={[styles.scroll, bleed && { paddingBottom: insets.bottom }]} showsVerticalScrollIndicator={false} onAccessibilityEscape={close} onContentSizeChange={(_, h) => { const r = Math.ceil(h); if (r !== contentH) setContentH(r); }}>
           {post?.session ? (
@@ -129,7 +132,10 @@ export default function SessionStatsSheet() {
           ) : !looked ? (
             <View style={styles.wait}><CourtSpinner size={30} /></View>
           ) : (
-            <Text style={styles.gone}>This is no longer available.</Text>
+            <View style={styles.gone}>
+              <Text style={styles.goneText}>This session isn’t available. It may have been deleted.</Text>
+              <Submit label="Close" onPress={close} />
+            </View>
           )}
         </ScrollView>
       </DragSheet>
@@ -141,5 +147,6 @@ const styleDefinitions = StyleSheet.create({
   scroll: { paddingTop: spacing.sm },
   headPad: { height: 30 },
   wait: { alignItems: 'center', paddingVertical: spacing.xxl },
-  gone: { ...typography.body, color: colors.textMuted, padding: spacing.xl },
+  gone: { paddingHorizontal: spacing.lg, paddingBottom: spacing.lg, gap: spacing.lg },
+  goneText: { ...typography.body, color: colors.textMuted },
 });

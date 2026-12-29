@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Image, Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { PickBox } from '@/components/PickEase';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -198,7 +199,7 @@ export function PhotosStep({ photos, startAt = 0, max, adding, onBack, onNext, o
           ) : null}
         </ScrollView>
         <View style={styles.dots} accessible accessibilityLabel={`${word(at)} ${at + 1} of ${photos.length}`}>
-          {photos.map((_, i) => <View key={i} style={[styles.dot, i === at && styles.dotOn]} />)}
+          {photos.map((_, i) => <PickBox key={i} style={[styles.dot, i === at && styles.dotOn]} />)}
         </View>
         <Text style={styles.hint} maxFontSizeMultiplier={TextScale.CARD}>{onMove ? `Swipe through your ${things}. The arrows change the order.` : 'Swipe through your photos. Tap one to crop it.'}</Text>
       </View>

@@ -49,7 +49,7 @@ export default function CourtReel() {
       <Screen title="Court" compactTitle onBack={() => goBack()}>
         {loading
           ? <StillComing />
-          : <EmptyState icon="location-outline" title="This court isn’t available" body="The link is missing where it is." action={wayOn.openMap} />}
+          : <EmptyState icon="location-outline" title="This court isn’t available" body="This link doesn’t say where the court is." action={wayOn.openMap} />}
       </Screen>
     );
   }
