@@ -18,7 +18,7 @@ AUTH.add('/watch-nudge');
  * See-through sheets over the current page. The page underneath stays put,
  * so animating the content here would make it flash behind the sheet.
  */
-const SHEETS = new Set(['/compose', '/share', '/pick-group', '/find-groups', '/group-form', '/group-invite', '/pick-court', '/set-court', '/ask', '/ask-coach', '/comments', '/session-stats', '/who-played', '/post-menu', '/edit-post', '/log-session', '/pick-session', '/session-tag', '/hit-request/new', '/health-share']);
+const SHEETS = new Set(['/compose', '/share', '/pick-group', '/find-groups', '/group-form', '/group-invite', '/pick-court', '/set-court', '/edit-hit', '/ask', '/ask-coach', '/comments', '/session-stats', '/who-played', '/post-menu', '/edit-post', '/log-session', '/pick-session', '/session-tag', '/hit-request/new', '/health-share']);
 /** New message comes up over the inbox by itself: a box on a computer, the whole page on a phone (app/messages/new.tsx). */
 SHEETS.add('/messages/new');
 // A court's own two sheets ("Add what you know", "How is it right now?") sit over its page or card the same way.

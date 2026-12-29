@@ -92,6 +92,7 @@ import { show as showToast } from '@/lib/toast';
 import { keepHeld } from '@/features/notifications/held';
 import { popUp } from '@/features/notifications/whereTo';
 import { opensAtFor, savedUntilFor } from '@/features/hits/audience';
+import { canEditHit, changedWords, tellsPlayers, withChanges, type HitChanges } from '@/features/hits/editHit';
 import { isFlexibleHit, isFlexiblePlace } from '@/features/hits/flexible';
 import { keepUnsentThread } from '@/features/community/unsentThread';
 import { holdCoachQuestionWhileUploading, keepUnsentCoachQuestion, releaseCoachQuestion } from '@/features/coaching/unsentQuestion';
@@ -1164,6 +1165,8 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   openHitNow: (hitId: ID) => Promise<void>;
   /** "Set court" on your own flexible hit: it is at that court now (and its chat named after it). False when it didn't go through (a note says why). */
   setHitCourt: (hitId: ID, place: HitRequest['place']) => Promise<boolean>;
+  /** Changes your own hit before it starts; the players in it hear when the time, court or game changed. '' when it went through, else a plain sentence saying why not. */
+  editHit: (hitId: ID, changes: HitChanges) => Promise<string>;
   /** "I'm in": joins, and resolves the group chat to open (or a sentence saying why not). */
   joinHit: (hitId: ID) => Promise<{ conversationId?: ID; error?: string; reason?: 'age' | 'limit' }>;
   /** Open hits, fetched afresh: a hit opened from an alert, posted since this phone last had the list. False when the server did not answer. */
@@ -9271,6 +9274,41 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [requireUser, appendMessage, eventLine]);
 
+  /** "Edit" on your own hit (migration 276). Shown once the server has said yes: the players in it are told then, so it is never shown changed when it isn't. */
+  const editHit = useCallback(async (hitId: ID, changes: HitChanges): Promise<string> => {
+    const me = requireUser();
+    const had = stateRef.current.hitRequests.find((h) => h.id === hitId);
+    if (!had || !canEditHit(had, me)) return 'That hit can’t be changed any more.';
+    haptics.commit();
+    const isLive = live(me, hitId);
+    if (isLive) {
+      try { await remote.editHit(hitId, changes); } catch (e) {
+        return e instanceof Error ? e.message : 'That didn’t go through. Try again.';
+      }
+      if (stateRef.current.currentUserId !== me) return '';
+    }
+    const chatId = had.conversationId;
+    const next = withChanges(had, changes);
+    const fromTitle = cleanTitle(`Hit · ${had.place.name || 'Court'}`);
+    const toTitle = cleanTitle(`Hit · ${next.place.name}`);
+    setState((prev) => ({
+      ...prev,
+      hitRequests: prev.hitRequests.map((h) => (h.id === hitId ? withChanges(h, changes) : h)).sort((a, b) => a.startsAt.localeCompare(b.startsAt)),
+      conversations: !chatId ? prev.conversations : prev.conversations.map((c) => (c.id !== chatId ? c : {
+        ...c,
+        ...(changes.place && cleanTitle(c.title) === fromTitle ? { title: toTitle } : {}),
+        ...(c.hits ? { hits: c.hits.map((x) => (Date.parse(x.startsAt) === Date.parse(had.startsAt) ? { ...x, startsAt: next.startsAt } : x)) } : {}),
+      })),
+    }));
+    // When it opens to everyone and how long spots are saved move with the start: the server's to say.
+    if (isLive) { void refreshHits(); return ''; }
+    if (chatId && tellsPlayers(changes) && stateRef.current.conversations.some((c) => c.id === chatId)) {
+      const line = eventLine(chatId, me, { type: 'hit-changed', hitId, title: changedWords(next, !!changes.format) });
+      setState((prev) => appendMessage(prev, line));
+    }
+    return '';
+  }, [requireUser, appendMessage, eventLine, refreshHits]);
+
   /** A group photo picked on this device (uploaded here, into your own folder), or null to take it off. Anyone in the group can. */
   const setGroupPhoto = useCallback((conversationId: ID, uri: string | null) => {
     const me = requireUser();
@@ -11924,6 +11962,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       postHit,
       openHitNow,
       setHitCourt,
+      editHit,
       joinHit,
       refreshHits,
       leaveHit,
@@ -12205,6 +12244,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       postHit,
       openHitNow,
       setHitCourt,
+      editHit,
       joinHit,
       refreshHits,
       leaveHit,

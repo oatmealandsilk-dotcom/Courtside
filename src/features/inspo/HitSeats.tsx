@@ -10,6 +10,7 @@ import { surfaceTint } from '@/components/place/SurfaceTag';
 import type { HitRequest, User } from '@/data/types';
 import { audienceLine, isHitOpen, joinedCount, savedSpots, spotsFor, spotsWords } from '@/features/hits/audience';
 import { groupBars, groupLine, groupWayIn } from '@/features/hits/groupHit';
+import { canEditHit } from '@/features/hits/editHit';
 import { canLeaveHit, useLeaveHit } from '@/features/hits/useLeaveHit';
 import { FLEXIBLE_COURT, FLEXIBLE_LINE, isFlexibleHit } from '@/features/hits/flexible';
 import { FORMAT_LABEL, hitWhen, levelText } from '@/features/hits/format';
@@ -284,6 +285,12 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
             <Pressable accessibilityRole="button" accessibilityLabel="Chat with who’s in" onPress={openChat} style={({ pressed }) => [styles.wide, styles.openChat, pressed && styles.shrink]}>
               <Ionicons name="chatbubble-ellipses-outline" size={17} color={colors.bg} />
               <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.openChatText}>Chat</Text>
+            </Pressable>
+          ) : null}
+          {canEditHit(hit, currentUserId) ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="Edit this hit" onPress={() => router.push({ pathname: '/edit-hit', params: { id: hit.id } })} style={({ pressed }) => [styles.wide, styles.secondary, pressed && styles.shrink]}>
+              <Ionicons name="pencil-outline" size={17} color={colors.text} />
+              <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.secondaryText}>Edit</Text>
             </Pressable>
           ) : null}
           <Pressable accessibilityRole="button" onPress={callOff} style={({ pressed }) => [styles.wide, styles.quietButton, pressed && styles.shrink]}>

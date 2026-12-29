@@ -1392,9 +1392,10 @@ export interface ChatPhoto {
 export interface ChatEvent {
   /**
    * 'called-off': the poster called the hit off (migration 151); the line is theirs, and `hitId` says which hit.
+   * 'hit-changed': the poster changed when, where or what it is (migration 276); `title` says how it is now.
    * 'joined-chat': someone in the group joined its chat (migration 273); with `on`, they started it.
    */
-  type: 'joined-chat' | 'created' | 'added' | 'removed' | 'left' | 'renamed' | 'photo' | 'admin' | 'joined' | 'called-off';
+  type: 'joined-chat' | 'created' | 'added' | 'removed' | 'left' | 'renamed' | 'photo' | 'admin' | 'joined' | 'called-off' | 'hit-changed';
   /** Who it was done to: the people added or removed, or made an admin. */
   targetIds?: ID[];
   /** 'called-off': the hit that was called off, so its alert can open this chat. */
@@ -1593,6 +1594,8 @@ export type NotificationKind =
    * hit's chat says it too ("Sam called off this hit").
    */
   | 'hit-called-off'
+  /** The poster changed the time, court or game of a hit you're in (migration 276). Actor is them; the target is the hit; the preview is how it is now: "now Saturday at 6:00 PM · Alder Park". */
+  | 'hit-changed'
   /**
    * Someone in your hit tapped "Can't make it" (migration 151): their spot
    * is free again. Actor is them; the target is your hit ('hit-request');
