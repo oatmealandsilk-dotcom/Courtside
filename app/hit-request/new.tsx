@@ -198,10 +198,11 @@ export default function NewHit() {
   // The group's own chat, when you are in it: the hit's card goes there too.
   const groupOnlyChat = groupOnly ? conversations.find((c) => c.feedGroupId === groupOnly.id) : undefined;
   useEffect(() => { if (look === '1' && feedGroupsOn === null) void actions.loadFeedGroups(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const pickAudience = (v: HitAudience) => { setGroupOnly(null); setAudience(v); };
+  const pickAudience = (v: HitAudience) => { setError(''); setGroupOnly(null); setAudience(v); };
   const pickGroupOnly = (id: ID) => {
     const inIt = feedGroups.find((g) => g.id === id)?.members.map((m) => m.id) ?? [];
     setAudience('everyone');
+    setError('');
     setGroupOnly(id);
     // Nobody from outside it could join: they are not asked.
     setPicked((p) => p.filter((x) => inIt.includes(x)));
@@ -824,7 +825,7 @@ export default function NewHit() {
           </View>
         </View>
         <InvitePlayersPage visible={!!invitePage} focus={invitePage === 'search'} onClose={() => { setInvitePage(null); setNudged(null); }} picked={picked} onPicked={setPicked} first={askedIds} today={day === 0} only={groupOnlyIds} />
-        <WhoElseMenu visible={menuOpen} onClose={() => setMenuOpen(false)} value={audience} onChange={pickAudience} forFriends={forFriends} groups={joinGroups} group={groupOnly?.id ?? null} onGroup={pickGroupOnly} />
+        <WhoElseMenu visible={menuOpen} onClose={() => setMenuOpen(false)} value={audience} onChange={pickAudience} forFriends={forFriends} groups={joinGroups} group={groupOnlyId} onGroup={pickGroupOnly} />
       </DragSheet>
     );
   }
