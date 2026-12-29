@@ -35,7 +35,7 @@ export function RepeatPicker({ value, onChange }: { value: HitRepeat | null; onC
         })}
       </View>
       <Collapse open={!!value}>
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.hint}>After each hit, the next one goes up for you, with the same invites, until you stop it or nobody joins {value === 1 ? 'seven' : 'four'} in a row.</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.hint}>After each hit, the next one goes up for you, with the same invites, until you stop it or nobody joins {value === 1 ? 'seven' : 'four'} in a row.{value === 1 ? ' Only the first one alerts the people you invite.' : ''}</Text>
       </Collapse>
       {mine.length ? (
         <View style={styles.mine}>

@@ -12,7 +12,8 @@
 -- chatted in as any other, with a chat of its own. Calling one off does not end the repeating; "Stop repeating" does.
 --
 -- One that is on every day is quieter: its poster is not alerted each time, the people invited are alerted for the first one
--- only, and it sends no "new hit near you" alerts and no invite reminders after the first.
+-- only, and it sends no "new hit near you" alerts and no invite reminders after the first
+-- (unless its poster opens an invite-first one to everyone by hand).
 --
 -- It ends by itself when the poster has not opened the app for two weeks (three, for every two weeks), when nobody joined
 -- four in a row (seven, for every day) (called-off ones don't count), when posting it failed on five days, or when the poster is
@@ -70,6 +71,8 @@ create table if not exists public.hit_repeats (
   audience       text not null,
   include_groups boolean not null default false,
   invited        uuid[] not null default '{}',
+  -- The first one kept spots for the people invited ("Save a spot"), so the next ones do.
+  saves_spots    boolean not null default false,
   failures       smallint not null default 0,
   retry_at       timestamptz,
   created_at     timestamptz not null default now(),
@@ -168,8 +171,8 @@ begin
   if (select count(*) from public.hit_repeats r where r.author_id = me and r.ended_at is null) >= 5 then
     raise exception 'too_many_repeats';
   end if;
-  insert into public.hit_repeats (author_id, every_days, tz, local_start, place, level_min, level_max, format, spots, note, audience, include_groups, invited)
-    values (me, days, zone, h.starts_at at time zone zone, h.place, h.level_min, h.level_max, h.format, h.spots, h.note, h.audience, h.include_groups,
+  insert into public.hit_repeats (author_id, every_days, tz, local_start, place, level_min, level_max, format, spots, note, audience, include_groups, saves_spots, invited)
+    values (me, days, zone, h.starts_at at time zone zone, h.place, h.level_min, h.level_max, h.format, h.spots, h.note, h.audience, h.include_groups, h.saved_until is not null,
             coalesce((select array_agg(i.user_id) from public.hit_invites i where i.hit_id = hit), '{}'))
     returning id into made;
   perform set_config('courtside.hit_system', 'on', true);
@@ -284,7 +287,7 @@ begin
       perform set_config('courtside.hit_system', 'off', true);
       perform set_config('courtside.quiet_invites', case r.every_days when 1 then 'on' else 'off' end, true);
       if cardinality(r.invited) > 0 then
-        if r.audience = 'everyone' then perform public.save_hit_spots(fresh, r.invited);
+        if r.audience = 'everyone' and r.saves_spots then perform public.save_hit_spots(fresh, r.invited);
         else perform public.invite_to_hit(fresh, r.invited); end if;
       end if;
       perform set_config('courtside.quiet_invites', 'off', true);
