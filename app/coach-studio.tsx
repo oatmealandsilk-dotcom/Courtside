@@ -1,6 +1,7 @@
 import { PRESS_DIM } from '@/theme/press';
 import { Press } from '@/components/Press';
-import { plainList } from '@/components/plain/settingsCard';
+import { InkButton, PlainPage } from '@/components/plain/Plain';
+import { PaneFade, PickBox, PickMark } from '@/components/PickEase';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, type LayoutChangeEvent, type ScrollView } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -24,11 +25,11 @@ import * as haptics from '@/lib/haptics';
 import { applyWords } from '@/features/coaching/coachesFirst/model';
 import { KIND_LABEL, PAID_KINDS, SPECIALTY_LABEL, turnaround, usePaidBooking, usePayments } from '@/features/coaching/bookings';
 import { openBookingCount, studioSetup, waitingQuestionCount } from '@/features/coaching/studioSummary';
+import { useStudioReach } from '@/features/coaching/useStudio';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { colors, font, radius, spacing, typography, lift, buttonShape } from '@/theme';
+import { colors, font, spacing, typography, buttonShape } from '@/theme';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
-import { PlainPage } from '@/components/plain/Plain';
 import { withWebReach } from '@/components/WebHitSlop';
 
 // New services are live lessons only: the one kind Apple lets the app take card payments for (see PAID_KINDS).
@@ -65,11 +66,10 @@ const credentialList = (text: string) => text.split('\n').map((c) => c.trim()).f
 const yearsNumber = (text: string) => Math.max(0, Math.min(70, Number(text) || 0));
 
 /**
- * A coach's own studio: the four steps to being bookable (your page,
- * services, payouts, listed), each a tap away from its section; the page's
- * words; the services with their prices, as cards; and payouts through
- * Stripe. The Save button says whether there is anything to save, shows the
- * save happening, and lands on a tick.
+ * A coach's own studio: their lessons, players' questions, and their page. The page starts with the few steps to being
+ * booked (the page, the lesson hours, listed), each a tap away; then its words. The services with their prices, and
+ * payouts through Stripe, stand under it only once paid booking is open to this coach (usePaidBooking): until then no
+ * player sees either. The Save button says whether there is anything to save, shows the save happening, and lands on a tick.
  */
 export default function CoachStudio() {
   const styles = useThemedStyles(styleDefinitions);
@@ -80,6 +80,7 @@ export default function CoachStudio() {
   const payments = usePayments();
   const paidBooking = usePaidBooking();
   const coach = coaches.find((c) => c.userId === currentUserId);
+  const reach = useStudioReach(coach);
 
   // The form starts from the saved page, so it opens with nothing to save (unless edits were kept, see Unsaved).
   const [back] = useState(() => (coach && unsaved?.who === currentUserId ? unsaved : null));
@@ -228,22 +229,29 @@ export default function CoachStudio() {
     );
   }
 
-  const setup = studioSetup(coach);
+  const setup = studioSetup(coach, reach);
   const { offered } = setup;
-  const steps: { done: boolean; title: string; body: string; section: Section }[] = [
-    { done: setup.page, title: 'Your page', body: 'A headline and what you coach.', section: 'page' },
-    { done: setup.services, title: 'Services', body: offered.length ? `${offered.length} on offer.` : 'At least one thing players can book.', section: 'services' },
-    {
-      done: setup.payouts,
-      title: 'Payouts',
-      body: coach.payoutsReady ? 'Stripe pays you out.' : payments.on === false ? 'Opens once payments are on.' : 'Connect a bank account through Stripe.',
-      section: 'payouts',
-    },
+  const steps: { done: boolean; title: string; body: string; go: () => void }[] = [
+    { done: setup.page, title: 'Your page', body: 'A headline and what you coach.', go: () => jump('page') },
+    ...(reach.hours === 'off' ? [] : [{ done: setup.lessons, title: 'Lesson hours', body: reach.hours ? `${reach.hours.place.name}. Tap to change.` : 'Where, when and how much.', go: () => router.push('/lesson-hours') }]),
+    ...(paidBooking ? [
+      { done: setup.services, title: 'Services', body: offered.length ? `${offered.length} on offer.` : 'At least one thing players can book.', go: () => jump('services') },
+      {
+        done: setup.payouts,
+        title: 'Payouts',
+        body: coach.payoutsReady ? 'Stripe pays you out.' : payments.on === false ? 'Opens once payments are on.' : 'Connect a bank account through Stripe.',
+        go: () => jump('payouts'),
+      },
+    ] : []),
   ];
   // Payouts are needed to take bookings, not to be listed: a coach can appear with “booking opens soon” first.
   // While lessons are free to ask for and nobody can book, no player sees a service: the page is enough.
   const canList = setup.page && (setup.services || !paidBooking);
-  const { doneCount } = setup;
+  const { doneCount, total } = setup;
+  const listedWords = !coach.listed ? (canList ? 'Turn on so players can find you.' : paidBooking ? 'Opens once your page and a service are done.' : 'Opens once your page is done.')
+    : setup.lessons ? 'Players can find you and book a lesson.'
+    : paidBooking ? (coach.payoutsReady ? 'Players can find and book you.' : 'Players can find you. Booking opens once payouts are set up.')
+    : reach.hours === null ? 'Players can find you. Set your hours so they can book.' : 'Players can find you.';
 
   const run = async (key: string, work: () => Promise<unknown>) => {
     setBusy(key);
@@ -311,7 +319,7 @@ export default function CoachStudio() {
     <Animated.View entering={FadeIn.duration(220).easing(Easing.bezier(0.33, 1, 0.68, 1))} style={styles.editor}>
       <Text style={styles.editorTitle}>{editing ? 'Edit service' : 'New service'}</Text>
       <Text style={styles.label}>Kind</Text>
-      <View style={styles.chips}>{(KINDS.includes(draft.kind) ? KINDS : [...KINDS, draft.kind]).map((k) => <Chip key={k} label={KIND_LABEL[k]} selected={draft.kind === k} onPress={() => setDraft({ ...draft, kind: k })} />)}</View>
+      <View style={styles.chips}>{(KINDS.includes(draft.kind) ? KINDS : [...KINDS, draft.kind]).map((k) => <Chip key={k} tint={colors.text} ink={colors.bg} label={KIND_LABEL[k]} selected={draft.kind === k} onPress={() => setDraft({ ...draft, kind: k })} />)}</View>
       <Field well label="Title" value={draft.title} onChangeText={(v) => setDraft({ ...draft, title: v })} maxLength={80} />
       <Field well label="What the player gets" value={draft.description} onChangeText={(v) => setDraft({ ...draft, description: v })} multiline minHeight={80} maxLength={600} />
       <View style={styles.priceRow}>
@@ -357,34 +365,31 @@ export default function CoachStudio() {
         ]}
       />
       <View style={{ height: spacing.lg }} />
-      {shownTab === 'lessons' ? <LessonsPanel coach={coach} onYourPage={() => setTab('page')} /> : shownTab === 'bookings' ? <BookingsPanel /> : shownTab === 'questions' ? <QuestionsPanel /> : (
-      <View onLayout={(e) => { rootY.current = e.nativeEvent.layout.y; }}>
+      {/* Another tab fades in, as the app's other tabs do. */}
+      <PaneFade of={shownTab} onLayout={(e) => { rootY.current = e.nativeEvent.layout.y; }}>
+      {shownTab === 'lessons' ? <LessonsPanel coach={coach} canList={canList} onYourPage={() => setTab('page')} /> : shownTab === 'bookings' ? <BookingsPanel /> : shownTab === 'questions' ? <QuestionsPanel /> : (
+      <View>
         {/* ------------------------------------------------- the checklist */}
-        <View style={styles.card}>
+        <View>
           <View style={styles.checkHead}>
             <View style={styles.rowWords}>
-              <Text style={styles.cardTitle}>{doneCount === 4 ? 'You’re all set' : 'Getting bookable'}</Text>
-              <Text style={styles.meta}>{doneCount} of 4 done</Text>
+              <Text accessibilityRole="header" style={styles.cardTitle}>{doneCount === total ? 'You’re all set' : 'Get ready for players'}</Text>
+              <Text style={styles.meta}>{doneCount} of {total} done</Text>
             </View>
-            <Pressable accessibilityRole="link" accessibilityLabel="See your page as players see it" hitSlop={6} onPress={() => router.push(`/coach/${coach.id}`)} style={({ pressed }) => [styles.preview, pressed && styles.pressed]}>
-              {withWebReach(<>
-              <Ionicons name="eye-outline" size={16} color={colors.text} />
-              <Text style={styles.previewText}>See your page</Text>
-              </>, 6)}
-            </Pressable>
+            <InkButton small tone="quiet" label="See your page" accessibilityLabel="See your page as players see it" onPress={() => router.push(`/coach/${coach.id}`)} />
           </View>
           <View style={styles.progress}>
-            {[0, 1, 2, 3].map((i) => <View key={i} style={[styles.progressBit, i < doneCount && styles.progressOn]} />)}
+            {Array.from({ length: total }, (_, i) => <PickBox key={i} style={[styles.progressBit, i < doneCount && styles.progressOn]} />)}
           </View>
           {steps.map((s, index) => (
             <Pressable
               key={s.title}
               accessibilityRole="button"
               accessibilityLabel={`${s.title}: ${s.done ? 'done' : 'to do'}. ${s.body} Go to ${s.title}`}
-              onPress={() => jump(s.section)}
-              style={({ pressed }) => [styles.step, styles.line, pressed && styles.stepPressed]}
+              onPress={s.go}
+              style={({ pressed }) => [styles.step, styles.line, pressed && styles.pressed]}
             >
-              <View style={[styles.tick, s.done && styles.tickDone]}>{s.done ? <Ionicons name="checkmark" size={14} color={colors.brandInk} /> : <Text style={styles.tickNum}>{index + 1}</Text>}</View>
+              <StepMark n={index + 1} done={s.done} />
               <View style={styles.rowWords}>
                 <Text style={styles.rowTitle}>{s.title}</Text>
                 <Text style={styles.meta}>{s.body}</Text>
@@ -393,12 +398,13 @@ export default function CoachStudio() {
             </Pressable>
           ))}
           <View style={[styles.step, styles.line]}>
-            <View style={[styles.tick, coach.listed && styles.tickDone]}>{coach.listed ? <Ionicons name="checkmark" size={14} color={colors.brandInk} /> : <Text style={styles.tickNum}>4</Text>}</View>
+            <StepMark n={steps.length + 1} done={!!coach.listed} />
             <View style={styles.rowWords}>
               <Text style={styles.rowTitle}>Listed</Text>
-              <Text style={styles.meta}>{coach.listed ? (coach.payoutsReady ? 'Players can find and book you.' : 'Players can find you. Booking opens once payouts are set up.') : canList ? 'Turn on to appear on the Coaching tab.' : paidBooking ? 'Opens once your page and a service are done.' : 'Opens once your page is done.'}</Text>
+              <Text style={styles.meta}>{listedWords}</Text>
             </View>
             <Toggle
+              tint={colors.text}
               value={!!coach.listed}
               haptic
               disabled={!canList || busy === 'listed'}
@@ -412,19 +418,19 @@ export default function CoachStudio() {
         {/* ------------------------------------------------------ your page */}
         <View onLayout={mark('page')} style={styles.section}>
           <SectionHead title="Your page" caption="What players read before they book you." />
-          {/* One grouped card, the way a settings page reads: each part on its own row, hairlines between. */}
-          <View style={styles.card}>
-            <View style={styles.block}>
+          {/* Each part on its own row, hairlines between, as the lesson hours read. */}
+          <View>
+            <View style={[styles.block, styles.blockFirst]}>
               <Field well label="Headline" placeholder="e.g. Serve mechanics and clay court patterns" value={headline} onChangeText={setHeadline} maxLength={140} />
             </View>
             <View style={[styles.block, styles.line]}>
-              <Field well label="Credentials" hint="One per line, up to eight." value={credentials} onChangeText={setCredentials} multiline minHeight={88} />
+              <Field well label="Credentials" hint="One per line, up to eight." placeholder="e.g. PTR Professional" value={credentials} onChangeText={setCredentials} multiline minHeight={88} />
             </View>
             <View style={[styles.block, styles.line]}>
               <Text style={styles.label}>What you coach</Text>
               <View style={styles.chips}>
                 {SPECIALTIES.map((s) => (
-                  <Chip key={s} label={SPECIALTY_LABEL[s]} selected={specialties.includes(s)} onPress={() => setSpecialties((cur) => (cur.includes(s) ? cur.filter((x) => x !== s) : [...cur, s]))} />
+                  <Chip key={s} tint={colors.text} ink={colors.bg} label={SPECIALTY_LABEL[s]} selected={specialties.includes(s)} onPress={() => setSpecialties((cur) => (cur.includes(s) ? cur.filter((x) => x !== s) : [...cur, s]))} />
                 ))}
               </View>
             </View>
@@ -439,15 +445,16 @@ export default function CoachStudio() {
               <Options value={reply} options={TURNAROUNDS} onChange={setReply} label="You usually reply within" />
             </View>
           </View>
-          <SaveButton state={saveState} onPress={() => { void savePage(); }} />
+          <SaveButton state={saveState} blank={!coach.headline.trim() && !coach.specialties.length} onPress={() => { void savePage(); }} />
           {errorFor('page')}
         </View>
 
         {/* ------------------------------------------------------- services */}
+        {paidBooking ? <>
         <View onLayout={mark('services')} style={styles.section}>
           <SectionHead title="Services" caption={coach.services.length ? 'What players can book. Tap one to change it.' : 'What players can book.'} />
           {/* The services, then "Add a service", as rows of one card; the editor opens in place of the row it changes. */}
-          <View style={styles.card}>
+          <View>
             <GlideHeight>
             {coach.services.map((s, index) => {
               if (draft?.id === s.id) return <View key={s.id} style={index > 0 && styles.line}>{editor}</View>;
@@ -458,10 +465,10 @@ export default function CoachStudio() {
                   accessibilityRole="button"
                   accessibilityLabel={`${s.title}, ${money(s.priceCents)}, ${KIND_LABEL[s.kind]}, within ${turnaround(s.turnaroundHours)}${active ? '' : ', paused'}. Edit`}
                   onPress={() => openDraft({ id: s.id, kind: s.kind, title: s.title, description: s.description, price: String(s.priceCents / 100), turnaroundHours: s.turnaroundHours, active })}
-                  style={({ pressed }) => [styles.service, index > 0 && styles.line, pressed && styles.rowPressed]}
+                  style={({ pressed }) => [styles.service, index > 0 && styles.line, pressed && styles.pressed]}
                 >
-                  <View style={[styles.kindIcon, !active && styles.kindIconOff]}>
-                    <Ionicons name={KIND_ICON[s.kind]} size={19} color={active ? colors.brand : colors.textFaint} />
+                  <View style={styles.kindIcon}>
+                    <Ionicons name={KIND_ICON[s.kind]} size={19} color={active ? colors.text : colors.textFaint} />
                   </View>
                   <View style={styles.rowWords}>
                     <Text style={[styles.serviceTitle, !active && { color: colors.textFaint }]}>{s.title}</Text>
@@ -477,8 +484,8 @@ export default function CoachStudio() {
             {coach.services.length ? null : <Text style={[styles.muted, styles.emptyRow]}>Nothing yet.</Text>}
             {draft && !editing ? <View style={styles.line}>{editor}</View> : null}
             {draft ? null : (
-              <Pressable accessibilityRole="button" onPress={() => openDraft(blank())} style={({ pressed }) => [styles.add, styles.line, pressed && styles.rowPressed]}>
-                <View style={styles.addIcon}><Ionicons name="add" size={20} color={colors.brand} /></View>
+              <Pressable accessibilityRole="button" onPress={() => openDraft(blank())} style={({ pressed }) => [styles.add, styles.line, pressed && styles.pressed]}>
+                <View style={styles.kindIcon}><Ionicons name="add" size={20} color={colors.text} /></View>
                 <Text style={styles.addText}>Add a service</Text>
               </Pressable>
             )}
@@ -490,10 +497,10 @@ export default function CoachStudio() {
         {/* -------------------------------------------------------- payouts */}
         <View onLayout={mark('payouts')} style={styles.section}>
           <SectionHead title="Payouts" caption="How the money from bookings reaches you." />
-          <View style={[styles.card, styles.payout]}>
+          <View style={styles.payout}>
             <View style={styles.payoutHead}>
               <View style={styles.kindIcon}>
-                <Ionicons name={payments.on === false ? 'time-outline' : coach.payoutsReady ? 'checkmark-circle-outline' : 'card-outline'} size={19} color={colors.brand} />
+                <Ionicons name={payments.on === false ? 'time-outline' : coach.payoutsReady ? 'checkmark-circle-outline' : 'card-outline'} size={19} color={colors.text} />
               </View>
               <Text style={[styles.serviceTitle, styles.rowWords]}>
                 {payments.on === false ? 'Payouts open once payments are on'
@@ -525,8 +532,10 @@ export default function CoachStudio() {
             {errorFor('payouts')}
           </View>
         </View>
+        </> : null}
       </View>
       )}
+      </PaneFade>
     </Screen>
   );
 }
@@ -542,34 +551,33 @@ function SectionHead({ title, caption }: { title: string; caption: string }) {
   );
 }
 
-/** A few hours to pick from, side by side in equal shares of one row, so none wraps onto a line of its own. */
+/** A few hours to pick from, in the app's own switch. */
 function Options({ value, options, onChange, label }: { value: number; options: number[]; onChange: (hours: number) => void; label: string }) {
+  return <SegmentedControl slide calm small radio accessibilityLabel={label} value={String(value)} onChange={(h) => onChange(Number(h))} segments={options.map((h) => ({ value: String(h), label: turnaround(h) }))} />;
+}
+
+/** A step's number, or its tick once it is done: the ink eases in, the tick fades in over the number. */
+function StepMark({ n, done }: { n: number; done: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
-    <View style={styles.options} accessibilityRole="radiogroup" accessibilityLabel={label}>
-      {options.map((h) => {
-        const on = value === h;
-        return (
-          <Press key={h} accessibilityRole="radio" accessibilityState={{ selected: on }} onPress={() => onChange(h)} style={[styles.option, on && styles.optionOn]}>
-            <Text style={[styles.optionText, on && styles.optionTextOn]} numberOfLines={1}>{turnaround(h)}</Text>
-          </Press>
-        );
-      })}
-    </View>
+    <PickBox style={[styles.tick, done && styles.tickDone]}>
+      {done ? null : <Text style={styles.tickNum}>{n}</Text>}
+      <PickMark on={done}><Ionicons name="checkmark" size={14} color={colors.bg} /></PickMark>
+    </PickBox>
   );
 }
 
 /**
  * Save, saying where things stand: a quiet "Saved" with nothing to save; the
- * green "Save changes" once something has changed; a spinner and "Saving…"
+ * black "Save changes" once something has changed; a spinner and "Saving…"
  * while it goes; then a tick springs in on "Saved", and it settles back to
  * quiet. A light tap on the phone when it lands.
  */
-function SaveButton({ state, onPress }: { state: SaveState; onPress: () => void }) {
+function SaveButton({ state, blank, onPress }: { state: SaveState; /** Nothing on the page yet, so nothing saved either. */ blank: boolean; onPress: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const reduced = useReducedMotion();
   const loud = state !== 'clean';
-  // The green fades in over the quiet button and out again, rather than snapping.
+  // The black fades in over the quiet button and out again, rather than snapping.
   const fill = useSharedValue(loud ? 1 : 0);
   const pop = useSharedValue(1);
   const tick = useSharedValue(1);
@@ -585,13 +593,13 @@ function SaveButton({ state, onPress }: { state: SaveState; onPress: () => void 
   const fillStyle = useAnimatedStyle(() => ({ opacity: fill.value }));
   const popStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
   const tickStyle = useAnimatedStyle(() => ({ transform: [{ scale: tick.value }] }));
-  const label = state === 'dirty' ? 'Save changes' : state === 'saving' ? 'Saving…' : 'Saved';
-  // The words drawn twice, quiet on the button and light on the green over it,
-  // so they fade across with the green rather than changing colour on it.
+  const label = state === 'dirty' ? 'Save changes' : state === 'saving' ? 'Saving…' : state === 'clean' && blank ? 'Save' : 'Saved';
+  // The words drawn twice, quiet on the button and light on the black over it,
+  // so they fade across with the black rather than changing colour on it.
   const content = (ink: string, loudLayer: boolean) => (
     <View style={styles.saveInner}>
       {state === 'saving' ? <CourtSpinner size={18} ink={ink} />
-        : state === 'dirty' ? null
+        : label === 'Save changes' || label === 'Save' ? null
         : <Animated.View style={loudLayer ? tickStyle : undefined}><Ionicons name={state === 'done' ? 'checkmark-circle' : 'checkmark'} size={18} color={ink} /></Animated.View>}
       <Text style={[styles.saveText, { color: ink }]}>{label}</Text>
     </View>
@@ -600,7 +608,7 @@ function SaveButton({ state, onPress }: { state: SaveState; onPress: () => void 
     <Animated.View style={popStyle}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={state === 'clean' ? 'Saved. Nothing to save' : label}
+        accessibilityLabel={label === 'Saved' && state === 'clean' ? 'Saved. Nothing to save' : label}
         accessibilityState={{ disabled: state !== 'dirty', busy: state === 'saving' }}
         disabled={state !== 'dirty'}
         onPress={onPress}
@@ -617,21 +625,17 @@ function SaveButton({ state, onPress }: { state: SaveState; onPress: () => void 
 
 const styleDefinitions = StyleSheet.create({
   wait: { paddingVertical: 60, alignItems: 'center' },
-  card: plainList,
   cardTitle: { ...typography.heading, color: colors.text },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   pressed: { opacity: PRESS_DIM },
   // The checklist
-  checkHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingTop: spacing.lg },
-  preview: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.borderStrong },
-  previewText: { ...typography.smallStrong, color: colors.text },
-  progress: { flexDirection: 'row', gap: 4, paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.lg },
+  checkHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingTop: spacing.sm },
+  progress: { flexDirection: 'row', gap: 4, paddingTop: spacing.md, paddingBottom: spacing.lg },
   progressBit: { flex: 1, height: 4, borderRadius: 2, backgroundColor: colors.surfaceAlt },
-  progressOn: { backgroundColor: colors.brand },
-  step: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.lg, minHeight: 60 },
-  stepPressed: { backgroundColor: colors.surfaceAlt },
+  progressOn: { backgroundColor: colors.text },
+  step: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, minHeight: 60 },
   tick: { width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
-  tickDone: { backgroundColor: colors.brand, borderColor: colors.brand },
+  tickDone: { backgroundColor: colors.text, borderColor: colors.text },
   tickNum: { fontSize: 12, ...font('600'), color: colors.textMuted },
   rowWords: { flex: 1, gap: 2, minWidth: 0 },
   rowTitle: { ...typography.body, ...font('500'), color: colors.text },
@@ -644,33 +648,26 @@ const styleDefinitions = StyleSheet.create({
   label: { ...typography.smallStrong, color: colors.textMuted },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   // A row of the grouped card: a label over its control.
-  block: { gap: spacing.sm, padding: spacing.lg },
-  detailRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
+  block: { gap: spacing.sm, paddingVertical: spacing.lg },
+  blockFirst: { paddingTop: spacing.xs },
+  detailRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md },
   yearsBox: { width: 76 },
-  rowPressed: { backgroundColor: colors.surfaceAlt },
-  options: { flexDirection: 'row', gap: 4, padding: 4, borderRadius: radius.pill, backgroundColor: colors.surfaceAlt },
-  option: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 8, borderRadius: radius.pill },
-  optionOn: { ...lift, backgroundColor: colors.surface },
-  optionText: { ...typography.smallStrong, color: colors.textMuted },
-  optionTextOn: { color: colors.text },
   // Save
   save: { height: 48, borderRadius: buttonShape.radius, ...buttonShape.curve, alignItems: 'center', justifyContent: 'center', overflow: 'hidden', backgroundColor: colors.surfaceAlt },
   saveFill: { backgroundColor: colors.text, borderRadius: buttonShape.radius, ...buttonShape.curve, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   saveInner: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   saveText: { ...typography.bodyStrong },
   // Services
-  service: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.lg },
-  kindIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.brandDim },
-  kindIconOff: { backgroundColor: colors.surfaceAlt },
+  service: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.lg },
+  kindIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceAlt },
   serviceTitle: { ...typography.bodyStrong, color: colors.text },
   priceSide: { alignItems: 'flex-end', gap: 2 },
   price: { ...typography.heading, color: colors.text, fontVariant: ['tabular-nums'] },
   paused: { ...typography.caption, color: colors.textFaint },
-  add: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, minHeight: 64 },
-  addIcon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.borderStrong },
-  addText: { ...typography.bodyStrong, color: colors.brand },
-  emptyRow: { padding: spacing.lg },
-  editor: { gap: spacing.md, padding: spacing.lg },
+  add: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, minHeight: 64 },
+  addText: { ...typography.bodyStrong, color: colors.text },
+  emptyRow: { paddingVertical: spacing.lg },
+  editor: { gap: spacing.md, paddingVertical: spacing.lg },
   editorTitle: { ...typography.bodyStrong, color: colors.text },
   editorFoot: { flexDirection: 'row', justifyContent: 'space-between' },
   priceRow: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.md },
@@ -678,7 +675,7 @@ const styleDefinitions = StyleSheet.create({
   priceNote: { flex: 1, paddingBottom: 6 },
   toggleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   // Payouts
-  payout: { padding: spacing.lg, gap: spacing.md },
+  payout: { paddingVertical: spacing.sm, gap: spacing.md },
   payoutHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   body: { ...typography.body, color: colors.textMuted, lineHeight: 22 },
   muted: { ...typography.small, color: colors.textMuted, lineHeight: 19 },

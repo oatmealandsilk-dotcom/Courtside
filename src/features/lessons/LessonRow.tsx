@@ -32,7 +32,8 @@ export function LessonRow({ lesson, under = false, here = false, last = false }:
   const line = off ? 'Cancelled' : [under || lesson.yours ? null : 'Lesson', lesson.forChild && lesson.yours ? 'for their child' : null, lesson.people > 1 ? PEOPLE_WORDS[lesson.people].toLowerCase() : null, under ? null : lesson.place.name].filter(Boolean).join(', ');
   return (
     <Press accessibilityRole="link" accessibilityLabel={`${off ? 'Cancelled lesson' : 'Lesson'}, ${when}, ${name}${line ? `. ${line}` : ''}`} onPress={() => router.push({ pathname: '/lesson', params: { id: lesson.id } })} style={[styles.row, last && styles.last]}>
-      {here || (lesson.yours && !lesson.playerId) ? null : <View aria-hidden><Avatar grey name={name} seed={user?.avatarSeed ?? lesson.id} uri={user?.avatarUrl} size={44} /></View>}
+      {here ? null : lesson.yours && !lesson.playerId ? <View aria-hidden style={styles.own}><Ionicons name="calendar-outline" size={20} color={colors.text} /></View>
+        : <View aria-hidden><Avatar grey name={name} seed={user?.avatarSeed ?? lesson.id} uri={user?.avatarUrl} size={44} /></View>}
       <View style={styles.words}>
         <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={2} style={[styles.when, off && styles.off]}>{when}</Text>
         <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={2} style={styles.who}>{here ? (off ? 'Cancelled' : lesson.place.name) : line ? `${name}, ${line.charAt(0).toLowerCase()}${line.slice(1)}` : name}</Text>
@@ -45,6 +46,8 @@ export function LessonRow({ lesson, under = false, here = false, last = false }:
 const styleDefinitions = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 66, paddingVertical: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   last: { borderBottomWidth: 0 },
+  // One the coach added: no player to show, so its disc keeps the words in line with the rows around it.
+  own: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   words: { flex: 1, minWidth: 0, gap: 1 },
   when: { ...font('600'), fontSize: 16, lineHeight: 21, letterSpacing: -0.2, color: colors.text },
   off: { ...font('400'), color: colors.textMuted, textDecorationLine: 'line-through' },

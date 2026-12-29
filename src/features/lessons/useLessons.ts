@@ -21,10 +21,10 @@ function useFresh(on: boolean, key: string, load: () => Promise<boolean>, watch:
 }
 
 /** Your lessons (yours to take and yours to teach). `undefined` while they are on their way; `failed`: never read, and the last try didn't go through. */
-export function useMyLessons(watch = false): { lessons: Lesson[] | 'off' | undefined; failed: boolean; again: () => void } {
+export function useMyLessons(watch = false, on = true): { lessons: Lesson[] | 'off' | undefined; failed: boolean; again: () => void } {
   const { currentUserId, lessons, actions, coaches } = useApp();
   // (A coach's own row can arrive after the account: then read once more.)
-  const { failed, again } = useFresh(!!currentUserId, `${currentUserId}|${coaches.some((c) => c.userId === currentUserId)}`, actions.loadLessons, watch);
+  const { failed, again } = useFresh(on && !!currentUserId, `${currentUserId}|${coaches.some((c) => c.userId === currentUserId)}`, actions.loadLessons, watch);
   return { lessons, failed: failed && lessons === undefined, again };
 }
 

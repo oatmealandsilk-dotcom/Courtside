@@ -7,8 +7,10 @@ import { Press } from '@/components/Press';
 import { Bone, Breathing } from '@/components/Skeleton';
 import { Toggle } from '@/components/ui';
 import { Fold } from '@/components/ui/Fold';
+import { useShowOpened } from '@/components/ui/useShowOpened';
 import type { Coach, Lesson } from '@/data/types';
 import { Note } from '@/features/coaching/coachesFirst/Parts';
+import { useBarInset } from '@/features/navigation/barInset';
 import { copyLink, shareOutside } from '@/lib/shareOutside';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
@@ -23,7 +25,10 @@ import { useMyLessons } from './useLessons';
 /** Teaching days ahead that can be turned off: three weeks, as far as players can book. */
 const AHEAD = 21;
 
-/** "Mon to Fri 4:00pm to 7:00pm", or each day's own when they differ. */
+/** Lessons on the page before the rest fold behind "Show all": whole days, so a full week never buries Add a lesson and the hours. */
+const NEAR = 6;
+
+/** "Mon to Fri, 4:00 to 7:00pm", or each day's own when they differ. */
 function weekWords(hours: { day: number; from: number; to: number }[]): string {
   const groups = new Map<string, number[]>();
   for (let d = 1; d <= 7; d++) {
@@ -38,12 +43,21 @@ function weekWords(hours: { day: number; from: number; to: number }[]): string {
  * The studio's Lessons (migration 290): who is coming, by day, first. Then how they are set up, days off and the link that
  * fills them. Before there are any hours, one plain invitation to set them.
  */
-export function LessonsPanel({ coach, onYourPage }: { coach: Coach; onYourPage: () => void }) {
+export function LessonsPanel({ coach, canList, onYourPage }: { coach: Coach; /** Their page is written, so it can be shown to players. */ canList: boolean; onYourPage: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const { lessonSetup: setup, currentUser, actions } = useApp();
   const { lessons, failed, again } = useMyLessons(true);
   const [daysOpen, setDaysOpen] = useState(false);
+  const daysBox = useShowOpened(daysOpen, 240, useBarInset());
+  const [all, setAll] = useState(false);
   const [busyDay, setBusyDay] = useState<string | null>(null);
+  const [listing, setListing] = useState(false);
+  // On right here, not only on Your page: until then nobody can book.
+  const list = async () => {
+    setListing(true);
+    try { await actions.saveCoachListing({ listed: true }); showToast({ title: 'Players can see your times', body: 'Share your link to fill them.', icon: 'checkmark-circle-outline' }); }
+    catch (e) { showToast({ title: e instanceof Error ? e.message : 'That didn’t go through.', icon: 'alert-circle-outline' }); } finally { setListing(false); }
+  };
 
   if (failed) return <Note title="Couldn’t load your lessons" line="Check your connection and try again." action={{ label: 'Try again', onPress: again }} />;
   if (lessons === 'off') return <Note title="Lessons are on their way" line="Setting your hours opens here soon." />;
@@ -73,6 +87,21 @@ export function LessonsPanel({ coach, onYourPage }: { coach: Coach; onYourPage: 
     const last = byDays[byDays.length - 1];
     if (last?.day === day) last.lessons.push(l); else byDays.push({ day, lessons: [l] });
   }
+  // The nearest days first; three or fewer left over aren't worth a tap.
+  let cut = byDays.length;
+  for (let i = 0, n = 0; i < byDays.length; i++) {
+    n += byDays[i].lessons.length;
+    if (n >= NEAR) { if (ahead.length - n > 3) cut = i + 1; break; }
+  }
+  const dayOf = (d: (typeof byDays)[number]) => {
+    const on = d.lessons.filter((l) => !l.cancelledBy).length;
+    return (
+      <View key={d.day} style={styles.day}>
+        <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.dayName}>{dayWords(d.day, setup.tz)}<Text style={styles.count}>{`  ${on || 'No'} ${on === 1 ? 'lesson' : 'lessons'}`}</Text></Text>
+        {d.lessons.map((l, i) => <LessonRow key={l.id} lesson={l} under last={i === d.lessons.length - 1} />)}
+      </View>
+    );
+  };
   const today = dayKey(new Date(), setup.tz);
   const teaching = Array.from({ length: AHEAD + 1 }, (_, i) => addDays(today, i)).filter((d) => setup.hours.some((h) => h.day === weekdayOf(d)) || setup.daysOff.includes(d));
   const off = teaching.filter((d) => setup.daysOff.includes(d));
@@ -88,53 +117,71 @@ export function LessonsPanel({ coach, onYourPage }: { coach: Coach; onYourPage: 
 
   return (
     <View>
-      {!coach.listed ? (
-        <View style={styles.warn}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.warnTitle}>Players can’t see your times yet</Text>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>Turn on Listed under Your page.</Text>
-          <TextAction small label="Go to Your page" onPress={onYourPage} style={styles.flush} />
-        </View>
-      ) : !setup.open ? (
-        <View style={styles.warn}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.warnTitle}>You’re not taking lessons right now</Text>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>Turn on Taking lessons in your hours.</Text>
-        </View>
+      <Fold open={!coach.listed || !setup.open}>
+        {!coach.listed ? (
+          <View style={styles.warn}>
+            <View style={styles.words}>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.warnTitle}>Players can’t see your times yet</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>{canList ? 'Turn them on when you’re ready.' : 'Finish your page first, then turn them on.'}</Text>
+            </View>
+            {canList ? <InkButton small label="Turn on" accessibilityLabel="Let players see your times" loading={listing} onPress={() => { void list(); }} /> : <InkButton small label="Your page" onPress={onYourPage} />}
+          </View>
+        ) : (
+          <View style={styles.warn}>
+            <View style={styles.words}>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.warnTitle}>You’re not taking lessons right now</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>Taking lessons is off in your hours.</Text>
+            </View>
+            <InkButton small tone="quiet" label="Your hours" onPress={() => router.push('/lesson-hours')} />
+          </View>
+        )}
+      </Fold>
+      {byDays.length ? byDays.slice(0, cut).map(dayOf) : <Note title="No lessons coming up" line="Share your link and they show here as players book." />}
+      {cut < byDays.length ? (
+        <>
+          <Fold open={all}>{byDays.slice(cut).map(dayOf)}</Fold>
+          <Fold open={!all}><TextAction small tone="muted" label={`Show all ${ahead.length} lessons`} onPress={() => setAll(true)} style={styles.more} /></Fold>
+        </>
       ) : null}
-      {byDays.length ? byDays.map((d) => (
-        <View key={d.day} style={styles.day}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.dayName}>{dayWords(d.day, setup.tz)}<Text style={styles.count}>{`  ${d.lessons.filter((l) => !l.cancelledBy).length || 'No'} ${d.lessons.filter((l) => !l.cancelledBy).length === 1 ? 'lesson' : 'lessons'}`}</Text></Text>
-          {d.lessons.map((l, i) => <LessonRow key={l.id} lesson={l} under last={i === d.lessons.length - 1} />)}
-        </View>
-      )) : <Note title="No lessons coming up" line="Share your link and they show here as players book." />}
       <View style={styles.buttons}>
         {coach.listed && setup.open ? <InkButton label="Share your link" onPress={() => { void share(); }} style={styles.grow} /> : null}
         <InkButton tone="quiet" label="Add a lesson" onPress={() => router.push('/add-lesson')} style={styles.grow} />
       </View>
-      {coach.listed && setup.open ? <TextAction small tone="muted" label="Copy link" onPress={() => { void copy(); }} style={styles.flush} /> : null}
 
       <View style={styles.setup}>
-        <Press accessibilityRole="link" accessibilityLabel={`Your hours. ${weekWords(setup.hours)}. Change`} onPress={() => router.push('/lesson-hours')} style={styles.setupRow}>
+        {coach.listed && setup.open ? (
+          <Press accessibilityRole="button" accessibilityLabel="Copy your link" onPress={() => { void copy(); }} style={styles.setupRow}>
+            <View style={styles.words}>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.label}>Your link</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>For a text or your Instagram bio</Text>
+            </View>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.change}>Copy</Text>
+          </Press>
+        ) : null}
+        <Press accessibilityRole="link" accessibilityLabel={`Your hours. ${weekWords(setup.hours)}. Change`} onPress={() => router.push('/lesson-hours')} style={[styles.setupRow, coach.listed && setup.open && styles.line]}>
           <View style={styles.words}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.label}>Your hours</Text>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>{[weekWords(setup.hours) || 'None set', setup.place.name, setup.offers.map(offerWords).join(' or ')].join('\n')}</Text>
           </View>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.change}>Change</Text>
         </Press>
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: daysOpen }} accessibilityLabel={`Days off: ${off.length ? off.map(dayLong).join(', ') : 'none'}`} onPress={() => setDaysOpen((o) => !o)} style={({ pressed }) => [styles.setupRow, styles.line, pressed && styles.dim]}>
-          <View style={styles.words}>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.label}>Days off</Text>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>{off.length ? off.map((d) => dayWords(d, setup.tz)).join(', ') : 'None in the next three weeks'}</Text>
-          </View>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.change}>{daysOpen ? 'Done' : 'Change'}</Text>
-        </Pressable>
-        <Fold open={daysOpen}>
-          {teaching.map((d) => (
-            <View key={d} style={styles.offRow}>
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.offDay, setup.daysOff.includes(d) && styles.offOn]}>{dayLong(d)}</Text>
-              <Toggle tint={colors.text} haptic disabled={busyDay === d} value={!setup.daysOff.includes(d)} onChange={(on) => { void setOff(d, !on); }} accessibilityLabel={`Teaching ${dayLong(d)}`} />
+        <View ref={daysBox} collapsable={false}>
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: daysOpen }} accessibilityLabel={`Days off: ${off.length ? off.map(dayLong).join(', ') : 'none'}`} onPress={() => setDaysOpen((o) => !o)} style={({ pressed }) => [styles.setupRow, styles.line, pressed && styles.dim]}>
+            <View style={styles.words}>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.label}>Days off</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>{off.length ? off.map((d) => dayWords(d, setup.tz)).join(', ') : 'None in the next three weeks'}</Text>
             </View>
-          ))}
-        </Fold>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.change}>{daysOpen ? 'Done' : 'Change'}</Text>
+          </Pressable>
+          <Fold open={daysOpen}>
+            {teaching.map((d) => (
+              <View key={d} style={styles.offRow}>
+                <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.offDay, setup.daysOff.includes(d) && styles.offOn]}>{dayLong(d)}</Text>
+                <Toggle tint={colors.text} haptic disabled={busyDay === d} value={!setup.daysOff.includes(d)} onChange={(on) => { void setOff(d, !on); }} accessibilityLabel={`Teaching ${dayLong(d)}`} />
+              </View>
+            ))}
+          </Fold>
+        </View>
       </View>
     </View>
   );
@@ -148,14 +195,14 @@ const styleDefinitions = StyleSheet.create({
   startTitle: { ...font('700'), fontSize: 26, lineHeight: 32, letterSpacing: -0.9, color: colors.text },
   startLine: { ...typography.body, lineHeight: 22, color: colors.textMuted },
   startButton: { alignSelf: 'stretch', marginTop: spacing.md },
-  warn: { gap: 2, paddingBottom: spacing.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, alignItems: 'flex-start' },
+  warn: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingBottom: spacing.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
   warnTitle: { ...font('600'), fontSize: 16, lineHeight: 21, color: colors.text },
-  flush: { alignSelf: 'flex-start', paddingHorizontal: 0 },
   day: { paddingTop: spacing.md },
   dayName: { ...font('700'), fontSize: 17, lineHeight: 22, letterSpacing: -0.4, color: colors.text },
   count: { ...font('400'), color: colors.textMuted },
+  more: { alignSelf: 'flex-start', paddingHorizontal: 0, marginTop: spacing.sm },
   buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingTop: spacing.lg },
-  grow: { flexGrow: 1, flexBasis: 140 },
+  grow: { flexGrow: 1, flexBasis: 140, paddingHorizontal: spacing.sm },
   setup: { marginTop: spacing.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   setupRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, paddingVertical: spacing.md },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },

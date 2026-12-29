@@ -36,6 +36,8 @@ export function demoLessons(me: ID, mine: Coach | undefined): { setup: LessonSet
   if (!mine) {
     return { setup: null, lessons: [lesson({ id: 'l-past', playerId: me, startsAt: on(-2, 16) }), lesson({ id: 'l-next', playerId: me, startsAt: on(3, 8), note: 'Second serve, please.' })] };
   }
+  // Approved a moment ago (?coaching=starting): nothing set yet.
+  if (!mine.headline) return { setup: null, lessons: [] };
   const yours = { coachId: mine.id, coachUserId: me, yours: true, price: 6000 };
   return {
     setup: setup({ hours: [1, 3, 5].map((day) => ({ day, from: 16 * 60, to: 19 * 60 })).concat([{ day: 6, from: 9 * 60, to: 12 * 60 }]), offers: [{ minutes: 60, price: 6000, duo: 3500, group: 2000 }] }),

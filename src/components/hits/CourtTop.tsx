@@ -22,7 +22,8 @@ const BAR = 74;
  */
 export function useCourtTop(onY?: (y: number) => void) {
   const { height } = useWindowDimensions();
-  const tall = height < 700 ? 120 : 196;
+  // A phone on its side has no height to spare: the photo is a strip there from the start, and the words get the rest.
+  const tall = height < 500 ? BAR : height < 700 ? 120 : 196;
   const scroll = useSharedValue(0);
   const onScroll = useAnimatedScrollHandler({
     onScroll: (e) => { scroll.value = e.contentOffset.y; if (onY) runOnJS(onY)(e.contentOffset.y); },

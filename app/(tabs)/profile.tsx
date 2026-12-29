@@ -54,7 +54,7 @@ import { useFirstWeek } from '@/features/onboarding/FirstWeek';
 import { notKnownAdult } from '@/features/players/age';
 import { useShownAt } from '@/features/navigation/shownAt';
 import { useResponsive } from '@/lib/useResponsive';
-import { studioLine } from '@/features/coaching/studioSummary';
+import { useStudioLine } from '@/features/coaching/useStudio';
 import { useModalOpenWhile } from '@/lib/modalOpen';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import * as haptics from '@/lib/haptics';
@@ -101,10 +101,10 @@ function inSection(p: Post, section: string): boolean {
 
 function Profile({ previewSection }: { previewSection?: string } = {}) {
   const styles = useThemedStyles(styleDefinitions);
- const { currentUser: user, posts, questions, answers, saved, notifications, detectedActivities, currentUserId, savedAccounts, coaches, coachingRequests, coachQuestions, actions, feedGroups, feedGroupInvites, blockedIds, mutedIds, isGuest } = useApp();
+ const { currentUser: user, posts, questions, answers, saved, notifications, detectedActivities, currentUserId, savedAccounts, coaches, actions, feedGroups, feedGroupInvites, blockedIds, mutedIds, isGuest } = useApp();
  // A coach's studio, first of your links: what is waiting there, or how far setup has got.
  const myCoach = coaches.find((c) => c.userId === currentUserId);
- const studio = myCoach ? studioLine(myCoach, coachingRequests, coachQuestions, currentUserId) : null;
+ const studio = useStudioLine(myCoach);
  // Nothing posted, asked or answered yet, and no move made on the page after setup (a link shared,
  // players followed: firstMoveDone): the profile offers the first move.
  const movedAfterSetup = useFirstMoveDone(currentUserId);
@@ -326,10 +326,10 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
    <PlayerCard user={user} variant="banner" quiet={quiet} between={between} wash={tennisWash} edge={tennisEdge} onPress={() => router.push('/profile-details')} />
    {/* One grouped list, the way Settings reads, instead of three boxes. */}
    {plainRows ? <View style={styles.quietLinks}>
-     {studio ? <Pressable accessibilityRole="link" accessibilityLabel={`Coach studio. ${studio.line}`} onPress={() => router.push('/coach-studio')} style={({ pressed }) => [styles.quietRow, pressed && styles.quietRowPressed]}><Ionicons name="ribbon-outline" size={20} color={colors.text}/><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Coach studio</Text>{studio.waiting ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{studio.waiting} waiting</Text> : studio.doneCount < 4 ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{studio.doneCount} of 4</Text> : null}<Ionicons name="chevron-forward" size={16} color={colors.textFaint}/></Pressable> : null}
+     {studio ? <Pressable accessibilityRole="link" accessibilityLabel={`Coach studio. ${studio.line}`} onPress={() => router.push('/coach-studio')} style={({ pressed }) => [styles.quietRow, pressed && styles.quietRowPressed]}><Ionicons name="ribbon-outline" size={20} color={colors.text}/><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Coach studio</Text>{studio.waiting ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{studio.waiting} waiting</Text> : studio.steps ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{studio.steps}</Text> : null}<Ionicons name="chevron-forward" size={16} color={colors.textFaint}/></Pressable> : null}
      <Pressable accessibilityRole="link" accessibilityLabel="Saved videos and discussions" onPress={() => router.push('/saved')} style={({ pressed }) => [styles.quietRow, pressed && styles.quietRowPressed]}><Ionicons name="bookmark-outline" size={20} color={colors.text}/><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Saved</Text>{savedCount ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{savedCount}</Text> : null}<Ionicons name="chevron-forward" size={16} color={colors.textFaint}/></Pressable>
    </View> : <View style={[styles.links, PROFILE_POLISH && styles.linksPolished, between && styles.linksBetween, between === 'mid2' && styles.linksSoft]}>
-     {studio ? <Pressable accessibilityRole="link" accessibilityLabel={`Coach studio. ${studio.line}`} onPress={() => router.push('/coach-studio')} style={({ pressed }) => [styles.linkRow, PROFILE_POLISH && styles.linkRowPolished, pressed && styles.linkPressed]}>{linkParts(styles, false, <Ionicons name="ribbon-outline" size={20} color={colors.brand}/>, <><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Coach studio</Text>{studio.waiting ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{studio.waiting} waiting</Text> : studio.doneCount < 4 ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{studio.doneCount} of 4</Text> : null}<Ionicons name="chevron-forward" size={16} color={colors.textFaint}/></>)}</Pressable> : null}
+     {studio ? <Pressable accessibilityRole="link" accessibilityLabel={`Coach studio. ${studio.line}`} onPress={() => router.push('/coach-studio')} style={({ pressed }) => [styles.linkRow, PROFILE_POLISH && styles.linkRowPolished, pressed && styles.linkPressed]}>{linkParts(styles, false, <Ionicons name="ribbon-outline" size={20} color={colors.brand}/>, <><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Coach studio</Text>{studio.waiting ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{studio.waiting} waiting</Text> : studio.steps ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{studio.steps}</Text> : null}<Ionicons name="chevron-forward" size={16} color={colors.textFaint}/></>)}</Pressable> : null}
      <Pressable accessibilityRole="link" accessibilityLabel="Saved videos and discussions" onPress={() => router.push('/saved')} style={({ pressed }) => [styles.linkRow, PROFILE_POLISH ? styles.linkRowPolished : studio && styles.linkLine, pressed && styles.linkPressed]}>{linkParts(styles, !!studio, <Ionicons name="bookmark-outline" size={20} color={colors.text}/>, <><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Saved</Text>{savedCount ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{savedCount}</Text> : null}<Ionicons name="chevron-forward" size={16} color={colors.textFaint}/></>)}</Pressable>
    </View>}
    {PROFILE_TABS_LOOK !== 'now'

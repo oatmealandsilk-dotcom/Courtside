@@ -10,7 +10,7 @@ import { useTopBarSlim } from '@/features/topBar/topBarLook';
 import { SwipePressable } from '@/components/SwipePressable';
 import { Screen } from '@/components/ui';
 import { useAiCoachOn } from '@/features/aiCoach/switch';
-import { studioLine } from '@/features/coaching/studioSummary';
+import { useStudioLine } from '@/features/coaching/useStudio';
 import { GuestJoinCard } from '@/features/guest/GuestFindPlayers';
 import { LessonRow } from '@/features/lessons/LessonRow';
 import { isAhead } from '@/features/lessons/times';
@@ -39,7 +39,7 @@ import { useNotHere, useTabQuestions } from './useCoaching';
 export function CoachingTab() {
   useSimTrace('Coaching');
   useTheme();
-  const { coaches, users, coachingRequests, coachQuestions, coachApplications, coachReviews, currentUserId: me, currentUser, blockedIds, blockedMeIds, actions, isGuest, guestLoaded, error } = useApp();
+  const { coaches, users, coachQuestions, coachApplications, coachReviews, currentUserId: me, currentUser, blockedIds, blockedMeIds, actions, isGuest, guestLoaded, error } = useApp();
   const aiCoachOn = useAiCoachOn();
   const topBarSlim = useTopBarSlim();
   const topFade = useTopFadeOn();
@@ -58,7 +58,7 @@ export function CoachingTab() {
   const taken = Array.isArray(lessons) ? lessons.filter((l) => !l.yours) : [];
   const coming = taken.filter((l) => isAhead(l)).slice(0, 3);
   const toReview = [...taken].reverse().find((l) => !l.cancelledBy && !isAhead(l) && Date.now() - Date.parse(l.endsAt) < 3 * 86_400_000 && !coachReviews.some((r) => r.coachId === l.coachId && r.authorId === me));
-  const studio = myCoach ? studioLine(myCoach, coachingRequests, coachQuestions, me) : null;
+  const studio = useStudioLine(myCoach);
   const unanswered = unansweredCount(coachQuestions);
   const asked = useMemo(() => coachQuestions.some((q) => q.authorId === me), [coachQuestions, me]);
   const application = applyWords(coachApplications, me);

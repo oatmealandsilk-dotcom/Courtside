@@ -2144,8 +2144,14 @@ const STEPS = [
       await page.tap({ text: 'Book lesson' });
       await page.waitFor({ text: 'Add to calendar' });
     },
-    expect: [{ text: 'Message Tomás' }, { text: 'Cancel lesson' }],
+    expect: [{ text: 'Your lesson is booked.' }, { text: 'Message Tomás' }],
+    // Then the lesson's own sheet, from the coach's page: it can be cancelled there.
     after: async (page) => {
+      await page.tap({ label: 'Close' });
+      await page.gone({ text: 'Your lesson is booked.' });
+      await page.reveal({ label: /^Lesson, / });
+      await page.tap({ label: /^Lesson, / });
+      await page.waitFor({ text: 'Cancel lesson' });
       await page.tap({ label: 'Close' });
       await page.gone({ text: 'Cancel lesson' });
       await page.tap({ label: 'Go back' });

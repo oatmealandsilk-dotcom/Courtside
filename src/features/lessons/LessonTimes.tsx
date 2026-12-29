@@ -95,8 +95,8 @@ export function LessonTimes({ coach, first, owner }: { coach: Coach; first: stri
           <GlideHeight>
             <View style={styles.times}>
               {day.times.map((t) => (
-                <Pressable key={t} accessibilityRole="button" accessibilityLabel={`${owner ? 'Add a lesson' : 'Book'} ${dayLong(day.day)} at ${timeIn(t, page.tz)}`} onPress={() => choose(t)} style={({ pressed }) => [styles.time, pressed && styles.dim]}>
-                  <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.timeText}>{timeIn(t, page.tz)}</Text>
+                <Pressable key={t} accessibilityRole="button" accessibilityLabel={`${owner ? 'Add a lesson' : 'Book'} ${dayLong(day.day)} at ${timeIn(t, page.tz)}`} onPress={() => choose(t)} style={({ pressed }) => [styles.timeHit, pressed && styles.dim]}>
+                  <View style={styles.time}><Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.timeText}>{timeIn(t, page.tz)}</Text></View>
                 </Pressable>
               ))}
             </View>
@@ -131,8 +131,10 @@ const styleDefinitions = StyleSheet.create({
   offerPriceOn: { color: colors.bg },
   days: { paddingTop: spacing.md },
   dayName: { ...font('600'), fontSize: 15, lineHeight: 20, color: colors.text, paddingTop: spacing.md },
-  times: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingTop: spacing.sm },
-  time: { minHeight: 46, minWidth: 92, flexGrow: 1, maxWidth: 180, paddingHorizontal: spacing.md, borderRadius: corner(14), borderWidth: 1.5, borderColor: colors.text, alignItems: 'center', justifyContent: 'center' },
+  // Three to a row and all one size, a day's last time too: each cell keeps half the gap on every side.
+  times: { flexDirection: 'row', flexWrap: 'wrap', margin: -spacing.xs, paddingTop: spacing.sm },
+  timeHit: { width: '33.333%', padding: spacing.xs },
+  time: { minHeight: 46, borderRadius: corner(14), borderWidth: 1.5, borderColor: colors.text, alignItems: 'center', justifyContent: 'center' },
   timeText: { ...font('600'), fontSize: 16, letterSpacing: -0.2, color: colors.text, fontVariant: ['tabular-nums'] },
   dim: { opacity: PRESS_DIM },
   barred: { ...typography.body, lineHeight: 22, color: colors.text, paddingTop: spacing.md },

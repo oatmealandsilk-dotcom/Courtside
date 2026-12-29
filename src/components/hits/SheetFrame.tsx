@@ -48,6 +48,6 @@ const styleDefinitions = StyleSheet.create({
   body: { flex: 1, minHeight: 0 },
   scroll: { flex: 1, minHeight: 0 },
   form: { ...formBody, paddingTop: spacing.xs, paddingBottom: spacing.lg, gap: 0 },
-  footer: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.sm, gap: spacing.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, backgroundColor: colors.bg },
+  footer: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.sm, gap: 20, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, backgroundColor: colors.bg },
   error: { ...typography.small, color: colors.danger, textAlign: 'center' },
 });

@@ -1,6 +1,6 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Easing, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Animated, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { webHitArea } from '@/lib/webHitArea';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,28 +13,20 @@ import { useRestKey } from '@/components/ui/restMotion';
 import { goBack } from '@/lib/goBack';
 import { useAndroidBack } from '@/lib/androidBack';
 import { useStillLoading } from '@/lib/useStillLoading';
-import { Button, Collapse, Field, Screen } from '@/components/ui';
+import { Button, Chip, Collapse, Field, Screen } from '@/components/ui';
 import { Fold } from '@/components/ui/Fold';
+import { TextAction } from '@/components/plain/Plain';
+import { PickBox } from '@/components/PickEase';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { ApplicationStatus } from '@/components/ApplicationStatus';
 import { useApp } from '@/store/AppContext';
 import type { CoachSpecialty, ID, User } from '@/data/types';
 import * as haptics from '@/lib/haptics';
 import { colors, radius, spacing, typography } from '@/theme';
-import { withWebReach } from '@/components/WebHitSlop';
+import { SPECIALTY_LABEL } from '@/features/coaching/bookings';
 import { asLink, isUstaLink, isUtrLink } from '@/features/players/ratingProof';
 
-const SPECIALTIES: { value: CoachSpecialty; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-  { value: 'serve', label: 'Serve', icon: 'arrow-up-circle-outline' },
-  { value: 'forehand', label: 'Forehand', icon: 'arrow-forward-circle-outline' },
-  { value: 'backhand', label: 'Backhand', icon: 'arrow-back-circle-outline' },
-  { value: 'volleys', label: 'Volleys', icon: 'hand-left-outline' },
-  { value: 'footwork', label: 'Footwork', icon: 'footsteps-outline' },
-  { value: 'strategy', label: 'Strategy', icon: 'grid-outline' },
-  { value: 'mental', label: 'Mental', icon: 'bulb-outline' },
-  { value: 'fitness', label: 'Fitness', icon: 'barbell-outline' },
-  { value: 'juniors', label: 'Juniors', icon: 'people-outline' },
-];
+const SPECIALTIES = Object.keys(SPECIALTY_LABEL) as CoachSpecialty[];
 
 // A step whose boxes speak for themselves has no lead; the others say why the
 // details are asked for, which the boxes alone cannot.
@@ -48,6 +40,9 @@ const STEPS: { title: string; lead?: string }[] = [
 ];
 
 const ABOUT_MIN = 40;
+
+/** A link as it reads on the review: no https:// in front. */
+const plainLink = (link: string) => link.trim().replace(/^https?:\/\//i, '').replace(/\/$/, '');
 
 // The link checks a high rating's proof uses too (features/players/ratingProof): a UTR profile lives on utrsports.net;
 // an NTRP rating on usta.com.
@@ -140,14 +135,12 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
   }, [who, me?.name, step, fullName, email, phone, utr, utrLink, ntrp, ntrpLink, years, certifications, specialties, clients, resume, references, about]);
 
   const scrollRef = useRef<ScrollView>(null);
-  const progress = useRef(new Animated.Value((step + 1) / STEPS.length)).current;
   const fade = useRef(new Animated.Value(1)).current;
   useEffect(() => {
-    Animated.timing(progress, { toValue: (step + 1) / STEPS.length, duration: 320, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
     fade.setValue(0);
     Animated.timing(fade, { toValue: 1, duration: 220, useNativeDriver: true }).start();
     scrollRef.current?.scrollTo({ y: 0, animated: false });
-  }, [step, progress, fade]);
+  }, [step, fade]);
 
   // "8", "8 years" and "about 8" all mean 8.
   const yearsNumber = Number((years.match(/\d+/) ?? ['0'])[0]);
@@ -256,10 +249,11 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
             <Ionicons name={step === 0 && !fixing ? 'close' : 'chevron-back'} size={24} color={colors.text} />
           </Press>
           <Text style={styles.kicker}>Apply to coach</Text>
-          <Text style={styles.count}>{step + 1} / {STEPS.length}</Text>
+          <Text style={styles.count}>{step + 1} of {STEPS.length}</Text>
         </View>
+        {/* The studio's own progress line: one bit a page, in ink, each easing over as it is reached. */}
         <View style={styles.track}>
-          <Animated.View style={[styles.fill, { transform: [{ scaleX: progress }] }]} />
+          {STEPS.map((s, i) => <PickBox key={s.title} style={[styles.bit, i <= step && styles.bitOn]} />)}
         </View>
         <Text style={styles.title}>{STEPS[step].title}</Text>
         {STEPS[step].lead ? <Text style={styles.lead}>{STEPS[step].lead}</Text> : null}
@@ -281,7 +275,7 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
                 <Field label="Phone" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
                 {error('phone')}
               </View>
-              <View style={styles.note}>
+              <View style={styles.private}>
                 <Ionicons name="lock-closed-outline" size={16} color={colors.textMuted} />
                 <Text style={styles.noteText}>Only the CourtSide team sees these. They never show on your listing.</Text>
               </View>
@@ -290,21 +284,15 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
 
           {step === 1 ? (
             <>
-              <View style={styles.ratingCard}>
-                <View style={styles.ratingHead}>
-                  <View style={styles.ratingBadge}><Text style={styles.ratingBadgeText}>UTR</Text></View>
-                  <Text style={styles.ratingTitle}>Universal Tennis Rating</Text>
-                </View>
+              <View style={styles.rating}>
+                <Text accessibilityRole="header" style={styles.ratingTitle}>UTR</Text>
                 <Field label="Your UTR profile link" value={utrLink} onChangeText={setUtrLink} autoCapitalize="none" keyboardType="url" />
                 {error('utrLink', spacing.md)}
                 <Field label="Your UTR (optional)" value={utr} onChangeText={setUtr} keyboardType="decimal-pad" />
                 {isUtrLink(utrLink) ? <LinkCheck url={asLink(utrLink)} styles={styles} /> : null}
               </View>
-              <View style={styles.ratingCard}>
-                <View style={styles.ratingHead}>
-                  <View style={styles.ratingBadge}><Text style={styles.ratingBadgeText}>NTRP</Text></View>
-                  <Text style={styles.ratingTitle}>USTA NTRP rating</Text>
-                </View>
+              <View style={[styles.rating, styles.ruled]}>
+                <Text accessibilityRole="header" style={styles.ratingTitle}>NTRP</Text>
                 <Field label="Your USTA rating page link" value={ntrpLink} onChangeText={setNtrpLink} autoCapitalize="none" keyboardType="url" />
                 {error('ntrpLink', spacing.md)}
                 <Field label="Your NTRP (optional)" value={ntrp} onChangeText={setNtrp} keyboardType="decimal-pad" />
@@ -343,23 +331,11 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
               </View>
               <View style={styles.group}>
                 <Text style={styles.label}>What you coach</Text>
-                <View style={styles.tiles}>
-                  {SPECIALTIES.map(({ value, label, icon }) => {
-                    const on = specialties.includes(value);
-                    return (
-                      <Press
-                        key={value}
-                        accessibilityRole="checkbox"
-                        accessibilityState={{ checked: on }}
-                        accessibilityLabel={label}
-                        onPress={() => { haptics.tap(); setSpecialties((prev) => (prev.includes(value) ? prev.filter((s) => s !== value) : [...prev, value])); }}
-                        style={[styles.tile, on && styles.tileOn]}
-                      >
-                        <Ionicons name={icon} size={22} color={on ? colors.brandInk : colors.brand} />
-                        <Text style={[styles.tileText, on && { color: colors.brandInk }]}>{label}</Text>
-                      </Press>
-                    );
-                  })}
+                {/* The same chips the studio asks it with. */}
+                <View style={styles.chips}>
+                  {SPECIALTIES.map((value) => (
+                    <Chip key={value} tint={colors.text} ink={colors.bg} label={SPECIALTY_LABEL[value]} selected={specialties.includes(value)} onPress={() => setSpecialties((prev) => (prev.includes(value) ? prev.filter((s) => s !== value) : [...prev, value]))} />
+                  ))}
                 </View>
                 {error('specialties', spacing.sm)}
               </View>
@@ -371,8 +347,8 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
             <>
               <View style={styles.group}>
                 <Text style={styles.label}>Résumé or CV</Text>
-                <Press accessibilityRole="button" accessibilityLabel={resume ? 'Remove résumé' : 'Attach résumé'} onPress={() => { void pickResume(); }} style={[styles.upload, resume && styles.uploadOn]}>
-                  <Ionicons name={resume ? 'document-text' : 'cloud-upload-outline'} size={24} color={resume ? colors.brand : colors.textMuted} />
+                <Press accessibilityRole="button" accessibilityLabel={resume ? 'Remove résumé' : 'Attach résumé'} onPress={() => { void pickResume(); }} style={styles.upload}>
+                  <Ionicons name={resume ? 'document-text' : 'cloud-upload-outline'} size={24} color={resume ? colors.text : colors.textMuted} />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.uploadTitle} numberOfLines={1}>{resume?.name ?? 'Attach your résumé'}</Text>
                     <Text style={styles.uploadNote}>{resume ? 'Tap to remove' : 'PDF or Word, up to 10 MB. Kept private.'}</Text>
@@ -387,8 +363,8 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
           {step === 4 ? (
             <View>
               <Field label="How you coach" value={about} onChangeText={setAbout} multiline minHeight={180} />
-              <Text style={[styles.counter, about.trim().length >= ABOUT_MIN && { color: colors.success }]}>
-                {about.trim().length >= ABOUT_MIN ? '✓ ' : ''}{about.trim().length} characters{about.trim().length < ABOUT_MIN ? ` · ${ABOUT_MIN} minimum` : ''}
+              <Text style={styles.counter}>
+                {about.trim().length < ABOUT_MIN ? `${about.trim().length} of at least ${ABOUT_MIN} characters` : `${about.trim().length} characters`}
               </Text>
               {error('about')}
             </View>
@@ -398,17 +374,15 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
             <>
               {[
                 { page: 0, title: 'About you', rows: [['Name', fullName], ['Email', email], ['Phone', phone]] },
-                { page: 1, title: 'Your rating', rows: [['UTR', [utr, utrLink && asLink(utrLink)].filter(Boolean).join(' · ') || '—'], ['NTRP', [ntrp, ntrpLink && asLink(ntrpLink)].filter(Boolean).join(' · ') || '—']] },
-                { page: 2, title: 'Your coaching', rows: [['Years', String(yearsNumber)], ['Certifications', certifications], ['Coaches', specialties.map((s) => SPECIALTIES.find((x) => x.value === s)?.label ?? s).join(', ')], ['Clients', clients || '—']] },
+                { page: 1, title: 'Your rating', rows: [['UTR', [utr, plainLink(utrLink)].filter(Boolean).join(' · ') || '—'], ['NTRP', [ntrp, plainLink(ntrpLink)].filter(Boolean).join(' · ') || '—']] },
+                { page: 2, title: 'Your coaching', rows: [['Years', String(yearsNumber)], ['Certifications', certifications], ['Coaches', specialties.map((s) => SPECIALTY_LABEL[s]).join(', ')], ['Clients', clients || '—']] },
                 { page: 3, title: 'Proof', rows: [['Résumé', resume?.name ?? '—'], ['References', references || '—']] },
                 { page: 4, title: 'How you coach', rows: [['', about]] },
-              ].map((section) => (
-                <View key={section.title} style={styles.reviewCard}>
+              ].map((section, at) => (
+                <View key={section.title} style={[styles.review, at > 0 && styles.ruled]}>
                   <View style={styles.reviewHead}>
                     <Text style={styles.reviewTitle}>{section.title}</Text>
-                    <Press reach={false} accessibilityRole="button" accessibilityLabel={`Edit ${section.title}`} onPress={() => { setFixing(true); setStep(section.page); }} hitSlop={8}>
-                      {withWebReach(<Text style={styles.reviewEdit}>Edit</Text>, 8)}
-                    </Press>
+                    <TextAction small tone="muted" style={styles.edit} label="Edit" accessibilityLabel={`Edit ${section.title}`} onPress={() => { setFixing(true); setStep(section.page); }} />
                   </View>
                   {section.rows.map(([k, v]) => (
                     <View key={k || 'text'} style={styles.reviewRow}>
@@ -428,7 +402,7 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
       </ScrollView>
 
       <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.md }]}>
-        {step > 0 && !fixing ? <Button label="Back" variant="ghost" onPress={back} /> : <View />}
+        {step > 0 && !fixing ? <View style={styles.backWord}><Button label="Back" variant="ghost" onPress={back} /></View> : <View />}
         <Button label={last ? (busy ? 'Sending…' : 'Submit application') : fixing ? 'Done' : 'Continue'} loading={busy} onPress={() => { if (last) void submit(); else next(); }} />
       </View>
     </KeyboardAvoidingView>
@@ -439,7 +413,7 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
 function LinkCheck({ url, styles }: { url: string; styles: ReturnType<typeof useThemedStyles<typeof styleDefinitions>> }) {
   return (
     <Press accessibilityRole="link" onPress={() => { void Linking.openURL(url); }} style={styles.linkCheck}>
-      <Ionicons name="open-outline" size={15} color={colors.brand} />
+      <Ionicons name="open-outline" size={15} color={colors.text} />
       <Text style={styles.linkCheckText}>Open it to check it is your page</Text>
     </Press>
   );
@@ -453,7 +427,7 @@ function TurningArrow({ open }: { open: boolean }) {
   const [restKey, landed] = useRestKey();
   useEffect(() => { turn.value = withTiming(open ? 1 : 0, { duration: 220, easing: REasing.bezier(0.22, 0.61, 0.36, 1) }, (done) => { 'worklet'; if (done) runOnJS(landed)(); }); }, [open, turn, landed]);
   const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 90}deg` }] }));
-  return <Reanimated.View key={restKey} style={style}><Ionicons name="chevron-forward" size={16} color={colors.brand} /></Reanimated.View>;
+  return <Reanimated.View key={restKey} style={style}><Ionicons name="chevron-forward" size={16} color={colors.text} /></Reanimated.View>;
 }
 
 const styleDefinitions = StyleSheet.create({
@@ -463,9 +437,9 @@ const styleDefinitions = StyleSheet.create({
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.sm },
   kicker: { ...typography.smallStrong, color: colors.textMuted },
   count: { ...typography.small, color: colors.textFaint, fontVariant: ['tabular-nums'], minWidth: 24, textAlign: 'right' },
-  track: { height: 3, borderRadius: 2, backgroundColor: colors.surfaceAlt, marginBottom: spacing.md, overflow: 'hidden' },
-  // Scaled on the native driver (not its width on the JS thread), so it never hitches with the page fade.
-  fill: { height: '100%', width: '100%', transformOrigin: 'left', backgroundColor: colors.brand },
+  track: { flexDirection: 'row', gap: 4, marginBottom: spacing.lg },
+  bit: { flex: 1, height: 4, borderRadius: 2, backgroundColor: colors.surfaceAlt },
+  bitOn: { backgroundColor: colors.text },
   title: { ...typography.display, color: colors.text },
   lead: { ...typography.small, color: colors.textMuted },
   body: { paddingHorizontal: spacing.xl, paddingTop: spacing.sm, paddingBottom: spacing.xl, maxWidth: 560, width: '100%', alignSelf: 'center' },
@@ -474,42 +448,30 @@ const styleDefinitions = StyleSheet.create({
   fieldError: { ...typography.small, color: colors.danger, marginTop: 6 },
   note: { flexDirection: 'row', gap: spacing.sm, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
   noteText: { ...typography.small, color: colors.textMuted, flex: 1, lineHeight: 19 },
-  ratingCard: { gap: spacing.md, padding: spacing.lg, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
-  ratingHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  ratingBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.sm, backgroundColor: colors.brand },
-  ratingBadgeText: { ...typography.caption, color: colors.brandInk, letterSpacing: 0.6 },
-  ratingTitle: { ...typography.bodyStrong, color: colors.text },
+  private: { flexDirection: 'row', gap: spacing.sm },
+  // Two sections of one page, on the page itself with a hairline between, as the studio's are.
+  rating: { gap: spacing.md },
+  ruled: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, paddingTop: spacing.lg },
+  ratingTitle: { ...typography.heading, color: colors.text },
   where: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' },
-  whereText: { ...typography.smallStrong, color: colors.brand },
+  whereText: { ...typography.smallStrong, color: colors.text },
   linkCheck: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start' },
-  linkCheckText: { ...typography.smallStrong, color: colors.brand },
-  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  tile: { width: '31.5%', alignItems: 'center', gap: 6, paddingVertical: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
-  tileOn: { backgroundColor: colors.brand, borderColor: colors.brand },
-  tileText: { ...typography.smallStrong, color: colors.text },
-  upload: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.lg, borderRadius: radius.md, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.borderStrong, backgroundColor: colors.surface },
-  uploadOn: { borderStyle: 'solid', borderColor: colors.brand, backgroundColor: colors.brandDim },
+  linkCheckText: { ...typography.smallStrong, color: colors.text },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  upload: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.lg, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
   uploadTitle: { ...typography.bodyStrong, color: colors.text },
   uploadNote: { ...typography.small, color: colors.textMuted },
   counter: { ...typography.small, color: colors.textFaint, marginTop: 6, textAlign: 'right' },
-  reviewCard: { gap: spacing.sm, padding: spacing.lg, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  review: { gap: spacing.sm },
+  // The word itself ends on the page's edge, its tap area reaching past it.
+  edit: { marginRight: -spacing.sm },
   reviewHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  reviewTitle: { ...typography.bodyStrong, color: colors.text },
-  reviewEdit: { ...typography.smallStrong, color: colors.brand },
+  reviewTitle: { ...typography.heading, color: colors.text },
   reviewRow: { flexDirection: 'row', gap: spacing.md },
   reviewKey: { ...typography.small, lineHeight: 19, color: colors.textFaint, width: 92, flexShrink: 0 },
   // minWidth 0: a long link breaks onto a second line in its own column, rather than pushing the column out of line.
   reviewValue: { ...typography.small, color: colors.text, flex: 1, minWidth: 0, lineHeight: 19 },
   agree: { ...typography.small, color: colors.textFaint, lineHeight: 18 },
+  backWord: { marginLeft: -spacing.xl },
   footer: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: spacing.xl, paddingTop: spacing.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, maxWidth: 560, width: '100%', alignSelf: 'center' },
-  done: { gap: spacing.lg, paddingTop: spacing.xl, alignItems: 'center' },
-  doneIcon: { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
-  doneTitle: { ...typography.title, color: colors.text, textAlign: 'center' },
-  doneBody: { ...typography.body, color: colors.textMuted, textAlign: 'center', lineHeight: 22 },
-  stepsCard: { alignSelf: 'stretch', gap: spacing.lg, padding: spacing.lg, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
-  stepRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  stepDot: { width: 26, height: 26, borderRadius: 13, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
-  stepDotOn: { backgroundColor: colors.brand, borderColor: colors.brand },
-  stepNum: { ...typography.caption, color: colors.textMuted },
-  stepLabel: { ...typography.body, color: colors.text, flex: 1 },
 });

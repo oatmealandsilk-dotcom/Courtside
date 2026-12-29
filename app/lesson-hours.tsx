@@ -9,7 +9,7 @@ import { WHEEL_ROW, WHEEL_ROWS, Wheel } from '@/components/hits/WhenWheel';
 import { TextAction } from '@/components/plain/Plain';
 import { Fine, Submit } from '@/components/sheet/SheetForm';
 import { Field, Toggle } from '@/components/ui';
-import { Fold } from '@/components/ui/Fold';
+import { Fold, FoldList } from '@/components/ui/Fold';
 import type { Coach, HitRequest, LessonHours, LessonSetup } from '@/data/types';
 import { WEEKDAYS_LONG, clockAt, here, hoursWords, lengthWords, offerWords, zoneNote } from '@/features/lessons/times';
 import { useMyLessons } from '@/features/lessons/useLessons';
@@ -42,6 +42,9 @@ const dollars = (price: number | null) => (price === null ? '' : String(price / 
 /** A length as it is typed, in dollars; empty: ask me (alone), or not offered (with others). */
 interface Priced { minutes: number; price: string; duo: string; group: string }
 const SIZES = [{ key: 'price', words: 'Private', none: 'Ask me' }, { key: 'duo', words: 'With a friend, each', none: 'Off' }, { key: 'group', words: 'Group of 4, each', none: 'Off' }] as const;
+
+/** A stretch of a day's hours, as the sheet holds it. */
+interface Stretch extends LessonHours { id: number }
 
 type LineName = 'where' | 'lengths' | 'notice' | 'note' | `day${number}`;
 
@@ -102,12 +105,15 @@ function Sheet({ coach }: { coach: Coach }) {
   const zone = zoneNote(tz);
 
   // ---- The week ----
-  const [hours, setHours] = useState<LessonHours[]>(was?.hours ?? []);
+  // Each stretch keeps a number of its own while the sheet is open, so one taken away is the one that folds.
+  const ids = useRef(0);
+  const [hours, setHours] = useState<Stretch[]>(() => (was?.hours ?? []).map((h) => ({ ...h, id: ids.current++ })));
   const lastSet = useRef<{ from: number; to: number }[]>(was?.hours.length ? was.hours.filter((h) => h.day === was.hours[0].day) : [{ from: 16 * 60, to: 19 * 60 }]);
   const ofDay = (day: number) => hours.filter((h) => h.day === day).sort((a, b) => a.from - b.from);
-  const putDay = (day: number, next: { from: number; to: number }[]) => {
-    if (next.length) lastSet.current = next;
-    setHours((all) => [...all.filter((h) => h.day !== day), ...next.map((h) => ({ day, from: h.from, to: h.to }))].sort((a, b) => a.day - b.day || a.from - b.from));
+  const putDay = (day: number, next: { from: number; to: number; id?: number }[]) => {
+    if (next.length) lastSet.current = next.map(({ from, to }) => ({ from, to }));
+    const kept = next.map((h) => ({ day, from: h.from, to: h.to, id: h.id ?? ids.current++ }));
+    setHours((all) => [...all.filter((h) => h.day !== day), ...kept].sort((a, b) => a.day - b.day || a.from - b.from));
   };
 
   // ---- How long and how much: a price set on the studio's private lesson is there already ----
@@ -143,7 +149,7 @@ function Sheet({ coach }: { coach: Coach }) {
     setError('');
     try {
       await actions.saveLessonSetup({
-        open, place: { id: place.id, name: place.name, lat: place.lat, lng: place.lng }, hours, tz, noticeHours: Number(notice), daysOff: was?.daysOff ?? [],
+        open, place: { id: place.id, name: place.name, lat: place.lat, lng: place.lng }, hours: hours.map(({ day, from, to }) => ({ day, from, to })), tz, noticeHours: Number(notice), daysOff: was?.daysOff ?? [],
         offers: offers.map((o) => ({ minutes: o.minutes, price: cents(o.price), duo: cents(o.duo), group: cents(o.group) })), note: note.trim() || null,
       });
       haptics.commit();
@@ -156,7 +162,7 @@ function Sheet({ coach }: { coach: Coach }) {
     if (!saved.current) return;
     showToast({
       title: open ? (coach.listed ? 'Your times are open' : 'Your hours are saved') : 'Lessons are off',
-      body: !open ? 'Lessons already booked stay.' : coach.listed ? 'Players can book you now. Share your link to fill them.' : 'Turn on Listed under Your page so players can book.',
+      body: !open ? 'Lessons already booked stay.' : coach.listed ? 'Players can book you now. Share your link to fill them.' : coach.headline.trim() && coach.specialties.length ? 'Players see them once you tap Turn on.' : 'Next, finish your page so players can find you.',
       icon: 'checkmark-circle-outline',
     });
   };
@@ -203,17 +209,18 @@ function Sheet({ coach }: { coach: Coach }) {
           const day = i + 1;
           const at = `day${day}` as const;
           const stretches = ofDay(day);
-          const change = (n: number, next: { from: number; to: number }) => putDay(day, stretches.map((h, j) => (j === n ? next : h)));
+          const change = (n: number, next: { from: number; to: number }) => putDay(day, stretches.map((h) => (h.id === n ? { ...h, ...next } : h)));
           const last = stretches[stretches.length - 1];
           return (
             <Row key={name} label={name} value={openLine === at ? 'Done' : stretches.length ? stretches.map(hoursWords).join(', ') : 'Off'} state={lineState(at)}
               onToggle={() => { if (openLine !== at && !stretches.length) putDay(day, lastSet.current); toggle(at); }}>
               <View style={styles.day}>
-                {stretches.map((h, n) => {
+                <FoldList items={stretches} keyOf={(h) => String(h.id)} render={(h) => {
+                  const n = h.id;
                   const froms = FROMS.includes(h.from) ? FROMS : [...FROMS, h.from].sort((a, b) => a - b);
                   const tos = [...new Set([...Array.from({ length: Math.floor((24 * 60 - h.from) / STEP) }, (_, k) => h.from + (k + 1) * STEP), h.to])].filter((t) => t > h.from && t <= 24 * 60).sort((a, b) => a - b);
                   return (
-                    <View key={n}>
+                    <View>
                       <View style={styles.wheels}>
                         <View pointerEvents="none" style={styles.band} />
                         <Wheel items={froms.map((m) => ({ key: String(m), label: clockAt(m) }))} index={Math.max(0, froms.indexOf(h.from))} label={`${name} from`}
@@ -221,10 +228,10 @@ function Sheet({ coach }: { coach: Coach }) {
                         <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.to}>to</Text>
                         <Wheel key={h.from} items={tos.map((m) => ({ key: String(m), label: clockAt(m) }))} index={Math.max(0, tos.indexOf(h.to))} onIndex={(k) => change(n, { from: h.from, to: tos[k] })} label={`${name} to`} />
                       </View>
-                      {stretches.length > 1 ? <TextAction small tone="muted" label="Remove these hours" onPress={() => putDay(day, stretches.filter((_, j) => j !== n))} style={styles.center} /> : null}
+                      <Fold open={stretches.length > 1}><TextAction small tone="muted" label="Remove these hours" onPress={() => { haptics.untap(); putDay(day, stretches.filter((s) => s.id !== n)); }} style={styles.center} /></Fold>
                     </View>
                   );
-                })}
+                }} />
                 <View style={styles.dayActions}>
                   {last && stretches.length < MOST_A_DAY && last.to <= 21 * 60 ? <TextAction small label="Add more hours" onPress={() => { haptics.untap(); putDay(day, [...stretches, { from: last.to + 60, to: Math.min(24 * 60, last.to + 180) }]); }} /> : <View />}
                   <TextAction small tone="muted" label={`Not on ${name}s`} onPress={() => { haptics.untap(); putDay(day, []); setOpenLine(null); }} />
@@ -280,7 +287,8 @@ const styleDefinitions = StyleSheet.create({
   band: { position: 'absolute', left: 0, right: 0, top: WHEEL_ROW * Math.floor(WHEEL_ROWS / 2), height: WHEEL_ROW, borderRadius: corner(12), backgroundColor: colors.surfaceAlt },
   to: { ...typography.body, color: colors.textMuted },
   center: { alignSelf: 'center' },
-  dayActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: spacing.md },
+  // Their words start and end on the wheels' own edges.
+  dayActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: spacing.md, marginHorizontal: -spacing.sm },
   offerName: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, minHeight: 48 },
   offerText: { ...typography.body, fontSize: 17, lineHeight: 22, letterSpacing: -0.3, color: colors.textMuted },
   offerOn: { ...font('500'), color: colors.text },

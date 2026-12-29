@@ -41,16 +41,15 @@ export const dayLong = (key: string) => print(key, { weekday: 'long', month: 'lo
 export const whenWords = (at: string, tz: string) => `${dayWords(dayKey(at, tz), tz)} at ${timeIn(at, tz)}`;
 /** "4:00 to 5:00pm": am or pm once when both ends share it. */
 export function spanWords(from: string, to: string, tz: string): string {
-  const a = timeIn(from, tz);
-  const b = timeIn(to, tz);
-  return a.slice(-2) === b.slice(-2) ? `${a.slice(0, -2)} to ${b}` : `${a} to ${b}`;
+  return joined(timeIn(from, tz), timeIn(to, tz));
 }
+const joined = (a: string, b: string) => (a.slice(-2) === b.slice(-2) ? `${a.slice(0, -2)} to ${b}` : `${a} to ${b}`);
 /** Minutes after midnight as a time: "4:00pm"; the end of the day is midnight. */
 export function clockAt(mins: number): string {
   const h = Math.floor(mins / 60) % 24;
   return `${h % 12 || 12}:${`${mins % 60}`.padStart(2, '0')}${h < 12 ? 'am' : 'pm'}`;
 }
-export const hoursWords = (h: Pick<LessonHours, 'from' | 'to'>) => `${clockAt(h.from)} to ${clockAt(h.to)}`;
+export const hoursWords = (h: Pick<LessonHours, 'from' | 'to'>) => joined(clockAt(h.from), clockAt(h.to));
 export const lengthWords = (m: number) => (m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : m === 60 ? '1 hour' : `${m / 60} hours`);
 export const priceWords = (price: number | null) => (price === null ? 'Ask for the price' : price === 0 ? 'Free' : money(price));
 export const offerWords = (o: LessonOffer) => (o.price === null ? lengthWords(o.minutes) : `${lengthWords(o.minutes)}, ${priceWords(o.price)}`);

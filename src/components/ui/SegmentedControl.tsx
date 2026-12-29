@@ -1,7 +1,7 @@
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { PickFill, PickWords } from '@/components/PickEase';
@@ -74,6 +74,9 @@ export function SegmentedControl<T extends string>({
   small = false,
 }: Props<T>) {
   const styles = useThemedStyles(styleDefinitions);
+  // A browser can't shrink words to fit as a phone does: three choices on the narrowest screens, and four on any phone, take the smaller size.
+  const { width } = useWindowDimensions();
+  const tight = Platform.OS === 'web' && calm && !scrollable && (segments.length > 3 ? width < 480 : segments.length > 2 && width < 350);
   const dark = calm && pageIsDark();
   // The chosen one, raised: white with a soft lift, or on a dark page a lighter shade with a faint lit edge.
   const calmOn = dark ? [styles.calmOnDark, { borderColor: withAlpha(colors.borderStrong, 0.55) }] : styles.calmOn;
@@ -124,10 +127,10 @@ export function SegmentedControl<T extends string>({
             return was && was.first === next.first && was.second === next.second && was.w === next.w && was.h === next.h && was.step === next.step ? was : next;
           });
         } : undefined}
-        style={({ pressed }) => [styles.segment, calm && styles.segmentCalm, large && styles.segmentLarge, wrap && styles.segmentWrapped, scrollable && styles.segmentLoose, unplaced && active && (calm ? calmOn : styles.segmentActive), unplaced && active && tint ? { backgroundColor: tint, borderColor: tint } : null, pressed && !active && styles.segmentPressed]}
+        style={({ pressed }) => [styles.segment, calm && styles.segmentCalm, tight && styles.segmentTight, large && styles.segmentLarge, wrap && styles.segmentWrapped, scrollable && styles.segmentLoose, unplaced && active && (calm ? calmOn : styles.segmentActive), unplaced && active && tint ? { backgroundColor: tint, borderColor: tint } : null, pressed && !active && styles.segmentPressed]}
       >
         {gliding ? null : <PickFill on={active} style={[styles.pick, calm ? [styles.gliderCalm, styles.pickCalm, calmOn] : styles.segmentActive, scrollable && styles.pickLoose, tint ? { backgroundColor: tint, borderColor: tint } : null]} />}
-        <PickWords style={[styles.label, calm && styles.labelCalm, calm && small && styles.labelCalmSmall, large && styles.labelLarge, scrollable && { flexShrink: 0 }, active && (calm ? styles.labelCalmOn : styles.labelActive), active && ink ? { color: ink } : null]} {...(scrollable ? { numberOfLines: 1, maxFontSizeMultiplier: TextScale.TITLE } : oneLine(TextScale.TITLE, 0.75))} numberOfLines={1}>
+        <PickWords style={[styles.label, calm && styles.labelCalm, calm && (small || tight) && styles.labelCalmSmall, large && styles.labelLarge, scrollable && { flexShrink: 0 }, active && (calm ? styles.labelCalmOn : styles.labelActive), active && ink ? { color: ink } : null]} {...(scrollable ? { numberOfLines: 1, maxFontSizeMultiplier: TextScale.TITLE } : oneLine(TextScale.TITLE, 0.75))} numberOfLines={1}>
           {segment.label}
         </PickWords>
       </Pressable>
@@ -173,6 +176,7 @@ const styleDefinitions = StyleSheet.create({
     borderRadius: radius.chip,
     alignItems: 'center',
   },
+  segmentTight: { paddingHorizontal: spacing.xs },
   segmentLarge: { paddingVertical: 12 },
   segmentPressed: { opacity: PRESS_DIM },
   // Half the row each, so two fit per line and none of the words get clipped.

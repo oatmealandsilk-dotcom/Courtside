@@ -195,7 +195,7 @@ export function CoachPage() {
             ))}
           </>
         ) : null}
-        {owner || (paid && !blocked) ? <Booking coach={coach} first={first} owner={owner} paid={paid} /> : null}
+        {paid && !blocked ? <Booking coach={coach} first={first} owner={owner} paid={paid} /> : null}
         <Results results={coachResults.filter((r) => r.coachId === coach.id)} owner={owner} />
         <Reviews coachId={coach.id} first={first} reviews={reviews} canReview={canReview} rateRef={canReview ? rateRow : undefined} />
         {more.length ? (
