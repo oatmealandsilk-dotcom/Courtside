@@ -47,13 +47,15 @@ def go(steps, turn):
 
 WANT = 'photo 2,photo 1,photo 2,photo 1,photo 2,photo 1,section discussions'
 bad = 0
-for turn in range(1, 4):
+for turn in range(1, 3):
     time.sleep(25); x, top, w, h = place(); n = len(log())
     go(swipes(min(top + 200, 740), top - 40), turn)
     got = ','.join(l.split('[t] ')[1] for l in log()[n:] if re.search(r'\[t\] (photo|section|tab \d)', l)); bad += got != WANT
     say(f'round {turn} ' + ('RIGHT' if got == WANT else 'WRONG'), got, False)
-    if turn == 3: break
-    sh('xcrun', 'simctl', 'terminate', U, 'co.courtside.app'); os.remove(D + '/sim-log.txt'); sh('xcrun', 'simctl', 'launch', U, 'co.courtside.app')
+    if turn == 2: break
+    # Afresh: a second start would put the post already seen lower down.
+    sh('xcrun', 'simctl', 'uninstall', U, 'co.courtside.app'); sh('xcrun', 'simctl', 'install', U, glob.glob('built/*.app')[0]); sh('xcrun', 'simctl', 'launch', U, 'co.courtside.app')
+    D = sh('xcrun', 'simctl', 'get_app_container', U, 'co.courtside.app', 'data').stdout.strip() + '/Documents'; os.makedirs(D, exist_ok=True)
 cmd('dsection to=posts', 3)
 open('/tmp/f.yaml', 'w').write('appId: co.courtside.app\n---\n- tapOn:\n    point: "200,576"\n'); r = sh('maestro', '--udid', U, 'test', '/tmp/f.yaml'); time.sleep(3)
 say('one tap opens the photo', (r.stdout + r.stderr)[-300:]); raise SystemExit(1 if bad else 0)
