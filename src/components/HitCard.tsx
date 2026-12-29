@@ -1,356 +1,157 @@
-import { PRESS_SHRINK } from '@/theme/press';
-import { usePaneRested } from '@/features/navigation/usePaneRested';
-import React, { useEffect, useRef, useState, type RefObject } from 'react';
+import React, { useRef, type RefObject } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { router } from 'expo-router';
+
+import { FaceLink } from '@/components/FaceLink';
 import { Press } from '@/components/Press';
 import { SwipePressable } from '@/components/SwipePressable';
-import { router } from 'expo-router';
-import Ionicons from '@expo/vector-icons/Ionicons';
-
-import { Avatar, BrandWash } from '@/components/ui';
-import { FaceLink } from '@/components/FaceLink';
-import { brandShadow } from '@/theme/fillMode';
-import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { TipBubble } from '@/components/TipBubble';
+import { Avatar } from '@/components/ui';
 import type { HitRequest } from '@/data/types';
-import { audienceLine, isHitOpen, joinedCount, savedSpots, spotsFor, spotsWords } from '@/features/hits/audience';
-import { FORMAT_LABEL, hitTime, hitWhen, levelText } from '@/features/hits/format';
-import { groupBars, groupLine, groupWayIn } from '@/features/hits/groupHit';
+import { audienceLine, joinedCount, spotsFor, spotsWords } from '@/features/hits/audience';
 import { canEditHit } from '@/features/hits/editHit';
-import { RepeatLine } from '@/features/hits/RepeatLine';
-import { confirmCallOff, repeatWords } from '@/features/hits/repeat';
-import { holdInPlace, letGoOfPlace } from '@/features/hits/order';
-import { canLeaveHit, useLeaveHit } from '@/features/hits/useLeaveHit';
 import { FLEXIBLE_COURT, isFlexibleHit, placeLabel } from '@/features/hits/flexible';
+import { FORMAT_LABEL, hitCalled, hitDay, hitTimeParts, levelText } from '@/features/hits/format';
+import { groupBars, groupLine, groupWayIn } from '@/features/hits/groupHit';
 import type { HitTip } from '@/features/hits/hitTips';
-import { learned, tipWaiting, useTip } from '@/features/tips/tips';
+import { repeatWords } from '@/features/hits/repeat';
+import { useJoinHere } from '@/features/hits/useJoinHere';
 import { useShownAt } from '@/features/navigation/shownAt';
-import { useIsFocused } from '@/lib/useIsFocused';
-import { useOnScreen } from '@/lib/useOnScreen';
+import { usePaneRested } from '@/features/navigation/usePaneRested';
 import { openCourt } from '@/features/players/courtLink';
 import { formatMiles, formatSpotMiles } from '@/features/players/geo';
-import { confirm, confirmReport } from '@/lib/confirm';
-import { goBack, isChatOf, openOrReturn } from '@/lib/goBack';
-import { show as showToast } from '@/lib/toast';
-import { showHitAgeRefusal } from '@/features/share/hitAgeRefusal';
-import { afterReport } from '@/features/moderation/reportThanks';
+import { tipWaiting, useTip } from '@/features/tips/tips';
+import { isChatOf, openOrReturn } from '@/lib/goBack';
+import { useOnScreen } from '@/lib/useOnScreen';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { buttonShape, colors, font, lift, radius, spacing, typography } from '@/theme';
+import { buttonShape, colors, font, lift, spacing, typography } from '@/theme';
+import { LESS_AI_HITS, corner } from '@/theme/look';
+import { PRESS_SHRINK } from '@/theme/press';
 import { TextScale } from '@/theme/textScale';
-import { LESS_AI_HITS, LESS_AI_COURTS, corner } from '@/theme/look';
-import { surfaceKind, surfaceLabel } from '@/features/places/courtSurface';
-import { useLoadedSurface } from '@/features/players/courts';
-import { noBoxes } from '@/features/noBoxes/noBoxes';
-
-/** No boxes (features/noBoxes): I'm in in ink, as every other main button in that look. */
-const PLAIN = noBoxes(10);
 
 /**
- * A "Looking for a hit" post: who, when, where, what level and format, and
- * how many spots are left. "I'm in" joins and you stay here: the card
- * says you're in, with Open chat for the hit's group chat, where the details get sorted. The poster sees who is in and can call it off.
- * The paper plane sends the hit into any of your chats or groups, for the
- * friends who might want the spot. The place opens its court's page; with
- * `miles` (Find Players near you, the map) it says how far that is.
+ * An open hit in a list (Dec 29, owner's pick of the layouts drawn: the time on the left, "but put the pfp of person under
+ * the time"). Down the left: the time, large, and the poster's picture and first name under it. On the right: what the hit
+ * is called, its court, the game, level and distance in one line, then who else is in, how much room is left and the ONE
+ * thing to do: I'm in, or Chat once you are in it, or Edit on your own with nobody in it yet.
  *
- * A hit that is not out for everyone yet (Invite first or Only people I
- * invite, migration 76) says so in a box under its details: to its poster,
- * when it opens ("Opens to everyone at 5:30 PM"), who was invited, and
- * "Open to everyone now"; to an invited player, that they were. It has no
- * paper plane until it opens: sending it on would reach people it is not
- * for (they could not open it).
+ * Everything else is on the hit's own page, which a tap opens (HitSeats, HitDetailCard): the note, sending it to a chat,
+ * reporting it, who was invited, Can't make it and Call off. Your own hit with no court yet has Set court where its place is.
  *
- * Someone else's hit has a flag to report it (its note is their own words),
- * and their picture and name open their profile, where Block is. `linked`
- * (the default) opens the hit's own page on a tap; that page passes false,
- * so a tap there no longer opens the same page again on top.
- *
- * Oct 7 refinement (the same card; owner: "I really like these cards"): the
- * court is a line of its own that wraps to two lines instead of a pill cut
- * short; the game and level share one line with whether there is room as a
- * tag at its end (a grey "Full" when there is none, and then no faded I'm in
- * at all); the paper plane and the flag are bare icons, so the time leads;
- * who's in is their faces overlapping and their names ("You and Sam are
- * in"); and every button at the foot is the same height and weight. On
- * review: "Full" is an empty, outlined tag (a grey fill read the same as the
- * green one on the cream and Melbourne courts), a long court name wraps
- * inside itself with its distance held to its last word, and your own hit
- * with people in it gives who's in a line of its own above Chat and Call off.
- *
- * A hit you are in has "Can't make it" beside Open chat, the same pair the poster
- * has (Oct 7, audit item 2): it gives your spot back, takes you out of the
- * hit's chat and tells the poster, after a short "Free your spot?". Only
- * while the hit is still on the lists; one already played keeps its Chat. Calling
- * off your own hit tells everyone in it (the server's, migration 151).
- *
- * `tip` (the list's pick, one card at most): a just-in-time tip inside the
- * card, just above the thing it is about, once the card is in view. On
- * someone else's hit, "Tap I'm in to join" pointing at I'm in; on the hit
- * you just posted, "We'll tell you when someone's in" pointing at who's in.
- * `tipReady` is the list's own moment (its page on show, no tutorial up).
- * `tipAt`: the page's address, for a list that leaves "its page on show" to
- * the tip (see useShownAt), so the page opening others is not redrawn.
+ * `tip` (the list's pick, one card at most): a just-in-time tip inside the card, just above the thing it is about, once
+ * the card is in view. `tipReady` is the list's own moment (its page on show, no tutorial up). `tipAt`: the page's address,
+ * for a list that leaves "its page on show" to the tip (see useShownAt), so the page opening others is not redrawn.
  */
-export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = false, tipAt, restKey, atCourt = false, fill = false, flat = false, underDay = false }: { hit: HitRequest; miles?: number; linked?: boolean; tip?: HitTip; tipReady?: boolean; tipAt?: string;
-  /** In a list under its day's heading (features/hits/byDay): it says only its time. */
+export function HitCard({ hit, miles, tip, tipReady: listReady = false, tipAt, restKey, atCourt = false, fill = false, flat = false, underDay = false }: { hit: HitRequest; miles?: number; tip?: HitTip; tipReady?: boolean; tipAt?: string;
+  /** In a list under its day's heading (features/hits/byDay): no day over its time. */
   underDay?: boolean;
-  /** A row of a feed rather than a card (Open hits among the activity under the iPhone's Community map, HOME_LOOK 'map-feed'): no border, shadow, corners or fill, in the page's margins; the list draws the hairlines between. */
+  /** A row of a feed rather than a card (Open hits among the activity under Community's map): no border, shadow, corners or fill, in the page's margins; the list draws the hairlines between. */
   flat?: boolean;
-  /** In a row of cards side by side (the map's court card, COURT_CARD_HIT_BOXES): the card takes its slot's full height, its foot at the bottom, so every card in the row is the same height. Nothing else about it changes. */
+  /** In a row of cards side by side (the map's court card): the card takes its slot's full height, its foot at the bottom, so every card in the row is the same height. */
   fill?: boolean;
   /** Given: the tip also waits for the page to rest after any swipe, and after this changes (usePaneRested). */
   restKey?: string;
-  /** On the court's own page (the court page's options): no line with the court's name, which the page already is. */
+  /** On the court's own page: no line with the court's name, which the page already is. */
   atCourt?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const rested = usePaneRested(!!tip && restKey !== undefined, restKey);
   const tipReady = listReady && (restKey === undefined || rested);
-  const { users, currentUserId, currentUser, actions, blockedIds, blockedMeIds, feedGroups } = useApp();
-  const [busy, setBusy] = useState(false);
+  const { users, currentUserId, blockedIds, blockedMeIds, feedGroups } = useApp();
   const cardRef = useRef<View>(null);
+  const { busy, join } = useJoinHere(hit);
   const author = users.find((u) => u.id === hit.authorId);
-  const posterFirst = author?.name.split(' ')[0] ?? 'The poster';
-  // Never someone blocked either way (Oct 27 audit #4; the server leaves them out too, migration 191).
-  const joined = hit.joinedIds.filter((id) => !blockedIds.includes(id) && !blockedMeIds.includes(id))
-    .map((id) => users.find((u) => u.id === id)).filter((u): u is NonNullable<typeof u> => !!u);
-  // You first, as the words beside the faces say it.
-  const lineUp = currentUserId ? [...joined].sort((a, b) => (a.id === currentUserId ? -1 : b.id === currentUserId ? 1 : 0)) : joined;
+  const first = author?.name.split(' ')[0];
   const mine = hit.authorId === currentUserId;
   const inIt = !!currentUserId && hit.joinedIds.includes(currentUserId);
-  // "Can't make it" while the hit is still on the lists (until an hour after its start, openHits),
-  // the same window in which the server tells the poster. A hit already played, opened on its
-  // own page, keeps just its chat.
-  const canLeave = canLeaveHit(hit, currentUserId);
-  // Everyone in takes a spot, those this account is not shown included (joinedCount).
-  const total = joinedCount(hit);
-  const left = spotsFor(hit, currentUserId);
-  // Kept for invited players a while ("Save a spot").
-  const saved = savedSpots(hit);
-  const full = left === 0;
+  // Never someone blocked either way (Oct 27 audit #4; the server leaves them out too, migration 191). You first.
+  const joined = hit.joinedIds.filter((id) => !blockedIds.includes(id) && !blockedMeIds.includes(id))
+    .map((id) => users.find((u) => u.id === id)).filter((u): u is NonNullable<typeof u> => !!u)
+    .sort((a, b) => (a.id === currentUserId ? -1 : b.id === currentUserId ? 1 : 0));
+  const full = spotsFor(hit, currentUserId) === 0;
   // Full, and neither yours nor one you are in: nothing to do here but look, so it reads that way.
   const quiet = full && !mine && !inIt;
-  // Yours with people in it (Chat, Call off), or one you are in (Chat, Can't make it): two things to do, so the foot takes two lines (see the foot).
-  const twoLine = (mine && !!hit.conversationId) || canLeave;
-  const open = isHitOpen(hit);
-  const line = audienceLine(hit, currentUserId);
   // For one group alone (features/hits/groupHit): who can join, and for anyone else the way into the group where I'm in would be.
-  const onlyGroup = groupLine(hit);
   const barred = groupBars(hit, currentUserId, feedGroups);
   const wayIn = barred ? groupWayIn(hit) : null;
-  const invited = mine ? (hit.invitedIds ?? []).map((id) => users.find((u) => u.id === id)).filter((u): u is NonNullable<typeof u> => !!u) : [];
-  const invitedText = invited.length === 0 ? (hit.includeGroups ? 'Your groups are invited' : null)
-    : `${invited.length === 1 ? invited[0].name.split(' ')[0] : invited.length === 2 ? `${invited[0].name.split(' ')[0]} and ${invited[1].name.split(' ')[0]}` : `${invited[0].name.split(' ')[0]} and ${invited.length - 1} more`} invited${hit.includeGroups ? ', and your groups' : ''}`;
-  // Opened from that chat (its Details' link to the hit): back to it, never a second copy on top.
-  const openChat = () => { const chat = hit.conversationId; if (chat) openOrReturn(`/messages/${chat}`, isChatOf(chat)); };
-  // Someone else's: their profile from their picture and name, and a flag to report the hit.
-  const theirs = !mine && !!currentUserId;
-  const openPoster = theirs && author ? () => router.push(`/user/${author.id}`) : undefined;
+  const limits = [groupLine(hit), audienceLine(hit, currentUserId)].filter((w): w is string => !!w);
+  const [time, half] = hitTimeParts(hit.startsAt);
+
   // "Flexible" (no court yet, features/hits/flexible): plain words, not a link, with how far its rough area is said roughly.
   const flex = isFlexibleHit(hit);
-  const canOpenCourt = !flex && hit.place.lat !== undefined && hit.place.lng !== undefined;
-  // Yours, with no court yet, and still on: "Set court" makes it a hit at a court (the hit sheet's own picker, /set-court).
+  const { lat, lng } = hit.place;
+  const court = !flex && lat !== undefined && lng !== undefined ? { id: hit.place.id, name: hit.place.name, lat, lng } : null;
+  // Yours, with no court yet, and still on: "Set court" stands where "Court flexible" was, the town after it (Oct 26, owner).
   const canSetCourt = mine && flex && !hit.cancelled && Date.parse(hit.startsAt) > Date.now() - 3_600_000;
-  // Set court stands where "Court flexible" was, in the same look as Chat, with the town after it
-  // (Oct 26, owner: "put it where court flexible is and remove court flexible. We can keep the near city").
-  // Everyone else still reads "Court flexible · near Cary"; every other card's place is as it was.
-  const wrapPlace = (place: React.ReactElement) => (!canSetCourt ? place : (
-    <View style={styles.placeRow}>
-      <SwipePressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} accessibilityLabel="Set court. Pick the court for this hit" onPress={(e) => { e.stopPropagation?.(); router.push({ pathname: '/set-court', params: { id: hit.id } }); }} style={({ pressed }) => [styles.button, styles.secondary, styles.setCourt, pressed && styles.buttonPressed]}>
-        <Ionicons name="location-outline" size={16} color={colors.text} />
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.secondaryText}>Set court</Text>
-      </SwipePressable>
-      {place}
-    </View>
-  ));
-  // Beside Set court only the town is said ("near Cary"); with no town, just how far.
   const placeWords = canSetCourt ? (hit.place.near ? `near ${hit.place.near}` : '') : placeLabel(hit.place);
   const milesText = miles === undefined ? null : flex ? formatSpotMiles(miles, true) : formatMiles(miles);
   const roughMiles = miles === undefined ? 0 : Math.max(1, Math.round(miles));
   const placeA11y = flex
     ? `${FLEXIBLE_COURT}${hit.place.near ? `, near ${hit.place.near}` : ''}${miles !== undefined ? `, about ${roughMiles} ${roughMiles === 1 ? 'mile' : 'miles'}` : ''}. You pick the court together in the chat.`
     : `${hit.place.name}${milesText ? `, ${milesText}` : ''}. See the court`;
-  // The surface comes from the courts on the phone (a hit's saved place does not record it), shown as soon as they load; none found, no tag.
-  // On the court's own page the facts line under its name says the surface already: no second dot here.
-  const loaded = useLoadedSurface(LESS_AI_COURTS && !atCourt ? hit.place.id : undefined);
-  const surface = LESS_AI_COURTS && !atCourt ? surfaceKind(loaded) : null;
-  // Reported, it leaves your screens at once (the hit's own page goes back, as a reported thread's does).
-  const report = () => confirmReport('hit', () => {
-    afterReport(actions.reportUser(hit.authorId, `hit-request:${hit.id}`), author, actions);
-    if (!linked) goBack('/discuss');
-  });
-  // Joined here: the card keeps its place in the list until the page is left (features/hits/order).
-  const joinedHere = useRef(false);
-  const focused = useIsFocused();
-  useEffect(() => { if (!focused && joinedHere.current) { joinedHere.current = false; letGoOfPlace(hit.id); } }, [focused, hit.id]);
-  useEffect(() => () => { if (joinedHere.current) letGoOfPlace(hit.id); }, [hit.id]);
-  const join = async () => {
-    if (busy) return;
-    joinedHere.current = true;
-    holdInPlace(hit.id);
-    // Tapping it is knowing it: the tip about it never shows now.
-    learned('join-hit');
-    setBusy(true);
-    const result = await actions.joinHit(hit.id);
-    setBusy(false);
-    if (result.error) {
-      joinedHere.current = false;
-      letGoOfPlace(hit.id);
-      // Refused for age: why, and the one way in (a birthday, or friends for a teen), never 'follow each other'.
-      if (result.reason === 'age') showHitAgeRefusal(currentUser, author?.name.split(' ')[0]);
-      else showToast({ title: result.error, icon: 'alert-circle-outline' });
-      return;
-    }
-    // In: you stay on the hit, and the card itself says "You're in" with Open chat (Dec 28, owner: "is it best to open the chat").
-  };
-  // "Can't make it": your spot back, out of the chat, and a note to the poster (see useLeaveHit).
-  const cantMakeIt = useLeaveHit(hit);
+  // "3.5 to 4.5": a range with a dash breaks across lines at it. NTRP goes without saying, as on the hit's page.
+  const scale = author?.profile.skillSystem;
+  const level = levelText(hit, scale === 'NTRP' ? undefined : scale).replace('–', ' to ');
+  const facts = [FORMAT_LABEL[hit.format], level.replace(/^Any|^Up/, (w) => w.toLowerCase()), hit.repeats ? repeatWords(hit.repeats).toLowerCase() : null, milesText]
+    // Each fact stays whole when the line wraps.
+    .filter((w): w is string => !!w).map((w) => w.replace(/ /g, '\u00a0')).join(', ');
+
+  const place = (
+    <SwipePressable accessibilityRole={court ? 'link' : 'text'} accessibilityLabel={placeA11y} disabled={!court} onPress={(e) => { e.stopPropagation?.(); if (court) openCourt(court); }} style={({ pressed }) => [styles.place, pressed && court && styles.dim]}>
+      <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.placeText, quiet && styles.quiet]} numberOfLines={2}>{placeWords}</Text>
+    </SwipePressable>
+  );
+  const button = (label: string, onPress: () => void, opts: { ink?: boolean; a11y?: string; off?: boolean } = {}) => (
+    <SwipePressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} accessibilityLabel={opts.a11y} disabled={opts.off} onPress={(e) => { e.stopPropagation?.(); onPress(); }} style={({ pressed }) => [styles.button, opts.ink && styles.ink, opts.off && styles.busy, pressed && styles.buttonPressed]}>
+      <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.buttonText, opts.ink && styles.inkText]}>{label}</Text>
+    </SwipePressable>
+  );
+  // Opened from that chat (its Details' link to the hit): back to it, never a second copy on top.
+  const chat = hit.conversationId;
+  const openChat = () => { if (chat) openOrReturn(`/messages/${chat}`, isChatOf(chat)); };
+  const action = mine
+    ? chat ? button('Chat', openChat, { a11y: 'Chat with who’s in' })
+      : canEditHit(hit, currentUserId) ? button('Edit', () => router.push({ pathname: '/edit-hit', params: { id: hit.id } }), { a11y: 'Edit this hit' }) : null
+    : inIt ? (chat ? button('Chat', openChat, { a11y: 'You’re in. Open the hit’s chat' }) : null)
+      : full ? null
+        : barred ? (wayIn ? button(wayIn.label, () => router.push(wayIn.href), { a11y: `${wayIn.label}: ${hit.forGroup?.name ?? 'the group'}. Only its members can join this hit` }) : null)
+          : button(busy ? 'Joining…' : 'I’m in', () => { void join(); }, { ink: true, off: busy });
+
   return (
-    <Press ref={cardRef} accessible={linked} accessibilityRole={linked ? 'link' : undefined} disabled={!linked} onPress={linked ? () => router.push(`/hit-request/${hit.id}`) : undefined} style={[styles.card, fill && styles.cardFill, flat && styles.cardFlat]}>
-      {/* Who, with the paper plane and the flag beside the name; when, under it, across the
-          card's full width, so "Tomorrow 9:00 AM" stays on one line on a small phone and the
-          name is never cut to "Sam Ortiz is lookin…" (Oct 5). The section says it is a hit.
-          The two icons are bare (Oct 7), in faint ink with no disc behind them, so the time is
-          what the eye lands on; a press still shows the disc. */}
-      <View style={styles.head}>
-        <Press accessibilityRole={openPoster ? 'link' : undefined} accessibilityLabel={openPoster ? `Open ${author!.name}'s profile` : undefined} disabled={!openPoster} onPress={(e) => { e.stopPropagation?.(); openPoster?.(); }}>
-          <Avatar name={author?.name ?? '?'} seed={author?.avatarSeed ?? hit.id} uri={author?.avatarUrl} size={40} />
-        </Press>
-        <View style={styles.headWords}>
-          <View style={styles.whoRow}>
-            <Press accessibilityRole={openPoster ? 'link' : undefined} accessibilityLabel={openPoster ? `${author!.name} is looking for a hit. Open profile` : undefined} disabled={!openPoster} onPress={(e) => { e.stopPropagation?.(); openPoster?.(); }} style={styles.whoPress}>
-              <Text style={[styles.who, mine && styles.whoMine]} numberOfLines={1}>{mine ? 'Your hit' : author?.name ?? 'A player'}</Text>
-            </Press>
-            <View style={styles.spacer} />
-            {open ? <SwipePressable accessibilityRole="button" accessibilityLabel="Send this hit to a chat" hitSlop={6} onPress={(e) => { e.stopPropagation?.(); router.push({ pathname: '/share', params: { kind: 'hit-request', id: hit.id } }); }} style={({ pressed }) => [styles.icon, pressed && styles.iconPressed]}>
-              <Ionicons name="paper-plane-outline" size={18} color={colors.textFaint} />
-            </SwipePressable> : null}
-            {canEditHit(hit, currentUserId) ? <SwipePressable accessibilityRole="button" accessibilityLabel="Edit this hit" hitSlop={6} onPress={(e) => { e.stopPropagation?.(); router.push({ pathname: '/edit-hit', params: { id: hit.id } }); }} style={({ pressed }) => [styles.icon, pressed && styles.iconPressed]}>
-              <Ionicons name="pencil-outline" size={18} color={colors.textFaint} />
-            </SwipePressable> : null}
-            {theirs ? <SwipePressable accessibilityRole="button" accessibilityLabel="Report this hit" hitSlop={6} onPress={(e) => { e.stopPropagation?.(); report(); }} style={({ pressed }) => [styles.icon, pressed && styles.iconPressed]}>
-              <Ionicons name="flag-outline" size={17} color={colors.textFaint} />
-            </SwipePressable> : null}
-          </View>
-          {/* Its name with the time beside it on one line (Dec 28); a long name puts the time under it, never cut. No name: the time. */}
-          <View style={styles.nameRow}>
-            {hit.title ? <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.when, quiet && styles.whenQuiet]} numberOfLines={2}>{hit.title}</Text> : null}
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.when, quiet && styles.whenQuiet, !!hit.title && styles.whenBeside]} numberOfLines={1}>{underDay ? hitTime(hit.startsAt) : hitWhen(hit.startsAt)}</Text>
-          </View>
+    <Press ref={cardRef} accessible accessibilityRole="link" onPress={() => router.push(`/hit-request/${hit.id}`)} style={[styles.card, fill && styles.cardFill, flat && styles.cardFlat]}>
+      <View style={styles.when}>
+        {underDay ? null : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.half} numberOfLines={1}>{hitDay(hit.startsAt)}</Text>}
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.time, quiet && styles.quiet]} numberOfLines={1}>{time}</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.half} numberOfLines={1}>{half}</Text>
+        <View style={styles.poster}>
+          <FaceLink userId={author?.id} name={author?.name}><Avatar grey name={author?.name ?? '?'} seed={author?.avatarSeed ?? hit.id} uri={author?.avatarUrl} size={POSTER} /></FaceLink>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.posterName} numberOfLines={1}>{mine ? 'You' : first ?? 'A player'}</Text>
         </View>
       </View>
-      <View style={styles.facts}>
-        {/* Where: a line of its own that wraps, so "Country Club at Wakefield Plantation" is never cut short. */}
-        {atCourt ? null : wrapPlace(<SwipePressable accessibilityRole={flex ? 'text' : 'link'} accessibilityLabel={placeA11y} disabled={!canOpenCourt} onPress={(e) => { e.stopPropagation?.(); if (canOpenCourt && hit.place.lat !== undefined && hit.place.lng !== undefined) openCourt({ id: hit.place.id, name: hit.place.name, lat: hit.place.lat, lng: hit.place.lng }); }} style={({ pressed }) => [styles.place, canSetCourt && styles.placeInRow, pressed && canOpenCourt && { opacity: 0.6 }]}>
-          {LESS_AI_COURTS ? null : <View style={styles.placeTile}>{flex ? <Ionicons name="chatbubbles-outline" size={13} color={colors.brand} /> : <CourtGlyph size={12} color={colors.brand} />}</View>}
-          {/* The distance is held to the name's last word by no-break spaces, so a long name
-              wraps inside itself ("Country Club at Wakefield / Plantation · 2.6 mi") and never
-              leaves a dot dangling at a line's end or the distance alone on the second line. */}
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.placeText} numberOfLines={2}>{placeWords}{milesText ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.placeMiles}>{`${placeWords ? ' · ' : ''}${milesText.replace(/ /g, ' ')}`}</Text> : null}</Text>
-        </SwipePressable>)}
-        {/* What, in one plain line. Whether there is room is said once, in the foot beside who's in. */}
-        <View style={styles.metaRow}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.details} numberOfLines={2}>
-            <Text style={styles.detailsFormat}>{FORMAT_LABEL[hit.format]}</Text>{[levelText(hit, author?.profile.skillSystem), surface ? surfaceLabel[surface] : null, linked && hit.repeats ? repeatWords(hit.repeats) : null].filter(Boolean).map((w) => ` · ${w}`).join('')}
-          </Text>
-        </View>
-        {/* Stop repeating is on the hit's own page (and in Schedule a hit's Repeat). */}
-        {linked ? null : <RepeatLine hit={hit} />}
-      </View>
-      {hit.note ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.note} numberOfLines={3}>{hit.note}</Text> : null}
-      {onlyGroup ? (
-        <View style={styles.audience}>
-          <View style={styles.audienceRow}>
-            <Ionicons name="people-outline" size={16} color={colors.brand} />
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.audienceText}>{onlyGroup}</Text>
+      <View style={styles.what}>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.name, quiet && styles.quiet]} numberOfLines={2}>{hitCalled(hit, mine, first)}</Text>
+        {canSetCourt ? (
+          <View style={styles.setCourt}>
+            {button('Set court', () => router.push({ pathname: '/set-court', params: { id: hit.id } }), { a11y: 'Set court. Pick the court for this hit' })}
+            {placeWords ? place : null}
           </View>
-        </View>
-      ) : null}
-      {line ? (
-        <View style={styles.audience}>
-          <View style={styles.audienceRow}>
-            <Ionicons name={hit.audience === 'invite_only' ? 'lock-closed-outline' : saved ? 'bookmark-outline' : 'time-outline'} size={15} color={colors.brand} />
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.audienceText}>{line}</Text>
-          </View>
-          {invitedText ? (
-            <View style={styles.audienceRow}>
-              {/* Each face opens that player's profile (FaceLink); the rest of the card still opens the hit (owner, Dec 19:
-                  "Anytime your click on someone's pfp it should take u to their profiel"). The overlap sits on a View round each. */}
-              {invited.slice(0, 4).map((u, i) => <View key={u.id} style={{ marginLeft: i ? -6 : 0 }}><FaceLink userId={u.id} name={u.name}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={20} style={styles.faceSmall} /></FaceLink></View>)}
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.invitedText} numberOfLines={1}>{invitedText}</Text>
-            </View>
-          ) : null}
-          {mine && ((hit.audience === 'invite_first' && left > 0) || saved > 0) ? (
-            <Press accessibilityRole="button" accessibilityLabel={saved ? 'Let anyone take it now' : 'Open to everyone now'} onPress={(e) => { e.stopPropagation?.(); confirm({ ...(saved ? { title: 'Let anyone take it now?', message: 'The spot is no longer saved. The people you invited can still join if there’s room.', confirmLabel: 'Let anyone take it' } : { title: 'Open to everyone now?', message: 'It shows at its court, in Open hits and on the map, for everyone, not just the people you invited.', confirmLabel: 'Open it' }), onConfirm: () => { void actions.openHitNow(hit.id); } }); }} style={styles.openNow}>
-              <Ionicons name="earth-outline" size={15} color={colors.text} />
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.openNowText}>{saved ? 'Let anyone take it now' : 'Open to everyone now'}</Text>
-            </Press>
-          ) : null}
-        </View>
-      ) : null}
-      {/* The list's tip, if this card carries it: in the card's flow just above the foot,
-          pointing down at I'm in (someone else's hit) or at who's in (the hit you just posted). */}
-      {tip && (tip === 'hit-posted' ? mine && total === 0 : !mine && !inIt && !full && !barred) ? <CardTip tip={tip} ready={tipReady} at={tipAt} cardRef={cardRef} /> : null}
-      {/* Who's in, as their faces overlapping and in words; then the one thing to do. Every
-          button here is the same height, border and label weight, so none reads heavier by accident.
-          Your own hit with people in it has two things to do (Chat, Call off): who's in takes the
-          foot's first line in full, and the two buttons share the line under it, so neither the
-          names nor a button is ever squeezed (review, Oct 7: "Sam and …" on a 375pt phone). */}
-      <View style={[styles.foot, twoLine && styles.footTwoLine, fill && styles.footFill]}>
-        <View style={styles.joined}>
-          {joined.length ? (
-            <View style={styles.faces}>
-              {/* Each face its own way to that player's profile; the overlap and stacking sit on the View round each, so the first stays on top. */}
-              {lineUp.slice(0, 3).map((u, i) => <View key={u.id} style={{ marginLeft: i ? -10 : 0, zIndex: 3 - i }}><FaceLink userId={u.id} name={u.name}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={FACE} style={styles.face} /></FaceLink></View>)}
-            </View>
-          ) : null}
-          <View style={styles.footWords}>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.spots, full && !inIt && styles.spotsFull]} numberOfLines={1}>{spotsWords(hit, currentUserId)}</Text>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.joinedText} numberOfLines={2}>{!total && !mine && left > 0 && !barred ? 'Be the first in' : whoIsIn(joined, total, currentUserId, twoLine)}</Text>
-          </View>
-        </View>
-        {mine ? (
-          <View style={[styles.actions, twoLine && styles.actionsTwoLine]}>
-            {hit.conversationId ? (
-              <SwipePressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} accessibilityLabel="Chat with who’s in" onPress={(e) => { e.stopPropagation?.(); openChat(); }} style={({ pressed }) => [styles.button, styles.openChat, styles.buttonTall, styles.buttonWide, pressed && styles.buttonPressed]}>
-                <Ionicons name="chatbubble-ellipses-outline" size={16} color={colors.bg} />
-                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.openChatText}>Chat</Text>
-              </SwipePressable>
+        ) : atCourt ? null : place}
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.facts} numberOfLines={2}>{facts}</Text>
+        {limits.map((w) => <Text key={w} maxFontSizeMultiplier={TextScale.CARD} style={styles.limit}>{w}</Text>)}
+        {/* The list's tip, if this card carries it: just above the foot, pointing down at I'm in, or at the room left on the hit you just posted. */}
+        {tip && (tip === 'hit-posted' ? mine && joinedCount(hit) === 0 : !mine && !inIt && !full && !barred) ? <View style={styles.tip}><CardTip tip={tip} ready={tipReady} at={tipAt} cardRef={cardRef} /></View> : null}
+        {/* Too narrow for both (a small phone, large text): the button takes a line of its own, never the faces' room. */}
+        <View style={[styles.foot, fill && styles.footFill]}>
+          <View style={styles.room}>
+            {joined.length ? (
+              <View style={styles.faces}>
+                {joined.slice(0, 3).map((u, i) => <View key={u.id} style={{ marginLeft: i ? -9 : 0, zIndex: 3 - i }}><FaceLink userId={u.id} name={u.name}><Avatar grey name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={FACE} style={styles.face} /></FaceLink></View>)}
+              </View>
             ) : null}
-            <SwipePressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} onPress={(e) => { e.stopPropagation?.(); confirmCallOff(hit, total, actions); }} style={({ pressed }) => [styles.button, styles.quietButton, twoLine && styles.buttonTall, pressed && styles.buttonPressed]}>
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quietText}>Call off</Text>
-            </SwipePressable>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.spots, quiet && styles.quiet]} numberOfLines={1}>{inIt ? 'You’re in' : spotsWords(hit, currentUserId)}</Text>
           </View>
-        ) : canLeave ? (
-          // In it: the chat, and the way out of it, sharing the line under who's in (the poster's own pair).
-          <View style={[styles.actions, styles.actionsTwoLine]}>
-            {hit.conversationId ? (
-              <SwipePressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} accessibilityLabel="You’re in. Open the hit’s chat" onPress={(e) => { e.stopPropagation?.(); openChat(); }} style={({ pressed }) => [styles.button, styles.openChat, styles.buttonTall, styles.buttonWide, pressed && styles.buttonPressed]}>
-                <Ionicons name="chatbubble-ellipses-outline" size={16} color={colors.bg} />
-                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.openChatText}>Open chat</Text>
-              </SwipePressable>
-            ) : null}
-            <SwipePressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} accessibilityLabel={`Can’t make it. Free your spot in ${posterFirst}’s hit`} onPress={(e) => { e.stopPropagation?.(); cantMakeIt(); }} style={({ pressed }) => [styles.button, styles.quietButton, styles.buttonTall, pressed && styles.buttonPressed]}>
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quietText}>Can’t make it</Text>
-            </SwipePressable>
-          </View>
-        ) : inIt ? (
-          // In a hit already played: just its chat.
-          <SwipePressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} accessibilityLabel="You’re in. Open the hit’s chat" onPress={(e) => { e.stopPropagation?.(); openChat(); }} style={({ pressed }) => [styles.button, styles.secondary, pressed && styles.buttonPressed]}>
-            <Ionicons name="chatbubble-ellipses-outline" size={16} color={colors.text} />
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.secondaryText}>Chat</Text>
-          </SwipePressable>
-        ) : full ? null : barred ? (wayIn ? (
-          <SwipePressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} accessibilityLabel={`${wayIn.label}: ${hit.forGroup?.name ?? 'the group'}. Only its members can join this hit`} onPress={(e) => { e.stopPropagation?.(); router.push(wayIn.href); }} style={({ pressed }) => [styles.button, styles.secondary, pressed && styles.buttonPressed]}>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.secondaryText}>{wayIn.label}</Text>
-          </SwipePressable>
-        ) : null) : (
-          <SwipePressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} disabled={busy} onPress={(e) => { e.stopPropagation?.(); void join(); }} style={({ pressed }) => [styles.button, styles.primary, PLAIN && styles.plainPrimary, busy && { opacity: 0.6 }, pressed && styles.buttonPressed]}>
-            {/* No boxes: the ink of every other main button, no green wash. */}
-            {PLAIN ? null : <BrandWash radius={buttonShape.smallRadius} curve />}
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.primaryText, PLAIN && styles.plainPrimaryText]}>{busy ? 'Joining…' : 'I’m in'}</Text>
-          </SwipePressable>
-        )}
+          {action}
+        </View>
       </View>
     </Press>
   );
@@ -364,7 +165,7 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
  */
 function CardTip({ tip, ready: asked, at, cardRef }: { tip: HitTip; ready: boolean; at?: string; cardRef: RefObject<View | null> }) {
   const ready = useShownAt(at) && asked;
-  // Seen once the card and the tip it will grow by both fit above the tab bar: I'm in (or "No one in yet") stays in sight under it.
+  // Seen once the card and the tip it will grow by both fit above the tab bar: I'm in stays in sight under it.
   const seen = useOnScreen(cardRef, ready && tipWaiting(tip), TIP_ROOM);
   // "We'll tell you when someone's in" answers the post just made, so it may follow another tip this visit.
   const shown = useTip(tip, ready && seen, tip === 'hit-posted');
@@ -376,111 +177,52 @@ function CardTip({ tip, ready: asked, at, cardRef }: { tip: HitTip; ready: boole
       pointer="down"
       inline
       on="page"
-      // Someone else's hit: at I'm in, on the right. Yours: at "No one in yet", on the left.
+      // Someone else's hit: at I'm in, on the right. Yours: at the room left, on the left.
       {...(tip === 'join-hit' ? { pointerRight: JOIN_POINTER, style: { alignItems: 'flex-end' as const } } : { pointerInset: 26, style: { alignItems: 'flex-start' as const } })}
     />
   );
 }
 /** From the card's right edge to the middle of I'm in, less half the pointer. */
-const JOIN_POINTER = 38;
+const JOIN_POINTER = 30;
 /** About what the tip adds to the card while it shows (TipBubble inline: its bubble, the pointer and the room round them). */
 const TIP_ROOM = 72;
-/** A face in the foot's line-up of who's in (26 until Dec 25). */
-const FACE = 40;
-
-/**
- * Who's in, in words, you first: "You’re in", "Sam is in", "You and Sam are
- * in", "Sam and 2 others are in". With `roomy` (a line of its own) three are
- * named: "Sam, Marcus and Priya are in". People this account is not shown
- * (hiddenJoins) are counted, never named: "2 players in" when none can be.
- */
-export function whoIsIn(people: { id: string; name: string }[], total: number, me: string | null, roomy = false): string {
-  if (!total) return 'No one in yet';
-  if (!people.length) return `${total} ${total === 1 ? 'player' : 'players'} in`;
-  const ordered = [...people].sort((a, b) => (a.id === me ? -1 : b.id === me ? 1 : 0));
-  const word = (u: { id: string; name: string }) => (u.id === me ? 'You' : u.name.split(' ')[0]);
-  const others = total - 1;
-  if (!others) return ordered[0].id === me ? 'You’re in' : `${word(ordered[0])} is in`;
-  if (others === 1 && ordered.length === 2) return `${word(ordered[0])} and ${word(ordered[1])} are in`;
-  if (roomy && others === 2 && ordered.length === 3) return `${word(ordered[0])}, ${word(ordered[1])} and ${word(ordered[2])} are in`;
-  return `${word(ordered[0])} and ${others} ${others === 1 ? 'other' : 'others'} are in`;
-}
+/** The poster's picture, under the time. */
+const POSTER = 44;
+/** A face among who else is in. */
+const FACE = 34;
 
 const styleDefinitions = StyleSheet.create({
-  card: { ...(LESS_AI_HITS ? { borderWidth: 1, borderColor: colors.border } : lift), gap: spacing.md, padding: spacing.lg, borderRadius: corner(20), backgroundColor: colors.surface },
+  card: { flexDirection: 'row', gap: spacing.md, ...(LESS_AI_HITS ? { borderWidth: 1, borderColor: colors.border } : lift), padding: spacing.lg, borderRadius: corner(20), backgroundColor: colors.surface },
   // A feed row (`flat`): the card's insides as they are, on the page itself, its words in the page's margins.
-  cardFlat: { borderWidth: 0, borderRadius: 0, backgroundColor: 'transparent', shadowOpacity: 0, elevation: 0, paddingHorizontal: 0, paddingVertical: spacing.lg },
+  cardFlat: { borderWidth: 0, borderRadius: 0, backgroundColor: 'transparent', shadowOpacity: 0, elevation: 0, paddingHorizontal: 0, paddingVertical: 18 },
   // `fill`: the slot's full height, the foot held to the bottom.
   cardFill: { flex: 1 },
+  // Wide enough for "12:30", so every card's words start on the same line down the list.
+  when: { minWidth: 72, alignItems: 'flex-start' },
+  time: { ...font('700'), fontSize: 26, lineHeight: 29, letterSpacing: -1.3, color: colors.text },
+  half: { ...typography.small, fontSize: 14, lineHeight: 18, color: colors.textMuted },
+  poster: { marginTop: 9, alignItems: 'center', maxWidth: 72 },
+  posterName: { ...typography.small, fontSize: 12.5, lineHeight: 16, color: colors.textMuted, marginTop: 4 },
+  what: { flex: 1, minWidth: 0 },
+  name: { ...font('700'), fontSize: 18, lineHeight: 24, letterSpacing: -0.5, color: colors.text, marginTop: 2 },
+  quiet: { color: colors.textMuted },
+  dim: { opacity: 0.6 },
+  place: { alignSelf: 'flex-start', maxWidth: '100%', flexShrink: 1, marginTop: 2 },
+  placeText: { ...typography.body, lineHeight: 20, letterSpacing: -0.15, color: colors.text },
+  setCourt: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: 6, marginBottom: 4 },
+  facts: { ...typography.small, fontSize: 14, lineHeight: 19, color: colors.textMuted, marginTop: 2 },
+  limit: { ...typography.small, ...font('500'), fontSize: 14, lineHeight: 19, color: colors.text, marginTop: 6 },
+  tip: { marginTop: spacing.sm },
+  foot: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: spacing.sm, rowGap: spacing.sm, paddingTop: 12 },
   footFill: { marginTop: 'auto' },
-  // From the top, so a name on two lines doesn't push the face down.
-  head: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
-  headWords: { flex: 1, minWidth: 0 },
-  // The last icon's drawing, not its 32pt square, ends at the page's margin.
-  whoRow: { flexDirection: 'row', alignItems: 'center', gap: 2, marginRight: -7 },
-  // 32 drawn, 44 to the finger; bare until pressed.
-  icon: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  iconPressed: { backgroundColor: colors.surfaceAlt },
-  whoPress: { flexShrink: 1, minWidth: 0 },
-  spacer: { flex: 1 },
-  who: { ...typography.body, ...font('500'), fontSize: 14, color: colors.textMuted },
-  whoMine: { color: colors.text },
-  // As Schedule a hit says it: heavy and tight.
-  when: { ...font('700'), fontSize: 21, lineHeight: 26, letterSpacing: -0.7, color: colors.text, marginTop: -3 },
-  nameRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: spacing.sm },
-  whenBeside: { ...font('500'), letterSpacing: -0.4, color: colors.textMuted },
-  whenQuiet: { color: colors.textMuted },
-  facts: { gap: spacing.sm },
-  place: { flexDirection: 'row', alignItems: 'center', gap: 10, alignSelf: 'flex-start', maxWidth: '100%' },
-  // Your flexible hit's place: Set court first, the town after it.
-  placeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  placeInRow: { alignSelf: 'center', flexShrink: 1 },
-  setCourt: { paddingHorizontal: 14 },
-  placeTile: { width: 26, height: 26, borderRadius: 8, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },
-  placeText: { ...typography.body, ...font('500'), color: colors.text, lineHeight: 20, letterSpacing: -0.15, flexShrink: 1 },
-  placeMiles: { ...typography.body, color: colors.textMuted, letterSpacing: 0 },
-  metaRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  details: { ...typography.small, color: colors.textMuted, flexShrink: 1 },
-  detailsFormat: { ...font('600'), color: colors.text },
-  note: { ...typography.body, color: colors.text, lineHeight: 21 },
-  audience: { gap: spacing.sm, padding: spacing.md, borderRadius: radius.lg, backgroundColor: colors.bgElevated },
-  audienceRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  audienceText: { ...typography.smallStrong, color: colors.brand, flex: 1 },
-  invitedText: { ...typography.small, color: colors.textMuted, flex: 1 },
-  faceSmall: { borderWidth: 1.5, borderColor: colors.bgElevated, borderRadius: 11 },
-  openNow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 36, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surface, ...lift },
-  openNowText: { ...typography.smallStrong, color: colors.text },
-  // The foot: who's in and the one thing to do. No line over it: the only lines are between one hit and the next.
-  foot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, paddingTop: spacing.xs },
-  joined: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1, minWidth: 0 },
+  room: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 38 },
   faces: { flexDirection: 'row', alignItems: 'center' },
   face: { borderWidth: 2, borderColor: colors.surface, borderRadius: FACE / 2 },
-  joinedText: { ...typography.small, color: colors.textMuted, flexShrink: 1 },
-  footWords: { flexShrink: 1, minWidth: 0, gap: 1 },
-  spots: { ...typography.smallStrong, fontSize: 14, lineHeight: 18, color: colors.text },
-  spotsFull: { color: colors.textMuted },
-  actions: { flexDirection: 'row', gap: spacing.sm },
-  // Your hit with people in it: who's in on the first line, the two buttons sharing the second.
-  // On a phone they fill it; on a computer's wide card they stop at 180 and sit at the right, where
-  // every other card's button is, rather than stretching into a bar.
-  footTwoLine: { flexDirection: 'column', alignItems: 'stretch', gap: spacing.md },
-  actionsTwoLine: { alignSelf: 'stretch', justifyContent: 'flex-end' },
-  // The chat takes the room left; the way out beside it, only its words'.
-  buttonWide: { flex: 1, maxWidth: 260 },
-  buttonTall: { minHeight: 42 },
-  // One button, three looks: the same height, border and label weight.
-  button: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: buttonShape.smallHeight, paddingHorizontal: 16, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, borderWidth: 1 },
+  spots: { ...typography.smallStrong, fontSize: 13.5, lineHeight: 18, color: colors.text },
+  button: { minHeight: 38, paddingHorizontal: 17, borderRadius: 19, borderWidth: 1.5, borderColor: colors.text, alignItems: 'center', justifyContent: 'center', marginLeft: 'auto' },
   buttonPressed: { transform: [{ scale: PRESS_SHRINK }] },
-  primary: { paddingHorizontal: 22, backgroundColor: colors.brand, borderColor: colors.brand, ...brandShadow },
-  primaryText: { ...typography.bodyStrong, color: colors.brandInk },
-  plainPrimary: { backgroundColor: colors.text, borderColor: colors.text, boxShadow: 'none', shadowOpacity: 0, elevation: 0 },
-  plainPrimaryText: { color: colors.bg },
-  secondary: { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
-  secondaryText: { ...typography.bodyStrong, color: colors.text },
-  // You're in: its chat is the next thing to do, in ink.
-  openChat: { backgroundColor: colors.text, borderColor: colors.text },
-  openChatText: { ...typography.bodyStrong, color: colors.bg },
-  // The way out, plain words beside the chat, with no box, in red (Dec 28, owner: "should still be a bit red").
-  quietButton: { backgroundColor: 'transparent', borderColor: 'transparent', paddingRight: 0, paddingLeft: spacing.md },
-  quietText: { ...typography.bodyStrong, color: colors.danger },
+  buttonText: { ...typography.bodyStrong, color: colors.text },
+  ink: { backgroundColor: colors.text },
+  inkText: { color: colors.bg },
+  busy: { opacity: 0.6 },
 });

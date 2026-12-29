@@ -2675,7 +2675,7 @@ const STEPS = [
     expect: [{ text: 'Your hit' }],
   },
   {
-    // Dec 28, owner: "Should be able to edit a hit". The pencil on your own hit opens it filled in; nothing to save until
+    // Dec 28, owner: "Should be able to edit a hit". Edit on your own hit opens it filled in; nothing to save until
     // something changes; saved, the sheet goes and a note says so.
     name: 'edit-hit',
     title: 'Your hit: edit it',
@@ -2693,7 +2693,7 @@ const STEPS = [
       await page.gone({ label: 'Edit your hit' });
     },
     // Which of your two hits is first depends on the time of day: the named one ("Pro league night") or the one just posted.
-    expect: [{ text: 'Your hit is changed' }, { text: 'Your hit' }, { text: /(^| )night$/ }],
+    expect: [{ text: 'Your hit is changed' }, { text: /(^| )night$/ }, { text: 'You' }],
     },
     {
     // Dec 28, owner: "I have an rrc group I should be able to send a hit to a groupchat": a group whose chat you are not in
@@ -2701,13 +2701,17 @@ const STEPS = [
     name: 'hit-to-group',
     title: 'Your hit: send it to a group',
     async run(page) {
-      await page.reveal({ label: 'Send this hit to a chat' }, 20000);
+      // The card is short (Dec 29): sending it on is on the hit's own page, a tap away.
+      await page.reveal({ text: /(^| )night$/ }, 20000);
+      await page.tap({ text: /(^| )night$/ });
+      await page.waitFor({ label: 'Send this hit to a chat' }, 20000);
       await page.tap({ label: 'Send this hit to a chat' });
       await page.tap({ label: 'JV team, group' });
       await page.tap({ text: 'Send' });
       await page.gone({ text: 'Send to' });
     },
     expect: [{ text: 'Sent to JV team' }],
+    after: async (page) => { await page.tap({ label: 'Go back' }); await page.gone({ label: 'Send this hit to a chat' }); },
     },
     {
     // Dec 28, owner: "to invite ppl it seems kinda hard to find ppl": the likeliest people with Invite in the sheet, and
