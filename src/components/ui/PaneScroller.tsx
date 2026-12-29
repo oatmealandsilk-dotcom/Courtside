@@ -340,6 +340,8 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
   // iPhone), never over its first words (Community's search box). `top`, not a transform: no layer or stacking
   // change for a section that is not being pulled (Screen does the same for a page that scrolls as a whole).
   const webPageStyle = useAnimatedStyle(() => ({ top: gap.value }));
+  // (The list form is stepped down by a box around it: in a browser a list never hears an animated style of its own.)
+  const steps = onRefresh && WEB ? webPageStyle : null;
   // REFRESH_LOOK 'new' in a browser: the plain spinner is there (and turning) only while the pull is open.
   const [webPullOpen, setWebPullOpen] = useState(false);
   useAnimatedReaction(() => WEB_PLAIN_PULL && gap.value > 0.5, (open, was) => { if (open !== was) runOnJS(setWebPullOpen)(open); }, []);
@@ -588,7 +590,7 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
 
   // The scroller's own setup, the same for the plain scroller and the list form (`list`).
   const scrollProps = {
-    style: [styles.flex, onRefresh && WEB ? webPageStyle : null],
+    style: [styles.flex, rows ? null : steps],
     // The auto-tester finds each section's scroller by this (scripts/smoke.mjs, community-swipe-still).
     testID: `pane-${memoryKey}`,
     // (The slim top: room enough under it for its whole change, even in a short section.)
@@ -628,6 +630,7 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
       }
     },
   };
+  const stepped = (children: React.ReactElement) => (WEB ? <Reanimated.View style={[styles.flex, steps]}>{children}</Reanimated.View> : children);
   const bodyColumn = column ? { width: '100%' as const, maxWidth: column, alignSelf: 'center' as const } : null;
 
   return (
@@ -638,7 +641,7 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
           // never virtualized), the rows under it drawn only near the screen. Asked to scroll by `scrollTo` as the plain
           // scroller is (an offset, here). Whether the section is on show reaches the rows too (loopShown).
           <PaneShownContext.Provider value={active}>
-            <Reanimated.FlatList
+            {stepped(<Reanimated.FlatList
               ref={(node: unknown) => {
                 list(node as never);
                 // The list itself (an older animated wrapper hands its inner one through getNode).
@@ -676,7 +679,7 @@ export function PaneScroller({ memoryKey, active, onRefresh, scrollRef, offsetY,
               initialNumToRender={4}
               maxToRenderPerBatch={4}
               windowSize={7}
-            />
+            />)}
           </PaneShownContext.Provider>
         ) : (
         <Reanimated.ScrollView
