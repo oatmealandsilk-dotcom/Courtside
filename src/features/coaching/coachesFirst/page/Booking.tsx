@@ -88,7 +88,7 @@ export function Booking({ coach, first, owner, paid }: { coach: Coach; first: st
               <View style={styles.words}>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name}>{s.title}</Text>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>{KIND_LABEL[s.kind]} · {s.kind === 'live-session' ? 'replies' : 'answered'} within {turnaround(s.turnaroundHours)}</Text>
-                {s.description ? <Fold open={on}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>{s.description}</Text></Fold> : null}
+                {s.description ? <Fold open={on} gap={1}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>{s.description}</Text></Fold> : null}
               </View>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.price}>{money(s.priceCents)}</Text>
               {bookable ? <PickGlyph on={on} kind="round" off={colors.borderStrong} /> : null}
@@ -120,8 +120,8 @@ export function Booking({ coach, first, owner, paid }: { coach: Coach; first: st
                 ) : null}
               </View>
             ) : null}
-            {error ? <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityLiveRegion="polite" style={[styles.small, styles.error]}>{error}</Text> : null}
-            {note ? <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityLiveRegion="polite" style={styles.small}>{note}</Text> : null}
+            <Fold open={!!error} gap={spacing.md}><Text maxFontSizeMultiplier={TextScale.CARD} accessibilityLiveRegion="polite" style={[styles.small, styles.error]}>{error}</Text></Fold>
+            <Fold open={!!note} gap={spacing.md}><Text maxFontSizeMultiplier={TextScale.CARD} accessibilityLiveRegion="polite" style={styles.small}>{note}</Text></Fold>
             <Button
               label={busy ? (video ? 'Uploading your video…' : 'Opening payment…') : `Continue to payment · ${money(shown.priceCents)}`}
               onPress={book}

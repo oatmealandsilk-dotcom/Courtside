@@ -95,7 +95,7 @@ export function CoachPage() {
 
   const first = firstOf(user.name, user.name);
   const owner = me === coach.userId;
-  // Blocked: no way to reach them from here, only the profile's own line saying so (••• still has Unblock).
+  // Blocked: no way to reach them from here, only the profile's own line saying so and Unblock (booking them waits for that too).
   const blocked = blockedIds.includes(user.id);
   const mine = coachingRequests
     .filter((r) => r.coachId === coach.id && r.userId === me && r.status !== 'awaiting-payment')
@@ -176,7 +176,7 @@ export function CoachPage() {
             ))}
           </>
         ) : null}
-        {owner || paid ? <Booking coach={coach} first={first} owner={owner} paid={paid} /> : null}
+        {owner || (paid && !blocked) ? <Booking coach={coach} first={first} owner={owner} paid={paid} /> : null}
         <Results results={coachResults.filter((r) => r.coachId === coach.id)} owner={owner} />
         <Reviews coachId={coach.id} first={first} reviews={reviews} canReview={canReview} rateRef={canReview ? rateRow : undefined} />
         {more.length ? (

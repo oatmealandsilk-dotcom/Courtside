@@ -480,7 +480,7 @@ const styleDefinitions = StyleSheet.create({
   followDot: { color: colors.textFaint, fontSize: 14 },
   buttons: { flexDirection: 'row', gap: 8, alignSelf: 'stretch', marginTop: 6 },
   blockedBox: {
-    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, alignSelf: 'stretch',
+    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, alignSelf: 'stretch', marginTop: 6,
     padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.bgElevated,
   },
   blockedText: { ...typography.small, color: colors.textMuted, flex: 1, lineHeight: 19 },

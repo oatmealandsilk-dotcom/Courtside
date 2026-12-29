@@ -5,7 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { FoldList } from '@/components/ui/Fold';
+import { Fold, FoldList } from '@/components/ui/Fold';
 import { FoldChevron } from '@/components/ui/FoldChevron';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { DayLead } from '@/components/tennis/ProfileParts';
@@ -361,19 +361,18 @@ export default function YourSessions() {
       ) : null}
 
       {/* 2. One "To do": tags waiting on your answer, then what your trackers picked up, as compact rows with quiet buttons. */}
-      {todo ? (
-        <>
-          <View style={styles.weekHead}>
-            <Text style={[styles.sectionTitle, styles.weekName]}>To do</Text>
-            <Text style={styles.weekHours}>{todo}</Text>
-          </View>
-          <PlainRows>
-            {/* Answered, a row folds out and the ones under it glide up (as Notifications). */}
-            <FoldList items={taggedYou} keyOf={(t) => t.id} render={(t, i) => <TaggedYou tag={t} tagger={users.find((u) => u.id === t.taggerId)!} line={i > 0} />} />
-            <FoldList items={waiting} keyOf={(a) => a.id} render={(a, i) => <Waiting activity={a} line={i > 0 || taggedYou.length > 0} />} />
-          </PlainRows>
-        </>
-      ) : null}
+      {/* (The last one answered, To do folds away whole, its heading with it: both used to go in one frame.) */}
+      <Fold open={todo > 0}>
+        <View style={styles.weekHead}>
+          <Text style={[styles.sectionTitle, styles.weekName]}>To do</Text>
+          <Text style={styles.weekHours}>{todo}</Text>
+        </View>
+        <PlainRows>
+          {/* Answered, a row folds out and the ones under it glide up (as Notifications). */}
+          <FoldList items={taggedYou} keyOf={(t) => t.id} render={(t, i) => <TaggedYou tag={t} tagger={users.find((u) => u.id === t.taggerId)!} line={i > 0} />} />
+          <FoldList items={waiting} keyOf={(a) => a.id} render={(a, i) => <Waiting activity={a} line={i > 0 || taggedYou.length > 0} />} />
+        </PlainRows>
+      </Fold>
 
       {/* 3. Your sessions, a week at a time. */}
       {groups.slice(0, shownWeeks).map(({ start, list }) => {

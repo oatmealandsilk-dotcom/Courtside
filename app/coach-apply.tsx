@@ -14,6 +14,7 @@ import { goBack } from '@/lib/goBack';
 import { useAndroidBack } from '@/lib/androidBack';
 import { useStillLoading } from '@/lib/useStillLoading';
 import { Button, Collapse, Field, Screen } from '@/components/ui';
+import { Fold } from '@/components/ui/Fold';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { ApplicationStatus } from '@/components/ApplicationStatus';
 import { useApp } from '@/store/AppContext';
@@ -242,7 +243,8 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
   };
 
   const last = step === STEPS.length - 1;
-  const error = (key: string) => (now[key] ? <Text style={styles.fieldError}>{now[key]}</Text> : null);
+  // Each red line opens under its box and folds away once it is put right, the boxes gliding (they jumped down in one frame).
+  const error = (key: string, gap = 0) => <Fold open={!!now[key]} gap={gap}><Text accessibilityLiveRegion="polite" style={styles.fieldError}>{now[key]}</Text></Fold>;
 
   return (
     <KeyboardAvoidingView style={[styles.root, { paddingTop: insets.top + spacing.sm }]} behavior={Platform.OS === 'web' ? undefined : 'padding'}>
@@ -293,7 +295,7 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
                   <Text style={styles.ratingTitle}>Universal Tennis Rating</Text>
                 </View>
                 <Field label="Your UTR profile link" value={utrLink} onChangeText={setUtrLink} autoCapitalize="none" keyboardType="url" />
-                {error('utrLink')}
+                {error('utrLink', spacing.md)}
                 <Field label="Your UTR (optional)" value={utr} onChangeText={setUtr} keyboardType="decimal-pad" />
                 {isUtrLink(utrLink) ? <LinkCheck url={asLink(utrLink)} styles={styles} /> : null}
               </View>
@@ -303,11 +305,11 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
                   <Text style={styles.ratingTitle}>USTA NTRP rating</Text>
                 </View>
                 <Field label="Your USTA rating page link" value={ntrpLink} onChangeText={setNtrpLink} autoCapitalize="none" keyboardType="url" />
-                {error('ntrpLink')}
+                {error('ntrpLink', spacing.md)}
                 <Field label="Your NTRP (optional)" value={ntrp} onChangeText={setNtrp} keyboardType="decimal-pad" />
                 {isUstaLink(ntrpLink) ? <LinkCheck url={asLink(ntrpLink)} styles={styles} /> : null}
               </View>
-              {error('rating')}
+              {error('rating', spacing.lg)}
               {/* The answer folds open with a smooth height change and the arrow turns (Oct 22 sweep). */}
               <View>
                 <Pressable accessibilityRole="button" accessibilityState={{ expanded: whereOpen }} onPress={() => setWhereOpen((o) => !o)} style={({ pressed }) => [styles.where, pressed && { opacity: 0.6 }]}>
@@ -358,7 +360,7 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
                     );
                   })}
                 </View>
-                {error('specialties')}
+                {error('specialties', spacing.sm)}
               </View>
               <Field label="Current clients (optional)" value={clients} onChangeText={setClients} multiline minHeight={70} />
             </>
@@ -418,7 +420,7 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
               <Text style={styles.agree}>
                 By applying you agree to identity verification and the Terms of Use. Coaching on CourtSide is free.
               </Text>
-              {sendError ? <Text style={styles.fieldError}>{sendError}</Text> : null}
+              <Fold open={!!sendError} gap={spacing.lg}><Text accessibilityLiveRegion="polite" style={styles.fieldError}>{sendError}</Text></Fold>
             </>
           ) : null}
         </Animated.View>
