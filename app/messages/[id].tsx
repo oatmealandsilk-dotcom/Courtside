@@ -3123,7 +3123,7 @@ function ReactionChip({ emoji, count, mine, fresh, onPress, style }: {
       <Press reach={false} onPress={onPress} accessibilityRole="button" hitSlop={CHIP_SLOP}
         accessibilityLabel={`${emoji} ${count}${mine ? ', yours' : ''}. Show who reacted`} style={CHIP_AREA}>
         <View style={style}>
-          <Text style={{ fontSize: 13 }}>{emoji}{count > 1 ? ` ${count}` : ''}</Text>
+          <Text style={{ ...font('500'), fontSize: 13, color: colors.text }}>{emoji}{count > 1 ? ` ${count}` : ''}</Text>
         </View>
       </Press>
     </Animated.View>
@@ -3281,9 +3281,9 @@ const styleDefinitions = StyleSheet.create({
   menuLabel: { ...typography.body, color: colors.text },
   editBar: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg + 4, paddingTop: spacing.xs, paddingBottom: 2, maxWidth: 700, width: '100%', alignSelf: 'center' },
   editLabel: { ...typography.smallStrong, color: colors.brand, flex: 1 },
-  // Leaves room for the chip that hangs off the bottom of the bubble.
-  bubbleWrapReacted: { marginBottom: 15 },
-  reactions: { position: 'absolute', bottom: -15, flexDirection: 'row', gap: 3, zIndex: 2 },
+  // Leaves room for the chip that hangs off the bottom of the bubble: over its bottom edge, never over the last line's words.
+  bubbleWrapReacted: { marginBottom: 17 },
+  reactions: { position: 'absolute', bottom: -17, flexDirection: 'row', gap: 3, zIndex: 2 },
   reactionsMine: { left: 10 },
   reactionsTheirs: { right: 10 },
   // Under a card or a voice note: a small row of their own, tucked up against it.

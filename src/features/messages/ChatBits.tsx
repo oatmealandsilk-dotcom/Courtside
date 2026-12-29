@@ -505,7 +505,7 @@ const styleDefinitions = StyleSheet.create({
   quoteText: { ...font('400'), fontSize: 13.5, lineHeight: 18, color: colors.textMuted, flexShrink: 1 },
   quoteTextMine: { color: colors.brandInk },
   quoteGone: { fontStyle: 'italic' },
-  replyBar: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginHorizontal: spacing.md + 4, marginTop: spacing.xs, marginBottom: 2, maxWidth: 700, alignSelf: 'stretch' },
+  replyBar: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md + 4, marginTop: spacing.xs, marginBottom: 2, maxWidth: 700, width: '100%', alignSelf: 'center' },
   replyBarEdge: { width: 3, alignSelf: 'stretch', borderRadius: 2, backgroundColor: colors.brand },
   replyBarWords: { flex: 1, minWidth: 0, paddingVertical: 2 },
   replyBarTitle: { ...font('400'), fontSize: 12.5, lineHeight: 16, color: colors.textMuted },
