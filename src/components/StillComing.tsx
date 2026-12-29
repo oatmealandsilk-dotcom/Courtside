@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { router } from 'expo-router';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 
 import { CourtSpinner } from '@/components/CourtSpinner';
@@ -6,6 +7,7 @@ import { TextAction } from '@/components/plain/Plain';
 import { Press } from '@/components/Press';
 import { leaveGently } from '@/components/SignOutCurtain';
 import { EmptyState } from '@/components/ui';
+import { leaveOnPurpose } from '@/features/guest/leaving';
 import { useLoadFailed } from '@/lib/useStillLoading';
 import { useApp } from '@/store/AppContext';
 import { colors, font, spacing, typography } from '@/theme';
@@ -41,6 +43,9 @@ export function StillComing({ onDark }: { onDark?: boolean }) {
 export function AccountAway() {
   const failed = useLoadFailed();
   const { actions } = useApp();
+  // A wait this long may be a connection that never answers: logging out is offered then too.
+  const [long, setLong] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setLong(true), 8000); return () => clearTimeout(t); }, []);
   const cover = useRef<View>(null);
   // The website: the page under it takes no keys and is not read out. (On a phone the cover is a modal to VoiceOver.)
   useEffect(() => {
@@ -53,7 +58,7 @@ export function AccountAway() {
   return (
     <View ref={cover} accessibilityViewIsModal style={[StyleSheet.absoluteFill, styles.over, { backgroundColor: colors.bg }]}>
       <StillComing />
-      {failed ? <View style={styles.out}><TextAction label="Log out" onPress={() => leaveGently(() => actions.signOut())} /></View> : null}
+      {failed || long ? <View style={styles.out}><TextAction label="Log out" onPress={() => leaveGently(() => { leaveOnPurpose('/sign-in'); actions.signOut(); router.replace('/sign-in'); })} /></View> : null}
     </View>
   );
 }

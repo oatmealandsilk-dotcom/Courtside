@@ -3681,9 +3681,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     void saveSnapshot(me, { ...snapshotOf(s, me), ...(base === null ? null : { settingsBase: base }) });
   }, []);
   keepCopyRef.current = keepCopy;
+  /** Counts each time an account leaves this device: a load of it still running then is let go, never put on screen. */
+  const leftAccount = useRef(new Map<ID, number>());
+  const timesLeft = (me: ID) => leftAccount.current.get(me) ?? 0;
+  const noteLeft = (me: ID) => { leftAccount.current.set(me, timesLeft(me) + 1); };
   /** The copy goes (logging out, the account deleted), and the next one is written whatever was kept before. */
   // (And setup's answers still waiting for the server, setupUnsaved: nothing of the account stays on the device.)
-  const dropCopy = useCallback((me: ID) => { copyKept.current = null; void clearSnapshot(me); void forgetSetupUnsaved(me); }, []);
+  const dropCopy = useCallback((me: ID) => { noteLeft(me); copyKept.current = null; void clearSnapshot(me); void forgetSetupUnsaved(me); }, []);
 
   // The newest notification time the server itself gave (the open's load and
   // the catch-ups below), for catching up from. Never one this phone filed for
@@ -3824,6 +3828,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // The last load that brought everything: whose, and when.
   const wholeLoad = useRef<{ me: ID; at: number } | null>(null);
   const fetchAndMerge = useCallback(async (me: ID, email?: string | null) => {
+    const leftThen = timesLeft(me);
+    const left = () => timesLeft(me) !== leftThen;
     // Your settings as the server was known to have them when the load that landed set off.
     let keptThen = settingsKept.current;
     // And what this phone held then, so anything done here while it loads is told apart (store/sinceLoad).
@@ -3848,7 +3854,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           // (found in review, Oct 20). The reload on the next token refresh picks it up.
           // Given up for want of an answer (lib/supabase's 30 seconds): two tries of those are a minute on the bare logo,
           // so "Try again" comes then rather than after four.
-          if (attempt >= (gaveUpWaiting(e) ? 1 : 3)) throw e;
+          if (left() || attempt >= (gaveUpWaiting(e) ? 1 : 3)) throw e;
           await new Promise((r) => setTimeout(r, 700 * 2 ** attempt));
         }
       }
@@ -3856,6 +3862,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // Dec 15): the answers are laid over that, so setup is not run again, and are sent again (below, by themselves).
       // The server set up meanwhile (another phone, a later save that went through): it has them, and they go here.
       const heldSetup = await setupKept;
+      if (left()) return false;
       const serverSelf = heldSetup ? data.users.find((u) => u.id === me) : undefined;
       if (heldSetup && serverSelf?.profile.onboardedAt) void forgetSetupUnsaved(me);
       else if (heldSetup && serverSelf) data = { ...data, users: data.users.map((u) => (u.id === me ? { ...u, profile: { ...u.profile, ...heldSetup } } : u)) };
@@ -3940,6 +3947,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (who) rememberAccount({ id: me, handle: who.handle, name: who.name, avatarUrl: who.avatarUrl }).then((savedAccounts) => setState(withAccounts(savedAccounts)));
       return true;
     } catch (err) {
+      if (left()) return false;
       // A later load that fails (a pull-to-refresh on a weak signal) leaves a
       // working session exactly as it was: what is on screen stays, the live
       // updates keep running, and the next pull simply tries again. Marking
@@ -3976,12 +3984,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // a later ask starts its own (coming back to the app after an offline open,
   // say). Someone asking to try again (a pull, Try again) always starts a
   // fresh one (`fresh`), as before.
-  const loading = useRef<{ me: ID; run: Promise<boolean>; at: number } | null>(null);
+  const loading = useRef<{ me: ID; run: Promise<boolean>; at: number; left: number } | null>(null);
   const loadRemote = useCallback((me: ID, email?: string | null, fresh = false): Promise<boolean> => {
     const running = loading.current;
-    if (!fresh && running?.me === me && Date.now() - running.at < 5000) return running.run;
+    // (Not one from before this account was logged out: signed in to again, it starts its own.)
+    const left = timesLeft(me);
+    if (!fresh && running?.me === me && running.left === left && Date.now() - running.at < 5000) return running.run;
     const run: Promise<boolean> = fetchAndMerge(me, email).finally(() => { if (loading.current?.run === run) loading.current = null; });
-    loading.current = { me, run, at: Date.now() };
+    loading.current = { me, run, at: Date.now(), left };
     return run;
   }, [fetchAndMerge]);
   loadAgain.current = (me, email) => loadRemote(me, email, true);
@@ -4086,6 +4096,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         void loadRemote(id, email).then((ok) => { if (!ok && !cancelled && !stateRef.current.remoteLoaded && stateRef.current.currentUserId === id) void loadRemote(id, email); });
       }
       if (event === 'SIGNED_OUT') {
+        if (stateRef.current.currentUserId) noteLeft(stateRef.current.currentUserId);
         // Truly signed out (the session was ended, here or from another phone): this
         // iPhone's own "Workout detected" alerts stop too (build 15, workoutWatch).
         void stopWorkoutWatch();
@@ -4635,7 +4646,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!me || !isSupabaseConfigured) return;
     setState((prev) => ({ ...prev, error: null }));
     // (A login that can't be read just now is no reason to stop: the load itself says whether it worked.)
+    const leftThen = timesLeft(me);
     const session = await supabase!.auth.getSession().then(({ data }) => data.session, () => null);
+    // The login had ended (found out just now): signed out, and nothing to load.
+    if (timesLeft(me) !== leftThen) return;
     await loadRemote(me, session?.user.email, true);
   }, [loadRemote]);
   /** Emails a link that signs the person in so they can set a new password. */
