@@ -31,6 +31,7 @@ import * as demoApi from '@/data/api';
 import { cityBoardOn } from '@/features/cityBoard/flag';
 import { BLOCKED_WORDS_NOTE, CHAT_PHOTO_UNREADABLE, REVIEW_NOTE_MAX, UPLOAD_LIMIT_REACHED, auth as remoteAuth, fetchRemote, isLocalMedia, ratingGateIsLive, onWordsRefused, queueFeedSignal, remote, uploadChatPhoto, uploadFirstFrame, uploadMedia, emptyProfile, type AccountInfo, type GroupRefusal, type AdminReport, type ModerationResult, type ReviewAskResult, type ReportedChat, type ReportedItem, type ReportedItemKind, type ReportEvidence, type FeedSignal, type SiteFeedback, type WaitlistEntry, type BetaInviteStatus, type FirstDayStats, type FirstMove, type NewPlayer, type PinnedQuestion, type HandleStatus, type InviteCodeResult, type InviteMatch, type InvitePreview, type LoadedData, type MyInviter, type RemoteData, type UserState, standInName } from '@/data/remote';
 import { clearCardShots, dropPeopleShots, forgetPlaces } from '@/components/map/cardShot';
+import { useToday } from '@/components/tennis/month/useDays';
 import { clearSnapshot, markSnapshotOpened, markSnapshotOpening, readMapCopy, readSnapshot, saveMapCopy, saveSnapshot, snapshotFailedBefore } from '@/data/snapshot';
 import { comingBack } from '@/store/comingBack';
 import { Doing, coachThreadOver, copiedDrafts, heldNow, keepDoneHere, settleCopied, type Held } from '@/store/sinceLoad';
@@ -4455,7 +4456,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // Streak reminders off (Settings → Notifications): 0 takes away one already set.
     const t = setTimeout(() => { void planStreakReminder(state.prefs.pushStreak ? streakAtRisk(me, state.sessions, state.posts, state.stories) : 0); }, 1500);
     return () => clearTimeout(t);
-  }, [state.currentUserId, state.sessions, state.posts, state.stories, state.users, state.remoteLoaded, state.snapshotShown, state.prefs.pushStreak]);
+  }, [state.currentUserId, state.sessions, state.posts, state.stories, state.users, state.remoteLoaded, state.snapshotShown, state.prefs.pushStreak, today]);
 
   // The account here has gone (logged out, deleted, ended from another device) or another took its place: the reminders this
   // phone set for it go too, and the phone's alerts address if it is still on it. Never on an open with nobody here yet.
@@ -4473,6 +4474,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // others see beside your name (migration 134): once the full load is in,
   // and again whenever logging, posting or deleting changes it. It is checked
   // against what the server holds as far as this phone knows: what the last
+  // Again when the day changes with the app open: a missed day ends the streak, and each day has its own reminder.
+  const today = useToday();
   // full load (or pull to refresh) brought down, then whatever each send that
   // went through put there. Skipped only when others would already see the
   // same: the same number and day, or no flame either way (under 3 days).

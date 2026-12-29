@@ -31,6 +31,7 @@ import { useTrackerHelp } from '@/features/activity/trackerHelp';
 import { TextScale, colors, radius, spacing, surfaceColorFor, typography, buttonShape } from '@/theme';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import Svg, { Line, Rect } from 'react-native-svg';
+import { useToday } from '@/components/tennis/month/useDays';
 import { HitGlyph } from '@/components/HitGlyph';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { isDesktopBrowser } from '@/lib/browserDevice';
@@ -691,6 +692,7 @@ function NotificationsBody() {
 
   // Snapshot on first render so rows do not lose their tint as we mark them read.
   const groups = useMemo<Group[]>(() => {
+  const today = useToday();
     const byTarget = new Map<string, Group>();
     // More than three workouts found in one go: one row for them all (features/activity/found).
     // Put together again once your sessions load: a copy of one folds into it, one WHOOP took back is left out.
@@ -760,9 +762,9 @@ function NotificationsBody() {
       || (waiting ? Number(waiting.has(b.key)) - Number(waiting.has(a.key)) : 0)
       || Date.parse(b.createdAt) - Date.parse(a.createdAt));
     // Deliberately keyed on length only: re-grouping on every row marked read is
-    // not needed (the tint is kept above either way).
+    // not needed (the tint is kept above either way). And on the day: "Today" is yesterday's after midnight.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mine.length, followRequests.length, detectedActivities.length, onRow]);
+  }, [mine.length, followRequests.length, detectedActivities.length, onRow, today]);
 
   // The post each row is about, small on the right the way Instagram's inbox
   // shows it, so "liked your clip" says which clip. Posts the app hasn't

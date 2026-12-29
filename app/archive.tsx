@@ -78,7 +78,8 @@ export default function Archive() {
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
   const counts: Record<Tab, number> = { stories: myStories.length, posts: myPosts.length };
 
-  const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  // The year too when it is not this one: posts and Instants stay here for years.
+  const day = (iso: string) => { const d = new Date(iso); return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' as const } : {}) }); };
 
   const instants = (
     // Keyed, so a browser builds each section afresh rather than handing one
