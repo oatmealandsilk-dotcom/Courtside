@@ -152,7 +152,7 @@ export function SwipeSurface({ children, onSwipe, onCommit, onDragTo, onProgress
   const pan = useMemo(() => {
     return Gesture.Pan()
       .manualActivation(true)
-      .onTouchesDown((e) => {
+      .onTouchesDown((e, state) => {
         'worklet';
         const touch = e.allTouches[0];
         if (!touch) return;
@@ -161,18 +161,22 @@ export function SwipeSurface({ children, onSwipe, onCommit, onDragTo, onProgress
         startY.value = touch.y;
         down.value = { x: touch.absoluteX, y: touch.absoluteY, at: Date.now() };
         lastDirection.value = 0;
+        if (onStrip(touch.absoluteX, touch.absoluteY, down.value.at)) state.fail();
       })
       .onTouchesMove((e, state) => {
         'worklet';
         const touch = e.allTouches[0];
         if (!touch) return;
+        // On a post's photos: theirs, given up before the finger has gone the 10 points or so at which iPhone would call
+        // this a drag and shut the photos' own scrolling out (so not left to the distance below).
+        if (onStrip(down.value.x, down.value.y, down.value.at)) { state.fail(); return; }
         const dx = touch.x - startX.value;
         const dy = touch.y - startY.value;
         const c = config.value;
         if (Math.abs(dx) > activationDistance(c.depth) && Math.abs(dx) > Math.abs(dy) * 1.4) {
           const handedOff = (c.delegateRight && dx > 0) || (c.delegateLeft && dx < 0);
           // A deeper surface that already owns this finger keeps it.
-          if (!c.enabled || locked.value || busy.value || handedOff || claimedDepth.value > c.depth + 1 || onStrip(down.value.x, down.value.y, down.value.at)) state.fail();
+          if (!c.enabled || locked.value || busy.value || handedOff || claimedDepth.value > c.depth + 1) state.fail();
           else if (waitsForDeeper(c.depth) && !armed.value) armed.value = true;
           else { claimedDepth.value = c.depth + 1; state.activate(); }
         } else if (Math.abs(dy) > 12) {

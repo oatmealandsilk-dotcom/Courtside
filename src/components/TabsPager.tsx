@@ -257,7 +257,7 @@ export function TabsPager({ pathname }: { pathname: string }) {
   const pan = useMemo(() => {
     const swipe = Gesture.Pan()
       .manualActivation(true)
-      .onTouchesDown((e) => {
+      .onTouchesDown((e, state) => {
         'worklet';
         const t = e.allTouches[0];
         if (!t) return;
@@ -266,16 +266,20 @@ export function TabsPager({ pathname }: { pathname: string }) {
         startY.value = t.y;
         down.value = { x: t.absoluteX, y: t.absoluteY, at: Date.now() };
         runOnJS(nearCaughtUp)();
+        if (onStrip(t.absoluteX, t.absoluteY, down.value.at)) state.fail();
       })
       .onTouchesMove((e, state) => {
         'worklet';
         const t = e.allTouches[0];
         if (!t) return;
+        // On a post's photos: theirs, given up before the finger has gone the 10 points or so at which iPhone would call
+        // this a drag and shut the photos' own scrolling out (so not left to the distance below).
+        if (onStrip(down.value.x, down.value.y, down.value.at)) { state.fail(); return; }
         const dx = t.x - startX.value;
         const dy = t.y - startY.value;
         if (Math.abs(dx) > activationDistance(0) && Math.abs(dx) > Math.abs(dy) * 1.4) {
           // A section swipe inside the tab may already own this finger.
-          if (!enabled.value || locked.value || claimedDepth.value > 1 || onStrip(down.value.x, down.value.y, down.value.at)) state.fail();
+          if (!enabled.value || locked.value || claimedDepth.value > 1) state.fail();
           else if (waitsForDeeper(0) && !armed.value) armed.value = true;
           else { claimedDepth.value = 1; state.activate(); }
         } else if (Math.abs(dy) > 12) {

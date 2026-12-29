@@ -293,7 +293,7 @@ export function SectionPager({ index, panes, onIndex, onLand, progress, depth = 
     // reached neither row, and lifting the finger on a clip in Discover's Posts opened the reel
     // (Nov 29).
     .simultaneousWithExternalGesture(tabRowPan)
-    .onTouchesDown((e) => {
+    .onTouchesDown((e, state) => {
       'worklet';
       const t = e.allTouches[0];
       if (!t) return;
@@ -304,11 +304,15 @@ export function SectionPager({ index, panes, onIndex, onLand, progress, depth = 
       startScreenY.value = t.absoluteY;
       downAt.value = Date.now();
       frozen.value = false;
+      if (onStrip(t.absoluteX, t.absoluteY, downAt.value)) state.fail();
     })
     .onTouchesMove((e, state) => {
       'worklet';
       const t = e.allTouches[0];
       if (!t) return;
+      // On a post's photos: theirs, given up before the finger has gone the 10 points or so at which iPhone would call
+      // this a drag and shut the photos' own scrolling out (so not left to the distance below).
+      if (onStrip(startScreenX.value, startScreenY.value, downAt.value)) { state.fail(); return; }
       const dx = t.x - startX.value;
       const dy = t.y - startY.value;
       const c = config.value;
@@ -322,7 +326,7 @@ export function SectionPager({ index, panes, onIndex, onLand, progress, depth = 
         // tabRowPan, so this is where that is decided.)
         const claim = claimedDepth.value;
         const taken = claim > c.depth + 1 || (claim > 0 && claim < c.depth + 1);
-        if (!c.enabled || locked.value || handedOff || taken || onStrip(startScreenX.value, startScreenY.value, downAt.value)) state.fail();
+        if (!c.enabled || locked.value || handedOff || taken) state.fail();
         else if (blocked && blocked.value) {
           // Held: this pager takes the drag so the tab row above cannot (it stands down for a
           // deeper claim), and moves nothing with it (see onStart and onUpdate).
