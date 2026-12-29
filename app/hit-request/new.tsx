@@ -31,7 +31,7 @@ import { Fold, useFoldTogether } from '@/components/ui/Fold';
 import { HeightGlide } from '@/components/ui/HeightGlide';
 import { CourtHeader, CourtStrip, FlexibleRow, brandOn, FormRowE, GamePick, GroupsLine, HalfSwitch, HereHint, HourGrid, PillsE, StepperE, WeekRow, WhenHeading } from '@/components/hits/HitFormE';
 import { CourtTop, useCourtTop } from '@/components/hits/CourtTop';
-import { GAME_OPTIONS, JoinInstead, LINE_MS, Line, PickRow, PlayersRow, Row, WhenPanel, WhereList, levelOptions, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
+import { CourtClock, GAME_OPTIONS, JoinInstead, LINE_MS, Line, PickRow, PlayersRow, Row, WhenPanel, WhereList, levelOptions, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
 import { anytimeOn, dayMoment, isAnytime } from '@/features/hits/anytime';
 import { HitNameField } from '@/components/hits/HitNameField';
 import { HIT_UP_MS, HitUp } from '@/components/hits/HitUp';
@@ -863,6 +863,7 @@ export default function NewHit() {
                   title={whenTitle.replace(' at ', ', ')} nudged={nudged === 'when'}>
                   <WhenPanel days={dayItems} day={Math.max(0, day - dayOffset)} onDay={onDay} times={timeItems} time={Math.max(0, times1.indexOf(mins))} onTime={onTime} timeMin={timeMin} anytime={anytime} onAnytime={onAnytime} />
                 </Line>
+                <CourtClock startsAt={start.toISOString()} place={place} />
                 <Line name="Where" state={lineState('where')} together={together} onToggle={() => toggle('where')} onLayout={placed('where')}
                   title={whereTitle} nudged={nudged === 'where'}>
                   {farLine ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowHint}>{farLine}</Text> : null}

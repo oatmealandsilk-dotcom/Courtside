@@ -19,6 +19,7 @@ import { useUpToday } from '@/components/UpToday';
 import type { HitRequest } from '@/data/types';
 import { savedSpots, spotsFor, spotsWords } from '@/features/hits/audience';
 import { groupBars, groupWayIn } from '@/features/hits/groupHit';
+import { hitWhenHere } from '@/features/hits/courtClock';
 import { FORMAT_LABEL, hitShort, levelText } from '@/features/hits/format';
 import { useJoinHit } from '@/features/hits/useJoinHit';
 import { countLabel } from '@/features/places/court';
@@ -295,14 +296,14 @@ function HitAction({ hit, wide = false }: { hit: HitRequest; wide?: boolean }) {
     return wayIn ? <InkButton small={!wide} label={wayIn.label} accessibilityLabel={`${wayIn.label}: only ${hit.forGroup?.name ?? 'the group'} can join this hit`} onPress={() => router.push(wayIn.href)} style={wide ? styles.heroButton : undefined} />
       : <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.stateQuiet, wide && styles.heroFull]}>{wide ? 'Only their group can join' : 'Group only'}</Text>;
   }
-  return <InkButton small={!wide} label="I’m in" loading={busy} accessibilityLabel={`I’m in: ${hitShort(hit.startsAt)}`} onPress={() => { void join(); }} style={wide ? styles.heroButton : undefined} />;
+  return <InkButton small={!wide} label="I’m in" loading={busy} accessibilityLabel={`I’m in: ${hitWhenHere(hit)}`} onPress={() => { void join(); }} style={wide ? styles.heroButton : undefined} />;
 }
 
 /** One open hit as a row on a hairline: when, then what (and where, for one at another court), and I'm in at its end. */
 function HitRow({ hit, away, first = false, fresh = false }: { hit: HitRequest; away?: HitNear; first?: boolean; fresh?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const { what } = useHitWords(hit);
-  const when = hitShort(hit.startsAt);
+  const when = hitWhenHere(hit);
   return (
     <View style={[styles.row, !first && styles.rowRule, fresh && styles.rowFresh]}>
       <Pressable accessibilityRole="link" accessibilityLabel={`Open hit: ${[when, away ? `${away.spot.name}, ${formatMiles(away.miles)}` : null, what].filter(Boolean).join(', ')}`} onPress={() => router.push(`/hit-request/${hit.id}`)} style={({ pressed }) => [styles.rowWords, pressed && styles.dim]}>
@@ -324,8 +325,8 @@ function NextHit({ hits, first, onPost, courtName }: { hits: HitRequest[]; first
   return (
     <View style={styles.hero}>
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.label}>{hits.length === 1 ? 'Open hit here' : `${hits.length} open hits here`}</Text>
-      <Pressable accessibilityRole="link" accessibilityLabel={`Open hit: ${hitShort(hit.startsAt)}, ${what}`} onPress={() => router.push(`/hit-request/${hit.id}`)} style={({ pressed }) => [styles.heroWords, pressed && styles.dim]}>
-        <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.heroWhen} numberOfLines={1}>{hitShort(hit.startsAt)}</Text>
+      <Pressable accessibilityRole="link" accessibilityLabel={`Open hit: ${hitWhenHere(hit)}, ${what}`} onPress={() => router.push(`/hit-request/${hit.id}`)} style={({ pressed }) => [styles.heroWords, pressed && styles.dim]}>
+        <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.heroWhen} numberOfLines={2}>{hitWhenHere(hit)}</Text>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.heroWhat} numberOfLines={2}>{what}</Text>
       </Pressable>
       <HitAction hit={hit} wide />

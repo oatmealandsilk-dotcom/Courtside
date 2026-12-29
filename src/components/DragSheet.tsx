@@ -5,6 +5,7 @@ import { Pressable } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, KeyboardState, ReduceMotion, runOnJS, useAnimatedKeyboard, useAnimatedReaction, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming, type AnimatedKeyboardInfo, type SharedValue } from 'react-native-reanimated';
+import { catchSecondTap } from '@/components/ConfirmHost';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { colors, radius } from '@/theme';
 import { Wash } from '@/components/Wash';
@@ -539,6 +540,8 @@ function PlainSheet({
   useEffect(() => {
     if (closeSignal === closeCount.current) return;
     closeCount.current = closeSignal;
+    // Closed by a button in it: the second tap of a double tap lands on nothing, never on what the page has under that button.
+    if (!closing.value) catchSecondTap(PLAIN_CLOSE_MS);
     dismiss();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [closeSignal]);

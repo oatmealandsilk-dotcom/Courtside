@@ -9,6 +9,7 @@ import type { HitRequest } from '@/data/types';
 import { EVERYONE_FRIENDS_LINE, spotsFor } from '@/features/hits/audience';
 import { groupBars } from '@/features/hits/groupHit';
 import { anytimeOn } from '@/features/hits/anytime';
+import { otherClockLine } from '@/features/hits/courtClock';
 import { FORMAT_LABEL, daysAhead, hitShort } from '@/features/hits/format';
 import { markJustPosted } from '@/features/hits/hitTips';
 import { useJoinHit } from '@/features/hits/useJoinHit';
@@ -113,6 +114,8 @@ export function useQuickHit({ place, here, onPosted, onCancel, onMore }: { place
       setSaving(false);
     }
   };
+  // A court in another time zone: the times above are the phone's own.
+  const courtClock = otherClockLine(start.toISOString(), place);
   const levelWords = rating ? `Around ${rating.toFixed(1)}, your level` : 'Any level';
   const body = (
     <View style={styles.wrap}>
@@ -126,6 +129,7 @@ export function useQuickHit({ place, here, onPosted, onCancel, onMore }: { place
       <ChipStrip<number | 'other'> soft inCard reveal label="Start time" value={hour} onChange={pickTime}
         options={[...timesFor(day).map((h) => ({ value: h as number | 'other', label: hourWords(h) })), { value: ANYTIME, label: 'Anytime', a11y: 'Anytime that day' }, { value: 'other', label: 'Other time…', a11y: 'Other time: opens the full hit form' }]} />
       <Chips soft fill label="Game" value={format} onChange={pickFormat} options={FORMATS.map((f) => ({ value: f, label: FORMAT_LABEL[f] }))} />
+      {courtClock ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.fine} accessibilityLiveRegion="polite">{courtClock}</Text> : null}
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.fine}>{`${levelWords} · ${format === 'doubles' ? '3 players' : '1 player'} needed${teen ? `. ${EVERYONE_FRIENDS_LINE}` : ''}`}</Text>
       {twin ? <Twin hit={twin} /> : null}
       {error ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.error} accessibilityLiveRegion="polite">{error}</Text> : null}

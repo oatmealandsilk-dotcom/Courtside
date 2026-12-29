@@ -12,6 +12,7 @@ import { InkButton } from '@/components/plain/Plain';
 import type { HitAudience, HitRequest, User } from '@/data/types';
 import { dayMoment, isAnytime } from '@/features/hits/anytime';
 import { AUDIENCES, EVERYONE_FRIENDS_LINE, MAX_SPOTS, spotsFor } from '@/features/hits/audience';
+import { otherClockLine } from '@/features/hits/courtClock';
 import { FORMAT_LABEL, daysAhead, hitShort, levelText } from '@/features/hits/format';
 import { useJoinHit } from '@/features/hits/useJoinHit';
 import { clockWords } from '@/features/players/openToHit';
@@ -80,6 +81,16 @@ export function Line({ name, says, title, big = false, state, together, onToggle
       </Collapse>
     </View>
   );
+}
+
+/**
+ * Under the time, only for a court in another time zone: whose clock it is, and what the court's says then. The time picked is
+ * the phone's own, so someone planning a hit for a trip would otherwise be hours off without a word.
+ */
+export function CourtClock({ startsAt, place }: { startsAt: string; place: HitRequest['place'] | null | undefined }) {
+  const styles = useThemedStyles(styleDefinitions);
+  const words = otherClockLine(startsAt, place);
+  return words ? <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityLiveRegion="polite" style={styles.courtClock}>{words}</Text> : null;
 }
 
 /**
@@ -277,6 +288,7 @@ export function JoinInstead({ hit, poster, onJoined }: { hit: HitRequest; poster
 }
 
 const styleDefinitions = StyleSheet.create({
+  courtClock: { ...typography.small, color: colors.textMuted, marginTop: -spacing.xs, marginBottom: spacing.sm },
   dim: { opacity: PRESS_DIM },
   // The headline.
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, minHeight: 44 },

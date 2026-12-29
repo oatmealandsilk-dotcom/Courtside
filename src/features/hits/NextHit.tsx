@@ -6,7 +6,7 @@ import type { HitRequest, ID } from '@/data/types';
 import { DayTile } from '@/features/hits/DayTile';
 import { groupBars } from '@/features/hits/groupHit';
 import { joinedCount, spotsFor, spotsWords } from '@/features/hits/audience';
-import { hitShort } from '@/features/hits/format';
+import { hitWhenHere } from '@/features/hits/courtClock';
 import { isFlexibleHit } from '@/features/hits/flexible';
 import { canLeaveHit, useLeaveHit } from '@/features/hits/useLeaveHit';
 import { useJoinHit } from '@/features/hits/useJoinHit';
@@ -37,10 +37,10 @@ export function NextHit({ hit, chatId, onLeft }: { hit: HitRequest; chatId?: ID;
   const spots = spotsWords(hit, currentUserId);
   return (
     <View style={styles.row}>
-      <Pressable accessibilityRole="link" accessibilityLabel={`Next hit: ${hitShort(hit.startsAt)}, ${where}. ${count} in, ${spots}`} onPress={() => openOrReturn(`/hit-request/${hit.id}`, isHitPageOf(hit.id))} style={({ pressed }) => [styles.open, pressed && styles.pressed]}>
+      <Pressable accessibilityRole="link" accessibilityLabel={`Next hit: ${hitWhenHere(hit)}, ${where}. ${count} in, ${spots}`} onPress={() => openOrReturn(`/hit-request/${hit.id}`, isHitPageOf(hit.id))} style={({ pressed }) => [styles.open, pressed && styles.pressed]}>
         <DayTile startsAt={hit.startsAt} />
         <View style={styles.words}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.when} numberOfLines={1}>{hitShort(hit.startsAt)} <Text style={styles.where}>{isFlexibleHit(hit) ? '' : 'at '}{where}</Text></Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.when} numberOfLines={1}>{hitWhenHere(hit)} <Text style={styles.where}>{isFlexibleHit(hit) ? '' : 'at '}{where}</Text></Text>
           <View style={styles.who}>
             <View style={styles.faces}>
               {inIt.slice(0, 4).map((u, i) => <View key={u.id} style={[styles.face, i > 0 && styles.faceOver]}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={18} /></View>)}

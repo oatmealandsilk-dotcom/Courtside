@@ -7,7 +7,7 @@ import { CourtSearch, type CourtsState } from '@/components/CourtSearch';
 import { DragSheet } from '@/components/DragSheet';
 import { useToday } from '@/components/tennis/month/useDays';
 import { CourtTop, useCourtTop } from '@/components/hits/CourtTop';
-import { GAME_OPTIONS, Line, PickRow, PlayersRow, Row, WhenPanel, WhereList, levelOptions, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
+import { CourtClock, GAME_OPTIONS, Line, PickRow, PlayersRow, Row, WhenPanel, WhereList, levelOptions, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
 import { HitNameField } from '@/components/hits/HitNameField';
 import type { DayItem } from '@/components/hits/DayStrip';
 import { Fine, SheetTitle, Submit, formBody } from '@/components/sheet/SheetForm';
@@ -320,6 +320,7 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
                 times={times.map((m) => ({ key: String(m), label: clockWords(atMinutes(days[0], m)) }))} time={Math.max(0, times.indexOf(mins))}
                 onTime={(i) => setMins(times[Math.min(times.length - 1, Math.max(timeMin, i))])} timeMin={timeMin} anytime={anytime} onAnytime={onAnytime} />
             </Line>
+            <CourtClock startsAt={start.toISOString()} place={place} />
             <Line name="Where" state={lineState('where')} onToggle={() => toggle('where')}
               title={place.flexible ? FLEXIBLE_TITLE : place.name}>
               <CourtSearch pillOnly pillOnSurface home={home} nearby={courts} nearbyState={courtsState} chosen={null} onChoose={pickWhere} typed={typed} onType={setTyped} />

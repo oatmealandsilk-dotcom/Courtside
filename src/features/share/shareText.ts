@@ -1,6 +1,6 @@
 import type { HitRequest, Post, Question, User } from '@/data/types';
 import { spotsFor } from '@/features/hits/audience';
-import { hitShort } from '@/features/hits/format';
+import { hitWhenThere } from '@/features/hits/courtClock';
 import { isFlexibleHit } from '@/features/hits/flexible';
 
 /*
@@ -25,7 +25,8 @@ export function postShareText(post: Post, author: User | undefined, me: string |
 export function hitShareText(hit: HitRequest, author: User | undefined, me: string | null): string {
   const left = spotsFor(hit, me);
   const need = left > 1 ? `${left} players` : 'a hitting partner';
-  const when = hitShort(hit.startsAt);
+  // On the court's clock: it goes to people who play there, whatever clock the sender is on.
+  const when = hitWhenThere(hit);
   // No court yet (Flexible): "Today 6pm near Cary, court flexible".
   const where = isFlexibleHit(hit) ? `${hit.place.near ? ` near ${hit.place.near}` : ''}, court flexible` : ` at ${hit.place.name}`;
   // Full: when and where alone, as there is no spot to ask anyone into.

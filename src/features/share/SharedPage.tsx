@@ -19,7 +19,8 @@ import { Avatar, Button } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
 import { fetchSharePreview, fetchShareReferrer } from '@/data/api';
 import type { ShareKind, SharePerson, SharePreview, ShareTile } from '@/data/types';
-import { FORMAT_LABEL, hitWhen, levelText } from '@/features/hits/format';
+import { hitWhenHere } from '@/features/hits/courtClock';
+import { FORMAT_LABEL, levelText } from '@/features/hits/format';
 import { rememberReferrer, rememberShareTarget } from '@/features/invite/referral';
 import { useGateSpace } from '@/lib/useGateSpace';
 import { colors, font, lift, radius, spacing, typography, wordmarkFont } from '@/theme';
@@ -306,7 +307,7 @@ function HitCardPublic({ preview }: { preview: SharePreview }) {
         <Text style={[styles.eyebrow, over && { color: colors.textFaint }]}>{over ? 'This hit is over' : hit.groupOnly ? 'Only their group can join' : full ? (hit.spotsSaved ? (hit.spotsSaved === 1 ? 'Spot saved' : 'Spots saved') : 'This hit is full') : 'Open hit · looking for players'}</Text>
       </View>
       {hit.title ? <Text style={styles.hitWhen}>{hit.title}</Text> : null}
-      <Text style={hit.title ? styles.hitWhenUnder : styles.hitWhen}>{hitWhen(hit.startsAt)}</Text>
+      <Text style={hit.title ? styles.hitWhenUnder : styles.hitWhen}>{hitWhenHere(hit)}</Text>
       <View style={styles.placeRow}>
         <Ionicons name="location-outline" size={16} color={colors.textMuted} />
         <Text style={styles.place} numberOfLines={2}>{hit.place.name}</Text>

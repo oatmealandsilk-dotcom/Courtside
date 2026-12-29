@@ -20,7 +20,7 @@ import { ChatSheet, type SheetOption } from '@/features/messages/ChatSheet';
 import { GROUP_CAP, GroupAvatar, groupLockNote, groupName, hasGroupControls, holdsHitSpot, isGroupAdmin, isGroupChat, isMuted, leaveGroupMessage, named, othersIn, removeMemberMessage } from '@/features/messages/groups';
 import { LockBadge, LockNote } from '@/features/messages/LockNote';
 import { MUTE_CHOICES, mutedLabel, muteUntil } from '@/features/messages/mute';
-import { hitWhen } from '@/features/hits/format';
+import { hitWhenHere } from '@/features/hits/courtClock';
 import { confirm, confirmAfterMenu, confirmBlock } from '@/lib/confirm';
 import { goBack, isChatPageOf, isHitPageOf, openOrReturn } from '@/lib/goBack';
 import { wayOn } from '@/lib/wayOn';
@@ -565,7 +565,7 @@ export default function ChatDetails() {
             <View style={styles.lead}><HitGlyph size={20} color={colors.text} /></View>
             <View style={styles.words}>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.label}>{hitLabel}</Text>
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta} numberOfLines={1}>{hitWhen(hit.startsAt)} · {hit.place.name}</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta} numberOfLines={1}>{hitWhenHere(hit)} · {hit.place.name}</Text>
             </View>
             <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
           </Pressable>

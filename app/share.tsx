@@ -23,7 +23,7 @@ import { MESSAGE_MAX } from '@/features/messages/groupRules';
 import { held } from '@/features/notifications/held';
 import { popUp } from '@/features/notifications/whereTo';
 import { isPastHitChat } from '@/features/hits/pastHits';
-import { hitWhen } from '@/features/hits/format';
+import { hitWhenHere } from '@/features/hits/courtClock';
 import { DayTile } from '@/features/hits/DayTile';
 import { hitEnd } from '@/features/hits/followUp';
 import { chatHit, hitChatName, type ChatHit } from '@/features/messages/hitChat';
@@ -165,7 +165,7 @@ export default function ShareSheet() {
       // A hit that was called off can't be sent on.
       const hit = hitRequests.find((h) => h.id === id && !h.cancelled);
       if (!hit) return null;
-      const label = `Looking for a hit · ${hitWhen(hit.startsAt)} · ${placeLabel(hit.place)}`;
+      const label = `Looking for a hit · ${hitWhenHere(hit)} · ${placeLabel(hit.place)}`;
       return { item: { kind: 'hit-request', id }, label, icon: <HitGlyph size={20} color={colors.brand} />, outside: { title: hitShareText(hit, users.find((u) => u.id === hit.authorId), currentUserId), url: shareLink('hit-request', id, me?.handle) } };
     }
     if (kind === 'court') {
@@ -453,7 +453,7 @@ export default function ShareSheet() {
       return `${by} ${post?.kind === 'clip' ? 'clip' : 'post'}`;
     }
     // "A hit at Pullen Park, …", or with no court yet (Flexible) "A hit near Cary, …".
-    if (kind === 'hit-request') { const h = hitRequests.find((x) => x.id === id); return h ? `A hit${placeInSentence(h.place) ? ` ${placeInSentence(h.place)}` : ''}, ${midSentence(hitWhen(h.startsAt))}` : 'A hit'; }
+    if (kind === 'hit-request') { const h = hitRequests.find((x) => x.id === id); return h ? `A hit${placeInSentence(h.place) ? ` ${placeInSentence(h.place)}` : ''}, ${midSentence(hitWhenHere(h))}` : 'A hit'; }
     return sending.label;
   };
 
@@ -609,7 +609,7 @@ export default function ShareSheet() {
         <View style={styles.itemRow} accessible accessibilityLabel={`Sending: ${itemLine()}`}>
           {/* A hit says when, then where, with no picture beside it. */}
           {hitSent ? (
-            <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.itemLine}><Text style={styles.itemWhen}>{hitWhen(hitSent.startsAt)}</Text>{`  ${placeLabel(hitSent.place)}`}</Text>
+            <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.itemLine}><Text style={styles.itemWhen}>{hitWhenHere(hitSent)}</Text>{`  ${placeLabel(hitSent.place)}`}</Text>
           ) : (
             <>
               {thumb()}

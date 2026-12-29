@@ -6,7 +6,8 @@ import { CourtSearch, type ChosenPlace, type CourtsState } from '@/components/Co
 import { DragSheet } from '@/components/DragSheet';
 import { Fine, Section, SheetTitle, Submit, formBody } from '@/components/sheet/SheetForm';
 import { isFlexibleHit } from '@/features/hits/flexible';
-import { FORMAT_LABEL, hitWhen } from '@/features/hits/format';
+import { hitWhenHere } from '@/features/hits/courtClock';
+import { FORMAT_LABEL } from '@/features/hits/format';
 import { popUp } from '@/features/notifications/whereTo';
 import { fetchCourts, isClosedCourt, type Court } from '@/features/players/courts';
 import { homeFor } from '@/features/players/positions';
@@ -83,7 +84,7 @@ export default function SetCourt() {
     });
   };
   const open = yours || saving || !!set.current;
-  const summary = hit ? `${FORMAT_LABEL[hit.format]} · ${hitWhen(hit.startsAt)}` : undefined;
+  const summary = hit ? `${FORMAT_LABEL[hit.format]} · ${hitWhenHere(hit)}` : undefined;
   const fine = !place ? 'Pick one, and it’s a hit at that court.'
     : place.lat === undefined ? 'A place you typed has no pin on the map.'
       : hit?.conversationId ? 'It goes on the map, and the chat is named after it.' : 'It goes on the map and the court’s page.';

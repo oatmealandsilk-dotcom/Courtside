@@ -3,7 +3,8 @@ import { useMemo } from 'react';
 import type { HitRequest, ID, Post, Question, User } from '@/data/types';
 import { hasSessionStats } from '@/features/activity/format';
 import { unfinishedClip } from '@/features/activity/feedLooks/galleryPosts';
-import { FORMAT_LABEL, hitWhen } from '@/features/hits/format';
+import { hitWhenHere } from '@/features/hits/courtClock';
+import { FORMAT_LABEL } from '@/features/hits/format';
 import { canSeeHitAt, openHits } from '@/features/hits/visible';
 import { useFindable } from '@/features/people/findable';
 import { isClip, isPublicPost } from '@/features/places/playedToday';
@@ -85,7 +86,7 @@ export function useHappening(): { items: Happening[]; span: 'today' | 'week' } {
       if (!who) continue;
       const line = f.post ? postLine(f.post, (f.post.session?.with ?? []).map((w) => w.id).filter((id) => id !== f.by && open(id)).slice(0, 2).map((id) => first(byId.get(id)!)))
         : f.question ? { did: 'started a discussion', more: oneLine(f.question.title) }
-        : { did: 'is looking for a hit', more: `${FORMAT_LABEL[f.hit!.format]} · ${hitWhen(f.hit!.startsAt)}` };
+        : { did: 'is looking for a hit', more: `${FORMAT_LABEL[f.hit!.format]} · ${hitWhenHere(f.hit!)}` };
       items.push({ id: f.id, who, at: f.at, ...line });
     }
     const today = items.filter((i) => Date.parse(i.at) >= midnight);
