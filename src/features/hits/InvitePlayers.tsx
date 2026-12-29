@@ -18,7 +18,7 @@ import { useModalSheetBottom } from '@/lib/modalSheet';
 import { useApp } from '@/store/AppContext';
 import { TextScale, buttonShape, colors, font, radius, spacing, typography } from '@/theme';
 import { PRESS_DIM } from '@/theme/press';
-import { useThemedStyles } from '@/theme/ThemeProvider';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import { AUDIENCES, EVERYONE_FRIENDS_LINE } from './audience';
 import { groupPeople, inviteChoices, type InviteChoice } from './inviteSuggest';
 import { HIT_INVITE_MAX } from './WhoSeesFirst';
@@ -115,11 +115,18 @@ function PersonRow({ choice, on, locked, onPress, children }: { choice: InviteCh
   );
 }
 
-/** The likeliest few in the sheet. Anyone picked from the whole list shows here first, so every pick can be seen. */
-export function InviteSuggestions({ picked, onPicked, first, today, only, rows, nudged, onSearch, onSeeAll }: Picks & {
-  first: ID[]; today: boolean; only?: ID[]; rows: number; nudged: boolean; onSearch: () => void; onSeeAll: () => void;
+/**
+ * The likeliest few in the sheet, as faces in a row: a tap adds one (a tick on the face), and More opens the whole list with
+ * its search. Anyone picked there shows here first, so every pick can be seen. Dec 28, owner: "hella clean good ui": before,
+ * four rows, each with a black button as heavy as Schedule itself.
+ */
+export function InviteFaces({ picked, onPicked, first, today, only, nudged, onSeeAll }: Picks & {
+  first: ID[]; today: boolean; only?: ID[]; nudged: boolean; onSeeAll: () => void;
 }) {
   const styles = useThemedStyles(styleDefinitions);
+  // As many as fit with More at the end, none cut off: four on the smallest phones, five on the others.
+  const { width } = useWindowDimensions();
+  const rows = width < 360 ? 4 : 5;
   const { users } = useApp();
   const { likely } = useChoices(first, today, only);
   const { toggle, canInvite, note } = useInvitePicks({ picked, onPicked });
@@ -142,27 +149,26 @@ export function InviteSuggestions({ picked, onPicked, first, today, only, rows, 
   const more = picked.length - shown.filter((c) => picked.includes(c.user.id)).length;
   return (
     <View style={styles.section}>
-      <View style={styles.head}>
-        <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={[styles.heading, nudged && { color: colors.brand }]}>Invite players{picked.length ? <Text style={styles.count}>{`  ${picked.length}`}</Text> : null}</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel="See everyone you can invite" hitSlop={12} onPress={onSeeAll} style={({ pressed }) => pressed && styles.dim}>
-          <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.link}>See everyone</Text>
+      <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={[styles.heading, nudged && { color: colors.brand }]}>Invite players{picked.length ? <Text style={styles.count}>{`  ${picked.length}`}</Text> : null}</Text>
+      <View style={styles.facesRow}>
+        {shown.map(({ user: u, why, up }) => {
+          const on = picked.includes(u.id);
+          return (
+            <Pressable key={u.id} accessibilityRole="checkbox" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={`Invite ${u.name}, ${why ?? (levelLabel(u.profile) || `@${u.handle}`)}`}
+              onPress={() => { void toggle(u); }} style={({ pressed }) => [styles.faceCell, pressed && styles.dim]}>
+              <View style={[styles.faceRing, (on || up) && { borderColor: on ? colors.brand : colors.open }]}>
+                <Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={44} />
+                {on ? <View style={styles.faceTick}><Ionicons name="checkmark" size={12} color={colors.brandInk} /></View> : null}
+              </View>
+              <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={[styles.faceName, on && styles.faceNameOn]}>{u.name.split(' ')[0]}</Text>
+            </Pressable>
+          );
+        })}
+        <Pressable accessibilityRole="button" accessibilityLabel="See everyone you can invite" onPress={onSeeAll} style={({ pressed }) => [styles.faceCell, pressed && styles.dim]}>
+          <View style={styles.faceRing}><View style={styles.faceMore}><Ionicons name="search" size={19} color={colors.text} /></View></View>
+          <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={styles.faceName}>More</Text>
         </Pressable>
       </View>
-      <Pressable accessibilityRole="button" accessibilityLabel="Search players to invite" onPress={onSearch} style={({ pressed }) => [styles.search, pressed && styles.dim]}>
-        <Ionicons name="search" size={17} color={colors.textFaint} />
-        <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.searchText}>Search players</Text>
-      </Pressable>
-      {shown.map((c) => {
-        const on = picked.includes(c.user.id);
-        return (
-          <PersonRow key={c.user.id} choice={c} on={on} locked={false} onPress={() => { void toggle(c.user); }}>
-            <View style={[styles.pill, on && styles.pillOn]}>
-              {on ? <Ionicons name="checkmark" size={15} color={colors.brand} /> : null}
-              <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.pillText, on && styles.pillTextOn]}>{on ? 'Added' : 'Invite'}</Text>
-            </View>
-          </PersonRow>
-        );
-      })}
       {!shown.length ? <Text style={styles.quiet}>{only ? 'Nobody else is in this group yet.' : 'Follow players and they show up here.'}</Text> : null}
       {more > 0 ? <Text style={styles.quiet}>{`and ${more} more added`}</Text> : null}
       {note ? <Text accessibilityLiveRegion="polite" style={styles.quiet}>{note}</Text> : null}
@@ -300,52 +306,73 @@ function InviteList({ focus, onClose, picked, onPicked, first, today, only }: Pi
 /** The three answers once inviting is its own part: anyone (with a spot kept for whoever you invite), your invites first, or only them. */
 export const whoElse = (forFriends: boolean): { value: Exclude<HitAudience, 'save_spot'>; title: string; line: string }[] => [
   { value: 'everyone', title: forFriends ? 'Followers' : 'Anyone', line: `${forFriends ? EVERYONE_FRIENDS_LINE : 'Anyone sees it in Open hits and on the map.'} People you invite get a spot saved for up to 3 hours.` },
-  ...AUDIENCES.flatMap((a) => (a.value === 'invite_first' || a.value === 'invite_only' ? [{ value: a.value, title: a.title, line: a.line }] : [])),
+  ...AUDIENCES.flatMap((a) => (a.value === 'invite_first' || a.value === 'invite_only' ? [{ value: a.value, title: a.title, line: forFriends && a.value === 'invite_first' ? 'Your invites get first go, then it opens to your followers.' : a.line }] : [])),
 ];
 
-/** `groups`: the groups you can keep the hit to (features/hits/groupHit), one answer each; `group`: the one chosen. */
-export function WhoElseMenu({ visible, onClose, value, onChange, forFriends, groups = [], group = null, onGroup }: {
-  visible: boolean; onClose: () => void; value: HitAudience; onChange: (v: HitAudience) => void; forFriends: boolean;
-  groups?: FeedGroup[]; group?: ID | null; onGroup?: (id: ID) => void;
+type WhoFacts = { value: HitAudience; forFriends: boolean; /** It starts too soon for a first go (within 3 hours). */ opensNow: boolean; /** Your groups can see it too. */ groups: boolean; /** Its court has a place on the map. */ mapped: boolean };
+/** What each answer means, in one short line under the choices. */
+const whoMeans = ({ value, forFriends, opensNow, groups, mapped }: WhoFacts) => (value === 'invite_only' ? (groups ? 'Only your invites and your groups see it.' : 'No one else sees it.')
+  : value === 'invite_first' ? (opensNow ? 'It starts soon, so it opens right away.' : `Your invites get first go, then ${forFriends ? 'your followers' : 'everyone'}.`)
+    : forFriends ? EVERYONE_FRIENDS_LINE : mapped ? 'It shows in Open hits and on the map.' : 'It shows in Open hits.');
+const GROUP_MEANS = 'Everyone sees it and who’s going. Only this group can join.';
+const WHO_SHORT: Record<Exclude<HitAudience, 'save_spot'>, string> = { everyone: 'Anyone', invite_first: 'Invites first', invite_only: 'Invites only' };
+
+/**
+ * Who can join, straight on the sheet (Dec 28, owner: it "just shouldn't be like you have to like navigate around and …
+ * click a whole lot of buttons to find out … what you're trying to limit"): it was a line of small print that opened a menu.
+ * `only`: the groups you can keep the hit to (features/hits/groupHit), one answer each under the three; `group`: the one chosen.
+ */
+export function WhoPills({ onChange, disabled = false, only = [], group = null, onGroup, ...facts }: WhoFacts & {
+  onChange: (v: HitAudience) => void; disabled?: boolean; only?: FeedGroup[]; group?: ID | null; onGroup?: (id: ID) => void;
 }) {
+  const { value, forFriends } = facts;
   const styles = useThemedStyles(styleDefinitions);
-  const bottom = useModalSheetBottom(visible, spacing.xxl);
+  const edged = useTheme().theme === 'clean';
+  const tight = useWindowDimensions().width < 360;
   const chosen = group ? null : value === 'save_spot' ? 'everyone' : value;
-  const all = whoElse(forFriends).map((o) => ({ key: o.value as string, title: o.title, line: o.line, on: o.value === chosen, pick: () => onChange(o.value) }));
-  // Right after Anyone: everyone sees these too.
-  const answers = [...all.slice(0, 1), ...groups.map((g) => ({ key: g.id, title: `Only ${g.name}`, line: 'Everyone sees it and who’s going. Only people in the group can join.', on: g.id === group, pick: () => onGroup?.(g.id) })), ...all.slice(1)];
   return (
-    <RisingSheet visible={visible} onClose={onClose} closeLabel="Close menu" sheetStyle={[styles.sheet, { paddingBottom: bottom }]}>
-      <Text accessibilityRole="header" style={styles.menuTitle}>Who can join</Text>
-      <View accessibilityRole="radiogroup" accessibilityLabel="Who can join">
-        {answers.map((o) => {
-          const { on } = o;
+    <View style={styles.who}>
+      <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={styles.heading}>Who can join</Text>
+      <View style={styles.whoPills} accessibilityRole="radiogroup" accessibilityLabel="Who can join">
+        {whoElse(forFriends).map((o) => {
+          const on = o.value === chosen;
+          const words = o.value === 'everyone' ? o.title : WHO_SHORT[o.value];
           return (
-            <Pressable key={o.key} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${o.title}. ${o.line}`}
-              onPress={() => { onClose(); if (!on) { haptics.tap(); o.pick(); } }} style={({ pressed }) => [styles.row, styles.menuRow, pressed && styles.dim]}>
-              <View style={styles.words}>
-                <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.name}>{o.title}</Text>
-                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.line}>{o.line}</Text>
-              </View>
-              <View style={[styles.tick, on && styles.tickOn]}>{on ? <Ionicons name="checkmark" size={16} color={colors.brandInk} /> : null}</View>
+            <Pressable key={o.value} accessibilityRole="radio" accessibilityState={{ checked: on, disabled }} aria-checked={on} accessibilityLabel={`${words}. ${o.line}`} disabled={disabled}
+              onPress={() => { if (!on) { haptics.untap(); onChange(o.value); } }} style={({ pressed }) => [styles.whoPill, edged && styles.whoEdge, on && styles.whoOn, pressed && !on && styles.dim]}>
+              <Text maxFontSizeMultiplier={TextScale.CHROME} adjustsFontSizeToFit minimumFontScale={0.85} numberOfLines={1} style={[styles.whoText, tight && styles.whoTight, on && styles.whoTextOn]}>{words}</Text>
+            </Pressable>
+          );
+        })}
+        {only.map((g) => {
+          const on = g.id === group;
+          return (
+            <Pressable key={g.id} accessibilityRole="radio" accessibilityState={{ checked: on, disabled }} aria-checked={on} accessibilityLabel={`Only ${g.name}. ${GROUP_MEANS}`} disabled={disabled}
+              onPress={() => { if (!on) { haptics.untap(); onGroup?.(g.id); } }} style={({ pressed }) => [styles.whoPill, styles.whoGroup, edged && styles.whoEdge, on && styles.whoOn, pressed && !on && styles.dim]}>
+              <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={[styles.whoText, tight && styles.whoTight, on && styles.whoTextOn]}>{`Only ${g.name}`}</Text>
             </Pressable>
           );
         })}
       </View>
-    </RisingSheet>
+      <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityLiveRegion="polite" style={styles.line}>{group ? GROUP_MEANS : whoMeans(facts)}</Text>
+    </View>
   );
 }
 
 const styleDefinitions = StyleSheet.create({
   dim: { opacity: PRESS_DIM },
   faded: { opacity: 0.45 },
-  section: { paddingTop: spacing.lg, paddingBottom: spacing.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
-  head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, marginBottom: spacing.md },
-  heading: { ...font('500'), fontSize: 17, lineHeight: 22, letterSpacing: -0.3, color: colors.text },
+  section: { paddingVertical: spacing.md, gap: spacing.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  heading: { ...font('500'), fontSize: 16, lineHeight: 21, letterSpacing: -0.2, color: colors.text },
   count: { color: colors.textMuted, fontVariant: ['tabular-nums'] },
-  link: { ...typography.bodyStrong, color: colors.brand },
-  search: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, paddingHorizontal: spacing.lg, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surfaceAlt, marginBottom: spacing.xs },
-  searchText: { ...typography.body, fontSize: 16, color: colors.textMuted },
+  // Up to hit today: the ring in the "up" green; added: in the brand, with a tick.
+  facesRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  faceCell: { width: 54, alignItems: 'center', gap: 4 },
+  faceRing: { padding: 2, borderRadius: 26, borderWidth: 2, borderColor: 'transparent' },
+  faceMore: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
+  faceTick: { position: 'absolute', right: -3, bottom: -3, width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: colors.bgElevated, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
+  faceName: { ...typography.small, color: colors.textMuted, maxWidth: 54 },
+  faceNameOn: { ...font('600'), color: colors.text },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 60, paddingVertical: spacing.sm },
   words: { flex: 1, minWidth: 0, gap: 1 },
   name: { ...font('600'), fontSize: 16, lineHeight: 21, letterSpacing: -0.2, color: colors.text },
@@ -376,6 +403,15 @@ const styleDefinitions = StyleSheet.create({
   partTitle: { ...typography.bodyStrong, color: colors.text, marginTop: spacing.md, marginBottom: spacing.xs },
   tick: { width: 26, height: 26, borderRadius: 13, borderWidth: 1.5, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
   tickOn: { backgroundColor: colors.brand, borderColor: colors.brand },
-  menuTitle: { ...font('500'), fontSize: 20, lineHeight: 25, letterSpacing: -0.4, color: colors.text, marginBottom: spacing.xs },
-  menuRow: { paddingVertical: spacing.md },
+  // Who can join: the Game's own pills (HitForm1).
+  who: { paddingVertical: spacing.md, gap: spacing.sm },
+  whoPills: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  whoPill: { flexGrow: 1, flexBasis: 78, minHeight: 44, paddingHorizontal: 2, borderRadius: radius.chip, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
+  // A group's name needs the room: two to a line.
+  whoGroup: { flexBasis: 140, paddingHorizontal: 10 },
+  whoEdge: { borderColor: colors.border },
+  whoOn: { backgroundColor: colors.brandDim, borderColor: colors.brand },
+  whoText: { ...font('500'), fontSize: 15, color: colors.textMuted },
+  whoTight: { fontSize: 13, letterSpacing: -0.2 },
+  whoTextOn: { ...font('600'), color: colors.text },
 });

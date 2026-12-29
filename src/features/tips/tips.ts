@@ -15,7 +15,7 @@ import { seenWords } from '@/features/players/mapPeople';
 export type TipKey = 'map-who-sees' | 'activities' | 'double-tap' | 'see-stats' | 'share-session' | 'hold-to-record' | 'who-liked' | 'chat-times' | 'hold-to-edit' | 'ask-coach' | 'messages' | 'join-hit' | 'hit-posted' | 'theme' | 'feed-windows' | 'up-to-hit' | 'no-one-reask';
 
 export const TIP_WORDS: Record<TipKey, string> = {
-  'map-who-sees': 'Tap Up to hit to show friends where you are, till 10pm.',
+  'map-who-sees': 'Tap Up to hit to show friends where you are, till 10:00pm.',
   activities: 'Your friends’ matches and practices show up here.',
   'double-tap': 'Double-tap a clip to like it.',
   'see-stats': 'Tap for the full stats.',
@@ -43,11 +43,11 @@ export const TIP_WORDS: Record<TipKey, string> = {
   // opens them too (Oct 26, owner: "Tip both").
   'feed-windows': 'Hold here or the Feed tab to see all your feeds.',
   // The Up to hit pill on the Find Players card, once, for someone who has never tapped it (upToHitTip; Oct 28, owner:
-  // "give them a tip at some point to click the button"). The card says how long ("till 10pm", late on "for 2 hours").
-  'up-to-hit': seenWords('Tap Up to hit · friends see you on the map till 10pm.', 'Tap Up to hit · friends see you’re up till 10pm.'),
+  // "give them a tip at some point to click the button"). The card says how long ("till 10:00pm", late on "for 2 hours").
+  'up-to-hit': seenWords('Tap Up to hit · friends see you on the map till 10:00pm.', 'Tap Up to hit · friends see you’re up till 10:00pm.'),
   // For someone on No one (or who tapped Not now), later, with Turn on and Not now (noOneReask; Oct 28, owner:
   // "as I use it more and trust it I will want to share if prompted"). It may come again, so it is never "done".
-  'no-one-reask': 'Friends can see you when you tap Up to hit · only people you both follow, till 10pm.',
+  'no-one-reask': 'Friends can see you when you tap Up to hit · only people you both follow, till 10:00pm.',
 };
 
 /** A tip's words on this device: in a computer's browser a clip is liked with a double-click, not a double-tap. */

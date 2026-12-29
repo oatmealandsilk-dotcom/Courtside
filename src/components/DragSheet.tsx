@@ -263,6 +263,12 @@ export function DragSheet(props: {
    * 1: the note's keyboard left it full height over an empty gap). Opt-in; the comments stage ignores it.
    */
   refitAfterKeyboard?: boolean;
+  /**
+   * With contentHeight: lets the page move the sheet along with its contents while they fold, frame by frame and without
+   * drawing the page again (Schedule a hit's lines, Dec 28). Given their height, the sheet is simply that tall at once, so
+   * the two are one movement; otherwise each new height starts a move of its own, and the sheet trails what is in it.
+   */
+  followRef?: React.MutableRefObject<((contentHeight: number) => void) | null>;
 }) {
   return props.stage ? <StageSheet {...props} geo={props.stage} /> : <PlainSheet {...props} />;
 }
@@ -287,6 +293,7 @@ function PlainSheet({
   slideOpen = false,
   bleed = false,
   refitAfterKeyboard = false,
+  followRef,
 }: {
   header: React.ReactNode;
   children: React.ReactNode;
@@ -304,6 +311,7 @@ function PlainSheet({
   slideOpen?: boolean;
   bleed?: boolean;
   refitAfterKeyboard?: boolean;
+  followRef?: React.MutableRefObject<((contentHeight: number) => void) | null>;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const { height: windowHeight } = useWindowDimensions();
@@ -414,6 +422,21 @@ function PlainSheet({
   useEffect(() => {
     if (waitForFit && contentHeight && headH) riseNow.current();
   }, [waitForFit, contentHeight, headH]);
+
+  // followRef: as tall as the contents say, now.
+  const follow = (h: number) => {
+    if (!sent.current || !headH || touched.current || dismissedRef.current || closing.value) return;
+    const to = fullHeight - Math.min(peekHeight, Math.round(headH + h + foot));
+    if (to === restAt.current) return;
+    restAt.current = to;
+    restY.value = to;
+    translateY.value = to;
+  };
+  useLayoutEffect(() => {
+    if (!followRef) return undefined;
+    followRef.current = follow;
+    return () => { followRef.current = null; };
+  });
 
   const finish = () => {
     if (dismissedRef.current) return;

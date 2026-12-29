@@ -88,6 +88,7 @@ export function DragSheet({
   slideOpen = false,
   bleed = false,
   refitAfterKeyboard = false,
+  followRef,
 }: {
   header: React.ReactNode;
   children: React.ReactNode;
@@ -131,6 +132,8 @@ export function DragSheet({
   bleed?: boolean;
   /** A fitted sheet the keyboard took up fits its contents again once the keyboard goes, unless a finger moved it (see the native twin). */
   refitAfterKeyboard?: boolean;
+  /** A phone's sheet moves along with its contents as they fold, frame by frame (see the native twin). The box keeps its height, so it needs none. */
+  followRef?: React.MutableRefObject<((contentHeight: number) => void) | null>;
 }) {
   // On a computer a bottom sheet stretched across a wide window looks lost;
   // there it is a centred box instead, the way Instagram's dialogs are.
@@ -138,7 +141,7 @@ export function DragSheet({
   if (dialog && side && window.innerWidth >= SIDE_MIN_WINDOW) return <SidePanel header={header} onDismissed={onDismissed} closeSignal={closeSignal} onSettled={onSettled} active={active} beforeClose={beforeClose}>{children}</SidePanel>;
   if (dialog) return <DialogBox header={header} onDismissed={onDismissed} closeSignal={closeSignal} fitContent={fitContent} onSettled={onSettled} active={active} beforeClose={beforeClose} handOverSignal={handOverSignal} plain={plain}>{children}</DialogBox>;
   if (stage) return <StageSheet header={header} onDismissed={onDismissed} closeSignal={closeSignal} onSettled={onSettled} geo={stage} stageOverlay={stageOverlay} active={active} bleed={bleed}>{children}</StageSheet>;
-  return <Sheet header={header} onDismissed={onDismissed} peekFraction={peekFraction} closeSignal={closeSignal} onSettled={onSettled} active={active} contentHeight={contentHeight} waitForFit={waitForFit} beforeClose={beforeClose} handOverSignal={handOverSignal} plain={plain} slideOpen={slideOpen} bleed={bleed} refitAfterKeyboard={refitAfterKeyboard}>{children}</Sheet>;
+  return <Sheet header={header} onDismissed={onDismissed} peekFraction={peekFraction} closeSignal={closeSignal} onSettled={onSettled} active={active} contentHeight={contentHeight} waitForFit={waitForFit} beforeClose={beforeClose} handOverSignal={handOverSignal} plain={plain} slideOpen={slideOpen} bleed={bleed} refitAfterKeyboard={refitAfterKeyboard} followRef={followRef}>{children}</Sheet>;
 }
 
 let sheetTitles = 0;
@@ -366,6 +369,7 @@ function Sheet({
   slideOpen = false,
   bleed = false,
   refitAfterKeyboard = false,
+  followRef,
 }: {
   header: React.ReactNode;
   children: React.ReactNode;
@@ -382,6 +386,7 @@ function Sheet({
   slideOpen?: boolean;
   bleed?: boolean;
   refitAfterKeyboard?: boolean;
+  followRef?: React.MutableRefObject<((contentHeight: number) => void) | null>;
 }) {
   // Hears a theme change, so its own colours never lag the page's.
   useTheme();
@@ -492,6 +497,18 @@ function Sheet({
     place(geometry.current.openOffset, OPEN_MS);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [contentHeight]);
+
+  // followRef: as tall as the contents say, now.
+  useLayoutEffect(() => {
+    if (!followRef) return undefined;
+    followRef.current = (h) => {
+      if (touched.current || dismissed.current || leaving.current) return;
+      fit.current = h;
+      measureRef.current();
+      if (geometry.current.openOffset !== current.current) place(geometry.current.openOffset, 0);
+    };
+    return () => { followRef.current = null; };
+  });
 
   const finish = () => {
     if (dismissed.current) return;

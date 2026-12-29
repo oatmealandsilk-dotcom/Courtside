@@ -1,18 +1,19 @@
 import React, { useEffect } from 'react';
-import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
-import Animated, { Easing, FadeIn, interpolateColor, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { Pressable, StyleSheet, Text, View, type LayoutChangeEvent, useWindowDimensions } from 'react-native';
+import Animated, { FadeIn, cubicBezier } from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { FoldChevron } from '@/components/ui/FoldChevron';
 import { Avatar } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
+import type { FoldTogether } from '@/components/ui/Fold';
 import { Collapse } from '@/components/ui/Collapse';
 import { Toggle } from '@/components/ui/Toggle';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { InkButton } from '@/components/plain/Plain';
 import type { HitAudience, HitRequest, User } from '@/data/types';
 import { dayMoment, isAnytime } from '@/features/hits/anytime';
-import { AUDIENCES, EVERYONE_FRIENDS_LINE, spotsFor } from '@/features/hits/audience';
+import { AUDIENCES, EVERYONE_FRIENDS_LINE, MAX_SPOTS, spotsFor } from '@/features/hits/audience';
 import { FORMAT_LABEL, daysAhead, hitShort, levelText } from '@/features/hits/format';
 import { useJoinHit } from '@/features/hits/useJoinHit';
 import { clockWords } from '@/features/players/openToHit';
@@ -35,7 +36,15 @@ import { WHEEL_ROW, WHEEL_ROWS, Wheel, type WheelItem } from './WhenWheel';
  * The page (app/hit-request/new.tsx) keeps every bit of state and every rule; these are only its pieces.
  */
 
-const EASE = Easing.bezier(0.22, 0.61, 0.36, 1);
+/**
+ * How long a line takes to open or fold: every part of it (its choices, the line under its answer, its ground, Done), and
+ * the line that folds as another opens, on the same clock and curve, so the sheet moves once (Dec 28, owner: "The
+ * animations here is not optimal and good"). The sheet itself follows its contents (app/hit-request/new.tsx).
+ */
+export const LINE_MS = 300;
+const EASE: [number, number, number, number] = [0.22, 0.61, 0.36, 1];
+/** A look that eases to its new value on the line's clock; what it rests at is always the plain style. */
+const eased = (still: boolean, property: 'opacity' | 'backgroundColor') => ({ transitionProperty: property, transitionDuration: still ? 0 : LINE_MS, transitionTimingFunction: cubicBezier(...EASE) } as const);
 
 /**
  * Dec 22 polish: on Clean an open line's ground (bgElevated) and the white choices on it (surface) are all but the same
@@ -52,15 +61,22 @@ export type LineState = 'rest' | 'small' | 'open';
  * soft ground of its own, its icon in the brand, and its choices unfold under it. `done`: open, its header says Done
  * instead of the chevron (the wheel and the note, which have no single pick to fold them).
  */
-export function Line({ name, icon, title, sub, muted = false, state, onToggle, done = false, rule = false, nudged = false, onLayout, children }: {
+export function Line({ name, label, icon, title, sub, muted = false, state, together, onToggle, done = false, rule = false, nudged = false, onLayout, children }: {
   /** What the line is about, for a screen reader ("When"). */
   name: string;
+  /**
+   * What the line is, in words at its start, its answer at the end (Dec 28, owner: "more intuitive and hella clean"; look
+   * B, "Tidy list"): inside a LineGroup. Without it, the answer leads and a line under it says more.
+   */
+  label?: string;
   icon: (color: string) => React.ReactNode;
   title: string;
   sub?: string | null;
   /** The title as a quiet prompt ("Add a note"). */
   muted?: boolean;
   state: LineState;
+  /** The sheet's folds, which all start in the same frame. */
+  together?: FoldTogether;
   onToggle: () => void;
   done?: boolean;
   /** A hairline above it (not on the first line, and not next to an open one). */
@@ -73,38 +89,70 @@ export function Line({ name, icon, title, sub, muted = false, state, onToggle, d
   const styles = useThemedStyles(styleDefinitions);
   const still = useReducedMotion();
   const open = state === 'open';
-  const p = useSharedValue(open ? 1 : 0);
-  useEffect(() => { p.value = still ? (open ? 1 : 0) : withTiming(open ? 1 : 0, { duration: 240, easing: EASE }); }, [open, still, p]);
   const ground = colors.bgElevated;
-  const clear = withAlpha(ground, 0);
-  const card = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(p.value, [0, 1], [clear, ground]) }), [ground, clear]);
   const iconColor = open ? colors.brand : nudged ? brandOn(colors.bg) : colors.text;
   const said = [title, state === 'rest' ? sub : null].filter(Boolean).join(', ');
   return (
-    <View onLayout={onLayout} style={[styles.lineWrap, rule && styles.rule]}>
-      <Animated.View style={[styles.line, card]}>
+    <View onLayout={onLayout} style={styles.lineWrap}>
+      <Animated.View pointerEvents="none" style={[styles.rule, eased(still, 'opacity'), { opacity: rule ? 1 : 0 }]} />
+      <Animated.View style={[!label && styles.line, eased(still, 'backgroundColor'), { backgroundColor: open && !label ? ground : withAlpha(ground, 0) }]}>
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${name}: ${said}`}
           accessibilityHint={open ? 'Folds it away' : 'Opens the choices'} onPress={onToggle}
-          style={({ pressed }) => [styles.head, state === 'small' && styles.headSmall, pressed && styles.dim]}>
+          style={({ pressed }) => [styles.head, label ? styles.rowHead : null, pressed && styles.dim]}>
+          {label ? <RowWords icon={icon(iconColor)} label={label} value={title} tone={nudged || open ? 'brand' : muted ? 'ask' : 'answer'} /> : <>
           <View style={styles.icon}>{icon(iconColor)}</View>
           <View style={styles.words}>
             <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={state === 'rest' ? 2 : 1}
               style={[styles.title, muted && styles.titleMuted, nudged && { color: brandOn(colors.bg) }]}>{title}</Text>
-            <Collapse open={state === 'rest' && !!sub}>
+            <Collapse open={state === 'rest' && !!sub} duration={LINE_MS} closeDuration={LINE_MS} together={together}>
               <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={2} style={styles.sub}>{sub}</Text>
             </Collapse>
           </View>
-          {open && done ? (
-            <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.done, { color: brandOn(colors.bgElevated) }]}>Done</Text>
+          {done ? (
+            // Done and the chevron share the room Done needs, one fading into the other.
+            <View style={styles.end}>
+              <Animated.View style={[eased(still, 'opacity'), { opacity: open ? 1 : 0 }]} aria-hidden={!open} accessibilityElementsHidden={!open} importantForAccessibility={open ? 'auto' : 'no-hide-descendants'}>
+                <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.done, { color: brandOn(colors.bgElevated) }]}>Done</Text>
+              </Animated.View>
+              <Animated.View pointerEvents="none" style={[styles.endOver, eased(still, 'opacity'), { opacity: open ? 0 : 1 }]}>
+                <FoldChevron open={open} size={18} color={colors.textMuted} />
+              </Animated.View>
+            </View>
           ) : (
             <FoldChevron open={open} size={18} color={colors.textMuted} />
           )}
+          </>}
+          {label ? <FoldChevron open={open} size={16} color={colors.textFaint} /> : null}
         </Pressable>
-        <Collapse open={open}>
+        <Collapse open={open} duration={LINE_MS} closeDuration={LINE_MS} together={together}>
           <View style={styles.panel}>{children}</View>
         </Collapse>
       </Animated.View>
     </View>
+  );
+}
+
+/** Lines that belong together, on one soft ground; the space between two groups is all that parts them. */
+export function LineGroup({ children, onLayout }: { children: React.ReactNode; onLayout?: (e: LayoutChangeEvent) => void }) {
+  const styles = useThemedStyles(styleDefinitions);
+  return <View onLayout={onLayout} style={styles.group}>{children}</View>;
+}
+
+/** A group's hairline, above any of its lines but the first. */
+function RowRule() {
+  const styles = useThemedStyles(styleDefinitions);
+  return <View pointerEvents="none" style={styles.rule} />;
+}
+
+/** What a line is at its start, and its answer at its end. A long answer (a court's whole name) takes a second line. */
+function RowWords({ icon, label, value, tone }: { icon: React.ReactNode; label: string; value: string; tone: 'answer' | 'ask' | 'brand' }) {
+  const styles = useThemedStyles(styleDefinitions);
+  return (
+    <>
+      <View style={styles.icon}>{icon}</View>
+      <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={1} style={styles.rowLabel}>{label}</Text>
+      <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={2} style={[styles.rowValue, tone !== 'answer' && { ...font('600'), color: brandOn(colors.bgElevated) }]}>{value}</Text>
+    </>
   );
 }
 
@@ -125,7 +173,7 @@ export function WhenPanel({ days, day, onDay, times, time, onTime, timeMin, anyt
   return (
     <View style={styles.when}>
       <DayStrip days={days} day={day} onDay={onDay} />
-      <Collapse open={!anytime}>
+      <Collapse open={!anytime} duration={LINE_MS} closeDuration={LINE_MS}>
         <View style={styles.wheels}>
           <View pointerEvents="none" style={styles.band} />
           <Wheel items={times} index={time} onIndex={onTime} min={timeMin} label="Start time" />
@@ -204,61 +252,98 @@ function Tick({ on, ring = false }: { on: boolean; ring?: boolean }) {
 
 const FORMATS: HitRequest['format'][] = ['singles', 'doubles', 'hit'];
 
-/** The game line, open: Singles, Doubles or Just hitting; the level; how many players are needed. */
-export function GamePanel({ format, onFormat, level, onLevel, rating, levelHint, spots, onStep }: {
-  format: HitRequest['format']; onFormat: (f: HitRequest['format']) => void;
+/** The narrowest phones (320): the lines with a control at their end leave their icon out, so no word is cut. */
+const useTight = () => useWindowDimensions().width < 360;
+
+/** Singles, Doubles or Just hitting, straight on the sheet: one tap, nothing to open. */
+export function GamePills({ format, onFormat }: { format: HitRequest['format']; onFormat: (f: HitRequest['format']) => void }) {
+  const styles = useThemedStyles(styleDefinitions);
+  const tight = useTight();
+  const edged = useEdged();
+  return (
+    <View style={[styles.pills, styles.pillsRow]} accessibilityRole="radiogroup" accessibilityLabel="Game">
+      {FORMATS.map((f) => {
+        const on = f === format;
+        return (
+          <Pressable key={f} accessibilityRole="radio" accessibilityState={{ checked: on, selected: on }} accessibilityLabel={FORMAT_LABEL[f]} onPress={() => onFormat(f)}
+            style={({ pressed }) => [styles.pill, styles.pillFill, edged && styles.pillEdge, on && styles.chosen, pressed && !on && styles.shrink]}>
+            <Text maxFontSizeMultiplier={TextScale.TITLE} adjustsFontSizeToFit minimumFontScale={0.85} numberOfLines={1} style={[styles.pillText, tight && styles.pillTight, on && styles.pillTextOn]}>{FORMAT_LABEL[f]}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** Around your level, or any: both answers in view. */
+export function LevelLine({ level, onLevel, rating, hint }: {
   level: 'mine' | 'any'; onLevel: (v: 'mine' | 'any') => void;
   /** Your rating, when you have one ("Around 4.0"); none, and the level is any level. */
   rating?: number;
-  levelHint?: string;
-  spots: number; onStep: (by: 1 | -1) => void;
+  hint?: string;
 }) {
   const styles = useThemedStyles(styleDefinitions);
+  const tight = useTight();
   const edged = useEdged();
   return (
-    <View style={styles.game}>
-      <View style={styles.pills} accessibilityRole="radiogroup" accessibilityLabel="Game">
-        {FORMATS.map((f) => {
-          const on = f === format;
-          return (
-            <Pressable key={f} accessibilityRole="radio" accessibilityState={{ checked: on, selected: on }} accessibilityLabel={FORMAT_LABEL[f]} onPress={() => onFormat(f)}
-              style={({ pressed }) => [styles.pill, styles.pillFill, edged && styles.pillEdge, on && styles.chosen, pressed && !on && styles.shrink]}>
-              <Text maxFontSizeMultiplier={TextScale.TITLE} adjustsFontSizeToFit minimumFontScale={0.85} numberOfLines={1} style={[styles.pillText, on && styles.pillTextOn]}>{FORMAT_LABEL[f]}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
-      <View style={styles.setting}>
-        <View style={styles.settingWords}>
-          <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.settingLabel}>Level</Text>
-          {levelHint ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.settingHint}>{levelHint}</Text> : null}
+    <View>
+      <RowRule />
+      <View style={[styles.head, styles.settingRow]}>
+        {tight ? null : <View style={styles.icon}><Ionicons name="stats-chart-outline" size={19} color={colors.text} /></View>}
+        <View style={styles.words}>
+          <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={1} style={styles.rowLabel}>Level</Text>
+          {hint ? <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={2} style={styles.settingHint}>{hint}</Text> : null}
         </View>
         {rating ? (
           <View style={[styles.track, edged && styles.edge]} accessibilityRole="radiogroup" accessibilityLabel="Level">
             {([['mine', `Around ${rating.toFixed(1)}`], ['any', 'Any']] as const).map(([v, words]) => {
               const on = v === level;
               return (
-                <Pressable key={v} accessibilityRole="radio" accessibilityState={{ checked: on, selected: on }} accessibilityLabel={words} onPress={() => onLevel(v)}
+                <Pressable key={v} accessibilityRole="radio" accessibilityState={{ checked: on, selected: on }} accessibilityLabel={words} onPress={() => onLevel(v)} hitSlop={{ top: 6, bottom: 6 }}
                   style={({ pressed }) => [styles.seg, on && styles.chosen, pressed && !on && styles.dim]}>
                   <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={[styles.pillText, on && styles.pillTextOn]}>{words}</Text>
                 </Pressable>
               );
             })}
           </View>
-        ) : <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.settingValue}>Any level</Text>}
+        ) : <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.rowValue}>Any level</Text>}
       </View>
-      <View style={[styles.setting, styles.settingRule]}>
-        <View style={styles.settingWords}>
-          <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.settingLabel}>Players needed</Text>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.settingHint}>Not counting you</Text>
+    </View>
+  );
+}
+
+/* -------------------------------- Players -------------------------------- */
+
+/**
+ * How many more players are needed, always in view with its own minus and plus: nothing to open (Dec 28, owner: "Players
+ * needed is tucked away"). Up to MAX_SPOTS besides you.
+ */
+export function PlayersLine({ spots, fewest = 1, onStep }: {
+  spots: number; onStep: (by: 1 | -1) => void;
+  /** The fewest it can say: a hit being edited never needs fewer than are in it already. */
+  fewest?: number;
+}) {
+  const styles = useThemedStyles(styleDefinitions);
+  const edged = useEdged();
+  const tight = useTight();
+  const least = spots <= fewest;
+  const most = spots >= MAX_SPOTS;
+  return (
+    <View>
+      <RowRule />
+      <View style={[styles.head, styles.settingRow]}>
+        {tight ? null : <View style={styles.icon}><Ionicons name="people-outline" size={22} color={colors.text} /></View>}
+        <View style={styles.words}>
+          <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={2} style={styles.rowLabel}>Players needed</Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={2} style={styles.settingHint}>{fewest > 1 ? `${fewest} are in already` : `${spots + 1} counting you`}</Text>
         </View>
         <View style={styles.stepper}>
-          <Pressable accessibilityRole="button" accessibilityLabel="One fewer" disabled={spots <= 1} onPress={() => onStep(-1)} style={({ pressed }) => [styles.step, edged && styles.edge, pressed && styles.shrink]}>
-            <Ionicons name="remove" size={20} color={spots <= 1 ? colors.textFaint : colors.text} />
+          <Pressable accessibilityRole="button" accessibilityLabel="One fewer player" accessibilityState={{ disabled: least }} disabled={least} onPress={() => onStep(-1)} style={({ pressed }) => [styles.step, edged && styles.edge, pressed && styles.shrink]}>
+            <Ionicons name="remove" size={20} color={least ? colors.textFaint : colors.text} />
           </Pressable>
           <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.stepValue} accessibilityLiveRegion="polite" accessibilityLabel={`${spots} ${spots === 1 ? 'player' : 'players'} needed`}>{spots}</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="One more" disabled={spots >= 3} onPress={() => onStep(1)} style={({ pressed }) => [styles.step, edged && styles.edge, pressed && styles.shrink]}>
-            <Ionicons name="add" size={20} color={spots >= 3 ? colors.textFaint : colors.text} />
+          <Pressable accessibilityRole="button" accessibilityLabel="One more player" accessibilityState={{ disabled: most }} disabled={most} onPress={() => onStep(1)} style={({ pressed }) => [styles.step, edged && styles.edge, pressed && styles.shrink]}>
+            <Ionicons name="add" size={20} color={most ? colors.textFaint : colors.text} />
           </Pressable>
         </View>
       </View>
@@ -304,10 +389,19 @@ const styleDefinitions = StyleSheet.create({
   shrink: { transform: [{ scale: PRESS_SHRINK }] },
   // A line. Open, its ground reaches a little past the column on each side, so its icon and words never move.
   lineWrap: {},
-  rule: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  rule: { position: 'absolute', top: 0, left: 0, right: 0, height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
+  end: { alignItems: 'flex-end', justifyContent: 'center' },
+  endOver: { ...StyleSheet.absoluteFill, alignItems: 'flex-end', justifyContent: 'center' },
   line: { marginHorizontal: -spacing.sm, paddingHorizontal: spacing.sm, borderRadius: corner(18) },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 64, paddingVertical: spacing.md },
-  headSmall: { minHeight: 50, paddingVertical: 10 },
+  // One height for a line with its answer alone, open or not, so nothing in it jumps as the line under the answer folds.
+  head: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 50, paddingVertical: spacing.md },
+  // Look B, "Tidy list": the lines in groups, each on one soft ground.
+  group: { backgroundColor: colors.bgElevated, borderRadius: corner(18), paddingHorizontal: 14, marginBottom: spacing.md },
+  rowHead: { gap: spacing.md, minHeight: 52, paddingVertical: spacing.sm },
+  settingRow: { gap: spacing.md, minHeight: 60, paddingVertical: spacing.sm },
+  rowLabel: { ...font('500'), fontSize: 16, lineHeight: 21, letterSpacing: -0.2, color: colors.text, flexShrink: 0 },
+  rowValue: { ...typography.body, fontSize: 15, lineHeight: 20, letterSpacing: -0.2, color: colors.textMuted, flex: 1, textAlign: 'right' },
+  pillsRow: { paddingVertical: spacing.md },
   icon: { width: 24, alignItems: 'center' },
   words: { flex: 1, minWidth: 0 },
   // The answer, as each line's words: 17 at medium (the Medium Top Rule), tracking a touch tight.
@@ -335,25 +429,20 @@ const styleDefinitions = StyleSheet.create({
   ring: { width: 26, height: 26, borderRadius: 13, borderWidth: 1.5, borderColor: colors.borderStrong },
   tickRoom: { width: 26 },
   // Game.
-  game: { gap: spacing.sm },
   pills: { flexDirection: 'row', gap: spacing.sm },
   pill: { minHeight: 44, paddingHorizontal: 14, borderRadius: radius.chip, backgroundColor: colors.surface, borderWidth: 1.5, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
-  pillFill: { flex: 1, paddingHorizontal: spacing.xs },
+  pillFill: { flex: 1, paddingHorizontal: 2 },
   // Clean only (useEdged): an unpicked pill's ring in the hairline's colour, the same width as a chosen one's, so nothing shifts.
   pillEdge: { borderColor: colors.border },
   // Chosen, anywhere on the sheet: the brand's pale tint and a ring in the brand, the words in ink.
   chosen: { backgroundColor: colors.brandDim, borderColor: colors.brand },
   pillText: { ...font('500'), fontSize: 15, color: colors.textMuted, fontVariant: ['tabular-nums'] },
+  pillTight: { fontSize: 13, letterSpacing: -0.2 },
   pillTextOn: { ...font('600'), color: colors.text },
-  setting: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: spacing.md, minHeight: 60, paddingVertical: spacing.sm, paddingHorizontal: spacing.xs },
-  settingRule: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
-  settingWords: { flexShrink: 1, minWidth: 120, gap: 2 },
-  settingLabel: { ...typography.body, fontSize: 16, color: colors.text },
   settingHint: { ...typography.small, fontSize: 14, lineHeight: 19, color: colors.textMuted },
-  settingValue: { ...typography.bodyStrong, color: colors.text },
   track: { flexDirection: 'row', padding: 3, gap: 2, borderRadius: radius.chip, backgroundColor: colors.surface },
-  seg: { minHeight: 40, paddingHorizontal: 12, borderRadius: radius.chip, borderWidth: 1.5, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
-  stepper: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  seg: { minHeight: 36, paddingHorizontal: 12, borderRadius: radius.chip, borderWidth: 1.5, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   step: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
   stepValue: { minWidth: 24, textAlign: 'center', fontSize: 18, ...font('600'), color: colors.text, fontVariant: ['tabular-nums'] },
   // Clean only (useEdged): the thin outline round a white ground on the open line's near-white.
