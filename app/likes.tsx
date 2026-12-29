@@ -32,7 +32,8 @@ import { shownName } from '@/features/people/shownName';
  */
 export default function Likes() {
   const styles = useThemedStyles(styleDefinitions);
-  // On the narrowest phones "Not verified" goes under the rating: beside it there is no room before Follow.
+  // On the narrowest phones "Not verified" goes under the rating: beside it there is no room before Follow. A name that
+  // does not fit beside its flame takes a second line there, rather than "Tomá…".
   const narrow = useWindowDimensions().width < 350;
   const params = useLocalSearchParams<{ id?: string; kind?: string; set?: string }>();
   // "played": the players who accepted their tag on the post's session (migration 62), the "+2" over a clip.
@@ -119,7 +120,7 @@ export default function Likes() {
                   <View style={[styles.body, i > 0 && styles.rule]}>
                     <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
                       <View style={styles.nameLine}>
-                        <Text style={styles.name} numberOfLines={1}>{shownName(user)}</Text><OfficialCheck userId={user.id} size={13} />
+                        <Text style={styles.name} numberOfLines={narrow ? 2 : 1}>{shownName(user)}</Text><OfficialCheck userId={user.id} size={13} />
                         <StreakFlame days={shownStreak(user, currentUserId)} />
                       </View>
                       {/* Their real name above is the only name: the @handle is on their profile (Dec 15). */}
