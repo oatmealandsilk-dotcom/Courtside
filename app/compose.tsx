@@ -1992,7 +1992,7 @@ function Compose() {
         error={pickError}
       />
     ) : null;
-    const photoSlot = photoLook === 'A' ? <PhotoPlace onPhoto={addPhoto} busy={addBusy} done={prepDone} />
+    const photoSlot = photoLook === 'A' ? <PhotoPlace optional onPhoto={addPhoto} busy={addBusy} done={prepDone} />
       : photoLook === 'B' ? <SessionCover session={cardSession} onPhoto={addPhoto} busy={addBusy} done={prepDone} play />
       : undefined;
     // (Step 2 may hand it the picture and its buttons to put between the numbers and the description: GalleryStepPreview.)
