@@ -66,6 +66,9 @@ const GLIDE = Platform.OS === 'web' ? undefined : LinearTransition.duration(260)
 const WEB = Platform.OS === 'web';
 const WELCOME_OUT_MS = 220;
 
+/** A long email may break before its @, not in the middle of a word ("…club.co / m"). */
+const emailLines = (email: string) => email.replace('@', '\u200B@');
+
 /** A username made from a name: "Alex Reed" → "alexreed" (accents off, letters and numbers only, 20 at most); too short to use, nothing. */
 function suggestedHandle(name: string): string {
   const plainName = typeof name.normalize === 'function' ? name.normalize('NFD').replace(/[\u0300-\u036f]/g, '') : name;
@@ -735,12 +738,12 @@ export default function SignIn() {
               <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.title, PLAIN && styles.plainTitle]}>Check your inbox</Text>
               {sent.kind === 'reset' ? (
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.inboxBody, PLAIN && styles.plainBody]}>
-                  We sent a password reset link to <Text style={styles.inboxTo}>{sent.to}</Text>. Follow the link to create a new password. It expires in one hour.
+                  We sent a password reset link to <Text style={styles.inboxTo}>{emailLines(sent.to)}</Text>. Follow the link to create a new password. It expires in one hour.
                 </Text>
               ) : (
                 <>
                   <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.inboxBody, PLAIN && styles.plainBody]}>
-                    {sent.from === 'log-in' ? 'Your email isn’t confirmed yet. ' : ''}We sent a 6-digit code to <Text style={styles.inboxTo}>{sent.to}</Text>. Type it here.
+                    {sent.from === 'log-in' ? 'Your email isn’t confirmed yet. ' : ''}We sent a 6-digit code to <Text style={styles.inboxTo}>{emailLines(sent.to)}</Text>. Type it here.
                   </Text>
                   {/* One box for the whole code: the phone offers it from the email above the keyboard, and a paste works. */}
                   <TextInput

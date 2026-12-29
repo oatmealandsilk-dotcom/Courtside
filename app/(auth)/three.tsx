@@ -179,7 +179,7 @@ export default function ThreePage() {
             );
           })}
         </Animated.View>
-        {written ? <Text selectable maxFontSizeMultiplier={TextScale.CARD} style={styles.written}>{written}</Text> : null}
+        {written ? <Text selectable maxFontSizeMultiplier={TextScale.CARD} style={styles.written}>{`Share this link:\n${written}`}</Text> : null}
         <Animated.View entering={rise(2)}>
           <Pressable accessibilityRole="button" accessibilityLabel={full ? 'Enter CourtSide' : 'Send my link'} disabled={!full && (!link || sharing)} onPress={() => { if (full) go(); else void send(); }} style={({ pressed }) => [styles.go, pressed && { opacity: PRESS_DIM }]}>
             {!full && !link ? <ActivityIndicator color={DEEP} /> : <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.goText}>{full ? 'Enter CourtSide' : 'Send my link'}</Text>}
