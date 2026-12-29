@@ -247,7 +247,7 @@ export function Submit({ label, onPress, disabled = false, busy = false, waiting
   // waits for the form it is today's quiet grey with its hint, so a black slab never reads as pressable when it is not.
   if (noBoxes(42) && !page && !KEEP_SUBMIT.test(pathname)) {
     return (
-      <Pressable accessibilityRole="button" accessibilityState={{ disabled: shut, busy }} accessibilityHint={hint} disabled={shut} onPress={press} style={({ pressed }) => [styles.submit, styles.plainSubmit, short && styles.submitShort, busy ? [styles.plainSubmitOn, styles.submitBusy] : off ? styles.submitOff : styles.plainSubmitOn, pressed && !off && { transform: [{ scale: PRESS_SHRINK }] }, pressed && guides && { transform: [{ scale: 0.99 }] }]}>
+      <Pressable accessibilityRole="button" accessibilityState={{ disabled: shut, busy }} accessibilityHint={hint} disabled={shut} onPress={press} style={({ pressed }) => [styles.submit, styles.plainSubmit, short && styles.submitShort, corner != null && { borderRadius: corner }, busy ? [styles.plainSubmitOn, styles.submitBusy] : off ? styles.submitOff : styles.plainSubmitOn, pressed && !off && { transform: [{ scale: PRESS_SHRINK }] }, pressed && guides && { transform: [{ scale: 0.99 }] }]}>
         {busy ? (
           <View style={styles.submitRow}>
             <ActivityIndicator size="small" color={colors.bg} />

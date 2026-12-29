@@ -14,7 +14,7 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 
 const HOURS = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
 const DAYS = 14;
-const hourWords = (h: number) => `${h % 12 || 12}${h < 12 ? 'am' : 'pm'}`;
+const hourWords = (h: number) => `${h % 12 || 12}:00${h < 12 ? 'am' : 'pm'}`;
 
 /** Ask when: a day, then the times that would suit you on it, up to four in all, sent as one card to vote on. */
 export function AskWhenSheet({ visible, onClose, onSend }: { visible: boolean; onClose: () => void; onSend: (times: Date[]) => void }) {

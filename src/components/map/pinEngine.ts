@@ -68,10 +68,14 @@ import { CLOSE_ZOOM_NAMES, FAR_ZOOM, JUST_OPEN_CLASS, OPEN_CLASS, POP_MS } from 
  *    same but for the name (their card says who they are), so picking a
  *    player never pulls the faces round them into a "+N" unless they crowd
  *    their face.
- *  - Room for players: a court someone is standing on lifts above their
- *    disc, and its hit flag above that; a court a player's name would cover
- *    moves aside (or folds away until you zoom in). Zoomed out (below 12),
- *    a flag on top of a court or a player folds into it as a small dot.
+ *  - Courts stand on their real spots at every zoom, and move only as the
+ *    map does (Dec 28, owner: "The courts need to move correctly"). Ones
+ *    with something on that would mostly cover each other show as the
+ *    leading one with a "+2" at its foot; words that would run into
+ *    anything are put away. Only a player's face or name moves a court:
+ *    just clear of it, on its true side, so it always touches them. A hit
+ *    flag lifts above what it lands on; zoomed out (below 12) it folds
+ *    into it as a small dot.
  *  - Tapping a gathered pin zooms in just far enough that it is one pin no
  *    longer (it splits, or fans out in its ring), and half a step more if
  *    they all still fit on screen there. Ones that never part by zooming
@@ -110,20 +114,16 @@ export interface CanvasMarker {
   sel?: boolean;
   /** You: like `sel`, never gathered; players crowding you gather beside you. */
   fix?: boolean;
-  /** Never gathered with its kind, though it still makes room like one (a court with something on: its glow and label stay in sight). */
+  /** A court with something on: gathered only with others like it, as the leading one's own pin with a "+2" at its foot, never into a quiet crowd. */
   solo?: boolean;
-  /**
-   * Lit up (features/places/lightUp; with `solo`): zoomed out, where lit courts would land on one another, each stands beside
-   * the ones before it rather than under them (the hotter first and in front: `r`), and a quiet court, or a crowd of them,
-   * steps out from under one (pinEngine's spread and room).
-   */
+  /** Lit up (features/places/lightUp; with `solo`): drawn over the other courts, the hotter in front (`r`). */
   lit?: boolean;
   /** Played on in the last days (features/places/playedToday, playedFade: 1 today and yesterday, fainter to 7 days): a crowd it is gathered into shows the gold (ClusterTemplates.courtLit). */
   pf?: number;
   /**
    * All it reaches round its spot, where more than its own square (a lit court's faces and words, a court's words beside it):
    * boxes [left, top, right, bottom] in px from its spot at full size, flattened (markers.ts litFootprint, tagFootprint).
-   * Lit courts keep these clear of each other, and of players and other courts' words, zoomed out (pinEngine's spread).
+   * Its first box is its court; the rest (its words) make way for faces, names and other courts (pinEngine's room).
    */
   lb?: number[];
   /** The same close in (from CLOSE_ZOOM_NAMES), where its words start with its name. Absent: lb. */
@@ -183,6 +183,11 @@ export interface ClusterTemplates {
   courtLit?: string;
   /** The "+N" beside you (or whoever is picked): "{n}" becomes "+3". */
   chip: string;
+  /** The count at the foot of a court with something on, standing for others on its spot: "{n}" becomes "+2". */
+  more: string;
+  /** The courts a face hides, zoomed out: a small court mark on the face, "{n}" how many (empty for one). Played on lately, or with something on now (`wornLit`). */
+  worn: string;
+  wornLit: string;
   /** In the middle of a ring of players at a court, only when that court's own pin is not on the map: a small court mark. */
   spot: string;
   /** A face peeking out of a face-stack (put where it says <!--cs-stack-->): "{x}", "{y}" the disc's middle, "{sx}", "{sy}" which way it fans out (a unit step), "{face}" the face. */
@@ -247,9 +252,13 @@ var ZMIN=2,ZMAX=20,FAR=${FAR_ZOOM},NAMED=${CLOSE_ZOOM_NAMES},OPEN=${JSON.stringi
 // Where a pin takes the badge and the second disc (markers.ts); spelt in two halves so the page's HTML never reads them as a comment.
 var BADGE='<'+'!--cs-badge-->',STACK='<'+'!--cs-stack-->';
 var GLIDES=40,FOLD_BELOW=12,CHIP_W=44,FAN_W=104,FAN_H=80,FAN_COLS=3,WAVE_MS=595,POP_IN_MS=340;
-// Courts with something on (solo: lit, or a hit there) never gather, so zoomed out lit ones may land on one spot (room()): one that
-// would touch another (any of its court, faces or words) steps aside to stand LIT_GAP px clear of it, at most LIT_REACH px from its spot.
-var LIT_GAP=4,LIT_REACH=160,LIT_STEPS=24,LIT_GRID=12,OUT=10;
+// Courts with something on (solo: lit, or a hit there) stand on their own spots at every zoom (Dec 28, owner: "The courts need to
+// move correctly"; they used to step up to 160 px aside to clear one another, which zoomed out is hundreds of miles, and changed at
+// every zoom step). Ones that would mostly cover each other (centres nearer than SOLO_BOX) show as the leading one with a "+2" at its
+// foot (tree.l). Only a face moves a court: just clear of it (FACE_GAP past its edge), the way the court really is, never further than OFF_MAX.
+// Never more than OFF_MILES on the ground either (Dec 28, owner: "I hit in Raleigh but it was in different state"): further out a court
+// stays on its exact spot, and one a face would hide shows as a small court mark on that face instead.
+var SOLO_BOX=[30,36],FACE_GAP=13,OFF_MAX=60,HIDDEN=0.5,OFF_MILES=2;
 // Faces on the full map: two players gather only once their white discs (about 40 across) are nearer than FACE_MERGE of one across
 // (24 px), so faces overlap a little before they gather and split about half a zoom step sooner (Oct 7, owner: "you keep thinking
 // it will split but you keep scrolling in"). FACE_IN: how far a ring's room may overlap another pin's, and "on one spot" for a ring.
@@ -272,8 +281,8 @@ function now(){return (window.performance&&performance.now)?performance.now():Da
 return function(map,ml,o){
   o=o||{};
   var B=o.box||{};
-  function box(k,z){var b=k==='p'?(z<FOLD_BELOW&&B.pFar?B.pFar:B.p):B[k];return b||(k==='p'?[50,50]:k==='c'?[28,28]:[92,28])}
-  var items={},tpl={badge:'',stack:'',court:'{n}',chip:'{n}',spot:'',pile:''},tree={},lvl=-1,rings=[],fan=null,flying=false,ready=false,held=!!o.hold,ms={},owner={},raf=0,cullT=0,dead=false;
+  function box(k,z){if(k==='l')return SOLO_BOX;var b=k==='p'?(z<FOLD_BELOW&&B.pFar?B.pFar:B.p):B[k];return b||(k==='p'?[50,50]:k==='c'?[28,28]:[92,28])}
+  var items={},tpl={badge:'',stack:'',court:'{n}',chip:'{n}',more:'{n}',worn:'{n}',wornLit:'{n}',spot:'',pile:''},tree={},lvl=-1,rings=[],more={},fan=null,flying=false,ready=false,held=!!o.hold,ms={},owner={},raf=0,cullT=0,dead=false;
   // The full map (not the still card): room for faces, names that make way, rings.
   var FULL=!o.quiet||!!o.full;
   // The check-in zoom's push-in round this map (lens): how much bigger the page is drawn, and the zoom that makes.
@@ -326,8 +335,9 @@ return function(map,ml,o){
   // Players' groups from zoom 15 in also say whether they ring (ring: see ringGeom).
   function build(){
     tree={};
-    ['p','c','h'].forEach(function(k){
-      var list=[];for(var id in items){var it=items[id];if(it.k===k&&!it.solo&&!(it.sel&&k!=='p'))list.push(it)}
+    ['p','c','h','l'].forEach(function(k){
+      // 'l': the courts with something on, gathered only with one another.
+      var list=[];for(var id in items){var it=items[id];if((it.k==='c'&&it.solo?'l':it.k)===k&&!(it.sel&&k!=='p'))list.push(it)}
       if(list.length<2){tree[k]=null;return}
       list.sort(function(a,b){return ((fixed(b)?1:0)-(fixed(a)?1:0))||((a.r||0)-(b.r||0))||(a.id<b.id?-1:1)});
       var groups=list.map(function(it){return {lead:it.id,fx:fixed(it),m:[it.id],x:wx(it.lng),y:wy(it.lat),d:it.ds||48}});
@@ -391,7 +401,7 @@ return function(map,ml,o){
   function ringy(g){return !!(g&&g.ring)}
   // What shows at this level: every pin on its own, gathered, or in a ring round its spot; then room made for players.
   function desired(){
-    var out={},own={},inFan={},zl=zoomOf(lvl),peeks=[];rings=[];
+    var out={},own={},inFan={},zl=zoomOf(lvl),peeks=[];more={};rings=[];
     // Too far out for it (its mz): left out at this level, so it fades away and nothing is made for it.
     function off(id){var it=items[id];return !!it&&it.mz!=null&&zl<it.mz}
     // Courts or hit flags on one spot, or a crowd of players too big to ring, tapped: in rows just under the spot, a name's width apart, the court's badge in sight on the spot.
@@ -399,11 +409,13 @@ return function(map,ml,o){
       var n=live.length,cols=Math.min(FAN_COLS,n),flead=fan.lead&&items[fan.lead],top=flead?((flead.ds||48)/2+24+10+24):46;
       live.forEach(function(id,i){var row=Math.floor(i/cols),inRow=Math.min(cols,n-row*cols),col=i-row*cols;inFan[id]=1;
         out[id]=ext(items[id],{lat:fan.lat,lng:fan.lng,fx:Math.round((col-(inRow-1)/2)*FAN_W),fy:top+row*FAN_H,z:(items[id].z||0)+1});own[id]=id})}
-    for(var id in items){var it=items[id];if(inFan[id]||off(id))continue;if(!it.k||!tree[it.k]||it.solo||(it.sel&&it.k!=='p')){out[id]=it;own[id]=id}}
-    ['p','c','h'].forEach(function(k){var per=tree[k];if(!per)return;per[lvl].forEach(function(g){
+    for(var id in items){var it=items[id];if(inFan[id]||off(id))continue;if(!it.k||!tree[it.k==='c'&&it.solo?'l':it.k]||(it.sel&&it.k!=='p')){out[id]=it;own[id]=id}}
+    ['p','c','h','l'].forEach(function(k){var per=tree[k];if(!per)return;per[lvl].forEach(function(g){
       var m=g.m.filter(function(id){return !inFan[id]&&!off(id)});if(!m.length)return;
       if(m.length===1){out[m[0]]=items[m[0]];own[m[0]]=m[0];return}
       if(ringy(g)){ring(g,m,out,own);return}
+      // Courts with something on: the leading one just as it is, on its own spot; the rest are its "+2" (room() draws it).
+      if(k==='l'){var hd=m.indexOf(g.lead)>=0?g.lead:m[0];out[hd]=items[hd];more[hd]=m.slice();m.forEach(function(id){own[id]=hd});return}
       var lead=items[g.lead],cid='k:'+k+':'+g.lead,rest,html;
       if(g.fx){
         // You (or whoever is picked) stay as you are; the others gather into a small "+N" beside you.
@@ -432,7 +444,7 @@ return function(map,ml,o){
     // A ring whose court's pin is not on the map (not loaded, or gathered): a small court mark in its middle, so it still rings a court.
     rings.forEach(function(r){if(r.mid||(r.ct&&out[r.at]))return;var sid='r:'+r.lead;
       out[sid]={id:sid,lat:r.lat,lng:r.lng,html:tpl.spot||'',anchor:'center',z:0,cls:'cs-spot',g:'p',k:'spot'};own[sid]=sid});
-    room(out);
+    room(out,own);
     return {out:out,own:own};
   }
   // A face-stack (a group a step or two from splitting): the leader's own pin with the next two faces fanned out behind it, each the
@@ -514,111 +526,80 @@ return function(map,ml,o){
     for(i=0;i+3<b.length;i+=4)r.push([x+b[i]*f,y+b[i+1]*f,x+b[i+2]*f,y+b[i+3]*f]);return r}
   // Whether any of boxes A comes within g px of any of B.
   function meets(A,B,g){for(var i=0;i<A.length;i++)for(var j=0;j<B.length;j++){var a=A[i],b=B[j];if(a[0]<b[2]+g&&b[0]<a[2]+g&&a[1]<b[3]+g&&b[1]<a[3]+g)return true}return false}
-  // The boxes of B within LIT_REACH (and a gap) of boxes A: all that A could touch moving no further than that.
-  function within(B,A){var l=Infinity,r=-Infinity,t=Infinity,u=-Infinity,R=LIT_REACH+LIT_GAP+1;A.forEach(function(a){l=Math.min(l,a[0]);t=Math.min(t,a[1]);r=Math.max(r,a[2]);u=Math.max(u,a[3])});
-    return B.filter(function(b){return b[2]>l-R&&b[0]<r+R&&b[3]>t-R&&b[1]<u+R})}
-  // How much of boxes A lies on boxes B (px²), for the least-covered spot when none is clear.
+  // How much of boxes A lies on boxes B (px²).
   function covered(A,B){var s=0;A.forEach(function(a){B.forEach(function(b){var w=Math.min(a[2],b[2])-Math.max(a[0],b[0]),h=Math.min(a[3],b[3])-Math.max(a[1],b[1]);if(w>0&&h>0)s+=w*h})});return s}
-  // Where boxes A could move to stand just clear of the boxes B near them (g apart): any mix of beside one of them (either side) and
-  // above or below one (so into a corner between several), the nearest first, side by side before one above the other, none further
-  // than LIT_REACH. The nearest LIT_STEPS ways each across and up or down (so a crowded map stays quick), and a grid past them.
-  function besides(A,B,g){var xs={0:1},ys={0:1},R=LIT_REACH,l=Infinity,r=-Infinity,t=Infinity,u=-Infinity;
-    A.forEach(function(a){l=Math.min(l,a[0]);t=Math.min(t,a[1]);r=Math.max(r,a[2]);u=Math.max(u,a[3])});
-    B.forEach(function(b){if(b[2]<l-R-g||b[0]>r+R+g||b[3]<t-R-g||b[1]>u+R+g)return;A.forEach(function(a){
-      xs[Math.round(b[2]+g-a[0])]=1;xs[Math.round(b[0]-g-a[2])]=1;ys[Math.round(b[3]+g-a[1])]=1;ys[Math.round(b[1]-g-a[3])]=1})});
-    function near(o){return Object.keys(o).map(Number).filter(function(v){return Math.abs(v)<=R}).sort(function(p,q){return Math.abs(p)-Math.abs(q)}).slice(0,LIT_STEPS)}
-    var s=[],X=near(xs),Y=near(ys);X.forEach(function(x){Y.forEach(function(y){if((x||y)&&Math.sqrt(x*x+y*y)<=R)s.push([x,y])})});
-    // And every LIT_GRID px out to LIT_REACH, for the open room past the nearest edges.
-    for(var gx=-R;gx<=R;gx+=LIT_GRID)for(var gy=-R;gy<=R;gy+=LIT_GRID)if((gx||gy)&&Math.sqrt(gx*gx+gy*gy)<=R)s.push([gx,gy]);
-    return s.sort(function(p,q){return (Math.sqrt(p[0]*p[0]+p[1]*p[1]*1.44)-Math.sqrt(q[0]*q[0]+q[1]*q[1]*1.44))})}
-  // Room for players: what stands on a player's spot lifts above their disc; a court their name would cover moves aside; zoomed out, a flag on anything folds into it.
-  function room(out){
+  // Room for players: a court under a face or a name steps just clear of it; zoomed out, a flag on anything folds into it.
+  function room(out,own){
     names(out);
-    var ps=[],id,it,short=zoomOf(lvl)<FOLD_BELOW;
+    var ps=[],id,it,short=zoomOf(lvl)<FOLD_BELOW,close=zoomOf(lvl)>=14;
     // A player's half-width: half their name's width at this zoom (never less than the disc); with their name made way, the disc.
     function hw(it){return it.nn?(it.ds||48)/2:Math.max(((short?(it.fws||it.fw):it.fw)||100)/2,(it.ds||48)/2)}
-    // nb: how far below their spot they reach (a disc and its name; a disc alone).
-    for(id in out){it=out[id];if(it.k==='p'||it.fix){var q=lp(it.lat,it.lng);ps.push({x:q.x+(it.fx||0),y:q.y+(it.fy||0),r:(it.ds||48)/2,w:hw(it),nb:it.nn?6:36})}
-      // The "+N" beside you is in the way too (a small round thing, no name under it).
-      else if(it.k==='chip'){var qc=lp(it.lat,it.lng);ps.push({x:qc.x+(it.fx||0),y:qc.y,r:15,w:20,nb:12})}}
-    // Each player as a box (their disc and their name), for what moves aside never to land on one.
-    var pb=ps.map(function(p){return [p.x-p.w+2,p.y-p.r-12,p.x+p.w-2,p.y+p.r+p.nb]});
-    // How much further up and down a court drawn taller than the square reaches (ch; the square's is 14).
-    function tall(it){return it&&it.ch?it.ch-14:0}
-    // Whether a court this wide (cw: half its width) and tall (e: tall()) at x, y would sit on any player's face or name: moved aside off one, it must not land on the next.
-    function onPlayer(x,y,cw,e){e=e||0;for(var i=0;i<ps.length;i++){var p=ps[i],dx=x-p.x,dy=y-p.y;if(Math.abs(dx)<p.w+cw-2&&dy>-p.r-12-e&&dy<p.r+p.nb+e)return true}return false}
-    // A court on a player's spot or under their name: how far it lifts (on the very spot) or moves aside, and whether it is too far under to (gone).
-    function aside(c,cw,e){e=e||0;var lift=0,shift=0,gone=false;ps.forEach(function(p){var dx=c.x-p.x,dy=c.y-p.y;
-        if(Math.abs(dx)<8&&Math.abs(dy)<8&&(cw<=14||e)){lift=Math.min(lift,-(p.r+13+e))}
-        else if(Math.abs(dx)<p.w+cw-2&&dy>-p.r-12-e&&dy<p.r+p.nb+e){var need=(p.w+cw)-Math.abs(dx);if(need>46+cw)gone=true;else shift=(dx>=0?1:-1)*Math.max(Math.abs(shift),need)}});
-      return {lift:lift,shift:shift,gone:gone}}
+    // nb: how far below the disc their name reaches (none: made way, or the "+N" beside you).
+    for(id in out){it=out[id];if(it.k==='p'||it.fix){var q=lp(it.lat,it.lng);ps.push({id:id,x:q.x+(it.fx||0),y:q.y+(it.fy||0),r:(it.ds||48)/2,w:hw(it),nb:it.nn?0:22})}
+      else if(it.k==='chip'){var qc=lp(it.lat,it.lng);ps.push({id:it.cl.lead,x:qc.x+(it.fx||0),y:qc.y,r:15,w:20,nb:0})}}
+    // Every face and name as boxes, for a court's words to keep off.
+    var pb=[];ps.forEach(function(p){pb.push([p.x-p.r+4,p.y-p.r+4,p.x+p.r-4,p.y+p.r-4]);if(p.nb)pb.push([p.x-p.w,p.y+p.r,p.x+p.w,p.y+p.r+p.nb])});
+    // Whether a court's middle here is under this player: their face, or the name below it.
+    function on(p,x,y){var dx=x-p.x,dy=y-p.y,R=p.r+FACE_GAP-0.5;return dx*dx+dy*dy<R*R||p.nb>0&&dy>8&&dy<p.r+p.nb+FACE_GAP-0.5&&Math.abs(dx)<p.w+8}
+    // How far a court at x, y moves to stand just clear of whoever is over it: straight out the way it really lies from their face
+    // (on their very spot: up), so zooming out it ends beside them on its true side and stays there; under a name, below it where
+    // that is nearer. Between several it may take a few goes; never further than OFF_MAX (then straight up off the first one).
+    function off(x,y){var cx=x,cy=y,first=null;
+      for(var n=0;n<4;n++){var p=null;for(var i=0;i<ps.length&&!p;i++)if(on(ps[i],cx,cy))p=ps[i];
+        if(!p)return [cx-x,cy-y];
+        first=first||p;
+        var ux=x-p.x,uy=y-p.y,l=Math.sqrt(ux*ux+uy*uy),t;if(l<4){ux=0;uy=-1;l=0}else{ux/=l;uy/=l}
+        for(t=l;t<200&&on(p,p.x+ux*t,p.y+uy*t);)t+=1;
+        var nx=p.x+ux*t,ny=p.y+uy*t,by=p.y+p.r+p.nb+FACE_GAP;
+        if(uy>0&&p.nb&&Math.abs(by-y)<Math.sqrt((nx-x)*(nx-x)+(ny-y)*(ny-y))){nx=x;ny=by}
+        cx=nx;cy=ny;
+        if((cx-x)*(cx-x)+(cy-y)*(cy-y)>OFF_MAX*OFF_MAX)break}
+      return [0,Math.max(-OFF_MAX,Math.min(0,first.y-first.r-FACE_GAP-y))]}
     // The court a ring of players fans round stays on its spot under them, and its words make way (the ring says who is there).
     function anchored(id,c){return rings.some(function(r){return (r.ct||r.mid)&&r.at===id||Math.abs(r.x-c.x)<3&&Math.abs(r.y-c.y)<3})}
-    function anchor(id){out[id]=ext(out[id],{cls:((out[id].cls||'')+' cs-anchor').trim()})}
-    // Courts: where each sits now, so one moved aside never lands on another.
-    var cs={};for(id in out){it=out[id];if(it.k==='c'){var q1=lp(it.lat,it.lng);cs[id]={x:q1.x+(it.fx||0),y:q1.y+(it.offsetY||0)}}}
-    function clear(id,x,y){for(var o2 in cs){if(o2===id)continue;if(Math.abs(cs[o2].x-x)<30&&Math.abs(cs[o2].y-y)<30+tall(out[id])+tall(out[o2]))return false}return true}
-    // Courts with a hit on them (solo, not lit) where they stand now, their words too: a lit court moving aside keeps off them.
-    var tb=[];for(id in out){it=out[id];if(it.k==='c'&&it.solo&&!it.lit){var qt=lp(it.lat,it.lng);foot(it,qt.x+(it.fx||0),qt.y+(it.offsetY||0)).forEach(function(b){tb.push(b)})}}
-    // Lit courts are never gathered (Oct 30, owner: "I think if someone's playing at a court it should just be shown it shouldn't not be
-    // in a cluster"), so zoomed out several may land on one spot. Each stays in sight, all of it (its court, who is there, its words:
-    // lb): the picked one, then the hotter and busier (pinList's rank) keep their own spot; one that would touch any part of one placed
-    // before it steps aside, LIT_GAP clear of all of them, to the nearest spot that is also clear of players and of other courts' words
-    // (else the nearest clear of lit courts alone; else it stays, under the one before it). Closer in, where they stand apart, each is
-    // back on its own spot (gliding there as you zoom). lb: every lit court's boxes where it stands, for everything else to keep off.
-    // Lit courts are kept apart at both ends of this level: here, and half a step in (lb2), where their spots are S2 times as far
-    // apart but their moves the same, so two that swapped sides never close up on each other as you zoom in.
-    var lb=[],lb2=[],lids=[],S2=Math.SQRT2;
-    for(id in out){it=out[id];if(it.k==='c'&&it.lit)lids.push(id)}
-    lids.sort(function(a,b){var A=out[a],B=out[b];return ((B.sel?1:0)-(A.sel?1:0))||((A.r||0)-(B.r||0))||(a<b?-1:1)});
-    lids.forEach(function(id){var it=out[id],q=lp(it.lat,it.lng),fx=it.fx||0,fy=it.offsetY||0,x=q.x+fx,y=q.y+fy,dx=0,dy=0,cw=it.cw||14;
-      // Its reach moved by ex, ey: here, and half a step in.
-      function here(ex,ey){return foot(it,x+ex,y+ey)}
-      function there(ex,ey){return foot(it,q.x*S2+fx+ex,q.y*S2+fy+ey)}
-      // Only what lies within reach of it counts, so a map full of lit courts stays quick.
-      var L1=lb,L2=lb2,P=pb,T=tb;
-      function hid(ex,ey){return meets(here(ex,ey),L1,LIT_GAP)||meets(there(ex,ey),L2,LIT_GAP)}
-      if(anchored(id,q))anchor(id);
-      else if(!it.sel){
-        // Off a player's face or name first, as any court, where that is clear of players.
-        var a=aside({x:x,y:y},cw);if(a.shift&&!onPlayer(x+a.shift,y,cw))dx=a.shift;
-        // Seen from far out (below OUT), never left under a player's face or name either: it steps out beside them (Dec 26, owner).
-        if(hid(dx,0)||zoomOf(lvl)<OUT&&meets(here(dx,0),pb,0)){var F=here(dx,0),sp,pick=null,i;
-          L1=within(lb,F);L2=within(lb2,there(dx,0));P=within(pb,F);T=within(tb,F);sp=besides(F,L1.concat(P,T),LIT_GAP);
-          for(i=0;i<sp.length&&!pick;i++){var F1=here(dx+sp[i][0],sp[i][1]);if(!hid(dx+sp[i][0],sp[i][1])&&!meets(F1,P,0)&&!meets(F1,T,0))pick=sp[i]}
-          for(i=0;i<sp.length&&!pick;i++)if(!hid(dx+sp[i][0],sp[i][1]))pick=sp[i];
-          // Nowhere clear: where the least of it is covered (else it stays).
-          if(!pick){var least=covered(F,L1);for(i=0;i<sp.length;i++){var cv=covered(here(dx+sp[i][0],sp[i][1]),L1);if(cv<least-1){least=cv;pick=sp[i]}}}
-          if(pick){dx+=pick[0];dy=pick[1]}}
-      }
-      here(dx,dy).forEach(function(b){lb.push(b)});there(dx,dy).forEach(function(b){lb2.push(b)});cs[id]={x:x+dx,y:y+dy};
-      if(dx||dy)out[id]=ext(out[id],{fx:(it.fx||0)+dx,offsetY:(it.offsetY||0)+dy})});
-    // The other courts: room for players, as ever; then any under a lit court (or, quiet, under a hit court's words) steps out beside
-    // it into clear room, the nearer side first. Courts with a hit on them first, so the quiet ones then keep off where they end up.
-    // With no room, a hit court folds its words away (the court itself stays), and zoomed out a single quiet court folds away (a
-    // crowd of them stays, its number peeking out): a crowd always stands next to a lit court, never hiding one or hidden by one.
-    var hb=[];
-    [true,false].forEach(function(hits){for(id in out){it=out[id];if(it.k!=='c'||it.lit||!!it.solo!==hits)continue;
-      var c=lp(it.lat,it.lng),fx0=it.fx||0,y0=it.offsetY||0,lift=0,shift=0,cw=it.cw||14,e=tall(it);
-      if(it.sel){if(hits)foot(it,c.x+fx0,c.y+y0).forEach(function(b){hb.push(b)});continue}
-      if(anchored(id,c)){anchor(id);if(hits)foot(ext(it,{lb:null}),c.x+fx0,c.y+y0).forEach(function(b){hb.push(b)});continue}
-      c={x:c.x+fx0,y:c.y+y0};
-      // A court crowd (cw) counts its whole width; on a player's very spot it moves aside rather than up.
-      // Played on lately (gold: pf), or a crowd with such a court in it: never folded away for a player's face or name; it steps out
-      // beside them (Dec 26, owner: "Should be able to see lit courts from this far away", his own pin on top of his town's).
-      var a=aside(c,cw,e),gold=!!it.pf,must=false;lift=a.lift;shift=a.shift;
-      if(a.gone&&zoomOf(lvl)<15&&!it.solo){if(!gold){delete out[id];delete cs[id];continue}shift=0;must=true}
-      // Moved aside only into clear room; with none, zoomed out it folds away until there is room (closer in it stays, under the name).
-      if(shift&&(!clear(id,c.x+shift,c.y+lift)||onPlayer(c.x+shift,c.y+lift,cw,e))){shift=0;if(zoomOf(lvl)<14&&!it.solo){if(!gold){delete out[id];delete cs[id];continue}must=true}}
-      var F=foot(it,c.x+shift,c.y+lift),under=function(G){return meets(G,lb,2)||!hits&&meets(G,hb,0)},words=true;
-      if(must||under(F)){var ways=besides(F,lb.concat(hb,pb),LIT_GAP),way=null;
-        for(var wi=0;wi<ways.length&&!way;wi++){var tx=c.x+shift+ways[wi][0],ty=c.y+lift+ways[wi][1],G=foot(it,tx,ty);
-          if(!under(G)&&!meets(G,hits?hb:[],0)&&clear(id,tx,ty)&&!meets(G,pb,0))way=ways[wi]}
-        if(way){shift+=way[0];lift+=way[1]}
-        else if(hits){words=false;out[id]=ext(out[id],{cls:((out[id].cls||'')+' cs-notag').trim()})}
-        else if(zoomOf(lvl)<14&&!it.cl&&!gold){delete out[id];delete cs[id];continue}}
-      if(hits)foot(words?it:ext(it,{lb:null}),c.x+shift,c.y+lift).forEach(function(b){hb.push(b)});
-      if(lift||shift){out[id]=ext(out[id],{fx:fx0+shift,offsetY:y0+lift});cs[id]={x:c.x+shift,y:c.y+lift}}}});
+    function wear(id,c){out[id]=ext(out[id],{cls:((out[id].cls||'')+' '+c).trim()})}
+    // Courts with something on first, the picked one, then the hotter and busier (pinList's rank); then the quiet ones and their crowds.
+    var ids=[],put=[],words=[],worn={};for(id in out)if(out[id].k==='c')ids.push(id);
+    ids.sort(function(a,b){var A=out[a],B=out[b];return ((B.sel?1:0)-(A.sel?1:0))||((B.solo?1:0)-(A.solo?1:0))||((A.r||0)-(B.r||0))||(a<b?-1:1)});
+    ids.forEach(function(id){var it=out[id],q=lp(it.lat,it.lng),fx=it.fx||0,fy=it.offsetY||0,x=q.x+fx,y=q.y+fy,d=[0,0],anch=anchored(id,q);
+      if(anch)wear(id,'cs-anchor');
+      else if(!it.sel){d=off(x,y);
+        // Miles to a pixel here (the map is 512 px round at zoom 0; 24,901 miles at the equator).
+        if((d[0]||d[1])&&Math.sqrt(d[0]*d[0]+d[1]*d[1])*24901*Math.cos(it.lat*Math.PI/180)/(512*Math.pow(2,zoomOf(lvl)))>OFF_MILES){d=[0,0];
+          var T0=foot(it,x,y)[0];
+          if(covered([T0],pb)>(T0[2]-T0[0])*(T0[3]-T0[1])*HIDDEN){var who=null,wd=Infinity;
+            ps.forEach(function(p){var l=(x-p.x)*(x-p.x)+(y-p.y)*(y-p.y);if(on(p,x,y)&&l<wd){wd=l;who=p.id}});
+            if(who&&out[who]){var w=worn[who]=worn[who]||{m:[],lit:false};w.lit=w.lit||!!it.lit;
+              w.m=w.m.concat(more[id]||(it.cl?it.cl.m:[id]));delete more[id];
+              for(var o1 in own)if(own[o1]===id)own[o1]='w:'+who;own[id]='w:'+who;
+              delete out[id];return}}}}
+      var F=foot(it,x+d[0],y+d[1]),T=F[0],area=(T[2]-T[0])*(T[3]-T[1]),i;
+      // Mostly hidden by one placed before it (two pushed to one side of a face, or a quiet court under a lit one): it folds into it,
+      // a court with something on counted in its "+2". Close in, everything stays.
+      if(!it.sel&&!close)for(i=0;i<put.length;i++)if(covered([T],[put[i].b])>area*(it.cl?0.2:HIDDEN)){var to=put[i].id;
+        // A quiet court never hides one played on, so only one with something on, or as gold, takes a gold one in.
+        if(it.pf&&!it.solo&&!out[to].solo&&!out[to].pf)continue;
+        if(it.solo&&out[to].solo){more[to]=(more[to]||[to]).concat(more[id]||[id]);delete more[id]}
+        (it.cl?it.cl.m:[id]).forEach(function(m){own[m]=to});for(var o2 in own)if(own[o2]===id)own[o2]=to;
+        delete out[id];return}
+      // Its words make way for a face, a name, another court or its words; the picked one's never do.
+      if(F.length>1&&it.lb&&!anch){var W=F.slice(1),tiles=put.map(function(p){return p.b});
+        if(!it.sel&&(meets(W,pb,0)||meets(W,words,2)||meets(W,tiles,0)))wear(id,'cs-notag');
+        else W.forEach(function(b){words.push(b)})}
+      put.push({id:id,b:T});
+      if(d[0]||d[1])out[id]=ext(out[id],{fx:fx+Math.round(d[0]),offsetY:fy+Math.round(d[1])})});
+    // The courts a face hides, zoomed out: a small court mark on that face's top left edge, with how many when more than one. It is
+    // part of the face, so it never stands anywhere on the map a court is not. Tapped, the map zooms in until they part from the face.
+    for(id in worn){it=out[id];var wm=worn[id].m,wr=(it.ds||48)/2-4,wid='w:'+id;
+      out[wid]={id:wid,lat:it.lat,lng:it.lng,html:(worn[id].lit?tpl.wornLit:tpl.worn).replace('{n}',wm.length>1?String(wm.length):''),anchor:'center',fx:(it.fx||0)-Math.round(wr*0.76),offsetY:(it.fy||0)-Math.round(wr*0.76),z:(it.z||0)+0.5,g:'c',k:'more',
+        role:o.quiet?undefined:'button',label:o.quiet?undefined:wm.length+(wm.length===1?' court':' courts')+' played on or with something on here. Show '+(wm.length===1?'it':'them'),cl:{k:'w',m:wm,lead:id}}}
+    // The "+2" on a corner of a court standing for others with something on (its foot, else whichever is clear of faces, words and who
+    // is at it): tapped, the map zooms in until they part.
+    for(id in more){it=out[id];if(!it||more[id].length<2)continue;var n=more[id].length-1,b=foot(ext(it,{lb:it.lb?it.lb.slice(0,4):null,lbn:null}),0,0)[0];
+      var q3=lp(it.lat,it.lng),X=q3.x+(it.fx||0),Y=q3.y+(it.offsetY||0),low=Math.max(b[3]-4,22),keep=pb.concat(foot(it,X,Y).slice(1)),spots=[[b[2],low],[b[0],low],[b[2],b[1]+4],[b[2]+4,0],[b[0]-4,0]],c=spots[0];
+      for(var si=0;si<spots.length;si++){var sx=X+spots[si][0],sy=Y+spots[si][1];if(!meets([[sx-12,sy-10,sx+12,sy+10]],keep,0)){c=spots[si];break}}
+      out['k:l:'+id]={id:'k:l:'+id,lat:it.lat,lng:it.lng,html:tpl.more.replace('{n}','+'+n),anchor:'center',fx:(it.fx||0)+Math.round(c[0]),offsetY:(it.offsetY||0)+Math.round(c[1]),z:(it.z||0)+1,g:'c',k:'more',
+        role:o.quiet?undefined:'button',label:o.quiet?undefined:n+(n===1?' more court':' more courts')+' with something on here. Show them',cl:{k:'l',m:more[id].slice(),lead:id}}}
     // A flag (about 92 wide, 26 tall, hung above its spot) overlapping a court or a player (their disc and name): zoomed out it folds in as a dot; closer, it lifts clear above the highest of them.
     var hosts=[];for(id in out){it=out[id];if(it.k==='p'||it.fix||it.k==='c'){var q2=lp(it.lat,it.lng),isC=it.k==='c',r2=isC?(it.ch||14):(it.ds||48)/2;
       hosts.push({id:id,x:q2.x+(it.fx||0),y:q2.y+(it.fy||0)+(isC?(it.offsetY||0):0),r:r2,w:isC?(it.ch?it.cw:14):hw(it),b:isC?r2:r2+(it.nn?4:26)})}}
@@ -792,6 +773,8 @@ return function(map,ml,o){
     var key=cl.lead||cl.m[0],at=null;
     if(per)for(var li=lvl+1;li<=ZMAX*2&&at==null;li++){var g=null;per[li].forEach(function(x){if(x.m.indexOf(key)>=0)g=x});
       if(!g||ringy(g)||cl.m.some(function(id){return g.m.indexOf(id)<0}))at=zoomOf(li)}
+    // A court mark on a face: in to where courts step out beside a face again.
+    if(cl.k==='w')at=Math.max(lvl/2+0.5,Math.ceil(2*Math.log(37*24901*Math.cos(k.it.lat*Math.PI/180)/(512*OFF_MILES))/Math.LN2)/2);
     if(at==null){
       // Never one pin no longer by zooming in (courts or hit flags on the very same spot, a crowd too big to ring): fanned in rows once the map is there.
       // The level is taken then, so a zoom frame still to come does not fold the fan straight back.

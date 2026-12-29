@@ -71,18 +71,19 @@ export const HEADING_MAP_MIN = 360;
  */
 export function useHomeMap(on: boolean, { rows, strip, stripKnown, under, short, still, heading = 0, least = CARD_HEIGHT, barGap = HOME_BAR_GAP, paneTop = PANE_TOP }: { rows: number; strip: number; stripKnown: boolean; under: number; short: boolean; still: boolean; heading?: number; least?: number; barGap?: number; paneTop?: number }): { height: number | undefined; onSlotLayout: (e: LayoutChangeEvent) => void; onPaneHeight: (h: number) => void } {
   const barTop = useBarTop();
-  const [slotY, setSlotY] = useState(0);
+  // Where the map starts; null until laid out (0 is a real place: the very top, under the search box lying on it).
+  const [slotY, setSlotY] = useState<number | null>(null);
   const [paneH, setPaneH] = useState(0);
   const stillRef = useRef(still);
   stillRef.current = still;
   const onSlotLayout = useCallback((e: LayoutChangeEvent) => {
     const y = Math.round(e.nativeEvent.layout.y);
-    // 0 only while it is laid aside (a search under way hides it, out of the page's flow): kept as it was.
-    if (y > 0 && !stillRef.current) setSlotY(y);
+    // Laid aside (a search under way hides it, out of the page's flow): kept as it was.
+    if (y >= 0 && !stillRef.current) setSlotY(y);
   }, []);
-  const ready = on && paneH > 0 && slotY > 0 && stripKnown;
+  const ready = on && paneH > 0 && slotY !== null && stripKnown;
   // From where the map starts down to just above the bar.
-  const room = paneH - paneTop - slotY - barTop - barGap;
+  const room = paneH - paneTop - (slotY ?? 0) - barTop - barGap;
   const height = !ready ? undefined
     : short ? Math.max(HOME_MAP_MIN, CARD_HEIGHT - strip, room - strip - under - heading)
       : Math.max(least, room - rows - under - heading);
