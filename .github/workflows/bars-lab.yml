@@ -1,0 +1,32 @@
+# Temporary: how iPhone Safari paints behind its clock and address bar, seen on a simulated iPhone. Made-up pages only.
+name: Safari bars
+on:
+  push:
+    branches: [claude/project-thread-jocsik]
+    paths: ['.github/bars-lab/**', '.github/workflows/bars-lab.yml']
+# write: only to hand the pictures over on a draft release, deleted afterwards.
+permissions:
+  contents: write
+jobs:
+  shots:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Take the pictures
+        run: |
+          mkdir -p out; xcrun simctl list runtimes | tee out/runtimes.txt; xcrun simctl list devicetypes | grep -i "iPhone 1[678]"
+          (cd .github/bars-lab && python3 -m http.server 8123 >/dev/null 2>&1 &)
+          old=$(xcrun simctl list runtimes | grep -oE 'com.apple.CoreSimulator.SimRuntime.iOS-26-[0-9]+' | tail -1)
+          new=$(xcrun simctl list runtimes | grep -oE 'com.apple.CoreSimulator.SimRuntime.iOS-27-[0-9]+' | tail -1)
+          [ -n "$old" ] && bash .github/bars-lab/shoot.sh "iPhone 17 Pro" "$old" ios26
+          [ -n "$new" ] && bash .github/bars-lab/shoot.sh "iPhone 17 Pro" "$new" ios27
+          true
+      - name: Hand them over
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tar czf shots.tgz out
+          gh release create "bars-lab-$GITHUB_RUN_ID" shots.tgz --draft --title "Safari bars (run $GITHUB_RUN_ID)" --notes "Working pictures, made-up pages only. Deleted when done."

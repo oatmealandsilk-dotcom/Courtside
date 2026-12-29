@@ -1,0 +1,9 @@
+base http://localhost:8123/lab.html?m=base 6
+strips http://localhost:8123/lab.html?m=strips 6
+stripsnoevents http://localhost:8123/lab.html?m=stripsnoevents 6
+lvh http://localhost:8123/lab.html?m=lvh 6
+fixedbig http://localhost:8123/lab.html?m=fixedbig 6
+rootimg http://localhost:8123/lab.html?m=rootimg 6
+runway http://localhost:8123/lab.html?m=runway 6
+runwaystrips http://localhost:8123/lab.html?m=runwaystrips 6
+runwaysticky http://localhost:8123/lab.html?m=runwaysticky 6
