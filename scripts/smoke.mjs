@@ -668,6 +668,16 @@ const PAGE_HELPERS = String.raw`
     }
     return false;
   };
+  // Where a note ("How was the hit? · Log it") is dropping in along the top. For its first half second (LANDS_MS in
+  // components/Toast) taps go through it to the page, so what is under it looks free; a tap begun just before it lands
+  // ends on the note (☰ on Profile opened Log it, Dec 29). Its place on the page, not where its slide has got to.
+  const underNote = (r) => {
+    const y = r.top + r.height / 2;
+    return [...document.querySelectorAll('[data-testid="note"]')].some((note) => {
+      const dropping = !!note.firstElementChild && getComputedStyle(note.firstElementChild).pointerEvents === 'none';
+      return dropping && y >= note.offsetTop && y <= note.offsetTop + note.offsetHeight;
+    });
+  };
   const topAt = (r) => document.elementFromPoint(
     Math.min(innerWidth - 1, Math.max(0, r.left + r.width / 2)),
     Math.min(innerHeight - 1, Math.max(0, r.top + r.height / 2)),
@@ -694,8 +704,9 @@ const PAGE_HELPERS = String.raw`
         const r = visible(el);
         if (!r) continue;
         if (!spec.any && !onTop(el, r)) { covered = covered || { covered: true, by: name(topAt(r)) }; continue; }
-        // arriving: on a page just opened, which takes no taps until it has slid in (RouteTransition.web's data-arriving).
-        found.push({ x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, label: el.getAttribute('aria-label'), text: (el.textContent || '').trim().slice(0, 80), arriving: !!el.closest('[data-arriving]') || moving(el) });
+        // arriving: on a page just opened, which takes no taps until it has slid in (RouteTransition.web's data-arriving),
+        // or with a note about to land on it.
+        found.push({ x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height, label: el.getAttribute('aria-label'), text: (el.textContent || '').trim().slice(0, 80), arriving: !!el.closest('[data-arriving]') || moving(el) || underNote(r) });
       }
       return found[spec.index || 0] || covered;
     },
