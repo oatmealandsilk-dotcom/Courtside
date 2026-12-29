@@ -193,6 +193,10 @@ function LogSession() {
     return h && currentUserId ? prefillFor(h, currentUserId, users) : null;
   });
   const [closeSignal, setCloseSignal] = useState(0);
+  // The sheet has landed: the long list of names, below the fold, is drawn only then, so nothing holds up the slide (Dec 28).
+  // The timer is for a rise that never says it ended (a finger caught it on the way).
+  const [landed, setLanded] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setLanded(true), 900); return () => clearTimeout(t); }, []);
   // Whether the sheet has started to close (any close: x, Save, a drag, a tap outside, Back) or is gone. A save
   // that fails after that is said in the app's own note, as nobody is left to read the words under the button.
   const sheetGone = useRef(false);
@@ -544,6 +548,9 @@ function LogSession() {
   };
 
   const heroDay = playedOn;
+  // From a hit, the time it was set for goes beside its day: "MATCH · TODAY, 6:00PM". Another day picked under When is no longer that time.
+  const heroTime = fromHit?.time && playedOn === fromHit.day ? `, ${fromHit.time}` : '';
+  const eyebrow = `${sessionEyebrow({ kind, day: heroDay, workout: kind === 'fitness' ? workout : undefined })}${heroTime.toUpperCase()}`;
   const hide = (x: DetectedActivity) => confirm({
     title: 'Hide this session?',
     message: 'It won’t count toward your streak.',
@@ -627,7 +634,7 @@ function LogSession() {
     : nextLogged.current ? router.replace({ pathname: '/compose', params: { session: nextLogged.current } }) : goBack());
 
   return (
-    <DragSheet fitContent closeSignal={closeSignal} handOverSignal={handOver} onDismissed={dismissed} beforeClose={beforeClose} peekFraction={edit && !lengthEditable ? 0.46 : 0.7} header={header}>
+    <DragSheet fitContent slideOpen closeSignal={closeSignal} handOverSignal={handOver} onDismissed={dismissed} beforeClose={beforeClose} onSettled={() => setLanded(true)} peekFraction={edit && !lengthEditable ? 0.46 : 0.7} header={header}>
       <KeyboardScrollContext.Provider value={reveal}>
       {edit ? (
         <ScrollView ref={scroller} onScroll={onScroll} scrollEventThrottle={32} contentContainerStyle={formBody} keyboardShouldPersistTaps="handled">
@@ -674,6 +681,7 @@ function LogSession() {
                     text={editText}
                     onText={(next) => { touched.current = true; setEditText(next); }}
                     search={sessionTagsReady}
+                    ready={landed}
                     status={editStatus}
                     declined={editDeclined}
                     closed={editClosed}
@@ -743,8 +751,8 @@ function LogSession() {
           {numbers ? <Text style={styles.numbers}>{numbers}</Text> : null}
           {/* The session as it will go in your log, in the sessions' own look: what and when, then the time, big. */}
           {minutes && !fresh ? (
-            <View style={styles.hero} accessible accessibilityLabel={`${sessionEyebrow({ kind, day: heroDay, workout: kind === 'fitness' ? workout : undefined }).toLowerCase()}, ${duration(minutes)}`}>
-              <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.heroEyebrow}>{sessionEyebrow({ kind, day: heroDay, workout: kind === 'fitness' ? workout : undefined })}</Text>
+            <View style={styles.hero} accessible accessibilityLabel={`${eyebrow.toLowerCase()}, ${duration(minutes)}`}>
+              <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.heroEyebrow}>{eyebrow}</Text>
               <View style={styles.heroRow}>
                 <Duration minutes={minutes} size={56} color={colors.text} unitColor={colors.textMuted} />
                 {kind === 'match' && shownWon ? (
@@ -805,6 +813,7 @@ function LogSession() {
                 text={opponent}
                 onText={setOpponent}
                 search={sessionTagsReady}
+                ready={landed}
                 suggested={fromHit?.playerIds ?? []}
               />
             </Section>

@@ -269,6 +269,8 @@ export function DragSheet(props: {
    * the two are one movement; otherwise each new height starts a move of its own, and the sheet trails what is in it.
    */
   followRef?: React.MutableRefObject<((contentHeight: number) => void) | null>;
+  /** The header is a picture that runs to the sheet's top edge: the grabber lies on it, in white. */
+  coverHeader?: boolean;
 }) {
   return props.stage ? <StageSheet {...props} geo={props.stage} /> : <PlainSheet {...props} />;
 }
@@ -294,6 +296,7 @@ function PlainSheet({
   bleed = false,
   refitAfterKeyboard = false,
   followRef,
+  coverHeader = false,
 }: {
   header: React.ReactNode;
   children: React.ReactNode;
@@ -312,6 +315,7 @@ function PlainSheet({
   bleed?: boolean;
   refitAfterKeyboard?: boolean;
   followRef?: React.MutableRefObject<((contentHeight: number) => void) | null>;
+  coverHeader?: boolean;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const { height: windowHeight } = useWindowDimensions();
@@ -606,11 +610,12 @@ function PlainSheet({
       <Pressable accessibilityRole="button" accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={() => userDismiss('outside')} />
       <Animated.View style={[styles.sheet, sheetStyle, risen && SLID_AT_REST]}>
         {/* The same warm glow the pages open with, so a sheet reads as part of the app. */}
-        {plain ? null : <Wash height={300} strength={0.85} />}
+        {plain || coverHeader ? null : <Wash height={300} strength={0.85} />}
         <GestureDetector gesture={pan}>
-          <View style={styles.handle} onTouchEnd={keyboardSync ? keyboardAway : undefined} onLayout={(e) => { const h = Math.ceil(e.nativeEvent.layout.height); if (h !== headH) setHeadH(h); }}>
-            <View style={styles.grabber} />
+          <View style={[styles.handle, coverHeader && styles.handleCover]} onTouchEnd={keyboardSync ? keyboardAway : undefined} onLayout={(e) => { const h = Math.ceil(e.nativeEvent.layout.height); if (h !== headH) setHeadH(h); }}>
+            {coverHeader ? null : <View style={styles.grabber} />}
             <Animated.View style={contentStyle}>{header}</Animated.View>
+            {coverHeader ? <View pointerEvents="none" style={[styles.grabber, styles.grabberOver]} /> : null}
           </View>
         </GestureDetector>
         <Animated.View style={[styles.body, bodyStyle, contentStyle]}>
@@ -953,6 +958,8 @@ const styleDefinitions = StyleSheet.create({
     shadowOpacity: 0, elevation: 0,
   },
   handle: { paddingTop: 10, gap: 10 },
+  handleCover: { paddingTop: 0, gap: 0 },
+  grabberOver: { position: 'absolute', top: 10, backgroundColor: 'rgba(255,255,255,0.8)' },
   // The grab strip is a full 60pt: an easy thing to catch with a thumb.
   stageHandle: { minHeight: 60 },
   grabber: { width: 40, height: 4, borderRadius: radius.pill, backgroundColor: colors.borderStrong, alignSelf: 'center' },
