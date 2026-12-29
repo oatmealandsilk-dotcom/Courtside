@@ -3112,22 +3112,6 @@ function SendOrMic({ showSend, ready, editing, micOn: micAllowed, onTurnMicOn, l
   // This press only turns the mic on: nothing records, however long it is held.
   const turningOn = useRef(false);
   const micOn = !showSend;
-  // A screen reader's tap, or Enter and Space in a browser: neither can hold, so it records until Send or the bin.
-  const tapMic = () => { if (!latest.current.micAllowed) { latest.current.onTurnMicOn(); return; } latest.current.onMicDown(); latest.current.onMicUp(0, true); };
-  const micEl = useRef<View>(null);
-  const keyDown = useRef(false);
-  const sendEl = useRef<View>(null);
-  // In a browser the keyboard moves on to Send as it takes the mic's place.
-  useEffect(() => {
-    if (Platform.OS !== 'web' || !showSend || document.activeElement !== (micEl.current as unknown as Element | null)) return;
-    (sendEl.current as unknown as HTMLElement | null)?.querySelector<HTMLElement>('[role="button"]')?.focus();
-  }, [showSend]);
-  const micKeys = Platform.OS === 'web' ? {
-    tabIndex: showSend ? -1 : 0,
-    // As the key lifts: held, its repeats would press Send the moment that is there.
-    onKeyDown: (e: React.KeyboardEvent) => { if (e.key !== 'Enter' && e.key !== ' ') return; e.preventDefault(); keyDown.current = true; },
-    onKeyUp: () => { if (!keyDown.current) return; keyDown.current = false; tapMic(); },
-  } as object : null;
   const press = useMemo(() => Gesture.Pan()
     .runOnJS(true)
     .enabled(micOn)
@@ -3158,14 +3142,14 @@ function SendOrMic({ showSend, ready, editing, micOn: micAllowed, onTurnMicOn, l
       <Reanimated.View style={[styles.holdDisc, { pointerEvents: 'none' }, holdDisc]}><BrandWash /></Reanimated.View>
       <GestureDetector gesture={press}>
         <Reanimated.View
-          ref={micEl}
           aria-hidden={showSend}
           accessible
           accessibilityRole="button"
           accessibilityLabel={recording ? 'Recording. Let go to send' : micAllowed ? 'Record a voice note' : 'Microphone is off. Turn it on'}
           accessibilityHint={micAllowed ? 'Hold to record, let go to send' : undefined}
-          onAccessibilityTap={tapMic}
-          {...micKeys}
+          onAccessibilityTap={() => { if (!latest.current.micAllowed) { latest.current.onTurnMicOn(); return; } latest.current.onMicDown(); latest.current.onMicUp(0, true); }}
+          // A keyboard's way to it in a browser: Enter or Space held down records, let go sends, as a mouse does (the gesture hears those keys itself).
+          {...(Platform.OS === 'web' ? { tabIndex: showSend ? -1 : 0 } as object : null)}
           // Only the layer in front takes touches, and it is drawn in front: in a browser the hidden layer's
           // own insides still caught them through "none" on the layer.
           style={[styles.endLayer, { pointerEvents: showSend ? 'none' : 'auto', zIndex: showSend ? 1 : 2 }, micLook]}
@@ -3173,7 +3157,7 @@ function SendOrMic({ showSend, ready, editing, micOn: micAllowed, onTurnMicOn, l
           <Ionicons name={holding ? 'mic' : micAllowed ? 'mic-outline' : 'mic-off-outline'} size={22} color={holding ? colors.brandInk : colors.textMuted} />
         </Reanimated.View>
       </GestureDetector>
-      <Reanimated.View ref={sendEl} aria-hidden={!showSend} style={[styles.endLayer, { pointerEvents: showSend ? 'auto' : 'none', zIndex: showSend ? 2 : 1 }, sendLook]}>
+      <Reanimated.View aria-hidden={!showSend} style={[styles.endLayer, { pointerEvents: showSend ? 'auto' : 'none', zIndex: showSend ? 2 : 1 }, sendLook]}>
         <Tappable immediate onPress={onSend} disabled={!ready} accessibilityLabel={recording ? 'Send voice note' : editing ? 'Save edit' : 'Send message'} style={[styles.sendCircle, pageIsDark() && styles.sendCircleDark]}>
           <BrandWash />
           <Ionicons name={editing ? 'checkmark' : 'arrow-up'} size={18} color={colors.brandInk} />
