@@ -354,7 +354,7 @@ export const UpToday = memo(function UpToday({ me, people, teen = false, locatio
               // Who is missing, in the section's own words, then (your ring off) what the "+" on your face is for.
               : (
                 <>
-                  <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.emptyText, calm && styles.emptyTextCalm]}>{teen ? 'No friends open near you yet' : 'No one’s open near you yet'}</Text>
+                  <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.emptyText, calm && styles.emptyTextCalm]}>{teen ? 'No friends up near you yet' : 'No one’s up near you yet'}</Text>
                   {up ? null : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.emptyHint}>Tap your face when you want a hit</Text>}
                 </>
               )}

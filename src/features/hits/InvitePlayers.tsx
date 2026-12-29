@@ -151,9 +151,9 @@ export function InviteFaces({ picked, onPicked, first, today, only, nudged, onSe
   const more = picked.length - shown.filter((c) => picked.includes(c.user.id)).length;
   return (
     <View style={styles.section}>
-      <Pressable accessibilityRole="button" accessibilityLabel="See everyone you can invite" onPress={onSeeAll} style={({ pressed }) => [styles.inviteHead, pressed && styles.dim]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={shown.length || only ? 'See everyone you can invite' : 'Search for players to invite'} onPress={onSeeAll} style={({ pressed }) => [styles.inviteHead, pressed && styles.dim]}>
         <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.heading}>Invite</Text>
-        <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.seeAll, nudged && styles.seeAllNudged]}>See everyone</Text>
+        <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.seeAll, nudged && styles.seeAllNudged]}>{shown.length || only ? 'See everyone' : 'Search'}</Text>
       </Pressable>
       <View style={[styles.facesRow, shown.length < rows && styles.facesFew]}>
         {shown.map(({ user: u, why }) => {
@@ -295,7 +295,7 @@ function InviteList({ focus, onClose, picked, onPicked, first, today, only }: Pi
           </View>
         ) : null}
         {term ? part('Players', found) : <>{part('People you play with', playWith)}{part(only ? 'In the group' : 'People you follow', following)}</>}
-        {nothing ? <Text style={[styles.quiet, styles.none]}>{term ? `Nobody matches “${query.trim()}”.` : only ? 'Nobody else is in this group yet.' : 'Follow players and they show up here.'}</Text> : null}
+        {nothing ? <Text style={[styles.quiet, styles.none]}>{term ? `Nobody matches “${query.trim()}”.` : only ? 'Nobody else is in this group yet.' : 'Follow players and they show up here, or search by name.'}</Text> : null}
       </ScrollView>
       <InkButton label={picked.length ? `Done · ${picked.length} added` : 'Done'} onPress={onClose} />
     </View>

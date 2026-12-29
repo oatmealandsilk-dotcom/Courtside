@@ -52,8 +52,9 @@ function look(edge: Edge): { color: string; photo: boolean } | null {
     out[0] += r * a * left; out[1] += g * a * left; out[2] += b * a * left;
     left *= 1 - a;
   };
-  // Near the side, clear of whatever stands in the middle of the edge (the tab bar, a note).
-  for (const el of document.elementsFromPoint(8, y)) {
+  // Near the side, clear of whatever stands in the middle of the edge (the tab bar, a note). On an iPad, or a phone on its
+  // side, the right one: the menu down the left stays white over a dimmed page, and the strip lay on it as a pale band.
+  for (const el of document.elementsFromPoint(window.innerWidth < 700 ? 8 : window.innerWidth - 8, y)) {
     const { bars, barsDim } = (el as HTMLElement).dataset ?? {};
     if (barsDim) add([0, 0, 0, Number(barsDim) * solid(el)]);
     if (bars) {
