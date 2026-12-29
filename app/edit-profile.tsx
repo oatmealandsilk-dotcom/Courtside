@@ -56,17 +56,20 @@ export default function EditProfile() {
   // there reaches About you, which also has your name and city. Changed there, they show
   // here on the way back, so Save never puts the old ones back; anything you had typed
   // here yourself stays. (The old page has no link to those steps; this is harmless there.)
-  const seen = useRef({ name: currentUser?.name ?? '', location: currentUser?.location ?? '' });
+  // The bio and the picture too, when a newer account comes in (changed on another device).
+  const seen = useRef({ name: currentUser?.name ?? '', location: currentUser?.location ?? '', bio: currentUser?.bio ?? '', avatarUrl: currentUser?.avatarUrl });
   useEffect(() => {
     if (!currentUser) return;
     const was = seen.current;
-    seen.current = { name: currentUser.name, location: currentUser.location };
+    seen.current = { name: currentUser.name, location: currentUser.location, bio: currentUser.bio, avatarUrl: currentUser.avatarUrl };
+    if (currentUser.bio !== was.bio && bio === was.bio) setBio(currentUser.bio);
+    if (currentUser.avatarUrl !== was.avatarUrl && avatarUrl === was.avatarUrl) setAvatarUrl(currentUser.avatarUrl);
     if (currentUser.name !== was.name && name === was.name) setName(currentUser.name);
     if (currentUser.location !== was.location && location === was.location) {
       setLocation(currentUser.location);
       setCityAt(currentUser.cityAt ?? null);
     }
-  }, [currentUser?.name, currentUser?.location]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [currentUser?.name, currentUser?.location, currentUser?.bio, currentUser?.avatarUrl]); // eslint-disable-line react-hooks/exhaustive-deps
   // Your rating, edited right here (Oct 5, owner: no separate page for it). Saved with the rest by Save changes.
   const prof = currentUser?.profile;
   const hadRating = !!prof?.rating && prof.skillSystem !== 'ITF';
