@@ -121,7 +121,8 @@ export default function Archive() {
       <Fold open={!!myPosts.length}>
         <View style={styles.list}>
           <FoldList items={myPosts} keyOf={(post) => post.id} render={(post, i) => (
-            <View style={[styles.postRow, i > 0 && styles.line]}>
+            <View style={styles.postRow}>
+              {i > 0 ? <View pointerEvents="none" style={styles.line} /> : null}
               <Pressable
                 accessibilityRole="link"
                 accessibilityLabel={`Open archived ${post.kind}`}
@@ -274,7 +275,8 @@ const styleDefinitions = StyleSheet.create({
   pressed: { opacity: PRESS_DIM },
   // One grouped list, a shade off the page, hairlines between.
   list: plainList,
-  line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+  // From the words, not across the little picture (DESIGN.md).
+  line: { position: 'absolute', top: 0, right: 0, left: spacing.lg + 52 + spacing.md, height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
   postRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.lg },
   postBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   postThumb: { width: 52, height: 52, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },

@@ -18,6 +18,7 @@ import { useCityBoard } from '@/features/cityBoard/useCityBoard';
 import { cityLabel, zeroCities, type ZeroCity } from '@/features/cityBoard/catalog';
 import { useBarInset } from '@/features/navigation/barInset';
 import { goBack } from '@/lib/goBack';
+import { LAYOUT } from '@/lib/useResponsive';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
@@ -306,7 +307,7 @@ export default function CityBoard() {
           it. Scrolling down to it hands over in place; one tap takes you there. */}
       {mine ? (
         <Animated.View pointerEvents="box-none" style={[styles.dock, { height: barInset + DOCK_ROW_TOP }, youStyle]}>
-          <Pressable accessibilityRole="button" accessibilityLabel={`${cityLabel(mine)}, ${ordinal(mine.rank)}, ${per ? `${valueOf(mine)} sessions per player` : sessionsWords(mine.sessions)}. Show on the board`} onPress={() => scrollToMine(!reduced)} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}>
+          <Pressable accessibilityRole="button" accessibilityLabel={`${cityLabel(mine)}, ${ordinal(mine.rank)}, ${per ? `${valueOf(mine)} sessions per player` : sessionsWords(mine.sessions)}. Show on the board`} onPress={() => scrollToMine(!reduced)} style={({ pressed }) => [styles.dockRow, pressed && { opacity: PRESS_DIM }]}>
             <TableRow city={mine} mine podium={false} line={false} value={valueOf(mine)} sub={subOf(mine)} showMove={!per} />
           </Pressable>
         </Animated.View>
@@ -540,5 +541,7 @@ const styleDefinitions = StyleSheet.create({
   fine: { ...typography.small, color: colors.textFaint, lineHeight: 19, textAlign: 'center', paddingHorizontal: spacing.lg, paddingBottom: spacing.xxl + YOU_H },
   skel: { backgroundColor: colors.surfaceAlt, borderRadius: 6 },
   stale: { ...typography.small, color: colors.textFaint, paddingBottom: spacing.sm },
+  // On a computer, under the table's own columns (Screen's column, less its gutters), not across the whole page.
+  dockRow: { width: '100%', maxWidth: LAYOUT.soloColumn - spacing.lg * 2, alignSelf: 'center' },
   dock: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: DOCK_PAD, paddingHorizontal: spacing.lg, backgroundColor: colors.bg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
 });

@@ -147,7 +147,7 @@ export function UploadBar() {
   // The percent is drawn once, on the right; a screen reader still hears it with the words.
   // Photos added to a post already up (features/posts/postMedia): said as that, never as a new post.
   const adding = shown.what === 'photos';
-  const title = shown.state === 'done' ? (adding ? 'Added to your post' : 'Posted') : shown.state === 'failed' ? (adding ? 'Couldn’t add to your post' : 'Could not post') : adding ? 'Adding to your post…' : 'Posting…';
+  const title = shown.state === 'done' ? (adding ? 'Added to your post' : 'Posted') : shown.state === 'failed' ? (adding ? 'Couldn’t add to your post' : 'Couldn’t post') : adding ? 'Adding to your post…' : 'Posting…';
   const spoken = shown.state === 'uploading' ? `${adding ? 'Adding to your post…' : 'Posting…'} ${pct}%` : title;
   // A clip too big to send, on an iPhone: not a dead end. Apple's trimmer cuts it to under a minute, then it posts.
   const trimOffer = shown.state === 'failed' && offersTrim(shown.reason);

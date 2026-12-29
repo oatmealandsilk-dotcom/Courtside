@@ -73,7 +73,7 @@ export default function Agree() {
       await actions.acceptTerms();
       leave(() => router.replace(next.current));
     } catch {
-      setError('Could not save that. Check your connection and try again.');
+      setError('Couldn’t save that. Check your connection and try again.');
       setBusy(false);
     }
   };
@@ -86,7 +86,7 @@ export default function Agree() {
         {setupCount ? <Animated.View entering={enter(0)}><SetupProgress count={setupCount} /></Animated.View> : null}
         {ONBOARDING_V2 ? null : <Animated.View entering={enter(0)}><BrandMark size={40} /></Animated.View>}
         <Animated.View entering={enter(1)} style={styles.head}>
-          <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>Community guidelines</Text>
+          <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>Community Guidelines</Text>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>Please read and agree to these before you continue. You only need to do this once.</Text>
         </Animated.View>
 

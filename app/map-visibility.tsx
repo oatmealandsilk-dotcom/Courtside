@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, Text, View, type TextStyle } from 'react-native';
+import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, Text, View, type TextStyle, type ViewStyle } from 'react-native';
 import { PickBox, PickMark } from '@/components/PickEase';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -135,10 +135,10 @@ function FirstAsk({ upToHit }: { upToHit: boolean }) {
     if (!reduce) scale.value = withSpring(1, POP_SPRING);
     // Up and still: now an overflow is real, not a size caught mid-grow.
     const up = setTimeout(() => { sizes.current.settled = true; checkOverflow(); }, POP_IN.duration + 120);
-    // The focus where it belongs (as ConfirmHost): a keyboard on Not now, so a stray Enter never says yes;
+    // The focus where it belongs (as ConfirmHost): a keyboard on the card itself, with Not now one Tab away, so a stray Enter never says yes;
     // a screen reader on the question.
     const focus = setTimeout(() => {
-      if (Platform.OS === 'web') (notNowRef.current as unknown as HTMLElement | null)?.focus?.({ preventScroll: true });
+      if (Platform.OS === 'web') (boxRef.current as unknown as HTMLElement | null)?.focus?.({ preventScroll: true });
       else if (titleRef.current) AccessibilityInfo.sendAccessibilityEvent(titleRef.current as unknown as Parameters<typeof AccessibilityInfo.sendAccessibilityEvent>[0], 'focus');
     }, Platform.OS === 'web' ? 0 : 100);
     return () => { clearTimeout(up); clearTimeout(focus); };
@@ -222,13 +222,13 @@ function FirstAsk({ upToHit }: { upToHit: boolean }) {
     : { opacity: shown.value, transform: [{ scale: scale.value }] }));
   const insets = useSafeAreaInsets();
   // In a browser it is announced as a dialog: the question, then the line under it.
-  const webDialog = Platform.OS === 'web' ? { role: 'dialog' as const, 'aria-modal': true, 'aria-labelledby': TITLE_ID, 'aria-describedby': LINE_ID } : {};
+  const webDialog = Platform.OS === 'web' ? { tabIndex: -1 as const, role: 'dialog' as const, 'aria-modal': true, 'aria-labelledby': TITLE_ID, 'aria-describedby': LINE_ID } : {};
 
   return (
     <View style={[styles.layer, SHEET && styles.plainLayer]}>
       <Animated.View pointerEvents="none" style={[styles.dim, dimStyle]} />
       {/* The dialog's own box is a plain view (a browser drops dialog settings from an animated one), raised over the dimmed screen. */}
-      <View ref={boxRef} style={[styles.box, desktop && styles.boxWide, SHEET && styles.plainBox]} accessibilityViewIsModal onAccessibilityEscape={leave} {...webDialog}>
+      <View ref={boxRef} style={[styles.box, desktop && styles.boxWide, SHEET && styles.plainBox, NO_RING]} accessibilityViewIsModal onAccessibilityEscape={leave} {...webDialog}>
         <Animated.View style={[styles.card, PLAIN && (SHEET ? styles.plainSheet : styles.plainDialog), SHEET && { paddingBottom: plainFoot(insets.bottom) }, cardStyle]}>
           {/* Only scrolls if the phone's largest text would push the buttons off the screen; then its bar says so. */}
           <ScrollView
@@ -292,6 +292,8 @@ function askTitle(upToHit: boolean): string {
  * for a centred block).
  */
 const EVEN = { lineBreakStrategyIOS: 'push-out', textBreakStrategy: 'balanced' } as const;
+/** The card holds the keyboard's focus as it opens, with no ring of its own: the browser's would frame the whole card. */
+const NO_RING = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as unknown as ViewStyle) : null;
 const EVEN_WEB = Platform.OS === 'web' ? ({ textWrap: 'pretty' } as unknown as TextStyle) : null;
 /** A short label over two lines: both about as long. */
 const BALANCE_WEB = Platform.OS === 'web' ? ({ textWrap: 'balance' } as unknown as TextStyle) : null;

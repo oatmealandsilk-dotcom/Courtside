@@ -84,7 +84,7 @@ function useFood(userId: string | null) {
     } catch (err) {
       if (!alive.current) return;
       setPhase('idle');
-      showToast({ title: 'Could not open Apple Health', body: err instanceof Error ? err.message : 'Try again in a moment.', icon: 'alert-circle-outline' });
+      showToast({ title: 'Couldn’t open Apple Health', body: err instanceof Error ? err.message : 'Try again in a moment.', icon: 'alert-circle-outline' });
     }
   }, [userId, read]);
 

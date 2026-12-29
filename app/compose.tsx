@@ -12,7 +12,7 @@ import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
 import { setUploadAside, whenLanded } from '@/lib/uploads';
 import { openShareAfterPost, opensAfterPost, warmShareAfterPost } from '@/features/share/afterPost';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
-import Reanimated, { Easing, FadeInDown, FadeOut, LinearTransition, SlideInLeft, SlideInRight, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Reanimated, { Easing, FadeIn, FadeInDown, FadeOut, LinearTransition, SlideInLeft, SlideInRight, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 
 import { MediaPicker, pickPostMedia, type PickedMedia } from '@/components/MediaPicker';
 import { askMediaSource, fromSource, fromSourceMany, type MediaSource } from '@/features/compose/mediaSource';
@@ -37,7 +37,7 @@ import { hashtagsIn } from '@/features/feed/tags';
 import { AttachSessionStats } from '@/components/AttachSessionStats';
 import { numbersOf, pickCaption, statsOf, type SessionPick } from '@/features/activity/recent';
 import { openSessionPicker } from '@/features/activity/sessionPicker';
-import { firstName, isActive, nextRole, tagsOnSession } from '@/features/activity/sessionTags';
+import { firstName, isActive, nextRole, rolesForMatch, tagsOnSession } from '@/features/activity/sessionTags';
 import { addToBank, getBank } from '@/features/compose/mediaBank';
 import { Avatar } from '@/components/ui';
 import { Chips } from '@/components/sheet/SheetForm';
@@ -59,7 +59,8 @@ import { isTennisActivity, workoutName } from '@/features/activity/workouts';
 import { canTagKind } from '@/features/activity/sessionTags';
 import { shareAction, showLogged, useTrackerSession } from '@/features/activity/useTrackerSession';
 import { openWhoPlayed } from '@/features/activity/whoPlayedPicker';
-import { hitPrefill, prefillFor } from '@/features/hits/followUp';
+import { hitPrefill, namesLeft, prefillFor } from '@/features/hits/followUp';
+import { useHitPlayers, usePickedPlayers } from '@/features/hits/useHitPlayers';
 import { beatenBy, recordToast } from '@/features/records/records';
 import { flybyAfter } from '@/features/flyby/flyby';
 import { isMapCourtId } from '@/features/places/courtName';
@@ -162,7 +163,7 @@ const goBackNow = () => { if (router.canGoBack()) router.back(); else landOnFeed
  */
 const SHARE_DOCK_ROOM = 26 + 54 + 8 - spacing.xxxl;
 /** Each choice in the Create box arrives a moment after the one above it. */
-const arrive = (index: number) => FadeInDown.delay(90 + index * 55).duration(260).easing(EASE_OUT);
+const arrive = (index: number) => FadeInDown.delay(40 + index * 25).duration(180).easing(EASE_OUT);
 /** choose → library → form, with back always stepping one page left. */
 type Stage = 'choose' | 'library' | 'edit' | 'form';
 /**
@@ -716,7 +717,9 @@ function Compose() {
   // tracker's copy too; with no copy, the time the log and the post both take.
   const [logMinutes, setLogMinutes] = useState<number | null>(() => (liveTwins.waiting && liveMins !== liveTwins.waiting.minutes ? liveMins : null));
   const [editLength, setEditLength] = useState(false);
-  const [players, setPlayers] = useState<SessionPlayer[]>([]);
+  // From a hit, its people are tagged already (Dec 29); one logged for you has its own kind, so its sides follow that.
+  const hitPlayers = useHitPlayers(fromHit, openedLog?.kind ?? kind);
+  const { players, setPlayers, touched: pickedWho } = usePickedPlayers(hitPlayers);
   const [opponentText, setOpponentText] = useState('');
   const [busy, setBusy] = useState<null | 'log' | 'share'>(null);
   // Share was tapped and the words are being checked (up to four seconds on a slow connection): the button shows
@@ -769,8 +772,9 @@ function Compose() {
   const fitPage = useRef<View>(null);
   const fitTop = useRef<View>(null);
   const fitLine = useRef<View | Text | null>(null);
-  // Which way the next step slides in: from the right going on (Next, a fresh pick), from the left going back.
-  const slideNext = useRef<null | 'on' | 'back'>(null);
+  // Which way the next step slides in: from the right going on (Next, a fresh pick), from the left going back. From the +
+  // menu's Post the page fades in over the menu's own dim, instead of taking the menu's place in one cut.
+  const slideNext = useRef<null | 'on' | 'back' | 'menu'>(null);
   // Step 1 opened from step 2's photos: its back arrow returns to step 2 with everything kept, not to picking again.
   const fromTiles = useRef(false);
   // Step 1 with several photos (round 2): which one it opens on, the one being cropped (null: the carousel), and each
@@ -781,7 +785,7 @@ function Compose() {
   // Step 2's post preview: the page's full width. Known from the window before the first frame (a phone's sheet has no
   // side lines), so the preview is there as the page rises; measuring it (stepBleed's onLayout) only corrects it.
   const [stepW, setStepW] = useState(() => (windowW <= SHEET_MAX ? windowW : SHEET_MAX - 2));
-  const stepIn = () => (!steps || !slideNext.current ? undefined : (slideNext.current === 'on' ? SlideInRight : SlideInLeft).duration(320).easing(Easing.bezier(0.32, 0.72, 0, 1)));
+  const stepIn = () => (!steps || !slideNext.current ? undefined : slideNext.current === 'menu' ? FadeIn.duration(180).easing(EASE_OUT) : (slideNext.current === 'on' ? SlideInRight : SlideInLeft).duration(320).easing(Easing.bezier(0.32, 0.72, 0, 1)));
   // While a step slides in over the whole phone screen, the step it leaves keeps its ground under it (black from step 1,
   // the page from step 2), so the page behind the post (Community, the Feed) never shows between the two. Only for
   // the slide's length; a computer's centred sheet keeps the page and its dim around it as before.
@@ -878,8 +882,8 @@ function Compose() {
     won: pickedWon,
     ...(scoreSets ? { sets: scoreSets } : {}),
     players: canTagKind(kind) ? players : [],
-    // From a hit with nobody tagged and nothing typed, its people's names are kept as private words, as before.
-    opponent: canTagKind(kind) ? (opponentText.trim() || (fromHit && !players.length ? fromHit.who : '')) : '',
+    // From a hit, with nothing typed, anyone who couldn't be tagged for you is kept as private words, as before. Taken off by hand, they weren't there.
+    opponent: canTagKind(kind) ? (opponentText.trim() || (fromHit && !pickedWho ? namesLeft(fromHit, players, users) : '')) : '',
     // Where it was, as the note ("At Alder Park"): the hit's place, else the court tagged here, so Your sessions names it.
     // From Finish, the place typed at Start when there was no court.
     note: fromHit?.place ? `At ${fromHit.place}` : loggedCourt() ? `At ${loggedCourt()!.name}` : fromLive?.place ? `At ${fromLive.place}` : undefined,
@@ -951,7 +955,11 @@ function Compose() {
   // On a session already logged, what is changed here waits for Share; untouched, the list is the session's own.
   const [draft, setDraft] = useState<{ logId: ID; players: SessionPlayer[]; text: string } | null>(null);
   const drafted = !!peopleLog && draft?.logId === peopleLog.id ? draft : null;
-  const whoPlayers: SessionPlayer[] = !groupMode ? [] : peopleLog ? drafted?.players ?? standing.map((t) => ({ id: t.taggedId, role: t.role })) : players;
+  // From "How was the hit?" on a session already logged (one logged for you), its people are on the list already, unless
+  // anyone was ever tagged on it or the list was changed here: then it is the session's own.
+  const hitOnLog = !!peopleLog && peopleLog.id === openedLog?.id && !drafted && !pickedWho && hitPlayers.length > 0
+    && !tagsOnSession(sessionTags, peopleLog.id, currentUserId, true).length;
+  const whoPlayers: SessionPlayer[] = !groupMode ? [] : peopleLog ? drafted?.players ?? (hitOnLog ? hitPlayers : standing.map((t) => ({ id: t.taggedId, role: t.role }))) : players;
   const whoText = !groupMode ? '' : peopleLog ? drafted?.text ?? peopleLog.opponent ?? '' : opponentText;
   const setWho = (next: SessionPlayer[], text: string) => {
     if (peopleLog) setDraft({ logId: peopleLog.id, players: next, text });
@@ -976,9 +984,22 @@ function Compose() {
       const back = addedRef.current;
       if (back.length) setTagged((now) => Array.from(new Set([...now, ...back])));
       setDraft(null);
-      setPlayers([]);
+      // The hit's own people come back with a match or a practice; a list changed by hand doesn't.
+      if (pickedWho) setPlayers([]);
     }
   }, [groupKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A practice changed to a match: everyone picked was "with" you, so the sides are worked out again, as the log sheet does
+  // (the hit's own people follow by themselves). Someone who accepted keeps theirs, and so does anyone whose side was
+  // already set while it was a match.
+  const lastPeopleKind = useRef(peopleKind);
+  const sided = useRef<ID[]>([]);
+  useEffect(() => {
+    const was = lastPeopleKind.current;
+    lastPeopleKind.current = peopleKind;
+    if (was === 'match') sided.current = (peopleLog ? drafted?.players : pickedWho ? players : undefined)?.map((p) => p.id) ?? [];
+    if (was !== 'practice' || peopleKind !== 'match' || !groupMode || !(peopleLog ? drafted : pickedWho)) return;
+    setWho(rolesForMatch(whoPlayers, new Set([...sided.current, ...standing.filter((t) => t.status === 'accepted').map((t) => t.taggedId)])), whoText);
+  }, [peopleKind]); // eslint-disable-line react-hooks/exhaustive-deps
   // The card in "Log it" shows them as the post will: anyone not accepted yet, faded.
   const cardPeople: CardPerson[] | undefined = !logMode ? undefined : whoPlayers.flatMap((p) => {
     const u = users.find((x) => x.id === p.id);
@@ -992,11 +1013,13 @@ function Compose() {
     return whoPlayers.length > 1 ? `${name} +${whoPlayers.length - 1}` : name;
   })();
   const whoAsked = whoPlayers.some((p) => tagStatus[p.id] === 'pending');
+  // Anyone on the list not asked yet is asked by saving, Keep private included: the row says so before it happens.
+  const whoToAsk = whoPlayers.filter((p) => !tagStatus[p.id]);
   const whoAccessory = whoPlayers.length && whoValue ? (
     <View pointerEvents="none" style={styles.who} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {whoFirst ? <Avatar name={whoFirst.name} seed={whoFirst.avatarSeed} uri={whoFirst.avatarUrl} size={24} /> : null}
       <Text style={styles.whoName} numberOfLines={1}>{whoValue}</Text>
-      {whoAsked ? <Text style={styles.whoAsked}>Asked</Text> : null}
+      {whoToAsk.length || whoAsked ? <Text style={styles.whoAsked}>{whoToAsk.length ? 'Will be asked' : 'Asked'}</Text> : null}
     </View>
   ) : null;
   const pickWho = () => openWhoPlayed({
@@ -1015,7 +1038,7 @@ function Compose() {
       label="Who was there"
       value={whoAccessory ? undefined : whoValue}
       accessory={whoAccessory}
-      accessibilityLabel={whoValue ? `Who was there, ${whoValue}${whoAsked ? ', asked to accept' : ''}` : 'Who was there'}
+      accessibilityLabel={whoValue ? `Who was there, ${whoValue}${whoToAsk.length ? ', will be asked to accept when you save' : whoAsked ? ', asked to accept' : ''}` : 'Who was there'}
       chevron
       onPress={pickWho}
     />
@@ -1033,14 +1056,14 @@ function Compose() {
   ) : null;
   // A session's people are tagged on the session, never as post tags; a post without one keeps its Instagram tags.
   const postTags = groupMode || copyRow ? undefined : tagged.length ? tagged : undefined;
-  // On Share: what was changed in the list goes on the session (asking anyone new); a name typed goes in your log.
+  // On Share, or Done: what was changed in the list goes on the session (asking anyone new); a name typed goes in your log.
   const applyWho = () => {
-    if (!groupMode || !peopleLog || !drafted) return;
-    if (drafted.text.trim() !== (peopleLog.opponent ?? '').trim()) void actions.setSessionOpponent(peopleLog.id, drafted.text.trim()).catch(() => undefined);
-    const same = drafted.players.length === standing.length && drafted.players.every((p) => standing.some((t) => t.taggedId === p.id && t.role === p.role));
+    if (!groupMode || !peopleLog || !(drafted || hitOnLog)) return;
+    if (drafted && drafted.text.trim() !== (peopleLog.opponent ?? '').trim()) void actions.setSessionOpponent(peopleLog.id, drafted.text.trim()).catch(() => undefined);
+    const same = whoPlayers.length === standing.length && whoPlayers.every((p) => standing.some((t) => t.taggedId === p.id && t.role === p.role));
     if (same) return;
     const first = (id: ID) => { const u = users.find((x) => x.id === id); return u ? firstName(u.name) : 'They'; };
-    void actions.setSessionPlayers(peopleLog.id, drafted.players).then((refused) => {
+    void actions.setSessionPlayers(peopleLog.id, whoPlayers).then((refused) => {
       for (const r of refused) showToast({ title: `${first(r.id)} wasn’t tagged`, body: r.why, icon: 'pricetag-outline' });
     }).catch(() => undefined);
   };
@@ -1157,20 +1180,21 @@ function Compose() {
     // Saved, and on its way out: now rather than in a moment (and only once).
     if (ticked) { leaveNow(); return; }
     if (!added) { slideAway(); return; }
-    confirm({ title: 'Discard post?', confirmLabel: 'Discard', destructive: true, onConfirm: slideAway });
+    confirm({ title: 'Discard post?', confirmLabel: 'Discard', cancelLabel: 'Keep editing', destructive: true, onConfirm: slideAway });
   };
   // Keep private, or Done when others see it (logged for you already): closes, and a live session it came from is done with.
   const keepPrivate = () => {
-    const go = () => { liveLogged(); slideAway(); };
+    // Who was there goes on the session either way: it is in your log already, and Done keeps what the row says.
+    const go = () => { applyWho(); liveLogged(); slideAway(); };
     if (!added) { go(); return; }
     // What is lost is said first: "Keep private" reads as keeping the photo too, privately (sweep, Dec 14).
     const lost = media ? (media.kind === 'video' ? 'Your clip won’t be kept.' : photoList ? 'Your photos won’t be kept.' : 'Your photo won’t be kept.') : 'Your words won’t be kept.';
-    confirm({ title: 'Discard post?', message: `${lost} ${loggedOpen || autoSeen === 'private' ? 'The session stays in your log, private.' : `The session stays in your log. ${seenByLine(autoSeen)}.`}`, confirmLabel: 'Discard', destructive: true, onConfirm: go });
+    confirm({ title: 'Discard post?', message: `${lost} ${whoToAsk.length ? `${whoValue} will still be asked to accept. ` : ''}${loggedOpen || autoSeen === 'private' ? 'The session stays in your log, private.' : `The session stays in your log. ${seenByLine(autoSeen)}.`}`, confirmLabel: 'Discard', cancelLabel: 'Keep editing', destructive: true, onConfirm: go });
   };
   const hideIt = () => {
     // From Finish: the live session thrown away, asked first (a tracker's copy of it stays waiting, as it was).
     if (fromLive) {
-      confirm({ title: 'Discard this session?', message: 'The time won’t be logged.', confirmLabel: 'Discard', destructive: true, onConfirm: () => { actions.discardLiveSession(); goBackNow(); } });
+      confirm({ title: 'Discard this session?', message: 'The time won’t be logged.', confirmLabel: 'Discard', cancelLabel: 'Keep it', destructive: true, onConfirm: () => { actions.discardLiveSession(); goBackNow(); } });
       return;
     }
     if (opened?.type !== 'tracker') return;
@@ -1451,8 +1475,8 @@ function Compose() {
   const pickMany = (list: PickedMedia[]) => {
     if (list.length === 1) { pick(list[0]); return; }
     const pages = list.filter((m) => !!m.uri && (m.kind === 'photo' || !!m.thumbnailUrl));
-    if (!pages.length) { setPickError('Those could not be opened. Try picking them again.'); return; }
-    if (pages.length < list.length) showToast({ title: 'A video was left out', body: 'Its picture could not be read here. Try adding it again.', icon: 'images-outline' });
+    if (!pages.length) { setPickError('Those couldn’t be opened. Try picking them again.'); return; }
+    if (pages.length < list.length) showToast({ title: 'A video was left out', body: 'Its picture couldn’t be read here. Try adding it again.', icon: 'images-outline' });
     pick(pages[0], pages.slice(1, CAROUSEL_MAX));
   };
   /**
@@ -1717,7 +1741,8 @@ function Compose() {
   // each with its icon in a round tile beside its words, one short line under the name, so all are the same height.
   const choiceTile = (icon: React.ReactNode, on = false) => <View style={[styles.choiceTile, on && styles.choiceTileOn]}>{icon}</View>;
   const choiceWords = (label: string, note: string) => <View style={styles.choiceWords}><Text style={styles.choiceLabel}>{label}</Text><Text style={styles.choiceNote}>{note}</Text></View>;
-  if (stage === 'choose') return <View style={styles.choiceBackdrop}>
+  // (A key of its own, so the page after it is drawn afresh and can fade in.)
+  if (stage === 'choose') return <View key="menu-stage" style={styles.choiceBackdrop}>
     <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, dimStyle]}><SheetBackdrop /></Reanimated.View>
     <Pressable accessibilityRole="button" accessibilityLabel="Close create menu" onPress={closeMenu} style={StyleSheet.absoluteFill}/>
     <Reanimated.View style={[styles.choiceSheet, { maxHeight: menuMaxH }, popStyle]}>
@@ -1752,7 +1777,7 @@ function Compose() {
         {choiceTile(preparing === 'video' ? <PreparingRing size={CHOICE_ICON} done={prepDone} /> : <Ionicons name={entering ? 'trophy-outline' : 'videocam-outline'} size={CHOICE_ICON} color={entering ? colors.brand : colors.text}/>)}{choiceWords(entering ? 'Choose your clip' : 'Clip', preparing === 'video' ? 'Getting your video ready — shrinking it so it posts fast.' : entering ? `A video from your phone. #${challenge.tag} is already in the caption.` : 'Share a video from your device.')}
       </Press></Reanimated.View>}
       {/* Entering the challenge: the clip is the only way in, so nothing else is offered. */}
-      {entering ? null : <Reanimated.View entering={arrive(fromGroup ? 0 : 2)}><Press accessibilityRole="button" accessibilityLabel="Create a post" onPress={() => { setMode('post'); if (steps) setStage('form'); else void openDevice('all', true); }} style={styles.choiceOption}>
+      {entering ? null : <Reanimated.View entering={arrive(fromGroup ? 0 : 2)}><Press accessibilityRole="button" accessibilityLabel="Create a post" onPress={() => { setMode('post'); if (steps) { slideNext.current = 'menu'; setStage('form'); } else void openDevice('all', true); }} style={styles.choiceOption}>
         {choiceTile(preparing === 'all' ? <PreparingRing size={CHOICE_ICON} done={prepDone} /> : <Ionicons name="images-outline" size={CHOICE_ICON} color={colors.text}/>)}{choiceWords('Post', preparing === 'all' || preparing === 'video' ? 'Getting it ready…' : 'Share a photo or a video.')}
       </Press></Reanimated.View>}
       {pickError ? <Text style={styles.pickError}>{pickError}</Text> : null}
@@ -1992,7 +2017,7 @@ function Compose() {
         error={pickError}
       />
     ) : null;
-    const photoSlot = photoLook === 'A' ? <PhotoPlace onPhoto={addPhoto} busy={addBusy} done={prepDone} />
+    const photoSlot = photoLook === 'A' ? <PhotoPlace optional onPhoto={addPhoto} busy={addBusy} done={prepDone} />
       : photoLook === 'B' ? <SessionCover session={cardSession} onPhoto={addPhoto} busy={addBusy} done={prepDone} play />
       : undefined;
     // (Step 2 may hand it the picture and its buttons to put between the numbers and the description: GalleryStepPreview.)
@@ -2295,7 +2320,7 @@ function Compose() {
     if ((opened || params.activity) && !media) { goBackNow(); return; }
     // The + menu's Post before its picture: back closes it (asked first when a caption is written).
     if (plainFirst) {
-      if (body.trim()) confirm({ title: 'Discard post?', message: 'Your caption won’t be kept.', confirmLabel: 'Discard', destructive: true, onConfirm: goBackNow });
+      if (body.trim()) confirm({ title: 'Discard post?', message: 'Your caption won’t be kept.', confirmLabel: 'Discard', cancelLabel: 'Keep editing', destructive: true, onConfirm: goBackNow });
       else goBackNow();
       return;
     }
@@ -2333,7 +2358,7 @@ function Compose() {
   return (
     <View style={[styles.backdrop, mode === 'hit' && { backgroundColor: colors.bg }]}>
       {groundUnder}
-      {mode === 'hit' ? null : <SheetBackdrop />}
+      {mode === 'hit' ? null : <SheetBackdrop shown={slideNext.current === 'menu'} />}
       <Reanimated.View entering={mode === 'post' || mode === 'clip' ? stepIn() : undefined} style={[styles.sheet, steps && windowW <= SHEET_MAX && styles.sheetSides]}>
         <Screen
           title={mode === 'clip' || openedClip ? 'New clip' : mode === 'post' ? 'New post' : mode === 'story' ? 'New story' : 'New Instant'}

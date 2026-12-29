@@ -12,6 +12,7 @@ import { GroupAvatar, chatPhoto, MAX_PINNED_CHATS, eventText, findDirectChat, gr
 import { ChatSheet, type SheetOption } from '@/features/messages/ChatSheet';
 import { SwipeRow } from '@/features/messages/SwipeRow';
 import { PageSwipeBack } from '@/components/PageSwipeBack';
+import { chatHit, hitChatName, type ChatHit } from '@/features/messages/hitChat';
 import { MUTE_CHOICES, muteUntil } from '@/features/messages/mute';
 import { useLinkPreview } from '@/features/messages/linkPreview';
 import { isPastHitChat } from '@/features/hits/pastHits';
@@ -27,6 +28,8 @@ import { usePracticeGroup } from '@/features/practiceGroup/usePracticeGroup';
 import { isOpenToHit } from '@/features/players/openToHit';
 import { friendUp } from '@/features/players/friendUp';
 import { Avatar, EmptyState, Screen } from '@/components/ui';
+import { Fold } from '@/components/ui/Fold';
+import { FoldChevron } from '@/components/ui/FoldChevron';
 import { FaceLink } from '@/components/FaceLink';
 import { confirm, confirmAfterMenu } from '@/lib/confirm';
 import { relativeTime } from '@/lib/format';
@@ -77,7 +80,7 @@ interface Thread {
   /** A hit's chat, a day after the hit: listed under Past hits, not with the rest (features/hits/pastHits). */
   past: boolean;
   /** The hit this is the chat of (the latest, if it had several): its day stands in for a picture, its time and place for a name. */
-  hit?: Pick<HitRequest, 'startsAt' | 'cancelled'>;
+  hit?: ChatHit;
   /** The last message's shared post, when it is one and loaded here: the line names it for what it is ("Sent a session"). */
   sharedPost?: Post;
 }
@@ -188,15 +191,12 @@ function InboxBody() {
       const at = hiddenNewest && last ? last.createdAt : conversation.updatedAt;
       last ??= newest;
       const group = isGroupChat(conversation);
-      const open = hitRequests.filter((h) => h.conversationId === conversation.id);
-      const its: Thread['hit'][] = open.length ? open : conversation.hits ?? [];
-      const hit = its.reduce((a, b) => (!a || b!.startsAt > a.startsAt ? b : a), undefined);
-      const place = conversation.title?.replace(/^Hit · /, '');
+      const hit = chatHit(conversation, hitRequests);
       return {
         conversation, other, last, at, group, muted: isMuted(conversation),
         unread: conversation.unreadCount > 0 || !!conversation.markedUnread,
         hit,
-        name: hit ? (place ? `${hitShort(hit.startsAt)} at ${place}` : hitShort(hit.startsAt)) : group ? groupName(conversation, users, currentUserId) : other?.name ?? '',
+        name: hit ? hitChatName(conversation, hit) : group ? groupName(conversation, users, currentUserId) : other?.name ?? '',
         people: othersIn(conversation, users, currentUserId),
         past: isPastHitChat(conversation, hitRequests, at),
         sharedPost: last?.kind === 'post' && last.sharedId ? postsById.get(last.sharedId) : undefined,
@@ -355,10 +355,88 @@ function InboxBody() {
           <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.name, styles.quietName]}>Past hits</Text>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quietPreview}>{past.length} older hit {past.length === 1 ? 'chat' : 'chats'}</Text>
         </View>
-        <Ionicons name={pastOpen ? 'chevron-up' : 'chevron-down'} size={18} color={colors.textFaint} />
+        <FoldChevron open={pastOpen} size={18} color={colors.textFaint} />
       </View>
     </Pressable>
   );
+
+  // One chat's row, in the list or under Past hits.
+  const chatRow = (t: Thread, index: number) => {
+    const { conversation, muted, unread, name } = t;
+    // Their message arriving ends it at once.
+    const typer = typingIn[conversation.id];
+    const typing = typer && !blockedIds.includes(typer.userId) && !(t.last && t.last.senderId === typer.userId && Date.parse(t.last.createdAt) >= typer.at - 1000)
+      ? (t.group ? `${usersById.get(typer.userId)?.name.split(' ')[0] ?? 'Someone'} is typing…` : 'typing…') : undefined;
+    // Mute only where the database has it (the hold menu's rule too).
+    const canMute = hasGroupControls(conversation);
+    const toggleMute = () => { if (muted) actions.muteChat(conversation.id, null); else setHeld({ conversation, name, step: 'mute' }); };
+    const actionsUnder = (
+      <>
+        {canMute ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={muted ? `Unmute ${name}` : `Mute ${name}`}
+            onPress={() => { setOpenRow(null); toggleMute(); }}
+            style={({ pressed }) => [styles.action, styles.actionQuiet, pressed && { opacity: PRESS_DIM }]}
+          >
+            <Ionicons name={muted ? 'notifications-outline' : 'notifications-off-outline'} size={21} color={colors.text} />
+            <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.actionText}>{muted ? 'Unmute' : 'Mute'}</Text>
+          </Pressable>
+        ) : null}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Delete chat with ${name}`}
+          onPress={() => { setOpenRow(null); askDelete(conversation); }}
+          style={({ pressed }) => [styles.action, styles.actionDanger, pressed && { opacity: PRESS_DIM }]}
+        >
+          {/* Dark on the two dark courts, where white on their lighter red fell short. */}
+          <Ionicons name="trash-outline" size={21} color={colors.onDanger} />
+          <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.actionText, { color: colors.onDanger }]}>Delete</Text>
+        </Pressable>
+      </>
+    );
+    // What the swipes and the hold menu offer, for a screen reader (which cannot swipe a row).
+    const rowActions: RowAction[] = [
+      // Pin only while there is room for another (up to MAX_PINNED_CHATS).
+      ...(conversation.pinnedAt
+        ? [{ name: 'unpin', label: 'Unpin', run: () => actions.pinChat(conversation.id, false) }]
+        : pinnedCount < MAX_PINNED_CHATS ? [{ name: 'pin', label: 'Pin to the top', run: () => actions.pinChat(conversation.id, true) }] : []),
+      unread
+        ? { name: 'read', label: 'Mark as read', run: () => actions.markChatUnread(conversation.id, false) }
+        : { name: 'unread', label: 'Mark as unread', run: () => actions.markChatUnread(conversation.id, true) },
+      ...(canMute ? [{ name: 'mute', label: muted ? 'Unmute' : 'Mute messages', run: toggleMute }] : []),
+      { name: 'delete', label: 'Delete chat', run: () => askDelete(conversation) },
+      ...(t.group ? [{
+        name: 'leave', label: 'Leave chat',
+        run: () => confirm({ title: 'Leave this chat?', message: leaveWords(conversation), confirmLabel: 'Leave', destructive: true, onConfirm: () => actions.leaveGroup(conversation.id) }),
+      }] : []),
+    ];
+    return (
+      <Animated.View key={conversation.id} layout={ROW_GLIDE} entering={bulk && index >= FIRST_ROWS ? undefined : ROW_IN} exiting={ROW_OUT}>
+      <SwipeRow
+        actions={actionsUnder}
+        actionCount={canMute ? 2 : 1}
+        open={openRow === conversation.id}
+        // Any swipe closes whichever row was open before.
+        onOpen={(o) => setOpenRow(o ? conversation.id : null)}
+      >
+        <InboxRow
+          photo={chatPhoto(conversation, feedGroups)}
+          thread={t}
+          up={!t.group && isUp(t.other)}
+          first={index === 0}
+          quiet={quiet}
+          styles={styles}
+          line={(said) => preview(t.group, t.last, said)}
+          typing={typing}
+          onOpen={() => { if (openRow) { setOpenRow(null); return; } router.push(`/messages/${conversation.id}`); }}
+          onHold={() => { haptics.tap(); setOpenRow(null); setHeld({ conversation, name, step: 'menu' }); }}
+          rowActions={rowActions}
+        />
+      </SwipeRow>
+      </Animated.View>
+    );
+  };
 
   return (
     <PageSwipeBack onBack={() => goBack()} standDown={pageStand} onStandDown={() => setOpenRow(null)}>
@@ -394,7 +472,7 @@ function InboxBody() {
         </View>
       }
     >
-      {searching ? <SearchField ref={searchBox} value={search} onChangeText={(t) => { setOpenRow(null); setSearch(t); }} placeholder="Search" accessibilityLabel="Search your chats" style={styles.searchWrap} /> : null}
+      <Fold open={searching}><SearchField ref={searchBox} value={search} onChangeText={(t) => { setOpenRow(null); setSearch(t); }} placeholder="Search" accessibilityLabel="Search your chats" style={styles.searchWrap} /></Fold>
       {only && !words ? (
         <View style={styles.head}>
           <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.headTitle}>{only === 'coaches' ? 'Coaches' : 'Clients'}</Text>
@@ -432,86 +510,10 @@ function InboxBody() {
         // The rows there when the page opens are simply there; only later changes move.
         <LayoutAnimationConfig skipEntering>
         <View style={styles.list}>
-          {[...shownThreads, ...(showPast && pastOpen ? past : [])].map((t, index) => {
-            const { conversation, muted, unread, name } = t;
-            // Their message arriving ends it at once.
-            const typer = typingIn[conversation.id];
-            const typing = typer && !blockedIds.includes(typer.userId) && !(t.last && t.last.senderId === typer.userId && Date.parse(t.last.createdAt) >= typer.at - 1000)
-              ? (t.group ? `${usersById.get(typer.userId)?.name.split(' ')[0] ?? 'Someone'} is typing…` : 'typing…') : undefined;
-            // Mute only where the database has it (the hold menu's rule too).
-            const canMute = hasGroupControls(conversation);
-            const toggleMute = () => { if (muted) actions.muteChat(conversation.id, null); else setHeld({ conversation, name, step: 'mute' }); };
-            const actionsUnder = (
-              <>
-                {canMute ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={muted ? `Unmute ${name}` : `Mute ${name}`}
-                    onPress={() => { setOpenRow(null); toggleMute(); }}
-                    style={({ pressed }) => [styles.action, styles.actionQuiet, pressed && { opacity: PRESS_DIM }]}
-                  >
-                    <Ionicons name={muted ? 'notifications-outline' : 'notifications-off-outline'} size={21} color={colors.text} />
-                    <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.actionText}>{muted ? 'Unmute' : 'Mute'}</Text>
-                  </Pressable>
-                ) : null}
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Delete chat with ${name}`}
-                  onPress={() => { setOpenRow(null); askDelete(conversation); }}
-                  style={({ pressed }) => [styles.action, styles.actionDanger, pressed && { opacity: PRESS_DIM }]}
-                >
-                  {/* Dark on the two dark courts, where white on their lighter red fell short. */}
-                  <Ionicons name="trash-outline" size={21} color={colors.onDanger} />
-                  <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.actionText, { color: colors.onDanger }]}>Delete</Text>
-                </Pressable>
-              </>
-            );
-            // What the swipes and the hold menu offer, for a screen reader (which cannot swipe a row).
-            const rowActions: RowAction[] = [
-              // Pin only while there is room for another (up to MAX_PINNED_CHATS).
-              ...(conversation.pinnedAt
-                ? [{ name: 'unpin', label: 'Unpin', run: () => actions.pinChat(conversation.id, false) }]
-                : pinnedCount < MAX_PINNED_CHATS ? [{ name: 'pin', label: 'Pin to the top', run: () => actions.pinChat(conversation.id, true) }] : []),
-              unread
-                ? { name: 'read', label: 'Mark as read', run: () => actions.markChatUnread(conversation.id, false) }
-                : { name: 'unread', label: 'Mark as unread', run: () => actions.markChatUnread(conversation.id, true) },
-              ...(canMute ? [{ name: 'mute', label: muted ? 'Unmute' : 'Mute messages', run: toggleMute }] : []),
-              { name: 'delete', label: 'Delete chat', run: () => askDelete(conversation) },
-              ...(t.group ? [{
-                name: 'leave', label: 'Leave chat',
-                run: () => confirm({ title: 'Leave this chat?', message: leaveWords(conversation), confirmLabel: 'Leave', destructive: true, onConfirm: () => actions.leaveGroup(conversation.id) }),
-              }] : []),
-            ];
-            return (
-              <React.Fragment key={conversation.id}>
-              {showPast && pastOpen && t === past[0] ? pastRow : null}
-              <Animated.View layout={ROW_GLIDE} entering={bulk && index >= FIRST_ROWS ? undefined : ROW_IN} exiting={ROW_OUT}>
-              <SwipeRow
-                actions={actionsUnder}
-                actionCount={canMute ? 2 : 1}
-                open={openRow === conversation.id}
-                // Any swipe closes whichever row was open before.
-                onOpen={(o) => setOpenRow(o ? conversation.id : null)}
-              >
-                <InboxRow
-                  photo={chatPhoto(conversation, feedGroups)}
-                  thread={t}
-                  up={!t.group && isUp(t.other)}
-                  first={index === 0}
-                  quiet={quiet}
-                  styles={styles}
-                  line={(said) => preview(t.group, t.last, said)}
-                  typing={typing}
-                  onOpen={() => { if (openRow) { setOpenRow(null); return; } router.push(`/messages/${conversation.id}`); }}
-                  onHold={() => { haptics.tap(); setOpenRow(null); setHeld({ conversation, name, step: 'menu' }); }}
-                  rowActions={rowActions}
-                />
-              </SwipeRow>
-              </Animated.View>
-              </React.Fragment>
-            );
-          })}
-          {showPast && !pastOpen ? pastRow : null}
+          {shownThreads.map(chatRow)}
+          {showPast ? pastRow : null}
+          {/* Unfolded and folded away as one, so what is under them glides. */}
+          {showPast ? <Fold open={pastOpen}><LayoutAnimationConfig skipEntering>{past.map((t, i) => chatRow(t, shownThreads.length + i))}</LayoutAnimationConfig></Fold> : null}
         </View>
         </LayoutAnimationConfig>
       )}

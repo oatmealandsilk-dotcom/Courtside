@@ -62,7 +62,7 @@ export function BookingsPanel() {
                 <FaceLink userId={r.userId} name={player?.name}><Avatar name={player?.name ?? '?'} seed={player?.avatarSeed ?? r.id} uri={player?.avatarUrl} size={40} /></FaceLink>
                 <View style={styles.words}>
                   <Text style={styles.title} numberOfLines={2}>{r.question}</Text>
-                  <Text style={[styles.meta, late && { color: colors.danger }]} numberOfLines={1}>
+                  <Text style={[styles.meta, late && { color: colors.danger }]} numberOfLines={2}>
                     {player?.name ?? 'Player'} · {service?.title ?? 'Booking'} · {isOpen(r) && r.dueAt ? (late ? 'late' : `due ${dueText(r.dueAt)}`) : `${statusLabel(r, true)} ${relativeTime(r.respondedAt ?? r.refundedAt ?? r.createdAt)}`}
                   </Text>
                 </View>

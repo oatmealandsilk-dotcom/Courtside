@@ -149,23 +149,28 @@ export function Field({
   const [focused, setFocused] = useState(false);
   const candidatesFor = useMentionCandidates();
   const own = useRef<TextInput>(null);
+  const wrap = useRef<View>(null);
   const reveal = useRevealOnFocus();
   const box = () => ((inputRef && typeof inputRef === 'object' && inputRef.current) || own.current) as unknown as Parameters<typeof reveal>[0];
   // A compact box of several lines (the comment box) in a browser: its textarea keeps the one row it opens with, so it is
-  // sized to what is typed, between its 44 and 120 (past that it scrolls inside), as an iPhone's grows by itself.
+  // sized to what is typed, between its 44 and 120 (past that it scrolls inside), as an iPhone's grows by itself. A bare
+  // one (your bio, a caption) the same, from its own least height: a longer bio was cut under the last line it had room for.
   useEffect(() => {
-    if (Platform.OS !== 'web' || !compact || !multiline) return;
+    if (Platform.OS !== 'web' || !(compact || bare) || !multiline) return;
     const node = box() as unknown as HTMLTextAreaElement | null;
     if (!node?.style) return;
+    // Its place holds its size while the box is measured, so a page scrolled to its foot is not pulled up as you type.
+    const place = wrap.current as unknown as HTMLElement | null;
+    if (place?.style) place.style.minHeight = `${place.offsetHeight}px`;
     node.style.height = 'auto';
     // Its border too: the height is measured border to border, the words' height without it.
     node.style.height = `${node.scrollHeight + node.offsetHeight - node.clientHeight}px`;
-  }, [value, compact, multiline]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (place?.style) place.style.minHeight = '';
+  }, [value, compact, bare, multiline]); // eslint-disable-line react-hooks/exhaustive-deps
   const mention = mentions ? activeMention(value, caret) : null;
   const candidates = mention ? candidatesFor(mention.query) : [];
   // When the @ list opens under the box, the box and the list together are
   // lifted above the keyboard: lifting only the box left the names behind the keys.
-  const wrap = useRef<View>(null);
   const listing = focused && !!mention && candidates.length > 0;
   // On a short phone (an iPhone SE) the box and a full list do not fit
   // between the top of the screen and the keyboard: the list shows about
@@ -258,6 +263,7 @@ export function Field({
         style={[
           styles.input,
           focused && styles.inputFocused,
+          !multiline && !soft && !compact && !bare && !row && !well && styles.oneLine,
           soft && (multiline ? styles.softArea : grows ? styles.softGrow : styles.softLine),
           edged && styles.edged,
           grows && { paddingVertical: (SOFT_HEIGHT - SOFT_LINE) / 2 - growBorder, maxHeight: growMax, ...(Platform.OS === 'web' ? { height: growWeb } : null) },
@@ -296,6 +302,8 @@ const styleDefinitions = StyleSheet.create({
     // The browser's own blue ring; the border darkening is the focus mark instead.
     ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : {}),
   },
+  // As tall as the choices often standing beside it (SegmentedControl), and an easy thing to tap.
+  oneLine: { minHeight: 48 },
   inputFocused: { borderColor: colors.borderStrong },
   bare: { backgroundColor: 'transparent', borderWidth: 0, paddingHorizontal: 0, paddingVertical: 6, fontSize: 16, lineHeight: 22 },
   strong: { ...font('600'), fontSize: 17, lineHeight: 23 },

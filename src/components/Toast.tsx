@@ -48,7 +48,8 @@ const OFF_MIN = 120;
 /**
  * For this long from when it starts to drop in, a tap goes to what is under it: the finger was on its way there before
  * the note could be seen. ("You're in Silver Lake sunrise" came down over Back just as it was tapped, and opened the
- * group instead: the auto-tester, Dec 14.)
+ * group instead: the auto-tester, Dec 14.) The auto-tester finds the note by its testID and waits this out too, as a tap
+ * begun just before it lands ends on the note.
  */
 const LANDS_MS = 500;
 /** Where a look picked in theme/look.ts (TOAST_LOOK) waits, well out of sight, for its height before it slides in. */
@@ -258,7 +259,7 @@ export function Toast() {
     const place = { top: insets.top + PILL_TOP };
     const note = (
       <GestureDetector gesture={flick}>
-        <Animated.View pointerEvents={taps} onLayout={measureLane} style={[styles.wrap, place, slide]}>
+        <Animated.View testID="note" pointerEvents={taps} onLayout={measureLane} style={[styles.wrap, place, slide]}>
           <HitNote toast={toast} hide={hide} />
         </Animated.View>
       </GestureDetector>
@@ -286,7 +287,7 @@ export function Toast() {
   const look = lookOf(toast);
   const card = (
     <GestureDetector gesture={flick}>
-      <Animated.View pointerEvents={taps} onLayout={measureLane} style={[styles.wrap, { top: insets.top + spacing.xs }, slide]}>
+      <Animated.View testID="note" pointerEvents={taps} onLayout={measureLane} style={[styles.wrap, { top: insets.top + spacing.xs }, slide]}>
         {/* One per toast (key), so each is laid out afresh and says its height (measured) before it comes in. */}
         {look === 'banner' ? <Banner key={toast.id} toast={toast} open={open} hide={hide} onHeight={measured} centred={bannerCentred} />
           : look === 'line' ? <Line key={toast.id} toast={toast} open={open} hide={hide} onHeight={measured} /> : (

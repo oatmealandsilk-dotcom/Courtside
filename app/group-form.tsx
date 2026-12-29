@@ -312,7 +312,7 @@ export default function GroupForm() {
 
   // ---------------------------------------------------------------- closing without losing anything
   const hasInput = !!clean || !!about.trim() || ask || !listed || Object.keys(plainLook(look)).length > 0;
-  const askDiscard = (title: string, message: string) => confirm({ title, message, confirmLabel: 'Discard', destructive: true, onConfirm: dismiss });
+  const askDiscard = (title: string, message: string) => confirm({ title, message, confirmLabel: 'Discard', cancelLabel: 'Keep editing', destructive: true, onConfirm: dismiss });
   const askSend = () => {
     const n = picked.length;
     confirm({
@@ -341,9 +341,8 @@ export default function GroupForm() {
 
   // ---------------------------------------------------------------- the button
   let primary: { label: string; busyLabel?: string; waiting?: string; disabled: boolean; onPress: () => void } | null = null;
-  if (gate === 'gone') primary = { label: 'Close', disabled: false, onPress: dismiss };
-  else if (gate === 'off') primary = { label: retrying ? 'Trying again…' : 'Try again', disabled: retrying, onPress: () => { void retry(); } };
-  else if (gate === 'full') primary = { label: 'See your groups', disabled: false, onPress: () => { landing.current = { href: '/groups' }; dismiss(); } };
+  if (gate === 'off') primary = { label: retrying ? 'Trying again…' : 'Try again', disabled: retrying, onPress: () => { void retry(); } };
+  else if (gate === 'full' || gate === 'gone') primary = { label: 'See your groups', disabled: false, onPress: () => { landing.current = { href: '/groups' }; dismiss(); } };
   else if (gate === 'loading') primary = null;
   else if (isEdit) primary = { label: 'Save', busyLabel: 'Saving…', waiting: nameWaiting ?? 'Save', disabled: !nameOk || !dirty, onPress: () => { void commit().then((ok) => { if (ok) { haptics.commit(); dismiss(); } }); } };
   else if (step === 0) primary = { label: 'Next', waiting: nameWaiting, disabled: !nameOk, onPress: () => { setNameTouched(true); if (nameOk) go(1); } };
@@ -436,7 +435,7 @@ export default function GroupForm() {
     body = <View style={styles.center}><ActivityIndicator color={colors.textFaint} /><Text style={styles.gateBody}>{isEdit ? 'Opening the group…' : 'Checking your groups…'}</Text></View>;
   } else if (gate) {
     const g = {
-      gone: { icon: 'help-circle-outline', title: 'This group isn’t here anymore', line: 'It may have been changed by another admin, or you’re no longer its admin.' },
+      gone: { icon: 'people-outline', title: 'This group isn’t here anymore', line: 'It may have been changed by another admin, or you’re no longer its admin.' },
       off: { icon: 'cloud-offline-outline', title: 'Groups didn’t load', line: 'Check your connection and try again.' },
       full: { icon: 'people-outline', title: `You’re in ${MAX_GROUPS} groups`, line: `That’s the most anyone can be in. Leave one to start another.` },
     }[gate];

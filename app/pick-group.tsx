@@ -8,7 +8,12 @@ import { SheetTitle } from '@/components/sheet/SheetForm';
 import { Avatar, Button, Field } from '@/components/ui';
 import { GROUP_CAP, GroupAvatar, chatPhoto, groupLockNote, groupName, isGroupChat, named, othersIn } from '@/features/messages/groups';
 import { LockNote } from '@/features/messages/LockNote';
+import { chatHit, hitChatName } from '@/features/messages/hitChat';
+import { DayTile } from '@/features/hits/DayTile';
+import { hitEnd } from '@/features/hits/followUp';
+import { isPastHitChat } from '@/features/hits/pastHits';
 import { goBack } from '@/lib/goBack';
+import { wayOn } from '@/lib/wayOn';
 import { confirm } from '@/lib/confirm';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
@@ -32,7 +37,7 @@ const SEARCH_FROM = 7;
 export default function PickGroup() {
   const styles = useThemedStyles(styleDefinitions);
   const { user: userId = '' } = useLocalSearchParams<{ user?: string }>();
-  const { users, conversations, currentUserId, blockedIds, feedGroups, actions } = useApp();
+  const { users, conversations, currentUserId, blockedIds, feedGroups, hitRequests, actions } = useApp();
   const [closeSignal, setCloseSignal] = useState(0);
   const dismiss = () => setCloseSignal((n) => n + 1);
   const [search, setSearch] = useState('');
@@ -40,6 +45,8 @@ export default function PickGroup() {
   const added = useRef<{ id: string; name: string } | null>(null);
   // The group being added to while the server answers, and why the last try didn't go through.
   const [busy, setBusy] = useState<string | null>(null);
+  // Off to Players once this sheet has gone (opened with nobody named).
+  const looking = useRef(false);
   const [refused, setRefused] = useState<string | null>(null);
 
   const person = users.find((u) => u.id === userId && u.id !== currentUserId);
@@ -62,12 +69,16 @@ export default function PickGroup() {
       .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
       .map((c) => {
         const people = othersIn(c, users, currentUserId);
-        const name = groupName(c, users, currentUserId);
-        return { conversation: c, people, name, words: `${name} ${people.map((p) => `${p.name} ${p.handle}`).join(' ')}`.toLowerCase() };
+        // A hit's chat goes by its day, time and place, as in Messages and New message.
+        const hit = chatHit(c, hitRequests);
+        const name = hit ? hitChatName(c, hit) : groupName(c, users, currentUserId);
+        return { conversation: c, people, hit, name, past: isPastHitChat(c, hitRequests), words: `${name} ${people.map((p) => `${p.name} ${p.handle}`).join(' ')}`.toLowerCase() };
       });
-  }, [conversations, users, currentUserId]);
+  }, [conversations, users, currentUserId, hitRequests]);
   const term = search.trim().replace(/^@/, '').toLowerCase();
-  const shown = term ? groups.filter((g) => g.words.includes(term)) : groups;
+  // A hit long over is under Past hits in Messages: only a search finds its chat here (New message's rule).
+  const current = groups.filter((g) => !g.past);
+  const shown = term ? groups.filter((g) => g.words.includes(term)) : current;
 
   const add = (conversationId: string, name: string) => {
     if (!person) return;
@@ -96,6 +107,7 @@ export default function PickGroup() {
   const done = () => {
     goBack();
     const pending = added.current;
+    if (looking.current) wayOn.findPlayers.onPress();
     if (pending) showToast({ title: `Added to ${pending.name}`, icon: 'people-outline', href: `/messages/${pending.id}` });
   };
 
@@ -112,7 +124,10 @@ export default function PickGroup() {
       header={<SheetTitle title={person ? `Add ${first} to a group` : 'Add to a group'} line={person ? 'Pick one of your groups' : undefined} onClose={dismiss} />}
     >
       <ScrollView contentContainerStyle={styles.body} onContentSizeChange={(_, h) => setContentH(Math.ceil(h))} keyboardShouldPersistTaps="handled">
-        {!person ? (
+        {!person && !userId ? (
+          // The link names nobody: nothing has gone wrong with any player, there is just one to pick first.
+          <><Text style={styles.note}>Pick a player first. Add to group is in the menu on their profile.</Text><View style={styles.close}><Button label={wayOn.findPlayers.label} full onPress={() => { looking.current = true; dismiss(); }} /></View></>
+        ) : !person ? (
           <><Text style={styles.note}>This player isn’t on CourtSide anymore.</Text><View style={styles.close}><Button label="Close" full onPress={dismiss} /></View></>
         ) : blocked ? (
           <Text style={styles.note}>You blocked {first}. Unblock them first to add them to a group.</Text>
@@ -143,7 +158,7 @@ export default function PickGroup() {
               <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
             </Pressable>
 
-            {shown.map(({ conversation, people, name }) => {
+            {shown.map(({ conversation, people, hit, name }) => {
               const already = conversation.participantIds.includes(person.id);
               const full = conversation.participantIds.length >= GROUP_CAP;
               const off = already || full || locked || !!busy;
@@ -163,7 +178,8 @@ export default function PickGroup() {
                   onPress={() => add(conversation.id, name)}
                   style={(state) => [styles.row, ((state as { hovered?: boolean }).hovered || state.pressed) && styles.rowOn, off && busy !== conversation.id && styles.rowOff]}
                 >
-                  <GroupAvatar people={people} size={44} photoUrl={chatPhoto(conversation, feedGroups)} name={name} />
+                  {hit ? <DayTile startsAt={hit.startsAt} over={!!hit.cancelled || Date.now() > hitEnd(hit)} />
+                    : <GroupAvatar people={people} size={44} photoUrl={chatPhoto(conversation, feedGroups)} name={name} />}
                   <View style={styles.words}>
                     <Text style={styles.name} numberOfLines={1}>{name}</Text>
                     <Text style={styles.sub} numberOfLines={1}>{sub}</Text>
@@ -173,8 +189,8 @@ export default function PickGroup() {
               );
             })}
 
-            {!groups.length ? <Text style={styles.note}>You’re not in any groups yet. Start one with {first}.</Text> : null}
-            {groups.length > 0 && !shown.length ? <Text style={styles.note}>No group matches “{search.trim()}”.</Text> : null}
+            {!term && !current.length ? <Text style={styles.note}>You’re not in any groups yet. Start one with {first}.</Text> : null}
+            {term && !shown.length ? <Text style={styles.note}>No group matches “{search.trim()}”.</Text> : null}
           </>
         )}
       </ScrollView>
