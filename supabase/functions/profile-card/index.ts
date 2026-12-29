@@ -1,11 +1,10 @@
 // CourtSide: the picture a shared profile shows in iMessage, WhatsApp and the
 // rest (a Supabase Edge Function).
 //
-//   GET /functions/v1/profile-card?id=<player's id>   ->   a 1200 x 630 JPEG
+//   GET /functions/v1/profile-card?id=<player's id>   ->   a 1200 x 1200 JPEG
 //
 // share.courtsidebase.com (cloudflare/share-worker.js) names this address as
-// a profile link's preview picture: the player's photo, name, handle, level
-// and town. card.ts draws it.
+// a profile link's preview picture: the player's photo, name, level and town. card.ts draws it.
 //
 // Who gets a card: it asks share_preview with the PUBLIC key, exactly as a
 // signed-out visitor to the shared page does, so it can never show more than
@@ -20,7 +19,7 @@
 import { initWasm, Resvg } from 'npm:@resvg/resvg-wasm@2.6.2';
 import jpeg from 'npm:jpeg-js@0.4.4';
 import { Buffer } from 'node:buffer';
-import { cardSvg, H, W, type Measure, type Player } from './card.ts';
+import { backdrop, cardSvg, H, SMALL, smallSvg, W, type Measure, type Player } from './card.ts';
 
 const SUPABASE_URL = (Deno.env.get('SUPABASE_URL') ?? '').replace(/\/$/, '');
 const KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? '';
@@ -131,7 +130,15 @@ async function draw(p: Player): Promise<Uint8Array> {
     box?.free(); probe.free();
     return width * size / 100;
   };
-  const resvg = new Resvg(cardSvg(p, measure), { font });
+  let behind: string | undefined;
+  if (p.photo) {
+    const tiny = new Resvg(smallSvg(p.photo), { font });
+    const drawn = tiny.render();
+    const pixels = Buffer.from(backdrop(drawn.pixels));
+    drawn.free(); tiny.free();
+    behind = `data:image/jpeg;base64,${jpeg.encode({ data: pixels, width: SMALL, height: SMALL }, 95).data.toString('base64')}`;
+  }
+  const resvg = new Resvg(cardSvg({ ...p, behind }, measure), { font });
   const image = resvg.render();
   // JPEG, not PNG: a photo comes to about 100 KB instead of 800, and WhatsApp drops large pictures.
   const out = jpeg.encode({ data: Buffer.from(image.pixels), width: W, height: H }, 88).data;

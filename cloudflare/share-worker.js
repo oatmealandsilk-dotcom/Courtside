@@ -113,8 +113,9 @@ async function describe(kind, id) {
       // Their card, drawn for them (supabase/functions/profile-card): photo, name, level and town. What is on it is
       // in the address as a short mark, so a new photo or level is a new address and no app shows an old card.
       image: `${SUPABASE}/functions/v1/profile-card?id=${id.toLowerCase()}&v=${mark([person.name, person.handle, person.avatarUrl, person.location, person.isCoach, rating])}`,
-      large: true,
-      size: [1200, 630],
+      // Square, so X's wide kind of card would cut the words off.
+      large: false,
+      size: [1200, 1200],
     };
   }
   const got = await preview('question', id);
