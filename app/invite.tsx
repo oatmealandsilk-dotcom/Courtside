@@ -17,6 +17,7 @@ import { notKnownAdult } from '@/features/players/age';
 import * as haptics from '@/lib/haptics';
 import { copyLink, shareOutside } from '@/lib/shareOutside';
 import { show as showToast } from '@/lib/toast';
+import { useStillLoading } from '@/lib/useStillLoading';
 import { useApp } from '@/store/AppContext';
 import { colors, radius, spacing, typography, buttonShape } from '@/theme';
 import { shownName } from '@/features/people/shownName';
@@ -87,10 +88,14 @@ export default function Invite() {
   const [affiliate, setAffiliate] = useState<AffiliateStats | null | undefined>(() => (onboarding ? null : known?.userId === userId ? known.stats : undefined));
   const [waited, setWaited] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
+  // Opened from a link, the account is still on its way: asked before it is here, the answer was "not an affiliate" and
+  // "No one has joined through you yet", so an affiliate saw the plain page first and then their own in its place.
+  const still = useStillLoading();
   // Copy tapped again while it says Copied: the word stays its full time from the last tap (one clock each).
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const copiedCodeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
+    if (still) return undefined;
     let on = true;
     void Promise.allSettled([
       actions.countReferrals().then((n) => { if (on) setJoined(n); }),
@@ -102,7 +107,7 @@ export default function Invite() {
       ),
     ]).then(() => { if (on) setLoaded(true); });
     return () => { on = false; };
-  }, [actions, onboarding, userId]);
+  }, [actions, onboarding, userId, still]);
   const isAffiliate = !!affiliate;
   useEffect(() => {
     if (!isAffiliate) return undefined;
@@ -112,10 +117,10 @@ export default function Invite() {
   }, [actions, isAffiliate, userId]);
   // Never kept waiting: past this the plain page shows (an affiliate's answer after it still brings the dashboard).
   useEffect(() => {
-    if (affiliate !== undefined) return undefined;
+    if (still || affiliate !== undefined) return undefined;
     const timer = setTimeout(() => setWaited(true), WAIT_MS);
     return () => clearTimeout(timer);
-  }, [affiliate]);
+  }, [affiliate, still]);
   const mode: 'affiliate' | 'plain' | 'deciding' = affiliate ? 'affiliate' : affiliate === null || waited ? 'plain' : 'deciding';
   // Who to open once the sheet has gone (their profile takes its place), or nobody: back to where it was opened.
   const goingTo = useRef<string | null>(null);

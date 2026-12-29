@@ -55,6 +55,8 @@ export default function Follows() {
     setOpened((was) => (was.has(tab) ? was : new Set([...was, tab])));
   }, [tab]);
   const subject = users.find((u) => u.id === userId);
+  // Who follows you: their button says Follow back, as Find players and Search do.
+  const followsMe = useMemo(() => new Set(followEdges.filter((e) => e.followingId === currentUserId).map((e) => e.followerId)), [followEdges, currentUserId]);
   // Their followers and following come in when the list opens. Until they have, a spinner, and a list that could not
   // be read says so with Try again: never "No followers yet" over someone with 9.1k.
   const loads = useFollowsOf(userId);
@@ -128,7 +130,7 @@ export default function Follows() {
                 key={user.id}
                 accessibilityRole="link"
                 accessibilityLabel={[`${shownName(user)}${streakWords(shownStreak(user, currentUserId))}`, isOfficial(user.id) ? 'official account' : levelLabel(user.profile, ', '), user.isCoach ? 'coach' : ''].filter(Boolean).join(', ')}
-                accessibilityActions={isMe ? undefined : [{ name: 'follow', label: `${following ? 'Following' : asked ? 'Requested' : 'Follow'} ${shownName(user)}` }]}
+                accessibilityActions={isMe ? undefined : [{ name: 'follow', label: `${following ? 'Following' : asked ? 'Requested' : followsMe.has(user.id) ? 'Follow back' : 'Follow'} ${shownName(user)}` }]}
                 onAccessibilityAction={isMe ? undefined : (e) => { if (e.nativeEvent.actionName === 'follow') toggle(); }}
                 onPress={() => router.push(`/user/${user.id}`)}
                 style={styles.row}
@@ -151,7 +153,7 @@ export default function Follows() {
                 </View>
                 {isMe ? null : (
                   // The pill knows about a request sent to a private account: it says Requested, not Follow.
-                  <FollowPill soft={LESS_AI_ROUND2} following={following} userId={user.id} name={user.name} small onPress={toggle} />
+                  <FollowPill soft={LESS_AI_ROUND2} following={following} userId={user.id} name={user.name} small back={followsMe.has(user.id)} onPress={toggle} />
                 )}
                 </View>
                 </>)}

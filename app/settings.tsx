@@ -135,11 +135,11 @@ export default function Settings() {
   const mapAdult = !!currentUser && !notKnownAdult(currentUser);
   // A teen on the map (migration 78) can hear when a friend who follows them back is up for a hit.
   const mapTeen = onTeenMap(currentUser, teenMap);
-  // The map alerts' switches show only once the server is known to have
-  // them (migration 60): before that a switch would do nothing, and come
-  // back on at the next start. Asking for Your courts is what finds out.
+  // The map alerts' switches go only if the server is known not to have them (migration 60). While it is still being
+  // asked they are drawn: held back until the answer, they came in a moment later and pushed Your tennis and Support
+  // down the page. Asking for Your courts is what finds out.
   useEffect(() => { if (courtExtras === null && currentUserId) void actions.loadFollowedCourts(); }, [courtExtras, currentUserId, actions]);
-  const mapAlerts = courtExtras === true;
+  const mapAlerts = courtExtras !== false;
   // Whether the phone lets CourtSide send alerts at all (Android since Oct 5, the iPhone too since Dec 14). A
   // "Don't allow", or a question never asked (a new iPhone player is not asked at sign-up), left every switch
   // below on with nothing arriving, and no way back from the app. Read again

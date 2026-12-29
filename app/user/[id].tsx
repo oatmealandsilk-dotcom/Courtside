@@ -265,7 +265,9 @@ function UserProfile() {
   const profile = user.profile;
 
   // One word, as on every app: a private account's Follow sends an ask, and the button then says so (QuickFollowArea).
-  const followLabel = following ? 'Following' : requested ? 'Requested' : 'Follow';
+  // Someone who follows you: Follow back, as Search, Find players and the map's card say.
+  const followsYou = !!currentUserId && followEdges.some((e) => e.followerId === user.id && e.followingId === currentUserId);
+  const followLabel = following ? 'Following' : requested ? 'Requested' : followsYou ? 'Follow back' : 'Follow';
   // Unblock, notifications and mute announce themselves, in a toast with Undo.
   const menu: { icon: keyof typeof Ionicons.glyphMap; label: string; danger?: boolean; onPress: () => void }[] = blocked
     ? [{ icon: 'checkmark-circle-outline', label: 'Unblock', onPress: () => actions.toggleBlock(user.id) }]
@@ -360,7 +362,7 @@ function UserProfile() {
           <View style={styles.buttons}>
             <View style={{ flex: 1 }}>
               {/* Dec 22 polish: as tall as your own profile's Edit profile and Share (tallButton there), so the two pages share one row. */}
-              <Button label={quick.shown === 'following' ? 'Following' : quick.shown === 'requested' ? 'Requested' : 'Follow'} variant={quick.shown !== 'none' ? 'secondary' : 'primary'} onPress={quick.press} full size="sm" style={tallButton} />
+              <Button label={quick.shown === 'following' ? 'Following' : quick.shown === 'requested' ? 'Requested' : followsYou ? 'Follow back' : 'Follow'} variant={quick.shown !== 'none' ? 'secondary' : 'primary'} onPress={quick.press} full size="sm" style={tallButton} />
             </View>
             <View style={{ flex: 1 }}>
               {/* Locked, it asks the server again first (they may have followed you
