@@ -1318,9 +1318,9 @@ const STEPS = [
       const touch = (type, y) => page.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: day.x, y, radiusX: 2, radiusY: 2, force: 1, id: 1 }] });
       await touch('touchStart', day.y);
       for (let up = 8; up <= 288; up += 8) { await touch('touchMove', day.y - up); await sleep(16); }
-      await sleep(150);
-      await touch('touchEnd');
+      // Picked before the finger is even lifted: a real iPhone's Safari can keep that to itself.
       await page.waitUntil(() => page.eval(`/^\\d+$/.test(document.querySelector('[aria-label="Day"]').getAttribute('aria-valuetext') ?? '')`), 5000, 'the day picked by a long drag');
+      await touch('touchEnd');
       await page.tap({ text: 'Skip for now' });
     },
     expect: [{ text: 'Are you 13 or older?' }, { label: 'I’m 13 or older' }, { label: 'I’m under 13' }, { text: 'Add my birthday' }],
