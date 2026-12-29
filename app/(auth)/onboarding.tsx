@@ -4,7 +4,7 @@ import { Keyboard, Animated, Easing, Platform, Pressable, ScrollView, StyleSheet
 import { PickBox, PickMark } from '@/components/PickEase';
 import { Press } from '@/components/Press';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
-import { goBack } from '@/lib/goBack';
+import { goBack, useBrowserBack } from '@/lib/goBack';
 import { useAndroidBack } from '@/lib/androidBack';
 
 import { CourtSpinner } from '@/components/CourtSpinner';
@@ -346,18 +346,18 @@ function OnboardingSteps() {
     void (async () => {
       const r = await actions.myInviter().catch(() => null);
       if (!live) return;
-      setInviter(r);
-      setInviterKnown(true);
-      if (!r?.canSet) return;
+      if (!r?.canSet) { setInviter(r); setInviterKnown(true); return; }
       // Filled in for them, still theirs to change: first the invite link this
       // phone opened (kept only when its claim did not get through), then the
       // waitlist's guess (a credit made from it, or a match only offered:
       // nothing counts until they press Continue).
       const kept = await peekReferrer().catch(() => null);
       const suggested = kept ?? r.handle ?? r.suggested ?? null;
-      if (!live || !suggested) return;
-      setInviteCode((typed) => typed || suggested);
-      setPrefilled(suggested);
+      if (!live) return;
+      // Known before "Who invited you?" is drawn: its box is filled as it opens, never after.
+      if (suggested) { setInviteCode((typed) => typed || suggested); setPrefilled(suggested); }
+      setInviter(r);
+      setInviterKnown(true);
     })();
     return () => { live = false; };
   }, [asksInviter, actions]);
@@ -658,7 +658,12 @@ function OnboardingSteps() {
   const back = () => setStep(order[position - 1] ?? step - 1);
   // Android's Back goes back a step, as the Back button on the page does. At
   // sign-up this is the only page, so before, it left the app and lost the steps.
-  useAndroidBack(() => { if (onePage) { if (!beat) return false; beatBack(); return true; } if (firstHere) return false; back(); return true; });
+  const stepBack = () => { if (onePage) { if (!beat) return false; beatBack(); return true; } if (firstHere) return false; back(); return true; };
+  useAndroidBack(stepBack);
+  // The website's Back does the same while joining (changing saved answers, it closes the page as before). Your level is two
+  // questions on one page, with a way back of its own, as it has for Android's.
+  const levelBack = useRef<(() => void) | null>(null);
+  useBrowserBack(() => { if (onePage && BEATS[beat] === 'level' && levelBack.current) { levelBack.current(); return true; } return stepBack(); }, setupRun);
   // Setup for joining, open for an account the server says is set up already (owner, Oct 20: "It's
   // making me reinput everything and my account basically got reset"): it leaves for the start page,
   // in place of this one, and the form is never shown, so its blank boxes can never be saved over
@@ -1043,6 +1048,7 @@ function OnboardingSteps() {
         onRating={giveRating}
         onYears={giveYears}
         onBack={beatBack}
+        backRef={levelBack}
         onDone={() => void beatOn()}
       />
     ) : null;
