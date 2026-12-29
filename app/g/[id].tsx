@@ -1,7 +1,7 @@
 import { PRESS_DIM } from '@/theme/press';
 import { Press } from '@/components/Press';
 import { plainList } from '@/components/plain/settingsCard';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -133,7 +133,17 @@ function GroupPage() {
   // Never put in the group's chat by joining the group: they tap Join chat themselves.
   const teen = !!currentUser && notKnownAdult(currentUser);
   const admin = !!group?.members.some((m) => m.id === currentUserId && m.admin);
-  const asked = feedGroupsAsked.some((a) => a.id === id) || !!card?.requested;
+  const waiting = feedGroupsAsked.some((a) => a.id === id);
+  const asked = waiting || !!card?.requested;
+  // Answered meanwhile (a yes puts you in, a no takes the ask away): the words about waiting go, and the card is read again.
+  const wasWaiting = useRef(waiting);
+  useEffect(() => {
+    const was = wasWaiting.current;
+    wasWaiting.current = waiting;
+    if (!was || waiting) return;
+    setNote(null);
+    if (!group) void readCard();
+  }, [waiting]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const act = async (run: () => Promise<unknown>, after?: string) => {
     setBusy(true); setNote(null);
