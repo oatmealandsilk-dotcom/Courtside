@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { PickBox } from '@/components/PickEase';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
@@ -55,6 +55,13 @@ export default function MerchItemSheet() {
   const [code, setCode] = useState(() => keptCode(currentUser?.id));
   const [size, setSize] = useState<string | undefined>(undefined);
   const [paying, setPaying] = useState(false);
+  // The browser's Back from Stripe can bring this page back just as it was left, so Buy is let go again.
+  useEffect(() => {
+    if (Platform.OS !== 'web') return undefined;
+    const back = (e: PageTransitionEvent) => { if (e.persisted) setPaying(false); };
+    window.addEventListener('pageshow', back);
+    return () => window.removeEventListener('pageshow', back);
+  }, []);
 
   const forSale = !!item && !item.soon && item.price !== undefined && !!item.buyUrl;
   const sizes = forSale && deal.on ? item.sizes ?? [] : [];
