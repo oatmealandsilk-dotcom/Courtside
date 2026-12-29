@@ -919,6 +919,8 @@ function StageSheet({
         data-stage-sheet=""
         style={{
           position: 'absolute', left: 0, right: 0, bottom: 0,
+          // As the plain sheet above: in the middle on an iPad, under the clip, never stretched across the screen.
+          maxWidth: SHEET_MAX_W, marginLeft: 'auto', marginRight: 'auto',
           backgroundColor: colors.bg,
           borderTopLeftRadius: corner(24), borderTopRightRadius: corner(24),
           // On black rather than a dimmed page: a hairline edge keeps the dark themes' sheets reading as a card.
