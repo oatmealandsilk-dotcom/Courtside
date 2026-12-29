@@ -425,7 +425,17 @@ export default function SignIn() {
         setSent({ kind: 'confirm', to: email.trim(), from: 'log-in' });
         void remoteAuth.resendConfirmation(email).catch(() => undefined);
       }
-      else setError(err instanceof Error ? err.message : 'Could not log in.');
+      else {
+        const words = err instanceof Error ? err.message : 'Could not log in.';
+        // The new password itself was turned down: its box is on the first half, so the page goes back to it to say so.
+        if (mode === 'sign-up' && /^password\b/i.test(words)) {
+          setHalf('login');
+          setShowPassword(false);
+          setPast(false);
+          keyboard.scroller.current?.scrollTo({ y: 0, animated: false });
+          setError(/weak|guess/i.test(words) ? 'That password is too easy to guess. Pick another one.' : words);
+        } else setError(words);
+      }
     } finally {
       setBusy(false);
     }
@@ -850,7 +860,7 @@ export default function SignIn() {
                       </Pressable>
                     </Animated.View>
                   ))}
-                  {error || providerError ? <Text style={styles.error}>{error ?? providerError}</Text> : null}
+                  {error || providerError ? <Animated.Text accessibilityLiveRegion="polite" entering={BOXES_IN} style={[styles.error, styles.pickBad]}>{error ?? providerError}</Animated.Text> : null}
                   <Pressable accessibilityRole="button" onPress={() => setUseAnother(true)} style={({ pressed }) => [styles.secondary, styles.google, { marginTop: spacing.xl }, pressed && styles.pressed]}>
                     <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.secondaryText}>Use another account</Text>
                   </Pressable>
@@ -1064,6 +1074,7 @@ const styleDefinitions = StyleSheet.create({
   error: { ...typography.small, color: colors.danger },
   notice: { ...typography.small, color: colors.success },
   saysOver: { paddingBottom: spacing.md },
+  pickBad: { paddingTop: spacing.md },
   // Apple's and Google's buttons: the same full width and height, so neither is the smaller way in.
   provider: { height: 48, width: '100%' },
   // Google's is outlined, so it reads as a button and not as one more white box to type in.
