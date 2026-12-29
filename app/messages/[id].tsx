@@ -1632,7 +1632,9 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
   // A browser that can't record a voice note every phone can play offers no mic: the Send arrow stays, dim until there is something to send.
   const showSend = !!words || !!pickedCount || editing || !canRecordVoice;
   const sendReady = (!!pickedCount && !editing) || (!!words && (!editing || words !== editingBody));
-  const micTip = useTip('hold-to-record', mic.on && !showSend && !voice.recording && !editing);
+  // (Not over the + tray or the emoji panel: it lay across the very buttons just asked for.)
+  const micTipFits = mic.on && !showSend && !voice.recording && !editing && !plusOpen && !emojiOpen;
+  const micTip = useTip('hold-to-record', micTipFits);
   const cameraOn = photosOn === 'on';
   const mention = activeMention(draft, caret);
   const mentionRows = mention ? candidatesFor(mention.query, 5) : [];
@@ -1728,7 +1730,7 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
           )}
           {/* Tip (features/tips): the mic records only while held. Drawn only while the mic is there to point at
               (Send takes its place as soon as there are words). */}
-          <TipBubble tip="hold-to-record" shown={micTip.shown && mic.on && !showSend && !editing && !voice.recording} onClose={micTip.close} pointer="down" pointerRight={MIC_POINTER} on="page" style={{ bottom: '100%', right: 0, marginBottom: 8, alignItems: 'flex-end' }} />
+          <TipBubble tip="hold-to-record" shown={micTip.shown && micTipFits} onClose={micTip.close} pointer="down" pointerRight={MIC_POINTER} on="page" style={{ bottom: '100%', right: 0, marginBottom: 8, alignItems: 'flex-end' }} />
           {voice.recording && recMode === 'hold' ? <SlideHint slide={recSlide} styles={styles} /> : null}
           <SendOrMic
             showSend={showSend || (voice.recording && recMode === 'locked')}

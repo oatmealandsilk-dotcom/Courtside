@@ -86,7 +86,9 @@ export default function FindGroups() {
 
   // The groups you were already in when this opened are in the slots, not the list.
   // One you join from here stays in the list, saying Joined.
-  const minedAtOpen = useRef(new Set(feedGroups.map((g) => g.id)));
+  // (Opened from a link: counted once they have come, or yours stood in both.)
+  const minedAtOpen = useRef<Set<ID> | null>(null);
+  if (!minedAtOpen.current && feedGroupsOn) minedAtOpen.current = new Set(feedGroups.map((g) => g.id));
 
   const [search, setSearch] = useState('');
   // The search box is open (from "Find one" or the search icon), typed in or not.
@@ -121,7 +123,7 @@ export default function FindGroups() {
 
   // Where you stand with each group: the app's own copy of your groups and requests wins over the list's.
   const listed = useMemo<Listed[]>(() => (rows ?? [])
-    .filter((r) => !minedAtOpen.current.has(r.id) && !reportedIds.includes(r.id))
+    .filter((r) => !minedAtOpen.current?.has(r.id) && !reportedIds.includes(r.id))
     // A group you are invited to is in Invites, at the top (not twice); a search lists it like any other.
     .filter((r) => !!search.trim() || !feedGroupInvites.some((i) => i.groupId === r.id))
     .map((r) => {
@@ -244,7 +246,8 @@ export default function FindGroups() {
         {off ? failed : (
           <>
             {/* Invites waiting for you (migration 181) sit above your groups, before the slots. */}
-            <Fold open={!searchOpen && feedGroupInvites.length > 0} gap={spacing.xl}><GroupInvitesSection onOpen={go} invites={feedGroupInvites} /></Fold>
+            {/* (Once your groups are in: they come together, so from a link they are simply there, not pushing the slots down.) */}
+            {feedGroupsOn === null ? null : <Fold open={!searchOpen && feedGroupInvites.length > 0} gap={spacing.xl}><GroupInvitesSection onOpen={go} invites={feedGroupInvites} /></Fold>}
             {!searchOpen ? (
               <Slots
                 groups={feedGroups}
