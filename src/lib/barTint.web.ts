@@ -71,16 +71,17 @@ function look(edge: Edge): { color: string; photo: boolean } | null {
 }
 
 function strip(edge: Edge) {
-  const make = (css: string) => {
+  const make = (position: 'fixed' | 'absolute', css: string) => {
     const el = document.createElement('div');
     el.setAttribute('aria-hidden', 'true');
-    el.style.cssText = `position:fixed;left:0;right:0;${edge}:0;pointer-events:none;z-index:2147483001;${css}`;
+    el.style.cssText = `position:${position};left:0;right:0;${edge}:0;pointer-events:none;z-index:2147483001;${css}`;
     document.body.appendChild(el);
     return el;
   };
-  const tint = make(`height:${DEEP}px;opacity:${FAINT}`);
+  const tint = make('fixed', `height:${DEEP}px;opacity:${FAINT}`);
   // Deeper at the top, where there is only picture; at the foot it stays under the last button.
-  const melt = make(`height:${edge === 'top' ? 52 : 22}px;opacity:0;transition:opacity 260ms ease-out`);
+  // Not fixed (the page itself never scrolls, so it stays put all the same): Safari would take it for the box to match.
+  const melt = make('absolute', `height:${edge === 'top' ? 52 : 22}px;opacity:0;transition:opacity 260ms ease-out`);
   let was = '';
   return {
     look() {
@@ -110,6 +111,8 @@ export function useBarTint() {
     let settled: ReturnType<typeof setTimeout> | undefined;
     const lookNow = () => {
       soon = undefined;
+      // The loader (public/index.html) is still over everything: its going brings this back.
+      if (document.getElementById('cs-launch')) return;
       strips.forEach((s) => s.look());
     };
     const changed = () => {
@@ -126,11 +129,16 @@ export function useBarTint() {
     watch.observe(document.getElementById('root') ?? document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['style', 'class', 'data-bars', 'data-bars-dim'] });
     // The loader going, and anything put beside the app's root (a full-screen picker).
     watch.observe(document.body, { childList: true });
+    // A fade the browser runs by itself changes nothing the watch sees: looked at again as it ends.
+    document.addEventListener('animationend', changed);
+    document.addEventListener('transitionend', changed);
     window.addEventListener('resize', changed);
     window.addEventListener('scroll', scrolled, { capture: true, passive: true });
     changed();
     return () => {
       watch.disconnect();
+      document.removeEventListener('animationend', changed);
+      document.removeEventListener('transitionend', changed);
       window.removeEventListener('resize', changed);
       window.removeEventListener('scroll', scrolled, { capture: true });
       clearTimeout(soon);
