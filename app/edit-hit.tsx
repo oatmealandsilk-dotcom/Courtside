@@ -5,7 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { CourtSearch, type CourtsState } from '@/components/CourtSearch';
 import { DragSheet } from '@/components/DragSheet';
-import { GamePanel, Line, PlayersLine, WhenPanel, WhereList, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
+import { GamePills, LevelLine, Line, LineGroup, PlayersLine, WhenPanel, WhereList, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
 import type { DayItem } from '@/components/hits/DayStrip';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { Fine, SheetTitle, Submit, formBody } from '@/components/sheet/SheetForm';
@@ -15,7 +15,7 @@ import { anytimeOn, dayMoment, isAnytime } from '@/features/hits/anytime';
 import { MAX_SPOTS, joinedCount, opensAtFor } from '@/features/hits/audience';
 import { canEditHit, tellsPlayers, type HitChanges } from '@/features/hits/editHit';
 import { FLEXIBLE_LINE, FLEXIBLE_TITLE } from '@/features/hits/flexible';
-import { FORMAT_LABEL, daysAhead, levelText } from '@/features/hits/format';
+import { daysAhead, levelText } from '@/features/hits/format';
 import { HIT_NAME_MAX, cleanHitName } from '@/features/hits/hitName';
 import { popUp } from '@/features/notifications/whereTo';
 import { labelOf } from '@/features/places/courtName';
@@ -223,7 +223,6 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
   // ---- The lines, one open at a time ----
   const [openLine, setOpenLine] = useState<LineName | null>(null);
   const lineState = (l: LineName): LineState => (openLine === l ? 'open' : openLine ? 'small' : 'rest');
-  const ruled = (l: LineName, above: LineName) => openLine !== l && openLine !== above;
   const keyboard = useFormKeyboard();
   // The sheet is as tall as its lines need, as Schedule a hit's is.
   const [formH, setFormH] = useState(0);
@@ -253,36 +252,37 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
         <KeyboardScrollContext.Provider value={keyboard.reveal}>
           <ScrollView ref={keyboard.scroller} style={styles.scroll} contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled"
             onScrollBeginDrag={keyboard.letGo} onContentSizeChange={(_w, h) => { keyboard.contentChanged(); setFormH(Math.ceil(h)); }}>
-            <Line name="Name" state={lineState('name')} onToggle={() => toggle('name')} done
-              icon={(c) => <Ionicons name="text-outline" size={21} color={c} />} title={openLine === 'name' ? 'Name' : cleanHitName(hitTitle) || 'Add a name'} muted={!cleanHitName(hitTitle) && openLine !== 'name'}>
-              <Field inputRef={nameRef} value={hitTitle} onChangeText={(v) => setHitTitle(v.slice(0, HIT_NAME_MAX))} maxLength={HIT_NAME_MAX} accessibilityLabel="Name of the hit" placeholder="Open doubles, point play, pro league" onSubmitEditing={() => toggle('name')} />
-            </Line>
-            <Line name="When" state={lineState('when')} onToggle={() => toggle('when')} rule={ruled('when', 'name')} done
-              icon={(c) => <Ionicons name="calendar-clear-outline" size={21} color={c} />}
-              title={anytime ? `${dayWord}, anytime` : `${dayWord} at ${clockWords(atMinutes(shown, mins))}`}
-              sub={shown.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}>
-              <WhenPanel days={dayItems} day={Math.max(0, day - dayOffset)} onDay={onDay}
-                times={times.map((m) => ({ key: String(m), label: clockWords(atMinutes(days[0], m)) }))} time={Math.max(0, times.indexOf(mins))}
-                onTime={(i) => setMins(times[Math.min(times.length - 1, Math.max(timeMin, i))])} timeMin={timeMin} anytime={anytime} onAnytime={onAnytime} />
-            </Line>
-            <Line name="Where" state={lineState('where')} onToggle={() => toggle('where')} rule={ruled('where', 'when')}
-              icon={(c) => (place.flexible ? <Ionicons name="chatbubble-outline" size={21} color={c} /> : typeof place.lat !== 'number' ? <Ionicons name="location-outline" size={21} color={c} /> : <CourtGlyph size={19} color={c} />)}
-              title={place.flexible ? FLEXIBLE_TITLE : place.name} sub={metaOf(place)}>
-              <CourtSearch pillOnly pillOnSurface home={home} nearby={courts} nearbyState={courtsState} chosen={null} onChoose={pickWhere} typed={typed} onType={setTyped} />
-              {typed.trim() ? null : <WhereList rows={whereRows} chosen={keyOf(place)} onPick={pickWhere} />}
-            </Line>
-            <Line name="Game" state={lineState('game')} onToggle={() => toggle('game')} rule={ruled('game', 'where')}
-              icon={(c) => <Ionicons name="tennisball-outline" size={21} color={c} />}
-              title={`${FORMAT_LABEL[format]}, ${range ? levelWords : 'any level'}`}>
-              <GamePanel format={format} onFormat={pickFormat} level={level} onLevel={(v) => { if (v !== level) { haptics.untap(); setLevel(v); } }} rating={rating}
-                levelHint={rating ? (range ? levelWords.replace('–', ' to ') : 'Anyone can join') : undefined} />
-            </Line>
-            <PlayersLine spots={spots} fewest={fewest} state={openLine ? 'small' : 'rest'} rule={openLine !== 'game'}
-              onStep={(by) => { haptics.untap(); setSpots((n) => Math.min(MAX_SPOTS, Math.max(fewest, n + by))); }} />
-            <Line name="Note" state={lineState('note')} onToggle={() => toggle('note')} rule={openLine !== 'note'} done
-              icon={(c) => <Ionicons name="pencil-outline" size={20} color={c} />} title={openLine === 'note' ? 'Note' : note.trim() || 'Add a note'} muted={!note.trim() && openLine !== 'note'}>
-              <Field inputRef={noteRef} value={note} onChangeText={(v) => setNote(v.slice(0, 280))} maxLength={280} accessibilityLabel="Note" placeholder="Pace, match play, who brings balls" multiline minHeight={76} />
-            </Line>
+            <LineGroup>
+              <Line name="Name" label="Name" state={lineState('name')} onToggle={() => toggle('name')}
+                icon={(c) => <Ionicons name="text-outline" size={20} color={c} />} title={openLine === 'name' ? 'Done' : cleanHitName(hitTitle) || 'Add'} muted={!cleanHitName(hitTitle)}>
+                <Field inputRef={nameRef} value={hitTitle} onChangeText={(v) => setHitTitle(v.slice(0, HIT_NAME_MAX))} maxLength={HIT_NAME_MAX} accessibilityLabel="Name of the hit" placeholder="Open doubles, point play, pro league" onSubmitEditing={() => toggle('name')} />
+              </Line>
+              <Line name="When" label="When" state={lineState('when')} onToggle={() => toggle('when')} rule
+                icon={(c) => <Ionicons name="calendar-clear-outline" size={20} color={c} />}
+                title={anytime ? `${dayWord}, anytime` : `${dayWord} at ${clockWords(atMinutes(shown, mins))}`}>
+                <WhenPanel days={dayItems} day={Math.max(0, day - dayOffset)} onDay={onDay}
+                  times={times.map((m) => ({ key: String(m), label: clockWords(atMinutes(days[0], m)) }))} time={Math.max(0, times.indexOf(mins))}
+                  onTime={(i) => setMins(times[Math.min(times.length - 1, Math.max(timeMin, i))])} timeMin={timeMin} anytime={anytime} onAnytime={onAnytime} />
+              </Line>
+              <Line name="Where" label="Where" state={lineState('where')} onToggle={() => toggle('where')} rule
+                icon={(c) => (place.flexible ? <Ionicons name="chatbubble-outline" size={20} color={c} /> : typeof place.lat !== 'number' ? <Ionicons name="location-outline" size={20} color={c} /> : <CourtGlyph size={18} color={c} />)}
+                title={place.flexible ? FLEXIBLE_TITLE : place.name}>
+                <CourtSearch pillOnly pillOnSurface home={home} nearby={courts} nearbyState={courtsState} chosen={null} onChoose={pickWhere} typed={typed} onType={setTyped} />
+                {typed.trim() ? null : <WhereList rows={whereRows} chosen={keyOf(place)} onPick={pickWhere} />}
+              </Line>
+            </LineGroup>
+            <LineGroup>
+              <GamePills format={format} onFormat={pickFormat} />
+              <PlayersLine spots={spots} fewest={fewest} onStep={(by) => { haptics.untap(); setSpots((n) => Math.min(MAX_SPOTS, Math.max(fewest, n + by))); }} />
+              <LevelLine level={level} onLevel={(v) => { if (v !== level) { haptics.untap(); setLevel(v); } }} rating={rating}
+                hint={rating ? (range ? levelWords.replace('–', ' to ') : 'Anyone can join') : undefined} />
+            </LineGroup>
+            <LineGroup>
+              <Line name="Note" label="Note" state={lineState('note')} onToggle={() => toggle('note')}
+                icon={(c) => <Ionicons name="pencil-outline" size={19} color={c} />} title={openLine === 'note' ? 'Done' : note.trim() || 'Add'} muted={!note.trim()}>
+                <Field inputRef={noteRef} value={note} onChangeText={(v) => setNote(v.slice(0, 280))} maxLength={280} accessibilityLabel="Note" placeholder="Pace, match play, who brings balls" multiline minHeight={76} />
+              </Line>
+            </LineGroup>
           </ScrollView>
         </KeyboardScrollContext.Provider>
         <View style={styles.footer} onLayout={(e) => setFootH(Math.ceil(e.nativeEvent.layout.height))}>
