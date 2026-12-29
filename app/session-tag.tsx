@@ -15,6 +15,7 @@ import { KIND_LABEL, shortDay } from '@/features/activity/format';
 import { isClosed } from '@/features/activity/sessionTags';
 import { popUp } from '@/features/notifications/whereTo';
 import { confirm } from '@/lib/confirm';
+import * as haptics from '@/lib/haptics';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
@@ -223,7 +224,7 @@ export default function SessionTagSheet() {
                     accessibilityRole="switch"
                     accessibilityState={{ checked: addToMine }}
                     accessibilityLabel="Add to my sessions. Counts toward your streak"
-                    onPress={() => setAddToMine((on) => !on)}
+                    onPress={() => { (addToMine ? haptics.untap : haptics.tap)(); setAddToMine((on) => !on); }}
                     accessory={<View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><Toggle value={addToMine} onChange={setAddToMine} /></View>}
                   />
                   <Text style={styles.rowHint}>Counts toward your streak. Only you see your log.</Text>
