@@ -13,7 +13,7 @@ import { brandShadow } from '@/theme/fillMode';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { TipBubble } from '@/components/TipBubble';
 import type { HitRequest } from '@/data/types';
-import { HIT_FRIENDS, audienceLine, isHitOpen, joinedCount, openNowWords, savedSpots, spotsFor, spotsWords } from '@/features/hits/audience';
+import { HIT_FRIENDS, audienceLine, hitPlayed, isHitOpen, joinedCount, openNowWords, savedSpots, spotsFor, spotsWords } from '@/features/hits/audience';
 import { FORMAT_LABEL, hitTime, hitWhen, levelText } from '@/features/hits/format';
 import { groupBars, groupLine, groupWayIn } from '@/features/hits/groupHit';
 import { canEditHit } from '@/features/hits/editHit';
@@ -148,6 +148,7 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
   const onlyGroup = groupLine(hit);
   const barred = groupBars(hit, currentUserId, feedGroups);
   const wayIn = barred ? groupWayIn(hit) : null;
+  const played = hitPlayed(hit);
   const invited = mine ? (hit.invitedIds ?? []).map((id) => users.find((u) => u.id === id)).filter((u): u is NonNullable<typeof u> => !!u) : [];
   const invitedText = invited.length === 0 ? (hit.includeGroups ? 'Your groups are invited' : null)
     : `${invited.length === 1 ? invited[0].name.split(' ')[0] : invited.length === 2 ? `${invited[0].name.split(' ')[0]} and ${invited[1].name.split(' ')[0]}` : `${invited[0].name.split(' ')[0]} and ${invited.length - 1} more`} invited${hit.includeGroups ? ', and your groups' : ''}`;
@@ -303,7 +304,7 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
       ) : null}
       {/* The list's tip, if this card carries it: in the card's flow just above the foot,
           pointing down at I'm in (someone else's hit) or at who's in (the hit you just posted). */}
-      {tip && (tip === 'hit-posted' ? mine && total === 0 : !mine && !inIt && !full && !barred) ? <CardTip tip={tip} ready={tipReady} at={tipAt} cardRef={cardRef} /> : null}
+      {tip && (tip === 'hit-posted' ? mine && total === 0 : !mine && !inIt && !full && !barred && !played) ? <CardTip tip={tip} ready={tipReady} at={tipAt} cardRef={cardRef} /> : null}
       {/* Who's in, as their faces overlapping and in words; then the one thing to do. Every
           button here is the same height, border and label weight, so none reads heavier by accident.
           Your own hit with people in it has two things to do (Chat, Call off): who's in takes the
@@ -323,7 +324,7 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
               ))}
             </View>
           ) : null}
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.joinedText, inIt && styles.joinedTextMine]} numberOfLines={2}>{!total && !mine && left > 0 && !barred ? 'Be the first in' : whoIsIn(joined, total, currentUserId, twoLine)}</Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.joinedText, inIt && styles.joinedTextMine]} numberOfLines={2}>{!total && !mine && left > 0 && !barred && !played ? 'Be the first in' : whoIsIn(joined, total, currentUserId, twoLine)}</Text>
         </View>
         {mine ? (
           <View style={[styles.actions, twoLine && styles.actionsTwoLine]}>
@@ -356,7 +357,7 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
             <Ionicons name="chatbubble-ellipses-outline" size={16} color={colors.text} />
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.secondaryText}>Chat</Text>
           </SwipePressable>
-        ) : full ? null : barred ? (wayIn ? (
+        ) : full || played ? null : barred ? (wayIn ? (
           <SwipePressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} accessibilityLabel={`${wayIn.label}: ${hit.forGroup?.name ?? 'the group'}. Only its members can join this hit`} onPress={(e) => { e.stopPropagation?.(); router.push(wayIn.href); }} style={({ pressed }) => [styles.button, styles.secondary, pressed && styles.buttonPressed]}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.secondaryText}>{wayIn.label}</Text>
           </SwipePressable>

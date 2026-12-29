@@ -8,7 +8,7 @@ import { FaceLink } from '@/components/FaceLink';
 import { CourtMapThumb } from '@/components/map/CourtMapThumb';
 import { surfaceTint } from '@/components/place/SurfaceTag';
 import type { HitRequest, User } from '@/data/types';
-import { HIT_FRIENDS, audienceLine, isHitOpen, joinedCount, openNowWords, savedSpots, spotsFor, spotsWords } from '@/features/hits/audience';
+import { HIT_FRIENDS, audienceLine, hitPlayed, isHitOpen, joinedCount, openNowWords, savedSpots, spotsFor, spotsWords } from '@/features/hits/audience';
 import { groupBars, groupLine, groupWayIn } from '@/features/hits/groupHit';
 import { canEditHit } from '@/features/hits/editHit';
 import { canLeaveHit, useLeaveHit } from '@/features/hits/useLeaveHit';
@@ -78,8 +78,9 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
   // For one group alone (features/hits/groupHit): anyone else gets the way into the group instead of I'm in.
   const onlyGroup = groupLine(hit);
   const barred = groupBars(hit, currentUserId, feedGroups);
-  const wayIn = barred && !full ? groupWayIn(hit) : null;
-  const canJoin = !mine && !inIt && !full && !barred;
+  const played = hitPlayed(hit);
+  const wayIn = barred && !full && !played ? groupWayIn(hit) : null;
+  const canJoin = !mine && !inIt && !full && !barred && !played;
   const unnamed = Math.max(0, total - joined.length);
   const open = isHitOpen(hit);
   const theirs = !mine && !!currentUserId;
@@ -324,6 +325,10 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
             <Ionicons name="chatbubble-ellipses-outline" size={17} color={colors.text} />
             <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.secondaryText}>Chat</Text>
           </Pressable>
+        </View>
+      ) : played && !inIt ? (
+        <View style={styles.cta}>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.ctaNote}>This hit has already happened.</Text>
         </View>
       ) : null}
     </View>

@@ -53,6 +53,9 @@ export const MAX_SPOTS = 7;
 /** How many are in a hit, counting the people this account is not shown (hiddenJoins): what takes its spots. */
 export const joinedCount = (hit: Pick<HitRequest, 'joinedIds' | 'hiddenJoins'>): number => hit.joinedIds.length + (hit.hiddenJoins ?? 0);
 
+/** Over: an hour after its start nobody can join it any more (the server's rule, join_hit). */
+export const hitPlayed = (hit: Pick<HitRequest, 'startsAt'>, now = Date.now()): boolean => Date.parse(hit.startsAt) < now - HOUR;
+
 /** How many of a hit's free spots are being saved for invited players right now. */
 export function savedSpots(hit: HitRequest, now = Date.now()): number {
   if (hit.audience !== 'save_spot' || !hit.savedUntil || Date.parse(hit.savedUntil) <= now) return 0;

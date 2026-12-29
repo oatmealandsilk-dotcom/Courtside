@@ -94,7 +94,7 @@ import { show as showToast } from '@/lib/toast';
 import { keepHeld } from '@/features/notifications/held';
 import { popUp } from '@/features/notifications/whereTo';
 import { phoneZone, type MyRepeat } from '@/features/hits/repeat';
-import { opensAtFor, savedUntilFor } from '@/features/hits/audience';
+import { hitPlayed, opensAtFor, savedUntilFor } from '@/features/hits/audience';
 import { canEditHit, changedWords, tellsPlayers, withChanges, type HitChanges } from '@/features/hits/editHit';
 import { isFlexibleHit, isFlexiblePlace } from '@/features/hits/flexible';
 import { keepUnsentThread } from '@/features/community/unsentThread';
@@ -5752,6 +5752,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const joinHit = useCallback(async (hitId: ID) => {
     const me = requireUser();
+    const asked = stateRef.current.hitRequests.find((h) => h.id === hitId);
+    if (asked && hitPlayed(asked)) return { error: 'That hit has already happened.' };
     haptics.commit();
     setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hitId && !h.joinedIds.includes(me) ? { ...h, joinedIds: [...h.joinedIds, me] } : h)) }));
     if (!live(me, hitId)) {
