@@ -148,7 +148,7 @@ function GroupPage() {
     if (chat) { router.push(`/messages/${chat.id}`); return; }
     if (chatBusy) return;
     setChatBusy(true); setNote(null);
-    try { const chatId = await actions.openGroupChat(id, true); router.push(`/messages/${chatId}`); } catch (e) { setNote(e instanceof Error ? e.message : 'That didn’t go through.'); } finally { setChatBusy(false); }
+    try { const chatId = await actions.openGroupChat(id, teen); router.push(`/messages/${chatId}`); } catch (e) { setNote(e instanceof Error ? e.message : 'That didn’t go through.'); } finally { setChatBusy(false); }
   };
   const setUpHit = () => router.push({ pathname: '/hit-request/new', params: { group: id, ...(chat ? { chat: chat.id } : null), ...((group?.members.length ?? 0) > 3 ? { format: 'doubles' } : null) } });
   const join = () => act(async () => {

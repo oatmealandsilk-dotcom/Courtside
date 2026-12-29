@@ -343,11 +343,7 @@ export default function NewHit() {
         if (look === '1' && currentUser && posted.current) saveLastHit(currentUser.id, { place: where, minutes: mins, format, spots });
         // Asked or invited: it lands in your chat with each of them, as the hit's own card.
         if (forChat) { if (posted.current) actions.shareToChats({ conversationIds: [forChat.id] }, { kind: 'hit-request', id: posted.current }); }
-        // Set up from the group's page before you were in its chat: it goes there too (a teen joins that chat only by their own tap).
-        else if (forGroup && currentUser && !notKnownAdult(currentUser)) {
-          const hitId = posted.current;
-          if (hitId) void actions.openGroupChat(forGroup.id).then((chat) => actions.shareToChats({ conversationIds: [chat] }, { kind: 'hit-request', id: hitId })).catch(() => undefined);
-        } else if (recipients.length && !forGroup) actions.shareToChats({ userIds: recipients.map((u) => u.id) }, { kind: 'hit-request', id: posted.current });
+        else if (recipients.length && !forGroup) actions.shareToChats({ userIds: recipients.map((u) => u.id) }, { kind: 'hit-request', id: posted.current });
         return '';
       } catch (e) {
         return e instanceof Error ? e.message : 'That didn’t schedule. Try again.';
