@@ -2485,6 +2485,8 @@ export interface ShopSales {
   lastPaidAt?: string;
   discountPercent?: number;
   cutPercent?: number;
+  /** On top of the percentage, for each piece. */
+  cutFixedCents?: number;
 }
 
 /** Admin: the switch and the amounts for codes in the Shop. The amounts are null until the owner sets them. */
@@ -2492,6 +2494,8 @@ export interface ShopSettings {
   who: 'off' | 'admins' | 'everyone';
   discountPercent: number | null;
   cutPercent: number | null;
+  /** Dollars on top of the percentage, for each piece sold. */
+  cutFixedCents: number;
   shippingCents: number | null;
 }
 

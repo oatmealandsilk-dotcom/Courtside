@@ -520,7 +520,7 @@ function ShopSalesCard({ userId, code }: { userId: string; code: string }) {
       <Text style={styles.cardTitle}>Shop sales</Text>
       {sales.on ? (
         <Text style={styles.cardLead}>
-          Anyone who types <Text style={styles.strong}>{code}</Text> in the Shop gets {sales.discountPercent}% off, and you get {sales.cutPercent}% of what they pay for the piece.
+          Anyone who types <Text style={styles.strong}>{code}</Text> in the Shop gets {sales.discountPercent}% off, and you get {sales.cutPercent}% of what they pay for the piece{sales.cutFixedCents ? `, plus ${dollars(sales.cutFixedCents)}` : ''}.
         </Text>
       ) : null}
       <View style={styles.linkRows}>

@@ -11,7 +11,7 @@ begin
 end $$;
 drop function if exists public.admin_shop_cut_paid(uuid, int, text);
 drop function if exists public.admin_shop_placed(uuid, boolean);
-drop function if exists public.admin_shop_save(text, int, int, int);
+drop function if exists public.admin_shop_save(text, int, int, int, int);
 drop function if exists public.admin_shop();
 drop function if exists public.shop_order_money(uuid, text, int, text);
 drop function if exists public.shop_order_paid(uuid, text, boolean, int);

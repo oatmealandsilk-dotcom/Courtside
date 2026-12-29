@@ -22,9 +22,9 @@ const whole = (v: string, min: number, max: number) => { const n = Number(v.trim
 const money = (v: string) => { const n = Number(v.trim().replace(/^\$/, '')); return v.trim() && Number.isFinite(n) && n >= 0 && n <= 50 ? Math.round(n * 100) : null; };
 const stripeLink = (o: ShopOrder) => `https://dashboard.stripe.com/${o.live ? '' : 'test/'}payments/${o.paymentIntent}`;
 
-type Draft = { who: ShopSettings['who']; discount: string; cut: string; shipping: string };
+type Draft = { who: ShopSettings['who']; discount: string; cut: string; fixed: string; shipping: string };
 const draftOf = (s: ShopSettings): Draft => ({
-  who: s.who, discount: s.discountPercent?.toString() ?? '', cut: s.cutPercent?.toString() ?? '', shipping: s.shippingCents === null ? '' : String(s.shippingCents / 100),
+  who: s.who, discount: s.discountPercent?.toString() ?? '', cut: s.cutPercent?.toString() ?? '', fixed: String(s.cutFixedCents / 100), shipping: s.shippingCents === null ? '' : String(s.shippingCents / 100),
 });
 
 /**
@@ -66,12 +66,14 @@ export default function AdminShop() {
 
   const discount = draft ? whole(draft.discount, 1, 50) : null;
   const cut = draft ? whole(draft.cut, 0, 50) : null;
+  const fixed = !draft ? null : draft.fixed.trim() ? money(draft.fixed) : 0;
   const shipping = draft ? money(draft.shipping) : null;
   const wrong = !draft ? '' : (draft.discount.trim() && discount === null) ? 'The discount is a whole number from 1 to 50.'
     : (draft.cut.trim() && cut === null) ? 'Their share is a whole number from 0 to 50.'
+      : (fixed === null || fixed > 1000) ? 'Their extra is $0 to $10.'
       : (draft.shipping.trim() && shipping === null) ? 'Shipping is $0 to $50.'
-        : draft.who !== 'off' && (discount === null || cut === null || shipping === null) ? 'Fill in all three amounts to switch codes on.' : '';
-  const save = () => run('settings', () => shopAdmin.save({ who: draft!.who, discountPercent: discount, cutPercent: cut, shippingCents: shipping }), 'Saved');
+        : draft.who !== 'off' && (discount === null || cut === null || shipping === null) ? 'Fill in the discount, share and shipping to switch codes on.' : '';
+  const save = () => run('settings', () => shopAdmin.save({ who: draft!.who, discountPercent: discount, cutPercent: cut, cutFixedCents: fixed ?? 0, shippingCents: shipping }), 'Saved');
   const notReady = payments === undefined ? '' : payments === null ? 'Couldn’t reach the checkout. It may not be set up on the server yet; until it is, nobody can pay with a code.'
     : !payments.stripe ? 'Stripe isn’t connected yet, so nobody can pay with a code.'
       : !payments.webhook ? 'Stripe setup isn’t finished: open Coaches and payments and press Finish. Until then nobody can pay with a code.'
@@ -79,6 +81,7 @@ export default function AdminShop() {
   // A worked example on a real piece, so the two percentages can be seen as dollars before they go live.
   const example = items?.find((i) => i.price !== undefined && !i.soon);
   const list = example ? Math.round(example.price! * 100) : 0;
+  const gets = (paid: number) => Math.min(paid, Math.round((paid * (cut ?? 0)) / 100) + (fixed ?? 0));
   const pays = discount === null ? null : list - Math.round((list * discount) / 100);
 
   return (
@@ -90,9 +93,10 @@ export default function AdminShop() {
           <View style={styles.form}>
             <Field soft edged label="Discount for the buyer (%)" value={draft.discount} keyboardType="number-pad" maxLength={2} onChangeText={(discount) => setDraft({ ...draft, discount })} />
             <Field soft edged label="Share for the affiliate (% of what is paid for the piece)" value={draft.cut} keyboardType="number-pad" maxLength={2} onChangeText={(cut) => setDraft({ ...draft, cut })} />
+            <Field soft edged label="Plus this much for the affiliate, per piece ($)" value={draft.fixed} keyboardType="decimal-pad" maxLength={5} onChangeText={(fixed) => setDraft({ ...draft, fixed })} />
             <Field soft edged label="Shipping the buyer pays ($)" value={draft.shipping} keyboardType="decimal-pad" maxLength={5} onChangeText={(shipping) => setDraft({ ...draft, shipping })} />
             {example && pays !== null && cut !== null ? (
-              <Text style={styles.note}>{`${example.name}: ${dollars(list)} becomes ${dollars(pays)}. The affiliate gets ${dollars(Math.round((pays * cut) / 100))}, which leaves ${dollars(pays - Math.round((pays * cut) / 100))} before Printful’s cost and Stripe’s card fee.`}</Text>
+              <Text style={styles.note}>{`${example.name}: ${dollars(list)} becomes ${dollars(pays)}. The affiliate gets ${dollars(gets(pays))}, which leaves ${dollars(pays - gets(pays))} before Printful’s cost and Stripe’s card fee.`}</Text>
             ) : null}
             <Text style={styles.label}>Who can use codes</Text>
             <SegmentedControl<ShopSettings['who']> calm value={draft.who} onChange={(who) => setDraft({ ...draft, who })} accessibilityLabel="Who can use codes"

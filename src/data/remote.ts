@@ -3152,8 +3152,8 @@ export const remote = {
     return data as ShopAdmin;
   },
   async saveShopSettings(s: ShopSettings): Promise<void> {
-    const { error } = await need().rpc('admin_shop_save', { p_who: s.who, p_discount: s.discountPercent, p_cut: s.cutPercent, p_shipping: s.shippingCents });
-    if (error) throw new Error(/sizes yet/.test(error.message) ? 'Add the sizes of at least one piece first.' : /all three/.test(error.message) ? 'Fill in all three amounts first.' : 'That didn’t save. Try again.');
+    const { error } = await need().rpc('admin_shop_save', { p_who: s.who, p_discount: s.discountPercent, p_cut: s.cutPercent, p_fixed: s.cutFixedCents, p_shipping: s.shippingCents });
+    if (error) throw new Error(/sizes yet/.test(error.message) ? 'Add the sizes of at least one piece first.' : /all three/.test(error.message) ? 'Fill in the amounts first.' : 'That didn’t save. Try again.');
   },
   /** Admin: the sizes a piece can be ordered in with a code; none, and codes don't work on it. */
   async saveMerchSizes(itemId: string, sizes: string[]): Promise<void> {

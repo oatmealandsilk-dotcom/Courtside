@@ -7,11 +7,11 @@
 -- tell us which one was used, so an order with a code is paid on our own Stripe page (the shop-checkout function) and
 -- kept here. Buying without a code still goes to Printful's page, exactly as before.
 --
--- IT STARTS SWITCHED OFF, with no amounts in it. The owner sets the discount, the affiliate's share and the shipping
--- price in Settings > Admin > Shop codes, and only then can it be switched on.
+-- IT STARTS SWITCHED OFF, at 10% off for the buyer and 10% + $2 a piece for the affiliate (Dec 28), with no shipping
+-- price. The owner changes any of them in Settings > Admin > Shop codes; with no shipping price it can't be switched on.
 --
 --   * merch_items.sizes: the sizes a piece can be ordered in with a code. Empty: no code on that piece.
---   * shop_code_settings: one row, the switch and the three amounts.
+--   * shop_code_settings: one row, the switch and the amounts.
 --   * shop_orders: one row for each order with a code. No address and no card: those stay at Stripe.
 --   * shop_cut_payouts: one row each time an affiliate's share is paid out by hand.
 -- Nobody reads or writes the last three directly: only through the functions below, which check who is asking.
@@ -39,11 +39,13 @@ create table if not exists public.shop_code_settings (
   who              text not null default 'off' check (who in ('off', 'admins', 'everyone')),
   discount_percent int check (discount_percent between 1 and 50),
   cut_percent      int check (cut_percent between 0 and 50),
+  -- Dollars on top of the percentage, for each piece sold (Dec 28, owner: "Increase everything by 2 dollars and give it to affiliates").
+  cut_fixed_cents  int not null default 0 check (cut_fixed_cents between 0 and 1000),
   shipping_cents   int check (shipping_cents between 0 and 5000),
   updated_at       timestamptz not null default now(),
   check (who = 'off' or (discount_percent is not null and cut_percent is not null and shipping_cents is not null))
 );
-insert into public.shop_code_settings (only_row) values (true) on conflict do nothing;
+insert into public.shop_code_settings (only_row, discount_percent, cut_percent, cut_fixed_cents) values (true, 10, 10, 200) on conflict do nothing;
 
 create table if not exists public.shop_orders (
   id                uuid primary key default gen_random_uuid(),
@@ -59,6 +61,7 @@ create table if not exists public.shop_orders (
   price_cents       int not null check (price_cents >= 50 and price_cents <= list_cents),
   shipping_cents    int not null check (shipping_cents >= 0),
   cut_percent       int not null,
+  cut_fixed_cents   int not null default 0,
   cut_cents         int not null check (cut_cents >= 0 and cut_cents <= price_cents),
   live              boolean not null default false,
   stripe_session_id text,
@@ -129,7 +132,7 @@ end $$;
 create or replace function public.shop_cut_counts(a uuid)
 returns jsonb language sql stable security definer set search_path = public as $$
   with sold as (
-    select count(*)::int as n, coalesce(sum(round(greatest(price_cents - refunded_cents, 0) * cut_percent / 100.0)), 0)::int as cents from public.shop_orders
+    select count(*)::int as n, coalesce(sum(round(cut_cents * greatest(price_cents - refunded_cents, 0)::numeric / price_cents)), 0)::int as cents from public.shop_orders
      where affiliate_id = a and live and paid_at is not null and refunded_at is null and disputed_at is null
   ), paid as (
     select coalesce(sum(amount_cents), 0)::int as cents, max(paid_at) as last from public.shop_cut_payouts where affiliate_id = a
@@ -163,7 +166,7 @@ begin
   c := public.shop_cut_counts(me);
   if not public.shop_codes_on(me) and (c->>'sold')::int = 0 and (c->>'paidCents')::int = 0 then return null; end if;
   return c || jsonb_build_object('on', public.shop_codes_on(me))
-    || (select jsonb_strip_nulls(jsonb_build_object('discountPercent', discount_percent, 'cutPercent', cut_percent)) from public.shop_code_settings);
+    || (select jsonb_strip_nulls(jsonb_build_object('discountPercent', discount_percent, 'cutPercent', cut_percent, 'cutFixedCents', cut_fixed_cents)) from public.shop_code_settings);
 end $$;
 
 -- ------------------------------------------------------------------ 4. the checkout (the server's own key only)
@@ -187,9 +190,10 @@ begin
   price := list - round(list * s.discount_percent / 100.0)::int;
   if price < 50 then return jsonb_build_object('error', 'gone'); end if;
   insert into public.shop_orders (buyer_id, affiliate_id, code, item_id, item_name, colour, size, list_cents, discount_percent,
-                                  price_cents, shipping_cents, cut_percent, cut_cents, live)
+                                  price_cents, shipping_cents, cut_percent, cut_fixed_cents, cut_cents, live)
   values (p_buyer, (who->>'id')::uuid, who->>'code', m.id, m.name, m.colour, p_size, list, s.discount_percent,
-          price, s.shipping_cents, s.cut_percent, round(price * s.cut_percent / 100.0)::int, coalesce(p_live, false))
+          price, s.shipping_cents, s.cut_percent, s.cut_fixed_cents,
+          least(price, round(price * s.cut_percent / 100.0)::int + s.cut_fixed_cents), coalesce(p_live, false))
   returning * into o;
   return jsonb_build_object('id', o.id, 'name', o.item_name, 'colour', o.colour, 'size', o.size, 'code', o.code,
     'discountPercent', o.discount_percent, 'priceCents', o.price_cents, 'shippingCents', o.shipping_cents, 'imageUrl', m.image_url);
@@ -224,13 +228,13 @@ returns jsonb language plpgsql stable security definer set search_path = public 
 begin
   if auth.uid() is null or not public.is_admin() then raise exception 'admins only'; end if;
   return jsonb_build_object(
-    'settings', (select jsonb_build_object('who', who, 'discountPercent', discount_percent, 'cutPercent', cut_percent, 'shippingCents', shipping_cents)
+    'settings', (select jsonb_build_object('who', who, 'discountPercent', discount_percent, 'cutPercent', cut_percent, 'cutFixedCents', cut_fixed_cents, 'shippingCents', shipping_cents)
                    from public.shop_code_settings),
     'orders', (select coalesce(jsonb_agg(x.j order by x.waiting desc, x.paid_at desc), '[]'::jsonb) from (
         select o.paid_at, (o.placed_at is null and o.refunded_at is null) as waiting,
                jsonb_strip_nulls(jsonb_build_object('id', o.id, 'item', o.item_name, 'colour', o.colour, 'size', o.size, 'code', o.code,
                  'listCents', o.list_cents, 'priceCents', o.price_cents, 'shippingCents', o.shipping_cents, 'totalCents', o.total_cents,
-                 'cutCents', case when o.refunded_at is not null then 0 else round(greatest(o.price_cents - o.refunded_cents, 0) * o.cut_percent / 100.0)::int end, 'live', o.live, 'paymentIntent', o.payment_intent_id, 'paidAt', o.paid_at,
+                 'cutCents', case when o.refunded_at is not null then 0 else round(o.cut_cents * greatest(o.price_cents - o.refunded_cents, 0)::numeric / o.price_cents)::int end, 'live', o.live, 'paymentIntent', o.payment_intent_id, 'paidAt', o.paid_at,
                  'placedAt', o.placed_at, 'refundedAt', o.refunded_at, 'refundedCents', nullif(o.refunded_cents, 0), 'disputedAt', o.disputed_at,
                  'buyer', b.handle, 'affiliate', a.handle)) as j
           from public.shop_orders o
@@ -245,14 +249,14 @@ begin
                         union select affiliate_id from public.shop_cut_payouts)) y));
 end $$;
 
-create or replace function public.admin_shop_save(p_who text, p_discount int, p_cut int, p_shipping int)
+create or replace function public.admin_shop_save(p_who text, p_discount int, p_cut int, p_fixed int, p_shipping int)
 returns void language plpgsql volatile security definer set search_path = public as $$
 begin
   if auth.uid() is null or not public.is_admin() then raise exception 'admins only'; end if;
   if p_who is null or p_who not in ('off', 'admins', 'everyone') then raise exception 'who must be off, admins or everyone'; end if;
   if p_who <> 'off' and (p_discount is null or p_cut is null or p_shipping is null) then raise exception 'set all three amounts first'; end if;
   if p_who <> 'off' and not exists (select 1 from public.merch_items where cardinality(sizes) > 0) then raise exception 'no piece has sizes yet'; end if;
-  update public.shop_code_settings set who = p_who, discount_percent = p_discount, cut_percent = p_cut, shipping_cents = p_shipping, updated_at = now()
+  update public.shop_code_settings set who = p_who, discount_percent = p_discount, cut_percent = p_cut, cut_fixed_cents = coalesce(p_fixed, 0), shipping_cents = p_shipping, updated_at = now()
    where only_row;
 end $$;
 
@@ -285,10 +289,10 @@ end $$;
 revoke all on function public.shop_codes_on(uuid), public.shop_code_find(uuid, text), public.shop_cut_counts(uuid),
   public.shop_order_start(uuid, text, text, text, boolean), public.shop_order_paid(uuid, text, boolean, int),
   public.shop_order_money(uuid, text, int, text), public.shop_code_deal(), public.shop_code_check(text), public.my_shop_sales(),
-  public.admin_shop(), public.admin_shop_save(text, int, int, int), public.admin_shop_placed(uuid, boolean),
+  public.admin_shop(), public.admin_shop_save(text, int, int, int, int), public.admin_shop_placed(uuid, boolean),
   public.admin_shop_cut_paid(uuid, int, text) from public, anon, authenticated;
 grant execute on function public.shop_code_deal(), public.shop_code_check(text), public.my_shop_sales(),
-  public.admin_shop(), public.admin_shop_save(text, int, int, int), public.admin_shop_placed(uuid, boolean),
+  public.admin_shop(), public.admin_shop_save(text, int, int, int, int), public.admin_shop_placed(uuid, boolean),
   public.admin_shop_cut_paid(uuid, int, text) to authenticated;
 grant execute on function public.shop_codes_on(uuid), public.shop_order_start(uuid, text, text, text, boolean),
   public.shop_order_paid(uuid, text, boolean, int), public.shop_order_money(uuid, text, int, text) to service_role;

@@ -1901,12 +1901,12 @@ function demoShopCodes(): boolean {
 const demoSizes: Record<string, string[]> = {};
 const demoHoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
 let demoShop: ShopAdmin = {
-  settings: demoShopCodes() ? { who: 'everyone', discountPercent: 10, cutPercent: 10, shippingCents: 500 } : { who: 'off', discountPercent: null, cutPercent: null, shippingCents: null },
+  settings: demoShopCodes() ? { who: 'everyone', discountPercent: 10, cutPercent: 10, cutFixedCents: 200, shippingCents: 500 } : { who: 'off', discountPercent: 10, cutPercent: 10, cutFixedCents: 200, shippingCents: null },
   orders: demoShopCodes() ? [
-    { id: 'demo-shop-1', item: 'Hoodie', colour: 'Cream', size: 'M', code: 'sample', listCents: 6700, priceCents: 6030, shippingCents: 500, totalCents: 6530, cutCents: 603, live: true, paidAt: demoHoursAgo(3), buyer: 'sample_buyer', affiliate: 'sample_partner' },
-    { id: 'demo-shop-2', item: 'Cap', colour: 'Green', size: 'One size', code: 'sample', listCents: 2900, priceCents: 2610, shippingCents: 500, totalCents: 3110, cutCents: 261, live: true, paidAt: demoHoursAgo(50), placedAt: demoHoursAgo(44), buyer: 'sample_buyer_2', affiliate: 'sample_partner' },
+    { id: 'demo-shop-1', item: 'Hoodie', colour: 'Cream', size: 'M', code: 'sample', listCents: 6900, priceCents: 6210, shippingCents: 500, totalCents: 6710, cutCents: 821, live: true, paidAt: demoHoursAgo(3), buyer: 'sample_buyer', affiliate: 'sample_partner' },
+    { id: 'demo-shop-2', item: 'Cap', colour: 'Green', size: 'One size', code: 'sample', listCents: 3100, priceCents: 2790, shippingCents: 500, totalCents: 3290, cutCents: 479, live: true, paidAt: demoHoursAgo(50), placedAt: demoHoursAgo(44), buyer: 'sample_buyer_2', affiliate: 'sample_partner' },
   ] : [],
-  affiliates: demoShopCodes() ? [{ id: 'demo-partner', handle: 'sample_partner', name: 'Sample Partner', sold: 2, earnedCents: 864, paidCents: 0, owedCents: 864 }] : [],
+  affiliates: demoShopCodes() ? [{ id: 'demo-partner', handle: 'sample_partner', name: 'Sample Partner', sold: 2, earnedCents: 1300, paidCents: 0, owedCents: 1300 }] : [],
 };
 
 export async function fetchShopDeal(): Promise<ShopDeal> {
@@ -1920,7 +1920,7 @@ export async function checkShopCode(code: string): Promise<ShopCode | { error: s
 export async function fetchMyShopSales(me: ID): Promise<ShopSales | null> {
   const s = demoShop.settings;
   if (!DEMO_AFFILIATES.has(me) || demoNotAffiliate() || s.who === 'off') return delay(null);
-  return delay({ on: true, sold: 2, earnedCents: 864, paidCents: 0, owedCents: 864, discountPercent: s.discountPercent ?? undefined, cutPercent: s.cutPercent ?? undefined });
+  return delay({ on: true, sold: 2, earnedCents: 1300, paidCents: 0, owedCents: 1300, discountPercent: s.discountPercent ?? undefined, cutPercent: s.cutPercent ?? undefined, cutFixedCents: s.cutFixedCents });
 }
 export async function fetchShopAdmin(): Promise<ShopAdmin> { return delay(demoShop); }
 export async function saveShopSettings(settings: ShopSettings): Promise<void> { demoShop = { ...demoShop, settings }; }
