@@ -31,6 +31,7 @@ export function AllQuestions() {
   const swiping = useSyncExternalStore(subscribePageDragging, isPageDragging, () => false);
   const [refreshing, setRefreshing] = useState(false);
   const refresh = useCallback(() => { setRefreshing(true); void Promise.resolve(actions.refresh()).finally(() => setRefreshing(false)); }, [actions]);
+  const retry = useCallback(() => { setRefreshing(true); void Promise.resolve(actions.retryLoad()).finally(() => setRefreshing(false)); }, [actions]);
   // The bottom bar tucks and comes back as the list moves, as under every page.
   const last = useRef({ y: -1 });
   const onScroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => duck(last.current, e.nativeEvent.contentOffset.y, barCompact), []);
@@ -50,7 +51,7 @@ export function AllQuestions() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[styles.page, { paddingBottom: barInset + spacing.xxxl }]}
         refreshControl={Platform.OS === 'web' ? undefined : <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.textFaint} colors={[colors.brand]} progressBackgroundColor={colors.surface} />}
-        ListEmptyComponent={!notHere ? <Note title="No questions yet" line="Yours shows here once you ask one." /> : error ? <Note title="Couldn’t load the questions" line="Check your connection and try again." /> : <View />}
+        ListEmptyComponent={!notHere ? <Note title="No questions yet" line="Yours shows here once you ask one." /> : error ? <Note title="Couldn’t load the questions" line="Check your connection and try again." action={{ label: refreshing ? 'Trying…' : 'Try again', onPress: retry }} /> : <View />}
       />
     </Screen>
   );

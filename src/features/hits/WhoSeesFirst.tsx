@@ -11,7 +11,7 @@ import * as haptics from '@/lib/haptics';
 import { useApp } from '@/store/AppContext';
 import { colors, font, radius, spacing, typography } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { RisingSheet } from '@/components/RisingSheet';
+import { RisingSheet, SheetGrabber } from '@/components/RisingSheet';
 import { useModalSheetBottom } from '@/lib/modalSheet';
 import { AUDIENCES, EVERYONE_FRIENDS_LINE, INVITE_FIRST_FRIENDS_LINE } from './audience';
 
@@ -40,8 +40,8 @@ export function AudienceMenu({ visible, onClose, value, onChange, forFriends = f
   const styles = useThemedStyles(styleDefinitions);
   const bottom = useModalSheetBottom(visible, spacing.xxl);
   return (
-    <RisingSheet visible={visible} onClose={onClose} closeLabel="Close menu" sheetStyle={[styles.menu, { paddingBottom: bottom }]}>
-      <View style={styles.grabber} />
+    <RisingSheet visible={visible} onClose={onClose} closeLabel="Close menu" pullWhole sheetStyle={[styles.menu, { paddingBottom: bottom }]}>
+      <SheetGrabber style={styles.grabber} />
       <Text style={styles.menuTitle}>Who sees it</Text>
       <View accessibilityRole="radiogroup" accessibilityLabel="Who sees it first">
         {AUDIENCES.map((o, i) => {

@@ -5,6 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { Fold, FoldList } from '@/components/ui/Fold';
 import { FoldChevron } from '@/components/ui/FoldChevron';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { DayLead } from '@/components/tennis/ProfileParts';
@@ -363,18 +364,18 @@ export default function YourSessions() {
       ) : null}
 
       {/* 2. One "To do": tags waiting on your answer, then what your trackers picked up, as compact rows with quiet buttons. */}
-      {todo ? (
-        <>
-          <View style={styles.weekHead}>
-            <Text style={[styles.sectionTitle, styles.weekName]}>To do</Text>
-            <Text style={styles.weekHours}>{todo}</Text>
-          </View>
-          <PlainRows>
-            {taggedYou.map((t, i) => <TaggedYou key={t.id} tag={t} tagger={users.find((u) => u.id === t.taggerId)!} line={i > 0} />)}
-            {waiting.map((a, i) => <Waiting key={a.id} activity={a} line={i > 0 || taggedYou.length > 0} />)}
-          </PlainRows>
-        </>
-      ) : null}
+      {/* (The last one answered, To do folds away whole, its heading with it: both used to go in one frame.) */}
+      <Fold open={todo > 0}>
+        <View style={styles.weekHead}>
+          <Text style={[styles.sectionTitle, styles.weekName]}>To do</Text>
+          <Text style={styles.weekHours}>{todo}</Text>
+        </View>
+        <PlainRows>
+          {/* Answered, a row folds out and the ones under it glide up (as Notifications). */}
+          <FoldList items={taggedYou} keyOf={(t) => t.id} render={(t, i) => <TaggedYou tag={t} tagger={users.find((u) => u.id === t.taggerId)!} line={i > 0} />} />
+          <FoldList items={waiting} keyOf={(a) => a.id} render={(a, i) => <Waiting activity={a} line={i > 0 || taggedYou.length > 0} />} />
+        </PlainRows>
+      </Fold>
 
       {/* 3. Your sessions, a week at a time. */}
       {groups.slice(0, shownWeeks).map(({ start, list }) => {
@@ -519,7 +520,7 @@ function WorkoutsOffer({ me }: { me: string }) {
       try {
         await actions.turnOnTennis('apple-health', { workouts: true });
       } catch (err) {
-        showToast({ title: 'Could not turn that on', body: err instanceof Error ? err.message : 'Try again in a moment.', icon: 'alert-circle-outline' });
+        showToast({ title: 'Couldn’t turn that on', body: err instanceof Error ? err.message : 'Try again in a moment.', icon: 'alert-circle-outline' });
       } finally {
         setBusy(false);
       }
@@ -608,7 +609,7 @@ function TaggedYou({ tag, tagger, line }: { tag: SessionTag; tagger: User; line:
         <FaceLink userId={tagger.id} name={tagger.name}><Avatar name={tagger.name} seed={tagger.avatarSeed} uri={tagger.avatarUrl} size={32} /></FaceLink>
         <View style={styles.words}>
           <Text style={styles.title} numberOfLines={1}>{first} tagged you</Text>
-          <Text style={styles.when} numberOfLines={2}>{`${what}\n${[dayWords(tag.day), duration(tag.minutes)].map(keep).join(' · ')}`}</Text>
+          <Text style={styles.when} numberOfLines={3}>{`${what}\n${[dayWords(tag.day), duration(tag.minutes)].map(keep).join(' · ')}`}</Text>
         </View>
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={`Accept ${first}’s tag`} accessibilityState={{ busy: busy === 'accept' }} disabled={!!busy} hitSlop={5} onPress={() => { void answer(true); }} style={({ pressed }) => [styles.outline, pressed && styles.pressed]}>

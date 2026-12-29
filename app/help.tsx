@@ -89,7 +89,7 @@ export default function Help() {
 
   return (
     <Screen title="Help" compactTitle onBack={() => goBack()}>
-      <Text style={styles.lead}>Quick answers first. If yours is not here, the About page has a way to reach us.</Text>
+      <Text style={styles.lead}>Quick answers first. If yours isn’t here, the About page has a way to reach us.</Text>
       <View style={styles.card}>
         {TOPICS.map((topic, index) => {
           const expanded = open === index;

@@ -12,6 +12,10 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar, EmptyState, Screen } from '@/components/ui';
 import { brandBoxShadow } from '@/theme/fillMode';
 import { GROUP_CAP, GroupAvatar, chatPhoto, chatLockNote, groupLockNote, groupName, isGroupChat, named, othersIn } from '@/features/messages/groups';
+import { DayTile } from '@/features/hits/DayTile';
+import { hitEnd } from '@/features/hits/followUp';
+import { isPastHitChat } from '@/features/hits/pastHits';
+import { chatHit, hitChatName } from '@/features/messages/hitChat';
 import { LockBadge, LockNote } from '@/features/messages/LockNote';
 import { GrowRoom } from '@/features/messages/ChatBits';
 import { useRestKey } from '@/components/ui/restMotion';
@@ -107,7 +111,7 @@ export default function NewMessage() {
   const styles = useThemedStyles(styleDefinitions);
   const { isPhone } = useResponsive();
   const params = useLocalSearchParams<{ with?: string }>();
-  const { users, conversations, currentUserId, blockedIds, feedGroups, actions } = useApp();
+  const { users, conversations, currentUserId, blockedIds, feedGroups, hitRequests, actions } = useApp();
   // On a phone the button keeps clear of the home strip, and rides up on the keyboard (the To box opens it).
   const insets = useSafeAreaInsets();
   const footerBottom = Math.max(spacing.xl, insets.bottom + spacing.sm);
@@ -141,7 +145,9 @@ export default function NewMessage() {
   // would throw the picking away.
   const groups = picked.length || !currentUserId ? [] : conversations
     .filter((c) => isGroupChat(c) && c.participantIds.includes(currentUserId))
-    .map((c) => ({ conversation: c, name: groupName(c, users, currentUserId), people: othersIn(c, users, currentUserId) }))
+    // A hit's chat goes by its time and place, as in the inbox; one long over is under Past hits there, so only a search finds it here.
+    .filter((c) => !!term || !isPastHitChat(c, hitRequests))
+    .map((c) => { const hit = chatHit(c, hitRequests); return { conversation: c, hit, name: hit ? hitChatName(c, hit) : groupName(c, users, currentUserId), people: othersIn(c, users, currentUserId) }; })
     .filter(({ name, people }) => !term || `${name} ${people.map((p) => `${p.name} ${p.handle}`).join(' ')}`.toLowerCase().includes(term))
     .sort((a, b) => Date.parse(b.conversation.updatedAt) - Date.parse(a.conversation.updatedAt))
     .slice(0, term ? 20 : 5);
@@ -318,8 +324,8 @@ export default function NewMessage() {
         {f.picked.length ? (
           <Pressable accessibilityRole="button" accessibilityState={{ disabled: f.held, busy: f.busy }} disabled={f.held} onPress={() => { void start(); }} style={({ pressed }) => [styles.start, f.picked.length > 1 && styles.startGroup, f.held && styles.startHeld, pressed && { transform: [{ scale: PRESS_SHRINK }] }]}>
             {/* Two or more ticked: the group is the point now, so the button says so with its people. */}
-            {f.picked.length > 1 && !f.sameGroup ? <Ionicons name="people" size={19} color={colors.bg} /> : null}
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.startText}>{f.picked.length === 1 ? 'Chat' : f.sameGroup ? 'Open group' : f.busy ? 'Creating group…' : `Create group · ${f.picked.length + 1} people`}</Text>
+            {f.picked.length > 1 && !f.sameGroup ? <Ionicons name="people" size={19} color={f.held ? colors.textMuted : colors.bg} /> : null}
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.startText, f.held && styles.startTextHeld]}>{f.picked.length === 1 ? 'Chat' : f.sameGroup ? 'Open group' : f.busy ? 'Creating group…' : `Create group · ${f.picked.length + 1} people`}</Text>
           </Pressable>
         ) : null}
       </Reanimated.View>
@@ -334,7 +340,7 @@ export default function NewMessage() {
       {groups.length ? (
         <Reanimated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(130)}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.label}>Groups</Text>
-          {groups.map(({ conversation, name, people }) => (
+          {groups.map(({ conversation, hit, name, people }) => (
             <Pressable
               key={conversation.id}
               accessibilityRole="link"
@@ -342,7 +348,8 @@ export default function NewMessage() {
               onPress={() => router.replace(`/messages/${conversation.id}`)}
               style={(state) => [styles.row, ((state as { hovered?: boolean }).hovered || state.pressed) && styles.rowOn]}
             >
-              <GroupAvatar people={people} size={44} photoUrl={chatPhoto(conversation, feedGroups)} name={name} />
+              {hit ? <DayTile startsAt={hit.startsAt} over={!!hit.cancelled || Date.now() > hitEnd(hit)} />
+                : <GroupAvatar people={people} size={44} photoUrl={chatPhoto(conversation, feedGroups)} name={name} />}
               <View style={styles.words}>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name} numberOfLines={1}>{name}</Text>
                 {/* A named group says who is in it; an unnamed one is already called by its people. */}
@@ -488,6 +495,8 @@ const styleDefinitions = StyleSheet.create({
   toPinned: { paddingBottom: spacing.xs },
   // The list under the pinned "To" runs edge to edge, as the rows draw their own room.
   phoneList: { marginHorizontal: -spacing.lg },
-  startHeld: { opacity: 0.5 },
+  // Can't be pressed (someone picked can't be added, or it is on its way): a quiet grey.
+  startHeld: { backgroundColor: colors.surfaceAlt, boxShadow: 'none' },
   startText: { ...typography.bodyStrong, color: colors.bg },
+  startTextHeld: { color: colors.textMuted },
 });

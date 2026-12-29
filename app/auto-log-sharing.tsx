@@ -7,6 +7,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { goBack } from '@/lib/goBack';
 
 import { Screen } from '@/components/ui';
+import { Fold } from '@/components/ui/Fold';
 import type { AutoLogAudience } from '@/data/types';
 import { AUDIENCES, AUDIENCE_LABEL, AUDIENCE_LINE, friendsAtMost } from '@/features/activity/autoLogSharing';
 import { useApp } from '@/store/AppContext';
@@ -72,9 +73,10 @@ export default function AutoLogSharing() {
           );
         })}
       </View>
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      <Fold open={!!error}><Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text></Fold>
       {/* Never chosen: only you see them until a tap here (or on "Tennis logged") chooses (migration 193). */}
-      {autoLogSharing === null ? <Text style={[styles.note, styles.after]}>You haven’t chosen yet. Until you do, only you see them.</Text> : null}
+      {/* (Chosen, the line folds away and the words under it glide up: they jumped.) */}
+      <Fold open={autoLogSharing === null}><Text style={[styles.note, styles.after]}>You haven’t chosen yet. Until you do, only you see them.</Text></Fold>
       {friendsOnly ? <Text style={[styles.note, styles.after]}>Under 18, or with no birthday given, only people you follow who follow you back can see them.</Text> : null}
       <View style={styles.facts}>
         {FACTS.map((text) => <Text key={text} style={styles.note}>{text}</Text>)}

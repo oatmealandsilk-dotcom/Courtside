@@ -48,7 +48,7 @@ export function PlayPage({ user }: { user: User }) {
       {/* Dec 22 polish: a little air under the header, and room between the name and the band's top edge (the picture sat
           right on it). */}
       <View style={styles.who}>
-        <WhoRow user={user} size={44} line={level ? `${level.name} ${level.figure}${level.mark ? ` · ${level.mark}` : ''} · ${user.location.split(',')[0]}` : user.location.split(',')[0]} />
+        <WhoRow user={user} size={44} line={[level ? `${level.name} ${level.figure}` : '', level?.mark, user.location.split(',')[0]].filter(Boolean).join(' · ')} />
       </View>
 
       {/* This week on the soft band, edge to edge (owner, Dec 16: "Make the gradient again from edge to edge and make it
@@ -86,7 +86,7 @@ export function PlayPage({ user }: { user: User }) {
         ) : null}
         {user.stats.matchesWon + lostOf(user.stats) ? (
           <View style={styles.streak}>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.streakText}><Text style={styles.strong}>{user.stats.matchesWon} won, {lostOf(user.stats)} lost</Text> in all your matches</Text>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.streakText}><Text style={styles.strong}>{user.stats.matchesWon.toLocaleString('en-US')} won, {lostOf(user.stats).toLocaleString('en-US')} lost</Text> in all your matches</Text>
           </View>
         ) : null}
       </Section>
@@ -132,10 +132,10 @@ function MonthBars({ months }: { months: ReturnType<typeof monthHours> }) {
   const most = Math.max(60, ...months.map((m) => m.minutes));
   if (!months.some((m) => m.minutes)) return <EmptyAsk text="Your hours each month show here once you log some tennis." action="Log one" spoken="Log a session" onPress={() => router.push('/log-session')} />;
   return (
-    <View accessible accessibilityLabel={months.map((m) => `${m.label}: ${Math.round(m.minutes / 60)} hours`).join(', ')} style={styles.months}>
+    <View accessible accessibilityLabel={months.map((m) => `${m.label}: ${m.minutes && m.minutes < 60 ? `${Math.round(m.minutes)} minutes` : `${Math.round(m.minutes / 60)} ${Math.round(m.minutes / 60) === 1 ? 'hour' : 'hours'}`}`).join(', ')} style={styles.months}>
       {months.map((m) => (
         <View key={m.key} style={styles.monthCol}>
-          <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.monthFigure, m.current && { color: tones.link }]}>{m.minutes ? `${Math.round(m.minutes / 60)}h` : ''}</Text>
+          <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.monthFigure, m.current && { color: tones.link }]}>{m.minutes ? (m.minutes < 60 ? `${Math.round(m.minutes)}m` : `${Math.round(m.minutes / 60).toLocaleString('en-US')}h`) : ''}</Text>
           <View style={styles.monthTrack}>
             <View style={[styles.monthBar, { height: m.minutes ? Math.max(6, Math.round((m.minutes / most) * 72)) : 3, backgroundColor: m.minutes ? (m.current ? tones.won : tones.courtEdge) : colors.border }]} />
           </View>

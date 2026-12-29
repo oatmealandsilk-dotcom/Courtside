@@ -4,6 +4,7 @@ import * as Clipboard from 'expo-clipboard';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { CopyMark, useCopied } from '@/components/CopyMark';
+import { AdminsOnly } from '@/components/AdminsOnly';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { Avatar, DottedRule, EmptyState, Screen } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
@@ -22,7 +23,7 @@ import { isSupabaseConfigured } from '@/lib/supabase';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { colors, radius, spacing, typography } from '@/theme';
+import { buttonShape, colors, radius, spacing, typography } from '@/theme';
 import { PRESS_DIM } from '@/theme/press';
 
 /** What goes with a step's pick whatever it is: ", plus the Ambassador badge + …" at the top step. */
@@ -100,6 +101,8 @@ export default function AdminInvites() {
   const openNow = useRef<string | null>(null);
   openNow.current = open?.id ?? null;
   const [people, setPeople] = useState<InviteeRow[] | null>(null);
+  // What didn't come, if anything: said with Try again, never as "No invites yet" or "Nobody here".
+  const [failed, setFailed] = useState<'list' | 'people' | null>(null);
   // Reward picks by affiliate (migration 244); empty before it runs.
   const [picks, setPicks] = useState<Record<string, RewardPick[]>>({});
   const [sending, setSending] = useState<string | null>(null);
@@ -110,7 +113,7 @@ export default function AdminInvites() {
     setError('');
     // The demo keeps its rows once loaded, so Mark paid there stays marked.
     if (!isSupabaseConfigured) { const demo = await demoApi.fetchDemoInviteSummary(); setRows((was) => was ?? demo); return; }
-    try { setRows(await remote.fetchInviteSummary()); } catch (e) { setRows([]); setError(e instanceof Error ? e.message : 'Could not load invites.'); }
+    try { setRows(await remote.fetchInviteSummary()); setFailed(null); } catch { setFailed('list'); }
   }, []);
   useEffect(() => { if (currentUser?.isAdmin) void load(); }, [currentUser?.isAdmin, load]);
   const loadPicks = useCallback(async () => {
@@ -126,19 +129,18 @@ export default function AdminInvites() {
   const openRow = useCallback(async (row: InviteSummaryRow) => {
     setOpen(row);
     setPeople(null);
+    setFailed(null);
     if (!isSupabaseConfigured) { setPeople(demoInviteeRows(row.id)); return; }
     try {
       const got = await remote.fetchInvitees(row.id);
       if (openNow.current === row.id) setPeople(got);
-    } catch (e) {
-      if (openNow.current !== row.id) return;
-      setPeople([]);
-      setError(e instanceof Error ? e.message : 'Could not load their people.');
+    } catch {
+      if (openNow.current === row.id) setFailed('people');
     }
   }, []);
 
   if (!currentUser?.isAdmin) {
-    return <Screen title="Invites" compactTitle onBack={() => goBack()}><EmptyState icon="lock-closed-outline" title="Admins only" /></Screen>;
+    return <AdminsOnly title="Invites" />;
   }
 
   const copyLink = async (row: InviteSummaryRow) => {
@@ -177,7 +179,7 @@ export default function AdminInvites() {
           showToast({ title: `${dollars(total)} to @${row.handle} recorded`, icon: 'checkmark-circle-outline' });
         } catch (e) {
           // A toast, seen however far down the row is: the line at the top is cleared as the list loads again.
-          showToast({ title: 'Not marked paid', body: e instanceof Error ? e.message : 'That did not save.', icon: 'alert-circle-outline', long: true });
+          showToast({ title: 'Not marked paid', body: e instanceof Error ? e.message : 'Try again.', icon: 'alert-circle-outline', long: true });
         } finally {
           setBusy(null);
           if (isSupabaseConfigured) await load();
@@ -199,7 +201,7 @@ export default function AdminInvites() {
         haptics.commit();
         showToast({ title: `Marked sent to @${row.handle}`, icon: 'checkmark-circle-outline' });
       } catch (e) {
-        setError(e instanceof Error ? e.message : 'That did not save.');
+        setError(e instanceof Error ? e.message : 'That didn’t save. Try again.');
         await loadPicks();
       } finally {
         setSending(null);
@@ -217,10 +219,12 @@ export default function AdminInvites() {
           {hasLink(fresh) && fresh.link ? `\nFrom their link: ${fresh.link.downloads} downloads · ${fresh.link.usedCode} used the code · ${fresh.link.uncredited} didn’t · ${fresh.link.counted} counted (up to ${fresh.link.capPerPlayer} per real player) · ${fresh.link.paid} paid` : ''}
         </Text>
         {error ? <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text> : null}
-        {people === null ? (
+        {people === null && failed === 'people' ? (
+          <EmptyState icon="cloud-offline-outline" title="Couldn’t load their people" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => void openRow(fresh) }} />
+        ) : people === null ? (
           <View style={styles.loading}><CourtSpinner size={28} /></View>
         ) : !people.length ? (
-          <EmptyState icon="people-outline" title="Nobody here" body="Deleted and suspended accounts are not listed." />
+          <EmptyState icon="people-outline" title="Nobody here" body="Deleted and suspended accounts aren’t listed." />
         ) : (
           <View>
             {people.map((p, index) => {
@@ -232,7 +236,7 @@ export default function AdminInvites() {
                   <FaceLink userId={p.id} name={p.name}><Avatar uri={p.avatarUrl} name={p.name} seed={p.id} size={36} /></FaceLink>
                   <View style={styles.words}>
                     <Text style={styles.name} numberOfLines={1}>{p.name}</Text>
-                    <Text style={styles.meta} numberOfLines={1}>@{p.handle} · joined {shortDate(p.joinedAt)}</Text>
+                    <Text style={styles.meta} numberOfLines={2}>@{p.handle} · joined {shortDate(p.joinedAt)}</Text>
                   </View>
                   {/* Words, not a pill: a pill is something to press (the Pill Rule). */}
                   <View style={styles.status}>
@@ -308,10 +312,12 @@ export default function AdminInvites() {
       ) : null}
       {unmarked ? <Text style={styles.error}>Affiliates can’t be told apart until migration 156 runs in Supabase, so no money is shown.</Text> : null}
       {error ? <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text> : null}
-      {rows === null ? (
+      {rows === null && failed === 'list' ? (
+        <EmptyState icon="cloud-offline-outline" title="Couldn’t load invites" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { setFailed(null); void load(); } }} />
+      ) : rows === null ? (
         <View style={styles.loading}><CourtSpinner size={28} /></View>
       ) : !rows.length ? (
-        error ? null : <EmptyState icon="people-outline" title="No invites yet" body="When someone joins through a person’s link, that person shows up here." />
+        <EmptyState icon="people-outline" title="No invites yet" body="When someone joins through a person’s link, that person shows up here." />
       ) : (
         <>
           {going.length ? (
@@ -465,20 +471,21 @@ const styleDefinitions = StyleSheet.create({
   flag: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', marginTop: 2 },
   flagText: { ...typography.smallStrong, color: colors.warning },
   // One width whichever it says, so nothing beside it moves.
-  copy: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minWidth: 104, gap: 4, height: 30, paddingHorizontal: 12, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surfaceAlt },
+  copy: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minWidth: 104, gap: 4, minHeight: buttonShape.smallHeight, paddingHorizontal: 12, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surfaceAlt },
   copyText: { ...typography.smallStrong, color: colors.text },
   numbers: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: spacing.lg, rowGap: spacing.sm, paddingLeft: AVATAR + spacing.md },
   num: { gap: 0 },
   numValue: { ...typography.bodyStrong, color: colors.text, fontVariant: ['tabular-nums'] },
   numStrong: { color: colors.brand },
   numLabel: { ...typography.caption, letterSpacing: 0, color: colors.textFaint },
-  pay: { marginLeft: 'auto', height: 32, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
+  pay: { marginLeft: 'auto', minHeight: buttonShape.smallHeight, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   payBusy: { opacity: PRESS_DIM },
   payText: { ...typography.smallStrong, color: colors.text },
   settled: { marginLeft: 'auto', ...typography.small, color: colors.textFaint },
   linkBlock: { gap: 4, paddingLeft: AVATAR + spacing.md },
   linkHead: { ...typography.small, color: colors.textMuted },
-  linkNumbers: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  // On the narrowest phones the last number goes under the first rather than off the edge.
+  linkNumbers: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: spacing.md, rowGap: spacing.xs },
   status: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   statusText: { ...typography.small, color: colors.textMuted },
   statusTextOn: { ...typography.smallStrong, color: colors.brand },

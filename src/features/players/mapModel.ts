@@ -577,7 +577,7 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
       lastCentre.current = null;
       if (failedAt.current && milesBetween(failedAt.current, centre) < 2) return;
       failedAt.current = centre;
-      showToast({ title: 'Could not load courts', body: 'Check your connection and try again.', icon: 'cloud-offline-outline' });
+      showToast({ title: 'Couldn’t load courts', body: 'Check your connection and try again.', icon: 'cloud-offline-outline' });
     } finally {
       if (seq === courtsSeq.current) { setCourtsLoading(false); setCourtsLoads((n) => n + 1); }
     }

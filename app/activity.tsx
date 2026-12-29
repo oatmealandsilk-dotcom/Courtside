@@ -14,6 +14,9 @@ import { CourtSpinner } from '@/components/CourtSpinner';
 import { useLikedPosts, useSavedPosts, useUpvotedThreads } from '@/features/posts/useLoads';
 import { colors, spacing, typography } from '@/theme';
 import { openPost } from '@/features/navigation/openPost';
+import { openDiscussions } from '@/features/navigation/discussionsTab';
+import { DISCUSSIONS_IN_FEED } from '@/features/feed/webNewFeed';
+import { wayOn } from '@/lib/wayOn';
 import { shownName } from '@/features/people/shownName';
 
 type Section = 'likes' | 'upvotes' | 'saved';
@@ -80,11 +83,12 @@ export default function Activity() {
     );
   };
 
+  // Each with its own mark and a way on, as the Saved page has.
   const empties = {
-    likes: { title: 'No likes yet', body: 'Posts you like show up here.' },
-    upvotes: { title: 'No upvotes yet', body: 'Discussions you upvote show up here.' },
-    saved: { title: 'Nothing saved', body: 'Tap the bookmark on a post or thread to keep it.' },
-  };
+    likes: { icon: 'heart-outline', title: 'No likes yet', body: 'Posts you like show up here.', action: wayOn.browseFeed },
+    upvotes: { icon: 'arrow-up-outline', title: 'No upvotes yet', body: 'Discussions you upvote show up here.', action: { label: DISCUSSIONS_IN_FEED ? 'Browse Discussions' : 'Browse Community', onPress: () => openDiscussions() } },
+    saved: { icon: 'bookmark-outline', title: 'Nothing saved yet', body: 'Tap the bookmark on a post or thread to keep it.', action: wayOn.browseFeed },
+  } as const;
 
   // Each section is its own pane, side by side, slid between (Oct 20 sweep, as Profile's sections do).
   const pane = (which: Section) => {
@@ -99,7 +103,7 @@ export default function Activity() {
     const failed = which === 'likes' ? 'Couldn’t load your likes' : which === 'upvotes' ? 'Couldn’t load your upvotes' : 'Couldn’t load your saved posts';
     if (!rows.length && asked.state === 'loading') return <View style={styles.wait}><CourtSpinner size={28} /></View>;
     if (!rows.length && asked.state === 'failed') return <EmptyState icon="cloud-offline-outline" title={failed} body="Check your connection and try again." action={{ label: 'Try again', onPress: asked.retry }} />;
-    return <View>{rows.length ? rows : <EmptyState icon="time-outline" title={empty.title} body={empty.body} />}</View>;
+    return <View>{rows.length ? rows : <EmptyState {...empty} />}</View>;
   };
 
   // On a small phone the dot goes, so "Upvotes 2" stays whole.

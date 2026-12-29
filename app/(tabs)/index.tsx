@@ -2452,8 +2452,8 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
                  <PinchZone onPinchOut={() => lock(true)} onPinchIn={() => lock(false)}><Reanimated.View style={[StyleSheet.absoluteFill, pictureStyle]}>
                   {post.videoUrl ? (
                     // A clip keeps its own shape on every screen: a vertical clip is a
-                    // tall box, a landscape one a wide box, centred, with the theme
-                    // colour around it rather than black bars or a crop.
+                    // tall box, a landscape one a wide box, centred, never cropped to the
+                    // window; the page around it is black on a computer (clipFrame).
                     <View style={[styles.clipFrame, post.orientation === 'landscape' && { backgroundColor: '#000' }]}>
                       <View style={post.orientation === 'landscape' || phone ? StyleSheet.absoluteFill : styles.clipPortrait}>
                         <ClipPlayback
@@ -2720,7 +2720,9 @@ const styleDefinitions = StyleSheet.create({
   boneFrame: { alignSelf: 'stretch', aspectRatio: 4 / 5, maxHeight: '58%', borderRadius: corner(16), backgroundColor: colors.border, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   boneRow: { alignSelf: 'stretch', flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 12, marginTop: 14 },
   boneAvatar: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.border },
-  clipFrame: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg },
+  // On a computer the page beside a tall clip is black, as beside a wide one: the white name, caption and buttons
+  // stand on it there (on the light courts they were white on white, Dec 29).
+  clipFrame: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: phone ? colors.bg : '#000' },
   clipPortrait: { height: '100%', aspectRatio: 9 / 16, maxWidth: '100%', overflow: 'hidden', backgroundColor: colors.bg },
   clipLandscape: { width: '100%', aspectRatio: 16 / 9, maxHeight: '100%', overflow: 'hidden', backgroundColor: '#000' },
   // Dec 22 polish: a clip with nothing to play draws on a dark media ground (the share sticker's checker, the same

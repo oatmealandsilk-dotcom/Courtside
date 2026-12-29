@@ -127,7 +127,11 @@ export default function Booking() {
           {request.respondedAt ? <Text style={styles.meta}>{relativeTime(request.respondedAt)}</Text> : null}
         </View>
       ) : request.status === 'declined' || request.status === 'refunded' ? (
-        <Text style={styles.note}>{request.status === 'declined' ? `${asCoach ? 'You' : otherFirst} declined this one. ` : 'This one was not answered in time. '}The full price went back{asCoach ? ' to the player' : ' to your card'}.</Text>
+        <>
+          <Text style={styles.note}>{request.status === 'declined' ? `${asCoach ? 'You' : otherFirst} declined this one. ` : 'This one was not answered in time. '}The full price went back{asCoach ? ' to the player' : ' to your card'}.</Text>
+          {/* Closed: a way on to another coach, not only the news. */}
+          {asCoach || request.userId !== currentUserId ? null : <Button {...wayOn.toCoaching} variant="secondary" full style={styles.next} />}
+        </>
       ) : asCoach ? (
         <View style={{ gap: spacing.md }}>
           {/* "Your answer" sits right above, so the box starts empty (an empty string, not left out, which would bring back the tips wording). */}
@@ -142,7 +146,10 @@ export default function Booking() {
           </Press>
         </View>
       ) : request.status === 'awaiting-payment' ? (
-        <Text style={styles.note}>This booking was never paid for, so it has not gone to {otherFirst}.</Text>
+        <>
+          <Text style={styles.note}>This booking was never paid for, so it has not gone to {otherFirst}.</Text>
+          {coach && request.userId === currentUserId ? <Button label={`Go to ${otherFirst}’s page`} variant="secondary" onPress={() => toCoach(coach.id)} full style={styles.next} /> : null}
+        </>
       ) : (
         <View style={{ gap: spacing.md }}>
           <Text style={styles.note}>
@@ -171,6 +178,10 @@ export default function Booking() {
  */
 function reviewCoach(coachId: string) {
   askToReview(coachId);
+  toCoach(coachId);
+}
+
+function toCoach(coachId: string) {
   openOrReturn(`/coach/${coachId}`, (r) => r.name === 'coach/[id]' && (r.params as { id?: string } | undefined)?.id === coachId);
 }
 
@@ -185,7 +196,7 @@ const styleDefinitions = StyleSheet.create({
   pillText: { ...typography.caption, ...font('600'), color: colors.textMuted, letterSpacing: 0 },
   pillTextDone: { color: colors.brand },
   due: { ...typography.small, color: colors.textMuted, marginTop: spacing.md },
-  label: { ...typography.smallStrong, color: colors.textMuted, marginTop: spacing.xl, marginBottom: spacing.sm, paddingHorizontal: spacing.xs },
+  label: { ...typography.smallStrong, color: colors.textMuted, marginTop: spacing.xl, marginBottom: spacing.sm },
   // Dec 22 polish: a card carries a 1px hairline (DESIGN: without it the warm surfaces collapse into one another; on
   // Clean the surface is a step off white and the question's card all but vanished).
   card: { gap: spacing.md, padding: spacing.lg, borderRadius: corner(20), borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },

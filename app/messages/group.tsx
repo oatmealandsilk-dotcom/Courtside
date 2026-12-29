@@ -2,6 +2,7 @@ import { PRESS_DIM } from '@/theme/press';
 import { plainList } from '@/components/plain/settingsCard';
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import Reanimated, { Easing, FadeOut, LinearTransition, ZoomIn, ZoomOut } from 'react-native-reanimated';
 import { PickBox, PickMark } from '@/components/PickEase';
 import { Press } from '@/components/Press';
 import { TextBox } from '@/components/ui/TextBox';
@@ -14,6 +15,7 @@ import { SearchField } from '@/components/SearchField';
 import { HitGlyph } from '@/components/HitGlyph';
 import { ProfilePhotoPicker } from '@/components/ProfilePhotoPicker';
 import type { User } from '@/data/types';
+import { GrowRoom } from '@/features/messages/ChatBits';
 import { ChatSheet, type SheetOption } from '@/features/messages/ChatSheet';
 import { GROUP_CAP, GroupAvatar, groupLockNote, groupName, hasGroupControls, holdsHitSpot, isGroupAdmin, isGroupChat, isMuted, leaveGroupMessage, named, othersIn, removeMemberMessage } from '@/features/messages/groups';
 import { LockBadge, LockNote } from '@/features/messages/LockNote';
@@ -29,7 +31,13 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography, buttonShape } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { corner } from '@/theme/look';
+import { EASE_OUT } from '@/theme/motion';
 import { shownName } from '@/features/people/shownName';
+
+// How a picked person's chip comes and goes, and the others make room (New message's own).
+const CHIP_IN = ZoomIn.duration(180).easing(EASE_OUT);
+const CHIP_OUT = ZoomOut.duration(130);
+const CHIP_GLIDE = LinearTransition.duration(200).easing(Easing.bezier(0.25, 0.8, 0.25, 1));
 
 const first = (u?: User) => u?.name.trim().split(/\s+/)[0] ?? 'They';
 
@@ -118,7 +126,7 @@ export default function ChatDetails() {
   }, [addOnly, conversation?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!conversation) {
-    return <Screen title="Details" compactTitle onBack={() => goBack('/messages')}><EmptyState icon="chatbubbles-outline" title="This chat is gone" body="You may have left it." action={wayOn.toMessages} /></Screen>;
+    return <Screen title="Details" compactTitle onBack={() => goBack('/messages')}><EmptyState icon="chatbubbles-outline" title="This chat is gone" body="You may have left it, or it was removed." action={wayOn.toMessages} /></Screen>;
   }
   const group = isGroupChat(conversation);
   const muted = isMuted(conversation);
@@ -250,6 +258,7 @@ export default function ChatDetails() {
                   title: `Report ${first(other)}?`,
                   message: draft ? `A person at CourtSide will look at ${first(other)}’s profile. ${first(other)} isn’t told it was you.` : `A person at CourtSide will look at this chat. ${first(other)} isn’t told it was you.`,
                   confirmLabel: 'Report',
+                  destructive: true,
                   // Reported as the chat, naming them, so the admin can read it and act on it (Oct 5).
                   // The thanks only once it is filed; otherwise a note to try again.
                   // A chat with nothing in it yet isn't on the server: their profile is reported, as from their page.
@@ -391,6 +400,7 @@ export default function ChatDetails() {
     title: 'Report this group?',
     message: 'A person at CourtSide will look at it. Nobody in the group is told.',
     confirmLabel: 'Report',
+    destructive: true,
     onConfirm: () => { void actions.reportChat(conversation.id, 'group chat').then((filed) => showToast(filed ? { title: 'Thanks. A person will review this', icon: 'flag-outline' } : { title: 'Your report didn’t send', body: 'Check your connection and try again.', icon: 'alert-circle-outline' })); },
   });
   const removePhoto = () => confirm({
@@ -420,7 +430,7 @@ export default function ChatDetails() {
             onPress={() => { void addPicked(); }}
             style={({ pressed }) => [styles.headAdd, !canAdd && styles.headAddOff, pressed && { opacity: PRESS_DIM }]}
           >
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.headAddText}>{busy ? 'Adding…' : picks.length ? `Add (${picks.length})` : 'Add'}</Text>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.headAddText, !canAdd && styles.headAddTextOff]}>{busy ? 'Adding…' : picks.length ? `Add (${picks.length})` : 'Add'}</Text>
           </Pressable>
         ) : undefined}
       >
@@ -431,21 +441,28 @@ export default function ChatDetails() {
                 The bare box before it was the card colour on the page with no edge, and on the Clean court all but
                 vanished. Given a style, it keeps the inbox's search corner rather than a full pill. */}
             <SearchField value={query} onChangeText={setQuery} placeholder="Search" accessibilityLabel="Find people to add" style={styles.searchPlace} />
+            {/* The picks' row opens and closes smoothly and its chips grow in, as on New message. */}
+            <View style={styles.chipsRoom}>
+            <GrowRoom from="top">
             {pickedUsers.length ? (
-              <View style={styles.chips}>
+              <Reanimated.View layout={CHIP_GLIDE} exiting={FadeOut.duration(130)} style={styles.chips}>
                 {pickedUsers.map((u) => {
                   const locked = stuck.includes(u.id);
                   return (
-                    <Press key={u.id} accessibilityRole="button" accessibilityLabel={`Don’t add ${u.name}`} onPress={() => { void togglePick(u); }} style={[styles.chip, locked && styles.chipStuck]}>
+                    <Reanimated.View key={u.id} entering={CHIP_IN} exiting={CHIP_OUT} layout={CHIP_GLIDE}>
+                    <Press accessibilityRole="button" accessibilityLabel={`Don’t add ${u.name}`} onPress={() => { void togglePick(u); }} style={[styles.chip, locked && styles.chipStuck]}>
                       <Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={20} />
                       {locked ? <Ionicons name="lock-closed" size={11} color={colors.textMuted} /> : null}
                       <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.chipText, locked && styles.chipTextStuck]} numberOfLines={1}>{first(u)}</Text>
                       <Ionicons name="close" size={13} color={locked ? colors.textMuted : colors.brand} />
                     </Press>
+                    </Reanimated.View>
                   );
                 })}
-              </View>
+              </Reanimated.View>
             ) : null}
+            </GrowRoom>
+            </View>
             {/* Notes sit up here, under the picks they are about, where they're seen with the keyboard up. */}
             {stuck.length && !notice ? <LockNote text={groupLockNote(namesOf(stuck), true)} /> : null}
             {noticeText ? <LockNote text={noticeText} tone="alert" onClose={() => setNotice(null)} /> : null}
@@ -697,14 +714,17 @@ const styleDefinitions = StyleSheet.create({
   addText: { ...typography.bodyStrong, color: colors.brand },
   adding: { gap: spacing.sm, marginTop: spacing.sm },
   // Which group the add-people page adds to, and the room left in it.
-  addTo: { ...typography.small, color: colors.textMuted, paddingHorizontal: spacing.sm, paddingTop: spacing.xs },
+  addTo: { ...typography.small, color: colors.textMuted, paddingTop: spacing.xs },
   // Add, in the add-people page's header: a small pill in the brand colour.
   headAdd: { paddingHorizontal: 14, minHeight: 32, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
-  headAddOff: { opacity: 0.4 },
+  headAddOff: { backgroundColor: colors.surfaceAlt },
   headAddText: { ...typography.smallStrong, color: colors.bg },
+  headAddTextOff: { color: colors.textMuted },
   // Where the search box sits: in the column, nothing more (passed so it takes the inbox's search corner).
   searchPlace: {},
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  // The column's gap over the chips comes off while their row is shut, and goes inside it while open.
+  chipsRoom: { marginTop: -spacing.sm },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingTop: spacing.sm },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 5, paddingRight: 9, minHeight: 30, borderRadius: 15, backgroundColor: colors.brandDim },
   chipText: { ...typography.smallStrong, color: colors.brand, maxWidth: 120 },
   // A ticked person who can't be added after all: greyed, with the lock.

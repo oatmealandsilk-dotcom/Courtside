@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { RisingSheet } from '@/components/RisingSheet';
+import { RisingSheet, SheetGrabber } from '@/components/RisingSheet';
 import { useToday } from '@/components/tennis/month/useDays';
 import { Button } from '@/components/ui';
 import { ASK_MAX, ASK_MIN, askTime } from '@/features/messages/askWhen';
@@ -38,7 +38,7 @@ export function AskWhenSheet({ visible, onClose, onSend }: { visible: boolean; o
   };
   return (
     <RisingSheet visible={visible} onClose={onClose} sheetStyle={[styles.sheet, { paddingBottom: bottom }]}>
-      <View style={styles.grabber} />
+      <SheetGrabber style={styles.grabber} />
       <Text accessibilityRole="header" style={styles.title}>When works?</Text>
       <Text style={styles.line}>Pick {ASK_MIN} to {ASK_MAX} times. Everyone here votes on one.</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.bleed} contentContainerStyle={styles.strip}>

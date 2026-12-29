@@ -14,6 +14,7 @@ import { goBack } from '@/lib/goBack';
 import { useAndroidBack } from '@/lib/androidBack';
 import { useStillLoading } from '@/lib/useStillLoading';
 import { Button, Collapse, Field, Screen } from '@/components/ui';
+import { Fold } from '@/components/ui/Fold';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { ApplicationStatus } from '@/components/ApplicationStatus';
 import { useApp } from '@/store/AppContext';
@@ -107,6 +108,8 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
   const [start] = useState(() => (kept && kept.who === who ? kept.draft : null));
 
   const [step, setStep] = useState(start?.step ?? 0);
+  // One page opened from the Review's Edit: Done goes straight back to the review, not through every page after it.
+  const [fixing, setFixing] = useState(false);
   const [fullName, setFullName] = useState(start?.fullName ?? me?.name ?? '');
   const [email, setEmail] = useState(start?.email ?? '');
   const [phone, setPhone] = useState(start?.phone ?? '');
@@ -165,7 +168,7 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
     if (page === 2) {
       // Past 70 it is a year ("since 2010"), and more than a coach's page takes.
       if (yearsNumber <= 0 || yearsNumber > 70) p.years = 'How many years you have coached, as a number.';
-      if (certifications.trim().length < 2) p.certifications = 'Your certifications, or "none yet".';
+      if (certifications.trim().length < 2) p.certifications = 'Your certifications, or “none yet”.';
       if (!specialties.length) p.specialties = 'Pick at least one thing you coach.';
     }
     if (page === 4) {
@@ -184,11 +187,15 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
       return;
     }
     haptics.tap();
-    setStep((s) => Math.min(STEPS.length - 1, s + 1));
+    setFixing(false);
+    setStep((s) => (fixing ? STEPS.length - 1 : Math.min(STEPS.length - 1, s + 1)));
   };
-  const back = () => (step === 0 ? goBack() : setStep((s) => s - 1));
+  const back = () => {
+    if (fixing) { setFixing(false); setStep(STEPS.length - 1); return; }
+    if (step === 0) goBack(); else setStep((s) => s - 1);
+  };
   // Android's Back steps back through the application rather than losing it.
-  useAndroidBack(() => { if (step === 0) return false; back(); return true; });
+  useAndroidBack(() => { if (step === 0 && !fixing) return false; back(); return true; });
 
   const submit = async () => {
     if (busy) return;
@@ -196,6 +203,7 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
     const firstBad = [0, 1, 2, 4].find((page) => Object.keys(problems(page)).length > 0);
     if (firstBad !== undefined) {
       setTried((t) => new Set(t).add(firstBad));
+      setFixing(true);
       setStep(firstBad);
       return;
     }
@@ -222,7 +230,7 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
       if (kept?.who === who) kept = null;
       onSent();
     } catch (error) {
-      setSendError(error instanceof Error ? error.message : 'Could not send your application. Check your connection and try again.');
+      setSendError(error instanceof Error ? error.message : 'Couldn’t send your application. Check your connection and try again.');
     } finally {
       setBusy(false);
     }
@@ -236,15 +244,16 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
   };
 
   const last = step === STEPS.length - 1;
-  const error = (key: string) => (now[key] ? <Text style={styles.fieldError}>{now[key]}</Text> : null);
+  // Each red line opens under its box and folds away once it is put right, the boxes gliding (they jumped down in one frame).
+  const error = (key: string, gap = 0) => <Fold open={!!now[key]} gap={gap}><Text accessibilityLiveRegion="polite" style={styles.fieldError}>{now[key]}</Text></Fold>;
 
   return (
     <KeyboardAvoidingView style={[styles.root, { paddingTop: insets.top + spacing.sm }]} behavior={Platform.OS === 'web' ? undefined : 'padding'}>
       <View style={styles.head}>
         <View style={styles.topRow}>
           {/* hitSlop on a phone, the same room on the website (which ignores hitSlop), drawn where it was. */}
-          <Press reach={false} accessibilityRole="button" accessibilityLabel={step === 0 ? 'Close' : 'Back'} onPress={back} hitSlop={10} style={webHitArea(10)}>
-            <Ionicons name={step === 0 ? 'close' : 'chevron-back'} size={24} color={colors.text} />
+          <Press reach={false} accessibilityRole="button" accessibilityLabel={step === 0 && !fixing ? 'Close' : 'Back'} onPress={back} hitSlop={10} style={webHitArea(10)}>
+            <Ionicons name={step === 0 && !fixing ? 'close' : 'chevron-back'} size={24} color={colors.text} />
           </Press>
           <Text style={styles.kicker}>Apply to coach</Text>
           <Text style={styles.count}>{step + 1} / {STEPS.length}</Text>
@@ -287,7 +296,7 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
                   <Text style={styles.ratingTitle}>Universal Tennis Rating</Text>
                 </View>
                 <Field label="Your UTR profile link" value={utrLink} onChangeText={setUtrLink} autoCapitalize="none" keyboardType="url" />
-                {error('utrLink')}
+                {error('utrLink', spacing.md)}
                 <Field label="Your UTR (optional)" value={utr} onChangeText={setUtr} keyboardType="decimal-pad" />
                 {isUtrLink(utrLink) ? <LinkCheck url={asLink(utrLink)} styles={styles} /> : null}
               </View>
@@ -297,11 +306,11 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
                   <Text style={styles.ratingTitle}>USTA NTRP rating</Text>
                 </View>
                 <Field label="Your USTA rating page link" value={ntrpLink} onChangeText={setNtrpLink} autoCapitalize="none" keyboardType="url" />
-                {error('ntrpLink')}
+                {error('ntrpLink', spacing.md)}
                 <Field label="Your NTRP (optional)" value={ntrp} onChangeText={setNtrp} keyboardType="decimal-pad" />
                 {isUstaLink(ntrpLink) ? <LinkCheck url={asLink(ntrpLink)} styles={styles} /> : null}
               </View>
-              {error('rating')}
+              {error('rating', spacing.lg)}
               {/* The answer folds open with a smooth height change and the arrow turns (Oct 22 sweep). */}
               <View>
                 <Pressable accessibilityRole="button" accessibilityState={{ expanded: whereOpen }} onPress={() => setWhereOpen((o) => !o)} style={({ pressed }) => [styles.where, pressed && { opacity: 0.6 }]}>
@@ -352,7 +361,7 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
                     );
                   })}
                 </View>
-                {error('specialties')}
+                {error('specialties', spacing.sm)}
               </View>
               <Field label="Current clients (optional)" value={clients} onChangeText={setClients} multiline minHeight={70} />
             </>
@@ -397,7 +406,7 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
                 <View key={section.title} style={styles.reviewCard}>
                   <View style={styles.reviewHead}>
                     <Text style={styles.reviewTitle}>{section.title}</Text>
-                    <Press reach={false} accessibilityRole="button" accessibilityLabel={`Edit ${section.title}`} onPress={() => setStep(section.page)} hitSlop={8}>
+                    <Press reach={false} accessibilityRole="button" accessibilityLabel={`Edit ${section.title}`} onPress={() => { setFixing(true); setStep(section.page); }} hitSlop={8}>
                       {withWebReach(<Text style={styles.reviewEdit}>Edit</Text>, 8)}
                     </Press>
                   </View>
@@ -412,15 +421,15 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
               <Text style={styles.agree}>
                 By applying you agree to identity verification and the Terms of Use. Coaching on CourtSide is free.
               </Text>
-              {sendError ? <Text style={styles.fieldError}>{sendError}</Text> : null}
+              <Fold open={!!sendError} gap={spacing.lg}><Text accessibilityLiveRegion="polite" style={styles.fieldError}>{sendError}</Text></Fold>
             </>
           ) : null}
         </Animated.View>
       </ScrollView>
 
       <View style={[styles.footer, { paddingBottom: insets.bottom + spacing.md }]}>
-        {step > 0 ? <Button label="Back" variant="ghost" onPress={back} /> : <View />}
-        <Button label={last ? (busy ? 'Sending…' : 'Submit application') : 'Continue'} loading={busy} onPress={() => { if (last) void submit(); else next(); }} />
+        {step > 0 && !fixing ? <Button label="Back" variant="ghost" onPress={back} /> : <View />}
+        <Button label={last ? (busy ? 'Sending…' : 'Submit application') : fixing ? 'Done' : 'Continue'} loading={busy} onPress={() => { if (last) void submit(); else next(); }} />
       </View>
     </KeyboardAvoidingView>
   );
@@ -488,8 +497,9 @@ const styleDefinitions = StyleSheet.create({
   reviewTitle: { ...typography.bodyStrong, color: colors.text },
   reviewEdit: { ...typography.smallStrong, color: colors.brand },
   reviewRow: { flexDirection: 'row', gap: spacing.md },
-  reviewKey: { ...typography.small, color: colors.textFaint, width: 92 },
-  reviewValue: { ...typography.small, color: colors.text, flex: 1, lineHeight: 19 },
+  reviewKey: { ...typography.small, lineHeight: 19, color: colors.textFaint, width: 92, flexShrink: 0 },
+  // minWidth 0: a long link breaks onto a second line in its own column, rather than pushing the column out of line.
+  reviewValue: { ...typography.small, color: colors.text, flex: 1, minWidth: 0, lineHeight: 19 },
   agree: { ...typography.small, color: colors.textFaint, lineHeight: 18 },
   footer: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: spacing.xl, paddingTop: spacing.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, maxWidth: 560, width: '100%', alignSelf: 'center' },
   done: { gap: spacing.lg, paddingTop: spacing.xl, alignItems: 'center' },

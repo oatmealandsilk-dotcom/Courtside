@@ -7,12 +7,13 @@ import { Image } from 'expo-image';
 import { Press } from '@/components/Press';
 import { DragSheet } from '@/components/DragSheet';
 import { MediaPlaceholder } from '@/components/MediaPlaceholder';
-import { EmptyState } from '@/components/ui';
 import { Chips, Fine, Section, SheetTitle, Submit, formBody } from '@/components/sheet/SheetForm';
+import { EmptyState } from '@/components/ui';
 import type { MerchItem } from '@/data/types';
 import { MERCH_NOTE, openMerchBuy, refreshMerch, useMerch } from '@/features/merch/merch';
 import { coloursOf, merchPrice } from '@/features/merch/parse';
 import { goBack } from '@/lib/goBack';
+import { wayOn } from '@/lib/wayOn';
 import { colors, spacing } from '@/theme';
 import { corner } from '@/theme/look';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -26,8 +27,8 @@ const WIDEST = 5 / 4;
  * A piece in the Shop, as a sheet over the Shop page (see features/merch/merch.ts): its name and price, the picture
  * pictures as large as the sheet allows (under half the screen, so Buy and the fine print stay in view), swiped through, its colours when it comes in more than one (Cream / Green, the same piece's items on
  * the server's list), and Buy, which opens the print partner's checkout for exactly that colour over the app. A
- * piece coming soon has a quiet "Coming soon" where Buy would be. Opened with nothing to show (an old address, a
- * piece taken off the list), it closes.
+ * piece coming soon has a quiet "Coming soon" where Buy would be. A piece no longer on the list (an old link) says so,
+ * with the way to the Shop; a list that didn't load says that, with Try again. With no Shop at all, it closes.
  */
 export default function MerchItemSheet() {
   const styles = useThemedStyles(styleDefinitions);
@@ -41,8 +42,8 @@ export default function MerchItemSheet() {
   const close = () => setCloseSignal((n) => n + 1);
   const item = items?.find((x) => x.id === chosen) ?? items?.find((x) => x.id === id);
   const colours = items && item ? coloursOf(items, item) : [];
-  const gone = !!items && !item;
-  useEffect(() => { if (gone) close(); }, [gone]);
+  const noShop = !!items && !items.length;
+  useEffect(() => { if (noShop) close(); }, [noShop]);
 
   const forSale = !!item && !item.soon && item.price !== undefined && !!item.buyUrl;
   const price = forSale ? merchPrice(item.price!) : undefined;
@@ -65,8 +66,9 @@ export default function MerchItemSheet() {
             <Submit label="Buy" disabled={!forSale} waiting="Coming soon" onPress={() => { if (item.buyUrl) openMerchBuy(item.buyUrl); }} />
             <Fine>{MERCH_NOTE}</Fine>
           </>
-        ) : failed && !items && !asking ? (
-          // The list couldn't be had: said as the Shop's own page says it.
+        ) : items?.length ? (
+          <EmptyState icon="pricetag-outline" title="This piece isn’t in the Shop anymore" action={wayOn.seeShop} />
+        ) : !items && failed && !asking ? (
           <EmptyState icon="cloud-offline-outline" title="The Shop didn’t load" body="Check your connection and try again." action={{ label: 'Try again', onPress: refreshMerch }} />
         ) : (
           <View style={styles.waiting}><ActivityIndicator color={colors.textMuted} /></View>

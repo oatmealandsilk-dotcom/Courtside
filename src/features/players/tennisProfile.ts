@@ -146,6 +146,9 @@ export const perWeekText = (n: number) => (n >= 10 ? String(Math.round(n)) : n.t
 
 /* --------------------------------- Strip --------------------------------- */
 
+/** A total as it is read: "128", "1,400". */
+const counted = (n: number) => n.toLocaleString('en-US');
+
 /** One number in the card's strip. `word` figures ("Elite") are set a little smaller than numbers. */
 export interface StripItem {
   key: 'record' | 'hours' | 'week' | 'sessions' | 'streak' | 'years' | 'fitness' | 'next' | 'joined';
@@ -176,18 +179,18 @@ export function stripItems(user: Pick<User, 'stats' | 'profile'>, max: number, w
   const items: StripItem[] = [];
   const lost = lostOf(s);
   if (s.matchesWon + lost > 0) {
-    items.push({ key: 'record', figure: `${s.matchesWon}–${lost}`, label: 'Record', spoken: `Record ${s.matchesWon} ${s.matchesWon === 1 ? 'win' : 'wins'} ${lost} ${lost === 1 ? 'loss' : 'losses'}` });
+    items.push({ key: 'record', figure: `${counted(s.matchesWon)}–${counted(lost)}`, label: 'Record', spoken: `Record ${s.matchesWon} ${s.matchesWon === 1 ? 'win' : 'wins'} ${lost} ${lost === 1 ? 'loss' : 'losses'}` });
   }
   const hours = Math.round(s.hoursOnCourt);
-  if (hours >= 1) items.push({ key: 'hours', figure: String(hours), label: hours === 1 ? 'Hour' : 'Hours', spoken: `${hours} ${hours === 1 ? 'hour' : 'hours'} on court` });
+  if (hours >= 1) items.push({ key: 'hours', figure: counted(hours), label: hours === 1 ? 'Hour' : 'Hours', spoken: `${hours} ${hours === 1 ? 'hour' : 'hours'} on court` });
   if (week && (week.real || week.value > 0)) {
     const n = perWeekText(week.value);
     const one = n === '1';
     items.push({ key: 'week', figure: n, label: 'Per week', spoken: week.real ? `${n} ${one ? 'session' : 'sessions'} a week over the last 4 weeks` : `Plays ${n} ${one ? 'time' : 'times'} a week` });
   } else if (s.sessionsLogged > 0) {
-    items.push({ key: 'sessions', figure: String(s.sessionsLogged), label: s.sessionsLogged === 1 ? 'Session' : 'Sessions', spoken: `${s.sessionsLogged} ${s.sessionsLogged === 1 ? 'session' : 'sessions'}` });
+    items.push({ key: 'sessions', figure: counted(s.sessionsLogged), label: s.sessionsLogged === 1 ? 'Session' : 'Sessions', spoken: `${s.sessionsLogged} ${s.sessionsLogged === 1 ? 'session' : 'sessions'}` });
   }
-  if (s.currentStreakDays >= 2) items.push({ key: 'streak', figure: String(s.currentStreakDays), label: 'Day streak', spoken: `${s.currentStreakDays}-day streak` });
+  if (s.currentStreakDays >= 2) items.push({ key: 'streak', figure: counted(s.currentStreakDays), label: 'Day streak', spoken: `${s.currentStreakDays}-day streak` });
   const play = playingFor(p, now);
   if (play) items.push({ key: 'years', figure: yearsFigure(play), label: play.years <= 1 ? 'Year playing' : 'Years playing', spoken: yearsWords(play) });
   const fitness = fitnessWord(p);

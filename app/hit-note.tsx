@@ -113,7 +113,12 @@ function ReadNote({ who }: { who?: User }) {
             </View>
             <Quiet label="Report note" onPress={() => confirmReport('note', () => { afterReport(actions.reportHitNote(who.id), who, actions); close(); })} />
           </>
-        ) : <Text style={styles.gone}>This note is gone. They’re no longer up to hit.</Text>}
+        ) : (
+          <>
+            <Text style={styles.gone}>This note is gone. They’re no longer up to hit.</Text>
+            <View style={styles.buttons}><Button label="Close" variant="secondary" onPress={close} full /></View>
+          </>
+        )}
       </ScrollView>
     </DragSheet>
   );

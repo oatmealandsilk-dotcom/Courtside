@@ -6,6 +6,7 @@ import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 
+import { AdminsOnly } from '@/components/AdminsOnly';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { Button, EmptyState, Field, Screen } from '@/components/ui';
 import type { RatingCheckEntry } from '@/data/types';
@@ -35,15 +36,17 @@ export default function AdminRatings() {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState('');
+  // The list didn't come: said as such, never as "No ratings waiting".
+  const [failed, setFailed] = useState(false);
 
   const load = useCallback(async () => {
     setError('');
-    try { setChecks(await actions.loadRatingChecks()); } catch (e) { setChecks([]); setError(e instanceof Error ? e.message : 'Could not load the ratings.'); }
+    try { setChecks(await actions.loadRatingChecks()); setFailed(false); } catch { setFailed(true); }
   }, [actions]);
   useEffect(() => { if (currentUser?.isAdmin) void load(); }, [currentUser?.isAdmin, load]);
 
   if (!currentUser?.isAdmin) {
-    return <Screen title="Ratings" compactTitle onBack={() => goBack()}><EmptyState icon="lock-closed-outline" title="Admins only" /></Screen>;
+    return <AdminsOnly title="Ratings" />;
   }
 
   const decide = async (check: RatingCheckEntry, approve: boolean) => {
@@ -57,7 +60,7 @@ export default function AdminRatings() {
       // After the list, which clears what was said before it (and says so itself when it couldn't load).
       if (!done) setError((said) => said || (approve ? 'That one changed or was already answered, so nothing was approved. The list is up to date now.' : 'That one was already answered.'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'That did not save.');
+      setError(e instanceof Error ? e.message : 'That didn’t save. Try again.');
     } finally {
       setBusy(null);
     }
@@ -72,7 +75,9 @@ export default function AdminRatings() {
         {`Ratings above UTR ${PROOF_LINE.UTR} or NTRP ${PROOF_LINE.NTRP} show to other players only once approved. Open the player’s link, check the number on that page, then approve or decline.`}
       </Text>
       {error ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.error} accessibilityLiveRegion="polite">{error}</Text> : null}
-      {checks === null ? <View style={styles.wait}><CourtSpinner size={28} /></View> : waiting.length === 0 ? (
+      {failed && !checks ? (
+        <EmptyState icon="cloud-offline-outline" title="Couldn’t load ratings" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { setFailed(false); void load(); } }} />
+      ) : checks === null ? <View style={styles.wait}><CourtSpinner size={28} /></View> : waiting.length === 0 ? (
         <EmptyState icon="checkmark-done-outline" title="No ratings waiting" body="A rating sent with a link arrives here." />
       ) : (
         <View style={styles.group}>

@@ -107,7 +107,7 @@ function Hit() {
       // browser hands back the un-mirrored frame, so it is flipped here.
       setShot(Platform.OS === 'web' ? await mirrorPhoto(photo.uri) : photo.uri);
     } catch (err) {
-      setFailed(err instanceof Error ? err.message : 'Could not take the photo.');
+      setFailed(err instanceof Error ? err.message : 'Couldn’t take the photo.');
     }
   };
 

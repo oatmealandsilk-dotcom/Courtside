@@ -7,7 +7,7 @@ import { usePostWide } from '@/features/feed/postWide';
 import { SpreadComments } from '@/features/feed/SpreadComments';
 import type { Post } from '@/data/types';
 import { goBack } from '@/lib/goBack';
-import { useComments, useUsers } from '@/store/AppContext';
+import { useApp, useUsers } from '@/store/AppContext';
 import { colors, radius, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -25,12 +25,14 @@ const TALLEST = 760;
 export function PostSpreadPage({ post }: { post: Post }) {
   const styles = useThemedStyles(styleDefinitions);
   const users = useUsers();
-  const comments = useComments();
+  // From the app itself: useComments answers only inside the tabs, and this page is opened over them, so it showed none.
+  const { comments } = useApp();
   const { height } = useWindowDimensions();
   const wide = usePostWide();
   const author = users.find((u) => u.id === post.authorId);
   if (!author) return null;
-  const any = comments.some((c) => c.postId === post.id && !c.parentId && !c.removed && !c.hiddenByWords);
+  // Its count (beside the comment button) says it has some before the words of them have arrived.
+  const any = post.commentIds.length > 0 || comments.some((c) => c.postId === post.id && !c.parentId && !c.removed && !c.hiddenByWords);
   const openComments = () => router.push({ pathname: '/comments', params: { kind: 'post', id: post.id } });
   const foot = (
     <Pressable onPress={openComments} accessibilityRole="button" style={({ pressed }) => [styles.add, pressed && styles.pressed]}>
@@ -40,7 +42,7 @@ export function PostSpreadPage({ post }: { post: Post }) {
   return (
     <Screen title="Post" compactTitle onBack={() => goBack()} column={wide.column}>
       <View style={styles.page}>
-        <GalleryCardSpread post={post} author={author} width={wide.inner} height={Math.min(TALLEST, Math.max(420, height - AROUND))} aside={<SpreadComments postId={post.id} max={6} />} foot={foot} />
+        <GalleryCardSpread post={post} author={author} width={wide.inner} height={Math.min(TALLEST, Math.max(420, height - AROUND))} aside={<SpreadComments postId={post.id} max={6} from={comments} />} foot={foot} />
       </View>
     </Screen>
   );

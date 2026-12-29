@@ -7,7 +7,9 @@ import { router, useFocusEffect, type Href } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { goBack } from '@/lib/goBack';
 
+import { AdminsOnly } from '@/components/AdminsOnly';
 import { CourtSpinner } from '@/components/CourtSpinner';
+import { PaneFade } from '@/components/PickEase';
 import { CarouselPhotoRow } from '@/components/CarouselPhotoRow';
 import { TileCover } from '@/components/TileCover';
 import { Avatar, Button, EmptyState, Screen, SegmentedControl } from '@/components/ui';
@@ -212,11 +214,7 @@ export default function AdminReports() {
   });
 
   if (!currentUser?.isAdmin) {
-    return (
-      <Screen title="Reports" compactTitle onBack={() => goBack()}>
-        <EmptyState icon="lock-closed-outline" title="Only admins can see reports" />
-      </Screen>
-    );
+    return <AdminsOnly title="Reports" />;
   }
 
   const list = Array.isArray(reports) ? reports : [];
@@ -235,6 +233,7 @@ export default function AdminReports() {
           segments={[{ value: 'open', label: `Open${open.length ? ` (${open.length})` : ''}` }, { value: 'done', label: 'Done' }]}
         />
       </View>
+      <PaneFade of={tab}>
       {reports === null ? (
         <View style={styles.wait}><CourtSpinner size={28} /></View>
       ) : reports === 'failed' ? (
@@ -268,7 +267,9 @@ export default function AdminReports() {
             ? <View style={styles.dismiss}><Button size="sm" label="Dismiss" variant="ghost" loading={waiting('dismiss')} onPress={() => void decide(report, 'dismiss')} style={styles.ghostPad} /></View>
             : null;
           if (report.kind === 'conversation') {
-            const showAll = !!chatOpen[report.id];
+            // One message was reported and it is further back than the preview: every message shows, so it is never hidden behind "Show all".
+            const buried = !!report.messageId && !!chat && chat.messages.slice(0, -CHAT_PREVIEW).some((m) => m.id === report.messageId);
+            const showAll = !!chatOpen[report.id] || buried;
             const lines = chat ? (showAll ? chat.messages : chat.messages.slice(-CHAT_PREVIEW)) : [];
             return (
               <View key={report.id} style={styles.card}>
@@ -368,6 +369,7 @@ export default function AdminReports() {
           );
         })
       )}
+      </PaneFade>
       {viewing ? <PhotoViewer photos={viewing.photos} start={viewing.index} caption={viewing.caption} onClose={() => setViewing(null)} /> : null}
     </Screen>
   );

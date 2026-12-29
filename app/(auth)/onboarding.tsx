@@ -398,7 +398,7 @@ function OnboardingSteps() {
     self: "That’s you. Enter the username of whoever invited you.",
     already: 'Someone is already saved as your inviter.',
     'too-late': 'Codes can only be added on the day you join.',
-    offline: 'Could not check that code. Try again.',
+    offline: 'Couldn’t check that code. Try again.',
   };
   /** Claims a typed code. True when there is nothing left to claim (so setup may go on). */
   const claimCode = async (): Promise<boolean> => {
@@ -1008,6 +1008,7 @@ function OnboardingSteps() {
               {p.value === playStyle ? <Ionicons name="checkmark" size={20} color={colors.brand} /> : null}
             </Pressable>
           ))}
+          <View style={styles.askStylesEnd} />
         </Collapse>
         {asksFoundVia ? (
           <View style={styles.askFound} accessibilityRole="radiogroup" accessibilityLabel="How did you find CourtSide? Optional">
@@ -1380,8 +1381,10 @@ function OnboardingSteps() {
         />
       ) : (
       <View style={[styles.footer, { paddingBottom: space.footer }]}>
-        {!firstHere ? <Button label="Back" variant="ghost" onPress={back} />
-          : editing ? <Button label="Cancel" variant="ghost" onPress={() => goBack(ratingOnly ? '/edit-profile' : '/profile-details')} /> : <View />}
+        <View style={styles.footerLeft}>
+          {!firstHere ? <Button label="Back" variant="ghost" onPress={back} />
+            : editing ? <Button label="Cancel" variant="ghost" onPress={() => goBack(ratingOnly ? '/edit-profile' : '/profile-details')} /> : null}
+        </View>
         <View style={styles.footerRight}>
           {editing ? (
             <>
@@ -1514,6 +1517,8 @@ const styleDefinitions = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
   },
+  // Words with no box: they start on the page's own left edge, not the button's padding in from it.
+  footerLeft: { marginLeft: -spacing.xl },
   footerRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   skip: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
   skipText: { ...typography.smallStrong, color: colors.textMuted },
@@ -1524,6 +1529,8 @@ const styleDefinitions = StyleSheet.create({
   askLabel: { ...typography.body, fontSize: 16, lineHeight: 22, color: colors.text },
   askPicked: { ...font('600'), color: colors.text },
   askQuiet: { color: colors.textMuted },
+  // The last style keeps clear of the hairline under the open list.
+  askStylesEnd: { height: spacing.sm },
   askStyle: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 56, paddingVertical: spacing.sm },
   askFound: { gap: spacing.md, paddingTop: spacing.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   askChips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },

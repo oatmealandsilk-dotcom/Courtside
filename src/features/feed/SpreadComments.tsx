@@ -5,6 +5,7 @@ import { Press } from '@/components/Press';
 import { Avatar } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
 import { agoInWords } from '@/lib/format';
+import type { Comment } from '@/data/types';
 import { useComments, useUsers } from '@/store/AppContext';
 import { colors, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
@@ -18,9 +19,10 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
  * them, and it is drawn again for nothing else.)
  * A comment that is only a photo says so.
  */
-export function SpreadComments({ postId, max, compact = false }: { postId: string; max: number; compact?: boolean }) {
+export function SpreadComments({ postId, max, compact = false, from }: { postId: string; max: number; compact?: boolean; /** The comments, on a page outside the tabs, where useComments has none (the post's own page). */ from?: Comment[] }) {
   const styles = useThemedStyles(styleDefinitions);
-  const comments = useComments();
+  const inTab = useComments();
+  const comments = from ?? inTab;
   const users = useUsers();
   const said = comments.filter((c) => c.postId === postId && !c.parentId && !c.removed && !c.hiddenByWords);
   if (!said.length) return null;
@@ -50,7 +52,7 @@ export function SpreadComments({ postId, max, compact = false }: { postId: strin
     );
   }
   return (
-    <View style={styles.comments}>
+    <View style={[styles.comments, from && styles.underLines]}>
       {said.length > newest.length ? (
         <Press onPress={open} accessibilityRole="button" hitSlop={6} style={styles.moreTap}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.more}>{`View all ${said.length} comments`}</Text>
@@ -79,6 +81,8 @@ export function SpreadComments({ postId, max, compact = false }: { postId: strin
 
 const styleDefinitions = StyleSheet.create({
   comments: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, paddingTop: spacing.lg, marginBottom: spacing.md, gap: spacing.md },
+  // On the post's own page its #tags and who played stand right above: air between them and the rule.
+  underLines: { marginTop: spacing.md },
   moreTap: { alignSelf: 'flex-start' },
   compact: { marginTop: spacing.sm, gap: 3 },
   more: { ...typography.small, color: colors.textMuted },

@@ -4,7 +4,7 @@ import { brandShadow } from '@/theme/fillMode';
 import { LESS_AI, LESS_AI_ROUND2 } from '@/theme/look';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, BackHandler, Keyboard, Platform, Pressable, Animated as RNAnimated, Easing as RNEasing, StyleSheet, Text, View, type StyleProp, type TextInput, type ViewStyle } from 'react-native';
+import { AccessibilityInfo, BackHandler, Keyboard, Platform, Pressable, Animated as RNAnimated, Easing as RNEasing, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type TextInput, type ViewStyle } from 'react-native';
 import { router, useFocusEffect, useIsFocused, useLocalSearchParams, useNavigation, useRoute } from 'expo-router';
 import { askedPost, openJoinSheet } from '@/features/guest/joinAsk';
 import { StatusBar } from 'expo-status-bar';
@@ -21,7 +21,7 @@ import { HiddenComments } from '@/components/HiddenComments';
 import { DragSheet, useSheetDrag, useSheetKeyboard, type SheetKeyboard } from '@/components/DragSheet';
 import { pickFromDevice } from '@/components/MediaPicker';
 import { show as showToast } from '@/lib/toast';
-import { Avatar, BrandWash, Field } from '@/components/ui';
+import { Avatar, BrandWash, EmptyState, Field } from '@/components/ui';
 import type { Comment, ID } from '@/data/types';
 import { LIST_PULL, getStage, markGone, markMounted, setCovered, stageKeyOf, useStageSelect } from '@/features/feed/commentStage';
 import { hiddenCommentsOn, listedComments } from '@/features/hiddenWords/hiddenWords';
@@ -35,6 +35,7 @@ import * as haptics from '@/lib/haptics';
 import { useApp } from '@/store/AppContext';
 import { colors, radius, spacing, typography } from '@/theme';
 import { goBack } from '@/lib/goBack';
+import { wayOn } from '@/lib/wayOn';
 import { webHitArea } from '@/lib/webHitArea';
 import { useDragDismiss } from '@/lib/dragDismiss';
 
@@ -224,6 +225,11 @@ export default function CommentsSheet() {
   // Taken down by an admin (migration 108): its author and admins can still read it, but nothing new can be added.
   const takenDown = !!(kind === 'hit' ? stories.find((st) => st.id === id)?.removed : post?.removed);
   const author = post ? users.find((u) => u.id === post.authorId) : undefined;
+  // The box's hint names who it is for while that fits on the box's one line: on a narrow phone, or a long name, it
+  // wrapped onto a second line and the empty box stood two lines tall.
+  const narrow = useWindowDimensions().width < 350;
+  const firstName = author?.name.split(' ')[0] ?? '';
+  const oneLine = (name: string, most: number) => !narrow && name.length <= most;
   // Every comment and reply here (the count), and the same laid out as threads.
   // One hidden by the owner's Hidden words (migration 117), or a reply under it, is neither shown nor
   // counted for the owner, who finds it under "Hidden comments" at the end.
@@ -272,14 +278,19 @@ export default function CommentsSheet() {
 
   // A post opened from a notification may not be loaded yet: it is fetched once.
   const [looked, setLooked] = useState(exists);
+  // It could not be asked for (offline): that is not "gone", and the page says which, as the likes page does.
+  const [failed, setFailed] = useState(false);
+  const [tries, setTries] = useState(0);
   useEffect(() => {
-    if (exists || kind !== 'post' || !id) { setLooked(true); return; }
-    // Opened from a link or reloaded, the page is up before the account: nothing can be asked for yet.
+    if (exists || !id) { setLooked(true); return; }
+    // Opened from a link or reloaded, the page is up before the account: nothing can be asked for (or called gone) yet.
     if (!ready) return;
+    if (kind !== 'post') { setLooked(true); return; }
     let on = true;
-    void Promise.resolve(actions.loadPost(id)).catch(() => undefined).finally(() => { if (on) setLooked(true); });
+    setFailed(false);
+    void Promise.resolve(actions.loadPost(id)).catch(() => { if (on) setFailed(true); }).finally(() => { if (on) setLooked(true); });
     return () => { on = false; };
-  }, [exists, kind, id, ready, actions]);
+  }, [exists, kind, id, ready, actions, tries]);
   // New replies and comments arrive while the sheet is open.
   useEffect(() => (id ? actions.watchComments(id, kind) : undefined), [id, kind, actions]);
 
@@ -704,18 +715,24 @@ export default function CommentsSheet() {
     >
       {/* The post itself first: who, the whole caption, its small line. */}
       <CommentsCaption kind={kind} id={id} plain={look} />
+      {/* The post has gone (deleted, or a link to nothing): said, with a way on, above any comments still held for it. */}
+      {!exists && looked ? (
+        kind === 'hit' ? <EmptyState title="This Instant has gone" body="It may have expired or been taken down." action={wayOn.browseFeed} />
+          : failed ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load this post" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { setLooked(false); setTries((n) => n + 1); } }} />
+            : <EmptyState icon="lock-closed-outline" title="This post isn’t available" body="It was deleted, or it’s from a private account you don’t follow." action={wayOn.browseFeed} />
+      ) : null}
       <JumpProvider value={jumpCtx}>
         {threadEls}
       </JumpProvider>
       {/* Only hidden ones so far: "Hidden comments" below says so, not "No comments yet" above it. */}
-      {!threads.length && !(exists && hidden.length) ? <Text style={styles.empty}>{exists ? (LESS_AI || LESS_AI_ROUND2 ? 'No comments yet.' : 'No comments yet. Start the conversation.') : looked ? 'This is no longer available.' : ''}</Text> : null}
+      {exists && !threads.length && !hidden.length ? <Text style={styles.empty}>{LESS_AI || LESS_AI_ROUND2 ? 'No comments yet.' : 'No comments yet. Start the conversation.'}</Text> : null}
       <HiddenComments count={hidden.length}>
         {hidden.map((c) => (
           <CommentRow key={c.id} comment={c} big plain={look} onUnhide={() => actions.unhideByWords(kind === 'hit' ? 'hit-comment' : 'comment', c.id)} />
         ))}
       </HiddenComments>
     </CommentList>
-  ), [list, staged, v2Phone, scrollY, styles, kind, id, jumpCtx, threadEls, threads.length, exists, hidden, looked, actions, look]);
+  ), [list, staged, v2Phone, scrollY, styles, kind, id, jumpCtx, threadEls, threads.length, exists, hidden, looked, failed, actions, look]);
   // The emoji row: always with COMMENTS_V2 (as on Instagram: it never pops in or out with the keyboard) and on the
   // plain sheet; on the stage without it, only while typing.
   const rowAtRest = v2 || !staged;
@@ -787,7 +804,7 @@ export default function CommentsSheet() {
             <View style={styles.inputRow}>
               <Avatar name={me?.name ?? 'You'} seed={me?.avatarSeed ?? currentUserId ?? 'me'} uri={me?.avatarUrl} size={look ? 36 : 34} style={look ? styles.meLook : styles.me} />
               <View style={{ flex: 1 }}>
-                <Field inputRef={input} value={draft} onChangeText={v2 ? typed : changeDraft} placeholder={takenDown ? 'Comments are closed: this was taken down.' : replyingTo ? (replyingTo.self ? 'Add a reply…' : `Reply to ${replyingTo.name}…`) : author && author.id !== currentUserId ? `Add a comment for ${author.name.split(' ')[0]}…` : 'Add a comment…'} multiline minHeight={44} onSubmitEditing={send} onFocus={onBoxFocus} onBlur={onBoxBlur} onSelectionChange={v2 ? (sel) => { selection.current = { start: sel.start, end: sel.end, text: latestDraft.current }; } : undefined} mentions compact maxLength={COMMENT_MAX} insideRight={look ? actionEl(true) : undefined} />
+                <Field inputRef={input} value={draft} onChangeText={v2 ? typed : changeDraft} placeholder={takenDown ? 'Comments are closed: this was taken down.' : replyingTo ? (replyingTo.self || !oneLine(replyingTo.name, 26) ? 'Add a reply…' : `Reply to ${replyingTo.name}…`) : author && author.id !== currentUserId && oneLine(firstName, 16) ? `Add a comment for ${firstName}…` : 'Add a comment…'} multiline minHeight={44} onSubmitEditing={send} onFocus={onBoxFocus} onBlur={onBoxBlur} onSelectionChange={v2 ? (sel) => { selection.current = { start: sel.start, end: sel.end, text: latestDraft.current }; } : undefined} mentions compact maxLength={COMMENT_MAX} insideRight={look ? actionEl(true) : undefined} />
               </View>
               {look ? null : actionEl(false)}
             </View>

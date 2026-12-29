@@ -890,7 +890,7 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
         const out = await editPhotoRect(media.uri, turns, rect);
         onDone({ media: { ...media, uri: out.uri, thumbnailUrl: out.uri, orientation: out.width > out.height ? 'landscape' : 'portrait' }, orientation: frame });
       } catch {
-        setError('Could not cut that photo.');
+        setError('Couldn’t cut that photo.');
         setBusy(false);
       }
     }
@@ -1135,7 +1135,7 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
   if (isVideo) {
     const unread = readFailed && !duration;
     // The one figure on the right is always white, even when it is a problem: the sentence says so, on a stage where a colour would not.
-    const text = unread ? 'Could not read that clip.'
+    const text = unread ? 'Couldn’t read that clip.'
       : tool === 'trim' ? (duration ? (speed !== 1 ? `${clockRound(kept)} kept · plays ${plays}` : `${clockRound(kept)} kept`) : '')
       : tool === 'speed' ? (duration ? `plays ${plays}` : '')
       : tool === 'crop' ? (crop.scale > 1.01 ? `${crop.scale.toFixed(1)}×` : cropChanged ? 'Moved' : 'As filmed')

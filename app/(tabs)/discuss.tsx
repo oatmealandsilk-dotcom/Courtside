@@ -19,6 +19,7 @@ import React, { createContext, startTransition, useCallback, useContext, useEffe
 import { slidePagesTo } from '@/features/navigation/pageSlide';
 import { pressV2On, tapFastOn, useTapFast } from '@/features/navigation/pressV2';
 import { Platform, ScrollView, TextInput, Pressable, StyleSheet, Text, View, useWindowDimensions, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TextBox } from '@/components/ui/TextBox';
 import { router } from 'expo-router';
 
@@ -150,6 +151,8 @@ const SEARCH_ON_MAP = spacing.sm;
 const SEARCH_BOX_H = 40;
 /** The iPhone's Community page: the room above its first part, inside its scroller (none with TOP_TIGHT: it is the header's). */
 const HOME_PANE_TOP = TOP_TIGHT_ON ? 0 : PANE_TOP;
+/** The room the round buttons take at the top of the scrolled page, under the phone's own top. */
+const FLOATING_TOP = 64;
 /** The website's map on a phone runs to the screen's sides, as the iPhone's does (Dec 28, owner: "Website should be edge to edge"). A computer keeps the card. */
 const MAP_SIDE_TO_SIDE = Platform.OS === 'web';
 /** Find Players' head column: the gap between its parts. */
@@ -915,6 +918,32 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // place (the ones further away after them, under a small label). No "Schedule a hit" box here: Up to hit on the
   // map and the bar's + already post one. With no hit anywhere the row is left out.
   const [homeHitsOpen, setHomeHitsOpen] = useState(false);
+  // Show fewer sits under every hit there is: the page goes back up to the section's heading first, and the hits fold
+  // away under it there. Folded where you stood, the shorter page left you somewhere far down the activity.
+  const homeHitsRef = useRef<View>(null);
+  const onePageRef = useRef<View>(null);
+  const homeHitsBack = useRef<ReturnType<typeof setInterval> | null>(null);
+  const insets = useSafeAreaInsets();
+  useEffect(() => () => { if (homeHitsBack.current) clearInterval(homeHitsBack.current); }, []);
+  const toggleHomeHits = () => {
+    if (!homeHitsOpen) { setHomeHitsOpen(true); return; }
+    if (homeHitsBack.current) return;
+    // Under the round buttons on a phone, or under the page's own header on a computer, whichever is lower.
+    const from = (top: number) => homeHitsRef.current?.measureInWindow((_x, y) => {
+      const to = Math.max(0, playersY.value + y - Math.max(insets.top + FLOATING_TOP, top + spacing.sm));
+      if (to >= playersY.value) { setHomeHitsOpen(false); return; }
+      playersRef.current?.scrollTo({ y: to, animated: true });
+      let looks = 0;
+      homeHitsBack.current = setInterval(() => {
+        if (playersY.value > to + 2 && ++looks < 20) return;
+        if (homeHitsBack.current) clearInterval(homeHitsBack.current);
+        homeHitsBack.current = null;
+        setHomeHitsOpen(false);
+      }, 50);
+    });
+    if (onePageRef.current) onePageRef.current.measureInWindow((_x, top) => from(top));
+    else from(0);
+  };
   const homeHitsRow = () => {
     const { items: near, starts: nearDays } = byDay(homeHitsOpen ? listedHits : listedHits.slice(0, HOME_HITS_SHOWN), (x) => x.hit);
     // None near you: the first two further away (Dec 14: all of them, up to 100 miles off, had filled the page).
@@ -932,13 +961,16 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
     const whoPlays = !inThem.length ? null : more ? `${firsts.join(', ')} and ${more} more` : firsts.join(' and ');
     const line = (i: number) => [styles.homeHit, i > 0 && styles.homeHitLine];
     return (
-      <View>
+      <View ref={homeHitsRef} collapsable={false}>
         <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.homeRowTitle}>Open hits</Text>
-        {near.map(({ hit, miles }, i) => <View key={hit.id} style={line(i)}><DayHeading day={nearDays.get(hit.id)} style={styles.homeDay} /><HitCard flat underDay hit={hit} miles={miles} /></View>)}
-        {far.length ? <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.homeFurther, near.length > 0 && styles.homeHitLine]}>Further away</Text> : null}
-        {far.map(({ hit, miles }, i) => <View key={hit.id} style={line(i)}><DayHeading day={farDays.get(hit.id)} style={styles.homeDay} /><HitCard flat underDay hit={hit} miles={miles} /></View>)}
+        {/* The rest fold in and out under the first two, rather than the page jumping to its new length. */}
+        <View style={styles.homeHits}>
+          <FoldList items={near} keyOf={hitKey} render={({ hit, miles }, i) => <View style={line(i)}><DayHeading day={nearDays.get(hit.id)} style={styles.homeDay} /><HitCard flat underDay hit={hit} miles={miles} /></View>} />
+          <Fold open={far.length > 0} appear={homeHitsOpen}><Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.homeFurther, near.length > 0 && styles.homeHitLine]}>Further away</Text></Fold>
+          <FoldList items={far} keyOf={hitKey} render={({ hit, miles }, i) => <View style={line(i)}><DayHeading day={farDays.get(hit.id)} style={styles.homeDay} /><HitCard flat underDay hit={hit} miles={miles} /></View>} />
+        </View>
         {rest > 0 || homeHitsOpen ? (
-          <Pressable accessibilityRole="button" accessibilityState={{ expanded: homeHitsOpen }} onPress={() => setHomeHitsOpen((o) => !o)} style={({ pressed }) => [styles.homeMore, homeHitsOpen && styles.homeFewer, pressed && styles.playerPressed]}>
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: homeHitsOpen }} onPress={toggleHomeHits} style={({ pressed }) => [styles.homeMore, homeHitsOpen && styles.homeFewer, pressed && styles.playerPressed]}>
             {inThem.length ? (
               <View style={styles.homeMoreFaces}>
                 {inThem.slice(0, 3).map((u, i) => <View key={u.id} style={{ marginLeft: i ? -12 : 0, zIndex: 3 - i }}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={40} style={styles.homeMoreFace} /></View>)}
@@ -1286,7 +1318,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
       {previewSection || peekLook !== 'N' ? null : <CourtsNearSnapshots />}
       {/* Community as one page (DISCUSSIONS_IN_FEED): the map's page alone, with no row over it (Discussions is
           Discover's, or the website's Feed's). */}
-      {DISCUSSIONS_IN_FEED ? <View style={styles.onePage}>{playersPane}</View> : <>
+      {DISCUSSIONS_IN_FEED ? <View ref={onePageRef} collapsable={false} style={styles.onePage}>{playersPane}</View> : <>
       {/* Under the header and out of every scroller, so it stays exactly where it is while
           either section scrolls or the two slide past each other. */}
       <View style={[styles.sectionsColumn, column ? { maxWidth: column } : null]}>
@@ -1518,9 +1550,11 @@ const styleDefinitions = StyleSheet.create({
   homeRowTitle: { ...typography.heading, color: colors.text, marginTop: spacing.sm, marginBottom: spacing.xs },
   hitUnderDay: { gap: spacing.sm },
   homeDay: { paddingTop: spacing.lg },
-  homeHit: { marginHorizontal: -spacing.lg, paddingHorizontal: spacing.lg },
+  // Edge to edge, so a row folding in is not cut at the sides.
+  homeHits: { marginHorizontal: -spacing.lg },
+  homeHit: { paddingHorizontal: spacing.lg },
   homeHitLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
-  homeFurther: { ...typography.smallStrong, color: colors.textMuted, marginHorizontal: -spacing.lg, paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: 2 },
+  homeFurther: { ...typography.smallStrong, color: colors.textMuted, paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: 2 },
   homeMore: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, minHeight: 52, marginHorizontal: -spacing.lg, marginBottom: -spacing.lg, paddingHorizontal: spacing.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   homeMoreText: { ...typography.bodyStrong, color: colors.text },
   // Open, it only folds the list back: small and quiet in the middle, not a row as loud as the hits above it.

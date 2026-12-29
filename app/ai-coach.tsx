@@ -10,6 +10,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import Reanimated, { Easing, FadeIn, LayoutAnimationConfig } from 'react-native-reanimated';
 
 import { Avatar, Chip, EmptyState, Screen, SegmentedControl, Toggle } from '@/components/ui';
+import { wayOn } from '@/lib/wayOn';
 import { SectionPager } from '@/components/SectionPager';
 import { LESS_AI, LESS_AI_ROUND2, corner } from '@/theme/look';
 
@@ -153,7 +154,7 @@ export default function AiCoachRoute() {
   if (!on) {
     return (
       <Screen title="AI coach" compactTitle onBack={() => goBack('/coaches')}>
-        <EmptyState icon="chatbubble-outline" title="AI coach is coming soon" body="A weekly plan, and a coach to ask about your game." />
+        <EmptyState icon="chatbubble-outline" title="AI coach is coming soon" body="A weekly plan, and a coach to ask about your game." action={wayOn.toCoaching} />
       </Screen>
     );
   }
@@ -169,7 +170,7 @@ export default function AiCoachRoute() {
       <Screen title="AI coach" compactTitle onBack={() => goBack('/coaches')}>
         <View style={introStyles.card}>
           {LESS_AI ? null : <View style={introStyles.mark}><Ionicons name="sparkles" size={20} color={colors.brand} /></View>}
-          <Text style={introStyles.title}>Two quick questions first</Text>
+          <Text style={introStyles.title}>A few quick questions first</Text>
           <Text style={introStyles.body}>How fit you are, how often you can play, and what you’re working toward. The coach plans your week around them.</Text>
           <Press accessibilityRole="button" onPress={() => { setLater(true); router.push({ pathname: '/onboarding', params: { from: 'coach', step: '3' } }); }} style={introStyles.go}>
             <Text style={introStyles.goText}>Start</Text>
@@ -575,7 +576,7 @@ function Train() {
                   >
                     <Text style={[styles.dayColLabel, open && { color: colors.brand }]}>{day.label.slice(0, 3)}</Text>
                     <BlockIcon icon={meta ? meta.icon : 'moon-outline'} size={18} color={meta ? colors[meta.tint] : colors.textFaint} />
-                    <Text numberOfLines={2} maxFontSizeMultiplier={TextScale.TITLE} style={[styles.dayColTitle, main ? wordFit(main.title, fontScale) : null]}>{day.restDay ? 'Rest' : main?.title}</Text>
+                    <Text numberOfLines={3} maxFontSizeMultiplier={TextScale.TITLE} style={[styles.dayColTitle, main ? wordFit(main.title, fontScale) : null]}>{day.restDay ? 'Rest' : main?.title}</Text>
                     {day.restDay ? null : <Text style={styles.dayColMinutes}>{duration(dayMinutes)}</Text>}
                   </Press>
                 );
@@ -755,7 +756,8 @@ const styleDefinitions = StyleSheet.create({
   dayColOpen: { backgroundColor: colors.brandDim },
   dayColRest: { backgroundColor: colors.bgElevated },
   dayColLabel: { ...typography.smallStrong, color: colors.textMuted },
-  dayColTitle: { ...typography.smallStrong, color: colors.text, lineHeight: 17, minHeight: 34 },
+  // Three lines at most, so "Groundstroke and footwork" is read whole; the days stay one height, their times on one line.
+  dayColTitle: { ...typography.smallStrong, color: colors.text, lineHeight: 17, minHeight: 34, flexGrow: 1 },
   dayColMinutes: { ...typography.caption, color: colors.textFaint, letterSpacing: 0 },
   dayCard: { gap: spacing.md, padding: spacing.lg, borderRadius: corner(20), backgroundColor: colors.surface },
   dayHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingBottom: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },

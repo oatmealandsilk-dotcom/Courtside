@@ -1,11 +1,11 @@
-import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 
 import { buttonShape, colors, font, radius, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
-import { withWebReach } from '@/components/WebHitSlop';
+import { PickBox, PickWords } from '@/components/PickEase';
+import { Press } from '@/components/Press';
 
 /**
  * The pieces of the no-boxes look (features/noBoxes): the website sign-up ask
@@ -47,10 +47,13 @@ export function InkButton({ label, onPress, onPressIn, tone = 'ink', small = fal
   const styles = useThemedStyles(styleDefinitions);
   const off = disabled || loading;
   const light = disabled && !loading;
+  const own = StyleSheet.flatten(style);
   // Words on a red button are read from the colours when drawing (theme's onDanger note: white is also a page colour).
   const labelColor = tone === 'danger' ? { color: colors.onDanger } : tone === 'brand' ? { color: colors.brandInk } : tone === 'quiet' ? { color: colors.text } : null;
   return (
-    <Pressable
+    <Press
+      dip
+      reach={false}
       ref={nativeRef}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
@@ -59,13 +62,15 @@ export function InkButton({ label, onPress, onPressIn, tone = 'ink', small = fal
       onPress={onPress}
       onPressIn={onPressIn}
       hitSlop={small ? buttonShape.smallSlop : 0}
-      style={({ pressed }) => [styles.ink, small ? styles.inkSmall : styles.inkFull, tone === 'danger' && styles.danger, tone === 'brand' && styles.green, tone === 'quiet' && styles.quiet, off && (light ? styles.lightOff : styles.off), pressed && styles.dip, style]}
+      style={[styles.ink, small ? styles.inkSmall : styles.inkFull, off && !light && styles.off, style, own?.backgroundColor ? styles.clear : null]}
     >
+      {/* Its fill, on a layer of its own under the word, so waiting to ready eases over instead of changing in one frame. */}
+      <PickBox pointerEvents="none" style={[styles.inkFill, { borderRadius: own?.borderRadius ?? (small ? radius.sm : radius.md) }, tone === 'danger' && styles.danger, tone === 'brand' && styles.green, tone === 'quiet' && styles.quiet, own?.backgroundColor ? { backgroundColor: own.backgroundColor } : null, light && styles.lightOff]} />
       {loading ? <ActivityIndicator size="small" color={tone === 'danger' ? colors.onDanger : tone === 'brand' ? colors.brandInk : tone === 'quiet' ? colors.text : colors.bg} /> : (
         // Two lines before it ever cuts a word off (a long label, a small phone, large text).
-        <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={2} style={[styles.inkText, small && styles.inkTextSmall, labelColor, light && styles.lightOffText]}>{label}</Text>
+        <PickWords maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={2} style={[styles.inkText, small && styles.inkTextSmall, labelColor, light && styles.lightOffText]}>{label}</PickWords>
       )}
-    </Pressable>
+    </Press>
   );
 }
 
@@ -89,7 +94,7 @@ export function TextAction({ label, onPress, onPressIn, tone = 'ink', small = fa
   const side = React.useContext(ActionsSide);
   const words = <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={2} style={[styles.linkText, small && styles.linkTextSmall, tone === 'muted' && styles.muted, tone === 'brand' && styles.brand, tone === 'danger' && styles.dangerText]}>{label}</Text>;
   return (
-    <Pressable
+    <Press
       ref={nativeRef}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
@@ -98,15 +103,15 @@ export function TextAction({ label, onPress, onPressIn, tone = 'ink', small = fa
       onPress={onPress}
       onPressIn={onPressIn}
       hitSlop={hitSlop}
-      style={({ pressed }) => [styles.link, small ? styles.linkSmall : styles.linkFull, side === 'start' && styles.linkFlush, disabled && styles.off, pressed && styles.pressed, style]}
+      style={[styles.link, small ? styles.linkSmall : styles.linkFull, side === 'start' && styles.linkFlush, disabled && styles.off, style]}
     >
-      {withWebReach(loading ? (
+      {loading ? (
         <View style={styles.linkBusy}>
           <ActivityIndicator size="small" color={tone === 'danger' ? colors.danger : tone === 'muted' ? colors.textMuted : tone === 'brand' ? colors.brand : colors.text} />
           {words}
         </View>
-      ) : words, hitSlop)}
-    </Pressable>
+      ) : words}
+    </Press>
   );
 }
 
@@ -298,13 +303,12 @@ export const plainText = {
 } as const;
 
 const styleDefinitions = StyleSheet.create({
-  pressed: { opacity: PRESS_DIM },
-  // A filled button shrinks slightly, as every other does (theme/press); only words and icons dim.
-  dip: { transform: [{ scale: PRESS_SHRINK }] },
   off: { opacity: 0.45 },
   lightOff: { backgroundColor: colors.surfaceAlt },
   lightOffText: { color: colors.textMuted },
-  ink: { flexShrink: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.text, ...buttonShape.curve },
+  ink: { flexShrink: 1, alignItems: 'center', justifyContent: 'center', ...buttonShape.curve },
+  inkFill: { ...StyleSheet.absoluteFill, backgroundColor: colors.text, ...buttonShape.curve },
+  clear: { backgroundColor: 'transparent' },
   inkFull: { minHeight: buttonShape.height, paddingHorizontal: spacing.xl, borderRadius: radius.md },
   inkSmall: { minHeight: buttonShape.smallHeight, paddingHorizontal: spacing.lg, borderRadius: radius.sm },
   danger: { backgroundColor: colors.danger },

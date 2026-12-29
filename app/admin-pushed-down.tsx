@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { AdminsOnly } from '@/components/AdminsOnly';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { TileCover } from '@/components/TileCover';
 import { Avatar, Button, EmptyState, Screen } from '@/components/ui';
@@ -41,11 +42,7 @@ export default function AdminPushedDown() {
   useFocusEffect(useCallback(() => { if (isAdmin) void load(); }, [isAdmin, load]));
 
   if (!currentUser?.isAdmin) {
-    return (
-      <Screen title="Pushed-down posts" compactTitle onBack={() => goBack()}>
-        <EmptyState icon="lock-closed-outline" title="Only admins can see this" />
-      </Screen>
-    );
+    return <AdminsOnly title="Pushed-down posts" />;
   }
 
   const undo = async (item: DemotedPost) => {

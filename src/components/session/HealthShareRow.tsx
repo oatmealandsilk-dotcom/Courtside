@@ -52,8 +52,8 @@ export function HealthShareRow({ activity, choice, onChoice, line = false, label
         >
           <View style={styles.lead}><Ionicons name="heart-outline" size={20} color={colors.textMuted} /></View>
           <View style={[styles.body, line && styles.line]}>
+            {/* How many are picked ("3 of 4") is for a screen reader only: beside Choose and the switch it was cut to "3 o…", and the line under this one names them. */}
             <Text style={styles.label} numberOfLines={2}>{label}</Text>
-            {summary ? <Text style={styles.value} numberOfLines={1}>{summary}</Text> : null}
           </View>
         </Pressable>
         <View style={[styles.side, line && styles.line]}>
@@ -81,7 +81,6 @@ const styleDefinitions = StyleSheet.create({
   side: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingLeft: spacing.sm },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   label: { ...typography.body, color: colors.text, flexShrink: 1 },
-  value: { ...typography.body, color: colors.textMuted },
   choose: { paddingVertical: 4 },
   chooseText: { ...font('600'), fontSize: 15, color: colors.brand },
   // Under the words, where they start.

@@ -163,7 +163,7 @@ export function PhotoStack({ photos, width = PHOTO_W, mine, tail, joinTop = fals
           onPress={() => press(i)}
           onLongPress={onHold}
           delayLongPress={320}
-          style={({ pressed }) => [styles.tile, { left: t.x, top: t.y, width: t.w, height: t.h }, pressed && styles.tilePressed]}
+          style={({ pressed }) => [styles.tile, { left: t.x, top: t.y, width: t.w, height: t.h }, failed && styles.tileFailed, pressed && styles.tilePressed]}
         >
           <ChatPhotoImage photo={photos[i]} recycleKey={idKey ? `${idKey}:${i}` : undefined} />
           {i === SHOWN - 1 && more > 0 ? (
@@ -439,6 +439,8 @@ const styleDefinitions = StyleSheet.create({
   joinMine: { borderTopRightRadius: 6 },
   joinTheirs: { borderTopLeftRadius: 6 },
   tile: { position: 'absolute', overflow: 'hidden', backgroundColor: colors.surfaceAlt },
+  // Not sent: the photo is dimmed, never the red mark on it.
+  tileFailed: { opacity: 0.6 },
   tilePressed: { transform: [{ scale: PRESS_SHRINK }] },
   more: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.42)', alignItems: 'center', justifyContent: 'center' },
   moreText: { ...font('600'), fontSize: 22, color: 'white', letterSpacing: -0.2 },
