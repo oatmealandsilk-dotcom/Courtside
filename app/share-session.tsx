@@ -441,7 +441,7 @@ export default function ShareSession() {
       else if (storyNoteOk(said)) { haptics.commit(); showToast({ title: said, icon: 'checkmark-circle-outline', long: said.length > 40 }); }
       else showToast({ title: 'That didn’t work', body: said, icon: 'alert-circle-outline', long: true });
     } catch (error) {
-      showToast({ title: 'That didn’t work', body: error instanceof Error && error.message ? error.message : 'The picture could not be made. Try again.', icon: 'alert-circle-outline', long: true });
+      showToast({ title: 'That didn’t work', body: error instanceof Error && error.message ? error.message : 'The picture couldn’t be made. Try again.', icon: 'alert-circle-outline', long: true });
     } finally {
       setBigCopy(false);
       setBusy(null);
@@ -456,7 +456,7 @@ export default function ShareSession() {
       // A photo picked is a photo wanted behind it.
       setPaint('photo');
     } catch {
-      showToast({ title: 'Your photos could not be opened', icon: 'alert-circle-outline' });
+      showToast({ title: 'Your photos couldn’t be opened', icon: 'alert-circle-outline' });
     }
   };
   choosePhotoRef.current = choosePhoto;

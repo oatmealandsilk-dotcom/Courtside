@@ -66,7 +66,7 @@ export default function ShareCardScreen() {
       else if (storyNoteOk(said)) { haptics.commit(); showToast({ title: said, icon: 'checkmark-circle-outline', long: said.length > 40 }); }
       else showToast({ title: 'That didn’t work', body: said, icon: 'alert-circle-outline', long: true });
     } catch (error) {
-      showToast({ title: 'That didn’t work', body: error instanceof Error && error.message ? error.message : 'The image could not be made. Try again.', icon: 'alert-circle-outline', long: true });
+      showToast({ title: 'That didn’t work', body: error instanceof Error && error.message ? error.message : 'The image couldn’t be made. Try again.', icon: 'alert-circle-outline', long: true });
     } finally {
       setBusy(null);
     }
