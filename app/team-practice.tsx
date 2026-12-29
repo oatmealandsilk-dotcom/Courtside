@@ -137,7 +137,10 @@ function WhosComing({ practice: p, group, onHere }: { practice: TeamPractice; gr
     return (
       <View key={x.id} style={styles.row}>
         <FaceLink userId={x.id} name={u.name}><Avatar grey name={u.name} seed={u.seed} uri={u.uri} size={40} /></FaceLink>
-        <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.name}>{u.name}</Text>
+        <View style={styles.who}>
+          <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.name}>{u.name}</Text>
+          {x.coming === false && x.why ? <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={3} style={styles.why}>{x.why}</Text> : null}
+        </View>
         {end}
       </View>
     );
@@ -181,10 +184,7 @@ function WhosComing({ practice: p, group, onHere }: { practice: TeamPractice; gr
         {cant.length ? (
           <View>
             <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.section}>Can’t come</Text>
-            {cant.map((x) => row(x, <>
-              {x.why ? <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={3} style={styles.why}>{x.why}</Text> : null}
-              {open ? pill(x, true) : null}
-            </>))}
+            {cant.map((x) => row(x, open ? pill(x, true) : null))}
           </View>
         ) : null}
 
@@ -340,8 +340,9 @@ const styleDefinitions = StyleSheet.create({
   sectionTight: { marginBottom: 0 },
   under: { marginBottom: spacing.xs },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 58 },
-  name: { ...typography.body, ...font('500'), color: colors.text, flex: 1, minWidth: 60 },
-  why: { ...typography.small, color: colors.textMuted, flexShrink: 1, maxWidth: '45%', textAlign: 'right' },
+  name: { ...typography.body, ...font('500'), color: colors.text },
+  who: { flex: 1, minWidth: 0, paddingVertical: 6 },
+  why: { ...typography.small, color: colors.textMuted },
   pills: { flexDirection: 'row', gap: spacing.sm },
   pill: { height: 38, paddingHorizontal: 15, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
   pillText: { ...typography.smallStrong, color: colors.text },

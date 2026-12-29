@@ -10,11 +10,13 @@ import { useApp } from '@/store/AppContext';
  * meanwhile), and once a minute while a page of them is open. `failed`: asked, and never read yet.
  */
 export function useTeamPractices(watch = false): { practices: TeamPractice[] | 'off' | undefined; failed: boolean; read: () => void } {
-  const { currentUserId, teamPractices, feedGroups, actions } = useApp();
+  const { currentUserId, teamPractices, feedGroups, feedGroupsOn, actions } = useApp();
   const [failed, setFailed] = useState(false);
   const focused = useIsFocused();
   const load = actions.loadTeamPractices;
   const read = () => { setFailed(false); void load().then((ok) => setFailed(!ok)); };
+  // Opened from a link: the group's own name comes with your groups.
+  useEffect(() => { if (currentUserId && feedGroupsOn === null) void actions.loadFeedGroups(); }, [currentUserId, feedGroupsOn]); // eslint-disable-line react-hooks/exhaustive-deps
   const groups = feedGroups.map((g) => `${g.id}:${g.members.length}`).join();
   useEffect(() => { if (currentUserId && focused) read(); }, [currentUserId, focused, groups]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
