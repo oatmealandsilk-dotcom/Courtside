@@ -126,7 +126,7 @@ export default function ChatDetails() {
   }, [addOnly, conversation?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!conversation) {
-    return <Screen title="Details" compactTitle onBack={() => goBack('/messages')}><EmptyState icon="chatbubbles-outline" title="This chat is gone" body="You may have left it." action={wayOn.toMessages} /></Screen>;
+    return <Screen title="Details" compactTitle onBack={() => goBack('/messages')}><EmptyState icon="chatbubbles-outline" title="This chat is gone" body="You may have left it, or it was removed." action={wayOn.toMessages} /></Screen>;
   }
   const group = isGroupChat(conversation);
   const muted = isMuted(conversation);
@@ -258,6 +258,7 @@ export default function ChatDetails() {
                   title: `Report ${first(other)}?`,
                   message: draft ? `A person at CourtSide will look at ${first(other)}’s profile. ${first(other)} isn’t told it was you.` : `A person at CourtSide will look at this chat. ${first(other)} isn’t told it was you.`,
                   confirmLabel: 'Report',
+                  destructive: true,
                   // Reported as the chat, naming them, so the admin can read it and act on it (Oct 5).
                   // The thanks only once it is filed; otherwise a note to try again.
                   // A chat with nothing in it yet isn't on the server: their profile is reported, as from their page.
@@ -399,6 +400,7 @@ export default function ChatDetails() {
     title: 'Report this group?',
     message: 'A person at CourtSide will look at it. Nobody in the group is told.',
     confirmLabel: 'Report',
+    destructive: true,
     onConfirm: () => { void actions.reportChat(conversation.id, 'group chat').then((filed) => showToast(filed ? { title: 'Thanks. A person will review this', icon: 'flag-outline' } : { title: 'Your report didn’t send', body: 'Check your connection and try again.', icon: 'alert-circle-outline' })); },
   });
   const removePhoto = () => confirm({

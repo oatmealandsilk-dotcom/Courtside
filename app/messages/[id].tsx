@@ -745,7 +745,7 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
   // Android's Back closes what is open over the typing bar before it leaves
   // the chat: the "+" tray, then an edit or a reply (as
   // Escape does on a computer). With none of them open, the chat closes.
-  // Every hook stays above the "Conversation not found" page below: the chat
+  // Every hook stays above the "This chat is gone" page below: the chat
   // can go while this screen is open (you block them, leave the group) or
   // arrive after it opened (an alert tapped at launch), and React needs the
   // same hooks on every draw, or the whole app falls over.
@@ -826,7 +826,7 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
             <Ionicons name="chevron-back" size={24} color={colors.text} />
           </Pressable>
         </View>
-        {gone ? <EmptyState inset title="Conversation not found" body="It may have been removed." action={wayOn.toMessages} />
+        {gone ? <EmptyState inset icon="chatbubbles-outline" title="This chat is gone" body="You may have left it, or it was removed." action={wayOn.toMessages} />
           : failed ? <EmptyState inset icon="cloud-offline-outline" title="This chat didn’t load" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { if (conversation) { person.retry(); return; } setSynced(null); setSyncTries((n) => n + 1); } }} />
           : <View style={styles.coming}><CourtSpinner /></View>}
       </View>
