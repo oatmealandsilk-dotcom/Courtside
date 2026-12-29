@@ -7,7 +7,7 @@ import { PracticeDaysAsk } from './PracticeDaysAsk';
 import { catchUpNow } from '@/theme/catchUp';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState, Platform, View, type GestureResponderEvent } from 'react-native';
-import { goBack, goHome, openedFromSetup, setRootNavigation } from '@/lib/goBack';
+import { goBack, goHome, openedFromSetup, setRootNavigation, takeEscape } from '@/lib/goBack';
 import { router, useGlobalSearchParams, useNavigationContainerRef, usePathname, useSegments } from 'expo-router';
 import { NavBar, useNavBarPrepare } from './NavBar';
 import { setInstantExit } from '@/features/navigation/instantExit';
@@ -183,7 +183,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       if (isTourOpen()) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
-      if (e.key === 'Escape' && SHEETS.has(pathname)) { e.preventDefault(); goBack('/'); return; }
+      if (e.key === 'Escape' && SHEETS.has(pathname)) { e.preventDefault(); if (!takeEscape()) goBack('/'); return; }
       if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && TAB_ORDER.includes(pathname) && !e.metaKey && !e.altKey) {
         const next = TAB_ORDER[TAB_ORDER.indexOf(pathname) + (e.key === 'ArrowRight' ? 1 : -1)];
         if (next) { e.preventDefault(); if (next === paths.discuss) askForCommunityMap(); noteTabSwitch(); router.navigate(next); }

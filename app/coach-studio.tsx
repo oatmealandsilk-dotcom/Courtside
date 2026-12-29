@@ -108,10 +108,11 @@ export default function CoachStudio() {
     const was = boxesFrom.current;
     boxesFrom.current = coach;
     if (!was || was === coach) return;
-    if (headline.trim() === was.headline.trim()) setHeadline(coach.headline);
-    if (credentialList(credentials).join('\n') === credentialList(was.credentials.join('\n')).join('\n')) setCredentials(coach.credentials.join('\n'));
+    // Only what is new in it: a box is never written over with the words it has, less the space or line just typed.
+    if (coach.headline !== was.headline && headline.trim() === was.headline.trim()) setHeadline(coach.headline);
+    if (coach.credentials.join('\n') !== was.credentials.join('\n') && credentialList(credentials).join('\n') === credentialList(was.credentials.join('\n')).join('\n')) setCredentials(coach.credentials.join('\n'));
     if ([...specialties].sort().join() === [...was.specialties].sort().join()) setSpecialties(coach.specialties);
-    if (yearsNumber(years) === yearsNumber(String(was.yearsCoaching))) setYears(coach.yearsCoaching ? String(coach.yearsCoaching) : '');
+    if (coach.yearsCoaching !== was.yearsCoaching && yearsNumber(years) === yearsNumber(String(was.yearsCoaching))) setYears(coach.yearsCoaching ? String(coach.yearsCoaching) : '');
     if (reply === was.responseTimeHours) setReply(coach.responseTimeHours);
   }, [coach]); // eslint-disable-line react-hooks/exhaustive-deps
 

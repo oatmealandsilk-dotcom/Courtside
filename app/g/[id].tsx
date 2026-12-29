@@ -35,6 +35,7 @@ import { confirm, confirmAfterMenu } from '@/lib/confirm';
 import { PICTURE_BUTTON } from '@/lib/spoken';
 import { PaneFade } from '@/components/PickEase';
 import { goBack } from '@/lib/goBack';
+import { routeId } from '@/lib/routeId';
 import { wayOn } from '@/lib/wayOn';
 import { publicRoute } from '@/features/share/publicRoute';
 import { notKnownAdult } from '@/features/players/age';
@@ -75,7 +76,7 @@ const SETTLE = Easing.bezier(0.22, 0.61, 0.36, 1);
 
 function GroupPage() {
   const styles = useThemedStyles(styleDefinitions);
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const id = routeId(useLocalSearchParams<{ id: string }>().id);
   const { feedGroups, feedGroupsAsked, feedGroupInvites, users, currentUser, currentUserId, conversations, messages, hitRequests, followingIds, blockedIds, mutedIds, seeing, actions } = useApp();
   // Its week and streak (features/practiceGroup), once the database has them.
   const practice = usePracticeGroup();

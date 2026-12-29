@@ -2,7 +2,7 @@
 --
 -- NOT APPLIED: needs the owner's OK. Run it in the Supabase SQL editor as one piece. All-or-nothing, and safe to run more
 -- than once. Undo: supabase/rollback/287_undo.sql. Needs the steps up to 283. It does not matter whether 285 is in, but if 285
--- runs after this, run this again (for number 6). If a step that made one of the functions named below is ever run again after
+-- runs after this, run this again (for number 5). If a step that made one of the functions named below is ever run again after
 -- this, run this again too.
 --
 -- In plain words:
@@ -11,28 +11,25 @@
 --      as the phone apps before 283 say when you leave it. By the rules for joining that chat (283), and only for someone
 --      known to be an adult: anyone else still joins with their own tap. Adding people who aren't in the group stays
 --      refused, with the same word ('linked_group').
---   3. Starting a group can carry an id the app picked (p_wanted). Asked again with the same id, because the first answer
---      never arrived, it answers with the group already made. Without an id everything is as before.
---   4. The like alert that waits an hour counts only likes still there, on something still up, from people not blocked. With
+--   3. The like alert that waits an hour counts only likes still there, on something still up, from people not blocked. With
 --      none left, nothing is sent.
---   5. Three alerts say what happened as the Notifications page does: "mentioned you in a thread", "shared your thread",
+--   4. Three alerts say what happened as the Notifications page does: "mentioned you in a thread", "shared your thread",
 --      "liked your comment". Every version of the app opens the same page from them as before.
---   6. A hit's time in an alert reads "1:00pm", as in the app.
---   7. Whoever invited a new player hears once that they joined, not again as someone new in their town.
---   8. A new coach's headline, taken from their application, ends at a sentence or a word.
---   9. A coach application is answered once. Approving one closes the same person's other open ones, with no second alert.
---  10. Declining a rating can name the scale, number and link the admin was shown, and then only that one is declined, as
+--   5. A hit's time in an alert reads "1:00pm", as in the app.
+--   6. Whoever invited a new player hears once that they joined, not again as someone new in their town.
+--   7. A new coach's headline, taken from their application, ends at a sentence or a word.
+--   8. A coach application is answered once. Approving one closes the same person's other open ones, with no second alert.
+--   9. Declining a rating can name the scale, number and link the admin was shown, and then only that one is declined, as
 --      approving does. Without them it is as before.
---  11. Links: a sign-up is kept by its day, so the first day of "7 days" and "30 days" now counts whole.
---  12. A shared profile's and court's count of open hits leaves out full ones and ones for a group only.
---  13. A shared hit with its last spot saved for someone says so (spotsSaved), and is not just full.
---  14. An invite link from before a change of username still says who sent it, as its credit already did (claim_referral).
---  15. "Your players": a suspended player is not shown as counted, as in the earnings.
+--  10. Links: a sign-up is kept by its day, so the first day of "7 days" and "30 days" now counts whole.
+--  11. A shared profile's and court's count of open hits leaves out full ones and ones for a group only.
+--  12. A shared hit with its last spot saved for someone says so (spotsSaved), and is not just full.
+--  13. "Your players": a suspended player is not shown as counted, as in the earnings.
 --
--- What changes, by name: typing_topic_ok, add_group_members, create_feed_group, push_for_notification, send_like_bundles,
+-- What changes, by name: typing_topic_ok, add_group_members, push_for_notification, send_like_bundles,
 -- hit_when (both), post_repeat_hits, notify_joined_nearby, notify_coach_application, approve_coach, reject_coach,
--- admin_link_stats, share_preview and my_invitees; and start_feed_group and decline_rating, which get more choices at their
--- end (the calls without them still work). New, for the server alone: private.like_stands, liked_a_comment and short_line.
+-- admin_link_stats, share_preview and my_invitees; and decline_rating, which gets more choices at its end (the calls without
+-- them still work). New, for the server alone: private.like_stands, liked_a_comment and short_line.
 -- Who may call each of them stays as it is. No saved row is touched.
 
 begin;
@@ -42,14 +39,10 @@ do $$
 begin
   if to_regprocedure('public.typing_topic_ok(text, boolean)') is null
      or to_regprocedure('public.put_in_group_chat(uuid, uuid, boolean, boolean, boolean)') is null
-     or to_regprocedure('public.create_feed_group(text, text, boolean)') is null
-     or to_regprocedure('public.lock_feed_groups_of(uuid)') is null
-     or to_regprocedure('public.feed_group_emoji_ok(text)') is null
      or to_regprocedure('private.send_like_bundles(timestamptz, boolean)') is null
      or to_regprocedure('public.admin_link_stats(integer)') is null
      or to_regprocedure('public.approve_rating(uuid, text, numeric)') is null
-     or to_regprocedure('public.hit_saved_spots(uuid)') is null
-     or to_regclass('public.handle_history') is null then
+     or to_regprocedure('public.hit_saved_spots(uuid)') is null then
     raise exception 'Migration 287 stopped before changing anything: something it needs is missing. Run the steps up to 283 first.';
   end if;
 end $$;
@@ -80,7 +73,7 @@ end $$;
 revoke all on function public.typing_topic_ok(text, boolean) from public, anon;
 grant execute on function public.typing_topic_ok(text, boolean) to authenticated;
 
--- ------------------------------------------------------------------ the new pieces, for numbers 4, 5 and 8
+-- ------------------------------------------------------------------ the new pieces, for numbers 3, 4 and 7
 -- Whether what a like was about is still up, and the like still there: on the thing itself, or on the recipient's comment
 -- under it. Anything it can't tell counts as there, so no alert is lost to a doubt.
 create or replace function private.like_stands(recipient uuid, actor uuid, p_kind text, p_id text) returns boolean
@@ -140,7 +133,7 @@ language sql immutable set search_path = public as $$
 $$;
 revoke all on function private.short_line(text, integer) from public, anon, authenticated;
 
--- ------------------------------------------------------------------ 2 to 15. a few words in the functions there are
+-- ------------------------------------------------------------------ 2 to 13. a few words in the functions there are
 -- Each row: the function, the words in it now, the words it has after. 287_undo.sql has the same list, the other way round.
 do $$
 declare
@@ -174,10 +167,6 @@ begin$a$],
       perform public.put_in_group_chat(linked, n, false, false, true);
     end loop;
   end if;$a$],
-    ['public.create_feed_group(text, text, boolean)', $a$  insert into public.feed_groups (name, description, ask_to_join, created_by)
-    values (v_name, $a$, $a$  -- (287) The id start_feed_group was asked for, if any.
-  insert into public.feed_groups (id, name, description, ask_to_join, created_by)
-    values (coalesce(nullif(current_setting('courtside.group_wanted', true), '')::uuid, gen_random_uuid()), v_name, $a$],
     ['private.send_like_bundles(timestamptz, boolean)', $a$n.created_at > r.sent_at and n.created_at <= p_now
        order by$a$, $a$n.created_at > r.sent_at and n.created_at <= p_now
          and private.like_stands(n.user_id, n.actor_id, r.t_kind, r.t_id) -- (287)
@@ -235,12 +224,6 @@ $a$],
     ['public.share_preview(text, text)', $a$        'spotsLeft', greatest(h.spots - joined - public.hit_saved_spots(h.id), 0),$a$, $a$        'spotsLeft', greatest(h.spots - joined - public.hit_saved_spots(h.id), 0),
         -- (287) None left, and this many of them only saved for someone.
         'spotsSaved', case when h.spots - joined - public.hit_saved_spots(h.id) <= 0 then nullif(public.hit_saved_spots(h.id), 0) end,$a$],
-    ['public.share_preview(text, text)', $a$    select * into pr from public.profiles where handle = lower(btrim(coalesce(p_id, '')));$a$, $a$    select * into pr from public.profiles where handle = lower(btrim(coalesce(p_id, '')));
-    -- (287) A username they have changed since: whoever had it last, as claim_referral finds them.
-    if pr.id is null then
-      select x.* into pr from public.handle_history was join public.profiles x on x.id = was.user_id
-       where was.handle = lower(btrim(coalesce(p_id, ''))) order by was.released_at desc limit 1;
-    end if;$a$],
     ['public.my_invitees()', $a$           q.qualified_at
 $a$, $a$           -- (287) Suspended: not counted, as in invite_counts.
            case when p.suspended_at is null then q.qualified_at end as qualified_at
@@ -261,43 +244,7 @@ begin
   end loop;
 end $$;
 
--- 73's start_feed_group with one more choice at its end. The one without it goes, or a call would fit both.
-drop function if exists public.start_feed_group(text, text, boolean, boolean, text, text);
-create or replace function public.start_feed_group(p_name text, p_description text default null, p_ask boolean default false,
-  p_discoverable boolean default true, p_color text default null, p_emoji text default null, p_wanted uuid default null)
-returns uuid language plpgsql security definer set search_path = public as $$
-declare
-  v_color text := nullif(btrim(coalesce(p_color, '')), '');
-  v_emoji text := nullif(btrim(coalesce(p_emoji, '')), '');
-  v_wanted uuid := p_wanted;
-  v_id uuid;
-begin
-  if auth.uid() is null then raise exception 'not signed in'; end if;
-  if not public.feed_group_color_ok(v_color) or not public.feed_group_emoji_ok(v_emoji) then
-    raise exception 'bad_look';
-  end if;
-  if v_wanted is not null then
-    -- One start at a time for each person (the lock create_feed_group takes), so asked twice at once it is still one group.
-    perform public.lock_feed_groups_of(auth.uid());
-    if exists (select 1 from public.feed_groups g join public.feed_group_members m on m.group_id = g.id and m.user_id = auth.uid()
-               where g.id = v_wanted and g.created_by = auth.uid()) then
-      return v_wanted;
-    end if;
-    -- Taken by any other group: a new id, which is what the answer says.
-    if exists (select 1 from public.feed_groups g where g.id = v_wanted) then v_wanted := null; end if;
-  end if;
-  perform set_config('courtside.group_wanted', coalesce(v_wanted::text, ''), true);
-  v_id := public.create_feed_group(p_name, p_description, p_ask);
-  perform set_config('courtside.group_wanted', '', true);
-  update public.feed_groups
-    set discoverable = coalesce(p_discoverable, true), look_color = v_color, look_emoji = v_emoji
-    where id = v_id;
-  return v_id;
-end $$;
-revoke all on function public.start_feed_group(text, text, boolean, boolean, text, text, uuid) from public, anon, authenticated;
-grant execute on function public.start_feed_group(text, text, boolean, boolean, text, text, uuid) to authenticated, service_role;
-
--- ------------------------------------------------------------------ 10. declining a rating, only the one shown
+-- ------------------------------------------------------------------ 9. declining a rating, only the one shown
 -- 241's decline_rating with three more choices at its end. The one without them goes, or a call would fit both.
 drop function if exists public.decline_rating(uuid, text);
 create or replace function public.decline_rating(p_user uuid, p_note text default null, p_system text default null, p_rating numeric default null, p_link text default null)
@@ -318,9 +265,8 @@ commit;
 
 notify pgrst, 'reload schema';
 
--- Afterwards, a read-only check: expect true, false, 1, 1, and a time written like 1:00pm.
--- select has_function_privilege('authenticated', 'public.start_feed_group(text, text, boolean, boolean, text, text, uuid)', 'execute'),
---        has_function_privilege('anon', 'public.start_feed_group(text, text, boolean, boolean, text, text, uuid)', 'execute'),
---        (select count(*) from pg_proc where pronamespace = 'public'::regnamespace and proname = 'start_feed_group'),
+-- Afterwards, a read-only check: expect true, false, 1, and a time written like 1:00pm.
+-- select has_function_privilege('authenticated', 'public.decline_rating(uuid, text, text, numeric, text)', 'execute'),
+--        has_function_privilege('anon', 'public.decline_rating(uuid, text, text, numeric, text)', 'execute'),
 --        (select count(*) from pg_proc where pronamespace = 'public'::regnamespace and proname = 'decline_rating'),
 --        public.hit_when(now() + interval '1 day', '{}');

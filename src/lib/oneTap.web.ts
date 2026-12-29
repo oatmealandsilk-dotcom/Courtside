@@ -26,5 +26,8 @@ export function noteOpened(ms = SECOND_TAP_MS) {
   letGo = setTimeout(() => window.removeEventListener('click', keep, true), ms + LATE_MS);
 }
 
+/** Something that guards itself against a second tap has come up over the page (a question: ConfirmHost): its answers are heard. */
+export function endHold() { until = 0; }
+
 /** Nothing for the app's outermost view to do here. */
 export const SECOND_TAP_TOUCHES = {};

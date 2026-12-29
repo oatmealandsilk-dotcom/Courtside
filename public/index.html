@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
-    <!-- Four small things iPhones before iOS 15.4 do not have and the app uses: without them it did not open there. -->
+    <!-- Five small things iPhones before iOS 15.4 do not have and the app uses: without them it did not open, or could not post, there. -->
     <script>
       (function () {
         function add(on, name, fn) { if (!on[name]) Object.defineProperty(on, name, { value: fn, writable: true, configurable: true }); }
@@ -14,6 +14,12 @@
         add(Array.prototype, 'findLastIndex', function (test, self) { for (var i = this.length - 1; i >= 0; i--) if (test.call(self, this[i], i, this)) return i; return -1; });
         add(Array.prototype, 'findLast', function (test, self) { return this[this.findLastIndex(test, self)]; });
         add(Object, 'hasOwn', function (on, key) { return Object.prototype.hasOwnProperty.call(on, key); });
+        if (window.crypto && crypto.getRandomValues) add(crypto, 'randomUUID', function () {
+          var b = crypto.getRandomValues(new Uint8Array(16)), h = '';
+          b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
+          for (var i = 0; i < 16; i++) h += (i === 4 || i === 6 || i === 8 || i === 10 ? '-' : '') + (b[i] + 256).toString(16).slice(1);
+          return h;
+        });
       })();
     </script>
     <!-- viewport-fit=cover lets a phone browser report the notch and home bar, so the app keeps clear of them. -->

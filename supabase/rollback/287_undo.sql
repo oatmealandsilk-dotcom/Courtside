@@ -1,5 +1,5 @@
--- Undo 287: the functions it changed read exactly as before, and starting a group takes no id again, nor declining a rating
--- what the admin was shown (an app that sends them is told there is no such function, and asks without them). No row is touched: whoever was added back to a chat stays in it.
+-- Undo 287: the functions it changed read exactly as before, and declining a rating no longer takes what the admin was shown
+-- (an app that sends it is told there is no such function, and asks without it). No row is touched: whoever was added back to a chat stays in it.
 -- All-or-nothing, and safe to run more than once. It does not matter whether 285 is in.
 begin;
 set local lock_timeout = '5s';
@@ -10,12 +10,6 @@ declare
            case when p.suspended_at is null then q.qualified_at end as qualified_at
 $a$, $a$           q.qualified_at
 $a$],
-    ['public.share_preview(text, text)', $a$    select * into pr from public.profiles where handle = lower(btrim(coalesce(p_id, '')));
-    -- (287) A username they have changed since: whoever had it last, as claim_referral finds them.
-    if pr.id is null then
-      select x.* into pr from public.handle_history was join public.profiles x on x.id = was.user_id
-       where was.handle = lower(btrim(coalesce(p_id, ''))) order by was.released_at desc limit 1;
-    end if;$a$, $a$    select * into pr from public.profiles where handle = lower(btrim(coalesce(p_id, '')));$a$],
     ['public.share_preview(text, text)', $a$        'spotsLeft', greatest(h.spots - joined - public.hit_saved_spots(h.id), 0),
         -- (287) None left, and this many of them only saved for someone.
         'spotsSaved', case when h.spots - joined - public.hit_saved_spots(h.id) <= 0 then nullif(public.hit_saved_spots(h.id), 0) end,$a$, $a$        'spotsLeft', greatest(h.spots - joined - public.hit_saved_spots(h.id), 0),$a$],
@@ -73,10 +67,6 @@ $a$],
          and private.like_stands(n.user_id, n.actor_id, r.t_kind, r.t_id) -- (287)
        order by$a$, $a$n.created_at > r.sent_at and n.created_at <= p_now
        order by$a$],
-    ['public.create_feed_group(text, text, boolean)', $a$  -- (287) The id start_feed_group was asked for, if any.
-  insert into public.feed_groups (id, name, description, ask_to_join, created_by)
-    values (coalesce(nullif(current_setting('courtside.group_wanted', true), '')::uuid, gen_random_uuid()), v_name, $a$, $a$  insert into public.feed_groups (name, description, ask_to_join, created_by)
-    values (v_name, $a$],
     ['public.add_group_members(uuid, uuid[])', $a$  if linked is null then
     insert into public.conversation_members (conversation_id, user_id, role, added_by)
       select conv, x, 'member', me from unnest(newcomers) x
@@ -111,7 +101,7 @@ begin$a$]
   i int;
 begin
   -- Already undone: nothing to do.
-  if to_regprocedure('public.start_feed_group(text, text, boolean, boolean, text, text, uuid)') is null then return; end if;
+  if to_regprocedure('public.decline_rating(uuid, text, text, numeric, text)') is null then return; end if;
   for i in 1 .. array_length(edits, 1) loop
     -- 285's: gone with 285, or back to its own words if 285 was run again after 287.
     continue when edits[i][1] like 'private.hit_when(%' and (to_regprocedure(edits[i][1]) is null or position(edits[i][2] in pg_get_functiondef(edits[i][1]::regprocedure)) = 0);
@@ -146,29 +136,6 @@ begin
   end if;
   return false;
 end $$;
-
--- 73's start_feed_group, as it was.
-drop function if exists public.start_feed_group(text, text, boolean, boolean, text, text, uuid);
-create or replace function public.start_feed_group(p_name text, p_description text default null, p_ask boolean default false,
-  p_discoverable boolean default true, p_color text default null, p_emoji text default null)
-returns uuid language plpgsql security definer set search_path = public as $$
-declare
-  v_color text := nullif(btrim(coalesce(p_color, '')), '');
-  v_emoji text := nullif(btrim(coalesce(p_emoji, '')), '');
-  v_id uuid;
-begin
-  if auth.uid() is null then raise exception 'not signed in'; end if;
-  if not public.feed_group_color_ok(v_color) or not public.feed_group_emoji_ok(v_emoji) then
-    raise exception 'bad_look';
-  end if;
-  v_id := public.create_feed_group(p_name, p_description, p_ask);
-  update public.feed_groups
-    set discoverable = coalesce(p_discoverable, true), look_color = v_color, look_emoji = v_emoji
-    where id = v_id;
-  return v_id;
-end $$;
-revoke all on function public.start_feed_group(text, text, boolean, boolean, text, text) from public, anon, authenticated;
-grant execute on function public.start_feed_group(text, text, boolean, boolean, text, text) to authenticated, service_role;
 
 -- 241's decline_rating, as it was.
 drop function if exists public.decline_rating(uuid, text, text, numeric, text);

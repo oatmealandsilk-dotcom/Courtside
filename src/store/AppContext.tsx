@@ -34,10 +34,10 @@ import { clearCardShots, dropPeopleShots, forgetPlaces } from '@/components/map/
 import { useToday } from '@/components/tennis/month/useDays';
 import { clearSnapshot, markSnapshotOpened, markSnapshotOpening, readMapCopy, readSnapshot, saveMapCopy, saveSnapshot, snapshotFailedBefore } from '@/data/snapshot';
 import { comingBack } from '@/store/comingBack';
-import { Doing, coachThreadOver, copiedDrafts, heldNow, keepDoneHere, settleCopied, type Held } from '@/store/sinceLoad';
+import { Doing, SENT_AGAIN_MS, coachThreadOver, copiedDrafts, heldNow, keepDoneHere, settleCopied, type Held } from '@/store/sinceLoad';
 import { forgetAccount, listSavedAccounts, rememberAccount, type SavedAccount } from '@/features/accounts/savedAccounts';
 import { isAuthRetryableFetchError } from '@supabase/supabase-js';
-import { gaveUpWaiting, isSupabaseConfigured, storedLoginId, supabase } from '@/lib/supabase';
+import { gaveUpWaiting, isSupabaseConfigured, READ_LIMIT_MS, storedLoginId, supabase } from '@/lib/supabase';
 import { markMessagesOpened } from '@/features/messaging/readReceipts';
 import { GROUP_CAP, MAX_PINNED_CHATS, chatLockNote, eventText, findDirectChat, groupName, isDirectChat, isGroupAdmin, isGroupChat, named } from '@/features/messages/groupRules';
 import { heardMessage, heardUnsent } from '@/features/messages/incoming';
@@ -3646,14 +3646,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const run = settingsLine.current.then(async () => {
       const was = known() ?? atCall;
       if (!was) return false;
-      settingsTried.current = [...was.slice(1).filter((x) => x.json !== now), { who: me, json: now }];
+      // (Not for an account that has left the phone by its turn: what it sent is nothing to go by at its next log in.)
+      if (settingsKept.current?.who === me) settingsTried.current = [...was.slice(1).filter((x) => x.json !== now), { who: me, json: now }];
       const ok = await remote.saveUserState(me, settingsRow(s), was.map((x) => settingsRowAt(s, x.json))).catch(() => false);
       // Only now is it known to be there.
       if (ok && settingsKept.current?.who === me) settingsKept.current = { who: me, json: now };
       if (ok) settingsTried.current = settingsTried.current.filter((x) => x.who !== me);
       return ok;
     });
-    settingsLine.current = run;
+    // The next one waits for its answer, but not for ever: a save has no limit of its own, and one lost on a dead connection
+    // would hold back every change after it (a block, say). It counts among the tried ones meanwhile.
+    settingsLine.current = Promise.race([run, new Promise((r) => { setTimeout(r, READ_LIMIT_MS); })]);
     return run;
   };
   const settingsToSend = (me: ID | null) => !!me && settingsSeen.current?.who === me && settingsSeen.current.json === '';
@@ -3710,7 +3713,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [landSettings]);
   useEffect(() => {
     // Signed out: whoever signs in next (the same account too) starts from what it loads, not from this.
-    if (!currentUserForLive) { settingsSeen.current = null; settingsRead.current = null; settingsKept.current = null; restSettings(); return undefined; }
+    if (!currentUserForLive) { settingsSeen.current = null; settingsRead.current = null; settingsKept.current = null; settingsTried.current = []; restSettings(); return undefined; }
     if (!isSupabaseConfigured || !remoteLoaded || !UUID.test(currentUserForLive)) return undefined;
     if (settingsSeen.current?.who !== currentUserForLive) { settingsSeen.current = { who: currentUserForLive, json: settingsNow }; return undefined; }
     if (settingsSeen.current.json === settingsNow) return undefined;
@@ -4302,6 +4305,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       if (event === 'SIGNED_OUT') {
         loginEnded.current += 1;
+        // Ended from another device and heard of only now, by its renewal being refused (endedElsewhere asks while it still
+        // holds): the saved copy goes here too. (A log out made here has seen to it already.)
+        const was = stateRef.current.currentUserId;
+        if (was) dropCopy(was);
         // Logged out in another tab: the saved logins are as that tab left them.
         if (Platform.OS === 'web') void listSavedAccounts().then((savedAccounts) => { if (!cancelled) setState(withAccounts(savedAccounts)); });
         // Truly signed out (the session was ended, here or from another phone): this
@@ -6666,7 +6673,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const had = unsureSends.current.get(key);
     unsureSends.current.delete(key);
     // (Not one deleted, left or called off here since: that one is over with.)
-    const again = had && Date.now() - had.at < 3_600_000 && !doing.current.touched(had.at).has(`gone:${had.id}`);
+    const again = had && Date.now() - had.at < SENT_AGAIN_MS && !doing.current.touched(had.at).has(`gone:${had.id}`);
     const id = again ? had.id : nextId(prefix);
     return { id, unsure: () => { unsureSends.current.set(key, { id, at: Date.now() }); } };
   };
@@ -7946,7 +7953,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
             // Refused for its words (migration 117; the toast says why), or not saved at all
             // (offline, say): it comes off the thread again, and the box gets the words back.
             refused = r;
-            if (r === 'failed') send.unsure();
+            // (Deleted while it went up: the same words sent later are a new reply, never this one again.)
+            if (r === 'failed' && !deleted()) send.unsure();
             if (!deleted()) { takeBack(); if (r === 'failed') didntPost(); }
             return false;
           }

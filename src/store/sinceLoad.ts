@@ -42,6 +42,9 @@ export interface HereState {
 /** How long a save with no answer still counts as on its way. Past it (a dead connection), the server's word stands. */
 const ON_ITS_WAY_MS = 2 * 60_000;
 
+/** How long something whose save had no clear answer goes again under the same id (AppContext's sendAs). */
+export const SENT_AGAIN_MS = 60 * 60_000;
+
 /**
  * The saves of hearts, follows, votes, deletes and the like, by what they
  * are about ("like:<post id>"): which are on their way right now, and when
@@ -82,8 +85,8 @@ export class Doing {
     const out = new Set<string>();
     for (const [key, note] of this.notes) {
       if ((note.open > 0 && now - note.started < ON_ITS_WAY_MS) || (note.done && note.done >= since)) out.add(key);
-      // Done long ago: no load still running set off before it.
-      else if (note.open <= 0 && now - note.done > 10 * 60_000) this.notes.delete(key);
+      // Done long ago: no load still running set off before it, and nothing goes again under its id (SENT_AGAIN_MS).
+      else if (note.open <= 0 && now - note.done > SENT_AGAIN_MS + 60_000) this.notes.delete(key);
     }
     return out;
   }

@@ -1,7 +1,7 @@
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, ActionSheetIOS, Keyboard, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { noteOpened } from '@/lib/oneTap';
+import { endHold, noteOpened } from '@/lib/oneTap';
 import { useModalOpenWhile } from '@/lib/modalOpen';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { FullWindowOverlay } from 'react-native-screens';
@@ -61,6 +61,8 @@ const APPLE_TWICE_MS = 1000;
 const CATCH_MS = 300;
 /** The host's own way to put the cover up (catchSecondTap). */
 let startCatch: ((ms: number) => void) | null = null;
+/** Whether a question is up now. */
+let isAsking: (() => boolean) | null = null;
 
 /**
  * A menu's row was tapped and its sheet is leaving (MenuSheet): the same invisible cover takes the second tap of a double
@@ -69,7 +71,8 @@ let startCatch: ((ms: number) => void) | null = null;
  */
 export function catchSecondTap(leavingMs = 0) {
   // A browser still building the next page can hear that tap once the cover has gone, so it is kept by its own time too.
-  if (Platform.OS === 'web') noteOpened(leavingMs + CATCH_MS);
+  // (Not when the row has asked a question: that card lets a second tap go itself, and a quick answer to it counts.)
+  if (Platform.OS === 'web' && !isAsking?.()) noteOpened(leavingMs + CATCH_MS);
   startCatch?.(leavingMs + CATCH_MS);
 }
 const TITLE_ID = 'courtside-confirm-title';
@@ -157,6 +160,7 @@ export function ConfirmHost() {
     live.current = next;
     openedAt.current = Date.now();
     touchAt.current = 0; // a touch begun on the card before this question is not an answer to it
+    if (Platform.OS === 'web') endHold();
     setRequest(next);
   };
 
@@ -189,9 +193,11 @@ export function ConfirmHost() {
       },
     });
     startCatch = catchFor;
+    isAsking = () => !!live.current;
     return () => {
       setConfirmHost(null);
       startCatch = null;
+      isAsking = null;
       if (catchTimer.current) clearTimeout(catchTimer.current);
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps

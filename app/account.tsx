@@ -266,7 +266,7 @@ export default function AccountCentre() {
             ) : null}
             {shownSheet === 'email' ? (
               <>
-                <SheetTitle title="Change email" line="We send a link to the new address. If your old address gets one too, tap both: the change needs each of them." lines={2} onClose={() => setSheet(null)} />
+                <SheetTitle title="Change email" line="We send a link to the new address. If your old address gets one too, tap both: the change needs each of them." lines={3} onClose={() => setSheet(null)} />
                 <View style={styles.sheetBody}>
                   <Field soft value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" placeholder="New email" />
                   {error ? <Text style={styles.error}>{error}</Text> : null}

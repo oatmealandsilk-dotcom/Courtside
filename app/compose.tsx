@@ -80,7 +80,7 @@ import { getPosition } from '@/lib/geo';
 import type { TaggedCourt } from '@/data/types';
 import { buttonShape, colors, radius, spacing, typography, font, TextScale } from '@/theme';
 import { challengeFor } from '@/features/challenge/weekly';
-import { goHome, useBrowserBack } from '@/lib/goBack';
+import { goHome, useBrowserBack, useEscapeStep } from '@/lib/goBack';
 import { askDiscoverPosts } from '@/features/navigation/discussionsTab';
 import { DISCOVER } from '@/features/community/communityMapLook';
 import { WEB_DISCOVER } from '@/features/feed/webNewFeed';
@@ -473,6 +473,8 @@ function Compose() {
   // asks "Discard post?". Without it Back threw the whole post away at once.
   const stageBack = useRef<() => boolean>(() => false);
   useAndroidBack(() => stageBack.current());
+  // Escape on a computer too.
+  useEscapeStep(() => stageBack.current());
   // The website: the browser's Back (Android's back gesture there, Safari's edge swipe) takes the same step back once a
   // photo is picked (the photos, the post), so one habit-swipe never throws the photos and words away. A session's post
   // with words, a title or a photo added and not saved asks "Discard post?" first, as its ×. Nothing picked or added,
