@@ -92,6 +92,8 @@ import { NextHit } from '@/features/hits/NextHit';
 import { nextHitIn } from '@/features/hits/nextHit';
 import { readGroupInvite } from '@/features/groups/inviteMessage';
 import { Slide, TimeAnchor, TimeSwipeArea } from '@/features/messages/MessageTimes';
+import { PageSwipeBack } from '@/components/PageSwipeBack';
+import { lockPageSwipe } from '@/features/navigation/swipeLock';
 import { SwipeReply } from '@/features/messages/SwipeReply';
 import { buildRows, keepRows, type Gap, type ThreadRow } from '@/features/messages/threadRows';
 import {
@@ -262,8 +264,22 @@ const askedPosts = new Set<string>();
  * only when something of its own changes (Messages' and WhatsApp's way):
  * typing redraws only the box, and a new message only its own row and the
  * one it joins.
+ *
+ * A drag to the right from anywhere but a message closes the chat, as
+ * Instagram's does (Dec 28, Robert; PageSwipeBack): on a message it answers
+ * it (SwipeReply), and on the box at the bottom it stays the box's.
  */
 export default function Thread() {
+  // A menu or a photo is open over the chat: the page leaves every drag alone.
+  const stand = useSharedValue(false);
+  return (
+    <PageSwipeBack onBack={() => goBack('/messages')} standDown={stand}>
+      <ThreadBody stand={stand} />
+    </PageSwipeBack>
+  );
+}
+
+function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
   const styles = useThemedStyles(styleDefinitions);
   const { id: routeId } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
@@ -289,6 +305,10 @@ export default function Thread() {
   const photosOn = useChatPhotosReady();
   // Holding a message opens its menu over the chat; Edit puts its words back in the box.
   const [menu, setMenu] = useState<MenuTarget | null>(null);
+  const covered = !!menu || !!viewing;
+  useEffect(() => { stand.value = covered; }, [stand, covered]);
+  // Left with a finger still on the box: its hold on the page's swipe goes too.
+  useEffect(() => () => lockPageSwipe(false), []);
   const [editing, setEditing] = useState<Message | null>(null);
   // What was in the box when Edit filled it with a message's words: it comes back when the edit ends.
   const draftBeforeEdit = useRef<string | null>(null);
@@ -1361,7 +1381,7 @@ export default function Thread() {
       ) : null}
 
       {/* The bar and what sits on it. The messages soften away behind it rather than ending at a hard line. */}
-      <View style={styles.dock}>
+      <View style={styles.dock} onTouchStart={() => lockPageSwipe(true)} onTouchEnd={() => lockPageSwipe(false)} onTouchCancel={() => lockPageSwipe(false)}>
         <LinearGradient pointerEvents="none" colors={[withAlpha(colors.bg, 0), colors.bg]} style={styles.dockFade} />
         {editing ? (
           // In and out softly, as the Replying bar does (Oct 22 sweep).
