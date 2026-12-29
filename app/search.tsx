@@ -22,7 +22,7 @@ import { TOPIC_META } from '@/components/QuestionCard';
 import { PaneFade } from '@/components/PickEase';
 import { SearchField } from '@/components/SearchField';
 import { Avatar, DottedRule, EmptyState } from '@/components/ui';
-import { FoldList } from '@/components/ui/Fold';
+import { Fold, FoldList, useFoldTogether } from '@/components/ui/Fold';
 import { useTabUnderline } from '@/features/navigation/useTabUnderline';
 import type { Post, Question, User } from '@/data/types';
 import { useBarInset } from '@/features/navigation/barInset';
@@ -146,11 +146,13 @@ export default function Search() {
   /* --------------------------------- Recents --------------------------------- */
   const account = currentUserId ?? '';
   const [recents, setRecents] = useState<Recent[]>([]);
+  // Read once from this phone: until then the page holds no place for them, so they are simply there, never unfolding.
+  const [recentsRead, setRecentsRead] = useState(false);
   const [undo, setUndo] = useState<Recent[] | null>(null);
   useEffect(() => {
     if (!account) return;
     let gone = false;
-    void readRecents(account).then((list) => { if (!gone) setRecents(list); });
+    void readRecents(account).then((list) => { if (!gone) { setRecents(list); setRecentsRead(true); } });
     return () => { gone = true; };
   }, [account]);
   const keep = useCallback((next: Recent[]) => { setRecents(next); if (account) void writeRecents(account, next); }, [account]);
@@ -164,6 +166,8 @@ export default function Search() {
   const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (undoTimer.current) clearTimeout(undoTimer.current); }, []);
   const clearAll = () => {
+    // A second tap as the list folds away: nothing left to clear, and what Undo holds stays.
+    if (!recents.length) return;
     setUndo(recents);
     keep([]);
     if (undoTimer.current) clearTimeout(undoTimer.current);
@@ -172,6 +176,11 @@ export default function Search() {
   const putBack = () => { if (undo) keep(undo); setUndo(null); };
   // Gone, blocked (either way) or suspended people are skipped rather than shown as a blank row.
   const shownRecents = recents.filter((r) => r.kind !== 'user' || findable(userById.get(r.key))).slice(0, RECENT_ROWS);
+  // What Recent shows as it folds shut after its last one, or Clear all: the ones just taken away.
+  const lastRecents = useRef<Recent[]>([]);
+  if (shownRecents.length) lastRecents.current = shownRecents;
+  // Recent and the "cleared" line in its place trade in one move.
+  const recentsTogether = useFoldTogether();
 
   /* -------------------------------- Suggestions ------------------------------- */
   // Trending: the tags used most on posts and threads this past week.
@@ -499,7 +508,7 @@ export default function Search() {
   const beforeTyping = () => {
     const tags = findingFriend ? [] : trending;
     const trendingBlock = tags.length ? (
-      <View style={(shownRecents.length || undo || searchFirst) ? styles.gapAbove : null}>
+      <View style={searchFirst ? styles.gapAbove : null}>
         {head('Trending this week')}
         {/* On a phone, one sideways row: three wrapped rows pushed the players below under the
             keyboard. A computer has the room (and no keyboard), and wraps them where a mouse reaches. */}
@@ -516,6 +525,8 @@ export default function Search() {
         })()}
       </View>
     ) : null;
+    // Recent's own air folds with it: above it under the links, or below it before this week's tags.
+    const recentsAir = searchFirst ? styles.gapIn : tags.length ? styles.gapUnder : null;
     const nothing = !shownRecents.length && !undo && !tags.length && !suggested.length && !searchFirst;
     return (
       <ScrollView ref={scrollRef} {...scrolling} contentContainerStyle={bottom}>
@@ -532,28 +543,36 @@ export default function Search() {
             </View>
           </Pressable>
         ) : null}
+        {recentsRead ? (
+          <>
+            <Fold open={!!undo} together={recentsTogether}>
+              <View style={recentsAir}>
+                <View style={styles.head}>
+                  <Text style={styles.clearedText}>Recent searches cleared</Text>
+                  <Press accessibilityRole="button" accessibilityLabel="Undo clearing recent searches" hitSlop={{ top: 14, bottom: 14, left: 12, right: 16 }} onPress={putBack}>
+                    <Text style={styles.seeAll}>Undo</Text>
+                  </Press>
+                </View>
+              </View>
+            </Fold>
+            {/* The last one removed, or all cleared: the title folds away with them. */}
+            <Fold open={!undo && shownRecents.length > 0} together={recentsTogether}>
+              <View style={recentsAir}>
+                <View style={styles.head}>
+                  <Text style={styles.headTitle} accessibilityRole="header">Recent</Text>
+                  <Press accessibilityRole="button" accessibilityLabel="Clear all recent searches" hitSlop={{ top: 14, bottom: 14, left: 12, right: 16 }} onPress={clearAll}>
+                    <Text style={styles.seeAll}>Clear all</Text>
+                  </Press>
+                </View>
+                {/* A removed search folds out and the rows under it glide up (Oct 22 sweep, item 46). */}
+                <FoldList items={shownRecents.length ? shownRecents : lastRecents.current} keyOf={recentKey} render={(r, i) => recentRow(r, i === 0)} />
+              </View>
+            </Fold>
+          </>
+        ) : null}
         {nothing ? (findingFriend
           ? <EmptyState icon="person-add-outline" title="Find a friend" body="Type their name or @username." />
           : <EmptyState icon="search-outline" title="Search CourtSide" body={LESS_AI ? undefined : 'Find a player by name or @username, a clip by #tag, a thread or a court.'} />
-        ) : null}
-        {undo ? (
-          <View style={[styles.head, searchFirst && styles.gapAbove]}>
-            <Text style={styles.clearedText}>Recent searches cleared</Text>
-            <Press accessibilityRole="button" accessibilityLabel="Undo clearing recent searches" hitSlop={{ top: 14, bottom: 14, left: 12, right: 16 }} onPress={putBack}>
-              <Text style={styles.seeAll}>Undo</Text>
-            </Press>
-          </View>
-        ) : shownRecents.length ? (
-          <View style={searchFirst ? styles.gapAbove : null}>
-            <View style={styles.head}>
-              <Text style={styles.headTitle} accessibilityRole="header">Recent</Text>
-              <Press accessibilityRole="button" accessibilityLabel="Clear all recent searches" hitSlop={{ top: 14, bottom: 14, left: 12, right: 16 }} onPress={clearAll}>
-                <Text style={styles.seeAll}>Clear all</Text>
-              </Press>
-            </View>
-            {/* A removed search folds out and the rows under it glide up (Oct 22 sweep, item 46). */}
-            <FoldList items={shownRecents} keyOf={recentKey} render={(r, i) => recentRow(r, i === 0)} />
-          </View>
         ) : null}
         {searchFirst ? null : trendingBlock}
         {searchFirst ? (
@@ -748,6 +767,9 @@ const styleDefinitions = StyleSheet.create({
   seeAll: { ...typography.smallStrong, color: colors.brand },
   clearedText: { ...typography.small, color: colors.textMuted },
   gapAbove: { marginTop: spacing.xl },
+  // The same, inside a fold: it folds away with what it is above.
+  gapIn: { paddingTop: spacing.xl },
+  gapUnder: { paddingBottom: spacing.xl },
   ruleWrap: { marginHorizontal: spacing.lg },
   spinner: { paddingTop: spacing.xxl, alignItems: 'center' },
   // One row frame for threads and courts, the same as a person's.

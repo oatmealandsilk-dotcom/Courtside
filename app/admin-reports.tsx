@@ -9,6 +9,7 @@ import { goBack } from '@/lib/goBack';
 
 import { AdminsOnly } from '@/components/AdminsOnly';
 import { CourtSpinner } from '@/components/CourtSpinner';
+import { PaneFade } from '@/components/PickEase';
 import { CarouselPhotoRow } from '@/components/CarouselPhotoRow';
 import { TileCover } from '@/components/TileCover';
 import { Avatar, Button, EmptyState, Screen, SegmentedControl } from '@/components/ui';
@@ -229,6 +230,7 @@ export default function AdminReports() {
           segments={[{ value: 'open', label: `Open${open.length ? ` (${open.length})` : ''}` }, { value: 'done', label: 'Done' }]}
         />
       </View>
+      <PaneFade of={tab}>
       {reports === null ? (
         <View style={styles.wait}><CourtSpinner size={28} /></View>
       ) : reports === 'failed' ? (
@@ -351,6 +353,7 @@ export default function AdminReports() {
           );
         })
       )}
+      </PaneFade>
       {viewing ? <PhotoViewer photos={viewing.photos} start={viewing.index} caption={viewing.caption} onClose={() => setViewing(null)} /> : null}
     </Screen>
   );

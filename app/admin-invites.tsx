@@ -227,7 +227,7 @@ export default function AdminInvites() {
                   <FaceLink userId={p.id} name={p.name}><Avatar uri={p.avatarUrl} name={p.name} seed={p.id} size={36} /></FaceLink>
                   <View style={styles.words}>
                     <Text style={styles.name} numberOfLines={1}>{p.name}</Text>
-                    <Text style={styles.meta} numberOfLines={1}>@{p.handle} · joined {shortDate(p.joinedAt)}</Text>
+                    <Text style={styles.meta} numberOfLines={2}>@{p.handle} · joined {shortDate(p.joinedAt)}</Text>
                   </View>
                   {/* Words, not a pill: a pill is something to press (the Pill Rule). */}
                   <View style={styles.status}>

@@ -3324,11 +3324,14 @@ const STEPS = [
   {
     // Dec 14, found on the live site: an address with no page left the green loading screen up for good.
     name: 'wrong-link',
-    title: 'A link to a page that is not there opens the start page',
+    // Dec 29: a player is told so, with a way on, instead of being put on Community without a word (app/+not-found.tsx).
+    title: 'A link to a page that is not there says so, and its button opens the start page',
     async run(page) {
       await page.goto('/no-such-page');
-      await page.waitUntil(() => page.call(() => location.pathname !== '/no-such-page'), 20000, 'a wrong link to leave its address');
+      await page.waitFor({ text: 'This page isn’t here' }, 45000);
       await page.gone({ text: 'Unmatched Route' });
+      await page.tap({ label: 'Go to Community' });
+      await page.waitUntil(() => page.call(() => location.pathname !== '/no-such-page'), 20000, 'a wrong link to leave its address');
     },
     expect: [{ label: 'Profile' }, { label: 'Coaching' }],
   },

@@ -8,11 +8,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Press } from '@/components/Press';
 import { SheetBackdrop } from '@/components/SheetBackdrop';
-import { SHEET_CLOSE_CURVE, SHEET_CLOSE_MS, SHEET_SPRING } from '@/theme/motion';
+import { SHEET_CLOSE_CURVE, SHEET_CLOSE_MS, SHEET_DIM_OUT_MS, SHEET_SPRING } from '@/theme/motion';
 import { useApp } from '@/store/AppContext';
 import { shareOutside } from '@/lib/shareOutside';
 import { downloadMedia } from '@/lib/downloadMedia';
 import { goBack, goHome } from '@/lib/goBack';
+import { isDesktopBrowser } from '@/lib/browserDevice';
 import { colors, font, pageIsDark, radius, spacing, typography, buttonShape } from '@/theme';
 import { shareLink } from '@/lib/shareLink';
 import { postShareText } from '@/features/share/shareText';
@@ -85,6 +86,9 @@ type Done = { text: string; ok: boolean; retry?: () => void };
  */
 const SHEET_MAX_W = 480;
 
+/** The narrowest window it is a card on, not a sheet (DragSheet's web twin). */
+const CARD_FROM_W = 700;
+
 /** How far down a drag must carry the sheet (or how fast) before letting go closes it. */
 const DRAG_CLOSE_PX = 90;
 const DRAG_CLOSE_SPEED = 0.9;
@@ -155,6 +159,9 @@ export default function PostMenu() {
   // A long menu (an admin's own post, bigger text on a small phone) scrolls
   // rather than running off the top of the screen.
   const { height: windowHeight, width: windowWidth } = useWindowDimensions();
+  // On a computer it is a card in the middle, as every other sheet is there (DragSheet's DialogBox): no grabber, and it
+  // fades and settles in rather than rising from the window's foot.
+  const [card] = useState(() => Platform.OS === 'web' && isDesktopBrowser() && windowWidth >= CARD_FROM_W);
 
   // When the menu opened: a tap in its first moment is the rest of the double tap that opened it (OPEN_TAP_GUARD_MS).
   const openedAt = useRef(Date.now());
@@ -164,7 +171,8 @@ export default function PostMenu() {
   // How far a finger has pulled the sheet down from where it sits.
   const drag = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    Animated.spring(rise, { toValue: 0, ...SHEET_SPRING, useNativeDriver: true }).start();
+    if (card) Animated.timing(rise, { toValue: 0, duration: 240, easing: Easing.bezier(0.22, 0.61, 0.36, 1), useNativeDriver: true }).start();
+    else Animated.spring(rise, { toValue: 0, ...SHEET_SPRING, useNativeDriver: true }).start();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rise]);
   // How far the sheet travels: its own height, so it leaves the screen
@@ -192,13 +200,27 @@ export default function PostMenu() {
     // nothing is left on it but "not available", so it goes too. Opened cold, with no page under that one, Home instead.
     const itsPage = !isHit && (deleted.current || takenAway) && under?.name === 'post/[id]' && (under.params as { id?: string } | undefined)?.id === id;
     const leave = itsPage && routes.length < 3 ? goHome : itsPage || leaveTheirFeed ? () => router.dismiss(2) : () => goBack('/');
-    Animated.timing(rise, { toValue: 1, duration: SHEET_CLOSE_MS, easing: Easing.bezier(...SHEET_CLOSE_CURVE), useNativeDriver: true }).start(leave);
+    const away = Animated.timing(rise, { toValue: 1, duration: card ? 150 : SHEET_CLOSE_MS, easing: Easing.bezier(...SHEET_CLOSE_CURVE), useNativeDriver: true });
+    // The card goes a little before the dim behind it: the page waits for both.
+    (card ? Animated.parallel([away, Animated.delay(SHEET_DIM_OUT_MS)]) : away).start(leave);
   };
   const closeRef = useRef(close);
   closeRef.current = close;
   // Android's Back: the same slide down as a tap outside or a pull on the grabber, rather than the
   // menu vanishing in one frame (as every other sheet does, DragSheet).
   useAndroidBack(() => { closeRef.current(); return true; });
+  // Escape in a browser: the same close, seen, rather than the shell's plain step back (as DragSheet's web twin).
+  useEffect(() => {
+    if (Platform.OS !== 'web') return undefined;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      closeRef.current();
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, []);
 
   // The grabber does what it says: pull the sheet down and let go to close it, or it settles back.
   // From the grabber's strip anywhere; on a phone from anywhere on the sheet too, while its list is at the top.
@@ -585,7 +607,7 @@ export default function PostMenu() {
   if (bodyKey !== firstBody.current) bodyChanged.current = true;
 
   return (
-    <View style={styles.backdrop}>
+    <View style={[styles.backdrop, card && styles.backdropCard]}>
       <SheetBackdrop leaving={leaving} />
       {/* onPress too: a browser runs onPressIn for a quick tap only when there is one (as in Tappable). close() runs once. */}
       <Pressable accessibilityRole="button" accessibilityLabel="Close menu" onPressIn={() => { if (!justOpened()) close(); }} onPress={() => { if (!justOpened()) close(); }} style={StyleSheet.absoluteFill} />
@@ -596,7 +618,9 @@ export default function PostMenu() {
           styles.sheet,
           // On a dark court the page behind is dimmed to almost the sheet's own colour: a step lighter keeps its edge.
           pageIsDark() && { backgroundColor: colors.bgElevated },
-          { paddingBottom: insets.bottom + spacing.md, transform: [{ translateY: Animated.add(rise.interpolate({ inputRange: [0, 1], outputRange: [0, sheetH] }), drag) }] },
+          card
+            ? [styles.card, { opacity: rise.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }), transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [0, 10] }) }, { scale: rise.interpolate({ inputRange: [0, 1], outputRange: [1, 0.97] }) }] }]
+            : { paddingBottom: insets.bottom + spacing.md, transform: [{ translateY: Animated.add(rise.interpolate({ inputRange: [0, 1], outputRange: [0, sheetH] }), drag) }] },
         ]}
       >
         {storyMedia && currentUser ? (
@@ -621,9 +645,11 @@ export default function PostMenu() {
           </>
         ) : null}
         {/* The grabber, in a strip tall enough to take hold of. */}
-        <View {...grabberPan.panHandlers} style={styles.grabberStrip}>
-          <View style={styles.grabber} />
-        </View>
+        {card ? null : (
+          <View {...grabberPan.panHandlers} style={styles.grabberStrip}>
+            <View style={styles.grabber} />
+          </View>
+        )}
         {/* Report → Thanks, or Story → "Getting your clip ready": the new panel fades in as the
             sheet's top edge glides to its new height, instead of both changing in one frame (Oct 22). */}
         <HeightGlide duration={260}>
@@ -641,6 +667,9 @@ const styleDefinitions = StyleSheet.create({
   // A drag with a mouse moves the sheet rather than selecting its words.
   // A drag moves the whole sheet (its transform), centred and capped on a wide window, so pulling it down still closes it there.
   sheet: { width: '100%', maxWidth: SHEET_MAX_W, alignSelf: 'center', backgroundColor: colors.bg, borderTopLeftRadius: corner(24), borderTopRightRadius: corner(24), paddingHorizontal: spacing.md, userSelect: 'none' },
+  // On a computer: DialogBox's place, corners and shadow.
+  backdropCard: { justifyContent: 'center' },
+  card: { borderRadius: corner(22), paddingTop: spacing.lg, paddingBottom: spacing.md, boxShadow: '0 24px 60px rgba(0,0,0,0.28), 0 4px 14px rgba(0,0,0,0.12)' },
   // The same grabber as the comments sheet's, in a strip a finger can find.
   grabberStrip: { height: 24, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
   grabber: { width: 40, height: 4, borderRadius: 2, backgroundColor: colors.borderStrong },
