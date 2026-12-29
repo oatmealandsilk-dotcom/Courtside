@@ -1748,8 +1748,8 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   pinChat: (conversationId: ID, pinned: boolean) => boolean;
   markChatUnread: (conversationId: ID, unread: boolean) => void;
   hideChat: (conversationId: ID) => void;
-  /** A message from further back than a chat has loaded (a reply's original), fetched into the store; resolves whether it came. */
-  loadMessage: (messageId: ID) => Promise<boolean>;
+  /** A message from further back than a chat has loaded (a reply's original), fetched into the store. 'gone': there is none for you; 'failed': no answer, so it can be asked for again. */
+  loadMessage: (messageId: ID) => Promise<'ok' | 'gone' | 'failed'>;
   /**
    * A group chat with the people picked (two or more others, GROUP_CAP people
    * in all) and an optional name; you are its admin. A real one shows once
@@ -1888,8 +1888,9 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
    * New words for a message of yours; it then shows as edited. Resolves
    * 'blocked' when they were refused (migration 117): the message goes back
    * to what it said, so the chat can put the new words back in the box.
+   * 'failed' (no answer): the same.
    */
-  editMessage: (messageId: ID, body: string) => Promise<'blocked' | undefined>;
+  editMessage: (messageId: ID, body: string) => Promise<'blocked' | 'failed' | undefined>;
   /** Sends a message that did not go through, again. */
   retryMessage: (messageId: ID) => void;
   /** Takes a message of yours back, for everyone in the chat. */
@@ -1952,10 +1953,47 @@ interface AppContextValue extends AppState {
 }
 
 
+/** Someone else's message you have not opened, of the kind that counts: never an event line, nor one your Hidden words hid. */
+const unopened = (m: Message, me: ID | null) => m.senderId !== me && m.kind !== 'system' && !m.hiddenByWords && !(me && m.openedAtBy?.[me]);
+
+/** Who has read a message, with anyone new the server names. Someone already here keeps the time they had. */
+const withReaders = (had: Record<ID, string> | undefined, got: Record<ID, string> | undefined) => (got && Object.keys(got).some((id) => !had?.[id]) ? { ...got, ...had } : had);
+
+/**
+ * Someone has read a chat up to a moment. Someone else: every message they
+ * had by then is read by them (never one still on its way or not sent). You,
+ * on another device: what you read there stops counting as unread here.
+ */
+function withRead(prev: AppState, me: ID, conversationId: ID, userId: ID, readAt: string): AppState {
+  const upTo = Date.parse(readAt);
+  const by = (m: Message) => Date.parse(m.createdAt) <= upTo;
+  if (userId === me) {
+    const chat = prev.conversations.find((c) => c.id === conversationId);
+    if (!chat || !chat.unreadCount) return prev;
+    const left = prev.messages.filter((m) => m.conversationId === conversationId && unopened(m, me) && !by(m)).length;
+    // Only ever lower: a late or out-of-order update never puts back a count already cleared here.
+    if (left >= chat.unreadCount) return prev;
+    return {
+      ...prev,
+      messages: prev.messages.map((m) => (m.conversationId === conversationId && unopened(m, me) && by(m) ? { ...m, openedAtBy: { ...m.openedAtBy, [me]: readAt } } : m)),
+      conversations: prev.conversations.map((c) => (c.id === conversationId ? { ...c, unreadCount: left } : c)),
+    };
+  }
+  let changed = false;
+  // Event lines are never "read by" anyone.
+  const messages = prev.messages.map((m) => {
+    if (!(m.conversationId === conversationId && m.kind !== 'system' && m.senderId !== userId && !m.sending && !m.failed && by(m) && !m.readAtBy?.[userId])) return m;
+    changed = true;
+    return { ...m, readAtBy: { ...(m.readAtBy ?? {}), [userId]: readAt }, openedAtBy: { ...(m.openedAtBy ?? {}), [userId]: readAt } };
+  });
+  // Nothing they had not read already: nothing to redraw (see sameRows).
+  return changed ? { ...prev, messages } : prev;
+}
+
 /**
  * Messages fetched afresh (a catch-up after the phone slept, a chat just
  * opened) laid over what the app holds: new ones added in time order, ones
- * already here updated in place (an edit, a reaction), each chat's list and
+ * already here updated in place (an edit, a reaction, who has read it), each chat's list and
  * its last-active time brought up to date, and anything new from someone
  * else counted as unread unless that chat is open.
  */
@@ -1967,8 +2005,10 @@ function mergeFetchedMessages(prev: AppState, fetched: Message[], me: ID, openCh
   for (const m of fetched) {
     const had = byId.get(m.id);
     if (!had) { added.push(m); byId.set(m.id, m); changed = true; continue; }
-    if (had.body !== m.body || had.editedAt !== m.editedAt || JSON.stringify(had.reactions ?? {}) !== JSON.stringify(m.reactions ?? {})) {
-      byId.set(m.id, { ...had, body: m.body, editedAt: m.editedAt, reactions: m.reactions });
+    const readAtBy = withReaders(had.readAtBy, m.readAtBy);
+    const openedAtBy = withReaders(had.openedAtBy, m.openedAtBy);
+    if (readAtBy !== had.readAtBy || openedAtBy !== had.openedAtBy || had.body !== m.body || had.editedAt !== m.editedAt || JSON.stringify(had.reactions ?? {}) !== JSON.stringify(m.reactions ?? {})) {
+      byId.set(m.id, { ...had, body: m.body, editedAt: m.editedAt, reactions: m.reactions, readAtBy, openedAtBy });
       changed = true;
     }
   }
@@ -1994,13 +2034,15 @@ function mergeFetchedMessages(prev: AppState, fetched: Message[], me: ID, openCh
   return { ...prev, messages, conversations };
 }
 
-/** Messages gone from everywhere in the app: their chats' lists too. */
+/** Messages gone from everywhere in the app: their chats' lists too, and one not opened yet no longer counts as unread. */
 function withoutMessages(prev: AppState, gone: Set<ID>): AppState {
   if (!gone.size || !prev.messages.some((m) => gone.has(m.id))) return prev;
+  const messages = prev.messages.filter((m) => !gone.has(m.id));
+  const left = (c: Conversation) => messages.filter((m) => m.conversationId === c.id && unopened(m, prev.currentUserId)).length;
   return {
     ...prev,
-    messages: prev.messages.filter((m) => !gone.has(m.id)),
-    conversations: prev.conversations.map((c) => (c.messageIds.some((id) => gone.has(id)) ? { ...c, messageIds: c.messageIds.filter((id) => !gone.has(id)) } : c)),
+    messages,
+    conversations: prev.conversations.map((c) => (c.messageIds.some((id) => gone.has(id)) ? { ...c, messageIds: c.messageIds.filter((id) => !gone.has(id)), unreadCount: Math.min(c.unreadCount, left(c)) } : c)),
   };
 }
 
@@ -3235,7 +3277,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (at) serverNewest.current = { me, at };
   };
   // Whatever was sent while the phone slept or the connection was down, in one small ask:
-  // every message newer than the newest one the server has given.
+  // every message newer than the newest one the server has given. And how far each chat was read
+  // meanwhile, by the others and by you on another device, which the live word of it would have said.
   const catchUpMessages = useCallback(async () => {
     const me = stateRef.current.currentUserId;
     if (!me || !UUID.test(me) || !isSupabaseConfigured) return;
@@ -3243,10 +3286,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const newest = serverNewest.current?.me === me ? serverNewest.current.at
       : stateRef.current.messages.reduce((t, m) => (m.senderId !== me && !m.sending && !m.failed ? Math.max(t, Date.parse(m.createdAt) || 0) : t), 0);
     const since = new Date((newest || Date.now() - 86_400_000) - 5000).toISOString();
-    const got = await remote.fetchMessagesSince(since).catch(() => [] as Message[]);
+    const [got, reads] = await Promise.all([
+      remote.fetchMessagesSince(since).catch(() => [] as Message[]),
+      // From a little earlier: a read is dated by the reader's own phone, whose clock may run behind.
+      remote.fetchReadsSince(new Date(Date.parse(since) - 3_600_000).toISOString()).catch(() => []),
+    ]);
     heardUpTo(me, got);
+    const takeReads = () => {
+      if (reads.length) setState((prev) => (prev.currentUserId === me ? reads.reduce((acc, r) => withRead(acc, me, r.conversationId, r.userId ?? me, r.readAt), prev) : prev));
+    };
     const fresh = unhidden(me, got);
-    if (!fresh.length) return;
+    if (!fresh.length) { takeReads(); return; }
     const known = new Set(stateRef.current.conversations.map((c) => c.id));
     const strangers = [...new Set(fresh.map((m) => m.conversationId).filter((cid) => !known.has(cid)))];
     // A chat someone else started (or a group you were added to) while you were away arrives whole.
@@ -3258,6 +3308,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       next = mergeFetchedMessages(next, fresh.filter((m) => next.conversations.some((c) => c.id === m.conversationId)), me);
       return next;
     });
+    takeReads();
     // A group already here that changed meanwhile (people added or gone, a
     // new name or photo) says so with an event line: fetch it as it stands.
     const changed = new Set(fresh.filter((m) => m.kind === 'system' && known.has(m.conversationId)).map((m) => m.conversationId));
@@ -3329,11 +3380,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         // Unsent by its sender: gone from this chat too, and from the banner if it is on one.
         removed: (messageId) => {
           heardUnsent(messageId);
-          setState((prev) => prev.messages.some((m) => m.id === messageId) ? {
-            ...prev,
-            messages: prev.messages.filter((m) => m.id !== messageId),
-            conversations: prev.conversations.map((c) => (c.messageIds.includes(messageId) ? { ...c, messageIds: c.messageIds.filter((x) => x !== messageId) } : c)),
-          } : prev);
+          setState((prev) => withoutMessages(prev, new Set([messageId])));
         },
       });
       function take(message: Message) {
@@ -3389,31 +3436,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             return { ...prev, conversations: prev.conversations.map((c) => (c.id === conversationId ? { ...c, receiptsOffIds: next.length ? next : undefined } : c)) };
           });
         }
-        if (!readAt) return;
-        const upTo = Date.parse(readAt);
-        // You read it on another device (the web app, say): what you read there stops counting as unread here.
-        if (userId === me) {
-          setState((prev) => {
-            const chat = prev.conversations.find((c) => c.id === conversationId);
-            if (!chat || !chat.unreadCount) return prev;
-            const left = prev.messages.filter((m) => m.conversationId === conversationId && m.senderId !== me && m.kind !== 'system' && Date.parse(m.createdAt) > upTo).length;
-            // Only ever lower: a late or out-of-order update never puts back a count already cleared here.
-            if (left >= chat.unreadCount) return prev;
-            return { ...prev, conversations: prev.conversations.map((c) => (c.id === conversationId ? { ...c, unreadCount: left } : c)) };
-          });
-          return;
-        }
-        setState((prev) => {
-          let changed = false;
-          // Event lines are never "read by" anyone.
-          const messages = prev.messages.map((m) => {
-            if (!(m.conversationId === conversationId && m.kind !== 'system' && m.senderId !== userId && Date.parse(m.createdAt) <= upTo && !m.readAtBy?.[userId])) return m;
-            changed = true;
-            return { ...m, readAtBy: { ...(m.readAtBy ?? {}), [userId]: readAt }, openedAtBy: { ...(m.openedAtBy ?? {}), [userId]: readAt } };
-          });
-          // Nothing they had not read already: nothing to redraw (see sameRows).
-          return changed ? { ...prev, messages } : prev;
-        });
+        if (readAt) setState((prev) => withRead(prev, me, conversationId, userId, readAt));
       });
     } catch { /* live updates are a nicety */ }
     return () => { disposed = true; if (retry) clearTimeout(retry); off?.(); offReads?.(); };
@@ -7966,7 +7989,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const markNotificationsRead = useCallback(() => {
     const me = stateRef.current.currentUserId;
     const unread = stateRef.current.notifications.filter((n) => !n.read && n.userId === me && UUID.test(n.id)).map((n) => n.id);
-    if (me && live(me) && unread.length) void remote.markNotificationsRead(unread);
+    if (me && live(me) && unread.length) void doing.current.follow('seen:notes', remote.markNotificationsRead(unread));
     // Background work, as for a chat opened (markConversationRead): Notifications asks for this just
     // after it opens, and the badge clearing a frame later is not worth holding a tap up for (Oct 10,
     // owner: "the buttons like the settings. msg notifications, etc respond too slow").
@@ -7979,7 +8002,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const markNotificationRead = useCallback((notificationId: ID) => {
     const me = stateRef.current.currentUserId;
-    if (me && live(me, notificationId)) void remote.markNotificationsRead([notificationId]);
+    if (me && live(me, notificationId)) void doing.current.follow('seen:notes', remote.markNotificationsRead([notificationId]));
     setState((prev) => ({
       ...prev,
       notifications: prev.notifications.map((n) =>
@@ -7999,7 +8022,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
     const ofThese = (n: Notification) => !n.read && n.userId === me && rows.has(n.id);
     const unread = stateRef.current.notifications.filter((n) => ofThese(n) && UUID.test(n.id)).map((n) => n.id);
-    if (me && live(me) && unread.length) void remote.markNotificationsRead(unread);
+    if (me && live(me) && unread.length) void doing.current.follow('seen:notes', remote.markNotificationsRead(unread));
     setState((prev) => (prev.notifications.some(ofThese) ? { ...prev, notifications: prev.notifications.map((n) => (ofThese(n) ? { ...n, read: true } : n)) } : prev));
   }, []);
 
@@ -9637,27 +9660,44 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return remote.fileReport(me, about, `conversation:${conversationId}`, why).catch(() => false);
   }, []);
 
-  /** Sends a message that did not go through, again. */
+  /**
+   * Sends a message that did not go through, again. It goes out now, not
+   * then: last in its chat, where the others get it, and read by nobody yet.
+   */
   const retryMessage = useCallback((messageId: ID) => {
     const me = requireUser();
     const message = stateRef.current.messages.find((m) => m.id === messageId);
     if (!message?.failed || message.senderId !== me) return;
     haptics.tap();
+    const redate = (createdAt: string) => setState((prev) => {
+      const messages = prev.messages.map((m) => (m.id === messageId ? { ...m, createdAt } : m));
+      const byId = new Map(messages.map((m) => [m.id, m]));
+      return {
+        ...prev,
+        messages,
+        conversations: prev.conversations.map((c) => (c.messageIds.includes(messageId) ? { ...c, messageIds: inOrder(c.messageIds, byId).map((m) => m.id), updatedAt: createdAt > c.updatedAt ? createdAt : c.updatedAt } : c)),
+      };
+    });
+    // The server's own date for it, once it has it: a first try that did land after all keeps its first place.
+    const landed = () => { void remote.fetchMessage(me, messageId).catch(() => null).then((got) => { if (got && got !== 'gone') redate(got.createdAt); }); };
     // "Sending…" again while it goes.
-    patchMessage(messageId, { failed: undefined, sending: true });
+    const again: Partial<Message> = { failed: undefined, sending: true, readAtBy: undefined, openedAtBy: undefined };
+    patchMessage(messageId, again);
+    redate(new Date().toISOString());
     // Photos go up again first (only the ones that had not yet), then the message.
-    if (message.kind === 'photo') { void deliverPhotos({ ...message, failed: undefined, sending: true }); return; }
+    if (message.kind === 'photo') { void deliverPhotos({ ...message, ...again }).then(landed); return; }
     // A voice note's recording too, when it never got up.
-    if (message.kind === 'voice') { void deliverVoice({ ...message, failed: undefined, sending: true }); return; }
+    if (message.kind === 'voice') { void deliverVoice({ ...message, ...again }).then(landed); return; }
     // A new chat whose start went unanswered is started again first (saveMessage).
     void saveMessage(message).catch(() => 'failed' as const).then((result) => {
       if (calledBack(messageId, result) || result === 'gone') return;
       if (result === 'blocked') { takeBackRefused(message); return; }
       patchMessage(messageId, { sending: undefined, ...(result === 'failed' || result === 'refused' ? { failed: true } : null) });
+      if (!result) landed();
     });
   }, [requireUser, deliverPhotos, deliverVoice, patchMessage, saveMessage]);
 
-  const editMessage = useCallback((messageId: ID, body: string): Promise<'blocked' | undefined> => {
+  const editMessage = useCallback((messageId: ID, body: string): Promise<'blocked' | 'failed' | undefined> => {
     const me = requireUser();
     const words = body.trim();
     const message = stateRef.current.messages.find((m) => m.id === messageId);
@@ -9666,14 +9706,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const editedAt = new Date().toISOString();
     setState((prev) => ({ ...prev, messages: prev.messages.map((m) => (m.id === messageId ? { ...m, body: words, editedAt } : m)) }));
     if (!live(me, messageId)) return Promise.resolve(undefined);
-    return remote.editMessage(messageId, words).catch(() => false).then((saved): 'blocked' | undefined => {
+    return remote.editMessage(messageId, words).catch(() => false).then((saved): 'blocked' | 'failed' | undefined => {
       if (saved === true) return undefined;
       // Not saved: the words go back to what they were, unless they have been changed again since.
       setState((prev) => ({ ...prev, messages: prev.messages.map((m) => (m.id === messageId && m.body === words && m.editedAt === editedAt ? { ...m, body: message.body, editedAt: message.editedAt } : m)) }));
       // Refused for its words (migration 117): the toast says why, and the chat puts the new words back in the box.
       if (saved === 'blocked') { showToast({ title: 'Not saved', body: 'It has words that break CourtSide’s rules. Change them and try again.', icon: 'alert-circle-outline', long: true }); return 'blocked'; }
+      // No answer: the new words go back in the box too, to be saved again.
       showToast({ title: 'Your edit didn’t save', body: 'Try again in a moment.', icon: 'alert-circle-outline' });
-      return undefined;
+      return 'failed';
     });
   }, [requireUser]);
 
@@ -9747,8 +9788,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const dropAudio = () => {
       if (audio && /^https?:/i.test(audio) && voiceUploads.current.has(audio) && !stateRef.current.messages.some((m) => m.id !== messageId && m.audio?.url === audio)) void remote.removeMedia(me, [audio]);
     };
+    // Any other of yours that shows "Not sent": it goes from this phone whatever the answer (asked only in case it did land).
+    const neverWent = !!message?.failed && message.senderId === me;
     void remote.hideMessage(me, messageId).catch(() => false).then((ok) => {
-      if (ok) { dropAudio(); return; }
+      if (ok || neverWent) { dropAudio(); return; }
       if (!message) return;
       // Not saved: it would turn up again on the next open, so it comes back now, with a note.
       hiddenFor(me).delete(messageId);
@@ -10033,11 +10076,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const hadUnread = !!before && (before.unreadCount > 0 || unseen) && !!me && before.participantIds.includes(me);
     // Read up to their newest message at least, by the server's clock (theirs are dated by it), whatever this phone's says.
     const upTo = theirs.reduce<string | undefined>((t, m) => (!t || Date.parse(m.createdAt) > Date.parse(t) ? m.createdAt : t), undefined);
-    if (hadUnread && live(me, conversationId)) void remote.markConversationRead(conversationId, me as ID, upTo);
+    if (hadUnread && live(me, conversationId)) void doing.current.follow(`read:${conversationId}`, remote.markConversationRead(conversationId, me as ID, upTo));
     // Opening a chat you marked unread takes the mark off.
     if (before?.markedUnread) {
       setState((prev) => ({ ...prev, conversations: prev.conversations.map((c) => (c.id === conversationId ? { ...c, markedUnread: undefined } : c)) }));
-      if (live(me, conversationId)) void remote.setChatUnread(conversationId, false).catch(() => null);
+      if (live(me, conversationId)) void doing.current.follow(`read:${conversationId}`, remote.setChatUnread(conversationId, false), (r) => r !== 'failed').catch(() => null);
     }
     // Background work: the chat opening is what you are waiting for; the
     // unread dots and the badge clear a frame or two after it, not before it.
@@ -10104,8 +10147,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       markConversationRead(conversationId);
       return;
     }
-    setState((prev) => ({ ...prev, conversations: prev.conversations.map((c) => (c.id === conversationId ? { ...c, markedUnread: true } : c)) }));
-    if (live(me, conversationId)) void remote.setChatUnread(conversationId, true).catch(() => null);
+    const put = (value: boolean | undefined) =>
+      setState((prev) => ({ ...prev, conversations: prev.conversations.map((c) => (c.id === conversationId ? { ...c, markedUnread: value } : c)) }));
+    put(true);
+    if (live(me, conversationId)) void doing.current.follow(`read:${conversationId}`, remote.setChatUnread(conversationId, true), (r) => r !== 'failed').catch(() => 'failed' as const).then((result) => {
+      if (result !== 'failed') return;
+      put(chat.markedUnread);
+      showToast({ title: 'This chat wasn’t marked unread', body: 'Try again in a moment.', icon: 'alert-circle-outline' });
+    });
   }, [requireUser, markConversationRead]);
 
   /**
@@ -10139,22 +10188,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }));
     if (live(me, conversationId)) void doing.current.follow(`hide:${conversationId}`, remote.hideChat(conversationId), (r) => r !== 'failed').catch(() => 'failed' as const).then((result) => {
       if (result !== 'failed') return;
-      setState((prev) => ({ ...prev, conversations: prev.conversations.map((c) => (c.id === conversationId ? { ...c, hiddenAt: chat.hiddenAt } : c)) }));
+      // Back as it was: its pin, its mark, and what was unread in it (with anything that came meanwhile).
+      setState((prev) => ({ ...prev, conversations: prev.conversations.map((c) => (c.id === conversationId ? { ...c, hiddenAt: chat.hiddenAt, pinnedAt: chat.pinnedAt, markedUnread: chat.markedUnread, unreadCount: chat.unreadCount + c.unreadCount } : c)) }));
       showToast({ title: 'This chat wasn’t deleted', body: 'Try again in a moment.', icon: 'alert-circle-outline' });
     });
   }, [requireUser]);
 
   /** Fetches one message from further back than its chat has loaded (a reply's original) into the store. */
-  const loadMessage = useCallback(async (messageId: ID): Promise<boolean> => {
+  const loadMessage = useCallback(async (messageId: ID): Promise<'ok' | 'gone' | 'failed'> => {
     const s = stateRef.current;
-    if (s.messages.some((m) => m.id === messageId)) return true;
+    if (s.messages.some((m) => m.id === messageId)) return 'ok';
     const me = s.currentUserId;
     // One you deleted for yourself stays gone: its quote says it is no longer available.
-    if (!me || !isSupabaseConfigured || !UUID.test(messageId) || isHidden(me, messageId)) return false;
+    if (!me || !isSupabaseConfigured || !UUID.test(messageId) || isHidden(me, messageId)) return 'gone';
     const got = await remote.fetchMessage(me, messageId).catch(() => null);
-    if (!got) return false;
+    if (!got) return 'failed';
+    if (got === 'gone') return 'gone';
     setState((prev) => (prev.messages.some((m) => m.id === got.id) ? prev : { ...prev, messages: [...prev.messages, got] }));
-    return true;
+    return 'ok';
   }, []);
 
   /* ---------------------------- A coach's page ---------------------------- */

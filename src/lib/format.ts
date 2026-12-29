@@ -22,6 +22,19 @@ export const tightClock = (words: string): string => words.replace(/[\s\u202f\u0
 /** The clock times inside a sentence the server wrote ("today at 7:00 AM · Alder Park"), the app's way: "today at 7:00am · Alder Park". Nothing else in it changes. */
 export const tightTimes = (words: string): string => words.replace(/(\d{1,2}:\d{2})[\s\u202f\u00a0]?([AP])M\b/g, (_, t: string, m: string) => `${t}${m.toLowerCase()}m`);
 
+/**
+ * "today" or "tomorrow" in a hit's words as they were kept (hit_when, "tomorrow at 9:00 AM · Alder Park"), named by its
+ * day once read on another day than it was written: "Tuesday at 9:00 AM · Alder Park". Nothing else in it changes.
+ */
+export function dayThen(words: string, writtenAt: string, now: Date = new Date()): string {
+  const d = new Date(writtenAt);
+  if (d.toDateString() === now.toDateString()) return words;
+  return words.replace(/\b(today|tomorrow)(?= at \d| anytime)/, (day) => {
+    const on = new Date(d.getFullYear(), d.getMonth(), d.getDate() + (day === 'tomorrow' ? 1 : 0));
+    return on.toLocaleDateString('en-US', { weekday: 'long' });
+  });
+}
+
 export const CLOCK_TIME: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' };
 const keptFormats = new Map<Intl.DateTimeFormatOptions, Intl.DateTimeFormat>();
 let keptZone: number | null = null;

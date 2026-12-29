@@ -11,12 +11,13 @@ import { FaceLink } from '@/components/FaceLink';
 import { EmojiKeyboard } from '@/components/EmojiKeyboard';
 import { useRestLength } from '@/components/ui/restMotion';
 import { RisingSheet } from '@/components/RisingSheet';
-import type { ID, Message, User } from '@/data/types';
+import type { ID, Message, Post, User } from '@/data/types';
 import { chatStamp } from '@/lib/format';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { colors, font, radius, spacing, typography } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { messageSummary } from './groupRules';
+import { postWord } from '@/features/posts/postWord';
 import { SwipeArea } from '@/features/navigation/swipePress';
 import { openPlayer } from '@/features/navigation/openPlayer';
 import { useTappableFaces } from '@/features/people/discoverPeople';
@@ -32,13 +33,14 @@ import { useMyId } from '@/store/AppContext';
 
 /* ------------------------------------------------------------------ replies */
 
-/** The words a quote shows for a message: its own words, or what it was ("Photo", the court's name, "Voice message"). */
-export function quoteWords(m: Message): string {
+/** The words a quote shows for a message: its own words, or what it was ("Photo", the court's name, "Voice message"). `post`: the one it shared, when it is loaded here. */
+export function quoteWords(m: Message, post?: Post): string {
   const n = m.photos?.length ?? 1;
   if (m.kind === 'photo') return m.body.trim() || (n > 1 ? `${n} photos` : 'Photo');
   if (m.kind === 'court') return m.place?.name ?? 'Court';
   if (m.kind === 'voice') return 'Voice message';
-  if (m.kind === 'post') return 'Clip';
+  // Named for what it is, as its card in the chat is; "Post" while it is not loaded.
+  if (m.kind === 'post') return post ? postWord(post) : 'Post';
   if (m.kind === 'question') return 'Discussion';
   if (m.kind === 'profile') return 'Profile';
   if (m.kind === 'hit-request') return 'Hit';
@@ -47,19 +49,25 @@ export function quoteWords(m: Message): string {
 }
 
 const QUOTE_ICON: Partial<Record<Message['kind'], keyof typeof Ionicons.glyphMap>> = {
-  photo: 'image-outline', court: 'location-outline', voice: 'mic-outline', post: 'play-circle-outline', question: 'chatbubbles-outline', profile: 'person-outline', 'hit-request': 'tennisball-outline',
+  photo: 'image-outline', court: 'location-outline', voice: 'mic-outline', question: 'chatbubbles-outline', profile: 'person-outline', 'hit-request': 'tennisball-outline',
 };
+/** Its card's icon for a shared post, by what it is. */
+const POST_ICON: Record<string, keyof typeof Ionicons.glyphMap> = { Clip: 'play-circle-outline', Photo: 'image-outline' };
 
 /**
  * The message a reply answers, drawn small inside the reply's bubble (or
  * above a photo or voice note that answers it): a bar, who said it, and its
  * first words. Tapping it goes to the original and lights it up.
- * `original` undefined: it is gone (unsent, or deleted for you). `blocked`:
+ * `original` undefined: it is not here; `gone` when it never will be (unsent,
+ * or deleted for you), else it is still to come from further back. `blocked`:
  * it is from someone you blocked, folded away in the chat, so its words stay
  * hidden here too (the inbox's wording).
  */
-export function ReplyQuote({ original, who, mine, onPress, onLongPress, standalone = false, blocked = false, hidden = false }: {
+export function ReplyQuote({ original, gone = false, post, who, mine, onPress, onLongPress, standalone = false, blocked = false, hidden = false }: {
   original?: Message; who: string; mine: boolean; onPress?: () => void;
+  gone?: boolean;
+  /** The post the original shared, when it is loaded here. */
+  post?: Post;
   /** Inside a bubble: the bubble's own hold, so holding the quote opens the message's menu like the rest of it. */
   onLongPress?: () => void;
   /** Above a photo or voice note rather than inside a bubble: on its own soft card. */
@@ -70,13 +78,13 @@ export function ReplyQuote({ original, who, mine, onPress, onLongPress, standalo
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const ink = mine && !standalone;
-  const icon = original && !blocked && !hidden ? QUOTE_ICON[original.kind] : undefined;
-  const words = !original ? 'This message is no longer available' : blocked ? 'Message from someone you blocked' : hidden ? 'Hidden message' : quoteWords(original);
+  const icon = !original || blocked || hidden ? undefined : original.kind === 'post' ? POST_ICON[quoteWords(original, post)] ?? 'document-text-outline' : QUOTE_ICON[original.kind];
+  const words = !original ? (gone ? 'This message is no longer available' : 'An earlier message') : blocked ? 'Message from someone you blocked' : hidden ? 'Hidden message' : quoteWords(original, post);
   return (
     <Pressable
       // Inside a bubble (itself a button) it cannot be a button too: a browser refuses a button in a button.
       accessibilityRole={standalone ? 'button' : undefined}
-      accessibilityLabel={original ? `Replying to ${blocked ? 'someone you blocked' : who}: ${words}. Go to the message` : 'Replying to a message that is gone'}
+      accessibilityLabel={original ? `Replying to ${blocked ? 'someone you blocked' : who}: ${words}. Go to the message` : gone ? 'Replying to a message that is gone' : 'Replying to an earlier message'}
       disabled={!original || !onPress}
       onPress={onPress}
       onLongPress={onLongPress}
@@ -99,14 +107,14 @@ export function ReplyQuote({ original, who, mine, onPress, onLongPress, standalo
 }
 
 /** Over the box while answering a message: "Replying to Mira" and its first words; the cross lets go of it. */
-export function ReplyBar({ to, who, onClose }: { to: Message; who: string; onClose: () => void }) {
+export function ReplyBar({ to, post, who, onClose }: { to: Message; /** The post it shared, when it is loaded here. */ post?: Post; who: string; onClose: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
     <Reanimated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(100)} style={styles.replyBar}>
       <View style={styles.replyBarEdge} />
       <View style={styles.replyBarWords}>
         <Text style={styles.replyBarTitle} numberOfLines={1}>Replying to <Text style={styles.replyBarName}>{who}</Text></Text>
-        <Text style={styles.replyBarText} numberOfLines={1}>{quoteWords(to)}</Text>
+        <Text style={styles.replyBarText} numberOfLines={1}>{quoteWords(to, post)}</Text>
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel="Cancel reply" hitSlop={10} onPress={onClose} style={({ pressed }) => [styles.replyBarClose, pressed && { opacity: PRESS_DIM }]}>
         <Ionicons name="close" size={18} color={colors.textMuted} />
