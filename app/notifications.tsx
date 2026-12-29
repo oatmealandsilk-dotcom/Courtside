@@ -861,7 +861,7 @@ function NotificationsBody() {
         </Pressable>
       ) : null}
       {asks.map((p) => (
-        // A practice its coach is waiting on (migration 285): here until it is answered, both answers on the row.
+        // A practice its coach is waiting on (migration 289): here until it is answered, both answers on the row.
         <PracticeAsk key={practiceKey(p)} practice={p} group={feedGroups.find((g) => g.id === p.groupId)} />
       ))}
       {unsure.length && autoLogSharing !== undefined ? (

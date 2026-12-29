@@ -71,7 +71,7 @@ export interface FeedGroupsState {
   practiceGroup: PracticeGroup | null | 'off' | undefined;
   /** Its hours between you (migration 272), the same way. */
   groupHours: GroupHours | null | 'off' | undefined;
-  /** Practices in your groups (migration 285, store/teamPractices): undefined until read, 'off' on a database without them. */
+  /** Practices in your groups (migration 289, store/teamPractices): undefined until read, 'off' on a database without them. */
   teamPractices: TeamPractice[] | 'off' | undefined;
 }
 

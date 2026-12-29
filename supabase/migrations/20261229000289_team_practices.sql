@@ -1,7 +1,7 @@
--- CourtSide · migration 285: practices (Dec 29, owner: "a whole system where a coach can see who's coming to practice").
+-- CourtSide · migration 289: practices (Dec 29, owner: "a whole system where a coach can see who's coming to practice").
 --
 -- NOT APPLIED: needs the owner's OK. Run it in the Supabase SQL editor as one piece: if a check fails, nothing changes.
--- Safe to run more than once. Undo: supabase/rollback/285_undo.sql. Needs 60, 67, 76, 98, 106 and 117.
+-- Safe to run more than once. Undo: supabase/rollback/289_undo.sql. Needs 60, 67, 76, 98, 106 and 117.
 --
 -- In plain words: whoever runs a group (an admin of it, known to be an adult) can set its practices: which days of the
 -- week, when, where, and until what date. Everyone in the group is asked if they are coming, a few days before each one.
@@ -32,10 +32,10 @@ begin
      or to_regprocedure('public.known_adult(uuid)') is null or to_regprocedure('public.is_blocked_between(uuid, uuid)') is null
      or to_regprocedure('public.is_suspended(uuid)') is null or to_regprocedure('public.words_found(text, text)') is null
      or to_regprocedure('public.clean_group_text(text, integer)') is null or to_regprocedure('public.send_push(uuid, text, text, text)') is null then
-    raise exception 'Migration 285 stopped before changing anything: something it needs is missing.';
+    raise exception 'Migration 289 stopped before changing anything: something it needs is missing.';
   end if;
   if not exists (select 1 from pg_extension where extname = 'pg_cron') then
-    raise exception 'Migration 285 stopped before changing anything: the scheduler (pg_cron) is off, so nobody would be asked.';
+    raise exception 'Migration 289 stopped before changing anything: the scheduler (pg_cron) is off, so nobody would be asked.';
   end if;
 end $$;
 
@@ -507,12 +507,12 @@ begin
     'save_practice(uuid, date, uuid[])', 'call_off_practice(uuid, date)', 'stop_practice(uuid)'] loop
     execute 'revoke all on function public.' || f || ' from public, anon';
     execute 'grant execute on function public.' || f || ' to authenticated';
-    if has_function_privilege('anon', 'public.' || f, 'execute') then raise exception 'Migration 285 stopped: anyone could call %.', f; end if;
+    if has_function_privilege('anon', 'public.' || f, 'execute') then raise exception 'Migration 289 stopped: anyone could call %.', f; end if;
   end loop;
   if has_table_privilege('authenticated', 'public.team_practices', 'select') or has_table_privilege('authenticated', 'public.team_practice_answers', 'select')
      or has_table_privilege('authenticated', 'public.team_practice_days', 'select') or has_function_privilege('authenticated', 'public.ask_practices(timestamptz)', 'execute')
      or has_function_privilege('authenticated', 'public.practice_of_mine(uuid)', 'execute') then
-    raise exception 'Migration 285 stopped: the result was not as planned; nothing was changed.';
+    raise exception 'Migration 289 stopped: the result was not as planned; nothing was changed.';
   end if;
 end $$;
 

@@ -14,7 +14,7 @@ import { colors, font, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 
-/** A group's practices, two weeks on (migration 285): the next one on top with the answer already on it, then the rest. */
+/** A group's practices, two weeks on (migration 289): the next one on top with the answer already on it, then the rest. */
 export default function TeamPracticesPage() {
   const styles = useThemedStyles(styleDefinitions);
   const { group: id = '' } = useLocalSearchParams<{ group?: string }>();

@@ -815,7 +815,7 @@ export interface GroupHours {
   mostDays: { week: string; n: number } | null;
 }
 
-/** One player of a practice, as its coach sees them (migration 285). */
+/** One player of a practice, as its coach sees them (migration 289). */
 export interface TeamPracticePlayer {
   id: ID;
   /** Null: not answered yet. */
@@ -827,7 +827,7 @@ export interface TeamPracticePlayer {
 }
 
 /**
- * One day of a group's practice (migration 285, my_practices): set by a coach who runs the group, asked of everyone in
+ * One day of a group's practice (migration 289, my_practices): set by a coach who runs the group, asked of everyone in
  * it. Not the weekly streak (PracticeGroup), nor a session you logged (PracticeSession).
  */
 export interface TeamPractice {

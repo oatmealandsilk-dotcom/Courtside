@@ -49,7 +49,7 @@ const keyOf = (p: HitRequest['place']) => p.id ?? `${p.name}|${p.lat ?? ''}|${p.
 type LineName = 'when' | 'where' | 'ends' | 'starts' | 'until' | 'ask' | 'note';
 
 /**
- * Schedule practice (migration 285): Schedule a hit's own lines (HitForm1) for a coach's team: which days of the week,
+ * Schedule practice (migration 289): Schedule a hit's own lines (HitForm1) for a coach's team: which days of the week,
  * the time, the court, until when. The whole group is asked before each one. With `id`, it changes one already there.
  */
 export default function SchedulePractice() {

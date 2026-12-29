@@ -1,4 +1,4 @@
--- Undo 285: practices are gone, with every answer and attendance list in them. Groups that were switched to "Ask to
+-- Undo 289: practices are gone, with every answer and attendance list in them. Groups that were switched to "Ask to
 -- join" by it stay that way (their admin can open them again).
 begin;
 do $$ begin perform cron.unschedule('courtside-ask-practices'); exception when others then null; end $$;

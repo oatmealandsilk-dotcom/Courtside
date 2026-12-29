@@ -3478,7 +3478,7 @@ const STEPS = [
       await page.tap({ text: 'Ask' });
       await page.gone({ text: 'Pick 2 to 4 times. Everyone here votes on one.' });
       await page.tap({ label: 'Group details' });
-      // Under the group's practice (migration 285).
+      // Under the group's practice (migration 289).
       await page.reveal({ text: 'Next hit' }, 15000);
     },
     expect: [{ text: 'Next hit' }],

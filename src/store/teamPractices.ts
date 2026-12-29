@@ -7,7 +7,7 @@ import { demoPractices, demoSessions } from '@/features/teamPractice/demo';
 import * as haptics from '@/lib/haptics';
 
 /*
- * Practices a coach sets for a group (migration 285), part of the groups' slice (store/feedGroups). Every rule is the
+ * Practices a coach sets for a group (migration 289), part of the groups' slice (store/feedGroups). Every rule is the
  * server's: who can set one, who sees which part of it. An answer shows at once and is put back when it didn't go through.
  */
 

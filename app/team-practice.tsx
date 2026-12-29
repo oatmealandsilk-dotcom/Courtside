@@ -28,7 +28,7 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 const said = (e: unknown) => showToast({ title: e instanceof Error ? e.message : 'That didn’t go through.', icon: 'alert-circle-outline' });
 
 /**
- * One practice (migration 285). Its coach sees the whole team: who hasn't answered first, who can't, then everyone
+ * One practice (migration 289). Its coach sees the whole team: who hasn't answered first, who can't, then everyone
  * coming; from half an hour before it starts, the same faces are who is here. A player sees when and where, and answers.
  */
 export default function TeamPracticePage() {

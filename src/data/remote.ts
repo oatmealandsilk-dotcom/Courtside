@@ -4688,7 +4688,7 @@ export const remote = {
     if (error) { if (missingFunction(error)) return 'off'; throw new Error(groupWord(error)); }
     return data ? { ...(data as Omit<PracticeGroup, 'week'>), week: monday } : null;
   },
-  /** Practices in your groups, two weeks on (migration 285); 'off' on a database without them. Throws when it could not be asked. */
+  /** Practices in your groups, two weeks on (migration 289); 'off' on a database without them. Throws when it could not be asked. */
   async teamPractices(): Promise<TeamPractice[] | 'off'> {
     const { data, error } = await need().rpc('my_practices');
     if (error) { if (missingFunction(error)) return 'off'; throw new Error(groupWord(error)); }

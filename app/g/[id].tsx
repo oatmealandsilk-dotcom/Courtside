@@ -82,7 +82,7 @@ function GroupPage() {
   // Its week and streak (features/practiceGroup), once the database has them.
   const practice = usePracticeGroup();
   const readHours = useGroupHours();
-  // Practices its coach set (migration 285), once the database has them.
+  // Practices its coach set (migration 289), once the database has them.
   const { practices } = useTeamPractices();
   const team = sortPractices(practices, id);
   const { memories } = useMemories(id);

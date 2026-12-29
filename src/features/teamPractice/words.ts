@@ -2,7 +2,7 @@ import type { TeamPractice } from '@/data/types';
 import { daysAhead } from '@/features/hits/format';
 import { clockWords } from '@/features/players/openToHit';
 
-/* A group's practices (migration 285) in words, and which one is next. */
+/* A group's practices (migration 289) in words, and which one is next. */
 
 export const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 export const WEEKDAYS_LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
