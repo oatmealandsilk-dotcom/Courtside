@@ -22,6 +22,7 @@ import { getPosition } from '@/lib/geo';
 import { useGateSpace } from '@/lib/useGateSpace';
 import { useApp } from '@/store/AppContext';
 import { buttonShape, colors, font, lift, radius, spacing, typography, wordmarkFont } from '@/theme';
+import { corner } from '@/theme/look';
 import { InkButton, PlainActions, PlainNote, TextAction, plainFoot, plainSheet, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { forced } from '@/features/noBoxes/demoForce';
@@ -391,13 +392,14 @@ const styleDefinitions = StyleSheet.create({
   card: { backgroundColor: colors.surface, borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, padding: spacing.lg, gap: spacing.sm, ...lift },
   cardTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   when: { ...typography.title, color: colors.text, flexShrink: 1 },
-  spots: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill, backgroundColor: colors.brandDim },
+  // Tags, not buttons, so no pills: the corner the app's own hit cards give theirs.
+  spots: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: corner(6), backgroundColor: colors.brandDim },
   spotsText: { ...typography.smallStrong, color: colors.brand },
   placeRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   place: { ...typography.heading, color: colors.text, flexShrink: 1 },
   where: { ...typography.small, color: colors.textMuted, marginTop: -4, marginLeft: 22 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: 2 },
-  chip: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill, backgroundColor: colors.bgElevated, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  chip: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: corner(6), backgroundColor: colors.bgElevated, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   chipText: { ...typography.smallStrong, color: colors.textMuted },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginVertical: 2 },
   cardFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },

@@ -50,8 +50,8 @@ export default function ChallengeScreen() {
             onPress={() => enterChallenge(challenge)}
             style={[styles.primary, posting && styles.primaryBusy]}
           >
-            <Ionicons name={posting ? 'cloud-upload-outline' : 'add'} size={18} color={colors.bg} />
-            <Text style={styles.primaryText}>{posting ? 'Your entry is posting…' : 'Enter with a clip'}</Text>
+            <Ionicons name={posting ? 'cloud-upload-outline' : 'add'} size={18} color={posting ? colors.textMuted : colors.bg} />
+            <Text style={[styles.primaryText, posting && styles.primaryTextBusy]}>{posting ? 'Your entry is posting…' : 'Enter with a clip'}</Text>
           </Press>
           )}
         </View>
@@ -76,7 +76,9 @@ const styleDefinitions = StyleSheet.create({
   tag: { ...font('600'), color: colors.text },
   // Dec 22 polish: painted as every other filled primary (ui/Button): the soft top edge and the small lift under it.
   primary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 48, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.text },
-  primaryBusy: { opacity: 0.6 },
+  // Not to be pressed while one posts: quiet grey, as every button that waits, never a faded black one.
+  primaryBusy: { backgroundColor: colors.surfaceAlt },
+  primaryTextBusy: { color: colors.textMuted },
   plainRow: { alignItems: 'flex-start', marginTop: spacing.sm },
   plainBody: { flexGrow: 1, paddingBottom: 0 },
   primaryText: { ...typography.bodyStrong, color: colors.bg },
