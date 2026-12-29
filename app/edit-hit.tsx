@@ -10,8 +10,9 @@ import { CourtTop, useCourtTop } from '@/components/hits/CourtTop';
 import { GAME_OPTIONS, Line, PickRow, PlayersRow, Row, WhenPanel, WhereList, levelOptions, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
 import { HitNameField } from '@/components/hits/HitNameField';
 import type { DayItem } from '@/components/hits/DayStrip';
-import { Fine, Submit, formBody } from '@/components/sheet/SheetForm';
-import { Field } from '@/components/ui';
+import { Fine, SheetTitle, Submit, formBody } from '@/components/sheet/SheetForm';
+import { StillComing } from '@/components/StillComing';
+import { EmptyState, Field } from '@/components/ui';
 import type { HitRequest } from '@/data/types';
 import { anytimeOn, dayMoment, isAnytime } from '@/features/hits/anytime';
 import { HIT_FRIENDS, MAX_SPOTS, joinedCount, opensAtFor } from '@/features/hits/audience';
@@ -28,6 +29,7 @@ import { clockWords } from '@/features/players/openToHit';
 import { homeFor } from '@/features/players/positions';
 import { useMyCity } from '@/features/players/useMyCity';
 import { goBack } from '@/lib/goBack';
+import { wayOn } from '@/lib/wayOn';
 import { useStillLoading } from '@/lib/useStillLoading';
 import * as haptics from '@/lib/haptics';
 import { KeyboardScrollContext, useFormKeyboard } from '@/lib/keyboardScroll';
@@ -76,8 +78,23 @@ export default function EditHit() {
   }, [asking, refreshHits]);
   // Still coming, it gives up only when loading failed (no connection), never on a saved copy that may be out of date.
   const gone = !opened.current && (coming ? !!error : !currentUserId || !!live || asked);
-  useEffect(() => { if (gone) goBack('/discuss'); }, [gone]);
-  return opened.current ? <EditSheet hit={opened.current} inIt={joinedCount(live ?? opened.current)} /> : null;
+  const out = gone && !currentUserId;
+  useEffect(() => { if (out) goBack('/discuss'); }, [out]);
+  if (opened.current) return <EditSheet hit={opened.current} inIt={joinedCount(live ?? opened.current)} />;
+  if (!gone || out) return null;
+  return <NothingToEdit coming={coming} notYours={!!live && !live.cancelled && live.authorId !== currentUserId} />;
+}
+
+/** No hit to change: the sheet says why, as a hit's own page does (`coming`: the account itself didn't load, with Try again). */
+function NothingToEdit({ coming, notYours }: { coming: boolean; notYours: boolean }) {
+  const [closeSignal, setCloseSignal] = useState(0);
+  return (
+    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => goBack('/discuss')} peekFraction={0.5} header={<SheetTitle title="Edit your hit" onClose={() => setCloseSignal((n) => n + 1)} />}>
+      {coming ? <StillComing />
+        : notYours ? <EmptyState icon="calendar-outline" title="This isn’t your hit" body="Only the player who posted it can change it." action={wayOn.seeHits} />
+          : <EmptyState icon="calendar-outline" title="This hit is over" body="It has started, or it was called off." action={wayOn.seeHits} />}
+    </DragSheet>
+  );
 }
 
 function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
