@@ -29,6 +29,7 @@ import { colors, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { webHitArea } from '@/lib/webHitArea';
 import { TermsCheck } from '@/components/TermsCheck';
+import { PLAIN_MEASURE, PlainNote, PlainPage } from '@/components/plain/Plain';
 import { AskPick } from '@/features/onboarding/ask/AskBits';
 import { AskPage } from '@/features/onboarding/ask/AskPage';
 import { ASK_PAGES } from '@/features/onboarding/ask/switch';
@@ -62,7 +63,11 @@ export default function Birthday() {
   const space = useGateSpace();
   // A short phone (an iPhone SE): the mark goes, the wheel is a little lower and the 18+ card is
   // tighter, so the buttons never leave the screen and "works without it" is never hidden under them.
-  const short = useWindowDimensions().height < 720;
+  const tall = useWindowDimensions().height;
+  const short = tall < 720;
+  // Shorter still (an iPhone SE's browser with its bars, a very small phone): the terms and the buttons together covered
+  // half the wheel, so there the terms are on the page, under the answer, and only the buttons stay at the foot.
+  const tiny = tall < 620;
   // The date boxes are scrolled clear of the keyboard as they are tapped (a short phone, a big keyboard).
   const keyboard = useKeyboardReveal();
   const { currentUserId, currentUser, remoteLoaded, onboardingComplete, termsVersion, actions, isGuest } = useApp();
@@ -171,14 +176,15 @@ export default function Birthday() {
 
   if (blocked) {
     return (
-      <View style={[styles.root, styles.centre, { paddingTop: space.top }]}>
-        <BrandMark size={56} />
-        <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.title, styles.centred]}>CourtSide isn’t available to you yet</Text>
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.lead, styles.centred]}>You need to be a bit older to have an account. Nothing you entered has been kept.</Text>
-        {/* Signed in, there was no way off this page: the account signs out here. */}
-        {currentUserId
-          ? <Button label="Log out" variant="ghost" onPress={() => leave(() => { actions.signOut(); router.replace('/sign-in'); })} />
-          : <Button label="Back to log in" variant="ghost" onPress={() => router.replace('/sign-in')} />}
+      // A page that states one thing, placed and drawn as "Could not load your account" is (PlainPage).
+      <View style={[styles.root, { paddingTop: space.top, paddingBottom: space.bottom, paddingHorizontal: spacing.xl }]}>
+        <PlainPage groupStyle={styles.blocked}>
+          {/* Signed in, there was no way off this page: the account signs out here. */}
+          <PlainNote size="xl" title="CourtSide isn’t available to you yet" body="You need to be a bit older to have an account. Nothing you entered has been kept."
+            action={currentUserId
+              ? { label: 'Log out', onPress: () => leave(() => { actions.signOut(); router.replace('/sign-in'); }) }
+              : { label: 'Back to log in', onPress: () => router.replace('/sign-in') }} />
+        </PlainPage>
         {curtain}
       </View>
     );
@@ -186,6 +192,9 @@ export default function Birthday() {
 
   if (onCourt) {
     const skipping = step === 'skip';
+    const terms = asksTerms ? <TermsCheck checked={agreed} onChange={setAgreed} onGuidelines={() => router.push('/guidelines')} /> : null;
+    // Answered, with only the tick to go: the grey button says so, as it does on the email form.
+    const wayOn = termsHold && (skipping ? answer === 'over' : ready) ? 'Agree to the terms to continue' : 'Continue';
     return (
       <>
         <AskPage
@@ -199,13 +208,13 @@ export default function Birthday() {
               edge={under}
               // Under 13 needs no tick: they are turned away, not signed up.
               primary={skipping
-                ? { label: 'Continue', loading: busy, disabled: !answer || (answer === 'over' && termsHold), onPress: () => { if (answer === 'over') void over13(); else if (answer === 'under') void under13(); } }
-                : { label: 'Continue', loading: busy, disabled: !ready || termsHold, onPress: () => { void submit(); } }}
+                ? { label: wayOn, loading: busy, disabled: !answer || (answer === 'over' && termsHold), onPress: () => { if (answer === 'over') void over13(); else if (answer === 'under') void under13(); } }
+                : { label: wayOn, loading: busy, disabled: !ready || termsHold, onPress: () => { void submit(); } }}
               link={skipping
                 ? { label: 'Add my birthday', disabled: busy, onPress: () => { setStep('date'); setError(''); setAnswer(null); } }
                 : { label: 'Skip for now', disabled: busy, onPress: () => { setStep('skip'); setError(''); } }}
             >
-              {asksTerms ? <TermsCheck checked={agreed} onChange={setAgreed} onGuidelines={() => router.push('/guidelines')} /> : null}
+              {tiny ? null : terms}
             </SetupFooter>
           )}
         >
@@ -218,11 +227,12 @@ export default function Birthday() {
           ) : (
             <>
               {look === 'a'
-                ? <DateWheel plain value={wheel} onChange={(next) => { setWheel(next); setError(''); }} rowHeight={short ? 32 : 36} label="Birthday (optional)" />
+                ? <DateWheel plain value={wheel} onChange={(next) => { setWheel(next); setError(''); }} rowHeight={tiny ? 28 : short ? 32 : 36} label="Birthday (optional)" />
                 : <BirthdaySegments value={date} onChange={(next) => { setDate(next); setError(''); }} onSubmit={() => { if (ready) void submit(); }} />}
               <AgeLine {...parts} error={error} />
             </>
           )}
+          {tiny && terms ? <View style={styles.termsOnPage}>{terms}</View> : null}
         </AskPage>
         {curtain}
       </>
@@ -395,8 +405,7 @@ export default function Birthday() {
 const styleDefinitions = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   fill: { flex: 1 },
-  centre: { alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.xl },
-  centred: { textAlign: 'center' },
+  blocked: { width: '100%', maxWidth: PLAIN_MEASURE, alignSelf: 'center' },
   scroll: { paddingHorizontal: spacing.xl, paddingBottom: spacing.lg, gap: spacing.xl, maxWidth: 460, width: '100%', alignSelf: 'center' },
   scrollShort: { gap: spacing.lg },
   head: { gap: spacing.sm },
@@ -404,6 +413,8 @@ const styleDefinitions = StyleSheet.create({
   lead: { ...typography.body, color: colors.textMuted, lineHeight: 21 },
   picker: { gap: spacing.md },
   answers: { gap: spacing.md },
+  // Near enough that its first line shows over the foot's edge: there is more to read on under it.
+  termsOnPage: { marginTop: spacing.lg },
   footer: { paddingHorizontal: spacing.xl, paddingTop: spacing.md, gap: spacing.sm, maxWidth: 460, width: '100%', alignSelf: 'center' },
   linkWrap: { alignSelf: 'center', paddingVertical: spacing.xs },
   link: { ...typography.smallStrong, color: colors.textMuted, textDecorationLine: 'underline' },
