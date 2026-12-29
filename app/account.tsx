@@ -9,6 +9,7 @@ import { BrandMark } from '@/components/BrandMark';
 import { Wash } from '@/components/Wash';
 import { SheetTitle, Submit } from '@/components/sheet/SheetForm';
 import { router, useLocalSearchParams } from 'expo-router';
+import { useInstantsOn } from '@/features/stories/instantsSwitch';
 import { goBack } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -53,6 +54,7 @@ export default function AccountCentre() {
   const aiCoachOn = useAiCoachOn();
   const paidBooking = usePaidBooking();
   const [info, setInfo] = useState<Awaited<ReturnType<typeof actions.accountInfo>>>(null);
+  const instantsOn = useInstantsOn() === true;
   const [sheet, setSheet] = useState<Sheet>(null);
   // The sheets clear Android's navigation bar, and a message meanwhile shows as the phone's own alert (modalSheet).
   const sheetBottom = useModalSheetBottom(sheet !== null, spacing.xxl);
@@ -126,7 +128,7 @@ export default function AccountCentre() {
       await actions.linkGoogle();
       const next = await actions.accountInfo().catch(() => null);
       if (next) setInfo(next);
-      say(next?.providers.includes('google') ? 'Google linked.' : 'Google was not linked.');
+      say(next?.providers.includes('google') ? 'Google linked.' : 'Google wasn’t linked.');
     } catch (err) {
       fail(err instanceof Error ? err.message : 'Something went wrong.');
     } finally {
@@ -152,7 +154,7 @@ export default function AccountCentre() {
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
       // A toast, where it is seen: the notice line sits above the Profile card, out of view from this row (sweep Dec 15).
-      showToast({ title: 'Your data is downloading.', icon: 'download-outline' });
+      showToast({ title: 'Your data is downloading', icon: 'download-outline' });
       return;
     }
     // A phone shares it as a file. Android's plain share sends only words: the
@@ -166,7 +168,7 @@ export default function AccountCentre() {
       file.write(data);
       await Sharing.shareAsync(file.uri, { mimeType: 'application/json', UTI: 'public.json', dialogTitle: 'My CourtSide data' });
     } catch {
-      fail('Your data could not be prepared. Try again in a moment.');
+      fail('Your data couldn’t be prepared. Try again in a moment.');
     }
   };
 
@@ -225,7 +227,7 @@ export default function AccountCentre() {
             Android app can claim, so the row only shows once it is linked (on an iPhone or the website). */}
         {Platform.OS !== 'android' || hasGoogle ? row('logo-google', 'Google', !known ? undefined : hasGoogle ? 'Connected' : 'Link', known && !hasGoogle && isSupabaseConfigured ? () => { void linkGoogle(); } : undefined, false, 1) : null}
         {row('time-outline', 'Last login', info?.lastSignInAt ? formatDate(info.lastSignInAt) : undefined, undefined, false, 2)}
-        {row('log-out-outline', 'Log out everywhere', undefined, () => confirm({ title: 'Log out everywhere?', message: "You’ll be logged out on every phone and computer, this one included.", confirmLabel: 'Log out', destructive: true, onConfirm: () => leave('/sign-in', () => actions.signOutEverywhere(), 'Logged out everywhere.') }), false, 3)}
+        {row('log-out-outline', 'Log out everywhere', undefined, () => confirm({ title: 'Log out everywhere?', message: "You’ll be logged out on every phone and computer, this one included.", confirmLabel: 'Log out', destructive: true, onConfirm: () => leave('/sign-in', () => actions.signOutEverywhere(), 'Logged out everywhere') }), false, 3)}
       </View>
 
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>Your data</Text>
@@ -234,7 +236,7 @@ export default function AccountCentre() {
             open to this person, and the AI coach switched on (confirmed, not just "not off yet").
             Nothing here says "coming soon" (App Review 2.1, Oct 5). */}
         {[
-          row('shield-checkmark-outline', 'Privacy', undefined, () => router.push('/privacy-center'), false, 0),
+          row('shield-checkmark-outline', 'Privacy center', undefined, () => router.push('/privacy-center'), false, 0),
           paidBooking ? row('card-outline', 'Payments', undefined, () => router.push('/payments'), false, 1) : null,
           aiCoachOn === true ? row('document-text-outline', 'Coach memory', undefined, () => router.push('/coach-memory'), false, 1) : null,
           row('download-outline', 'Download your data', undefined, () => { void download(); }, false, 1),
@@ -278,10 +280,10 @@ export default function AccountCentre() {
               <>
                 <SheetTitle title="Delete your account?" line="This can’t be undone." onClose={() => setSheet(null)} />
                 <View style={styles.sheetBody}>
-                  <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sheetNote}>Your profile, posts, clips, Instants, questions and messages are removed for good.{paidBooking ? ' Coaches keep records of paid sessions.' : ''} Type DELETE to confirm.{appleConfirm ? ' Apple then asks you to log in once more, so CourtSide is also removed from your Apple ID.' : ''}</Text>
+                  <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sheetNote}>Your profile, posts, clips,{instantsOn ? ' Instants,' : ''} questions and messages are removed for good.{paidBooking ? ' Coaches keep records of paid sessions.' : ''} Type DELETE to confirm.{appleConfirm ? ' Apple then asks you to log in once more, so CourtSide is also removed from your Apple ID.' : ''}</Text>
                   <Field soft value={confirmWord} onChangeText={setConfirmWord} autoCapitalize="characters" autoCorrect={false} placeholder="DELETE" />
                   {error ? <Text style={styles.error}>{error}</Text> : null}
-                  <Button label="Delete my account" variant="danger" loading={busy} disabled={confirmWord.trim().toUpperCase() !== 'DELETE'} onPress={() => leave('/', () => actions.deleteAccount(), 'Account deleted.')} full />
+                  <Button label="Delete my account" variant="danger" loading={busy} disabled={confirmWord.trim().toUpperCase() !== 'DELETE'} onPress={() => leave('/', () => actions.deleteAccount(), 'Account deleted')} full />
                 </View>
               </>
             ) : null}

@@ -19,7 +19,7 @@ import { relativeAgo, relativeTime } from '@/lib/format';
 import { show as showToast } from '@/lib/toast';
 import { confirmUnfollow } from '@/lib/confirm';
 import { useApp } from '@/store/AppContext';
-import { colors, radius, spacing, typography } from '@/theme';
+import { buttonShape, colors, radius, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
 
 /**
@@ -33,6 +33,8 @@ export default function AdminWelcome() {
   const styles = useThemedStyles(styleDefinitions);
   const { users, comments, currentUserId, actions } = useApp();
   const [posts, setPosts] = useState<Post[] | null>(null);
+  // First posts that didn't come say so, with Try again, never "No first posts yet".
+  const [failed, setFailed] = useState(false);
   const [stats, setStats] = useState<FirstDayStats | null>(null);
   const [weeks, setWeeks] = useState<ComebackWeek[] | null>(null);
   const [joined, setJoined] = useState<NewPlayer[] | null>(null);
@@ -47,10 +49,11 @@ export default function AdminWelcome() {
       actions.loadNewPlayers(longer ? 30 : 7),
     ]);
     // A first post an admin took down (migration 108) needs no welcome.
-    setPosts(got.filter((p) => !p.removed));
+    if (got) setPosts(got.filter((p) => !p.removed));
+    setFailed(!got);
     setStats(numbers);
     setWeeks(comeback);
-    setJoined(fresh);
+    if (fresh) setJoined(fresh);
   }, [actions, longer]);
   useEffect(() => { void load(); }, [load]);
 
@@ -60,13 +63,15 @@ export default function AdminWelcome() {
   return (
     <Screen title="Welcome new players" compactTitle onBack={() => goBack()} onRefresh={load}>
       <Text style={styles.lead}>
-        {posts === null ? ' ' : waiting ? `${waiting} new ${waiting === 1 ? 'player has' : 'players have'} posted for the first time and nobody has replied yet.` : 'Everyone has been welcomed.'} Saying hi on someone’s first day is the best way to get them to come back.
+        {posts === null || !posts.length ? '' : waiting ? `${waiting} new ${waiting === 1 ? 'player has' : 'players have'} posted for the first time, and you haven’t said hi yet. ` : 'Everyone has been welcomed. '}Saying hi on someone’s first day is the best way to get them to come back.
       </Text>
       {stats ? <Numbers stats={stats} /> : null}
       {weeks?.length ? <Comebacks weeks={weeks} /> : null}
       {joined ? <NewThisWeek players={joined} longer={longer} onLonger={() => setLonger((l) => !l)} /> : null}
       {posts !== null ? <Text style={[styles.heading, styles.headingAlone]}>First posts</Text> : null}
-      {posts === null ? (
+      {posts === null && failed ? (
+        <EmptyState icon="cloud-offline-outline" title="Couldn’t load first posts" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { setFailed(false); void load(); } }} />
+      ) : posts === null ? (
         <View style={styles.loading}><CourtSpinner size={28} /></View>
       ) : !posts.length ? (
         <EmptyState icon="people-outline" title="No first posts yet" body="When a new player posts for the first time, it shows up here." />
@@ -136,7 +141,7 @@ function NewThisWeek({ players, longer, onLonger }: { players: NewPlayer[]; long
     <View style={styles.joined}>
       <Text style={styles.heading}>{longer ? 'Joined in the last 30 days' : 'Joined this week'}</Text>
       <Text style={styles.sub}>
-        {!shown.length ? 'Nobody new yet.' : `${shown.length} new ${shown.length === 1 ? 'player' : 'players'}${waiting ? `, ${waiting} you don’t follow yet` : ''}. A follow on day one brings people back. Say hi is for adults only; teens and players with no birthday get a follow.`}
+        {!shown.length ? 'Nobody new yet.' : `${shown.length} new ${shown.length === 1 ? 'player' : 'players'}${!waiting ? '' : waiting < shown.length ? `, ${waiting} you don’t follow yet` : shown.length === 1 ? ' you don’t follow yet' : ', none you follow yet'}. A follow on day one brings people back. Say hi is for adults only; teens and players with no birthday get a follow.`}
       </Text>
       {shown.length ? (
         <View style={styles.card}>
@@ -154,10 +159,10 @@ function NewThisWeek({ players, longer, onLonger }: { players: NewPlayer[]; long
                   // A teen, or no birthday on file: no message from someone they do not follow (teen rules).
                   <Text style={styles.teen} accessibilityLabel="Follow only: teen rules">Follow only</Text>
                 ) : messaged.has(user.id) ? (
-                  <View style={styles.done}><Ionicons name="checkmark" size={14} color={colors.brand} /><Text style={styles.doneText}>Said hi</Text></View>
+                  <View style={[styles.done, styles.under]}><Ionicons name="checkmark" size={14} color={colors.brand} /><Text style={styles.doneText}>Said hi</Text></View>
                 ) : (
-                  <Press accessibilityRole="button" accessibilityLabel={`Say hi to ${user.name} in a message`} hitSlop={8} onPress={() => { void sayHi(user.id); }} style={styles.hiQuiet}>
-                    <Text style={styles.hiQuietText}>Say hi</Text>
+                  <Press accessibilityRole="button" accessibilityLabel={`Say hi to ${user.name} in a message`} hitSlop={8} onPress={() => { void sayHi(user.id); }} style={styles.hi}>
+                    <Text style={styles.hiText}>Say hi</Text>
                   </Press>
                 )}
               </View>
@@ -264,13 +269,13 @@ const styleDefinitions = StyleSheet.create({
   heading: { ...typography.heading, color: colors.text, paddingBottom: spacing.xs },
   headingAlone: { paddingBottom: spacing.sm },
   sub: { ...typography.small, color: colors.textMuted, lineHeight: 19, paddingBottom: spacing.md },
-  buttons: { alignItems: 'flex-end', gap: 6 },
-  hiQuiet: { height: 28, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
-  hiQuietText: { ...typography.smallStrong, color: colors.text },
-  teen: { ...typography.caption, letterSpacing: 0, color: colors.textFaint, height: 28, lineHeight: 28 },
+  // Follow, then Say hi under it, the same shape and width: one column of buttons, its words centred.
+  buttons: { alignItems: 'stretch', gap: 6 },
+  under: { justifyContent: 'center', minHeight: 28 },
+  teen: { ...typography.caption, letterSpacing: 0, color: colors.textFaint, height: 28, lineHeight: 28, textAlign: 'center' },
   longer: { alignSelf: 'flex-start', paddingTop: spacing.sm },
   longerText: { ...typography.smallStrong, color: colors.brand },
-  hi: { height: 32, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
+  hi: { minHeight: 32, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   hiText: { ...typography.smallStrong, color: colors.text },
   done: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   doneText: { ...typography.smallStrong, color: colors.brand },
