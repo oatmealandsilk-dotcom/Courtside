@@ -13,7 +13,7 @@ import { Image as ExpoImage } from 'expo-image';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { LayoutAnimationConfig, ZoomIn, ZoomOut, runOnJS, scrollTo, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming, type AnimatedRef, type SharedValue } from 'react-native-reanimated';
 
-import { CommentThread, threadOf, threadsOf, useReplyDraft, type Thread } from '@/components/CommentThread';
+import { CommentThread, threadOf, threadsOf, useReplyDraft, type Replying, type Thread } from '@/components/CommentThread';
 import { JumpProvider, type JumpCtx } from '@/components/JumpTo';
 import { CommentsCaption } from '@/components/CommentsCaption';
 import { CommentRow } from '@/components/CommentRow';
@@ -57,10 +57,10 @@ const STRIP_GUESS = 36;
  */
 const FIRST_THREADS = 4;
 /**
- * What you were writing, by post, until the app quits: closing the comments
- * (or a stray swipe) never throws away a half-written comment.
+ * What you were writing and whom it answered, by account and post, until the app quits: closing the comments
+ * (or a stray swipe) never throws away a half-written comment, and a reply comes back as a reply.
  */
-const drafts = new Map<string, string>();
+const drafts = new Map<string, { text: string; replyingTo: Replying | null }>();
 
 /**
  * Comments on a clip, a post or a hit, as a sheet over the feed — the way
@@ -210,7 +210,12 @@ export default function CommentsSheet() {
     return () => clearTimeout(t);
   }, [focus]);
   const me = users.find((u) => u.id === currentUserId);
-  const [draft, setDraft] = useState(() => drafts.get(key) ?? '');
+  // Whose words these are: still theirs if the sheet closes because they logged out.
+  const writer = useRef(currentUserId);
+  if (currentUserId) writer.current = currentUserId;
+  const draftKey = `${writer.current ?? ''}|${key}`;
+  const [kept] = useState(() => drafts.get(draftKey));
+  const [draft, setDraft] = useState(kept?.text ?? '');
   const [photo, setPhoto] = useState<string | null>(null);
   const [closeSignal, setCloseSignal] = useState(0);
   const close = useCallback(() => setCloseSignal((n) => n + 1), []);
@@ -300,16 +305,18 @@ export default function CommentsSheet() {
   useEffect(() => { openThread(atParent); }, [atParent]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Replying: "@them " in the box (the tag) and a "Replying to June Park ×" strip above it (their real name).
-  const { replyingTo, start: startReply, change: changeDraft, stop: stopReplying, cancel: cancelReply, done: doneReplying, resume: resumeDraft, words } = useReplyDraft(setDraft, () => input.current?.focus());
+  const { replyingTo, start: startReply, change: changeDraft, stop: stopReplying, cancel: cancelReply, done: doneReplying, resume: resumeDraft, words } = useReplyDraft(setDraft, () => input.current?.focus(), kept?.replyingTo && comments.some((c) => c.id === kept.replyingTo?.id) ? kept.replyingTo : null);
   // Something of your own to send: words beyond the "@them " Reply put in, or a photo.
   const canSend = exists && !takenDown && (!!words(draft).trim() || !!photo);
   // Kept for next time only if there is something of your own in it.
   const latestWords = useRef(words);
   latestWords.current = words;
+  const latestReply = useRef(replyingTo);
+  latestReply.current = replyingTo;
   useEffect(() => () => {
     const text = latestDraft.current;
-    if (latestWords.current(text).trim()) drafts.set(key, text); else drafts.delete(key);
-  }, [key]);
+    if (latestWords.current(text).trim()) drafts.set(draftKey, { text, replyingTo: latestReply.current }); else drafts.delete(draftKey);
+  }, [draftKey]);
   // Whether the sheet is still open, and the photo in the box now (see send).
   const sheetOpen = useRef(true);
   useEffect(() => { sheetOpen.current = true; return () => { sheetOpen.current = false; }; }, []);
@@ -428,7 +435,7 @@ export default function CommentsSheet() {
     // its photo too. The sheet already closed: it waits there for next time.
     void saving.then((result) => {
       if (!result) return;
-      if (!sheetOpen.current) { if (!drafts.get(key)?.trim()) drafts.set(key, text); return; }
+      if (!sheetOpen.current) { if (!drafts.get(draftKey)?.text.trim()) drafts.set(draftKey, { text, replyingTo: was }); return; }
       if (latestDraft.current.trim() || latestPhoto.current) return;
       resumeDraft(text, was);
       if (picked) setPhoto(picked);
