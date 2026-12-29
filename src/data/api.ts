@@ -488,9 +488,9 @@ export async function fetchAllRewardPicks(): Promise<RewardPick[]> {
 }
 
 /** Admin: one pick sent. */
-export async function markRewardPickSent(affiliateId: ID, tier: number): Promise<RewardPick> {
+export async function markRewardPickSent({ affiliateId, tier, item, colour, size }: RewardPick): Promise<RewardPick> {
   const list = picksNow();
-  const was = list.find((p) => p.affiliateId === affiliateId && p.tier === tier && !p.sentAt);
+  const was = list.find((p) => p.affiliateId === affiliateId && p.tier === tier && p.item === item && p.colour === colour && p.size === size && !p.sentAt);
   if (!was) throw new Error('That pick was already marked sent, or was changed. The list is refreshed.');
   const sent = { ...was, sentAt: new Date().toISOString() };
   keepPicks(list.map((p) => (p === was ? sent : p)));

@@ -196,7 +196,7 @@ export default function AdminInvites() {
       setSending(pickKey(pick));
       setError('');
       try {
-        const sent = isSupabaseConfigured ? await remote.markRewardPickSent(pick.affiliateId, pick.tier) : await demoApi.markRewardPickSent(pick.affiliateId, pick.tier);
+        const sent = isSupabaseConfigured ? await remote.markRewardPickSent(pick) : await demoApi.markRewardPickSent(pick);
         setPicks((was) => ({ ...was, [sent.affiliateId]: (was[sent.affiliateId] ?? []).map((p) => (p.tier === sent.tier ? sent : p)) }));
         haptics.commit();
         showToast({ title: `Marked sent to @${row.handle}`, icon: 'checkmark-circle-outline' });

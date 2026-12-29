@@ -1961,8 +1961,9 @@ async function coachPayments<T>(mode: string, body: Record<string, unknown> = {}
   if (error) {
     // A refused call still carries the function's own sentence in its body.
     const context = (error as { context?: Response }).context;
-    const said = context && typeof context.json === 'function' ? await context.json().catch(() => null) as { error?: string } | null : null;
-    throw new Error(plain(said?.error ?? 'Payments are unavailable right now. Try again in a minute.'));
+    const said = context && typeof context.json === 'function' ? await context.json().catch(() => null) as { error?: string; off?: boolean } | null : null;
+    // `off`: payments have no key yet, which is not the same as a call that failed.
+    throw Object.assign(new Error(plain(said?.error ?? 'Payments are unavailable right now. Try again in a minute.')), { off: said?.off === true });
   }
   return data as T;
 }
@@ -3521,9 +3522,10 @@ export const remote = {
       .map((r) => ({ id: r.id, handle: r.handle, name: r.name || undefined, avatarUrl: r.avatar_url || undefined, code: r.code || undefined }));
   },
 
-  /** "Who did you bring?" (migration 263): the newest players an affiliate can claim. Null: not an affiliate, or no server list yet. */
+  /** "Who did you bring?" (migration 263): the newest players an affiliate can claim. Null: not an affiliate, or no server list yet. Rejects when it could not be asked. */
   async fetchReferralCandidates(): Promise<ReferralCandidate[] | null> {
     const { data, error } = await need().rpc('referral_candidates');
+    if (error && !missingFunction(error)) throw error;
     if (error || data === null) return null;
     return ((data ?? []) as { id: ID; handle: string; name?: string; avatar_url?: string; joined_at: string; status?: ReferralCandidate['status'] }[])
       .map((r) => ({ id: r.id, handle: r.handle, name: r.name || undefined, avatarUrl: r.avatar_url || undefined, joinedAt: r.joined_at, status: r.status || undefined }));
@@ -3889,10 +3891,13 @@ export const remote = {
     if (error) throw new Error(missingTable(error) ? 'Reward picks need migration 244 in Supabase.' : error.message);
     return ((data ?? []) as RewardPickRow[]).map(toRewardPick);
   },
-  /** Admin: marks one pick sent (the server stamps its own time). After this the affiliate can't change it. */
-  async markRewardPickSent(affiliateId: ID, tier: number): Promise<RewardPick> {
-    const { data, error } = await need().from('affiliate_reward_picks').update({ sent_at: new Date().toISOString() })
-      .eq('affiliate_id', affiliateId).eq('tier', tier).is('sent_at', null).select(REWARD_PICK_COLUMNS).maybeSingle();
+  /** Admin: marks one pick sent (the server stamps its own time), as it was on screen: changed since, it is refused. After this the affiliate can't change it. */
+  async markRewardPickSent({ affiliateId, tier, item, colour, size }: RewardPick): Promise<RewardPick> {
+    let ask = need().from('affiliate_reward_picks').update({ sent_at: new Date().toISOString() })
+      .eq('affiliate_id', affiliateId).eq('tier', tier).eq('item', item).is('sent_at', null);
+    ask = colour === null ? ask.is('colour', null) : ask.eq('colour', colour);
+    ask = size === null ? ask.is('size', null) : ask.eq('size', size);
+    const { data, error } = await ask.select(REWARD_PICK_COLUMNS).maybeSingle();
     if (error) throw new Error(error.message);
     if (!data) throw new Error('That pick was already marked sent, or was changed. The list is refreshed.');
     return toRewardPick(data as RewardPickRow);
@@ -4002,11 +4007,18 @@ export const remote = {
     return count ?? 0;
   },
 
-  /** Every report, newest first. Only admins can read them; for anyone else the list is empty. Null when they could not be loaded. */
+  /** Every open report, then the newest 300 closed ones, each newest first. Only admins can read them; for anyone else the list is empty. Null when they could not be loaded. */
   async fetchReports(): Promise<AdminReport[] | null> {
-    const { data, error } = await need().from('reports').select('*').order('created_at', { ascending: false }).limit(300);
+    // Asked for apart, so an old open one is never pushed out by newer closed ones.
+    const [waiting, closed] = await Promise.all([
+      need().from('reports').select('*').eq('status', 'open').order('created_at', { ascending: false }).limit(1000),
+      need().from('reports').select('*').neq('status', 'open').order('created_at', { ascending: false }).limit(300),
+    ]);
+    const error = waiting.error ?? closed.error;
     if (error) { fail('reports')(error); return null; }
-    return ((data ?? []) as ReportRow[]).map((r) => {
+    // By id: one closed between the two answers is in both.
+    const rows = [...new Map([...waiting.data ?? [], ...closed.data ?? []].map((r) => [(r as ReportRow).id, r as ReportRow])).values()];
+    return rows.map((r) => {
       const [kind, id] = (r.target ?? '').split(':');
       // A report about one message names it in the reason ("message:<id>"); the card points at it.
       const messageId = /^message:([0-9a-f-]{36})$/i.exec(r.reason ?? '')?.[1];

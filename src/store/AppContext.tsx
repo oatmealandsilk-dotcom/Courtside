@@ -1683,7 +1683,7 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   loadReportedChat: (conversationId: ID) => Promise<ReportedChat | null>;
   /** Admins only: the copy of a reported chat kept for its report, unsent and edited messages included (migration 115). */
   loadReportEvidence: (reportId: ID) => Promise<ReportEvidence[]>;
-  decideReport: (reportId: ID, decision: 'remove' | 'restore' | 'suspend' | 'unsuspend' | 'dismiss') => Promise<boolean>;
+  decideReport: (reportId: ID, decision: 'remove' | 'restore' | 'suspend' | 'unsuspend' | 'dismiss', userId?: ID) => Promise<boolean>;
   /** Admins only: takes one message (a photo, say) out of a reported chat, for everyone in it, and its photos off the shelf. */
   removeReportedMessage: (messageId: ID) => Promise<boolean>;
   /**
@@ -2696,6 +2696,11 @@ function heldItem(s: Pick<AppState, 'posts' | 'stories' | 'comments' | 'question
     case 'coach-question': return s.coachQuestions.find((x) => x.id === id);
     default: return s.coachReplies.find((x) => x.id === id);
   }
+}
+
+/** Someone suspended or let back in, on the copy held here: every page then agrees, before the next load brings it. */
+function markSuspended(prev: AppState, userId: ID, suspended: boolean): AppState {
+  return { ...prev, users: prev.users.map((u) => (u.id === userId ? { ...u, suspended: suspended || undefined } : u)) };
 }
 
 /**
@@ -8383,7 +8388,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const loadNewPlayers = useCallback(async (days = 7): Promise<NewPlayer[] | null> => {
     const s = stateRef.current;
     const me = s.currentUserId;
-    if (live(me)) return remote.fetchNewPlayers(days).catch(() => null);
+    if (live(me)) {
+      const got = await remote.fetchNewPlayers(days).catch(() => null);
+      // Whoever joined since the app opened is not held yet: their names come with the list.
+      if (got?.length) await loadPeople(got.map((p) => p.id));
+      return got;
+    }
     // The demo, by the server's rule: not you, not suspended, newest first; adult only when the age says so.
     const since = Date.now() - Math.min(Math.max(days, 1), 30) * 86_400_000;
     return s.users
@@ -8400,15 +8410,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const reportId = await remote.insertReport(me, userId, 'profile', `from a reported chat (${conversationId})`, true).catch(() => null);
     if (!reportId) return false;
     const ok = await remote.moderateReport(reportId, 'suspend');
-    if (ok) haptics.commit();
+    if (ok) { haptics.commit(); setState((prev) => markSuspended(prev, userId, true)); }
     return ok;
   }, []);
   const loadReportedChat = useCallback(async (conversationId: ID) => (live(stateRef.current.currentUserId, conversationId) ? remote.fetchReportedChat(conversationId).catch(() => null) : null), []);
   const loadReportEvidence = useCallback(async (reportId: ID) => (live(stateRef.current.currentUserId, reportId) ? remote.fetchReportEvidence(reportId).catch(() => []) : []), []);
-  const decideReport = useCallback(async (reportId: ID, decision: 'remove' | 'restore' | 'suspend' | 'unsuspend' | 'dismiss') => {
+  const decideReport = useCallback(async (reportId: ID, decision: 'remove' | 'restore' | 'suspend' | 'unsuspend' | 'dismiss', userId?: ID) => {
     if (!live(stateRef.current.currentUserId, reportId)) return false;
     const ok = await remote.moderateReport(reportId, decision);
     if (ok) haptics.commit();
+    if (ok && userId && (decision === 'suspend' || decision === 'unsuspend')) setState((prev) => markSuspended(prev, userId, decision === 'suspend'));
     return ok;
   }, []);
   const removeReportedMessage = useCallback(async (messageId: ID) => {
@@ -11825,7 +11836,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Referral claims (migration 263): an affiliate says who they brought, that person says yes or no.
   const fetchReferralCandidates = useCallback(async (): Promise<ReferralCandidate[] | null> => {
     const me = stateRef.current.currentUserId;
-    if (live(me)) return remote.fetchReferralCandidates().catch(() => null);
+    if (live(me)) return remote.fetchReferralCandidates();
     return !isSupabaseConfigured && me ? demoApi.demoReferralCandidates() : null;
   }, []);
   const claimReferralOf = useCallback(async (id: ID): Promise<ReferralClaimResult> => {
