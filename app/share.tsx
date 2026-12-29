@@ -6,12 +6,13 @@ import { TextBox } from '@/components/ui/TextBox';
 import { TileCover } from '@/components/TileCover';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { Image as ExpoImage } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 
 import { DragSheet } from '@/components/DragSheet';
 import { HitGlyph } from '@/components/HitGlyph';
 import { copyLink, shareOutside, shareToWhatsApp } from '@/lib/shareOutside';
-import { Avatar, Button, quietTintFor } from '@/components/ui';
+import { Avatar, Button } from '@/components/ui';
 import { initials } from '@/lib/format';
 import type { ShareItem, User } from '@/data/types';
 import { isLocalMedia } from '@/data/remote';
@@ -32,6 +33,7 @@ import { isMapCourtId } from '@/features/places/courtName';
 import { corner, inputCorner } from '@/theme/look';
 import { goBack } from '@/lib/goBack';
 import { notKnownAdult } from '@/features/players/age';
+import { useGroupCovers } from '@/features/groups/useGroupCovers';
 import { useFindable } from '@/features/people/findable';
 import { TextAction } from '@/components/plain/Plain';
 
@@ -41,7 +43,7 @@ import { TextAction } from '@/components/plain/Plain';
  * sent, a search, and one grid of faces three across (your groups
  * first, then recent chats, hit chats included, then people) with a tick on each
  * pick. Search finds people by name or @handle and groups by their name or
- * anyone in them. Nobody picked: a row of round ways out of the app (Copy
+ * anyone in them. Nobody picked: a row of plain ways out of the app (Copy
  * link, WhatsApp, More = the phone's own share sheet). Someone picked: a
  * message box and Send, which puts the item in every chat picked: each group
  * gets it in the group, each person in your one-to-one chat with them.
@@ -63,6 +65,8 @@ const RECENT_SHOWN = 16;
 const PEOPLE_SHOWN = 40;
 /** Faces this big, always three across. */
 const FACE = 64;
+/** A group with no picture yet: black in every theme, as a photo would be, under white words (onMedia). */
+const CARD_BLACK = '#141517';
 /** The message box: one line (40 high) growing to four as you type. */
 const NOTE_MIN = 40;
 const NOTE_MAX = 104;
@@ -366,10 +370,10 @@ export default function ShareSheet() {
     if (!outside) return;
     shareToWhatsApp(`${outside.title} ${outside.url}`).catch(() => setFallbackNote(`Share this link: ${outside.url}`));
   };
-  const outsideActions: { key: string; label: string; icon: keyof typeof Ionicons.glyphMap; run: () => void }[] = outside ? [
-    { key: 'copy', label: 'Copy link', icon: 'link-outline', run: () => { void copy(); } },
-    { key: 'wa', label: 'WhatsApp', icon: 'logo-whatsapp', run: whatsApp },
-    { key: 'more', label: 'More', icon: 'ellipsis-horizontal', run: () => { void shareOut(); } },
+  const outsideActions: { key: string; label: string; run: () => void }[] = outside ? [
+    { key: 'copy', label: 'Copy link', run: () => { void copy(); } },
+    { key: 'wa', label: 'WhatsApp', run: whatsApp },
+    { key: 'more', label: 'More', run: () => { void shareOut(); } },
   ] : [];
 
   // Three across, whatever the width (a phone, or a computer's box).
@@ -386,7 +390,7 @@ export default function ShareSheet() {
       if (!u) return icon('person-outline');
       return u.avatarUrl
         ? <Image source={{ uri: u.avatarUrl }} style={styles.thumb} />
-        : <View style={[styles.thumb, { backgroundColor: quietTintFor(u.avatarSeed) }]}><Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.thumbInk}>{initials(u.name)}</Text></View>;
+        : <View style={styles.thumb}><Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.thumbInk}>{initials(u.name)}</Text></View>;
     }
     if (kind === 'post') {
       const post = posts.find((x) => x.id === id);
@@ -416,6 +420,7 @@ export default function ShareSheet() {
     return sending.label;
   };
 
+  const hitSent = kind === 'hit-request' && sending ? hitRequests.find((h) => h.id === id) : undefined;
   const tile = (target: Target) => {
     const on = selected.includes(target.key);
     const group = !!target.people;
@@ -434,8 +439,8 @@ export default function ShareSheet() {
           <>
             <View style={pressed ? styles.pressed : null}>
               {group
-                ? <GroupAvatar people={target.people ?? []} size={FACE} photoUrl={target.photoUrl} name={target.name} quiet />
-                : <Avatar name={target.name} seed={target.user?.avatarSeed ?? target.key} uri={target.user?.avatarUrl} size={FACE} quiet />}
+                ? <GroupAvatar people={target.people ?? []} size={FACE} photoUrl={target.photoUrl} name={target.name} grey />
+                : <Avatar name={target.name} seed={target.user?.avatarSeed ?? target.key} uri={target.user?.avatarUrl} size={FACE} grey />}
               {on ? (
                 <View style={styles.tick}><Ionicons name="checkmark" size={13} color={colors.brandInk} /></View>
               ) : target.locked ? (
@@ -446,6 +451,40 @@ export default function ShareSheet() {
             </View>
             <Text numberOfLines={1} ellipsizeMode="tail" maxFontSizeMultiplier={TextScale.TITLE} style={[styles.name, on && styles.nameOn]}>{hitAt ?? target.name}</Text>
           </>
+        )}
+      </Press>
+    );
+  };
+
+  const covers = useGroupCovers();
+  const groupsShown = recentShown.filter((t) => t.key.startsWith('g:'));
+  const chatsShown = [...recentShown.filter((t) => !t.key.startsWith('g:')), ...peopleShown];
+  /** A group (Dec 28, owner's pick, "Groups on cards"): its picture, or black, with its name and how many are in it. */
+  const card = (target: Target) => {
+    const on = selected.includes(target.key);
+    const photo = target.photoUrl ?? covers.get(target.key.slice(2));
+    const count = feedGroups.find((g) => `g:${g.id}` === target.key)?.members.length ?? 0;
+    return (
+      <Press
+        key={target.key}
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: on }}
+        aria-checked={on}
+        accessibilityLabel={target.joinFirst ? `${target.name}, group. Join its chat first` : `${target.name}, group`}
+        onPress={() => toggle(target)}
+        style={styles.cardPress}
+      >
+        {({ pressed }) => (
+          <View style={[styles.card, on && styles.cardOn, pressed && styles.pressed]}>
+            <View style={styles.cardPicture}>
+              {photo ? <ExpoImage source={{ uri: photo }} contentFit="cover" recyclingKey={photo} transition={120} style={StyleSheet.absoluteFill} /> : null}
+              {/* White words over any picture, in any theme. */}
+              {photo ? <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0.05)', 'rgba(0,0,0,0.75)']} style={StyleSheet.absoluteFill} /> : null}
+              <Text numberOfLines={2} maxFontSizeMultiplier={TextScale.CARD} style={styles.cardName}>{target.name}</Text>
+              <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.cardLine}>{target.joinFirst ? 'Join chat first' : count ? `${count} ${count === 1 ? 'member' : 'members'}` : 'Group'}</Text>
+              {on ? <View style={styles.cardTick}><Ionicons name="checkmark" size={14} color={CARD_BLACK} /></View> : null}
+            </View>
+          </View>
         )}
       </Press>
     );
@@ -488,12 +527,9 @@ export default function ShareSheet() {
         {outsideActions.map((a) => (
           <Press key={a.key} onPress={a.run} accessibilityRole="button" accessibilityLabel={a.label} style={styles.action}>
             {({ pressed }) => (
-              <>
-                <View style={[styles.actionDisc, pressed && styles.pressed]}>
-                  <Ionicons name={a.icon} size={24} color={colors.text} />
-                </View>
+              <View style={[styles.actionPill, pressed && styles.pressed]}>
                 <Text {...oneLine(TextScale.TITLE, 0.8)} style={styles.actionLabel}>{a.label}</Text>
-              </>
+              </View>
             )}
           </Press>
         ))}
@@ -519,8 +555,15 @@ export default function ShareSheet() {
     >
       <View style={styles.sheet}>
         <View style={styles.itemRow} accessible accessibilityLabel={`Sending: ${itemLine()}`}>
-          {thumb()}
-          <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.itemLine}>{itemLine()}</Text>
+          {/* A hit says when, then where, with no picture beside it. */}
+          {hitSent ? (
+            <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.itemLine}><Text style={styles.itemWhen}>{hitWhen(hitSent.startsAt)}</Text>{`  ${placeLabel(hitSent.place)}`}</Text>
+          ) : (
+            <>
+              {thumb()}
+              <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.itemLine}>{itemLine()}</Text>
+            </>
+          )}
         </View>
 
         <View style={styles.search}>
@@ -539,12 +582,15 @@ export default function ShareSheet() {
           />
         </View>
 
-        {/* One list, recent chats first and then people. The last row melts into the page under a
+        {/* Your groups as cards, then recent chats and people. The last row melts into the page under a
             short fade (a gradient drawn over the list, nothing faded on a parent), never sliced. */}
         <View style={styles.list}>
           <ScrollView style={styles.fill} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.listBody}>
             <View onLayout={(e) => { const w = Math.floor(e.nativeEvent.layout.width); if (w > 0 && w !== gridWidth) setGridWidth(w); }}>
-              <View style={styles.grid}>{[...recentShown, ...peopleShown].map(tile)}</View>
+              {groupsShown.length ? <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.section}>Groups</Text> : null}
+              {groupsShown.length ? <View style={styles.cards}>{groupsShown.map(card)}</View> : null}
+              {groupsShown.length && chatsShown.length ? <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.section}>{chatsShown.some((t) => t.people) ? 'People and chats' : 'People'}</Text> : null}
+              <View style={styles.grid}>{chatsShown.map(tile)}</View>
               {nothingFound ? <Text style={styles.empty}>No one matches “{search.trim()}”</Text> : null}
               {nobody ? <Text style={styles.empty}>{members ? 'No one else is in this group yet' : 'No one to send to yet'}</Text> : null}
               {groupFailed ? (
@@ -571,6 +617,7 @@ const styleDefinitions = StyleSheet.create({
   close: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   itemRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.xs },
   itemLine: { ...typography.body, color: colors.textMuted, flex: 1 },
+  itemWhen: { ...font('600'), color: colors.text },
   thumb: { width: 40, height: 40, borderRadius: radius.sm, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   thumbInk: { ...font('500'), fontSize: 14, color: colors.text },
   // Dec 22 polish: a search is a pill (DESIGN.md, the Pill Rule), as on Add location and Send a court, and 40 tall
@@ -582,6 +629,17 @@ const styleDefinitions = StyleSheet.create({
   fill: { flex: 1 },
   listBody: { paddingHorizontal: spacing.lg, paddingTop: spacing.xs, paddingBottom: spacing.lg },
   fade: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 16 },
+  section: { ...typography.small, ...font('600'), color: colors.textMuted, paddingTop: spacing.sm, paddingBottom: spacing.sm },
+  // Out by the ring's room, so the pictures line up with the search above.
+  cards: { flexDirection: 'row', gap: 2, marginHorizontal: -4, paddingBottom: spacing.xs },
+  cardPress: { flex: 1 },
+  // Picked: a ring in the text's colour, a gap away from the picture. The room for it is always there, so nothing moves.
+  card: { borderRadius: corner(17), borderWidth: 2, borderColor: 'transparent', padding: 2 },
+  cardOn: { borderColor: colors.text },
+  cardPicture: { minHeight: 92, borderRadius: corner(13), overflow: 'hidden', backgroundColor: CARD_BLACK, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, justifyContent: 'flex-end', padding: 10 },
+  cardName: { ...font('700'), fontSize: 15, lineHeight: 19, letterSpacing: -0.2, color: colors.onMedia },
+  cardLine: { ...typography.small, fontSize: 12, lineHeight: 16, color: colors.onMedia, opacity: 0.88 },
+  cardTick: { position: 'absolute', right: 8, top: 8, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.onMedia, alignItems: 'center', justifyContent: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   // Face 64, 6 below it, a one-line name: rows about 94 apart, as Instagram's are.
   tile: { alignItems: 'center', gap: 6, paddingVertical: spacing.xs, paddingHorizontal: 4 },
@@ -606,8 +664,8 @@ const styleDefinitions = StyleSheet.create({
     ...(Platform.OS === 'web' ? ({ outlineStyle: 'none', resize: 'none' } as object) : {}),
   },
   // Each way out takes an equal share of the row, so the three fill it edge to edge.
-  actions: { flexDirection: 'row' },
-  action: { flex: 1, alignItems: 'center', gap: 6 },
-  actionDisc: { width: 52, height: 52, borderRadius: 26, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
-  actionLabel: { ...typography.small, fontSize: 12, color: colors.textMuted },
+  actions: { flexDirection: 'row', gap: spacing.sm },
+  action: { flex: 1 },
+  actionPill: { height: 44, borderRadius: 22, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xs },
+  actionLabel: { ...typography.small, ...font('600'), fontSize: 14, color: colors.text },
 });
