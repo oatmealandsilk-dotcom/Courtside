@@ -11853,7 +11853,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       while (next < sorted.length && stateRef.current.currentUserId === me) {
         const i = next;
         next += 1;
-        const r = await reportFromAlert(me!, sorted[i]);
+        const r = await reportFromAlert(me!, sorted[i], zoneMaxHr(me));
         if (r && r !== 'error') got[i] = r;
       }
     }));
