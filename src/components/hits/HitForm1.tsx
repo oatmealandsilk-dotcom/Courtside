@@ -15,6 +15,7 @@ import { AUDIENCES, EVERYONE_FRIENDS_LINE, MAX_SPOTS, spotsFor } from '@/feature
 import { FORMAT_LABEL, daysAhead, hitShort, levelText } from '@/features/hits/format';
 import { useJoinHit } from '@/features/hits/useJoinHit';
 import { clockWords } from '@/features/players/openToHit';
+import { useApp } from '@/store/AppContext';
 import { TextScale, colors, font, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
 import { PRESS_DIM } from '@/theme/press';
@@ -256,9 +257,11 @@ function inSentence(startsAt: string, now = new Date()): string {
  */
 export function JoinInstead({ hit, poster, onJoined }: { hit: HitRequest; poster?: User; onJoined: (say: () => void) => void }) {
   const styles = useThemedStyles(styleDefinitions);
+  const { currentUserId } = useApp();
   const { join, busy } = useJoinHit(hit, { then: onJoined });
   const first = poster?.name.split(' ')[0] ?? 'Someone';
-  const left = spotsFor(hit, null);
+  // Yours to take, a spot saved for you included.
+  const left = spotsFor(hit, currentUserId);
   const line = [`${FORMAT_LABEL[hit.format]} here, ${inSentence(hit.startsAt)}`, levelText(hit, poster?.profile.skillSystem), `${left} ${left === 1 ? 'spot' : 'spots'} left`].join(' · ');
   return (
     <Animated.View entering={FadeIn.duration(200)} style={styles.join} accessibilityLiveRegion="polite">
