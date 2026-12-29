@@ -40,6 +40,7 @@ import { gaveUpWaiting, isSupabaseConfigured, storedLoginId, supabase } from '@/
 import { markMessagesOpened } from '@/features/messaging/readReceipts';
 import { GROUP_CAP, MAX_PINNED_CHATS, chatLockNote, eventText, findDirectChat, groupName, isDirectChat, isGroupAdmin, isGroupChat, named } from '@/features/messages/groupRules';
 import { heardMessage, heardUnsent } from '@/features/messages/incoming';
+import { isChatInFront } from '@/features/messages/chatInFront';
 import { MAX_CHAT_PHOTOS, clearSendProgress, keepLocalCopy, setSendProgress } from '@/features/messages/chatPhotos';
 import { readReceiptPreference, saveReceiptPreference } from '@/features/messaging/preferences';
 import { connectProvider, disconnectProvider, withCatalog } from '@/lib/integrations';
@@ -3361,6 +3362,33 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const changed = new Set(fresh.filter((m) => m.kind === 'system' && known.has(m.conversationId)).map((m) => m.conversationId));
     changed.forEach((cid) => { void refreshChat(cid); });
   }, [refreshChat]);
+  // Back, or connected again: what the live word would have said meanwhile of what is already here. The chat in front is
+  // fetched as it stands (an edit, a reaction, something unsent). In the list, each chat's last message is brought up to
+  // date, a chat whose last one was unsent is fetched, and a group you are no longer in goes (refreshChat).
+  const recheckChats = useCallback(async () => {
+    const me = stateRef.current.currentUserId;
+    if (!live(me)) return;
+    const s = stateRef.current;
+    const chats = s.conversations.filter((c) => live(c.id));
+    const byId = new Map(s.messages.map((m) => [m.id, m]));
+    const last = chats.map((c) => byId.get(c.messageIds[c.messageIds.length - 1])).filter((m): m is Message => !!m && !m.sending && !m.failed && live(m.id));
+    const [now, mine] = await Promise.all([
+      remote.fetchMessagesNow(last.map((m) => m.id)).catch(() => null),
+      remote.fetchMyChatIds(me!).catch(() => null),
+    ]);
+    if (stateRef.current.currentUserId !== me) return;
+    // (Only the ones still here: one taken away meanwhile does not come back.)
+    if (now?.length) setState((prev) => { const here = new Set(prev.messages.map((m) => m.id)); return prev.currentUserId === me ? mergeFetchedMessages(prev, now.filter((m) => here.has(m.id)), me!) : prev; });
+    const there = new Set(now?.map((m) => m.id));
+    const again = new Set([
+      ...(now ? last.filter((m) => m.senderId !== me && m.kind !== 'system' && !there.has(m.id)).map((m) => m.conversationId) : []),
+      ...(mine ? chats.filter((c) => isGroupChat(c) && !mine.has(c.id)).map((c) => c.id) : []),
+      ...chats.filter((c) => isChatInFront(c.id)).map((c) => c.id),
+    ]);
+    again.forEach((cid) => { void refreshChat(cid, isChatInFront(cid)); });
+  }, [refreshChat]);
+  // Whose live messages have been connected (or dropped) since they loaded: from then on, connecting is coming back.
+  const heardChats = useRef<ID | null>(null);
   useEffect(() => {
     if (!isSupabaseConfigured || !remoteLoaded || !currentUserForLive || !UUID.test(currentUserForLive)) return;
     // Back to the front (a phone woken, a browser tab looked at again): reconnect and catch up. Not for a glance at
@@ -3396,10 +3424,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
     let disposed = false;
     try {
       off = remote.onMessages({
-        connected: () => { dropRetries.current = 0; void catchUpMessages(); },
+        connected: () => {
+          dropRetries.current = 0;
+          const back = heardChats.current === me;
+          heardChats.current = me;
+          void catchUpMessages().then(() => { if (back && !disposed) void recheckChats(); });
+        },
+        listening: () => { void catchUpMessages(); },
         // Dropped: try again after a moment, waiting a little longer each time (2s, 4s, 8s… up to 30s).
         dropped: () => {
           if (disposed || retry) return;
+          heardChats.current = me;
           const wait = Math.min(30_000, 2000 * 2 ** dropRetries.current);
           dropRetries.current += 1;
           retry = setTimeout(() => setLiveEpoch((n) => n + 1), wait);
@@ -3487,7 +3522,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       });
     } catch { /* live updates are a nicety */ }
     return () => { disposed = true; if (retry) clearTimeout(retry); off?.(); offReads?.(); };
-  }, [remoteLoaded, currentUserForLive, liveEpoch, catchUpMessages, refreshChat]);
+  }, [remoteLoaded, currentUserForLive, liveEpoch, catchUpMessages, recheckChats, refreshChat]);
 
   // Open hits, live: one posted, joined or called off anywhere is on Find
   // Players within seconds, and the list catches up whenever the app comes
@@ -7532,7 +7567,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
         removed: (commentId) => setState((prev) => dropComment(prev, commentId)),
         connected: () => {
           if (kind !== 'post') return;
-          void remote.fetchPost(targetId).then((got) => { if (got) setState((prev) => addLiveComments(prev, got.comments, 'post')); }).catch(() => undefined);
+          // Held as this set off, by someone else: one of these not in the answer was deleted since it was read. (Told only
+          // when the answer is all of them: the server hands back a thousand at most.)
+          const theirs = stateRef.current.comments.filter((c) => c.postId === targetId && c.authorId !== me).map((c) => c.id);
+          void remote.fetchPost(targetId).then((got) => {
+            if (!got) return;
+            const there = new Set(got.comments.map((c) => c.id));
+            const gone = there.size < 1000 ? theirs.filter((id) => !there.has(id)) : [];
+            setState((prev) => gone.reduce(dropComment, addLiveComments(prev, got.comments, 'post')));
+          }).catch(() => undefined);
         },
       });
     } catch { return () => undefined; /* live updates are a nicety */ }

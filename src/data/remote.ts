@@ -1470,6 +1470,18 @@ async function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data
 }
 
 /**
+ * Whether a channel's own word says the database's changes are coming now. SUBSCRIBED can be said a moment before they
+ * are, so a list that catches up then does it once more here: what was written in between is in neither.
+ */
+const listeningNow = (said: unknown) => {
+  const s = said as { extension?: string; status?: string } | null;
+  return s?.extension === 'postgres_changes' && s.status === 'ok';
+};
+
+/** The messages you deleted for yourself, all of them. */
+const myHiddenMessages = (me: ID) => allRows<{ message_id: string }>((from, to) => need().from('hidden_messages').select('message_id').eq('user_id', me).order('message_id').range(from, to));
+
+/**
  * Something the opening load can do without, asked by calling one of the database's functions, which the limit on reads
  * leaves alone (lib/supabase): with no answer by then it counts as not read, rather than holding up everything else.
  */
@@ -1620,7 +1632,7 @@ export async function fetchRemote(me: ID): Promise<LoadedData> {
     db.from('user_state').select('*').eq('user_id', me).maybeSingle(),
     db.from('tips').select('*').order('created_at', { ascending: false }).limit(300),
     // Messages you deleted for yourself; a database without the table yet just gives none.
-    db.from('hidden_messages').select('message_id').eq('user_id', me),
+    myHiddenMessages(me),
     // Your own coach application, so the form can show where it stands.
     db.from('coach_applications').select('*').eq('user_id', me).order('created_at', { ascending: false }).limit(3),
     // Your practice log for the last year and a bit: enough for streaks and totals.
@@ -1664,7 +1676,7 @@ export async function fetchRemote(me: ID): Promise<LoadedData> {
   const coachQuestionRows = coachThreadRows ?? [];
   const replyRows = coachQuestionRows.flatMap((q) => q.coach_replies ?? []).sort(byTime);
   if (convs.error) console.warn('[remote] messages tables missing; run the pending migrations', convs.error.message);
-  const hidden = new Set(((hiddenRows.data ?? []) as { message_id: string }[]).map((r) => r.message_id));
+  const hidden = new Set(hiddenRows.data.map((r) => r.message_id));
   const convRows = chatRows ?? [];
   const messageRows = convRows.flatMap((c) => c.messages ?? []).filter((m) => !hidden.has(m.id)).sort(byTime);
   const heldMessages = new Set(await heldLoad);
@@ -2952,8 +2964,14 @@ export const remote = {
     const rows = ((msgs.data ?? []) as MessageRow[]).reverse();
     // Which of them your Hidden words hid (migration 117): marked, and not counted as unread.
     const theirs = rows.filter((m) => m.sender_id !== me && m.kind !== 'system' && !!m.body?.trim()).map((m) => m.id);
-    const heldIds = new Set(theirs.length ? await heldMessageIdsOf(theirs).catch(() => [] as ID[]) : []);
-    const dm = toConversations(me, [conv.data as unknown as ConversationRow], rows, toMutes(pref.error ? [] : pref.data), heldIds);
+    // And which you deleted for yourself, left out: a chat opened by its address is here before the load that knows them.
+    const [heldList, deleted] = await Promise.all([
+      theirs.length ? heldMessageIdsOf(theirs).catch(() => [] as ID[]) : [],
+      rows.length ? db.from('hidden_messages').select('message_id').eq('user_id', me).in('message_id', rows.map((m) => m.id)) : { data: [] },
+    ]);
+    const heldIds = new Set(heldList);
+    const gone = new Set(((deleted.data ?? []) as { message_id: string }[]).map((r) => r.message_id));
+    const dm = toConversations(me, [conv.data as unknown as ConversationRow], rows.filter((m) => !gone.has(m.id)), toMutes(pref.error ? [] : pref.data), heldIds);
     const messages = heldIds.size ? dm.messages.map((m) => (heldIds.has(m.id) ? { ...m, hiddenByWords: true } : m)) : dm.messages;
     const page = { ids: new Set(rows.map((m) => m.id)), since: rows.length < MESSAGE_PAGE ? null : rows[0].created_at };
     return dm.conversations[0] ? { conversation: dm.conversations[0], messages, page } : null;
@@ -2971,9 +2989,9 @@ export const remote = {
     const [members, first, hiddenRows] = await Promise.all([
       db.from('conversation_members').select('user_id, last_read_at').eq('conversation_id', conversationId),
       page(before),
-      db.from('hidden_messages').select('message_id').eq('user_id', me),
+      myHiddenMessages(me),
     ]);
-    const hidden = new Set(((hiddenRows.data ?? []) as { message_id: string }[]).map((r) => r.message_id));
+    const hidden = new Set(hiddenRows.data.map((r) => r.message_id));
     let msgs = first;
     let rows: MessageRow[] = [];
     let shown: MessageRow[] = [];
@@ -4313,13 +4331,29 @@ export const remote = {
 
   /**
    * Every message in your chats sent after `since`, oldest first: what the
-   * phone missed while it was asleep or the live connection was down.
+   * phone missed while it was asleep or the live connection was down. Cut
+   * short (the signal went), what came is still a run with no gaps, and the
+   * next ask goes on from there.
    */
   async fetchMessagesSince(since: string): Promise<Message[]> {
-    const { data, error } = await need().from('messages').select('*').gt('created_at', since).order('created_at', { ascending: true }).limit(500);
-    if (error || !data) return [];
+    const { data } = await allRows<MessageRow>((from, to) => need().from('messages').select('*').gt('created_at', since).order('created_at', { ascending: true }).order('id').range(from, to));
     // Only ever someone else's message is held for you, so your own are never marked.
-    return markHeld('', toConversations('', [], data as MessageRow[]).messages);
+    return markHeld('', toConversations('', [], data).messages);
+  },
+  /** These messages as they stand now; one that does not come back was unsent (or is no longer yours to read). Null when it could not be asked. */
+  async fetchMessagesNow(ids: ID[]): Promise<Message[] | null> {
+    const rows: MessageRow[] = [];
+    for (let i = 0; i < ids.length; i += 100) {
+      const { data, error } = await need().from('messages').select('*').in('id', ids.slice(i, i + 100));
+      if (error) return null;
+      rows.push(...((data ?? []) as MessageRow[]));
+    }
+    return toConversations('', [], rows).messages;
+  },
+  /** The chats you are in now. Null when it could not be asked. */
+  async fetchMyChatIds(me: ID): Promise<Set<ID> | null> {
+    const { data, error } = await allRows<{ conversation_id: string }>((from, to) => need().from('conversation_members').select('conversation_id').eq('user_id', me).order('conversation_id').range(from, to));
+    return error ? null : new Set(data.map((r) => r.conversation_id));
   },
 
   /**
@@ -4438,11 +4472,12 @@ export const remote = {
     const channel = db.channel('hits-live')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'hit_requests' }, () => changed())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'hit_joins' }, () => changed())
+      .on('system', {}, (said) => { if (listeningNow(said)) changed(); })
       .subscribe((status) => { if (status === 'SUBSCRIBED') changed(); });
     return () => { void db.removeChannel(channel); };
   },
 
-  onMessages(handle: { added: (message: Message) => void; changed: (message: Message) => void; removed: (messageId: ID) => void; connected?: () => void; dropped?: () => void }): () => void {
+  onMessages(handle: { added: (message: Message) => void; changed: (message: Message) => void; removed: (messageId: ID) => void; connected?: () => void; listening?: () => void; dropped?: () => void }): () => void {
     const db = need();
     const one = (row: MessageRow) => toConversations('', [{ id: row.conversation_id, updated_at: row.created_at }], [row]).messages[0];
     const channel = db.channel('messages-live')
@@ -4452,6 +4487,7 @@ export const remote = {
         const id = (payload.old as { id?: string } | null)?.id;
         if (id) handle.removed(id);
       })
+      .on('system', {}, (said) => { if (listeningNow(said)) handle.listening?.(); })
       // Connected (again): the caller catches up on anything sent meanwhile.
       // Dropped (a sleeping phone, a bad signal): the caller reconnects.
       .subscribe((status) => {
@@ -4923,6 +4959,7 @@ export const remote = {
         const gone = (payload.old as { id?: string } | null)?.id;
         if (gone && known().has(gone)) changed();
       })
+      .on('system', {}, (said) => { if (listeningNow(said)) changed(); })
       .subscribe((status) => { if (status === 'SUBSCRIBED') changed(); });
     return () => { void db.removeChannel(channel); };
   },
@@ -6185,6 +6222,7 @@ export const remote = {
         const id = (payload.old as { id?: string } | null)?.id;
         if (id) handle.removed(id);
       })
+      .on('system', {}, (said) => { if (listeningNow(said)) handle.connected?.(); })
       .subscribe((status) => { if (status === 'SUBSCRIBED') handle.connected?.(); });
     return () => { void db.removeChannel(channel); };
   },
