@@ -201,10 +201,10 @@ export default function ThreePage() {
 }
 
 /** A quieter way on, as words under the button. */
-function Quiet({ before, label, onPress }: { /** Said first, the label then standing out from it. */ before?: string; label: string; onPress: () => void }) {
+function Quiet({ before, label, onPress }: { /** Said first, the label then standing out from it; where they don't fit on one line, the label goes under it whole. */ before?: string; label: string; onPress: () => void }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={before ? `${before} ${label}` : label} onPress={onPress} style={({ pressed }) => [styles.quiet, pressed && { opacity: PRESS_DIM }]}>
-      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quietText}>{before ? <>{before} <Text style={styles.quietStrong}>{label}</Text></> : label}</Text>
+      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quietText}>{before ? <>{before} <Text style={styles.quietStrong}>{label.replace(/ /g, '\u00A0')}</Text></> : label}</Text>
     </Pressable>
   );
 }
@@ -231,9 +231,9 @@ const styles = StyleSheet.create({
   go: { minHeight: 50, alignItems: 'center', justifyContent: 'center', borderRadius: buttonShape.radius, backgroundColor: CREAM },
   goText: { ...font('600'), fontSize: 16, lineHeight: 21, color: DEEP },
   under: { minHeight: 44, marginTop: spacing.xs, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center' },
-  quiet: { minHeight: 44, maxWidth: '100%', paddingHorizontal: spacing.lg, justifyContent: 'center' },
+  quiet: { minHeight: 44, maxWidth: '100%', paddingHorizontal: spacing.sm, justifyContent: 'center' },
   // Room for the line about being invited and Settings under it.
-  underTwo: { minHeight: 88 },
+  underTwo: { minHeight: 88, flexDirection: 'column', flexWrap: 'nowrap' },
   quietStrong: { ...font('600'), color: CREAM },
   quietText: { textAlign: 'center', ...typography.small, fontSize: 15, lineHeight: 20, color: 'rgba(255,253,246,0.8)' },
 });
