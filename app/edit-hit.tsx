@@ -236,8 +236,8 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
 
   // Closing with something changed (the ×, a drag down, a tap outside, Escape, Android's Back) asks first, as a group's page does.
   const mayClose = (): boolean => {
-    if (saving) return false;
-    if (!changed) return true;
+    // Saving: it closes at once (a save on a bad line can hang, and the sheet must never be stuck open).
+    if (saving || !changed) return true;
     confirm({ title: 'Discard your changes?', message: 'Your changes to this hit won’t be saved.', confirmLabel: 'Discard', cancelLabel: 'Keep editing', destructive: true, onConfirm: close });
     return false;
   };

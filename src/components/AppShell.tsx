@@ -521,7 +521,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       const report = pathname === '/post-menu' && routeId ? `${routeKind === 'hit' ? 'hit' : 'post'}:${routeId}` : undefined;
       if (pathname !== landedAt.current && r.canGoBack?.()) { router.back(); openJoinSheet(what, report ? { report } : undefined); return; }
       // Opened from a link: the page they came for is remembered, so signing up or logging in opens it, not the Feed under the ask.
-      const landed = pathname === landedAt.current && !SETUP_PAGES.test(pathname);
+      // (Never an address with no page: they would be taken straight to "This page isn't here".)
+      const landed = pathname === landedAt.current && !SETUP_PAGES.test(pathname) && segments[0] !== '+not-found';
       router.replace(HOME);
       openJoinSheet(what, report ? { report } : landed ? { target: { href: `${pathname}${landedSearch.current}` } } : undefined);
     };
