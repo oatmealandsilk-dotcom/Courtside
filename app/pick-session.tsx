@@ -138,7 +138,7 @@ export default function PickSession() {
                 >
                   <View style={styles.icon}>{icon}</View>
                   <View style={styles.words}>
-                    <LoggedTitle label={pickTitle(pick)} people={people} style={styles.title} faint={styles.waiting} numberOfLines={1} />
+                    <LoggedTitle label={pickTitle(pick)} people={people} style={styles.title} faint={styles.waiting} numberOfLines={2} />
                     <Text style={styles.sub} numberOfLines={3}>{line}</Text>
                     {failed === key ? <Text accessibilityLiveRegion="polite" style={styles.error}>That session didn’t log. Try again.</Text> : null}
                   </View>
