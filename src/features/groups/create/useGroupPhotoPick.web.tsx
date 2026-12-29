@@ -111,6 +111,9 @@ function WebCrop({ img, onDone, onCancel, onClose }: { img: HTMLImageElement; on
     canvas.width = out; canvas.height = out;
     const ctx = canvas.getContext('2d');
     if (!ctx) { onDone(img.src); return; }
+    // A JPEG has no clear parts: a see-through picture gets white behind it, not black.
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, out, out);
     ctx.drawImage(img, -pos.x / scale, -pos.y / scale, side, side, 0, 0, out, out);
     onDone(canvas.toDataURL('image/jpeg', 0.88));
   };
