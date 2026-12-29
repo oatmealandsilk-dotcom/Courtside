@@ -133,10 +133,7 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
   const cantMakeIt = useLeaveHit(hit);
   const callOff = () => confirmCallOff(hit, total, actions);
 
-  const seats: { user: User; sub: string | null }[] = [
-    ...(author ? [{ user: author, sub: isOfficial(author.id) ? null : levelLabel(author.profile) }] : []),
-    ...joined.map((user) => ({ user, sub: isOfficial(user.id) ? null : levelLabel(user.profile) })),
-  ];
+  const seats: User[] = [...(author ? [author] : []), ...joined];
   // Every seat not taken: the free ones, then the ones saved for someone else (an invited player's own is theirs to take).
   const savedSeats = canJoin && !!currentUserId && !!hit.invitedIds?.includes(currentUserId) ? 0 : saved;
   const empty = Math.max(0, hit.spots - total);
@@ -234,13 +231,15 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>{mine && saved ? spotsWords({ ...hit, authorId: '' }, null) : spotsWords(hit, currentUserId)}</Text>
       </View>
       <View style={[styles.seats, seatCount >= 4 && styles.seatsTight]}>
-        {seats.map(({ user, sub }) => {
+        {seats.map((user) => {
           const you = user.id === currentUserId;
+          // The level, and whether it is verified on a line of its own: a seat is too narrow for both ("UTR 10.4 · …").
+          const level = (between: string) => (isOfficial(user.id) ? '' : levelLabel(user.profile, between));
           return (
-            <Pressable key={user.id} accessibilityRole={you ? undefined : 'link'} accessibilityLabel={you ? undefined : `${user.name}${sub ? `, ${sub}` : ''}. Open profile`} disabled={you} onPress={() => router.push(`/user/${user.id}`)} style={({ pressed }) => [styles.seat, pressed && styles.pressed]}>
+            <Pressable key={user.id} accessibilityRole={you ? undefined : 'link'} accessibilityLabel={you ? undefined : `${user.name}${level('') ? `, ${level(', ')}` : ''}. Open profile`} disabled={you} onPress={() => router.push(`/user/${user.id}`)} style={({ pressed }) => [styles.seat, pressed && styles.pressed]}>
               <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={RING} />
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.seatName} numberOfLines={1}>{you ? 'You' : user.name.split(' ')[0]}</Text>
-              {sub ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.seatSub} numberOfLines={1}>{sub}</Text> : null}
+              {level('') ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.seatSub} numberOfLines={2}>{level('\n')}</Text> : null}
             </Pressable>
           );
         })}
@@ -418,7 +417,8 @@ const styleDefinitions = StyleSheet.create({
   openRing: { width: RING, height: RING, borderRadius: RING / 2, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
   seatName: { ...typography.bodyStrong, lineHeight: 20, color: colors.text, marginTop: 8, textAlign: 'center' },
   seatYou: { color: colors.brand },
-  seatOpen: { ...font('400'), color: colors.textMuted },
+  // The size of the line under "You?", which says the same two words.
+  seatOpen: { ...typography.small, lineHeight: 20, color: colors.textMuted },
   seatSub: { ...typography.small, lineHeight: 18, color: colors.textMuted, textAlign: 'center' },
   unnamed: { ...typography.small, color: colors.textMuted, marginTop: spacing.md },
   cta: { marginTop: 26 },
