@@ -2020,6 +2020,9 @@ function unknownPeople(s: AppState): ID[] {
   for (const m of s.messages) by(m.senderId);
   for (const n of s.notifications) by(n.actorId);
   for (const h of s.hitRequests) { by(h.authorId); h.joinedIds.forEach(by); }
+  // Your groups: who is in them, and who is asking to be.
+  for (const g of s.feedGroups) { g.members.forEach((m) => by(m.id)); g.requests.forEach(by); }
+  if (s.practiceGroup && s.practiceGroup !== 'off') s.practiceGroup.rows.forEach((r) => by(r.id));
   for (const list of [s.posts, s.comments, s.stories, s.questions, s.answers]) for (const x of list) by(x.authorId);
   return [...out];
 }
@@ -3713,6 +3716,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // app comes back to the front, and when Notifications opens.
   /** Groups' invites, read again when a new one is heard (set once the groups' actions exist, below). */
   const loadInvitesRef = useRef<(() => Promise<void>) | null>(null);
+  /** Your practice group's week and hours, read again once a session is saved or gone (set below, the same way). */
+  const groupWeekRef = useRef<() => void>(() => undefined);
   const catchUpNotifications = useCallback(async () => {
     const me = stateRef.current.currentUserId;
     if (!live(me) || !stateRef.current.remoteLoaded) return;
@@ -4337,7 +4342,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       });
     }, Math.max(80, peopleMissed.current.until - Date.now()));
     return () => clearTimeout(t);
-  }, [state.currentUserId, state.remoteLoaded, state.users, state.conversations, state.messages, state.notifications, state.hitRequests, state.posts, state.comments, state.stories, state.questions, state.answers, liveEpoch, peopleTry, loadPeople]);
+  }, [state.currentUserId, state.remoteLoaded, state.users, state.conversations, state.messages, state.notifications, state.hitRequests, state.feedGroups, state.practiceGroup, state.posts, state.comments, state.stories, state.questions, state.answers, liveEpoch, peopleTry, loadPeople]);
   const seeing = useMemo(() => {
     const me = state.currentUserId;
     const agesOnProfiles = state.agesOnProfiles;
@@ -5029,6 +5034,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setState((prev) => ({ ...prev, sessions: prev.sessions.filter((x) => x.id !== session.id), detectedActivities: markActivity(prev, { status: had?.status ?? 'new', sessionId: had?.sessionId }), posts: prev.posts.map((p) => (input.activityId && p.authorId === me && p.session?.activityId === input.activityId ? before.find((b) => b.id === p.id) ?? p : p)) }));
       throw e;
     }
+    groupWeekRef.current();
     if (saved.scoreDropped) {
       // Saved, but the server didn't keep the score (a practice's, before migration 136): it comes off
       // here too, so it never shows as saved, and the "Logged" note says so once (showLogged).
@@ -5065,6 +5071,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // Its own post goes by the workout it came from (store/sinceLoad).
       if (autoLogged) void doing.current.follow(`gone:${autoLogged}`, deleted);
       void deleted.then((ok) => {
+        if (ok) groupWeekRef.current();
         if (ok || !gone || stateRef.current.currentUserId !== me) return;
         // Still in your log on the server: back here too, piece by piece, only what this took off and nothing has changed since.
         const had = before.detectedActivities.find((a) => a.sessionId === id && a.status === 'logged');
@@ -11991,6 +11998,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Groups with a feed of their own (migration 67): its actions are written in store/feedGroups.
   const feedGroups = useFeedGroups(stateRef, setState, live);
   loadInvitesRef.current = feedGroups.loadFeedGroupInvites;
+  // Your practice group's week and hours, counted by the server: read again once it has a session (or no longer has it).
+  groupWeekRef.current = () => {
+    const { practiceGroup } = stateRef.current;
+    if (practiceGroup && practiceGroup !== 'off') { void feedGroups.loadPracticeGroup(); void feedGroups.loadGroupHours(); }
+  };
   // A session played live, Start to Finish (Oct 6): its actions are written in store/liveSession.
   const liveSessionActions = useLiveSession(stateRef, setState, live, courtLife, state.currentUserId, state.liveSession);
 

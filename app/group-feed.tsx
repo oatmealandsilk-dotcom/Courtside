@@ -79,6 +79,8 @@ function GroupPosts({ groupId }: { groupId: string }) {
     const order = sinkDemoted(mine.map((p) => `p:${p.id}`), demotedPosts()).flatMap((k) => byId.get(k.slice(2)) ?? []);
     return keepShown(order, { users, me: currentUserId, followingIds, blockedIds, mutedIds, groupId });
   }, [posts, groupId, group, users, currentUserId, followingIds, blockedIds, mutedIds]);
+  // Your groups are read, this is not one of them, and the server kept its posts back: its own page, which has Join.
+  if (failed && feedGroupsOn === true && !group) return <Redirect href={`/g/${groupId}`} />;
   const name = group?.name ?? 'Group';
   // An empty group: one line, and the two things to do about it (its feed is everything its members post).
   const emptyPage = failed ? (
