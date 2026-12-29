@@ -131,7 +131,7 @@ export default function Likes() {
                     {isMe ? <Text style={styles.you}>You</Text> : (
                       // The pill knows about an ask sent to a private account: it reads Requested, not Follow
                       // (a plain Button stayed "Follow" after the tap, so following looked broken).
-                      <FollowPill soft={LESS_AI_ROUND2} following={following} userId={user.id} name={user.name} onPress={toggle} />
+                      <FollowPill small={narrow} soft={LESS_AI_ROUND2} following={following} userId={user.id} name={user.name} onPress={toggle} />
                     )}
                   </View>
                   </>)}
@@ -159,7 +159,7 @@ const styleDefinitions = StyleSheet.create({
   // The name and their streak's flame (3 days or more), the name giving way first.
   nameLine: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
   // A name in a row: 16 at medium, as PersonRow and DESIGN's rows set it.
-  name: { ...font('500'), fontSize: 16, color: colors.text, flexShrink: 1 },
+  name: { ...font('500'), fontSize: 16, color: colors.text, flexShrink: 1, minWidth: 0 },
   levelNarrow: { alignItems: 'flex-start' },
   meta: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   you: { ...typography.smallStrong, color: colors.textMuted, paddingHorizontal: spacing.sm },
