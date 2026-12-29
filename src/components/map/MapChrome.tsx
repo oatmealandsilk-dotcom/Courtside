@@ -1,4 +1,5 @@
 import { Press } from '@/components/Press';
+import { inputCorner } from '@/theme/look';
 import { ShadeGradient } from '@/components/ui/ShadeGradient';
 import { brandShadow } from '@/theme/fillMode';
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
@@ -2097,7 +2098,7 @@ const labelEdge = (ground: string) => (Platform.OS === 'web'
  * says "open" — a map is plainly a thing you tap. (Oct 5 moved the name to
  * the top; Oct 6 the owner wanted it back in the middle, as it always was.)
  */
-export function PreviewOverlay({ onNameRoom, cityName, count, placeCount = 0, hitCount = 0, weather, checkIn, lock = null, inviting = false, uthTip = false, reask = false, chip = false, copy = false, label = false }: { /** headingTweaks MAP_ALIVE: told the town's name block's measured size (it sits exactly in the card's middle), so the card keeps its hit courts, flags and quiet courts from under it (the card's own copy only, never `copy`). */ onNameRoom?: (r: { w: number; h: number }) => void; /** The iPhone's Community map (COMMUNITY_MAP_LOOK 'overlay'): one small label top left ("Los Angeles · 7 open hits") instead of the city's name in the middle, and no weather. */ label?: boolean; /** A copy drawn over the check-in zoom's layer (v7, ZoomLayer): exactly the card's, but with no tips of its own. */ copy?: boolean; /** The No one re-ask may come now (noOneReask: the Community card, due for this person). */ reask?: boolean; /** The card draws the full map's own pins (fullCard: the zoom, admins first): the words go in a small chip by the weather, out of the pins' way. */ chip?: boolean; /** Up to hit's one tip may come now (upToHitTip: the Community card, the right visit, the right person). */ uthTip?: boolean; cityName: string; count: number; /** Places to play in town (one per park, not single courts). */ placeCount?: number; /** Open hits in town. */ hitCount?: number; weather: Weather | null; /** The Check in button (useCheckIn, migration 189). */ checkIn?: CheckInControl; /** What keeps "Players nearby" from you (nearbyLock). */ lock?: NearbyLock; /** The "You're early" card sits right under this one, asking for the first players already. */ inviting?: boolean }) {
+export function PreviewOverlay({ onNameRoom, cityName, count, placeCount = 0, hitCount = 0, weather, checkIn, lock = null, inviting = false, uthTip = false, reask = false, chip = false, copy = false, label = false, topInset = 0 }: { /** The page's search box lies on this much of the card's top (the iPhone's Community): Up to hit and its tips hang from under it. */ topInset?: number; /** headingTweaks MAP_ALIVE: told the town's name block's measured size (it sits exactly in the card's middle), so the card keeps its hit courts, flags and quiet courts from under it (the card's own copy only, never `copy`). */ onNameRoom?: (r: { w: number; h: number }) => void; /** The iPhone's Community map (COMMUNITY_MAP_LOOK 'overlay'): one small label top left ("Los Angeles · 7 open hits") instead of the city's name in the middle, and no weather. */ label?: boolean; /** A copy drawn over the check-in zoom's layer (v7, ZoomLayer): exactly the card's, but with no tips of its own. */ copy?: boolean; /** The No one re-ask may come now (noOneReask: the Community card, due for this person). */ reask?: boolean; /** The card draws the full map's own pins (fullCard: the zoom, admins first): the words go in a small chip by the weather, out of the pins' way. */ chip?: boolean; /** Up to hit's one tip may come now (upToHitTip: the Community card, the right visit, the right person). */ uthTip?: boolean; cityName: string; count: number; /** Places to play in town (one per park, not single courts). */ placeCount?: number; /** Open hits in town. */ hitCount?: number; weather: Weather | null; /** The Check in button (useCheckIn, migration 189). */ checkIn?: CheckInControl; /** What keeps "Players nearby" from you (nearbyLock). */ lock?: NearbyLock; /** The "You're early" card sits right under this one, asking for the first players already. */ inviting?: boolean }) {
   const labelsOut = useGrowLabels();
   // The check-in zoom's grow (mapGrow): the weather slips down out of the card at its own size as the page pushes in.
   const weatherAway = useGrowAway('bottom');
@@ -2243,8 +2244,15 @@ export function PreviewOverlay({ onNameRoom, cityName, count, placeCount = 0, hi
         </View>
       </Animated.View>
       </>}
+      {/* The zoom's copy of the card lies over the page, its search box too: the box is drawn here as well, and goes with the words. */}
+      {copy && topInset ? (
+        <Animated.View pointerEvents="none" style={[styles.searchCopy, { height: topInset - 8 }, labelsOut]}>
+          <Ionicons name="search" size={17} color={colors.textFaint} />
+          <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={1} style={styles.searchCopyText}>Search players, courts or places</Text>
+        </Animated.View>
+      ) : null}
       {checkIn ? (
-        <>
+        <View pointerEvents="box-none" style={[styles.underSearch, { top: topInset }]}>
           {copy ? null : <View pointerEvents="none" style={styles.previewPulse}><TipPulse where="card" size={32} /></View>}
           {/* The Up to hit pill (Oct 27, the owner's pick: "Up to hit"; migration 189): "Up to hit", or while it is on,
               "Up to hit · till 10pm" on green (a tap turns it off). UpToHit: it springs to its words as the green sweeps in. */}
@@ -2254,7 +2262,7 @@ export function PreviewOverlay({ onNameRoom, cityName, count, placeCount = 0, hi
             <UpToHitTip ready={uthTip && !checkIn.on && !checkIn.busy} span={checkIn.span} />
             <NoOneReaskTip ready={reask && !checkIn.on && !checkIn.busy} span={checkIn.span} />
           </>}
-        </>
+        </View>
       ) : null}
       {weatherChip && !chip && !label ? (
         <Animated.View pointerEvents="none" style={[styles.previewWeather, weatherAway]}>{weatherChip}</Animated.View>
@@ -2634,6 +2642,10 @@ const styleDefinitions = StyleSheet.create({
   cityCount: { ...typography.smallStrong, color: colors.textMuted },
   cityCountOn: { color: colors.brand },
   cityCountInk: { color: colors.text, textAlign: 'center' },
+  // (box-none: a tap beside the pill still reaches the map.)
+  underSearch: { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 11 },
+  searchCopy: { position: 'absolute', left: spacing.lg, right: spacing.lg, top: 8, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 16, borderWidth: 1, borderColor: colors.border, borderRadius: inputCorner(radius.pill), backgroundColor: colors.surface },
+  searchCopyText: { ...typography.body, fontSize: 16, color: colors.textFaint, flexShrink: 1 },
   mapEdge: { position: 'absolute', left: 0, right: 0 },
   mapEdgeTop: { top: 0, height: 20 },
   mapEdgeFoot: { bottom: 0, height: 36 },
