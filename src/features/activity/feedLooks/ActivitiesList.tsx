@@ -15,7 +15,7 @@ import { FaceLink } from '@/components/FaceLink';
 import { MediaPlaceholder } from '@/components/MediaPlaceholder';
 import { ActivitiesStart, NearYouTag } from '@/components/ActivitiesStart';
 import { Heart } from '@/components/Heart';
-import { HoldsSwipe } from '@/components/HoldsSwipe';
+import { HeldScroller, HoldsSwipe } from '@/components/HoldsSwipe';
 import { PushedDownTag } from '@/components/PushedDownTag';
 import { PostGap } from '@/features/posts/PostGap';
 import { postGapOn } from '@/features/posts/postGapLook';
@@ -398,6 +398,7 @@ function Photos({ urls, label, onPage, turnRef, initial = 0, videos, auto }: { u
       onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
     >
       {box.w ? (
+        <HeldScroller>
         <FlatList
           ref={listRef}
           horizontal
@@ -428,6 +429,7 @@ function Photos({ urls, label, onPage, turnRef, initial = 0, videos, auto }: { u
           nestedScrollEnabled
           style={StyleSheet.absoluteFill}
         />
+        </HeldScroller>
       ) : null}
     </View>
     </HoldsSwipe>

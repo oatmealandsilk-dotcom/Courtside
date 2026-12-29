@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { requestScrollToTop } from '@/features/navigation/scrollToTop';
 import { View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -15,6 +15,7 @@ import { DiscoverTab } from '@/features/discover/DiscoverTab';
 import { askDiscoverPosts, askDiscussions } from '@/features/navigation/discussionsTab';
 import { catchUpNow } from '@/theme/catchUp';
 import { activationDistance, claimedDepth, onStrip, tabRowPan, waitsForDeeper } from '@/features/navigation/gestureClaim';
+import { PageSwipes } from '@/features/navigation/pageSwipes';
 import { setPendingTab } from '@/features/navigation/pendingTab';
 import { askedSection, requestSection } from '@/features/navigation/swipeOrder';
 import { isPageSwipeLocked, setPageDragging, subscribePageSwipeLock } from '@/features/navigation/swipeLock';
@@ -362,6 +363,10 @@ export function TabsPager({ pathname }: { pathname: string }) {
   // (DISCOVER: Discover in the Feed's place; the Feed itself is still the full-screen reel a clip opens, app/reel.tsx.)
   const panes = useMemo(() => [Discuss, DISCOVER ? DiscoverTab : Home, Coaches, Profile].map((Tab, i) => <Tab key={TAB_PATHS[i]} />), []);
 
+  // This swipe, for photos inside it that swipe sideways themselves (PageSwipes).
+  const around = useContext(PageSwipes);
+  const swipes = useMemo(() => [...around, { current: pan }], [around, pan]);
+
   return (
     <GestureDetector gesture={pan}>
       <View style={{ flex: 1, overflow: 'hidden' }}>
@@ -370,7 +375,7 @@ export function TabsPager({ pathname }: { pathname: string }) {
           <SwipeArea on={isPhone}>
             {panes.map((pane, i) => (
               <TabSlot key={TAB_PATHS[i]} index={i} width={width} jumpTab={jumpTab} jumpOffset={jumpOffset}>
-                <TabFocus active={active === i}>{pane}</TabFocus>
+                <PageSwipes.Provider value={swipes}><TabFocus active={active === i}>{pane}</TabFocus></PageSwipes.Provider>
               </TabSlot>
             ))}
           </SwipeArea>

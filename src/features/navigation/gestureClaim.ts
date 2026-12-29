@@ -59,5 +59,5 @@ export const stripTouch = makeMutable({ x: -1, y: -1, at: 0 });
 export function onStrip(x: number, y: number, at: number) {
   'worklet';
   const t = stripTouch.value;
-  return Math.abs(t.x - x) < 0.5 && Math.abs(t.y - y) < 0.5 && Math.abs(t.at - at) < 100;
+  return Math.abs(t.x - x) < 0.5 && Math.abs(t.y - y) < 0.5 && Math.abs(t.at - at) < 500;
 }

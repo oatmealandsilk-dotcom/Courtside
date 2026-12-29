@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, cancelAnimation, runOnJS, runOnUI, useAnimatedReaction, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 
 import { PAGE_GUTTER, activationDistance, claimedDepth, onStrip, tabRowPan, waitsForDeeper } from '@/features/navigation/gestureClaim';
+import { PageSwipes } from '@/features/navigation/pageSwipes';
 import { isPageSwipeLocked, sectionPan, setPageDragging, subscribePageSwipeLock } from '@/features/navigation/swipeLock';
 import { useResponsive } from '@/lib/useResponsive';
 import { useTabActive } from '@/features/navigation/tabFocus';
@@ -379,6 +380,10 @@ export function SectionPager({ index, panes, onIndex, onLand, progress, depth = 
 
   const row = useAnimatedStyle(() => ({ transform: [{ translateX: -position.value * strideValue.value }] }));
 
+  // This swipe, for photos inside it that swipe sideways themselves (PageSwipes).
+  const around = useContext(PageSwipes);
+  const swipes = useMemo(() => [...around, { current: pan }], [around, pan]);
+
   return (
     <GestureDetector gesture={pan}>
       <View onLayout={(e) => { const w = e.nativeEvent.layout.width; if (w > 0) setMeasured(w); }} style={{ overflow: 'hidden', alignSelf: 'stretch', marginHorizontal: -bleed, flex: fill ? 1 : undefined, height: !fill && !moving && heights[shown] ? heights[shown] : undefined }}>
@@ -392,7 +397,7 @@ export function SectionPager({ index, panes, onIndex, onLand, progress, depth = 
             // out to the margin) is ever drawn over its neighbour.
             <View key={i} style={{ width, marginRight: i < last ? PAGE_GUTTER : 0, paddingHorizontal: bleed, overflow: 'hidden' }} pointerEvents={i === shown ? 'auto' : 'none'} onLayout={fill ? undefined : (e) => noteHeight(i, e.nativeEvent.layout.height)}>
               {/* A press in a pane waits a beat before it shows, so a finger that is swiping never dips a card (swipePress). */}
-              <SwipeArea on={isPhone}>{pane}</SwipeArea>
+              <PageSwipes.Provider value={swipes}><SwipeArea on={isPhone}>{pane}</SwipeArea></PageSwipes.Provider>
             </View>
           ))}
         </Animated.View>
