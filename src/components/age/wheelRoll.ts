@@ -49,7 +49,8 @@ export function planRoll(from: number, target: number, speed: number, row: numbe
     r.coast = -COAST * Math.log(1 - Math.abs(far) / (onward * COAST));
     r.off = 0;
     r.going = way * (onward - Math.abs(far) / COAST);
-  } else if (onward > 0 && Math.abs(far) > row * 1.5) {
+  } else if (Math.abs(far) > row * 1.5 && onward * COAST > Math.abs(far) - row) {
+    // Only a flick with the speed to get there: let go gently past the end, the pull alone brings it back.
     r.fade = Math.abs(far) / onward;
     r.coast = r.fade * Math.log(Math.abs(far) / row);
     r.off = -way * row;

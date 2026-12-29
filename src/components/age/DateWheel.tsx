@@ -200,6 +200,8 @@ function Column({ items, index, onIndex, label, rowHeight, flex, align, plain, s
   const untouched = useSharedValue(index === null);
   const gap = useSharedValue(index === null ? 1 : 0);
   const start = useSharedValue(0);
+  /** The phone: the finger that is down landed on a turning wheel. */
+  const caught = useSharedValue(false);
   const [near, setNear] = useState(Math.round(rest));
   const [focused, setFocused] = useState(false);
   const indexRef = useRef(index);
@@ -359,8 +361,13 @@ function Column({ items, index, onIndex, label, rowHeight, flex, align, plain, s
     if (untouched.value && rows === 0) return;
     settle(within(rowFrom(Math.round(pos.value / rowHeight), rows)));
   };
+  /** Turning right now: a finger that lands on it catches it at once, and is not a tap on a row. */
+  const turning = () => {
+    'worklet';
+    return !untouched.value && Math.abs(pos.value - goal.value * rowHeight) > 1;
+  };
   const pan = Gesture.Pan()
-    .onBegin(() => { dragStart(); })
+    .onBegin(() => { caught.value = turning(); dragStart(); })
     .onUpdate((e) => { dragMove(e.translationY); })
     .onEnd((e) => { dragEnd(e.translationY, e.velocityY); })
     .onFinalize((_e, success) => {
@@ -369,14 +376,12 @@ function Column({ items, index, onIndex, label, rowHeight, flex, align, plain, s
       // re-settling here is what used to cut every flick short at the row under the finger.
       if (!success) toNearest();
     });
-  const tap = Gesture.Tap().maxDuration(400).onEnd((e) => { tapAt(e.y); });
+  const tap = Gesture.Tap().maxDuration(400).onEnd((e) => { if (!caught.value) tapAt(e.y); });
   const gesture = Gesture.Exclusive(pan, tap);
 
   // The website follows the finger or the mouse itself (Dec 28: on a real iPhone the gesture library could miss the
   // finger letting go, and from then on that column followed the finger but never picked, so Continue stayed grey).
   // Nothing here waits on one event alone: a new touch replaces an old one, and a wheel that stands still picks its row.
-  /** Turning right now: a finger that lands on it catches it at once, and is not a tap on a row. */
-  const turning = () => !untouched.value && Math.abs(pos.value - goal.value * rowHeight) > 1;
   /** Held still under a finger: the row in the band is picked, the wheel stays where the finger has it. */
   const pickHeld = () => {
     if (untouched.value) return;
