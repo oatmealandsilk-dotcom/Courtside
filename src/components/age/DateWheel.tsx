@@ -80,8 +80,8 @@ export function DateWheel({ value, onChange, rowHeight = 40, label = 'Birthday',
   plain?: boolean;
 }) {
   const styles = useThemedStyles(styleDefinitions);
-  // The narrowest phones: "November" and "December" were cut to "Novem…" in the card's month column at full size.
-  const slim = useWindowDimensions().width < 350 && !plain;
+  // The narrowest phones: "November" was cut to "Novem…" in the card's month column at full size, "September" on the page's.
+  const slim = useWindowDimensions().width < 350;
   const thisYear = new Date().getFullYear();
   // Oldest first, so the years count up going down, the way the months and days do.
   const years = useMemo(() => {
