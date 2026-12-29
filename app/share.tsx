@@ -23,6 +23,9 @@ import { held } from '@/features/notifications/held';
 import { popUp } from '@/features/notifications/whereTo';
 import { isPastHitChat } from '@/features/hits/pastHits';
 import { hitWhen } from '@/features/hits/format';
+import { DayTile } from '@/features/hits/DayTile';
+import { hitEnd } from '@/features/hits/followUp';
+import { chatHit, hitChatName, type ChatHit } from '@/features/messages/hitChat';
 import { placeInSentence, placeLabel } from '@/features/hits/flexible';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
@@ -96,6 +99,8 @@ interface Target {
   locked?: boolean;
   /** Your group, when you are a teen who hasn't joined its chat: joining is your own tap, on the group's page. */
   joinFirst?: boolean;
+  /** A hit's chat: the hit, whose day is its picture (the inbox's, and New message's). */
+  hit?: ChatHit;
   /** A hit's chat, a day after the hit: only a search finds it here, as in Messages (features/hits/pastHits). */
   past?: boolean;
 }
@@ -230,8 +235,9 @@ export default function ShareSheet() {
         // Listed above, as the group.
         if (c.feedGroupId && feedGroups.some((g) => g.id === c.feedGroupId)) continue;
         const people = othersIn(c, users, currentUserId);
-        const name = groupName(c, users, currentUserId);
-        list.push({ key: c.feedGroupId ? `g:${c.feedGroupId}` : `c:${c.id}`, name, people, photoUrl: chatPhoto(c, feedGroups), past: isPastHitChat(c, hitRequests), words: `${name} ${people.map((p) => `${p.name} ${p.handle}`).join(' ')}`.toLowerCase() });
+        const hit = chatHit(c, hitRequests);
+        const name = hit ? hitChatName(c, hit) : groupName(c, users, currentUserId);
+        list.push({ key: c.feedGroupId ? `g:${c.feedGroupId}` : `c:${c.id}`, name, people, hit, photoUrl: chatPhoto(c, feedGroups), past: isPastHitChat(c, hitRequests), words: `${name} ${people.map((p) => `${p.name} ${p.handle}`).join(' ')}`.toLowerCase() });
         continue;
       }
       if (!isDirectChat(c) || !c.messageIds.length) continue;
@@ -452,8 +458,6 @@ export default function ShareSheet() {
   const tile = (target: Target) => {
     const on = selected.includes(target.key);
     const group = !!target.people;
-    // A hit's chat is named "Hit · <court>": the tile says just the court, and a small hit mark sits where the tick goes.
-    const hitAt = group ? /^Hit · (.+)$/.exec(target.name)?.[1] : undefined;
     return (
       <Press
         key={target.key}
@@ -467,18 +471,19 @@ export default function ShareSheet() {
         {({ pressed }) => (
           <>
             <View style={pressed ? styles.pressed : null}>
-              {group
+              {target.hit
+                ? <DayTile startsAt={target.hit.startsAt} size={FACE} over={!!target.hit.cancelled || Date.now() > hitEnd(target.hit)} />
+                : group
                 ? <GroupAvatar people={target.people ?? []} size={FACE} photoUrl={target.photoUrl} name={target.name} grey />
                 : <Avatar name={target.name} seed={target.user?.avatarSeed ?? target.key} uri={target.user?.avatarUrl} size={FACE} grey />}
               {on ? (
                 <Reanimated.View entering={FadeIn.duration(120)} style={styles.tick}><Ionicons name="checkmark" size={13} color={colors.brandInk} /></Reanimated.View>
               ) : target.locked ? (
                 <View style={[styles.tick, styles.tickQuiet]}><Ionicons name="lock-closed" size={10} color={colors.textMuted} /></View>
-              ) : hitAt ? (
-                <View style={[styles.tick, styles.tickQuiet]}><HitGlyph size={12} color={colors.text} /></View>
               ) : null}
             </View>
-            <Text numberOfLines={1} ellipsizeMode="tail" maxFontSizeMultiplier={TextScale.TITLE} style={[styles.name, on && styles.nameOn]}>{hitAt ?? target.name}</Text>
+            {/* A hit's chat takes a second line for its court: "Today 10:00am / at Alder Park". */}
+            <Text numberOfLines={target.hit ? 2 : 1} ellipsizeMode="tail" maxFontSizeMultiplier={TextScale.TITLE} style={[styles.name, on && styles.nameOn]}>{target.name}</Text>
           </>
         )}
       </Press>

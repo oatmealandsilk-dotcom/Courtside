@@ -5,7 +5,7 @@ import { TipBubble } from '@/components/TipBubble';
 import { learned, useTip } from '@/features/tips/tips';
 import { Wash } from '@/components/Wash';
 import { PlayerName } from '@/components/PlayerName';
-import React, { memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   AppState,
@@ -100,6 +100,7 @@ import { buildRows, keepRows, type Gap, type ThreadRow } from '@/features/messag
 import {
   Arrive, EmojiReactSheet, Flash, GrowRoom, LEAVE_MS, LeaveRow, MessageInfoSheet, NewMessagesButton, ReactionsSheet, ReplyBar, ReplyQuote, SeenFaces, sharedPostIcon, type ArriveMode,
 } from '@/features/messages/ChatBits';
+import { riseChat } from '@/features/messages/chatRise';
 import { RichText } from '@/components/RichText';
 import { useApp } from '@/store/AppContext';
 import { MESSAGE_PAGE } from '@/data/remote';
@@ -631,6 +632,14 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
     // A browser has no "keep my place" for the list: at the bottom, it stays at the very bottom as one lands.
     if (Platform.OS === 'web' && atBottom.current) requestAnimationFrame(() => listRef.current?.scrollToOffset({ offset: 0, animated: false }));
   }, [thread, currentUserId]);
+  // ...and it rises there, rather than stepping up by the new message's height in one frame. (A phone's list does it by itself.)
+  const newestKey = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    const was = newestKey.current;
+    newestKey.current = data[0]?.key;
+    if (Platform.OS !== 'web' || !was || was === newestKey.current || !atBottom.current) return;
+    riseChat(listRef.current, data.findIndex((row) => row.key === was));
+  }, [data]);
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const y = e.nativeEvent.contentOffset.y;
@@ -820,10 +829,10 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
     return (
       <View style={[styles.root, { paddingTop: insets.top }]}>
         <Wash height={320} strength={0.7} />
-        {/* A way back, even from a chat that is gone. */}
-        <View style={styles.header}>
-          <Pressable onPress={() => goBack('/messages')} accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}>
-            <Ionicons name="chevron-back" size={24} color={colors.text} />
+        {/* A way back, even from a chat that is gone: the arrow where an open chat has it. */}
+        <View style={[styles.header, headerSide > 0 && { paddingLeft: spacing.sm + headerSide, paddingRight: spacing.md + headerSide }]} onLayout={(e) => { const side = Math.max(0, Math.floor((e.nativeEvent.layout.width - CHAT_COLUMN) / 2)); if (side !== headerSide) setHeaderSide(side); }}>
+          <Pressable onPress={() => goBack('/messages')} accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} style={({ pressed }) => [styles.back, pressed && styles.pressedDim]}>
+            <Ionicons name="chevron-back" size={26} color={colors.text} />
           </Pressable>
         </View>
         {gone ? <EmptyState inset icon="chatbubbles-outline" title="This chat is gone" body="You may have left it, or it was removed." action={wayOn.toMessages} />
