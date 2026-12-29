@@ -353,7 +353,9 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
     const at = Math.max(0, Math.min(1, lineBase.value + lineProgress.value));
     return { color: interpolateColor(at, [0, 1], [textOff, textOn]) };
   });
-  const [search, setSearch] = useState('');
+  const [typedSearch, setSearch] = useState('');
+  // Only spaces in the box is no search: the page stays as it is.
+  const search = typedSearch.trim() ? typedSearch : '';
   const [searching, setSearching] = useState(false);
   const searchInput = useRef<TextInput | null>(null);
   // At a large phone text size, or on the smallest phones, the full example would be cut off in the box: a shorter one then.
@@ -649,7 +651,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // Cancel does), then the sort menu (Discussions' own), then from Discussions to Find Players.
   // Only then does it leave the app. Not for a picture of this tab sliding in.
   useAndroidBack(() => {
-    if (search || searching) { cancelSearch(); return true; }
+    if (typedSearch || searching) { cancelSearch(); return true; }
     if (section !== 'players') { setSection('players'); return true; }
     return false;
   }, !previewSection);
@@ -1049,9 +1051,9 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
         <View style={[styles.searchRow, searchOnMap && styles.searchOnMap]} onLayout={searchOnMap ? (e) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== searchH) setSearchH(h); } : undefined}>
           <View style={styles.searchWrap}>
             <Ionicons name="search" size={17} color={colors.textFaint} style={styles.searchIcon} />
-            <TextBox maxFontSizeMultiplier={TextScale.TITLE} ref={searchInput} accessibilityLabel="Search players, courts or places" placeholder={largeText ? 'Search players or courts' : 'Search players, courts or places'} placeholderTextColor={colors.textFaint} value={search} onChangeText={setSearch} onFocus={() => setSearching(true)} onBlur={() => setSearching(false)} returnKeyType="search" style={[styles.search, search ? styles.searchWithClear : null]} />
+            <TextBox maxFontSizeMultiplier={TextScale.TITLE} ref={searchInput} accessibilityLabel="Search players, courts or places" placeholder={largeText ? 'Search players or courts' : 'Search players, courts or places'} placeholderTextColor={colors.textFaint} value={typedSearch} onChangeText={setSearch} onFocus={() => setSearching(true)} onBlur={() => setSearching(false)} returnKeyType="search" style={[styles.search, typedSearch ? styles.searchWithClear : null]} />
             {/* The (x) fades in and out rather than snapping (Oct 22 sweep, item 46). */}
-            {search ? (
+            {typedSearch ? (
               <Reanimated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)} style={styles.searchClear}>
                 <Pressable accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={13} onPress={() => setSearch('')} style={({ pressed }) => pressed && { opacity: PRESS_DIM }} {...KEEP_FOCUS}>
                   <Ionicons name="close-circle" size={18} color={colors.textFaint} />
@@ -1060,7 +1062,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
             ) : null}
           </View>
           {/* Cancel slides in beside the box as the box narrows, and out again (Oct 22 sweep, item 46: it popped in and the box jumped). */}
-          <SearchCancel shown={searching || !!search} onPress={cancelSearch} />
+          <SearchCancel shown={searching || !!typedSearch} onPress={cancelSearch} />
         </View>
         {currentUser ? (pane === 'players'
           // Live while the tab is on show, beside Discussions too, so it is already drawn when it slides in.
