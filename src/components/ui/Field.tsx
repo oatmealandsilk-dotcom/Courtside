@@ -258,6 +258,7 @@ export function Field({
         style={[
           styles.input,
           focused && styles.inputFocused,
+          !multiline && !soft && !compact && !bare && !row && !well && styles.oneLine,
           soft && (multiline ? styles.softArea : grows ? styles.softGrow : styles.softLine),
           edged && styles.edged,
           grows && { paddingVertical: (SOFT_HEIGHT - SOFT_LINE) / 2 - growBorder, maxHeight: growMax, ...(Platform.OS === 'web' ? { height: growWeb } : null) },
@@ -296,6 +297,8 @@ const styleDefinitions = StyleSheet.create({
     // The browser's own blue ring; the border darkening is the focus mark instead.
     ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : {}),
   },
+  // As tall as the choices often standing beside it (SegmentedControl), and an easy thing to tap.
+  oneLine: { minHeight: 48 },
   inputFocused: { borderColor: colors.borderStrong },
   bare: { backgroundColor: 'transparent', borderWidth: 0, paddingHorizontal: 0, paddingVertical: 6, fontSize: 16, lineHeight: 22 },
   strong: { ...font('600'), fontSize: 17, lineHeight: 23 },
