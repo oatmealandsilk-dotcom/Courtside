@@ -1441,6 +1441,17 @@ const withStreak = (user: User, streaks: Map<ID, PublicStreak> | undefined): Use
   const streak = streaks?.get(user.id);
   return streak ? { ...user, streak } : user;
 };
+/** The server's list with only what was changed here (`mine` against each of `before`) added or taken off; the rest stays as it is there. */
+function withListChanges(theirs: ID[], mine: ID[], before: ID[][]): ID[] {
+  const changed = (id: ID) => before.some((b) => b.includes(id) !== mine.includes(id));
+  return [...theirs.filter((id) => !changed(id) || mine.includes(id)), ...mine.filter((id) => changed(id) && !theirs.includes(id))];
+}
+/** The same for a list of things with their own ids (your goals, your limits): one changed here is as it is here. */
+function withItemChanges<T extends { id: ID }>(theirs: T[], mine: T[], before: T[]): T[] {
+  const find = (list: T[], id: ID) => list.find((x) => x.id === id);
+  const changed = (id: ID) => JSON.stringify(find(mine, id)) !== JSON.stringify(find(before, id));
+  return [...theirs.flatMap((t) => (changed(t.id) ? find(mine, t.id) ?? [] : t)), ...mine.filter((m) => changed(m.id) && !find(theirs, m.id))];
+}
 /**
  * Every row of a read, fetched 1,000 at a time (the most the database hands
  * back at once) until there are no more, up to `cap` rows.
@@ -2400,20 +2411,22 @@ export const remote = {
     if (error) throw error;
     return data ? toUserState(data as UserStateRow) : null;
   },
-  /** True once the server has it; false when it did not save (no connection, say), so the caller keeps it and sends it again. */
-  async saveUserState(me: ID, s: UserState): Promise<boolean> {
-    const row: Record<string, unknown> = {
-      user_id: me, muted_ids: s.mutedIds, blocked_ids: s.blockedIds, saved_question_ids: s.savedQuestionIds, payment_methods: s.paymentMethods,
-      default_payment_id: s.defaultPaymentId, show_activity: s.showActivity, push_likes: s.pushLikes, push_coach: s.pushCoach, updated_at: new Date().toISOString(),
-    };
+  /**
+   * Saves what was changed here, and only that: the parts of `s` that differ from `was` (what the server was known to have,
+   * and anything sent since with no answer). Your lists (blocked, muted, saved threads) are read first, and only the names
+   * added or taken off here change in them; a save from another device in between is told by its time, and they are read again.
+   * True once the server has it; false when it did not save (no connection, say), so the caller keeps it and sends it again.
+   */
+  async saveUserState(me: ID, s: UserState, was: UserState[]): Promise<boolean> {
     // The "Message alerts" switch (migration 54), the "Tennis sessions" one
     // (migration 58), the four map alerts (migration 60) and "Let people find
     // me from their contacts" (migration 89) each have their
     // own columns. A database without one
     // refuses the whole save, so the rest is saved without it, and it is not
     // sent again this session.
-    const send = () => need().from('user_state').upsert({
-      ...row,
+    const columns = (s: UserState): Record<string, unknown> => ({
+      muted_ids: s.mutedIds, blocked_ids: s.blockedIds, saved_question_ids: s.savedQuestionIds, payment_methods: s.paymentMethods,
+      default_payment_id: s.defaultPaymentId, show_activity: s.showActivity, push_likes: s.pushLikes, push_coach: s.pushCoach,
       ...(s.pushMessages !== undefined && !userStateLacksPushMessages ? { push_messages: s.pushMessages } : {}),
       ...(s.pushActivity !== undefined && !userStateLacksPushActivity ? { push_activity: s.pushActivity } : {}),
       ...(s.pushMapFriends !== undefined && !userStateLacksMapAlerts
@@ -2442,6 +2455,24 @@ export const remote = {
       // "Questions you could answer" (migration 170).
       ...(s.pushQuestions !== undefined && !userStateLacksPushQuestions ? { push_questions: s.pushQuestions } : {}),
     });
+    const send = async (): Promise<{ error: { message: string } | null }> => {
+      const all = columns(s);
+      const before = was.map(columns);
+      const changed = Object.fromEntries(Object.entries(all).filter(([k, v]) => before.some((b) => JSON.stringify(b[k]) !== JSON.stringify(v))));
+      if (!Object.keys(changed).length) return { error: null };
+      for (let tries = 0; tries < 4; tries += 1) {
+        const { data, error } = await need().from('user_state').select('updated_at, muted_ids, blocked_ids, saved_question_ids').eq('user_id', me).maybeSingle();
+        if (error) return { error };
+        const now = data as (Record<string, unknown> & { updated_at: string }) | null;
+        // No row yet: this is the whole of it.
+        if (!now) return need().from('user_state').upsert({ user_id: me, ...all, updated_at: new Date().toISOString() });
+        const row: Record<string, unknown> = { ...changed, updated_at: new Date().toISOString() };
+        for (const k of ['muted_ids', 'blocked_ids', 'saved_question_ids']) if (k in changed) row[k] = withListChanges(now[k] as ID[], all[k] as ID[], before.map((b) => b[k] as ID[]));
+        const saved = await need().from('user_state').update(row).eq('user_id', me).eq('updated_at', now.updated_at).select('user_id');
+        if (saved.error || saved.data?.length) return { error: saved.error };
+      }
+      return { error: { message: 'settings kept changing elsewhere' } };
+    };
     let { error } = await send();
     for (let tries = 0; error && tries < 13; tries += 1) {
       if (/push_partner_streak/.test(error.message) && !userStateLacksPushPartnerStreak) userStateLacksPushPartnerStreak = true;

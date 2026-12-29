@@ -827,6 +827,12 @@ function settingsRow(s: AppState): UserState {
   };
 }
 
+/** Your settings as they stood in one of these (`json`, as settingsJson wrote it), as the server keeps them. */
+function settingsRowAt(s: AppState, json: string): UserState {
+  const was = JSON.parse(json) as { m: ID[]; b: ID[]; s: ID[]; p: PaymentMethod[]; d: ID | null; f: Prefs };
+  return settingsRow({ ...s, mutedIds: was.m, blockedIds: was.b, saved: { ...s.saved, questionIds: was.s }, paymentMethods: was.p, defaultPaymentId: was.d, prefs: was.f });
+}
+
 /** Settings not saved: tried again this much later, then four times as long each time, up to SETTINGS_RETRY_MAX_MS (and at once when the app comes back). */
 const SETTINGS_RETRY_MS = 4000;
 const SETTINGS_RETRY_MAX_MS = 5 * 60_000;
@@ -3569,6 +3575,29 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const settingsMissed = useRef<{ times: number; told: boolean; timer: ReturnType<typeof setTimeout> | null }>({ times: 0, told: false, timer: null });
   // Bumped to send what is still to send again.
   const [settingsTry, setSettingsTry] = useState(0);
+  // Settings sent up with no yes for them (yet): any may have got there all the same, so what is sent next is told apart from
+  // these too.
+  const settingsTried = useRef<{ who: ID; json: string }[]>([]);
+  // One save at a time: each sends what differs from what the server has, known once the one before it is answered.
+  const settingsLine = useRef<Promise<unknown>>(Promise.resolve());
+  const sendSettings = (me: ID, s: AppState): Promise<boolean> => {
+    const now = settingsJson(s);
+    const known = () => (settingsKept.current?.who === me ? [settingsKept.current, ...settingsTried.current.filter((x) => x.who === me)] : null);
+    // As it is now, for a last save whose account has left the phone by its turn.
+    const atCall = known();
+    const run = settingsLine.current.then(async () => {
+      const was = known() ?? atCall;
+      if (!was) return false;
+      settingsTried.current = [...was.slice(1).filter((x) => x.json !== now), { who: me, json: now }];
+      const ok = await remote.saveUserState(me, settingsRow(s), was.map((x) => settingsRowAt(s, x.json))).catch(() => false);
+      // Only now is it known to be there.
+      if (ok && settingsKept.current?.who === me) settingsKept.current = { who: me, json: now };
+      if (ok) settingsTried.current = settingsTried.current.filter((x) => x.who !== me);
+      return ok;
+    });
+    settingsLine.current = run;
+    return run;
+  };
   const settingsToSend = (me: ID | null) => !!me && settingsSeen.current?.who === me && settingsSeen.current.json === '';
   const restSettings = () => {
     if (settingsMissed.current.timer) clearTimeout(settingsMissed.current.timer);
@@ -3659,12 +3688,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const s = stateRef.current;
     const t = setTimeout(() => {
       sent = true;
-      void remote.saveUserState(me, settingsRow(s)).catch(() => false).then((ok) => {
+      void sendSettings(me, s).then((ok) => {
         settled();
         if (stateRef.current.currentUserId !== me) return;
         if (ok) {
-          // Only now is it known to be there.
-          settingsKept.current = { who: me, json: settingsNow };
           if (settingsJson(stateRef.current) === settingsNow) settingsSeen.current = { who: me, json: settingsNow };
           restSettings();
           return;
@@ -3693,16 +3720,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
    */
   const lastSettingsSave = (me: ID | null): Promise<void> => {
     const s = stateRef.current;
-    if (!live(me) || s.currentUserId !== me || settingsRead.current !== me || settingsKept.current?.who !== me || settingsKept.current.json === settingsJson(s)) return Promise.resolve();
+    if (!live(me) || s.currentUserId !== me || settingsRead.current !== me || settingsKept.current?.who !== me || (settingsKept.current.json === settingsJson(s) && !settingsTried.current.length)) return Promise.resolve();
     return Promise.race([
-      remote.saveUserState(me!, settingsRow(s)).then(() => undefined, () => undefined),
+      sendSettings(me!, s).then(() => undefined, () => undefined),
       new Promise<void>((resolve) => { setTimeout(resolve, LAST_SAVE_MS); }),
     ]);
   };
   // Back to the front: your mutes, blocks, saved threads and switches as the
-  // server has them now, whichever of your devices changed them last (the save
-  // above sends the whole row). A change made here and not saved yet is left to
-  // go up as it is.
+  // server has them now, whichever of your devices changed them last. A change
+  // made here and not saved yet is left to go up as it is.
   useEffect(() => {
     if (!liveEpoch || !isSupabaseConfigured || !remoteLoaded || !currentUserForLive || !UUID.test(currentUserForLive)) return undefined;
     const me = currentUserForLive;
