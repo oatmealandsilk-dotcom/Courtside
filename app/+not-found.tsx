@@ -1,6 +1,6 @@
 import React from 'react';
 import { Platform } from 'react-native';
-import { Redirect } from 'expo-router';
+import { Redirect, usePathname } from 'expo-router';
 
 import { StillComing } from '@/components/StillComing';
 import { EmptyState, Screen } from '@/components/ui';
@@ -21,7 +21,9 @@ import { useApp } from '@/store/AppContext';
 export default function NotFound() {
   const { currentUserId, isGuest, ready } = useApp();
   const loading = useStillLoading();
-  if (Platform.OS !== 'web' || (ready && (!currentUserId || isGuest))) return <Redirect href="/" />;
+  // The site's front page by its file's name (courtsidebase.com/index.html) is the front page.
+  const front = /^\/index(\.html)?\/?$/.test(usePathname());
+  if (Platform.OS !== 'web' || front || (ready && (!currentUserId || isGuest))) return <Redirect href="/" />;
   return (
     <Screen title="" compactTitle onBack={() => goBack()}>
       {loading ? <StillComing /> : <EmptyState title="This page isn’t here" body="The link may be old, or typed wrong." action={wayOn.community} />}

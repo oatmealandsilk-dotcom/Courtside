@@ -76,7 +76,7 @@ export default function PrivacyCentre() {
   return (
     <Screen title="Privacy center" compactTitle onBack={() => goBack()}>
       {/* A visitor (a public page) has no account for these to change. */}
-      {currentUser ? <Text style={styles.sectionTitle}>Your controls</Text> : null}
+      {currentUser ? <Text style={[styles.sectionTitle, styles.firstTitle]}>Your controls</Text> : null}
       {currentUser ? <View style={styles.card}>
         <View style={styles.row}>
           {lead('lock-closed-outline')}
@@ -127,7 +127,7 @@ export default function PrivacyCentre() {
       </View> : null}
 
       {/* Flyby (migration 130): what "I'm playing here" leaves behind, said plainly. */}
-      <Text style={styles.sectionTitle}>Courts</Text>
+      <Text style={[styles.sectionTitle, !currentUser && styles.firstTitle]}>Courts</Text>
       <View style={styles.card}>
         <View style={styles.row}>
           {/* A paragraph, not a switch: its icon sits level with the first line rather than halfway down the words. */}
@@ -154,6 +154,8 @@ const styleDefinitions = StyleSheet.create({
   // hairline inset past the icons, its value at the right. The page had drifted into a look of its own (square-ish
   // 16 corners, regular-weight heads, full-width rules, a 14pt line under each label that sat off the type scale).
   sectionTitle: { ...typography.bodyStrong, color: colors.text, paddingTop: spacing.xxl, paddingBottom: spacing.xs },
+  // The page's first head sits just under the title, as other settings pages' first line does.
+  firstTitle: { paddingTop: spacing.sm },
   card: plainList,
   row: { flexDirection: 'row', alignItems: 'stretch', paddingLeft: spacing.lg },
   rowPressed: { backgroundColor: colors.surfaceAlt },
