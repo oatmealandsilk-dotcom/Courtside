@@ -5930,12 +5930,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }));
       } else if (guess && !copy) {
         setState((prev) => ({ ...prev, sessions: prev.sessions.filter((x) => x.id !== guess.id || guess.id === tag.mirroredSessionId) }));
-      } else if (guess && copy && guess.minutes !== copy.minutes) {
-        // The length of their session was put right since you first said yes (migration 220): your copy, and your post of it, say the new one too.
+      } else if (guess && copy && JSON.stringify(guess) !== JSON.stringify(copy)) {
+        // Their session was put right since you first said yes: your copy, and your post of it, say the new length, day and result too.
         setState((prev) => ({
           ...prev,
           sessions: prev.sessions.map((x) => (x.id === copy.id ? copy : x)),
-          posts: prev.posts.map((p) => (p.authorId === me && p.session?.sessionId === copy.id ? { ...p, session: { ...p.session, minutes: copy.minutes } } : p)),
+          posts: prev.posts.map((p) => (p.authorId === me && p.session?.sessionId === copy.id ? { ...p, session: { ...p.session, minutes: copy.minutes, kind: copy.kind, won: copy.won, sets: copy.sets } } : p)),
         }));
       }
     } catch (e) {
