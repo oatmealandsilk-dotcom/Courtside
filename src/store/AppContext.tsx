@@ -2453,6 +2453,27 @@ function mergeRemote(prev: AppState, data: LoadedData, me: ID, email: string | n
     const floor = (list: { createdAt: string }[]) => list.reduce((min, x) => (x.createdAt < min ? x.createdAt : min), '\uffff');
     const postFloor = floor(data.posts);
     const storyFloor = floor(data.stories);
+    // The same for what was already here as the load set off: not in its answer, inside the stretch it brought, it is gone
+    // from the server, and goes from here. Yours stay (`author`) in the lists that show a thing before it is saved and
+    // keep no note of the save.
+    const held = since?.held;
+    const left = <T extends { id: ID; createdAt: string }>(here: T[], was: Set<ID> | undefined, theirs: T[] | undefined, author?: (x: T) => ID): T[] => {
+      if (!was || !theirs?.length) return here;
+      const have = new Set(theirs.map((x) => x.id));
+      const from = floor(theirs);
+      return here.filter((x) => have.has(x.id) || !was.has(x.id) || x.createdAt <= from || author?.(x) === me);
+    };
+    /** And for what hangs under them: comments and replies come with their post or thread, the newest 100 of a thread's. */
+    const leftUnder = <T extends { id: ID; createdAt: string }>(here: T[], was: Set<ID> | undefined, theirs: T[] | undefined, parents: { id: ID }[], parent: (x: T) => ID, author?: (x: T) => ID): T[] => {
+      if (!was || !theirs) return here;
+      const runs = new Map(parents.map((p) => [p.id, [] as T[]]));
+      for (const x of theirs) runs.get(parent(x))?.push(x);
+      const have = new Set(theirs.map((x) => x.id));
+      return here.filter((x) => {
+        const run = runs.get(parent(x));
+        return !run || have.has(x.id) || !was.has(x.id) || (run.length >= 100 && x.createdAt <= floor(run)) || author?.(x) === me;
+      });
+    };
     let users = [...data.users, ...prev.users.filter((u) => !remoteUsers.has(u.id) && !gone(u.id))];
     // What the coach works around is private: it comes from your own
     // settings row and goes back into your profile here, on your phone only.
@@ -2511,9 +2532,9 @@ function mergeRemote(prev: AppState, data: LoadedData, me: ID, email: string | n
     const merged: AppState = {
       ...prev,
       users,
-      posts: [...data.posts, ...prev.posts.filter((p) => !remotePosts.has(p.id) && !(gone(p.id) && p.createdAt >= postFloor))],
-      comments: [...data.comments, ...prev.comments.filter((c) => !remoteComments.has(c.id) && !gone(c.id))],
-      stories: [...data.stories, ...prev.stories.filter((st) => !remoteStories.has(st.id) && !(gone(st.id) && st.createdAt >= storyFloor))],
+      posts: [...data.posts, ...left(prev.posts, held?.posts, data.posts).filter((p) => !remotePosts.has(p.id) && !(gone(p.id) && p.createdAt >= postFloor))],
+      comments: [...data.comments, ...leftUnder(prev.comments, held?.comments, data.comments, [...data.posts, ...data.stories], (c) => c.postId).filter((c) => !remoteComments.has(c.id) && !gone(c.id))],
+      stories: [...data.stories, ...left(prev.stories, held?.stories, data.stories).filter((st) => !remoteStories.has(st.id) && !(gone(st.id) && st.createdAt >= storyFloor))],
       followingIds: blockedHere.size ? data.followingIds.filter((id) => !blockedHere.has(id)) : data.followingIds,
       followEdges: blockedHere.size ? data.followEdges.filter((e) => !blockedHere.has(e.followerId) && !blockedHere.has(e.followingId)) : data.followEdges,
       followRequests: data.followRequests ?? (own ? prev.followRequests : []),
@@ -2522,10 +2543,10 @@ function mergeRemote(prev: AppState, data: LoadedData, me: ID, email: string | n
       // Your real conversations replace the demo ones once the messages tables exist.
       ...chats,
       // Saved discussions, coaching and notifications take the place of any local copy with the same id.
-      questions: over(threads, prev.questions),
-      answers: over(data.answers, prev.answers),
-      coachQuestions: over(data.coachQuestions, prev.coachQuestions),
-      coachReplies: over(data.coachReplies, prev.coachReplies),
+      questions: over(threads, left(prev.questions, held?.questions, data.questions, (q) => q.authorId)),
+      answers: over(data.answers, leftUnder(prev.answers, held?.answers, data.answers, data.questions ?? [], (a) => a.questionId)),
+      coachQuestions: over(data.coachQuestions, left(prev.coachQuestions, held?.coachQuestions, data.coachQuestions, (q) => q.authorId)),
+      coachReplies: over(data.coachReplies, leftUnder(prev.coachReplies, held?.coachReplies, data.coachReplies, data.coachQuestions ?? [], (r) => r.questionId, (r) => r.coachUserId)),
       coachingRequests: over(data.coachingRequests, prev.coachingRequests, false),
       // Real coaches, with their services, reviews and results.
       coaches: data.coaches ?? (own ? prev.coaches : []),
@@ -2544,7 +2565,7 @@ function mergeRemote(prev: AppState, data: LoadedData, me: ID, email: string | n
       // not on the database at the last read: your asks are read again the next time one shows, so
       // "Review asked" turns to how it went (catchUpNotifications does the same for one that comes alone).
       reviewRequests: prev.reviewsOff || data.notifications?.some((n) => n.kind === 'review' && !prev.notifications.some((x) => x.id === n.id)) ? null : prev.reviewRequests,
-      tips: over(data.tips, prev.tips),
+      tips: over(data.tips, left(prev.tips, held?.tips, data.tips, (t) => t.authorId)),
       coachApplications: over(data.coachApplications, prev.coachApplications, false),
       mutedIds: ours ? ours.mutedIds : data.userState ? data.userState.mutedIds : prev.mutedIds,
       blockedIds: ours ? ours.blockedIds : data.userState ? data.userState.blockedIds : prev.blockedIds,
@@ -6534,6 +6555,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // files back down, so a carousel that stops at photo 6 does not leave
       // five photos using up today's upload limit (review, Oct 15).
       const sentFiles: string[] = [];
+      // On its way until it lands: a refresh meanwhile does not take a post with no files off (store/sinceLoad).
+      const over = doing.current.start(`add:${post.id}`);
       let saving = false;
       // The post with its files up, once they are: what a second try sends if only the save failed.
       let ready: Post | null = null;
@@ -6658,6 +6681,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           else toast.show({ title: 'Could not post', body: reason, icon: 'alert' });
           haptics.reject();
         } finally {
+          over(landed);
           endSaving(post.id, landed);
           if (source && sending.current.get(source) === post.id) sending.current.delete(source);
           // Landed (it is in the store now) or failed: in the same moment as either, so a page never sees it in neither place.
