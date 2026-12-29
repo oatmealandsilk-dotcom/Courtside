@@ -48,6 +48,7 @@ import { warmOpenOutside } from '@/features/share/openOutside';
 import { photosOf, slidesOf } from '@/features/compose/carousel';
 import { openPost } from '@/features/navigation/openPost';
 import { openPlayer } from '@/features/navigation/openPlayer';
+import { lockPageSwipe } from '@/features/navigation/swipeLock';
 import { TaggedLine } from '@/components/TaggedLine';
 import { RemovedNote } from '@/features/moderation/RemovedNote';
 import { sessionPeople } from '@/features/activity/sessionTags';
@@ -360,6 +361,12 @@ function Photos({ urls, label, onPage, turnRef, initial = 0, videos, auto }: { u
   autoRest.current = auto?.onRest;
   const restTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (restTimer.current) clearTimeout(restTimer.current); }, []);
+  // On a phone, a finger on the photos is theirs until it lifts, as on MediaPostPage's and the who-to-follow strip:
+  // without this a swipe to the next photo turned the page to Discussions instead (Dec 28, Robert). Let go too if
+  // the photos leave the list under a finger, so the page's swipe is never left off.
+  const held = useRef(false);
+  const hold = useRef((on: boolean) => { if (held.current !== on) { held.current = on; lockPageSwipe(on); } }).current;
+  useEffect(() => () => hold(false), [hold]);
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (!box.w) return;
     const i = Math.max(0, Math.min(urls.length - 1, Math.round(e.nativeEvent.contentOffset.x / box.w)));
@@ -383,7 +390,8 @@ function Photos({ urls, label, onPage, turnRef, initial = 0, videos, auto }: { u
     // In a browser the page's own sideways swipe leaves the photos alone, as it does PhotoCarousel's (SwipeSurface.web):
     // without this a flick moved the page a little and put the photo back where it was.
     <View
-      {...(Platform.OS === 'web' ? ({ dataSet: { swipeIgnore: 'true' } } as object) : {})}
+      {...(Platform.OS === 'web' ? ({ dataSet: { swipeIgnore: 'true' } } as object)
+        : { onTouchStart: () => hold(true), onTouchEnd: () => hold(false), onTouchCancel: () => hold(false) })}
       style={StyleSheet.absoluteFill}
       onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
     >
