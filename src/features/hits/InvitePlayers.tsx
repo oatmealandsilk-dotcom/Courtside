@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type TextInput } from 'react-native';
+import { PickBox, PickMark } from '@/components/PickEase';
 import { Press } from '@/components/Press';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -160,10 +161,10 @@ export function InviteFaces({ picked, onPicked, first, today, only, nudged, onSe
           return (
             <Pressable key={u.id} accessibilityRole="checkbox" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={`Invite ${u.name}, ${why ?? (levelLabel(u.profile) || `@${u.handle}`)}`}
               onPress={() => { void toggle(u); }} style={({ pressed }) => [styles.faceCell, pressed && styles.dim]}>
-              <View style={[styles.faceRing, on && { borderColor: colors.text }]}>
+              <PickBox style={[styles.faceRing, on && { borderColor: colors.text }]}>
                 <Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={48} grey />
                 {on ? <View style={styles.faceTick}><Ionicons name="checkmark" size={12} color={colors.bg} /></View> : null}
-              </View>
+              </PickBox>
               <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={[styles.faceName, on && styles.faceNameOn]}>{u.name.split(' ')[0]}</Text>
             </Pressable>
           );
@@ -230,7 +231,7 @@ function InviteList({ focus, onClose, picked, onPicked, first, today, only }: Pi
     return (
       <PersonRow key={c.user.id} choice={c} on={on} locked={locked} onPress={() => { void toggle(c.user); }}>
         {locked ? <Ionicons name="lock-closed" size={14} color={colors.textFaint} /> : null}
-        <View style={[styles.tick, on && styles.tickOn]}>{on ? <Ionicons name="checkmark" size={16} color={colors.bg} /> : null}</View>
+        <PickBox style={[styles.tick, on && styles.tickOn]}><PickMark on={on}><Ionicons name="checkmark" size={16} color={colors.bg} /></PickMark></PickBox>
       </PersonRow>
     );
   };

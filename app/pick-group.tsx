@@ -112,7 +112,7 @@ export default function PickGroup() {
     >
       <ScrollView contentContainerStyle={styles.body} onContentSizeChange={(_, h) => setContentH(Math.ceil(h))} keyboardShouldPersistTaps="handled">
         {!person ? (
-          <><Text style={styles.note}>This player isn’t on CourtSide anymore.</Text><Button label="Close" full onPress={dismiss} /></>
+          <><Text style={styles.note}>This player isn’t on CourtSide anymore.</Text><View style={styles.close}><Button label="Close" full onPress={dismiss} /></View></>
         ) : blocked ? (
           <Text style={styles.note}>You blocked {first}. Unblock them first to add them to a group.</Text>
         ) : (
@@ -186,6 +186,7 @@ const styleDefinitions = StyleSheet.create({
   // sheet's title at 16 instead of 8 further in; the notes and the search keep the title's 16 with 8 of their own.
   body: { paddingHorizontal: spacing.sm, paddingTop: spacing.sm, paddingBottom: spacing.xxl, gap: spacing.xs },
   note: { ...typography.small, color: colors.textMuted, lineHeight: 19, paddingVertical: spacing.md, paddingHorizontal: spacing.sm },
+  close: { marginHorizontal: spacing.sm },
   lockedNote: { marginBottom: spacing.sm, marginHorizontal: spacing.sm },
   search: { marginHorizontal: spacing.sm },
   // The same rows as New message's list: a face, two lines, and a soft highlight under a finger or the mouse.

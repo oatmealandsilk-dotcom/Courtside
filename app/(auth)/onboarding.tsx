@@ -1,6 +1,7 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { PickBox, PickMark } from '@/components/PickEase';
 import { Press } from '@/components/Press';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/goBack';
@@ -1428,9 +1429,9 @@ function Row({ label, detail, selected, first, onPress, check }: { label: string
         {detail ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowDetail}>{detail}</Text> : null}
       </View>
       {check ? (selected ? <Ionicons name="checkmark" size={20} color={colors.brand} /> : null) : (
-        <View style={[styles.radio, selected && styles.radioOn]}>
-          {selected ? <View style={styles.radioDot} /> : null}
-        </View>
+        <PickBox style={[styles.radio, selected && styles.radioOn]}>
+          <PickMark on={selected}><View style={styles.radioDot} /></PickMark>
+        </PickBox>
       )}
     </Pressable>
   );

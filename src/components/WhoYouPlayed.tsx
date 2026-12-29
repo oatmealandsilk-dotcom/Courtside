@@ -1,6 +1,7 @@
 import { PRESS_DIM } from '@/theme/press';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { PickBox } from '@/components/PickEase';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar, Field } from '@/components/ui';
@@ -273,7 +274,7 @@ export function WhoYouPlayed({ kind, players, onPlayers, text, onText, search, s
                   <Text style={styles.sub} numberOfLines={1}>@{user.handle}{sub ? ` · ${sub}` : ''}</Text>
                 </View>
                 {lockedOut ? <Ionicons name="lock-closed-outline" size={16} color={colors.textFaint} />
-                  : <View style={[styles.check, on && styles.checkOn]}>{on ? <Ionicons name="checkmark" size={15} color={colors.brandInk} /> : <Ionicons name="add" size={16} color={colors.brand} />}</View>}
+                  : <PickBox style={[styles.check, on && styles.checkOn]}>{on ? <Ionicons name="checkmark" size={15} color={colors.brandInk} /> : <Ionicons name="add" size={16} color={colors.brand} />}</PickBox>}
               </Pressable>
             );
           })}

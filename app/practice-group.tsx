@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Fold } from '@/components/ui/Fold';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -215,7 +216,7 @@ function Choose({ groups, first, leaving, onPromising, onStarted }: { groups: Fe
         <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.section}>Days you’ll play each week</Text>
         <DayPicker value={days} onChange={setDays} />
       </View>
-      {leaving && group && leaving.id !== group.id ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.warn}>This takes you out of {leaving.name}’s streak. You stay in the group.</Text> : null}
+      <Fold open={!!leaving && !!group && leaving.id !== group.id} gap={spacing.lg}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.warn}>This takes you out of {leaving?.name}’s streak. You stay in the group.</Text></Fold>
       {group ? (
         <HoldToPromise
           key={group.id}

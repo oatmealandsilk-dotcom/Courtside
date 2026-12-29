@@ -2,6 +2,7 @@ import { PRESS_DIM } from '@/theme/press';
 import { plainList } from '@/components/plain/settingsCard';
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { PickBox, PickMark } from '@/components/PickEase';
 import { Press } from '@/components/Press';
 import { TextBox } from '@/components/ui/TextBox';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
@@ -471,7 +472,7 @@ export default function ChatDetails() {
                         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name} numberOfLines={1}>{u.name}</Text>
                         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta} numberOfLines={1}>@{u.handle}</Text>
                       </View>
-                      {allowed ? <View style={[styles.tick, on && styles.tickOn]}>{on ? <Ionicons name="checkmark" size={15} color={colors.brandInk} /> : null}</View> : null}
+                      {allowed ? <PickBox style={[styles.tick, on && styles.tickOn]}><PickMark on={on}><Ionicons name="checkmark" size={15} color={colors.brandInk} /></PickMark></PickBox> : null}
                     </Pressable>
                     {!allowed && explain === u.id ? <LockNote text={groupLockNote([nm(u)])} onClose={() => setExplain(null)} style={styles.rowNote} /> : null}
                   </View>

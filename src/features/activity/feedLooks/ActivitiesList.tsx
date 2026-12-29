@@ -1,5 +1,6 @@
 import React, { createContext, forwardRef, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Animated, AppState, FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text, useWindowDimensions, View, type AccessibilityActionEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewStyle, type ViewToken } from 'react-native';
+import { PickBox } from '@/components/PickEase';
 import Reanimated, { Easing as REasing, FadeIn, FadeOut, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image as ExpoImage } from 'expo-image';
@@ -444,7 +445,7 @@ function Dots({ n, at, inline = false }: { n: number; at: number; inline?: boole
   const from = inline && n > INLINE_DOTS ? Math.max(0, Math.min(n - INLINE_DOTS, at - Math.floor(INLINE_DOTS / 2))) : 0;
   return (
     <View pointerEvents="none" style={inline ? styles.dotsInline : styles.dots} accessible accessibilityLabel={`Photo ${at + 1} of ${n}`}>
-      {Array.from({ length: shown }, (_, i) => <View key={from + i} style={[styles.dot, from + i === at && styles.dotOn]} />)}
+      {Array.from({ length: shown }, (_, i) => <PickBox key={from + i} style={[styles.dot, from + i === at && styles.dotOn]} />)}
     </View>
   );
 }

@@ -1,6 +1,7 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { PickBox } from '@/components/PickEase';
 import { Press } from '@/components/Press';
 import { TextBox } from '@/components/ui/TextBox';
 import { TileCover } from '@/components/TileCover';
@@ -479,7 +480,7 @@ export default function ShareSheet() {
         style={styles.cardPress}
       >
         {({ pressed }) => (
-          <View style={[styles.card, on && styles.cardOn, pressed && styles.pressed]}>
+          <PickBox style={[styles.card, on && styles.cardOn, pressed && styles.pressed]}>
             <View style={styles.cardPicture}>
               {photo ? <ExpoImage source={{ uri: photo }} contentFit="cover" recyclingKey={photo} transition={120} style={StyleSheet.absoluteFill} /> : null}
               {/* White words over any picture, in any theme. */}
@@ -488,7 +489,7 @@ export default function ShareSheet() {
               <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.cardLine}>{target.joinFirst ? 'Join chat first' : count ? `${count} ${count === 1 ? 'member' : 'members'}` : 'Group'}</Text>
               {on ? <View style={styles.cardTick}><Ionicons name="checkmark" size={14} color={CARD_BLACK} /></View> : null}
             </View>
-          </View>
+          </PickBox>
         )}
       </Press>
     );

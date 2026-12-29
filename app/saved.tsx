@@ -1,6 +1,7 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useState } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { PaneFade } from '@/components/PickEase';
 import { router } from 'expo-router';
 import { goBack, goHome } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -60,6 +61,7 @@ export default function Saved() {
         {tabWidth > 0 ? <Reanimated.View pointerEvents="none" style={[styles.tabIndicator, { width: tabWidth }, underline.style]} /> : null}
       </View>
 
+      <PaneFade of={tab}>
       {tab === 'videos' ? (
         savedPosts.length ? (
           // The profile grid's look: tall tiles, the picture edge to edge and nothing else on it
@@ -128,6 +130,7 @@ export default function Saved() {
           action={{ label: DISCUSSIONS_IN_FEED ? 'Browse Discussions' : 'Browse Community', onPress: () => openDiscussions() }}
         />
       )}
+      </PaneFade>
     </Screen>
   );
 }

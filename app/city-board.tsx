@@ -1,6 +1,7 @@
 import { PRESS_DIM } from '@/theme/press';
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from 'react-native';
+import { PaneFade, PickBox } from '@/components/PickEase';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Animated, { Easing, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
@@ -244,7 +245,7 @@ export default function CityBoard() {
               return (
                 <Press key={value} accessibilityRole="tab" accessibilityLabel={value === 'per' ? 'Sessions per player' : 'Sessions'} accessibilityState={{ selected: on }} hitSlop={8} onPress={() => setMode(value)} style={styles.sort}>
                   <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.sortText, on && styles.sortOn]}>{label}</Text>
-                  <View style={[styles.sortBar, on && styles.sortBarOn]} />
+                  <PickBox style={[styles.sortBar, on && styles.sortBarOn]} />
                 </Press>
               );
             })}
@@ -255,7 +256,7 @@ export default function CityBoard() {
         </PinnedHead>
 
         {/* Keyed by the tab: the news lines show on Sessions only, so the list moves, and a browser measures a view again only when its size changes. */}
-        <View key={mode} style={styles.list} onLayout={(e) => { listY.value = e.nativeEvent.layout.y; }}>
+        <PaneFade of={mode} style={styles.list} onLayout={(e) => { listY.value = e.nativeEvent.layout.y; }}>
           {/* Still coming: the rows' own shapes, so nothing jumps when they land. */}
           {status === 'loading' ? [0, 1, 2, 3, 4, 5].map((i) => (
             <React.Fragment key={i}>
@@ -271,7 +272,7 @@ export default function CityBoard() {
               </Pressable>
             </React.Fragment>
           ))}
-        </View>
+        </PaneFade>
         {/* Every other city at 0, under the ranked ones. Outside the tab's list: switching tabs leaves them be. */}
         {status === 'ready' && zeros.length ? <ZeroRows rows={zeros} homeId={homeId} needed={unrankedHome?.needed ?? null} clearTop={!board.length || board[board.length - 1].id === mine?.id} onOpen={open} /> : null}
 

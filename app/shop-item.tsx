@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { PickBox } from '@/components/PickEase';
 import { useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
 
@@ -139,7 +140,7 @@ function Picture({ item, last }: { item: MerchItem; last: React.RefObject<Seen> 
           {pictures.map((uri, i) => (
             <Press reach={false} key={uri} accessibilityRole="tab" accessibilityLabel={`Picture ${i + 1} of ${count}`} accessibilityState={{ selected: i === at }} aria-selected={i === at}
               hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }} onPress={() => go(i)} style={styles.dotHit}>
-              <View style={[styles.dot, i === at && styles.dotOn]} />
+              <PickBox style={[styles.dot, i === at && styles.dotOn]} />
             </Press>
           ))}
         </View>

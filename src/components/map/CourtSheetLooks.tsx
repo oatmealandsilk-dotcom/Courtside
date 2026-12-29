@@ -2,6 +2,7 @@ import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { PickBox } from '@/components/PickEase';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Gesture, GestureDetector, ScrollView as GHScrollView } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
@@ -353,7 +354,7 @@ function Tabs({ tab, onTab, hits }: { tab: 'play' | 'court'; onTab: (t: 'play' |
     return (
       <Press key={key} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={key === 'play' && hits ? `${label}, ${hits} open ${hits === 1 ? 'hit' : 'hits'}` : label} onPress={() => onTab(key)} style={styles.tab}>
         <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.tabText, on && styles.tabTextOn]}>{label}{key === 'play' && hits ? <Text style={styles.tabCount}>{` ${hits}`}</Text> : null}</Text>
-        <View style={[styles.tabLine, on && styles.tabLineOn]} />
+        <PickBox style={[styles.tabLine, on && styles.tabLineOn]} />
       </Press>
     );
   };

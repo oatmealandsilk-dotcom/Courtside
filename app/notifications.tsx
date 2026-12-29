@@ -959,7 +959,9 @@ function NotificationsBody() {
             // The time ends the preview only while both fit on one line (measured, below). Past that it left a line that began
             // with the dot ("· 1h"), so then it has its own line.
             const timeCut = timeInline && !!cutTimes[group.key];
-            const after = timeInline && !timeCut && group.kind !== 'weekly-recap' ? ` · ${when}` : '';
+            // Said once when the words already end on that same day ("Accepted · Practice · Dec 24").
+            const saysWhen = tag ? shortDay(tag.day) === when : !!preview?.endsWith(` ${when}`);
+            const after = timeInline && !timeCut && !saysWhen && group.kind !== 'weekly-recap' ? ` · ${when}` : '';
             const probe = (words: string, lines: number) => (timeInline && group.kind !== 'weekly-recap'
               ? <FitsWithTime words={words} after={` · ${when}`} lines={lines} style={onRow ? styles.previewOn : styles.preview} onFit={(fits) => noteTimeFit(group.key, fits)} />
               : null);

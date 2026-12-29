@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { PickBox } from '@/components/PickEase';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useRevealOnFocus } from '@/lib/keyboardScroll';
@@ -57,9 +58,9 @@ export function AskWords<T extends string>({ label, value, options, onChange }: 
         const on = o.value === value;
         return (
           <Pressable key={o.value} accessibilityRole="radio" accessibilityState={{ checked: on, selected: on }} aria-checked={on} accessibilityLabel={o.label} onPress={() => onChange(o.value)} style={({ pressed }) => [styles.option, pressed && { opacity: PRESS_DIM }]}>
-            <View style={[styles.optionIn, on && styles.optionOn]}>
+            <PickBox style={[styles.optionIn, on && styles.optionOn]}>
               <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.optionText, on && styles.optionTextOn]}>{o.label}</Text>
-            </View>
+            </PickBox>
           </Pressable>
         );
       })}
