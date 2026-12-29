@@ -92,6 +92,8 @@ const routes = Object.keys(paths).map(name => ({ key: name, name }));
  * DragSheet.web), so they are not here: a second step back closed the page under them too.
  */
 const SHEETS = new Set(['/compose', '/share', '/pick-group', '/find-groups', '/group-form', '/group-invite', '/pick-court', '/set-court', '/edit-hit', '/ask', '/post-menu', '/edit-post', '/messages/new', '/log-session', '/pick-session', '/session-tag', '/hit-request/new', '/court-report', '/court-now', '/map-visibility', '/auto-log-ask', '/open-to-hit', '/hit-note', '/tennis-sheet', '/review-request', '/start-session', '/live-session', '/new-session']);
+/** The sheets that close themselves on Escape. They rise over the phone's bar the same way (risesOverBar). */
+const OWN_SHEETS = new Set(['/comments', '/session-stats', '/who-played', '/invite', '/flyby', '/health-share', '/shop-item']);
 const TAB_ORDER: string[] = Object.values(paths);
 /** How often an open app looks for new workouts and new Notifications rows: just over the two minutes the Apple Health look waits between looks. */
 const LIVE_LOOK_MS = 125_000;
@@ -417,7 +419,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const showNav = barWanted && (!(isPhone && ((phoneOnlyHide && !leavingWithBar) || growing)) || barOnStage || createBoxUp);
   // In a browser, Ask a coach opened from anywhere but the Coaching tab's box rises from the bottom over the bar's place,
   // like a sheet: the bar goes at once as it starts, never sliding away over it (Dec 15 sweep).
-  const risesOverBar = SHEETS.has(pathname) || (Platform.OS === 'web' && pathname === '/ask-coach' && !grownFrom(routeFrom));
+  // (The comments, a clip's numbers, Invite, Flyby, the shop's piece and the like close themselves on Escape, so they are
+  // not in SHEETS: named here, or the bar slid away over their own box and buttons as they came up.)
+  const risesOverBar = SHEETS.has(pathname) || OWN_SHEETS.has(pathname) || (Platform.OS === 'web' && pathname === '/ask-coach' && !grownFrom(routeFrom));
   useEffect(() => { if (Platform.OS === 'web' && navLayer.current) navLayer.current.inert = barOnStage || !showNav; }, [barOnStage, showNav]);
   // And when a page does take the phone's bar away, it no longer pops: it
   // slips down a little and fades (about a fifth of a second), and comes back
