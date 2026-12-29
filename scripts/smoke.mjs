@@ -2686,7 +2686,10 @@ const STEPS = [
       await page.waitFor({ text: 'Nothing changed yet' });
       // A name (Dec 28): added to here, it leads the card.
       await page.tap({ label: 'Name of the hit' });
-      await page.type(' night');
+      // After midnight your other hit, posted above without a name, is the sooner of the two and so the first pencil: it
+      // gets the whole name (Dec 29: this step failed every night from midnight on the tester's clock).
+      const named = await page.eval(`document.querySelector('[aria-label="Name of the hit"]')?.value ?? ''`);
+      await page.type(named ? ' night' : 'Pro league night');
       await tapLine(page, { label: /^Game: / });
       await tapLine(page, { label: 'Doubles' });
       await page.tap({ text: 'Save changes' });
