@@ -28,7 +28,7 @@ import { pickSource, postOf, postedIndex, sourceOn } from '@/features/activity/r
 import { canSetLength, cutShort, wholeLine, withLength } from '@/features/activity/sessionLength';
 import { formatDistance, isTennisActivity, workoutIcon, workoutName } from '@/features/activity/workouts';
 import { useTennisFlags } from '@/features/activity/useTennisFlags';
-import { hitPrefill, prefillFor } from '@/features/hits/followUp';
+import { hitPrefill, namesLeft, prefillFor } from '@/features/hits/followUp';
 import { useHitPlayers, usePickedPlayers } from '@/features/hits/useHitPlayers';
 import { beatenBy, recordToast } from '@/features/records/records';
 import { flybyAfter } from '@/features/flyby/flyby';
@@ -479,8 +479,8 @@ function LogSession() {
     if (fresh) setFrozen(fresh);
     // Who you played goes with a match or a practice only.
     const tagging = canTagKind(kind) ? players : [];
-    // From a hit whose people couldn't be tagged for you, with nothing typed, their names are kept as private words, as before. Taken off by hand, they weren't there.
-    const typed = canTagKind(kind) ? (opponent.trim() || (fromHit && !tagging.length && !pickedWho ? fromHit.who : '')) : '';
+    // From a hit, with nothing typed, anyone who couldn't be tagged for you is kept as private words, as before. Taken off by hand, they weren't there.
+    const typed = canTagKind(kind) ? (opponent.trim() || (fromHit && !pickedWho ? namesLeft(fromHit, tagging, users) : '')) : '';
     try {
       // A score on any tennis session (Oct 6); never on a workout.
       const sets = canScore(kind) ? scored.sets : undefined;

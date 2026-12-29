@@ -141,6 +141,8 @@ export interface HitPrefill {
   who: string;
   /** The others who played, as CourtSide players: tagged already in "Who was there" (useHitPlayers). */
   playerIds: ID[];
+  /** How many others played, the ones this phone can't name included: more than a match holds means nobody is picked for you. */
+  others: number;
 }
 
 /** "Mira, Dev and Sam". */
@@ -161,7 +163,18 @@ export function prefillFor(h: HitRequest, me: ID, users: User[]): HitPrefill {
     ...(isAnytime(h.startsAt) ? {} : { time: clockShort(new Date(h.startsAt)) }), place: placeForLog(h.place),
     ...(isMapCourtId(h.place.id) ? { placeId: h.place.id } : {}),
     who: namesOf(names), playerIds: others.filter((id) => users.some((u) => u.id === id)),
+    others: others.length + (h.hiddenJoins ?? 0),
   };
+}
+
+/**
+ * The hit's people as private words for the log, when its list was left as it opened: everyone not tagged (nobody could
+ * be, or one can't be tagged by you), so no name is lost.
+ */
+export function namesLeft(hit: HitPrefill, tagged: { id: ID }[], users: User[]): string {
+  if (!tagged.length) return hit.who;
+  const left = hit.playerIds.filter((id) => !tagged.some((t) => t.id === id));
+  return namesOf(left.map((id) => users.find((u) => u.id === id)?.name.split(' ')[0]).filter((n): n is string => !!n));
 }
 
 /** A place name short enough for one line of a note at the top of the screen: "Riverside Park Tennis C…". */

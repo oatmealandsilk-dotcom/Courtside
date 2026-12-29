@@ -34,10 +34,11 @@ export function useHitPlayers(hit: HitPrefill | null, kind: PracticeSession['kin
   return useMemo(() => {
     if (!sessionTagsReady || !canTagKind(kind)) return NO_PLAYERS;
     const open = ids.filter((id) => !refused.includes(id));
-    if (!open.length || open.length > maxTagsFor(kind)) return NO_PLAYERS;
+    // Counted before anyone is left out: a crowded hit stays crowded when one of them can't be tagged.
+    if (!open.length || (hit?.others ?? 0) > maxTagsFor(kind)) return NO_PLAYERS;
     const beside = open.map((id): SessionPlayer => ({ id, role: 'partner' }));
     return kind === 'match' ? rolesForMatch(beside, new Set()) : beside;
-  }, [sessionTagsReady, ids, refused, kind]);
+  }, [sessionTagsReady, ids, hit, refused, kind]);
 }
 
 /**
