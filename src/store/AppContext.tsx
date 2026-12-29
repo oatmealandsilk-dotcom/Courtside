@@ -12653,6 +12653,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
    * link can be far older than the list reaches (and must not skip the gap).
    */
   const guestThreadPages = useRef<Record<string, { at: string | null; more: boolean; busy: boolean }>>({});
+  /** The same for a guest's feed: the oldest post its own pages have reached. A post opened from a link can be far older, and does not count. */
+  const guestFeedAt = useRef<string | null>(null);
+  const guestFeedReached = (page: Post[]) => {
+    const at = oldestAt(page);
+    if (at && (!guestFeedAt.current || Date.parse(at) < Date.parse(guestFeedAt.current))) guestFeedAt.current = at;
+  };
   /**
    * The guest's first page, and what Refresh asks for again. It lays the
    * newest posts and threads over what is there rather than replacing it
@@ -12669,8 +12675,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // The Discussions list pages back from the oldest of these. A topic keeps its own place, so
     // "Show more threads" after a Refresh carries on further back (found in review, Oct 17).
     if (got) guestThreadPages.current = { ...guestThreadPages.current, all: { at: oldestAt(got.questions), more: got.moreThreads ?? false, busy: false } };
+    if (got) guestFeedReached(got.posts);
     setGuest((prev) => {
-      if (!got) return prev ?? { users: [], posts: [], comments: [], questions: [], answers: [], coaches: [], more: false };
+      if (!got) return prev ?? { users: [], posts: [], comments: [], questions: [], answers: [], coaches: [] };
       if (!prev) return got;
       // The Question of the week (169) as the home page says now; kept as it was when the threads could not be had.
       const pinned = got.pinned !== undefined ? got.pinned : prev.pinned;
@@ -12704,14 +12711,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
   }, []);
   useEffect(() => {
-    if (!isGuest) { guestAsked.current = false; setGuest(null); return; }
+    if (!isGuest) { guestAsked.current = false; guestFeedAt.current = null; setGuest(null); return; }
     if (guestAsked.current) return;
     guestAsked.current = true;
     void loadGuest();
   }, [isGuest, loadGuest]);
   /** Lays more of what a guest may see over what is there (a page of older posts, one thread's replies). */
   const addGuest = useCallback((more: GuestData) => setGuest((prev) => {
-    const base = prev ?? { users: [], posts: [], comments: [], questions: [], answers: [], coaches: [], more: false };
+    // (Whether the feed has more stays unknown until one of its own pages says.)
+    const base = prev ?? { users: [], posts: [], comments: [], questions: [], answers: [], coaches: [] };
     const merged = <T extends { id: ID }>(a: T[], b: T[]) => { const fresh = new Map(b.map((x) => [x.id, x])); return [...a.map((x) => fresh.get(x.id) ?? x), ...b.filter((x) => !a.some((y) => y.id === x.id))]; };
     return {
       users: merged(base.users, more.users), posts: merged(base.posts, more.posts), comments: merged(base.comments, more.comments),
@@ -12765,10 +12773,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       loadMorePosts: async () => {
         const now = guestRef.current;
         if (!now || now.more === false) return [];
-        const oldest = now.posts.reduce<string | null>((o, p) => (!o || p.createdAt < o ? p.createdAt : o), null);
-        const page = await fetchGuestFeedPage(oldest).catch(() => null);
+        const page = await fetchGuestFeedPage(guestFeedAt.current).catch(() => null);
         // Not read: said as such (null), as a signed-in feed's page is.
         if (!page) return null;
+        guestFeedReached(page.posts);
         addGuest(page);
         return page.posts;
       },
@@ -12822,7 +12830,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     answers: guest?.answers ?? [], coaches: guest?.coaches ?? [],
     hitRequests: [], lastSeen: {}, followingIds: [], followEdges: [], followRequests: [], tips: [], sessions: [], sessionTags: [],
     saved: { postIds: [], questionIds: [] }, mutedIds: [], reportedIds: [], blockedIds: [], blockedMeIds: [], alertIds: [],
-    newOnCourtside: null, townPlayers: null, cityBoards: {}, cityPages: {}, openness: {}, courtShown: {}, feed: { cursor: null, more: guest?.more ?? false },
+    newOnCourtside: null, townPlayers: null, cityBoards: {}, cityPages: {}, openness: {}, courtShown: {}, feed: { cursor: null, more: guest?.more ?? !!guest?.posts.length },
   } satisfies Partial<AppState>), [isGuest, guest]);
   const value = useMemo<AppContextValue>(
     () => (guestValue
