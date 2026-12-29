@@ -178,7 +178,7 @@ function PracticeSheet({ group, was }: { group: FeedGroup; was?: TeamPractice })
     const soon = starting < nextAlert;
     goBack(`/g/${group.id}`);
     if (!saved.current) return;
-    showToast({ title: was ? 'Practice changed' : 'Practice scheduled', body: was ? 'If the day, time or court moved, players who said yes get an alert.' : soon ? 'Your team can answer now. The first one is too soon for a phone alert, so tell them yourself too.' : 'Your team can answer now. They also get a phone alert before each one.', icon: 'checkmark-circle-outline' });
+    showToast({ title: was ? 'Practice changed' : 'Practice scheduled', body: was ? 'If the day, time or court moved, players who said yes get an alert, at most one every 10 minutes.' : soon ? 'Your team can answer now. The first one is too soon for a phone alert, so tell them yourself too.' : 'Your team can answer now. They also get a phone alert before each one.', icon: 'checkmark-circle-outline' });
     // The practice you had open may be on a day it no longer has.
     if (!was) router.push({ pathname: '/team-practices', params: { group: group.id } });
   };

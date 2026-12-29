@@ -305,8 +305,7 @@ begin
         end if;
       end if;
     end loop;
-    -- Answers to days it no longer has.
-    delete from public.team_practice_answers a where a.practice_id = p.id and a.day >= (now() at time zone p.tz)::date and public.practice_start(p, a.day) is null;
+    -- Answers to a day it no longer has are kept, unseen: put back by a coach who slipped, the day has them again.
   end if;
   return p.id;
 end $$;
