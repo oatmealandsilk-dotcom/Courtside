@@ -99,7 +99,7 @@ export function AskProgress({ count, onPhoto = false }: { count: SetupCount; /**
   useEffect(() => { at.value = still ? share : withTiming(share, { duration: 520, easing: EASE_OUT }); lastShare = share; }, [share, still, at]);
   const fill = useAnimatedStyle(() => ({ transform: [{ scaleX: at.value }] }));
   return (
-    <View style={[styles.track, onPhoto && styles.trackPhoto]} accessible accessibilityRole="progressbar" accessibilityLabel={`Step ${count.index + 1} of ${count.total}`}>
+    <View style={[styles.track, { backgroundColor: withAlpha(colors.text, 0.13) }, onPhoto && styles.trackPhoto]} accessible accessibilityRole="progressbar" accessibilityLabel={`Step ${count.index + 1} of ${count.total}`}>
       <Animated.View style={[styles.done, onPhoto && styles.donePhoto, fill]} />
     </View>
   );
@@ -113,7 +113,8 @@ const styleDefinitions = StyleSheet.create({
   side: { width: 44, height: 40, justifyContent: 'center' },
   // Its point on the words' left edge.
   back: { width: 44, height: 40, marginLeft: -9, justifyContent: 'center' },
-  track: { flex: 1, height: 2, borderRadius: 1, backgroundColor: withAlpha(colors.text, 0.13), overflow: 'hidden' },
+  // Its colour is set where it is drawn: a see-through one written here would stay dark on the dark look.
+  track: { flex: 1, height: 2, borderRadius: 1, overflow: 'hidden' },
   done: { height: '100%', width: '100%', borderRadius: 1, transformOrigin: 'left', backgroundColor: colors.text },
   trackPhoto: { backgroundColor: 'rgba(255,255,255,0.38)' },
   donePhoto: { backgroundColor: '#FFFFFF' },

@@ -942,7 +942,7 @@ function OnboardingSteps() {
     const near = cardTown.split(',')[0].trim();
     // By the name just given, on a line of its own from the page after it (left out where it would crowd the map: a very long one, the smallest phones).
     const first = name.trim().split(/\s+/)[0] ?? '';
-    const hi = first && first.length <= 14 && windowWidth >= 350 ? `Hi ${first}.\n` : '';
+    const hi = first && first.length <= (windowWidth >= 375 ? 11 : 8) && windowWidth >= 350 ? `Welcome, ${first}.\n` : '';
     const words = [
       { title: 'Pick your court', lead: 'The surface you play on most.' },
       { title: 'What’s your name?', lead: teen ? 'Your friends find you by it.' : 'It’s how other players know you.' },
@@ -1065,10 +1065,11 @@ function OnboardingSteps() {
         </AskPage>
       </>
     );
+    // "Who invited you?" is a page over the court like the rest, so it goes down to show the court under it (Dec 28, owner:
+    // "The transition from that screen to this is not smooth"; it was laid on top, and gone in one frame).
     return (
       <View style={styles.root}>
-        <CourtStage surface={surface ?? 'hard'} surfaces={page === 'court' ? SURFACES.map((o) => o.value) : [surface ?? 'hard']} over={over} page={plain} />
-        {invitedBy}
+        <CourtStage surface={surface ?? 'hard'} surfaces={page === 'court' ? SURFACES.map((o) => o.value) : [surface ?? 'hard']} over={over} page={invitedBy ?? plain} />
       </View>
     );
   }

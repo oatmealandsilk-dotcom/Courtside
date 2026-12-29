@@ -36,7 +36,7 @@ export function useCourtNear(to: number) {
  * Sign-up's one court, there from the first question to the last (owner, Dec 28: "Animation from the courts to next page
  * should be a bit better"; before, the picture was cut off and the next page stood in its place). A question asked on the
  * court is `over`; one asked on a plain page is `page`, which comes up over the court as a sheet, and goes back down to
- * show it again. Only one of the two is given at a time; the other stays drawn until it is out of sight.
+ * show it again. A `page` covers the court even when `over` is given too; the other stays drawn until it is out of sight.
  */
 export function CourtStage({ surface, surfaces, over, page }: {
   surface: SurfacePreference;

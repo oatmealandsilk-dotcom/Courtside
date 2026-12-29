@@ -658,6 +658,20 @@ export function setSignedOut(on: boolean) {
   catchUpShown();
 }
 
+/**
+ * A look picked on a page with no fade of its own (sign-up's "Light or dark?"): the whole screen cross-fades to it, as it
+ * does when the phone turns dark (screenFade; Dec 28, owner: "Switching between these scenes should be smooth").
+ * `pick` makes the change (setTheme, setAutoDark).
+ */
+export function fadeToPick(pick: () => void) {
+  fadeScreen({
+    land: () => { const was = live; pick(); if (live === was) return false; catchUpShown(); return true; },
+    // A tap, not a swipe: nothing to wait for.
+    held: () => false,
+    retry: () => undefined,
+  });
+}
+
 // Kept so existing callers of the old night-mode switch keep working.
 const setNight = (value: boolean) => setTheme(value ? 'night' : DEFAULT_THEME);
 
@@ -755,6 +769,12 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 function DrawnWatch() {
   const { theme } = useTheme();
   useLayoutEffect(() => { if (theme === live) screenDrawn(); }, [theme]);
+  // The browser's own strips above and below the page (Safari's clock and address bar) take the page's colour.
+  useLayoutEffect(() => {
+    if (!WEB || typeof document === 'undefined') return;
+    document.documentElement.style.backgroundColor = themes[theme].bg;
+    document.body.style.backgroundColor = themes[theme].bg;
+  }, [theme]);
   return null;
 }
 

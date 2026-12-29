@@ -12,7 +12,7 @@ import { peekShareTarget } from '@/features/invite/referral';
 import { useApp } from '@/store/AppContext';
 import * as haptics from '@/lib/haptics';
 import { useGateSpace } from '@/lib/useGateSpace';
-import { AUTO_DARK_AVAILABLE, setAutoDark, themes, useAutoDark, useCourtUnderneath, useTheme, useThemedStyles, type ThemeName } from '@/theme/ThemeProvider';
+import { AUTO_DARK_AVAILABLE, fadeToPick, setAutoDark, themes, useAutoDark, useCourtUnderneath, useTheme, useThemedStyles, type ThemeName } from '@/theme/ThemeProvider';
 import { colors, font, radius, spacing } from '@/theme';
 import { EASE_OUT } from '@/theme/motion';
 import { TextScale } from '@/theme/textScale';
@@ -58,9 +58,11 @@ export default function LookStep() {
   const choose = (look: Look) => {
     if (look === now) return;
     haptics.tap();
-    if (look === 'phone') { setTheme(lightCourt); setAutoDark(true); return; }
-    setAutoDark(false);
-    setTheme(look === 'dark' ? 'night' : lightCourt);
+    fadeToPick(() => {
+      if (look === 'phone') { setTheme(lightCourt); setAutoDark(true); return; }
+      setAutoDark(false);
+      setTheme(look === 'dark' ? 'night' : lightCourt);
+    });
   };
 
   const options: { look: Look; label: string }[] = [
