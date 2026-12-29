@@ -84,8 +84,9 @@ export default function FindGroups() {
   useEffect(() => { if (currentUserId) void actions.loadFeedGroups(); }, [currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The groups you were already in when this opened are in the slots, not the list (a search finds them too, as Joined).
-  // One you join from here stays in the list, saying Joined.
-  const minedAtOpen = useRef(new Set(feedGroups.map((g) => g.id)));
+  // One you join from here stays in the list, saying Joined. (Opened by its address, they are counted once your groups are in.)
+  const minedAtOpen = useRef<Set<string> | null>(null);
+  if (!minedAtOpen.current && feedGroupsOn) minedAtOpen.current = new Set(feedGroups.map((g) => g.id));
 
   const [search, setSearch] = useState('');
   // The search box is open (from "Find one" or the search icon), typed in or not.
@@ -120,7 +121,7 @@ export default function FindGroups() {
 
   // Where you stand with each group: the app's own copy of your groups and requests wins over the list's.
   const listed = useMemo<Listed[]>(() => (rows ?? [])
-    .filter((r) => (!!search.trim() || !minedAtOpen.current.has(r.id)) && !reportedIds.includes(r.id))
+    .filter((r) => (!!search.trim() || !minedAtOpen.current?.has(r.id)) && !reportedIds.includes(r.id))
     // A group you are invited to is in Invites, at the top (not twice); a search lists it like any other.
     .filter((r) => !!search.trim() || !feedGroupInvites.some((i) => i.groupId === r.id))
     .map((r) => {
