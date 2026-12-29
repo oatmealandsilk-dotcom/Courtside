@@ -45,4 +45,4 @@ def go(steps):
     open('/tmp/f.yaml', 'w').write('appId: co.courtside.app\n---\n' + ''.join(f'- swipe:\n    start: "{a},{yy}"\n    end: "{z},{yy}"\n    duration: {ms}\n- waitForAnimationToEnd:\n    timeout: 2500\n' for _, a, z, ms, yy in steps))
     r = sh('maestro', '--udid', U, 'test', '/tmp/f.yaml', t=600); time.sleep(3)
     say(steps[0][0] + (' and the rest' if len(steps) > 1 else ''), '\n'.join(l for l in log()[n:] if '[t] ' in l) + '\n---\n' + (r.stdout + r.stderr)[-1200:])
-go(S)
+go(S[:3]); go(S[3:6]); go(S[6:])

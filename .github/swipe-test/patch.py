@@ -14,6 +14,8 @@ p = 'src/features/activity/feedLooks/ActivitiesList.tsx'
 s = open(p).read(); i = s.index('function Photos({'); j = s.index("/** A carousel's videos playing by themselves: the page whose"); f = s[i:j]
 for a, b in [("  const [box, setBox] = useState({ w: 0, h: 0 });\n", "  const [box, setBox] = useState({ w: 0, h: 0 });\n  const simBox = useRef<View>(null);\n  useEffect(() => simAction('where', () => simBox.current?.measureInWindow((x, y, w, h) => simLog(`[t] box ${Math.round(x)} ${Math.round(y)} ${Math.round(w)} ${Math.round(h)}`))), []);\n"),
              ("atRef.current = i; onPage(i); setPlaying(null); }", "atRef.current = i; onPage(i); setPlaying(null); simLog(`[t] photo ${i + 1}`); }"),
-             ("      onLayout={(e) => setBox(", "      ref={simBox}\n      onTouchStartCapture={(e) => simLog(`[t] touch ${Math.round(e.nativeEvent.pageX)} ${Math.round(e.nativeEvent.pageY)}`)}\n      onLayout={(e) => setBox(")]:
+             ("      onLayout={(e) => setBox(", "      ref={simBox}\n      onTouchStart={(e) => simLog(`[t] touch ${Math.round(e.nativeEvent.pageX)} ${Math.round(e.nativeEvent.pageY)}`)}\n      onLayout={(e) => setBox(")]:
     assert f.count(a) == 1, (a, f.count(a)); f = f.replace(a, b)
 open(p, 'w').write(s[:i] + f + s[j:])
+
+ed('src/components/TabsPager.tsx', [("        if (onStrip(t.absoluteX, t.absoluteY, down.value.at)) state.fail();\n", "        runOnJS(simLog)(`[t] tabs down, photos known ${onStrip(t.absoluteX, t.absoluteY, down.value.at)}`);\n        if (onStrip(t.absoluteX, t.absoluteY, down.value.at)) state.fail();\n")])
