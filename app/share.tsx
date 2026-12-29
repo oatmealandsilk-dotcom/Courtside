@@ -19,6 +19,7 @@ import { initials } from '@/lib/format';
 import type { ShareItem, User } from '@/data/types';
 import { isLocalMedia } from '@/data/remote';
 import { GroupAvatar, chatPhoto, findDirectChat, groupName, isDirectChat, isGroupChat, othersIn } from '@/features/messages/groups';
+import { MESSAGE_MAX } from '@/features/messages/groupRules';
 import { held } from '@/features/notifications/held';
 import { popUp } from '@/features/notifications/whereTo';
 import { isPastHitChat } from '@/features/hits/pastHits';
@@ -511,6 +512,7 @@ export default function ShareSheet() {
       <TextInput
         value={note}
         onChangeText={setNote}
+        maxLength={MESSAGE_MAX}
         placeholder="Write a message…"
         placeholderTextColor={colors.textFaint}
         selectionColor={colors.brand}
