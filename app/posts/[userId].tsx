@@ -31,7 +31,7 @@ export default function PlayerPosts() {
   if (!users.some((u) => u.id === userId)) {
     return (
       <Screen title="Posts" compactTitle onBack={() => goBack()}>
-        {loading ? <StillComing /> : <EmptyState icon="person-outline" title="Player not found" action={wayOn.findPlayers} />}
+        {loading ? <StillComing /> : <EmptyState icon="person-outline" title="Player not found" body="They may have deleted their account." action={wayOn.findPlayers} />}
       </Screen>
     );
   }
