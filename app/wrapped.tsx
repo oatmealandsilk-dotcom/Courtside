@@ -10,6 +10,8 @@ import { EASE_OUT } from '@/theme/motion';
 import { Press } from '@/components/Press';
 import { Avatar } from '@/components/ui';
 import { WrappedCard } from '@/components/WrappedCard';
+import type { HitRequest } from '@/data/types';
+import { usePostsOf } from '@/features/posts/useLoads';
 import { shareCard, warmShareCard } from '@/features/share/shareCard';
 import { stageSize } from '@/features/share/storyImage';
 import { wrappedYear, yearInTennis } from '@/features/wrapped/yearInTennis';
@@ -55,12 +57,22 @@ function CourtLines({ index, width, height }: { index: number; width: number; he
  */
 export default function Wrapped() {
   const params = useLocalSearchParams<{ year?: string }>();
-  const { currentUser, currentUserId, sessions, posts, stories, hitRequests, sessionTags, users } = useApp();
+  const { currentUser, currentUserId, sessions, posts, stories, sessionTags, users, actions } = useApp();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   // The big figure, whole on the smallest phone too (a browser never shrinks words to fit).
   const figure = (letters: number) => { const size = Math.min(letters > 4 ? 88 : 120, Math.floor(width * (letters > 4 ? 0.24 : 0.29))); return { fontSize: size, lineHeight: size + 4 }; };
   const year = /^\d{4}$/.test(params.year ?? '') ? Number(params.year) : wrappedYear() ?? new Date().getFullYear();
+  // Opened by its own address, the app holds only the newest few of your posts: all of yours are asked for.
+  usePostsOf(currentUserId);
+  // And your hits of that year: the app itself holds only the ones still ahead.
+  const [hitRequests, setHitRequests] = useState<HitRequest[]>([]);
+  useEffect(() => {
+    if (!currentUserId) return undefined;
+    let on = true;
+    void actions.recentHits(year).then((list) => { if (on) setHitRequests(list); });
+    return () => { on = false; };
+  }, [currentUserId, year]); // eslint-disable-line react-hooks/exhaustive-deps
   const data = useMemo(() => (currentUserId ? yearInTennis(currentUserId, year, { sessions, posts, stories, hitRequests, sessionTags }) : null), [currentUserId, year, sessions, posts, stories, hitRequests, sessionTags]);
   const card = useRef<View>(null);
   const [sharing, setSharing] = useState(false);
@@ -100,7 +112,9 @@ export default function Wrapped() {
         ),
       });
     }
-    if (data.matchesPlayed) out.push({ key: 'matches', tint: brand.hard, big: `${data.matchesWon}–${data.matchesPlayed - data.matchesWon}`, title: 'your match record', sub: `${data.matchesPlayed} ${data.matchesPlayed === 1 ? 'match' : 'matches'} played.` });
+    if (data.matchesWon || data.matchesLost) out.push({ key: 'matches', tint: brand.hard, big: `${data.matchesWon}–${data.matchesLost}`, title: 'your match record', sub: `${data.matchesPlayed} ${data.matchesPlayed === 1 ? 'match' : 'matches'} played.` });
+    // Matches, but none with a result: how many, never "0–0".
+    else if (data.matchesPlayed) out.push({ key: 'matches', tint: brand.hard, big: String(data.matchesPlayed), title: data.matchesPlayed === 1 ? 'match played' : 'matches played' });
     if (data.longestStreak >= 2) out.push({ key: 'streak', tint: brand.clay, big: String(data.longestStreak), title: 'days in a row', sub: 'Your longest streak of the year.' });
     if (data.partners.length) {
       const people = data.partners.map((id) => users.find((u) => u.id === id)).filter((u): u is NonNullable<typeof u> => !!u);
