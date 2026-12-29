@@ -1313,6 +1313,14 @@ const STEPS = [
       // The date picker (a wheel, or three boxes) is named "Birthday (optional)" (Oct 17 redesign).
       await page.waitFor({ label: 'Birthday (optional)' }, 45000);
       await page.waitFor({ text: /^Optional\. It keeps younger players safe/ });
+      // A long, slow drag, past the rows drawn when the finger lands, must still pick (Dec 28: Continue stayed grey on it).
+      const day = await page.eval(`(() => { const b = document.querySelector('[aria-label="Day"]').getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.bottom - 20 }; })()`);
+      const touch = (type, y) => page.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: day.x, y, radiusX: 2, radiusY: 2, force: 1, id: 1 }] });
+      await touch('touchStart', day.y);
+      for (let up = 8; up <= 288; up += 8) { await touch('touchMove', day.y - up); await sleep(16); }
+      await sleep(150);
+      await touch('touchEnd');
+      await page.waitUntil(() => page.eval(`/^\\d+$/.test(document.querySelector('[aria-label="Day"]').getAttribute('aria-valuetext') ?? '')`), 5000, 'the day picked by a long drag');
       await page.tap({ text: 'Skip for now' });
     },
     expect: [{ text: 'Are you 13 or older?' }, { label: 'I’m 13 or older' }, { label: 'I’m under 13' }, { text: 'Add my birthday' }],
@@ -2573,8 +2581,8 @@ const STEPS = [
       await page.reveal({ text: 'Court flexible · near Glendale' }, 20000);
       if (!(await page.find({ label: /^Court flexible, near Glendale, about \d+ miles?\. You pick the court together in the chat\.$/ }))) throw new Error('the flexible hit’s place line does not say how far it is, or what happens next');
       await openHitSheet(page);
-      await page.waitFor({ text: /^(Ready to go|A first guess)\. Tap a line to change it\.$/ });
-      await page.waitFor({ text: /^Schedule · .+/ });
+      await page.waitFor({ label: /^When: / });
+      await page.waitFor({ text: /^Schedule$/ });
       await tapLine(page, { label: /^Where: / });
       await page.tap({ label: 'Where' });
       await page.type('Cypress');
@@ -2587,15 +2595,15 @@ const STEPS = [
       // The keyboard's way in (Tab, as on a computer), then End and the up arrow.
       await page.call(() => document.querySelector('[role="slider"][aria-label="Start time"]')?.focus());
       await page.key('End');
-      await page.waitFor({ text: /^Schedule · Tomorrow 10pm$/ });
+      await page.waitFor({ label: /^When: Tomorrow at 10:00pm/ });
       for (let i = 0; i < 16; i += 1) await page.key('ArrowUp');
-      await page.waitFor({ label: /^When: Tomorrow at 6pm/ });
+      await page.waitFor({ label: /^When: Tomorrow at 6:00pm/ });
       if (await page.find({ label: /^I’m in: / })) throw new Error('Join instead showed while the wheel was still open');
-      await tapLine(page, { label: /^When: Tomorrow at 6pm/ });
-      await page.reveal({ label: /^I’m in: Priya’s Singles here Tomorrow 6pm$/ }, 20000);
-      await page.waitFor({ text: /^Schedule mine · Tomorrow 6pm$/ });
+      await tapLine(page, { label: /^When: Tomorrow at 6:00pm/ });
+      await page.reveal({ label: /^I’m in: Priya’s Singles here Tomorrow 6:00pm$/ }, 20000);
+      await page.waitFor({ text: /^Schedule mine$/ });
       await tapLine(page, { label: /^Game: / });
-      await page.tap({ label: 'Doubles' });
+      await tapLine(page, { label: 'Doubles' });
       await page.gone({ label: /^I’m in: / });
       await tapLine(page, { label: /^Where: / });
       await page.reveal({ label: 'Flexible. Pick the court together in the chat' }, 20000);
@@ -2603,7 +2611,7 @@ const STEPS = [
       await page.waitFor({ text: 'Whoever joins picks the court with you in the chat.' });
       if (await page.find({ text: 'Choose where to play' })) throw new Error('Schedule still waits for a court after Flexible was picked');
     },
-    expect: [{ text: 'Flexible' }, { label: /^Where: Flexible/ }, { text: /^Schedule · Tomorrow 6pm$/ }],
+    expect: [{ text: 'Flexible' }, { label: /^Where: Flexible/ }, { text: /^Schedule$/ }],
     after: async (page) => { await page.tap({ label: 'Close' }); await page.gone({ text: 'Whoever joins picks the court with you in the chat.' }); },
   },
   {
@@ -2614,12 +2622,11 @@ const STEPS = [
     async run(page) {
       if (await page.find({ label: 'Set court. Pick the court for this hit' })) throw new Error('Set court shows before you have a flexible hit of your own');
       await openHitSheet(page);
-      await page.waitFor({ text: /^(Ready to go|A first guess)\. Tap a line to change it\.$/ });
+      await page.waitFor({ label: /^When: / });
       await tapLine(page, { label: /^Where: / });
       await page.reveal({ label: 'Flexible. Pick the court together in the chat' }, 20000);
       await page.tap({ label: 'Flexible. Pick the court together in the chat' });
-      // "Schedule · Tomorrow 6pm" (look 1 names the time it posts).
-      await page.tap({ text: /^Schedule( · .+)?$/ });
+      await page.tap({ text: /^Schedule$/ });
       await page.gone({ text: 'Whoever joins picks the court with you in the chat.' });
       // (Posted from a court's page, PHONE_COMMUNITY: back to Community's Open hits, where your hit is.)
       if (PHONE_COMMUNITY) await page.tap({ label: 'Go back' });
@@ -2654,13 +2661,30 @@ const STEPS = [
     expect: [{ text: 'Your hit' }],
   },
   {
+    // Dec 28, owner: "Should be able to edit a hit". The pencil on your own hit opens it filled in; nothing to save until
+    // something changes; saved, the sheet goes and a note says so.
+    name: 'edit-hit',
+    title: 'Your hit: edit it',
+    async run(page) {
+      await page.reveal({ label: 'Edit this hit' }, 20000);
+      await page.tap({ label: 'Edit this hit' });
+      await page.waitFor({ label: 'Edit your hit' });
+      await page.waitFor({ text: 'Nothing changed yet' });
+      await tapLine(page, { label: /^Game: / });
+      await tapLine(page, { label: 'Doubles' });
+      await page.tap({ text: 'Save changes' });
+      await page.gone({ label: 'Edit your hit' });
+    },
+    expect: [{ text: 'Your hit is changed' }, { text: 'Your hit' }],
+    },
+    {
     // Dec 28, owner: "to invite ppl it seems kinda hard to find ppl": the likeliest people with Invite in the sheet, and
     // "See everyone" with your groups and a search over it. Closed again, nothing posted.
     name: 'hit-invite',
     title: 'Schedule a hit: invite people',
     async run(page) {
       await openHitSheet(page);
-      await page.waitFor({ text: /^Schedule · .+/ });
+      await page.waitFor({ text: /^Schedule$/ });
       await sheetSettled(page);
       await page.tap({ label: /^Invite Mira Okafor, / });
       await page.waitFor({ text: 'Schedule and invite 1' });
@@ -2675,7 +2699,7 @@ const STEPS = [
       await page.tap({ text: 'Done · 4 added' });
       await page.gone({ text: 'Done · 4 added' });
     },
-    expect: [{ text: 'Schedule and invite 4' }, { label: /^Anyone can join\. A spot is saved for 4 players until .+ Change who can join$/ }],
+    expect: [{ text: 'Schedule and invite 4' }, { text: /spots? (is|are) saved for .+ until / }],
     after: async (page) => {
       await page.tap({ label: 'Close' });
       await page.gone({ text: 'Schedule and invite 4' });
@@ -2687,14 +2711,20 @@ const STEPS = [
     // Dec 28, owner: "The plus button should also have another thing which allows you to add a hit or schedule a hit":
     // + → Schedule a hit opens the same sheet, filled in. Closed again, nothing posted.
     name: 'create-hit',
-    title: 'Create → Schedule a hit: the hit sheet',
+    title: 'Create → Schedule a hit: the hit sheet, 8 players',
     async run(page) {
       await page.tap({ label: 'Create' });
       await page.waitFor({ label: 'Create a post' });
       await page.tap({ label: 'Schedule a hit' });
+      // Players needed, in view with nothing opened, goes up to 7 besides you (Dec 28, owner: "So 8 total").
+      await page.waitFor({ label: '1 player needed' });
+      for (let n = 2; n <= 7; n += 1) {
+        await page.tap({ label: 'One more player' });
+        await page.waitFor({ label: `${n} players needed` });
+      }
     },
-    expect: [{ text: /^(Ready to go|A first guess)\. Tap a line to change it\.$/ }, { text: /^Schedule · .+/ }],
-    after: async (page) => { await page.tap({ label: 'Close' }); await page.gone({ text: /^Schedule · .+/ }); await page.waitFor({ label: 'Community' }); },
+    expect: [{ label: /^When: / }, { text: /^Schedule$/ }, { label: '7 players needed' }, { label: /^Who can join: / }],
+    after: async (page) => { await page.tap({ label: 'Close' }); await page.gone({ text: /^Schedule$/ }); await page.waitFor({ label: 'Community' }); },
   },
   {
     // The Session sheet (Oct 16, owner: "do a with week strip"): + → Session opens your week, Start a session,
@@ -2911,7 +2941,7 @@ const STEPS = [
   {
     // "Who invited you?" (Dec 22, owner: "a big as screen that says invited by who … super hard to miss who invites
     // them"): a new account that can still say who invited it (the demo's ?invite=1) sees one whole screen first. A
-    // code typed lists who it could be, and a tap picks one before anything is saved (Sam Ortiz for "samhits"); "That’s Sam"
+    // code typed lists who it could be, and a tap picks one before anything is saved (Sam Ortiz for "samhits"); Continue
     // saves it and setup opens with "Invited by @samhits". Opened straight from its address, so this starts afresh.
     name: 'invited-by',
     title: 'Setup: "Who invited you?" shows the inviter before saving',
@@ -2924,14 +2954,16 @@ const STEPS = [
       // A list drops down of who it could be; only a tap picks (owner: "That way randoms won't get credits").
       await page.waitFor({ label: 'Pick Sam Ortiz, @samhits' }, 15000);
       await page.tap({ label: 'Pick Sam Ortiz, @samhits' });
-      await page.waitFor({ text: 'That’s Sam' }, 10000);
+      await page.waitFor({ label: 'Sam Ortiz, @samhits' }, 10000);
     },
-    expect: [{ text: 'That’s Sam' }, { text: 'No one invited me' }, { text: '@samhits' }],
+    expect: [{ text: 'Continue' }, { text: 'No one invited me' }, { text: '@samhits' }],
     after: async (page) => {
-      await page.tap({ text: 'That’s Sam' });
+      await page.tap({ text: 'Continue' });
       await page.waitFor({ text: 'You’re in with Sam.' }, 10000);
       // Your court first (ASK_PAGES), then the name's page says who invited them.
       await page.waitFor({ text: 'Pick your court' }, 15000);
+      // The page before moves off the court first.
+      await sleep(900);
       await page.tap({ text: 'Continue' });
       await page.waitFor({ text: 'What’s your name?' }, 15000);
       await page.waitFor({ text: 'Invited by @samhits' }, 15000);
@@ -2959,8 +2991,8 @@ const STEPS = [
     title: 'Notifications: someone says they invited you, with Yes and No',
     async run(page) {
       await page.goto('/notifications?as=you');
-      await page.waitFor({ label: /^Yes, .+ invited me$/ }, 45000);
-      await page.reveal({ label: /^Yes, .+ invited me$/ });
+      // Scrolled to, not waited for on top: the rows above it can leave it under the tab bar.
+      await page.reveal({ label: /^Yes, .+ invited me$/ }, 45000);
     },
     expect: [{ label: /^Yes, .+ invited me$/ }, { label: /^No, .+ didn’t invite me$/ }],
   },
@@ -3327,7 +3359,7 @@ const STEPS = [
       await page.tap({ label: 'Who invited you' });
       await page.type('mira');
       await page.tap({ label: /^Pick Mira/ });
-      await page.tap({ label: /^That’s Mira/ });
+      await page.tap({ label: 'Continue' });
       await page.waitUntil(() => page.call(() => location.pathname === '/discuss'), 15000, 'the app to open after a code');
       await page.eval("sessionStorage.removeItem('courtside-demo-invite'); true");
     },
@@ -3369,8 +3401,8 @@ const STEPS = [
       await page.tap({ label: /^More: set up a hit/ });
       await page.tap({ label: 'Ask when' });
       await page.waitFor({ text: 'Pick 2 to 4 times. Everyone here votes on one.' });
-      await page.tap({ label: / 9am$/ });
-      await page.tap({ label: / 6pm$/ });
+      await page.tap({ label: / 9:00am$/ });
+      await page.tap({ label: / 6:00pm$/ });
       await page.tap({ text: 'Ask' });
       await page.gone({ text: 'Pick 2 to 4 times. Everyone here votes on one.' });
       await page.tap({ label: 'Group details' });
@@ -3425,6 +3457,32 @@ const STEPS = [
     },
     expect: [{ label: 'Profile' }],
     after: async (page) => { await page.eval("sessionStorage.removeItem('courtside-needgroup'); true"); },
+  },
+  {
+    // The new player tutorial (src/components/TourOverlay): its three tips by their buttons, back one, and at the end
+    // the map again, where the app opens.
+    name: 'tutorial',
+    title: 'The tutorial: three tips, back one, and home to the map',
+    async run(page) {
+      await page.goto('/discuss?as=you&tour=1');
+      await page.waitFor({ label: 'Skip tutorial' }, 45000);
+      await page.tap({ label: 'Next tip' });
+      await page.waitFor({ text: 'Swipe to your Feed' }, 15000);
+      await page.waitUntil(() => page.call(() => location.pathname === '/'), 15000, 'the pages to slide to the Feed');
+      await sleep(900); // the tip holds its taps until its slide has played
+      await page.tap({ label: 'Next tip' });
+      await page.waitFor({ text: 'Share your tennis' }, 15000);
+      await sleep(600);
+      await page.tap({ label: 'Previous tip' });
+      await page.waitFor({ text: 'Swipe to your Feed' }, 15000);
+      await sleep(1100);
+      await page.tap({ label: 'Next tip' });
+      await sleep(600);
+      await page.tap({ label: 'Got it' });
+      await page.waitUntil(() => page.call(() => location.pathname === '/discuss'), 15000, 'the tutorial to end on the map');
+      await page.gone({ label: 'Got it' });
+    },
+    expect: [ON_COMMUNITY],
   },
   {
     // Oct 18 ("build tracking"): courtsidebase.com/?ref=fb&go=app, in a tab of its own (see checkAppHop).

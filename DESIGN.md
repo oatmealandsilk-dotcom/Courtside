@@ -439,6 +439,12 @@ one and never a band of surface colour.
 - **Header:** back chevron, display title, one Small muted subtitle; on a pushed screen the title
   compacts to Title size beside the chevron.
 
+### The Soft Tint
+A few alerts in Notifications wear a pale gradient while new (`SpecialTint`: green at 20%, a city court's own
+brand there, thinning into gold at 12%, in a rounded row), and lead the New section. Only good news about you or your people that does not come every
+day (`features/notifications/special`): your week, your group's kept week (words alone, 20 in from the edge, its faces at the right), someone in for your hit, someone who joined from your link. Never
+likes, plain follows or bad news. The next time the page opens they are rows like the rest.
+
 ### The Wash (signature)
 `Wash` in `src/components/Wash.tsx`: an SVG of two radial gradients (clay low-left, brand high-right)
 under a vertical fade to the page colour, absolutely positioned at the top of its parent and

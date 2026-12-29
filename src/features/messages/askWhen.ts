@@ -1,4 +1,5 @@
 import type { ID, Message } from '@/data/types';
+import { clockShort } from '@/lib/format';
 
 /*
  * "Ask when" in a chat: a few times to pick from, sent as a plain message ("When works?" and a numbered line each), the
@@ -16,11 +17,9 @@ const LEAD = 'When works?';
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/** "Tue Dec 30, 6pm". */
+/** "Tue Dec 30, 6:00pm" (an older app sent "6pm"; both read back). */
 export function askTime(d: Date): string {
-  const h = d.getHours() % 12 || 12;
-  const m = d.getMinutes();
-  return `${DAYS[d.getDay()]} ${MONTHS[d.getMonth()]} ${d.getDate()}, ${h}${m ? `:${String(m).padStart(2, '0')}` : ''}${d.getHours() < 12 ? 'am' : 'pm'}`;
+  return `${DAYS[d.getDay()]} ${MONTHS[d.getMonth()]} ${d.getDate()}, ${clockShort(d)}`;
 }
 
 export const askWhenText = (times: Date[]) =>

@@ -34,6 +34,7 @@ import { CAROUSEL_MAX } from '@/features/compose/carousel';
 import { readinessOf, sessionTagNamesLive, sessionToSend, setSessionTagNamesLive, trustedSession } from './sessionTagGate';
 import { isMapCourtId } from '@/features/places/courtName';
 import { flexibleName, nearWord } from '@/features/hits/flexible';
+import type { HitChanges } from '@/features/hits/editHit';
 import type { Openness } from '@/features/players/age';
 import type { RewardPick, RewardPickInput, ReferralCandidate, ReferralClaimResult, ReferralAnswerResult, AdminReferralRow } from './types';
 import type { HitNoteSaved } from '@/features/players/hitNote';
@@ -1067,7 +1068,7 @@ function toChatPhotos(raw: unknown): ChatPhoto[] | undefined {
   return out.length ? out.slice(0, 10) : undefined;
 }
 
-const EVENT_TYPES: ChatEvent['type'][] = ['created', 'added', 'removed', 'left', 'renamed', 'photo', 'admin', 'joined', 'joined-chat', 'called-off'];
+const EVENT_TYPES: ChatEvent['type'][] = ['created', 'added', 'removed', 'left', 'renamed', 'photo', 'admin', 'joined', 'joined-chat', 'called-off', 'hit-changed'];
 /** An event line's `event` as the server wrote it ({type, targets, title, on}, and `hit` on a called-off hit's line), in the app's shape. Anything unexpected is left out, and the line shows its plain sentence. */
 function toChatEvent(raw: MessageRow['event']): ChatEvent | undefined {
   if (!raw || typeof raw !== 'object' || !EVENT_TYPES.includes(raw.type as ChatEvent['type'])) return undefined;
@@ -5546,6 +5547,23 @@ export const remote = {
     fail('set hit court')(error);
     const plain = error.message.match(/That hit[^.]*\./);
     throw new Error(plain ? plain[0] : 'That didn’t go through. Try again.');
+  },
+  /** Changes your own hit (migration 276), telling the players in it when the time, court or game changed. Throws a plain sentence. */
+  async editHit(hitId: ID, c: HitChanges) {
+    const p = c.place;
+    const { error } = await need().rpc('edit_hit', { hit: hitId, changes: {
+      ...(c.startsAt ? { starts_at: c.startsAt } : {}),
+      ...(p ? { place: { name: p.name, ...(p.id ? { id: p.id } : {}), ...(p.lat !== undefined && p.lng !== undefined ? { lat: p.lat, lng: p.lng } : {}) } } : {}),
+      ...(c.format ? { format: c.format } : {}),
+      ...(c.spots ? { spots: c.spots } : {}),
+      ...(c.level !== undefined ? { level_min: c.level?.min ?? null, level_max: c.level?.max ?? null } : {}),
+      ...(c.note !== undefined ? { note: c.note } : {}),
+    } });
+    if (!error) return;
+    if (isBlockedWords(error)) throw new Error(BLOCKED_WORDS_NOTE);
+    if (missingFunction(error)) throw new Error('Editing a hit isn’t ready yet. Try again later.');
+    fail('edit hit')(error);
+    throw new Error(error.message.match(/That hit[^.]*\./)?.[0] ?? 'That didn’t go through. Try again.');
   },
   /** "I'm in": the hit's group chat comes back, or a plain sentence saying why not. */
   async joinHit(hitId: ID): Promise<{ conversationId?: ID; error?: string; reason?: 'age' | 'limit' }> {

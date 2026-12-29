@@ -587,11 +587,19 @@ function underFinger(): boolean {
   return claimed || isPageDragging() || isPageScrolling() || stamp() - swipeEnded < AFTER_SWIPE_MS;
 }
 
+/** A look picked on sign-up's page, until it lands. */
+let waitingPick: (() => void) | null = null;
+
 /** The phone's change, landed: the page on show turns in one go (under the fading picture). */
 function landPhone(): boolean {
+  const was = live;
+  // A look picked while the fade was on its way (fadeToPick) lands with it, whichever of the two is landing.
+  const pick = waitingPick;
+  waitingPick = null;
+  pick?.();
   const next = shownNow();
-  if (next === live) return false;
-  show(next);
+  if (next !== live) show(next);
+  if (live === was) return false;
   catchUpShown();
   return true;
 }
@@ -604,7 +612,8 @@ const tryAgain = () => {
 const phoneFade = {
   land: landPhone,
   held: underFinger,
-  retry: tryAgain,
+  // A look picked meanwhile never waits on the phone.
+  retry: () => { if (waitingPick) landPhone(); else tryAgain(); },
 };
 
 function followPhone() {
@@ -656,6 +665,17 @@ export function setSignedOut(on: boolean) {
   if (next === live) return;
   show(next);
   catchUpShown();
+}
+
+/**
+ * A look picked on a page with no fade of its own (sign-up's "Light or dark?"): the whole screen cross-fades to it, as it
+ * does when the phone turns dark (screenFade; Dec 28, owner: "Switching between these scenes should be smooth").
+ * `pick` makes the change (setTheme, setAutoDark).
+ */
+export function fadeToPick(pick: () => void) {
+  waitingPick = pick;
+  // A tap, not a swipe: nothing to wait for, and a fade called off still lands it.
+  fadeScreen({ land: landPhone, held: () => false, retry: () => { landPhone(); } });
 }
 
 // Kept so existing callers of the old night-mode switch keep working.
@@ -755,6 +775,12 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 function DrawnWatch() {
   const { theme } = useTheme();
   useLayoutEffect(() => { if (theme === live) screenDrawn(); }, [theme]);
+  // The browser's own strips above and below the page (Safari's clock and address bar) take the page's colour.
+  useLayoutEffect(() => {
+    if (!WEB || typeof document === 'undefined') return;
+    document.documentElement.style.backgroundColor = themes[theme].bg;
+    document.body.style.backgroundColor = themes[theme].bg;
+  }, [theme]);
   return null;
 }
 

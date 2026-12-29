@@ -265,7 +265,7 @@ section('Every kind of notification');
   row('no court yet', { kind: 'map-new-hit', targetId: 'h-flex', targetKind: 'hit-request', actorId: 'sam' }, '/hit-request/h-flex');
   row('over', { kind: 'map-new-hit', targetId: 'h-over', targetKind: 'hit-request', actorId: 'sam' }, '/hit-request/h-over');
   row('not here', { kind: 'map-new-hit', targetId: 'h-x', targetKind: 'hit-request', actorId: 'sam' }, '/hit-request/h-x');
-  for (const kind of ['hit-join', 'hit-invite', 'hit-left', 'hit-match']) row('the hit', { kind, targetId: 'h-open', targetKind: 'hit-request', actorId: 'sam' }, '/hit-request/h-open');
+  for (const kind of ['hit-join', 'hit-invite', 'hit-left', 'hit-changed', 'hit-match']) row('the hit', { kind, targetId: 'h-open', targetKind: 'hit-request', actorId: 'sam' }, '/hit-request/h-open');
   row('its chat', { kind: 'hit-called-off', targetId: 'h-off', targetKind: 'hit-request', actorId: 'sam' }, '/messages/chat-hit');
   row('its chat, found by the line in it', { kind: 'hit-called-off', targetId: 'h-off-gone', targetKind: 'hit-request', actorId: 'sam' }, '/messages/chat-off');
   row('a chat you left', { kind: 'hit-called-off', targetId: 'h-x', targetKind: 'hit-request', actorId: 'sam' }, '/hit-request/h-x');
@@ -281,6 +281,7 @@ section('Every kind of notification');
   row('that week', { kind: 'weekly-recap', targetId: '2026-12-07', targetKind: 'recap', actorId: ME }, '/weekly-recap?week=2026-12-07');
   // Groups, coaching, CourtSide.
   row('the group', { kind: 'group-invite', targetId: 'g-1', targetKind: 'group', actorId: 'mira', preview: 'Silver Lake sunrise' }, '/g/g-1');
+  row('your practice group', { kind: 'group-recap', targetId: 'g-1', targetKind: 'group', actorId: ME, preview: '5 weeks in a row' }, '/practice-group');
   for (const kind of ['booking', 'coach-answer', 'refund']) row('the booking', { kind, targetId: 'b-1', targetKind: 'coaching-request', actorId: 'sam' }, '/coach-request/b-1');
   row('your application', { kind: 'coach-application', targetId: 'ap-1', targetKind: 'coach-application', actorId: ME }, '/coach-apply');
   row('Reports', { kind: 'report', targetId: 'rep-1', targetKind: 'report', actorId: 'sam' }, '/admin-reports');

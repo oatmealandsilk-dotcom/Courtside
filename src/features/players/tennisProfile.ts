@@ -148,7 +148,7 @@ export const perWeekText = (n: number) => (n >= 10 ? String(Math.round(n)) : n.t
 
 /** One number in the card's strip. `word` figures ("Elite") are set a little smaller than numbers. */
 export interface StripItem {
-  key: 'record' | 'hours' | 'week' | 'sessions' | 'streak' | 'years' | 'fitness' | 'next';
+  key: 'record' | 'hours' | 'week' | 'sessions' | 'streak' | 'years' | 'fitness' | 'next' | 'joined';
   figure: string;
   /** Set small after the figure, as a unit: "50 days". */
   unit?: string;
@@ -193,6 +193,35 @@ export function stripItems(user: Pick<User, 'stats' | 'profile'>, max: number, w
   const fitness = fitnessWord(p);
   if (fitness) items.push({ key: 'fitness', figure: fitness, label: 'Fitness', word: true, spoken: `${fitness} fitness` });
   return items.slice(0, Math.max(0, max));
+}
+
+/**
+ * The month they joined, for a banner with no number to show yet (Dec 28, owner, of a new player's page: "The card is
+ * fine it's just the size"): the strip keeps its row, so a new player's card is as tall as anyone's. Never a zero in its
+ * place: another player's record and hours are not on this phone, so a zero could be wrong. Null with no date.
+ */
+export function joinedItem(joinedAt: string | undefined): StripItem | null {
+  const at = new Date(joinedAt ?? '');
+  if (Number.isNaN(at.getTime())) return null;
+  return {
+    key: 'joined',
+    figure: at.toLocaleDateString('en-US', { month: 'short', year: 'numeric' }),
+    label: 'Joined',
+    spoken: `Joined ${at.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}`,
+  };
+}
+
+/** How long someone is new, for the banner's line below. */
+const NEW_FOR_MS = 30 * 86_400_000;
+
+/**
+ * The banner's line for someone who picked neither a style nor a court: their hand when they gave it, else "New to
+ * CourtSide" in their first month. After that nothing is said, and the banner keeps the line's room.
+ */
+export function plainLine(user: Pick<User, 'profile' | 'joinedAt'>, now = Date.now()): string {
+  const hand = handWord(user.profile);
+  if (hand) return hand;
+  return now - Date.parse(user.joinedAt) < NEW_FOR_MS ? 'New to CourtSide' : '';
 }
 
 /**

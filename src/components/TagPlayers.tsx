@@ -21,7 +21,7 @@ const DONE_WEB = webHitArea(DONE_SLOP.top, DONE_SLOP.left);
 
 /**
  * "Tag players": the people in the clip, as chips. Tap the button to search —
- * people you follow first, then followers. A tap on a name checks it and
+ * the people closest to you first (useMentionCandidates). A tap on a name checks it and
  * tags them; the list stays open so you can tag several in a row, and a
  * second tap unchecks. Done closes the search. × on a chip takes one off.
  * Each tagged player is told, and the post shows up on their Tagged tab.

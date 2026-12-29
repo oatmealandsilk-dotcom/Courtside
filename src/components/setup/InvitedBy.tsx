@@ -51,7 +51,7 @@ const firstName = (f: Found) => (f.name?.trim().split(/\s+/)[0] || `@${f.handle}
  * As a code or @username is typed (the whole short code, or 3 letters of a longer one), a list drops down of who it
  * could be (invite_code_search, migration 262): face, name, @username. They tap the one who invited them, so a stranger
  * whose name happens to match never gets the credit (owner: "That way randoms won't get credits"). The pick shows as a
- * pill under the box; "That’s Gabriel" saves exactly that account (claim_invite_code, once, never changed); "No one
+ * row under the box; Continue saves exactly that account (claim_invite_code, once, never changed); "No one
  * invited me" goes on to setup. A code an invite link left on this phone is already in the box, its owner picked.
  * Saved, the screen says so ("You're in with Gabriel") and hands over. An older server with no list: the exact match
  * alone (invite_code_preview, migration 261), or before that, the code saved on Continue.
@@ -154,8 +154,8 @@ export function InvitedBy({ initial, search, preview, claim, skipLabel = 'No one
   };
 
   const canSave = !!found || (blind && !!handleFromText(text));
-  // Names who it is, so the tap reads as a yes to that person.
-  const label = found ? `That’s ${firstName(found)}` : 'Continue';
+  // Always the same word (Dec 28, owner: "Should it just say continue"): the row above, with its tick, says who it is.
+  const label = 'Continue';
 
   // Who it could be, under the box: a list to tap, then the one picked as a row. Below everything else, so nothing above
   // it moves as it opens.
