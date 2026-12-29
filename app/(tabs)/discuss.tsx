@@ -919,14 +919,16 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // Show fewer sits under every hit there is: the page goes back up to the section's heading first, and the hits fold
   // away under it there. Folded where you stood, the shorter page left you somewhere far down the activity.
   const homeHitsRef = useRef<View>(null);
+  const onePageRef = useRef<View>(null);
   const homeHitsBack = useRef<ReturnType<typeof setInterval> | null>(null);
   const insets = useSafeAreaInsets();
   useEffect(() => () => { if (homeHitsBack.current) clearInterval(homeHitsBack.current); }, []);
   const toggleHomeHits = () => {
     if (!homeHitsOpen) { setHomeHitsOpen(true); return; }
     if (homeHitsBack.current) return;
-    homeHitsRef.current?.measureInWindow((_x, y) => {
-      const to = Math.max(0, playersY.value + y - insets.top - FLOATING_TOP);
+    // Under the round buttons on a phone, or under the page's own header on a computer, whichever is lower.
+    const from = (top: number) => homeHitsRef.current?.measureInWindow((_x, y) => {
+      const to = Math.max(0, playersY.value + y - Math.max(insets.top + FLOATING_TOP, top + spacing.sm));
       if (to >= playersY.value) { setHomeHitsOpen(false); return; }
       playersRef.current?.scrollTo({ y: to, animated: true });
       let looks = 0;
@@ -937,6 +939,8 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
         setHomeHitsOpen(false);
       }, 50);
     });
+    if (onePageRef.current) onePageRef.current.measureInWindow((_x, top) => from(top));
+    else from(0);
   };
   const homeHitsRow = () => {
     const { items: near, starts: nearDays } = byDay(homeHitsOpen ? listedHits : listedHits.slice(0, HOME_HITS_SHOWN), (x) => x.hit);
@@ -1312,7 +1316,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
       {previewSection || peekLook !== 'N' ? null : <CourtsNearSnapshots />}
       {/* Community as one page (DISCUSSIONS_IN_FEED): the map's page alone, with no row over it (Discussions is
           Discover's, or the website's Feed's). */}
-      {DISCUSSIONS_IN_FEED ? <View style={styles.onePage}>{playersPane}</View> : <>
+      {DISCUSSIONS_IN_FEED ? <View ref={onePageRef} collapsable={false} style={styles.onePage}>{playersPane}</View> : <>
       {/* Under the header and out of every scroller, so it stays exactly where it is while
           either section scrolls or the two slide past each other. */}
       <View style={[styles.sectionsColumn, column ? { maxWidth: column } : null]}>
