@@ -179,7 +179,7 @@ const styleDefinitions = StyleSheet.create({
   pillText: { ...typography.caption, ...font('600'), color: colors.textMuted, letterSpacing: 0 },
   pillTextDone: { color: colors.brand },
   due: { ...typography.small, color: colors.textMuted, marginTop: spacing.md },
-  label: { ...typography.smallStrong, color: colors.textMuted, marginTop: spacing.xl, marginBottom: spacing.sm, paddingHorizontal: spacing.xs },
+  label: { ...typography.smallStrong, color: colors.textMuted, marginTop: spacing.xl, marginBottom: spacing.sm },
   // Dec 22 polish: a card carries a 1px hairline (DESIGN: without it the warm surfaces collapse into one another; on
   // Clean the surface is a step off white and the question's card all but vanished).
   card: { gap: spacing.md, padding: spacing.lg, borderRadius: corner(20), borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
