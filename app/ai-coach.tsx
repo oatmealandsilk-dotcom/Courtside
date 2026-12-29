@@ -114,7 +114,7 @@ function profileLines(p: PlayerProfile) {
   // The soonest still to come, as the Tournaments page has it.
   const next = upcoming({ profile: p })[0];
   return [
-    `Rating: ${p.skillSystem} ${p.rating}. ${gameLine(p)} Fitness: ${p.fitnessLevel ?? 'not given'}. ${p.sessionsPerWeek !== undefined ? `${p.sessionsPerWeek} sessions a week` : 'Sessions a week not given'}, ${yearsLine(p)}.`,
+    `Rating: ${p.rating > 0 ? `${p.skillSystem} ${p.rating}` : 'not given'}. ${gameLine(p)} Fitness: ${p.fitnessLevel ?? 'not given'}. ${p.sessionsPerWeek !== undefined ? `${p.sessionsPerWeek} sessions a week` : 'Sessions a week not given'}, ${yearsLine(p)}.`,
     `Goals: ${p.goals.map((g) => g.label).join('; ') || 'none set'}.`,
     `Injury and schedule notes: ${p.constraints.filter((c) => c.active).map((c) => `${c.kind}: ${c.label}`).join('; ') || 'none'}.`,
     next ? `Next tournament: ${next.name} on ${formatDate(next.startsAt)}.` : 'No tournament scheduled.',

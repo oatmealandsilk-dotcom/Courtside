@@ -194,9 +194,10 @@ async function forgetLocalSession() {
 // No style, hand, backhand or court (Dec 15, owner: "Start with nothing picked"): a profile that never had them
 // picked shows none, rather than an all-court, right-handed, two-handed, hard-court player nobody said they were.
 // No fitness either (Dec 15, the same evening): never a Recreational nobody picked. One saved before stays.
+// And no rating: 0 is "none given" everywhere (ratingHidden), never a level nobody said.
 export const emptyProfile: PlayerProfile = {
   skillSystem: 'NTRP',
-  rating: 3,
+  rating: 0,
   goals: [],
   constraints: [],
   tournaments: [],
@@ -377,6 +378,8 @@ function profileToSend(profile: Partial<PlayerProfile>): Partial<PlayerProfile> 
   const { ratingClaim: _c, ratingApproved: _a, ratingCheck: _m, ratingUnverified: _u, ratingVerified: _v, ratingProofLink, ...rest } = profile;
   if (!ratingGateLive) return rest;
   return { ...rest, ...(ratingProofLink ? { ratingProofLink } : {}), ratingCheckLive: true };
+  // None given is left out, as it is on a profile that never had one.
+  if (rest.rating !== undefined && !(rest.rating > 0)) delete rest.rating;
 }
 
 const toUser = (row: ProfileRow, followers: number, following: number): User => ({
