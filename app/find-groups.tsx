@@ -160,6 +160,7 @@ export default function FindGroups() {
   const cancel = (g: DiscoverGroup) => confirm({
     title: `Cancel your request to join ${g.name}?`,
     confirmLabel: 'Cancel request',
+    cancelLabel: 'Keep request',
     onConfirm: () => { void actions.leaveFeedGroup(g.id).catch(groupFailed); },
   });
 
@@ -248,6 +249,8 @@ export default function FindGroups() {
                 groups={feedGroups}
                 me={currentUserId}
                 full={full}
+                // With invites above, their own note has already said it.
+                sayFull={full && !feedGroupInvites.length}
                 canFind={canFind}
                 onOpen={(g) => go(`/g/${g.id}`)}
                 onCreate={create}
@@ -299,10 +302,12 @@ function Header({ joined, off, onClose, onManage }: { joined: number; off: boole
  * starts a group; the next finds one (when there is anything to find); any
  * other free one is just its outline, so the three still read as three.
  */
-function Slots({ groups, me, full, canFind, onOpen, onCreate, onFind }: {
+function Slots({ groups, me, full, sayFull, canFind, onOpen, onCreate, onFind }: {
   groups: FeedGroup[];
   me: ID | null;
   full: boolean;
+  /** Whether to say why there is no room (not when the invites above say it). */
+  sayFull: boolean;
   canFind: boolean;
   onOpen: (g: FeedGroup) => void;
   onCreate: () => void;
@@ -354,7 +359,7 @@ function Slots({ groups, me, full, canFind, onOpen, onCreate, onFind }: {
           );
         })}
       </View>
-      {full ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>{FULL_NOTE}</Text> : null}
+      {sayFull ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>{FULL_NOTE}</Text> : null}
     </View>
   );
 }

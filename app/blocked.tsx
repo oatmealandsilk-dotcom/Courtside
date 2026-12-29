@@ -35,8 +35,8 @@ export default function Blocked() {
           {/* The picture opens their profile, where they can be unblocked too (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
           <FaceLink userId={user.id} name={user.name}><Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={44} /></FaceLink>
           <View style={{ flex: 1 }}>
-            <Text style={styles.name}>{user.name}</Text>
-            <Text style={styles.handle}>@{user.handle}</Text>
+            <Text style={styles.name} numberOfLines={1}>{user.name}</Text>
+            <Text style={styles.handle} numberOfLines={1}>@{user.handle}</Text>
           </View>
           <Button label="Unblock" variant="secondary" onPress={() => once(() => actions.toggleBlock(user.id))} />
         </View>

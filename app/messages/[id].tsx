@@ -98,7 +98,7 @@ import { lockPageSwipe } from '@/features/navigation/swipeLock';
 import { SwipeReply } from '@/features/messages/SwipeReply';
 import { buildRows, keepRows, type Gap, type ThreadRow } from '@/features/messages/threadRows';
 import {
-  Arrive, EmojiReactSheet, Flash, GrowRoom, LEAVE_MS, LeaveRow, MessageInfoSheet, NewMessagesButton, ReactionsSheet, ReplyBar, ReplyQuote, SeenFaces, type ArriveMode,
+  Arrive, EmojiReactSheet, Flash, GrowRoom, LEAVE_MS, LeaveRow, MessageInfoSheet, NewMessagesButton, ReactionsSheet, ReplyBar, ReplyQuote, SeenFaces, sharedPostIcon, type ArriveMode,
 } from '@/features/messages/ChatBits';
 import { RichText } from '@/components/RichText';
 import { useApp } from '@/store/AppContext';
@@ -206,7 +206,7 @@ interface Calls {
   blockSender: (userId: ID) => void;
   openPhoto: (message: Message, index: number, rects: (TileRect | undefined)[]) => void;
   /** A shared clip this phone hasn't loaded: fetched, so its card can show it. */
-  loadPost: (postId: ID) => void;
+  loadPost: (postId: ID) => Promise<Fetched>;
   // The message box.
   send: (text: string) => void;
   sendVoice: (recording: VoiceRecording) => void;
@@ -251,8 +251,10 @@ interface RowCtx {
 
 const firstName = (u?: User) => u?.name.trim().split(/\s+/)[0] ?? 'Someone';
 
-/** Shared clips already asked for (see Calls.loadPost). */
-const askedPosts = new Set<string>();
+/** How asking for a shared post went: here now; gone (deleted, or not for you to see); or no answer, so it may be asked again. */
+type Fetched = 'here' | 'gone' | 'failed';
+/** Shared posts already asked for (see Calls.loadPost), with the answer. */
+const askedPosts = new Map<string, Promise<Fetched>>();
 
 /**
  * One conversation: bubbles, shared-item cards and a message box.
@@ -743,7 +745,7 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
   // Android's Back closes what is open over the typing bar before it leaves
   // the chat: the "+" tray, then an edit or a reply (as
   // Escape does on a computer). With none of them open, the chat closes.
-  // Every hook stays above the "Conversation not found" page below: the chat
+  // Every hook stays above the "This chat is gone" page below: the chat
   // can go while this screen is open (you block them, leave the group) or
   // arrive after it opened (an alert tapped at launch), and React needs the
   // same hooks on every draw, or the whole app falls over.
@@ -824,7 +826,7 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
             <Ionicons name="chevron-back" size={24} color={colors.text} />
           </Pressable>
         </View>
-        {gone ? <EmptyState inset title="Conversation not found" body="It may have been removed." action={wayOn.toMessages} />
+        {gone ? <EmptyState inset icon="chatbubbles-outline" title="This chat is gone" body="You may have left it, or it was removed." action={wayOn.toMessages} />
           : failed ? <EmptyState inset icon="cloud-offline-outline" title="This chat didn’t load" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { if (conversation) { person.retry(); return; } setSynced(null); setSyncTries((n) => n + 1); } }} />
           : <View style={styles.coming}><CourtSpinner /></View>}
       </View>
@@ -1097,7 +1099,13 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
     },
     openPhoto: (m, index, rects) => { Keyboard.dismiss(); setViewing({ message: m, index, rects }); },
     // Asked once each while the app is open: one gone for good is not asked about on every draw.
-    loadPost: (postId) => { if (askedPosts.has(postId)) return; askedPosts.add(postId); void actions.loadPost(postId).catch(() => { askedPosts.delete(postId); }); },
+    loadPost: (postId) => {
+      const asked = askedPosts.get(postId);
+      if (asked) return asked;
+      const ask = actions.loadPost(postId).then((got) => (got ? 'here' as const : 'gone' as const), () => { askedPosts.delete(postId); return 'failed' as const; });
+      askedPosts.set(postId, ask);
+      return ask;
+    },
     send,
     sendVoice: sendVoiceNote,
     recording: setRecording,
@@ -1390,6 +1398,8 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
       {/* The bar and what sits on it. The messages soften away behind it rather than ending at a hard line. */}
       <View style={styles.dock} onTouchStart={() => lockPageSwipe(true)} onTouchEnd={() => lockPageSwipe(false)} onTouchCancel={() => lockPageSwipe(false)}>
         <LinearGradient pointerEvents="none" colors={[withAlpha(colors.bg, 0), colors.bg]} style={styles.dockFade} />
+        {/* What opens over the box makes its room smoothly, so the chat above glides up for it instead of jumping. */}
+        <GrowRoom>
         {editing ? (
           // In and out softly, as the Replying bar does (Oct 22 sweep).
           <Reanimated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(100)} style={styles.editBar}>
@@ -1401,8 +1411,9 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
           </Reanimated.View>
         ) : null}
         {replyTo && !editing && canWrite ? (
-          <ReplyBar to={replyTo} who={replyTo.senderId === currentUserId ? 'yourself' : nameOf(replyTo.senderId)} onClose={() => setReplyTo(null)} />
+          <ReplyBar to={replyTo} post={replyTo.kind === 'post' ? posts.find((p) => p.id === replyTo.sharedId) : undefined} who={replyTo.senderId === currentUserId ? 'yourself' : nameOf(replyTo.senderId)} onClose={() => setReplyTo(null)} />
         ) : null}
+        </GrowRoom>
         {blockedInGroup.length && !blockedHere && !removed ? (
           // Someone you blocked is in this group: you both stay, their messages fold away, and leaving is one tap.
           <View style={styles.blockedBanner}>
@@ -1421,6 +1432,15 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
             <Ionicons name="people-outline" size={15} color={colors.textMuted} />
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.blockedNoteText}>You’re no longer in this group</Text>
           </View>
+        ) : !group && other && blockedIds.includes(other.id) ? (
+          // Someone you blocked: said as what it is, with the way back.
+          <View style={styles.blockedNote}>
+            <Ionicons name="ban-outline" size={15} color={colors.textMuted} />
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.blockedNoteText} numberOfLines={1}>You blocked {firstName(other)}.</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Unblock ${firstName(other)}`} hitSlop={10} onPress={() => actions.toggleBlock(other.id)} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.blockedBannerLink, { color: colors.text }]}>Unblock</Text>
+            </Pressable>
+          </View>
         ) : blockedHere ? (
           <View style={styles.blockedNote}>
             <Ionicons name="lock-closed-outline" size={15} color={colors.textMuted} />
@@ -1428,11 +1448,13 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
           </View>
         ) : (
           <>
+            <GrowRoom>
             {picked.length ? (
               <Reanimated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(110)} style={styles.trayWrap}>
                 <PhotoTray photos={picked} max={MAX_CHAT_PHOTOS} onRemove={(i) => setPicked((now) => now.filter((_, j) => j !== i))} onAdd={choosePhotos} />
               </Reanimated.View>
             ) : null}
+            </GrowRoom>
             <Composer
               ref={composer}
               styles={styles}
@@ -1615,6 +1637,7 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
 
   return (
     <>
+      <GrowRoom>
       {mention && mentionRows.length ? (
         <Reanimated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(100)} style={styles.mentionTray}>
           <MentionSuggestions candidates={mentionRows} onPick={pickMention} />
@@ -1638,6 +1661,7 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
           ))}
         </Reanimated.View>
       ) : null}
+      </GrowRoom>
       <View style={styles.composer}>
         <View style={styles.field}>
           {voice.recording ? (
@@ -1914,6 +1938,7 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalBlock
   const quote = (standalone: boolean, hold?: () => void) => (message.replyToId ? (
     <ReplyQuote
       original={original}
+      post={original?.kind === 'post' ? ctx.posts.find((p) => p.id === original.sharedId) : undefined}
       blocked={originalBlocked}
       hidden={originalHidden}
       who={original ? ctx.nameOf(original.senderId) : ''}
@@ -1953,10 +1978,13 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalBlock
       <>
         {quoteAbove}
         <Row {...rowProps}>
-          <HoldArea hover={hover} onHold={(rect) => openMenu({ message, mine, rect, copy: <VoiceNote url={audio.url} ms={audio.ms} levels={audio.levels} mine={mine} /> })} style={[{ opacity: message.failed ? 0.5 : message.sending ? 0.82 : 1 }, held && styles.heldAway]}>
+          <HoldArea hover={hover} onHold={(rect) => openMenu({ message, mine, rect, copy: <VoiceNote url={audio.url} ms={audio.ms} levels={audio.levels} mine={mine} /> })} style={held && styles.heldAway}>
             {() => (
               <>
-                <VoiceNote url={audio.url} ms={audio.ms} levels={audio.levels} mine={mine} sentAt={sentAt} />
+                {/* Not sent: the note is dimmed, never the red mark beside it. */}
+                <View style={{ opacity: message.failed ? 0.5 : message.sending ? 0.82 : 1 }}>
+                  <VoiceNote url={audio.url} ms={audio.ms} levels={audio.levels} mine={mine} sentAt={sentAt} />
+                </View>
                 {failedMark}
               </>
             )}
@@ -2086,7 +2114,12 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalBlock
         {quoteAbove}
         <Row {...rowProps}>
           <HoldArea hover={hover} onHold={(rect) => openMenu({ message, mine, rect, copy: <GroupInviteCard groupId={invite.id} name={invite.name} sentAt={sentAt} onLongPress={() => {}} /> })} style={[styles.sharedCardArea, held && styles.heldAway]}>
-            {(hold) => <GroupInviteCard groupId={invite.id} name={invite.name} sentAt={sentAt} onLongPress={hold} />}
+            {(hold) => (
+              <>
+                <GroupInviteCard groupId={invite.id} name={invite.name} sentAt={sentAt} onLongPress={hold} />
+                {failedMark}
+              </>
+            )}
           </HoldArea>
           {notSent}
           <Reactions message={message} me={me} mine={mine} styles={styles} onOpen={call.openReactions} inline />
@@ -2112,7 +2145,7 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalBlock
   } else if (message.kind !== 'text' && message.sharedId) {
     body = (
       <Row {...rowProps}>
-        <HoldArea hover={hover} onHold={(rect) => openMenu({ message, mine, rect, copy: <SharedCard message={message} posts={ctx.posts} questions={ctx.questions} sentAt={sentAt} onLongPress={() => {}} onMissingPost={() => {}} styles={styles} /> })} style={[styles.sharedCardArea, held && styles.heldAway]}>
+        <HoldArea hover={hover} onHold={(rect) => openMenu({ message, mine, rect, copy: <SharedCard message={message} posts={ctx.posts} questions={ctx.questions} sentAt={sentAt} onLongPress={() => {}} onMissingPost={ctx.call.loadPost} styles={styles} /> })} style={[styles.sharedCardArea, held && styles.heldAway]}>
           {(hold) => (
             <>
               <SharedCard message={message} posts={ctx.posts} questions={ctx.questions} sentAt={sentAt} onLongPress={hold} onMissingPost={ctx.call.loadPost} styles={styles} />
@@ -2240,7 +2273,8 @@ function Reactions({ message, me, mine, styles, onOpen, inline = false }: { mess
 /** A shared clip or discussion: a small card that opens it (a clip with its picture). A profile is ProfileCard's. */
 function SharedCard({ message, posts, questions, sentAt, onLongPress, onMissingPost, styles }: {
   message: Message; posts: Post[]; questions: Question[]; sentAt: string; onLongPress: () => void;
-  onMissingPost: (postId: ID) => void; styles: any;
+  /** Asks for a post this phone doesn't have yet, and says what came of it. */
+  onMissingPost: (postId: ID) => Promise<Fetched>; styles: any;
 }) {
   const post = message.kind === 'post' ? posts.find((p) => p.id === message.sharedId) : undefined;
   const question = message.kind === 'question' ? questions.find((q) => q.id === message.sharedId) : undefined;
@@ -2249,11 +2283,19 @@ function SharedCard({ message, posts, questions, sentAt, onLongPress, onMissingP
   // still there: its page fetches it, so the card opens it, and a clip is
   // fetched here too so its card can show it.
   const opens = !!there || ((message.kind === 'post' || message.kind === 'question') && !!message.sharedId);
-  useEffect(() => { if (message.kind === 'post' && !post && message.sharedId) onMissingPost(message.sharedId); }, [message.kind, message.sharedId, post, onMissingPost]);
+  const [gone, setGone] = useState(false);
+  useEffect(() => {
+    if (message.kind !== 'post' || post || !message.sharedId) return undefined;
+    let on = true;
+    void onMissingPost(message.sharedId).then((got) => { if (on) setGone(got === 'gone'); });
+    return () => { on = false; };
+  }, [message.kind, message.sharedId, post, onMissingPost]);
   // A post is named for what it is (a session sent from "Send to" is a session, never a "Clip"): postWord. One not
   // loaded yet is only "Post" until it arrives.
   const what = post ? postWord(post) : 'Post';
-  const label = question ? question.title : post ? (post.body || `A ${what.toLowerCase()}`)
+  // Deleted, or not for you to see: said as a hit's card says it, never as a post still there. Its page is a tap away all the same.
+  const missing = gone && !post;
+  const label = missing ? 'This post isn’t available' : question ? question.title : post ? (post.body || `A ${what.toLowerCase()}`)
     : message.kind === 'post' ? 'A post' : message.kind === 'question' ? 'A discussion' : 'This item was removed';
   const kindWord = message.kind === 'post' ? what : 'Discussion';
   const thumb = post ? clipPicture(post) : undefined;
@@ -2279,10 +2321,10 @@ function SharedCard({ message, posts, questions, sentAt, onLongPress, onMissingP
       ) : null}
       <View style={styles.sharedWords}>
         <View style={styles.sharedHead}>
-          <Ionicons name={message.kind === 'post' ? (what === 'Clip' ? 'play-circle-outline' : what === 'Photo' ? 'image-outline' : 'document-text-outline') : 'chatbubbles-outline'} size={16} color={colors.brand} />
-          <Text style={styles.sharedKind}>{kindWord}</Text>
+          <Ionicons name={message.kind === 'post' ? sharedPostIcon(post) : 'chatbubbles-outline'} size={16} color={missing ? colors.textFaint : colors.brand} />
+          <Text style={[styles.sharedKind, missing && styles.sharedKindOver]}>{kindWord}</Text>
         </View>
-        <Text maxFontSizeMultiplier={TextScale.BODY} numberOfLines={3} style={styles.sharedBody}>{label}</Text>
+        <Text maxFontSizeMultiplier={TextScale.BODY} numberOfLines={3} style={[styles.sharedBody, missing && styles.overTitle]}>{label}</Text>
       </View>
     </Tappable>
   );
@@ -2514,21 +2556,19 @@ function PhotoMessage({ message, rowProps, joinBottom, ctx, width, held = false,
       <HoldArea hover={hover ? { ...hover, onReact: canReact ? react : undefined } : undefined} onHold={(rect) => onHold(rect, copy)} style={[styles.photoWrap, mine ? styles.mineAlign : styles.theirsAlign, reacted && styles.bubbleWrapReacted, held && styles.heldAway]}>
         {(hold) => (
           <>
-            <View style={{ opacity: message.failed ? 0.6 : 1 }}>
-              <PhotoStack
-                photos={photos}
-                width={width}
-                mine={mine}
-                tail={!!caption || joinBottom}
-                joinTop={joinTop}
-                progress={progress}
-                failed={message.failed}
-                idKey={message.id}
-                sentAt={time}
-                onTile={(index, rects) => { tapped.current = { index, rects }; tap(); }}
-                onHold={hold}
-              />
-            </View>
+            <PhotoStack
+              photos={photos}
+              width={width}
+              mine={mine}
+              tail={!!caption || joinBottom}
+              joinTop={joinTop}
+              progress={progress}
+              failed={message.failed}
+              idKey={message.id}
+              sentAt={time}
+              onTile={(index, rects) => { tapped.current = { index, rects }; tap(); }}
+              onHold={hold}
+            />
             {caption ? (
               <View style={[styles.captionWrap, mine ? styles.mineAlign : styles.theirsAlign]}>
                 <Pressable
@@ -2764,7 +2804,9 @@ function MessageMenu({ target, me, styles, canReply, canReact, pending, canDelet
   const ROW = 44, CARD_W = 220, GAP = 8;
   // No reaction bar where none can be left.
   const BAR_H = canReact ? 46 : 0;
-  const BAR_W = (REACTIONS.length + (choosing ? 0 : 1)) * 38 + 12;
+  // Each reaction's place: 38, or less on a small phone, so the bar and its "+" never run off the side.
+  const SPOT = Math.min(38, Math.floor((W - 24 - 12) / (REACTIONS.length + 1)));
+  const BAR_W = (REACTIONS.length + (choosing ? 0 : 1)) * SPOT + 12;
   const cardH = rows * ROW;
   const floor = H - insets.bottom - 12;
   const ceiling = insets.top + 12;
@@ -2844,7 +2886,7 @@ function MessageMenu({ target, me, styles, canReply, canReact, pending, canDelet
                 accessibilityRole="button"
                 accessibilityLabel={choosing ? `Double tap leaves ${emoji}` : `React with ${emoji}`}
                 onPress={() => pick(() => (choosing ? onDoubleTap(emoji) : onReact(emoji)))}
-                style={[styles.menuReaction, (choosing ? doubleTap === emoji : mark === emoji) && styles.menuReactionOn]}
+                style={[styles.menuReaction, SPOT < 38 && { width: SPOT, height: SPOT }, (choosing ? doubleTap === emoji : mark === emoji) && styles.menuReactionOn]}
               >
                 <Text style={{ fontSize: 22 }}>{emoji}</Text>
               </Press>
@@ -2854,7 +2896,7 @@ function MessageMenu({ target, me, styles, canReply, canReact, pending, canDelet
               // Any emoji at all, from the whole emoji keyboard (Instagram's "+").
               <Reanimated.View entering={still ? undefined : ZoomIn.delay(40 + REACTIONS.length * 28).springify().damping(33).stiffness(260).mass(1)}>
               <Press reach={false} accessibilityRole="button" accessibilityLabel="React with another emoji" onPress={() => pick(onMoreEmoji)} hitSlop={MORE_SLOP} style={[styles.menuReactionMoreArea, MORE_AREA]}>
-                <View style={[styles.menuReaction, styles.menuReactionMore]}>
+                <View style={[styles.menuReaction, styles.menuReactionMore, { width: Math.min(32, SPOT - 3), height: Math.min(32, SPOT - 3) }]}>
                   <Ionicons name="add" size={22} color={colors.textMuted} />
                 </View>
               </Press>
@@ -3081,7 +3123,7 @@ function ReactionChip({ emoji, count, mine, fresh, onPress, style }: {
       <Press reach={false} onPress={onPress} accessibilityRole="button" hitSlop={CHIP_SLOP}
         accessibilityLabel={`${emoji} ${count}${mine ? ', yours' : ''}. Show who reacted`} style={CHIP_AREA}>
         <View style={style}>
-          <Text style={{ fontSize: 13 }}>{emoji}{count > 1 ? ` ${count}` : ''}</Text>
+          <Text style={{ ...font('500'), fontSize: 13, color: colors.text }}>{emoji}{count > 1 ? ` ${count}` : ''}</Text>
         </View>
       </Press>
     </Animated.View>
@@ -3239,9 +3281,9 @@ const styleDefinitions = StyleSheet.create({
   menuLabel: { ...typography.body, color: colors.text },
   editBar: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg + 4, paddingTop: spacing.xs, paddingBottom: 2, maxWidth: 700, width: '100%', alignSelf: 'center' },
   editLabel: { ...typography.smallStrong, color: colors.brand, flex: 1 },
-  // Leaves room for the chip that hangs off the bottom of the bubble.
-  bubbleWrapReacted: { marginBottom: 15 },
-  reactions: { position: 'absolute', bottom: -15, flexDirection: 'row', gap: 3, zIndex: 2 },
+  // Leaves room for the chip that hangs off the bottom of the bubble: over its bottom edge, never over the last line's words.
+  bubbleWrapReacted: { marginBottom: 17 },
+  reactions: { position: 'absolute', bottom: -17, flexDirection: 'row', gap: 3, zIndex: 2 },
   reactionsMine: { left: 10 },
   reactionsTheirs: { right: 10 },
   // Under a card or a voice note: a small row of their own, tucked up against it.
@@ -3281,7 +3323,7 @@ const styleDefinitions = StyleSheet.create({
   hoverToolOn: { backgroundColor: colors.surfaceAlt },
   captionReacted: { paddingBottom: 11 },
   notSent: { color: colors.danger },
-  notSentWrap: { alignSelf: 'flex-end', marginRight: spacing.xs },
+  notSentWrap: { alignSelf: 'flex-end' },
   // Yours, not sent: the red mark just outside the bubble's inner side.
   failedMark: { position: 'absolute', left: -30, top: 0, bottom: 0, justifyContent: 'center' },
   // A reply over a photo, court or voice note: its quote sits just above it.
