@@ -3827,6 +3827,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
   /** The copy goes (logging out, the account deleted), and the next one is written whatever was kept before. */
   // (And setup's answers still waiting for the server, setupUnsaved: nothing of the account stays on the device.)
   const dropCopy = useCallback((me: ID) => { noteLeft(me); copyKept.current = null; void clearSnapshot(me); void forgetSetupUnsaved(me); }, []);
+  // Asked as the app opens and each time it comes back: whether this login was ended from another device (endedElsewhere).
+  // Then it is a log out here too (the listener's SIGNED_OUT), and nothing of the account stays on the device.
+  useEffect(() => {
+    if (!live(currentUserForLive)) return;
+    const me = currentUserForLive!;
+    const left = leftAccount.current.get(me);
+    void remoteAuth.endedElsewhere(me).then((ended) => {
+      // (Logged out here meanwhile: that has seen to it.)
+      if (!ended || leftAccount.current.get(me) !== left) return;
+      dropCopy(me);
+      void forgetPushToken();
+      void forgetAccount(me).then((savedAccounts) => setState(withAccounts(savedAccounts)));
+    }).catch(() => undefined);
+  }, [currentUserForLive, liveEpoch, dropCopy]);
 
   // The newest notification time the server itself gave (the open's load and
   // the catch-ups below), for catching up from. Never one this phone filed for
@@ -4760,7 +4774,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // and your Up to hit ends (endCheckInFor).
       // Court detection stops too, and the court stops counting you (stopCourtDetect), while the login can say so.
       await Promise.all([endCheckInFor(me), forgetPushToken(), lastSettingsSave(me), stopCourtDetect()]);
-      try { await remoteAuth.signOutEverywhere(); } catch (err) { void registerForPush({ ask: !ALERTS_WHY }); throw err; }
+      try { await remoteAuth.signOutEverywhere(me); } catch (err) { void registerForPush({ ask: !ALERTS_WHY }); throw err; }
     }
     // Nor this iPhone's own "Workout detected" alerts (build 15, workoutWatch).
     void stopWorkoutWatch();

@@ -7082,7 +7082,26 @@ export const auth = {
     const { error } = await need().auth.updateUser({ email: email.trim() });
     if (error) throw signInTrouble(error);
   },
-  async signOutEverywhere() {
+  /**
+   * Asks the sign-in server whether this login was ended somewhere else ("Log out everywhere", the account deleted). One
+   * that was is taken off this device too, which the app hears as a log out. False when it still stands, there is none,
+   * or the server could not be asked.
+   */
+  async endedElsewhere(me: ID): Promise<boolean> {
+    const auth = need().auth;
+    if ((await auth.getSession()).data.session?.user.id !== me) return false;
+    const { error } = await auth.getUser();
+    // (An account that is gone is the one the library leaves signed in.)
+    if (error?.code === 'user_not_found') await auth.signOut({ scope: 'local' });
+    return error?.code === 'user_not_found' || error?.name === 'AuthSessionMissingError';
+  },
+  /**
+   * Every login of the account ends, this one too. The alert address of each of its phones comes off first, while this
+   * login can still do it; a phone puts its own back once someone logs in there.
+   */
+  async signOutEverywhere(me: ID | null) {
+    const off = me ? await need().from('push_tokens').delete().eq('user_id', me) : null;
+    if (off?.error) { fail('alert addresses')(off.error); throw new Error('Couldn’t log out everywhere. Check your connection and try again.'); }
     const { error } = await need().auth.signOut({ scope: 'global' });
     if (error) throw signInTrouble(error);
   },
