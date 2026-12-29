@@ -758,7 +758,7 @@ const toActivity = (r: ActivityRow): DetectedActivity => ({
 const activitiesQuery = (me: ID, days = 14, limit = 150) => need().from('detected_activities').select('*').eq('user_id', me)
   .gte('ended_at', new Date(Date.now() - days * 86_400_000).toISOString()).order('started_at', { ascending: false }).limit(limit);
 
-interface HitRow { id: string; author_id: string; starts_at: string; place: { id?: string; name?: string; lat?: number; lng?: number; flexible?: unknown; near?: unknown; area?: unknown } | null; level_min: number | null; level_max: number | null; format: HitRequest['format']; spots: number; note: string | null; conversation_id: string | null; cancelled: boolean; created_at: string; hit_joins?: { user_id: string }[]; audience?: string | null; opens_at?: string | null; include_groups?: boolean | null; joined_count?: number | null ; saved_until?: string | null; saved_for?: number | null; repeat_weeks?: number | null }
+interface HitRow { id: string; author_id: string; starts_at: string; place: { id?: string; name?: string; lat?: number; lng?: number; flexible?: unknown; near?: unknown; area?: unknown } | null; level_min: number | null; level_max: number | null; format: HitRequest['format']; spots: number; title?: string | null; note: string | null; conversation_id: string | null; cancelled: boolean; created_at: string; hit_joins?: { user_id: string }[]; audience?: string | null; opens_at?: string | null; include_groups?: boolean | null; joined_count?: number | null ; saved_until?: string | null; saved_for?: number | null; repeat_weeks?: number | null }
 /** A flexible hit's place as saved (migration 187 rebuilds it on the server): its town and its rough area, nothing else. */
 const flexibleFrom = (p: Record<string, unknown>): HitRequest['place'] => {
   const near = nearWord(p.near);
@@ -776,7 +776,7 @@ const toHit = (r: HitRow): HitRequest => {
     // "Flexible" (no court yet, migration 187): never an id or a spot, only its town and rough area (features/hits/flexible).
     place: r.place?.flexible === true ? flexibleFrom(r.place)
       : { id: isMapCourtId(r.place?.id) ? r.place.id : undefined, name: String(r.place?.name ?? 'A court').slice(0, 120), lat: typeof r.place?.lat === 'number' ? r.place.lat : undefined, lng: typeof r.place?.lng === 'number' ? r.place.lng : undefined },
-    levelMin: r.level_min ?? undefined, levelMax: r.level_max ?? undefined, format: r.format, spots: r.spots, note: r.note ?? undefined,
+    levelMin: r.level_min ?? undefined, levelMax: r.level_max ?? undefined, format: r.format, spots: r.spots, title: r.title ?? undefined, note: r.note ?? undefined,
     conversationId: r.conversation_id ?? undefined, cancelled: r.cancelled, createdAt: r.created_at, joinedIds,
     ...(hiddenJoins ? { hiddenJoins } : {}),
     // It comes round again (migration 277; none without it).
@@ -5440,6 +5440,8 @@ export const remote = {
     const { error } = await need().from('hit_requests').insert({
       id: h.id, author_id: h.authorId, starts_at: h.startsAt, place: h.place, level_min: h.levelMin ?? null, level_max: h.levelMax ?? null,
       format: h.format, spots: h.spots, note: h.note ?? null,
+      // Only a hit with a name says so, so one without still posts on a database without migration 281.
+      ...(h.title ? { title: h.title } : {}),
       // Only an invite-first or invite-only hit names who sees it (migration 76), so a hit for everyone still posts on a database without it.
       // When it opens is the server's to work out.
       // "Save a spot" is posted for everyone; saveSpots keeps the spots.
@@ -5516,6 +5518,7 @@ export const remote = {
       ...(c.format ? { format: c.format } : {}),
       ...(c.spots ? { spots: c.spots } : {}),
       ...(c.level !== undefined ? { level_min: c.level?.min ?? null, level_max: c.level?.max ?? null } : {}),
+      ...(c.title !== undefined ? { title: c.title } : {}),
       ...(c.note !== undefined ? { note: c.note } : {}),
     } });
     if (!error) return;

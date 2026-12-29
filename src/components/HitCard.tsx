@@ -14,7 +14,7 @@ import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { TipBubble } from '@/components/TipBubble';
 import type { HitRequest } from '@/data/types';
 import { audienceLine, isHitOpen, joinedCount, savedSpots, spotsFor, spotsWords } from '@/features/hits/audience';
-import { FORMAT_LABEL, hitWhen, levelText } from '@/features/hits/format';
+import { FORMAT_LABEL, hitTime, hitWhen, levelText } from '@/features/hits/format';
 import { canEditHit } from '@/features/hits/editHit';
 import { RepeatLine } from '@/features/hits/RepeatLine';
 import { confirmCallOff } from '@/features/hits/repeat';
@@ -93,7 +93,9 @@ const PLAIN = noBoxes(10);
  * `tipAt`: the page's address, for a list that leaves "its page on show" to
  * the tip (see useShownAt), so the page opening others is not redrawn.
  */
-export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = false, tipAt, restKey, atCourt = false, fill = false, flat = false }: { hit: HitRequest; miles?: number; linked?: boolean; tip?: HitTip; tipReady?: boolean; tipAt?: string;
+export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = false, tipAt, restKey, atCourt = false, fill = false, flat = false, underDay = false }: { hit: HitRequest; miles?: number; linked?: boolean; tip?: HitTip; tipReady?: boolean; tipAt?: string;
+  /** In a list under its day's heading (features/hits/byDay): it says only its time. */
+  underDay?: boolean;
   /** A row of a feed rather than a card (Open hits among the activity under the iPhone's Community map, HOME_LOOK 'map-feed'): no border, shadow, corners or fill, in the page's margins; the list draws the hairlines between. */
   flat?: boolean;
   /** In a row of cards side by side (the map's court card, COURT_CARD_HIT_BOXES): the card takes its slot's full height, its foot at the bottom, so every card in the row is the same height. Nothing else about it changes. */
@@ -228,7 +230,11 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
               <Ionicons name="flag-outline" size={17} color={colors.textFaint} />
             </SwipePressable> : null}
           </View>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.when, quiet && styles.whenQuiet]} numberOfLines={1}>{hitWhen(hit.startsAt)}</Text>
+          {/* Its name with the time beside it on one line (Dec 28); a long name puts the time under it, never cut. No name: the time. */}
+          <View style={styles.nameRow}>
+            {hit.title ? <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.when, quiet && styles.whenQuiet]} numberOfLines={2}>{hit.title}</Text> : null}
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.when, quiet && styles.whenQuiet, !!hit.title && styles.whenBeside]} numberOfLines={1}>{underDay ? hitTime(hit.startsAt) : hitWhen(hit.startsAt)}</Text>
+          </View>
         </View>
       </View>
       <View style={styles.facts}>
@@ -414,6 +420,8 @@ const styleDefinitions = StyleSheet.create({
   who: { ...typography.bodyStrong, color: colors.text },
   whoMine: { color: colors.brand },
   when: { ...typography.title, fontSize: 20, color: colors.text, marginTop: -2 },
+  nameRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: spacing.sm },
+  whenBeside: { color: colors.textMuted },
   whenQuiet: { color: colors.textMuted },
   facts: { gap: spacing.sm },
   place: { flexDirection: 'row', alignItems: 'center', gap: 10, alignSelf: 'flex-start', maxWidth: '100%' },

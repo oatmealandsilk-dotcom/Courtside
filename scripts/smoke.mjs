@@ -2671,12 +2671,15 @@ const STEPS = [
       await page.tap({ label: 'Edit this hit' });
       await page.waitFor({ text: 'Edit your hit' });
       await page.waitFor({ text: 'Nothing changed yet' });
+      // A name (Dec 28): typed here, it leads the card.
+      await tapLine(page, { label: /^Name: / });
+      await page.type({ label: 'Name of the hit' }, 'Pro league night');
       await tapLine(page, { label: /^Game: / });
       await page.tap({ label: 'Doubles' });
       await page.tap({ text: 'Save changes' });
       await page.gone({ text: 'Edit your hit' });
     },
-    expect: [{ text: 'Your hit is changed' }, { text: 'Your hit' }],
+    expect: [{ text: 'Your hit is changed' }, { text: 'Your hit' }, { text: 'Pro league night' }],
     },
     {
     // Dec 28, owner: "to invite ppl it seems kinda hard to find ppl": the likeliest people with Invite in the sheet, and

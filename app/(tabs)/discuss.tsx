@@ -36,6 +36,8 @@ import { GuestSignIn } from '@/features/guest/GuestSignIn';
 import { UpToday, useUpToday } from '@/components/UpToday';
 import { PostHitField } from '@/components/PostHitField';
 import { useCheckIn, useLocationToggle, useOpenToHitToggle } from '@/features/players/useLocationToggle';
+import { DayHeading } from '@/features/hits/DayHeading';
+import { byDay } from '@/features/hits/byDay';
 import { OPEN_HITS_FIRST } from '@/features/hits/openHitsPlaces';
 import { HitCard } from '@/components/HitCard';
 import { Avatar, EmptyState, Screen } from '@/components/ui';
@@ -431,7 +433,9 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   const [furtherOpen, setFurtherOpen] = useState(false);
   const [moreHitsOpen, setMoreHitsOpen] = useState(false);
   const moreHits = Math.max(0, listedHits.length - HITS_SHOWN);
-  const shownHits = moreHitsOpen ? listedHits : listedHits.slice(0, HITS_SHOWN);
+  // Which ones show is picked in that order (yours first), then they are laid out under their days.
+  const { items: shownHits, starts: shownDays } = byDay(moreHitsOpen ? listedHits : listedHits.slice(0, HITS_SHOWN), (x) => x.hit);
+  const { items: furtherShown, starts: furtherDays } = byDay(furtherOpen ? listedFurther : NO_HITS, (x) => x.hit);
   // The hit tips (Oct 7, audit item 3): one card in the list carries one, once it is in view, and
   // only while this page is on show with no tutorial or search over it (see HitCard's tip).
   // "On show" is asked by the tip itself (tipAt), not here: the address changes with every page
@@ -857,7 +861,12 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
         );
       })()}
       {/* Cards fold in and out (a hit posted or called off, More open hits) and the rest glide (Oct 22 sweep, item 7). */}
-      <FoldList items={shownHits} keyOf={hitKey} gap={spacing.md} render={({ hit, miles }) => <HitCard hit={hit} miles={miles} {...(hitTip?.hitId === hit.id ? { tip: hitTip.tip, tipReady: hitTipReady, tipAt: '/discuss', restKey: section } : {})} />} />
+      <FoldList items={shownHits} keyOf={hitKey} gap={spacing.md} render={({ hit, miles }) => (
+        <View style={styles.hitUnderDay}>
+          <DayHeading day={shownDays.get(hit.id)} />
+          <HitCard hit={hit} miles={miles} underDay {...(hitTip?.hitId === hit.id ? { tip: hitTip.tip, tipReady: hitTipReady, tipAt: '/discuss', restKey: section } : {})} />
+        </View>
+      )} />
       {moreHits ? (
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: moreHitsOpen }} onPress={() => setMoreHitsOpen((o) => !o)} hitSlop={FURTHER_SLOP} style={({ pressed }) => [styles.further, MORE_HITS_HIT, pressed && { opacity: PRESS_DIM }]}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.furtherText}>{moreHitsOpen ? 'Fewer open hits' : `More open hits (${moreHits})`}</Text>
@@ -870,7 +879,12 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.furtherText}>Further away ({listedFurther.length})</Text>
             <Ionicons name={furtherOpen ? 'chevron-up' : 'chevron-down'} size={14} color={colors.textMuted} />
           </Pressable>
-          <FoldList items={furtherOpen ? listedFurther : NO_HITS} keyOf={hitKey} gap={spacing.md} render={({ hit, miles }) => <HitCard hit={hit} miles={miles} />} />
+          <FoldList items={furtherShown} keyOf={hitKey} gap={spacing.md} render={({ hit, miles }) => (
+            <View style={styles.hitUnderDay}>
+              <DayHeading day={furtherDays.get(hit.id)} />
+              <HitCard hit={hit} miles={miles} underDay />
+            </View>
+          )} />
         </>
       ) : null}
     </View>
@@ -881,9 +895,9 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // map and the bar's + already post one. With no hit anywhere the row is left out.
   const [homeHitsOpen, setHomeHitsOpen] = useState(false);
   const homeHitsRow = () => {
-    const near = homeHitsOpen ? listedHits : listedHits.slice(0, HOME_HITS_SHOWN);
+    const { items: near, starts: nearDays } = byDay(homeHitsOpen ? listedHits : listedHits.slice(0, HOME_HITS_SHOWN), (x) => x.hit);
     // None near you: the first two further away (Dec 14: all of them, up to 100 miles off, had filled the page).
-    const far = homeHitsOpen ? listedFurther : listedHits.length ? NO_HITS : listedFurther.slice(0, HOME_HITS_SHOWN);
+    const { items: far, starts: farDays } = byDay(homeHitsOpen ? listedFurther : listedHits.length ? NO_HITS : listedFurther.slice(0, HOME_HITS_SHOWN), (x) => x.hit);
     const rest = listedHits.length - near.length + listedFurther.length - far.length;
     const label = homeHitsOpen ? 'Show fewer' : listedHits.length > HOME_HITS_SHOWN ? `See all ${listedHits.length} open hits` : listedHits.length ? `See ${listedFurther.length} further away` : `See all ${listedFurther.length} further away`;
     // Who is in the hits behind the row (their posters and who joined), so it shows people, not just a number (Dec 25, owner:
@@ -899,9 +913,9 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
     return (
       <View>
         <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.homeRowTitle}>Open hits</Text>
-        {near.map(({ hit, miles }, i) => <View key={hit.id} style={line(i)}><HitCard flat hit={hit} miles={miles} /></View>)}
+        {near.map(({ hit, miles }, i) => <View key={hit.id} style={line(i)}><DayHeading day={nearDays.get(hit.id)} style={styles.homeDay} /><HitCard flat underDay hit={hit} miles={miles} /></View>)}
         {far.length ? <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.homeFurther, near.length > 0 && styles.homeHitLine]}>Further away</Text> : null}
-        {far.map(({ hit, miles }, i) => <View key={hit.id} style={line(i)}><HitCard flat hit={hit} miles={miles} /></View>)}
+        {far.map(({ hit, miles }, i) => <View key={hit.id} style={line(i)}><DayHeading day={farDays.get(hit.id)} style={styles.homeDay} /><HitCard flat underDay hit={hit} miles={miles} /></View>)}
         {rest > 0 || homeHitsOpen ? (
           <Pressable accessibilityRole="button" accessibilityState={{ expanded: homeHitsOpen }} onPress={() => setHomeHitsOpen((o) => !o)} style={({ pressed }) => [styles.homeMore, pressed && styles.playerPressed]}>
             {inThem.length ? (
@@ -1477,6 +1491,8 @@ const styleDefinitions = StyleSheet.create({
   // Open hits as a row among the activity (homeHitsRow): its title as People you may know's, the hits on hairlines
   // running to the screen's edges, the words in the page's margins, and one full-width row that opens the rest.
   homeRowTitle: { ...typography.heading, color: colors.text, marginTop: spacing.sm, marginBottom: spacing.xs },
+  hitUnderDay: { gap: spacing.sm },
+  homeDay: { paddingTop: spacing.lg },
   homeHit: { marginHorizontal: -spacing.lg, paddingHorizontal: spacing.lg },
   homeHitLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   homeFurther: { ...typography.smallStrong, color: colors.textMuted, marginHorizontal: -spacing.lg, paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: 2 },

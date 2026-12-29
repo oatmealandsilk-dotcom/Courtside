@@ -16,6 +16,7 @@ import { MAX_SPOTS, joinedCount, opensAtFor } from '@/features/hits/audience';
 import { canEditHit, tellsPlayers, type HitChanges } from '@/features/hits/editHit';
 import { FLEXIBLE_LINE, FLEXIBLE_TITLE } from '@/features/hits/flexible';
 import { FORMAT_LABEL, daysAhead, levelText } from '@/features/hits/format';
+import { HIT_NAME_MAX, cleanHitName } from '@/features/hits/hitName';
 import { popUp } from '@/features/notifications/whereTo';
 import { labelOf } from '@/features/places/courtName';
 import { courtRows, fetchCourts, isClosedCourt, type Court } from '@/features/players/courts';
@@ -41,7 +42,7 @@ const LEAD_MS = 10 * 60_000;
 const atMinutes = (day: Date, mins: number) => { const d = new Date(day); d.setHours(Math.floor(mins / 60), mins % 60, 0, 0); return d; };
 const keyOf = (p: HitRequest['place']) => (p.flexible ? 'flexible' : p.id ?? `${p.name}|${p.lat ?? ''}|${p.lng ?? ''}`);
 
-type LineName = 'when' | 'where' | 'game' | 'note';
+type LineName = 'name' | 'when' | 'where' | 'game' | 'note';
 
 /**
  * Change a hit you posted (Dec 28, owner: "Should be able to edit a hit"): Schedule a hit's own lines (HitForm1), filled
@@ -169,7 +170,9 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
       : rating ? { levelMin: Math.max(1, rating - step), levelMax: Math.min(16.5, rating + step) } : null;
   const levelWords = range ? levelText(range, scale) : 'Any level';
 
-  // ---- Note ----
+  // ---- Name and note ----
+  const [hitTitle, setHitTitle] = useState(hit.title ?? '');
+  const nameRef = useRef<TextInput>(null);
   const [note, setNote] = useState(hit.note ?? '');
   const noteRef = useRef<TextInput>(null);
 
@@ -180,6 +183,7 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
     ...(format === hit.format ? {} : { format }),
     ...(Math.max(spots, fewest) === hit.spots ? {} : { spots: Math.max(spots, fewest) }),
     ...((level === 'mine') === hadLevel ? {} : { level: range ? { min: range.levelMin!, max: range.levelMax! } : null }),
+    ...(cleanHitName(hitTitle) === (hit.title ?? '') ? {} : { title: cleanHitName(hitTitle) || null }),
     ...(note.trim() === (hit.note ?? '').trim() ? {} : { note: note.trim() || null }),
   };
   const changed = Object.keys(changes).length > 0;
@@ -230,6 +234,7 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
     setTyped('');
     const opening = openLine !== l;
     setOpenLine(opening ? l : null);
+    if (opening && l === 'name') setTimeout(() => nameRef.current?.focus(), 300);
     if (opening && l === 'note') setTimeout(() => noteRef.current?.focus(), 300);
   };
   const pickWhere = (p: HitRequest['place'] | null) => {
@@ -248,7 +253,11 @@ function EditSheet({ hit, inIt }: { hit: HitRequest; inIt: number }) {
         <KeyboardScrollContext.Provider value={keyboard.reveal}>
           <ScrollView ref={keyboard.scroller} style={styles.scroll} contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled"
             onScrollBeginDrag={keyboard.letGo} onContentSizeChange={(_w, h) => { keyboard.contentChanged(); setFormH(Math.ceil(h)); }}>
-            <Line name="When" state={lineState('when')} onToggle={() => toggle('when')} done
+            <Line name="Name" state={lineState('name')} onToggle={() => toggle('name')} done
+              icon={(c) => <Ionicons name="text-outline" size={21} color={c} />} title={openLine === 'name' ? 'Name' : cleanHitName(hitTitle) || 'Add a name'} muted={!cleanHitName(hitTitle) && openLine !== 'name'}>
+              <Field inputRef={nameRef} value={hitTitle} onChangeText={(v) => setHitTitle(v.slice(0, HIT_NAME_MAX))} maxLength={HIT_NAME_MAX} accessibilityLabel="Name of the hit" placeholder="Open doubles, point play, pro league" onSubmitEditing={() => toggle('name')} />
+            </Line>
+            <Line name="When" state={lineState('when')} onToggle={() => toggle('when')} rule={ruled('when', 'name')} done
               icon={(c) => <Ionicons name="calendar-clear-outline" size={21} color={c} />}
               title={anytime ? `${dayWord}, anytime` : `${dayWord} at ${clockWords(atMinutes(shown, mins))}`}
               sub={shown.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })}>

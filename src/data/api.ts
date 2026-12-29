@@ -1325,7 +1325,7 @@ export async function fetchSharePreview(kind: ShareKind, id: string): Promise<Sh
     return answer({ kind, open: true, gone: !!h.cancelled || Date.parse(h.startsAt) < Date.now() - 3_600_000, author: person(h.authorId), hit: {
       id: h.id, startsAt: h.startsAt, format: h.format, spots: h.spots, spotsLeft: Math.max(0, h.spots - h.joinedIds.length),
       // As the server's (share_preview): the court's id, name and spot only. A hit with no court yet sends just its name, never its area.
-      levelMin: h.levelMin, levelMax: h.levelMax, note: h.note, place: { id: h.place.id, name: h.place.name, lat: h.place.lat, lng: h.place.lng },
+      levelMin: h.levelMin, levelMax: h.levelMax, title: h.title, note: h.note, place: { id: h.place.id, name: h.place.name, lat: h.place.lat, lng: h.place.lng },
     } });
   }
   if (kind === 'question') {

@@ -16,6 +16,7 @@ import { groupName } from '@/features/messages/groupRules';
 import { InvitePlayersPage, InviteSuggestions, WhoElseMenu } from '@/features/hits/InvitePlayers';
 import { AudienceMenu, AudienceSettingRow, GroupsCard, HIT_INVITE_MAX, InviteRow, nameOf } from '@/features/hits/WhoSeesFirst';
 import { daysAhead, hitShort, levelText } from '@/features/hits/format';
+import { HIT_NAME_MAX, cleanHitName } from '@/features/hits/hitName';
 import { useHitFormLook } from '@/features/hits/hitFormLook';
 import { findDirectChat } from '@/features/messages/groupRules';
 import { held } from '@/features/notifications/held';
@@ -280,6 +281,8 @@ export default function NewHit() {
   const [spots, setSpots] = useState((look === 'E' || look === '1') && params.format === 'doubles' ? 3 : 1);
   // A rematch's note says the last score ("Rematch? Last time 6–4 3–6 10–7").
   const [note, setNote] = useState(() => (params.note ?? '').slice(0, 280));
+  // What they call it ("Open doubles"), said first on its card. Never needed.
+  const [hitTitle, setHitTitle] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   // The hit just posted, so the note after the sheet has gone can offer to send it.
@@ -338,7 +341,7 @@ export default function NewHit() {
       try {
         const step = currentUser?.profile.skillSystem === 'UTR' ? 1 : 0.5;
         posted.current = await actions.postHit({
-          startsAt: start.toISOString(), place: where, format, spots, note: note.trim() || undefined,
+          startsAt: start.toISOString(), place: where, format, spots, title: cleanHitName(hitTitle) || undefined, note: note.trim() || undefined,
           levelMin: level === 'mine' && rating ? Math.max(1, rating - step) : undefined,
           // The database keeps levels from 1 to 16.5 (a UTR of 15.6 or more would go past it, and fail to post).
           levelMax: level === 'mine' && rating ? Math.min(16.5, rating + step) : undefined,
@@ -514,10 +517,11 @@ export default function NewHit() {
   // The note is one quiet row until tapped (open from the start when it already says something: a rematch's score).
   const [noteOpen, setNoteOpen] = useState(() => !!(params.note ?? '').trim());
   const noteRef = useRef<TextInput>(null);
+  const nameRef = useRef<TextInput>(null);
   // Schedule tapped while something is missing: the part it needs is scrolled to and its words marked for a moment.
   const [nudged, setNudged] = useState<null | 'where' | 'when' | 'invite'>(null);
   // Look 1: which line is open (one at a time), where each line sits in the form, and how much of it is in view.
-  const [openLine, setOpenLine] = useState<null | 'when' | 'where' | 'game' | 'note'>(null);
+  const [openLine, setOpenLine] = useState<null | 'when' | 'where' | 'game' | 'name' | 'note'>(null);
   const lineAt = useRef<Record<string, { y: number; h: number }>>({});
   const scrollAt = useRef({ y: 0, h: 0, c: 0 });
   const [formH, setFormH] = useState(0);
@@ -676,6 +680,7 @@ export default function NewHit() {
       setTyped('');
       const opening = openLine !== l;
       setOpenLine(opening ? l : null);
+      if (opening && l === 'name') setTimeout(() => nameRef.current?.focus(), 300);
       if (opening && l === 'note') setTimeout(() => noteRef.current?.focus(), 300);
     };
     const fold = () => { Keyboard.dismiss(); setTyped(''); setOpenLine(null); };
@@ -791,7 +796,11 @@ export default function NewHit() {
         <View style={styles.body}>
           {scroller(filled ? (
             <>
-              <Line name="When" state={lineState('when')} together={together} onToggle={() => toggle('when')} done onLayout={placed('when')}
+              <Line name="Name" state={lineState('name')} together={together} onToggle={() => toggle('name')} done onLayout={placed('name')}
+                icon={(c) => <Ionicons name="text-outline" size={21} color={c} />} title={openLine === 'name' ? 'Name' : cleanHitName(hitTitle) || 'Add a name'} muted={!cleanHitName(hitTitle) && openLine !== 'name'}>
+                <Field inputRef={nameRef} value={hitTitle} onChangeText={(v) => setHitTitle(v.slice(0, HIT_NAME_MAX))} maxLength={HIT_NAME_MAX} accessibilityLabel="Name of the hit" placeholder="Open doubles, point play, pro league" onSubmitEditing={() => toggle('name')} />
+              </Line>
+              <Line name="When" state={lineState('when')} together={together} onToggle={() => toggle('when')} rule={ruleAbove('when', 'name')} done onLayout={placed('when')}
                 icon={(c) => <Ionicons name="calendar-clear-outline" size={21} color={c} />} title={whenTitle} sub={whenSub} nudged={nudged === 'when'}>
                 <WhenPanel days={dayItems} day={Math.max(0, day - dayOffset)} onDay={onDay} times={timeItems} time={Math.max(0, times1.indexOf(mins))} onTime={onTime} timeMin={timeMin} anytime={anytime} onAnytime={onAnytime} />
                 <RepeatPicker value={repeats} onChange={(v) => { if (v !== repeats) { haptics.untap(); setRepeats(v); } }} />
