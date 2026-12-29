@@ -1,7 +1,7 @@
 import { PRESS_DIM } from '@/theme/press';
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type TextStyle } from 'react-native';
-import { Redirect, router, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { goBack } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -103,6 +103,8 @@ export default function StartSessionRoute() {
 function StartSession() {
   const styles = useThemedStyles(styleDefinitions);
   const { actions, currentUser, currentUserId, locationEnabled, followedCourts, courtFacts, mapLive, mapVisibility, teenMap, liveSession } = useApp();
+  // A page opened from it is in front: the Tab key and Escape are that page's then.
+  const focused = useIsFocused();
   const [closeSignal, setCloseSignal] = useState(0);
   const close = () => setCloseSignal((n) => n + 1);
   // Start's ring has closed: the sheet hands over to the live page in its place, rather than sliding down for it to rise again.
@@ -231,7 +233,7 @@ function StartSession() {
 
   if (goingAtOpen) return <Redirect href="/live-session" />;
   return (
-    <DragSheet fitContent closeSignal={closeSignal} handOverSignal={handOver} onDismissed={dismissed} peekFraction={0.9} contentHeight={contentH || undefined}
+    <DragSheet fitContent active={focused} closeSignal={closeSignal} handOverSignal={handOver} onDismissed={dismissed} peekFraction={0.9} contentHeight={contentH || undefined}
       header={<Header onClose={close} />}>
       <ScrollView
         contentContainerStyle={[formBody, styles.body]}

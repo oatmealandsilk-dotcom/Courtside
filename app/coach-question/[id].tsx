@@ -517,7 +517,8 @@ const styleDefinitions = StyleSheet.create({
     borderBottomColor: colors.border,
   },
   // With large text the last of them goes to a second line rather than off the side.
-  replyActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xl, rowGap: spacing.md },
+  // 16 between them: at 24, Report fell to a line of its own on a small phone.
+  replyActions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.lg, rowGap: spacing.md },
   helpful: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   waiting: { ...typography.small, color: colors.textMuted, lineHeight: 20, paddingBottom: spacing.lg },
   // Hidden replies (migration 117) sit clear of the line above them and of the answer box below.

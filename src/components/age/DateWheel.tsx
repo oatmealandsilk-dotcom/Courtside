@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, useWindowDimensions, View, type AccessibilityActionEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -10,6 +10,8 @@ import { tick } from '@/lib/haptics';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, pageIsDark, radius, spacing, typography, withAlpha } from '@/theme';
 
+import { COAST, give, onDrum, planRoll, rollAt, rowUnder, ungive } from './wheelRoll';
+
 /**
  * A birthday picked on a wheel, like the phone's own date picker (Oct 17,
  * owner: "Make the UI of the what's your birthday ... a lot better"). Three
@@ -19,6 +21,10 @@ import { colors, font, pageIsDark, radius, spacing, typography, withAlpha } from
  * so it cannot add the phone's own picker. Each column is a slider to
  * VoiceOver (swipe up or down to change it); on the website a mouse wheel,
  * a drag, a click on a row and the arrow keys all move it.
+ *
+ * It is a drum, like Apple's (Dec 29): the rows turn away and close up towards the top and bottom,
+ * and the band is a window onto it, so a figure is grey outside, large and dark inside, and changes
+ * exactly at the band's edge as it rolls through. How it coasts and stops is in wheelRoll.ts.
  *
  * Nothing is picked until the person picks it (Oct 17 review: a wheel that
  * opened on a date 20 years ago, ready after one flick, was a grown-up's
@@ -74,8 +80,8 @@ export function DateWheel({ value, onChange, rowHeight = 40, label = 'Birthday',
   plain?: boolean;
 }) {
   const styles = useThemedStyles(styleDefinitions);
-  // The narrowest phones: "November" and "December" were cut to "Novem…" in the card's month column at full size.
-  const slim = useWindowDimensions().width < 350 && !plain;
+  // The narrowest phones: "November" was cut to "Novem…" in the card's month column at full size, "September" on the page's.
+  const slim = useWindowDimensions().width < 350;
   const thisYear = new Date().getFullYear();
   // Oldest first, so the years count up going down, the way the months and days do.
   const years = useMemo(() => {
@@ -138,8 +144,12 @@ function Fade({ height, top }: { height: number; top?: boolean }) {
   );
 }
 
-/** How many rows either side of the middle are drawn; the rest are off the wheel. */
-const REACH = 5;
+/** How many rows either side of the middle are drawn; the rest are round the back of the drum. */
+const REACH = 4;
+/** More rows than show, drawn ready on a phone: there the wheel can turn a few rows before the page catches up. */
+const SPARE = Platform.OS === 'web' ? 0 : 3;
+/** How much larger a figure is inside the band. */
+const LARGER = 1.08;
 
 /** The website: how far a finger or mouse goes before it is a drag and not a tap (points). */
 const DRAG_FROM = 6;
@@ -147,6 +157,8 @@ const DRAG_FROM = 6;
 const MOUSE = -1;
 /** The website: a wheel that has not moved for this long (ms) goes to its nearest row and picks it, whatever was or was not heard. */
 const STANDS_STILL = 350;
+/** The same with a finger thought to be holding it: its row is picked at the usual time, but the wheel only leaves the finger after this. */
+const HELD_STILL = 1500;
 
 /** The numbers closing up over the column's name on the first move. */
 const CLOSE_UP = { duration: 180, easing: Easing.out(Easing.cubic) };
@@ -188,6 +200,8 @@ function Column({ items, index, onIndex, label, rowHeight, flex, align, plain, s
   const untouched = useSharedValue(index === null);
   const gap = useSharedValue(index === null ? 1 : 0);
   const start = useSharedValue(0);
+  /** The phone: the finger that is down landed on a turning wheel. */
+  const caught = useSharedValue(false);
   const [near, setNear] = useState(Math.round(rest));
   const [focused, setFocused] = useState(false);
   const indexRef = useRef(index);
@@ -198,7 +212,7 @@ function Column({ items, index, onIndex, label, rowHeight, flex, align, plain, s
   jumpRef.current = jumpTo;
 
   /** The website: the finger or mouse button on this column: where it went down, and its last moves (for a flick's speed). */
-  const heldRef = useRef<{ id: number; x: number; y: number; at: number; dy: number; drag: boolean; trail: { t: number; y: number }[] } | null>(null);
+  const heldRef = useRef<{ id: number; x: number; y: number; at: number; dy: number; drag: boolean; lead: number; again: boolean; trail: { t: number; y: number }[] } | null>(null);
 
   // Told from outside (the day pulled in for a shorter month, a year typed): roll there, the short way round. A roll
   // of its own already on its way there is left alone. A column that went round with a new length (a month with
@@ -280,24 +294,29 @@ function Column({ items, index, onIndex, label, rowHeight, flex, align, plain, s
     return loop ? row : Math.max(0, Math.min(last, row));
   };
 
-  /**
-   * Rolls to a row. `speed` is how fast the finger was going when it let go (points a second):
-   * the roll starts at that same speed and slows to a stop on the row, so a flick glides on
-   * instead of stopping dead.
-   */
+  /** Rolls to a row, carrying on at the `speed` the wheel was let go at (points a second, down the list positive). */
   const settle = (target: number, speed = 0) => {
     'worklet';
-    const distancePx = Math.abs(target * rowHeight - pos.value);
-    const rows = distancePx / rowHeight;
-    // An ease-out-cubic roll starts at 3 × distance ÷ duration, so this duration matches the flick's speed.
-    const matched = speed > 50 && distancePx > 1 ? (3 * distancePx / speed) * 1000 : 0;
-    const duration = Math.max(260 + rows * 20, Math.min(1800, matched));
+    const from = pos.value;
+    const to = target * rowHeight;
     touch();
     goal.value = target;
-    pos.value = withTiming(target * rowHeight, { duration: Math.min(1800, duration), easing: Easing.out(Easing.cubic) });
+    if (Math.abs(to - from) < 0.5) {
+      pos.value = to;
+    } else {
+      const roll = planRoll(from, to, speed, rowHeight);
+      pos.value = withTiming(to, {
+        duration: roll.ms,
+        easing: (k: number) => {
+          'worklet';
+          return (rollAt(roll, (k * roll.ms) / 1000) - from) / (to - from);
+        },
+      });
+    }
     runOnJS(commit)(wrap(target, count, loop));
   };
   const max = last * rowHeight;
+  const height = rowHeight * 5;
   /** A swipe across an untouched column, not along it: it picks nothing. */
   const sideways = (dy: number) => {
     'worklet';
@@ -306,24 +325,27 @@ function Column({ items, index, onIndex, label, rowHeight, flex, align, plain, s
   const dragStart = () => {
     'worklet';
     cancelAnimation(pos);
-    start.value = pos.value;
+    // Caught past an end: from where the finger would be, so it does not jump.
+    const at = pos.value;
+    start.value = loop ? at : at < 0 ? -ungive(-at, height) : at > max ? max + ungive(at - max, height) : at;
   };
-  const dragMove = (dy: number) => {
+  /** `lead`: how far the finger went before it counted as a drag, left out so the wheel does not jump to catch up. */
+  const dragMove = (dy: number, lead = 0) => {
     'worklet';
     if (sideways(dy)) return;
     touch();
-    const next = start.value - dy;
+    const next = start.value - (dy - lead);
     // Past either end it gives a little, like the phone's own wheel (a column that goes round has no ends).
-    pos.value = loop ? next : next < 0 ? next / 3 : next > max ? max + (next - max) / 3 : next;
+    pos.value = loop ? next : next < 0 ? -give(-next, height) : next > max ? max + give(next - max, height) : next;
   };
   const dragEnd = (dy: number, speed: number) => {
     'worklet';
     if (sideways(dy)) return;
     // Momentum like the iPhone's own picker (Oct 29, owner: "need to be able to flick and let it kinda
     // scroll. Like apples, right now you have to keep flicking it a bunch for it to move a little"):
-    // a flick carries on about 0.4 s worth of its speed, so a hard flick runs through dozens of years.
-    const projected = pos.value - speed * 0.4;
-    settle(within(Math.round(projected / rowHeight)), Math.abs(speed));
+    // a flick carries on about 0.4 s worth of its speed (COAST), so a hard flick runs through dozens of years.
+    const projected = pos.value - speed * COAST;
+    settle(within(Math.round(projected / rowHeight)), -speed);
   };
   /** Standing between two rows, or on one that is not the one picked: on to the nearest. */
   const toNearest = () => {
@@ -334,13 +356,18 @@ function Column({ items, index, onIndex, label, rowHeight, flex, align, plain, s
   };
   const tapAt = (y: number) => {
     'worklet';
-    const rows = Math.round((y - rowHeight * 2.5) / rowHeight);
+    const rows = rowUnder(y / rowHeight - 2.5);
     // A tap on the column's name picks nothing: there is no number there.
     if (untouched.value && rows === 0) return;
     settle(within(rowFrom(Math.round(pos.value / rowHeight), rows)));
   };
+  /** Turning right now: a finger that lands on it catches it at once, and is not a tap on a row. */
+  const turning = () => {
+    'worklet';
+    return !untouched.value && Math.abs(pos.value - goal.value * rowHeight) > 1;
+  };
   const pan = Gesture.Pan()
-    .onBegin(() => { dragStart(); })
+    .onBegin(() => { caught.value = turning(); dragStart(); })
     .onUpdate((e) => { dragMove(e.translationY); })
     .onEnd((e) => { dragEnd(e.translationY, e.velocityY); })
     .onFinalize((_e, success) => {
@@ -349,18 +376,34 @@ function Column({ items, index, onIndex, label, rowHeight, flex, align, plain, s
       // re-settling here is what used to cut every flick short at the row under the finger.
       if (!success) toNearest();
     });
-  const tap = Gesture.Tap().maxDuration(400).onEnd((e) => { tapAt(e.y); });
+  const tap = Gesture.Tap().maxDuration(400).onEnd((e) => { if (!caught.value) tapAt(e.y); });
   const gesture = Gesture.Exclusive(pan, tap);
 
   // The website follows the finger or the mouse itself (Dec 28: on a real iPhone the gesture library could miss the
   // finger letting go, and from then on that column followed the finger but never picked, so Continue stayed grey).
   // Nothing here waits on one event alone: a new touch replaces an old one, and a wheel that stands still picks its row.
-  const handRef = useRef({ dragStart, dragMove, dragEnd, rest: toNearest, tapAt });
-  handRef.current = { dragStart, dragMove, dragEnd, rest: toNearest, tapAt };
+  /** Held still under a finger: the row in the band is picked, the wheel stays where the finger has it. */
+  const pickHeld = () => {
+    if (untouched.value) return;
+    const row = within(Math.round(pos.value / rowHeight));
+    goal.value = row;
+    commit(wrap(row, count, loop));
+  };
+  const hand = { dragStart, dragMove, dragEnd, rest: toNearest, tapAt, turning, pickHeld };
+  const handRef = useRef(hand);
+  handRef.current = hand;
   const stillTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const moved = useCallback(() => {
     clearTimeout(stillTimer.current);
-    stillTimer.current = setTimeout(() => handRef.current.rest(), STANDS_STILL);
+    stillTimer.current = setTimeout(() => {
+      if (!heldRef.current?.drag) { handRef.current.rest(); return; }
+      handRef.current.pickHeld();
+      stillTimer.current = setTimeout(() => {
+        // Still there: the finger may have gone without a word. If it has not, its next move starts from here.
+        if (heldRef.current) heldRef.current.again = true;
+        handRef.current.rest();
+      }, HELD_STILL - STANDS_STILL);
+    }, STANDS_STILL);
   }, []);
   useEffect(() => () => clearTimeout(stillTimer.current), []);
   useAnimatedReaction(() => (Platform.OS === 'web' ? pos.value : 0), (at, before) => {
@@ -401,17 +444,26 @@ function Column({ items, index, onIndex, label, rowHeight, flex, align, plain, s
     };
     const down = (id: number, x: number, y: number) => {
       const now = performance.now();
-      heldRef.current = { id, x, y, at: now, dy: 0, drag: false, trail: [{ t: now, y }] };
+      heldRef.current = { id, x, y, at: now, dy: 0, drag: handRef.current.turning(), lead: 0, again: false, trail: [{ t: now, y }] };
       handRef.current.dragStart();
     };
     const move = (x: number, y: number) => {
       const held = heldRef.current;
       if (!held) return;
+      if (held.again) {
+        held.again = false;
+        held.y = y;
+        held.lead = 0;
+        handRef.current.dragStart();
+      }
       held.dy = y - held.y;
-      if (Math.hypot(x - held.x, held.dy) > DRAG_FROM) held.drag = true;
+      if (!held.drag && Math.hypot(x - held.x, held.dy) > DRAG_FROM) {
+        held.drag = true;
+        held.lead = Math.max(-DRAG_FROM, Math.min(DRAG_FROM, held.dy));
+      }
       const now = performance.now();
       held.trail = [...held.trail.filter((p) => now - p.t < 100), { t: now, y }];
-      if (held.drag) handRef.current.dragMove(held.dy);
+      if (held.drag) handRef.current.dragMove(held.dy, held.lead);
     };
     const up = (lifted: boolean) => {
       if (!heldRef.current) return;
@@ -486,11 +538,16 @@ function Column({ items, index, onIndex, label, rowHeight, flex, align, plain, s
     if (e.nativeEvent.actionName === 'decrement') step(-1);
   };
 
-  const from = loop ? near - REACH : Math.max(0, near - REACH);
-  const to = loop ? near + REACH : Math.min(last, near + REACH);
-  const shown: number[] = [];
-  for (let i = from; i <= to; i += 1) shown.push(i);
-  const rail = useAnimatedStyle(() => ({ transform: [{ translateY: rowHeight * 2 - pos.value }] }));
+  /** The rows in one of the drum's three windows: above the band, the band, below it. */
+  const rowsIn = (before: number, after: number, inBand: boolean, above: number) => {
+    const from = loop ? near - before - SPARE : Math.max(0, near - before - SPARE);
+    const to = loop ? near + after + SPARE : Math.min(last, near + after + SPARE);
+    const rows: React.ReactNode[] = [];
+    for (let i = from; i <= to; i += 1) {
+      rows.push(<Row key={i} i={i} text={items[wrap(i, count, loop)]} side={i < openAt ? -1 : 1} gap={gap} pos={pos} rowHeight={rowHeight} top={above * rowHeight} inBand={inBand} align={align} plain={plain} slim={slim} />);
+    }
+    return rows;
+  };
   const now = index === null ? 'Not picked' : items[index] ?? '';
   const name = useAnimatedStyle(() => ({ opacity: gap.value }));
 
@@ -514,11 +571,9 @@ function Column({ items, index, onIndex, label, rowHeight, flex, align, plain, s
       >
         {/* The rows take no touch: the column does. A row leaves the page once it is REACH rows away, and a browser never
             tells the wheel that a finger which landed on that row has let go, so a long drag was shown but not picked. */}
-        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, rail]}>
-          {shown.map((i) => (
-            <Row key={i} i={i} text={items[wrap(i, count, loop)]} side={i < openAt ? -1 : 1} gap={gap} pos={pos} rowHeight={rowHeight} align={align} plain={plain} slim={slim} />
-          ))}
-        </Animated.View>
+        <View pointerEvents="none" style={[styles.window, { top: 0, height: rowHeight * 2 }]}>{rowsIn(REACH, 1, false, 2)}</View>
+        <View pointerEvents="none" style={[styles.window, { top: rowHeight * 2, height: rowHeight }]}>{rowsIn(1, 1, true, 0)}</View>
+        <View pointerEvents="none" style={[styles.window, { top: rowHeight * 3, height: rowHeight * 2 }]}>{rowsIn(1, REACH, false, -1)}</View>
         <Animated.View pointerEvents="none" style={[styles.row, { top: rowHeight * 2, height: rowHeight }, name]}>
           <Text numberOfLines={1} style={[styles.rowText, plain && styles.rowTextPlain, slim && styles.rowTextSlim, styles.rowPlaceholder, { textAlign: align }]}>{label}</Text>
         </Animated.View>
@@ -527,29 +582,32 @@ function Column({ items, index, onIndex, label, rowHeight, flex, align, plain, s
   return Platform.OS === 'web' ? column : <GestureDetector gesture={gesture}>{column}</GestureDetector>;
 }
 
-function Row({ i, text, side, gap, pos, rowHeight, align, plain, slim }: {
+const Row = memo(function Row({ i, text, side, gap, pos, rowHeight, top, inBand, align, plain, slim }: {
   i: number; text: string;
   /** Above (-1) or below (1) the column's name while nothing is picked. */
   side: -1 | 1;
-  gap: SharedValue<number>; pos: SharedValue<number>; rowHeight: number; align: 'left' | 'center' | 'right'; plain?: boolean; slim?: boolean;
+  gap: SharedValue<number>; pos: SharedValue<number>; rowHeight: number;
+  /** Where the middle row sits in this row's window. */
+  top: number;
+  /** Seen through the band: large and dark. Outside it: grey, fainter as it turns away. */
+  inBand: boolean;
+  align: 'left' | 'center' | 'right'; plain?: boolean; slim?: boolean;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const look = useAnimatedStyle(() => {
-    const apart = side * gap.value * 0.5;
-    const d = (i * rowHeight - pos.value) / rowHeight + apart;
-    const far = Math.min(Math.abs(d), 3);
+    const { y, squash } = onDrum(i - pos.value / rowHeight + side * gap.value * 0.5);
+    const size = inBand ? LARGER : 1;
     return {
-      // Plain has no fade drawn over it, so its rows are gone by the wheel's edge.
-      opacity: plain ? Math.max(0, 1 - far * 0.38) : 1 - far * 0.3,
-      transform: [{ translateY: apart * rowHeight }, { perspective: 600 }, { rotateX: `${Math.max(-60, Math.min(60, -d * 19))}deg` }, { scale: 1 - far * 0.04 }],
+      opacity: inBand ? 1 : 0.62 * squash ** 1.5,
+      transform: [{ translateY: y * rowHeight * size }, { scaleX: size }, { scaleY: size * squash }],
     };
   });
   return (
-    <Animated.View style={[styles.row, { top: i * rowHeight, height: rowHeight }, look]}>
+    <Animated.View style={[styles.row, { top, height: rowHeight, transformOrigin: align }, look]}>
       <Text numberOfLines={1} style={[styles.rowText, plain && styles.rowTextPlain, slim && styles.rowTextSlim, { textAlign: align }]}>{text}</Text>
     </Animated.View>
   );
-}
+});
 
 const styleDefinitions = StyleSheet.create({
   wheel: {
@@ -563,6 +621,7 @@ const styleDefinitions = StyleSheet.create({
   bandPlain: { left: 0, right: 0, borderRadius: radius.sm, backgroundColor: colors.surfaceAlt },
   column: { overflow: 'hidden', borderRadius: radius.md, ...(Platform.OS === 'web' ? { cursor: 'grab', outlineStyle: 'none', touchAction: 'none', userSelect: 'none', WebkitTouchCallout: 'none' } : null) } as object,
   columnFocused: Platform.OS === 'web' ? { outlineWidth: 2, outlineStyle: 'solid', outlineColor: colors.brand, outlineOffset: -2 } as object : {},
+  window: { position: 'absolute', left: 0, right: 0, overflow: 'hidden' },
   row: { position: 'absolute', left: spacing.sm, right: spacing.sm, justifyContent: 'center' },
   rowText: { ...typography.title, fontSize: 21, color: colors.text, fontVariant: ['tabular-nums'] },
   rowTextPlain: { ...font('400') },

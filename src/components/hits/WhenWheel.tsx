@@ -1,4 +1,4 @@
-import React, { memo, useCallback, useEffect, useRef } from 'react';
+import React, { memo, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { runOnJS, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, type SharedValue } from 'react-native-reanimated';
 
@@ -44,6 +44,8 @@ export function Wheel({ items, index, onIndex, min = 0, label, flex = 1 }: {
   const styles = useThemedStyles(styleDefinitions);
   const ref = useAnimatedRef<Animated.ScrollView>();
   const n = items.length;
+  // Where it opens, once: a new contentOffset moves a phone's scroll view there at once, under the finger. Later moves are scrollTo's.
+  const opensAt = useRef({ x: 0, y: index * WHEEL_ROW }).current;
   const y = useSharedValue(index * WHEEL_ROW);
   // The row in the middle as the scroll last put it (never above min), on the animation thread, and as last told to the page.
   const at = useSharedValue(index);
@@ -84,7 +86,8 @@ export function Wheel({ items, index, onIndex, min = 0, label, flex = 1 }: {
     onMomentumEnd: () => { runOnJS(slide)(false); },
   });
   // The page moved it (opened set to the time already chosen, or a time gone by once the day is today): there at once, with no tick.
-  useEffect(() => {
+  // Before the next row's tick can land, so a fast flick is never pulled back to the row before.
+  useLayoutEffect(() => {
     if (index === told.current) return;
     told.current = index;
     at.value = index;
@@ -110,7 +113,7 @@ export function Wheel({ items, index, onIndex, min = 0, label, flex = 1 }: {
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
       onAccessibilityAction={(e) => step(e.nativeEvent.actionName === 'increment' ? 1 : -1)}>
       <Animated.ScrollView ref={ref} onScroll={onScroll} scrollEventThrottle={16} showsVerticalScrollIndicator={false}
-        snapToOffsets={offsets} decelerationRate="normal" contentOffset={{ x: 0, y: index * WHEEL_ROW }}
+        snapToOffsets={offsets} decelerationRate="normal" contentOffset={opensAt}
         contentContainerStyle={styles.content} nestedScrollEnabled overScrollMode="never">
         {items.map((it, i) => (
           <WheelRow key={it.key} i={i} text={it.label} y={y} gone={i < min} onPress={() => go(i)} />

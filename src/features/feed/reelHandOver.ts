@@ -39,6 +39,11 @@ export function takeReelIds(start: string | undefined): { ids: string[]; bridge:
   return { ids: h.ids, bridge: h.bridge };
 }
 
+/** The clips each open reel holds, by its page's key, so a menu over it can tell when none of them is left (app/post-menu). */
+const lists = new Map<string, string[]>();
+export function keepReelIds(page: string, ids: string[]): () => void { lists.set(page, ids); return () => { lists.delete(page); }; }
+export const reelIdsOf = (page: string | undefined): string[] | undefined => (page ? lists.get(page) : undefined);
+
 /*
  * While a moved-in reel is up, the card it grew out of keeps its player, held on its frame (never let go after the
  * list's rest), and starts again only once the reel has shrunk back into it: Back lands on a card showing the very frame

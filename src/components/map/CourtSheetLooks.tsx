@@ -103,7 +103,7 @@ export function CourtSheetNew({ look, court, miles, onClose }: { look: Exclude<C
     <View style={styles.postedLine} accessibilityLiveRegion="polite">
       <Ionicons name="checkmark-circle" size={18} color={colors.brand} />
       {/* One line: the tinted row under it shows where it went. A teen's says who sees it, on a line of its own. */}
-      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.postedText} numberOfLines={2}>Scheduled · {posted.when}{friendsOnly ? <Text style={styles.postedQuiet}>{'\nFriends who follow you see it'}</Text> : null}</Text>
+      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.postedText} numberOfLines={2}>Scheduled · {posted.when}{friendsOnly ? <Text style={styles.postedQuiet}>{'\nFriends who follow you back see it'}</Text> : null}</Text>
     </View>
   ) : null;
   const fresh = posted?.id;

@@ -98,7 +98,7 @@ export function ApplicationStatus({ application, me, justSent = false, fromApp =
   const doneUpTo = ({ submitted: 1, 'in-review': 2, approved: 4, rejected: 1 } as const)[status];
   const nowAt = status === 'submitted' ? 2 : status === 'in-review' ? 3 : 0;
   const filed = application?.createdAt ? new Date(application.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : 'Today';
-  const facts = [application?.utr ? `UTR ${application.utr}` : null, application?.ntrp ? `NTRP ${application.ntrp}` : null, application?.yearsCoaching ? `${application.yearsCoaching} yrs coaching` : null].filter(Boolean).join(' · ');
+  const facts = [application?.utr ? `UTR ${application.utr}` : null, application?.ntrp ? `NTRP ${application.ntrp}` : null, application?.yearsCoaching ? `${application.yearsCoaching} ${application.yearsCoaching === 1 ? 'yr' : 'yrs'} coaching` : null].filter(Boolean).join(' · ');
 
   if (asking) return <Screen title="Coach application" compactTitle onBack={() => goBack('/coaches')}><View style={styles.wait}><CourtSpinner size={28} /></View></Screen>;
 
@@ -149,7 +149,7 @@ export function ApplicationStatus({ application, me, justSent = false, fromApp =
           </View>
         </Reanimated.View>
 
-        {status !== 'approved' ? (
+        {undecided ? (
           <Reanimated.View entering={enter(2)}>
             <Press accessibilityRole="link" onPress={() => goToTab('/coaches')} style={styles.meanwhile}>
               <View style={styles.meanwhileMark}><Ionicons name="chatbubbles-outline" size={18} color={colors.brand} /></View>

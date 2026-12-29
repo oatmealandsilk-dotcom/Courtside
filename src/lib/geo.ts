@@ -48,16 +48,23 @@ async function fromDevice({ recentMs, quiet, onAllowed }: Ask): Promise<GeoResul
   }
 }
 
-/** Whether this browser already lets the page know where it is, without asking (`quiet`). Unknown counts as no. */
-async function browserAllows(): Promise<boolean> {
+/** What this browser has been told about the page knowing where it is, without asking. Null when it won't say. */
+async function browserSays(): Promise<PermissionState | null> {
   try {
     const perms = typeof navigator !== 'undefined' ? navigator.permissions : undefined;
-    if (!perms || typeof perms.query !== 'function') return false;
-    return (await perms.query({ name: 'geolocation' as PermissionName })).state === 'granted';
+    if (!perms || typeof perms.query !== 'function') return null;
+    return (await perms.query({ name: 'geolocation' as PermissionName })).state;
   } catch {
-    return false;
+    return null;
   }
 }
+/** Whether it already lets the page know (`quiet`). Unknown counts as no. */
+const browserAllows = async (): Promise<boolean> => (await browserSays()) === 'granted';
+
+/** How long to wait on a browser that never answers: it has 8 seconds of its own to find you. */
+const BROWSER_MS = 9000;
+/** While its question may still be up: time to read it and answer. */
+const ASKING_MS = 60_000;
 
 async function fromBrowser({ recentMs, quiet }: Ask): Promise<GeoResult> {
   if (quiet && !(await browserAllows())) return { ok: false, reason: 'unavailable' };
@@ -82,7 +89,8 @@ async function fromBrowser({ recentMs, quiet }: Ask): Promise<GeoResult> {
     } catch {
       done({ ok: false, reason: 'unavailable' });
     }
-    setTimeout(() => done({ ok: false, reason: 'timeout' }), 9000);
+    // The browser's own limit starts once its question is answered, so ours leaves time for the answer.
+    void browserSays().then((said) => setTimeout(() => done({ ok: false, reason: 'timeout' }), said === 'granted' || said === 'denied' ? BROWSER_MS : ASKING_MS));
   });
 }
 

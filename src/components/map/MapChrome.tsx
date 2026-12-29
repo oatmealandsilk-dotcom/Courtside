@@ -1679,9 +1679,11 @@ function CourtSheetToday({ court, miles, ringed = false, played, onClose }: Cour
   // Only a court OpenStreetMap knows can carry facts, follows and tags; a place sent without one
   // (a hit's place, a court from a chat) has nothing to load and nothing to add to.
   const mapCourt = isMapCourtId(court.id);
-  // The court's own life (migration 60), shown once a read has said the
-  // database has it: on one without it, nothing appears that cannot work.
-  const extras = mapCourt && courtExtras === true;
+  // The court's own life (migration 60), gone once a read has said the
+  // database is without it. While that is still being asked it is there
+  // already (as it is on every court after the first), so the card opens
+  // whole: Schedule a hit does not shrink, nor the name wrap, under a tap.
+  const extras = mapCourt && (courtExtras ?? !!currentUserId);
   useEffect(() => { if (mapCourt && currentUserId) void actions.loadCourtInfo([court.id]).catch(() => undefined); }, [court.id, mapCourt, currentUserId, actions]);
   const facts = courtFacts[court.id];
   // Players' and admins' answers come with the facts; until they load, what the map's data said.

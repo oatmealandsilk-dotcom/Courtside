@@ -265,10 +265,11 @@ export function PostVideo({ uri, poster, active, preload = false, trimStart, tri
           </Press>
         </View>
         <View {...scrub.panHandlers} onLayout={(e) => { trackWidth.current = Math.max(1, e.nativeEvent.layout.width); trackW.value = e.nativeEvent.layout.width; }} style={styles.trackHit}>
-          <View style={styles.track}>
+          {/* Neither takes the touch: a phone measures the finger from the view it lands on, and that is the whole bar. */}
+          <View pointerEvents="none" style={styles.track}>
             <Reanimated.View style={[styles.fill, fillStyle]} />
           </View>
-          <Reanimated.View style={[styles.knob, knobStyle]} />
+          <Reanimated.View pointerEvents="none" style={[styles.knob, knobStyle]} />
         </View>
       </View>
     </Animated.View>

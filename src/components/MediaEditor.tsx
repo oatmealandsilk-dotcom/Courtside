@@ -857,6 +857,8 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
       const start = trimmed ? Number(range[0].toFixed(2)) : 0;
       const follows = coverFollows.current;
       if (media.uri && follows && (!poster || poster === media.thumbnailUrl || !sameMoment(coverFrom.current, start))) {
+        // The button waits while the frame is cut, so a second tap never sends the clip twice.
+        setBusy(true);
         const first = (await framesAt(media.uri, [start], 1080))[0]?.uri;
         if (first) { poster = first; coverFrom.current = start; }
       }
@@ -1261,7 +1263,7 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
             <View style={styles.soundDisc}><Ionicons name={soundGlyph} size={19} color="white" /></View>
           </Press>
         ) : null}
-        {busy ? <View style={styles.busy}><Text style={styles.busyText}>Cutting…</Text></View> : null}
+        {busy && !isVideo ? <View style={styles.busy}><Text style={styles.busyText}>Cutting…</Text></View> : null}
       </View>
 
       {/* Three rows of fixed height under the picture, so the picture never resizes when the tool changes. */}

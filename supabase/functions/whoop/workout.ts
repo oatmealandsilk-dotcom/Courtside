@@ -72,6 +72,11 @@ export function tzMinutes(s?: string | null): number | null {
   const m = /^([+-])([0-9]{2}):([0-9]{2})$/.exec(s);
   return m ? (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) : null;
 }
+/** The calendar day a moment fell on where the player was, by the offset WHOOP gives with it; UTC's when it gives none. */
+export function dayThere(at: string | number, offset?: string | null): string {
+  const t = typeof at === 'number' ? at : Date.parse(at);
+  return Number.isFinite(t) ? new Date(t + (tzMinutes(offset) ?? 0) * 60_000).toISOString().slice(0, 10) : String(at).slice(0, 10);
+}
 const ZONE_KEYS = ['zone_zero_milli', 'zone_one_milli', 'zone_two_milli', 'zone_three_milli', 'zone_four_milli', 'zone_five_milli'] as const;
 /**
  * WHOOP's six zone times as CourtSide's five, in whole minutes, easiest

@@ -1514,14 +1514,15 @@ export async function fetchGuestHome(): Promise<GuestData | null> {
     return {
       users: pages.flatMap((x) => x.users).filter((u) => (seen.has(u.id) ? false : (seen.add(u.id), true))),
       posts: feed?.posts ?? [], comments: feed?.comments ?? [], questions: threads?.questions ?? [], answers: [], coaches: coaching?.coaches ?? [],
-      more: feed?.more ?? false, moreThreads: threads?.moreThreads ?? false,
+      // (Undefined when its posts never came: whether there are more is not known.)
+      more: feed?.more, moreThreads: threads?.moreThreads ?? false,
       // Its posts never came (the threads did): the Feed says so, with Try again, not 'No posts yet'.
       ...(feed ? {} : { postsFailed: true }),
       // The Question of the week (169), when its author passes the guest rule; left as it was when the threads could not be had.
       ...(threads ? { pinned: threads.pinned ?? null } : {}),
     };
   }
-  const page = await fetchGuestFeedPage(null);
+  const page = (await fetchGuestFeedPage(null))!;
   const all = demoGuestThreads(null, null);
   const threads = all.slice(0, GUEST_THREADS);
   const shownAnswers = guestAnswers(threads.map((q) => q.id));
@@ -1587,9 +1588,9 @@ function guestAnswers(threadIds: ID[]): Answer[] {
   return [...kept.values()].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)).slice(0, 200).map((a) => ({ ...a, body: guestWords(a.body), votedBy: {} }));
 }
 
-/** The guest feed from `before` on (older posts), newest first. */
-export async function fetchGuestFeedPage(before: string | null): Promise<GuestData> {
-  if (supabase) return (await guestFeed(before, GUEST_PAGE)) ?? { users: [], posts: [], comments: [], questions: [], answers: [], coaches: [], more: false };
+/** The guest feed from `before` on (older posts), newest first. Null when it could not be read, which is not the end of it. */
+export async function fetchGuestFeedPage(before: string | null): Promise<GuestData | null> {
+  if (supabase) return guestFeed(before, GUEST_PAGE);
   // (The auto-tester's clips too, ?clips=1: their files are its own server's, not https.)
   const all = [...demoClips().filter((p) => guestShown(p.authorId)), ...posts.filter(demoGuestPost)].filter((p) => !before || Date.parse(p.createdAt) < Date.parse(before))
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
@@ -1750,18 +1751,21 @@ interface RawPlan {
  */
 export async function fetchAiPlan(context: string, profileHash: string): Promise<TrainingPlan | null> {
   if (!supabase) return null;
-  const { data, error } = await supabase.functions.invoke<{ plan?: RawPlan; error?: string }>('ai-coach', {
-    body: { mode: 'plan', context, profileHash },
-  });
-  if (error || !data?.plan?.days?.length) return null;
-  const raw = data.plan;
   const monday = new Date();
   monday.setHours(0, 0, 0, 0);
   monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+  const { data, error } = await supabase.functions.invoke<{ plan?: RawPlan; weekOf?: string; error?: string }>('ai-coach', {
+    // This phone's own Monday: by the server's clock (UTC) the week turns on Sunday evening in the US.
+    body: { mode: 'plan', context, profileHash, week: localDay(monday) },
+  });
+  if (error || !data?.plan?.days?.length) return null;
+  const raw = data.plan;
+  // The week it was written for, when the server says; this phone's week otherwise.
+  const week = data.weekOf && /^\d{4}-\d{2}-\d{2}$/.test(data.weekOf) ? new Date(`${data.weekOf}T00:00:00`) : monday;
   return {
     id: `ai-${profileHash}`,
     generatedAt: new Date().toISOString(),
-    weekOf: monday.toISOString(),
+    weekOf: week.toISOString(),
     headline: raw.headline,
     summary: raw.summary,
     focusAreas: raw.focusAreas ?? [],

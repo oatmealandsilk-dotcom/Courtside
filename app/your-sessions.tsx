@@ -35,7 +35,8 @@ import { useTennisFlags } from '@/features/activity/useTennisFlags';
 import { askWithSharing, formatDistance, isTennisActivity, workoutIcon, WORKOUTS_ASK } from '@/features/activity/workouts';
 import { consentLine, onConnect } from '@/features/activity/autoLogSharing';
 import { appleHealthAvailable } from '@/features/health/appleHealth';
-import { computeStats, localDay } from '@/features/practice/stats';
+import { computeStats, localDay, previous } from '@/features/practice/stats';
+import { usePostsOf } from '@/features/posts/useLoads';
 import { lastWeekStart, showWeekCard, weekRange, weekRecap } from '@/features/recap/recap';
 import { putRecapAway as storeRecapAway, readRecapAway, recapAwayKnown } from '@/features/recap/recapAway';
 import { computeRecords, RECORD_ICON, recordSessionIds, weekStart } from '@/features/records/records';
@@ -43,6 +44,7 @@ import { useMonthLook } from '@/features/players/month/monthLook';
 import { confirm } from '@/lib/confirm';
 import { goBack } from '@/lib/goBack';
 import { useArrived } from '@/lib/useArrived';
+import { useStillLoading } from '@/lib/useStillLoading';
 import { usePressV2 } from '@/features/navigation/pressV2';
 import { duration } from '@/lib/format';
 import { useApp } from '@/store/AppContext';
@@ -117,7 +119,9 @@ function weekLabel(start: string, now = new Date()): string {
 export default function YourSessions() {
   const styles = useThemedStyles(styleDefinitions);
   const monthLook = useMonthLook();
-  const { currentUserId, sessions, detectedActivities, posts, stories, sessionTags, users, actions, integrations } = useApp();
+  const { currentUserId, sessions, detectedActivities, posts, stories, sessionTags, users, actions, integrations, partnerStreaks, ready, snapshotShown } = useApp();
+  // Opened by its own address, the app holds only the newest few of your posts, and a streak counts them all.
+  usePostsOf(currentUserId);
   const flags = useTennisFlags();
   const apple = integrations.find((i) => i.provider === 'apple-health');
   // Past workouts (Oct 5): once every workout is switched on and Apple Health reads them (their own yes
@@ -268,7 +272,7 @@ export default function YourSessions() {
   };
 
   // Flyby (Oct 5): today's and yesterday's sessions played at a court carry "3 others here today".
-  const flybyDays = [localDay(new Date()), localDay(Date.now() - 86_400_000)];
+  const flybyDays = [localDay(new Date()), previous(localDay(new Date()))];
 
   // The page's cards wear the Share card's cream (Oct 6, owner: "those are better than green"), read from the live theme.
   const { theme } = useTheme();
@@ -313,6 +317,22 @@ export default function YourSessions() {
     </Pressable>
   ) : null;
 
+  /*
+   * Opened from a link, your streaks with partners come a moment after the page, and the lists under them were pushed
+   * down 110 px as you started to read. Opened that way, the lists wait for them (under a second: they may never come),
+   * then fade in where they stay. Opened inside the app, everything is there on the first frame, as before.
+   */
+  const stillLoading = useStillLoading();
+  const [fromLink] = useState(() => !ready);
+  const accountHere = !stillLoading || snapshotShown;
+  const [waitedOut, setWaitedOut] = useState(false);
+  useEffect(() => {
+    if (!fromLink || !accountHere) return undefined;
+    const t = setTimeout(() => setWaitedOut(true), 900);
+    return () => clearTimeout(t);
+  }, [fromLink, accountHere]);
+  const listsNow = !fromLink || !monthLook.mine || (accountHere && partnerStreaks !== null) || waitedOut;
+
   const todo = taggedYou.length + waiting.length;
   // Whether the summary missed the first frame: then (only then) it fades in when it comes.
   const summaryLate = useRef(false);
@@ -348,6 +368,8 @@ export default function YourSessions() {
           </View>
         ) : null}
       </Collapse>
+      {listsNow ? (
+      <Reanimated.View entering={fromLink ? FadeIn.duration(220) : undefined}>
       {/* Your weekly streaks with hitting partners, here now the Tennis profile is your month (Dec 14, monthLook). */}
       {monthLook.mine ? <PartnerStreaksBox head={<Text accessibilityRole="header" style={styles.sectionTitle}>Partner streaks</Text>} wrap={(rows) => <PlainRows>{rows}</PlainRows>} /> : null}
       {!waiting.length && !groups.length && !taggedYou.length ? (
@@ -472,6 +494,8 @@ export default function YourSessions() {
         </Pressable>
       ) : null}
       {allBuilt && offerOn && currentUserId ? <WorkoutsOffer me={currentUserId} /> : null}
+      </Reanimated.View>
+      ) : null}
     </Screen>
   );
 }
@@ -536,7 +560,7 @@ function WorkoutsOffer({ me }: { me: string }) {
         <Pressable accessibilityRole="button" accessibilityLabel="Not now" disabled={busy} hitSlop={8} onPress={later} style={({ pressed }) => [styles.offerLater, pressed && styles.pressed]}>
           <Text style={styles.offerLaterText}>Not now</Text>
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Turn on every workout from Apple Health" accessibilityState={{ busy, disabled: busy }} disabled={busy} onPress={turnOn} style={({ pressed }) => [styles.action, styles.offerOn, pressed && styles.pressed]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Turn on every workout from Apple Health" accessibilityState={{ busy, disabled: busy }} disabled={busy} hitSlop={8} onPress={turnOn} style={({ pressed }) => [styles.action, styles.offerOn, pressed && styles.pressed]}>
           {busy ? <ActivityIndicator size="small" color={colors.textMuted} /> : <Text style={styles.actionText}>Turn on</Text>}
         </Pressable>
       </View>

@@ -116,7 +116,7 @@ export default function Archive() {
 
   const archivedPosts = (
     <Section key="posts" id="posts" places={places} active={!instantsOn || tab === 'posts'}>
-      <Text style={styles.note}>Archived posts leave your profile and the feed, and keep their likes and comments. Only you can see this.</Text>
+      <Text style={[styles.note, !instantsOn && styles.noteFirst]}>Archived posts leave your profile and the feed, and keep their likes and comments. Only you can see this.</Text>
       {/* A post put back folds away; the list stays until the last one has. */}
       <Fold open={!!myPosts.length}>
         <View style={styles.list}>
@@ -269,7 +269,9 @@ const styleDefinitions = StyleSheet.create({
   tabCountOn: { color: colors.brand },
   tabLine: { position: 'absolute', left: 0, bottom: -1, height: 2, backgroundColor: colors.brand, borderRadius: 1 },
   section: { paddingHorizontal: spacing.lg },
-  note: { ...typography.small, color: colors.textFaint, lineHeight: 19, paddingVertical: spacing.md },
+  note: { ...typography.small, color: colors.textMuted, lineHeight: 19, paddingVertical: spacing.md },
+  // Straight under the title (no switch between them): where every settings page's line sits.
+  noteFirst: { paddingTop: 0 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
   storyTile: { borderRadius: radius.sm, overflow: 'hidden', backgroundColor: colors.surfaceAlt, justifyContent: 'flex-end', padding: 8 },
   pressed: { opacity: PRESS_DIM },

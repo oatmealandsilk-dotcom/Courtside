@@ -34,11 +34,11 @@ const TOPICS = Object.keys(TOPIC_META) as QuestionTopic[];
  */
 export default function Ask() {
   const styles = useThemedStyles(styleDefinitions);
-  const { actions } = useApp();
+  const { actions, currentUserId } = useApp();
   // On Clean the white boxes all but vanished on the white sheet: a thin outline there only (Nov 3).
   const edged = useTheme().theme === 'clean';
   // A thread that didn't post comes back already typed (its toast's "Post again").
-  const [unsent] = useState(peekUnsentThread);
+  const [unsent] = useState(() => peekUnsentThread(currentUserId));
   useEffect(() => { clearUnsentThread(); }, []);
   const [title, setTitle] = useState(unsent?.title ?? '');
   const [body, setBody] = useState(unsent?.body ?? '');
@@ -54,7 +54,7 @@ export default function Ask() {
   const pollOk = !poll || poll.filter((o) => o.trim()).length >= 2;
   // A photo or video with the thread (owner, Dec 22: "I think u should be able to add video to discussion thread" /
   // "Or picture"), one of either, from this device; addQuestion uploads it before the thread is saved.
-  const [media, setMedia] = useState<Question['media'] | null>(null);
+  const [media, setMedia] = useState<Question['media'] | null>(unsent?.media ?? null);
   const [picking, setPicking] = useState<'photo' | 'video' | null>(null);
   const pick = async (kind: 'photo' | 'video') => {
     if (picking) return;

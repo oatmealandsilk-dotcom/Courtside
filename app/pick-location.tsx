@@ -15,7 +15,7 @@ import { takePlacePicker } from '@/features/places/picker';
 import { recentPlaces, rememberPlace, sameCourtPlace, warmRecentPlaces, type RecentPlace } from '@/features/places/recents';
 import { courtRows, fetchCourts, peekCourts, searchCourtsByName, type Court, type CourtRow } from '@/features/players/courts';
 import { formatMiles, milesBetween } from '@/features/players/geo';
-import { searchPlacesLocal, searchPlacesRemote, townAt, type PlaceHit } from '@/features/places/search';
+import { regionsAgree, searchPlacesLocal, searchPlacesRemote, townAt, type PlaceHit } from '@/features/places/search';
 import { homeFor, placeFor, type LatLng } from '@/features/players/positions';
 import { plain, startsWord } from '@/features/search/words';
 import { useApp } from '@/store/AppContext';
@@ -206,7 +206,7 @@ export default function PickLocation() {
     if (!words.length) return [];
     // A place that is one of the courts listed is already there, as the court.
     const seen = new Set<string>(typedCourts.map((r) => plain(r.c.name)));
-    const titles = new Set<string>();
+    const kept: PlaceHit[] = [];
     return [
       // A stand-in answer from a shorter search keeps only what still matches every word, from the start of a word.
       ...remote.filter((h) => words.every((w) => startsWord(plain(`${h.title} ${h.sub}`), w))).slice(0, 8),
@@ -214,9 +214,11 @@ export default function PickLocation() {
     ].filter((h) => {
       const title = plain(h.title);
       const value = plain(h.value);
-      if (seen.has(value) || seen.has(title) || titles.has(title)) return false;
+      // The built-in "Raleigh, NC" is the world's "Raleigh, North Carolina"; two towns of one name each stay, with their state.
+      const again = (k: PlaceHit) => plain(k.title) === title && (plain(k.sub) === plain(h.sub) || (local.includes(h) && regionsAgree(`${title}, ${k.sub}`, h.value)));
+      if (seen.has(value) || seen.has(title) || kept.some(again)) return false;
       seen.add(value);
-      titles.add(title);
+      kept.push(h);
       return true;
     });
   }, [remote, local, words, typedCourts]);

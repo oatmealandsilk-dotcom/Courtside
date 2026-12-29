@@ -14,6 +14,7 @@ import { shareOutside } from '@/lib/shareOutside';
 import { downloadMedia } from '@/lib/downloadMedia';
 import { goBack, goHome } from '@/lib/goBack';
 import { isDesktopBrowser } from '@/lib/browserDevice';
+import { usePopUpFocus } from '@/lib/popUpFocus';
 import { colors, font, pageIsDark, radius, spacing, typography, buttonShape } from '@/theme';
 import { shareLink } from '@/lib/shareLink';
 import { postShareText } from '@/features/share/shareText';
@@ -37,6 +38,7 @@ import type { Post, Story } from '@/data/types';
 import { autoLogPage } from '@/features/activity/autoLogPage';
 import { addPhotoPage } from '@/features/posts/addPhotos';
 import { canAddPhotos } from '@/features/posts/postMedia';
+import { reelIdsOf } from '@/features/feed/reelHandOver';
 import { corner } from '@/theme/look';
 import { InkButton, PlainActions, TextAction, plainFoot, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
@@ -198,8 +200,14 @@ export default function PostMenu() {
     const leaveTheirFeed = takenAway && !!author && under?.name === 'posts/[userId]' && (under.params as { userId?: string } | undefined)?.userId === author.id && router.canDismiss();
     // The post's own page (from a notification or a link), and the post just deleted, reported or its author blocked:
     // nothing is left on it but "not available", so it goes too. Opened cold, with no page under that one, Home instead.
-    const itsPage = !isHit && (deleted.current || takenAway) && under?.name === 'post/[id]' && (under.params as { id?: string } | undefined)?.id === id;
-    const leave = itsPage && routes.length < 3 ? goHome : itsPage || leaveTheirFeed ? () => router.dismiss(2) : () => goBack('/');
+    // Its author blocked from another of their posts, further down that page: the same.
+    const pageOf = under?.name === 'post/[id]' ? (under.params as { id?: string } | undefined)?.id : undefined;
+    const itsPage = !isHit && !!pageOf && (((deleted.current || takenAway) && pageOf === id) || (blockedHere.current && !!author && posts.find((p) => p.id === pageOf)?.authorId === author.id));
+    // The full-screen clips, when the one taken away was the last of them: only an empty page is left, so it goes the same way.
+    const reel = !isHit && (deleted.current || takenAway) && under?.name === 'reel' ? reelIdsOf(under.key) : undefined;
+    const reelEmpty = !!reel && !posts.some((p) => p.id !== id && reel.includes(p.id) && !(blockedHere.current && p.authorId === author?.id));
+    const itGoes = itsPage || reelEmpty;
+    const leave = itGoes && routes.length < 3 ? goHome : itGoes || leaveTheirFeed ? () => router.dismiss(2) : () => goBack('/');
     const away = Animated.timing(rise, { toValue: 1, duration: card ? 150 : SHEET_CLOSE_MS, easing: Easing.bezier(...SHEET_CLOSE_CURVE), useNativeDriver: true });
     // The card goes a little before the dim behind it: the page waits for both.
     (card ? Animated.parallel([away, Animated.delay(SHEET_DIM_OUT_MS)]) : away).start(leave);
@@ -209,6 +217,9 @@ export default function PostMenu() {
   // Android's Back: the same slide down as a tap outside or a pull on the grabber, rather than the
   // menu vanishing in one frame (as every other sheet does, DragSheet).
   useAndroidBack(() => { closeRef.current(); return true; });
+  // A keyboard on a computer: Tab stays in the card, and the focus goes back to the "…" that opened it.
+  const sheetEl = useRef<unknown>(null);
+  usePopUpFocus(sheetEl, { into: card, keep: card });
   // Escape in a browser: the same close, seen, rather than the shell's plain step back (as DragSheet's web twin).
   useEffect(() => {
     if (Platform.OS !== 'web') return undefined;
@@ -612,6 +623,7 @@ export default function PostMenu() {
       {/* onPress too: a browser runs onPressIn for a quick tap only when there is one (as in Tappable). close() runs once. */}
       <Pressable accessibilityRole="button" accessibilityLabel="Close menu" onPressIn={() => { if (!justOpened()) close(); }} onPress={() => { if (!justOpened()) close(); }} style={StyleSheet.absoluteFill} />
       <Animated.View
+        ref={sheetEl as never}
         {...sheetPan.panHandlers}
         onLayout={(e) => { const h = Math.ceil(e.nativeEvent.layout.height); if (h > 0) setSheetH((was) => (Math.abs(was - (h + 24)) > 32 ? h + 24 : was)); }}
         style={[

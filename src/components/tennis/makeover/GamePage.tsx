@@ -55,7 +55,7 @@ export function GamePage({ user }: { user: User }) {
         ) : <EmptyAsk text="Say how you play, so players know what to expect: your style, hand and favourite court." action="Add" spoken="Add how you play" onPress={go(EDIT_PROFILE)} />}
       </Section>
 
-      <Section title="Your record" line={rec.played ? `Every match you have logged` : undefined} action={rec.played ? { label: 'See all', spoken: 'See all your matches', onPress: go('/your-sessions') } : undefined}>
+      <Section title="Your record" line={rec.played ? 'Every match with a result' : undefined} action={rec.played ? { label: 'See all', spoken: 'See all your matches', onPress: go('/your-sessions') } : undefined}>
         {rec.played ? (
           <>
             <View style={styles.recordRow}>
@@ -71,7 +71,7 @@ export function GamePage({ user }: { user: User }) {
               </View>
             ) : null}
           </>
-        ) : <EmptyAsk text="No matches yet. Log a match and your wins and losses start here." action="Log a match" onPress={() => router.push('/log-session')} />}
+        ) : <EmptyAsk text={user.stats.matchesPlayed ? 'No results yet. Log a match and who won, and your wins and losses start here.' : 'No matches yet. Log a match and your wins and losses start here.'} action="Log a match" onPress={() => router.push('/log-session')} />}
       </Section>
 
       <Section title="Time on court">

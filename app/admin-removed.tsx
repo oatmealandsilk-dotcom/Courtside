@@ -73,7 +73,9 @@ export default function AdminRemoved() {
     setItems(got === null ? 'failed' : got === 'not_ready' ? got : got.filter((x) => !restored.current.has(`${x.kind}:${x.id}`)));
   }, [actions]);
   // Again each time the page comes back into view (after a take-down elsewhere, say).
-  useFocusEffect(useCallback(() => { void load(); }, [load]));
+  // Asked once the account is in (the page opened by its address): before that there is nobody to answer.
+  const isAdmin = !!currentUser?.isAdmin;
+  useFocusEffect(useCallback(() => { if (isAdmin) void load(); }, [isAdmin, load]));
 
   if (!currentUser?.isAdmin) {
     return <AdminsOnly title="Removed" />;

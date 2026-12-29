@@ -166,7 +166,8 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
       if (!utrLink.trim() && !ntrpLink.trim()) p.rating = 'Add a link to your UTR profile or your USTA rating page, at least one.';
     }
     if (page === 2) {
-      if (yearsNumber <= 0) p.years = 'How many years you have coached, as a number.';
+      // Past 70 it is a year ("since 2010"), and more than a coach's page takes.
+      if (yearsNumber <= 0 || yearsNumber > 70) p.years = 'How many years you have coached, as a number.';
       if (certifications.trim().length < 2) p.certifications = 'Your certifications, or “none yet”.';
       if (!specialties.length) p.specialties = 'Pick at least one thing you coach.';
     }

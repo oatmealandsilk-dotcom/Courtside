@@ -96,7 +96,7 @@ function UserProfile() {
   const tennisWash = oldTennis && between !== 'mid1' && between !== 'mid2' ? oldTennis : softWash;
   const tennisEdge = tennisCardEdge && between !== 'mid1' && between !== 'mid2';
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { users, posts, coaches, currentUser, currentUserId, followingIds, followEdges, followRequests, mutedIds, blockedIds, blockedMeIds, alertIds, actions } = useApp();
+  const { users, posts, coaches, currentUser, currentUserId, followingIds, followEdges, followRequests, mutedIds, blockedIds, blockedMeIds, actions } = useApp();
   const person = usePerson(id);
   // Their posts come in when their profile is opened, so the grid and the
   // counts are whole however old the posts are.
@@ -257,7 +257,6 @@ function UserProfile() {
   const requested = !!currentUserId && followRequests.some((r) => r.fromId === currentUserId && r.toId === user.id);
   const muted = mutedIds.includes(user.id);
   const blocked = blockedIds.includes(user.id);
-  const alerts = alertIds.includes(user.id);
   const coach = coaches.find((c) => c.userId === user.id);
   // What a private account keeps behind the door until they say yes.
   const locked = !!user.isPrivate && !isMe && !following;
@@ -265,13 +264,14 @@ function UserProfile() {
   const profile = user.profile;
 
   // One word, as on every app: a private account's Follow sends an ask, and the button then says so (QuickFollowArea).
-  const followLabel = following ? 'Following' : requested ? 'Requested' : 'Follow';
-  // Unblock, notifications and mute announce themselves, in a toast with Undo.
+  // Someone who follows you: Follow back, as Search, Find players and the map's card say.
+  const followsYou = !!currentUserId && followEdges.some((e) => e.followerId === user.id && e.followingId === currentUserId);
+  const followLabel = following ? 'Following' : requested ? 'Requested' : followsYou ? 'Follow back' : 'Follow';
+  // Unblock and mute announce themselves, in a toast with Undo.
   const menu: { icon: keyof typeof Ionicons.glyphMap; label: string; danger?: boolean; onPress: () => void }[] = blocked
     ? [{ icon: 'checkmark-circle-outline', label: 'Unblock', onPress: () => actions.toggleBlock(user.id) }]
     : [
         { icon: following ? 'person-remove-outline' : 'person-add-outline', label: following ? 'Unfollow' : requested ? 'Cancel request' : followLabel, onPress: following ? () => confirmUnfollow(user, () => actions.toggleFollow(user.id), true) : () => actions.toggleFollow(user.id) },
-        { icon: alerts ? 'notifications-off-outline' : 'notifications-outline', label: alerts ? 'Turn off notifications' : 'Turn on notifications', onPress: () => actions.toggleAlerts(user.id) },
         // Instagram's two: their profile into any of your chats, or them into one of your groups. Each opens its sheet once this menu has gone.
         { icon: 'paper-plane-outline', label: 'Send profile…', onPress: () => afterMenu(() => router.push({ pathname: '/share', params: { kind: 'profile', id: user.id } })) },
         { icon: 'people-outline', label: 'Add to group…', onPress: () => afterMenu(() => router.push({ pathname: '/pick-group', params: { user: user.id } })) },
@@ -360,7 +360,7 @@ function UserProfile() {
           <View style={styles.buttons}>
             <View style={{ flex: 1 }}>
               {/* Dec 22 polish: as tall as your own profile's Edit profile and Share (tallButton there), so the two pages share one row. */}
-              <Button label={quick.shown === 'following' ? 'Following' : quick.shown === 'requested' ? 'Requested' : 'Follow'} variant={quick.shown !== 'none' ? 'secondary' : 'primary'} onPress={quick.press} full size="sm" style={tallButton} />
+              <Button label={quick.shown === 'following' ? 'Following' : quick.shown === 'requested' ? 'Requested' : followsYou ? 'Follow back' : 'Follow'} variant={quick.shown !== 'none' ? 'secondary' : 'primary'} onPress={quick.press} full size="sm" style={tallButton} />
             </View>
             <View style={{ flex: 1 }}>
               {/* Locked, it asks the server again first (they may have followed you

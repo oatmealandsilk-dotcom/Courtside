@@ -60,7 +60,8 @@ export function AskPage({ count, step, hello, title, lead, onBack, behind, bleed
       <View style={styles.root}>
         {behind && top && footTall ? behind(top, footTall) : null}
         <AskGlow />
-        <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        {/* Android (edge to edge) does not shrink the page for the keyboard either, so it makes the room as an iPhone does. */}
+        <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'web' ? undefined : 'padding'}>
           <View onLayout={(e) => setBarTall(Math.round(e.nativeEvent.layout.height))} style={[styles.bar, { paddingTop: space.header - spacing.sm }]}>
             <View style={styles.side}>
               {onBack ? (

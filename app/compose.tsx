@@ -1065,7 +1065,7 @@ function Compose() {
     const first = (id: ID) => { const u = users.find((x) => x.id === id); return u ? firstName(u.name) : 'They'; };
     void actions.setSessionPlayers(peopleLog.id, whoPlayers).then((refused) => {
       for (const r of refused) showToast({ title: `${first(r.id)} wasn’t tagged`, body: r.why, icon: 'pricetag-outline' });
-    }).catch(() => undefined);
+    }).catch(() => showToast({ title: 'Who played didn’t save', body: 'Check your connection and try again.', icon: 'alert-circle-outline' }));
   };
   const added = !!body.trim() || titleText !== null || !!media;
   // One of Save privately and Post session at a time, held from the first tap
@@ -1511,8 +1511,8 @@ function Compose() {
     setAlbum((was) => was.filter((_, k) => k !== index - 1));
   };
   // Its +: straight to your photos and videos (a post's) for as many as are left of the ten. On a phone, one library at a
-  // time and the app's ring in the + while what was picked is got ready, as a first pick has (fetchMedia); a
-  // browser's file box holds the page by itself and converts nothing.
+  // time and the app's ring in the + while what was picked is got ready, as a first pick has (fetchMedia); in a
+  // browser the ring is there while several files are read (videos take a moment each).
   const [adding, setAdding] = useState(false);
   const mediaNow = useRef(media);
   mediaNow.current = media;
@@ -1523,10 +1523,12 @@ function Compose() {
     if (phone) picking.current = true;
     const hold = phone ? setTimeout(() => setAdding(true), 600) : null;
     const forPick = pickNo.current;
-    pickPostMedia(room, { photosOnly: mode !== 'post' })
+    pickPostMedia(room, { photosOnly: mode !== 'post', onReading: phone ? undefined : () => setAdding(true) })
       .then((list) => {
         // Videos too on a post (Dec 22), each with the still it is shown by.
         const photos = (list ?? []).filter((m) => !!m.uri && (m.kind === 'photo' || (mode === 'post' && !!m.thumbnailUrl)));
+        // Said here too, as a first pick says it (pickMany).
+        if (list && photos.length < list.length && pickNo.current === forPick) showToast({ title: 'A video was left out', body: mode === 'post' ? 'Its picture could not be read here. Try adding it again.' : 'Only photos can be added here.', icon: 'images-outline' });
         // Something else picked while these were being got ready: they were for the photo before it.
         if (!photos.length || pickNo.current !== forPick) return;
         photos.forEach(addToBank);
@@ -1536,10 +1538,10 @@ function Compose() {
       })
       .catch((err) => showToast({ title: 'Couldn’t add those', body: err instanceof Error ? err.message : String(err), icon: 'alert' }))
       .finally(() => {
+        setAdding(false);
         if (!hold) return;
         clearTimeout(hold);
         picking.current = false;
-        setAdding(false);
       });
   };
   // Photos picked and not on the page yet: getting several ready takes the phone seconds, and a Post tapped meanwhile
@@ -1814,6 +1816,8 @@ function Compose() {
       // "Trim or edit" on one already chosen (returning) keeps it as it was.
       if (opened || liveOnly) { if (!returning) { setMedia(null); setPicked(null); setAlbum([]); } setStage('form'); return; }
       if (params.mode === 'story') { setStage('library'); return; }
+      // The + menu's Post: the photo was picked on the post's own page, so back is that page, its words kept.
+      if (steps && mode === 'post') { setMedia(null); setPicked(null); setEdit({}); setAlbum([]); setStage('form'); return; }
       setStage('choose');
       // Picking again starts the carousel again too.
       setAlbum([]);

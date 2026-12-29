@@ -13,7 +13,7 @@ import { colors, font, radius, spacing, typography } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { RisingSheet, SheetGrabber } from '@/components/RisingSheet';
 import { useModalSheetBottom } from '@/lib/modalSheet';
-import { AUDIENCES, EVERYONE_FRIENDS_LINE } from './audience';
+import { AUDIENCES, EVERYONE_FRIENDS_LINE, INVITE_FIRST_FRIENDS_LINE } from './audience';
 
 /*
  * "Who sees it" on the hit form (migration 76): one quiet row in the sheet's
@@ -27,10 +27,10 @@ import { AUDIENCES, EVERYONE_FRIENDS_LINE } from './audience';
 
 export const HIT_INVITE_MAX = 20;
 
-/** An answer's name, as the row and the menu say it. For a teen (`forFriends`), "Everyone" is their followers, and says so (the stored answer stays 'everyone'). */
-export const nameOf = (v: HitAudience, forFriends = false) => (forFriends && v === 'everyone' ? 'Followers' : AUDIENCES.find((o) => o.value === v)!.title);
-/** `forFriends`: the poster is not known to be an adult, so "Everyone" reaches only their followers and says so. */
-const lineOf = (v: HitAudience, forFriends: boolean) => (forFriends && v === 'everyone' ? EVERYONE_FRIENDS_LINE : AUDIENCES.find((o) => o.value === v)!.line);
+/** An answer's name, as the row and the menu say it. For a teen (`forFriends`), "Everyone" is the friends who follow them back, and says so (the stored answer stays 'everyone'). */
+export const nameOf = (v: HitAudience, forFriends = false) => (forFriends && v === 'everyone' ? 'Friends' : AUDIENCES.find((o) => o.value === v)!.title);
+/** `forFriends`: the poster is not known to be an adult, so "Everyone" reaches only the friends who follow them back and says so. */
+const lineOf = (v: HitAudience, forFriends: boolean) => (forFriends && v === 'everyone' ? EVERYONE_FRIENDS_LINE : forFriends && v === 'invite_first' ? INVITE_FIRST_FRIENDS_LINE : AUDIENCES.find((o) => o.value === v)!.line);
 
 /**
  * The small menu the row opens: the phone's own bottom sheet, a small title

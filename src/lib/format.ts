@@ -22,6 +22,19 @@ export const tightClock = (words: string): string => words.replace(/[\s\u202f\u0
 /** The clock times inside a sentence the server wrote ("today at 7:00 AM · Alder Park"), the app's way: "today at 7:00am · Alder Park". Nothing else in it changes. */
 export const tightTimes = (words: string): string => words.replace(/(\d{1,2}:\d{2})[\s\u202f\u00a0]?([AP])M\b/g, (_, t: string, m: string) => `${t}${m.toLowerCase()}m`);
 
+/**
+ * "today" or "tomorrow" in a hit's words as they were kept (hit_when, "tomorrow at 9:00 AM · Alder Park"), named by its
+ * day once read on another day than it was written: "Tuesday at 9:00 AM · Alder Park". Nothing else in it changes.
+ */
+export function dayThen(words: string, writtenAt: string, now: Date = new Date()): string {
+  const d = new Date(writtenAt);
+  if (d.toDateString() === now.toDateString()) return words;
+  return words.replace(/\b(today|tomorrow)(?= at \d| anytime)/, (day) => {
+    const on = new Date(d.getFullYear(), d.getMonth(), d.getDate() + (day === 'tomorrow' ? 1 : 0));
+    return on.toLocaleDateString('en-US', { weekday: 'long' });
+  });
+}
+
 export const CLOCK_TIME: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' };
 const keptFormats = new Map<Intl.DateTimeFormatOptions, Intl.DateTimeFormat>();
 let keptZone: number | null = null;
@@ -121,7 +134,8 @@ export function chatStampParts(iso: string, now: Date = new Date()): { day: stri
 
 export function compactNumber(value: number): string {
   if (value < 1000) return String(value);
-  if (value < 1_000_000) return `${(value / 1000).toFixed(value < 10_000 ? 1 : 0)}k`;
+  // By what it rounds to: 9,950 is "10k", never "10.0k", and 999,500 is "1.0m", never "1000k".
+  if (value < 999_500) return `${(value / 1000).toFixed(value < 9_950 ? 1 : 0)}k`;
   return `${(value / 1_000_000).toFixed(1)}m`;
 }
 
@@ -171,7 +185,8 @@ export function formatDate(iso: string): string {
 export function timeLeft(expiresIso: string, now: Date = new Date()): string {
   const diff = new Date(expiresIso).getTime() - now.getTime();
   if (diff <= 60_000) return 'ending';
-  if (diff < 3_600_000) return `${Math.ceil(diff / 60_000)}m left`;
+  const minutes = Math.ceil(diff / 60_000);
+  if (minutes < 60) return `${minutes}m left`;
   return `${Math.ceil(diff / 3_600_000)}h left`;
 }
 

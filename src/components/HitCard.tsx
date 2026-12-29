@@ -8,7 +8,7 @@ import { SwipePressable } from '@/components/SwipePressable';
 import { TipBubble } from '@/components/TipBubble';
 import { Avatar } from '@/components/ui';
 import type { HitRequest } from '@/data/types';
-import { audienceLine, joinedCount, spotsFor, spotsWords } from '@/features/hits/audience';
+import { audienceLine, hitPlayed, joinedCount, spotsFor, spotsWords } from '@/features/hits/audience';
 import { canEditHit } from '@/features/hits/editHit';
 import { FLEXIBLE_COURT, isFlexibleHit, placeLabel } from '@/features/hits/flexible';
 import { FORMAT_LABEL, hitCalled, hitDay, hitTimeParts, levelText } from '@/features/hits/format';
@@ -18,6 +18,7 @@ import { repeatWords } from '@/features/hits/repeat';
 import { useJoinHere } from '@/features/hits/useJoinHere';
 import { useShownAt } from '@/features/navigation/shownAt';
 import { usePaneRested } from '@/features/navigation/usePaneRested';
+import { notKnownAdult } from '@/features/players/age';
 import { openCourt } from '@/features/players/courtLink';
 import { formatMiles, formatSpotMiles } from '@/features/players/geo';
 import { tipWaiting, useTip } from '@/features/tips/tips';
@@ -57,12 +58,15 @@ export function HitCard({ hit, miles, tip, tipReady: listReady = false, tipAt, r
   const styles = useThemedStyles(styleDefinitions);
   const rested = usePaneRested(!!tip && restKey !== undefined, restKey);
   const tipReady = listReady && (restKey === undefined || rested);
-  const { users, currentUserId, blockedIds, blockedMeIds, feedGroups } = useApp();
+  const { users, conversations, currentUserId, currentUser, blockedIds, blockedMeIds, feedGroups } = useApp();
   const cardRef = useRef<View>(null);
   const { busy, join } = useJoinHere(hit);
   const author = users.find((u) => u.id === hit.authorId);
   const first = author?.name.split(' ')[0];
   const mine = hit.authorId === currentUserId;
+  // Your own hit's chat, while you are in it: you can leave the chat and the hit stays up.
+  const myChat = mine && !!hit.conversationId && conversations.some((c) => c.id === hit.conversationId);
+  const played = hitPlayed(hit);
   const inIt = !!currentUserId && hit.joinedIds.includes(currentUserId);
   // Never someone blocked either way (Oct 27 audit #4; the server leaves them out too, migration 191). You first.
   const joined = hit.joinedIds.filter((id) => !blockedIds.includes(id) && !blockedMeIds.includes(id))
@@ -74,7 +78,8 @@ export function HitCard({ hit, miles, tip, tipReady: listReady = false, tipAt, r
   // For one group alone (features/hits/groupHit): who can join, and for anyone else the way into the group where I'm in would be.
   const barred = groupBars(hit, currentUserId, feedGroups);
   const wayIn = barred ? groupWayIn(hit) : null;
-  const limits = [groupLine(hit), audienceLine(hit, currentUserId)].filter((w): w is string => !!w);
+  // Not known to be an adult: your hits reach only friends (features/hits/visible), and their words say so.
+  const limits = [groupLine(hit), audienceLine(hit, currentUserId, !!currentUser && notKnownAdult(currentUser))].filter((w): w is string => !!w);
   const [time, half] = hitTimeParts(hit.startsAt);
   // The names behind the faces: "with Marcus and Sam". A hit with no name says whose it is already ("Doubles with Marcus"), so only who else: "Sam is in".
   // People this account is not shown are counted, never named.
@@ -120,10 +125,10 @@ export function HitCard({ hit, miles, tip, tipReady: listReady = false, tipAt, r
   const chat = hit.conversationId;
   const openChat = () => { if (chat) openOrReturn(`/messages/${chat}`, isChatOf(chat)); };
   const action = mine
-    ? chat ? button('Chat', openChat, { a11y: 'Chat with who’s in' })
+    ? myChat ? button('Chat', openChat, { a11y: 'Chat with who’s in' })
       : canEditHit(hit, currentUserId) ? button('Edit', () => router.push({ pathname: '/edit-hit', params: { id: hit.id } }), { a11y: 'Edit this hit' }) : null
     : inIt ? (chat ? button('Chat', openChat, { a11y: 'You’re in. Open the hit’s chat' }) : null)
-      : full ? null
+      : full || played ? null
         : barred ? (wayIn ? button(wayIn.label, () => router.push(wayIn.href), { a11y: `${wayIn.label}: ${hit.forGroup?.name ?? 'the group'}. Only its members can join this hit` }) : null)
           : button(busy ? 'Joining…' : 'I’m in', () => { void join(); }, { ink: true, off: busy });
 
@@ -147,7 +152,7 @@ export function HitCard({ hit, miles, tip, tipReady: listReady = false, tipAt, r
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.facts} numberOfLines={2}>{facts}</Text>
         {limits.map((w) => <Text key={w} maxFontSizeMultiplier={TextScale.CARD} style={styles.limit}>{w}</Text>)}
         {/* The list's tip, if this card carries it: just above the foot, pointing down at I'm in, or at the room left on the hit you just posted. */}
-        {tip && (tip === 'hit-posted' ? mine && joinedCount(hit) === 0 : !mine && !inIt && !full && !barred) ? <View style={styles.tip}><CardTip tip={tip} ready={tipReady} at={tipAt} cardRef={cardRef} /></View> : null}
+        {tip && (tip === 'hit-posted' ? mine && joinedCount(hit) === 0 : !mine && !inIt && !full && !barred && !played) ? <View style={styles.tip}><CardTip tip={tip} ready={tipReady} at={tipAt} cardRef={cardRef} /></View> : null}
         {/* The way into a group is a longer button: too narrow for both, it takes a line of its own. */}
         <View style={[styles.foot, !!wayIn && styles.footWrap, fill && styles.footFill]}>
           <View style={styles.room}>

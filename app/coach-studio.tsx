@@ -288,8 +288,8 @@ export default function CoachStudio() {
       <Text style={styles.editorTitle}>{editing ? 'Edit service' : 'New service'}</Text>
       <Text style={styles.label}>Kind</Text>
       <View style={styles.chips}>{(KINDS.includes(draft.kind) ? KINDS : [...KINDS, draft.kind]).map((k) => <Chip key={k} label={KIND_LABEL[k]} selected={draft.kind === k} onPress={() => setDraft({ ...draft, kind: k })} />)}</View>
-      <Field well label="Title" value={draft.title} onChangeText={(v) => setDraft({ ...draft, title: v })} />
-      <Field well label="What the player gets" value={draft.description} onChangeText={(v) => setDraft({ ...draft, description: v })} multiline minHeight={80} />
+      <Field well label="Title" value={draft.title} onChangeText={(v) => setDraft({ ...draft, title: v })} maxLength={80} />
+      <Field well label="What the player gets" value={draft.description} onChangeText={(v) => setDraft({ ...draft, description: v })} multiline minHeight={80} maxLength={600} />
       <View style={styles.priceRow}>
         <View style={styles.priceBox}><Field well label="Price ($)" value={draft.price} onChangeText={(v) => setDraft({ ...draft, price: v })} keyboardType="decimal-pad" /></View>
         {/* Nothing beside an empty Price box; once there is a number, the range check or the payout. */}
@@ -306,7 +306,7 @@ export default function CoachStudio() {
           <Text style={styles.rowTitle}>Offered</Text>
           <Text style={styles.meta}>{draft.active ? 'Players can book it.' : 'Paused: hidden from your page.'}</Text>
         </View>
-        <Toggle value={draft.active} onChange={(v) => setDraft({ ...draft, active: v })} accessibilityLabel="Offered" />
+        <Toggle value={draft.active} haptic onChange={(v) => setDraft({ ...draft, active: v })} accessibilityLabel="Offered" />
       </View>
       <Button label={busy === 'service' ? 'Saving…' : 'Save service'} onPress={saveDraft} disabled={!draftOk} loading={busy === 'service'} full />
       {errorFor('service')}
@@ -375,6 +375,7 @@ export default function CoachStudio() {
             </View>
             <Toggle
               value={!!coach.listed}
+              haptic
               disabled={!canList || busy === 'listed'}
               accessibilityLabel="Listed on the Coaching tab"
               onChange={(next) => void run('listed', () => actions.saveCoachListing({ listed: next }))}
@@ -389,7 +390,7 @@ export default function CoachStudio() {
           {/* One grouped card, the way a settings page reads: each part on its own row, hairlines between. */}
           <View style={styles.card}>
             <View style={styles.block}>
-              <Field well label="Headline" placeholder="e.g. Serve mechanics and clay court patterns" value={headline} onChangeText={setHeadline} />
+              <Field well label="Headline" placeholder="e.g. Serve mechanics and clay court patterns" value={headline} onChangeText={setHeadline} maxLength={140} />
             </View>
             <View style={[styles.block, styles.line]}>
               <Field well label="Credentials" hint="One per line, up to eight." value={credentials} onChangeText={setCredentials} multiline minHeight={88} />

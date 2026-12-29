@@ -3,6 +3,7 @@ import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { colors, font, withAlpha } from '@/theme';
+import { compactNumber } from '@/lib/format';
 import { TextScale } from '@/theme/textScale';
 import { LESS_AI_DISCUSS } from '@/theme/look';
 import { useAhead } from '@/lib/useAhead';
@@ -51,7 +52,7 @@ export function VoteControls({ item, userId, onVote, compact = false }: {
       <WebHitLayer slop={VOTE_SLOP} />
       {/* A downvote reads red, an upvote green (Oct 30, owner: "Down voting should be red"). */}
       <Ionicons name={direction === 1 ? 'arrow-up-outline' : 'arrow-down-outline'} size={18} color={active ? (direction === 1 ? colors.brand : colors.danger) : colors.textMuted}/>
-      {LESS_AI_DISCUSS && !count ? null : <PickWords maxFontSizeMultiplier={TextScale.CHROME} style={[styles.count, active && { color: direction === 1 ? colors.brand : colors.danger }]}>{count}</PickWords>}
+      {LESS_AI_DISCUSS && !count ? null : <PickWords maxFontSizeMultiplier={TextScale.CHROME} style={[styles.count, active && { color: direction === 1 ? colors.brand : colors.danger }]}>{compactNumber(count)}</PickWords>}
     </Press>;
   })}</View>;
 }

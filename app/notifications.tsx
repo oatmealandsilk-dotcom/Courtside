@@ -16,7 +16,7 @@ import { FollowPill } from '@/components/FollowPill';
 import { TileCover } from '@/components/TileCover';
 import { BrandMark } from '@/components/BrandMark';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { duration, relativeTime, tightTimes } from '@/lib/format';
+import { dayThen, duration, relativeTime, tightTimes } from '@/lib/format';
 import { fromWho, shortDay } from '@/features/activity/format';
 import { allTennis, foundBursts, foundLine, foundTitle } from '@/features/activity/found';
 import { tagState, yourResult } from '@/features/activity/sessionTags';
@@ -45,6 +45,7 @@ import { reasonFromLabel } from '@/features/moderation/reasons';
 import { openRules } from '@/features/moderation/RemovedNote';
 import { useInstantsOn, withoutInstantRows } from '@/features/stories/instantsSwitch';
 import { useArrived } from '@/lib/useArrived';
+import { useStillLoading } from '@/lib/useStillLoading';
 import { toastForJoin } from '@/features/groups/GroupInvitesSection';
 import { goTo } from '@/features/notifications/goTo';
 import { held } from '@/features/notifications/held';
@@ -232,14 +233,18 @@ function reviewAsk(preview: string | undefined): { who: string; thing: string } 
   return m ? { who: m[1], thing: m[2] } : { who: 'Someone', thing: 'post' };
 }
 
+/** The kinds whose words hold a hit's day and time. */
+const SAYS_WHEN: NotificationKind[] = ['hit-called-off', 'hit-left', 'hit-changed', 'hit-match', 'hit-invite', 'court-activity', 'map-new-hit'];
 /**
  * The server says when a hit is the way a sentence does ("today at 8:00 AM ·
  * Alder Park", hit_when), for the phone alert, where it follows the verb. On
- * its own line under the verb here, it starts with a capital.
+ * its own line under the verb here, it starts with a capital. "today" and
+ * "tomorrow" are as of `at`, when it was said.
  */
-function hitWords(kind: NotificationKind, preview: string | undefined): string | undefined {
-  if (!preview || (kind !== 'hit-called-off' && kind !== 'hit-left' && kind !== 'hit-changed')) return preview;
-  return tightTimes(preview.charAt(0).toUpperCase() + preview.slice(1));
+function hitWords(kind: NotificationKind, preview: string | undefined, at: string): string | undefined {
+  if (!preview || !SAYS_WHEN.includes(kind)) return preview;
+  const words = dayThen(preview, at);
+  return tightTimes(words.charAt(0).toUpperCase() + words.slice(1));
 }
 
 /** Which heading a row sits under: new ones first, then by how long ago. */
@@ -747,7 +752,7 @@ function NotificationsBody() {
         actorIds: [n.actorId],
         createdAt: n.createdAt,
         // The server's stand-in for an Instant with no caption; the row already says what it was.
-        preview: n.preview === 'your hit' ? undefined : n.kind === 'activity' && n.preview ? shortLength(n.preview) : hitWords(n.kind, n.preview),
+        preview: n.preview === 'your hit' ? undefined : n.kind === 'activity' && n.preview ? shortLength(n.preview) : hitWords(n.kind, n.preview, n.createdAt),
         unread: fresh(n),
       });
     }
@@ -798,11 +803,13 @@ function NotificationsBody() {
 
   // Anything that came in since the app last asked shows first (as new), then all of it counts as seen.
   // A slow connection never holds up the badge: after a moment it is all marked seen anyway, and again once the ask lands.
+  // Opened by its address, it does the same again once the account is in (`coming`): before that there is nothing to mark.
+  const coming = useStillLoading();
   useEffect(() => {
     const t = setTimeout(() => actions.markNotificationsRead(), 1500);
     void actions.catchUpNotifications().finally(() => { clearTimeout(t); actions.markNotificationsRead(); });
     return () => clearTimeout(t);
-  }, [actions]);
+  }, [actions, coming]);
 
   // Their real name; their @handle when they have none (Dec 15).
   const nameOf = (id: string) => { const u = usersById.get(id); return u ? shownName(u) : 'Someone'; };

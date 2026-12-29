@@ -382,14 +382,20 @@ if (Platform.OS === 'web' && typeof window !== 'undefined') {
  * as useAndroidBack is for Android's: while the page is in front, `handle` is asked first and, when it takes one step
  * back itself (returning true), the address is put forward again and the page stays. False lets Back leave as usual.
  * `handle` is the latest one, so it reads the page's current state; it must not move the router itself. Nothing on an
- * iPhone or Android, which have their own.
+ * iPhone or Android, which have their own, nor while `enabled` is false. `firstPage`: this page may be the first one the
+ * site opened on (back from Google's sign-in, say), where Back would leave the site before anything is asked, so the same
+ * address is put on once more for it to go back to.
  */
-export function useBrowserBack(handle: () => boolean): void {
+export function useBrowserBack(handle: () => boolean, enabled = true, firstPage = false): void {
   const navigation = useNavigation();
   const latest = useRef(handle);
   latest.current = handle;
   useEffect(() => {
-    if (Platform.OS !== 'web') return undefined;
+    if (Platform.OS !== 'web' || !firstPage || (window.history.state as { again?: boolean } | null)?.again) return;
+    window.history.pushState({ ...window.history.state, again: true }, '', window.location.href);
+  }, [firstPage]);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !enabled) return undefined;
     let undoing: ReturnType<typeof setTimeout> | null = null;
     const hold = () => {
       // The address coming forward again, our own doing.
@@ -404,7 +410,7 @@ export function useBrowserBack(handle: () => boolean): void {
     };
     browserBackHeld = hold;
     return () => { if (undoing) clearTimeout(undoing); if (browserBackHeld === hold) browserBackHeld = null; };
-  }, [navigation]);
+  }, [navigation, enabled]);
 }
 
 /**

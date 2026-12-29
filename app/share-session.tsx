@@ -77,6 +77,9 @@ const SHADOW_ROOM = 16;
 const CARD_GAP = 14;
 /** On a computer the row ends inside the window, not at its edge: the cards beside it fade out there rather than being cut. */
 const EDGE_FADE = { maskImage: 'linear-gradient(to right, transparent, #000 56px, #000 calc(100% - 56px), transparent)' } as ViewStyle;
+/** A browser too short for the pictures: the strip over the buttons scrolls, starting at its top. */
+const SCROLLS = { overflowY: 'auto', justifyContent: 'flex-start' } as ViewStyle;
+const WHOLE: ViewStyle = { flexShrink: 0 };
 /** How long after Send the share buttons in its place ignore a tap: a double tap's second (app/user/[id]'s guard). */
 const SEND_GUARD_MS = 400;
 /** What the page keeps for everything but the pictures: the title, the designs' names, the Photo background switch, the colour dots, Add score and the buttons. */
@@ -329,6 +332,9 @@ export default function ShareSession() {
     : Infinity;
   const cardW = Math.floor(Math.max(sendToRow ? SENDTO_CARD_MIN : 150, Math.min(290, (pageW || windowW) - 96, ((windowH - chrome - insets.top - insets.bottom) * 9) / 16, fitW)));
   const cardH = Math.round((cardW * 16) / 9);
+  // Smaller than that they would say nothing: in a browser too short for them (a small iPhone's, a phone on its side)
+  // the strip scrolls instead of cutting the pictures in half. An app always has the room.
+  const scrolls = Platform.OS === 'web' && fitW < cardW;
   const step = cardW + CARD_GAP;
   const sidePad = Math.max(0, (pageW - cardW) / 2 - CARD_GAP / 2);
   const scrollX = useRef(new Animated.Value(0)).current;
@@ -555,7 +561,7 @@ export default function ShareSession() {
         <Screen {...header} subtitle={postedLine} compactTitle bar={false} padded={false} scroll={false}>
           <View style={styles.body}>
             {/* The pictures, centred in all the room above the controls. */}
-            <View style={styles.top} onLayout={(e) => { setPageW(Math.round(e.nativeEvent.layout.width)); setTopH(Math.round(e.nativeEvent.layout.height)); }}>
+            <View style={[styles.top, scrolls && SCROLLS]} onLayout={(e) => { setPageW(Math.round(e.nativeEvent.layout.width)); setTopH(Math.round(e.nativeEvent.layout.height)); }}>
               {pageW ? (
                 <Animated.ScrollView
                   ref={pager as never}
@@ -568,7 +574,7 @@ export default function ShareSession() {
                   onScrollBeginDrag={() => { heading.current = null; }}
                   scrollEventThrottle={16}
                   contentContainerStyle={{ paddingHorizontal: sidePad }}
-                  style={[{ width: pageW, height: cardH + SHADOW_ROOM * 2, flexGrow: 0 }, Platform.OS === 'web' && pageW < windowW - 100 && EDGE_FADE]}
+                  style={[{ width: pageW, height: cardH + SHADOW_ROOM * 2, flexGrow: 0 }, scrolls && WHOLE, Platform.OS === 'web' && pageW < windowW - 100 && EDGE_FADE]}
                 >
                   {designs.map((d, i) => (
                     // The one in the middle full size; its neighbours a touch smaller and quieter, easing as you swipe.

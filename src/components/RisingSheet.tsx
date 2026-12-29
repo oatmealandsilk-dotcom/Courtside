@@ -89,6 +89,7 @@ export function RisingSheet({ visible, onClose, onBackdropPress, closeLabel = 'C
   // How far a finger has pulled it down from where it sits.
   const pull = useSharedValue(0);
   const tall = useRef(0);
+  const sheetEl = useRef<unknown>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const letGo = (dy: number, vy: number) => {
@@ -142,8 +143,11 @@ export function RisingSheet({ visible, onClose, onBackdropPress, closeLabel = 'C
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }, dimStyle, atRest && DIM_AT_REST]} />
         {/* The dimmed page is its own surface beside the sheet, not around it: a
             button may not hold the sheet's buttons in a browser. */}
-        <Pressable accessibilityLabel={closeLabel} onPress={onBackdropPress ?? onClose} style={StyleSheet.absoluteFill} />
+        <Pressable accessibilityLabel={closeLabel} onPress={onBackdropPress ?? onClose} style={StyleSheet.absoluteFill}
+          // On a computer the keyboard starts on the card, not on the dimmed page (a ring round the whole window); Escape closes it.
+          {...(card ? { tabIndex: -1 as const, onFocus: () => toCard(sheetEl.current) } : null)} />
         <Animated.View
+          ref={sheetEl as never}
           pointerEvents={visible ? 'auto' : 'none'}
           onLayout={(e) => { height.value = e.nativeEvent.layout.height; tall.current = e.nativeEvent.layout.height; }}
           {...(card ? null : pan.panHandlers)}
@@ -156,6 +160,15 @@ export function RisingSheet({ visible, onClose, onBackdropPress, closeLabel = 'C
       </View>
     </SwipeArea></Modal>
   );
+}
+
+/** The focus, put on the card itself (it draws no ring): the next Tab is its first row. */
+function toCard(el: unknown) {
+  const box = el as HTMLElement | null;
+  if (!box) return;
+  box.tabIndex = -1;
+  box.style.outline = 'none';
+  box.focus({ preventScroll: true });
 }
 
 /** Where the sheet and the dim rest once up: placed after the animated styles, so they win at rest. */

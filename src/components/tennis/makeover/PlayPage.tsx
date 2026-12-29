@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import type { User } from '@/data/types';
 import { lastSessions, levelWords, monthCompare, monthHours, thisWeek, weekSentence } from '@/features/players/makeover/facts';
 import { shortLength, weekDays } from '@/features/players/tennisProfile';
+import { lostOf } from '@/features/practice/stats';
 import { lastWeekStart } from '@/features/recap/recap';
 import { warmRecapAway } from '@/features/recap/recapAway';
 import { useApp } from '@/store/AppContext';
@@ -83,9 +84,9 @@ export function PlayPage({ user }: { user: User }) {
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.streakText}><Text style={styles.strong}>{streak} days in a row</Text> playing right now. Your best is {user.stats.longestStreakDays}.</Text>
           </View>
         ) : null}
-        {user.stats.matchesPlayed ? (
+        {user.stats.matchesWon + lostOf(user.stats) ? (
           <View style={styles.streak}>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.streakText}><Text style={styles.strong}>{user.stats.matchesWon.toLocaleString('en-US')} won, {Math.max(0, user.stats.matchesPlayed - user.stats.matchesWon).toLocaleString('en-US')} lost</Text> in all your matches</Text>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.streakText}><Text style={styles.strong}>{user.stats.matchesWon.toLocaleString('en-US')} won, {lostOf(user.stats).toLocaleString('en-US')} lost</Text> in all your matches</Text>
           </View>
         ) : null}
       </Section>

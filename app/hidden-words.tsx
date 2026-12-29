@@ -108,7 +108,9 @@ export default function HiddenWordsPage() {
           const { locked: _locked, ...rest } = now;
           const back = [...now.customWords];
           back.splice(Math.min(Math.max(at, 0), back.length), 0, word);
-          void actions.saveHiddenWords({ ...rest, customWords: cleanWords(back) });
+          void actions.saveHiddenWords({ ...rest, customWords: cleanWords(back) }).then((problem) => {
+            if (problem) showToast({ title: problem, icon: 'alert-circle-outline', long: true });
+          });
         },
       },
     });
@@ -128,7 +130,7 @@ export default function HiddenWordsPage() {
       accessibilityState={{ checked: value, disabled }}
       aria-checked={value}
       disabled={disabled}
-      onPress={() => onChange(!value)}
+      onPress={() => { (value ? haptics.untap : haptics.tap)(); onChange(!value); }}
       style={({ pressed }) => [styles.row, pressed && !disabled && { backgroundColor: colors.surfaceAlt }]}
     >
       {/* Settings' row (Dec 22 polish): the icon in a fixed lead, and the hairline runs from the words, not across the icon. */}
