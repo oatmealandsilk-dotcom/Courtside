@@ -78,9 +78,7 @@ export function CourtStage({ surface, surfaces, over, page, at, wait }: {
   if (over) last.current.over = over;
   if (page) last.current.page = page;
   // Known in the same draw as the change, so what is leaving is never missing for a frame.
-  // The question asked before the first is found out a moment after the court shows: it is simply there, nothing moves.
-  const atOnce = still || (covered && at < 0);
-  const moving = !settled || (moved.current !== covered && !atOnce);
+  const moving = !settled || (moved.current !== covered && !still);
   const [width, setWidth] = useState(0);
   const lastAt = useRef(at);
   const way = useRef<1 | -1>(1);
@@ -93,11 +91,11 @@ export function CourtStage({ surface, surfaces, over, page, at, wait }: {
     moved.current = covered;
     // The page going off is still drawn for a moment: its box takes no more typing.
     if (!covered) Keyboard.dismiss();
-    if (atOnce) { up.value = covered ? 1 : 0; setSettled(true); return; }
+    if (still) { up.value = covered ? 1 : 0; setSettled(true); return; }
     setSettled(false);
     side.value = covered ? way.current : -way.current;
     up.value = withTiming(covered ? 1 : 0, TURN, (done) => { 'worklet'; if (done) runOnJS(setSettled)(true); });
-  }, [covered, atOnce, up, side]);
+  }, [covered, still, up, side]);
 
   // The court and its words follow the page, more slowly.
   const court = useAnimatedStyle(() => ({ transform: [{ translateX: -TRAIL * width * up.value * side.value }, { scale: near.value }] }));

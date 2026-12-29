@@ -1023,8 +1023,9 @@ function OnboardingSteps() {
     );
     // Hard is picked from the start, as the picture behind shows it (Dec 28, owner: "it starts on hard even though it’s not
     // selected"); Continue is what saves it.
+    const courtNow = surface ?? existing?.preferredSurface ?? 'hard';
     const over = page === 'court' ? (
-      <CourtPick count={setupCount} title={words.title} lead={words.lead} options={SURFACES} value={surface ?? 'hard'} onChange={pick(setSurface)} onContinue={() => { if (!surface) setSurface('hard'); void beatOn(); }} />
+      <CourtPick count={setupCount} title={words.title} lead={words.lead} options={SURFACES} value={courtNow} onChange={pick(setSurface)} onContinue={() => { if (!surface) setSurface(courtNow); void beatOn(); }} />
     ) : page === 'level' ? (
       <TapPick
         count={setupCount}
@@ -1076,7 +1077,7 @@ function OnboardingSteps() {
     // "The transition from that screen to this is not smooth"; it was laid on top, and gone in one frame).
     return (
       <View style={styles.root}>
-        <CourtStage surface={surface ?? 'hard'} surfaces={page === 'court' ? SURFACES.map((o) => o.value) : [surface ?? 'hard']} over={over} page={invitedBy ?? plain} at={invitedBy ? -1 : beat} wait={!inviterKnown} />
+        <CourtStage surface={courtNow} surfaces={page === 'court' ? SURFACES.map((o) => o.value) : [courtNow]} over={over} page={invitedBy ?? plain} at={invitedBy ? -1 : beat} wait={!inviterKnown} />
       </View>
     );
   }
