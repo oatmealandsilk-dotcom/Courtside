@@ -47,7 +47,7 @@ export default function AdminCoaches() {
   useEffect(() => { if (currentUser?.isAdmin) void load(); }, [currentUser?.isAdmin, load]);
 
   if (!currentUser?.isAdmin) {
-    return <AdminsOnly title="Coaches" />;
+    return <AdminsOnly title="Coaches and payments" />;
   }
 
   const decide = async (app: CoachApplication, approve: boolean) => {
@@ -80,7 +80,7 @@ export default function AdminCoaches() {
   const list = tab === 'waiting' ? waiting : decided;
 
   return (
-    <Screen title="Coaches" compactTitle onBack={() => goBack()} onRefresh={load}>
+    <Screen title="Coaches and payments" compactTitle onBack={() => goBack()} onRefresh={load}>
       {/* ------------------------------------------------------- payments */}
       <View style={styles.status}>
         <Ionicons name={payments && payments !== 'off' && payments.webhook ? 'checkmark-circle' : 'card-outline'} size={20} color={payments && payments !== 'off' && payments.webhook ? colors.success : colors.textMuted} />
