@@ -2594,10 +2594,14 @@ const STEPS = [
       // Repeat (Dec 28): the line says it as a routine, then back to once.
       await page.reveal({ label: 'Every week' }, 20000);
       await page.tap({ label: 'Every week' });
-      await page.waitFor({ label: /^When: [A-Z][a-z]+days at 6pm/ });
+      // Reaching Repeat scrolls the line up under the sheet's header: scroll back to read it.
       await sheetSettled(page);
+      await page.reveal({ label: /^When: [A-Z][a-z]+days at 6pm/ }, 20000);
+      await page.waitFor({ label: /^When: [A-Z][a-z]+days at 6pm/ });
       await page.reveal({ label: 'Once' }, 20000);
       await page.tap({ label: 'Once' });
+      await sheetSettled(page);
+      await page.reveal({ label: /^When: Tomorrow at 6pm/ }, 20000);
       await page.waitFor({ label: /^When: Tomorrow at 6pm/ });
       await tapLine(page, { label: /^When: Tomorrow at 6pm/ });
       await page.reveal({ label: /^I’m in: Priya’s Singles here Tomorrow 6pm$/ }, 20000);
