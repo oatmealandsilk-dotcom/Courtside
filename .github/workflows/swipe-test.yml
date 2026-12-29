@@ -1,0 +1,58 @@
+# Temporary (Dec 28): swipes a post's photos in a simulated iPhone, with the fix and without it. Demo data only.
+# Taken out again before this branch is merged.
+name: Photo swipe test
+on:
+  push:
+    branches: [claude/project-thread-a2en18]
+    paths: ['.github/swipe-test/**', '.github/workflows/swipe-test.yml']
+permissions:
+  contents: read
+concurrency:
+  group: swipe-test
+  cancel-in-progress: true
+jobs:
+  swipe:
+    runs-on: macos-26
+    timeout-minutes: 75
+    env:
+      EXPO_PUBLIC_SIM_DRIVER: '1'
+      EXPO_PUBLIC_SIM_SIGNED_IN: '1'
+      MAESTRO_CLI_NO_ANALYTICS: '1'
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000'
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: kit }
+      - uses: actions/checkout@v4
+        with: { ref: 148c03908c820b5bd615561b08918c06c3a885bb, path: code, fetch-depth: 2 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - id: app
+        uses: actions/cache/restore@v4
+        with: { path: built, key: swipe-app-148c03908c820b5bd615561b08918c06c3a885bb }
+      - name: Packages
+        run: cd code && npm ci --no-audit --no-fund 2>&1 | tail -3
+      - name: Build the demo app
+        if: steps.app.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p out built && cd code
+          npx expo prebuild -p ios > ../out/prebuild.log 2>&1 || { tail -40 ../out/prebuild.log; exit 1; }
+          ws=$(ls -d ios/*.xcworkspace); scheme=$(basename "$ws" .xcworkspace)
+          xcodebuild -workspace "$ws" -scheme "$scheme" -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath dd ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGNING_ALLOWED=NO > ../out/xcodebuild.log 2>&1 || { grep "error:" ../out/xcodebuild.log | head -20; exit 1; }
+          cp -R dd/Build/Products/Release-iphonesimulator/*.app ../built/
+      - if: steps.app.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with: { path: built, key: swipe-app-148c03908c820b5bd615561b08918c06c3a885bb }
+      - name: Maestro, which does the swipes
+        run: |
+          curl -fsSL -o /tmp/maestro.zip https://github.com/mobile-dev-inc/maestro/releases/latest/download/maestro.zip
+          unzip -q /tmp/maestro.zip -d "$HOME"
+          echo "$HOME/maestro/bin" >> "$GITHUB_PATH"
+          echo "JAVA_HOME=$JAVA_HOME_17_arm64" >> "$GITHUB_ENV"
+      - name: Swipe
+        timeout-minutes: 30
+        run: bash kit/.github/swipe-test/run.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: swipe, path: out, retention-days: 3 }

@@ -1,0 +1,22 @@
+appId: co.courtside.app
+---
+- tapOn: "Discover"
+- scrollUntilVisible:
+    element: "Photo 1 of .*"
+    direction: DOWN
+    speed: 30
+    timeout: 90000
+    centerElement: true
+- waitForAnimationToEnd
+- swipe:
+    start: "85%,35%"
+    end: "15%,35%"
+    duration: 900
+- waitForAnimationToEnd
+- assertVisible: "Photo 2 of .*"
+- swipe:
+    start: "15%,35%"
+    end: "85%,35%"
+    duration: 900
+- waitForAnimationToEnd
+- assertVisible: "Photo 1 of .*"
