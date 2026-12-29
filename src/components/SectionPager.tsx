@@ -3,7 +3,7 @@ import { View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, cancelAnimation, runOnJS, runOnUI, useAnimatedReaction, useAnimatedStyle, useSharedValue, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 
-import { PAGE_GUTTER, activationDistance, claimedDepth, tabRowPan, waitsForDeeper } from '@/features/navigation/gestureClaim';
+import { PAGE_GUTTER, activationDistance, claimedDepth, onStrip, tabRowPan, waitsForDeeper } from '@/features/navigation/gestureClaim';
 import { isPageSwipeLocked, sectionPan, setPageDragging, subscribePageSwipeLock } from '@/features/navigation/swipeLock';
 import { useResponsive } from '@/lib/useResponsive';
 import { useTabActive } from '@/features/navigation/tabFocus';
@@ -244,6 +244,8 @@ export function SectionPager({ index, panes, onIndex, onLand, progress, depth = 
   const startY = useSharedValue(0);
   // Where the finger came down on the screen itself, for the back-swipe edge.
   const startScreenX = useSharedValue(0);
+  const startScreenY = useSharedValue(0);
+  const downAt = useSharedValue(0);
   const startPosition = useSharedValue(0);
   // A sideways drag taken while the page is held (`blocked`, a pull held open): kept from every
   // pager above too, so it never turns the tab instead, and simply ignored. Nothing moves.
@@ -299,6 +301,8 @@ export function SectionPager({ index, panes, onIndex, onLand, progress, depth = 
       armed.value = false;
       startY.value = t.y;
       startScreenX.value = t.absoluteX;
+      startScreenY.value = t.absoluteY;
+      downAt.value = Date.now();
       frozen.value = false;
     })
     .onTouchesMove((e, state) => {
@@ -318,7 +322,7 @@ export function SectionPager({ index, panes, onIndex, onLand, progress, depth = 
         // tabRowPan, so this is where that is decided.)
         const claim = claimedDepth.value;
         const taken = claim > c.depth + 1 || (claim > 0 && claim < c.depth + 1);
-        if (!c.enabled || locked.value || handedOff || taken) state.fail();
+        if (!c.enabled || locked.value || handedOff || taken || onStrip(startScreenX.value, startScreenY.value, downAt.value)) state.fail();
         else if (blocked && blocked.value) {
           // Held: this pager takes the drag so the tab row above cannot (it stands down for a
           // deeper claim), and moves nothing with it (see onStart and onUpdate).

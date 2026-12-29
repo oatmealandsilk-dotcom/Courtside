@@ -14,7 +14,7 @@ import { DISCOVER } from '@/features/community/communityMapLook';
 import { DiscoverTab } from '@/features/discover/DiscoverTab';
 import { askDiscoverPosts, askDiscussions } from '@/features/navigation/discussionsTab';
 import { catchUpNow } from '@/theme/catchUp';
-import { activationDistance, claimedDepth, tabRowPan, waitsForDeeper } from '@/features/navigation/gestureClaim';
+import { activationDistance, claimedDepth, onStrip, tabRowPan, waitsForDeeper } from '@/features/navigation/gestureClaim';
 import { setPendingTab } from '@/features/navigation/pendingTab';
 import { askedSection, requestSection } from '@/features/navigation/swipeOrder';
 import { isPageSwipeLocked, setPageDragging, subscribePageSwipeLock } from '@/features/navigation/swipeLock';
@@ -242,6 +242,8 @@ export function TabsPager({ pathname }: { pathname: string }) {
   // frozen copy of a plain variable, so nothing set on touch-down would survive.
   const startX = useSharedValue(0);
   const armed = useSharedValue(false);
+  // Where on the screen the finger came down, and when, to know a finger on a post's photos (onStrip).
+  const down = useSharedValue({ x: 0, y: 0, at: 0 });
   const settled = useSharedValue(true);
   const startY = useSharedValue(0);
   const startPosition = useSharedValue(0);
@@ -262,6 +264,7 @@ export function TabsPager({ pathname }: { pathname: string }) {
         startX.value = t.x;
         armed.value = false;
         startY.value = t.y;
+        down.value = { x: t.absoluteX, y: t.absoluteY, at: Date.now() };
         runOnJS(nearCaughtUp)();
       })
       .onTouchesMove((e, state) => {
@@ -272,7 +275,7 @@ export function TabsPager({ pathname }: { pathname: string }) {
         const dy = t.y - startY.value;
         if (Math.abs(dx) > activationDistance(0) && Math.abs(dx) > Math.abs(dy) * 1.4) {
           // A section swipe inside the tab may already own this finger.
-          if (!enabled.value || locked.value || claimedDepth.value > 1) state.fail();
+          if (!enabled.value || locked.value || claimedDepth.value > 1 || onStrip(down.value.x, down.value.y, down.value.at)) state.fail();
           else if (waitsForDeeper(0) && !armed.value) armed.value = true;
           else { claimedDepth.value = 1; state.activate(); }
         } else if (Math.abs(dy) > 12) {

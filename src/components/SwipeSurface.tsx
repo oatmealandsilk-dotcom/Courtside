@@ -4,7 +4,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useResponsive } from '@/lib/useResponsive';
 import { isPageSwipeLocked, setPageDragging, subscribePageSwipeLock } from '@/features/navigation/swipeLock';
-import { activationDistance, claimedDepth, waitsForDeeper } from '@/features/navigation/gestureClaim';
+import { activationDistance, claimedDepth, onStrip, waitsForDeeper } from '@/features/navigation/gestureClaim';
 import { SwipeArea } from '@/features/navigation/swipePress';
 import { tapFastOn } from '@/features/navigation/pressV2';
 import { pagesStillFor } from '@/features/navigation/scrollQuiet';
@@ -145,6 +145,8 @@ export function SwipeSurface({ children, onSwipe, onCommit, onDragTo, onProgress
   // of a plain variable, so the touch-down point would never reach touch-move.
   const startX = useSharedValue(0);
   const armed = useSharedValue(false);
+  // Where on the screen the finger came down, and when, to know a finger on a post's photos (onStrip).
+  const down = useSharedValue({ x: 0, y: 0, at: 0 });
   const startY = useSharedValue(0);
   const lastDirection = useSharedValue(0);
   const pan = useMemo(() => {
@@ -157,6 +159,7 @@ export function SwipeSurface({ children, onSwipe, onCommit, onDragTo, onProgress
         startX.value = touch.x;
         armed.value = false;
         startY.value = touch.y;
+        down.value = { x: touch.absoluteX, y: touch.absoluteY, at: Date.now() };
         lastDirection.value = 0;
       })
       .onTouchesMove((e, state) => {
@@ -169,7 +172,7 @@ export function SwipeSurface({ children, onSwipe, onCommit, onDragTo, onProgress
         if (Math.abs(dx) > activationDistance(c.depth) && Math.abs(dx) > Math.abs(dy) * 1.4) {
           const handedOff = (c.delegateRight && dx > 0) || (c.delegateLeft && dx < 0);
           // A deeper surface that already owns this finger keeps it.
-          if (!c.enabled || locked.value || busy.value || handedOff || claimedDepth.value > c.depth + 1) state.fail();
+          if (!c.enabled || locked.value || busy.value || handedOff || claimedDepth.value > c.depth + 1 || onStrip(down.value.x, down.value.y, down.value.at)) state.fail();
           else if (waitsForDeeper(c.depth) && !armed.value) armed.value = true;
           else { claimedDepth.value = c.depth + 1; state.activate(); }
         } else if (Math.abs(dy) > 12) {

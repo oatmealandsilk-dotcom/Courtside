@@ -15,6 +15,7 @@ import { FaceLink } from '@/components/FaceLink';
 import { MediaPlaceholder } from '@/components/MediaPlaceholder';
 import { ActivitiesStart, NearYouTag } from '@/components/ActivitiesStart';
 import { Heart } from '@/components/Heart';
+import { HoldsSwipe } from '@/components/HoldsSwipe';
 import { PushedDownTag } from '@/components/PushedDownTag';
 import { PostGap } from '@/features/posts/PostGap';
 import { postGapOn } from '@/features/posts/postGapLook';
@@ -361,9 +362,9 @@ function Photos({ urls, label, onPage, turnRef, initial = 0, videos, auto }: { u
   autoRest.current = auto?.onRest;
   const restTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (restTimer.current) clearTimeout(restTimer.current); }, []);
-  // On a phone, a finger on the photos is theirs until it lifts, as on MediaPostPage's and the who-to-follow strip:
-  // without this a swipe to the next photo turned the page to Discussions instead (Dec 28, Robert). Let go too if
-  // the photos leave the list under a finger, so the page's swipe is never left off.
+  // On a phone, a finger on the photos is theirs: without this a swipe to the next photo turned the page to Discussions
+  // instead (Dec 28, Robert). HoldsSwipe keeps the sections' and the tabs' swipes off it; this, the page's back swipe
+  // (PageSwipeBack). Let go too if the photos leave the list under a finger, so that swipe is never left off.
   const held = useRef(false);
   const hold = useRef((on: boolean) => { if (held.current !== on) { held.current = on; lockPageSwipe(on); } }).current;
   useEffect(() => () => hold(false), [hold]);
@@ -389,6 +390,7 @@ function Photos({ urls, label, onPage, turnRef, initial = 0, videos, auto }: { u
   return (
     // In a browser the page's own sideways swipe leaves the photos alone, as it does PhotoCarousel's (SwipeSurface.web):
     // without this a flick moved the page a little and put the photo back where it was.
+    <HoldsSwipe>
     <View
       {...(Platform.OS === 'web' ? ({ dataSet: { swipeIgnore: 'true' } } as object)
         : { onTouchStart: () => hold(true), onTouchEnd: () => hold(false), onTouchCancel: () => hold(false) })}
@@ -428,6 +430,7 @@ function Photos({ urls, label, onPage, turnRef, initial = 0, videos, auto }: { u
         />
       ) : null}
     </View>
+    </HoldsSwipe>
   );
 }
 
