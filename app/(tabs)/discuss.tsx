@@ -1423,7 +1423,7 @@ function SearchCancel({ shown, onPress }: { shown: boolean; onPress: () => void 
   return (
     <Reanimated.View key={restKey} style={[styles.cancelWrap, style]} pointerEvents={shown ? 'box-none' : 'none'} accessibilityElementsHidden={!shown} importantForAccessibility={shown ? 'auto' : 'no-hide-descendants'} aria-hidden={!shown}>
       <View style={styles.cancelInner} pointerEvents="box-none">
-        <Pressable accessibilityRole="button" accessibilityLabel="Cancel search" hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }} onPress={onPress} focusable={shown} onLayout={(e) => { width.value = e.nativeEvent.layout.width; }} style={({ pressed }) => [styles.cancelButton, pressed && { opacity: PRESS_DIM }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Cancel search" hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }} onPress={onPress} focusable={shown} tabIndex={shown ? 0 : -1} onLayout={(e) => { width.value = e.nativeEvent.layout.width; }} style={({ pressed }) => [styles.cancelButton, pressed && { opacity: PRESS_DIM }]}>
           <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.searchCancel} numberOfLines={1}>Cancel</Text>
         </Pressable>
       </View>

@@ -34,7 +34,7 @@ export interface LessonsActions {
   /** Each of these throws a plain sentence when it cannot. */
   saveLessonSetup: (setup: LessonSetup) => Promise<void>;
   setLessonDayOff: (day: string, off: boolean) => Promise<void>;
-  bookLesson: (coachId: ID, start: string, minutes: number, people: LessonPeople, price: number | null, forChild: boolean, note: string) => Promise<ID>;
+  bookLesson: (coachId: ID, start: string, minutes: number, people: LessonPeople, price: number | null, place: string, forChild: boolean, note: string) => Promise<ID>;
   holdLessonTime: (start: string, minutes: number, heldFor: string) => Promise<void>;
   cancelLesson: (id: ID) => Promise<void>;
 }
@@ -139,10 +139,10 @@ export function useLessons<S extends Reads>(
   const setLessonDayOff = useCallback((day: string, off: boolean) => change(() => remote.setLessonDayOff(day, off), (p) => (p.lessonSetup
     ? { ...p, lessonSetup: { ...p.lessonSetup, daysOff: off ? [...p.lessonSetup.daysOff.filter((d) => d !== day), day] : p.lessonSetup.daysOff.filter((d) => d !== day) } } : p), undefined), [change]);
 
-  const bookLesson = useCallback(async (coachId: ID, start: string, minutes: number, people: LessonPeople, price: number | null, forChild: boolean, note: string): Promise<ID> => {
+  const bookLesson = useCallback(async (coachId: ID, start: string, minutes: number, people: LessonPeople, price: number | null, place: string, forChild: boolean, note: string): Promise<ID> => {
     const id = `l-${Date.now().toString(36)}`;
     try {
-      return await change(() => remote.bookLesson(coachId, start, minutes, people, price, forChild, note), (p) => {
+      return await change(() => remote.bookLesson(coachId, start, minutes, people, price, place, forChild, note), (p) => {
         const page = p.lessonPages[coachId];
         const coach = p.coaches.find((c) => c.id === coachId);
         if (!page || !coach || !p.currentUserId) return p;

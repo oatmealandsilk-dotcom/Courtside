@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Keyboard, StyleSheet, Text, View, type TextInput } from 'react-native';
+import { Keyboard, Platform, StyleSheet, Text, View, type TextInput } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { PickRow, Row, type LineState } from '@/components/hits/HitForm1';
@@ -71,7 +71,7 @@ function Sheet({ coach, page, start, offer }: { coach: Coach; page: LessonPage; 
     setBusy(true);
     setError('');
     try {
-      booked.current = await actions.bookLesson(coach.id, start, minutes, people, price, child, note.trim());
+      booked.current = await actions.bookLesson(coach.id, start, minutes, people, price, page.place.name, child, note.trim());
       haptics.commit();
       close();
     } catch (e) { setError(e instanceof Error ? e.message : 'That didn’t go through.'); } finally { setBusy(false); }
@@ -80,8 +80,10 @@ function Sheet({ coach, page, start, offer }: { coach: Coach; page: LessonPage; 
     const id = booked.current;
     goBack(`/coach/${coach.id}`);
     if (!id) return;
+    // Reminders are phone alerts (remind_lessons), so none on the website, nor for a lesson about to come round.
+    const reminded = Platform.OS !== 'web' && Date.parse(start) - Date.now() > 26 * 3_600_000;
     // The lesson itself opens: adding it to a calendar, a message and cancelling are all there.
-    showToast({ title: 'Lesson booked', body: `${first} knows. You’ll get a reminder the day before.`, icon: 'checkmark-circle-outline' });
+    showToast({ title: 'Lesson booked', body: reminded ? `${first} knows. You’ll get a reminder the day before.` : `${first} knows. Add it to your calendar so you don’t forget.`, icon: 'checkmark-circle-outline' });
     router.push({ pathname: '/lesson', params: { id } });
   };
 

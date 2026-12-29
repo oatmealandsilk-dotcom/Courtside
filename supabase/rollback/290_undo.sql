@@ -15,8 +15,8 @@ create policy "review a coach who answered you" on public.coach_reviews for inse
     where r.user_id = auth.uid() and r.coach_id = coach_reviews.coach_id::text and r.status = 'answered'));
 drop function if exists public.had_lesson_with(uuid), public.lesson_page(uuid), public.open_lessons(), public.my_lessons(),
   public.set_lesson_setup(boolean, jsonb, jsonb, text, jsonb, int, text), public.set_lesson_day_off(date, boolean),
-  public.book_lesson(uuid, timestamptz, int, int, int, boolean, text), public.hold_lesson_time(timestamptz, int, text), public.cancel_lesson(uuid),
-  public.remind_lessons(timestamptz), public.lessons_on_block(), public.lessons_on_suspend(), public.lessons_off(uuid, uuid);
+  public.book_lesson(uuid, timestamptz, int, int, int, text, boolean, text), public.hold_lesson_time(timestamptz, int, text), public.cancel_lesson(uuid),
+  public.remind_lessons(timestamptz), public.lessons_on_block(), public.lessons_on_suspend(), public.lessons_off(uuid, uuid), public.lesson_is_off(uuid, public.lessons, text, text);
 drop table if exists public.lessons, public.lesson_setups cascade;
 drop function if exists public.lesson_deleted(), public.lesson_alert(uuid, text, text, text);
 delete from public.notifications where target_kind = 'lesson';

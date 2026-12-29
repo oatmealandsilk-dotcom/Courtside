@@ -4814,6 +4814,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       hitRequests: s.hitRequests.filter((h) => h.authorId === me),
       coachQuestions: s.coachQuestions.filter((q) => q.authorId === me),
       sessionTags: s.sessionTags.filter((t) => t.taggerId === me),
+      lessons: Array.isArray(s.lessons) ? s.lessons : [],
+      lessonHours: s.lessonSetup,
       blocked: s.blockedIds,
       muted: s.mutedIds,
       hiddenWords: s.hiddenWords,
@@ -13023,7 +13025,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   } satisfies Partial<AppState>), [isGuest, guest]);
   const value = useMemo<AppContextValue>(
     () => (guestValue
-      ? { ...state, ...guestValue, ready: state.ready && state.authResolved, currentUser: null, actions: guestActions, seeing, shownAtCourt, ageSaysAdult, isGuest: true, guestLoaded: !!guest, guestPostsFailed }
+      ? { ...state, ...guestValue, ready: state.ready && state.authResolved, currentUser: null, actions: guestActions, seeing, shownAtCourt, ageSaysAdult, isGuest: true, guestLoaded: !!guest, guestPostsFailed, /* A coach's free times are for visitors too (lesson_page). */ lessonPages: state.lessonPages }
       : { ...state, ...unreported, feedGroupInvites: shownInvites, ready: state.ready && state.authResolved, currentUser, actions, seeing, shownAtCourt, ageSaysAdult, isGuest: false, guestLoaded: false, guestPostsFailed: false }),
     [state, unreported, shownInvites, currentUser, actions, seeing, shownAtCourt, ageSaysAdult, guestValue, guestActions, guest, guestPostsFailed],
   );

@@ -4790,8 +4790,8 @@ export const remote = {
     const { error } = await need().rpc('set_lesson_day_off', { p_day: day, p_off: off });
     if (error) throw new Error(lessonWord(error));
   },
-  async bookLesson(coachId: ID, start: string, minutes: number, people: LessonPeople, price: number | null, forChild: boolean, note: string): Promise<ID> {
-    const { data, error } = await need().rpc('book_lesson', { p_coach: coachId, p_start: start, p_minutes: minutes, p_people: people, p_price: price, p_child: forChild, p_note: note });
+  async bookLesson(coachId: ID, start: string, minutes: number, people: LessonPeople, price: number | null, place: string, forChild: boolean, note: string): Promise<ID> {
+    const { data, error } = await need().rpc('book_lesson', { p_coach: coachId, p_start: start, p_minutes: minutes, p_people: people, p_price: price, p_place: place, p_child: forChild, p_note: note });
     if (error) throw new Error(lessonWord(error));
     return data as ID;
   },

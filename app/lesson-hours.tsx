@@ -11,7 +11,7 @@ import { Fine, Submit } from '@/components/sheet/SheetForm';
 import { Field, Toggle } from '@/components/ui';
 import { Fold } from '@/components/ui/Fold';
 import type { Coach, HitRequest, LessonHours, LessonSetup } from '@/data/types';
-import { WEEKDAYS_LONG, clockAt, here, hoursWords, lengthWords, offerWords } from '@/features/lessons/times';
+import { WEEKDAYS_LONG, clockAt, here, hoursWords, lengthWords, offerWords, zoneNote } from '@/features/lessons/times';
 import { useMyLessons } from '@/features/lessons/useLessons';
 import { labelOf } from '@/features/places/courtName';
 import { courtRows, fetchCourts, isClosedCourt, type Court } from '@/features/players/courts';
@@ -97,6 +97,10 @@ function Sheet({ coach }: { coach: Coach }) {
   const nearest: HitRequest['place'][] = courtRows(courts, home).slice(0, 4).map(({ c }) => ({ id: c.id, name: labelOf(c), lat: c.lat, lng: c.lng }));
   for (const p of [...(place ? [place] : []), ...nearest]) if (!whereRows.some((r) => r.key === keyOf(p))) whereRows.push({ key: keyOf(p), name: p.name, meta: metaOf(p), place: p });
 
+  // The hours are by the clock at the court: a coach away from home who only fixes a price keeps them. Another court, the phone's own clock.
+  const tz = was && place && keyOf(place) === keyOf(was.place) ? was.tz : here();
+  const zone = zoneNote(tz);
+
   // ---- The week ----
   const [hours, setHours] = useState<LessonHours[]>(was?.hours ?? []);
   const lastSet = useRef<{ from: number; to: number }[]>(was?.hours.length ? was.hours.filter((h) => h.day === was.hours[0].day) : [{ from: 16 * 60, to: 19 * 60 }]);
@@ -139,7 +143,7 @@ function Sheet({ coach }: { coach: Coach }) {
     setError('');
     try {
       await actions.saveLessonSetup({
-        open, place: { id: place.id, name: place.name, lat: place.lat, lng: place.lng }, hours, tz: here(), noticeHours: Number(notice), daysOff: was?.daysOff ?? [],
+        open, place: { id: place.id, name: place.name, lat: place.lat, lng: place.lng }, hours, tz, noticeHours: Number(notice), daysOff: was?.daysOff ?? [],
         offers: offers.map((o) => ({ minutes: o.minutes, price: cents(o.price), duo: cents(o.duo), group: cents(o.group) })), note: note.trim() || null,
       });
       haptics.commit();
@@ -192,6 +196,7 @@ function Sheet({ coach }: { coach: Coach }) {
         {typed.trim() ? null : <WhereList rows={whereRows} chosen={place ? keyOf(place) : null} onPick={pickWhere} />}
       </Line>
       <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.section}>Your week</Text>
+      {zone ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.zone}>{zone}</Text> : null}
       <View>
         {WEEKDAYS_LONG.map((name, i) => {
           const day = i + 1;
@@ -267,6 +272,7 @@ function Sheet({ coach }: { coach: Coach }) {
 
 const styleDefinitions = StyleSheet.create({
   section: { ...typography.heading, lineHeight: 20, color: colors.text, paddingTop: 24, paddingBottom: spacing.sm },
+  zone: { ...typography.small, fontSize: 14, lineHeight: 19, color: colors.textMuted, paddingBottom: spacing.sm },
   day: { gap: spacing.sm },
   wheels: { flexDirection: 'row', alignItems: 'center', height: WHEEL_ROW * WHEEL_ROWS },
   band: { position: 'absolute', left: 0, right: 0, top: WHEEL_ROW * Math.floor(WHEEL_ROWS / 2), height: WHEEL_ROW, borderRadius: corner(12), backgroundColor: colors.surfaceAlt },

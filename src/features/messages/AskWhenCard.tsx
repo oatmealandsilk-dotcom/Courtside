@@ -35,7 +35,7 @@ export function AskWhenCard({ message, times, me, faceOf, canVote, onVote, onHit
   const best = most > 0 ? askDate(times[votes.findIndex((v) => v.length === most)], message.createdAt) : null;
   const { width: winW } = useWindowDimensions();
   return (
-    <Pressable accessible={false} onLongPress={onLongPress} delayLongPress={320} style={[styles.card, { width: Math.min(CARD_W, winW - 92) }]}>
+    <Pressable accessible={false} tabIndex={-1} onLongPress={onLongPress} delayLongPress={320} style={[styles.card, { width: Math.min(CARD_W, winW - 92) }]}>
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.title}>When works?</Text>
       {times.map((time, i) => {
         const who = votes[i];

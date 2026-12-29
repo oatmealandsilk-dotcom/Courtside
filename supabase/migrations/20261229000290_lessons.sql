@@ -131,6 +131,20 @@ exception when others then
   raise warning 'lesson alert: %', sqlerrm;
 end $$;
 
+-- A lesson that is off without either side cancelling it (a block, a suspension, an account deleted): a phone alert, and a
+-- row in Notifications for people on the website, who get no alerts. The row is from yourself to yourself, as a tracker's
+-- session is, so it says neither who nor why, and nothing about a block hides it.
+create or replace function public.lesson_is_off(who uuid, l public.lessons, words text, link text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if who is null or not exists (select 1 from public.profiles where id = who) then return; end if;
+  insert into public.notifications (user_id, actor_id, kind, target_id, target_kind, preview)
+    values (who, who, 'hit-called-off', l.id::text, 'lesson', public.lesson_when(l));
+  perform public.lesson_alert(who, 'Lesson cancelled', words || public.lesson_when(l) || ' is off.', link);
+exception when others then
+  raise warning 'lesson is off: %', sqlerrm;
+end $$;
+
 -- Cancelled by nobody in it (a block, a suspension): both sides just hear that it is off, never why.
 create or replace function public.lessons_off(p_coach_user uuid, p_player uuid)
 returns void language plpgsql security definer set search_path = public as $$
@@ -145,8 +159,8 @@ begin
         and (p_coach_user is not null or p_player is not null)
       returning x.* loop
     select k.user_id into c from public.coaches k where k.id = l.coach_id;
-    perform public.lesson_alert(l.player_id, 'Lesson cancelled', 'Your lesson on ' || public.lesson_when(l) || ' is off.', '/coaches');
-    perform public.lesson_alert(c, 'Lesson cancelled', 'The lesson on ' || public.lesson_when(l) || ' is off.', '/coach-studio');
+    perform public.lesson_is_off(l.player_id, l, 'Your lesson on ', '/coaches');
+    perform public.lesson_is_off(c, l, 'The lesson on ', '/coach-studio');
   end loop;
 end $$;
 
@@ -185,10 +199,8 @@ declare
 begin
   if old.cancelled_at is null and old.starts_at > now() and old.player_id is not null then
     select k.user_id into c from public.coaches k where k.id = old.coach_id;
-    if exists (select 1 from public.profiles p where p.id = old.player_id) then
-      perform public.lesson_alert(old.player_id, 'Lesson cancelled', 'Your lesson on ' || public.lesson_when(old) || ' is off.', '/coaches');
-    end if;
-    perform public.lesson_alert(c, 'Lesson cancelled', 'The lesson on ' || public.lesson_when(old) || ' is off.', '/coach-studio');
+    perform public.lesson_is_off(old.player_id, old, 'Your lesson on ', '/coaches');
+    perform public.lesson_is_off(c, old, 'The lesson on ', '/coach-studio');
   end if;
   return old;
 exception when others then
@@ -254,10 +266,11 @@ begin
           'place', l.place, 'forChild', l.for_child, 'note', l.note, 'cancelledBy', l.cancelled_by, 'yours', c.user_id = me) as l
       from public.lessons l join public.coaches c on c.id = l.coach_id
       where (c.user_id = me or l.player_id = me) and l.ends_at > now() - interval '30 days'
-        -- A cancelled one stays until its time has gone by, so nobody turns up; not one with someone blocked.
+        -- A cancelled one stays until its time has gone by, so nobody turns up; of those with someone blocked, only one the block called off.
         and (l.cancelled_at is null or l.ends_at > now())
-        and (l.player_id is null or not public.is_blocked_between(c.user_id, l.player_id))
-      order by l.starts_at desc limit 400) z), '[]'::jsonb));
+        and (l.player_id is null or l.cancelled_by = 'courtside' or not public.is_blocked_between(c.user_id, l.player_id))
+      -- The ones still to come first, soonest first, should there ever be more than this.
+      order by (l.ends_at > now()) desc, abs(extract(epoch from l.starts_at - now())) limit 400) z), '[]'::jsonb));
 end $$;
 
 -- How a coach's lessons are set up, all of it at once.
@@ -319,7 +332,7 @@ begin
 end $$;
 
 -- A free time becomes yours. Checked and written with the coach's setup held still, so two people never get the same one.
-create or replace function public.book_lesson(p_coach uuid, p_start timestamptz, p_minutes int, p_people int, p_price int, p_child boolean, p_note text)
+create or replace function public.book_lesson(p_coach uuid, p_start timestamptz, p_minutes int, p_people int, p_price int, p_place text, p_child boolean, p_note text)
 returns uuid language plpgsql security definer set search_path = public as $$
 declare
   me uuid := auth.uid();
@@ -342,8 +355,8 @@ begin
   select case p_people when 1 then o.price when 2 then o.duo * 2 when 4 then o."group" * 4 end into v_price
     from jsonb_to_recordset(s.offers) as o(minutes int, price int, duo int, "group" int)
     where o.minutes = p_minutes and (p_people = 1 or (p_people = 2 and o.duo is not null) or (p_people = 4 and o."group" is not null));
-  -- Gone, or another price than the one on the player's screen (`p_price`): never booked at a price nobody showed them.
-  if not found or v_price is distinct from p_price then raise exception 'offer_gone'; end if;
+  -- Gone, or another price or park than on the player's screen (`p_price`, `p_place`): never booked for what nobody showed them.
+  if not found or v_price is distinct from p_price or s.place ->> 'name' is distinct from p_place then raise exception 'offer_gone'; end if;
   if (select count(*) from public.lessons x where x.player_id = me and x.coach_id = p_coach and x.cancelled_at is null and x.starts_at > now()) >= 8 then
     raise exception 'too_many';
   end if;
@@ -472,12 +485,12 @@ declare
   f text;
 begin
   foreach f in array array['lesson_when(public.lessons)', 'lesson_times(public.lesson_setups, int, int)', 'lesson_open_to(public.lesson_setups, uuid)',
-    'lesson_alert(uuid, text, text, text)', 'lessons_off(uuid, uuid)', 'lessons_on_block()', 'lessons_on_suspend()', 'lesson_deleted()', 'remind_lessons(timestamptz)'] loop
+    'lesson_alert(uuid, text, text, text)', 'lesson_is_off(uuid, public.lessons, text, text)', 'lessons_off(uuid, uuid)', 'lessons_on_block()', 'lessons_on_suspend()', 'lesson_deleted()', 'remind_lessons(timestamptz)'] loop
     execute 'revoke all on function public.' || f || ' from public, anon, authenticated';
     if has_function_privilege('authenticated', 'public.' || f, 'execute') then raise exception 'Migration 290 stopped: anyone could call %.', f; end if;
   end loop;
   foreach f in array array['open_lessons()', 'my_lessons()', 'set_lesson_setup(boolean, jsonb, jsonb, text, jsonb, int, text)', 'set_lesson_day_off(date, boolean)',
-    'book_lesson(uuid, timestamptz, int, int, int, boolean, text)', 'hold_lesson_time(timestamptz, int, text)', 'cancel_lesson(uuid)', 'had_lesson_with(uuid)'] loop
+    'book_lesson(uuid, timestamptz, int, int, int, text, boolean, text)', 'hold_lesson_time(timestamptz, int, text)', 'cancel_lesson(uuid)', 'had_lesson_with(uuid)'] loop
     execute 'revoke all on function public.' || f || ' from public, anon';
     execute 'grant execute on function public.' || f || ' to authenticated';
     if has_function_privilege('anon', 'public.' || f, 'execute') then raise exception 'Migration 290 stopped: a visitor could call %.', f; end if;

@@ -62,7 +62,7 @@ export function HealthShareRow({ activity, choice, onChoice, line = false, label
             <Text style={styles.chooseText}>Choose</Text>
           </Pressable>
           {/* The row is the switch for a screen reader; the knob still flips it to a finger. */}
-          <Pressable accessible={false} importantForAccessibility="no-hide-descendants" onPress={() => flip(!on)} hitSlop={6}>
+          <Pressable accessible={false} tabIndex={-1} importantForAccessibility="no-hide-descendants" onPress={() => flip(!on)} hitSlop={6}>
             <View pointerEvents="none" aria-hidden accessibilityElementsHidden><Toggle value={on} onChange={flip} /></View>
           </Pressable>
         </View>

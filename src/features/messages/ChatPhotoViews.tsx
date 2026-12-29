@@ -18,6 +18,7 @@ import type { ChatPhoto } from '@/data/types';
 import { DemoPhoto } from '@/features/messages/DemoPhoto';
 import { isDemoPhoto, photoCacheKey, useChatPhotoSource } from '@/features/messages/chatPhotos';
 import { show as showToast } from '@/lib/toast';
+import { PICTURE_BUTTON } from '@/lib/spoken';
 import { useLightStatusWhile } from '@/lib/statusBarStyle';
 import { colors, font, radius, spacing, typography } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -158,7 +159,7 @@ export function PhotoStack({ photos, width = PHOTO_W, mine, tail, joinTop = fals
           // lands, and a new key would draw the tile afresh (a blink).
           key={i}
           ref={(node) => { refs.current[i] = node; }}
-          accessibilityRole="imagebutton"
+          accessibilityRole={PICTURE_BUTTON}
           accessibilityLabel={`${photos.length > 1 ? `Photo ${i + 1} of ${photos.length}` : 'Photo'}${sentAt ? `, sent ${sentAt}` : ''}. Open`}
           onPress={() => press(i)}
           onLongPress={onHold}
