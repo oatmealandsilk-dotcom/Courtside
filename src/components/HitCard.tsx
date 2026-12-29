@@ -487,7 +487,7 @@ const styleDefinitions = StyleSheet.create({
   // You're in: its chat is the next thing to do, in ink.
   openChat: { backgroundColor: colors.text, borderColor: colors.text },
   openChatText: { ...typography.bodyStrong, color: colors.bg },
-  // The way out, plain words beside the chat, with no box. The red is on the question it asks first (Dec 28, owner: "could use ui polish").
+  // The way out, plain words beside the chat, with no box, in red (Dec 28, owner: "should still be a bit red").
   quietButton: { backgroundColor: 'transparent', borderColor: 'transparent' },
-  quietText: { ...typography.bodyStrong, color: colors.textMuted },
+  quietText: { ...typography.bodyStrong, color: colors.danger },
 });

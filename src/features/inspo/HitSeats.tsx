@@ -428,5 +428,5 @@ const styleDefinitions = StyleSheet.create({
   secondaryText: { fontSize: 17, lineHeight: 22, ...font('600'), color: colors.text },
   // Its words' own width; the chat takes the rest (as the card's foot, HitCard).
   quietButton: { flex: 0, flexGrow: 0, flexBasis: 'auto', paddingHorizontal: 20, backgroundColor: 'transparent', borderColor: 'transparent' },
-  quietText: { fontSize: 17, lineHeight: 22, ...font('600'), color: colors.textMuted },
+  quietText: { fontSize: 17, lineHeight: 22, ...font('600'), color: colors.danger },
 });
