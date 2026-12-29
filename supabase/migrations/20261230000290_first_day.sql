@@ -3,8 +3,8 @@
 -- NOT APPLIED: needs the owner's OK.
 --
 -- HOW TO RUN IT: Supabase, SQL Editor, paste the whole file, Run, as one piece. All-or-nothing, and safe to run more than
--- once. Needs 193, 280 and everything before them. It can go before or after 285, and before or after the app that uses it:
--- the page works without it, only the answers are not counted and the days below are not matched yet.
+-- once. Needs 193, 280 and everything before them. It can go before or after 285. Run it BEFORE the app that uses it goes
+-- live: without it a kept photo is saved on the day it was added, not the day picked, and that is not put right later.
 -- Undo: supabase/rollback/290_undo.sql.
 --
 -- In plain words:
@@ -15,11 +15,13 @@
 --   3. The admins' "did something on their first day" also counts posting or joining a hit, following someone, voting,
 --      writing a message and logging a session; before, only posts, questions and answers. So the number goes up the day
 --      this runs without anyone having done more. A follow made for them by an invite does not count.
---   4. A photo kept for yourself from the start is not your "first post", so your first real one still gets its welcome.
+--   4. A photo kept for yourself from the start is not your "first post", so your next one still gets its welcome
+--      (unless you shared the kept one: then that was it, with no welcome of its own).
 --
 --   5. That photo can carry the day it was taken (up to three years back, never ahead). Until now the server wrote the moment
 --      of saving over every post's day. Only a post kept for yourself from the start may: anything others see on arrival is
---      still stamped with the real moment, and a post's day still can't be changed afterwards.
+--      still stamped with the real moment, and a post's day still can't be changed afterwards. And only a day from before the
+--      account was 20 hours old: a date can never pass for a later visit, which is what an invite is counted by.
 --
 -- What changes, by name: the check profiles_first_move_check; the functions tell_hit_matches_open, first_day_stats,
 -- mark_first_post and stamp_new_row; new, for the server alone: private.anytime_that_day. No saved row is touched.
@@ -141,7 +143,8 @@ declare
   now_is constant text := $w$-- 290: a photo kept for yourself from the start keeps the day it was taken; everything else is now.
   if tg_table_name = 'posts' then
     if new.archived is not true or new.auto_logged or new.group_id is not null or new.created_at is null
-       or new.created_at > now() or new.created_at < now() - interval '3 years' then new.created_at := now(); end if;
+       or new.created_at > now() or new.created_at < now() - interval '3 years'
+       or not exists (select 1 from public.profiles p where p.id = new.author_id and new.created_at < p.created_at + interval '20 hours') then new.created_at := now(); end if;
   else new.created_at := now(); end if;$w$;
   def text := pg_get_functiondef('public.stamp_new_row()'::regprocedure);
 begin

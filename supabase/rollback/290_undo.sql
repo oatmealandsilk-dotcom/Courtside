@@ -26,7 +26,8 @@ declare
   now_is constant text := $w$-- 290: a photo kept for yourself from the start keeps the day it was taken; everything else is now.
   if tg_table_name = 'posts' then
     if new.archived is not true or new.auto_logged or new.group_id is not null or new.created_at is null
-       or new.created_at > now() or new.created_at < now() - interval '3 years' then new.created_at := now(); end if;
+       or new.created_at > now() or new.created_at < now() - interval '3 years'
+       or not exists (select 1 from public.profiles p where p.id = new.author_id and new.created_at < p.created_at + interval '20 hours') then new.created_at := now(); end if;
   else new.created_at := now(); end if;$w$;
   def text := pg_get_functiondef('public.stamp_new_row()'::regprocedure);
 begin

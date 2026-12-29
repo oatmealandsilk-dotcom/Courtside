@@ -6798,7 +6798,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // server is dated now, when it really goes up.
     const post: Post = kept.saving ? kept.post : {
       ...kept.post, createdAt: new Date().toISOString(),
-      isFirst: !now.posts.some((p) => p.authorId === kept.me && !p.autoLogged) || undefined,
+      isFirst: !now.posts.some((p) => p.authorId === kept.me && !p.autoLogged && (p.isFirst || !p.archived)) || undefined,
     };
     sendPost(kept.me, post, kept.options, { after: kept.cleared });
   }, [sendPost]);
@@ -6829,7 +6829,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         session: withOnNewPost(input.session, me, now.sessions, now.sessionTags, now.users),
         // The server marks it too; this shows the tag before the round trip. A post the server made for
         // a session that logged itself never counts (migration 193).
-        isFirst: !stateRef.current.posts.some((p) => p.authorId === me && !p.autoLogged) || undefined,
+        isFirst: !stateRef.current.posts.some((p) => p.authorId === me && !p.autoLogged && (p.isFirst || !p.archived)) || undefined,
       };
       // Shared again by hand instead (the same photo, or the same session): the one that failed is let go, so there are never two.
       for (const [id, kept] of [...keptPosts.current]) {

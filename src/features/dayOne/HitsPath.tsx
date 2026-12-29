@@ -129,7 +129,7 @@ export function HitsPath({ onBack, onDone }: PathProps) {
   if (!hits.length) {
     return (
       <DayOnePage
-        step="days" title="When could you hit?" onBack={onBack} note={error || undefined}
+        step="days" title="When could you hit?" onBack={busy ? undefined : onBack} note={error || undefined}
         lead={teen ? `Pick your days. ${EVERYONE_FRIENDS_LINE}` : `No open hits near ${town || 'you'} right now. Pick your days and players nearby can say they’re in.`}
         main={go ?? (city ? { label: 'Pick a day', onPress: () => undefined, disabled: true } : undefined)} quiet={skip}
       >
@@ -139,7 +139,7 @@ export function HitsPath({ onBack, onDone }: PathProps) {
   }
   return (
     <DayOnePage
-      step="hits" onBack={onBack} main={go} quiet={skip} note={error || undefined}
+      step="hits" onBack={busy ? undefined : onBack} main={go} quiet={skip} note={error || undefined}
       title={teen ? (hits.length === 1 ? 'A friend’s hit' : 'Your friends’ hits') : hits.length === 1 ? 'A hit near you' : 'Two hits near you'}
       lead={hits.length === 1 ? 'It has a spot at your level.' : 'Both have a spot at your level.'}
     >
