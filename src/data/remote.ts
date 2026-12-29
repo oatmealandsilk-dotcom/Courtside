@@ -2533,11 +2533,14 @@ export const remote = {
 
   /** Leaving a group. True when it took (false: you are still in it). */
   /**
-   * Joins a group's own chat, starting it if nobody has (migration 273); its id. Throws the server's word:
+   * Your way into a group's own chat, starting it if there is none (migration 273); its id. `teenOk`: the page this was
+   * tapped on said that everyone in the group can message you there, which lets a teen in with people they don't follow
+   * (migration 283; before it, the older function and its rule). Throws the server's word:
    * 'not_member', 'suspended', 'teen_closed', 'blocked', 'group_full', or 'not_ready' before 273.
    */
-  async openGroupChat(groupId: ID): Promise<ID> {
-    const { data, error } = await need().rpc('open_feed_group_chat', { g: groupId });
+  async openGroupChat(groupId: ID, teenOk: boolean): Promise<ID> {
+    let { data, error } = await need().rpc('join_feed_group_chat', { g: groupId, teen_ok: teenOk });
+    if (error && missingFunction(error)) ({ data, error } = await need().rpc('open_feed_group_chat', { g: groupId }));
     if (error) throw new Error(missingFunction(error) ? 'not_ready' : /not_member|suspended|teen_closed|blocked|group_full|age_rule_limit/.exec(error.message)?.[0] ?? 'failed');
     return data as string;
   },

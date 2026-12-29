@@ -37,7 +37,7 @@ export interface SessionStory {
   eyebrow: string;
   /** The post it came from, when it was posted. */
   postId?: ID;
-  /** The sharer's invite link (app.courtsidebase.com/join?ref=handle): sent as words with the picture, never drawn on it. */
+  /** The sharer's invite link (share.courtsidebase.com/join?ref=handle): sent as words with the picture, never drawn on it. */
   invite?: string;
   /** The sharer's name, for the ScoreBoard's top row. */
   author?: string;

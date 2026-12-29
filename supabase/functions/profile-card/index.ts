@@ -2,6 +2,8 @@
 // rest (a Supabase Edge Function).
 //
 //   GET /functions/v1/profile-card?id=<player's id>   ->   a 900 x 900 JPEG
+//   GET /functions/v1/profile-card?ref=<@handle>&for=group|app   ->   the same, for an invite link:
+//                                 the face and name of whoever is inviting, "invited you to hit"
 //
 // share.courtsidebase.com (cloudflare/share-worker.js) names this address as
 // a profile link's preview picture: the player's photo, name, level and town. card.ts draws it.
@@ -102,17 +104,34 @@ async function photo(url: unknown): Promise<string | undefined> {
 /** Our own account shows no level, as on its pages (src/features/players/official.ts). */
 const OFFICIAL = new Set(['44ea8c4f-3b74-459b-994e-ff3d28598324']);
 
-/** What a signed-out stranger may see of this player; null when that is nothing. */
-async function player(id: string): Promise<(Omit<Player, 'photo'> & { avatarUrl?: string }) | null> {
+const HANDLE = /^[a-z0-9_]{2,24}$/;
+/** What an invite's card says under the name: only these words, never any from the link. */
+const INVITES: Record<string, string> = { group: 'invited you to a tennis group', app: 'invited you to hit' };
+
+type Shown = Omit<Player, 'photo'> & { avatarUrl?: string };
+
+/** What a signed-out stranger may see (share_preview's answer); null when that is nothing. */
+async function seen(kind: 'profile' | 'referrer', id: string) {
   const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/share_preview`, {
     method: 'POST',
     headers: { apikey: KEY, 'content-type': 'application/json', accept: 'application/json' },
-    body: JSON.stringify({ p_kind: 'profile', p_id: id }),
+    body: JSON.stringify({ p_kind: kind, p_id: id }),
     signal: AbortSignal.timeout(5000),
   });
   if (!r.ok) throw new Error(`share_preview: ${r.status}`);
   const got = await r.json();
-  if (!got || got.open !== true || !got.author) return null;
+  return got && got.open === true && got.author ? got : null;
+}
+
+/** Whoever is inviting: their name and face, and what the invite is to. */
+async function inviter(handle: string, words: string): Promise<Shown | null> {
+  const author = (await seen('referrer', handle))?.author;
+  return author ? { id: String(author.id ?? ''), name: String(author.name ?? ''), handle: String(author.handle ?? ''), avatarUrl: author.avatarUrl, invite: words } : null;
+}
+
+async function player(id: string): Promise<Shown | null> {
+  const got = await seen('profile', id);
+  if (!got) return null;
   const { author, profile } = got;
   // A UTR still waiting for its check comes under another name (unverifiedRating, migration 250) and is left out.
   return {
@@ -158,10 +177,12 @@ const general = (seconds: number) => new Response(null, { status: 302, headers: 
 
 Deno.serve(async (request) => {
   if (request.method !== 'GET' && request.method !== 'HEAD') return new Response(null, { status: 405, headers: { allow: 'GET, HEAD' } });
-  const id = (new URL(request.url).searchParams.get('id') ?? '').toLowerCase();
-  if (!UUID.test(id)) return general(3600);
+  const asked = new URL(request.url).searchParams;
+  const id = (asked.get('id') ?? '').toLowerCase();
+  const ref = (asked.get('ref') ?? '').toLowerCase();
+  if (!UUID.test(id) && !HANDLE.test(ref)) return general(3600);
   try {
-    const p = await player(id);
+    const p = UUID.test(id) ? await player(id) : await inviter(ref, asked.get('for') === 'group' ? INVITES.group : INVITES.app);
     if (!p) return general(60);
     const key = JSON.stringify(p);
     let hit = cache.get(key);

@@ -154,7 +154,7 @@ export function ProtectionsCard() {
   const styles = useThemedStyles(styleDefinitions);
   const rows = [
     'Your account starts private',
-    'Only people you follow can message you',
+    'Only people you follow can start a one-to-one chat with you',
     seenWords('On the map, only friends who follow you back see you', 'Only friends who follow you back see where you are'),
   ];
   return (
@@ -236,7 +236,7 @@ export function NoBirthdayBlock({ rule = true }: { rule?: boolean }) {
     <PlainBlock
       rule={rule}
       label="Without a birthday"
-      lines={['Your account starts private', 'Only people you follow can message you', seenWords('On the map, only friends who follow you back see you', 'Only friends who follow you back see where you are')]}
+      lines={['Your account starts private', 'Only people you follow can start a one-to-one chat with you', seenWords('On the map, only friends who follow you back see you', 'Only friends who follow you back see where you are')]}
       foot="Add it anytime in Settings → Account center."
     />
   );
