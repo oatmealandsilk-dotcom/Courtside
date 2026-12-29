@@ -195,6 +195,9 @@ function Column({ items, index, onIndex, label, rowHeight, flex, align, plain, l
   const jumpRef = useRef(jumpTo);
   jumpRef.current = jumpTo;
 
+  /** The website: the finger or mouse button on this column: where it went down, and its last moves (for a flick's speed). */
+  const heldRef = useRef<{ id: number; x: number; y: number; at: number; dy: number; drag: boolean; trail: { t: number; y: number }[] } | null>(null);
+
   // Told from outside (the day pulled in for a shorter month, a year typed): roll there, the short way round. A roll
   // of its own already on its way there is left alone. A column that went round with a new length (a month with
   // fewer days) stands on its row again at once.
@@ -207,8 +210,8 @@ function Column({ items, index, onIndex, label, rowHeight, flex, align, plain, l
     const resized = rowHeight / heightBefore.current;
     lengthBefore.current = count;
     heightBefore.current = rowHeight;
-    // Mid-drag, before a first pick: the column stays under the finger, on the same row.
-    if (index === null && resized !== 1 && !untouched.value) {
+    // Mid-drag, or before a first pick: the column stays under the finger, on the same row.
+    if (resized !== 1 && !untouched.value && (index === null || heldRef.current?.drag)) {
       cancelAnimation(pos);
       pos.value *= resized;
       start.value *= resized;
@@ -394,14 +397,13 @@ function Column({ items, index, onIndex, label, rowHeight, flex, align, plain, l
       const to = jump(typed);
       if (to !== null) { typed = ''; stepRef.current(0, to); } else if (typed.length >= 4) typed = '';
     };
-    /** The finger or mouse button on this column: where it went down, and its last moves (for a flick's speed). */
-    let held: { id: number; x: number; y: number; at: number; dy: number; drag: boolean; trail: { t: number; y: number }[] } | null = null;
     const down = (id: number, x: number, y: number) => {
       const now = performance.now();
-      held = { id, x, y, at: now, dy: 0, drag: false, trail: [{ t: now, y }] };
+      heldRef.current = { id, x, y, at: now, dy: 0, drag: false, trail: [{ t: now, y }] };
       handRef.current.dragStart();
     };
     const move = (x: number, y: number) => {
+      const held = heldRef.current;
       if (!held) return;
       held.dy = y - held.y;
       if (Math.hypot(x - held.x, held.dy) > DRAG_FROM) held.drag = true;
@@ -410,9 +412,9 @@ function Column({ items, index, onIndex, label, rowHeight, flex, align, plain, l
       if (held.drag) handRef.current.dragMove(held.dy);
     };
     const up = (lifted: boolean) => {
-      if (!held) return;
-      const { y, at, dy, drag, trail } = held;
-      held = null;
+      if (!heldRef.current) return;
+      const { y, at, dy, drag, trail } = heldRef.current;
+      heldRef.current = null;
       const now = performance.now();
       if (!drag) {
         if (lifted && now - at < 400) handRef.current.tapAt(y - el.getBoundingClientRect().top);
@@ -425,10 +427,10 @@ function Column({ items, index, onIndex, label, rowHeight, flex, align, plain, l
       const speed = lifted && recent.length > 1 && latest.t > first.t ? ((latest.y - first.y) / Math.max(latest.t - first.t, 8)) * 1000 : 0;
       handRef.current.dragEnd(dy, speed);
     };
-    const find = (list: TouchList) => Array.from(list).find((t) => t.identifier === held?.id);
+    const find = (list: TouchList) => Array.from(list).find((t) => t.identifier === heldRef.current?.id);
     const onTouchStart = (e: TouchEvent) => {
       // A second finger changes nothing, unless the first one has gone without a word.
-      if (held && find(e.touches)) return;
+      if (heldRef.current && find(e.touches) && !find(e.changedTouches)) return;
       const t = e.changedTouches[0];
       down(t.identifier, t.clientX, t.clientY);
     };
@@ -438,14 +440,14 @@ function Column({ items, index, onIndex, label, rowHeight, flex, align, plain, l
       if (e.cancelable) e.preventDefault();
       move(t.clientX, t.clientY);
     };
-    const onTouchEnd = (e: TouchEvent) => { if (held && !find(e.touches)) up(e.type === 'touchend'); };
-    const onMouseMove = (e: MouseEvent) => { if (held?.id === MOUSE) { if (e.buttons) move(e.clientX, e.clientY); else up(false); } };
-    const onMouseUp = () => { if (held?.id === MOUSE) up(true); };
+    const onTouchEnd = (e: TouchEvent) => { if (heldRef.current && !find(e.touches)) up(e.type === 'touchend'); };
+    const onMouseMove = (e: MouseEvent) => { if (heldRef.current?.id === MOUSE) { if (e.buttons) move(e.clientX, e.clientY); else up(false); } };
+    const onMouseUp = () => { if (heldRef.current?.id === MOUSE) up(true); };
     // The browser sends a finger's tap again as a mouse press: only a real mouse is one here.
     let lastTouch = -Infinity;
     const noteTouch = () => { lastTouch = performance.now(); };
     const onMouseDown = (e: MouseEvent) => {
-      if (e.button !== 0 || held || performance.now() - lastTouch < 1000) return;
+      if (e.button !== 0 || heldRef.current || performance.now() - lastTouch < 1000) return;
       down(MOUSE, e.clientX, e.clientY);
     };
     const away = () => up(false);
