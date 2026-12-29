@@ -29,7 +29,7 @@ import { setGuestStatus } from '@/features/guest/guestStatus';
 import { noteCampaignSignup } from '@/features/guest/campaign';
 import * as demoApi from '@/data/api';
 import { cityBoardOn } from '@/features/cityBoard/flag';
-import { BLOCKED_WORDS_NOTE, CHAT_PHOTO_UNREADABLE, REVIEW_NOTE_MAX, UPLOAD_LIMIT_REACHED, auth as remoteAuth, fetchRemote, isLocalMedia, ratingGateIsLive, onWordsRefused, queueFeedSignal, remote, uploadChatPhoto, uploadFirstFrame, uploadMedia, emptyProfile, type AccountInfo, type GroupRefusal, type AdminReport, type ModerationResult, type ReviewAskResult, type ReportedChat, type ReportedItem, type ReportedItemKind, type ReportEvidence, type FeedSignal, type SiteFeedback, type WaitlistEntry, type BetaInviteStatus, type FirstDayStats, type FirstMove, type NewPlayer, type PinnedQuestion, type HandleStatus, type InviteCodeResult, type InviteMatch, type InvitePreview, type LoadedData, type MyInviter, type RemoteData, type UserState, standInName } from '@/data/remote';
+import { BLOCKED_WORDS_NOTE, CHAT_PHOTO_UNREADABLE, REVIEW_NOTE_MAX, UPLOAD_LIMIT_REACHED, auth as remoteAuth, fetchRemote, isLocalMedia, ratingGateIsLive, onWordsRefused, queueFeedSignal, remote, uploadChatPhoto, uploadFirstFrame, uploadMedia, emptyProfile, FIRST_THREADS, isStandIn, type AccountInfo, type GroupRefusal, type AdminReport, type ModerationResult, type ReviewAskResult, type ReportedChat, type ReportedItem, type ReportedItemKind, type ReportEvidence, type FeedSignal, type SiteFeedback, type WaitlistEntry, type BetaInviteStatus, type FirstDayStats, type FirstMove, type NewPlayer, type PinnedQuestion, type HandleStatus, type InviteCodeResult, type InviteMatch, type InvitePreview, type LoadedData, type MyInviter, type RemoteData, type UserState, standInName } from '@/data/remote';
 import { clearCardShots, dropPeopleShots, forgetPlaces } from '@/components/map/cardShot';
 import { useToday } from '@/components/tennis/month/useDays';
 import { clearSnapshot, markSnapshotOpened, markSnapshotOpening, readMapCopy, readSnapshot, saveMapCopy, saveSnapshot, snapshotFailedBefore } from '@/data/snapshot';
@@ -1537,6 +1537,8 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   /* Notifications */
   /** Fetches what came into Notifications since the newest one held (a like, a follow, "Tennis detected" filed by the server). */
   catchUpNotifications: () => Promise<void>;
+  /** The next page of older notifications, within the month the list holds: whether there are more still, or null when they could not be read. */
+  loadOlderNotifications: () => Promise<boolean | null>;
   markNotificationsRead: () => void;
   markNotificationRead: (notificationId: ID) => void;
   /** The "Tennis detected" and "Activity detected" rows of these workouts, read together (Workouts found opened them all). */
@@ -2766,6 +2768,15 @@ function putBackTag(prev: AppState, tag: SessionTag): Pick<AppState, 'posts' | '
   };
 }
 
+/** Threads fetched past the first load, with their replies: only the ones not here yet. */
+function addThreads(prev: AppState, got: { questions: Question[]; answers: Answer[] }): AppState {
+  const have = new Set([...prev.questions, ...prev.answers].map((x) => x.id));
+  const questions = got.questions.filter((q) => !have.has(q.id));
+  if (!questions.length) return prev;
+  const added = new Set(questions.map((q) => q.id));
+  return { ...prev, questions: [...prev.questions, ...questions], answers: [...prev.answers, ...got.answers.filter((a) => added.has(a.questionId) && !have.has(a.id))] };
+}
+
 /** Posts (or sessions) taken off here put back where they were (`was`: the list before), any that came back meanwhile left as they are. */
 function putBackPosts<T extends { id: ID }>(now: T[], was: T[], off: T[]): T[] {
   const have = new Set(now.map((p) => p.id));
@@ -2850,8 +2861,13 @@ function addLiveComments(prev: AppState, got: Comment[], kind: 'post' | 'hit'): 
   // One your Hidden words hid (migration 117), or a reply under it, is not counted for you, its owner.
   const hiddenIds = new Set([...prev.comments, ...fresh].filter((c) => c.hiddenByWords).map((c) => c.id));
   const grow = <T extends { id: ID; commentIds: ID[] }>(x: T): T => {
-    const missing = shown.filter((c) => c.postId === x.id && !hiddenIds.has(c.id) && !(c.parentId && hiddenIds.has(c.parentId)) && !x.commentIds.includes(c.id)).map((c) => c.id);
-    return missing.length ? { ...x, commentIds: [...x.commentIds, ...missing] } : x;
+    const missing = shown.filter((c) => c.postId === x.id && !hiddenIds.has(c.id) && !(c.parentId && hiddenIds.has(c.parentId)) && !x.commentIds.includes(c.id));
+    if (!missing.length) return x;
+    // Older than the newest one here, on a very busy post (remote's wholeCounts): it was counted already, by a stand-in, so it takes that one's place.
+    const newest = x.commentIds.some(isStandIn) ? prev.comments.reduce((at, c) => (c.postId === x.id && c.createdAt > at ? c.createdAt : at), '') : '';
+    let older = newest ? missing.filter((c) => c.createdAt < newest).length : 0;
+    const kept = older ? x.commentIds.filter((id) => !(older > 0 && isStandIn(id) && older--)) : x.commentIds;
+    return { ...x, commentIds: [...kept, ...missing.map((c) => c.id)] };
   };
   const posts = kind === 'post' ? prev.posts.map(grow) : prev.posts;
   const stories = kind === 'hit' ? prev.stories.map(grow) : prev.stories;
@@ -3806,6 +3822,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // A new invite to a group (migration 181): read the invites, so Join on it (and in Groups) works at once.
     if (fresh.some((n) => n.kind === 'group-invite')) void loadInvitesRef.current?.();
   }, []);
+  const loadOlderNotifications = useCallback(async (): Promise<boolean | null> => {
+    const me = stateRef.current.currentUserId;
+    const oldest = stateRef.current.notifications.reduce((at, n) => (n.userId === me && (!at || n.createdAt < at) ? n.createdAt : at), '');
+    if (!me || !live(me) || !oldest) return false;
+    const got = await remote.fetchOlderNotifications(me, oldest).catch(() => null);
+    if (!got) return null;
+    await meet(got.rows.map((n) => n.actorId));
+    if (stateRef.current.currentUserId !== me) return false;
+    // Asked for by hand, so they count as seen: each takes its own day's place, below, not the New ones' at the top.
+    const unread = got.rows.filter((n) => !n.read).map((n) => n.id);
+    if (unread.length) void doing.current.follow('seen:notes', remote.markNotificationsRead(unread));
+    setState((prev) => { const have = new Set(prev.notifications.map((n) => n.id)); return { ...prev, notifications: [...prev.notifications, ...got.rows.filter((n) => !have.has(n.id)).map((n) => ({ ...n, read: true }))] }; });
+    return got.more;
+  }, []);
   useEffect(() => {
     if (!liveEpoch || !isSupabaseConfigured || !remoteLoaded || !currentUserForLive || !UUID.test(currentUserForLive)) return;
     void catchUpNotifications();
@@ -4444,6 +4474,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // Your numbers come from what you logged and posted (features/practice/stats),
   // and a streak with nothing yet today gets its 7pm reminder on the phone.
+  // Again when the day changes with the app open: a missed day ends the streak, and each day has its own reminder.
+  const today = useToday();
   useEffect(() => {
     const me = state.currentUserId;
     if (!isSupabaseConfigured || !me || !UUID.test(me) || !(state.remoteLoaded || state.snapshotShown)) return;
@@ -4474,8 +4506,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // others see beside your name (migration 134): once the full load is in,
   // and again whenever logging, posting or deleting changes it. It is checked
   // against what the server holds as far as this phone knows: what the last
-  // Again when the day changes with the app open: a missed day ends the streak, and each day has its own reminder.
-  const today = useToday();
   // full load (or pull to refresh) brought down, then whatever each send that
   // went through put there. Skipped only when others would already see the
   // same: the same number and day, or no flame either way (under 3 days).
@@ -7497,6 +7527,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // what it shows, and catches up on any it missed each time it connects.
   const watchComments = useCallback((targetId: ID, kind: 'post' | 'hit') => {
     if (!live(stateRef.current.currentUserId, targetId)) return () => undefined;
+    // A very busy post holds only its newest comments: opened, all of them come.
+    if (kind === 'post' && stateRef.current.posts.find((p) => p.id === targetId)?.commentIds.some(isStandIn)) {
+      void remote.fetchAllComments(targetId).then((got) => { if (got) setState((prev) => addLiveComments(prev, got, 'post')); }).catch(() => undefined);
+    }
     try {
       const me = stateRef.current.currentUserId;
       const ownerId = kind === 'hit' ? stateRef.current.stories.find((st) => st.id === targetId)?.authorId : stateRef.current.posts.find((p) => p.id === targetId)?.authorId;
@@ -8593,12 +8627,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (key.length < 2 || searchedTerms.current.has(key)) return;
     searchedTerms.current.add(key);
     const me = stateRef.current.currentUserId;
-    const got = live(me) ? await remote.searchPosts(key).catch(() => null) : await apiSearchPosts(key);
+    // Threads older than the first load's too.
+    const [got, threads] = live(me) ? await Promise.all([remote.searchPosts(key).catch(() => null), remote.searchThreads(key).catch(() => null)]) : [await apiSearchPosts(key), null];
     // A failed ask may be asked again on the next keystroke.
-    if (!got) { searchedTerms.current.delete(key); return; }
+    if (!got) searchedTerms.current.delete(key);
     // Asked as another account: not this one's to see.
-    if (stateRef.current.currentUserId !== me) return;
-    setState((prev) => addPosts(prev, got));
+    if (stateRef.current.currentUserId !== me || (!got && !threads)) return;
+    setState((prev) => { const next = got ? addPosts(prev, got) : prev; return threads ? addThreads(next, threads) : next; });
   }, []);
   /** Opening Saved: everything bookmarked, however far back, not only what the feed holds. */
   const loadSavedPosts = useCallback((): Promise<boolean> => {
@@ -8672,8 +8707,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const kept = upvotedKept.current;
     return kept && kept.me === stateRef.current.currentUserId ? kept.threads : [];
   }, []);
-  // Signed in, the first load already brought the threads (the newest 300): nothing more to page in.
-  const loadThreads = useCallback(async (): Promise<boolean | null> => false, []);
+  // Signed in, the first load brought the newest threads of every topic; older ones come a page at a time, as a guest's do.
+  const threadPages = useRef<{ me: ID | null; at: Partial<Record<QuestionTopic | 'all', string>>; ended: Set<QuestionTopic | 'all'> }>({ me: null, at: {}, ended: new Set() });
+  const loadThreads = useCallback(async (topic: QuestionTopic | 'all', older: boolean): Promise<boolean | null> => {
+    const { currentUserId: me, questions } = stateRef.current;
+    if (!me || !live(me)) return false;
+    if (threadPages.current.me !== me) threadPages.current = { me, at: {}, ended: new Set() };
+    const pages = threadPages.current;
+    // Where the first load ended, counted from the newest: one opened from a link may be older still.
+    const from = pages.at[topic] ?? questions.map((q) => q.createdAt).sort().reverse()[FIRST_THREADS - 1];
+    const more = !!from && !pages.ended.has(topic);
+    if (!older || !more) return more;
+    const got = await remote.fetchOlderThreads(from, topic === 'all' ? null : topic).catch(() => null);
+    if (stateRef.current.currentUserId !== me) return false;
+    if (!got) {
+      showToast({ title: 'Couldn’t load more threads', body: 'Check your connection and try again.', icon: 'cloud-offline-outline' });
+      return true;
+    }
+    pages.at[topic] = got.oldest ?? from;
+    if (!got.more) pages.ended.add(topic);
+    setState((prev) => addThreads(prev, got));
+    return got.more;
+  }, []);
   // Opening a thread: all of its replies, not only the newest that came with the app.
   const loadThread = useCallback(async (questionId: ID, applyAfter?: Promise<unknown>) => {
     if (!live(stateRef.current.currentUserId, questionId)) {
@@ -8701,16 +8756,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setState((prev) => {
       // What the server sends is the thread now: its votes and pictures, and
       // no replies deleted since. Kept as well: replies of yours not saved
-      // yet, or written after this went out, and a vote of yours given since. (Past the
-      // 1,000 a fetch brings, the rest stay as they were.)
+      // yet, or written after this went out, and a vote of yours given since.
       const me = prev.currentUserId;
       const voted = (r: Answer): Answer => {
         const was = me && touched.has(`vote:${r.id}`) ? prev.answers.find((a) => a.id === r.id) : undefined;
         return was ? withVote(r, me!, was.votedBy[me!]) : r;
       };
       const fresh = new Map(replies.map((r) => [r.id, voted(r)]));
-      const whole = replies.length < 1000;
-      const keep = (a: Answer) => !whole || saving.has(a.id) || answerSaves.current.has(a.id) || Date.parse(a.createdAt) >= asked;
+      const keep = (a: Answer) => saving.has(a.id) || answerSaves.current.has(a.id) || Date.parse(a.createdAt) >= asked;
       const kept = prev.answers.flatMap((a) => (a.questionId !== questionId ? [a] : fresh.has(a.id) ? [fresh.get(a.id)!] : keep(a) ? [a] : []));
       const known = new Set(kept.map((a) => a.id));
       const answers = [...kept, ...replies.filter((r) => !known.has(r.id))];
@@ -12369,6 +12422,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       reactToMessage,
       setDefaultReaction,
       catchUpNotifications,
+      loadOlderNotifications,
       markNotificationsRead,
       markNotificationRead,
       markActivityNotesRead,
@@ -12654,6 +12708,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       reactToMessage,
       setDefaultReaction,
       catchUpNotifications,
+      loadOlderNotifications,
       markNotificationsRead,
       markNotificationRead,
       markActivityNotesRead,
@@ -12998,7 +13053,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       loadLikedPosts: async () => true, loadUpvotedThreads: async () => true, upvotedThreads: () => [],
       loadPeople: async (ids: ID[]) => (!guestRef.current ? 'failed' : guestRef.current.users.some((u) => ids.includes(u.id)) ? 'found' : 'none'),
       recordView: () => undefined, noteFeedSignal: () => undefined, markStoryViewed: () => undefined,
-      watchComments: () => () => undefined, catchUpNotifications: async () => undefined, markNotificationsRead: () => undefined,
+      watchComments: () => () => undefined, catchUpNotifications: async () => undefined, loadOlderNotifications: async () => false, markNotificationsRead: () => undefined,
       loadRecentSessionPosts: async () => false, loadMySessionPosts: async () => false,
     };
     return { ...actions, ...gated } as AppActions;
