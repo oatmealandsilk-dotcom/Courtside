@@ -491,6 +491,8 @@ export interface PlayerStats {
   sessionsLogged: number;
   matchesPlayed: number;
   matchesWon: number;
+  /** A match logged with no result, or stopped short, is played but neither won nor lost. Left out where every match has a result (the demo's players). */
+  matchesLost?: number;
   hoursOnCourt: number;
   currentStreakDays: number;
   longestStreakDays: number;
