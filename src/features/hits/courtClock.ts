@@ -1,6 +1,7 @@
 import type { HitRequest } from '@/data/types';
 import { dayMoment, isAnytime } from '@/features/hits/anytime';
 import { hitTime, hitWhen } from '@/features/hits/format';
+import { SHORT_WEEKDAY, inWords } from '@/lib/format';
 
 /*
  * The clock on the wall at a hit's court.
@@ -104,5 +105,9 @@ export function hitWhenThere(hit: Placed): string {
 export function otherClockLine(startsAt: string, place: Placed['place'] | null | undefined): string | null {
   if (!place || isAnytime(startsAt)) return null;
   const there = atCourt({ startsAt, place });
-  return there ? `On your clock. It’s ${hitTime(there.startsAt)} at the court.` : null;
+  if (!there) return null;
+  // Far enough away it is another day there too: "It’s Fri 5:00pm at the court."
+  const day = new Date(there.startsAt);
+  const otherDay = day.getDate() !== new Date(startsAt).getDate();
+  return `On your clock. It’s ${otherDay ? `${inWords(day, SHORT_WEEKDAY)} ` : ''}${hitTime(there.startsAt)} at the court.`;
 }
