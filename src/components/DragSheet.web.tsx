@@ -348,7 +348,7 @@ function DialogBox({ header, children, onDismissed, closeSignal, fitContent, onS
         }}
       >
         {plain || coverHeader ? null : <Wash height={300} strength={0.85} />}
-        <div style={{ position: 'relative', paddingTop: coverHeader ? 0 : 14, display: 'flex', flexDirection: 'column', gap: 10 }}>{header}</div>
+        <div style={{ position: 'relative', zIndex: coverHeader ? 3 : undefined, paddingTop: coverHeader ? 0 : 14, display: 'flex', flexDirection: 'column', gap: 10 }}>{header}</div>
         <div style={{ position: 'relative', flex: fitContent ? '0 1 auto' : 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: fitContent ? 'auto' : undefined }}>{children}</div>
       </div>
     </div>
@@ -619,7 +619,7 @@ function Sheet({
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
-          style={{ position: 'relative', paddingTop: coverHeader ? 0 : 10, display: 'flex', flexDirection: 'column', gap: coverHeader ? 0 : 10, touchAction: 'none', cursor: 'grab', userSelect: 'none' }}
+          style={{ position: 'relative', zIndex: coverHeader ? 3 : undefined, paddingTop: coverHeader ? 0 : 10, display: 'flex', flexDirection: 'column', gap: coverHeader ? 0 : 10, touchAction: 'none', cursor: 'grab', userSelect: 'none' }}
         >
           {coverHeader ? null : <div style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: colors.borderStrong, alignSelf: 'center' }} />}
           <div ref={headWords} style={{ display: 'flex', flexDirection: 'column' }}>{header}</div>

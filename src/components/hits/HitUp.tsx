@@ -17,7 +17,7 @@ const SEAT_MS = 60;
  * up" and who it went to (Dec 28, owner: "I want to feel like a rewarding experience a little bit … crazy rewarding" but
  * not "homework"; then, of a tick in a disc and dashed seats: "seems too AI"). Nothing bounces, no confetti.
  */
-export function HitUp({ me, invited, waits, spots, when, where, onDone }: { me?: User | null; /** The people the server really invited. */ invited: User[]; /** Somebody can join: false when it is for invites only and none went. */ waits: boolean; spots: number; when: string; where: string; onDone: () => void }) {
+export function HitUp({ me, invited, waits, spots, when, where, lead = 0, onDone }: { me?: User | null; /** The people the server really invited. */ invited: User[]; /** Somebody can join: false when it is for invites only and none went. */ waits: boolean; spots: number; when: string; where: string; /** Room for the court photo over it (useCourtTop). */ lead?: number; onDone: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const coming = invited.slice(0, spots);
   const names = coming.map((u) => u.name.split(' ')[0]);
@@ -27,7 +27,7 @@ export function HitUp({ me, invited, waits, spots, when, where, onDone }: { me?:
   const seat = (i: number) => FadeIn.duration(240).delay(260 + i * SEAT_MS);
   return (
     <Animated.View entering={FadeIn.duration(220)} style={styles.cover}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Your hit is up. ${when}. ${where}. Close`} onPress={onDone} style={styles.page}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Your hit is up. ${when}. ${where}. Close`} onPress={onDone} style={[styles.page, { paddingTop: lead + 10 }]}>
         <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.when}>{when.replace(' at ', ', ')}</Text>
         <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={2} style={styles.where}>{where}</Text>
         <Animated.View entering={FadeInDown.duration(320).delay(140)} style={styles.up}>
@@ -44,7 +44,7 @@ export function HitUp({ me, invited, waits, spots, when, where, onDone }: { me?:
 
 const styleDefinitions = StyleSheet.create({
   cover: { ...StyleSheet.absoluteFill, backgroundColor: colors.bg, zIndex: 2 },
-  page: { flex: 1, paddingHorizontal: spacing.lg, paddingTop: 10 },
+  page: { flex: 1, paddingHorizontal: spacing.lg },
   // As on the form (HitForm1's Line), so they don't move.
   when: { ...font('700'), fontSize: 30, lineHeight: 36, letterSpacing: -1.2, color: colors.text },
   where: { ...typography.body, fontSize: 17, lineHeight: 22, letterSpacing: -0.3, color: colors.textMuted, marginTop: 16 },

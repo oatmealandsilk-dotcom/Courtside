@@ -121,7 +121,7 @@ export function nearbyMapSettled(): Promise<void> { return Promise.resolve(); }
  * by side, Snap Map's way (Oct 9), pulled up into the full list.
  */
 export function NearbyMap(props: NearbyMapProps) {
-  const { me, players, onOpen, onExpand, expanded = false, onBack, at, locationOn, locating = false, onToggleLocation, focusCourt, focusHit, focusUser, focusSpot, focusPlace, holdPins = false, hitCount, inviting = false, cardHeight, edge = false, cardCover = 0, foot: cardFoot, onCityless, onCardTown, tapOk, holdCurtain = true } = props;
+  const { me, players, onOpen, onExpand, expanded = false, onBack, at, locationOn, locating = false, onToggleLocation, focusCourt, focusHit, focusUser, focusSpot, focusPlace, holdPins = false, hitCount, inviting = false, cardHeight, edge = false, cardCover = 0, cardTop = 0, foot: cardFoot, onCityless, onCardTown, tapOk, holdCurtain = true } = props;
   const styles = useThemedStyles(styleDefinitions);
   const { theme } = useTheme();
   // The still card takes the place names off: it sets your city's name in the middle itself.
@@ -938,8 +938,8 @@ export function NearbyMap(props: NearbyMapProps) {
   const [nameRoom, setNameRoom] = useState<{ w: number; h: number } | null>(null);
   const takeNameRoom = useCallback((r: { w: number; h: number }) => setNameRoom((was) => (was && was.w === r.w && was.h === r.h ? was : r)), []);
   const aliveRaw = useMemo(
-    () => (aliveLook ? { ...aliveCardList({ look: aliveLook, model, me, shown: cardPlayers, glow: alive.glow, today: alive.today, center: aliveMiddle, w: aliveW, h: cardHeight ?? HEIGHT, name: MAP_OLD_MIDDLE ? nameRoom ?? NAME_ROOM : null, label: !MAP_OLD_MIDDLE, pinClock }), theme } : null),
-    [aliveLook, model.courts, model.ringed, model.hits, cardPlayers, me, theme, pinClock, alive.key, aliveMiddle.lat, aliveMiddle.lng, aliveW, cardHeight, nameRoom], // eslint-disable-line react-hooks/exhaustive-deps
+    () => (aliveLook ? { ...aliveCardList({ look: aliveLook, model, me, shown: cardPlayers, glow: alive.glow, today: alive.today, center: aliveMiddle, w: aliveW, h: cardHeight ?? HEIGHT, name: MAP_OLD_MIDDLE ? nameRoom ?? NAME_ROOM : null, label: !MAP_OLD_MIDDLE, top: cardTop, pinClock }), theme } : null),
+    [aliveLook, model.courts, model.ringed, model.hits, cardPlayers, me, theme, pinClock, alive.key, aliveMiddle.lat, aliveMiddle.lng, aliveW, cardHeight, cardTop, nameRoom], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const aliveSig = useMemo(() => (aliveRaw ? hashText(JSON.stringify(aliveRaw)) : ''), [aliveRaw]);
   // New things wait while any of the card is on show (its map or its picture) and in view; they are taken while it is
@@ -1326,7 +1326,7 @@ export function NearbyMap(props: NearbyMapProps) {
   }, expanded);
 
   // What sits on the card (its words, Up to hit, the weather): one set of props, the card's and (v7) the zoom layer's copy.
-  const overlayProps = { onNameRoom: aliveLook && MAP_OLD_MIDDLE ? takeNameRoom : undefined, cityName, count: onCardCount, placeCount: model.cardCourts.length, hitCount: hitCount !== undefined && model.cardFromYou && !holding ? hitCount : model.cardHits.length, weather, checkIn: onToggleLocation ? cardCheckIn : undefined, lock, inviting: invitingShown.current, uthTip, reask, chip: fullCard, label: edge };
+  const overlayProps = { onNameRoom: aliveLook && MAP_OLD_MIDDLE ? takeNameRoom : undefined, cityName, count: onCardCount, placeCount: model.cardCourts.length, hitCount: hitCount !== undefined && model.cardFromYou && !holding ? hitCount : model.cardHits.length, weather, checkIn: onToggleLocation ? cardCheckIn : undefined, lock, inviting: invitingShown.current, uthTip, reask, chip: fullCard, label: edge, topInset: cardTop };
   useEffect(() => { if (v7Warm) v7SetOverlay({ ...overlayProps, uthTip: false, reask: false }); });
   // v8: the full map's buttons as they will be when it opens, for the copies over the layer (and the full map itself until it
   // has taken over); held still from the tap. The Up to hit control is the card's own, live.
@@ -1693,8 +1693,8 @@ function tempPicture(dataUrl: string): string | null {
 
 const styleDefinitions = StyleSheet.create({
   card: { height: HEIGHT, borderRadius: radius.xl, overflow: 'hidden', backgroundColor: colors.bgElevated, borderWidth: 1, borderColor: colors.border },
-  // The iPhone's Community map (edge): out to the screen's edges (past the page's side margins), square, a hairline above and below.
-  cardEdge: { marginHorizontal: -spacing.lg, borderRadius: 0, borderLeftWidth: 0, borderRightWidth: 0, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth },
+  // The iPhone's Community map (edge): out to the screen's edges (past the page's side margins), square, no line above or below: it fades into the page there (PreviewOverlay).
+  cardEdge: { marginHorizontal: -spacing.lg, borderRadius: 0, borderLeftWidth: 0, borderRightWidth: 0, borderTopWidth: 0, borderBottomWidth: 0 },
   // The card's own colour, solid, over the map while it loads.
   cover: { backgroundColor: colors.bgElevated },
   fill: { flex: 1, backgroundColor: colors.bgElevated, overflow: 'hidden' },

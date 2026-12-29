@@ -232,7 +232,7 @@ export interface AliveList { markers: CanvasMarker[]; facts: AliveFacts }
  * look shows, none of yours, none on top of another, and no court with an open hit, flag or quiet court under the town's
  * name in the middle (see above).
  */
-export function aliveCardList({ look, model, me, shown, glow, today, center, w, h, name = null, label = false, pinClock }: {
+export function aliveCardList({ look, model, me, shown, glow, today, center, w, h, name = null, label = false, top = 0, pinClock }: {
   look: Exclude<AliveLook, 'today'>; model: MapModel; me: User; shown: Placed[];
   glow: Map<string, CourtGlow> | null; today: Map<string, PlayedDay> | null;
   /** The card's middle, and its size in points. */
@@ -241,6 +241,8 @@ export function aliveCardList({ look, model, me, shown, glow, today, center, w, 
   name?: { w: number; h: number } | null;
   /** The small label along the top (no 1C): the whole top row is the label's and Up to hit's. */
   label?: boolean;
+  /** How much of the card's top the page's search box lies on: nothing is drawn under it, and Up to hit sits below. */
+  top?: number;
   /** Only so the list is made again as open-to-hit times run out (pinList reads the clock). */
   pinClock?: unknown;
 }): AliveList {
@@ -248,7 +250,7 @@ export function aliveCardList({ look, model, me, shown, glow, today, center, w, 
   const spot = (ll: { lat: number; lng: number }) => cardOffset(center, ll);
   // Off the card (its spot further out than half the card and a little): not drawn here, it takes no room.
   const onCard = (p: { x: number; y: number }) => Math.abs(p.x) <= w / 2 + 20 && Math.abs(p.y) <= h / 2 + 20;
-  const taken: Box[] = [[label ? -w / 2 : w / 2 - PILL.w, -h / 2, w / 2, -h / 2 + PILL.h]];
+  const taken: Box[] = [[label ? -w / 2 : w / 2 - PILL.w, -h / 2 + top, w / 2, -h / 2 + top + PILL.h], ...(top ? [[-w / 2, -h / 2, w / 2, -h / 2 + top] as Box] : [])];
   const free = (b: Box) => !taken.some((t) => hits(t, b));
   // The town's name block, exactly in the card's middle: courts with an open hit, flags and quiet courts stay out of it.
   const nameZone: Box | null = name ? [-name.w / 2, -name.h / 2, name.w / 2, name.h / 2] : null;
