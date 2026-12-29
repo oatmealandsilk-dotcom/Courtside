@@ -34,6 +34,7 @@ import { LESS_AI, corner } from '@/theme/look';
 import { CoachPage } from '@/features/coaching/coachesFirst/page/CoachPage';
 import { useCoachesFirst } from '@/features/coaching/coachesFirst/reach';
 import { shownName } from '@/features/people/shownName';
+import { GuestCoach } from '@/features/coaching/GuestCoach';
 
 /**
  * A coach's page: who they are, what they offer, and booking one of their
@@ -50,7 +51,7 @@ function CoachDetail() {
   const styles = useThemedStyles(styleDefinitions);
   const largeText = useLargeText();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { coaches, users, coachingRequests, coachResults, coachReviews, currentUserId, reportedIds, blockedIds, actions, error: loadError } = useApp();
+  const { coaches, users, coachingRequests, coachResults, coachReviews, currentUserId, reportedIds, blockedIds, actions, isGuest, error: loadError } = useApp();
   // Paid booking is not part of this release (owner's call, Oct 3): until it is, only admins see
   // prices and booking (to test them); everyone else gets the free ways in, a message or a question.
   const paidBooking = usePaidBooking();
@@ -84,6 +85,7 @@ function CoachDetail() {
       <Screen title="Coach" compactTitle onBack={() => goBack()}>
         {loading
           ? <View style={styles.wait}><CourtSpinner size={28} /></View>
+          : isGuest ? <GuestCoach id={String(id ?? '')} />
           : <EmptyState icon="alert-circle-outline" title="Coach not found" body="They may have paused their listing." action={wayOn.toCoaching} />}
       </Screen>
     );
