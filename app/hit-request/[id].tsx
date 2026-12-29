@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { StillComing } from '@/components/StillComing';
-import { HitCard } from '@/components/HitCard';
+import { HitDetailCard } from '@/components/HitDetailCard';
 import { HitGlyph } from '@/components/HitGlyph';
 import { LevelPill } from '@/components/LevelPill';
 import { Avatar, EmptyState, Screen } from '@/components/ui';
@@ -88,7 +88,7 @@ function HitRequestPage() {
         <HitSeats hit={hit} />
       ) : hit ? (
         <View style={{ paddingTop: 4, gap: spacing.xl }}>
-          <HitCard hit={hit} linked={false} />
+          <HitDetailCard hit={hit} />
           <WhosIn hit={hit} />
         </View>
       ) : loading ? <StillComing /> : <EmptyState glyph={<HitGlyph size={28} color={colors.textFaint} />} title="This hit is over" body="It has been played, or called off." action={wayOn.seeHits} />}
