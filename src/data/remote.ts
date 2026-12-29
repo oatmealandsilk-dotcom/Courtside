@@ -3414,10 +3414,9 @@ export const remote = {
     return (data as ID | null) ?? null;
   },
 
-  async countReferrals(me: ID): Promise<number> {
-    const { count, error } = await need().from('profiles').select('id', { count: 'exact', head: true }).eq('referred_by', me);
-    if (error) return 0;
-    return count ?? 0;
+  /** How many joined through you: the length of your own list of them, the one the Invites page shows. */
+  async countReferrals(_me: ID): Promise<number> {
+    return (await remote.fetchMyInvitees())?.length ?? 0;
   },
 
   /**
