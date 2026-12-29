@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import Reanimated, { FadeIn, LayoutAnimationConfig } from 'react-native-reanimated';
 
 import { Avatar } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
+import { PaneFade } from '@/components/PickEase';
 import { CourtMapThumb } from '@/components/map/CourtMapThumb';
 import { surfaceTint } from '@/components/place/SurfaceTag';
 import type { HitRequest, User } from '@/data/types';
@@ -33,6 +35,7 @@ import { show as showToast } from '@/lib/toast';
 import { showHitAgeRefusal } from '@/features/share/hitAgeRefusal';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
+import { EASE_OUT } from '@/theme/motion';
 import { PRESS_SHRINK } from '@/theme/press';
 import { TextScale } from '@/theme/textScale';
 import { buttonShape, colors, font, pageIsDark, radius, spacing, typography } from '@/theme';
@@ -42,6 +45,8 @@ const THUMB = 64;
 /** One seat: a face (or the empty dashed ring) over a name and a line. */
 const SEAT_W = 84;
 const RING = 64;
+/** A seat taken or freed while you look: its face or ring fades in, instead of being there from one frame to the next. */
+const SEAT_IN = FadeIn.duration(180).easing(EASE_OUT);
 
 /**
  * An open hit's own page with its seats (features/inspo/seat, Round 1 #6): the same hit, the same rules and the
@@ -230,6 +235,7 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
         <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={styles.section}>Players</Text>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>{mine && saved ? spotsWords({ ...hit, authorId: '' }, null) : spotsWords(hit, currentUserId)}</Text>
       </View>
+      <LayoutAnimationConfig skipEntering>
       <View style={[styles.seats, seatCount >= 4 && styles.seatsTight]}>
         {seats.map((user) => {
           const you = user.id === currentUserId;
@@ -237,9 +243,11 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
           const level = (between: string) => (isOfficial(user.id) ? '' : levelLabel(user.profile, between));
           return (
             <Pressable key={user.id} accessibilityRole={you ? undefined : 'link'} accessibilityLabel={you ? undefined : `${user.name}${level('') ? `, ${level(', ')}` : ''}. Open profile`} disabled={you} onPress={() => router.push(`/user/${user.id}`)} style={({ pressed }) => [styles.seat, pressed && styles.pressed]}>
-              <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={RING} />
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.seatName} numberOfLines={1}>{you ? 'You' : user.name.split(' ')[0]}</Text>
-              {level('') ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.seatSub} numberOfLines={2}>{level('\n')}</Text> : null}
+              <Reanimated.View entering={SEAT_IN} style={styles.seat}>
+                <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={RING} />
+                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.seatName} numberOfLines={1}>{you ? 'You' : user.name.split(' ')[0]}</Text>
+                {level('') ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.seatSub} numberOfLines={2}>{level('\n')}</Text> : null}
+              </Reanimated.View>
             </Pressable>
           );
         })}
@@ -247,13 +255,13 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
           const yours = canJoin && i === 0;
           const kept = i >= empty - savedSeats;
           const seat = (
-            <>
+            <Reanimated.View entering={SEAT_IN} style={styles.seat}>
               <View style={styles.openRing}>
                 <Ionicons name={kept ? 'bookmark-outline' : 'add'} size={kept ? 22 : 28} color={colors.brand} />
               </View>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.seatName, styles.seatYou, !yours && styles.seatOpen]} numberOfLines={1}>{yours ? 'You?' : kept ? 'Saved' : 'Open spot'}</Text>
               {yours ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.seatSub} numberOfLines={1}>Open spot</Text> : null}
-            </>
+            </Reanimated.View>
           );
           // Your seat, its green +, joins as I'm in does (Dec 15 sweep loop, #4: it looked tappable and did nothing).
           return yours ? (
@@ -265,9 +273,11 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
           );
         })}
       </View>
+      </LayoutAnimationConfig>
       {unnamed ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.unnamed}>{`and ${unnamed} more ${unnamed === 1 ? 'player' : 'players'}`}</Text> : null}
 
-      {/* The one thing to do. */}
+      {/* The one thing to do (as you join or drop out, the next one fades in). */}
+      <PaneFade of={canJoin ? 'join' : wayIn ? 'group' : mine ? 'mine' : canLeave ? 'leave' : 'chat'}>
       {canJoin ? (
         <View style={styles.cta}>
           <Pressable accessibilityRole="button" disabled={busy} onPress={() => { void join(); }} style={({ pressed }) => [styles.join, busy && styles.joinBusy, pressed && styles.shrink]}>
@@ -320,6 +330,7 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
           </Pressable>
         </View>
       ) : null}
+      </PaneFade>
     </View>
   );
 }
