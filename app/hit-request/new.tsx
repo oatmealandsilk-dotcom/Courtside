@@ -35,6 +35,8 @@ import { anytimeOn, dayMoment, isAnytime } from '@/features/hits/anytime';
 import { HIT_UP_MS, HitUp } from '@/components/hits/HitUp';
 import type { DayItem } from '@/components/hits/DayStrip';
 import type { WheelItem } from '@/components/hits/WhenWheel';
+import { RepeatRow } from '@/components/hits/RepeatRow';
+import type { HitRepeat } from '@/features/hits/repeat';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { lastHitNow, loadLastHit, saveLastHit, type LastHit } from '@/features/hits/lastHit';
 import { useFindable } from '@/features/people/findable';
@@ -172,6 +174,9 @@ export default function NewHit() {
   const [mins, setMins] = useState(seed1?.mins ?? 18 * 60);
   // Look 1: the day alone, with no start time (features/hits/anytime).
   const [anytime, setAnytime] = useState(seed1?.anytime ?? false);
+  // Look 1: it comes round every day, week or two weeks (features/hits/repeat). Never remembered: each time it is chosen.
+  const [repeats, setRepeats] = useState<HitRepeat | null>(null);
+  const noRepeat = useRef<string | null>(null);
   // Left open past 9pm on Today: on to tomorrow.
   useEffect(() => { if (!todayHas && day === 0) setDay(1); }, [todayHas, day]);
   const nextHour = HOURS.find((h) => aheadToday(h, false)) ?? 9;
@@ -371,7 +376,8 @@ export default function NewHit() {
           levelMax: level === 'mine' && rating ? Math.min(16.5, rating + step) : undefined,
           ...(groupOnly ? { forGroup: { id: groupOnly.id, name: groupOnly.name, look: groupOnly.look, member: true }, invitedIds: pickedUsers.map((u) => u.id) } : {}),
           ...(inviting ? { audience, includeGroups: groupsOn, invitedIds: pickedUsers.map((u) => u.id) } : {}),
-        }, (took) => { invited.current = took; });
+          ...(look === '1' && repeats ? { repeats } : {}),
+        }, (took) => { invited.current = took; }, (why) => { noRepeat.current = why; });
         sentTo.current = recipients;
         // Look 1 opens filled in from your last hit next time (on this phone only).
         if (look === '1' && currentUser && posted.current) saveLastHit(currentUser.id, { place: where, minutes: mins, format, spots });
@@ -437,6 +443,8 @@ export default function NewHit() {
     const took = invited.current;
     // The invites didn't go: the store has already said so, and that note stays.
     if (inviting && to.length && took === null) return;
+    // Up, but only this once: the one thing to know.
+    if (noRepeat.current) { showToast({ title: 'Your hit is scheduled, but it won’t repeat', body: noRepeat.current, icon: 'alert-circle-outline', href: popUp.hitUp(id) }); return; }
     // Fewer than you ticked (the server leaves out anyone you can't invite): said, so nobody waits for them.
     const none = !!took && !took.length && to.length > 0;
     const body = none ? `${to.length === 1 ? `${namesOf(to)} can’t` : 'The people you picked can’t'} be invited.${audience === 'invite_only' && !groupsOn ? ' Nobody else can see it.' : ''}`
@@ -544,7 +552,7 @@ export default function NewHit() {
   // Schedule tapped while something is missing: the part it needs is scrolled to and its words marked for a moment.
   const [nudged, setNudged] = useState<null | 'where' | 'when' | 'invite'>(null);
   // Look 1: which line is open (one at a time), where each line sits in the form, and how much of it is in view.
-  const [openLine, setOpenLine] = useState<null | 'when' | 'where' | 'game' | 'level' | 'who' | 'note'>(null);
+  const [openLine, setOpenLine] = useState<null | 'when' | 'where' | 'game' | 'level' | 'who' | 'repeat' | 'note'>(null);
   const lineAt = useRef<Record<string, { y: number; h: number }>>({});
   const groupAt = useRef<{ head?: number; rows?: number }>({});
   const scrollAt = useRef({ y: 0, h: 0, c: 0 });
@@ -651,7 +659,7 @@ export default function NewHit() {
     t.until = Date.now() + LINE_MS + 250;
     const kept = setTimeout(() => { t.until = 0; setFormH(t.form); setFootH(t.foot); }, LINE_MS + 250);
     return () => clearTimeout(kept);
-  }, [look, openLine, anytime, format, place, groupOnlyId]);
+  }, [look, openLine, anytime, format, place, groupOnlyId, repeats]);
   // An opened line is brought into view once it has unfolded (and the sheet has grown to fit it, if it could).
   useEffect(() => {
     if (look !== '1' || !openLine) return undefined;
@@ -839,6 +847,7 @@ export default function NewHit() {
                 <PlayersRow spots={spots} onSpots={pickSpots} />
                 {levelRange1 ? <PickRow label="Level" options={levelOptions(levelRange1)} value={level} onChange={pickLevel} state={lineState('level')} together={together} onToggle={() => toggle('level')} onLayout={placed('level')} /> : null}
                 <PickRow label="Who can join" options={whoOptions(forFriends, joinGroups)} value={whoValue(audience, groupOnlyId)} onChange={(v) => { const g = groupOfWho(v); if (g) pickGroupOnly(g); else pickAudience(v as HitAudience); }} state={lineState('who')} together={together} onToggle={() => toggle('who')} onLayout={placed('who')} />
+                <RepeatRow value={repeats} start={start} onChange={(v) => { haptics.untap(); setRepeats(v); }} state={lineState('repeat')} together={together} onToggle={() => toggle('repeat')} onLayout={placed('repeat')} />
                 <Row label="Note" value={openLine === 'note' ? 'Done' : note.trim() || 'Add'} state={lineState('note')} together={together} onToggle={() => (openLine === 'note' ? fold() : toggle('note'))} onLayout={placed('note')}>
                   <Field inputRef={noteRef} value={note} onChangeText={(v) => setNote(v.slice(0, 280))} maxLength={280} accessibilityLabel="Note" placeholder="Pace, match play, who brings balls" multiline minHeight={76} />
                 </Row>

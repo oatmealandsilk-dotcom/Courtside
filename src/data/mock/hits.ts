@@ -38,7 +38,7 @@ export const demoHits: HitRequest[] = [
   { id: 'hit-demo-7', authorId: 'u-sam', startsAt: laterToday(2), place: at(1), format: 'singles', spots: 1, createdAt: hoursFromNow(-6), joinedIds: [CURRENT_USER_ID], conversationId: 'cv-hit-demo-7', cancelled: true },
   // Your own hit tomorrow evening, which Priya was in until she tapped
   // "Can't make it": its spot is open again, and her note is in your alerts.
-  { id: 'hit-demo-8', authorId: CURRENT_USER_ID, startsAt: tomorrowAt(18), place: at(2), levelMin: 3.5, levelMax: 4.5, format: 'singles', spots: 1, note: 'Match play, best of three tiebreak sets.', createdAt: hoursFromNow(-8), joinedIds: [] },
+  { id: 'hit-demo-8', authorId: CURRENT_USER_ID, startsAt: tomorrowAt(18), place: at(2), levelMin: 3.5, levelMax: 4.5, format: 'singles', spots: 1, note: 'Match play, best of three tiebreak sets.', createdAt: hoursFromNow(-8), joinedIds: [], repeats: 7 },
   // Two more at Cypress Hollow, so one court on the demo map carries three open hits and its "+3" badge
   // (Oct 29, owner: "+however many for hits scheduled there"); Alder Park keeps one (Sam's), and Marigold
   // Park, a court nobody is at, gets one, so a quiet court's "+1" shows too.
