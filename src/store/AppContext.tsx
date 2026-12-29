@@ -97,6 +97,7 @@ import { phoneZone, type MyRepeat } from '@/features/hits/repeat';
 import { hitPlayed, opensAtFor, savedUntilFor } from '@/features/hits/audience';
 import { canEditHit, changedWords, tellsPlayers, withChanges, type HitChanges } from '@/features/hits/editHit';
 import { isFlexibleHit, isFlexiblePlace } from '@/features/hits/flexible';
+import { keepUnsavedEdit, sendingEdit } from '@/features/posts/unsavedEdit';
 import { keepUnsentThread } from '@/features/community/unsentThread';
 import { holdCoachQuestionWhileUploading, keepUnsentCoachQuestion, releaseCoachQuestion } from '@/features/coaching/unsentQuestion';
 import { COACHES_FIRST } from '@/features/coaching/coachesFirst/switch';
@@ -6984,8 +6985,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (live(me, postId)) void remote.updatePost(postId, { body: patch.body, tags, taggedUserIds: patch.taggedUserIds, location, court, editedAt }).then((r) => {
       if (!r) return;
       // Refused for its words (migration 117; that toast says why), or not
-      // saved at all: the post goes back to what it said.
-      if (r === 'failed') showToast({ title: 'Your changes didn’t save', body: 'Check your connection and try again.', icon: 'alert-circle-outline' });
+      // saved at all: the post goes back to what it said, and Edit opens with what was typed.
+      keepUnsavedEdit(postId, patch);
+      if (r === 'failed') showToast({ title: 'Your changes didn’t save', body: 'Your words are kept. Check your connection.', icon: 'alert-circle-outline', action: { label: 'Try again', onPress: () => editPost(postId, patch) } });
       if (r === 'too-many-tagged') showToast({ title: 'Your changes didn’t save', body: 'A post can tag up to 20 people. Take some off and save it again.', icon: 'alert-circle-outline' });
       setState((prev) => ({ ...prev, posts: prev.posts.map((p) => (p.id === postId && p.editedAt === editedAt ? { ...p, body: post.body, tags: post.tags, taggedUserIds: post.taggedUserIds, location: post.location, court: post.court, editedAt: post.editedAt } : p)) }));
     });
@@ -7032,6 +7034,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const small = smallCover ? smallCoverOf(url) : undefined;
       if (small) sentFiles.push(small);
       return url;
+    sendingEdit(postId, patch);
     };
     if (local.length) startUpload(postId, change.kind === 'clip' ? 'Your clip' : photos.length > 1 ? `${photos.length} photos` : 'Your photo', next.thumbnailUrl ?? next.imageUrl, undefined, 'photos');
     let saving = false;
@@ -7085,9 +7088,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const saved = stateRef.current.questions.find((q) => q.id === questionId);
     if (saved && live(me, questionId)) void remote.updateQuestion({ ...saved, title: patch.title, body: patch.body, tags, editedAt: new Date().toISOString() }).then((r) => {
       if (!r || !was) return;
-      // Refused for its words (migration 117; the toast says why) or not saved at all: the thread goes back to what it said.
+      // Refused for its words (migration 117; the toast says why) or not saved at all: the thread goes back to what it said, and Edit opens with what was typed.
+      keepUnsavedEdit(questionId, patch);
       setState((prev) => ({ ...prev, questions: prev.questions.map((q) => (q.id === questionId && q.title === patch.title && q.body === patch.body ? { ...q, title: was.title, body: was.body, tags: was.tags, editedAt: was.editedAt } : q)) }));
-      if (r === 'failed') showToast({ title: 'Your edit didn’t save', body: 'Check your connection and try again.', icon: 'alert-circle-outline' });
+      if (r === 'failed') showToast({ title: 'Your edit didn’t save', body: 'Your words are kept. Check your connection.', icon: 'alert-circle-outline', action: { label: 'Try again', onPress: () => editQuestion(questionId, patch) } });
     });
   }, [requireUser]);
   const acceptAnswer = useCallback((questionId: ID, answerId: ID) => {
@@ -7134,6 +7138,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // An open on the saved copy that could not refresh has already said so.
     if (!quiet && (stateRef.current.remoteLoaded || !stateRef.current.snapshotShown)) showToast({ title: 'Can’t refresh right now', body: 'Check your connection, then pull down to try again.', icon: 'cloud-offline-outline' });
     return false;
+    sendingEdit(questionId, patch);
   }, [loadRemote, drawn, refreshSessionTags, loadLastSeen]);
 
   /** "Yes, these were tennis" (migration 193): the server logs them; the sessions and their posts come back with a fresh load. */
