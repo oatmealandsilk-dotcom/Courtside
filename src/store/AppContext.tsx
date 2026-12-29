@@ -5499,6 +5499,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     void loadLastSeen();
   }, [loadLastSeen]);
 
+  // "I'm playing here" ends by itself at the time you chose: every "You're here" on this phone goes then, as it does on the server.
+  const hereTill = Object.values(state.courtNow).find((r) => r.youHere)?.youUntil;
+  useEffect(() => {
+    const ends = hereTill ? Date.parse(hereTill) : NaN;
+    if (!Number.isFinite(ends)) return undefined;
+    const timer = setTimeout(() => setState((prev) => ({ ...prev, ...outOfCourts(prev) })), Math.max(0, ends - Date.now()));
+    return () => clearTimeout(timer);
+  }, [hereTill]);
+
   const loadTournamentPlans = useCallback(async () => {
     const me = stateRef.current.currentUserId;
     if (!live(me)) return;
