@@ -5,7 +5,6 @@ import { plainList } from '@/components/plain/settingsCard';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import * as Clipboard from 'expo-clipboard';
 
 import { Avatar } from '@/components/ui';
 import { SearchField } from '@/components/SearchField';
@@ -14,7 +13,7 @@ import { chatLockNote, named } from '@/features/messages/groups';
 import * as haptics from '@/lib/haptics';
 import { shareLink } from '@/lib/shareLink';
 import { show as showToast } from '@/lib/toast';
-import { shareOutside } from '@/lib/shareOutside';
+import { copyLink, shareOutside } from '@/lib/shareOutside';
 import { useApp } from '@/store/AppContext';
 import { colors, font, radius, spacing, typography, buttonShape } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -144,7 +143,11 @@ export function InvitePeople({ groupId, groupName, picked, onPicked }: {
   };
 
   const copy = async () => {
-    try { await Clipboard.setStringAsync(link); haptics.tap(); setCopied(true); clearTimeout(copiedTimer.current); copiedTimer.current = setTimeout(() => setCopied(false), 1800); } catch { setNote(`Copy this link: ${link}`); }
+    if (!(await copyLink(link))) { setNote(`Copy this link: ${link}`); return; }
+    haptics.tap();
+    setCopied(true);
+    clearTimeout(copiedTimer.current);
+    copiedTimer.current = setTimeout(() => setCopied(false), 1800);
   };
   const share = async () => {
     try { const said = await shareOutside(`Join ${groupName} on CourtSide`, link); if (said) setNote(said); } catch { /* the share sheet was closed */ }

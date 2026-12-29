@@ -92,9 +92,7 @@ export default function CommentsSheet() {
   const { kind: rawKind, id = '', focus, at: atParam, reply: replyParam, stage: stageParam } = useLocalSearchParams<{ kind?: string; id?: string; focus?: string; at?: string; reply?: string; stage?: string }>();
   const kind = rawKind === 'hit' ? 'hit' : 'post';
   const key = stageKeyOf(kind, id);
-  const { comments, posts, stories, users, currentUserId, actions, isGuest, ready: loaded, authResolved } = useApp();
-  // Loaded, and it is known who is signed in (a moment later on a reload).
-  const ready = loaded && authResolved;
+  const { comments, posts, stories, users, currentUserId, actions, isGuest, ready } = useApp();
   // The comment it is opened at: the address's, or the one an alert was about.
   const { at, looking, asked } = useAskedAt(pageKey(toComments(kind, id)), atParam, (look, late) => findSaid(commentsOn({ comments }, id), look, users, late), [comments, users]);
   // The new comments feel (COMMENTS_V2: admins first): read once as the sheet opens, so it never changes under you.

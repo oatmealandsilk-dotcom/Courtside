@@ -24,7 +24,8 @@ export async function copyLink(url: string): Promise<boolean> {
   box.readOnly = true;
   box.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px';
   document.body.appendChild(box);
-  try { box.select(); box.setSelectionRange(0, url.length); return document.execCommand('copy'); } catch { return false; } finally { box.remove(); }
+  // Something that holds the focus (an open dialog) took it back: nothing would be copied.
+  try { box.focus({ preventScroll: true }); if (document.activeElement !== box) return false; box.select(); box.setSelectionRange(0, url.length); return document.execCommand('copy'); } catch { return false; } finally { box.remove(); }
 }
 
 /** WhatsApp's web link with the words ready to send, in a new tab (a phone's browser hands it to the app). */

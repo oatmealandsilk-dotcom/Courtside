@@ -65,9 +65,7 @@ export default function SessionStatsSheet() {
     return () => sub.remove();
   }, [close]));
 
-  const { posts, users, currentUserId, sessions, sessionTags, detectedActivities, blockedIds, ready: loaded, authResolved, actions } = useApp();
-  // Loaded, and it is known who is signed in (a moment later on a reload).
-  const ready = loaded && authResolved;
+  const { posts, users, currentUserId, sessions, sessionTags, detectedActivities, blockedIds, ready, actions } = useApp();
   const post = posts.find((p) => p.id === id);
   // A post opened from a link may not be loaded yet: it is fetched once.
   const [looked, setLooked] = useState(!!post);

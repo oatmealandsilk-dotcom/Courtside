@@ -37,9 +37,7 @@ import { shownName } from '@/features/people/shownName';
 export default function FlybySheet() {
   const styles = useThemedStyles(styleDefinitions);
   const params = useLocalSearchParams<{ court?: string; name?: string; day?: string }>();
-  const { actions, users, sessions, sessionTags, currentUserId, followingIds, ready: loaded, authResolved } = useApp();
-  // Loaded, and it is known who is signed in (a moment later on a reload).
-  const ready = loaded && authResolved;
+  const { actions, users, sessions, sessionTags, currentUserId, followingIds, ready } = useApp();
   const courtId = isMapCourtId(params.court) ? params.court : null;
   const day = params.day && /^\d{4}-\d{2}-\d{2}$/.test(params.day) ? params.day : null;
   const name = params.name?.trim() || 'this court';

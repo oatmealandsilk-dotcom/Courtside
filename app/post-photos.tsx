@@ -43,9 +43,7 @@ export default function PostPhotos() {
   const styles = useThemedStyles(styleDefinitions);
   const insets = useSafeAreaInsets();
   const { id = '', picked } = useLocalSearchParams<{ id?: string; picked?: string }>();
-  const { posts, currentUserId, sessions, detectedActivities, ready: loaded, authResolved, actions } = useApp();
-  // Loaded, and it is known who is signed in (a moment later on a reload).
-  const ready = loaded && authResolved;
+  const { posts, currentUserId, sessions, detectedActivities, ready, actions } = useApp();
   const post = posts.find((p) => p.id === id);
   const mine = !!post && post.authorId === currentUserId;
 
