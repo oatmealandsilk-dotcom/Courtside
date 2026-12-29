@@ -1,22 +1,23 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Image, Platform, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Press } from '@/components/Press';
+import { catchSecondTap } from '@/components/ConfirmHost';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { MediaEditor } from '@/components/MediaEditor';
 import { pickPostMedia, type PickedMedia } from '@/components/MediaPicker';
 import { EmptyState, Screen } from '@/components/ui';
 import { isLocalMedia } from '@/data/remote';
-import { CAROUSEL_MAX, photosOf } from '@/features/compose/carousel';
+import { CAROUSEL_MAX, slidesOf } from '@/features/compose/carousel';
 import { firstFrameAt } from '@/features/compose/firstFrame';
 import { askMediaSource, fromSourceMany, type MediaSource } from '@/features/compose/mediaSource';
 import { PhotosStep } from '@/features/compose/PhotosStep';
 import { PhotoPlace } from '@/features/compose/SessionPhotoTop';
-import { autoPostPhotoPage, takePicked } from '@/features/posts/addPhotos';
-import { hasMedia, type PostMediaChange } from '@/features/posts/postMedia';
+import { autoPostPhotoPage, sayNeedsWords, takePicked } from '@/features/posts/addPhotos';
+import { hasMedia, hasMoreThanMedia, type PostMediaChange } from '@/features/posts/postMedia';
 import { confirm } from '@/lib/confirm';
 import { goBack } from '@/lib/goBack';
 import { holdLightStatusBar } from '@/lib/statusBarStyle';
@@ -58,6 +59,8 @@ export default function PostPhotos() {
   // What the post had as the page opened: Save with the same again changes nothing.
   const start = useRef<string[]>([]);
   const had = useRef(false);
+  // The carousel's videos filmed sideways, told by their stills: one left on its own is shown wide.
+  const sideways = useRef(new Set<string>());
 
   // Not here yet (the alert opened the app): asked for once; until the answer, a spinner.
   const [looked, setLooked] = useState<'gone' | 'failed' | null>(id ? null : 'gone');
@@ -68,7 +71,9 @@ export default function PostPhotos() {
     return () => { on = false; };
   }, [ready, post, looked, id, actions]);
 
-  const leave = () => goBack();
+  // Once: a quick second tap on Save would save twice, or land on the page under this one and close that too.
+  const left = useRef(false);
+  const leave = () => { if (left.current) return; left.current = true; goBack(); catchSecondTap(); };
 
   /** What was picked, onto the photos there are: one video alone is a clip; several things are their photos. */
   const take = (list: PickedMedia[], base: PickedMedia[]) => {
@@ -97,7 +102,9 @@ export default function PostPhotos() {
     }
     setSetUp(true);
     had.current = hasMedia(post);
-    const existing: PickedMedia[] = post.videoUrl ? [] : photosOf(post).map((uri) => ({ uri, label: 'Photo', kind: 'photo' as const, thumbnailUrl: uri }));
+    // Each page as it is on the post: a carousel's video stays a video, shown by its still, and all keep the post's shape.
+    const existing: PickedMedia[] = post.videoUrl ? [] : slidesOf(post).map(({ picture, video }) => ({ uri: video ?? picture, label: video ? 'Video' : 'Photo', kind: video ? 'video' as const : 'photo' as const, thumbnailUrl: picture, orientation: post.orientation }));
+    for (const m of existing) if (m.kind === 'video' && m.uri && m.thumbnailUrl) { const video = m.uri; Image.getSize(m.thumbnailUrl, (w, h) => { if (w > h) sideways.current.add(video); }, () => undefined); }
     start.current = existing.map((m) => m.uri ?? '');
     const handed = picked === '1' ? takePicked(post.id) : null;
     if (handed?.length) take(handed, existing);
@@ -110,7 +117,7 @@ export default function PostPhotos() {
     askMediaSource('all', (source: MediaSource) => {
       if (source === 'trim') return;
       const hold = Platform.OS === 'web' ? null : setTimeout(() => setAdding(true), 600);
-      fromSourceMany(source, 'all', CAROUSEL_MAX)
+      fromSourceMany(source, 'all', CAROUSEL_MAX, true)
         .then((list) => { if (list?.length) take(list, shotsNow.current); })
         .catch((err) => showToast({ title: 'Couldn’t add photos', body: err instanceof Error ? err.message : String(err), icon: 'alert' }))
         .finally(() => { if (hold) clearTimeout(hold); setAdding(false); });
@@ -138,7 +145,7 @@ export default function PostPhotos() {
   }, [empty]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = (change: PostMediaChange) => {
-    if (!post) return;
+    if (!post || left.current) return;
     void actions.setPostMedia(post.id, change);
     leave();
   };
@@ -147,10 +154,14 @@ export default function PostPhotos() {
     // The same photos in the same order: nothing to change.
     if (now.length === start.current.length && now.every((u, i) => u === start.current[i]) && !(had.current && !now.length && post?.videoUrl)) { leave(); return; }
     if (!now.length) {
-      confirm({ title: post?.videoUrl ? 'Take the clip off?' : 'Take the photos off?', message: 'Your post stays, with its likes and comments.', confirmLabel: 'Take off', destructive: true, onConfirm: () => save({ kind: 'photos', photos: [] }) });
+      if (post && !hasMoreThanMedia(post)) { sayNeedsWords(); return; }
+      confirm({ title: post?.videoUrl ? 'Take the clip off?' : post?.slideVideos ? 'Take the photos and videos off?' : 'Take the photos off?', message: 'Your post stays, with its likes and comments.', confirmLabel: 'Take off', destructive: true, onConfirm: () => save({ kind: 'photos', photos: [] }) });
       return;
     }
-    save({ kind: 'photos', photos: shots.map((s) => ({ uri: s.uri ?? '', orientation: s.orientation })) });
+    const alone = shots.length === 1;
+    save({ kind: 'photos', photos: shots.map((s) => (s.kind === 'video'
+      ? { uri: s.thumbnailUrl ?? '', video: s.uri, orientation: alone && s.uri && sideways.current.has(s.uri) ? 'landscape' as const : s.orientation }
+      : { uri: s.uri ?? '', orientation: s.orientation })) });
   };
 
   // The photos and the editor are black up under the phone's clock: its icons turn light while they are up, as on the New
@@ -213,7 +224,7 @@ export default function PostPhotos() {
         onBack={leave}
         onNext={savePhotos}
         onCrop={(i) => setCropAt(i)}
-        canCrop={(i) => isLocalMedia(shots[i]?.uri)}
+        canCrop={(i) => shots[i]?.kind === 'photo' && isLocalMedia(shots[i]?.uri)}
         onRemove={(i) => setShots((was) => was.filter((_, k) => k !== i))}
         onCover={(i) => setShots((was) => [was[i], ...was.filter((_, k) => k !== i)])}
         onMove={(from, to) => setShots((was) => {
@@ -223,6 +234,7 @@ export default function PostPhotos() {
           return next;
         })}
         onAdd={addMore}
+        addsPhotosOnly
       />
     );
   }

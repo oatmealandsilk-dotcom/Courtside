@@ -2,7 +2,7 @@ import { Press } from '@/components/Press';
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect, type Href } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { goBack } from '@/lib/goBack';
@@ -123,7 +123,8 @@ export default function AdminReports() {
   };
   // Null while the first load is on its way; 'failed' when it could not load (never shown as "nothing to review").
   const [reports, setReports] = useState<AdminReport[] | null | 'failed'>(null);
-  const [items, setItems] = useState<Record<string, ReportedItem | null>>({});
+  // Null: it is gone. Undefined under its own report: it could not be read.
+  const [items, setItems] = useState<Record<string, ReportedItem | null | undefined>>({});
   // Reported chats, by report, and which of them show every message.
   const [chats, setChats] = useState<Record<string, ReportedChat | null>>({});
   // The copy kept when each chat was reported, by report (migration 115).
@@ -143,7 +144,7 @@ export default function AdminReports() {
     const wanted = list.filter((r) => isItem(r.kind) && r.targetId);
     const chatReports = list.filter((r) => r.kind === 'conversation' && r.targetId);
     const [got, gotChats, gotCopies] = await Promise.all([
-      Promise.all(wanted.map((r) => actions.loadReportedItem(r.kind as ReportedItemKind, r.targetId!))),
+      Promise.all(wanted.map((r) => actions.loadReportedItem(r.kind as ReportedItemKind, r.targetId!).catch(() => undefined))),
       Promise.all(chatReports.map((r) => actions.loadReportedChat(r.targetId!))),
       Promise.all(chatReports.map((r) => actions.loadReportEvidence(r.id))),
     ]);
@@ -153,7 +154,9 @@ export default function AdminReports() {
     return true;
   }, [actions]);
   // Again each time the page comes back into view: a take-down from here closes its report on the server.
-  useFocusEffect(useCallback(() => { void load(); }, [load]));
+  // Asked once the account is in (the page opened by its address): before that there is nobody to answer.
+  const isAdmin = !!currentUser?.isAdmin;
+  useFocusEffect(useCallback(() => { if (isAdmin) void load(); }, [isAdmin, load]));
 
   // Takes one message out of a reported chat, for everyone in it (its photos come off the shelf too).
   const removeLine = (messageId: string, what: string) => confirm({
@@ -247,6 +250,8 @@ export default function AdminReports() {
           const reporter = users.find((u) => u.id === report.reporterId);
           const person = report.userId ? users.find((u) => u.id === report.userId) : undefined;
           const item = items[report.id];
+          // Asked for, and no answer came: never said to be gone.
+          const unread = report.id in items && item === undefined;
           const chat = report.kind === 'conversation' ? chats[report.id] : undefined;
           const isSuspended = report.userId ? suspended[report.userId] ?? !!person?.suspended : false;
           const waiting = (d: Decision) => busy === `${report.id}:${d}`;
@@ -316,7 +321,7 @@ export default function AdminReports() {
                   <FaceLink userId={target === `/user/${report.userId}` ? undefined : report.userId ?? undefined} name={person?.name}><Avatar name={person?.name ?? '?'} seed={person?.avatarSeed ?? report.userId ?? 'x'} uri={person?.avatarUrl} size={44} /></FaceLink>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.name} numberOfLines={1}>{person?.name ?? 'Unknown account'}</Text>
-                    <Text style={styles.muted} numberOfLines={1}>{person ? `@${person.handle}` : ''}{report.kind !== 'profile' && item === null ? `${person ? ' · ' : ''}This is gone` : ''}</Text>
+                    <Text style={styles.muted} numberOfLines={1}>{person ? `@${person.handle}` : ''}{report.kind !== 'profile' && (item === null || unread) ? `${person ? ' · ' : ''}${unread ? 'Couldn’t load this' : 'This is gone'}` : ''}</Text>
                   </View>
                 </>
               ) : (
@@ -343,6 +348,17 @@ export default function AdminReports() {
               </View>
 
               {what}
+              {/* The picture above is only a video's cover: the video itself, before anyone decides. */}
+              {item?.videos?.length ? (
+                <View style={styles.watchRow}>
+                  {item.videos.map((uri, i, all) => (
+                    <Pressable key={`${i}:${uri}`} accessibilityRole="link" hitSlop={8} onPress={() => { void Linking.openURL(uri); }} style={({ pressed }) => [styles.watch, pressed && styles.targetPressed]}>
+                      <Ionicons name="play-circle-outline" size={18} color={colors.text} />
+                      <Text style={styles.watchText}>{all.length > 1 ? `Watch video ${i + 1} of ${all.length}` : 'Watch the video'}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
 
               <Text style={styles.muted}>{reportedBy}{report.reason && report.kind !== 'ai-coach' ? ` · ${report.reason}` : ''}</Text>
 
@@ -535,6 +551,9 @@ const styleDefinitions = StyleSheet.create({
   body: { ...typography.body, color: colors.text },
   muted: { ...typography.small, color: colors.textMuted },
   removedLine: { ...typography.smallStrong, color: colors.danger },
+  watchRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
+  watch: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  watchText: { ...typography.smallStrong, color: colors.text },
   // One row of compact buttons; Dismiss at its far end.
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm, paddingTop: 2 },
   // Pushed to the row's far end, its word on the card's content edge rather than its own padding's.

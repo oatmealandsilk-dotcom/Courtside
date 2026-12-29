@@ -31,6 +31,7 @@ import { useGateSpace } from '@/lib/useGateSpace';
 import { KeyboardScrollContext, useKeyboardReveal, useRevealOnFocus } from '@/lib/keyboardScroll';
 import { KEYBOARD_ROOM, useKeyboardRoom } from '@/lib/keyboardRoom';
 import { useAndroidBack } from '@/lib/androidBack';
+import { useBrowserBack } from '@/lib/goBack';
 import { StatusShade } from '@/components/StatusShade';
 import { Welcome } from '@/features/welcome/Welcome';
 import { GoogleMark, PhotoAbove, PhotoBeside, logInPhotoPlace } from '@/features/welcome/LogInPhoto';
@@ -352,6 +353,13 @@ export default function SignIn() {
       setVia(null);
     }
   };
+  // Back from Google's page, a browser may show this one just as it was left: the form again, not "Logging in with Google".
+  useEffect(() => {
+    if (Platform.OS !== 'web') return undefined;
+    const shown = (e: PageTransitionEvent) => { if (e.persisted) setVia(null); };
+    window.addEventListener('pageshow', shown);
+    return () => window.removeEventListener('pageshow', shown);
+  }, []);
   const forgot = async () => {
     if (busy || resetting) return;
     if (!email.includes('@')) { setError('Type your email above first, then tap Forgot password.'); return; }
@@ -598,6 +606,13 @@ export default function SignIn() {
     if (sent) { backToForm(); return true; }
     if (showBack) { goBackHere(); return true; }
     return false;
+  });
+  // The website's Back does so from the inbox page and from About you, which hold what was typed. Anywhere else it leaves.
+  useBrowserBack(() => {
+    if (!sent && !secondHalf) return false;
+    if (busy || resetting || via || switching) return true;
+    if (sent) backToForm(); else goBackHere();
+    return true;
   });
   // Autofill hints for Android's password manager (an iPhone keeps its own way; see Field).
   const fill = (hint: NonNullable<React.ComponentProps<typeof Field>['autoComplete']>) => (Platform.OS === 'android' ? hint : undefined);

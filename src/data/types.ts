@@ -491,6 +491,8 @@ export interface PlayerStats {
   sessionsLogged: number;
   matchesPlayed: number;
   matchesWon: number;
+  /** A match logged with no result, or stopped short, is played but neither won nor lost. Left out where every match has a result (the demo's players). */
+  matchesLost?: number;
   hoursOnCourt: number;
   currentStreakDays: number;
   longestStreakDays: number;
@@ -782,7 +784,7 @@ export interface PracticeGroup {
   /** Weeks in a row, this one included once everyone has done their days. */
   streak: number;
   thisWeekMade: boolean;
-  /** Last week isn't done, but can still be logged until tonight. */
+  /** Last week isn't done, but can still be logged until the server closes it. */
   lastWeekOpen: boolean;
   /** You first. */
   rows: PracticeGroupRow[];
@@ -1735,7 +1737,7 @@ export interface LastSeen {
    * Since migration 189 nobody else ever comes back. Absent for yourself.
    */
   mutual?: boolean;
-  /** Your own row only (migration 189): when your check-in ends (until 10pm, or 2 hours late in the day). */
+  /** When this check-in ends (until 10pm, or 2 hours late in the day): yours as the server says it (migration 189), a friend's when known (friendUp's withFriendEnd). */
   until?: string;
   /** Playing at their court (place 'court') until then, as they chose it ("here till 6:30pm", migration 204). */
   hereUntil?: string;

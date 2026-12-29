@@ -114,13 +114,13 @@ function MapUnavailable({ expanded, onBack, cardHeight, edge }: NearbyMapProps) 
       </Pressable>
     );
   }
-  // No boxes: the words at the left, Go back in ink. A page that states one thing, placed as one
+  // No boxes: the words at the left, Try again in ink (it loads the page again) and Go back as words. A page that states one thing, placed as one
   // (PlainPage), with the same headline and button as its sibling pages (Something went wrong, Could not load).
   if (noBoxes(41)) {
     return (
       <View style={[styles.fill, styles.plainFill]}>
         <PlainPage groupStyle={{ width: '100%', maxWidth: PLAIN_MEASURE, alignSelf: 'center' }}>
-          <PlainNote size="xl" title="The map didn’t load" body="Check your connection, then refresh the page." action={onBack ? { label: 'Go back', onPress: onBack } : null} />
+          <PlainNote size="xl" title="The map didn’t load" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => window.location.reload() }} secondary={onBack ? { label: 'Go back', onPress: onBack } : null} />
         </PlainPage>
       </View>
     );
@@ -128,7 +128,8 @@ function MapUnavailable({ expanded, onBack, cardHeight, edge }: NearbyMapProps) 
   return (
     <View style={expanded ? styles.fill : styles.card}>
       <Text style={styles.title}>The map didn’t load</Text>
-      <Text style={styles.body}>Check your connection, then refresh the page.</Text>
+      <Text style={styles.body}>Check your connection and try again.</Text>
+      <Button label="Try again" onPress={() => window.location.reload()} style={{ marginTop: spacing.md }} />
       {expanded && onBack ? <Button label="Go back" variant="secondary" onPress={onBack} style={{ marginTop: spacing.md }} /> : null}
     </View>
   );

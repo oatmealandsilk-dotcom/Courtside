@@ -104,7 +104,7 @@ export interface CourtLifeActions {
   checkInAtCourt: (courtId: string, at?: { lat: number; lng: number }, minutes?: number) => Promise<CheckedIn | string>;
   checkOutOfCourt: () => Promise<void>;
   /** Court rings in a box of the map. */
-  loadCourtRings: (box: MapBox) => Promise<void>;
+  loadCourtRings: (box: MapBox) => Promise<boolean>;
   /** The courts lit in a box of the map, wherever it looks (played on lately, or someone there now); null when it could not be asked. */
   fetchLitCourts: (box: MapBox) => Promise<LitCourt[] | null>;
   /** Only how up to 50 courts are right now (the map's lit courts, features/places/lightUp). */
@@ -402,15 +402,17 @@ export function useCourtLife<S extends CourtLifeState & Reads>(
   const loadCourtRings = useCallback(async (box: MapBox) => {
     const s = stateRef.current;
     const me = s.currentUserId;
-    if (!me) return;
+    if (!me) return true;
     const rings = live(me) ? await remote.fetchCourtRings(box).catch(() => null) : demoRings(s.posts, s.hitRequests, seeing(s), box);
-    if (!rings || stateRef.current.currentUserId !== me) return;
+    if (!rings) return false;
+    if (stateRef.current.currentUserId !== me) return true;
     // This box's rings replace the ones it had; rings elsewhere stay for the other map.
     const inBox = (r: CourtRing) => r.lat >= box.minLat && r.lat <= box.maxLat && r.lng >= box.minLng && r.lng <= box.maxLng;
     const next = (prev: CourtRing[]) => [...prev.filter((r) => !inBox(r) && !rings.some((x) => x.courtId === r.courtId)), ...rings].slice(-400);
     // The same rings as already held (the map moved a little, the card asked again): nothing is written, nothing redraws.
-    if (same(next(stateRef.current.courtRings), stateRef.current.courtRings)) return;
+    if (same(next(stateRef.current.courtRings), stateRef.current.courtRings)) return true;
     setState((prev) => ({ ...prev, courtRings: next(prev.courtRings) }));
+    return true;
   }, [stateRef, setState, live]);
 
   const fetchLitCourts = useCallback(async (box: MapBox) => {

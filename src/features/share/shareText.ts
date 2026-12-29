@@ -28,6 +28,8 @@ export function hitShareText(hit: HitRequest, author: User | undefined, me: stri
   const when = hitShort(hit.startsAt);
   // No court yet (Flexible): "Today 6pm near Cary, court flexible".
   const where = isFlexibleHit(hit) ? `${hit.place.near ? ` near ${hit.place.near}` : ''}, court flexible` : ` at ${hit.place.name}`;
+  // Full: when and where alone, as there is no spot to ask anyone into.
+  if (!left) return `${author?.id === me ? 'My' : `${first(author)}’s`} hit: ${when}${where}`;
   return author?.id === me
     ? `Need ${need}: ${when}${where}. You in?`
     : `${first(author)} needs ${need}: ${when}${where}. You in?`;

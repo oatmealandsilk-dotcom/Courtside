@@ -81,7 +81,7 @@ export function InvitedBy({ initial, search, preview, claim, skipLabel = 'No one
   // The server has no preview yet (an older database): the code is saved on Continue, as the old box did.
   const [blind, setBlind] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState<{ name: string } | null>(null);
+  const [saved, setSaved] = useState<{ name: string; lead: string } | null>(null);
   const asked = useRef(0);
   const input = useRef<TextInput>(null);
 
@@ -144,7 +144,8 @@ export function InvitedBy({ initial, search, preview, claim, skipLabel = 'No one
     if (r.ok) {
       haptics.reward();
       const name = found ? firstName(found) : `@${r.handle}`;
-      setSaved({ name });
+      // The follow that comes with it is said here too (the claim shows no toast over this page).
+      setSaved({ name, lead: !r.followed || r.asked === undefined ? 'They get the credit for bringing you.' : r.asked ? 'They get the credit for bringing you, and you asked to follow them.' : 'They get the credit for bringing you, and you follow them now.' });
       input.current?.blur();
       setTimeout(() => onDone(r), still ? 600 : 1500);
       return;
@@ -209,7 +210,7 @@ export function InvitedBy({ initial, search, preview, claim, skipLabel = 'No one
           count={null}
           step={saved ? 'saved' : 'ask'}
           title={saved ? `You’re in with ${saved.name}.` : 'Who invited you?'}
-          lead={saved ? 'They get the credit for bringing you.' : lead}
+          lead={saved ? saved.lead : lead}
           foot={(under) => (
             <View style={saved && styles.footGone} pointerEvents={saved ? 'none' : 'auto'}>
               <SetupFooter
@@ -249,7 +250,7 @@ export function InvitedBy({ initial, search, preview, claim, skipLabel = 'No one
   return (
     <View style={styles.page} accessibilityViewIsModal>
       <CourtGlowBand bleed={0} />
-      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'web' ? undefined : 'padding'}>
         <View style={[styles.body, { paddingTop: insets.top + spacing.xxl }]}>
           {/* The court draws itself as the screen opens: CourtSide's mark, the one moment that moves on its own. Kept
               through both states, so nothing slides when it saves. */}
@@ -261,7 +262,7 @@ export function InvitedBy({ initial, search, preview, claim, skipLabel = 'No one
               <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.title} accessibilityRole="header" accessibilityLiveRegion="polite">
                 You’re in with {saved.name}.
               </Text>
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>They get the credit for bringing you.</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>{saved.lead}</Text>
             </Animated.View>
           ) : (
             <Animated.View key="ask" exiting={FadeOut.duration(160)}>

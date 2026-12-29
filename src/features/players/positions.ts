@@ -1,6 +1,6 @@
 import { PLACES, type Place } from '@/data/locations';
 import type { LastSeen, User } from '@/data/types';
-import { US_STATES } from '@/features/places/search';
+import { US_STATES, inRegion, readTown, readable, regionOfPlace } from '@/features/places/search';
 
 export interface LatLng { lat: number; lng: number; }
 /** A part of the map, corner to corner (south-west, north-east). */
@@ -19,17 +19,24 @@ const ALIASES: Record<string, string> = { nyc: 'New York, NY', 'new york city': 
 /** Lower case with accents taken off, so "Sao Paulo" finds "São Paulo". */
 const plain = (s: string) => (typeof s.normalize === 'function' ? s.normalize('NFD') : s).replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
 
-/** The place bank entry for a "City, ST" string, if it is one we know. */
+/** The place bank entry for a "City, ST" string, if it is one we know. With another state or country after it, it is another town: "Portland, ME" is not Portland, OR.
+ *  Anything after the comma that is neither ("London, SW19", "Miami, Fla.") doesn't change which town it is. */
 export function placeFor(location: string): Place | undefined {
   const wanted = plain(location);
   if (!wanted) return undefined;
   const alias = ALIASES[wanted];
-  // "Raleigh NC", written without the comma, is "Raleigh, NC" (but "Paris TX" is not Paris, FR).
-  const noComma = wanted.includes(',') ? null : wanted.match(/^(.+?)\s+([a-z]{2})$/);
+  const { town, after: said } = readTown(wanted);
+  const after = readable(said);
+  const named = (p: Place) => plain(p.name).split(',')[0];
+  const there = (p: Place, where: string) => inRegion(regionOfPlace(p), where, where.length > 2);
   return PLACES.find((p) => plain(p.name) === wanted)
-    ?? PLACES.find((p) => plain(p.name).split(',')[0] === wanted.split(',')[0].trim())
+    ?? PLACES.find((p) => named(p) === town && after.every((where) => there(p, where)))
     ?? (alias ? PLACES.find((p) => p.name === alias) : undefined)
-    ?? (noComma ? PLACES.find((p) => plain(p.name) === `${noComma[1]}, ${noComma[2]}`) : undefined);
+    // "Raleigh NC", written without the comma, is "Raleigh, NC" (but "Paris TX" is not Paris, FR).
+    ?? PLACES.find((p) => {
+      const [region] = town.startsWith(`${named(p)} `) ? readable([town.slice(named(p).length + 1)]) : [];
+      return !!region && [region, ...after].every((where) => there(p, where));
+    });
 }
 
 /**
@@ -58,8 +65,9 @@ function regionFor(location: string): Place | undefined {
   const tail = parts.length >= 2 ? parts[parts.length - 1].trim() : (t.match(/\s([A-Za-z]{2})$/)?.[1] ?? '');
   if (!tail) return undefined;
   const code = (STATE_CODES[tail.toLowerCase()] ?? tail).toUpperCase();
+  // The state first: "IN" is Indiana here, not India.
   const named = NEAREST_FOR_STATE[code];
-  return PLACES.find((p) => p.name.endsWith(`, ${code}`)) ?? (named ? PLACES.find((p) => p.name === named) : undefined);
+  return PLACES.find((p) => (named ? p.name === named : p.name.endsWith(`, ${code}`)));
 }
 
 /** Time zones not named after a city in the bank, and the bank city for them. */

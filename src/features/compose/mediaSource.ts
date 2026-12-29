@@ -70,13 +70,13 @@ export async function fromSource(source: MediaSource, selection: 'video' | 'phot
  * and, since Dec 14 (SEVERAL_PHOTOS_EVERYWHERE), a session's post; clips and
  * challenge entries keep fromSource.
  */
-export async function fromSourceMany(source: Exclude<MediaSource, 'trim'>, selection: 'photo' | 'all', limit: number): Promise<PickedMedia[] | null> {
+export async function fromSourceMany(source: Exclude<MediaSource, 'trim'>, selection: 'photo' | 'all', limit: number, photosFirst = false): Promise<PickedMedia[] | null> {
   if (source !== 'library') {
     const one = await fromSource(source, selection);
     return one ? [one] : null;
   }
   if (Platform.OS !== 'web') await new Promise((done) => setTimeout(done, 180));
-  return pickPostMedia(limit, { photosOnly: selection === 'photo' });
+  return pickPostMedia(limit, { photosOnly: selection === 'photo', photosFirst });
 }
 
 /** The camera is off for CourtSide: one line, and the way to turn it back on. */

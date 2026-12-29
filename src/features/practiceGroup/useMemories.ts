@@ -24,7 +24,8 @@ export function useMemories(groupId: ID): { memories: Post[]; ready: boolean } {
     let live = true;
     void actions.loadFeedGroupPosts(groupId).catch(() => undefined).finally(() => { if (live) setRead(true); });
     return () => { live = false; };
-  }, [groupId, currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
+    // (Again once you are in it: the server gives a group's posts to its members only.)
+  }, [groupId, currentUserId, !!group]); // eslint-disable-line react-hooks/exhaustive-deps
   const memories = useMemo(() => {
     const own = group ? posts.filter((p) => inGroupFeed(p, groupId, group) && !!pictureOf(p)) : [];
     return keepShown(own, { users, me: currentUserId, followingIds, blockedIds, mutedIds, groupId })

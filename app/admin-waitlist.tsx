@@ -71,7 +71,8 @@ export default function AdminWaitlist() {
     : !beta.live ? `Turns on the day Apple approves the beta. ${beta.waiting} on the list will get it, top of the list first.`
     : beta.waiting ? `${beta.invited} sent · ${beta.waiting} waiting. It goes out top of the list first; new signups get it on their own.${beta.failed.length ? ` ${beta.failed.length} didn’t send; send again to retry them.` : ''}`
     : `Sent to everyone on the list (${beta.invited}). New signups get it on their own.`;
-  useEffect(() => { void load(); }, [load]);
+  const isAdmin = !!currentUser?.isAdmin;
+  useEffect(() => { if (isAdmin) void load(); }, [isAdmin, load]);
 
   // Which posts are working: signups counted by the ?ref= on the link they came
   // from, with anyone brought by a friend's link counted under "a friend".

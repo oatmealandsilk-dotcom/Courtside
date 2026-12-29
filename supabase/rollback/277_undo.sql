@@ -1,5 +1,12 @@
 -- Undo 277: no hit repeats any more. Every hit already up stays up, as a one-time hit.
+-- If migration 285 (the Dec 29 sweep) is in, undo it first.
 begin;
+do $$
+begin
+  if to_regprocedure('private.hit_when(timestamptz, jsonb, uuid)') is not null then
+    raise exception 'Undo of 277 stopped before changing anything: migration 285 (the Dec 29 sweep) uses it. Run supabase/rollback/285_undo.sql first.';
+  end if;
+end $$;
 do $$ begin
   if exists (select 1 from pg_extension where extname = 'pg_cron') then
     perform cron.unschedule(jobid) from cron.job where jobname = 'courtside-repeat-hits';

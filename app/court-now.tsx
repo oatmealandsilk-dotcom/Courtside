@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AppState, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -171,19 +171,25 @@ export default function CourtNowSheet() {
     const fix = await getPosition({ quiet: true, recentMs: 2 * 60_000 });
     await send(status, fix.ok ? { lat: fix.lat, lng: fix.lng } : undefined, fix.ok ? 'far' : 'lost');
   };
+  // Which ask is up. A browser's own question can be left unanswered, so Just save stays there to tap meanwhile.
+  const asks = useRef(0);
   /** Turn on Location: the phone's own prompt (if it was never asked), then the answer with where you are. */
   const allowAndSend = async () => {
     const status = asking;
     if (!status || busy) return;
+    const mine = asks.current += 1;
     setBusy(true);
     const problem = await actions.setLocationEnabled(true);
-    const at = problem ? null : await recentPosition(60_000);
+    const at = problem || asks.current !== mine ? null : await recentPosition(60_000);
+    // Just save was tapped while the question was up: that answer has gone already.
+    if (asks.current !== mine) return;
     setAsking(null);
     await send(status, at ?? undefined, problem ? 'off' : 'lost');
   };
   const justSave = () => {
     const status = asking;
-    if (!status || busy) return;
+    if (!status) return;
+    asks.current += 1;
     setAsking(null);
     void send(status, undefined, 'off');
   };
@@ -219,7 +225,7 @@ export default function CourtNowSheet() {
             </View>
             <View style={styles.askRow}>
               <Button size="sm" label="Turn on Location" loading={busy} onPress={() => { void allowAndSend(); }} style={{ flex: 1 }} />
-              <Button size="sm" variant="secondary" label="Just save" disabled={busy} onPress={justSave} style={{ flex: 1 }} />
+              <Button size="sm" variant="secondary" label="Just save" onPress={justSave} style={{ flex: 1 }} />
             </View>
           </View>
         ) : missed && thanks ? (

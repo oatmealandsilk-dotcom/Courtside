@@ -58,12 +58,13 @@ export interface Replying { id: ID; handle: string; name: string; prefixed: bool
  * Reply again, or on someone else, swaps the handle rather than stacking a
  * second one. `words` is what was typed beyond that "@them ": nothing there
  * means nothing to send yet, so a bare "@them" never goes out on its own.
+ * `kept`: who the words the box opens with were answering, when they were left here half-written.
  */
-export function useReplyDraft(setDraft: React.Dispatch<React.SetStateAction<string>>, focus: () => void) {
+export function useReplyDraft(setDraft: React.Dispatch<React.SetStateAction<string>>, focus: () => void, kept: Replying | null = null) {
   const { users, currentUserId } = useApp();
-  const [replyingTo, setReplyingTo] = useState<Replying | null>(null);
+  const [replyingTo, setReplyingTo] = useState<Replying | null>(kept);
   // The same, read at once: two quick taps must not each add a handle.
-  const now = useRef<Replying | null>(null);
+  const now = useRef<Replying | null>(kept);
   const set = (next: Replying | null) => { now.current = next; setReplyingTo(next); };
   const without = (words: string, handle: string | null) => (handle && words.startsWith(`@${handle}`) ? words.slice(handle.length + 1).trimStart() : words);
   const start = (comment: Comment) => {

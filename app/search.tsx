@@ -38,7 +38,8 @@ import { openCourt as openCourtPage } from '@/features/players/courtLink';
 import { useCourtSearch } from '@/features/places/useCourtSearch';
 import { fetchCourts, type Court } from '@/features/players/courts';
 import { formatMiles, milesBetween } from '@/features/players/geo';
-import { homeFor, type LatLng } from '@/features/players/positions';
+import { townAt } from '@/features/places/search';
+import { homeFor, placeFor, type LatLng } from '@/features/players/positions';
 import { highlightParts, matchCourts, matchPeople, matchPosts, matchThreads, parseQuery, snippet, strongPerson, townOf, type CourtHit, type PersonHit, type ThreadHit } from '@/features/search/match';
 import { readRecents, withRecent, withoutRecent, writeRecents, type Recent } from '@/features/search/recents';
 import { relativeTime } from '@/lib/format';
@@ -264,10 +265,15 @@ export default function Search() {
   useEffect(() => {
     if (!me || askedCourts.current) return;
     askedCourts.current = true;
-    const at = homeFor(me, detectedCoords);
-    setHome(at);
-    const late = new Promise<Court[]>((resolve) => setTimeout(() => resolve([]), 8000));
-    Promise.race([fetchCourts(at, 25000), late]).then(setCourts).catch(() => setCourts([]));
+    // A town the built-in list does not know is looked up by its name first, for three seconds at most (as Add location does).
+    const typed = !detectedCoords && !me.cityAt && !!me.location.trim() && !placeFor(me.location);
+    const town = typed ? Promise.race([townAt(me.location), new Promise<null>((resolve) => setTimeout(() => resolve(null), 3000))]) : Promise.resolve(null);
+    void town.then((known) => {
+      const at = homeFor(me, detectedCoords, known);
+      setHome(at);
+      const late = new Promise<Court[]>((resolve) => setTimeout(() => resolve([]), 8000));
+      Promise.race([fetchCourts(at, 25000), late]).then(setCourts).catch(() => setCourts([]));
+    });
   }, [me, detectedCoords]);
 
   /* --------------------------------- Results --------------------------------- */

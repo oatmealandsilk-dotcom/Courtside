@@ -37,7 +37,9 @@ export default function AdminPushedDown() {
     setItems(got === null ? 'failed' : got === 'not_ready' ? got : got.filter((x) => !undone.current.has(x.postId)));
   }, [actions]);
   // Again each time the page comes back into view (after a push from a post's … menu, say).
-  useFocusEffect(useCallback(() => { void load(); }, [load]));
+  // Asked once the account is in (the page opened by its address): before that there is nobody to answer.
+  const isAdmin = !!currentUser?.isAdmin;
+  useFocusEffect(useCallback(() => { if (isAdmin) void load(); }, [isAdmin, load]));
 
   if (!currentUser?.isAdmin) {
     return <AdminsOnly title="Pushed-down posts" />;
