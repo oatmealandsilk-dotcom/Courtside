@@ -8,6 +8,7 @@ import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar, BrandWash } from '@/components/ui';
+import { Fold } from '@/components/ui/Fold';
 import { FaceLink } from '@/components/FaceLink';
 import { brandShadow } from '@/theme/fillMode';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
@@ -334,6 +335,8 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
           </View>
         ) : canLeave ? (
           // In it: the chat, and the way out of it, sharing the line under who's in (the poster's own pair).
+          // Just joined here: the line unfolds, so the hits under this one glide down instead of jumping.
+          <Fold open appear={joinedHere.current} gap={spacing.md} duration={220}>
           <View style={[styles.actions, styles.actionsTwoLine]}>
             {hit.conversationId ? (
               <SwipePressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} accessibilityLabel="You’re in. Open the hit’s chat" onPress={(e) => { e.stopPropagation?.(); openChat(); }} style={({ pressed }) => [styles.button, styles.openChat, styles.buttonTall, styles.buttonWide, pressed && styles.buttonPressed]}>
@@ -345,6 +348,7 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quietText}>Can’t make it</Text>
             </SwipePressable>
           </View>
+          </Fold>
         ) : inIt ? (
           // In a hit already played: just its chat.
           <SwipePressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} accessibilityLabel="You’re in. Open the hit’s chat" onPress={(e) => { e.stopPropagation?.(); openChat(); }} style={({ pressed }) => [styles.button, styles.secondary, pressed && styles.buttonPressed]}>

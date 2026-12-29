@@ -499,7 +499,7 @@ function QuestionDetail() {
       </View>
 
       {/* The thread's menu, the same sheet a profile's and a coach question's "⋯" opens. */}
-      <RisingSheet visible={menuOpen} onClose={() => setMenuOpen(false)} closeLabel="Close menu" sheetStyle={[styles.sheet, { paddingBottom: menuBottom }]}>
+      <RisingSheet visible={menuOpen} onClose={() => setMenuOpen(false)} closeLabel="Close menu" pullWhole sheetStyle={[styles.sheet, { paddingBottom: menuBottom }]}>
         <View style={styles.grabber} />
         {menu.map((row) => (
           <Pressable

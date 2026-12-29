@@ -424,7 +424,7 @@ function UserProfile() {
         </>
       )}
 
-      {menuBuilt || !quick ? <RisingSheet visible={menuOpen} onClose={() => setMenuOpen(false)} closeLabel="Close menu" sheetStyle={[styles.sheet, { paddingBottom: menuBottom }]}>
+      {menuBuilt || !quick ? <RisingSheet visible={menuOpen} onClose={() => setMenuOpen(false)} closeLabel="Close menu" pullWhole sheetStyle={[styles.sheet, { paddingBottom: menuBottom }]}>
           <View style={styles.grabber} />
           <Text style={styles.sheetTitle}>{user.name}</Text>
           {menu.map((item, index) => (

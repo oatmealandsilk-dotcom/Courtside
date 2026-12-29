@@ -151,7 +151,8 @@ function swallowClick() {
 }
 
 const styles = StyleSheet.create({
-  strip: { position: 'absolute', top: 0, left: 0, right: 0, height: 24 },
+  // Round the grabber alone: across the whole top it lay over the upper third of Invite players' ×, which took no tap there.
+  strip: { position: 'absolute', top: 0, alignSelf: 'center', width: 140, height: 24 },
   page: { flex: 1, justifyContent: 'flex-end' },
   sheet: { maxWidth: 520, width: '100%', alignSelf: 'center' },
 });
