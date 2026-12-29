@@ -148,6 +148,7 @@ export const PostWriting = forwardRef<PostWritingHandle, {
         {/* The pencil says "tap to change"; while writing it steps aside. */}
         <Pressable
           accessible={false}
+          tabIndex={-1}
           importantForAccessibility="no-hide-descendants"
           hitSlop={12}
           onPress={() => titleBox.current?.focus()}

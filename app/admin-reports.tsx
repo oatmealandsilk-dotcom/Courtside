@@ -6,6 +6,7 @@ import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect, type Href } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { goBack } from '@/lib/goBack';
+import { PICTURE_BUTTON } from '@/lib/spoken';
 
 import { AdminsOnly } from '@/components/AdminsOnly';
 import { CourtSpinner } from '@/components/CourtSpinner';
@@ -462,7 +463,7 @@ function ReportedChatCard({ chat, showAll, lines, onShowAll, styles, users, busy
                 // The photos themselves, small; a tap opens them full screen.
                 <View style={styles.photoRow}>
                   {m.photos.map((p, j) => (
-                    <Press key={j} accessibilityRole="imagebutton" accessibilityLabel={`Photo ${j + 1} of ${m.photos!.length}. Open`} onPress={() => onOpenPhotos(m.photos!, j, m.body || undefined)} style={styles.photoThumb}>
+                    <Press key={j} accessibilityRole={PICTURE_BUTTON} accessibilityLabel={`Photo ${j + 1} of ${m.photos!.length}. Open`} onPress={() => onOpenPhotos(m.photos!, j, m.body || undefined)} style={styles.photoThumb}>
                       <ChatPhotoImage photo={p} />
                     </Press>
                   ))}
@@ -519,7 +520,7 @@ function SavedCopy({ chat, copies, flagged, styles, users, onOpenPhotos }: {
           {c.photos?.length ? (
             <View style={styles.photoRow}>
               {c.photos.map((p, j) => (
-                <Press key={j} accessibilityRole="imagebutton" accessibilityLabel={`Photo ${j + 1} of ${c.photos!.length}. Open`} onPress={() => onOpenPhotos(c.photos!, j, c.body || undefined)} style={styles.photoThumb}>
+                <Press key={j} accessibilityRole={PICTURE_BUTTON} accessibilityLabel={`Photo ${j + 1} of ${c.photos!.length}. Open`} onPress={() => onOpenPhotos(c.photos!, j, c.body || undefined)} style={styles.photoThumb}>
                   <ChatPhotoImage photo={p} />
                 </Press>
               ))}

@@ -14,7 +14,7 @@ import { colors, font, radius, spacing, typography } from '@/theme';
 import { SwipeArea } from '@/features/navigation/swipePress';
 import { POP_FROM_SCALE, POP_IN, POP_OUT, POP_SETTLE_MS, POP_SPRING } from '@/components/popMotion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { InkButton, PlainActions, TextAction, plainDialog, plainFoot, plainSheet, plainText } from '@/components/plain/Plain';
+import { InkButton, PlainActions, TextAction, plainDialog, plainFoot, plainSheet, plainSheetBox, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { choiceSheet } from '@/features/noBoxes/choiceSheet';
 
@@ -510,7 +510,7 @@ const styleDefinitions = StyleSheet.create({
   // No boxes: the sheet from the foot (phone) or the letter (computer); words left, answers at the right.
   plainLayer: { justifyContent: 'flex-end', alignItems: 'stretch', paddingHorizontal: 0, paddingVertical: 0, paddingTop: spacing.xxxl },
   plainLayerDesk: { justifyContent: 'center', alignItems: 'center', paddingHorizontal: spacing.xxl },
-  plainBox: { maxWidth: '100%' as unknown as number },
+  plainBox: { ...plainSheetBox },
   plainBoxDesk: { maxWidth: 440 },
   plainSheet: { ...plainSheet, flexShrink: 1 },
   plainDialog: { ...plainDialog, flexShrink: 1 },

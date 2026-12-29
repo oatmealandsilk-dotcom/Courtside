@@ -1256,7 +1256,7 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
             <Avatar name={other.name} seed={other.avatarSeed} uri={other.avatarUrl} size={32} />
             <View style={styles.headerWords}>
               <View style={styles.headerNameRow}>
-                <PlayerName userId={other.id} style={[styles.headerName, styles.headerNameShrink]} numberOfLines={1}>{title}</PlayerName>
+                <PlayerName style={[styles.headerName, styles.headerNameShrink]} numberOfLines={1}>{title}</PlayerName>
                 {muted ? <Ionicons name="notifications-off-outline" size={13} color={colors.textFaint} accessibilityLabel="Muted" /> : null}
               </View>
               {statusLine ? (
@@ -1737,7 +1737,7 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
               ) : <View style={styles.fieldStart} />}
               {/* The box's room above and below the words stays put while they scroll inside it (iMessage's way);
                   a tap anywhere in it, padding included, puts the cursor in. */}
-              <Pressable accessible={false} onPress={() => inputRef.current?.focus()} style={styles.inputWrap}>
+              <Pressable accessible={false} tabIndex={-1} onPress={() => inputRef.current?.focus()} style={styles.inputWrap}>
                 <TextInput maxFontSizeMultiplier={TextScale.BODY}
                   ref={inputRef}
                   value={draft}
@@ -3134,6 +3134,7 @@ function SendOrMic({ showSend, ready, editing, micOn: micAllowed, onTurnMicOn, l
       <GestureDetector gesture={press}>
         <Reanimated.View
           aria-hidden={showSend}
+          tabIndex={showSend ? -1 : undefined}
           accessible
           accessibilityRole="button"
           accessibilityLabel={recording ? 'Recording. Let go to send' : micAllowed ? 'Record a voice note' : 'Microphone is off. Turn it on'}

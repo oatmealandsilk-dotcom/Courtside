@@ -386,7 +386,7 @@ export default function GroupForm() {
           onBlur={() => setNameTouched(true)}
           onFocus={() => reveal(nameBox.current as unknown as Measurable)}
           placeholder="e.g. Sunday hitters"
-          placeholderTextColor={colors.borderStrong}
+          placeholderTextColor={colors.textFaint}
           autoCapitalize="words"
           autoCorrect={false}
           returnKeyType={isEdit ? 'done' : 'next'}

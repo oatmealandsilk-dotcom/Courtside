@@ -34,6 +34,7 @@ import { LESS_AI, corner } from '@/theme/look';
 import { CoachPage } from '@/features/coaching/coachesFirst/page/CoachPage';
 import { useCoachesFirst } from '@/features/coaching/coachesFirst/reach';
 import { shownName } from '@/features/people/shownName';
+import { GuestCoach } from '@/features/coaching/GuestCoach';
 
 /**
  * A coach's page: who they are, what they offer, and booking one of their
@@ -50,7 +51,7 @@ function CoachDetail() {
   const styles = useThemedStyles(styleDefinitions);
   const largeText = useLargeText();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { coaches, users, coachingRequests, coachResults, coachReviews, currentUserId, reportedIds, blockedIds, actions, error: loadError } = useApp();
+  const { coaches, users, coachingRequests, coachResults, coachReviews, currentUserId, reportedIds, blockedIds, actions, isGuest, error: loadError } = useApp();
   // Paid booking is not part of this release (owner's call, Oct 3): until it is, only admins see
   // prices and booking (to test them); everyone else gets the free ways in, a message or a question.
   const paidBooking = usePaidBooking();
@@ -84,6 +85,7 @@ function CoachDetail() {
       <Screen title="Coach" compactTitle onBack={() => goBack()}>
         {loading
           ? <View style={styles.wait}><CourtSpinner size={28} /></View>
+          : isGuest ? <GuestCoach id={String(id ?? '')} />
           : <EmptyState icon="alert-circle-outline" title="Coach not found" body="They may have paused their listing." action={wayOn.toCoaching} />}
       </Screen>
     );
@@ -239,7 +241,7 @@ function CoachDetail() {
           the free ways to reach the coach instead. The coach still sees their own services. */}
       {!isOwner && !paidBooking ? (
         <>
-          {LESS_AI ? null : <Text style={styles.sectionTitle}>Ask {first}</Text>}
+          {LESS_AI ? null : <Text accessibilityRole="header" style={styles.sectionTitle}>Ask {first}</Text>}
           <View style={styles.freeRow}>
             <View style={{ flex: 1 }}>{/* A very long first name (or a long one at large text) would not fit even a little smaller; the heading above has it. */}
               <Button label={first.length > (largeText ? 8 : 12) ? 'Message' : `Message ${first}`} accessibilityLabel={`Message ${first}`} single variant="secondary" onPress={() => { void message(); }} full /></View>
@@ -248,7 +250,7 @@ function CoachDetail() {
           {LESS_AI ? null : <Text style={styles.muted}>Questions are public, and any coach can answer.</Text>}
         </>
       ) : null}
-      {isOwner || paidBooking ? <Text style={styles.sectionTitle}>{isOwner ? 'Your services' : `Book ${first}`}</Text> : null}
+      {isOwner || paidBooking ? <Text accessibilityRole="header" style={styles.sectionTitle}>{isOwner ? 'Your services' : `Book ${first}`}</Text> : null}
       {!isOwner && !paidBooking ? null : services.length === 0 ? (
         <Text style={styles.muted}>{isOwner ? (LESS_AI ? 'No services yet.' : 'Add a service in your studio so players can book you.') : 'No services on offer right now.'}</Text>
       ) : (
@@ -324,7 +326,7 @@ function CoachDetail() {
       {/* ------------------------------------------------------ your bookings */}
       {mine.length ? (
         <>
-          <Text style={styles.sectionTitle}>Your bookings with {first}</Text>
+          <Text accessibilityRole="header" style={styles.sectionTitle}>Your bookings with {first}</Text>
           <View style={styles.group}>
             {mine.map((r, index) => {
               const s = coach.services.find((x) => x.id === r.serviceId);
@@ -344,7 +346,7 @@ function CoachDetail() {
 
       {/* ------------------------------------------------------------ results */}
       <View style={styles.sectionHead}>
-        <Text style={styles.sectionTitle}>Results</Text>
+        <Text accessibilityRole="header" style={styles.sectionTitle}>Results</Text>
         {isOwner ? (
           <Press accessibilityRole="button" onPress={() => setAddingResult((v) => !v)} hitSlop={8}>
             <Text style={styles.link}>{addingResult ? 'Cancel' : 'Add a result'}</Text>
@@ -383,7 +385,7 @@ function CoachDetail() {
       )}
 
       {/* ------------------------------------------------------------ reviews */}
-      <Text style={styles.sectionTitle}>Reviews</Text>
+      <Text accessibilityRole="header" style={styles.sectionTitle}>Reviews</Text>
       {/* Mounted closed for anyone signed in, so it glides open when they become able to review and folds shut on posting. */}
       {!isOwner && currentUserId ? (
         <Collapse open={canReview}>

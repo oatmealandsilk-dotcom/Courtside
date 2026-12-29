@@ -13,7 +13,7 @@ import { useAndroidBack } from '@/lib/androidBack';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Fold } from '@/components/ui/Fold';
-import { InkButton, PlainActions, TextAction, plainDialog, plainFoot, plainSheet, plainText } from '@/components/plain/Plain';
+import { InkButton, PlainActions, TextAction, plainDialog, plainFoot, plainSheet, plainSheetBox, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useApp } from '@/store/AppContext';
@@ -211,7 +211,7 @@ export default function AutoLogAsk() {
         </Animated.View>
       </View>
       {/* A tap outside closes it and saves nothing. Not a button for a screen reader: Keep private says no. */}
-      <Pressable accessible={false} focusable={false} importantForAccessibility="no" style={StyleSheet.absoluteFill} onPressIn={() => { touchAt.current = Date.now(); }} onPress={outsideTap} />
+      <Pressable accessible={false} focusable={false} tabIndex={-1} importantForAccessibility="no" style={StyleSheet.absoluteFill} onPressIn={() => { touchAt.current = Date.now(); }} onPress={outsideTap} />
     </View>
   );
 }
@@ -261,7 +261,7 @@ const styleDefinitions = StyleSheet.create({
   error: { ...typography.small, color: colors.danger },
   errorGap: { marginBottom: spacing.xs },
   plainLayer: { justifyContent: 'flex-end', alignItems: 'stretch', paddingHorizontal: 0, paddingBottom: 0 },
-  plainBox: { maxWidth: '100%' as unknown as number },
+  plainBox: { ...plainSheetBox },
   plainSheet: { ...plainSheet, overflow: 'visible' },
   plainDialog: { ...plainDialog },
   plainTitle: { ...plainText.titleLg },
