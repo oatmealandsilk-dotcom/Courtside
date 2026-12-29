@@ -13,6 +13,7 @@ import { homeFor } from '@/features/players/positions';
 import { useMyCity } from '@/features/players/useMyCity';
 import { goBack } from '@/lib/goBack';
 import { show as showToast } from '@/lib/toast';
+import { StillComing } from '@/components/StillComing';
 import { useStillLoading } from '@/lib/useStillLoading';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -93,7 +94,7 @@ export default function SetCourt() {
       <View style={styles.body}>
         <ScrollView style={styles.scroll} contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
           <Section strong title="Where">
-            {open ? <CourtSearch home={home} nearby={courts} nearbyState={courtsState} chosen={place} onChoose={setPlace} typed={typed} onType={(t) => { setTyped(t); setPlace(null); }} /> : hit ? <Text style={styles.gone}>This hit already has a court.</Text> : null}
+            {open ? <CourtSearch home={home} nearby={courts} nearbyState={courtsState} chosen={place} onChoose={setPlace} typed={typed} onType={(t) => { setTyped(t); setPlace(null); }} /> : hit ? <Text style={styles.gone}>This hit already has a court.</Text> : coming ? <StillComing /> : <Text style={styles.gone}>This hit is over.</Text>}
           </Section>
         </ScrollView>
         <View style={styles.footer}>

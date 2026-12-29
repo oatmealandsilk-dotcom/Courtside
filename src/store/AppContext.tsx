@@ -3073,7 +3073,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
             const seen = new Set(existing.map((item) => item.id));
             return [...existing, ...incoming.filter((item) => !seen.has(item.id))];
           };
-          return {
+          // With a real account on its way, none of the made-up people: a page opened from a link is up before the
+          // account's data, and showed Dev Sharma's posts and the demo's alert count until it came (sweep, Dec 29).
+          return dropFixtures({
             ...prev,
             ...fixtures,
             users: merge(prev.users, fixtures.users),
@@ -3084,7 +3086,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             notifications: merge(prev.notifications, fixtures.notifications),
             ...(simFeed ? { feed: simFeed } : null),
             ready: true,
-          };
+          });
         });
       })
       .catch((err: unknown) => {
@@ -4023,7 +4025,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // listener's TOKEN_REFRESHED, below) or the app comes back to the front. Signing out here used to
       // flash your feed and then drop you on the sign-in page.
       if (shownEarly && !data.session && error && isAuthRetryableFetchError(error)) {
-        setState((prev) => ({ ...prev, authResolved: true }));
+        setState((prev) => ({ ...prev, authResolved: true, error: 'Could not reach CourtSide.' }));
         showToast({ title: 'Can’t refresh right now', body: 'Showing what you saw last. It updates once the connection is back.', icon: 'cloud-offline-outline' });
         return;
       }

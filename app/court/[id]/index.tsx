@@ -2,7 +2,7 @@ import React, { startTransition, useCallback, useEffect, useMemo, useState } fro
 import { StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
-import { CourtSpinner } from '@/components/CourtSpinner';
+import { StillComing } from '@/components/StillComing';
 import { PlaceCard } from '@/components/place/courtPage/PlaceCard';
 import type { CourtView } from '@/components/place/courtPage/view';
 import { EmptyState, Screen } from '@/components/ui';
@@ -135,7 +135,7 @@ function CourtPage() {
     return (
       <Screen title="Court" compactTitle onBack={() => goBack()}>
         {stillLoading
-          ? <View style={styles.wait}><CourtSpinner size={28} /></View>
+          ? <StillComing />
           : <EmptyState icon="location-outline" title="This court isn’t available" body="The link is missing where it is." action={wayOn.openMap} />}
       </Screen>
     );
@@ -223,7 +223,6 @@ function CourtPage() {
 }
 
 const styleDefinitions = StyleSheet.create({
-  wait: { paddingVertical: 60, alignItems: 'center' },
 });
 
 // A link shared outside the app opens here for anyone; signed out, it shows the public look (see SharedPage).
