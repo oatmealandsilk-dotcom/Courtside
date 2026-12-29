@@ -6,7 +6,7 @@
  * one static page for every address, so on its own every preview is the same
  * generic card. This small program runs on Cloudflare in front of the share
  * links: for a preview-fetching robot it answers with that post's picture,
- * caption and author; for a person it goes straight on to the post in the app.
+ * caption and author, or that player's card; for a person it goes straight on to the post in the app.
  *
  * It asks the same question the app's own shared-link page asks
  * (share_preview, migration 68), with the publishable key below (public by
@@ -45,7 +45,7 @@ export default {
     if (agent && !ROBOT.test(agent)) return Response.redirect(target, 302);
     let card = FALLBACK;
     try { card = (await describe(kind, id)) || FALLBACK; } catch { /* the generic card */ }
-    return new Response(page(card, target), {
+    return new Response(page(card, target, `${url.origin}/${kind}/${encodeURIComponent(id)}`), {
       headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' },
     });
   },
@@ -75,6 +75,13 @@ function level(profile) {
   return `${system} ${system === 'ITF' ? Math.round(rating) : rating.toFixed(1)}`;
 }
 
+/** A short mark for some values: the same values, the same mark. */
+function mark(values) {
+  let hash = 5381;
+  for (const c of JSON.stringify(values)) hash = (hash * 33 + c.codePointAt(0)) >>> 0;
+  return hash.toString(36);
+}
+
 async function describe(kind, id) {
   if (!UUID.test(id)) return null;
   if (kind === 'post') {
@@ -96,11 +103,15 @@ async function describe(kind, id) {
     const person = got && got.author;
     if (!person) return null;
     return {
-      title: `${person.name || 'A player'} (@${person.handle}) on CourtSide`,
+      // No "on CourtSide" here: Apple asks for the site's name to stay out of a title (og:site_name carries it).
+      title: `${person.name || 'A player'} (@${person.handle})`,
       // "NTRP 4.0 · Austin, TX · Looking for morning hits": the same things the player's card in a chat shows.
       description: clip([level(got.profile), person.location, got.profile && got.profile.bio].filter(Boolean).join(' · '), 200) || 'Tennis on CourtSide',
-      image: person.avatarUrl || FALLBACK.image,
-      large: !person.avatarUrl,
+      // Their card, drawn for them (supabase/functions/profile-card): photo, name, level and town. What is on it is
+      // in the address as a short mark, so a new photo or level is a new address and no app shows an old card.
+      image: `${SUPABASE}/functions/v1/profile-card?id=${id.toLowerCase()}&v=${mark([person.name, person.handle, person.avatarUrl, person.location, person.isCoach, level(got.profile)])}`,
+      large: true,
+      size: [1200, 630],
     };
   }
   const got = await preview('question', id);
@@ -116,10 +127,13 @@ async function describe(kind, id) {
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-function page(card, target) {
+// `target` is the page in the app; `self` is this address. A robot is told `self` (og:url, canonical): the app's own
+// address answers a robot "not found" (it is one static page), so one that followed it would lose the card.
+function page(card, target, self) {
   const t = esc(card.title);
   const d = esc(card.description);
   const u = esc(target);
+  const s = esc(self);
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <title>${t}</title>
 <meta name="description" content="${d}">
@@ -128,12 +142,15 @@ function page(card, target) {
 <meta property="og:title" content="${t}">
 <meta property="og:description" content="${d}">
 <meta property="og:image" content="${esc(card.image)}">
-<meta property="og:url" content="${u}">
+${card.size ? `<meta property="og:image:width" content="${card.size[0]}">
+<meta property="og:image:height" content="${card.size[1]}">
+` : ''}<meta property="og:url" content="${s}">
 <meta name="twitter:card" content="${card.large ? 'summary_large_image' : 'summary'}">
 <meta name="twitter:title" content="${t}">
 <meta name="twitter:description" content="${d}">
 <meta name="twitter:image" content="${esc(card.image)}">
-<link rel="canonical" href="${u}">
+<link rel="canonical" href="${s}">
+<link rel="apple-touch-icon" href="${APP}/apple-touch-icon.png">
 <meta http-equiv="refresh" content="0;url=${u}">
 </head><body><p><a href="${u}">Open on CourtSide</a></p><script>location.replace(${JSON.stringify(target)})</script></body></html>`;
 }
