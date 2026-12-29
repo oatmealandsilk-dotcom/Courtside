@@ -1153,7 +1153,7 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
           ) : null}
           {feedGroupId ? (
             // Said where the chat starts: who can read it.
-            <Text style={styles.helloLine}>Anyone who joins the group may be able to join this chat and read all of it.</Text>
+            <Text style={styles.helloLine}>Anyone who joins the group can read all of this chat.</Text>
           ) : null}
           {!group && other ? (
             <Pressable accessibilityRole="link" onPress={() => openOrReturn(`/user/${other.id}`, isProfilePageOf(other.id))} hitSlop={8} style={({ pressed }) => [styles.helloProfile, pressed && styles.pressedDim]}>

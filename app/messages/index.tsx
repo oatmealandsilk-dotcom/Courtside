@@ -21,11 +21,9 @@ import { hitShort } from '@/features/hits/format';
 import { nextGroupHit, nextHitIn } from '@/features/hits/nextHit';
 import { spotsWords } from '@/features/hits/audience';
 import { canSeeHitAt } from '@/features/hits/visible';
-import { inGroupFeed } from '@/features/groups/groupFeed';
+import { useGroupCovers } from '@/features/groups/useGroupCovers';
 import { GroupCards, type GroupCardItem } from '@/features/messages/GroupCards';
 import { usePracticeGroup } from '@/features/practiceGroup/usePracticeGroup';
-import { pictureOf } from '@/features/practiceGroup/useMemories';
-import { keepShown } from '@/features/posts/personPosts';
 import { isOpenToHit } from '@/features/players/openToHit';
 import { friendUp } from '@/features/players/friendUp';
 import { Avatar, EmptyState, Screen } from '@/components/ui';
@@ -275,12 +273,7 @@ function InboxBody() {
   });
   const sees = (h: HitRequest) => !blockedIds.includes(h.authorId) && !mutedIds.includes(h.authorId) && canSeeHitAt(h, { usersById, followingIds, currentUserId, seeing });
   const threadHit = (t: Thread | undefined) => (t ? nextHitIn(t.conversation, t.conversation.messageIds.flatMap((id) => byId.get(id) ?? []), hitRequests) : undefined);
-  const covers = useMemo(() => new Map(feedGroups.map((g) => {
-    if (g.look?.photoUrl) return [g.id, g.look.photoUrl];
-    const newest = keepShown(posts.filter((p) => inGroupFeed(p, g.id, g) && pictureOf(p)), { users, me: currentUserId, followingIds, blockedIds, mutedIds, groupId: g.id })
-      .reduce<Post | undefined>((a, b) => (!a || b.createdAt > a.createdAt ? b : a), undefined);
-    return [g.id, newest ? pictureOf(newest) : undefined];
-  })), [feedGroups, posts, users, currentUserId, followingIds, blockedIds, mutedIds]);
+  const covers = useGroupCovers();
   const linked = new Map(all.filter((t) => t.conversation.feedGroupId).map((t) => [t.conversation.feedGroupId!, t]));
   const cards = [
     ...feedGroups.map((g) => {

@@ -1772,10 +1772,11 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   setGroupAdmin: (conversationId: ID, memberId: ID, admin: boolean) => void;
   leaveGroup: (conversationId: ID) => void;
   /**
-   * Your way into a group's own chat (migration 273): joins it, or starts it when nobody has yet. Its id. Only ever on a
-   * tap: nobody is put in one. Throws a plain sentence when it cannot.
+   * Your way into a group's own chat: its id, joining it (or starting it) first when you are not in it. Joining a group
+   * puts an adult in its chat (migration 283); a teen is never put in, and joins only by tapping Join chat on the group's
+   * page, which says who can message them there (`teenOk`). Throws a plain sentence when it cannot.
    */
-  openGroupChat: (groupId: ID) => Promise<ID>;
+  openGroupChat: (groupId: ID, teenOk?: boolean) => Promise<ID>;
   /**
    * A group someone took you out of, as it stood when you last had it (its
    * messages too), so a chat open on screen can stay readable with "You're
@@ -9455,7 +9456,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [requireUser]);
 
   /** See AppActions.openGroupChat. */
-  const openGroupChat = useCallback(async (groupId: ID): Promise<ID> => {
+  const openGroupChat = useCallback(async (groupId: ID, teenOk = false): Promise<ID> => {
+    // Handed back once the chat is really here, so what is sent to it straight after finds it.
+    const here = async (id: ID) => {
+      for (let i = 0; i < 40 && !stateRef.current.conversations.some((c) => c.id === id); i += 1) await new Promise((r) => setTimeout(r, 25));
+      return id;
+    };
     const me = requireUser();
     const had = stateRef.current.conversations.find((c) => c.feedGroupId === groupId && c.participantIds.includes(me));
     if (had) return had.id;
@@ -9463,14 +9469,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!live(me)) {
       const id = nextId('cv');
       const line: Message = { ...makeMessage(id, me, 'You started the chat', 'system'), event: { type: 'joined-chat', on: true } };
-      setState((prev) => appendMessage({ ...prev, conversations: [{ id, feedGroupId: groupId, participantIds: [me], isGroup: true, title: group?.name, createdBy: me, adminIds: [me], messageIds: [], updatedAt: line.createdAt, unreadCount: 0 }, ...prev.conversations] }, line));
-      return id;
+      // The demo's grown-ups are in it from the start, as on a real account.
+      const others = (group?.members ?? []).map((m) => m.id).filter((x) => x !== me && !notKnownAdult(stateRef.current.users.find((u) => u.id === x) ?? {}));
+      setState((prev) => appendMessage({ ...prev, conversations: [{ id, feedGroupId: groupId, participantIds: [me, ...others], isGroup: true, title: group?.name, createdBy: me, adminIds: [me], messageIds: [], updatedAt: line.createdAt, unreadCount: 0 }, ...prev.conversations] }, line));
+      return here(id);
     }
     let id: ID;
-    try { id = await remote.openGroupChat(groupId); } catch (e) { throw new Error(groupChatSentence(e instanceof Error ? e.message : '')); }
+    try { id = await remote.openGroupChat(groupId, teenOk); } catch (e) { throw new Error(groupChatSentence(e instanceof Error ? e.message : '')); }
     // The chat, with who is in it and what has been said, before its page opens.
     if ((await refreshChat(id)) !== 'ok') throw new Error(groupChatSentence(''));
-    return id;
+    return here(id);
   }, [requireUser, makeMessage, appendMessage, refreshChat]);
 
   /** A group someone took you out of, as it last stood here (see refreshChat), for the chat screen to keep showing read-only. */
