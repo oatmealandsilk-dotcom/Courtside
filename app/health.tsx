@@ -13,11 +13,13 @@ import { Tappable } from '@/components/Tappable';
 import { Fold } from '@/components/ui/Fold';
 import { GlideHeight } from '@/components/ui/GlideHeight';
 import * as haptics from '@/lib/haptics';
+import { StillComing } from '@/components/StillComing';
 import { Screen } from '@/components/ui';
 import { appleHealthAvailable, inExpoGo } from '@/features/health/appleHealth';
 import { FoodSection } from '@/features/health/FoodSection';
 import { HealthNumbers } from '@/features/health/HealthNumbers';
 import { alertsAllowed } from '@/features/health/workoutWatch';
+import { isDemo } from '@/features/activity/flags';
 import { useTennisFlags } from '@/features/activity/useTennisFlags';
 import { WHOOP_WORKOUTS_ASK, WORKOUTS_ASK, askWithSharing } from '@/features/activity/workouts';
 import { consentLine, onConnect, savesOnConnect, shownTo } from '@/features/activity/autoLogSharing';
@@ -111,6 +113,15 @@ export default function Health() {
   const monthLook = useMonthLook();
   const app = useApp();
   const { healthHistory, actions, currentUserId } = app;
+  // Your numbers and trackers come down by their own request, after the rest of the account. Until it has answered (or
+  // 6 seconds have passed: it may never), the wheel: the page used to say "Connect a tracker", then push it all down 500 px.
+  const answered = app.ready && (isDemo(currentUserId) || !!app.healthIsReal);
+  const [waitedOut, setWaitedOut] = useState(false);
+  useEffect(() => {
+    if (answered) return undefined;
+    const t = setTimeout(() => setWaitedOut(true), 6000);
+    return () => clearTimeout(t);
+  }, [answered]);
   // Who sees the tennis that logs itself (migration 193), said before a source connects. Apple Health's sheet never
   // chooses it (Apple's 5.1.3: not chosen yet, "only you until you choose", asked on "Tennis logged" or in Settings);
   // WHOOP's says friends will see them, and its Turn on saves that when nothing was chosen.
@@ -411,6 +422,8 @@ export default function Health() {
   };
 
   const limits = monthLook.mine && app.currentUser ? <Limits user={app.currentUser} /> : null;
+
+  if (!answered && !waitedOut) return <Screen title="Health" compactTitle onBack={() => goBack()}><StillComing /></Screen>;
 
   return (
     <Screen title="Health" compactTitle onBack={() => goBack()}>
