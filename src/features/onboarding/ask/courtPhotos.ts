@@ -8,6 +8,7 @@ import type { SurfacePreference } from '@/data/types';
  * assets/courts/CREDITS.md. Each is a little darker at the foot, where the words stand.
  * 1440 wide, cut from the full-size originals: a phone draws them about 1300 to 1600 wide as the camera moves in, and at 1080
  * they went soft (owner, Dec 28: "the quality of the sign-up picture needs to be better").
+ * The hall's floor was yellow-green; it is recolored to Melbourne's two blues (owner, Dec 28), its light and wear kept.
  */
 export const COURT_PHOTOS: Record<SurfacePreference, ImageSourcePropType> = {
   hard: require('../../../../assets/courts/hard.webp'),
