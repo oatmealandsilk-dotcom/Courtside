@@ -3,7 +3,8 @@ import { Keyboard, Platform, StyleSheet, View, type ViewStyle } from 'react-nati
 import { Image } from 'expo-image';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 
-import { COURT_FOCUS, COURT_PHOTOS } from '@/features/onboarding/ask/courtPhotos';
+import { barEdges } from '@/lib/barTint';
+import { COURT_EDGES, COURT_FOCUS, COURT_PHOTOS } from '@/features/onboarding/ask/courtPhotos';
 import type { SurfacePreference } from '@/data/types';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { EASE_OUT } from '@/theme/motion';
@@ -89,7 +90,7 @@ export function CourtStage({ surface, surfaces, over, page, at }: {
   const showPage = covered || moving;
   return (
     <Near.Provider value={near}>
-      <View style={styles.root} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      <View style={styles.root} {...barEdges(...COURT_EDGES[surface])} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
         <View style={[StyleSheet.absoluteFill, styles.clip]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
           <Animated.View style={[StyleSheet.absoluteFill, court]}>
             {surfaces.map((s) => <Place key={s} surface={s} on={s === surface} />)}

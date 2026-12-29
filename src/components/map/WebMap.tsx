@@ -165,7 +165,7 @@ maplibregl.setWorkerUrl(`${BASE}/maplibre/maplibre-gl-worker.mjs`);
  * everyone side by side, Snap Map's way (Oct 9), pulled up into the full list.
  */
 export function NearbyMap(props: NearbyMapProps) {
-  const { me, players, onOpen, onExpand, expanded = false, onBack, at, locationOn, locating = false, onToggleLocation, focusCourt, focusHit, focusUser, focusSpot, focusPlace, holdPins = false, hitCount, inviting = false, cardHeight, holdCurtain = true } = props;
+  const { me, players, onOpen, onExpand, expanded = false, onBack, at, locationOn, locating = false, onToggleLocation, focusCourt, focusHit, focusUser, focusSpot, focusPlace, holdPins = false, hitCount, inviting = false, cardHeight, edge = false, holdCurtain = true } = props;
   const styles = useThemedStyles(styleDefinitions);
   const { theme, night } = useTheme();
   const insets = useSafeAreaInsets();
@@ -343,7 +343,7 @@ export function NearbyMap(props: NearbyMapProps) {
   const pixelScale = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
   // The map's look itself is in the key, so a picture is never shown over a map that draws differently now (an update).
   const lookSig = useMemo(() => hashText(JSON.stringify(cardLook(lookFor(themes[theme]))) + STYLE + MAP_PIN_CSS), [theme]);
-  const shotKeyNow = !expanded && model.city ? shotKey({ user: me.id, theme, look: lookSig, lat: model.city.lat, lng: model.city.lng, zoom: CARD_ZOOM, w: cardW || Math.round(windowW - 2 * spacing.lg), h: cardHeight ?? HEIGHT, scale: pixelScale, lock: lock ?? 'open', still }) : '';
+  const shotKeyNow = !expanded && model.city ? shotKey({ user: me.id, theme, look: lookSig, lat: model.city.lat, lng: model.city.lng, zoom: CARD_ZOOM, w: cardW || Math.round(windowW - (edge ? 0 : 2 * spacing.lg)), h: cardHeight ?? HEIGHT, scale: pixelScale, lock: lock ?? 'open', still }) : '';
   // The loading look's extras (MAP_LOADING): your face with Location on ('B'); any picture kept of this place, softened ('D').
   const loadingMe = MAP_LOADING === 'B' && !expanded && place.locationOn && model.mePos ? me : null;
   const loadingSoft = MAP_LOADING === 'D' && softShotAllowed(me) && !expanded && model.city && !model.cityExact ? peekPlaceShot(me.id, model.city.lat, model.city.lng, theme) : null;
@@ -368,7 +368,7 @@ export function NearbyMap(props: NearbyMapProps) {
   const cardCenter = model.city ?? start.center;
   const cardPlayers = model.inCity;
   const onCardCount = useMemo(
-    () => (expanded ? 0 : cardPlayers.filter((p) => onCard(cardCenter, p.at, cardW || windowW - 2 * spacing.lg, cardHeight ?? HEIGHT)).length),
+    () => (expanded ? 0 : cardPlayers.filter((p) => onCard(cardCenter, p.at, cardW || windowW - (edge ? 0 : 2 * spacing.lg), cardHeight ?? HEIGHT)).length),
     [expanded, cardPlayers, cardCenter.lat, cardCenter.lng, cardW, windowW, cardHeight], // eslint-disable-line react-hooks/exhaustive-deps
   );
   // Zoomed out past about a city: the court pins step aside (pinList), and a note says so.
@@ -884,7 +884,7 @@ export function NearbyMap(props: NearbyMapProps) {
 
   if (!expanded && (!model.city || forced('cityless'))) {
     // A city still being looked up holds the card's place, looking as the map will while it loads; no city at all keeps the card, on no town (NoCityMap).
-    return model.cityPending ? <View style={[styles.card, cardHeight ? { height: cardHeight } : null]}><MapCardLoading /></View> : <NoCityMap cardStyle={[styles.card, cardHeight ? { height: cardHeight } : null]} onOpenMap={onExpand} />;
+    return model.cityPending ? <View style={[styles.card, cardHeight ? { height: cardHeight } : null, edge && styles.cardEdge]}><MapCardLoading /></View> : <NoCityMap cardStyle={[styles.card, cardHeight ? { height: cardHeight } : null, edge && styles.cardEdge]} onOpenMap={onExpand} />;
   }
   if (!expanded) {
     const openTap = onExpand;
@@ -893,7 +893,7 @@ export function NearbyMap(props: NearbyMapProps) {
     const photoUp = !!photo && photoIn && !photoGone;
     const layerOn = cardShown || photoUp;
     return (
-      <View ref={spot.ref} style={[styles.card, cardHeight ? { height: cardHeight } : null]} onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); if (w > 0 && w !== cardW) setCardW(w); }}>
+      <View ref={spot.ref} style={[styles.card, cardHeight ? { height: cardHeight } : null, edge && styles.cardEdge]} onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); if (w > 0 && w !== cardW) setCardW(w); }}>
         {/* Under the map, until it has drawn and faded in over it. Given up on, a tap tries again; still loading, it opens the full map. */}
         {!loaderGone ? <MapCardLoading me={loadingMe} soft={loadingSoft} moving={onScreen && !failed && props.visible !== false} /> : null}
         {!cardShown ? (
@@ -912,7 +912,7 @@ export function NearbyMap(props: NearbyMapProps) {
           {/* A still card: the tap goes to the full map, not to the tiles. */}
           <Pressable accessibilityRole={onExpand ? 'button' : undefined} accessibilityLabel={MAP_CARD_LABEL} onPress={openTap} disabled={!onExpand} style={StyleSheet.absoluteFill} />
           <GrowAwayContext.Provider value={growsHere}>
-            <PreviewOverlay cityName={cityName} count={onCardCount} placeCount={model.cardCourts.length} hitCount={hitCount !== undefined && model.cardFromYou && !holding ? hitCount : model.cardHits.length} weather={weather} checkIn={onToggleLocation ? checkIn : undefined} lock={lock} inviting={invitingShown.current} uthTip={uthTip} reask={reask} chip={fullCard} />
+            <PreviewOverlay cityName={cityName} count={onCardCount} placeCount={model.cardCourts.length} hitCount={hitCount !== undefined && model.cardFromYou && !holding ? hitCount : model.cardHits.length} weather={weather} checkIn={onToggleLocation ? checkIn : undefined} lock={lock} inviting={invitingShown.current} uthTip={uthTip} reask={reask} chip={fullCard} fade={edge} />
             <CardCredit />
           </GrowAwayContext.Provider>
         </View>
@@ -1027,6 +1027,8 @@ export function NearbyMap(props: NearbyMapProps) {
 
 const styleDefinitions = StyleSheet.create({
   card: { height: HEIGHT, borderRadius: radius.xl, overflow: 'hidden', backgroundColor: colors.bgElevated, borderWidth: 1, borderColor: colors.border },
+  // Community on a phone's browser (edge): out to the screen's sides, past the page's margins, with no line round it, as on the iPhone.
+  cardEdge: { marginHorizontal: -spacing.lg, borderRadius: 0, borderWidth: 0 },
   // The map still on its way: taps go to the card under it (a compiled style: react-native-web ignores an inline pointerEvents).
   noTaps: { pointerEvents: 'none' },
   // "Map didn't load" over the loading look, in the card's own colour.

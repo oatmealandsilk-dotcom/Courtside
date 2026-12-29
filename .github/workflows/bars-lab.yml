@@ -11,17 +11,32 @@ jobs:
   shots:
     runs-on: macos-26
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { ios: iOS-26-5, look: dark }
+          - { ios: iOS-26-5, look: light }
+          - { ios: iOS-26-2, look: dark }
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: The demo website (made-up players, no database)
+        env:
+          EXPO_NO_DOTENV: '1'
+          EXPO_PUBLIC_SUPABASE_URL: ''
+          EXPO_PUBLIC_SUPABASE_KEY: ''
+        run: |
+          npm install --legacy-peer-deps > /dev/null 2>&1
+          npx expo export -p web --output-dir "$RUNNER_TEMP/web" > export.log 2>&1 || { tail -30 export.log; exit 1; }
+          cp .github/bars-lab/drive.js "$RUNNER_TEMP/web/drive.js"
+          sed -i '' 's#</body>#<script src="/drive.js"></script></body>#' "$RUNNER_TEMP/web/index.html"
       - name: Take the pictures
         run: |
-          mkdir -p out; xcrun simctl list runtimes | tee out/runtimes.txt; xcrun simctl list devicetypes | grep -i "iPhone 1[678]"
-          (cd .github/bars-lab && python3 -m http.server 8123 >/dev/null 2>&1 &)
-          old=$(xcrun simctl list runtimes | grep -oE 'com.apple.CoreSimulator.SimRuntime.iOS-26-[0-9]+' | tail -1)
-          new=$(xcrun simctl list runtimes | grep -oE 'com.apple.CoreSimulator.SimRuntime.iOS-27-[0-9]+' | tail -1)
-          [ -n "$old" ] && bash .github/bars-lab/shoot.sh "iPhone 17 Pro" "$old" ios26
-          [ -n "$new" ] && bash .github/bars-lab/shoot.sh "iPhone 17 Pro" "$new" ios27
-          true
+          (python3 .github/bars-lab/serve.py "$RUNNER_TEMP/web" 8123 >/dev/null 2>&1 &)
+          bash .github/bars-lab/shoot.sh "iPhone 17 Pro" com.apple.CoreSimulator.SimRuntime.${{ matrix.ios }} ${{ matrix.ios }}-${{ matrix.look }} ${{ matrix.look }}
       - name: Hand them over
         if: always()
         env:
@@ -29,4 +44,4 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           tar czf shots.tgz out
-          gh release create "bars-lab-$GITHUB_RUN_ID" shots.tgz --draft --title "Safari bars (run $GITHUB_RUN_ID)" --notes "Working pictures, made-up pages only. Deleted when done."
+          gh release create "bars-lab-$GITHUB_RUN_ID-${{ matrix.ios }}-${{ matrix.look }}" shots.tgz --draft --title "Safari bars (run $GITHUB_RUN_ID)" --notes "Working pictures, made-up pages only. Deleted when done."

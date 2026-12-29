@@ -1,9 +1,7 @@
-base http://localhost:8123/lab.html?m=base 6
-strips http://localhost:8123/lab.html?m=strips 6
-stripsnoevents http://localhost:8123/lab.html?m=stripsnoevents 6
-lvh http://localhost:8123/lab.html?m=lvh 6
-fixedbig http://localhost:8123/lab.html?m=fixedbig 6
-rootimg http://localhost:8123/lab.html?m=rootimg 6
-runway http://localhost:8123/lab.html?m=runway 6
-runwaystrips http://localhost:8123/lab.html?m=runwaystrips 6
-runwaysticky http://localhost:8123/lab.html?m=runwaysticky 6
+warm http://localhost:8123/sign-in 30
+welcome http://localhost:8123/sign-in 10
+court http://localhost:8123/onboarding?as=you 14
+court-clay http://localhost:8123/onboarding?as=you&drive=Clay 14
+login http://localhost:8123/sign-in?drive=Log+in 14
+community http://localhost:8123/?admin=1&drive=Log+in|Log+in|Enter 32
+sheet http://localhost:8123/?admin=1&drive=Log+in|Log+in|Enter|(Create|New+post|Add+a+post|Post) 30
