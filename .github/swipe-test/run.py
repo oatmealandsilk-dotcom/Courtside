@@ -1,5 +1,5 @@
 """Swipes a two-photo post on Discover and reads back what moved. Each result is a check-run of its own, with a small picture."""
-import base64, glob, json, os, subprocess, time
+import base64, glob, json, os, re, subprocess, time
 def sh(*a, t=300, i=None):
     try: return subprocess.run(a, capture_output=True, text=True, timeout=t, input=i or '')
     except subprocess.TimeoutExpired as e: return subprocess.CompletedProcess(a, 99, str(e.stdout or ''), 'timed out')
@@ -28,21 +28,32 @@ def cmd(c, wait=2):
 def box():
     cmd('where'); b = [l for l in log() if '[t] box' in l]
     return list(map(int, b[-1].split('box ')[1].split())) if b else None
-time.sleep(25); b = None
-for n in range(15):
-    cmd('go to=/', 8); b = box()
-    if b and b[0] == 0: break
-say('open', f'photos at {b}')
-if not b or b[0]: say('setup failed', '\n'.join(log()[-40:])); raise SystemExit(1)
-if b[1] > 200: cmd(f'actscroll by={b[1] - 200}', 4); b = box()
-x, top, w, h = b; y = min(top + 200, 740); above = top - 40
-say('placed', f'photos at {b}, swiping at {y}, the page at {above}')
+def place():
+    b = None
+    for n in range(15):
+        cmd('go to=/', 8); b = box()
+        if b and b[0] == 0: return b
+    say('setup failed', '\n'.join(log()[-40:])); raise SystemExit(1)
 L, R = 340, 80
-S = [('quick left', L, R, 150, y), ('quick right', R, L, 150, y), ('slow left', L, R, 900, y), ('slow right', R, L, 900, y), ('flick left', L, 200, 80, y),
+def swipes(y, above):
+    return [('quick left', L, R, 150, y), ('quick right', R, L, 150, y), ('slow left', L, R, 900, y), ('slow right', R, L, 900, y), ('flick left', L, 200, 80, y),
      ('left past the last', L, R, 200, y), ('right', R, L, 250, y), ('right past the first', R, L, 200, y), ('above the photos', L, R, 200, above)]
-def go(steps):
+def go(steps, turn):
     n = len(log())
     open('/tmp/f.yaml', 'w').write('appId: co.courtside.app\n---\n' + ''.join(f'- swipe:\n    start: "{a},{yy}"\n    end: "{z},{yy}"\n    duration: {ms}\n- waitForAnimationToEnd:\n    timeout: 2500\n' for _, a, z, ms, yy in steps))
     r = sh('maestro', '--udid', U, 'test', '/tmp/f.yaml', t=600); time.sleep(3)
-    say(steps[0][0] + (' and the rest' if len(steps) > 1 else ''), '\n'.join(l for l in log()[n:] if '[t] ' in l) + '\n---\n' + (r.stdout + r.stderr)[-1200:])
-go(S[:3]); go(S[3:6]); go(S[6:])
+    say(f'round {turn}', '\n'.join(l for l in log()[n:] if '[t] ' in l) + '\n---\n' + (r.stdout + r.stderr)[-1200:])
+
+
+WANT = 'photo 2,photo 1,photo 2,photo 1,photo 2,photo 1,section discussions'
+bad = 0
+for turn in range(1, 4):
+    time.sleep(25); x, top, w, h = place(); n = len(log())
+    go(swipes(min(top + 200, 740), top - 40), turn)
+    got = ','.join(l.split('[t] ')[1] for l in log()[n:] if re.search(r'\[t\] (photo|section|tab \d)', l)); bad += got != WANT
+    say(f'round {turn} ' + ('RIGHT' if got == WANT else 'WRONG'), got, False)
+    if turn == 3: break
+    sh('xcrun', 'simctl', 'terminate', U, 'co.courtside.app'); os.remove(D + '/sim-log.txt'); sh('xcrun', 'simctl', 'launch', U, 'co.courtside.app')
+cmd('dsection to=posts', 3)
+open('/tmp/f.yaml', 'w').write('appId: co.courtside.app\n---\n- tapOn:\n    point: "200,576"\n'); r = sh('maestro', '--udid', U, 'test', '/tmp/f.yaml'); time.sleep(3)
+say('one tap opens the photo', (r.stdout + r.stderr)[-300:]); raise SystemExit(1 if bad else 0)

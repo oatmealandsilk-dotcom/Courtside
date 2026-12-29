@@ -18,7 +18,7 @@ jobs:
       matrix: { code: [fixed, fixed-again] }
     name: swipe ${{ matrix.code }}
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 55
     env:
       GH_TOKEN: ${{ github.token }}
       WHICH: ${{ matrix.code }}
@@ -49,5 +49,5 @@ jobs:
           echo "$HOME/maestro/bin" >> "$GITHUB_PATH"
           echo "JAVA_HOME=$JAVA_HOME_17_arm64" >> "$GITHUB_ENV"
       - name: Swipe
-        timeout-minutes: 22
+        timeout-minutes: 38
         run: python3 .github/swipe-test/run.py
