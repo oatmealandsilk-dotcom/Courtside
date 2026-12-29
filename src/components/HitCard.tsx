@@ -108,7 +108,7 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
   const styles = useThemedStyles(styleDefinitions);
   const rested = usePaneRested(!!tip && restKey !== undefined, restKey);
   const tipReady = listReady && (restKey === undefined || rested);
-  const { users, currentUserId, currentUser, actions, blockedIds, blockedMeIds, feedGroups } = useApp();
+  const { users, conversations, currentUserId, currentUser, actions, blockedIds, blockedMeIds, feedGroups } = useApp();
   const [busy, setBusy] = useState(false);
   const cardRef = useRef<View>(null);
   const author = users.find((u) => u.id === hit.authorId);
@@ -120,6 +120,8 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
   const lineUp = currentUserId ? [...joined].sort((a, b) => (a.id === currentUserId ? -1 : b.id === currentUserId ? 1 : 0)) : joined;
   const mine = hit.authorId === currentUserId;
   const inIt = !!currentUserId && hit.joinedIds.includes(currentUserId);
+  // Your own hit's chat, while you are in it: you can leave the chat and the hit stays up.
+  const myChat = mine && !!hit.conversationId && conversations.some((c) => c.id === hit.conversationId);
   // "Can't make it" while the hit is still on the lists (until an hour after its start, openHits),
   // the same window in which the server tells the poster. A hit already played, opened on its
   // own page, keeps just its chat.
@@ -136,7 +138,7 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
   // Full, and neither yours nor one you are in: nothing to do here but look, so it reads that way.
   const quiet = full && !mine && !inIt;
   // Yours with people in it (Chat, Call off), or one you are in (Chat, Can't make it): two things to do, so the foot takes two lines (see the foot).
-  const twoLine = (mine && !!hit.conversationId) || canLeave;
+  const twoLine = myChat || canLeave;
   const open = isHitOpen(hit);
   const line = audienceLine(hit, currentUserId);
   // For one group alone (features/hits/groupHit): who can join, and for anyone else the way into the group where I'm in would be.
@@ -322,7 +324,7 @@ export function HitCard({ hit, miles, linked = true, tip, tipReady: listReady = 
         </View>
         {mine ? (
           <View style={[styles.actions, twoLine && styles.actionsTwoLine]}>
-            {hit.conversationId ? (
+            {myChat ? (
               <SwipePressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} accessibilityLabel="Chat with who’s in" onPress={(e) => { e.stopPropagation?.(); openChat(); }} style={({ pressed }) => [styles.button, styles.openChat, styles.buttonTall, styles.buttonWide, pressed && styles.buttonPressed]}>
                 <Ionicons name="chatbubble-ellipses-outline" size={16} color={colors.bg} />
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.openChatText}>Chat</Text>

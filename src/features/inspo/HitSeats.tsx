@@ -56,7 +56,7 @@ const RING = 64;
  */
 export function HitSeats({ hit }: { hit: HitRequest }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { users, currentUserId, currentUser, actions, blockedIds, blockedMeIds, feedGroups } = useApp();
+  const { users, conversations, currentUserId, currentUser, actions, blockedIds, blockedMeIds, feedGroups } = useApp();
   const [busy, setBusy] = useState(false);
   const author = users.find((u) => u.id === hit.authorId);
   const posterFirst = author?.name.split(' ')[0] ?? 'The poster';
@@ -65,6 +65,8 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
     .map((id) => users.find((u) => u.id === id)).filter((u): u is User => !!u);
   const mine = hit.authorId === currentUserId;
   const inIt = !!currentUserId && hit.joinedIds.includes(currentUserId);
+  // Your own hit's chat, while you are in it: you can leave the chat and the hit stays up.
+  const myChat = mine && !!hit.conversationId && conversations.some((c) => c.id === hit.conversationId);
   const canLeave = canLeaveHit(hit, currentUserId);
   const total = joinedCount(hit);
   const left = spotsFor(hit, currentUserId);
@@ -285,7 +287,7 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
         </View>
       ) : mine ? (
         <View style={styles.pair}>
-          {hit.conversationId ? (
+          {myChat ? (
             <Pressable accessibilityRole="button" accessibilityLabel="Chat with who’s in" onPress={openChat} style={({ pressed }) => [styles.wide, styles.openChat, pressed && styles.shrink]}>
               <Ionicons name="chatbubble-ellipses-outline" size={17} color={colors.bg} />
               <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.openChatText}>Chat</Text>
