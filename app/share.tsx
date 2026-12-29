@@ -424,7 +424,8 @@ export default function ShareSheet() {
       const pic = post?.thumbnailUrl ?? post?.imageUrl;
       // Dec 22 polish: the post's mark sits under its picture, so a cover still on its way (or one that won't load)
       // reads as a post, never an empty grey square; the picture is the small-tile cover the app's grids use.
-      const mark = icon(post?.kind === 'clip' ? 'play-circle-outline' : 'image-outline');
+      // (A post of words alone is marked as words, not as a picture it doesn't have.)
+      const mark = icon(post?.kind === 'clip' ? 'play-circle-outline' : pic || post?.mediaLabel ? 'image-outline' : 'document-text-outline');
       return pic ? <View style={styles.thumb}>{mark}<TileCover uri={pic} style={StyleSheet.absoluteFill} contentFit="cover" accessibilityIgnoresInvertColors /></View> : mark;
     }
     if (kind === 'question') return icon('chatbubbles-outline');
