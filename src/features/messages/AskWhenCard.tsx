@@ -71,11 +71,11 @@ export function AskWhenCard({ message, times, me, faceOf, canVote, onVote, onHit
 const styleDefinitions = StyleSheet.create({
   card: { padding: spacing.md, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, gap: 6 },
   title: { ...typography.bodyStrong, color: colors.text, marginBottom: 2 },
-  option: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: 10, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
+  option: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: spacing.sm, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
   optionMine: { borderColor: colors.brand },
   fill: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: colors.brandDim },
   pressed: { opacity: PRESS_DIM },
-  time: { ...typography.body, fontSize: 15, color: colors.text, flex: 1, minWidth: 0 },
+  time: { ...typography.body, fontSize: 14, color: colors.text, flex: 1, minWidth: 0 },
   timeMine: { ...font('600') },
   faces: { flexDirection: 'row', alignItems: 'center' },
   face: { borderRadius: 12, borderWidth: 2, borderColor: colors.surface },

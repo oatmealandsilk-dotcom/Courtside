@@ -564,7 +564,7 @@ const styleDefinitions = StyleSheet.create({
   cancel: { ...typography.smallStrong, color: colors.textMuted },
   replyLabel: { ...typography.smallStrong, color: colors.textMuted },
   send: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.brand },
-  sendOff: { backgroundColor: colors.surfaceAlt },
+  sendOff: { backgroundColor: colors.border },
   asker: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   askerName: { ...typography.smallStrong, color: colors.text, fontSize: 14 },
   askerNameLine: { flexDirection: 'row', alignItems: 'center', gap: 4 },

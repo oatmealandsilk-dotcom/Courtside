@@ -315,10 +315,7 @@ export default function YourSessions() {
   const summaryLate = useRef(false);
   const summaryNow = !!(groups.length && recap && thisWeek && (!recapUp || recapAway !== null));
   useEffect(() => { if (!summaryNow) summaryLate.current = true; }, [summaryNow]);
-  // Put away, "Your week" gives way to This week: that one fades in too.
-  const summaryKey = showRecap ? 'recap' : 'week';
-  const firstSummary = useRef(summaryKey);
-  if (summaryKey !== firstSummary.current) summaryLate.current = true;
+  // Put away, "Your week" gives way to This week inside the same box: the box stays and only its words fade (WeekSummary).
 
   return (
     // "Only you see this." goes on Your sessions (Oct 24, owner circled the panel that drops it: "Do these quadrants").
@@ -327,7 +324,7 @@ export default function YourSessions() {
       {/* The first time ever (nothing read ahead yet) it still arrives a beat late: it fades in as the page below glides down. */}
       <HeightGlide duration={260}>
       {groups.length && recap && thisWeek && (!recapUp || recapAway !== null) ? (
-        <Reanimated.View key={summaryKey} entering={summaryLate.current ? FadeIn.duration(220) : undefined}>
+        <Reanimated.View entering={summaryLate.current ? FadeIn.duration(220) : undefined}>
         {showRecap ? (
           <WeekSummary recap={recap} look={look} label={`Last week · ${weekRange(recap.week)}`} onOpen={() => router.push({ pathname: '/weekly-recap', params: { week: recap.week } })} onClose={putRecapAway}>
             {recordsRow}

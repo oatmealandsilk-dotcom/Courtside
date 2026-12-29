@@ -5,6 +5,7 @@ import { Press } from '@/components/Press';
 import { TextBox } from '@/components/ui/TextBox';
 import { TileCover } from '@/components/TileCover';
 import { router, useLocalSearchParams } from 'expo-router';
+import Reanimated, { FadeIn } from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 
@@ -222,6 +223,8 @@ export default function ShareSheet() {
   }, [conversations, users, currentUserId, findable, members, hitRequests, feedGroups]);
   // The grid keeps the order it opened with (as the Send to row does): Send makes the chats it went to the
   // newest, but their faces stay where your finger left them while the sheet closes. Anyone new joins at the end.
+  /** Whether the bottom has changed over since the sheet opened. */
+  const swapped = useRef(false);
   const recentOrder = useRef(new Map<string, number>());
   const recent = useMemo(() => {
     for (const t of recentFresh) if (!recentOrder.current.has(t.key)) recentOrder.current.set(t.key, recentOrder.current.size);
@@ -400,7 +403,7 @@ export default function ShareSheet() {
                 ? <GroupAvatar people={target.people ?? []} size={FACE} photoUrl={target.photoUrl} name={target.name} quiet />
                 : <Avatar name={target.name} seed={target.user?.avatarSeed ?? target.key} uri={target.user?.avatarUrl} size={FACE} quiet />}
               {on ? (
-                <View style={styles.tick}><Ionicons name="checkmark" size={13} color={colors.brandInk} /></View>
+                <Reanimated.View entering={FadeIn.duration(120)} style={styles.tick}><Ionicons name="checkmark" size={13} color={colors.brandInk} /></Reanimated.View>
               ) : target.locked ? (
                 <View style={[styles.tick, styles.tickQuiet]}><Ionicons name="lock-closed" size={10} color={colors.textMuted} /></View>
               ) : hitAt ? (
@@ -421,8 +424,12 @@ export default function ShareSheet() {
   const noteMax = NOTE_MAX * Math.min(fontScale || 1, TextScale.TITLE);
 
   // Nothing picked: ways out of the app. Someone picked: a message and Send (Instagram never shows a dead Send).
-  const bottom = selected.length ? (
-    <View style={styles.bar}>
+  // The first pick swaps one for the other: the new one fades in, never on the sheet's own first draw.
+  const picking = selected.length > 0;
+  if (picking) swapped.current = true;
+  const swapIn = swapped.current ? FadeIn.duration(180) : undefined;
+  const bottom = picking ? (
+    <Reanimated.View key="note" entering={swapIn} style={styles.bar}>
       <TextInput
         value={note}
         onChangeText={setNote}
@@ -444,9 +451,9 @@ export default function ShareSheet() {
         disabled={!sending}
         full
       />
-    </View>
+    </Reanimated.View>
   ) : outsideActions.length ? (
-    <View style={styles.bar}>
+    <Reanimated.View key="out" entering={swapIn} style={styles.bar}>
       <View style={styles.actions}>
         {outsideActions.map((a) => (
           <Press key={a.key} onPress={a.run} accessibilityRole="button" accessibilityLabel={a.label} style={styles.action}>
@@ -462,7 +469,7 @@ export default function ShareSheet() {
         ))}
       </View>
       {fallbackNote ? <Text selectable style={styles.fallback}>{fallbackNote}</Text> : null}
-    </View>
+    </Reanimated.View>
   ) : null;
 
   return (

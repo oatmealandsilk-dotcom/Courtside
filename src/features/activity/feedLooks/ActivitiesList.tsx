@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image as ExpoImage } from 'expo-image';
 import { VideoView, type VideoPlayer } from 'expo-video';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { SaveMark } from '@/components/SaveMark';
 import { router, useFocusEffect } from 'expo-router';
 import { Press } from '@/components/Press';
 import { openCourt } from '@/features/players/courtLink';
@@ -685,7 +686,7 @@ function GalleryActions({ post, me, like, pop, children, page = false, menu = tr
       ) : null}
       {children}
       <Pressable onPress={() => save.send((on) => !on, () => actions.toggleSavePost(post.id))} hitSlop={{ left: 8, right: 8 }} style={({ pressed }) => [styles.act, styles.save, SAVE_HIT, pressed && DIMMED]} accessibilityRole="button" accessibilityLabel={saved ? 'Remove from saved' : 'Save this post'} accessibilityState={{ selected: saved }}>
-        <Ionicons name={saved ? 'bookmark' : 'bookmark-outline'} size={20} color={colors.text} />
+        <SaveMark saved={saved} size={20} color={colors.text} />
       </Pressable>
       {menu ? (
         <Pressable onPress={() => openMenu(post)} hitSlop={{ left: 8, right: 8 }} style={({ pressed }) => [styles.act, ACT_HIT, pressed && DIMMED]} accessibilityRole="button" accessibilityLabel="More options">

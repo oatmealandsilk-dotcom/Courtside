@@ -5,6 +5,7 @@ import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
 import { Press } from '@/components/Press';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { SaveMark } from '@/components/SaveMark';
 
 import { VoteControls } from './VoteControls';
 import { RichText } from '@/components/RichText';
@@ -189,11 +190,7 @@ function QuestionCardInner({
             onPress={() => sendSave((on) => !on, onToggleSave)}
             style={[styles.action, tight && styles.actionTight]}
           >
-            <Ionicons
-              name={savedNow ? 'bookmark' : 'bookmark-outline'}
-              size={20}
-              color={savedNow ? colors.brand : colors.text}
-            />
+            <SaveMark saved={savedNow} size={20} color={savedNow ? colors.brand : colors.text} />
           </Tappable>
         ) : null}
       </View>

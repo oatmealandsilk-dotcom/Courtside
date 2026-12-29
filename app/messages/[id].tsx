@@ -3041,7 +3041,7 @@ function SendOrMic({ showSend, ready, editing, micOn: micAllowed, onTurnMicOn, l
           <BrandWash />
           <Ionicons name={editing ? 'checkmark' : 'arrow-up'} size={18} color={colors.brandInk} />
           {/* Nothing to send yet: the quiet grey every waiting button wears, melting away as there is. */}
-          <Reanimated.View style={[StyleSheet.absoluteFill, styles.sendWaiting, waitingLook]}>
+          <Reanimated.View style={[styles.sendWaiting, waitingLook]}>
             <Ionicons name={editing ? 'checkmark' : 'arrow-up'} size={18} color={colors.textFaint} />
           </Reanimated.View>
         </Tappable>
@@ -3412,7 +3412,7 @@ const styleDefinitions = StyleSheet.create({
   endLayer: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
   // Holding the mic: it sits in a brand circle a little larger than Send.
   holdDisc: { position: 'absolute', width: 40, height: 40, borderRadius: 20, overflow: 'hidden', backgroundColor: colors.brand },
-  sendWaiting: { borderRadius: radius.pill, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
+  sendWaiting: { position: 'absolute', left: -1, right: -1, top: -1, bottom: -1, borderRadius: radius.pill, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   sendCircle: {
     width: 34,
     height: 34,

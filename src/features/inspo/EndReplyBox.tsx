@@ -149,5 +149,5 @@ const styleDefinitions = StyleSheet.create({
   actions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 16 },
   cancel: { ...typography.smallStrong, color: colors.textMuted },
   send: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.brand },
-  sendOff: { backgroundColor: colors.surfaceAlt },
+  sendOff: { backgroundColor: colors.border },
 });

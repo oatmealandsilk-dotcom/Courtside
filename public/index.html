@@ -38,6 +38,12 @@
       /* A wrapped line never ends on one word alone (iPhones already do this). The style only, never the text-wrap
          shorthand: that would also switch wrapping back on for the one-line words that end in "…". */
       [dir="auto"], [role="heading"] { text-wrap-style: pretty; }
+      /* A choice (a chip, a radio row, a switch, a tick) eases into its picked colors instead of changing in one frame.
+         Colors only, and only on things that are picked: nothing moves, and no list or page pays for it. */
+      [role="radio"], [role="checkbox"], [role="switch"], [aria-selected], [aria-selected] > div {
+        transition: background-color .14s ease-out, border-color .14s ease-out, box-shadow .14s ease-out;
+      }
+      [role="radio"] [dir="auto"], [role="checkbox"] [dir="auto"], [aria-selected] [dir="auto"] { transition: color .14s ease-out; }
     </style>
     <!-- The app's data and pictures come from auth.courtsidebase.com: the connection is opened while the script downloads. -->
     <link rel="preconnect" href="https://auth.courtsidebase.com" crossorigin />

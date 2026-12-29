@@ -160,7 +160,7 @@ const styleDefinitions = StyleSheet.create({
   section: { ...typography.smallStrong, color: colors.textMuted, paddingHorizontal: spacing.sm, paddingTop: spacing.sm, paddingBottom: spacing.xs },
   // Rows like New message's list: a mark, two lines, a soft highlight under a finger or the mouse.
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 10, paddingHorizontal: spacing.sm, borderRadius: radius.md },
-  rowOn: { backgroundColor: colors.surfaceAlt },
+  rowOn: { backgroundColor: colors.surface },
   // The court's mark, quiet: a green disc down every row outshouted the names (Dec 29 sweep).
   badge: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   words: { flex: 1, minWidth: 0, gap: 2 },
