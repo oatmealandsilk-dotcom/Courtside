@@ -2662,7 +2662,7 @@ function moderationRefusal(result: ModerationResult, restoring: boolean): { titl
 }
 
 /** The reasons a post is turned down that trying again cannot change, each already in words for the player (remote's uploadMedia and insertPost). */
-const POST_REFUSED = /too big to send|^Only photos and videos|^A post can tag up to|^The caption is too long|^You are not in that group|^Groups are not switched on/;
+const POST_REFUSED = /too big to send|^Only photos and videos|^A post can tag up to|^The caption is too long|^You are not in that group|^Groups (are not|aren’t) switched on/;
 /**
  * Why something did not go up, as the player is told it, and whether trying again could work. Anything the app did not
  * write itself ("Failed to fetch", "upload 500: ...") is a bad connection as far as they can tell; the report still has it.
@@ -2670,7 +2670,7 @@ const POST_REFUSED = /too big to send|^Only photos and videos|^A post can tag up
 function postFailure(error: unknown): { reason: string; retry: boolean } {
   const said = error instanceof Error ? error.message : '';
   if (POST_REFUSED.test(said) || offersTrim(said) || said === UPLOAD_LIMIT_REACHED || said === BLOCKED_WORDS_NOTE) return { reason: said, retry: false };
-  return { reason: /^Your (post|Instant) could not be saved/.test(said) ? said : 'Check your connection and try again.', retry: true };
+  return { reason: /^Your (post|Instant) (could not|couldn’t) be saved/.test(said) ? said : 'Check your connection and try again.', retry: true };
 }
 
 /** A session that would not go, back in the log. */

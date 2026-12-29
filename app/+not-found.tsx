@@ -15,15 +15,15 @@ import { useApp } from '@/store/AppContext';
  * Dec 14).
  *
  * On the website a player is told so, with a way on: they were put on Community without a word before, as if the link
- * had meant that. A visitor still goes to the start page, as a first open does, and so does everyone on a phone, where
+ * had meant that. A visitor, or someone still setting up, goes to the start page, as a first open does, and so does everyone on a phone, where
  * the addresses that come back from a login or an email land here too.
  */
 export default function NotFound() {
-  const { currentUserId, isGuest, ready } = useApp();
+  const { currentUserId, isGuest, onboardingComplete, ready } = useApp();
   const loading = useStillLoading();
   // The site's front page by its file's name (courtsidebase.com/index.html) is the front page; so is /feed, the name people type.
   const front = /^\/(index(\.html)?|feed)\/?$/.test(usePathname());
-  if (Platform.OS !== 'web' || front || (ready && (!currentUserId || isGuest))) return <Redirect href="/" />;
+  if (Platform.OS !== 'web' || front || (ready && (!currentUserId || isGuest || !onboardingComplete))) return <Redirect href="/" />;
   return (
     <Screen title="" compactTitle onBack={() => goBack()}>
       {loading ? <StillComing /> : <EmptyState title="This page isn’t here" body="The link may be old, or typed wrong." action={wayOn.community} />}

@@ -9,7 +9,6 @@ import { BrandMark } from '@/components/BrandMark';
 import { Wash } from '@/components/Wash';
 import { SheetTitle, Submit } from '@/components/sheet/SheetForm';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useInstantsOn } from '@/features/stories/instantsSwitch';
 import { goBack } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -54,7 +53,6 @@ export default function AccountCentre() {
   const aiCoachOn = useAiCoachOn();
   const paidBooking = usePaidBooking();
   const [info, setInfo] = useState<Awaited<ReturnType<typeof actions.accountInfo>>>(null);
-  const instantsOn = useInstantsOn() === true;
   const [sheet, setSheet] = useState<Sheet>(null);
   // The sheets clear Android's navigation bar, and a message meanwhile shows as the phone's own alert (modalSheet).
   const sheetBottom = useModalSheetBottom(sheet !== null, spacing.xxl);
@@ -280,7 +278,7 @@ export default function AccountCentre() {
               <>
                 <SheetTitle title="Delete your account?" line="This can’t be undone." onClose={() => setSheet(null)} />
                 <View style={styles.sheetBody}>
-                  <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sheetNote}>Your profile, posts, clips,{instantsOn ? ' Instants,' : ''} questions and messages are removed for good.{paidBooking ? ' Coaches keep records of paid sessions.' : ''} Type DELETE to confirm.{appleConfirm ? ' Apple then asks you to log in once more, so CourtSide is also removed from your Apple ID.' : ''}</Text>
+                  <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sheetNote}>Your profile, posts, clips, Instants, questions and messages are removed for good.{paidBooking ? ' Coaches keep records of paid sessions.' : ''} Type DELETE to confirm.{appleConfirm ? ' Apple then asks you to log in once more, so CourtSide is also removed from your Apple ID.' : ''}</Text>
                   <Field soft value={confirmWord} onChangeText={setConfirmWord} autoCapitalize="characters" autoCorrect={false} placeholder="DELETE" />
                   {error ? <Text style={styles.error}>{error}</Text> : null}
                   <Button label="Delete my account" variant="danger" loading={busy} disabled={confirmWord.trim().toUpperCase() !== 'DELETE'} onPress={() => leave('/', () => actions.deleteAccount(), 'Account deleted')} full />
