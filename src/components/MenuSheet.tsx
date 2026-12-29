@@ -33,7 +33,7 @@ export function MenuSheet({ visible, onClose, title, items }: { visible: boolean
   const bottom = useModalSheetBottom(visible, spacing.xxl);
   return (
     // Rises from the bottom as the dim fades in, and drops away on close (RisingSheet, Oct 22).
-    <RisingSheet visible={visible} onClose={onClose} closeLabel="Close menu" sheetStyle={[styles.sheet, { paddingBottom: bottom }]}>
+    <RisingSheet visible={visible} onClose={onClose} closeLabel="Close menu" pullWhole sheetStyle={[styles.sheet, { paddingBottom: bottom }]}>
       <View style={styles.grabber} />
       {title ? <Text style={styles.title} numberOfLines={1}>{title}</Text> : null}
       {items.map((item, index) => (

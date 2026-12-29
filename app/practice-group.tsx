@@ -5,6 +5,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { CourtSpinner } from '@/components/CourtSpinner';
+import { PickFill, PickGlyph, PickWords } from '@/components/PickEase';
 import { Avatar, Button, EmptyState, Screen } from '@/components/ui';
 import type { FeedGroup, ID, PracticeGroup, PracticeGroupRow } from '@/data/types';
 import { dayOfWeek, daysLeftWords } from '@/features/commit/week';
@@ -174,8 +175,9 @@ function DayPicker({ value, onChange }: { value: number; onChange: (n: number) =
   return (
     <View style={styles.picker} accessibilityRole="radiogroup" accessibilityLabel="Days you’ll play this week">
       {Array.from({ length: DAYS_MAX - DAYS_MIN + 1 }, (_, i) => i + DAYS_MIN).map((n) => (
-        <Pressable key={n} accessibilityRole="radio" accessibilityLabel={daysWords(n)} accessibilityState={{ checked: n === value }} aria-checked={n === value} onPress={() => { haptics.tap(); onChange(n); }} style={({ pressed }) => [styles.day, n === value && styles.dayOn, pressed && styles.dim]}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.dayText, n === value && styles.dayTextOn]}>{n}</Text>
+        <Pressable key={n} accessibilityRole="radio" accessibilityLabel={daysWords(n)} accessibilityState={{ checked: n === value }} aria-checked={n === value} onPress={() => { haptics.tap(); onChange(n); }} style={({ pressed }) => [styles.day, pressed && styles.dim]}>
+          <PickFill on={n === value} style={styles.dayOn} />
+          <PickWords maxFontSizeMultiplier={TextScale.CARD} style={[styles.dayText, n === value && styles.dayTextOn]}>{n}</PickWords>
         </Pressable>
       ))}
     </View>
@@ -208,7 +210,7 @@ function Choose({ groups, first, leaving, onPromising, onStarted }: { groups: Fe
               <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.strong}>{g.name}</Text>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quiet}>{g.members.length} {g.members.length === 1 ? 'member' : 'members'}</Text>
             </View>
-            <Ionicons name={g.id === picked ? 'radio-button-on' : 'radio-button-off'} size={22} color={g.id === picked ? colors.brand : colors.textFaint} />
+            <PickGlyph on={g.id === picked} />
           </Pressable>
         ))}
       </View>
@@ -251,7 +253,7 @@ const styleDefinitions = StyleSheet.create({
   dotOn: { backgroundColor: colors.brand, borderColor: colors.brand },
   picker: { flexDirection: 'row', gap: 6 },
   day: { flex: 1, height: 44, borderRadius: radius.md, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
-  dayOn: { backgroundColor: colors.brand },
+  dayOn: { borderRadius: radius.md, backgroundColor: colors.brand },
   dayText: { ...typography.bodyStrong, color: colors.text, fontVariant: ['tabular-nums'] },
   dayTextOn: { color: colors.brandInk },
   dim: { opacity: 0.6 },
