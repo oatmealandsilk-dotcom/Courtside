@@ -1,6 +1,6 @@
 import { PRESS_DIM } from '@/theme/press';
 import React, { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Animated, Pressable, ScrollView, StyleSheet, Switch, Text, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Animated, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewStyle } from 'react-native';
 import { PickBox } from '@/components/PickEase';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
@@ -75,6 +75,8 @@ import { goTo as openPlace } from '@/features/notifications/goTo';
 const SHADOW_ROOM = 16;
 /** Space between the designs as they sit side by side. */
 const CARD_GAP = 14;
+/** On a computer the row ends inside the window, not at its edge: the cards beside it fade out there rather than being cut. */
+const EDGE_FADE = { maskImage: 'linear-gradient(to right, transparent, #000 56px, #000 calc(100% - 56px), transparent)' } as ViewStyle;
 /** How long after Send the share buttons in its place ignore a tap: a double tap's second (app/user/[id]'s guard). */
 const SEND_GUARD_MS = 400;
 /** What the page keeps for everything but the pictures: the title, the designs' names, the Photo background switch, the colour dots, Add score and the buttons. */
@@ -566,7 +568,7 @@ export default function ShareSession() {
                   onScrollBeginDrag={() => { heading.current = null; }}
                   scrollEventThrottle={16}
                   contentContainerStyle={{ paddingHorizontal: sidePad }}
-                  style={{ width: pageW, height: cardH + SHADOW_ROOM * 2, flexGrow: 0 }}
+                  style={[{ width: pageW, height: cardH + SHADOW_ROOM * 2, flexGrow: 0 }, Platform.OS === 'web' && pageW < windowW - 100 && EDGE_FADE]}
                 >
                   {designs.map((d, i) => (
                     // The one in the middle full size; its neighbours a touch smaller and quieter, easing as you swipe.
