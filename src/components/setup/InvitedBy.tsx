@@ -48,15 +48,15 @@ const firstName = (f: Found) => (f.name?.trim().split(/\s+/)[0] || `@${f.handle}
  * like Latent where it's super hard to miss who invites them"). The first thing a new account sees in setup, a whole
  * screen with one question, while it can still say who invited it (a day from joining, nobody set yet).
  *
- * As a code or @username is typed (the whole short code, or 3 letters of a longer one), a list drops down of who it
- * could be (invite_code_search, migration 262): face, name, @username. They tap the one who invited them, so a stranger
- * whose name happens to match never gets the credit (owner: "That way randoms won't get credits"). The pick shows as a
+ * Only a whole code or a whole @username shows anyone (Dec 28, owner: "make it so that randoms can’t be on there", "if
+ * I just type will and someone pops up I can just put it"; invite_code_search, migration 284): their face, name and
+ * @username, to tap. Part of one shows nobody, only what to type. The pick shows as a
  * row under the box; Continue saves exactly that account (claim_invite_code, once, never changed); "No one
  * invited me" goes on to setup. A code an invite link left on this phone is already in the box, its owner picked.
  * Saved, the screen says so ("You're in with Gabriel") and hands over. An older server with no list: the exact match
  * alone (invite_code_preview, migration 261), or before that, the code saved on Continue.
  */
-export function InvitedBy({ initial, search, preview, claim, skipLabel = 'No one invited me', lead = 'Add their code or @username.', onDone }: {
+export function InvitedBy({ initial, search, preview, claim, skipLabel = 'No one invited me', lead = 'Add their whole code or @username.', onDone }: {
   /** A code already known (the invite link this phone opened, the waitlist's match): in the box, looked up at once. */
   initial?: string | null;
   search: (q: string) => Promise<InviteMatch[] | null>;
@@ -76,6 +76,8 @@ export function InvitedBy({ initial, search, preview, claim, skipLabel = 'No one
   // Who they picked from the list (only a tap picks), and the list itself.
   const [found, setFound] = useState<Found | null>(null);
   const [matches, setMatches] = useState<InviteMatch[]>([]);
+  // Nobody has exactly this (yet): said quietly, as they may still be typing.
+  const [nobody, setNobody] = useState(false);
   const [looking, setLooking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // The server has no preview yet (an older database): the code is saved on Continue, as the old box did.
@@ -96,6 +98,7 @@ export function InvitedBy({ initial, search, preview, claim, skipLabel = 'No one
     setError(null);
     setFound(null);
     setMatches([]);
+    setNobody(false);
     if (!code || code.length < 2) { setLooking(false); return; }
     const mine = ++asked.current;
     const fromLink = !!initial && code === handleFromText(initial);
@@ -108,13 +111,14 @@ export function InvitedBy({ initial, search, preview, claim, skipLabel = 'No one
         if (r === null) { if (mine === asked.current) { setLooking(false); setBlind(true); } return; }
         list = 'ok' in r && r.ok ? [{ id: r.id, handle: r.handle, name: r.name, avatarUrl: r.avatarUrl }] : [];
       }
+      else list = list.filter((m) => m.handle === code || m.code === code); // (A server before 284 still sends near matches.)
       if (mine !== asked.current) return;
       setLooking(false);
       // The invite link's own code: its owner is picked already (the link chose them).
       const exact = list.find((m) => m.handle === code || m.code === code);
       if (fromLink && exact) { pick(exact, false); return; }
       setMatches(list);
-      if (!list.length && code.length >= 3) setError(ERRORS['not-found']);
+      setNobody(!list.length);
     }, fromLink ? 0 : 320);
     return () => clearTimeout(t);
   }, [text]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -198,6 +202,8 @@ export function InvitedBy({ initial, search, preview, claim, skipLabel = 'No one
         </Animated.View>
       ) : error ? (
         <Animated.Text entering={FadeIn.duration(200)} maxFontSizeMultiplier={TextScale.CARD} style={styles.error} accessibilityLiveRegion="polite">{error}</Animated.Text>
+      ) : nobody ? (
+        <Animated.Text entering={FadeIn.duration(200)} maxFontSizeMultiplier={TextScale.CARD} style={styles.hint} accessibilityLiveRegion="polite">Nobody has exactly that. Type their whole code or @username.</Animated.Text>
       ) : null}
     </View>
   );
@@ -349,5 +355,6 @@ const styleDefinitions = StyleSheet.create({
   skipText: { ...font('500'), fontSize: 15, color: colors.textMuted },
   personName: { ...font('500'), fontSize: 16, color: colors.text },
   personHandle: { ...font('400'), fontSize: 14, color: colors.textMuted },
+  hint: { ...font('400'), fontSize: 14, lineHeight: 20, color: colors.textMuted },
   error: { ...font('400'), fontSize: 14, lineHeight: 20, color: colors.danger },
 });
