@@ -11322,6 +11322,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   /* -------------------------------------------------------- hidden words */
   // Settings → Hidden words (migration 117). The server keeps them and does
   // all the hiding; the demo keeps them on this phone and hides nothing.
+  // What the server last said they are, and how many saves have set off and are out: a save that does not take goes
+  // back to that, and a load that a save has overtaken does not lay its older answer over it.
+  const wordsKept = useRef<{ me: ID; words: HiddenWords } | null>(null);
+  const wordSaves = useRef({ made: 0, out: 0 });
   const loadHiddenWords = useCallback(async (): Promise<'ok' | 'not_ready' | 'failed'> => {
     const me = stateRef.current.currentUserId;
     if (!me) return 'failed';
@@ -11330,10 +11334,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setState((prev) => (prev.hiddenWords ? prev : { ...prev, hiddenWords: defaultHiddenWords(!self || notKnownAdult(self)) }));
       return 'ok';
     }
+    const asked = wordSaves.current.made;
+    const saving = wordSaves.current.out > 0;
     const got = await remote.fetchHiddenWords().catch(() => null);
     if (got === 'not_ready') return 'not_ready';
     if (!got) return 'failed';
-    if (stateRef.current.currentUserId === me) setState((prev) => ({ ...prev, hiddenWords: got }));
+    if (stateRef.current.currentUserId !== me || ((saving || wordSaves.current.made !== asked) && stateRef.current.hiddenWords)) return 'ok';
+    wordsKept.current = { me, words: got };
+    setState((prev) => ({ ...prev, hiddenWords: got }));
     return 'ok';
   }, []);
 
@@ -11352,14 +11360,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
     setState((prev) => ({ ...prev, hiddenWords: shown }));
     if (!live(me)) return null;
+    wordSaves.current.made += 1;
+    wordSaves.current.out += 1;
     const saved = await remote.saveHiddenWords(shown).catch(() => 'failed' as const);
+    wordSaves.current.out -= 1;
     if (stateRef.current.currentUserId !== me) return null;
     if (typeof saved === 'object') {
+      wordsKept.current = { me, words: saved };
       setState((prev) => (prev.hiddenWords === shown ? { ...prev, hiddenWords: saved } : prev));
       return null;
     }
-    // Not saved: back to what it was, unless it has been changed again since.
-    setState((prev) => (prev.hiddenWords === shown ? { ...prev, hiddenWords: before } : prev));
+    // Not saved: back to what the server has, unless it has been changed again since.
+    const kept = wordsKept.current?.me === me ? wordsKept.current.words : before;
+    setState((prev) => (prev.hiddenWords === shown ? { ...prev, hiddenWords: kept } : prev));
     return saved === 'too_many_words' ? `You can hide up to ${HIDDEN_WORDS_MAX} words and phrases.`
       : saved === 'word_too_long' ? `Each one can be up to ${HIDDEN_WORD_LENGTH} characters.`
       : saved === 'not_ready' ? 'Hidden words aren’t switched on yet.'

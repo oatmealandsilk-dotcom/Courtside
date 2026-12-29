@@ -103,7 +103,9 @@ export default function HiddenWordsPage() {
           const { locked: _locked, ...rest } = now;
           const back = [...now.customWords];
           back.splice(Math.min(Math.max(at, 0), back.length), 0, word);
-          void actions.saveHiddenWords({ ...rest, customWords: cleanWords(back) });
+          void actions.saveHiddenWords({ ...rest, customWords: cleanWords(back) }).then((problem) => {
+            if (problem) showToast({ title: problem, icon: 'alert-circle-outline', long: true });
+          });
         },
       },
     });
