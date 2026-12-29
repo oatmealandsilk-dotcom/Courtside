@@ -60,7 +60,9 @@ export type HandleStatus = 'ok' | 'yours' | 'invalid' | 'taken' | 'held' | 'word
  * takes them from migration 124. Before it, saving one of those is refused
  * and nothing is kept (the save is quiet either way).
  */
-export type FirstMove = 'post' | 'instant' | 'answer' | 'ask' | 'later' | 'invite' | 'follow' | 'find';
+export type FirstMove = 'post' | 'instant' | 'answer' | 'ask' | 'later' | 'invite' | 'follow' | 'find'
+  /** What brings them here (features/dayOne, migration 290). */
+  | 'hits' | 'people' | 'talk' | 'memories' | 'look';
 /** What a profile save can change. */
 export type ProfilePatch = { name?: string; bio?: string; location?: string; cityAt?: { lat: number; lng: number } | null; avatarUrl?: string; profile?: PlayerProfile; isPrivate?: boolean; readReceipts?: boolean; openToHitUntil?: string | null; firstMove?: FirstMove };
 /**
@@ -155,7 +157,9 @@ export interface NewPlayer { id: ID; joinedAt: string; adult: boolean; posted: b
 /** The thread an admin pinned as Question of the week (migration 169), and when. */
 export interface PinnedQuestion { id: ID; pinnedAt: string }
 
-export interface FirstDayStats { new30: number; moved30: number; cohort: number; movers: number; moversBack: number; othersBack: number; picked: Record<FirstMove, number> }
+export interface FirstDayStats { new30: number; moved30: number; cohort: number; movers: number; moversBack: number; othersBack: number; picked: Record<FirstMove, number>;
+  /** What they did, last 30 days (migration 290); not there before it. */
+  did?: Record<'hit' | 'follow' | 'vote' | 'message' | 'log' | 'post', number> }
 
 const need = () => {
   if (!supabase) throw new Error('Supabase is not configured');
@@ -5776,6 +5780,8 @@ export const remote = {
       // A group post must never go up without its group (it would be public),
       // so this is never dropped like the optional edits below.
       ...(post.groupId ? { group_id: post.groupId } : {}),
+      // Kept for its author alone from the start (keepPhoto): never dropped either.
+      ...(post.archived ? { archived: true } : {}),
     };
     // The edits a clip carries, only sent when set. Each column came with its
     // own migration; one the database does not know yet is dropped on its

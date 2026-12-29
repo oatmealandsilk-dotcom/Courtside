@@ -3565,6 +3565,34 @@ const STEPS = [
     expect: [ON_COMMUNITY],
   },
   {
+    // Dec 29 (owner: "after the tutorial where it makes them do smth"): "What brings you to CourtSide?" (features/dayOne)
+    // opens by itself once the tutorial is over, and each answer opens its own one thing to do.
+    name: 'day-one',
+    title: 'What brings you to CourtSide: after the tutorial, all four answers',
+    async run(page) {
+      await page.goto('/discuss?as=you&tour=new');
+      await page.waitFor({ label: 'Skip tutorial' }, 45000);
+      await sleep(1100);
+      await page.tap({ label: 'Skip tutorial' });
+      await page.waitFor({ text: 'What brings you to CourtSide?' }, 20000);
+      await page.waitUntil(() => page.call(() => location.pathname === '/day-one'), 15000, 'the question to open');
+      for (const [answer, there] of [
+        ['Find someone to hit with', /^(Two hits near you|A hit near you|One hit near you|When could you hit\?)$/],
+        ['Meet tennis people', /^Players (around|worth)/],
+        ['Get tips and talk tennis', 'Ask my own question'],
+        ['Keep my tennis memories', 'Every day you play, kept'],
+      ]) {
+        await page.tap({ label: answer });
+        await page.waitFor({ text: there }, 15000);
+        await page.tap({ label: 'Back' });
+        await page.waitFor({ text: 'What brings you to CourtSide?' }, 15000);
+      }
+      await page.tap({ label: 'Just looking around' });
+      await page.waitUntil(() => page.call(() => location.pathname === '/discuss'), 15000, 'the question to end on the map');
+    },
+    expect: [ON_COMMUNITY],
+  },
+  {
     // Oct 18 ("build tracking"): courtsidebase.com/?ref=fb&go=app, in a tab of its own (see checkAppHop).
     name: 'app-link',
     title: 'Website link straight to the iPhone app',

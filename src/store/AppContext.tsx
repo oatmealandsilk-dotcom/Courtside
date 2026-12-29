@@ -88,6 +88,7 @@ import { blockDevice, groupFor, isDeviceBlocked, rememberAnswered, yearsOld, typ
 import { knownOpen, notKnownAdult, type AgeSource, type Openness, type OpennessMap } from '@/features/players/age';
 import type { TeenMap } from '@/features/players/mapPrivacy';
 import { placeFor } from '@/features/players/positions';
+import type { DayOneAnswer } from '@/features/dayOne/dayOne';
 import { markFirstMoveDone } from '@/features/onboarding/firstMoveDone';
 import { forgetSetupUnsaved, keepSetupUnsaved, readSetupUnsaved } from '@/features/onboarding/setupUnsaved';
 import { show as showToast } from '@/lib/toast';
@@ -1658,6 +1659,10 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   loadPhoneAppSeen: () => Promise<boolean | null>;
   /** Which first move a new player chose, for the numbers behind the setup step. Kept once, the first time. */
   noteFirstMove: (move: FirstMove) => void;
+  /** What they said brings them here (features/dayOne), kept for the admins' count. */
+  noteDayOne: (answer: DayOneAnswer) => void;
+  /** A photo kept for you alone, on a day of yours: a post archived from the start, so nobody else is ever sent it. Null when it did not save. */
+  keepPhoto: (photo: { uri: string; label: string; orientation?: Post['orientation'] }, day: Date) => Promise<ID | null>;
   loadSiteFeedback: () => Promise<SiteFeedback[] | null>;
   /** Admins only: take someone off the waitlist (they asked), or clear a feedback note. */
   removeFromWaitlistPage: (table: 'waitlist' | 'site_feedback', id: ID) => Promise<boolean>;
@@ -8182,6 +8187,41 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (me && move !== 'later') markFirstMoveDone(me);
     if (live(me)) void remote.updateProfile(me!, { firstMove: move }).catch(() => undefined);
   }, []);
+  const noteDayOne = useCallback((answer: DayOneAnswer) => {
+    const me = stateRef.current.currentUserId;
+    if (live(me)) void remote.updateProfile(me!, { firstMove: answer }).catch(() => undefined);
+  }, []);
+  const keepPhoto = useCallback(async ({ uri, label, orientation }: { uri: string; label: string; orientation?: Post['orientation'] }, day: Date): Promise<ID | null> => {
+    const me = requireUser();
+    haptics.commit();
+    // Its day is when it was played: today as it is now, any other day at its noon.
+    const now = new Date();
+    const at = day.toDateString() === now.toDateString() ? now : new Date(day.getFullYear(), day.getMonth(), day.getDate(), 12);
+    let post: Post = {
+      id: nextId('p'), authorId: me, kind: 'note', createdAt: at.toISOString(), body: '', tags: [], likedBy: [], commentIds: [],
+      imageUrl: uri, thumbnailUrl: uri, mediaLabel: label, orientation, archived: true, featureOk: false,
+    };
+    if (live(me)) {
+      let url: string | null = null;
+      let saving = false;
+      try {
+        url = await uploadMedia(me, uri, 'photo', undefined, { smallCover: true });
+        post = { ...post, imageUrl: url, thumbnailUrl: url };
+        saving = true;
+        await doing.current.follow(`add:${post.id}`, remote.insertPost(post));
+      } catch (error) {
+        console.warn('[remote] photo not kept', error);
+        // Its file comes back down, unless the save was sent (it may have landed with no answer).
+        const small = url ? smallCoverOf(url) : undefined;
+        if (url && !saving) void remote.removeMedia(me, small ? [url, small] : [url]);
+        return null;
+      }
+      if (stateRef.current.currentUserId !== me) return null;
+    }
+    setState((prev) => ({ ...prev, posts: [post, ...prev.posts.filter((p) => p.id !== post.id)] }));
+    markFirstMoveDone(me);
+    return post.id;
+  }, [requireUser]);
   const loadFirstPosts = useCallback(async () => {
     if (!live(stateRef.current.currentUserId)) return stateRef.current.posts.filter((p) => p.isFirst).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
     const got = await remote.fetchFirstPosts();
@@ -12403,6 +12443,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       loadFirstDayStats,
       loadPhoneAppSeen,
       noteFirstMove,
+      noteDayOne,
+      keepPhoto,
       loadSiteFeedback,
       removeFromWaitlistPage,
       loadReportedItem,
@@ -12688,6 +12730,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       loadFirstDayStats,
       loadPhoneAppSeen,
       noteFirstMove,
+      noteDayOne,
+      keepPhoto,
       loadSiteFeedback,
       removeFromWaitlistPage,
       loadReportedItem,

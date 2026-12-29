@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 
 import { useAutoLog } from '@/features/activity/autoLog';
 import { peekShareTarget } from '@/features/invite/referral';
+import { DAY_ONE } from '@/features/dayOne/dayOne';
 import { TERMS_VERSION } from '@/lib/legal';
 import { useApp } from '@/store/AppContext';
 import { ASK_PAGES } from '@/features/onboarding/ask/switch';
@@ -56,7 +57,8 @@ export function useSetupCount(page: SetupPage, inSetup: boolean): SetupCount | n
   // Pick your look (Dec 23): after the photo, for everyone on the way to the pages after it.
   if (here('look') || (afterSetup && !passed.has('auto-log') && !passed.has('first-move') && page !== 'auto-log' && page !== 'first-move')) pages.push('look');
   if (here('auto-log') || (afterSetup && autoOffer && !passed.has('first-move') && page !== 'first-move')) pages.push('auto-log');
-  if (here('first-move') || afterSetup) pages.push('first-move');
+  // (With the first day's question, DAY_ONE, it steps past itself.)
+  if (!DAY_ONE && (here('first-move') || afterSetup)) pages.push('first-move');
   // Three to get in (Dec 25): after the rest, so People you may know is not called the last page. It draws no count itself.
   if (afterSetup && threeAsks(currentUser)) pages.push('three');
   const index = pages.indexOf(page);

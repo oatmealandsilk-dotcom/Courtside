@@ -16,6 +16,8 @@ import { LiveBar } from '@/components/session/LiveBar';
 import { StillPlaying } from '@/components/session/StillPlaying';
 import { WarmCurtain } from '@/components/WarmCurtain';
 import { TourOverlay } from '@/components/TourOverlay';
+import { DayOneStarter } from '@/features/dayOne/DayOneStarter';
+import { useDayOneComing } from '@/features/dayOne/dayOne';
 import { isTourOpen, useTourOpen } from '@/features/tour/tourStore';
 import { Toast } from './Toast';
 import { MessageBanner } from './MessageBanner';
@@ -364,7 +366,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Arriving from the password-reset email is its own calm page, with no app around it yet.
   // (The comments' own address says which clip they are about, for the stage below.)
   const { reset, kind: routeKind, id: routeId, stage: routeStage, from: routeFrom } = useGlobalSearchParams<{ reset?: string; kind?: string; id?: string; stage?: string; from?: string }>();
-  const hideEverywhere = ['/sign-in', '/onboarding', '/agree', '/birthday', '/auto-log', '/first-move', '/three', '/need-group', '/hit'].includes(pathname) || pathname.startsWith('/story/') || (pathname === '/account' && !!reset)
+  const hideEverywhere = ['/sign-in', '/onboarding', '/agree', '/birthday', '/auto-log', '/first-move', '/day-one', '/three', '/need-group', '/hit'].includes(pathname) || pathname.startsWith('/story/') || (pathname === '/account' && !!reset)
     // A page opened from setup itself (Find friends, the guidelines before I agree): still setup, until its own Back.
     || (!!currentUserId && openedFromSetup());
   // The splash shares Home's address ('/'); only the route's segments tell
@@ -550,6 +552,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Two links to get in (features/three): a new account sends its link to two friends first, on the website; someone
   // invited may skip. A friend's group link they signed up from opens before it, so they join that group.
   const three = useThree();
+  const dayOneComing = useDayOneComing();
   // Asked on every draw, not only once the wait is known: the link is used up before then.
   const linkFirst = groupLinkWaiting(pathname);
   const needsThree = THREE_LOCKS && !!currentUserId && !isGuest && three.waiting === true && !linkFirst && !openWhileWaiting(pathname, feedGroups, three.invited);
@@ -672,10 +675,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     {!curtainDown && !!currentUserId && !hideEverywhere && (onSplash || isStartTab(pathname)) ? <WarmCurtain /> : null}
     {/* The first-run tour: over the bar, so it can light the bar's own buttons. */}
     {currentUserId ? <TourOverlay eligible={showNav && !detour && !onSplash} /> : null}
+    {/* "What brings you to CourtSide?", once, after the tour (features/dayOne). */}
+    <DayOneStarter enabled={!SIM_DRIVER && !!currentUserId && !isGuest && three.waiting === false && onboardingComplete && (remoteLoaded || !isSupabaseConfigured) && !hideEverywhere && !onSplash && !detour} />
     {/* On its way to a gate (sign-in, birthday, terms): the page underneath is covered for the moment it takes. */}
     {detour ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.bg }} /> : null}
     {/* The website: "Get CourtSide on your iPhone", once, just after signing up here (R3). Nothing in the phone apps. */}
-    {currentUserId && !isGuest ? <PhoneAppWelcome calm={calmPage} /> : null}
+    {currentUserId && !isGuest ? <PhoneAppWelcome calm={calmPage && !dayOneComing} /> : null}
     {/* Guest mode's one "Join CourtSide to …" ask, over everything, the bar too. */}
     {isGuest ? <JoinSheet /> : null}
     {/* The iPhone Simulator's proof harness (demo builds bundled with EXPO_PUBLIC_SIM_DRIVER only: simDriver). */}
