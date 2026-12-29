@@ -5,6 +5,7 @@ import { Fold } from '@/components/ui/Fold';
 import { Press } from '@/components/Press';
 import { TextBox } from '@/components/ui/TextBox';
 import { router } from 'expo-router';
+import { goBack } from '@/lib/goBack';
 import { useDragDismiss } from '@/lib/dragDismiss';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -73,7 +74,7 @@ export default function FindGroups() {
   const next = useRef<string | null>(null);
   const go = (href: string) => { next.current = href; dismiss(); };
   const done = () => {
-    router.back();
+    goBack('/groups');
     const href = next.current;
     if (href) router.push(href as never);
   };

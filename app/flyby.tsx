@@ -37,7 +37,7 @@ import { shownName } from '@/features/people/shownName';
 export default function FlybySheet() {
   const styles = useThemedStyles(styleDefinitions);
   const params = useLocalSearchParams<{ court?: string; name?: string; day?: string }>();
-  const { actions, users, sessions, sessionTags, currentUserId, followingIds } = useApp();
+  const { actions, users, sessions, sessionTags, currentUserId, followingIds, ready } = useApp();
   const courtId = isMapCourtId(params.court) ? params.court : null;
   const day = params.day && /^\d{4}-\d{2}-\d{2}$/.test(params.day) ? params.day : null;
   const name = params.name?.trim() || 'this court';
@@ -50,11 +50,12 @@ export default function FlybySheet() {
   const [tries, setTries] = useState(0);
   useEffect(() => {
     if (!courtId || !day) { setList(null); return undefined; }
+    if (!ready) return undefined;
     let on = true;
     setList(undefined);
     void actions.flyby(courtId, day).then((got) => { if (on) setList(got); });
     return () => { on = false; };
-  }, [courtId, day, actions, tries]);
+  }, [courtId, day, actions, tries, ready]);
   const failed = list === null && !!courtId && !!day;
 
   // The people you played that day: on your session already, so not in the list (the server leaves them out too).

@@ -44,11 +44,11 @@ export default function NeedGroupPage() {
 
   useEffect(() => {
     const look = () => { if (AppState.currentState !== 'background') void actions.loadFeedGroups(); };
-    void actions.loadPracticeGroup();
+    if (currentUserId) void actions.loadPracticeGroup();
     const t = setInterval(look, LOOK_EVERY_MS);
     const sub = AppState.addEventListener('change', (s) => { if (s === 'active') look(); });
     return () => { clearInterval(t); sub.remove(); };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // In: on to picking their days, or into the app where the database has no practice groups yet.
   useEffect(() => {

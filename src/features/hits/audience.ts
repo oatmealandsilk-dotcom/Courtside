@@ -100,7 +100,7 @@ function opensWhen(at: string, now = new Date()): string {
 
 /**
  * The one line a hit that is not out for everyone (or that is saving a spot) carries, or null once it
- * is: for its poster, when it goes out ("Opens to everyone at 5:30 PM");
+ * is: for its poster, when it goes out ("Opens to everyone at 5:30pm");
  * for someone invited, that they were.
  */
 export function audienceLine(hit: HitRequest, me: ID | null, now = Date.now()): string | null {

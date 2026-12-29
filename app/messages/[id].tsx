@@ -33,7 +33,6 @@ import { useIsFocused } from '@/lib/useIsFocused';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import * as Clipboard from 'expo-clipboard';
 import { Gesture, GestureDetector, State } from 'react-native-gesture-handler';
 
 import { Avatar, BrandWash, EmptyState } from '@/components/ui';
@@ -79,6 +78,7 @@ import { PROFILE_CARD_W, ProfileCard } from '@/features/messages/ProfileCard';
 import { useDragDownDismiss, useKeyboardLift } from '@/features/messages/keyboardLift';
 import { useAndroidBack } from '@/lib/androidBack';
 import { phoneSaysCopied } from '@/lib/copied';
+import { copyLink } from '@/lib/shareOutside';
 import { useModalOpenWhile } from '@/lib/modalOpen';
 import * as Notifications from 'expo-notifications';
 import { clearChatPick, noteChatPick, takeRecoveredPick } from '@/features/messages/pendingPick';
@@ -1062,12 +1062,18 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
     setTypingFocus(on);
     if (on && emojiOpen && !desktopWeb) setEmojiOpen(false);
   };
+  /** Copies a message or a link, and says so only when it was (a browser can refuse). */
+  const copyOut = async (words: string, said: 'Copied' | 'Link copied') => {
+    if (!(await copyLink(words))) { showToast({ title: 'Your browser didn’t copy it', icon: 'alert-circle-outline' }); return; }
+    haptics.tap();
+    if (!phoneSaysCopied) showToast({ title: said, icon: said === 'Copied' ? 'copy-outline' : 'link-outline' });
+  };
   live.current = {
     openMenu,
     startReply,
     react,
     anyEmoji: (m) => setAnyEmojiFor(m),
-    copy: (text) => { void Clipboard.setStringAsync(text); haptics.tap(); if (!phoneSaysCopied) showToast({ title: 'Copied', icon: 'copy-outline' }); },
+    copy: (text) => { void copyOut(text, 'Copied'); },
     retry: (messageId) => actions.retryMessage(messageId),
     openReactions: (m) => setReactionsOf(m),
     jumpTo: (messageId) => { void jumpTo(messageId); },
@@ -1328,8 +1334,8 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
           onMoreEmoji={() => { const m = menuMessage; afterMenu(() => setAnyEmojiFor(m)); }}
           onReply={() => startReply(menuMessage)}
           onInfo={() => { const m = menuMessage; afterMenu(() => setInfoOf(m)); }}
-          onCopy={() => { void Clipboard.setStringAsync(menuMessage.body); haptics.tap(); if (!phoneSaysCopied) showToast({ title: 'Copied', icon: 'copy-outline' }); }}
-          onCopyLink={(url) => { void Clipboard.setStringAsync(url); haptics.tap(); if (!phoneSaysCopied) showToast({ title: 'Link copied', icon: 'link-outline' }); }}
+          onCopy={() => { void copyOut(menuMessage.body, 'Copied'); }}
+          onCopyLink={(url) => { void copyOut(url, 'Link copied'); }}
           onEdit={() => startEditing(menuMessage)}
           // Both ask first; the card comes over the closing menu.
           onUnsend={() => { const messageId = menuMessage.id; confirmAfterMenu({ title: 'Unsend message?', message: "It’s removed for everyone in the chat.", confirmLabel: 'Unsend', destructive: true, onConfirm: () => leaveThen(messageId, () => actions.unsendMessage(messageId)) }); }}

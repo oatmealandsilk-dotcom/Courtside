@@ -9,6 +9,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { goBack } from '@/lib/goBack';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
@@ -147,7 +148,7 @@ function Hit() {
       // plain white words, one small white button, and Not now under it.
       <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
         <View style={[styles.topBar, { top: insets.top + spacing.sm }]}>
-          <Press accessibilityRole="button" accessibilityLabel="Close" onPress={() => router.back()} hitSlop={8} style={styles.iconButton}>
+          <Press accessibilityRole="button" accessibilityLabel="Close" onPress={() => goBack()} hitSlop={8} style={styles.iconButton}>
             <Ionicons name="close" size={24} color="white" />
           </Press>
         </View>
@@ -164,7 +165,7 @@ function Hit() {
           >
             <Text style={styles.gateAllowText}>{permission.canAskAgain ? 'Allow camera' : 'Open Settings'}</Text>
           </Press>
-          <Press accessibilityRole="button" accessibilityLabel="Not now" onPress={() => router.back()} hitSlop={8}>
+          <Press accessibilityRole="button" accessibilityLabel="Not now" onPress={() => goBack()} hitSlop={8}>
             <Text style={styles.gateLaterText}>Not now</Text>
           </Press>
         </View>
@@ -179,7 +180,7 @@ function Hit() {
         <ShadeGradient colors={['rgba(0,0,0,0.45)', 'rgba(0,0,0,0)']} pointerEvents="none" style={styles.scrimTop} />
         <ShadeGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.6)']} pointerEvents="none" style={styles.scrimBottom} />
         <View style={[styles.topBar, { top: insets.top + spacing.sm }]}>
-          <Press accessibilityRole="button" accessibilityLabel="Cancel" onPress={() => router.back()} hitSlop={4} style={styles.iconButton}>
+          <Press accessibilityRole="button" accessibilityLabel="Cancel" onPress={() => goBack()} hitSlop={4} style={styles.iconButton}>
             <Ionicons name="close" size={24} color="white" />
           </Press>
           <Press accessibilityRole="button" accessibilityLabel="Retake" onPress={retake} style={styles.retake}>
@@ -224,7 +225,7 @@ function Hit() {
       />
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: 'white', opacity: flash }]} />
       <View style={[styles.topBar, { top: insets.top + spacing.sm }]}>
-        <Press accessibilityRole="button" accessibilityLabel="Cancel" onPress={() => router.back()} hitSlop={4} style={styles.iconButton}>
+        <Press accessibilityRole="button" accessibilityLabel="Cancel" onPress={() => goBack()} hitSlop={4} style={styles.iconButton}>
           <Ionicons name="close" size={24} color="white" />
         </Press>
         {/* The word alone in a quiet frosted pill: the cartoon ball read as childish (Oct 2). */}

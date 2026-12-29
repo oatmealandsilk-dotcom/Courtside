@@ -23,7 +23,7 @@ import { useApp } from '@/store/AppContext';
 import type { Story } from '@/data/types';
 import { colors, radius, spacing, typography } from '@/theme';
 import { useStillLoading } from '@/lib/useStillLoading';
-import { CourtSpinner } from '@/components/CourtSpinner';
+import { StillComing } from '@/components/StillComing';
 
 /** How long a photo stays up. A video gets longer, and either can be tapped past. */
 const PHOTO_MS = 5000;
@@ -124,7 +124,7 @@ function StoryViewer() {
           <Ionicons name="close" size={28} color="#FFFFFF" />
         </Press>
         {/* White words, as everything else on the viewer's black: the page's own ink (EmptyState's) is dark on a light court. */}
-        {loading ? <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><CourtSpinner size={28} ink="white" /></View> : (
+        {loading ? <StillComing onDark /> : (
           <View style={styles.gone}>
             <Text accessibilityRole="header" style={styles.goneTitle}>Nothing to show</Text>
             <Text style={styles.goneBody}>Instants last 24 hours. This one has gone.</Text>

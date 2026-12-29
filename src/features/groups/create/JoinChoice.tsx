@@ -75,7 +75,7 @@ export function ListedCard({ listed, onChange }: { listed: boolean; onChange: (l
         <Text style={styles.line}>{listed ? 'People can find it in Find groups.' : 'Hidden. Only people with your invite link can find it.'}</Text>
       </View>
       {/* The card is the switch: this one only shows where it is. */}
-      <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <Toggle value={listed} onChange={onChange} />
       </View>
     </Pressable>

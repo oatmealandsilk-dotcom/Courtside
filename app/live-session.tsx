@@ -41,7 +41,7 @@ const refusedNote = (why: string) => showToast({ title: 'Only you can see this s
 export default function LiveSessionPage() {
   const styles = useThemedStyles(styleDefinitions);
   const { theme } = useTheme();
-  const { liveSession: s, liveSessionRead, actions, currentUser, courtNow, courtFacts, locationEnabled, mapLive, mapVisibility, teenMap } = useApp();
+  const { liveSession: s, liveSessionRead, actions, currentUser, currentUserId, courtNow, courtFacts, locationEnabled, mapLive, mapVisibility, teenMap } = useApp();
   const [closeSignal, setCloseSignal] = useState(0);
   const close = () => setCloseSignal((n) => n + 1);
   // Once the page is gone: the log sheet (Finish, Log it), Start (none going), or back where it was opened.
@@ -65,7 +65,7 @@ export default function LiveSessionPage() {
   const state = s ? liveState(s) : 'finished';
   const now = useLiveNow(!!s && state === 'running');
   // Whether you are checked in at its court right now, as the court's own card knows it.
-  useEffect(() => { if (s?.court) void actions.loadCourtInfo([s.court.id]); }, [s?.court?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (s?.court) void actions.loadCourtInfo([s.court.id]); }, [s?.court?.id, currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
   // "Turn on" with Location off: the check-in waits until Location is on here. Tried straight
   // after switching it on, it still read Location as off (the switch reaches the app's state on
   // the next draw) and quietly did nothing, so it took a second tap.

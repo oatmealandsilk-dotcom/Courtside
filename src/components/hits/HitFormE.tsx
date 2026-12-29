@@ -475,7 +475,7 @@ export function GroupsLine({ on, onChange, count, tint }: { on: boolean; onChang
         <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.rowLabel}>My groups</Text>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowHint}>{line}</Text>
       </View>
-      <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <Toggle tint={tint} value={on} onChange={onChange} />
       </View>
     </Pressable>

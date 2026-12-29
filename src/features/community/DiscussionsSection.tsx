@@ -7,6 +7,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Press } from '@/components/Press';
 import { Pop } from '@/components/ui/Fold';
 import { Chip, EmptyState } from '@/components/ui';
+import { StillComing } from '@/components/StillComing';
+import { useLoadFailed, useStillLoading } from '@/lib/useStillLoading';
 import { QuestionCard, TOPIC_META } from '@/components/QuestionCard';
 import { QuestionListSkeleton } from '@/components/Skeleton';
 import { QUESTION_OF_WEEK_MS } from '@/data/api';
@@ -197,6 +199,9 @@ export const DiscussionsSection = React.memo(function DiscussionsSection({ tab, 
   }, [isGuest, guestLoaded, topic, actions, guestRetry]);
   // Still asking the server for this topic's threads: their outline, never a flash of 'No questions here'.
   const guestWaiting = isGuest && (!guestLoaded || guestMore[topic] === undefined) && !guestFailed[topic];
+  // Signed in, and the account's own load is still coming (or failed, which says so).
+  const accountComing = useStillLoading();
+  const accountFailed = useLoadFailed();
   const serverHasMore = isGuest && !!guestMore[topic];
   const showMore = () => {
     if (rest.length > slice.length) { setShownCount((n) => n + 25); return; }
@@ -293,6 +298,8 @@ export const DiscussionsSection = React.memo(function DiscussionsSection({ tab, 
           body="Check your connection and try again."
           action={{ label: 'Try again', onPress: () => { setGuestFailed((m) => ({ ...m, [topic]: undefined })); setGuestRetry((n) => n + 1); } }}
         />
+      ) : visible.length === 0 && !pinned && accountComing ? (
+        accountFailed ? <StillComing /> : <QuestionListSkeleton />
       ) : visible.length === 0 && !pinned ? (
         <EmptyState
           icon="help-circle-outline"

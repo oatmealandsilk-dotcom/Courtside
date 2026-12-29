@@ -94,7 +94,7 @@ export function CourtSheetNew({ look, court, miles, onClose }: { look: Exclude<C
   const [posted, setPosted] = useState<QuickPosted | null>(null);
   const post = () => { setPosted(null); setScheduling(true); };
   // The full hit sheet keeps the game picked here (its ?format=), and the day and time (?at=), which its look E starts on.
-  const fullSheet = (format?: HitRequest['format'], at?: string) => { setScheduling(false); router.push({ pathname: '/hit-request/new', params: { ...playHereParams(place), ...(format && format !== 'singles' ? { format } : {}), ...(at ? { at } : {}) } }); };
+  const fullSheet = (format?: HitRequest['format'], at?: string) => { setScheduling(false); router.push({ pathname: '/hit-request/new', params: { ...playHereParams(place), ...(format ? { format } : {}), ...(at ? { at } : {}) } }); };
   const quickHit = useQuickHit({ place, here: hits, onCancel: () => setScheduling(false), onMore: fullSheet,
     onPosted: (p) => { setScheduling(false); setPosted(p); if (look === 'C') setTab('play'); } });
   const quick = scheduling && !closed;

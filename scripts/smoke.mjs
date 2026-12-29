@@ -3510,6 +3510,7 @@ const STEPS = [
     async run(page) {
       await page.goto('/discuss?as=you&tour=1');
       await page.waitFor({ label: 'Skip tutorial' }, 45000);
+      await sleep(1100); // a tip lets a tap go by for its first moment, so a stray one never skips it
       await page.tap({ label: 'Next tip' });
       await page.waitFor({ text: 'Swipe to your Feed' }, 15000);
       await page.waitUntil(() => page.call(() => location.pathname === '/'), 15000, 'the pages to slide to the Feed');

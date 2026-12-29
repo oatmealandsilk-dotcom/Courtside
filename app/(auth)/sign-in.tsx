@@ -503,7 +503,8 @@ export default function SignIn() {
       setError(err instanceof Error ? err.message : 'Could not send the email again.');
     } finally { setResending(false); }
   };
-  const chooser = remembered.length > 0 && !sent && !known;
+  // (Not in the middle of logging in: the new login joins the list at once, and the picker took the form's place while the account loaded.)
+  const chooser = remembered.length > 0 && !sent && !known && !busy;
   const welcome = !add && !started && !sent && !chooser && !useAnother;
   // The website, opened straight onto the form (?mode= from a visitor's Sign up or Log in, a join pop-up): the page
   // itself fades in as it opens (RouteTransition), so the form does not fade in a second time over it (sweep Dec 15).

@@ -13,6 +13,8 @@ import { openCourt } from '@/features/players/courtLink';
 
 import type { ID, MediaCrop, Post, SessionDetail, SessionWith, User } from '@/data/types';
 import { Avatar, EmptyState } from '@/components/ui';
+import { StillComing } from '@/components/StillComing';
+import { useStillLoading } from '@/lib/useStillLoading';
 import { FaceLink } from '@/components/FaceLink';
 import { MediaPlaceholder } from '@/components/MediaPlaceholder';
 import { ActivitiesStart, NearYouTag } from '@/components/ActivitiesStart';
@@ -3201,11 +3203,15 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   // player (following fewer than five) has the start block, with its follow suggestions, instead.
   // (Both kept as they are between unrelated draws, so a list that draws them is not drawn again for nothing.)
   const settled = (ended || stalled) && !loading;
+  const unread = useStillLoading();
   const anyRows = rows.length > 0;
   const quiet = useMemo(() => ((empty ? !anyRows && settled : !fromOthers && settled && !showStart) ? (
     // (Discover's Posts, `everything`, has no bands between its posts: none over its note either, right under its row.)
     <View style={[styles.column, { maxWidth: cardW }, (anyRows || inPage) && !everything && !postGapOn ? styles.emptyUnder : null]}>
-      {empty ? (
+      {unread ? (
+        // The account is still on its way, or couldn't be read: never "No posts yet" about posts nobody has asked for.
+        <StillComing />
+      ) : empty ? (
         <EmptyState icon={empty.icon ?? 'images-outline'} title={empty.title} body={empty.body} />
       ) : everything && app.isGuest && app.guestPostsFailed ? (
         // A visitor whose posts never came (weak signal): said as that, with Discussions' own words, never as an empty community.
@@ -3226,7 +3232,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
         />
       )}
     </View>
-  ) : null), [fromOthers, settled, showStart, styles, cardW, anyRows, inPage, rollup, everything, empty, app.isGuest, app.guestPostsFailed, actions]);
+  ) : null), [unread, fromOthers, settled, showStart, styles, cardW, anyRows, inPage, rollup, everything, empty, app.isGuest, app.guestPostsFailed, actions]);
   // One fixed height whatever it holds, so swapping spinner, button and words never changes the list's length.
   const end = useMemo(() => (
     <View style={styles.end}>
