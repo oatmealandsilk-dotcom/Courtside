@@ -370,7 +370,8 @@ export function goBack(fallback: Href = HOME) {
  *  2. a page with something unsaved, or steps of its own (useBrowserBack, AskBeforeLeaving), the newest first: more than
  *     one can be up (a form's sheet over New post), and the one under is still asked once the one over it has gone.
  *
- * On the very first page of a visit there is nothing to go back to, so Back leaves the site and nothing here is asked.
+ * On the very first page of a visit there is nothing to go back to, so Back leaves the site and nothing here is asked. The
+ * one exception is Android, whose browsers can be asked to close a window before they go back at all (see askAndroid).
  */
 const backHolds: (() => boolean)[] = [];
 /** A step through the browser's pages is there within this long; most take a few hundredths of a second. */
@@ -402,6 +403,43 @@ function windowInFront(): (() => void) | null {
   return close ? () => { if (windows.includes(close)) close(); } : null;
 }
 
+/** A browser's own "close what is open" listener: it is told of Android's Back in place of the page (Chrome 126 and later). */
+interface CloseWatcher { onclose: (() => void) | null; destroy: () => void }
+/** Told each time a window has come or gone, so Android's browser is asked while one is up. Nothing anywhere else. */
+let windowsChanged = () => {};
+/**
+ * Android's browsers hand Back to an open window before they go back at all, so there a window closes even on the first page
+ * of a visit: a photo opened from a shared link, or the first post's in the Feed, used to take the whole site away with it.
+ * Only on Android: on a computer the same listener is for Escape, which every window hears by itself. Without one (an older
+ * browser, Instagram's) it goes as everywhere else.
+ */
+function askAndroid() {
+  const Watcher = (window as { CloseWatcher?: new () => CloseWatcher }).CloseWatcher;
+  if (!Watcher || !/Android/i.test(navigator.userAgent)) return;
+  let asked: CloseWatcher | null = null;
+  windowsChanged = () => {
+    const up = !!windowInFront();
+    if (up && !asked) {
+      try { asked = new Watcher(); } catch { return; }
+      // It is told once. Another window still up under this one gets a new one as this one goes.
+      asked.onclose = () => { asked = null; windowInFront()?.(); };
+    } else if (!up && asked) {
+      const over = asked;
+      asked = null;
+      over.onclose = null;
+      over.destroy();
+    }
+  };
+  // A Modal comes and goes inside a place of its own under <body>, which stays there while it is shut.
+  const places = new MutationObserver((changes) => {
+    for (const { target, addedNodes } of changes) {
+      if (target === document.body) addedNodes.forEach((el) => { if (el instanceof HTMLElement && el.id !== 'root') places.observe(el, { childList: true }); });
+    }
+    windowsChanged();
+  });
+  places.observe(document.body, { childList: true });
+}
+
 if (Platform.OS === 'web' && typeof window !== 'undefined') {
   // The app's own steps back (an arrow, a page closing itself) reach the address the same way, a moment after the page has
   // gone. The router asks for every one of them here, so each is marked as it is asked for, and none is taken for the person's.
@@ -429,6 +467,7 @@ if (Platform.OS === 'web' && typeof window !== 'undefined') {
     e.stopImmediatePropagation();
     keep(close);
   }, true);
+  askAndroid();
 }
 
 /**
@@ -440,7 +479,12 @@ if (Platform.OS === 'web' && typeof window !== 'undefined') {
 export function useWindowBack(open: boolean, close: () => void): void {
   const latest = useRef(close);
   latest.current = close;
-  useEffect(() => (Platform.OS === 'web' && open ? inLine(windows, () => latest.current()) : undefined), [open]);
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !open) return undefined;
+    const out = inLine(windows, () => latest.current());
+    windowsChanged();
+    return () => { out(); windowsChanged(); };
+  }, [open]);
 }
 
 /**
