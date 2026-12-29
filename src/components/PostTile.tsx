@@ -65,7 +65,8 @@ export function PostTile({ post, width, height, onPress, label, words }: {
         </View>
       )}
       {picture ? <TileCover accessibilityIgnoresInvertColors uri={picture} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={post.id} transition={120} /> : null}
-      {clip ? <Ionicons name="play" size={14} color="#FFFFFF" style={styles.play} /> : null}
+      {/* White on a picture; on a tile of words (a clip with no cover yet) white was lost, so there it is the words' ink. */}
+      {clip ? <Ionicons name="play" size={14} color={picture ? '#FFFFFF' : colors.textMuted} style={[styles.play, !picture && styles.playOnWords]} /> : null}
       {/* Several photos: the stacked mark, where a clip has its play mark. */}
       {picture ? <CarouselMark post={post} /> : null}
       {clip && (post.views ?? 0) > 0 ? <TileViews views={post.views ?? 0} /> : null}
@@ -85,4 +86,5 @@ const styleDefinitions = StyleSheet.create({
   whyPlaceText: { flexShrink: 1, marginBottom: 0, color: colors.textMuted },
   textMatch: { ...font('700'), color: colors.text },
   play: { position: 'absolute', top: 6, right: 6, textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3 },
+  playOnWords: { textShadowColor: 'transparent', textShadowRadius: 0 },
 });
