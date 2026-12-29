@@ -612,7 +612,10 @@ function TourLayer({ run, open, onGone }: { run: TourRun; open: boolean; onGone:
       if (!since) since = Date.now();
       void measureTourTarget(pageSpot.id).then((r) => {
         if (!alive) return;
-        const whole = r && r.x >= -1 && r.y >= -1 && r.x + r.width <= W + 1 && r.y + r.height <= H + 1 ? r : null;
+        // One that runs off the foot of a phone's screen still counts until the page has been glided up: that glide is what
+        // brings it into view (the invite card on a phone with less room under the map; left out, the tip sat on top of it).
+        const canRise = layout === 'phone' && !!page && !nudged;
+        const whole = r && r.x >= -1 && r.y >= -1 && r.x + r.width <= W + 1 && (canRise || r.y + r.height <= H + 1) ? r : null;
         if (whole && prev && sameRect(whole, prev)) {
           const under = whole.y + whole.height - floor;
           if (layout === 'phone' && page && under > 0 && !nudged) {
