@@ -127,7 +127,7 @@ function StoryViewer() {
         {loading ? <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><CourtSpinner size={28} ink="white" /></View> : (
           <View style={styles.gone}>
             <Text accessibilityRole="header" style={styles.goneTitle}>Nothing to show</Text>
-            <Text style={styles.goneBody}>This Instant has gone.</Text>
+            <Text style={styles.goneBody}>Instants last 24 hours. This one has gone.</Text>
           </View>
         )}
       </View>

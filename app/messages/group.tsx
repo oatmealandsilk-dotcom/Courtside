@@ -2,6 +2,7 @@ import { PRESS_DIM } from '@/theme/press';
 import { plainList } from '@/components/plain/settingsCard';
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Press } from '@/components/Press';
 import { TextBox } from '@/components/ui/TextBox';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -207,11 +208,11 @@ export default function ChatDetails() {
     return (
       <Screen title="Details" compactTitle onBack={back}>
         {other ? (
-          <Pressable accessibilityRole="link" accessibilityLabel={`${other.name}'s profile`} onPress={() => router.push(`/user/${other.id}`)} style={styles.top}>
+          <Press accessibilityRole="link" accessibilityLabel={`${other.name}'s profile`} onPress={() => router.push(`/user/${other.id}`)} style={styles.top}>
             <Avatar name={other.name} seed={other.avatarSeed} uri={other.avatarUrl} size={88} />
             {/* Their real name alone: the @handle is on their profile, a tap away (Dec 15). */}
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personName} numberOfLines={1}>{shownName(other)}</Text>
-          </Pressable>
+          </Press>
         ) : null}
         {draft ? null : settingsCard}
         {other ? (
@@ -434,12 +435,12 @@ export default function ChatDetails() {
                 {pickedUsers.map((u) => {
                   const locked = stuck.includes(u.id);
                   return (
-                    <Pressable key={u.id} accessibilityRole="button" accessibilityLabel={`Don’t add ${u.name}`} onPress={() => { void togglePick(u); }} style={[styles.chip, locked && styles.chipStuck]}>
+                    <Press key={u.id} accessibilityRole="button" accessibilityLabel={`Don’t add ${u.name}`} onPress={() => { void togglePick(u); }} style={[styles.chip, locked && styles.chipStuck]}>
                       <Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={20} />
                       {locked ? <Ionicons name="lock-closed" size={11} color={colors.textMuted} /> : null}
                       <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.chipText, locked && styles.chipTextStuck]} numberOfLines={1}>{first(u)}</Text>
                       <Ionicons name="close" size={13} color={locked ? colors.textMuted : colors.brand} />
-                    </Pressable>
+                    </Press>
                   );
                 })}
               </View>
@@ -500,9 +501,9 @@ export default function ChatDetails() {
           />
         ) : <GroupAvatar people={people} size={88} photoUrl={conversation.photoUrl} name={name} />}
         {controls && conversation.photoUrl ? (
-          <Pressable accessibilityRole="button" hitSlop={8} onPress={removePhoto} style={styles.removePhoto}>
+          <Press accessibilityRole="button" hitSlop={8} onPress={removePhoto} style={styles.removePhoto}>
             <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.removePhotoText}>Remove photo</Text>
-          </Pressable>
+          </Press>
         ) : null}
         {/* A small pencil says the name can be changed, in place of a sentence saying so.
             An empty spacer on the other side keeps the name centred under the picture. */}
@@ -520,9 +521,9 @@ export default function ChatDetails() {
             accessibilityLabel="Group name"
             returnKeyType="done"
           />
-          <Pressable accessibilityRole="button" accessibilityLabel="Rename the group" hitSlop={10} onPress={() => nameBox.current?.focus()} style={styles.pencil}>
+          <Press accessibilityRole="button" accessibilityLabel="Rename the group" hitSlop={10} onPress={() => nameBox.current?.focus()} style={styles.pencil}>
             <Ionicons name="pencil" size={15} color={colors.textFaint} />
-          </Pressable>
+          </Press>
         </View>
         {/* The name's width, measured where nobody sees it or reads it (see nameW). */}
         <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.nameMeasure}

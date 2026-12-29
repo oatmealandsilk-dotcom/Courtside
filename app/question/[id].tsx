@@ -432,7 +432,7 @@ function QuestionDetail() {
               <View style={{ flex: 1 }} />
               <Pressable accessibilityRole="button" onPress={() => cancelReply(!!draft.trim() || !!media, () => { setReplying(false); setDraft(''); setMedia(null); })} hitSlop={8} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}><Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.cancel}>Cancel</Text></Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel="Post reply" disabled={!draft.trim() && !media} onPress={() => submit()} hitSlop={5} style={({ pressed }) => [styles.send, !draft.trim() && !media && styles.sendOff, pressed && { transform: [{ scale: PRESS_SHRINK }] }]}>
-                <Ionicons name="arrow-up" size={18} color={colors.brandInk} />
+                <Ionicons name="arrow-up" size={18} color={draft.trim() || media ? colors.brandInk : colors.textFaint} />
               </Pressable>
             </View>
           </View>
@@ -564,7 +564,7 @@ const styleDefinitions = StyleSheet.create({
   cancel: { ...typography.smallStrong, color: colors.textMuted },
   replyLabel: { ...typography.smallStrong, color: colors.textMuted },
   send: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.brand },
-  sendOff: { opacity: 0.35 },
+  sendOff: { backgroundColor: colors.surfaceAlt },
   asker: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   askerName: { ...typography.smallStrong, color: colors.text, fontSize: 14 },
   askerNameLine: { flexDirection: 'row', alignItems: 'center', gap: 4 },

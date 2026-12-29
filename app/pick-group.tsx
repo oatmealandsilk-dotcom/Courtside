@@ -42,6 +42,8 @@ export default function PickGroup() {
   const [refused, setRefused] = useState<string | null>(null);
 
   const person = users.find((u) => u.id === userId && u.id !== currentUserId);
+  // With only a line to say (they left, or you blocked them), the sheet is as tall as that line.
+  const [contentH, setContentH] = useState(0);
   const first = person?.name.split(' ')[0] ?? 'them';
   const blocked = !!person && blockedIds.includes(person.id);
   // How the notes name them: a first name, with the @handle when it's shared.
@@ -102,12 +104,13 @@ export default function PickGroup() {
   return (
     <DragSheet
       fitContent
+      contentHeight={contentH || undefined}
       closeSignal={closeSignal}
       onDismissed={done}
       peekFraction={0.62}
       header={<SheetTitle title={person ? `Add ${first} to a group` : 'Add to a group'} line={person ? 'Pick one of your groups' : undefined} onClose={dismiss} />}
     >
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={styles.body} onContentSizeChange={(_, h) => setContentH(Math.ceil(h))} keyboardShouldPersistTaps="handled">
         {!person ? (
           <Text style={styles.note}>This player isn’t on CourtSide anymore.</Text>
         ) : blocked ? (

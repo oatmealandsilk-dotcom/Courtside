@@ -22,7 +22,7 @@ import { goBack } from '@/lib/goBack';
 import { useDragDismiss } from '@/lib/dragDismiss';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { colors, font, radius, spacing, typography } from '@/theme';
+import { buttonShape, colors, font, radius, spacing, typography } from '@/theme';
 
 /** Dec 22 polish: the 17-point clear mark reaches the full 44 points up and down (and out to the pill's edge), less into the words. */
 const CLEAR_REACH = { top: 14, bottom: 14, left: 8, right: 14 } as const;
@@ -129,7 +129,7 @@ export default function PickCourt() {
                   onPress={() => send(c)}
                   style={(state) => [styles.row, ((state as { hovered?: boolean }).hovered || state.pressed) && styles.rowOn]}
                 >
-                  <View style={styles.badge}><CourtGlyph size={13} color={colors.brandInk} /></View>
+                  <View style={styles.badge}><CourtGlyph size={14} color={colors.text} /></View>
                   <View style={styles.words}>
                     <Text style={styles.name} numberOfLines={1}>{labelOf(c)}</Text>
                     {meta ? <Text style={styles.meta} numberOfLines={1}>{meta}</Text> : null}
@@ -161,11 +161,11 @@ const styleDefinitions = StyleSheet.create({
   // Rows like New message's list: a mark, two lines, a soft highlight under a finger or the mouse.
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 10, paddingHorizontal: spacing.sm, borderRadius: radius.md },
   rowOn: { backgroundColor: colors.surfaceAlt },
-  // The court's badge, as the map marks a court.
-  badge: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.court, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.surface },
+  // The court's mark, quiet: a green disc down every row outshouted the names (Dec 29 sweep).
+  badge: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   words: { flex: 1, minWidth: 0, gap: 2 },
   name: { ...typography.body, ...font('600'), color: colors.text },
   meta: { ...typography.small, color: colors.textMuted },
-  sendPill: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: radius.pill, backgroundColor: colors.brandDim },
+  sendPill: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt },
   sendText: { ...typography.smallStrong, color: colors.text },
 });

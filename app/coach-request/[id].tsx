@@ -12,7 +12,7 @@ import { confirm } from '@/lib/confirm';
 import { goBack, openOrReturn } from '@/lib/goBack';
 import { wayOn } from '@/lib/wayOn';
 import { askToReview } from '@/features/coaching/coachesFirst/page/reviewAsk';
-import { money, relativeTime } from '@/lib/format';
+import { money, relativeAgo, relativeTime } from '@/lib/format';
 import { dueText, isOpen, isOverdue, KIND_LABEL, statusLabel } from '@/features/coaching/bookings';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -94,7 +94,7 @@ export default function Booking() {
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={styles.whoName}>{asCoach ? `From ${other?.name ?? 'a player'}` : `With ${other?.name ?? 'your coach'}`}</Text>
           <Text style={styles.meta}>
-            {service ? `${KIND_LABEL[service.kind]} · ` : ''}{request.priceCents ? `${money(request.priceCents)} · ` : ''}booked {relativeTime(request.paidAt ?? request.createdAt)}
+            {service ? `${KIND_LABEL[service.kind]} · ` : ''}{request.priceCents ? `${money(request.priceCents)} · ` : ''}booked {relativeAgo(request.paidAt ?? request.createdAt)}
           </Text>
         </View>
         <View style={[styles.pill, request.status === 'answered' && styles.pillDone, overdue && styles.pillLate]}>

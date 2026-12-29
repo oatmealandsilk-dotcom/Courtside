@@ -83,6 +83,9 @@ export default function GroupInvite() {
   guard.current = mayClose;
   const requestClose = () => { if (guard.current()) dismiss(); };
 
+  // Nothing to invite to: a short sheet, not a whole page of white.
+  const gone = !group && !loading && !off;
+  const [goneH, setGoneH] = useState(0);
   let body: React.ReactNode;
   if (group) body = <InvitePeople groupId={group.id} groupName={group.name} picked={picked} onPicked={setPicked} />;
   else if (loading) body = <View style={styles.center}><ActivityIndicator color={colors.textFaint} /><Text style={styles.note}>Opening the group…</Text></View>;
@@ -95,10 +98,12 @@ export default function GroupInvite() {
       onDismissed={() => goBack()}
       beforeClose={() => guard.current()}
       peekFraction={0.9}
+      fitContent={gone}
+      contentHeight={gone && goneH ? goneH : undefined}
       header={<FlowHeader title="Invite people" line={group?.name} onClose={requestClose} />}
     >
       <View style={styles.fill}>
-        <ScrollView style={styles.fill} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
+        <ScrollView style={styles.fill} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" onContentSizeChange={(_, h) => setGoneH(Math.ceil(h))}>
           {body}
         </ScrollView>
         {group || off ? (

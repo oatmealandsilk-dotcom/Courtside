@@ -2,6 +2,7 @@ import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Constants from 'expo-constants';
 import { Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Press } from '@/components/Press';
 import { GestureHandlerRootView, ScrollView as GestureScrollView } from 'react-native-gesture-handler';
 import { Image as ExpoImage } from 'expo-image';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -379,9 +380,9 @@ export function PhotoViewer({ photos, start, homes, homeRadius = ROUND, caption,
             {photos.length > 1 ? (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip}>
                 {photos.map((p, i) => (
-                  <Pressable key={i} accessibilityRole="button" accessibilityLabel={`Photo ${i + 1} of ${photos.length}`} accessibilityState={{ selected: i === index }} onPress={() => goTo(i)} style={[styles.stripTile, i === index && styles.stripTileOn]}>
+                  <Press key={i} accessibilityRole="button" accessibilityLabel={`Photo ${i + 1} of ${photos.length}`} accessibilityState={{ selected: i === index }} onPress={() => goTo(i)} style={[styles.stripTile, i === index && styles.stripTileOn]}>
                     <ChatPhotoImage photo={p} />
-                  </Pressable>
+                  </Press>
                 ))}
               </ScrollView>
             ) : null}

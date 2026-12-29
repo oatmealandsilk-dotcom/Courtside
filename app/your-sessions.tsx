@@ -755,10 +755,11 @@ const styleDefinitions = StyleSheet.create({
   notTennis: { alignSelf: 'flex-start', paddingLeft: LEAD + spacing.md, paddingTop: 4, paddingBottom: spacing.sm },
   notTennisText: { ...typography.small, color: colors.textMuted },
   sectionTitle: { ...typography.bodyStrong, color: colors.text, paddingTop: spacing.xxl, paddingBottom: spacing.xs },
-  weekHead: { flexDirection: 'row', alignItems: 'flex-end' },
+  weekHead: { flexDirection: 'row', alignItems: 'flex-end', columnGap: spacing.sm },
   weekName: { flex: 1 },
   weekHours: { ...typography.small, color: colors.textMuted, fontVariant: ['tabular-nums'], paddingBottom: spacing.xs },
-  bestWeek: { paddingBottom: spacing.sm },
+  // Level with the hours beside it, on the head's own line.
+  bestWeek: { paddingBottom: 3 },
   // A session: how long (big, in green) with a gold Record beside it, what it was, then when. The buttons ride the big number's line, top right.
   row: { paddingVertical: ROW_PAD },
   rowMain: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },

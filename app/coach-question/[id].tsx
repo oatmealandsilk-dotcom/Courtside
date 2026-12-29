@@ -374,8 +374,8 @@ export default function CoachQuestionDetail() {
                   style={styles.helpful}
                 >
                   {withWebReach(<>
-                  <Ionicons name="person-circle-outline" size={16} color={colors.info} />
-                  <Text style={[styles.meta, { color: colors.info }]}>Coach’s page</Text>
+                  <Ionicons name="person-circle-outline" size={16} color={colors.textMuted} />
+                  <Text style={styles.meta}>Coach’s page</Text>
                   </>, ACTION_REACH)}
                 </Press>
               ) : null}

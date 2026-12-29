@@ -508,7 +508,7 @@ export function FilterChips({ filter, onFilter, onAgain, courtsOn, onCourts, cou
         {measured ? FILTERS.map((f) => { const spot = spots.current[f.key]; return spot ? <View key={`plate-${f.key}`} pointerEvents="none" style={[styles.chipPlate, { left: spot.x, width: spot.w }]} /> : null; }) : null}
         {measured ? <Animated.View pointerEvents="none" style={[styles.chipPill, pill]}><BrandWash /></Animated.View> : null}
         {FILTERS.map((f) => (
-          <Pressable
+          <Press
             key={f.key}
             hitSlop={CHIP_REACH}
             accessibilityRole="tab"
@@ -522,16 +522,16 @@ export function FilterChips({ filter, onFilter, onAgain, courtsOn, onCourts, cou
             style={[styles.chip, measured ? styles.chipClear : active === f.key && styles.chipOn]}
           >
             {measured && spots.current[f.key] ? <ChipLabel label={f.label} x={x} w={w} spot={spots.current[f.key]!} style={styles.chipText} /> : <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.chipText, active === f.key && styles.chipTextOn]}>{f.label}</Text>}
-          </Pressable>
+          </Press>
         ))}
         {/* Courts is an on/off switch, not one of the choices: a hairline sets it apart, and it scrolls with the row so nothing is ever tucked behind it. */}
         <View style={styles.chipGap} />
-        <Pressable accessibilityRole="switch" accessibilityState={{ checked: courtsOn }} accessibilityLabel="Show courts" hitSlop={CHIP_REACH} onPress={() => { haptics.tap(); onCourts(); }} style={styles.chip}>
+        <Press accessibilityRole="switch" accessibilityState={{ checked: courtsOn }} accessibilityLabel="Show courts" hitSlop={CHIP_REACH} onPress={() => { haptics.tap(); onCourts(); }} style={styles.chip}>
           {/* The green fades in and out over 180 ms, in step with the filter pill sliding beside it. */}
           <GreenFill key={`fill${courtsV.key}`} v={courtsV.v} radius={999} edge={1} />
           {courtsLoading ? <ActivityIndicator size="small" color={courtsOn ? colors.brandInk : colors.text} /> : <TwoTone key={`icon${courtsV.key}`} v={courtsV.v} off={<CourtGlyph size={15} color={colors.text} />} lit={<CourtGlyph size={15} color={colors.brandInk} />} />}
           <Animated.Text key={`words${courtsV.key}`} maxFontSizeMultiplier={TextScale.TITLE} style={[styles.chipText, courtsLit]}>Courts</Animated.Text>
-        </Pressable>
+        </Press>
       </ScrollView>
     </View>
   );
@@ -688,9 +688,9 @@ export function MapCredit({ style, align = 'left' }: { style?: object; align?: '
       {open ? (
         <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(120)} style={[styles.creditCard, align === 'right' ? { right: 0 } : { left: 0 }]}>
           {MAP_CREDITS.map((c) => (
-            <Pressable key={c.url} accessibilityRole="link" accessibilityLabel={c.label} hitSlop={4} onPress={() => { setOpen(false); void Linking.openURL(c.url); }}>
+            <Press key={c.url} accessibilityRole="link" accessibilityLabel={c.label} hitSlop={4} onPress={() => { setOpen(false); void Linking.openURL(c.url); }}>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.creditText} numberOfLines={1}>{c.label}</Text>
-            </Pressable>
+            </Press>
           ))}
         </Animated.View>
       ) : null}
@@ -2291,10 +2291,10 @@ function HideTip({ where, style }: { where: TipSpot; style: object }) {
   if (!shown) return null;
   return (
     <Animated.View entering={FadeIn.duration(260).delay(120)} exiting={FadeOut.duration(180)} style={[styles.tip, style]}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${text} Got it`} onPress={dismissHideTip} style={styles.tipBody}>
+      <Press accessibilityRole="button" accessibilityLabel={`${text} Got it`} onPress={dismissHideTip} style={styles.tipBody}>
         <View style={styles.tipArrow} />
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.tipText}>{text}</Text>
-      </Pressable>
+      </Press>
     </Animated.View>
   );
 }

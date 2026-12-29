@@ -120,6 +120,7 @@ export default function ShareSheet() {
    * (shown at the top so you know), its icon, and its link for sharing
    * outside the app (a forwarded message is private, so it has none).
    */
+  const [goneH, setGoneH] = useState(0);
   const sending = useMemo((): { item: ShareItem; label: string; icon: React.ReactNode; outside?: { title: string; url: string } } | null => {
     const glyph = (name: keyof typeof Ionicons.glyphMap) => <Ionicons name={name} size={20} color={colors.brand} />;
     // Your handle rides on every link you share, so whoever joins through it is counted as yours.
@@ -365,7 +366,7 @@ export default function ShareSheet() {
   };
   /** The one plain line beside it: "Mira's clip", "Sam Lee's profile", "A hit at Albert Park, Sat 9am". */
   const itemLine = (): string => {
-    if (!sending) return kind === 'message' ? 'That message can’t be forwarded' : 'This item is no longer available';
+    if (!sending) return kind === 'message' ? 'This message can’t be forwarded.' : kind === 'hit-request' ? 'This hit isn’t available. It may have been called off.' : 'This isn’t available. It may have been deleted.';
     const whose = (name?: string) => (name ? `${name}’s` : 'A');
     if (kind === 'profile') return id === currentUserId ? 'Your profile' : `${whose(users.find((x) => x.id === id)?.name)} profile`;
     if (kind === 'post') {
@@ -374,7 +375,7 @@ export default function ShareSheet() {
       return `${by} ${post?.kind === 'clip' ? 'clip' : 'post'}`;
     }
     // "A hit at Pullen Park, …", or with no court yet (Flexible) "A hit near Cary, …".
-    if (kind === 'hit-request') { const h = hitRequests.find((x) => x.id === id); return h ? `A hit${placeInSentence(h.place) ? ` ${placeInSentence(h.place)}` : ''}, ${hitWhen(h.startsAt)}` : 'A hit'; }
+    if (kind === 'hit-request') { const h = hitRequests.find((x) => x.id === id); return h ? `A hit${placeInSentence(h.place) ? ` ${placeInSentence(h.place)}` : ''}, ${midSentence(hitWhen(h.startsAt))}` : 'A hit'; }
     return sending.label;
   };
 
@@ -470,15 +471,24 @@ export default function ShareSheet() {
       onDismissed={() => goBack()}
       peekFraction={0.72}
       plain
+      fitContent={!sending}
+      contentHeight={!sending && goneH ? goneH : undefined}
       header={
         <View style={styles.headerRow}>
-          <Text maxFontSizeMultiplier={TextScale.TITLE} accessibilityRole="header" style={styles.heading}>{kind === 'message' ? 'Forward to' : 'Send to'}</Text>
+          <Text maxFontSizeMultiplier={TextScale.TITLE} accessibilityRole="header" style={styles.heading}>{!sending ? 'Can’t send this' : kind === 'message' ? 'Forward to' : 'Send to'}</Text>
           <Pressable onPress={dismiss} accessibilityRole="button" accessibilityLabel="Close" hitSlop={10} style={({ pressed }) => [styles.close, pressed && styles.pressed]}>
             <Ionicons name="close" size={16} color={colors.textMuted} />
           </Pressable>
         </View>
       }
     >
+      {!sending ? (
+        // Nothing to send: said once, with the way out, and no faces to pick for it.
+        <View style={styles.gone} onLayout={(e) => setGoneH(Math.ceil(e.nativeEvent.layout.height))}>
+          <Text style={styles.goneText}>{itemLine()}</Text>
+          <Button label="Close" onPress={dismiss} full />
+        </View>
+      ) : (
       <View style={styles.sheet}>
         <View style={styles.itemRow} accessible accessibilityLabel={`Sending: ${itemLine()}`}>
           {thumb()}
@@ -522,15 +532,21 @@ export default function ShareSheet() {
 
         {bottom}
       </View>
+      )}
     </DragSheet>
   );
 }
+
+/** "Tomorrow 6:00pm" inside a line: "tomorrow 6:00pm". Weekdays keep their capital. */
+const midSentence = (when: string) => when.replace(/^(Today|Tomorrow|Tonight|Anytime)\b/, (w) => w.toLowerCase());
 
 const styleDefinitions = StyleSheet.create({
   sheet: { flex: 1, paddingBottom: spacing.xl },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingBottom: spacing.xs },
   heading: { ...typography.heading, letterSpacing: -0.2, color: colors.text, flex: 1 },
   close: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
+  gone: { paddingHorizontal: spacing.lg, paddingTop: spacing.xs, paddingBottom: spacing.lg, gap: spacing.lg },
+  goneText: { ...typography.body, color: colors.textMuted },
   itemRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: spacing.xs },
   itemLine: { ...typography.body, color: colors.textMuted, flex: 1 },
   thumb: { width: 40, height: 40, borderRadius: radius.sm, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },

@@ -16,6 +16,9 @@ export function clockShort(d: Date): string {
   return `${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}${h < 12 ? 'am' : 'pm'}`;
 }
 
+/** "6:04 PM" as the app writes a clock time, "6:04pm"; a 24-hour clock ("18:04") is left as the phone says it. */
+export const tightClock = (words: string): string => words.replace(/[\s\u202f\u00a0]*([AP])\.?M\.?/gi, (_, m: string) => `${m.toLowerCase()}m`);
+
 export const CLOCK_TIME: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' };
 const keptFormats = new Map<Intl.DateTimeFormatOptions, Intl.DateTimeFormat>();
 let keptZone: number | null = null;
@@ -26,9 +29,9 @@ export function inWords(when: Date, options: Intl.DateTimeFormatOptions): string
     if (keptZone !== zone) { keptFormats.clear(); keptZone = zone; }
     let format = keptFormats.get(options);
     if (!format) { format = new Intl.DateTimeFormat(undefined, options); keptFormats.set(options, format); }
-    return format.format(when);
+    return options.hour !== undefined ? tightClock(format.format(when)) : format.format(when);
   } catch {
-    return options.hour !== undefined ? when.toLocaleTimeString(undefined, options) : when.toLocaleDateString(undefined, options);
+    return options.hour !== undefined ? tightClock(when.toLocaleTimeString(undefined, options)) : when.toLocaleDateString(undefined, options);
   }
 }
 
@@ -46,6 +49,12 @@ export function relativeTime(iso: string, now: Date = new Date()): string {
   const when = new Date(iso);
   const sameYear = when.getFullYear() === now.getFullYear();
   return inWords(when, sameYear ? SHORT_DATE : SHORT_DATE_YEAR);
+}
+
+/** relativeTime after a word that needs the "ago": "Joined 3h ago", "Joined just now", "Joined Dec 25". */
+export function relativeAgo(iso: string, now: Date = new Date()): string {
+  const said = relativeTime(iso, now);
+  return /^\d+[mh]$/.test(said) ? `${said} ago` : said;
 }
 
 /**
@@ -68,7 +77,7 @@ export function agoInWords(iso: string, now: Date = new Date()): string {
 }
 
 /**
- * Just the clock time a message was sent, "9:41 AM", in the phone's own 12-
+ * Just the clock time a message was sent, "9:41am", in the phone's own 12-
  * or 24-hour style. A chat asks this for every message each time it draws,
  * so the formatter is made once and kept, until the phone's clock moves to
  * another time zone (flying to a tournament, or the clocks going forward):
@@ -82,19 +91,19 @@ export function chatTime(iso: string): string {
     if (!clockFormat || clockFormat.offset !== offset) {
       clockFormat = { format: new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }), offset };
     }
-    return clockFormat.format.format(new Date(iso));
+    return tightClock(clockFormat.format.format(new Date(iso)));
   } catch {
-    return new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    return tightClock(new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }));
   }
 }
 
-/** A time line in a chat: "Today 2:14 PM", "Yesterday 9:03 AM", "Mon 4:20 PM" this week, else the date and time. */
+/** A time line in a chat: "Today 2:14pm", "Yesterday 9:03am", "Mon 4:20pm" this week, else the date and time. */
 export function chatStamp(iso: string, now: Date = new Date()): string {
   const { day, time } = chatStampParts(iso, now);
   return /\d/.test(day) ? `${day}, ${time}` : `${day} ${time}`;
 }
 
-/** A chat's time line in its two parts, the day ("Today", "Mon", "Sep 25") and the time ("2:14 PM"), for the day to be set a little stronger. */
+/** A chat's time line in its two parts, the day ("Today", "Mon", "Sep 25") and the time ("2:14pm"), for the day to be set a little stronger. */
 export function chatStampParts(iso: string, now: Date = new Date()): { day: string; time: string } {
   const when = new Date(iso);
   const time = inWords(when, CLOCK_TIME);

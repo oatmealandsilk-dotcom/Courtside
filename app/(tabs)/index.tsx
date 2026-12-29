@@ -8,6 +8,7 @@ import { ThreadReplies } from '@/components/ThreadReplies';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, AppState, Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { Press } from '@/components/Press';
 import { Image as ExpoImage } from 'expo-image';
 import { cropLayer } from '@/lib/crop';
 import { router, useIsFocused as useRouteFocused, useNavigation } from 'expo-router';
@@ -27,6 +28,7 @@ import { useIsFocused } from '@/lib/useIsFocused';
 import { useArrived } from '@/lib/useArrived';
 import { useTourOpen } from '@/features/tour/tourStore';
 import { goBack, onPageChange, sheetOnTop } from '@/lib/goBack';
+import { wayOn } from '@/lib/wayOn';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { ShadeGradient } from '@/components/ui/ShadeGradient';
 import { StatusBar } from 'expo-status-bar';
@@ -2184,7 +2186,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
               title={scope?.groupId ? 'Loading the group' : scope?.activities ? (ready ? 'No activities yet' : 'Loading activities') : scope ? 'Nothing here yet' : ready && !awaitingSeen ? 'Your court is quiet' : 'Loading your clips'}
               body={scope?.activities ? 'Log a session after you play, or follow players, and their sessions show up here.' : scope || awaitingSeen ? undefined : instantsOn ? 'Be the first on it: a clip, a photo, or an Instant after you play.' : 'Be the first on it: a clip or a photo after you play.'}
               // "Log a session" opens the log sheet itself (Oct 5: it opened the + menu).
-              action={(!scope || scope.activities) && ready && !awaitingSeen ? { label: scope?.activities ? 'Log a session' : 'Share something', onPress: () => router.push(scope?.activities ? '/log-session' : '/compose') } : undefined}
+              action={(!scope || scope.activities) && ready && !awaitingSeen ? { label: scope?.activities ? 'Log a session' : 'Share something', onPress: () => router.push(scope?.activities ? '/log-session' : '/compose') } : scope?.reel && ready ? wayOn.browseFeed : undefined}
             />
           )}
         </View>
@@ -2643,10 +2645,10 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
             // The same plain chevron every other page has. Over a picture it sits on the mark's tile, in
             // the mark's ink: a bare white arrow vanished on a bright sky or a white ceiling.
             <Reanimated.View ref={scopeBackFade.ref as never} pointerEvents="box-none" style={[styles.scopeBackLayer, scopeBackFade.style]}>
-              <Pressable accessibilityRole="button" accessibilityLabel="Go back" hitSlop={10} onPress={() => goBack()} style={[styles.scopeBack, activeOnPicture && styles.scopeBackTile, activeOnPicture && liquidGlass && styles.scopeBackLiquid, { top: insets.top + (activeOnPicture ? 8 : 10) }]}>
+              <Press accessibilityRole="button" accessibilityLabel="Go back" hitSlop={10} onPress={() => goBack()} style={[styles.scopeBack, activeOnPicture && styles.scopeBackTile, activeOnPicture && liquidGlass && styles.scopeBackLiquid, { top: insets.top + (activeOnPicture ? 8 : 10) }]}>
                 {activeOnPicture ? <GlassFill radius={19} tint={colors.brand} strength={0.22} fade={scopeBackShown} /> : null}
                 <Ionicons name="chevron-back" size={21} color={activeOnPicture ? '#FFFFFF' : colors.text} />
-              </Pressable>
+              </Press>
             </Reanimated.View>
           ) : null}
           {/* Over a clip or an Instant the phone's clock and battery turn white, as on TikTok, Reels and Shorts:

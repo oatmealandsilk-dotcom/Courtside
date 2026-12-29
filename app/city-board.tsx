@@ -199,7 +199,7 @@ export default function CityBoard() {
     }
     if (per) return `${sessionsWords(c.sessions)} · ${c.players} players`;
     // A city on a run says how long it has lasted (from 2 weeks: "1 weeks running" says nothing).
-    return isHot(c) && (c.run ?? 0) >= 2 ? `${c.players} players · climbing ${c.run} weeks running` : `${c.players} players`;
+    return isHot(c) && (c.run ?? 0) >= 2 ? `${c.players} players · up ${c.run} weeks in a row` : `${c.players} players`;
   };
 
   return (
