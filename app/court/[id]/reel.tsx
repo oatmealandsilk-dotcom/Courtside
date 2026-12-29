@@ -4,6 +4,7 @@ import { useLocalSearchParams } from 'expo-router';
 
 import Home from '../../(tabs)/index';
 import { CourtSpinner } from '@/components/CourtSpinner';
+import { StillComing } from '@/components/StillComing';
 import { EmptyState, Screen } from '@/components/ui';
 import { parseCourtParams } from '@/features/places/court';
 import { useCourtPosts } from '@/features/places/useCourtPosts';
@@ -33,20 +34,29 @@ export default function CourtReel() {
   const { posts, users, currentUserId, followingIds, blockedIds, mutedIds } = useApp();
   const parsed = parseCourtParams(params, posts);
   const place = useMemo(() => parsed, [parsed?.id, parsed?.name, parsed?.lat, parsed?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
-  const { posts: list, status } = useCourtPosts(place);
+  const { posts: list, status, refresh } = useCourtPosts(place);
   const loading = useStillLoading();
   const ids = useRef<string[] | null>(null);
   // Fixed once the court's first page is in (and the account behind it): opened
   // from the grid that is a frame away; a link opened cold or a reload waits for
   // it, so the reel never settles on the few posts that happened to be here.
-  if (!ids.current && place && status !== 'loading') ids.current = list.map((p) => p.id);
+  // Not read (no connection) and nothing here to show: said so, and Try again reads it.
+  const unread = !ids.current && status === 'failed' && !list.length;
+  if (!ids.current && place && status !== 'loading' && !unread) ids.current = list.map((p) => p.id);
 
   if (!place) {
     return (
       <Screen title="Court" compactTitle onBack={() => goBack()}>
         {loading
-          ? <View style={styles.waitInline}><CourtSpinner size={28} /></View>
+          ? <StillComing />
           : <EmptyState icon="location-outline" title="This court isn’t available" body="The link is missing where it is." action={wayOn.openMap} />}
+      </Screen>
+    );
+  }
+  if (unread) {
+    return (
+      <Screen title={place.name || 'Court'} compactTitle onBack={() => goBack()}>
+        <EmptyState icon="cloud-offline-outline" title="Couldn’t load the posts" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { void refresh(); } }} />
       </Screen>
     );
   }
@@ -76,5 +86,4 @@ export default function CourtReel() {
 
 const styles = StyleSheet.create({
   wait: { alignItems: 'center', justifyContent: 'center' },
-  waitInline: { paddingVertical: 60, alignItems: 'center' },
 });

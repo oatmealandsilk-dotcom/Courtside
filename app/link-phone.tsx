@@ -30,7 +30,7 @@ export default function LinkPhone() {
 
 function LinkPhonePage() {
   const styles = useThemedStyles(styleDefinitions);
-  const { actions, prefs } = useApp();
+  const { actions, prefs, currentUserId } = useApp();
   // "Let people find me from their contacts" off (migration 89): a linked number finds no one to you, so this never says it does.
   const findable = prefs.contactsFindable;
   const [linked, setLinked] = useState<string | null | undefined>(undefined);
@@ -40,7 +40,8 @@ function LinkPhonePage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  useEffect(() => { void actions.myPhone().then(setLinked).catch(() => setLinked(null)); }, [actions]);
+  // Waits for the account: asked before it is known, a linked number read as none.
+  useEffect(() => { if (currentUserId) void actions.myPhone().then(setLinked).catch(() => setLinked(null)); }, [actions, currentUserId]);
 
   const number = toE164(typed);
   const send = async () => {
@@ -62,7 +63,7 @@ function LinkPhonePage() {
     try {
       await actions.confirmPhoneLink(sentTo, entered);
       showToast({ title: 'Phone number linked', body: findable ? 'Friends with it in their contacts can find you now.' : 'No one finds you by it while “Let people find me from their contacts” is off.', icon: 'checkmark-circle-outline' });
-      router.back();
+      goBack('/settings');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'That code didn’t work.');
       setBusy(false);

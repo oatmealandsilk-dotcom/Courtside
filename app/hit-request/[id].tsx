@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { CourtSpinner } from '@/components/CourtSpinner';
+import { StillComing } from '@/components/StillComing';
 import { HitCard } from '@/components/HitCard';
 import { HitGlyph } from '@/components/HitGlyph';
 import { LevelPill } from '@/components/LevelPill';
@@ -86,7 +86,7 @@ function HitRequestPage() {
           <HitCard hit={hit} linked={false} />
           <WhosIn hit={hit} />
         </View>
-      ) : loading ? <View style={{ paddingVertical: 60, alignItems: 'center' }}><CourtSpinner size={28} /></View> : <EmptyState glyph={<HitGlyph size={28} color={colors.textFaint} />} title="This hit is over" body="It has been played, or called off." action={wayOn.seeHits} />}
+      ) : loading ? <StillComing /> : <EmptyState glyph={<HitGlyph size={28} color={colors.textFaint} />} title="This hit is over" body="It has been played, or called off." action={wayOn.seeHits} />}
     </Screen>
     </View>
   );

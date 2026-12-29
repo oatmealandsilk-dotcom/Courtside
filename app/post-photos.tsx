@@ -59,7 +59,7 @@ export default function PostPhotos() {
   const had = useRef(false);
 
   // Not here yet (the alert opened the app): asked for once; until the answer, a spinner.
-  const [looked, setLooked] = useState<'gone' | 'failed' | null>(null);
+  const [looked, setLooked] = useState<'gone' | 'failed' | null>(id ? null : 'gone');
   useEffect(() => {
     if (!ready || post || looked || !id) return undefined;
     let on = true;

@@ -18,6 +18,7 @@ import { LookPicker } from '@/features/groups/create/LookPicker';
 import { plainLook } from '@/features/groups/look';
 import { openGroupFeed } from '@/features/groups/openGroupFeed';
 import { popUp } from '@/features/notifications/whereTo';
+import { goBack } from '@/lib/goBack';
 import { confirm } from '@/lib/confirm';
 import * as haptics from '@/lib/haptics';
 import { KeyboardScrollContext, afterKeyboard, visibleAboveKeyboard, type Measurable } from '@/lib/keyboardScroll';
@@ -303,7 +304,7 @@ export default function GroupForm() {
 
   const done = () => {
     gone.current = true;
-    router.back();
+    goBack('/groups');
     const next = landing.current;
     if (next?.group) openGroupFeed(next.group);
     else if (next?.href) router.push(next.href as never);

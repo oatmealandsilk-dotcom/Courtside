@@ -587,7 +587,8 @@ export default function PostMenu() {
   return (
     <View style={styles.backdrop}>
       <SheetBackdrop leaving={leaving} />
-      <Pressable accessibilityRole="button" accessibilityLabel="Close menu" onPressIn={() => { if (!justOpened()) close(); }} style={StyleSheet.absoluteFill} />
+      {/* onPress too: a browser runs onPressIn for a quick tap only when there is one (as in Tappable). close() runs once. */}
+      <Pressable accessibilityRole="button" accessibilityLabel="Close menu" onPressIn={() => { if (!justOpened()) close(); }} onPress={() => { if (!justOpened()) close(); }} style={StyleSheet.absoluteFill} />
       <Animated.View
         {...sheetPan.panHandlers}
         onLayout={(e) => { const h = Math.ceil(e.nativeEvent.layout.height); if (h > 0) setSheetH((was) => (Math.abs(was - (h + 24)) > 32 ? h + 24 : was)); }}

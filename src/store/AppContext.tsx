@@ -3073,7 +3073,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
             const seen = new Set(existing.map((item) => item.id));
             return [...existing, ...incoming.filter((item) => !seen.has(item.id))];
           };
-          return {
+          // With a real account on its way, none of the made-up people: a page opened from a link is up before the
+          // account's data, and showed Dev Sharma's posts and the demo's alert count until it came (sweep, Dec 29).
+          return dropFixtures({
             ...prev,
             ...fixtures,
             users: merge(prev.users, fixtures.users),
@@ -3084,7 +3086,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             notifications: merge(prev.notifications, fixtures.notifications),
             ...(simFeed ? { feed: simFeed } : null),
             ready: true,
-          };
+          });
         });
       })
       .catch((err: unknown) => {
@@ -3679,9 +3681,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
     void saveSnapshot(me, { ...snapshotOf(s, me), ...(base === null ? null : { settingsBase: base }) });
   }, []);
   keepCopyRef.current = keepCopy;
+  /** Counts each time an account leaves this device: a load of it still running then is let go, never put on screen. */
+  const leftAccount = useRef(new Map<ID, number>());
+  /** The same for the login itself ending: that lets go of whatever is loading, on screen yet or not. */
+  const loginEnded = useRef(0);
+  const timesLeft = (me: ID) => (leftAccount.current.get(me) ?? 0) + loginEnded.current;
+  const noteLeft = (me: ID) => { leftAccount.current.set(me, (leftAccount.current.get(me) ?? 0) + 1); };
+  /**
+   * The account being logged out, until its login is off this device too (that takes a moment, more on a weak signal):
+   * what the sign-in listener hears of it meanwhile is not someone signing in. `forget`: its saved login goes as well.
+   */
+  const loggingOut = useRef<{ id: ID; forget: boolean } | null>(null);
   /** The copy goes (logging out, the account deleted), and the next one is written whatever was kept before. */
   // (And setup's answers still waiting for the server, setupUnsaved: nothing of the account stays on the device.)
-  const dropCopy = useCallback((me: ID) => { copyKept.current = null; void clearSnapshot(me); void forgetSetupUnsaved(me); }, []);
+  const dropCopy = useCallback((me: ID) => { noteLeft(me); copyKept.current = null; void clearSnapshot(me); void forgetSetupUnsaved(me); }, []);
 
   // The newest notification time the server itself gave (the open's load and
   // the catch-ups below), for catching up from. Never one this phone filed for
@@ -3822,6 +3835,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // The last load that brought everything: whose, and when.
   const wholeLoad = useRef<{ me: ID; at: number } | null>(null);
   const fetchAndMerge = useCallback(async (me: ID, email?: string | null) => {
+    const leftThen = timesLeft(me);
+    const left = () => timesLeft(me) !== leftThen;
     // Your settings as the server was known to have them when the load that landed set off.
     let keptThen = settingsKept.current;
     // And what this phone held then, so anything done here while it loads is told apart (store/sinceLoad).
@@ -3846,7 +3861,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           // (found in review, Oct 20). The reload on the next token refresh picks it up.
           // Given up for want of an answer (lib/supabase's 30 seconds): two tries of those are a minute on the bare logo,
           // so "Try again" comes then rather than after four.
-          if (attempt >= (gaveUpWaiting(e) ? 1 : 3)) throw e;
+          if (left() || attempt >= (gaveUpWaiting(e) ? 1 : 3)) throw e;
           await new Promise((r) => setTimeout(r, 700 * 2 ** attempt));
         }
       }
@@ -3854,6 +3869,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // Dec 15): the answers are laid over that, so setup is not run again, and are sent again (below, by themselves).
       // The server set up meanwhile (another phone, a later save that went through): it has them, and they go here.
       const heldSetup = await setupKept;
+      if (left()) return false;
       const serverSelf = heldSetup ? data.users.find((u) => u.id === me) : undefined;
       if (heldSetup && serverSelf?.profile.onboardedAt) void forgetSetupUnsaved(me);
       else if (heldSetup && serverSelf) data = { ...data, users: data.users.map((u) => (u.id === me ? { ...u, profile: { ...u.profile, ...heldSetup } } : u)) };
@@ -3930,14 +3946,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       // Then, without holding up the open: whom the people you follow follow,
       // so search can say "2 mutual" without the app downloading every follow.
-      void remote.fetchFollowEdges(data.followingIds, false).then(mergeFollowEdges);
+      void remote.fetchFollowEdges(data.followingIds, false).then((edges) => { if (!left()) mergeFollowEdges(edges); });
       // What you have reported stays out of sight on every device.
-      void remote.fetchMyReported().then((ids) => { if (ids.length) setState((prev) => ({ ...prev, reportedIds: [...new Set([...prev.reportedIds, ...ids])] })); }).catch(() => undefined);
+      void remote.fetchMyReported().then((ids) => { if (ids.length && !left()) setState((prev) => ({ ...prev, reportedIds: [...new Set([...prev.reportedIds, ...ids])] })); }).catch(() => undefined);
       // Now the profile is known, the saved login gets its name and picture.
       const who = data.users.find((u) => u.id === me);
       if (who) rememberAccount({ id: me, handle: who.handle, name: who.name, avatarUrl: who.avatarUrl }).then((savedAccounts) => setState(withAccounts(savedAccounts)));
       return true;
     } catch (err) {
+      if (left()) return false;
       // A later load that fails (a pull-to-refresh on a weak signal) leaves a
       // working session exactly as it was: what is on screen stays, the live
       // updates keep running, and the next pull simply tries again. Marking
@@ -3974,12 +3991,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // a later ask starts its own (coming back to the app after an offline open,
   // say). Someone asking to try again (a pull, Try again) always starts a
   // fresh one (`fresh`), as before.
-  const loading = useRef<{ me: ID; run: Promise<boolean>; at: number } | null>(null);
+  const loading = useRef<{ me: ID; run: Promise<boolean>; at: number; left: number } | null>(null);
   const loadRemote = useCallback((me: ID, email?: string | null, fresh = false): Promise<boolean> => {
     const running = loading.current;
-    if (!fresh && running?.me === me && Date.now() - running.at < 5000) return running.run;
+    // (Not one from before this account was logged out: signed in to again, it starts its own.)
+    const left = timesLeft(me);
+    if (!fresh && running?.me === me && running.left === left && Date.now() - running.at < 5000) return running.run;
     const run: Promise<boolean> = fetchAndMerge(me, email).finally(() => { if (loading.current?.run === run) loading.current = null; });
-    loading.current = { me, run, at: Date.now() };
+    loading.current = { me, run, at: Date.now(), left };
     return run;
   }, [fetchAndMerge]);
   loadAgain.current = (me, email) => loadRemote(me, email, true);
@@ -4023,7 +4042,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // listener's TOKEN_REFRESHED, below) or the app comes back to the front. Signing out here used to
       // flash your feed and then drop you on the sign-in page.
       if (shownEarly && !data.session && error && isAuthRetryableFetchError(error)) {
-        setState((prev) => ({ ...prev, authResolved: true }));
+        setState((prev) => ({ ...prev, authResolved: true, error: 'Could not reach CourtSide.' }));
         showToast({ title: 'Can’t refresh right now', body: 'Showing what you saw last. It updates once the connection is back.', icon: 'cloud-offline-outline' });
         return;
       }
@@ -4034,7 +4053,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setState((prev) => ({ ...signedOut(prev), snapshotShown: false }));
         shownEarly = null;
       }
-      if (data.session) {
+      if (data.session && loggingOut.current?.id === data.session.user.id) {
+        // Logged out while this check was still running: it stays that way.
+        setState((prev) => ({ ...prev, authResolved: true }));
+      } else if (data.session) {
         // Known to be signed in: let the app open now and merge the feed in
         // when it lands, instead of holding the splash for the whole fetch.
         const me = data.session.user.id;
@@ -4059,9 +4081,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     remembered.then((savedAccounts) => { if (!cancelled) setState(withAccounts(savedAccounts)); });
     const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (cancelled) return;
+      if (event === 'USER_UPDATED' && session && remoteAuth.putBackAfterLogOut(session)) return;
+      const goingOut = !!session && loggingOut.current?.id === session.user.id;
       // Every fresh session (and every rotated token) is kept, so this login
       // can be picked again later without a password.
-      if (session?.refresh_token) {
+      if (session?.refresh_token && !(goingOut && loggingOut.current?.forget)) {
         rememberAccount({ id: session.user.id, email: session.user.email ?? undefined, refreshToken: session.refresh_token })
           .then((savedAccounts) => { if (!cancelled) setState(withAccounts(savedAccounts)); });
       }
@@ -4069,7 +4093,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // switching accounts, agreeing just now) carries the current answer.
       // The same answer again (every hourly token refresh) changes nothing.
       if (session) { const terms = termsOf(session.user); setState((prev) => (prev.termsVersion === terms ? prev : { ...prev, termsVersion: terms })); }
-      if (event === 'SIGNED_IN' && session) {
+      if (event === 'SIGNED_IN' && session && !goingOut) {
+        // Another account than the one here: a load of that one still running is let go.
+        const was = stateRef.current.currentUserId;
+        if (was && was !== session.user.id) noteLeft(was);
         // Only a tab looked at again, with this account up and whole a moment ago: nothing is fetched twice (the wake
         // above already catches up the chats, hits, settings and notifications). Signing in, or switching, always loads.
         const s = stateRef.current;
@@ -4079,11 +4106,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // A refreshed token after a failed first load: try again with the new
       // one. A load already running shares its answer (see loadRemote); if
       // that one could not finish, one more try with the new token.
-      if (event === 'TOKEN_REFRESHED' && session && !stateRef.current.remoteLoaded) {
+      if (event === 'TOKEN_REFRESHED' && session && !goingOut && !stateRef.current.remoteLoaded) {
         const { id, email } = session.user;
         void loadRemote(id, email).then((ok) => { if (!ok && !cancelled && !stateRef.current.remoteLoaded && stateRef.current.currentUserId === id) void loadRemote(id, email); });
       }
       if (event === 'SIGNED_OUT') {
+        loginEnded.current += 1;
+        // Logged out in another tab: the saved logins are as that tab left them.
+        if (Platform.OS === 'web') void listSavedAccounts().then((savedAccounts) => { if (!cancelled) setState(withAccounts(savedAccounts)); });
         // Truly signed out (the session was ended, here or from another phone): this
         // iPhone's own "Workout detected" alerts stop too (build 15, workoutWatch).
         void stopWorkoutWatch();
@@ -4439,10 +4469,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return who ? ` ${shownName(who)}` : '';
   };
 
+  /** Someone signed in just now, on purpose: a Log out still finishing leaves this login alone, even before its account is on screen. */
+  const arrived = (session?: { user: { id: string; email?: string }; refresh_token: string }) => {
+    // Signed back in while that account's Log out was finishing: the listener left its login out of the saved ones.
+    const back = !!session && loggingOut.current?.id === session.user.id;
+    loggingOut.current = null;
+    signInTurn.current += 1;
+    if (back) void rememberAccount({ id: session.user.id, email: session.user.email, refreshToken: session.refresh_token }).then((savedAccounts) => setState(withAccounts(savedAccounts)));
+  };
+
   const signIn = useCallback(async (identity: string, password?: string) => {
     if (isSupabaseConfigured && password !== undefined) {
       const session = await remoteAuth.signIn(identity, password);
-      if (session) await loadRemote(session.user.id, session.user.email);
+      if (session) { arrived(session); await loadRemote(session.user.id, session.user.email); }
       return;
     }
     const user = await apiSignIn(identity);
@@ -4473,7 +4512,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return;
     }
     const session = await remoteAuth.confirmSignUpCode(email, code);
-    if (session) await loadRemote(session.user.id, session.user.email);
+    if (session) { arrived(session); await loadRemote(session.user.id, session.user.email); }
   }, [loadRemote, signIn]);
 
   const signUp = useCallback(async (email: string, password: string, name: string, handle: string, birthDate?: string) => {
@@ -4481,6 +4520,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const session = await remoteAuth.signUp(email, password, name, handle, birthDate, invitedBy);
     if (!session) return 'confirm' as const;
     if (session === 'taken') return 'taken' as const;
+    arrived(session);
     // The birthday typed on the sign-up form is kept before the account
     // opens, so it is never asked for a second time.
     if (birthDate) {
@@ -4497,12 +4537,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // On the web the page has left for Google by now; the auth listener
     // finishes the job when it comes back.
     if (!session) return Platform.OS === 'web';
+    arrived(session);
     await loadRemote(session.user.id, session.user.email);
     return true;
   }, [loadRemote]);
 
   const signInWithApple = useCallback(async () => {
-    const signedIn = await remoteAuth.signInWithApple();
+    const signedIn = await remoteAuth.signInWithApple(arrived);
     if (!signedIn) return false;
     const { session, name } = signedIn;
     // The sign-in listener began loading the account (SIGNED_IN) while Apple's sign-in was still
@@ -4602,6 +4643,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       throw err;
     }
+    arrived(session);
+    const was = stateRef.current.currentUserId;
+    if (was && was !== session.user.id) noteLeft(was);
     // One account's chat link cards never show for the next.
     void forgetLinkPreviews();
     setState((prev) => ({ ...prev, ...withoutUnsent(prev), currentUserId: session.user.id, remoteLoaded: false, onboardingComplete: false, error: null, detectedActivities: [], sessionTags: [], ...freshAccountSettings() }));
@@ -4632,8 +4676,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const me = stateRef.current.currentUserId;
     if (!me || !isSupabaseConfigured) return;
     setState((prev) => ({ ...prev, error: null }));
-    const { data } = await supabase!.auth.getSession();
-    await loadRemote(me, data.session?.user.email, true);
+    // (A login that can't be read just now is no reason to stop: the load itself says whether it worked.)
+    const leftThen = timesLeft(me);
+    const session = await supabase!.auth.getSession().then(({ data }) => data.session, () => null);
+    // The login had ended (found out just now): signed out, and nothing to load.
+    if (timesLeft(me) !== leftThen) return;
+    await loadRemote(me, session?.user.email, true);
   }, [loadRemote]);
   /** Emails a link that signs the person in so they can set a new password. */
   const requestPasswordReset = useCallback(async (email: string) => {
@@ -4696,7 +4744,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const turnAt = signInTurn.current;
     // Court detection stops with it, and the court stops counting you, before the login ends (stopCourtDetect).
     const courtsStopped = stopCourtDetect().catch(() => undefined);
-    if (isSupabaseConfigured) void Promise.all([checkedOut, settingsSent, forgetPushToken(), courtsStopped]).finally(() => (signInTurn.current !== turnAt ? undefined : endLogin ? remoteAuth.endSession() : remoteAuth.signOut()));
+    const goes = leaving && isSupabaseConfigured ? { id: leaving, forget: endLogin } : null;
+    if (goes) loggingOut.current = goes;
+    if (isSupabaseConfigured) void Promise.all([checkedOut, settingsSent, forgetPushToken(), courtsStopped])
+      .finally(() => (signInTurn.current !== turnAt ? undefined : endLogin ? remoteAuth.endSession(() => signInTurn.current === turnAt) : remoteAuth.signOut()))
+      .finally(() => {
+        if (!goes || loggingOut.current !== goes) return;
+        loggingOut.current = null;
+        // Once more: another tab on this account may have saved it again meanwhile.
+        // (Not when it has signed back in there: the saved one is that new login.)
+        if (goes.forget) void storedLoginId().then((id) => (id === goes.id ? undefined : forgetAccount(goes.id).then((savedAccounts) => setState(withAccounts(savedAccounts))))).catch(() => undefined);
+      });
     if (endLogin && leaving) void forgetAccount(leaving).catch(() => undefined);
     // Nor this iPhone's own "Workout detected" alerts (build 15, workoutWatch): only signing out
     // stops them, never an open that merely could not read the session (useWorkoutWatch).
@@ -9686,7 +9744,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     await blockDevice();
     try {
       if (isSupabaseConfigured) await remoteAuth.deleteAccount();
-    } catch { /* the sign-out below still takes it off this phone */ }
+    } catch {
+      // The server could not be told: the login still comes off this device.
+      const goes = { id: me, forget: true };
+      loggingOut.current = goes;
+      const turnAt = signInTurn.current;
+      void remoteAuth.endSession(() => signInTurn.current === turnAt).finally(() => { if (loggingOut.current === goes) loggingOut.current = null; });
+    }
     void stopWorkoutWatch();
     const savedAccounts = await forgetAccount(me).catch(() => stateRef.current.savedAccounts);
     clearCardShots();

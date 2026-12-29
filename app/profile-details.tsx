@@ -7,7 +7,7 @@ import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { type SharedValue, useSharedValue } from 'react-native-reanimated';
 
-import { CourtSpinner } from '@/components/CourtSpinner';
+import { StillComing } from '@/components/StillComing';
 import { FollowPill } from '@/components/FollowPill';
 import { LiveDot } from '@/components/LiveDot';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
@@ -116,7 +116,7 @@ export default function TennisProfile() {
   const shell = (children: React.ReactNode, right?: React.ReactNode) => <Screen title="Tennis profile" compactTitle onBack={() => goBack()} offsetY={offsetY} scrollRef={scrollRef} right={right}>{children}</Screen>;
 
   if (!user) {
-    return shell(loading ? <View style={styles.wait}><CourtSpinner size={28} /></View> : <EmptyState icon="person-outline" title="No such player" action={wayOn.findPlayers} />);
+    return shell(loading ? <StillComing /> : <EmptyState icon="person-outline" title="No such player" action={wayOn.findPlayers} />);
   }
   const first = firstName(user.name);
   // The same doors as their profile page (user/[id]): blocked or suspended shows nothing.
@@ -797,7 +797,6 @@ function Achievements({ user, mine = false }: { user: User; mine?: boolean }) {
 }
 
 const styleDefinitions = StyleSheet.create({
-  wait: { paddingVertical: 60, alignItems: 'center' },
   pressed: { opacity: PRESS_DIM },
   shrink: { flexShrink: 1 },
   cardSpot: { marginTop: 6 },

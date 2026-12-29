@@ -82,7 +82,7 @@ export default function EditPost() {
   }, [filled, post, question]);
 
   // Not here yet (a link, a reload): asked for once the app is up; until the answer, a spinner, never "not yours".
-  const [looked, setLooked] = useState<'gone' | 'failed' | null>(null);
+  const [looked, setLooked] = useState<'gone' | 'failed' | null>(id ? null : 'gone');
   const here = !!(post || question);
   useEffect(() => {
     if (!ready || here || looked || !id) return undefined;

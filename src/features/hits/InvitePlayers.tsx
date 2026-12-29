@@ -200,12 +200,12 @@ function InviteList({ focus, onClose, picked, onPicked, first, today, only }: Pi
   const [query, setQuery] = useState('');
   const box = useRef<TextInput>(null);
   useEffect(() => {
-    if (feedGroupsOn === null) void actions.loadFeedGroups();
     if (!focus) return undefined;
     // Once the page has risen: a keyboard asked for on the way up is dropped on an iPhone.
     const t = setTimeout(() => box.current?.focus(), 350);
     return () => clearTimeout(t);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (currentUserId && feedGroupsOn === null) void actions.loadFeedGroups(); }, [currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
   // The locks the app already knows about are asked about again as the list opens.
   useEffect(() => {
     const locked = actions.lockedNow([...playWith, ...following].map((c) => c.user.id));
