@@ -54,7 +54,7 @@ export default function Ask() {
   const pollOk = !poll || poll.filter((o) => o.trim()).length >= 2;
   // A photo or video with the thread (owner, Dec 22: "I think u should be able to add video to discussion thread" /
   // "Or picture"), one of either, from this device; addQuestion uploads it before the thread is saved.
-  const [media, setMedia] = useState<Question['media'] | null>(null);
+  const [media, setMedia] = useState<Question['media'] | null>(unsent?.media ?? null);
   const [picking, setPicking] = useState<'photo' | 'video' | null>(null);
   const pick = async (kind: 'photo' | 'video') => {
     if (picking) return;

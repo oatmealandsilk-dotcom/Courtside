@@ -10,7 +10,7 @@ import { PostsSkeleton } from '@/components/Skeleton';
 import { TipPage } from '@/components/TipPage';
 import { PaneScroller, type PaneList, type PaneScrollerProps } from '@/components/ui/PaneScroller';
 import { GALLERY, pictureHeight, pictureSize, useGalleryInPage, type FeedSlot, type InPageRow } from '@/features/activity/feedLooks/ActivitiesList';
-import { challengeFor } from '@/features/challenge/weekly';
+import { useChallenge } from '@/features/challenge/useChallenge';
 import { reachable, unfinishedClip } from '@/features/activity/feedLooks/galleryPosts';
 import { sessionOnly } from '@/features/activity/format';
 import { askActivity } from '@/features/community/activityAsk';
@@ -167,7 +167,7 @@ export function DiscoverPosts({ paused, preview, picture = false, onRefresh, ...
   // keeps at the same places: the same pages, unchanged, each as tall as a post's picture with its words in its middle,
   // as For you's filled the screen, and edge to edge under the band (the row's own padding given back). The challenge
   // page is the iPhone's only way to /challenge. Never in an empty feed (as For you).
-  const challenge = useMemo(() => challengeFor(), []);
+  const challenge = useChallenge();
   // (On a computer, the website's: as tall as a card's picture there, in the gallery's column.)
   const pageH = Platform.OS === 'web' && screenW >= GALLERY.phoneUnder ? pictureSize(GALLERY.column, true).height : pictureHeight(screenW);
   const { submitTip } = actions;
