@@ -74,7 +74,7 @@ export default function PrivacyCentre() {
   );
 
   return (
-    <Screen title="Privacy" compactTitle onBack={() => goBack()}>
+    <Screen title="Privacy center" compactTitle onBack={() => goBack()}>
       {/* A visitor (a public page) has no account for these to change. */}
       {currentUser ? <Text style={styles.sectionTitle}>Your controls</Text> : null}
       {currentUser ? <View style={styles.card}>
@@ -135,7 +135,7 @@ export default function PrivacyCentre() {
           <View style={styles.rowBody}>
             <View style={styles.rowText}>
               <Text style={styles.rowLabel}>“I’m playing here” is kept for 2 days</Text>
-              <Text style={styles.rowDetail}>So friends who were at the same court that day can see you in Flyby. Never a time, only morning, afternoon or evening. Location off, or {seenWords('No one on the map', 'Who can see where you play set to No one')}, it’s gone; activity status off, it isn’t shown. After that, a court’s visit count on city boards may hold one more, with no name.</Text>
+              <Text style={styles.rowDetail}>So friends who were at the same court that day can see you in Flyby: morning, afternoon or evening, never a time. Turn location off, or set {seenWords('who can see you on the map', 'who can see where you play')} to No one, and it’s gone. With activity status off, it isn’t shown. After the 2 days, a court’s visit count on city boards may hold one more, with no name.</Text>
             </View>
           </View>
         </View>

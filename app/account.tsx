@@ -126,7 +126,7 @@ export default function AccountCentre() {
       await actions.linkGoogle();
       const next = await actions.accountInfo().catch(() => null);
       if (next) setInfo(next);
-      say(next?.providers.includes('google') ? 'Google linked.' : 'Google was not linked.');
+      say(next?.providers.includes('google') ? 'Google linked.' : 'Google wasn’t linked.');
     } catch (err) {
       fail(err instanceof Error ? err.message : 'Something went wrong.');
     } finally {
@@ -166,7 +166,7 @@ export default function AccountCentre() {
       file.write(data);
       await Sharing.shareAsync(file.uri, { mimeType: 'application/json', UTI: 'public.json', dialogTitle: 'My CourtSide data' });
     } catch {
-      fail('Your data could not be prepared. Try again in a moment.');
+      fail('Your data couldn’t be prepared. Try again in a moment.');
     }
   };
 
@@ -234,7 +234,7 @@ export default function AccountCentre() {
             open to this person, and the AI coach switched on (confirmed, not just "not off yet").
             Nothing here says "coming soon" (App Review 2.1, Oct 5). */}
         {[
-          row('shield-checkmark-outline', 'Privacy', undefined, () => router.push('/privacy-center'), false, 0),
+          row('shield-checkmark-outline', 'Privacy center', undefined, () => router.push('/privacy-center'), false, 0),
           paidBooking ? row('card-outline', 'Payments', undefined, () => router.push('/payments'), false, 1) : null,
           aiCoachOn === true ? row('document-text-outline', 'Coach memory', undefined, () => router.push('/coach-memory'), false, 1) : null,
           row('download-outline', 'Download your data', undefined, () => { void download(); }, false, 1),

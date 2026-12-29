@@ -27,7 +27,7 @@ export default function Blocked() {
   return (
     <Screen title="Blocked" compactTitle onBack={() => goBack()}>
       <Text style={styles.note}>
-        Blocked players can’t message you one-to-one or see your posts, hits, threads or replies, and you won’t see theirs. They can still see your profile. They are not told.
+        Blocked players can’t message you one-to-one or see your posts, hits, threads or replies, and you won’t see theirs. They can still see your profile. They aren’t told.
       </Text>
       {/* Someone let go folds away and the rows under them glide up; the last one hands over to the note. */}
       <FoldList items={blocked} keyOf={(user) => user.id} empty={<EmptyState icon="shield-checkmark-outline" title="Nobody blocked" body="Block someone from the menu on their profile." />} render={(user) => (
