@@ -13024,6 +13024,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
       patch.posts = recount(patch.posts ?? state.posts);
       patch.stories = recount(patch.stories ?? state.stories);
     }
+    // A like from someone you blocked is not counted: the list of who liked it leaves them out, so the number does too.
+    if (blocked.size) {
+      const unliked = <T extends { likedBy: ID[] }>(list: T[]): T[] => {
+        const next = list.map((x) => (x.likedBy.some((id) => blocked.has(id)) ? { ...x, likedBy: x.likedBy.filter((id) => !blocked.has(id)) } : x));
+        return next.some((x, i) => x !== list[i]) ? next : list;
+      };
+      patch.posts = unliked(patch.posts ?? state.posts);
+      patch.stories = unliked(patch.stories ?? state.stories);
+    }
     // Threads and replies leave out anyone you blocked as well, at once (Oct 5): their
     // replies no longer stay on a thread you had open, nor their threads in Search's
     // recents, until it was loaded again (the database already does the same, 108).
