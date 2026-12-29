@@ -28,7 +28,10 @@ function dateFor(when: When, kept?: string): string | undefined {
   if (when === 'keep') return kept;
   const d = new Date();
   if (when === 'year') return new Date(d.getFullYear(), 11, 31, 12).toISOString();
-  d.setMonth(d.getMonth() + (when === '1m' ? 1 : when === '3m' ? 3 : 6));
+  const months = when === '1m' ? 1 : when === '3m' ? 3 : 6;
+  // The same day of that month, or its last day when it is a shorter one (a month from Jan 31 is Feb 28).
+  const last = new Date(d.getFullYear(), d.getMonth() + months + 1, 0).getDate();
+  d.setMonth(d.getMonth() + months, Math.min(d.getDate(), last));
   return d.toISOString();
 }
 

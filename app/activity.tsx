@@ -58,7 +58,7 @@ export default function Activity() {
         {/* The picture opens whoever posted it; the rest of the row still opens the post (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
         <FaceLink userId={post.authorId} name={who?.name}><Avatar name={who?.name ?? '?'} seed={who?.avatarSeed ?? post.id} size={40} /></FaceLink>
         <View style={{ flex: 1, gap: 2 }}>
-          <Text style={styles.title} numberOfLines={2}>{post.body}</Text>
+          <Text style={styles.title} numberOfLines={2}>{post.body.trim() || (post.kind === 'clip' ? 'A clip' : 'A post')}</Text>
           <Text style={styles.meta} numberOfLines={1}>{who ? `${shownName(who)} · ` : ''}{relativeTime(post.createdAt)}</Text>
         </View>
         <Ionicons name={icon} size={17} color={colors.textFaint} />

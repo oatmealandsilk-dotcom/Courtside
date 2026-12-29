@@ -1,5 +1,5 @@
 import type { ID, PlayerProfile, PracticeSession, User } from '@/data/types';
-import { localDay } from '@/features/practice/stats';
+import { localDay, lostOf, previous } from '@/features/practice/stats';
 import { ratingHidden, verifyWord } from '@/features/players/ratingProof';
 import { fitnessWord, handWord, backhandWord, playingFor, ratingText, shortLength, styleWord, surfaceOf, surfaceWord, yearsWords } from '@/features/players/tennisProfile';
 
@@ -37,11 +37,12 @@ export function playFacts(p: PlayerProfile, now = new Date()): [string, string][
   return facts;
 }
 
-/** Wins and losses, and the share won (0–1), from your totals. */
+/** Wins and losses, how many matches had a result, and the share won (0–1), from your totals. */
 export function recordOf(user: Pick<User, 'stats'>): { won: number; lost: number; played: number; share: number } {
-  const played = Math.max(0, user.stats.matchesPlayed);
-  const won = Math.min(played, Math.max(0, user.stats.matchesWon));
-  return { won, lost: played - won, played, share: played ? won / played : 0 };
+  const won = Math.max(0, user.stats.matchesWon);
+  const lost = lostOf(user.stats);
+  const played = won + lost;
+  return { won, lost, played, share: played ? won / played : 0 };
 }
 
 const tennis = (s: PracticeSession) => s.kind !== 'fitness';
@@ -57,11 +58,9 @@ export function lastSessions(sessions: PracticeSession[], me: ID, count = 4): Pr
   return sessions.filter((s) => s.userId === me).sort(newest).slice(0, count);
 }
 
-const DAY = 86_400_000;
-
 /** Tennis this week (the last seven days, today included): how many times, how long, how many days. */
 export function thisWeek(sessions: PracticeSession[], me: ID, now = new Date()): { times: number; minutes: number; days: number } {
-  const from = localDay(now.getTime() - 6 * DAY);
+  const from = previous(localDay(now), 6);
   const mine = sessions.filter((s) => s.userId === me && tennis(s) && s.day >= from);
   return { times: mine.length, minutes: mine.reduce((m, s) => m + s.minutes, 0), days: new Set(mine.map((s) => s.day)).size };
 }
@@ -103,7 +102,7 @@ export function monthCompare(months: { label: string; minutes: number }[], now =
 export function whenWord(day: string, now = new Date()): string {
   const today = localDay(now);
   if (day === today) return 'Today';
-  if (day === localDay(now.getTime() - DAY)) return 'Yesterday';
+  if (day === previous(localDay(now))) return 'Yesterday';
   return new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
 }
 

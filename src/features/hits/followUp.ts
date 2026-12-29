@@ -5,7 +5,7 @@ import { liveSpan } from '@/features/activity/liveSession';
 import { sourceOn } from '@/features/activity/recent';
 import { isTennisActivity } from '@/features/activity/workouts';
 import type { TennisFlags } from '@/features/activity/flags';
-import { localDay } from '@/features/practice/stats';
+import { localDay, previous } from '@/features/practice/stats';
 import { isMapCourtId } from '@/features/places/courtName';
 import { dayMoment, earliestStart, isAnytime } from '@/features/hits/anytime';
 import { placeForLog } from '@/features/hits/flexible';
@@ -67,7 +67,7 @@ export function liveCovers(h: HitRequest, live: LiveSession | null | undefined, 
  * timed by a live session of yours that is still waiting to be logged.
  */
 export function dueHits(hits: HitRequest[], { me, sessions, activities, flags, asked, live, now = Date.now() }: { me: ID; sessions: PracticeSession[]; activities: DetectedActivity[]; flags: TennisFlags; asked: Set<ID>; live?: LiveSession | null; now?: number }): HitRequest[] {
-  const days = [localDay(now), localDay(now - 86_400_000)];
+  const days = [localDay(now), previous(localDay(now))];
   return hits
     .filter((h) => {
       if (h.cancelled || asked.has(h.id) || !played(h, me)) return false;

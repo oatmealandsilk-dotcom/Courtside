@@ -34,7 +34,7 @@ import { TOP_BAND_HEIGHT, TOP_BAND_TOP } from '@/features/feed/topBand';
 import { ROW_TRAVEL, showRow } from '@/features/feed/topRowScroll';
 import { hasSessionStats, headSource, resultWord, scoreLine, whatWord } from '@/features/activity/format';
 import { postHeadline, postWords } from '@/features/activity/postTitle';
-import { localDay } from '@/features/practice/stats';
+import { localDay, previous } from '@/features/practice/stats';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { SIM_DRIVER, simAction, simLog } from '@/lib/simDriver';
 import { markSeen } from '@/features/feed/seenPosts';
@@ -1725,7 +1725,7 @@ export function StepNumbers({ session, picture }: { session: SessionDetail; pict
 function dayWords(day: string): string {
   const now = new Date();
   if (day === localDay(now)) return 'today';
-  if (day === localDay(new Date(now.getTime() - 86_400_000))) return 'yesterday';
+  if (day === previous(localDay(now))) return 'yesterday';
   const at = new Date(`${day}T12:00:00`);
   if (now.getTime() - at.getTime() < 6 * 86_400_000) return `on ${at.toLocaleDateString(undefined, { weekday: 'long' })}`;
   return `on ${at.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
@@ -1903,7 +1903,7 @@ function playedWords(p: Post, week: string): string {
   const day = p.session?.day ?? localDay(p.createdAt);
   const now = new Date();
   if (day === localDay(now)) return 'Today';
-  if (day === localDay(new Date(now.getTime() - 86_400_000))) return 'Yesterday';
+  if (day === previous(localDay(now))) return 'Yesterday';
   const at = new Date(`${day}T12:00:00`);
   return weekStart(day) === week ? at.toLocaleDateString(undefined, { weekday: 'short' }) : at.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
@@ -1954,7 +1954,7 @@ function itemDay(p: Post): string {
   const today = localDay(new Date());
   const day = playedDay(p, today);
   if (day === today) return 'Today';
-  if (day === localDay(new Date(Date.now() - 86_400_000))) return 'Yesterday';
+  if (day === previous(localDay(new Date()))) return 'Yesterday';
   const at = new Date(`${day}T12:00:00`);
   return Date.now() - at.getTime() < 6 * 86_400_000 ? at.toLocaleDateString(undefined, { weekday: 'short' }) : shortDate(day);
 }

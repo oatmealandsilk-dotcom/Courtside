@@ -24,6 +24,7 @@ import { canShrinkVideo, shrinkVideo } from '@/lib/shrinkVideo';
 import { tooBigReason } from '@/lib/uploads';
 import { blankVideoLocation } from '@/lib/videoLocation';
 import { noteStep } from '@/lib/crashReporting';
+import { caloriesEaten } from '@/lib/integrations';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Crypto from 'expo-crypto';
 import type { MyRepeat } from '@/features/hits/repeat';
@@ -3073,13 +3074,20 @@ export const remote = {
       const sources = { ...(known.get(d.date) ?? {}) };
       for (const [k, c] of Object.entries(col)) {
         const v = (d as Record<string, unknown>)[k];
+        // What a food app says was eaten stays: Apple Health's calories are the ones burned.
+        if (k === 'calories' && source === 'apple-health' && sources.calories && caloriesEaten(sources)) continue;
         if (v !== undefined && v !== null) { row[c] = v; sources[c] = source; }
       }
       row.sources = sources;
       return row;
     });
-    const { error } = await db.from('health_days').upsert(rows, { onConflict: 'user_id,date' });
-    if (error) throw new Error(error.message);
+    // Together only the days with the same numbers: in one save every row is written with every column any row has, empty where it has none.
+    const alike = new Map<string, Record<string, unknown>[]>();
+    for (const row of rows) { const cols = Object.keys(row).join(); alike.set(cols, [...(alike.get(cols) ?? []), row]); }
+    for (const group of alike.values()) {
+      const { error } = await db.from('health_days').upsert(group, { onConflict: 'user_id,date' });
+      if (error) throw new Error(error.message);
+    }
   },
 
   /**
@@ -4357,6 +4365,20 @@ export const remote = {
     const { data, error } = await (ids.length ? base.or(`author_id.eq.${me},id.in.(${ids.join(',')})`) : base.eq('author_id', me)).order('starts_at', { ascending: false }).limit(20);
     if (error) return [];
     return (data as HitRow[]).map(toHit);
+  },
+  /** Your hits of one year that have begun, posted or joined, for Your year in tennis. Empty when they could not be read. */
+  async fetchMyHitsOf(me: ID, year: number): Promise<HitRequest[]> {
+    if (!UUID_RE.test(me)) return [];
+    const db = need();
+    const from = new Date(year, 0, 1).toISOString();
+    const to = new Date(Math.min(Date.now(), new Date(year + 1, 0, 1).getTime())).toISOString();
+    const [mine, joined] = await Promise.all([
+      allRows<HitRow>((a, b) => db.from('hit_requests').select('*, hit_joins(user_id)').eq('author_id', me).eq('cancelled', false).gte('starts_at', from).lt('starts_at', to).order('starts_at').order('id').range(a, b), 3000),
+      // Asked by who joined it (you), so no long list of ids is sent.
+      allRows<HitRow>((a, b) => db.from('hit_requests').select('*, hit_joins(user_id), me:hit_joins!inner(user_id)').eq('me.user_id', me).eq('cancelled', false).gte('starts_at', from).lt('starts_at', to).order('starts_at').order('id').range(a, b), 3000),
+    ]);
+    if (mine.error || joined.error) fail('your hits this year')(mine.error ?? joined.error);
+    return [...new Map([...mine.data, ...joined.data].map((r) => [r.id, toHit(r)])).values()];
   },
   /** A hit posted, changed, joined or left anywhere (migration 53): the caller asks for the list again. Also once on connecting, to catch up. */
   onHits(changed: () => void): () => void {

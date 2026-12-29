@@ -8,7 +8,7 @@ import type { DetectedActivity, ID, PlayerProfile, PracticeSession, SurfacePrefe
 import { activityDay } from '@/features/activity/format';
 import { fitnessLabel, playStyleLabel } from '@/lib/badges';
 import { experienceLabel } from '@/lib/format';
-import { localDay } from '@/features/practice/stats';
+import { localDay, lostOf, previous } from '@/features/practice/stats';
 
 export type RatingSystem = PlayerProfile['skillSystem'];
 
@@ -160,7 +160,7 @@ export interface StripItem {
 
 /**
  * The few numbers a player card leads with, most telling first: the record
- * (only once a match is logged), hours on court (once there is a whole one),
+ * (only once a match with a result is logged), hours on court (once there is a whole one),
  * sessions a week, and a streak of two days or more. Sessions are said once:
  * `week` (real with a tracker, else what they picked), and only when there
  * is neither, the count of sessions logged. Never a zero, except a tracker's
@@ -174,8 +174,8 @@ export function stripItems(user: Pick<User, 'stats' | 'profile'>, max: number, w
   const s = user.stats;
   const p = user.profile;
   const items: StripItem[] = [];
-  if (s.matchesPlayed > 0) {
-    const lost = Math.max(0, s.matchesPlayed - s.matchesWon);
+  const lost = lostOf(s);
+  if (s.matchesWon + lost > 0) {
     items.push({ key: 'record', figure: `${s.matchesWon}–${lost}`, label: 'Record', spoken: `Record ${s.matchesWon} ${s.matchesWon === 1 ? 'win' : 'wins'} ${lost} ${lost === 1 ? 'loss' : 'losses'}` });
   }
   const hours = Math.round(s.hoursOnCourt);
@@ -263,7 +263,7 @@ export function shortDate(iso: string, now = new Date()): string {
 /** A logged day the page's way: "Today", "Yesterday", the weekday within the week, otherwise "Sep 28". */
 export function dayLabel(day: string, now = new Date()): string {
   if (day === localDay(now)) return 'Today';
-  if (day === localDay(now.getTime() - 86_400_000)) return 'Yesterday';
+  if (day === previous(localDay(now))) return 'Yesterday';
   const d = new Date(`${day}T12:00:00`);
   const ago = -daysUntil(d.toISOString(), now);
   if (ago > 0 && ago <= 6) return d.toLocaleDateString(undefined, { weekday: 'long' });
@@ -282,7 +282,7 @@ export interface WeekDay { day: string; minutes: number; today: boolean }
 /** The last seven days, oldest first and today last, each with its minutes on court: the This week chart's bars. */
 export function weekDays(sessions: PracticeSession[], me: string | null, now = new Date()): WeekDay[] {
   const days: WeekDay[] = [];
-  for (let back = 6; back >= 0; back--) days.push({ day: localDay(now.getTime() - back * 86_400_000), minutes: 0, today: back === 0 });
+  for (let back = 6; back >= 0; back--) days.push({ day: previous(localDay(now), back), minutes: 0, today: back === 0 });
   for (const s of sessions) {
     if (s.userId !== me || s.kind === 'fitness') continue;
     const slot = days.find((d) => d.day === s.day);
@@ -309,7 +309,7 @@ function numbersBetween(sessions: PracticeSession[], me: string | null, from: st
  * and the longest session.
  */
 export function weekNumbers(sessions: PracticeSession[], me: string | null, now = new Date()): WeekNumbers {
-  return numbersBetween(sessions, me, localDay(now.getTime() - 6 * 86_400_000), localDay(now));
+  return numbersBetween(sessions, me, previous(localDay(now), 6), localDay(now));
 }
 
 /** The same numbers for one day of the seven: the chart's tapped bar. */

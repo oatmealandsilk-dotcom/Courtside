@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import type { User } from '@/data/types';
 import { lastMatches, levelWords, thisWeek, weekSentence, whenWord } from '@/features/players/makeover/facts';
 import { styleWord } from '@/features/players/tennisProfile';
+import { lostOf } from '@/features/practice/stats';
 import { lastWeekStart } from '@/features/recap/recap';
 import { warmRecapAway } from '@/features/recap/recapAway';
 import { useApp } from '@/store/AppContext';
@@ -32,7 +33,8 @@ export function ScoreboardPage({ user }: { user: User }) {
   const last = useMemo(() => lastMatches(sessions, user.id, 1)[0], [sessions, user.id]);
   const week = useMemo(() => thisWeek(sessions, user.id), [sessions, user.id]);
   const s = user.stats;
-  const lost = Math.max(0, s.matchesPlayed - s.matchesWon);
+  const lost = lostOf(s);
+  const record = s.matchesWon + lost > 0;
   const hours = Math.round(s.hoursOnCourt);
   const large = useLargeText();
   // A narrow phone (or a zoomed page) takes the numbers a size down, so "24–17" never runs into its line.
@@ -40,7 +42,7 @@ export function ScoreboardPage({ user }: { user: User }) {
   const sub = [user.location.split(',')[0], styleWord(user.profile)].filter(Boolean).join(' · ');
   const cells: { figure: string; label: string; under?: string; ask?: () => void }[] = [
     level ? { figure: level.figure, label: level.name, under: level.mark || level.scale.replace('on a scale from 1 to ', 'out of ') } : { figure: '–', label: 'Your level', under: 'Tap to add', ask: () => router.push({ pathname: '/onboarding', params: { from: 'edit', only: 'rating' } }) },
-    { figure: s.matchesPlayed ? `${s.matchesWon}–${lost}` : '–', label: 'Won–lost', under: s.matchesPlayed ? 'all matches' : 'no matches yet' },
+    { figure: record ? `${s.matchesWon}–${lost}` : '–', label: 'Won–lost', under: record ? 'all matches' : s.matchesPlayed ? 'no results yet' : 'no matches yet' },
     { figure: hours ? String(hours) : '–', label: hours === 1 ? 'Hour played' : 'Hours played', under: hours ? 'in all' : 'none yet' },
   ];
   return (

@@ -71,7 +71,7 @@ export function GamePage({ user }: { user: User }) {
               </View>
             ) : null}
           </>
-        ) : <EmptyAsk text="No matches yet. Log a match and your wins and losses start here." action="Log a match" onPress={() => router.push('/log-session')} />}
+        ) : <EmptyAsk text={user.stats.matchesPlayed ? 'No results yet. Log a match and who won, and your wins and losses start here.' : 'No matches yet. Log a match and your wins and losses start here.'} action="Log a match" onPress={() => router.push('/log-session')} />}
       </Section>
 
       <Section title="Time on court">

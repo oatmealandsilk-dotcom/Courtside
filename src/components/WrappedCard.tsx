@@ -18,7 +18,8 @@ export function WrappedCard({ year, me, width }: { year: YearInTennis; me?: User
   if (year.days) figures.push([String(year.days), year.days === 1 ? 'day playing' : 'days playing']);
   if (year.hours) figures.push([String(year.hours), year.hours === 1 ? 'hour on court' : 'hours on court']);
   if (year.clips) figures.push([String(year.clips), year.clips === 1 ? 'clip posted' : 'clips posted']);
-  if (year.matchesPlayed) figures.push([`${year.matchesWon}–${year.matchesPlayed - year.matchesWon}`, 'match record']);
+  if (year.matchesWon || year.matchesLost) figures.push([`${year.matchesWon}–${year.matchesLost}`, 'match record']);
+  else if (year.matchesPlayed) figures.push([String(year.matchesPlayed), year.matchesPlayed === 1 ? 'match played' : 'matches played']);
   if (year.views && figures.length < 4) figures.push([compactNumber(year.views), 'views']);
   if (year.likes && figures.length < 4) figures.push([compactNumber(year.likes), 'likes']);
   const lines = [year.longestStreak >= 2 ? `Longest streak: ${year.longestStreak} days` : null, year.busiestMonth ? `Busiest month: ${year.busiestMonth}` : null].filter(Boolean);

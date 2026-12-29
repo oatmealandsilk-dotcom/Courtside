@@ -542,6 +542,8 @@ interface AppState extends Bootstrap, CourtLifeState, FeedGroupsState, LiveSessi
   followingIds: ID[];
   /** True once the signed-in account's data has come down from Supabase. */
   remoteLoaded: boolean;
+  /** Whose own posts are all here (loadPostsOf, asked for yourself): the opening load brings only the newest of everyone's. */
+  ownPostsIn?: ID;
   /** The saved copy from last time is on screen (see data/snapshot) while the fresh load is on its way. */
   snapshotShown: boolean;
   /**
@@ -1194,8 +1196,8 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   cancelHit: (hitId: ID) => Promise<void>;
   /** A hit of yours this phone just called off (gone from the lists), so its page says "You called off this hit" at once; undefined if the call-off didn't go through. */
   calledOffHit: (hitId: ID) => HitRequest | undefined;
-  /** Your hits, posted or joined, from the last two days, called-off ones included: for "How was the hit?". The demo's are already loaded. */
-  recentHits: () => Promise<HitRequest[]>;
+  /** Your hits, posted or joined, from the last two days, called-off ones included: for "How was the hit?"; or all of a `year` that have begun, for Your year in tennis. The demo's are already loaded. */
+  recentHits: (year?: number) => Promise<HitRequest[]>;
   /**
    * Your posts that carry a session, fresh from the server and kept with the
    * rest, so "Already posted" is right however few of your posts the app
@@ -4487,6 +4489,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (view === held.view) return;
         const failed = streakFailed.current;
         if (failed && failed.view === view && Date.now() - failed.at < 60_000) return;
+        // Your posts count too: never sent from only the newest few. Once all of yours are in, the effect below runs this again.
+        if (stateRef.current.ownPostsIn !== want.me) {
+          if (!(await loadPostsOf(want.me))) streakFailed.current = { view, at: Date.now() };
+          return;
+        }
         const ok = await remote.setMyStreak(want.days, want.through);
         if (!ok) {
           streakFailed.current = { view, at: Date.now() };
@@ -4511,7 +4518,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (streakHeld.current?.me !== me || streakHeld.current.loaded !== loaded) streakHeld.current = { me, loaded, view: loaded };
     streakWanted.current = { me, ...publicStreak(me, state.sessions, state.posts, state.stories) };
     void shareStreak();
-  }, [state.currentUserId, state.sessions, state.posts, state.stories, state.users, state.remoteLoaded, shareStreak]);
+  }, [state.currentUserId, state.sessions, state.posts, state.stories, state.users, state.remoteLoaded, state.ownPostsIn, shareStreak]);
   useEffect(() => {
     if (!isSupabaseConfigured) return;
     const sub = DeviceState.addEventListener('change', (st) => {
@@ -5825,10 +5832,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return false;
   }, [requireUser]);
 
-  const recentHits = useCallback(async (): Promise<HitRequest[]> => {
+  const recentHits = useCallback(async (year?: number): Promise<HitRequest[]> => {
     const me = stateRef.current.currentUserId;
     if (!live(me)) return stateRef.current.hitRequests;
-    return remote.fetchMyRecentHits(me!).catch(() => []);
+    return (year ? remote.fetchMyHitsOf(me!, year) : remote.fetchMyRecentHits(me!)).catch(() => []);
   }, []);
 
   const loadMySessionPosts = useCallback(async (): Promise<boolean> => {
@@ -8552,7 +8559,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // Taps answering sooner (pressV2's TAP_FAST: admins first): written as background work. The answer lands as the
       // player's page slides in, and the whole app's redraw for it went ahead of any tap meanwhile (Nov 4, owner:
       // "Tapping on someone's profile ... takes way too long to respond").
-      const write = () => setState((prev) => addSessionNames(addPosts(prev, got), got.posts));
+      const write = () => setState((prev) => ({ ...addSessionNames(addPosts(prev, got), got.posts), ...(userId === me ? { ownPostsIn: me } : {}) }));
       if (tapFastOn()) startTransition(write); else write();
       return !got.partial;
     })();
@@ -12000,7 +12007,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       while (next < sorted.length && stateRef.current.currentUserId === me) {
         const i = next;
         next += 1;
-        const r = await reportFromAlert(me!, sorted[i]);
+        const r = await reportFromAlert(me!, sorted[i], zoneMaxHr(me));
         if (r && r !== 'error') got[i] = r;
       }
     }));
