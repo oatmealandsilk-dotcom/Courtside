@@ -14,7 +14,8 @@ import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { TermsCheck } from '@/components/TermsCheck';
-import { Avatar, Button, Field } from '@/components/ui';
+import { Avatar, Button, Collapse, Field } from '@/components/ui';
+import { GlideHeight } from '@/components/ui/GlideHeight';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { inAppBrowser, isAppleMobileBrowser } from '@/lib/browserDevice';
 import { auth as remoteAuth, remote, WrongLogin, type HandleStatus } from '@/data/remote';
@@ -64,6 +65,9 @@ const GLIDE = Platform.OS === 'web' ? undefined : LinearTransition.duration(260)
 // and fades out itself (welcomeFade below).
 const WEB = Platform.OS === 'web';
 const WELCOME_OUT_MS = 220;
+
+/** A long email may break before its @, not in the middle of a word ("…club.co / m"). */
+const emailLines = (email: string) => email.replace('@', '\u200B@');
 
 /** A username made from a name: "Alex Reed" → "alexreed" (accents off, letters and numbers only, 20 at most); too short to use, nothing. */
 function suggestedHandle(name: string): string {
@@ -239,6 +243,11 @@ export default function SignIn() {
   // 3 to 20 characters: new handles need at least 3, and the sign-up itself keeps only the first 20.
   // 'words': CourtSide refuses words in it (migration 117); said here, so a new account is never quietly given another handle.
   const handleFits = /^[a-z0-9_]{3,20}$/.test(cleanHandle) && handleStatus !== 'invalid' && handleStatus !== 'words';
+  // What is wrong with the username typed, once there is something wrong. A short one is only unfinished (the hint says how long).
+  const handleProblem = handleGone ? `@${cleanHandle} is taken. Try another.`
+    : cleanHandle.length > 20 || (handleStatus === 'invalid' && cleanHandle.length >= 3) ? 'Use 3 to 20 letters, numbers or underscores.'
+    : handleStatus === 'words' ? BLOCKED_WORDS_NOTE
+    : null;
   const ready = isSupabaseConfigured
     ? email.includes('@') && password.length >= 6 && (mode === 'sign-in' || (name.trim().length > 0 && handleFits && !handleGone && (!!birthDate || (birthBlank && over13)) && !ageBlocked && agreed))
     : demoHandle.trim().length > 0;
@@ -256,8 +265,11 @@ export default function SignIn() {
   const anyTyped = !!name || handleTyped || !birthBlank || over13 || !!email || !!password || agreed;
   const missing = !isSupabaseConfigured || mode !== 'sign-up' || ageBlocked || !anyTyped ? undefined
     : !name.trim() ? 'Add your name'
-    : !handleFits || handleGone ? 'Pick a username'
-    : !birthBlank && !birthDate ? 'Finish your birthday'
+    : !cleanHandle ? 'Pick a username'
+    : cleanHandle.length < 3 ? 'Username needs 3 characters'
+    : !handleFits || handleGone ? 'Pick another username'
+    // All three filled in and still no date (February 31st, a 13th month): it wants checking, not finishing.
+    : !birthBlank && !birthDate ? (birth.month && birth.day && birth.year.length === 4 ? 'Check your birthday' : 'Finish your birthday')
     : birthBlank && !over13 ? 'Tick 13 or older to continue'
     : !email.includes('@') ? 'Add your email'
     : password.length < 6 ? 'Password needs 6 characters'
@@ -343,9 +355,12 @@ export default function SignIn() {
   const forgot = async () => {
     if (busy || resetting) return;
     if (!email.includes('@')) { setError('Type your email above first, then tap Forgot password.'); return; }
+    // From "Check your inbox" this is Resend email: said once it has gone, as Resend code says it.
+    const again = !!sent;
     setResetting(true); setError(null); setNotice(null);
     try {
       await actions.requestPasswordReset(email);
+      if (again) setNotice('Email sent again.');
       setSent({ kind: 'reset', to: email.trim() });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not send the reset email.');
@@ -413,7 +428,17 @@ export default function SignIn() {
         setSent({ kind: 'confirm', to: email.trim(), from: 'log-in' });
         void remoteAuth.resendConfirmation(email).catch(() => undefined);
       }
-      else setError(err instanceof Error ? err.message : 'Could not log in.');
+      else {
+        const words = err instanceof Error ? err.message : 'Could not log in.';
+        // The new password itself was turned down: its box is on the first half, so the page goes back to it to say so.
+        if (mode === 'sign-up' && /^password\b/i.test(words)) {
+          setHalf('login');
+          setShowPassword(false);
+          setPast(false);
+          keyboard.scroller.current?.scrollTo({ y: 0, animated: false });
+          setError(/weak|guess/i.test(words) ? 'That password is too easy to guess. Pick another one.' : words);
+        } else setError(words);
+      }
     } finally {
       setBusy(false);
     }
@@ -443,6 +468,14 @@ export default function SignIn() {
   const triedCode = useRef<string | null>(null);
   const codeBox = useRef<TextInput>(null);
   const revealCode = useRevealOnFocus();
+  // A browser can't put the cursor in a box that is still fading in (autoFocus came to nothing there): it goes in once
+  // the page has. A phone's own autoFocus is as it was.
+  const askingCode = sent?.kind === 'confirm';
+  useEffect(() => {
+    if (!WEB || !askingCode) return undefined;
+    const t = setTimeout(() => codeBox.current?.focus(), 300);
+    return () => clearTimeout(t);
+  }, [askingCode]);
   const confirmCode = async (value: string) => {
     if (busy || !sent || sent.kind !== 'confirm' || value.length !== CODE_LENGTH) return;
     triedCode.current = value;
@@ -503,6 +536,13 @@ export default function SignIn() {
       setError(err instanceof Error ? err.message : 'Could not send the email again.');
     } finally { setResending(false); }
   };
+  // The line over the form's button. Trying again keeps the last words up until the answer is in, so the button does not
+  // rise and drop again; its words stay in place while it eases shut.
+  const said = useRef<{ words: string; bad: boolean } | null>(null);
+  const saidOpen = useRef(false);
+  if (error || notice) said.current = { words: error ?? notice ?? '', bad: !!error };
+  const saying = !!(error || notice) || (busy && saidOpen.current);
+  saidOpen.current = saying;
   // (Not in the middle of logging in: the new login joins the list at once, and the picker took the form's place while the account loaded.)
   const chooser = remembered.length > 0 && !sent && !known && !busy;
   const welcome = !add && !started && !sent && !chooser && !useAnother;
@@ -616,7 +656,21 @@ export default function SignIn() {
   const saidBelowPhoto = !!above && !chooser && !!(error || notice);
   useEffect(() => {
     if (!saidBelowPhoto) return undefined;
-    const t = setTimeout(() => keyboard.scroller.current?.scrollToEnd({ animated: true }), 60);
+    const page = WEB ? (keyboard.scroller.current?.getScrollableNode?.() as unknown as HTMLElement | undefined) : undefined;
+    if (page) {
+      // In step with the line easing open (Collapse, 260ms), so the button under the finger stays where it is and the
+      // photo gives up the room.
+      const began = performance.now();
+      const left = page.scrollHeight - page.clientHeight - page.scrollTop;
+      let frame = requestAnimationFrame(function follow() {
+        const at = Math.min(1, (performance.now() - began) / 340);
+        page.scrollTop = page.scrollHeight - page.clientHeight - left * (1 - at);
+        if (at < 1) frame = requestAnimationFrame(follow);
+      });
+      return () => cancelAnimationFrame(frame);
+    }
+    // A phone: once the line is open; any sooner and the page has not grown yet, so it stopped short.
+    const t = setTimeout(() => keyboard.scroller.current?.scrollToEnd({ animated: true }), 300);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only as the words come
   }, [saidBelowPhoto]);
@@ -684,12 +738,12 @@ export default function SignIn() {
               <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.title, PLAIN && styles.plainTitle]}>Check your inbox</Text>
               {sent.kind === 'reset' ? (
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.inboxBody, PLAIN && styles.plainBody]}>
-                  We sent a password reset link to <Text style={styles.inboxTo}>{sent.to}</Text>. Follow the link to create a new password. It expires in one hour.
+                  We sent a password reset link to <Text style={styles.inboxTo}>{emailLines(sent.to)}</Text>. Follow the link to create a new password. It expires in one hour.
                 </Text>
               ) : (
                 <>
                   <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.inboxBody, PLAIN && styles.plainBody]}>
-                    {sent.from === 'log-in' ? 'Your email isn’t confirmed yet. ' : ''}We sent a 6-digit code to <Text style={styles.inboxTo}>{sent.to}</Text>. Type it here.
+                    {sent.from === 'log-in' ? 'Your email isn’t confirmed yet. ' : ''}We sent a 6-digit code to <Text style={styles.inboxTo}>{emailLines(sent.to)}</Text>. Type it here.
                   </Text>
                   {/* One box for the whole code: the phone offers it from the email above the keyboard, and a paste works. */}
                   <TextInput
@@ -713,9 +767,13 @@ export default function SignIn() {
                   />
                 </>
               )}
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.inboxHint, PLAIN && styles.plainHint]}>Didn’t get it? Check your spam folder, or resend the {sent.kind === 'reset' ? 'email' : 'code'}.</Text>
-              {error ? <Text style={styles.error}>{error}</Text> : null}
-              {notice ? <Text style={styles.notice}>{notice}</Text> : null}
+              {/* One place for the small line: where to look, what was just sent, or what went wrong. Resend is right
+                  under it. A longer line eases the buttons down rather than knocking them. */}
+              <GlideHeight style={styles.inboxSays}>
+                <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={TextScale.CARD} style={[styles.inboxHint, PLAIN && styles.plainHint, !!error && styles.saysBad]}>
+                  {error ?? (notice ? <><Text style={styles.saysGood}>{notice}</Text> Check your spam folder too.</> : 'Didn’t get it? Check your spam folder.')}
+                </Text>
+              </GlideHeight>
               {PLAIN ? (
                 <View style={[styles.inboxActions, styles.plainInboxActions]}>
                   {/* A page: the way on first at the left, under the words, then Resend as words. */}
@@ -805,7 +863,7 @@ export default function SignIn() {
                       </Pressable>
                     </Animated.View>
                   ))}
-                  {error || providerError ? <Text style={styles.error}>{error ?? providerError}</Text> : null}
+                  {error || providerError ? <Animated.Text accessibilityLiveRegion="polite" entering={BOXES_IN} style={[styles.error, styles.pickBad]}>{error ?? providerError}</Animated.Text> : null}
                   <Pressable accessibilityRole="button" onPress={() => setUseAnother(true)} style={({ pressed }) => [styles.secondary, styles.google, { marginTop: spacing.xl }, pressed && styles.pressed]}>
                     <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.secondaryText}>Use another account</Text>
                   </Pressable>
@@ -876,12 +934,13 @@ export default function SignIn() {
                     placeholder="Username"
                     autoCapitalize="none"
                     autoComplete={fill('username-new')}
-                    hint={handleGone ? `@${cleanHandle} is taken. Try another.`
-                      : cleanHandle.length > 20 || handleStatus === 'invalid' ? 'Use 3 to 20 letters, numbers or underscores.'
-                      : handleStatus === 'words' ? BLOCKED_WORDS_NOTE
+                    hint={handleProblem ? undefined
+                      : cleanHandle && cleanHandle.length < 3 ? 'Use at least 3 letters, numbers or underscores.'
                       : handleStatus === 'ok' ? `@${cleanHandle} is free`
                       : cleanHandle && cleanHandle !== handle ? `Will be @${cleanHandle}` : 'Letters, numbers and underscores.'}
                   />
+                  {/* A username that can't be used is said in red, in the hint's own place, not in the grey of "is free". */}
+                  {handleProblem ? <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={TextScale.CARD} style={styles.handleBad}>{handleProblem}</Text> : null}
                   <BirthDateField month={birth.month} day={birth.day} year={birth.year} onChange={setBirth} label="Birthday (optional)" />
                   {/* Why we ask, said plainly; leaving it empty is fine (Oct 17). */}
                   <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.birthNote}>Keeps younger players safe. Never shown to anyone.</Text>
@@ -926,11 +985,15 @@ export default function SignIn() {
             />
                   )}
                   <Animated.View layout={GLIDE} style={styles.form}>
-                  {error ? <Text style={styles.error}>{error}</Text> : null}
-                  {notice ? <Text style={styles.notice}>{notice}</Text> : null}
+                  <View>
+                  {/* What went wrong eases in over the button, which used to jump down a line in one frame. */}
+                  <Collapse open={saying}>
+                    <Text accessibilityLiveRegion="polite" style={[said.current?.bad ? styles.error : styles.notice, styles.saysOver]}>{said.current?.words}</Text>
+                  </Collapse>
                   {firstHalf
                     ? <Submit label="Continue" onPress={toYou} disabled={!loginTyped} waiting={!email && !password ? undefined : !email.includes('@') ? 'Add your email' : password.length < 6 ? 'Password needs 6 characters' : undefined} />
                     : <Submit label={!isSupabaseConfigured ? 'Enter' : mode === 'sign-in' ? 'Log in' : 'Create account'} busyLabel={mode === 'sign-up' ? 'Creating your account…' : 'Logging in…'} onPress={() => { void submit(); }} disabled={!ready} waiting={missing} busy={busy} />}
+                  </View>
                   {secondHalf ? null : isSupabaseConfigured ? (
                     <>
                       <Press
@@ -971,6 +1034,8 @@ export default function SignIn() {
 
 const styleDefinitions = StyleSheet.create({
   ageNote: { ...typography.small, color: colors.danger },
+  // Where Field's own hint sits: 8 under the box, in a form whose gap is 12.
+  handleBad: { ...typography.small, color: colors.danger, marginTop: spacing.sm - spacing.md },
   birthNote: { ...typography.small, fontSize: 12, lineHeight: 17, color: colors.textFaint, marginTop: -spacing.xs },
   root: { flex: 1, backgroundColor: colors.bg },
   // The website's welcome, faded out, for the moment before it goes (see `leaving`).
@@ -1011,6 +1076,8 @@ const styleDefinitions = StyleSheet.create({
   linkButton: { alignSelf: 'center', paddingVertical: spacing.sm },
   error: { ...typography.small, color: colors.danger },
   notice: { ...typography.small, color: colors.success },
+  saysOver: { paddingBottom: spacing.md },
+  pickBad: { paddingTop: spacing.md },
   // Apple's and Google's buttons: the same full width and height, so neither is the smaller way in.
   provider: { height: 48, width: '100%' },
   // Google's is outlined, so it reads as a button and not as one more white box to type in.
@@ -1030,6 +1097,9 @@ const styleDefinitions = StyleSheet.create({
   inboxBody: { ...typography.body, fontSize: 16, lineHeight: 24, color: colors.textMuted },
   inboxTo: { ...font('600'), color: colors.text },
   inboxHint: { ...typography.small, color: colors.textFaint },
+  inboxSays: { alignSelf: 'stretch' },
+  saysBad: { color: colors.danger },
+  saysGood: { ...font('600'), color: colors.text },
   inboxActions: { alignSelf: 'stretch', gap: spacing.sm, marginTop: spacing.sm },
   // The inbox page: the page's headline size; tight inside the words (8, then 12 to the hint), 24 to the answers.
   plainScroll: { justifyContent: 'flex-start' },
@@ -1037,7 +1107,8 @@ const styleDefinitions = StyleSheet.create({
   plainBelow: PLAIN_BELOW,
   plainInbox: { gap: 0 },
   plainTitle: { ...plainText.titleXl },
-  plainBody: { ...plainText.bodyLg },
+  // The page's own width, never its words' (a long email address ran off the right edge): it wraps inside it.
+  plainBody: { ...plainText.bodyLg, alignSelf: 'stretch' },
   plainActions: { marginTop: 0 },
   plainHint: { ...plainText.fine, marginTop: spacing.md },
   plainInboxActions: { marginTop: spacing.xl },

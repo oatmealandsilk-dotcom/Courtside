@@ -122,8 +122,8 @@ export default function FindContacts() {
       ) : phase === 'ask-again' ? (
         <Message styles={styles} icon="lock-closed-outline" title="CourtSide can’t see your contacts" body="Tap Try again and choose Allow to find friends. Nothing from your contacts is kept." action={{ label: 'Try again', onPress: () => void run() }} />
       ) : phase === 'unavailable' ? (
-        <Message styles={styles} icon="phone-portrait-outline" title={Platform.OS === 'web' ? 'Open CourtSide on your phone' : 'Update CourtSide to use this'}
-          body={Platform.OS === 'web' ? 'Finding friends from your contacts works in the CourtSide app on your phone.' : 'Finding friends from your contacts needs the newest version of the app.'}
+        <Message styles={styles} icon="phone-portrait-outline" title={Platform.OS === 'web' ? 'Find friends in the iPhone app' : 'Update CourtSide to use this'}
+          body={Platform.OS === 'web' ? 'Checking your contacts works there, not in a browser. Here you can send friends your link.' : 'Finding friends from your contacts needs the newest version of the app.'}
           action={{ label: 'Invite friends', onPress: () => router.replace('/invite') }} />
       ) : phase === 'limit' ? (
         <Message styles={styles} icon="time-outline" title="That’s enough for today" body="You can check your contacts again tomorrow." />

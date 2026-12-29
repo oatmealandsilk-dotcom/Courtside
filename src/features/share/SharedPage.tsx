@@ -220,13 +220,13 @@ function Locked({ group = false }: { group?: boolean }) {
   if (PLAIN) {
     // Today's words, as a page's headline and its line.
     return (
-      <PlainWords size="xl" title={group ? 'Join CourtSide to join this group' : 'Join CourtSide to see this'} body="It’s shared with players on CourtSide. Make a free account and it opens right here." />
+      <PlainWords size="xl" title={group ? 'Join CourtSide to see this group' : 'Join CourtSide to see this'} body="It’s shared with players on CourtSide. Make a free account and it opens right here." />
     );
   }
   return (
     <View style={[styles.card, styles.lockedCard]}>
       <View style={styles.lockedIcon}><Ionicons name="lock-closed-outline" size={24} color={colors.brand} /></View>
-      <Text style={styles.lockedTitle}>{group ? 'Join CourtSide to join this group' : 'Join CourtSide to see this'}</Text>
+      <Text style={styles.lockedTitle}>{group ? 'Join CourtSide to see this group' : 'Join CourtSide to see this'}</Text>
       <Text style={styles.lockedBody}>It’s shared with players on CourtSide. Make a free account and it opens right here.</Text>
     </View>
   );
