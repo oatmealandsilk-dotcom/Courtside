@@ -47,7 +47,7 @@ const styleDefinitions = StyleSheet.create({
   cover: { ...StyleSheet.absoluteFill, backgroundColor: colors.bg, zIndex: 2 },
   page: { flex: 1, paddingHorizontal: spacing.lg },
   // As on the form (HitNameField, HitForm1's Line), so they don't move.
-  name: { ...font('500'), fontSize: 19, lineHeight: 24, letterSpacing: -0.4, color: colors.text, paddingTop: 6, minHeight: 36 },
+  name: { ...font('500'), fontSize: 19, lineHeight: 24, letterSpacing: -0.4, color: colors.text, paddingTop: 5, minHeight: 43 },
   when: { ...font('700'), fontSize: 30, lineHeight: 36, letterSpacing: -1.2, color: colors.text },
   where: { ...typography.body, fontSize: 17, lineHeight: 22, letterSpacing: -0.3, color: colors.textMuted, marginTop: 16 },
   up: { marginTop: spacing.xxl, gap: 4 },
