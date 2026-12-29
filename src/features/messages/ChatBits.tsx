@@ -1,6 +1,6 @@
 import { PRESS_DIM } from '@/theme/press';
 import React, { useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useModalOpenWhile } from '@/lib/modalOpen';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,14 +10,14 @@ import { Avatar } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
 import { EmojiKeyboard } from '@/components/EmojiKeyboard';
 import { useRestLength } from '@/components/ui/restMotion';
-import { RisingSheet } from '@/components/RisingSheet';
+import { RisingSheet, SheetGrabber } from '@/components/RisingSheet';
 import type { ID, Message, User } from '@/data/types';
 import { chatStamp } from '@/lib/format';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { colors, font, radius, spacing, typography } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
+import { postWord } from '@/features/posts/postWord';
 import { messageSummary } from './groupRules';
-import { SwipeArea } from '@/features/navigation/swipePress';
 import { openPlayer } from '@/features/navigation/openPlayer';
 import { useTappableFaces } from '@/features/people/discoverPeople';
 import { useMyId } from '@/store/AppContext';
@@ -32,13 +32,23 @@ import { useMyId } from '@/store/AppContext';
 
 /* ------------------------------------------------------------------ replies */
 
+/** The post a message shares, when it is loaded here: enough to name it for what it is. */
+type SharedPost = Parameters<typeof postWord>[0];
+
+/** A shared post's small mark: a clip's play, a photo, else words (a session has no play mark). */
+export function sharedPostIcon(post?: SharedPost): keyof typeof Ionicons.glyphMap {
+  const what = post ? postWord(post) : 'Post';
+  return what === 'Clip' ? 'play-circle-outline' : what === 'Photo' ? 'image-outline' : 'document-text-outline';
+}
+
 /** The words a quote shows for a message: its own words, or what it was ("Photo", the court's name, "Voice message"). */
-export function quoteWords(m: Message): string {
+export function quoteWords(m: Message, post?: SharedPost): string {
   const n = m.photos?.length ?? 1;
   if (m.kind === 'photo') return m.body.trim() || (n > 1 ? `${n} photos` : 'Photo');
   if (m.kind === 'court') return m.place?.name ?? 'Court';
   if (m.kind === 'voice') return 'Voice message';
-  if (m.kind === 'post') return 'Clip';
+  // Named for what it is, as its card in the chat is; "Post" while it is not loaded here.
+  if (m.kind === 'post') return post ? postWord(post) : 'Post';
   if (m.kind === 'question') return 'Discussion';
   if (m.kind === 'profile') return 'Profile';
   if (m.kind === 'hit-request') return 'Hit';
@@ -47,7 +57,7 @@ export function quoteWords(m: Message): string {
 }
 
 const QUOTE_ICON: Partial<Record<Message['kind'], keyof typeof Ionicons.glyphMap>> = {
-  photo: 'image-outline', court: 'location-outline', voice: 'mic-outline', post: 'play-circle-outline', question: 'chatbubbles-outline', profile: 'person-outline', 'hit-request': 'tennisball-outline',
+  photo: 'image-outline', court: 'location-outline', voice: 'mic-outline', question: 'chatbubbles-outline', profile: 'person-outline', 'hit-request': 'tennisball-outline',
 };
 
 /**
@@ -58,8 +68,10 @@ const QUOTE_ICON: Partial<Record<Message['kind'], keyof typeof Ionicons.glyphMap
  * it is from someone you blocked, folded away in the chat, so its words stay
  * hidden here too (the inbox's wording).
  */
-export function ReplyQuote({ original, who, mine, onPress, onLongPress, standalone = false, blocked = false, hidden = false }: {
+export function ReplyQuote({ original, post, who, mine, onPress, onLongPress, standalone = false, blocked = false, hidden = false }: {
   original?: Message; who: string; mine: boolean; onPress?: () => void;
+  /** The post `original` shares, when it is one and loaded here. */
+  post?: SharedPost;
   /** Inside a bubble: the bubble's own hold, so holding the quote opens the message's menu like the rest of it. */
   onLongPress?: () => void;
   /** Above a photo or voice note rather than inside a bubble: on its own soft card. */
@@ -70,8 +82,8 @@ export function ReplyQuote({ original, who, mine, onPress, onLongPress, standalo
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const ink = mine && !standalone;
-  const icon = original && !blocked && !hidden ? QUOTE_ICON[original.kind] : undefined;
-  const words = !original ? 'This message is no longer available' : blocked ? 'Message from someone you blocked' : hidden ? 'Hidden message' : quoteWords(original);
+  const icon = original && !blocked && !hidden ? (original.kind === 'post' ? sharedPostIcon(post) : QUOTE_ICON[original.kind]) : undefined;
+  const words = !original ? 'This message is no longer available' : blocked ? 'Message from someone you blocked' : hidden ? 'Hidden message' : quoteWords(original, post);
   return (
     <Pressable
       // Inside a bubble (itself a button) it cannot be a button too: a browser refuses a button in a button.
@@ -99,14 +111,14 @@ export function ReplyQuote({ original, who, mine, onPress, onLongPress, standalo
 }
 
 /** Over the box while answering a message: "Replying to Mira" and its first words; the cross lets go of it. */
-export function ReplyBar({ to, who, onClose }: { to: Message; who: string; onClose: () => void }) {
+export function ReplyBar({ to, post, who, onClose }: { to: Message; /** The post `to` shares, when it is one and loaded here. */ post?: SharedPost; who: string; onClose: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
     <Reanimated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(100)} style={styles.replyBar}>
       <View style={styles.replyBarEdge} />
       <View style={styles.replyBarWords}>
         <Text style={styles.replyBarTitle} numberOfLines={1}>Replying to <Text style={styles.replyBarName}>{who}</Text></Text>
-        <Text style={styles.replyBarText} numberOfLines={1}>{quoteWords(to)}</Text>
+        <Text style={styles.replyBarText} numberOfLines={1}>{quoteWords(to, post)}</Text>
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel="Cancel reply" hitSlop={10} onPress={onClose} style={({ pressed }) => [styles.replyBarClose, pressed && { opacity: PRESS_DIM }]}>
         <Ionicons name="close" size={18} color={colors.textMuted} />
@@ -317,7 +329,7 @@ function Sheet({ visible, title, onClose, children }: { visible: boolean; title?
   return (
     // Rises from the bottom and drops away on close, like every "•••" sheet (RisingSheet, Oct 22).
     <RisingSheet visible={visible} onClose={onClose} sheetStyle={[styles.sheet, { paddingBottom: Math.max(insets.bottom, spacing.lg) + spacing.sm }]}>
-      <View style={styles.grabber} />
+      <SheetGrabber style={styles.grabber} />
       {title ? <Text style={styles.sheetTitle} numberOfLines={1}>{title}</Text> : null}
       {children}
     </RisingSheet>
@@ -395,15 +407,12 @@ export function EmojiReactSheet({ visible, onPick, onClose }: { visible: boolean
   const insets = useSafeAreaInsets();
   useModalOpenWhile(visible);
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}><SwipeArea on={false}>
-      <Pressable accessibilityLabel="Close" onPress={onClose} style={styles.backdropClear}>
-        <View style={styles.emojiSheet} onStartShouldSetResponder={() => true}>
-          <View style={styles.grabber} />
-          <Text style={styles.sheetTitle}>React with any emoji</Text>
-          <EmojiKeyboard height={300} bottomInset={insets.bottom} onPick={(e) => { onClose(); onPick(e); }} />
-        </View>
-      </Pressable>
-    </SwipeArea></Modal>
+    // Rises and drops away as the other sheets here do; it used to bring its dim up with it as one dark slab.
+    <RisingSheet visible={visible} onClose={onClose} sheetStyle={styles.emojiSheet}>
+      <SheetGrabber style={styles.grabber} />
+      <Text style={styles.sheetTitle}>React with any emoji</Text>
+      <EmojiKeyboard height={300} bottomInset={insets.bottom} onPick={(e) => { onClose(); onPick(e); }} />
+    </RisingSheet>
   );
 }
 
@@ -496,7 +505,7 @@ const styleDefinitions = StyleSheet.create({
   quoteText: { ...font('400'), fontSize: 13.5, lineHeight: 18, color: colors.textMuted, flexShrink: 1 },
   quoteTextMine: { color: colors.brandInk },
   quoteGone: { fontStyle: 'italic' },
-  replyBar: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginHorizontal: spacing.md + 4, marginTop: spacing.xs, marginBottom: 2, maxWidth: 700, alignSelf: 'stretch' },
+  replyBar: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md + 4, marginTop: spacing.xs, marginBottom: 2, maxWidth: 700, width: '100%', alignSelf: 'center' },
   replyBarEdge: { width: 3, alignSelf: 'stretch', borderRadius: 2, backgroundColor: colors.brand },
   replyBarWords: { flex: 1, minWidth: 0, paddingVertical: 2 },
   replyBarTitle: { ...font('400'), fontSize: 12.5, lineHeight: 16, color: colors.textMuted },
@@ -519,7 +528,6 @@ const styleDefinitions = StyleSheet.create({
   faceRing: { borderRadius: 10, borderWidth: 1.5, borderColor: colors.bg },
   faceOverlap: { marginLeft: -4 },
   facesMore: { ...font('500'), fontSize: 11, color: colors.textFaint, marginLeft: 4 },
-  backdropClear: { flex: 1, backgroundColor: colors.overlay, justifyContent: 'flex-end' },
   sheet: { backgroundColor: colors.bg, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, paddingTop: spacing.sm, maxWidth: 520, width: '100%', alignSelf: 'center' },
   emojiSheet: { backgroundColor: colors.bg, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, paddingTop: spacing.sm, maxWidth: 520, width: '100%', alignSelf: 'center', overflow: 'hidden' },
   grabber: { width: 36, height: 4, borderRadius: 2, backgroundColor: colors.borderStrong, alignSelf: 'center', marginBottom: spacing.md },

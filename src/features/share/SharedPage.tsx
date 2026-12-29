@@ -1,4 +1,5 @@
 import { THREE_ON } from '@/features/three/three';
+import { useBarInset } from '@/features/navigation/barInset';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -51,6 +52,8 @@ const PLAIN = noBoxes(13);
 export function SharedPage({ kind, id }: { kind: ShareKind; id: string }) {
   const styles = useThemedStyles(styleDefinitions);
   const space = useGateSpace();
+  // A visitor's page keeps the tab bar on a phone: the last buttons scroll clear of it.
+  const barInset = useBarInset();
   const params = useLocalSearchParams<{ ref?: string; name?: string; lat?: string; lng?: string }>();
   const [preview, setPreview] = useState<SharePreview | null | undefined>(undefined);
 
@@ -113,7 +116,7 @@ export function SharedPage({ kind, id }: { kind: ShareKind; id: string }) {
   const lockedPage = PLAIN && !waiting && (!open || !preview);
   return (
     <View style={styles.page}>
-      <ScrollView contentContainerStyle={[styles.scroll, { paddingTop: space.top, paddingBottom: spacing.xxxl }]}>
+      <ScrollView contentContainerStyle={[styles.scroll, { paddingTop: space.top, paddingBottom: spacing.xxxl + barInset }]}>
         <View style={[styles.column, lockedPage && styles.plainColumn]}>
           <View style={styles.bar}>
             <View style={styles.brand}>
@@ -220,13 +223,13 @@ function Locked({ group = false }: { group?: boolean }) {
   if (PLAIN) {
     // Today's words, as a page's headline and its line.
     return (
-      <PlainWords size="xl" title={group ? 'Join CourtSide to join this group' : 'Join CourtSide to see this'} body="It’s shared with players on CourtSide. Make a free account and it opens right here." />
+      <PlainWords size="xl" title={group ? 'Join CourtSide to see this group' : 'Join CourtSide to see this'} body="It’s shared with players on CourtSide. Make a free account and it opens right here." />
     );
   }
   return (
     <View style={[styles.card, styles.lockedCard]}>
       <View style={styles.lockedIcon}><Ionicons name="lock-closed-outline" size={24} color={colors.brand} /></View>
-      <Text style={styles.lockedTitle}>{group ? 'Join CourtSide to join this group' : 'Join CourtSide to see this'}</Text>
+      <Text style={styles.lockedTitle}>{group ? 'Join CourtSide to see this group' : 'Join CourtSide to see this'}</Text>
       <Text style={styles.lockedBody}>It’s shared with players on CourtSide. Make a free account and it opens right here.</Text>
     </View>
   );

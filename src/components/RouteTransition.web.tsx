@@ -91,11 +91,12 @@ function holdTaps(box: HTMLDivElement | null): (() => void) | undefined {
 export function RouteTransition({ children }: { children: React.ReactNode }) {
   const content = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
-  const { section, from, grow } = useGlobalSearchParams<{ section?: string; from?: string; grow?: string }>();
+  const { section, from, grow, add } = useGlobalSearchParams<{ section?: string; from?: string; grow?: string; add?: string }>();
   // A setup page opened from inside the app (?from=profile, ?from=settings) is an ordinary page,
   // not setup: it slides in like one (found in review, Oct 20).
   // The full map opened by the Community card growing into it (the check-in zoom, mapGrow) brings its own move: no slide.
-  const key = `${pathname}:${section ?? ''}:${from ? 'in' : ''}:${grow ? 'grow' : ''}`;
+  // A chat's Add people is its Group page over again (?add=1): a page of its own, so it slides in as one.
+  const key = `${pathname}:${section ?? ''}${add ? '+add' : ''}:${from ? 'in' : ''}:${grow ? 'grow' : ''}`;
   const trail = useRef<string[]>([key]);
   useLayoutEffect(() => {
     const trailing = trail.current;

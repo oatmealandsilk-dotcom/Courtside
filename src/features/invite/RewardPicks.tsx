@@ -4,7 +4,7 @@ import { PickBox, PickMark } from '@/components/PickEase';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Press } from '@/components/Press';
-import { RisingSheet } from '@/components/RisingSheet';
+import { RisingSheet, SheetGrabber } from '@/components/RisingSheet';
 import { InkButton, PlainActions, TextAction } from '@/components/plain/Plain';
 import type { RewardPick, RewardPickInput } from '@/data/types';
 import * as haptics from '@/lib/haptics';
@@ -185,7 +185,7 @@ function PickSheet({ reward, pick, onClose, onSave }: {
   };
   return (
     <RisingSheet visible={visible} onClose={onClose} closeLabel="Close" sheetStyle={[styles.sheet, { paddingBottom: bottom }]}>
-      <View style={styles.grabber} />
+      <SheetGrabber style={styles.grabber} />
       <View style={styles.body}>
         <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.title} accessibilityRole="header">{pick ? `Your reward at ${r.at} players` : `You reached ${r.at} players`}</Text>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>

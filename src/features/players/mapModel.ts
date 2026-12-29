@@ -562,7 +562,7 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
       // With the courts it came with, so the glow asks once, for the new place.
       setCourtsAt(centre);
     } catch {
-      showToast({ title: 'Could not load courts', body: 'Check your connection and try again.', icon: 'cloud-offline-outline' });
+      showToast({ title: 'Couldn’t load courts', body: 'Check your connection and try again.', icon: 'cloud-offline-outline' });
     } finally {
       setCourtsLoading(false);
       setCourtsLoads((n) => n + 1);

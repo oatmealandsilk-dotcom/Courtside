@@ -24,7 +24,7 @@ export async function downloadMedia(url: string, name: string): Promise<void> {
   try {
     file = await File.downloadFileAsync(url, target);
   } catch {
-    throw new Error('It could not be downloaded. Check your connection and try again.');
+    throw new Error('It couldn’t be downloaded. Check your connection and try again.');
   }
   if (!(await Sharing.isAvailableAsync())) throw new Error('Sharing is not available on this phone.');
   await Sharing.shareAsync(file.uri);

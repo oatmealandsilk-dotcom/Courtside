@@ -74,9 +74,9 @@ export default function PrivacyCentre() {
   );
 
   return (
-    <Screen title="Privacy" compactTitle onBack={() => goBack()}>
+    <Screen title="Privacy center" compactTitle onBack={() => goBack()}>
       {/* A visitor (a public page) has no account for these to change. */}
-      {currentUser ? <Text style={styles.sectionTitle}>Your controls</Text> : null}
+      {currentUser ? <Text style={[styles.sectionTitle, styles.firstTitle]}>Your controls</Text> : null}
       {currentUser ? <View style={styles.card}>
         <View style={styles.row}>
           {lead('lock-closed-outline')}
@@ -127,7 +127,7 @@ export default function PrivacyCentre() {
       </View> : null}
 
       {/* Flyby (migration 130): what "I'm playing here" leaves behind, said plainly. */}
-      <Text style={styles.sectionTitle}>Courts</Text>
+      <Text style={[styles.sectionTitle, !currentUser && styles.firstTitle]}>Courts</Text>
       <View style={styles.card}>
         <View style={styles.row}>
           {/* A paragraph, not a switch: its icon sits level with the first line rather than halfway down the words. */}
@@ -135,7 +135,7 @@ export default function PrivacyCentre() {
           <View style={styles.rowBody}>
             <View style={styles.rowText}>
               <Text style={styles.rowLabel}>“I’m playing here” is kept for 2 days</Text>
-              <Text style={styles.rowDetail}>So friends who were at the same court that day can see you in Flyby. Never a time, only morning, afternoon or evening. Location off, or {seenWords('No one on the map', 'Who can see where you play set to No one')}, it’s gone; activity status off, it isn’t shown. After that, a court’s visit count on city boards may hold one more, with no name.</Text>
+              <Text style={styles.rowDetail}>So friends who were at the same court that day can see you in Flyby: morning, afternoon or evening, never a time. Turn location off, or set {seenWords('who can see you on the map', 'who can see where you play')} to No one, and it’s gone. With activity status off, it isn’t shown. After the 2 days, a court’s visit count on city boards may hold one more, with no name.</Text>
             </View>
           </View>
         </View>
@@ -154,6 +154,8 @@ const styleDefinitions = StyleSheet.create({
   // hairline inset past the icons, its value at the right. The page had drifted into a look of its own (square-ish
   // 16 corners, regular-weight heads, full-width rules, a 14pt line under each label that sat off the type scale).
   sectionTitle: { ...typography.bodyStrong, color: colors.text, paddingTop: spacing.xxl, paddingBottom: spacing.xs },
+  // The page's first head starts right under its title: the room between two groups there read as something missing.
+  firstTitle: { paddingTop: spacing.md },
   card: plainList,
   row: { flexDirection: 'row', alignItems: 'stretch', paddingLeft: spacing.lg },
   rowPressed: { backgroundColor: colors.surfaceAlt },

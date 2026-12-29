@@ -1,7 +1,7 @@
 import React from 'react';
 import { type GestureResponderEvent, StyleSheet, Text, View } from 'react-native';
+import { PickGlyph } from '@/components/PickEase';
 import { Press } from '@/components/Press';
-import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { openLegal } from '@/lib/legal';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -37,7 +37,7 @@ export function TermsCheck({ checked, onChange, onGuidelines }: {
       hitSlop={6}
       style={styles.row}
     >
-      <Ionicons name={checked ? 'checkbox' : 'square-outline'} size={22} color={checked ? colors.brand : colors.textFaint} />
+      <PickGlyph kind="check" on={checked} />
       <View style={styles.words}>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.label}>
           I agree to the{' '}

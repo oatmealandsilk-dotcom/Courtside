@@ -1623,7 +1623,7 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   /** Admins only: how many reports are open, counted by the database (no rows fetched), for Settings' Reports row. Null when it could not say. */
   countOpenReports: () => Promise<number | null>;
   /** Admins only: the waitlist and the waitlist page's feedback. */
-  loadWaitlist: () => Promise<WaitlistEntry[]>;
+  loadWaitlist: () => Promise<WaitlistEntry[] | null>;
   /** The pictures of posts the app has not loaded (older ones a notification is about). */
   loadPostThumbs: (ids: ID[]) => Promise<Record<ID, { thumb?: string; kind: PostKind }>>;
   /** Posts tagged at a court (within a few hundred feet), newest first, for its card on the map. */
@@ -1633,7 +1633,7 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   /** The beta invite email: counts, or send it to everyone on the waitlist still waiting. Admins only. */
   betaInvites: (send: boolean) => Promise<BetaInviteStatus | null>;
   /** Everyone's first post from the last month, for the founder to welcome. */
-  loadFirstPosts: () => Promise<Post[]>;
+  loadFirstPosts: () => Promise<Post[] | null>;
   /**
    * Admin: everyone who joined in the last `days` days (7 unless asked, at
    * most 30), newest first, for Welcome new players (Oct 20 sweep, R4: most
@@ -1650,7 +1650,7 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   loadPhoneAppSeen: () => Promise<boolean | null>;
   /** Which first move a new player chose, for the numbers behind the setup step. Kept once, the first time. */
   noteFirstMove: (move: FirstMove) => void;
-  loadSiteFeedback: () => Promise<SiteFeedback[]>;
+  loadSiteFeedback: () => Promise<SiteFeedback[] | null>;
   /** Admins only: take someone off the waitlist (they asked), or clear a feedback note. */
   removeFromWaitlistPage: (table: 'waitlist' | 'site_feedback', id: ID) => Promise<boolean>;
   loadReportedItem: (kind: ReportedItemKind, id: ID) => Promise<ReportedItem | null>;
@@ -2662,7 +2662,7 @@ function moderationRefusal(result: ModerationResult, restoring: boolean): { titl
 }
 
 /** The reasons a post is turned down that trying again cannot change, each already in words for the player (remote's uploadMedia and insertPost). */
-const POST_REFUSED = /too big to send|^Only photos and videos|^A post can tag up to|^The caption is too long|^You are not in that group|^Groups are not switched on/;
+const POST_REFUSED = /too big to send|^Only photos and videos|^A post can tag up to|^The caption is too long|^You are not in that group|^Groups (are not|aren’t) switched on/;
 /**
  * Why something did not go up, as the player is told it, and whether trying again could work. Anything the app did not
  * write itself ("Failed to fetch", "upload 500: ...") is a bad connection as far as they can tell; the report still has it.
@@ -2670,7 +2670,7 @@ const POST_REFUSED = /too big to send|^Only photos and videos|^A post can tag up
 function postFailure(error: unknown): { reason: string; retry: boolean } {
   const said = error instanceof Error ? error.message : '';
   if (POST_REFUSED.test(said) || offersTrim(said) || said === UPLOAD_LIMIT_REACHED || said === BLOCKED_WORDS_NOTE) return { reason: said, retry: false };
-  return { reason: /^Your (post|Instant) could not be saved/.test(said) ? said : 'Check your connection and try again.', retry: true };
+  return { reason: /^Your (post|Instant) (could not|couldn’t) be saved/.test(said) ? said : 'Check your connection and try again.', retry: true };
 }
 
 /** A session that would not go, back in the log. */
@@ -3942,7 +3942,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         })();
       }
       if (data.users.find((u) => u.id === me)?.suspended) {
-        showToast({ title: 'Your account is suspended', body: 'You can still look around, but you cannot post, comment, reply or message.', icon: 'alert-circle-outline' });
+        showToast({ title: 'Your account is suspended', body: 'You can still look around, but you can’t post, comment, reply or message.', icon: 'alert-circle-outline' });
       }
       // Then, without holding up the open: whom the people you follow follow,
       // so search can say "2 mutual" without the app downloading every follow.
@@ -3972,7 +3972,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           stats: { sessionsLogged: 0, matchesPlayed: 0, matchesWon: 0, hoursOnCourt: 0, currentStreakDays: 0, longestStreakDays: 0 },
         }, ...prev.users];
         // The demo's invented people and coaches never stand in for a real account's data, even when that data failed to load.
-        return dropFixtures({ ...prev, users, currentUserId: me, authResolved: true, remoteLoaded: false, error: err instanceof Error ? err.message : 'Could not load your account.' });
+        return dropFixtures({ ...prev, users, currentUserId: me, authResolved: true, remoteLoaded: false, error: err instanceof Error ? err.message : 'Couldn’t load your account.' });
       });
       // Opened on the saved copy with no connection: say so, rather than an error page.
       if (stateRef.current.snapshotShown) showToast({ title: 'Can’t refresh right now', body: 'Showing what you saw last. It updates once the connection is back.', icon: 'cloud-offline-outline' });
@@ -4042,7 +4042,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // listener's TOKEN_REFRESHED, below) or the app comes back to the front. Signing out here used to
       // flash your feed and then drop you on the sign-in page.
       if (shownEarly && !data.session && error && isAuthRetryableFetchError(error)) {
-        setState((prev) => ({ ...prev, authResolved: true, error: 'Could not reach CourtSide.' }));
+        setState((prev) => ({ ...prev, authResolved: true, error: 'Couldn’t reach CourtSide.' }));
         showToast({ title: 'Can’t refresh right now', body: 'Showing what you saw last. It updates once the connection is back.', icon: 'cloud-offline-outline' });
         return;
       }
@@ -6597,11 +6597,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
           // No place for the videos yet (migration 256 not run): the post went up as its stills, and says so.
           if (hosted.slideVideos && (dropped.includes('slide_videos') || dropped.includes('image_urls'))) {
             hosted = { ...hosted, slideVideos: undefined };
-            if (!dropped.includes('image_urls')) toast.show({ title: 'Posted with stills for the videos', body: 'The videos in it could not be added this time.', icon: 'alert', href: popUp.posted(post.id) });
+            if (!dropped.includes('image_urls')) toast.show({ title: 'Posted with stills for the videos', body: 'The videos in it couldn’t be added this time.', icon: 'alert', href: popUp.posted(post.id) });
           }
           if (hosted.imageUrls && dropped.includes('image_urls')) {
             hosted = { ...hosted, imageUrls: undefined };
-            toast.show({ title: 'Posted with the first photo only', body: 'The other photos could not be added this time.', icon: 'alert', href: popUp.posted(post.id) });
+            toast.show({ title: 'Posted with the first photo only', body: 'The other photos couldn’t be added this time.', icon: 'alert', href: popUp.posted(post.id) });
           }
           // No place for it on this server yet: its picture comes down again, and this phone shows what everyone else will.
           if (hosted.firstFrameUrl && dropped.includes('first_frame_url')) {
@@ -6645,7 +6645,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           if (keep) keptPosts.current.set(post.id, { me, post: resend, options, saving: resend !== post, cleared });
           if (uploading) finishUpload(post.id, false, reason, keep);
           else if (keep) showFailed(post.id, label, reason, post.tags);
-          else toast.show({ title: 'Could not post', body: reason, icon: 'alert' });
+          else toast.show({ title: 'Couldn’t post', body: reason, icon: 'alert' });
           haptics.reject();
         } finally {
           endSaving(post.id, landed);
@@ -6939,7 +6939,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         hosted = { ...mediaFields(post, { ...change, uri: videoUrl, cover }), firstFrameUrl };
       }
       saving = true;
-      if (!(await remote.updatePostMedia(postId, hosted))) throw new Error('Your post could not be saved. Check your connection and try again.');
+      if (!(await remote.updatePostMedia(postId, hosted))) throw new Error('Your post couldn’t be saved. Check your connection and try again.');
       // Saved: what everyone sees now. (Not over a post deleted meanwhile: it is simply not in the list.)
       put(hosted);
       if (local.length) finishUpload(postId);
@@ -7741,7 +7741,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
               setState((prev) => ({ ...prev, coachQuestions: prev.coachQuestions.map((q) => (q.id === question.id ? saved : q)) }));
               // Said once the question is up, never before: one that didn't post says only that, with Ask again (saveQuestion).
               return saveQuestion(saved).then((r) => {
-                if (r !== 'blocked' && r !== 'failed') showToast({ title: 'Your clip did not upload', body: 'The question is up without it.', icon: 'alert-circle-outline', href: popUp.coachQuestionPosted(question.id) });
+                if (r !== 'blocked' && r !== 'failed') showToast({ title: 'Your clip didn’t upload', body: 'The question is up without it.', icon: 'alert-circle-outline', href: popUp.coachQuestionPosted(question.id) });
                 return r;
               });
             })
@@ -8067,7 +8067,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const loadFirstPosts = useCallback(async () => {
     if (!live(stateRef.current.currentUserId)) return stateRef.current.posts.filter((p) => p.isFirst).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
     const got = await remote.fetchFirstPosts();
-    if (!got) return [];
+    if (!got) return null;
     setState((prev) => addPosts(prev, got));
     return got.posts;
   }, []);
@@ -9568,7 +9568,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         next ? 'Chat muted' : 'Chat unmuted',
         () => (find()?.mutedUntil ?? null) === next,
         () => muteChat(conversationId, before, true),
-        { body: next ? 'No alerts from it, unless someone @mentions you' : undefined, icon: next ? 'notifications-off-outline' : 'notifications-outline' },
+        { body: next ? (isGroupChat(chat) ? 'No alerts from it, unless someone @mentions you' : 'No alerts from it') : undefined, icon: next ? 'notifications-off-outline' : 'notifications-outline' },
       );
     }
     if (!live(me, conversationId)) return;
@@ -9775,7 +9775,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // Not saved (no connection, say): nothing is counted as answered, here or on
       // this phone, so the page says to try again and asks again until it is saved.
       // Counting the typed date left the account with no age on the server for good.
-      if (!answer) throw new Error('Could not save that');
+      if (!answer) throw new Error('Couldn’t save that');
       group = answer;
     }
     // Without the database (the demo), the typed date stands.
@@ -10151,7 +10151,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (live(me, coach.id)) {
       remote.insertCoachResult(result).catch((e: Error) => {
         setState((prev) => ({ ...prev, coachResults: prev.coachResults.filter((r) => r.id !== result.id) }));
-        showToast({ title: 'That result did not save', body: e.message, icon: 'alert-circle-outline' });
+        showToast({ title: 'That result didn’t save', body: e.message, icon: 'alert-circle-outline' });
       });
     }
   }, []);
@@ -10203,7 +10203,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         coaches: p.coaches.map((c) => (c.id === coachId ? { ...c, ratingAvg: before.avg, ratingCount: before.count } : c)),
       }));
       // Why, in plain words (insertCoachReview says them).
-      showToast({ title: 'That review did not post', body: e instanceof Error ? e.message : 'Check your connection and try again.', icon: 'alert-circle-outline' });
+      showToast({ title: 'That review didn’t post', body: e instanceof Error ? e.message : 'Check your connection and try again.', icon: 'alert-circle-outline' });
       return false;
     }
   }, []);

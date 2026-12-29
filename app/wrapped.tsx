@@ -70,9 +70,10 @@ export default function Wrapped() {
     if (!data) return [];
     const out: Slide[] = [{ key: 'intro', tint: brand.brand, big: String(year), title: 'Your year in tennis', sub: 'Tap to go on' }];
     if (data.days) out.push({ key: 'days', tint: brand.hard, big: String(data.days), title: data.days === 1 ? 'day playing' : 'days playing', sub: data.busiestMonth ? `${data.busiestMonth} was your busiest month.` : undefined });
-    if (data.hours) out.push({ key: 'hours', tint: brand.court, big: String(data.hours), title: data.hours === 1 ? 'hour on court' : 'hours on court', sub: `Across ${data.sessions} ${data.sessions === 1 ? 'session' : 'sessions'} you logged.` });
+    if (data.hours) out.push({ key: 'hours', tint: brand.court, big: data.hours.toLocaleString('en-US'), title: data.hours === 1 ? 'hour on court' : 'hours on court', sub: `Across ${data.sessions} ${data.sessions === 1 ? 'session' : 'sessions'} you logged.` });
     if (data.clips) out.push({ key: 'clips', tint: brand.clay, big: String(data.clips), title: data.clips === 1 ? 'clip posted' : 'clips posted', sub: data.views ? `Watched ${compactNumber(data.views)} ${data.views === 1 ? 'time' : 'times'}.` : data.likes ? `${compactNumber(data.likes)} ${data.likes === 1 ? 'like' : 'likes'} along the way.` : undefined });
-    if (data.topPost) {
+    // (One with no picture and no words has nothing to show: its slide would be a lone quote mark.)
+    if (data.topPost && (data.topPost.thumbnailUrl || data.topPost.imageUrl || data.topPost.body.trim())) {
       const post = data.topPost;
       const cover = post.thumbnailUrl || post.imageUrl;
       const likes = `${post.likedBy.length} ${post.likedBy.length === 1 ? 'like' : 'likes'}`;

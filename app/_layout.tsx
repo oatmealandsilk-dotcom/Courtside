@@ -42,6 +42,7 @@ import { useBarTint } from '@/lib/barTint';
 import { LaunchFade, LaunchMark, launchGround, useLaunchDark } from '@/components/LaunchMark';
 import { NEW_LAUNCH_LIGHT, NEW_SPLASH } from '@/lib/splashLook';
 import { installCrashReporting, reportError } from '@/lib/crashReporting';
+import { dropWebLoader } from '@/lib/webLoader';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { SignOutCurtainHost } from '@/components/SignOutCurtain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
@@ -72,6 +73,9 @@ listenToVolumeKeys();
  */
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   useEffect(() => { void reportError(error, { fatal: true, where: 'screen' }); }, [error]);
+  // The website's opening cover lies over everything and is taken away by the app, which has just stopped: without this
+  // a page that breaks as it opens stayed under the logo, its Try again out of reach.
+  useEffect(() => { dropWebLoader(); }, []);
   // No boxes: the same words at the left, no mark on top, Try again in ink. A page that states one
   // thing, placed as PlainPage places one (its top a third of the way down the free height): the same headline,
   // margin and button as "Could not load your account", its sibling page. Drawn with plain styles: this page

@@ -7,7 +7,7 @@ import { LayoutAnimationConfig } from 'react-native-reanimated';
 import { MenuSheet, type MenuSheetItem } from '@/components/MenuSheet';
 import { Bone, Breathing } from '@/components/Skeleton';
 import { Tappable } from '@/components/Tappable';
-import { EmptyState, Screen } from '@/components/ui';
+import { Button, EmptyState, Screen } from '@/components/ui';
 import { statusLabel, usePaidBooking } from '@/features/coaching/bookings';
 import { useMessageReady } from '@/features/messages/useMessageReady';
 import { afterReport } from '@/features/moderation/reportThanks';
@@ -95,7 +95,7 @@ export function CoachPage() {
 
   const first = firstOf(user.name, user.name);
   const owner = me === coach.userId;
-  // Blocked: no way to reach them from here, only the profile's own line saying so (••• still has Unblock).
+  // Blocked: no way to reach them from here, only the profile's own line saying so and Unblock (booking them waits for that too).
   const blocked = blockedIds.includes(user.id);
   const mine = coachingRequests
     .filter((r) => r.coachId === coach.id && r.userId === me && r.status !== 'awaiting-payment')
@@ -151,10 +151,14 @@ export function CoachPage() {
         {owner
           ? <View style={styles.own}><LinkRow title={coach.listed ? 'This is your page, as players see it' : 'Only you can see this until you list it'} line="Edit it in your studio" href="/coach-studio" /></View>
           : blocked ? (
-            <View style={styles.blockedBox}>
-              <Ionicons name="ban-outline" size={18} color={colors.danger} />
-              <Text style={styles.blockedText}>You have blocked {first}. They cannot see your posts or message you.</Text>
-            </View>
+            <>
+              <View style={styles.blockedBox}>
+                <Ionicons name="ban-outline" size={18} color={colors.danger} />
+                <Text style={styles.blockedText}>You blocked {first}. They can’t see your posts or message you.</Text>
+              </View>
+              {/* The way back, where the two buttons were, as on a player's profile. */}
+              <Button label="Unblock" variant="secondary" onPress={() => actions.toggleBlock(user.id)} full style={styles.unblock} />
+            </>
           )
           : <Pair first={first} onAsk={() => router.push('/ask-coach')} onMessage={() => { void message(); }} messaging={openingChat} />}
         {answer ? <Answered first={first} answer={answer} /> : null}
@@ -172,7 +176,7 @@ export function CoachPage() {
             ))}
           </>
         ) : null}
-        {owner || paid ? <Booking coach={coach} first={first} owner={owner} paid={paid} /> : null}
+        {owner || (paid && !blocked) ? <Booking coach={coach} first={first} owner={owner} paid={paid} /> : null}
         <Results results={coachResults.filter((r) => r.coachId === coach.id)} owner={owner} />
         <Reviews coachId={coach.id} first={first} reviews={reviews} canReview={canReview} rateRef={canReview ? rateRow : undefined} />
         {more.length ? (
@@ -226,6 +230,7 @@ const styleDefinitions = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm, alignSelf: 'stretch', marginTop: spacing.lg,
     padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.bgElevated,
   },
+  unblock: { marginTop: spacing.md },
   blockedText: { ...typography.small, color: colors.textMuted, flex: 1, lineHeight: 19 },
   background: { gap: spacing.xs, marginTop: spacing.sm },
   line: { ...font('400'), fontSize: 15, lineHeight: 21, color: colors.text },
