@@ -83,7 +83,7 @@ function Sheet({ coach, page, start, offer }: { coach: Coach; page: LessonPage; 
     // Reminders are phone alerts (remind_lessons), so none on the website, nor for a lesson about to come round.
     const reminded = Platform.OS !== 'web' && Date.parse(start) - Date.now() > 26 * 3_600_000;
     // The lesson itself opens: adding it to a calendar, a message and cancelling are all there.
-    showToast({ title: 'Lesson booked', body: reminded ? `${first} knows. You’ll get a reminder the day before.` : `${first} knows. Add it to your calendar so you don’t forget.`, icon: 'checkmark-circle-outline' });
+    showToast({ title: 'Lesson booked', body: reminded ? `${first} knows. You’ll get a reminder before it.` : `${first} knows. Add it to your calendar so you don’t forget.`, icon: 'checkmark-circle-outline' });
     router.push({ pathname: '/lesson', params: { id } });
   };
 

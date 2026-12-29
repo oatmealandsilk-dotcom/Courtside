@@ -4814,8 +4814,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       hitRequests: s.hitRequests.filter((h) => h.authorId === me),
       coachQuestions: s.coachQuestions.filter((q) => q.authorId === me),
       sessionTags: s.sessionTags.filter((t) => t.taggerId === me),
-      lessons: Array.isArray(s.lessons) ? s.lessons : [],
-      lessonHours: s.lessonSetup,
+      // Not read yet: left out, never "none".
+      ...(Array.isArray(s.lessons) ? { lessons: s.lessons, lessonHours: s.lessonSetup } : {}),
       blocked: s.blockedIds,
       muted: s.mutedIds,
       hiddenWords: s.hiddenWords,
