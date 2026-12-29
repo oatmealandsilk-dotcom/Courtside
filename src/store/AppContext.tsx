@@ -7476,6 +7476,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         // A photo or video on this phone goes up first, on the upload strip, and the thread is saved with its web
         // address (as a reply's: addAnswer). One that does not upload: the thread still goes up without it, and says so.
         const local = question.media && isLocalMedia(question.media.url) ? question.media : null;
+        // Said once the thread itself is up: one that does not post either keeps its photo or video (below).
+        let withoutIt = false;
         const hosting: Promise<Question> = !local ? Promise.resolve(question) : (async () => {
           startUpload(question.id, local.kind === 'video' ? 'Uploading your video' : 'Uploading your photo', local.thumb, undefined, 'thread');
           try {
@@ -7489,28 +7491,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
             finishUpload(question.id, false, e instanceof Error ? e.message : undefined);
             if (!questionsDeleted.current.has(question.id)) {
               setState((prev) => ({ ...prev, questions: prev.questions.map((q) => (q.id === question.id ? { ...q, media: undefined } : q)) }));
-              showToast({ title: local.kind === 'video' ? 'Your video didn’t upload' : 'Your photo didn’t upload', body: 'Your thread was posted without it.', icon: 'alert-circle-outline' });
+              withoutIt = true;
             }
             return { ...question, media: undefined };
           }
         })();
         const saving = hosting.then((ready) => (questionsDeleted.current.has(question.id) ? 'failed' as const : remote.upsertQuestion(ready))).then((r) => {
-          // Refused for its words (migration 117): it comes down again (the toast says why).
-          if (r === 'blocked') { setState((prev) => ({ ...prev, questions: prev.questions.filter((q) => q.id !== question.id) })); return false; }
-          // Not saved for any other reason (offline, say): it comes down too, with its
-          // "posted" note, rather than looking posted and vanishing on the next open.
-          if (r === 'failed') {
+          // Refused for its words (migration 117; the toast says why), or not saved for any other
+          // reason (offline, say): it comes down again, with its "posted" note, rather than
+          // looking posted and vanishing on the next open.
+          if (r === 'blocked' || r === 'failed') {
             setState((prev) => ({
               ...prev,
               questions: prev.questions.filter((q) => q.id !== question.id),
               notifications: prev.notifications.filter((n) => !(n.kind === 'posted' && n.targetId === question.id)),
             }));
-            if (questionsDeleted.current.has(question.id)) return false;
-            // What was typed is kept: "Post again" opens Ask the room with it filled in.
-            keepUnsentThread({ title: question.title, body: question.body, topic: question.topic, poll: options && options.length >= 2 ? options : undefined });
-            showToast({ title: 'Your thread didn’t post', body: 'Your words are kept. Check your connection, then post it again.', icon: 'alert-circle-outline', action: { label: 'Post again', onPress: () => router.push('/ask') } });
+            if (questionsDeleted.current.has(question.id) || stateRef.current.currentUserId !== me) return false;
+            // What was typed, and its photo or video, is kept: Ask the room opens with it filled in ("Post again" goes there).
+            keepUnsentThread({ title: question.title, body: question.body, topic: question.topic, poll: options && options.length >= 2 ? options : undefined, media: question.media });
+            if (r === 'failed') showToast({ title: 'Your thread didn’t post', body: 'Your words are kept. Check your connection, then post it again.', icon: 'alert-circle-outline', action: { label: 'Post again', onPress: () => router.push('/ask') } });
             return false;
           }
+          if (withoutIt && !questionsDeleted.current.has(question.id)) showToast({ title: local?.kind === 'video' ? 'Your video didn’t upload' : 'Your photo didn’t upload', body: 'Your thread was posted without it.', icon: 'alert-circle-outline' });
           if (question.poll && !questionsDeleted.current.has(question.id)) {
             // The poll is a save of its own. One that didn't take is tried once more; still not, it comes off your screen
             // too (you never see a poll nobody else has) and you are told. Refused for its words: off as well (the words
