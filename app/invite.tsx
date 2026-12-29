@@ -145,7 +145,7 @@ export default function Invite() {
   const code = shortCode ?? currentUser?.handle ?? '';
   const copyCode = async () => {
     if (!code) return;
-    if (!(await copyLink(code))) return;
+    if (!(await copyLink(code))) { showToast({ title: `Your code is ${code}`, icon: 'link-outline' }); return; }
     haptics.tap();
     setCopiedCode(true);
     clearTimeout(copiedCodeTimer.current);

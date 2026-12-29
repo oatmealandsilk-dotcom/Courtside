@@ -8,7 +8,8 @@ import { useApp } from '@/store/AppContext';
  * simply not loaded yet.
  */
 export function useStillLoading(): boolean {
-  const { ready, remoteLoaded, currentUserId } = useApp();
-  if (!ready) return true;
+  const { ready, authResolved, remoteLoaded, currentUserId } = useApp();
+  // `ready` alone comes a moment before the app knows who is signed in.
+  if (!ready || !authResolved) return true;
   return isSupabaseConfigured && !!currentUserId && !remoteLoaded;
 }

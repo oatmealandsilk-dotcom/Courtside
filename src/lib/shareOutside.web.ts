@@ -1,5 +1,3 @@
-import * as Clipboard from 'expo-clipboard';
-
 /**
  * The browser's share sheet where there is one, else the link copied.
  * Resolves with a note to show ('' for none), or null when the share sheet
@@ -15,9 +13,18 @@ export async function shareOutside(title: string, url: string): Promise<string |
   return `Share this link: ${url}`;
 }
 
-/** The link on the clipboard (the browser's own, or its older way where that one is refused). Resolves true once it is there. */
+/**
+ * The link on the clipboard (the browser's own way, or its older one where that is refused). Resolves true only once
+ * it is there. (Not expo-clipboard: its older way says yes even when the browser said no.)
+ */
 export async function copyLink(url: string): Promise<boolean> {
-  try { return await Clipboard.setStringAsync(url); } catch { return false; }
+  try { await navigator.clipboard.writeText(url); return true; } catch { /* missing or refused: the older way */ }
+  const box = document.createElement('textarea');
+  box.value = url;
+  box.readOnly = true;
+  box.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px';
+  document.body.appendChild(box);
+  try { box.select(); box.setSelectionRange(0, url.length); return document.execCommand('copy'); } catch { return false; } finally { box.remove(); }
 }
 
 /** WhatsApp's web link with the words ready to send, in a new tab (a phone's browser hands it to the app). */

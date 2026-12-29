@@ -54,14 +54,16 @@ type LineName = 'when' | 'where' | 'game' | 'level' | 'note';
  */
 export default function EditHit() {
   const { id } = useLocalSearchParams<{ id?: string }>();
-  const { hitRequests, currentUserId } = useApp();
+  const { hitRequests, currentUserId, error } = useApp();
   // The hit as the sheet opened: a refresh while you edit never moves what you are changing.
   const live = hitRequests.find((h) => h.id === id);
   const opened = useRef<HitRequest | undefined>(undefined);
   if (!opened.current && live && canEditHit(live, currentUserId)) opened.current = live;
   // Someone else's, over or called off (an old link): nothing to change here. Before the hits are in, it waits.
   const coming = useStillLoading();
-  const gone = !opened.current && !coming && (!currentUserId || hitRequests.length > 0);
+  const gone = !opened.current && !coming && (!currentUserId || hitRequests.length > 0)
+    // No connection: a saved copy that already says it isn't yours to change, or nothing to wait for.
+    || (!opened.current && !!currentUserId && (!!live || !!error));
   useEffect(() => { if (gone) goBack('/discuss'); }, [gone]);
   return opened.current ? <EditSheet hit={opened.current} inIt={joinedCount(live ?? opened.current)} /> : null;
 }
