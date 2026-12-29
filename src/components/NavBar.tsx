@@ -3,7 +3,7 @@ import { remapFor, themes, useThemedStyles, type ThemeName } from '@/theme/Theme
 import { activeFade, FadeCopy, FadeSpot, type FadeLayer } from '@/theme/ThemeFade';
 import { BrandMark } from './BrandMark';
 import React from 'react';
-import { PixelRatio, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { PixelRatio, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { interpolate, runOnJS, useAnimatedReaction, useAnimatedStyle } from 'react-native-reanimated';
 import { Animated as RNAnimated } from 'react-native';
 import { BAR_TUCK, barCompact, DUCK } from '@/features/navigation/barShrink';
@@ -97,11 +97,6 @@ interface NavItem {
  * Home that isn't where you start reads as wrong. A play icon, not a house,
  * because it is the clips.
  */
-/** The side menu whole, a visitor's extra row with it: in a window shorter than this its rows close up. */
-const SIDEBAR_FULL_H = 570;
-/** And in one shorter than this, the icons-only menu leaves the mark out (a phone on its side, under Safari's bars). */
-const SIDEBAR_MARK_H = 370;
-
 const ITEMS: NavItem[] = [
   { route: 'discuss', label: 'Community', icon: 'people-outline', activeIcon: 'people' },
   // On the iPhone with communityMapLook's DISCOVER (Nov 28, owner: "Discover tab and full screen map"): Discover, a
@@ -127,7 +122,7 @@ export function useNavBarPrepare() {
  */
 export const NavBar = React.memo(function NavBar({ state, navigation, feedUnder = true, tabsUnder = true }: NavBarProps) {
   const styles = useThemedStyles(styleDefinitions);
-  const { isPhone, isCompactSidebar, height: windowHeight } = useResponsive();
+  const { isPhone, isCompactSidebar } = useResponsive();
   const { conversations, notifications, detectedActivities, currentUserId, currentUser, blockedIds, isGuest } = useApp();
   // Chats with something new, not messages (Instagram's count); a muted chat never counts.
   const unread = unreadChatCount(conversations, currentUserId, blockedIds);
@@ -401,25 +396,19 @@ export const NavBar = React.memo(function NavBar({ state, navigation, feedUnder 
   }
 
   const compact = isCompactSidebar;
-  // A window too short for the whole menu (a phone turned on its side): its rows close up so that Messages and Create, the
-  // last two, are still on it. The shortest leave the mark out as well.
-  const short = windowHeight < SIDEBAR_FULL_H;
-  const noMark = compact && windowHeight < SIDEBAR_MARK_H;
-  const menuRows = ITEMS.length + 4 + (isGuest ? 1 : 0);
-  const shortRow = short
-    ? { height: Math.max(30, Math.min(51, Math.floor((windowHeight - insets.top - insets.bottom - spacing.md * 2 - (noMark ? 0 : 34 + spacing.sm)) / menuRows))), paddingVertical: 0 }
-    : null;
 
   return (
     <View
       importantForAccessibility={hideFromReader}
       style={[
         styles.sidebar,
-        { width: compact ? LAYOUT.sidebarCompact : LAYOUT.sidebar, paddingTop: insets.top + spacing.xl },
-        short && { paddingTop: insets.top + spacing.md, paddingBottom: insets.bottom + spacing.md },
+        { width: compact ? LAYOUT.sidebarCompact : LAYOUT.sidebar },
       ]}
     >
-      <View style={[styles.brandRow, compact && styles.brandRowCompact, short && styles.brandRowShort, noMark && styles.brandRowGone]}>
+      {/* In a window too short for all of it (a phone turned on its side) the menu keeps its size and scrolls (Dec 29,
+          Robert picked this over closer, tighter rows), so Messages and Create, the last two, can be reached. */}
+      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.sidebarScroll, { paddingTop: insets.top + spacing.xl }]}>
+      <View style={[styles.brandRow, compact && styles.brandRowCompact]}>
         {compact ? (
           <BrandMark size={34} />
         ) : (
@@ -427,7 +416,7 @@ export const NavBar = React.memo(function NavBar({ state, navigation, feedUnder 
         )}
       </View>
 
-      <View style={[styles.sidebarItems, short && styles.sidebarItemsShort]}>
+      <View style={styles.sidebarItems}>
         {ITEMS.map((item) => {
           // On Search, Notifications or Messages, that row is the lit one, not the tab you came from.
           const active = item.route === activeRoute && !extra;
@@ -441,7 +430,7 @@ export const NavBar = React.memo(function NavBar({ state, navigation, feedUnder 
               accessibilityLabel={item.label}
               style={({ pressed }) => [
                 styles.sidebarItem,
-                compact && styles.sidebarItemCompact, shortRow,
+                compact && styles.sidebarItemCompact,
                 active && styles.sidebarItemActive,
                 pressed && { backgroundColor: colors.surfaceAlt },
               ]}
@@ -467,7 +456,7 @@ export const NavBar = React.memo(function NavBar({ state, navigation, feedUnder 
           accessibilityState={{ selected: extra === 'search' }}
           style={({ pressed }) => [
             styles.sidebarItem,
-            compact && styles.sidebarItemCompact, shortRow,
+            compact && styles.sidebarItemCompact,
             extra === 'search' && styles.sidebarItemActive,
             pressed && { backgroundColor: colors.surfaceAlt },
           ]}
@@ -483,7 +472,7 @@ export const NavBar = React.memo(function NavBar({ state, navigation, feedUnder 
           accessibilityState={{ selected: extra === 'notifications' }}
           style={({ pressed }) => [
             styles.sidebarItem,
-            compact && styles.sidebarItemCompact, shortRow,
+            compact && styles.sidebarItemCompact,
             extra === 'notifications' && styles.sidebarItemActive,
             pressed && { backgroundColor: colors.surfaceAlt },
           ]}
@@ -507,7 +496,7 @@ export const NavBar = React.memo(function NavBar({ state, navigation, feedUnder 
           accessibilityState={{ selected: extra === 'messages' }}
           style={({ pressed }) => [
             styles.sidebarItem,
-            compact && styles.sidebarItemCompact, shortRow,
+            compact && styles.sidebarItemCompact,
             extra === 'messages' && styles.sidebarItemActive,
             pressed && { backgroundColor: colors.surfaceAlt },
           ]}
@@ -531,7 +520,7 @@ export const NavBar = React.memo(function NavBar({ state, navigation, feedUnder 
           accessibilityHint="Session, clip, post or thread"
           style={({ pressed }) => [
             styles.sidebarItem,
-            compact && styles.sidebarItemCompact, shortRow,
+            compact && styles.sidebarItemCompact,
             pressed && { backgroundColor: colors.surfaceAlt },
           ]}
         >
@@ -547,7 +536,7 @@ export const NavBar = React.memo(function NavBar({ state, navigation, feedUnder 
               onPress={() => router.push({ pathname: '/sign-in', params: { mode: 'create' } })}
               accessibilityRole="button"
               accessibilityLabel="Join CourtSide"
-              style={({ pressed }) => [styles.sidebarItem, styles.sidebarItemCompact, shortRow, pressed && { backgroundColor: colors.surfaceAlt }]}
+              style={({ pressed }) => [styles.sidebarItem, styles.sidebarItemCompact, pressed && { backgroundColor: colors.surfaceAlt }]}
             >
               <Ionicons name="person-add-outline" size={22} color={colors.brand} />
             </Pressable>
@@ -560,9 +549,10 @@ export const NavBar = React.memo(function NavBar({ state, navigation, feedUnder 
         ) : null}
       </View>
 
-      {compact || short ? null : (
+      {compact ? null : (
         <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.sidebarFootnote}>Early access</Text>
       )}
+      </ScrollView>
     </View>
   );
 });
@@ -651,16 +641,12 @@ const styleDefinitions = StyleSheet.create({
     backgroundColor: colors.bg,
     borderRightWidth: StyleSheet.hairlineWidth,
     borderRightColor: colors.border,
-    paddingHorizontal: spacing.md,
-    paddingBottom: spacing.xl,
   },
+  sidebarScroll: { flexGrow: 1, paddingHorizontal: spacing.md, paddingBottom: spacing.xl },
   brandRow: { paddingHorizontal: spacing.md, paddingBottom: spacing.xxl },
   brandRowCompact: { paddingHorizontal: 0, alignItems: 'center' },
-  brandRowShort: { paddingBottom: spacing.sm },
-  brandRowGone: { display: 'none' },
   wordmark: { ...typography.title, ...wordmarkFont('500'), fontSize: 23, color: colors.text, letterSpacing: -0.8 },
-  sidebarItems: { flex: 1, gap: spacing.xs },
-  sidebarItemsShort: { gap: 0 },
+  sidebarItems: { flexGrow: 1, gap: spacing.xs },
   sidebarItem: {
     flexDirection: 'row',
     alignItems: 'center',
