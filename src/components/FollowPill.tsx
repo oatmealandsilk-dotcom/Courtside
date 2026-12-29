@@ -1,5 +1,5 @@
 import React, { startTransition, use, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { NavigationContext } from 'expo-router/build/react-navigation/core/NavigationContext';
 import Animated, { Easing, interpolateColor, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -184,6 +184,8 @@ type FollowPillProps = { following: boolean; onPress: () => void; small?: boolea
  */
 export function FollowPillAs({ stored, onPress, small = false, name, userId, wide = false, soft = false, ink = false, back = false }: Omit<FollowPillProps, 'following'> & { stored: FollowShown }) {
   useTheme();
+  // The smallest phones (320 wide): a list's pill gives a little of its width to the name beside it, and its tick with it.
+  const narrow = useWindowDimensions().width < 350 && small && !wide;
   // On the tap itself, with taps answering sooner (useQuickFollow); otherwise exactly what the app says.
   // The app's redraw for it waits until the colour fade below has played.
   const quick = useQuickFollow(stored, userId, onPress, FADE_MS + SETTLE_PAD_MS);
@@ -224,9 +226,9 @@ export function FollowPillAs({ stored, onPress, small = false, name, userId, wid
 
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ selected: filled }} accessibilityLabel={`${said}${name ? ` ${name}` : ''}`} onPress={press} hitSlop={6} style={wide ? styles.wide : undefined}>
-      <Animated.View style={[styles.pill, small && styles.small, wide && styles.wide, pill]}>
+      <Animated.View style={[styles.pill, small && styles.small, narrow && styles.narrow, wide && styles.wide, pill]}>
         {soft ? null : <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, wash]}><BrandWash radius={buttonShape.smallRadius} curve /></Animated.View>}
-        {filled ? <Ionicons name="checkmark" size={14} color={colors.text} /> : null}
+        {filled && !narrow ? <Ionicons name="checkmark" size={14} color={colors.text} /> : null}
         <Animated.Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.text, small && styles.textSmall, label]}>{said}</Animated.Text>
       </Animated.View>
     </Pressable>
@@ -370,6 +372,7 @@ const styles = StyleSheet.create({
   // Instagram's shape (Oct 22): a compact rounded rectangle with Apple's smooth corner.
   pill: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, width: 116, minHeight: buttonShape.smallHeight, paddingVertical: 6, paddingHorizontal: 10, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, borderWidth: 1 },
   small: { width: 104, minHeight: 32, paddingVertical: 5, paddingHorizontal: 8 },
+  narrow: { width: 86, paddingHorizontal: 4 },
   wide: { alignSelf: 'stretch', width: 'auto' },
   text: { ...typography.smallStrong, fontSize: 14 },
   textSmall: { fontSize: 13 },
