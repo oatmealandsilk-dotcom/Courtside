@@ -139,16 +139,20 @@ export function TapPick({ count, title, startAt, system, rating, picked, years, 
   const isMine = (s: System, n: number) => picked && system === s && Math.abs(rating - n) < 1e-9;
   // A number above the line stays on the page, to say what others see of it (ratingProof) before going on.
   const held = at === 'level' && way !== 'words' && picked && system === way && needsProof(system, rating) && (way === 'NTRP' || whole === Math.floor(rating));
-  const give = (s: System, n: number) => { if (early()) return; tap(); onSystem(s); onRating(n); if (needsProof(s, n)) drop(); else then(() => show('years')); };
+  // The note coming or going moves the numbers, so each change lets a double tap's second half go (freshAt).
+  const give = (s: System, n: number) => { if (early()) return; freshAt.current = Date.now(); tap(); onSystem(s); onRating(n); if (needsProof(s, n)) drop(); else then(() => show('years')); };
   const openWhole = (n: number | null) => { if (early()) return; tap(); drop(); freshAt.current = Date.now(); setWhole(n); };
-  const turnTo = (next: Way) => { if (next === way) return; tap(); drop(); setWhole(null); setWay(next); };
+  const turnTo = (next: Way) => { if (next === way) return; tap(); drop(); freshAt.current = Date.now(); setWhole(null); setWay(next); };
   const cells: Cell[] = way === 'NTRP'
     ? NTRPS.map((n) => ({ key: `n${n}`, text: n.toFixed(1), label: `NTRP ${n.toFixed(1)}`, on: isMine('NTRP', n), pick: () => give('NTRP', n) }))
     : whole === null
       ? UTRS.map((n) => ({ key: `u${n}`, text: String(n), label: `UTR ${n}`, on: picked && system === 'UTR' && Math.floor(rating) === n, pick: () => openWhole(n) }))
       : tenthsOf(whole).map((n) => ({ key: `t${n}`, text: n.toFixed(1), label: `UTR ${n.toFixed(1)}`, on: isMine('UTR', n), pick: () => give('UTR', n) }));
+  // On a short screen the note and Continue start below the edge: the page moves down to them.
+  const scroller = useRef<ScrollView>(null);
+  useEffect(() => { if (!held) return; const t = setTimeout(() => scroller.current?.scrollToEnd({ animated: !still }), 60); return () => clearTimeout(t); }, [held, still]);
   const rise = (i: number) => (still ? undefined : FadeInDown.delay(60 + i * 55).duration(420).easing(EASE_OUT));
-  const back = () => { drop(); if (at === 'level' && whole !== null) setWhole(null); else if (at === 'years') show('level'); else onBack(); };
+  const back = () => { drop(); if (at === 'level' && whole !== null) { freshAt.current = Date.now(); setWhole(null); } else if (at === 'years') show('level'); else onBack(); };
   useAndroidBack(() => { back(); return true; }, useOnCourt());
   const rows = at === 'level'
     ? LEVELS.map((l, i) => ({ key: l.name, name: l.name, line: l.line as string | undefined, on: i === level, pick: () => { if (early()) return; tap(); onSystem('NTRP'); onRating(l.rating); then(() => show('years')); } }))
@@ -160,7 +164,7 @@ export function TapPick({ count, title, startAt, system, rating, picked, years, 
         <LinearGradient colors={['rgba(16,34,25,0.34)', 'rgba(16,34,25,0)']} style={styles.shadeTop} />
         <LinearGradient colors={['rgba(16,34,25,0)', 'rgba(16,34,25,0.7)', 'rgba(16,34,25,0.92)']} locations={[0, 0.38, 1]} style={styles.shadeFoot} />
       </View>
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }} bounces={false} showsVerticalScrollIndicator={false}>
+      <ScrollView ref={scroller} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }} bounces={false} showsVerticalScrollIndicator={false}>
         <Animated.View key={at} style={[styles.column, words, { paddingTop: space.header + 60, paddingBottom: plainFoot(space.footer - spacing.md) }]}>
           <Animated.View entering={rise(0)}>
             <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>{at === 'level' ? title : 'How long have you played?'}</Text>
