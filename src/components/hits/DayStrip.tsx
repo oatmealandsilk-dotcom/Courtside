@@ -49,7 +49,7 @@ export function DayStrip({ days, day, onDay }: { days: DayItem[]; day: number; o
             onPress={() => { if (!on) { haptics.untap(); onDay(i); } }}
             style={({ pressed }) => [styles.day, on && styles.on, pressed && !on && styles.dim]}>
             <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={[styles.top, on && styles.topOn]}>{d.top}</Text>
-            <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.date}>{d.date}</Text>
+            <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.date, on && styles.dateOn]}>{d.date}</Text>
           </Pressable>
         );
       })}
@@ -61,11 +61,12 @@ const styleDefinitions = StyleSheet.create({
   // To the open line's edges, so a day cut off at the side says there are more.
   strip: { marginHorizontal: -spacing.sm, flexGrow: 0 },
   row: { gap: GAP, paddingHorizontal: spacing.sm },
-  day: { width: DAY_W, minHeight: 66, paddingVertical: 9, gap: 2, borderRadius: corner(14), borderWidth: 1.5, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
-  // Chosen, as everywhere on the sheet: the brand's pale tint and a ring in the brand.
-  on: { backgroundColor: colors.brandDim, borderColor: colors.brand },
+  day: { width: DAY_W, minHeight: 66, paddingVertical: 9, gap: 2, borderRadius: corner(14), borderWidth: 1.5, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
+  // Chosen: solid ink, as the sheet is black and white (Dec 28).
+  on: { backgroundColor: colors.text, borderColor: colors.text },
   dim: { opacity: PRESS_DIM },
   top: { fontSize: 12, lineHeight: 16, ...font('500'), color: colors.textMuted },
-  topOn: { color: colors.text },
+  topOn: { color: colors.bg },
+  dateOn: { color: colors.bg },
   date: { fontSize: 19, lineHeight: 24, ...font('500'), letterSpacing: -0.3, color: colors.text, fontVariant: ['tabular-nums'] },
 });

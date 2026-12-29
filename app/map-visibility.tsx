@@ -521,7 +521,7 @@ function ManageSheet() {
  * Up to hit's end, said once under the two answers in Settings → Privacy: at 10pm, or 2 hours after a tap from 8pm on
  * (checkInEnds), and Turn off hides you at once.
  */
-const ENDS_BY_ITSELF = 'It ends by itself at 10pm (after 2 hours if you tap from 8pm). Tap Turn off to hide at once.';
+const ENDS_BY_ITSELF = 'It ends by itself at 10:00pm (after 2 hours if you tap from 8:00pm). Tap Turn off to hide at once.';
 
 /** The card's inner side margin: the faces, the words and both buttons share this one left edge. */
 const CARD_PAD = spacing.lg + spacing.xs;

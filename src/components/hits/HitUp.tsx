@@ -1,0 +1,55 @@
+import React, { useEffect } from 'react';
+import { AccessibilityInfo, Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
+
+import { Avatar } from '@/components/ui';
+import type { User } from '@/data/types';
+import { TextScale, colors, font, spacing, typography } from '@/theme';
+import { useThemedStyles } from '@/theme/ThemeProvider';
+
+/** How long it stays before the sheet goes by itself (a tap goes sooner). */
+export const HIT_UP_MS = 1700;
+/** The seats come in one after the other. */
+const SEAT_MS = 60;
+
+/**
+ * The hit went up: the time and court stay where they were on the form and everything under them gives way to "Your hit is
+ * up" and who it went to (Dec 28, owner: "I want to feel like a rewarding experience a little bit … crazy rewarding" but
+ * not "homework"; then, of a tick in a disc and dashed seats: "seems too AI"). Nothing bounces, no confetti.
+ */
+export function HitUp({ me, invited, waits, spots, when, where, lead = 0, onDone }: { me?: User | null; /** The people the server really invited. */ invited: User[]; /** Somebody can join: false when it is for invites only and none went. */ waits: boolean; spots: number; when: string; where: string; /** Room for the court photo over it (useCourtTop). */ lead?: number; onDone: () => void }) {
+  const styles = useThemedStyles(styleDefinitions);
+  const coming = invited.slice(0, spots);
+  const names = coming.map((u) => u.name.split(' ')[0]);
+  const who = names.length > 2 ? `${names[0]} and ${names.length - 1} others` : names.join(' and ');
+  const line = coming.length ? `We’ll tell you when ${who} ${names.length === 1 ? 'answers' : 'answer'}.` : 'We’ll tell you when someone’s in.';
+  useEffect(() => { AccessibilityInfo.announceForAccessibility(`Your hit is up. ${when}. ${where}.`); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const seat = (i: number) => FadeIn.duration(240).delay(260 + i * SEAT_MS);
+  return (
+    <Animated.View entering={FadeIn.duration(220)} style={styles.cover}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Your hit is up. ${when}. ${where}. Close`} onPress={onDone} style={[styles.page, { paddingTop: lead + 10 }]}>
+        <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.when}>{when.replace(' at ', ', ')}</Text>
+        <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={2} style={styles.where}>{where}</Text>
+        <Animated.View entering={FadeInDown.duration(320).delay(140)} style={styles.up}>
+          <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>Your hit is up.</Text>
+          {waits ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.line}>{line}</Text> : null}
+        </Animated.View>
+        <View style={styles.seats}>
+          {[...(me ? [me] : []), ...coming].map((u, i) => <Animated.View key={u.id} entering={seat(i)}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={52} grey /></Animated.View>)}
+        </View>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
+const styleDefinitions = StyleSheet.create({
+  cover: { ...StyleSheet.absoluteFill, backgroundColor: colors.bg, zIndex: 2 },
+  page: { flex: 1, paddingHorizontal: spacing.lg },
+  // As on the form (HitForm1's Line), so they don't move.
+  when: { ...font('700'), fontSize: 30, lineHeight: 36, letterSpacing: -1.2, color: colors.text },
+  where: { ...typography.body, fontSize: 17, lineHeight: 22, letterSpacing: -0.3, color: colors.textMuted, marginTop: 16 },
+  up: { marginTop: spacing.xxl, gap: 4 },
+  title: { ...font('500'), fontSize: 28, lineHeight: 34, letterSpacing: -0.9, color: colors.text },
+  line: { ...typography.body, fontSize: 16, lineHeight: 22, color: colors.textMuted },
+  seats: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.lg },
+});
