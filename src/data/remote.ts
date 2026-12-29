@@ -3852,6 +3852,7 @@ export const remote = {
    * What was reported, as it stands: a post or hit (removed or not: admins
    * can see removed ones), or the words of a thread, reply, comment or coach
    * question or reply, and why it was taken down. Null when it is gone.
+   * Rejects when it could not be read, so the screen never says "gone" for that.
    */
   async fetchReportedItem(kind: ReportedItemKind, id: ID): Promise<ReportedItem | null> {
     // An open hit's own read rules have no exception for admins (a teen's,
@@ -3867,8 +3868,29 @@ export const remote = {
         return { body: words, removed: false };
       }
       // Before migration 126: whatever the admin's own read rules let through.
-      if (!missingFunction(error)) { fail('reported hit')(error); return null; }
+      if (!missingFunction(error)) { fail('reported hit')(error); throw new Error(error.message); }
     }
+    type Row = { title?: string | null; body?: string | null; caption?: string | null; image_url?: string | null; thumbnail_url?: string | null; note?: string | null; place?: { name?: unknown } | null; post_id?: string | null; story_id?: string | null; question_id?: string | null } & RemovedColumns;
+    const shown = (table: string, row: Row): ReportedItem => {
+      // An open hit has no words but its note, so its place goes with them.
+      const where = table === 'hit_requests' && typeof row.place?.name === 'string' ? `At ${row.place.name}` : null;
+      const words = [row.title, row.body ?? row.caption ?? row.note, where].filter((x): x is string => !!x && !!x.trim()).join(' · ');
+      const removed = removedOf(row);
+      // A comment, reply or coach reply opens where it sits: its post or Instant, its thread, its question.
+      const parentId = kind === 'comment' ? row.story_id ?? row.post_id ?? undefined : kind === 'answer' || kind === 'coach-reply' ? row.question_id ?? undefined : undefined;
+      const photos = table === 'posts' ? carouselOf(row as PostRow) : undefined;
+      return {
+        body: words, picture: media(row.thumbnail_url ?? row.image_url), removed: !!removed, ...(removed ? { reason: removed.reason } : {}),
+        ...(parentId ? { parentId } : {}), ...(table === 'story_comments' ? { onHit: true } : {}), ...(photos ? { photos } : {}),
+      };
+    };
+    // Everything else reported comes from one place on the server, which says so when it is gone.
+    if (kind !== 'hit-request') {
+      const { data, error } = await need().rpc('report_item_context', { p_kind: kind, p_id: id });
+      if (!error) return data && typeof data === 'object' ? shown(String((data as { source?: unknown }).source ?? ''), data as Row) : null;
+      if (!missingFunction(error)) { fail('reported item')(error); throw new Error(error.message); }
+    }
+    // A server without that yet: straight from the tables, where an empty answer is not proof that it is gone.
     const tables: Record<ReportedItemKind, string[]> = {
       post: ['posts'], hit: ['stories'], 'hit-request': ['hit_requests'], question: ['questions'], answer: ['answers'],
       // A comment is under a post or under a hit: whichever has it.
@@ -3878,21 +3900,9 @@ export const remote = {
     };
     for (const table of tables[kind]) {
       const { data, error } = await need().from(table).select('*').eq('id', id).maybeSingle();
-      if (error || !data) continue;
-      const row = data as { title?: string | null; body?: string | null; caption?: string | null; image_url?: string | null; thumbnail_url?: string | null; note?: string | null; place?: { name?: unknown } | null; post_id?: string | null; story_id?: string | null; question_id?: string | null } & RemovedColumns;
-      // An open hit has no words but its note, so its place goes with them.
-      const where = table === 'hit_requests' && typeof row.place?.name === 'string' ? `At ${row.place.name}` : null;
-      const words = [row.title, row.body ?? row.caption ?? row.note, where].filter((x): x is string => !!x && !!x.trim()).join(' · ');
-      const removed = removedOf(row);
-      // A comment, reply or coach reply opens where it sits: its post or Instant, its thread, its question.
-      const parentId = kind === 'comment' ? row.story_id ?? row.post_id ?? undefined : kind === 'answer' || kind === 'coach-reply' ? row.question_id ?? undefined : undefined;
-      const photos = table === 'posts' ? carouselOf(data as PostRow) : undefined;
-      return {
-        body: words, picture: media(row.thumbnail_url ?? row.image_url), removed: !!removed, ...(removed ? { reason: removed.reason } : {}),
-        ...(parentId ? { parentId } : {}), ...(table === 'story_comments' ? { onHit: true } : {}), ...(photos ? { photos } : {}),
-      };
+      if (!error && data) return shown(table, data as Row);
     }
-    return null;
+    throw new Error('not readable');
   },
   /**
    * A reported chat, for the admin's Reports screen: admins cannot read
