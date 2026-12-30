@@ -5832,7 +5832,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         // For a group alone, its people see it whether or not anyone was asked: it still repeats.
         unsent = !rest.forGroup && (!took || (!took.length && !saving && !includeGroups));
         if (rest.forGroup) {
-          if (!took) showToast({ title: 'Your hit is up, but the invites didn’t go', body: 'Your group can still see it and join.', icon: 'alert-circle-outline', href: popUp.hitUp(hit.id) });
+          if (took) setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hit.id ? { ...h, invitedIds: took } : h)) }));
+          else showToast({ title: 'Your hit is up, but the invites didn’t go', body: 'Your group can still see it and join.', icon: 'alert-circle-outline', href: popUp.hitUp(hit.id) });
         } else if (took && saving && !took.length) {
           // Nobody could be asked, so nothing is saved: a plain hit for everyone, as the server has it.
           setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hit.id ? { ...h, audience: undefined, savedUntil: undefined, savedFor: undefined, invitedIds: undefined } : h)) }));

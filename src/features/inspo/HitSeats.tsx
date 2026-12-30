@@ -156,21 +156,28 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
   const canAsk = canEditHit(hit, currentUserId);
   const [asking, setAsking] = useState(false);
   const [picked, setPicked] = useState<ID[]>([]);
-  // The list closed while the invites were still going: an answer of no is said in a note instead.
-  const listOpen = useRef(false);
-  listOpen.current = asking;
+  // Which opening of the list is up (0: none). Closed while its invites were still going, an answer of no is said in a note
+  // instead, and a list opened again since stays open.
+  const opening = useRef(0);
+  const openings = useRef(0);
+  const closeList = () => { opening.current = 0; setAsking(false); };
   const askSomeone = () => {
     haptics.tap();
     if (invitesOver(hit)) { router.push({ pathname: '/share', params: { kind: 'hit-request', id: hit.id } }); return; }
     setPicked([]);
+    openings.current += 1;
+    opening.current = openings.current;
     setAsking(true);
   };
   // A hit for one group asks only the people in it.
   const onlyIds = useMemo(() => (hit.forGroup ? feedGroups.find((g) => g.id === hit.forGroup?.id)?.members.map((m) => m.id) ?? NOBODY : undefined), [hit.forGroup, feedGroups]);
   const taken = new Map<ID, string>([...(hit.invitedIds ?? []).map((id): [ID, string] => [id, 'Already invited']), ...hit.joinedIds.map((id): [ID, string] => [id, 'Already in'])]);
   const sendInvites = async () => {
+    const from = opening.current;
     const failed = await tryInvites();
-    if (failed && !listOpen.current) showToast({ title: failed, icon: 'alert-circle-outline' });
+    const same = opening.current === from;
+    if (failed && !same) showToast({ title: failed, icon: 'alert-circle-outline' });
+    if (!failed && same) closeList();
     return failed;
   };
   const tryInvites = async (): Promise<string> => {
@@ -181,7 +188,6 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
       if (!took.length) return `${to.length === 1 ? names(to) : 'The people you picked'} can’t be invited to this hit.`;
       // It lands in your chat with each of them too, as when you schedule one.
       actions.shareToChats({ userIds: took }, { kind: 'hit-request', id: hit.id });
-      setAsking(false);
       showToast({ title: `${names(took)} invited`, body: took.length < to.length ? `${took.length} of ${to.length} were invited.` : undefined, icon: 'paper-plane-outline' });
       return '';
     } catch (e) {
@@ -395,7 +401,7 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
       ) : null}
       </PaneFade>
       {canAsk ? (
-        <InvitePlayersPage visible={asking} focus={false} onClose={() => setAsking(false)} picked={picked} onPicked={setPicked} first={NOBODY} today={daysAhead(dayMoment(hit.startsAt), new Date()) === 0} only={onlyIds}
+        <InvitePlayersPage visible={asking} focus={false} onClose={closeList} picked={picked} onPicked={setPicked} first={NOBODY} today={daysAhead(dayMoment(hit.startsAt), new Date()) === 0} only={onlyIds}
           asks={{ send: sendInvites, taken, line: !hit.forGroup && (!hit.audience || hit.audience === 'everyone' || hit.audience === 'save_spot') ? 'Open spots are saved for the players you invite, for up to 3 hours.' : undefined }} />
       ) : null}
     </View>

@@ -306,7 +306,7 @@ function InviteList({ focus, onClose, picked, onPicked, first, today, only, asks
       <SearchField ref={box} value={query} onChangeText={setQuery} placeholder="Search players" accessibilityLabel="Find players to invite" />
       {pickedUsers.length ? (
         <View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.chips}>
+          <ScrollView horizontal pointerEvents={sending ? 'none' : 'auto'} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.chips}>
             {pickedUsers.map((u) => (
               <Pressable key={u.id} accessibilityRole="button" accessibilityLabel={`Take ${u.name} out`} onPress={() => { void toggle(u); }} style={({ pressed }) => [styles.chip, pressed && styles.dim]}>
                 <View>

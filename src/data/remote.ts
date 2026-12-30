@@ -4579,7 +4579,8 @@ export const remote = {
       .gte('starts_at', new Date(Date.now() - 3_600_000).toISOString()).order('starts_at', { ascending: true }).limit(HITS_CAP);
     if (error) { fail('hits')(error); return null; }
     const hits = await withGroups(await withMyHits((data as HitRow[]).map(toHit), me));
-    if (!hits.some((h) => h.audience)) return hits;
+    // Your own hits always say who was asked, whoever they are for.
+    if (!hits.some((h) => h.audience || (!!me && h.authorId === me))) return hits;
     const invites = await hitInvitesQuery();
     return withInvites(hits, invites.error ? null : (invites.data as { hit_id: string; user_id: string }[]));
   },
