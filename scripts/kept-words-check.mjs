@@ -6,9 +6,10 @@
  *   node scripts/kept-words-check.mjs
  *
  * It runs the app's own file (turned into plain JavaScript in a temporary folder) over every way the app asks for a date,
- * a time or a number, in thirty languages and eight time zones, across nine years with both clock changes, then sorts
- * names, and checks what it leaves to the engine (no options, a date that is not one) and what makes it start again
- * (another time zone, coming back to the front). Exit code 0 is a pass, 1 a failure.
+ * a time or a number, in 28 languages and the default one, in eight time zones, across nine years with both clock
+ * changes, then sorts names, and checks what it leaves to the engine (no options, a date that is not one) and what makes
+ * it start again (another time zone, coming back to the front). It runs in Node, not in the iPhone app's own engine.
+ * Exit code 0 is a pass, 1 a failure.
  */
 import fs from 'node:fs';
 import os from 'node:os';
