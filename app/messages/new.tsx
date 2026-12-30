@@ -9,6 +9,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { PeopleSkeleton } from '@/components/Skeleton';
+import { StillComing } from '@/components/StillComing';
 import { Avatar, EmptyState, Screen } from '@/components/ui';
 import { brandBoxShadow } from '@/theme/fillMode';
 import { GROUP_CAP, GroupAvatar, chatPhoto, chatLockNote, groupLockNote, groupName, isGroupChat, named, othersIn } from '@/features/messages/groups';
@@ -18,18 +20,23 @@ import { isPastHitChat } from '@/features/hits/pastHits';
 import { chatHit, hitChatName } from '@/features/messages/hitChat';
 import { LockBadge, LockNote } from '@/features/messages/LockNote';
 import { GrowRoom } from '@/features/messages/ChatBits';
+import { holds, sought } from '@/features/search/words';
+import { useFindable } from '@/features/people/findable';
 import { useRestKey } from '@/components/ui/restMotion';
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { usePopUpFocus } from '@/lib/popUpFocus';
+import { useIsFocused } from '@/lib/useIsFocused';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import type { User } from '@/data/types';
-import { backToPage, goBack, isChatOf, nothingHalfWritten } from '@/lib/goBack';
+import { backToPage, goBack, isChatOf, nothingHalfWritten, useOnceInFront, useStillInFront } from '@/lib/goBack';
 import { useResponsive } from '@/lib/useResponsive';
-import { useApp, type GroupOutcome } from '@/store/AppContext';
+import { isSupabaseConfigured } from '@/lib/supabase';
+import { useApp, useReach, type GroupOutcome } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { buttonShape, colors, font, lift, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { corner, inputCorner } from '@/theme/look';
+import { cutWords } from '@/lib/cutWords';
 
 
 /**
@@ -112,7 +119,12 @@ export default function NewMessage() {
   const styles = useThemedStyles(styleDefinitions);
   const { isPhone } = useResponsive();
   const params = useLocalSearchParams<{ with?: string }>();
-  const { users, conversations, currentUserId, blockedIds, feedGroups, hitRequests, actions } = useApp();
+  const { users, conversations, currentUserId, feedGroups, hitRequests, ready, remoteLoaded, restComing, error, actions } = useApp();
+  // Opened by its address, the page is up before your people are: that is not nobody (sweep Dec 30).
+  const loaded = ready && (!currentUserId || !isSupabaseConfigured || remoteLoaded || !!error);
+  // Who can be offered: search's own rule (never you, anyone blocked either way, or a suspended account).
+  const { findable } = useFindable();
+  useReach();
   // On a phone the button keeps clear of the home strip, and rides up on the keyboard (the To box opens it).
   const insets = useSafeAreaInsets();
   const footerBottom = Math.max(spacing.xl, insets.bottom + spacing.sm);
@@ -120,8 +132,8 @@ export default function NewMessage() {
   const [query, setQuery] = useState('');
   // Instagram's way: tick people, then Chat (one) or Create group (two or more).
   const [picked, setPicked] = useState<string[]>(() => {
-    const first = params.with;
-    return first && first !== currentUserId && !blockedIds.includes(first) && users.some((u) => u.id === first) ? [first] : [];
+    const first = users.find((u) => u.id === params.with);
+    return findable(first) ? [first.id] : [];
   });
   const [title, setTitle] = useState('');
   // Why the last tap or Create group did not go through, until the picks change.
@@ -132,13 +144,13 @@ export default function NewMessage() {
   // so the locks shown are today's rather than from when the app opened.
   // Only people already known to be locked: nobody new is asked about here.
   useEffect(() => {
-    const locked = actions.lockedNow(users.filter((u) => u.id !== currentUserId && !blockedIds.includes(u.id)).map((u) => u.id));
+    const locked = actions.lockedNow(users.filter(findable).map((u) => u.id));
     if (locked.length) void actions.recheckFollows(locked);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const term = query.trim().replace(/^@/, '').toLowerCase();
+  const term = sought(query);
   const recent = [...conversations].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)).flatMap((c) => c.participantIds.filter((id) => id !== currentUserId));
   const matches = users
-    .filter((u) => u.id !== currentUserId && !blockedIds.includes(u.id) && `${u.name} ${u.handle}`.toLowerCase().includes(term))
+    .filter((u) => findable(u) && holds(`${u.name} ${u.handle}`, term))
     .sort((a, b) => (recent.includes(a.id) ? recent.indexOf(a.id) : 999) - (recent.includes(b.id) ? recent.indexOf(b.id) : 999))
     .slice(0, 50);
   // Your groups, newest first, found by their name or anyone in them. Only
@@ -149,7 +161,7 @@ export default function NewMessage() {
     // A hit's chat goes by its time and place, as in the inbox; one long over is under Past hits there, so only a search finds it here.
     .filter((c) => !!term || !isPastHitChat(c, hitRequests))
     .map((c) => { const hit = chatHit(c, hitRequests); return { conversation: c, hit, name: hit ? hitChatName(c, hit) : groupName(c, users, currentUserId), people: othersIn(c, users, currentUserId) }; })
-    .filter(({ name, people }) => !term || `${name} ${people.map((p) => `${p.name} ${p.handle}`).join(' ')}`.toLowerCase().includes(term))
+    .filter(({ name, people }) => holds(`${name} ${people.map((p) => `${p.name} ${p.handle}`).join(' ')}`, term))
     .sort((a, b) => Date.parse(b.conversation.updatedAt) - Date.parse(a.conversation.updatedAt))
     .slice(0, term ? 20 : 5);
   // The same people, with no new name: the unnamed group you already have.
@@ -177,22 +189,26 @@ export default function NewMessage() {
     if (!isPhone || Platform.OS !== 'web') return;
     node(page)?.animate?.([{ transform: 'translateY(100%)' }, { transform: 'none' }], { duration: RISE_MS, easing: 'cubic-bezier(.22,.61,.36,1)' });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // The step back once it has closed is this page's own: with a chat opened over it meanwhile, once it is in front again.
+  const leaveOnce = useOnceInFront(() => goBack('/messages'));
   const close = () => {
     if (Platform.OS !== 'web') { goBack('/messages'); return; }
     if (closing.current) return;
     closing.current = true;
     if (isPhone) {
       const down = node(page)?.animate?.([{ transform: 'none' }, { transform: 'translateY(100%)' }], { duration: SHEET_CLOSE_MS, easing: `cubic-bezier(${SHEET_CLOSE_CURVE.join(',')})`, fill: 'forwards' });
-      if (down) down.onfinish = () => goBack('/messages'); else goBack('/messages');
+      if (down) down.onfinish = leaveOnce; else leaveOnce();
       return;
     }
     node(box)?.animate?.([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.97)' }], { duration: 140, easing: 'ease-in', fill: 'forwards' });
     const out = node(backdrop)?.animate?.([{ opacity: 1 }, { opacity: 0 }], { duration: 150, easing: 'ease-in', fill: 'forwards' });
-    if (out) out.onfinish = () => goBack('/messages'); else goBack('/messages');
+    if (out) out.onfinish = leaveOnce; else leaveOnce();
   };
   // The box on a computer, for a keyboard: Tab stays in it, Escape closes it (from the To box too), and the focus goes back
-  // to the button that opened it.
-  usePopUpFocus(box, isPhone ? undefined : { into: true, keep: true, escape: close });
+  // to the button that opened it. Only while it is in front: with a chat opened over it (a message's banner tapped), the
+  // Escape meant for that page closed this one under it, and left it there unseen, taking every click (sweep Dec 30).
+  const onTop = useIsFocused();
+  usePopUpFocus(box, isPhone ? undefined : { into: true, keep: true, active: onTop, escape: close });
   const firstName = (u?: User) => u?.name.trim().split(/\s+/)[0] ?? 'They';
   // How notes name people: a first name, with the @handle when it's shared.
   const namesOf = (ids: string[]) => ids.map((id) => users.find((u) => u.id === id)).filter((u): u is User => !!u).map((u) => named(u, users));
@@ -225,6 +241,7 @@ export default function NewMessage() {
       default: return 'That group didn’t start. Check your connection and try again.';
     }
   };
+  const inFront = useStillInFront();
   const start = async () => {
     if (!picked.length || busy || blockers.length) return;
     if (picked.length === 1) {
@@ -239,7 +256,8 @@ export default function NewMessage() {
     const outcome = await actions.createGroup(picked, title);
     setBusy(false);
     if (!outcome) return;
-    if (outcome.ok) { router.replace(`/messages/${outcome.id}`); return; }
+    // Closed while it was being made: it is in your messages, and the page you went to stays (sweep Dec 29).
+    if (outcome.ok) { if (inFront() && !closing.current) router.replace(`/messages/${outcome.id}`); return; }
     // Stay here with the picks as they were, so whoever is in the way can be taken out.
     setNote({ text: refusal(outcome), alert: true });
   };
@@ -320,7 +338,7 @@ export default function NewMessage() {
           <GrowRoom from="top">
             {f.picked.length > 1 ? (
               <Reanimated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(120)} style={styles.groupNameWrap}>
-                <TextBox maxFontSizeMultiplier={TextScale.TITLE} value={title} onChangeText={(v) => setTitle(v.slice(0, 60))} placeholder="Group name (optional)" placeholderTextColor={colors.textFaint} style={styles.groupName} accessibilityLabel="Group name" />
+                <TextBox maxFontSizeMultiplier={TextScale.TITLE} value={title} onChangeText={(v) => setTitle(cutWords(v, 60))} placeholder="Group name (optional)" placeholderTextColor={colors.textFaint} style={styles.groupName} accessibilityLabel="Group name" />
               </Reanimated.View>
             ) : null}
           </GrowRoom>
@@ -393,7 +411,7 @@ export default function NewMessage() {
           </Pressable>
         );
       })}
-      {!matches.length && !groups.length ? <EmptyState title="No players found" body="Try their name or username." /> : null}
+      {matches.length || groups.length ? null : loaded && restComing ? <StillComing /> : loaded ? <EmptyState title="No players found" body="Try their name or username." /> : <PeopleSkeleton rows={6} />}
     </LayoutAnimationConfig>
   );
 

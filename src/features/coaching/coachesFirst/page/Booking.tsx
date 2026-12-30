@@ -1,6 +1,8 @@
 import React, { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
+import { useStillInFront } from '@/lib/goBack';
+import { show as showToast } from '@/lib/toast';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { pickFromDevice, type PickedMedia } from '@/components/MediaPicker';
@@ -30,6 +32,7 @@ export function Booking({ coach, first, owner, paid }: { coach: Coach; first: st
   const [question, setQuestion] = useState('');
   const [video, setVideo] = useState<PickedMedia | null>(null);
   const [busy, setBusy] = useState(false);
+  const inFront = useStillInFront();
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
   // The form folds shut around the service it was for, not an empty box.
@@ -54,7 +57,9 @@ export function Booking({ coach, first, owner, paid }: { coach: Coach; first: st
       if (outcome === 'closed') { setNote('Payment not finished, so nothing is booked yet. If you did pay, the booking will show under Coaching shortly, so check there before paying again.'); return; }
       // Paid, or sent back from Stripe before it was confirmed (it usually went through): the form clears, so it is never booked twice.
       if (outcome === 'paid' || outcome === 'pending') { setQuestion(''); setVideo(null); setSelected(null); }
-      if (requestId) router.push({ pathname: '/booking-done', params: { request: requestId, paid: outcome === 'paid' ? '1' : '0' } });
+      // (Gone on to another page meanwhile: it is said there, and doesn’t open over it.)
+      if (requestId && inFront()) router.push({ pathname: '/booking-done', params: { request: requestId, paid: outcome === 'paid' ? '1' : '0' } });
+      else if (requestId) showToast({ title: outcome === 'paid' ? 'You’re booked' : 'Your booking is going through', body: 'Tap to see it.', icon: 'checkmark-circle-outline', href: `/coach-request/${requestId}` });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'That did not go through. Try again.');
     } finally {

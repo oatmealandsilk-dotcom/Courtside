@@ -1,3 +1,5 @@
+import { firstCharacter } from '@/lib/cutWords';
+
 /**
  * Dates and times in words, from formatters made once and kept: a Date's
  * toLocaleDateString and toLocaleTimeString, given options, make a new
@@ -139,14 +141,21 @@ export function compactNumber(value: number): string {
   return `${(value / 1_000_000).toFixed(1)}m`;
 }
 
-export function initials(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    // The first whole character: an emoji is two halves to part[0].
-    .map((part) => Array.from(part)[0]?.toUpperCase() ?? '')
-    .join('');
+/**
+ * The letters in place of a photo, by the share card's rule (profile-card/card.ts): the first of the first two words, the
+ * marks between and round them skipped, so "Ben (coach)" is BC and "#1 Player" 1P, never a bracket or half a flag (sweep
+ * Dec 29). A name of nothing but emoji or marks shows its first emoji, whole, or else its first mark. Hawaii's mark and its
+ * like count as letters to a computer, never here: ʻIolani Hitters is IH (it was "ʻH", sweep Dec 30).
+ */
+export function initials(name: string, most = 2): string {
+  const words = name.normalize('NFC').replace(/[\u02b9-\u02bf]/g, '').match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]*/gu) ?? [];
+  return words.length ? words.slice(0, most).map((word) => Array.from(word)[0]).join('').toUpperCase() : firstSign(name);
+}
+
+/** For a name with no letter in it: its first emoji, whole, or else its first mark. */
+export function firstSign(name: string): string {
+  const at = name.search(/[^\p{P}\p{Z}\p{C}\p{M}\p{Sm}\p{Sc}\p{Sk}\s]/u);
+  return firstCharacter(at < 0 ? name.trim() : name.slice(at));
 }
 
 export function money(cents: number): string {

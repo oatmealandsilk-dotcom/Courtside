@@ -13,6 +13,7 @@ import type { ID } from '@/data/types';
 import * as haptics from '@/lib/haptics';
 import { relativeTime } from '@/lib/format';
 import { useApp } from '@/store/AppContext';
+import { byId } from '@/store/byId';
 import { colors, spacing, typography } from '@/theme';
 import { openPlayer } from '@/features/navigation/openPlayer';
 import { TextScale } from '@/theme/textScale';
@@ -66,7 +67,7 @@ export function HiddenComments({ count, noun = 'comments', children }: {
 export function HiddenReplyRow({ authorId, body, createdAt, onUnhide }: { authorId: ID; body: string; createdAt: string; onUnhide: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const { users, currentUserId } = useApp();
-  const who = users.find((u) => u.id === authorId);
+  const who = byId(users).get(authorId);
   const open = () => { if (who) openPlayer(who.id, currentUserId); };
   return (
     <View style={styles.row}>

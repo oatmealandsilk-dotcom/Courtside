@@ -12,6 +12,7 @@ import { TipBubble } from '@/components/TipBubble';
 import type { ID, LastSeen, User } from '@/data/types';
 import { FillDivider, FilledFace } from '@/features/cityBoard/BoardBits';
 import type { FillFace } from '@/features/cityBoard/fill';
+import { knownCityNear } from '@/data/locations';
 import { formatSpotMiles, milesBetween, spotMilesKey } from '@/features/players/geo';
 import { appleWouldAsk, appleWouldAskLast } from '@/lib/geo';
 import { asSentence } from '@/lib/spoken';
@@ -94,7 +95,7 @@ interface Up { user: User; miles?: number; rough: boolean; seenAt?: string; unti
  * city), so the two never disagree. With no spot at all there is no "near",
  * so nobody is listed (and the row says how to fix that).
  */
-export function useUpToday({ users, lastSeen, me, from, blockedIds, myTown = '', friendsOnly = false }: { users: User[]; lastSeen: Record<ID, LastSeen>; me: ID | null; from: LatLng | null; blockedIds: ID[]; /** Your profile's town ("Raleigh"), for players free today there. */ myTown?: string; /** A teen: friends only, never strangers. */ friendsOnly?: boolean }): Up[] {
+export function useUpToday({ users, lastSeen, me, from, blockedIds, myTown = '', myTownAt = null, townHere = '', friendsOnly = false }: { users: User[]; lastSeen: Record<ID, LastSeen>; me: ID | null; from: LatLng | null; blockedIds: ID[]; /** Your profile's town ("Raleigh"), for players free today there. */ myTown?: string; /** Where that town is, when known: it counts only while `from` is near it. */ myTownAt?: LatLng | null; /** Away from it: the town you stand in, when known ("Cary", where the big town there is Raleigh). */ townHere?: string; /** A teen: friends only, never strangers. */ friendsOnly?: boolean }): Up[] {
   const { followingIds } = useApp();
   // Every "open until" the row could show, so it looks again the moment the soonest one ends (someone's "till 6pm" goes at 6pm).
   const byId = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
@@ -122,12 +123,16 @@ export function useUpToday({ users, lastSeen, me, from, blockedIds, myTown = '',
     // to their friends (keep_open_to_hit_private), so never here; a teen sees friends only.
     if (!friendsOnly) {
       const listed = new Set(list.map((u) => u.user.id));
-      const mine = myTown.trim().toLowerCase();
+      // Away from home, the big town you are in stands for it (none near: nobody by name alone): with your profile's
+      // town, somebody in Los Angeles read as near you while you stood in Cary (sweep Dec 29).
+      const away = !!myTownAt && milesBetween(from, myTownAt) > IN_TOWN_MILES;
+      // The town you stand in counts as well: its own people read as nobody's to a visitor (sweep Dec 30).
+      const mine = (away ? [knownCityNear(from.lat, from.lng)?.name.split(',')[0] ?? '', townHere] : [myTown]).map((t) => t.trim().toLowerCase()).filter(Boolean);
       for (const user of users) {
         if (user.id === me || listed.has(user.id) || blockedIds.includes(user.id) || !isOpenToHit(user)) continue;
         const town = user.location.split(',')[0].trim();
         if (!town) continue;
-        const inTown = user.cityAt ? milesBetween(from, user.cityAt) <= IN_TOWN_MILES : !!mine && town.toLowerCase() === mine;
+        const inTown = user.cityAt ? milesBetween(from, user.cityAt) <= IN_TOWN_MILES : mine.includes(town.toLowerCase());
         if (inTown) list.push({ user, rough: true, town, until: user.openToHitUntil });
       }
     }
@@ -135,7 +140,7 @@ export function useUpToday({ users, lastSeen, me, from, blockedIds, myTown = '',
     // a pin on a court or exact first, then the most recent. Then those free today in town, soonest to end last.
     return list.sort((a, b) => Number(!!a.town) - Number(!!b.town) || Number(a.miles === undefined) - Number(b.miles === undefined) || spotMilesKey(a.miles ?? 0, a.rough) - spotMilesKey(b.miles ?? 0, b.rough)
       || Number(a.rough) - Number(b.rough) || (b.seenAt ?? '').localeCompare(a.seenAt ?? '') || (b.until ?? '').localeCompare(a.until ?? ''));
-  }, [byId, users, lastSeen, me, from?.lat, from?.lng, blockedIds, followingIds, now, myTown, friendsOnly]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [byId, users, lastSeen, me, from?.lat, from?.lng, blockedIds, followingIds, now, myTown, myTownAt?.lat, myTownAt?.lng, townHere, friendsOnly]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /**

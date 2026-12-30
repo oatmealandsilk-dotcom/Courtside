@@ -26,6 +26,8 @@ export interface NearbyMapProps {
   focusHit?: string | null;
   /** Opened on a player (?user=…, from an alert): their card comes up once their pin is in. */
   focusUser?: string | null;
+  /** Told when that player is not on the map after all, once its people are really in (not while they load, nor with no signal). */
+  onUserGone?: (id: string) => void;
   /** Opened on a spot (?lat=…&lng=…, from an alert): the map starts there. */
   focusSpot?: LatLng | null;
   /** Opened on a place picked in Find Players' search (?place=…): the map starts there with that place's courts listed. */

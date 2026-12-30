@@ -103,12 +103,12 @@ const COUNTRIES: Record<string, string> = {
   MX: 'Mexico', UK: 'United Kingdom', IE: 'Ireland', FR: 'France', ES: 'Spain', PT: 'Portugal', IT: 'Italy', DE: 'Germany', NL: 'Netherlands',
   BE: 'Belgium', CH: 'Switzerland', AT: 'Austria', SE: 'Sweden', DK: 'Denmark', GR: 'Greece', TR: 'Turkey', AE: 'United Arab Emirates', QA: 'Qatar',
   IN: 'India', SG: 'Singapore', HK: 'Hong Kong', CN: 'China', JP: 'Japan', KR: 'South Korea', AU: 'Australia', NZ: 'New Zealand', ZA: 'South Africa',
-  BR: 'Brazil', AR: 'Argentina', CL: 'Chile', CO: 'Colombia', CA: 'Canada', US: 'United States',
+  BR: 'Brazil', AR: 'Argentina', CL: 'Chile', CO: 'Colombia', CA: 'Canada', US: 'United States', PR: 'Puerto Rico',
 };
 /** Other everyday names for a state or country. */
 const ALSO: Record<string, string[]> = { US: ['USA', 'America'], GB: ['Great Britain', 'Britain'], NL: ['The Netherlands', 'Holland'], TR: ['Türkiye'], KR: ['Korea'], HK: ['China'], Queensland: ['QLD'] };
 /** Countries with no city on the built-in list, so a town there is never taken for one that is ("San José, Costa Rica"). */
-const ELSEWHERE = new Set(('afghanistan|albania|algeria|andorra|angola|antigua and barbuda|armenia|azerbaijan|bahamas|the bahamas|bahrain|bangladesh|barbados|belarus|belize|benin|bermuda|bhutan|bolivia|bosnia and herzegovina|bosnia|botswana|brunei|bulgaria|burkina faso|burundi|cambodia|cameroon|cape verde|chad|costa rica|croatia|cuba|cyprus|czechia|czech republic|dominica|dominican republic|ecuador|egypt|el salvador|estonia|eswatini|ethiopia|fiji|finland|gabon|gambia|ghana|grenada|guatemala|guinea|guyana|haiti|honduras|hungary|iceland|indonesia|iran|iraq|israel|ivory coast|jamaica|jordan|kazakhstan|kenya|kosovo|kuwait|kyrgyzstan|laos|latvia|lebanon|liberia|libya|liechtenstein|lithuania|luxembourg|macau|madagascar|malawi|malaysia|maldives|mali|malta|mauritania|mauritius|moldova|monaco|mongolia|montenegro|morocco|mozambique|myanmar|namibia|nepal|nicaragua|niger|nigeria|north korea|north macedonia|norway|oman|pakistan|palestine|panama|papua new guinea|paraguay|peru|philippines|the philippines|poland|puerto rico|romania|russia|rwanda|saint lucia|samoa|san marino|saudi arabia|senegal|serbia|seychelles|sierra leone|slovakia|slovenia|somalia|sri lanka|sudan|suriname|syria|taiwan|tajikistan|tanzania|thailand|togo|tonga|trinidad and tobago|trinidad|tunisia|turkmenistan|uganda|ukraine|uruguay|uzbekistan|vanuatu|vatican city|venezuela|vietnam|yemen|zambia|zimbabwe').split('|'));
+const ELSEWHERE = new Set(('afghanistan|albania|algeria|andorra|angola|antigua and barbuda|armenia|azerbaijan|bahamas|the bahamas|bahrain|bangladesh|barbados|belarus|belize|benin|bermuda|bhutan|bolivia|bosnia and herzegovina|bosnia|botswana|brunei|bulgaria|burkina faso|burundi|cambodia|cameroon|cape verde|chad|costa rica|croatia|cuba|cyprus|czechia|czech republic|dominica|dominican republic|ecuador|egypt|el salvador|estonia|eswatini|ethiopia|fiji|finland|gabon|gambia|ghana|grenada|guatemala|guinea|guyana|haiti|honduras|hungary|iceland|indonesia|iran|iraq|israel|ivory coast|jamaica|jordan|kazakhstan|kenya|kosovo|kuwait|kyrgyzstan|laos|latvia|lebanon|liberia|libya|liechtenstein|lithuania|luxembourg|macau|madagascar|malawi|malaysia|maldives|mali|malta|mauritania|mauritius|moldova|monaco|mongolia|montenegro|morocco|mozambique|myanmar|namibia|nepal|nicaragua|niger|nigeria|north korea|north macedonia|norway|oman|pakistan|palestine|panama|papua new guinea|paraguay|peru|philippines|the philippines|poland|romania|russia|rwanda|saint lucia|samoa|san marino|saudi arabia|senegal|serbia|seychelles|sierra leone|slovakia|slovenia|somalia|sri lanka|sudan|suriname|syria|taiwan|tajikistan|tanzania|thailand|togo|tonga|trinidad and tobago|trinidad|tunisia|turkmenistan|uganda|ukraine|uruguay|uzbekistan|vanuatu|vatican city|venezuela|vietnam|yemen|zambia|zimbabwe').split('|'));
 /** The parts of the United Kingdom, as people write them after a town. */
 const UK_PARTS = ['England', 'Scotland', 'Wales', 'Northern Ireland'];
 const byCode = (names: Record<string, string>) => Object.fromEntries(Object.entries(names).map(([name, code]) => [code, name]));
@@ -296,6 +296,8 @@ export function areaOf(at: LatLng): Promise<string | null> {
 
 /** Towns already named, by spot rounded to about a kilometre. */
 const townNameCache = new Map<string, string | null>();
+/** The ones being asked for now, so two parts of one page share an ask. */
+const townNameAsks = new Map<string, Promise<string | null>>();
 
 /**
  * The town a spot is in ("Wake Forest"), from the same open map search as
@@ -304,6 +306,14 @@ const townNameCache = new Map<string, string | null>();
 export async function townNameAt(at: LatLng): Promise<string | null> {
   const key = `${at.lat.toFixed(2)},${at.lng.toFixed(2)}`;
   if (townNameCache.has(key)) return townNameCache.get(key) ?? null;
+  const going = townNameAsks.get(key);
+  if (going) return going;
+  const ask = askTownName(at, key).finally(() => townNameAsks.delete(key));
+  townNameAsks.set(key, ask);
+  return ask;
+}
+
+async function askTownName(at: LatLng, key: string): Promise<string | null> {
   try {
     const res = await fetch(`https://photon.komoot.io/reverse?lat=${at.lat.toFixed(4)}&lon=${at.lng.toFixed(4)}&lang=en&limit=1`);
     if (!res.ok) return null;

@@ -2061,7 +2061,10 @@ const STEPS = [
       // A session in it opens its stats straight away (Nov 28, owner: "it will just open the stats instead of taking
       // to nother screen"), not the post; closed, the row is still open where it was.
       await page.tap({ label: /^(Tomás|Nadia) .*, .+\. .+ on court/ });
-      await page.waitFor({ text: /^(PRACTICE|Practice) · / }, 15000);
+      // Its words standing still first: a tap in the sheet's first third of a second is the second half of a double tap to
+      // the app, and closes nothing (DragSheet.web, OPEN_TAP_GUARD_MS). The page comes up fast enough now to be that quick.
+      await page.waitForStill({ text: /^(PRACTICE|Practice) · / }, 15000);
+      await sleep(400);
       await page.tap({ label: 'Close' });
       await page.gone({ text: /^(PRACTICE|Practice) · / }, 15000);
       await page.waitFor({ label: `${m[1]}, hide sessions` });
@@ -2753,7 +2756,22 @@ const STEPS = [
       await page.gone({ text: 'Send to' });
     },
     expect: [{ text: 'Sent to JV team' }],
-    after: async (page) => { await page.tap({ label: 'Go back' }); await page.gone({ label: 'Send this hit to a chat' }); },
+    },
+    {
+    // Dec 29, owner: "Clicking the + should function": an open spot on your own hit's page opens the invite list, and the
+    // player picked is invited, their spot saved.
+    name: 'hit-open-spot',
+    title: 'Your hit: the + on an open spot invites a player',
+    async run(page) {
+      await page.reveal({ label: 'Open spot. Invite a player' }, 20000);
+      await page.tap({ label: 'Open spot. Invite a player' });
+      await page.waitFor({ text: 'People you play with' });
+      await page.tap({ label: /^Invite Mira Okafor, / });
+      await page.tap({ text: 'Invite 1 player' });
+      await page.gone({ text: 'People you play with' });
+    },
+    expect: [{ text: 'Mira invited' }, { text: /^1 spot saved until / }, { label: 'Spot saved for an invited player' }],
+    after: async (page) => { await page.reveal({ label: 'Go back' }); await page.tap({ label: 'Go back' }); await page.gone({ label: 'Send this hit to a chat' }); },
     },
     {
     // Dec 28, owner: "to invite ppl it seems kinda hard to find ppl": the likeliest people with Invite in the sheet, and

@@ -19,6 +19,7 @@ import { useTeamPractices } from '@/features/teamPractice/useTeamPractices';
 import { dayWords, endOf, rollCallOpen, startOf, tally, timesWords, whenWords } from '@/features/teamPractice/words';
 import { clockWords } from '@/features/players/openToHit';
 import { confirmAfterMenu } from '@/lib/confirm';
+import { cutWords } from '@/lib/cutWords';
 import { goBack } from '@/lib/goBack';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
@@ -304,7 +305,7 @@ function PlayerView({ practice: p, group }: { practice: TeamPractice; group?: Fe
           </View>
           <Fold open={open && p.answer === false} gap={spacing.xl}>
             <View style={styles.whyBox}>
-              <Field well label="Why can’t you come?" value={why} onChangeText={(v) => setWhy(v.slice(0, 80))} maxLength={80} placeholder="Sick, away, a test" accessibilityLabel="Why can’t you come?" />
+              <Field well label="Why can’t you come?" value={why} onChangeText={(v) => setWhy(cutWords(v, 80))} maxLength={80} placeholder="Sick, away, a test" accessibilityLabel="Why can’t you come?" />
               <View style={styles.whyRow}>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.fine, styles.fill]}>Only your coach sees this.</Text>
                 <InkButton small label={p.why && p.why === why.trim() ? 'Sent' : 'Tell your coach'} loading={busy !== null} disabled={why.trim() === (p.why ?? '')} onPress={() => { void answer(false, why); }} />

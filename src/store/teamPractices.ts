@@ -65,7 +65,8 @@ export function useTeamPractices<S extends Reads>(
     try {
       const got = await remote.teamPractices();
       if (stateRef.current.currentUserId !== you) return false;
-      setState((prev) => ({ ...prev, teamPractices: got }));
+      // The same list as before stays the very same one, so nothing is drawn again for it.
+      setState((prev) => (JSON.stringify(prev.teamPractices) === JSON.stringify(got) ? prev : { ...prev, teamPractices: got }));
       return true;
     } catch { return false; }
   }, [stateRef, setState, live]);

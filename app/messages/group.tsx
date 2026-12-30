@@ -14,25 +14,29 @@ import { FaceLink } from '@/components/FaceLink';
 import { SearchField } from '@/components/SearchField';
 import { HitGlyph } from '@/components/HitGlyph';
 import { ProfilePhotoPicker } from '@/components/ProfilePhotoPicker';
+import { StillComing } from '@/components/StillComing';
 import type { User } from '@/data/types';
 import { GrowRoom } from '@/features/messages/ChatBits';
 import { ChatSheet, type SheetOption } from '@/features/messages/ChatSheet';
-import { GROUP_CAP, GroupAvatar, groupLockNote, groupName, hasGroupControls, holdsHitSpot, isGroupAdmin, isGroupChat, isMuted, leaveGroupMessage, named, othersIn, removeMemberMessage } from '@/features/messages/groups';
+import { GROUP_CAP, GroupAvatar, groupChatOnlyNote, groupLockNote, groupName, hasGroupControls, holdsHitSpot, isGroupAdmin, isGroupChat, isMuted, leaveGroupMessage, named, othersIn, removeMemberMessage } from '@/features/messages/groups';
 import { LockBadge, LockNote } from '@/features/messages/LockNote';
 import { MUTE_CHOICES, mutedLabel, muteUntil } from '@/features/messages/mute';
-import { hitWhen } from '@/features/hits/format';
+import { hitWhenHere } from '@/features/hits/courtClock';
 import { confirm, confirmAfterMenu, confirmBlock } from '@/lib/confirm';
-import { goBack, isChatPageOf, isHitPageOf, openOrReturn } from '@/lib/goBack';
+import { goBack, isChatPageOf, isHitPageOf, openOrReturn, useOnceInFront, useStillInFront } from '@/lib/goBack';
 import { wayOn } from '@/lib/wayOn';
 import { show as showToast } from '@/lib/toast';
 import { afterReport } from '@/features/moderation/reportThanks';
-import { useApp } from '@/store/AppContext';
+import { useApp, useReach } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography, buttonShape } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { corner } from '@/theme/look';
 import { EASE_OUT } from '@/theme/motion';
 import { shownName } from '@/features/people/shownName';
+import { useFindable } from '@/features/people/findable';
+import { holds, sought } from '@/features/search/words';
+import { cutWords } from '@/lib/cutWords';
 
 // How a picked person's chip comes and goes, and the others make room (New message's own).
 const CHIP_IN = ZoomIn.duration(180).easing(EASE_OUT);
@@ -78,7 +82,16 @@ type Notice = { kind: 'room' } | { kind: 'filled' } | { kind: 'said'; text: stri
 export default function ChatDetails() {
   const styles = useThemedStyles(styleDefinitions);
   const { id, add } = useLocalSearchParams<{ id?: string; add?: string }>();
-  const { conversations, users, currentUserId, currentUser, blockedIds, followingIds, hitRequests, actions } = useApp();
+  const inFront = useStillInFront();
+  // Add people, once they are in: back to where it was opened from, or as soon as this page is in front again (left open
+  // under another page with nobody ticked, it looked as if they had not been added, sweep Dec 30).
+  const backOnce = useOnceInFront(() => goBack(`/messages/${id}`));
+  const { conversations, users, currentUserId, currentUser, blockedIds, followingIds, hitRequests, restComing, actions } = useApp();
+  useReach();
+  // Who Add people can offer: search's own rule (never anyone blocked either way, or a suspended account).
+  const { findable } = useFindable();
+  // The chat as it stands now: a deleted account leaves without a word in it, so the count and the list could still have them.
+  useEffect(() => { if (id && currentUserId) void actions.syncConversation(id).catch(() => null); }, [id, currentUserId, actions]);
   const found = conversations.find((c) => c.id === id);
   // Left from here, or its person blocked: the page stays as it was while it slides away, not "This chat is gone" on the way out.
   const going = useRef(false);
@@ -126,12 +139,13 @@ export default function ChatDetails() {
   useEffect(() => {
     if (!addOnly || !conversation) return;
     // Only people already known to be locked: nobody new is asked about here.
-    const locked = actions.lockedNow(users.filter((u) => u.id !== currentUserId && !conversation.participantIds.includes(u.id)).map((u) => u.id));
+    const locked = actions.lockedNow(users.filter((u) => findable(u) && !conversation.participantIds.includes(u.id)).map((u) => u.id));
     if (locked.length) void actions.recheckFollows(locked);
   }, [addOnly, conversation?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!conversation) {
-    return <Screen title="Details" compactTitle onBack={() => goBack('/messages')}><EmptyState icon="chatbubbles-outline" title="This chat is gone" body="You may have left it, or it was removed." action={wayOn.toMessages} /></Screen>;
+    // (The account is here and its chats are still on their way: not gone, not read yet.)
+    return <Screen title="Details" compactTitle onBack={() => goBack('/messages')}>{restComing ? <StillComing /> : <EmptyState icon="chatbubbles-outline" title="This chat is gone" body="You may have left it, or it was removed." action={wayOn.toMessages} />}</Screen>;
   }
   const group = isGroupChat(conversation);
   const muted = isMuted(conversation);
@@ -168,6 +182,8 @@ export default function ChatDetails() {
   // Message someone from here; locked, it says why in a note that stays to be read.
   const message = async (u: User) => {
     const lock = await actions.messageLock(u.id);
+    // Gone on to another page meanwhile: no chat opens over it.
+    if (!inFront()) return;
     if (lock) { showToast({ title: lock, icon: 'lock-closed-outline', long: true }); return; }
     router.push(`/messages/${actions.openConversationWith(u.id)}`);
   };
@@ -319,12 +335,12 @@ export default function ChatDetails() {
   const saveTitle = () => { if ((conversation.title ?? '') !== title.trim()) actions.renameGroup(conversation.id, title); };
 
   // Who can be added: people you follow first, then people you talk to, then
-  // everyone else. Never someone blocked, or already in it.
-  const term = query.trim().replace(/^@/, '').toLowerCase();
+  // everyone else. Never someone search leaves out (findable), or already in it.
+  const term = sought(query);
   const recent = [...conversations].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt)).flatMap((c) => c.participantIds);
   const rank = (uid: string) => (followingIds.includes(uid) ? 0 : recent.includes(uid) ? 1 : 2);
   const candidates = users
-    .filter((u) => u.id !== currentUserId && !conversation.participantIds.includes(u.id) && !blockedIds.includes(u.id) && `${u.name} ${u.handle}`.toLowerCase().includes(term))
+    .filter((u) => findable(u) && !conversation.participantIds.includes(u.id) && holds(`${u.name} ${u.handle}`, term))
     .sort((a, b) => rank(a.id) - rank(b.id) || (rank(a.id) === 1 ? recent.indexOf(a.id) - recent.indexOf(b.id) : a.name.localeCompare(b.name)))
     .slice(0, 30);
   const pickedUsers = picks.map((p) => users.find((u) => u.id === p)).filter((u): u is User => !!u);
@@ -333,6 +349,8 @@ export default function ChatDetails() {
   // they are taken out.
   const stuck = picks.filter((p) => !actions.canAddToGroup(p));
   const togglePick = async (u: User) => {
+    // The ones ticked are being added: one more ticked now went with them, unasked and unsaid.
+    if (busy) return;
     setNotice(null);
     if (picks.includes(u.id)) { setPicks((p) => p.filter((x) => x !== u.id)); return; }
     // Locked: unless they follow you now, say why under their row (a second tap puts the note away).
@@ -350,7 +368,7 @@ export default function ChatDetails() {
     const outcome = await actions.addGroupMembers(conversation.id, picks);
     setBusy(false);
     // In: back to where Add people was opened from (the chat says "You added …").
-    if (outcome.ok) { setPicks([]); back(); return; }
+    if (outcome.ok) { setPicks([]); backOnce(); return; }
     // Otherwise the picks stay ticked and the reason shows at the top.
     if (outcome.why === 'full') { setNotice({ kind: 'filled' }); return; }
     const [one] = picks.length === 1 ? namesOf(picks) : [];
@@ -359,6 +377,7 @@ export default function ChatDetails() {
       kind: 'said',
       text: outcome.why === 'teen' ? groupLockNote(namesOf(outcome.who), true)
         : outcome.why === 'blocked' ? (blocked ? `${blocked.label} can’t be added to this group.` : 'One of the people you picked can’t be in this group. Try adding them one at a time.')
+        : outcome.why === 'linked' ? groupChatOnlyNote(one)
         : one ? `${one.label} wasn’t added. Check your connection and try again.` : 'Nobody was added. Check your connection and try again.',
     });
   };
@@ -536,7 +555,7 @@ export default function ChatDetails() {
           <TextBox maxFontSizeMultiplier={TextScale.TITLE}
             ref={nameBox}
             value={title}
-            onChangeText={(v) => { typedTitle.current = true; setTitle(v.slice(0, 60)); }}
+            onChangeText={(v) => { typedTitle.current = true; setTitle(cutWords(v, 60)); }}
             onBlur={saveTitle}
             onSubmitEditing={saveTitle}
             placeholder={nameExample}
@@ -571,7 +590,7 @@ export default function ChatDetails() {
             <View style={styles.lead}><HitGlyph size={20} color={colors.text} /></View>
             <View style={styles.words}>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.label}>{hitLabel}</Text>
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta} numberOfLines={1}>{hitWhen(hit.startsAt)} · {hit.place.name}</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta} numberOfLines={1}>{hitWhenHere(hit)} · {hit.place.name}</Text>
             </View>
             <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
           </Pressable>

@@ -67,7 +67,7 @@ const GRACE_MS = 250;
  */
 export function ActivitiesStart({ topInset, bottomInset, nearCount, sessions = 0, shown = true, onTop = true, inList = false }: { topInset: number; bottomInset: number; nearCount: number; sessions?: number; shown?: boolean; onTop?: boolean; /** At the head of a scrolling list (the Activities looks, activitiesLook): its own height, and no "Swipe up" line. */ inList?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { followingIds, actions, sessions: log, posts, currentUserId, liveSession, currentUser, autoLogSharing } = useApp();
+  const { followingIds, actions, sessions: log, yourPosts: posts, currentUserId, liveSession, currentUser, autoLogSharing } = useApp();
   // Anything in your own log, or a session of yours posted with its numbers.
   const logs = log.some((s) => s.userId === currentUserId)
     || posts.some((p) => p.authorId === currentUserId && !p.archived && !p.removed && !!p.session && hasSessionStats(p.session));

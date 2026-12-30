@@ -4,7 +4,7 @@ import { Image } from 'expo-image';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 
 import { barEdges } from '@/lib/barTint';
-import { COURT_EDGES, COURT_FOCUS, COURT_PHOTOS, COURT_SOFT } from '@/features/onboarding/ask/courtPhotos';
+import { COURT_EDGES, COURT_FOCUS, COURT_PHOTOS, COURT_SOFT, restOfCourtsToo } from '@/features/onboarding/ask/courtPhotos';
 import type { SurfacePreference } from '@/data/types';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { colors } from '@/theme';
@@ -62,6 +62,10 @@ export function CourtStage({ surface, surfaces, over, page, at, wait }: {
   // The page before this one left the plain ground behind (useLeave): it stays until the court is ready, then moves off to
   // show it, as any page does.
   const [ready, setReady] = useState(false);
+  // The courts drawn: the one on show, those picked before, and the rest once the first is in (restOfCourtsToo).
+  const [rest, setRest] = useState(false);
+  const picked = useRef(new Set<SurfacePreference>());
+  picked.current.add(surface);
   const [arrived, setArrived] = useState(!!page);
   const [waited, setWaited] = useState(false);
   const asked = !!page;
@@ -110,7 +114,7 @@ export function CourtStage({ surface, surfaces, over, page, at, wait }: {
         <View style={[StyleSheet.absoluteFill, styles.clip]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
           <Animated.View style={[StyleSheet.absoluteFill, court]}>
             {/* The one on show first; the rest are fetched once it is in. */}
-            {(ready ? surfaces : [surface]).map((s) => <Place key={s} surface={s} on={s === surface} onReady={s === surface ? () => setReady(true) : undefined} />)}
+            {surfaces.filter((s) => (ready && rest) || picked.current.has(s)).map((s) => <Place key={s} surface={s} on={s === surface} onReady={s === surface ? () => { if (!ready) setRest(restOfCourtsToo(s)); setReady(true); } : undefined} />)}
           </Animated.View>
         </View>
         {showOver ? (

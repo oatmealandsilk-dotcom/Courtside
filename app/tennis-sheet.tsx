@@ -10,13 +10,17 @@ import { DragSheet } from '@/components/DragSheet';
 import { Chips, Fine, Section, SheetTitle, Submit, formBody } from '@/components/sheet/SheetForm';
 import { Field } from '@/components/ui';
 import type { Constraint, PlayerGoal } from '@/data/types';
+import { held } from '@/features/notifications/held';
 import { shortDate } from '@/features/players/tennisProfile';
 import { evaluateAchievements } from '@/lib/badges';
-import { goBack } from '@/lib/goBack';
+import { confirm } from '@/lib/confirm';
+import { goBack, useTabLeave } from '@/lib/goBack';
+import { looksEmpty } from '@/lib/looksEmpty';
 import { showUndo } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
+import { cutWords } from '@/lib/cutWords';
 
 type Kind = 'limit' | 'goal' | 'achievements';
 type IconName = keyof typeof Ionicons.glyphMap;
@@ -33,6 +37,18 @@ function dateFor(when: When, kept?: string): string | undefined {
   const last = new Date(d.getFullYear(), d.getMonth() + months + 1, 0).getDate();
   d.setMonth(d.getMonth() + months, Math.min(d.getDate(), last));
   return d.toISOString();
+}
+
+/** One taken out (`id`, from the list as it was, `before`) back in the list as it is now, in front of the ones it stood in front of. */
+function putBack<T extends { id: string }>(list: T[], before: T[], id: string): T[] {
+  const at = before.findIndex((x) => x.id === id);
+  if (at < 0 || list.some((x) => x.id === id)) return list;
+  const after = new Set(before.slice(at + 1).map((x) => x.id));
+  const next = list.findIndex((x) => after.has(x.id));
+  // Nothing it stood in front of is left: after the last one it stood behind (what was added since stays behind it).
+  const ahead = new Set(before.slice(0, at).map((x) => x.id));
+  const place = next >= 0 ? next : list.reduce((n, x, i) => (ahead.has(x.id) ? i + 1 : n), 0);
+  return [...list.slice(0, place), before[at], ...list.slice(place)];
 }
 
 /**
@@ -87,6 +103,21 @@ function Sheet({ kind, id }: { kind: Kind; id?: string }) {
   const [when, setWhen] = useState<When>(goal?.targetDate ? 'keep' : 'none');
 
   const onDismissed = () => goBack('/profile-details');
+  // Closing with words typed in the form (the ×, a drag down, a tap outside, Escape, Back) asks before they are thrown away,
+  // as Ask the room and Edit post do (sweep Dec 29: a whole note for the coach went with a tap beside the sheet). An empty
+  // new one, or an item left as it was, closes at once; so does Save, which closes by itself.
+  const was = { label: existing?.label ?? '', note: limit?.note ?? '' };
+  const typed = kind !== 'achievements' && editing && (label.trim() !== was.label.trim() || note.trim() !== was.note.trim()
+    || (!!existing && (kind === 'limit' ? limitKind !== limit?.kind : when !== (goal?.targetDate ? 'keep' : 'none'))));
+  const mayClose = (then: () => void = close): boolean => {
+    if (closeSignal || !typed) return true;
+    confirm({ title: existing ? 'Discard your changes?' : kind === 'goal' ? 'Discard this goal?' : 'Discard this limit?', confirmLabel: 'Discard', cancelLabel: 'Keep editing', destructive: true, onConfirm: then });
+    return false;
+  };
+  const guard = useRef(mayClose);
+  guard.current = mayClose;
+  // A click on a tab in the side menu (a computer) asks the same, and Discard goes on to that tab (useTabLeave).
+  useTabLeave((go) => !guard.current(go));
 
   let title = '';
   let line: string | undefined;
@@ -100,16 +131,26 @@ function Sheet({ kind, id }: { kind: Kind; id?: string }) {
   } else if (!editing && existing) {
     // What to do with one you have.
     const isLimit = kind === 'limit';
+    // Undo, from the note after this sheet has gone: only this one goes back, as it was and where it was, into the list as
+    // it is by then, and only for the account it is on (sweep Dec 29: the whole old list came back, over anything done since).
+    const me = currentUser?.id;
+    const now = () => { const s = held(); return me && s.currentUserId === me ? s.currentUser?.profile : undefined; };
     const remove = () => {
       if (!profile) return;
       if (isLimit) {
         const before = profile.constraints;
         actions.updateProfile({ constraints: before.filter((c) => c.id !== existing.id) });
-        showUndo(`Removed ${existing.label}`, () => actions.updateProfile({ constraints: before }), { icon: 'trash-outline' });
+        showUndo(`Removed ${existing.label}`, () => {
+          const list = now()?.constraints;
+          if (list) actions.updateProfile({ constraints: putBack(list, before, existing.id) });
+        }, { icon: 'trash-outline' });
       } else {
         const before = profile.goals;
         actions.updateProfile({ goals: before.filter((g) => g.id !== existing.id) });
-        showUndo('Goal removed', () => actions.updateProfile({ goals: before }), { icon: 'trash-outline' });
+        showUndo('Goal removed', () => {
+          const list = now()?.goals;
+          if (list) actions.updateProfile({ goals: putBack(list, before, existing.id) });
+        }, { icon: 'trash-outline' });
       }
       close();
     };
@@ -123,7 +164,10 @@ function Sheet({ kind, id }: { kind: Kind; id?: string }) {
               if (!profile) return;
               const before = profile.constraints;
               actions.updateProfile({ constraints: before.map((c) => (c.id === existing.id ? { ...c, active: false } : c)) });
-              showUndo(limit?.kind === 'injury' ? 'Glad it’s better' : 'Taken off your limits', () => actions.updateProfile({ constraints: before }), { icon: 'checkmark-circle-outline' });
+              showUndo(limit?.kind === 'injury' ? 'Glad it’s better' : 'Taken off your limits', () => {
+                const list = now()?.constraints;
+                if (list) actions.updateProfile({ constraints: list.map((c) => (c.id === existing.id ? { ...c, active: true } : c)) });
+              }, { icon: 'checkmark-circle-outline' });
               close();
             },
           },
@@ -158,10 +202,10 @@ function Sheet({ kind, id }: { kind: Kind; id?: string }) {
       </View>
     );
   } else if (kind === 'limit') {
-    const ready = label.trim().length >= 2;
+    const ready = label.trim().length >= 2 && !looksEmpty(label);
     const save = () => {
       if (!profile || !ready) return;
-      const item: Constraint = { id: limit?.id ?? `c-${Date.now().toString(36)}`, kind: limitKind, label: label.trim().slice(0, 80), note: note.trim().slice(0, 280) || undefined, active: true };
+      const item: Constraint = { id: limit?.id ?? `c-${Date.now().toString(36)}`, kind: limitKind, label: cutWords(label.trim(), 80), note: cutWords(note.trim(), 280) || undefined, active: true };
       actions.updateProfile({ constraints: limit ? profile.constraints.map((c) => (c.id === limit.id ? item : c)) : [...profile.constraints, item] });
       close();
     };
@@ -183,10 +227,10 @@ function Sheet({ kind, id }: { kind: Kind; id?: string }) {
       </>
     );
   } else {
-    const ready = label.trim().length >= 2;
+    const ready = label.trim().length >= 2 && !looksEmpty(label);
     const save = () => {
       if (!profile || !ready) return;
-      const item: PlayerGoal = { id: goal?.id ?? `g-${Date.now().toString(36)}`, label: label.trim().slice(0, 120), done: goal?.done ?? false, targetDate: dateFor(when, goal?.targetDate) };
+      const item: PlayerGoal = { id: goal?.id ?? `g-${Date.now().toString(36)}`, label: cutWords(label.trim(), 120), done: goal?.done ?? false, targetDate: dateFor(when, goal?.targetDate) };
       actions.updateProfile({ goals: goal ? profile.goals.map((g) => (g.id === goal.id ? item : g)) : [...profile.goals, item] });
       close();
     };
@@ -218,8 +262,8 @@ function Sheet({ kind, id }: { kind: Kind; id?: string }) {
   }
 
   return (
-    <DragSheet fitContent waitForFit contentHeight={contentH || undefined} peekFraction={kind === 'achievements' ? 0.85 : 0.7} closeSignal={closeSignal} onDismissed={onDismissed}
-      header={<SheetTitle title={title} line={line} lines={!editing && existing ? 6 : 2} onClose={close} />}>
+    <DragSheet fitContent waitForFit contentHeight={contentH || undefined} peekFraction={kind === 'achievements' ? 0.85 : 0.7} closeSignal={closeSignal} onDismissed={onDismissed} beforeClose={() => guard.current()}
+      header={<SheetTitle title={title} line={line} lines={!editing && existing ? 6 : 2} onClose={() => { if (guard.current()) close(); }} />}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={!editing && existing && kind !== 'achievements' ? styles.menuBody : formBody} keyboardShouldPersistTaps="handled" onContentSizeChange={(_, h) => setContentH(Math.ceil(h))} automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}>
           {body}

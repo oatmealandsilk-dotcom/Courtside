@@ -26,6 +26,7 @@ import { corner } from '@/theme/look';
 import { InkButton, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { forced } from '@/features/noBoxes/demoForce';
+import { tileCropLayer } from '@/lib/crop';
 
 /** No boxes (features/noBoxes): an empty section is plain words under its heading, no card or icon tile. */
 const PLAIN = noBoxes(34);
@@ -214,7 +215,7 @@ function GridTile({ post, author, width, height, corners, onPress }: { post: Pos
     >
       {picture ? (
         <>
-          <TileCover accessibilityIgnoresInvertColors uri={picture} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={post.id} transition={120} />
+          <TileCover accessibilityIgnoresInvertColors uri={picture} style={tileCropLayer(post, width / height)} contentFit="cover" recyclingKey={post.id} transition={120} />
           {/* A shade at the foot, so who and when read on any picture. A picture, not the page, is the ground: plain black. */}
           <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.55)']} style={styles.tileShade} />
           {clip ? <View style={styles.playBadge}><Ionicons name="play" size={11} color={colors.onMedia} style={styles.playGlyph} /></View> : null}

@@ -1,5 +1,6 @@
 import type { HitRequest, ID } from '@/data/types';
 import { spotsFor } from './audience';
+import { isoOrder } from '@/lib/isoOrder';
 
 /** Whether this account posted the hit or is in it. */
 export const isMyHit = (hit: Pick<HitRequest, 'authorId' | 'joinedIds'>, me: ID | null): boolean =>
@@ -36,6 +37,6 @@ export function hitListOrder<T>(items: T[], hitOf: (item: T) => HitRequest, me: 
     const hit = hitOf(item);
     (leadsList(hit, me) ? mine : isHitFull(hit, me) && !heldInPlace.has(hit.id) ? full : open).push(item);
   }
-  mine.sort((a, b) => hitOf(a).startsAt.localeCompare(hitOf(b).startsAt));
+  mine.sort((a, b) => isoOrder(hitOf(a).startsAt, hitOf(b).startsAt));
   return [...mine, ...open, ...full];
 }

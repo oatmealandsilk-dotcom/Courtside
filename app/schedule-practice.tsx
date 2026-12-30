@@ -20,6 +20,7 @@ import { clockWords } from '@/features/players/openToHit';
 import { homeFor } from '@/features/players/positions';
 import { useMyCity } from '@/features/players/useMyCity';
 import { NOT_THAT_MORNING, WEEKDAYS, WEEKDAYS_LONG, daysWords } from '@/features/teamPractice/words';
+import { cutWords } from '@/lib/cutWords';
 import { backToPage, goBack } from '@/lib/goBack';
 import * as haptics from '@/lib/haptics';
 import { KeyboardScrollContext, useFormKeyboard } from '@/lib/keyboardScroll';
@@ -263,7 +264,7 @@ function PracticeSheet({ group, was }: { group: FeedGroup; was?: TeamPractice })
               <Stepper label="Courts" value={courtCount} none="Not set" first={1} max={50} onChange={setCourtCount} />
               <Stepper label="Most players" value={most} none="No limit" first={Math.max(4, Math.min(200, group.members.length - 1))} max={200} onChange={setMost} />
               <Row label="Note" value={openLine === 'note' ? 'Done' : note.trim() || 'Add'} {...line('note')}>
-                <Field inputRef={noteRef} value={note} onChangeText={(v) => setNote(v.slice(0, 280))} maxLength={280} accessibilityLabel="Note" placeholder="What to bring, the plan" multiline minHeight={76} />
+                <Field inputRef={noteRef} value={note} onChangeText={(v) => setNote(cutWords(v, 280))} maxLength={280} accessibilityLabel="Note" placeholder="What to bring, the plan" multiline minHeight={76} />
               </Row>
             </View>
           </Animated.ScrollView>

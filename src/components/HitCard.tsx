@@ -8,7 +8,9 @@ import { SwipePressable } from '@/components/SwipePressable';
 import { TipBubble } from '@/components/TipBubble';
 import { Avatar } from '@/components/ui';
 import type { HitRequest } from '@/data/types';
+import { isAnytime } from '@/features/hits/anytime';
 import { audienceLine, hitPlayed, joinedCount, spotsFor, spotsWords } from '@/features/hits/audience';
+import { clocksDiffer } from '@/features/hits/courtClock';
 import { canEditHit } from '@/features/hits/editHit';
 import { FLEXIBLE_COURT, isFlexibleHit, placeLabel } from '@/features/hits/flexible';
 import { FORMAT_LABEL, hitCalled, hitDay, hitTimeParts, levelText } from '@/features/hits/format';
@@ -25,6 +27,7 @@ import { tipWaiting, useTip } from '@/features/tips/tips';
 import { isChatOf, openOrReturn } from '@/lib/goBack';
 import { useOnScreen } from '@/lib/useOnScreen';
 import { useApp } from '@/store/AppContext';
+import { byId } from '@/store/byId';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { buttonShape, colors, font, lift, spacing, typography } from '@/theme';
 import { LESS_AI_HITS, corner } from '@/theme/look';
@@ -58,29 +61,33 @@ export function HitCard({ hit, miles, tip, tipReady: listReady = false, tipAt, r
   const styles = useThemedStyles(styleDefinitions);
   const rested = usePaneRested(!!tip && restKey !== undefined, restKey);
   const tipReady = listReady && (restKey === undefined || rested);
-  const { users, conversations, currentUserId, currentUser, blockedIds, blockedMeIds, feedGroups } = useApp();
+  const app = useApp();
+  const { users, currentUserId, currentUser, blockedIds, blockedMeIds, feedGroups, feedGroupsAsked, feedGroupsOn } = app;
   const cardRef = useRef<View>(null);
   const { busy, join } = useJoinHere(hit);
-  const author = users.find((u) => u.id === hit.authorId);
+  const author = byId(users).get(hit.authorId);
   const first = author?.name.split(' ')[0];
   const mine = hit.authorId === currentUserId;
-  // Your own hit's chat, while you are in it: you can leave the chat and the hit stays up.
-  const myChat = mine && !!hit.conversationId && conversations.some((c) => c.id === hit.conversationId);
+  // Your own hit's chat, while you are in it: you can leave the chat and the hit stays up. (Your chats are looked at for
+  // a hit of yours alone, so nobody else's card is drawn again with every message.)
+  const myChat = mine && !!hit.conversationId && app.conversations.some((c) => c.id === hit.conversationId);
   const played = hitPlayed(hit);
   const inIt = !!currentUserId && hit.joinedIds.includes(currentUserId);
   // Never someone blocked either way (Oct 27 audit #4; the server leaves them out too, migration 191). You first.
   const joined = hit.joinedIds.filter((id) => !blockedIds.includes(id) && !blockedMeIds.includes(id))
-    .map((id) => users.find((u) => u.id === id)).filter((u): u is NonNullable<typeof u> => !!u)
+    .map((id) => byId(users).get(id)).filter((u): u is NonNullable<typeof u> => !!u)
     .sort((a, b) => (a.id === currentUserId ? -1 : b.id === currentUserId ? 1 : 0));
   const full = spotsFor(hit, currentUserId) === 0;
   // Full, and neither yours nor one you are in: nothing to do here but look, so it reads that way.
   const quiet = full && !mine && !inIt;
   // For one group alone (features/hits/groupHit): who can join, and for anyone else the way into the group where I'm in would be.
   const barred = groupBars(hit, currentUserId, feedGroups);
-  const wayIn = barred ? groupWayIn(hit) : null;
+  const wayIn = barred ? groupWayIn(hit, feedGroupsOn ? feedGroupsAsked : null) : null;
   // Not known to be an adult: your hits reach only friends (features/hits/visible), and their words say so.
   const limits = [groupLine(hit), audienceLine(hit, currentUserId, !!currentUser && notKnownAdult(currentUser))].filter((w): w is string => !!w);
   const [time, half] = hitTimeParts(hit.startsAt);
+  // The court's clock shows something else: the time says whose it is, as on the hit's own page (courtClock).
+  const yours = !isAnytime(hit.startsAt) && clocksDiffer(hit);
   // The names behind the faces: "with Marcus and Sam". A hit with no name says whose it is already ("Doubles with Marcus"), so only who else: "Sam is in".
   // People this account is not shown are counted, never named.
   const others = joinedCount(hit) - (inIt ? 1 : 0);
@@ -137,6 +144,7 @@ export function HitCard({ hit, miles, tip, tipReady: listReady = false, tipAt, r
       <View style={styles.when}>
         {underDay ? null : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.day} numberOfLines={1}>{hitDay(hit.startsAt)}</Text>}
         <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.time, quiet && styles.quiet]} numberOfLines={1}>{time}<Text style={styles.half}>{` ${half}`}</Text></Text>
+        {yours ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.day} numberOfLines={1}>your time</Text> : null}
         <View style={styles.poster}>
           <FaceLink userId={author?.id} name={author?.name}><Avatar grey name={author?.name ?? '?'} seed={author?.avatarSeed ?? hit.id} uri={author?.avatarUrl} size={POSTER} /></FaceLink>
         </View>

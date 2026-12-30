@@ -8,10 +8,13 @@ import type { CanvasMarker } from '@/components/map/pinEngine';
 import { mapMarkers, playerPinReach } from '@/components/map/pinList';
 import { CALM_LIT, CARD_LIVE, type AliveLook } from '@/features/community/headingTweaks';
 import { demotedPosts } from '@/features/feed/demoted';
-import { courtGlows, nearestKey, useLightUpCourts, type CourtGlow } from '@/features/places/lightUp';
+import { courtGlows, litCourtOf, nearestKey, useGlowClock, useLightUpCourts, type CourtGlow } from '@/features/places/lightUp';
 import { LIT_DAYS, PLAYED_TODAY_GLOW, PLAYED_YESTERDAY, dayKey, isPublicPost, litDaysFor, playedAge, playedDay, playedDays, playedSince, playedTodayKey, type PlayedDay } from '@/features/places/playedToday';
+import { notKnownAdult } from '@/features/players/age';
 import type { MapModel, Placed } from '@/features/players/mapModel';
 import { useApp } from '@/store/AppContext';
+import { byId } from '@/store/byId';
+import { isoOrder } from '@/lib/isoOrder';
 
 /*
  * The Community card alive (headingTweaks MAP_ALIVE; owner, Nov 30: "show stuff and make it seem active like the courts").
@@ -118,7 +121,7 @@ function theirLatest(r: CourtToday, me: ID, posts: Post[], hits: HitRequest[], u
   const down = demotedPosts();
   // What the answer counted, as far as the app has it (a second to spare for how each time is written down).
   const counted = (x: { by: ID; at: number }) => x.at >= from && x.at <= latest + 1000 && r.authorIds.includes(x.by);
-  const posted = posts.filter((p) => p.court?.id === r.courtId && !down.has(p.id) && isPublicPost(p, users.find((u) => u.id === p.authorId), me)).map((p) => ({ by: p.authorId, at: Date.parse(p.createdAt) })).filter(counted);
+  const posted = posts.filter((p) => p.court?.id === r.courtId && !down.has(p.id) && isPublicPost(p, byId(users).get(p.authorId), me)).map((p) => ({ by: p.authorId, at: Date.parse(p.createdAt) })).filter(counted);
   const played = hits.filter((h) => h.place.id === r.courtId && !h.cancelled && (h.audience ?? 'everyone') === 'everyone' && Date.parse(h.startsAt) <= Date.now()).map((h) => ({ by: h.authorId, at: Date.parse(h.startsAt) })).filter(counted);
   if (posted.length < r.posts || played.length < r.hits) return null;
   const all = [...posted, ...played];
@@ -151,6 +154,8 @@ export function useCardAlive(model: MapModel, shown: Placed[], o: { on: boolean;
   useAsk(key, todayOn, loadCourtsToday, askedToday, TODAY_EVERY_MS, null, seen, setTodayFor, () => setDay(dayKey()));
   // Never you: your own open hits neither light a court nor show on the card.
   const theirHits = useMemo(() => model.hits.filter((h) => h.hit.authorId !== currentUserId), [model.hits, currentUserId]);
+  // A friend's time at a court runs out while the card stays open: its light goes then, by itself, as on the full map.
+  const clock = useGlowClock(on, shown, courtNow);
   const glow = useMemo(() => {
     if (!on) return null;
     // Never lit by you: your own check-in there is taken out (the server counts everyone else without you already). And
@@ -163,8 +168,8 @@ export function useCardAlive(model: MapModel, shown: Placed[], o: { on: boolean;
       const friendIds = r.friendIds.filter((f) => !blocked.has(f) && following.has(f));
       noYou[id] = r.youHere || friendIds.length !== r.friendIds.length ? { ...r, youHere: false, friendIds } : r;
     }
-    return courtGlows({ courts: pool, courtNow: noYou, hits: theirHits, shown, me: currentUserId, playingAt: null, users });
-  }, [on, pool, courtNow, theirHits, shown, currentUserId, users, blockedIds, followingIds]);
+    return courtGlows({ courts: pool, courtNow: noYou, hits: theirHits, shown, me: currentUserId, playingAt: null, users, checkInsOnly: !currentUser || notKnownAdult(currentUser) });
+  }, [on, pool, courtNow, theirHits, shown, currentUserId, currentUser, users, blockedIds, followingIds, clock]);
   const today = useMemo(() => {
     if (!todayOn) return null;
     void day;
@@ -262,12 +267,12 @@ export function aliveCardList({ look, model, me, shown, glow, today, center, w, 
     if (!onCard(o)) continue;
     const b = at(o.x, o.y, personBox(playerPinReach(p)));
     friendBox.set(p.user.id, b);
-    if (p.court && litNow.has(p.court.id)) continue;
+    if (litCourtOf(litNow, p.user.id)) continue;
     taken.push(b);
   }
   // 1. Lit courts, the liveliest first: kept where their tile, faces and words have room (under the town's name too: it
   //    is drawn over them); B keeps CALM_LIT at most.
-  const ranked = [...litNow.values()].sort((a, b) => b.level - a.level || b.people - a.people || a.court.id.localeCompare(b.court.id));
+  const ranked = [...litNow.values()].sort((a, b) => b.level - a.level || b.people - a.people || isoOrder(a.court.id, b.court.id));
   const kept = new Map<string, CourtGlow>();
   for (const g of ranked) {
     if (look === 'B' && kept.size >= CALM_LIT) break;
@@ -284,7 +289,8 @@ export function aliveCardList({ look, model, me, shown, glow, today, center, w, 
   // Friends at a lit court left off above: their own pins after all (pinList), so they take their room now.
   for (const p of shown) {
     const b = friendBox.get(p.user.id);
-    if (!b || !p.court || !litNow.has(p.court.id) || kept.has(p.court.id)) continue;
+    const at = litCourtOf(litNow, p.user.id);
+    if (!b || !at || kept.has(at)) continue;
     taken.push(b);
   }
   // 2. The full map's own list with only those lit, from the courts on the card; never you (no pin, no "You're here":

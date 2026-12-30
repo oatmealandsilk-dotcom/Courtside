@@ -16,6 +16,7 @@ import type { HitRequest, User } from '@/data/types';
 import { spotsFor } from '@/features/hits/audience';
 import { FLEXIBLE_LINE, FLEXIBLE_TITLE } from '@/features/hits/flexible';
 import { FORMAT_LABEL, hitShort, levelText } from '@/features/hits/format';
+import { useHitsClock } from '@/features/hits/useHitsClock';
 import { useJoinHit } from '@/features/hits/useJoinHit';
 import { canSeeHitAt, hitsAtCourt, openHits } from '@/features/hits/visible';
 import { labelOf } from '@/features/places/courtName';
@@ -158,10 +159,11 @@ export function CourtArt({ height, icon }: { height: number; icon: 'chatbubbles'
 /** The open hits this person may see (the Find Players filters), for the strip's "Tmrw 9am" and the hours' faces. */
 function useSeenHits(): HitRequest[] {
   const { hitRequests, users, followingIds, currentUserId, blockedIds, mutedIds, seeing } = useApp();
+  const clock = useHitsClock(hitRequests);
   return useMemo(() => {
     const usersById = new Map(users.map((u) => [u.id, u]));
     return openHits(hitRequests, { blockedIds, mutedIds }).filter((h) => canSeeHitAt(h, { usersById, followingIds, currentUserId, seeing }));
-  }, [hitRequests, users, followingIds, currentUserId, blockedIds, mutedIds, seeing]);
+  }, [hitRequests, users, followingIds, currentUserId, blockedIds, mutedIds, seeing, clock]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /** No court yet: the nearest courts as small maps (Courts near you's map peek), each with its soonest open hit. A tap chooses it. */

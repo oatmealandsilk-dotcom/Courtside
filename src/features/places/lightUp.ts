@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { AppState } from 'react-native';
+import { useNavigation } from 'expo-router/build/react-navigation/core/useNavigation';
 
 import type { CourtAccess, CourtNow, CourtRightNow, ID, User } from '@/data/types';
 import { hitShort } from '@/features/hits/format';
@@ -7,10 +8,13 @@ import { isMapCourtId } from '@/features/places/courtName';
 import { checkInEnds, clock } from '@/features/players/checkIn';
 import { fetchCourts, peekCourts, type Court } from '@/features/players/courts';
 import { NOW_LABEL } from '@/features/players/courtSummary';
+import { notKnownAdult } from '@/features/players/age';
+import { onTheMinute } from '@/features/players/openToHit';
 import { milesBetween } from '@/features/players/geo';
 import { canCheckIn } from '@/features/players/mapPrivacy';
 import type { MapModel, Placed } from '@/features/players/mapModel';
 import type { LatLng } from '@/features/players/positions';
+import { useOpenClock } from '@/features/players/useOpenClock';
 import { courtAt } from '@/features/places/courtReach';
 import { useApp } from '@/store/AppContext';
 import { mapPeopleOn } from '@/features/players/mapPeople';
@@ -100,7 +104,7 @@ export const LIGHT_UP = 'Up to hit';
 /** How long Up to hit tapped now lasts: "till 10pm", or "for 2 hours" late in the day (checkInEnds). */
 export const litSpan = (now: Date = new Date()): string => (now.getHours() >= 20 ? 'for 2 hours' : `till ${clock(checkInEnds(now))}`);
 /** Until when yours shows: "till 10pm". */
-export const litTill = (until: string): string => `till ${clock(new Date(until))}`;
+export const litTill = (until: string): string => `till ${clock(onTheMinute(until))}`;
 /** The state, said whole (the owner's words): "Up to hit · till 10pm", on the card's button and in the toast. */
 export const litLine = (span: string): string => `Up to hit · ${span}`;
 
@@ -154,6 +158,8 @@ export interface CourtGlow {
    * court may wear (on its corner, pinList). Never a stranger, never someone who only follows you.
    */
   friends: User[];
+  /** Everyone it counts by name (atCourtNow, the server's friends there): their pins fold into it, nobody else's (pinList). */
+  here: ReadonlySet<ID>;
   /** Its light moves (the liveliest LIVE_MAX courts); the rest glow, still. */
   live: boolean;
 }
@@ -200,6 +206,43 @@ function standingOn(at: LatLng, courts: Court[]): string | undefined {
   return best;
 }
 
+/**
+ * How long a shared spot says someone is at the court it stands on: 2 hours, the server's own limit for it (map_players,
+ * migration 204). Up to hit lasts till 10pm, so with no limit here a friend who left in the morning still read "Playing
+ * now" there in the evening (sweep Dec 29).
+ */
+const SPOT_FRESH_MS = 2 * 60 * 60_000;
+
+/** When a friend's spot stops saying they are at its court: the end they chose there ("here till 6:30pm"), else 2 hours after they shared it. Null when its age isn't known (they hide when they were last seen): it then says nothing about now. */
+export function atCourtUntil(p: Pick<Placed, 'hereUntil' | 'seenAt'>): string | null {
+  if (p.hereUntil) return p.hereUntil;
+  const seen = Date.parse(p.seenAt ?? '');
+  return Number.isFinite(seen) ? new Date(seen + SPOT_FRESH_MS).toISOString() : null;
+}
+
+/**
+ * The court a friend on the map is at right now, if any: checked in there, or placed exactly and standing on it (a rough
+ * spot never puts anyone at a court), and only while that is fresh (atCourtUntil). A friend the server names at a court
+ * ("I'm playing here") is at that one alone: the spot they shared earlier, at another court, no longer counts there.
+ * `checkInsOnly`: the server's courts name nobody to this person (court_right_now names friends to adults only), so
+ * there is nothing to hold an earlier spot against, and only a check-in the map itself placed counts (sweep Dec 29).
+ */
+function atCourtNow(p: Placed, courts: Court[], named: Map<ID, Set<string>>, now: Date, checkInsOnly = false): string | undefined {
+  if (checkInsOnly && !p.hereUntil) return undefined;
+  const at = p.court?.id ?? (p.rough ? undefined : standingOn(p.at, courts));
+  if (!at) return undefined;
+  const said = named.get(p.user.id);
+  if (said) return said.has(at) ? at : undefined;
+  const until = atCourtUntil(p);
+  return until && Date.parse(until) > now.getTime() ? at : undefined;
+}
+
+/** The lit court someone is counted at (its `here`), if any: they show on it, with no pin of their own as well. */
+export function litCourtOf(glow: ReadonlyMap<string, CourtGlow> | null | undefined, id: ID): string | undefined {
+  for (const [courtId, g] of glow ?? []) if (g.here.has(id)) return courtId;
+  return undefined;
+}
+
 /** Whether an hour is later today on this phone's clock (an open hit still to come, or under way). */
 const today = (iso: string, now: Date) => new Date(iso).toDateString() === now.toDateString();
 
@@ -209,7 +252,7 @@ const today = (iso: string, now: Date) => new Date(iso).toDateString() === now.t
  * friends who follow each other with you at it (named there already), you,
  * and the open hits there today that you may see.
  */
-export function courtGlows({ courts, courtNow, hits, shown, me, playingAt, users = [], now = new Date() }: {
+export function courtGlows({ courts, courtNow, hits, shown, me, playingAt, users = [], checkInsOnly = false, now = new Date() }: {
   courts: Court[];
   courtNow: Record<string, CourtRightNow>;
   hits: MapModel['hits'];
@@ -219,15 +262,19 @@ export function courtGlows({ courts, courtNow, hits, shown, me, playingAt, users
   playingAt?: string | null;
   /** Everyone the app knows, for the faces of friends the server says are there but the map's filter left out. */
   users?: User[];
+  /** Someone not known to be an adult: a friend counts at a court only by a check-in there (atCourtNow). */
+  checkInsOnly?: boolean;
   now?: Date;
 }): Map<string, CourtGlow> {
-  // Who the map places at each court (checked in there): everyone counts; only friends who follow each other with you may wear a face.
+  // Where the server names each friend right now ("I'm playing here"), of the courts here.
+  const named = new Map<ID, Set<string>>();
+  for (const c of courts) for (const id of courtNow[c.id]?.friendIds ?? []) named.set(id, (named.get(id) ?? new Set<string>()).add(c.id));
+  // Who the map places at each court now (atCourtNow): everyone counts; only friends who follow each other with you may wear a face.
   const placedAt = new Map<string, Set<ID>>();
   const faceAt = new Map<string, Placed[]>();
   for (const p of shown) {
     if (p.user.id === me) continue;
-    // Checked in there, or placed exactly and standing on it (pinList's courtUnder: a rough spot never puts anyone at a court).
-    const at = p.court?.id ?? (p.rough ? undefined : standingOn(p.at, courts));
+    const at = atCourtNow(p, courts, named, now, checkInsOnly);
     if (!at) continue;
     const set = placedAt.get(at) ?? new Set<ID>();
     set.add(p.user.id);
@@ -251,7 +298,8 @@ export function courtGlows({ courts, courtNow, hits, shown, me, playingAt, users
     const placed = placedAt.get(c.id) ?? new Set<ID>();
     // People on the map off (mapPeople): only the server's anonymous count (2 or more adults, never fewer), the rule
     // strangers already follow, so a lone disc or "1 here" can never point at one particular friend.
-    const others = mapPeopleOn ? Math.max(row?.playing ?? 0, new Set<ID>([...friendIds, ...placed]).size) : row?.playing ?? 0;
+    const here = new Set<ID>([...friendIds, ...placed]);
+    const others = mapPeopleOn ? Math.max(row?.playing ?? 0, here.size) : row?.playing ?? 0;
     const you = !!row?.youHere || playingAt === c.id;
     const people = others + (you ? 1 : 0);
     const times = (hitsAt.get(c.id) ?? []).sort();
@@ -272,7 +320,7 @@ export function courtGlows({ courts, courtNow, hits, shown, me, playingAt, users
     const seen = (faceAt.get(c.id) ?? []).slice().sort((a, b) => (Date.parse(b.seenAt ?? '') || 0) - (Date.parse(a.seenAt ?? '') || 0)).map((p) => p.user);
     const extra = [...friendIds].filter((id) => !seen.some((u) => u.id === id)).map((id) => byId.get(id)).filter((u): u is User => !!u);
     // People on the map off (mapPeople): no friend's face on the court's corner; they count, as strangers' plain discs do.
-    out.set(c.id, { level, label, court: c, people, you, friends: mapPeopleOn ? [...seen, ...extra] : [], live: false });
+    out.set(c.id, { level, label, court: c, people, you, friends: mapPeopleOn ? [...seen, ...extra] : [], here, live: false });
     score.set(c.id, level * 1000 + people * 10 + times.length);
   }
   // The liveliest few move; the rest stay still (LIVE_MAX).
@@ -313,23 +361,45 @@ export function useCourtGlow(model: MapModel, expanded: boolean, shown: Placed[]
   const on = useLightUpCourts() && (expanded || !!card?.full);
   const seen = useRef(card?.seen);
   seen.current = card?.seen;
-  const { courtNow, actions, currentUserId, users } = useApp();
+  const { courtNow, actions, currentUserId, currentUser, users } = useApp();
+  const checkInsOnly = !currentUser || notKnownAdult(currentUser);
+  // Read when the timer goes, never a reason to ask again.
+  const page = useNavigation();
+  const navigation = useRef(page);
+  navigation.current = page;
   const pool = model.courts;
   const at = model.courtsAt;
   const key = useMemo(() => (on ? nearestKey(pool, at) : ''), [on, pool, at]);
-  const { loadCourtsNow } = actions;
+  const { loadCourtsNow, loadLastSeen } = actions;
   const ask = card?.ask !== false;
   useEffect(() => {
     if (!key || !ask) return undefined;
     const ids = key.split(',');
     void loadCourtsNow(ids);
-    const timer = setInterval(() => { if (AppState.currentState === 'active' && (seen.current?.() ?? true)) void loadCourtsNow(ids); }, REFRESH_MS);
+    const timer = setInterval(() => {
+      if (AppState.currentState !== 'active' || !(seen.current?.() ?? true)) return;
+      void loadCourtsNow(ids);
+      // Friends' own spots with them, while the map is the page in front: a friend who had stopped went on reading
+      // "Playing now" on a map left open, until the end they had chosen (sweep Dec 29).
+      if (navigation.current.isFocused()) void loadLastSeen().catch(() => false);
+    }, REFRESH_MS);
     return () => clearInterval(timer);
-  }, [key, ask, loadCourtsNow]);
+  }, [key, ask, loadCourtsNow, loadLastSeen]);
+  // A friend's time at a court runs out while the map stays open: its light goes then, by itself.
+  const clock = useGlowClock(on, shown, courtNow);
   return useMemo(
-    () => (on ? courtGlows({ courts: pool, courtNow, hits: model.hits, shown, me: currentUserId, playingAt, users }) : null),
-    [on, pool, courtNow, model.hits, shown, currentUserId, playingAt, users],
+    () => (on ? courtGlows({ courts: pool, courtNow, hits: model.hits, shown, me: currentUserId, playingAt, users, checkInsOnly }) : null),
+    [on, pool, courtNow, model.hits, shown, currentUserId, playingAt, users, checkInsOnly, clock],
   );
+}
+
+/** Now, moving on by itself the moment something that lights a court ends: a friend's time there (atCourtUntil), or a Busy or Full (STATUS_GLOW_MS). */
+export function useGlowClock(on: boolean, shown: Placed[], courtNow: Record<string, CourtRightNow>): number {
+  const ends = useMemo(() => (!on ? [] : [
+    ...shown.map(atCourtUntil),
+    ...Object.values(courtNow).flatMap((r) => { const at = Date.parse(r.litAt ?? ''); return Number.isFinite(at) ? [new Date(at + STATUS_GLOW_MS).toISOString()] : []; }),
+  ]), [on, shown, courtNow]);
+  return useOpenClock(ends);
 }
 
 /** One short key for a glow map, for a memo's list (the pins redraw only when a court's glow changes). */

@@ -2,12 +2,13 @@ import type { ID, LastSeen, User } from '@/data/types';
 import { notKnownAdult } from '@/features/players/age';
 import { liveCheckIn } from '@/features/players/checkIn';
 import { isOpenToHit } from '@/features/players/openToHit';
+import { cutWords } from '@/lib/cutWords';
 
 /** The longest note (migration 270 keeps the same): short enough to read whole beside a face. */
 export const HIT_NOTE_MAX = 40;
 
 /** A note as the server keeps it: one line, trimmed. Empty means none. */
-export const cleanHitNote = (words: string | null | undefined) => (words ?? '').replace(/\s+/g, ' ').trim().slice(0, HIT_NOTE_MAX).trim();
+export const cleanHitNote = (words: string | null | undefined) => cutWords((words ?? '').replace(/\s+/g, ' ').trim(), HIT_NOTE_MAX).trim();
 
 /** How saving one went: 'blocked' when its words break the rules. */
 export type HitNoteSaved = 'saved' | 'blocked' | 'not-up' | 'failed';

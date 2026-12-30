@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useId, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
+import { useStillInFront } from '@/lib/goBack';
 
 import { TipComposer } from '@/components/TipComposer';
 import { voteCounts } from '@/components/VoteControls';
@@ -23,6 +24,8 @@ export function TipPage({ onSubmit, snug = false }: { onSubmit: (body: string) =
   const styles = useThemedStyles(styleDefinitions);
   const { tips } = useApp();
   const [sent, setSent] = useState(false);
+  // Sent once you are on another page already: the board doesn’t open over it.
+  const inFront = useStillInFront();
   // A half-typed tip holds off an app update's restart, as a writing page does.
   const box = useId();
   const onText = useCallback((text: string) => noteTyped(box, text), [box]);
@@ -39,7 +42,7 @@ export function TipPage({ onSubmit, snug = false }: { onSubmit: (body: string) =
             <Text style={styles.title}>Submit a tip</Text>
             <Text style={styles.lead}>You’re one of the first people on CourtSide, so what you say now counts more than it ever will again. Tell us what you’d add or change.</Text>
           </View>
-          <TipComposer onSubmit={onSubmit} onText={onText} onSent={() => { setSent(true); router.push('/tips'); }} />
+          <TipComposer onSubmit={onSubmit} onText={onText} onSent={() => { setSent(true); if (inFront()) router.push('/tips'); }} />
           {sent ? <Text style={styles.thanks} accessibilityLiveRegion="polite">Sent. It’s on the board now.</Text> : null}
 
           <Pressable

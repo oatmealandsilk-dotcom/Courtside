@@ -1,5 +1,6 @@
 import { useSimTrace } from '@/lib/simTrace';
 import { useArrived } from '@/lib/useArrived';
+import { useGoes } from '@/lib/useGoes';
 import { tapFastOn, useTapFast } from '@/features/navigation/pressV2';
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { Press } from '@/components/Press';
@@ -16,9 +17,9 @@ import { DiscoverTab } from '@/features/discover/DiscoverTab';
 import Discuss from '../(tabs)/discuss';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { PlayerName } from '@/components/PlayerName';
-import React, { startTransition, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Linking, Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
-import { router, useLocalSearchParams, useNavigation } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { openJoinSheet } from '@/features/guest/joinAsk';
 import { goBack } from '@/lib/goBack';
 import { afterMenu, cancelReply, confirmAfterMenu, confirmReport } from '@/lib/confirm';
@@ -38,8 +39,11 @@ import { WebHitLayer } from '@/components/WebHitLayer';
 import { JumpProvider, useJumpTo } from '@/components/JumpTo';
 import { relativeTime } from '@/lib/format';
 import { RichText } from '@/components/RichText';
+import { SaveMark } from '@/components/SaveMark';
 import { PollView } from '@/components/PollView';
+import { useAhead } from '@/lib/useAhead';
 import { useRevealOnFocus } from '@/lib/keyboardScroll';
+import { dropWords, keepWords, wordsFor } from '@/lib/keptWords';
 import { routeId } from '@/lib/routeId';
 import { useApp } from '@/store/AppContext';
 import type { Answer, Question } from '@/data/types';
@@ -52,7 +56,7 @@ import * as haptics from '@/lib/haptics';
 import { publicRoute } from '@/features/share/publicRoute';
 import { openPlayer } from '@/features/navigation/openPlayer';
 import { useAskedAt } from '@/features/notifications/lookFor';
-import { findSaid, pageKey, repliesIn, toThread } from '@/features/notifications/whereTo';
+import { canMiss, findSaid, pageKey, repliesIn, toThread } from '@/features/notifications/whereTo';
 import { show as showToast } from '@/lib/toast';
 import { QUESTION_OF_WEEK_MS } from '@/data/api';
 import { TextScale } from '@/theme/textScale';
@@ -82,7 +86,7 @@ const backFromThread = () => {
  * with its votes, its fold and maybe a photo) held the slide back by a third of a second (Nov 4, owner: "Tapping a
  * discussion thread is not instant response and open"). Six (more on a taller phone: firstRepliesFor) is more than a
  * screen holds even when every reply is one line, so the ones after are always out of sight below; they are built a
- * moment after the slide has begun (REST_AFTER_MS), well before it lands. So are the photos of replies that are surely
+ * moment after the slide has begun (useGoes), well before it lands. So are the photos of replies that are surely
  * below the first screen (MediaLaterContext, belowFirstScreen); one that may be in sight is drawn with the page, as before.
  */
 const FIRST_REPLIES = 6;
@@ -112,39 +116,6 @@ function belowFirstScreen(replies: Answer[], thread: Answer[], screenHeight: num
   let above = ABOVE_REPLIES;
   return replies.map((a) => { const below = above >= screenHeight; above += leastHeight(a, thread); return below; });
 }
-const REST_AFTER_MS = 60;
-/** In case the slide never says it has begun (opened without one, or the event lost): the rest is built anyway. */
-const REST_FALLBACK_MS = 300;
-
-/**
- * Taps that answer sooner only: whether the replies past the first FIRST_REPLIES are built yet. False on the first
- * draw; true REST_AFTER_MS after the slide has begun (the native slide plays on by itself then, so building them does
- * not hold it), as background work. Always true without the switch, or when the page opens at a reply (`at`).
- */
-function useRestBuilt(lean: boolean): boolean {
-  const navigation = useNavigation();
-  const [built, setBuilt] = useState(!lean);
-  useEffect(() => {
-    if (built) return undefined;
-    let done = false;
-    let beat: ReturnType<typeof setTimeout> | undefined;
-    const build = () => {
-      if (done) return;
-      done = true;
-      startTransition(() => setBuilt(true));
-    };
-    const fallback = setTimeout(build, REST_FALLBACK_MS);
-    const events = navigation as unknown as { addListener?: (name: string, fn: (e?: { data?: { closing?: boolean } }) => void) => () => void };
-    // Leaving before the rest is built: it is never built, so a swipe back is not held by the build.
-    const stop = events.addListener?.('transitionStart', (e) => {
-      if (e?.data?.closing) { done = true; clearTimeout(fallback); if (beat) clearTimeout(beat); return; }
-      if (!beat) beat = setTimeout(build, REST_AFTER_MS);
-    });
-    return () => { done = true; clearTimeout(fallback); if (beat) clearTimeout(beat); stop?.(); };
-  }, [navigation, built]);
-  return built;
-}
-
 function QuestionDetail() {
   useSimTrace('Thread');
   const styles = useThemedStyles(styleDefinitions);
@@ -152,8 +123,8 @@ function QuestionDetail() {
   // An alert about a reply this phone did not have yet opens it there too, once that reply has come in (useAskedAt).
   const { id: idParam, at: atParam } = useLocalSearchParams<{ id: string; at?: string }>();
   const id = routeId(idParam);
-  const { questions, answers, users, currentUserId, currentUser, actions, isGuest, pinnedQuestion } = useApp();
-  const { at, looking, asked } = useAskedAt(pageKey(toThread(String(id))), atParam, (look, late) => findSaid(repliesIn({ answers }, String(id)), look, users, late), [answers, users]);
+  const { questions, answers, users, saved, currentUserId, currentUser, actions, isGuest, pinnedQuestion } = useApp();
+  const { at, looking, asked, missing } = useAskedAt(pageKey(toThread(String(id))), atParam, (look, late) => findSaid(repliesIn({ answers }, String(id)), look, users, late), [answers, users], (look) => canMiss(look, users));
   const view = actions.recordView;
   // The view is counted once the page has slid in (with taps that answer sooner: pressV2's TAP_FAST, admins
   // first): counted in the tap, the whole app redrew for it just as the slide began, and the Simulator showed
@@ -186,8 +157,7 @@ function QuestionDetail() {
   useEffect(() => { if (ready) void loadThread(String(id), viewLater && Platform.OS !== 'web' ? landed.current?.promise : undefined).then(() => false, () => true).then((bad) => { setFailed(bad); setLooked(true); }); }, [loadThread, id, ready, tries]); // eslint-disable-line react-hooks/exhaustive-deps
   // Taps that answer sooner: the first draw carries the question and the replies a screen can hold (FIRST_REPLIES), the rest
   // come as the page slides in. Not when it opens at a reply (`at`), which may be further down.
-  // Not on the website: it has no native slide to build behind, so the page is built whole there, as before.
-  const restBuilt = useRestBuilt(tapFastOn() && !at && !looking && Platform.OS !== 'web');
+  const restBuilt = useGoes(1, tapFastOn() && !at && !looking, true) > 0;
   const screenHeight = useWindowDimensions().height;
   const firstReplies = firstRepliesFor(screenHeight);
   const jump = useJumpTo(at, looked);
@@ -199,10 +169,19 @@ function QuestionDetail() {
   // The reply box at the end of threads (inspo/replybox, off unless switched on): its words are kept while the app runs,
   // so leaving the thread and coming back finds them in the box again.
   const endBox = useReplyBoxLook();
-  const [draft, setDraft] = useState(() => (endBox && currentUserId ? replyDraftFor(currentUserId, String(id)) : ''));
-  useEffect(() => { if (endBox && currentUserId) keepReplyDraft(currentUserId, String(id), draft); }, [endBox, currentUserId, id, draft]);
+  // Words that failed once this page had been left wait here for its box to open again (keptWords).
+  const kept = `thread:${String(id)}`;
+  const here = useRef(true);
+  const [draft, setDraft] = useState(() => (endBox && currentUserId ? replyDraftFor(currentUserId, String(id)) || (wordsFor(currentUserId, kept)?.text ?? '') : ''));
+  useEffect(() => {
+    if (!endBox || !currentUserId) return;
+    keepReplyDraft(currentUserId, String(id), draft);
+    if (draft.trim()) dropWords(kept);
+  }, [endBox, currentUserId, id, draft, kept]);
   const [media, setMedia] = useState<ReplyAttachment | null>(null);
   const [replying, setReplying] = useState(false);
+  // Words that came back get a box of their own, built new: the one they were sent from may still be folding shut.
+  const [cameBack, setCameBack] = useState(0);
   const replyInput = useRef<TextInput>(null);
   // The whole reply box (its words, attachment and Cancel / Send), which is what is brought above the keyboard.
   const replyBox = useRef<View>(null);
@@ -211,9 +190,24 @@ function QuestionDetail() {
   // (as ThreadReplies does): on a phone it opened half under the tab bar.
   useEffect(() => { if (replying && Platform.OS === 'web') reveal(replyBox.current); }, [replying]); // eslint-disable-line react-hooks/exhaustive-deps
   const tag = useMentionDraft(draft, setDraft, replyInput);
+  // Its bookmark, the same as on its card in a list, drawn from the tap itself (useAhead). It could only be saved from there.
+  const { shown: savedNow, send: sendSave } = useAhead(`sq:${id}`, saved.questionIds.includes(String(id)));
   // What is in the reply box now, for words sent and then refused (see submit).
   const latest = useRef({ draft, media });
   latest.current = { draft, media };
+  // Left with words still in the box under the thread: they wait there, as the end box's and a comment's do (sweep Dec 30).
+  // (Only once it had some: opened and left empty, it lets nothing go that had come back meanwhile. They are kept for whoever wrote them.)
+  const box = useRef({ written: false, writer: currentUserId });
+  if (!endBox && replying && draft.trim() && !box.current.written) box.current = { written: true, writer: currentUserId };
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+      if (!box.current.written) return;
+      dropWords(kept);
+      keepWords(box.current.writer, kept, { text: latest.current.draft });
+    };
+  }, [kept]);
 
   const found = questions.find((q) => q.id === id);
   // Deleting your thread from here: the page leaves as it was, its replies and all, rather than flashing "This thread
@@ -251,6 +245,10 @@ function QuestionDetail() {
     );
   }
 
+  // Opened at a reply that isn't in it, now that all of them are read: said (a row about it opened the thread and said
+  // nothing, sweep Dec 29), in words that are true of one that was deleted and of one that isn't yours to see anymore.
+  // Never to a visitor, who isn't shown every reply (sweep Dec 30).
+  const replyNotHere = looked && !failed && !isGuest && (at ? !answers.some((a) => a.id === at) : missing);
   const meta = topicMeta(question.topic);
   // The topic's colour on this court, with words that read on it (a fixed dark ink fell short of 4.5:1 on the darker topics).
   const tint = topicTint(question.topic);
@@ -346,15 +344,17 @@ function QuestionDetail() {
     const text = draft.trim();
     if (!text && !media) return;
     const attached = media;
+    dropWords(kept);
     // Refused for its words (migration 117): the toast says why, and the reply
     // box opens again with what you wrote (and its photo or clip), unless
     // you have started another reply since.
     void actions.addAnswer(question.id, text, undefined, attached ?? undefined).then((result) => {
+      if (result && !here.current) { keepWords(currentUserId, kept, { text }); return; }
       // Not saved at all ('failed', offline say) gets the words back the same way.
       if (!result || latest.current.draft.trim() || latest.current.media) return;
       setDraft(text);
       setMedia(attached);
-      if (!fromEnd) setReplying(true);
+      if (!fromEnd) { setCameBack((n) => n + 1); setReplying(true); }
     });
     setDraft('');
     setMedia(null);
@@ -363,7 +363,8 @@ function QuestionDetail() {
 
   return (
     // Swiped back: Discussions, where it is (Community's, Discover's on the iPhone with DISCOVER, or the website's Feed's), its picture sliding in.
-    <SwipeSurface onSwipe={direction=>{if(direction===-1) openDiscussions(true);}} renderPreview={direction=>direction===-1 ? (DISCOVER ? <DiscoverTab previewSection="discussions"/> : DISCUSSIONS_IN_FEED ? <TabFocus active={false}><DiscoverTab previewSection="discussions"/></TabFocus> : <Discuss previewSection="discussions"/>) : null} warm={-1}><Screen title="Thread" compactTitle onBack={backFromThread} scrollRef={jump.scrollRef} onRefresh={isDesktopBrowser() ? undefined : () => loadThread(String(id)).finally(() => setOrderRound((n) => n + 1))} right={removed && !menu.length ? undefined : <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>{removed ? null : <Press reach={false} accessibilityRole="button" accessibilityLabel="Share this thread" hitSlop={10} onPress={() => router.push(`/share?kind=question&id=${question.id}`)}><WebHitLayer slop={10} /><Ionicons name="arrow-redo-outline" size={23} color={colors.text} /></Press>}{menu.length ? <Pressable accessibilityRole="button" accessibilityLabel="More options" hitSlop={10} onPress={() => setMenuOpen(true)} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}><WebHitLayer slop={10} /><Ionicons name="ellipsis-horizontal" size={24} color={colors.text} /></Pressable> : null}</View>}>
+    <SwipeSurface onSwipe={direction=>{if(direction===-1) openDiscussions(true);}} renderPreview={direction=>direction===-1 ? (DISCOVER ? <DiscoverTab previewSection="discussions"/> : DISCUSSIONS_IN_FEED ? <TabFocus active={false}><DiscoverTab previewSection="discussions"/></TabFocus> : <Discuss previewSection="discussions"/>) : null} warm={-1}><Screen title="Thread" compactTitle onBack={backFromThread} scrollRef={jump.scrollRef} onRefresh={isDesktopBrowser() ? undefined : () => loadThread(String(id)).finally(() => setOrderRound((n) => n + 1))} right={removed && !menu.length ? undefined : <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>{removed ? null : <Press reach={false} accessibilityRole="button" accessibilityLabel="Share this thread" hitSlop={10} onPress={() => router.push(`/share?kind=question&id=${question.id}`)}><WebHitLayer slop={10} /><Ionicons name="arrow-redo-outline" size={23} color={colors.text} /></Press>}{removed || !currentUserId || isGuest ? null : <Press reach={false} accessibilityRole="button" accessibilityLabel={savedNow ? 'Remove from saved' : 'Save this thread'} hitSlop={10} onPress={() => sendSave((on) => !on, () => actions.toggleSaveQuestion(question.id))}><WebHitLayer slop={10} /><SaveMark saved={savedNow} size={23} color={savedNow ? colors.brand : colors.text} /></Press>}{menu.length ? <Pressable accessibilityRole="button" accessibilityLabel="More options" hitSlop={10} onPress={() => setMenuOpen(true)} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}><WebHitLayer slop={10} /><Ionicons name="ellipsis-horizontal" size={24} color={colors.text} /></Pressable> : null}</View>}>
+      {replyNotHere ? <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={TextScale.CARD} style={styles.notHere}>This reply isn’t here anymore.</Text> : null}
       <Card style={styles.questionCard}>
         {removed ? <RemovedNote removed={removed} align="start" item={{ kind: 'question', id: question.id, authorId: question.authorId }} /> : null}
         {/* Who asked, up top and at full size — the way a reply shows its author. */}
@@ -387,7 +388,7 @@ function QuestionDetail() {
         <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.title}>{question.title}</Text>
         <RichText style={styles.body}>{question.body}</RichText>
         {/* The thread's own photo or video (migration 255): shown as a reply's is, tap for full screen or to play. */}
-        {question.media ? <ReplyMediaView media={question.media} /> : null}
+        {question.media ? <ReplyMediaView media={question.media} of="thread" /> : null}
         {question.poll ? <PollView question={question} /> : null}
         <View style={styles.tagRow}>
           {question.tags.map((tag) => (LESS_AI_DISCUSS ? (
@@ -416,7 +417,7 @@ function QuestionDetail() {
         <View style={styles.voteRow}>
           <VoteControls item={question} userId={currentUserId} onVote={direction => actions.voteQuestion(question.id, direction)} />
           {/* The same Reply button a reply has; it opens the line to type on right here. None on a removed thread. */}
-          {removed ? null : <Press reach={false} accessibilityRole="button" accessibilityLabel="Reply to this thread" hitSlop={buttonShape.smallSlop} onPress={() => { if (isGuest) { openJoinSheet('reply', { who: users.find(u => u.id === question.authorId)?.name }); return; } setReplying(true); setTimeout(() => replyInput.current?.focus(), 50); }} style={styles.replyButton}>
+          {removed ? null : <Press reach={false} accessibilityRole="button" accessibilityLabel="Reply to this thread" hitSlop={buttonShape.smallSlop} onPress={() => { if (isGuest) { openJoinSheet('reply', { who: users.find(u => u.id === question.authorId)?.name }); return; } if (!draft.trim() && !media) setDraft((now) => wordsFor(currentUserId, kept)?.text ?? now); setReplying(true); setTimeout(() => replyInput.current?.focus(), 50); }} style={styles.replyButton}>
             <WebHitLayer slop={buttonShape.smallSlop} />
             <Ionicons name="chatbubble-outline" size={16} color={colors.textMuted}/>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.replyLabel}>Reply</Text>
@@ -424,7 +425,7 @@ function QuestionDetail() {
         </View>
         {/* The reply box unfolds under the Reply button and folds away on Cancel or Send, so the
             replies below glide rather than jump (Oct 22 sweep, item 9). */}
-        <Fold open={replying && !removed} gap={spacing.md}>
+        <Fold key={cameBack} appear={cameBack > 0} open={replying && !removed} gap={spacing.md}>
           <View style={{ gap: 8 }}>
           <MentionSuggestions candidates={tag.rows} onPick={tag.pick} maxHeight={176} />
           <View ref={replyBox} collapsable={false} style={styles.composer}>
@@ -436,7 +437,7 @@ function QuestionDetail() {
             <View style={styles.inlineActions}>
               <AttachButton onPick={setMedia} />
               <View style={{ flex: 1 }} />
-              <Pressable accessibilityRole="button" onPress={() => cancelReply(!!draft.trim() || !!media, () => { setReplying(false); setDraft(''); setMedia(null); })} hitSlop={8} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}><Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.cancel}>Cancel</Text></Pressable>
+              <Pressable accessibilityRole="button" onPress={() => cancelReply(!!draft.trim() || !!media, () => { setReplying(false); setDraft(''); setMedia(null); dropWords(kept); })} hitSlop={8} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}><Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.cancel}>Cancel</Text></Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel="Post reply" disabled={!draft.trim() && !media} onPress={() => submit()} hitSlop={5} style={({ pressed }) => [styles.send, !draft.trim() && !media && styles.sendOff, pressed && { transform: [{ scale: PRESS_SHRINK }] }]}>
                 <Ionicons name="arrow-up" size={18} color={draft.trim() || media ? colors.brandInk : colors.textFaint} />
               </Pressable>
@@ -576,6 +577,7 @@ const styleDefinitions = StyleSheet.create({
   askerNameLine: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   shrink: { flexShrink: 1 },
   time: { ...typography.small, color: colors.textFaint },
+  notHere: { ...typography.small, color: colors.textMuted, textAlign: 'center' },
   title: { ...typography.title, color: colors.text, lineHeight: 28 },
   body: { ...typography.body, color: colors.textMuted, lineHeight: 22 },
   tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },

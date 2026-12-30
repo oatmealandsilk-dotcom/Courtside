@@ -15,7 +15,7 @@ import { VideoSurface, type VideoSurfaceHandle } from '@/components/VideoSurface
 import { framesAt, type Frame } from '@/features/compose/frames';
 import { sameMoment } from '@/features/compose/firstFrame';
 import { editPhotoRect, measureForEdit } from '@/features/compose/photoEdit';
-import { cropLayer } from '@/lib/crop';
+import { cropLayer, VIDEO_ZOOM_MAX } from '@/lib/crop';
 import * as haptics from '@/lib/haptics';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import type { MediaCrop } from '@/data/types';
@@ -548,7 +548,6 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
   // for it, and a crop brought back from an earlier pass would be clamped to
   // the wrong room. Every gesture still clamps as it goes.
   useEffect(() => { if (isVideo && vidSize) setCrop((c) => clampVidRef.current(c)); }, [box.w, box.h, vw, vh, isVideo, vidSize]);
-  const VIDEO_ZOOM_MAX = 4;
   // The zoom level shows for a moment while it changes, then fades.
   const [zoomShown, setZoomShown] = useState(false);
   const zoomTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -685,6 +684,9 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
   const drawn = vidDrawn(crop.scale, box, { vw, vh });
   const drawnStyle = { position: 'absolute' as const, width: drawn.w, height: drawn.h, left: (box.w - drawn.w) / 2 + crop.x * box.w, top: (box.h - drawn.h) / 2 + crop.y * box.h };
   const cropChanged = crop.scale > 1.001 || Math.abs(crop.x) > 0.001 || Math.abs(crop.y) > 0.001;
+  // The crop as it is saved: with the clip's own shape and the frame's, so the card and the clip's page can lay the whole clip
+  // out and show this very part (lib/crop's clipIn). The other tools here are drawn from it too.
+  const shaped: MediaCrop = { ...crop, aspect: vidSize ? Number((vw / vh).toFixed(4)) : undefined, frame: Number((box.w / box.h).toFixed(4)) };
 
   /* ----------------------------------- photo ---------------------------------- */
   // Nothing is cut until Next: the stage shows the turn, the shape, the zoom
@@ -883,7 +885,7 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
         // A level of nothing leaves as `muted`, never as a volume of 0.
         volume: !muted && volume > 0 && volume < 1 ? Number(volume.toFixed(2)) : undefined,
         speed: speed !== 1 ? speed : undefined,
-        crop: cropChanged ? { scale: Number(crop.scale.toFixed(3)), x: Number(crop.x.toFixed(4)), y: Number(crop.y.toFixed(4)) } : undefined,
+        crop: cropChanged ? { ...shaped, scale: Number(crop.scale.toFixed(3)), x: Number(crop.x.toFixed(4)), y: Number(crop.y.toFixed(4)) } : undefined,
         coverAt: !follows && picked !== media.thumbnailUrl ? coverAt : undefined,
       });
     } else {
@@ -1175,7 +1177,7 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
         <Animated.View style={[!isVideo ? StyleSheet.absoluteFill : frame === 'landscape' ? styles.wideFrame : postPortrait || desktopWeb ? styles.tallFrame : StyleSheet.absoluteFill, stageZoomStyle]}>
           <View style={[!isVideo ? StyleSheet.absoluteFill : frame === 'landscape' ? styles.wideBox : postPortrait ? postBox : desktopWeb ? styles.tallBox : StyleSheet.absoluteFill, isVideo && tool === 'crop' && { overflow: 'visible' as const }]} onLayout={(e) => setBox({ w: Math.max(1, e.nativeEvent.layout.width), h: Math.max(1, e.nativeEvent.layout.height) })}>
             {isVideo && media.uri ? (
-              <View style={tool === 'crop' ? drawnStyle : cropLayer(crop)}>
+              <View style={tool === 'crop' ? drawnStyle : cropLayer(shaped, box.w / box.h)}>
                 <VideoSurface ref={player} uri={media.uri} muted={muted} volume={volume} rate={speed} fit="cover" from={range[0]} to={duration ? range[1] : undefined} paused={frozenAt !== null || userPaused} onTime={onTime} onDuration={onDuration} onSize={onVidSize} />
               </View>
             ) : media.uri && nat ? (

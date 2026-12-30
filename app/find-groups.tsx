@@ -78,8 +78,10 @@ export default function FindGroups() {
     const href = next.current;
     // Manage, opened from the Groups page (its "Find a group"): back to it, not a second copy on top.
     if (href === '/groups' && backToPage((r) => r.name === 'groups')) return;
+    // Opened by its address, with nothing under it: going back is Groups already, and it stood there twice (sweep Dec 30).
+    const onGroups = href === '/groups' && !router.canGoBack();
     goBack('/groups');
-    if (href) router.push(href as never);
+    if (href && !onGroups) router.push(href as never);
   };
 
   const off = feedGroupsOn === false;
@@ -154,13 +156,14 @@ export default function FindGroups() {
   const join = (g: DiscoverGroup) => {
     if (busy) return;
     if (full) { showToast({ title: FULL_LINE, icon: 'people-outline' }); return; }
-    setBusy(g.id);
-    void actions.joinFeedGroup(g.id)
+    // One that asks first says Requested on the tap (joinFeedGroup), so nothing is held up for it; an open one is in only once the server says so.
+    if (!g.ask) setBusy(g.id);
+    void actions.joinFeedGroup(g.id, g)
       .then((how) => {
         if (how === 'requested') showToast({ title: `Asked to join ${g.name}`, body: 'You’ll be in once an admin says yes.', icon: 'hourglass-outline', href: popUp.group(g.id) });
       })
       .catch(groupFailed)
-      .finally(() => setBusy(null));
+      .finally(() => setBusy((now) => (now === g.id ? null : now)));
   };
   const cancel = (g: DiscoverGroup) => confirm({
     title: `Cancel your request to join ${g.name}?`,

@@ -35,6 +35,8 @@ export type FoldTogether = {
 };
 /** The longest any fold waits for the others to be measured, should one never be. */
 const TOGETHER_WAIT = 250;
+/** The longest an opening waits for its contents' height, should it never come: it then opens without it. */
+const MEASURE_WAIT = 600;
 
 export function useFoldTogether(): FoldTogether {
   const [group] = useState<FoldTogether>(() => {
@@ -145,6 +147,8 @@ export function Fold({ open, children, appear = false, gap = 0, room = 0, durati
   // Opening, built but not yet measured: the unfold starts on the first measure.
   const waiting = useRef(animateFirst);
   const first = useRef(true);
+  // The same height as `height`, to read here; -1 until first measured.
+  const lastHeight = useRef(-1);
   const closedRef = useRef(onClosed);
   closedRef.current = onClosed;
   const openRef = useRef(open);
@@ -194,6 +198,10 @@ export function Fold({ open, children, appear = false, gap = 0, room = 0, durati
   const [who] = useState(() => ({}));
   useEffect(() => () => together?.leave(who), [together, who]);
 
+  // Whether the draw before this one had its contents up (set after the opening below has looked at it).
+  const up = useRef(open);
+  const late = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(late.current), []);
   // Before the screen is drawn, so the opening's first frame is already at no height.
   useLayoutEffect(() => {
     if (first.current) { first.current = false; return; }
@@ -208,13 +216,24 @@ export function Fold({ open, children, appear = false, gap = 0, room = 0, durati
       setBusy(true);
       setLifted(true);
       setMounted(true);
-      together?.join(who, false, () => { if (waiting.current) { waiting.current = false; run(1); } });
+      const start = () => { if (waiting.current) { waiting.current = false; run(1); } };
+      // Its close had only just landed, and it was opened again before the draw that takes its contents down: they never
+      // left, at the same size, so nothing measures them again. It waited for that for good, shut (a reply refused at
+      // once came back into a box nobody could see, sweep Dec 30). Their height is known: it unfolds straight away.
+      const kept = up.current && lastHeight.current >= 0;
+      if (together) together.join(who, kept, start);
+      else if (kept) start();
+      else {
+        clearTimeout(late.current);
+        late.current = setTimeout(start, MEASURE_WAIT);
+      }
     } else if (mounted) {
       if (waiting.current) { waiting.current = false; together?.leave(who); settle(false); return; }
       if (together) together.join(who, true, () => { if (!openRef.current) run(0); });
       else run(0);
     }
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => { up.current = open || mounted; });
 
   // Its contents back in the flow (drawn): only now does the box stop following the fold, so it never
   // has a frame with neither their height nor the fold's.
@@ -222,7 +241,6 @@ export function Fold({ open, children, appear = false, gap = 0, room = 0, durati
     if (!lifted) lift.value = 0;
   }, [lifted, lift]);
 
-  const lastHeight = useRef(-1);
   const onLayout = useCallback((e: { nativeEvent: { layout: { width: number; height: number } } }) => {
     if (!measurable.current) return;
     // A browser's page out of sight (another page open over it, display: none) measures everything at 0 by 0: that

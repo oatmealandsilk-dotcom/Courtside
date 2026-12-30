@@ -1,15 +1,25 @@
 // First of all, before this open saves anything: what CourtSide had saved here already (a new player
 // or not: Match phone starts on only for a new one, src/lib/usedBefore.ts).
 import '@/lib/usedBefore';
+// Then, before the rest of the app's code loads: a phone's login and last time's copy are asked for, so the phone reads
+// them meanwhile (src/lib/openingReads.ts).
+import '@/lib/openingReads';
 // Before any animated view is built: the latest animated value always wins (src/lib/animatedValuesStay.ts).
 import '@/lib/animatedValuesStay';
 // First, before any text is drawn: text follows the phone's size setting, with a ceiling.
 import '@/lib/textScale';
+// Before anything is put into words: the phone keeps what it needs for dates and names (src/lib/keptFormatters.native.ts).
+import '@/lib/keptFormatters';
+// The letters and icons, read by the phone while the rest of the code loads (src/lib/openingFonts.ts). After textScale:
+// the icons are drawn with the text it sets a ceiling for.
+import { useOpeningFonts } from '@/lib/openingFonts';
 import '@/lib/launchSplash';
 // A keyboard's Enter opens a row drawn as a link, and its Space flips a switch drawn as a row (the website).
 import '@/lib/linkKeys';
 // What is ticked, chosen or open, said to a screen reader in a browser (the website).
 import '@/lib/spokenState';
+// A long list builds the rows ahead of the finger without holding the scroll up (the website).
+import '@/lib/listsInBackground';
 import React, { useEffect } from 'react';
 import { mapScreenOptions } from '@/features/players/mapGrow';
 import { clipZoomOn, mapZoomOn, moveInAnimation, movedIn } from '@/features/motion/moveIn';
@@ -21,14 +31,6 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ReducedMotionConfig, ReduceMotion } from 'react-native-reanimated';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import Ionicons from '@expo/vector-icons/Ionicons';
-// Each weight from its own folder: the package's front door brings in all
-// eighteen Inter files (6 MB in the iPhone app), and only these four are used.
-import { useFonts } from '@expo-google-fonts/inter/useFonts';
-import { Inter_500Medium } from '@expo-google-fonts/inter/500Medium';
-import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold';
-import { Inter_700Bold } from '@expo-google-fonts/inter/700Bold';
-import { Inter_800ExtraBold } from '@expo-google-fonts/inter/800ExtraBold';
 
 import { AppProvider } from '@/store/AppContext';
 import { AppShell } from '@/components/AppShell';
@@ -123,8 +125,7 @@ export default function RootLayout() {
   // has gone; on the website public/index.html already declares both fonts, so
   // it never waits. A font that cannot be had (a dropped connection) never
   // holds the app shut: it opens with the system's letters in its place.
-  const [fontsLoaded, fontsFailed] = useFonts({ Inter_500Medium, Inter_600SemiBold, Inter_700Bold, Inter_800ExtraBold, ...Ionicons.font });
-  const fontsReady = fontsLoaded || !!fontsFailed;
+  const fontsReady = useOpeningFonts();
   const launchIsDark = useLaunchDark(!fontsReady);
   // While the fonts load, the launch look itself (splash C: the mark and line are drawn shapes, no
   // fonts needed), so the website's loader hands straight over to the same picture, not a blank screen.
