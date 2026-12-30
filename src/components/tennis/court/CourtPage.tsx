@@ -71,9 +71,11 @@ export function CourtPage({ user, asked }: { user: User; /** A day to open on (t
   const logToday = useCallback(() => logOn(), []);
   useJustLogged(user.id, sessions, (day) => { if (shown.includes(day)) setPicked(day); });
 
-  const fresh = !waiting && !things.size;
-  const title = waiting ? 'Your days on court' : fresh ? 'Your court is ready' : daysTitle(counts);
-  const line = waiting ? 'Last four weeks' : fresh ? 'Every day you play leaves a ball here.' : keyParts(counts, WEEKS_SHOWN, lastOnCourt(things), today).map((p) => p.text).join(' · ');
+  // Someone who has played before is never told their court is new: their days may not have come in, or be long ago.
+  const fresh = !waiting && !things.size && !error && !user.stats.sessionsLogged;
+  const quiet = !fresh && !things.size;
+  const title = quiet ? 'Your days on court' : fresh ? 'Your court is ready' : daysTitle(counts);
+  const line = quiet ? 'Last four weeks' : fresh ? 'Every day you play leaves a ball here.' : keyParts(counts, WEEKS_SHOWN, lastOnCourt(things), today).map((p) => p.text).join(' · ');
 
   const older = useMemo(() => olderWords(waitingBefore(things, shown[0]), today, (id) => firstName(usersById.get(id)?.name ?? '')), [things, shown, today, usersById]);
   const numbers = waiting ? [] : lineNumbers(user);
@@ -82,6 +84,8 @@ export function CourtPage({ user, asked }: { user: User; /** A day to open on (t
   const p = user.profile;
   const surface = surfaceOf(p);
   const game = [styleWord(p), surface ? surfaceWord[surface] : ''].filter(Boolean).join(' · ');
+  // A level already here shows at once; only the question for one waits for the account.
+  const level = levelWords(p);
   const year = wrappedYear();
   const court = courtOf(user);
 
@@ -99,9 +103,9 @@ export function CourtPage({ user, asked }: { user: User; /** A day to open on (t
       {older ? <><GoRow name={older.name} value={older.value} onPress={go('/your-sessions')} /><Hairline /></> : null}
       {numbers.length ? <NumbersLine numbers={numbers} onPress={go('/your-sessions')} large /> : null}
 
-      {isOfficial(user.id) || loading ? null : (
+      {isOfficial(user.id) || (loading && !level) ? null : (
         <Section title="How you play" first>
-          <LevelBlock level={levelWords(p)} />
+          <LevelBlock level={level} />
           {game ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.game}>{game}</Text> : null}
         </Section>
       )}

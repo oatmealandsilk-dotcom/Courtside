@@ -8,6 +8,8 @@ import Animated, { interpolate, runOnJS, useAnimatedReaction, useAnimatedStyle, 
 
 import { HeaderWord } from '@/components/tennis/month/PlainRows';
 import { Screen } from '@/components/ui';
+import { backOnce } from '@/components/ui/Screen';
+import { useBrowserTabName } from '@/lib/browserTabName';
 import { goBack } from '@/lib/goBack';
 import { useResponsive } from '@/lib/useResponsive';
 import { colors, font, pageIsDark, spacing, typography } from '@/theme';
@@ -37,6 +39,8 @@ export function CourtScreen({ name, edit, top, courtHeight, children }: {
   const { width } = useWindowDimensions();
   const { isPhone } = useResponsive();
   const focused = useIsFocused();
+  // On a computer the Screen's own title names the tab.
+  useBrowserTabName(isPhone ? 'Tennis profile' : undefined);
   const offsetY = useSharedValue(0);
   const from = Math.max(40, courtHeight - insets.top - BAR_H - 70);
   const [past, setPast] = useState(false);
@@ -67,7 +71,7 @@ export function CourtScreen({ name, edit, top, courtHeight, children }: {
             <Animated.Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={[styles.name, styles.nameOver, over]}>{name}</Animated.Text>
             <Animated.Text aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={[styles.name, styles.nameSolid, ground]}>{name}</Animated.Text>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Go back" hitSlop={6} onPress={() => goBack()} style={({ pressed }) => [styles.pill, styles.back, pressed && styles.pressed]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Go back" hitSlop={6} onPress={backOnce(() => goBack())} style={({ pressed }) => [styles.pill, styles.back, pressed && styles.pressed]}>
             <Ionicons name="chevron-back" size={21} color={colors.text} style={styles.glyph} />
           </Pressable>
           {edit ? (

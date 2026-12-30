@@ -1,6 +1,7 @@
 import { Platform, type ImageSourcePropType } from 'react-native';
 
 import type { SurfacePreference, User } from '@/data/types';
+import { surfaceOf } from '@/features/players/tennisProfile';
 import { isSupabaseConfigured } from '@/lib/supabase';
 
 /**
@@ -30,13 +31,15 @@ export const COURT_DAYS: Record<SurfacePreference, CourtPhoto> = {
   indoor: { source: require('../../../../assets/courts/days/indoor.webp'), size: [1018, 1876], court: { x: 80, y: 688, w: 860, h: 930 }, top: '#3A382C', shade: 0.24 },
 };
 
-/** Room at each side of the court, and the most it is ever drawn wide. */
+/** Room at each side of the court, and the most it is drawn wide, unless its photo would then stop short of the page's edges. */
 const SIDE = 24;
 const WIDEST = 432;
 
 /** Where everything goes on a page this wide, the court's baseline `lead` points down: the photo's place, and the court's. */
 export function layCourt(photo: CourtPhoto, width: number, lead: number) {
-  const w = Math.min(width - SIDE * 2, WIDEST);
+  const { x, w: courtW } = photo.court;
+  const beside = Math.min(x, photo.size[0] - x - courtW);
+  const w = Math.max(Math.min(width - SIDE * 2, WIDEST), (width * courtW) / (courtW + beside * 2));
   const scale = w / photo.court.w;
   const left = (width - w) / 2;
   const h = photo.court.h * scale;
@@ -58,4 +61,4 @@ function demoCourt(): SurfacePreference | null {
 }
 
 /** Whose court it is: the one they picked; hard for a player who has not (the first one sign-up shows too). */
-export const courtOf = (user: Pick<User, 'profile'>): SurfacePreference => demoCourt() ?? user.profile.preferredSurface ?? 'hard';
+export const courtOf = (user: Pick<User, 'profile'>): SurfacePreference => demoCourt() ?? surfaceOf(user.profile) ?? 'hard';
