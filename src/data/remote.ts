@@ -1876,8 +1876,9 @@ export async function fetchRemote(me: ID, how: LoadHow = {}): Promise<LoadedData
   let everyoneIn = false;
   everyone?.then(() => { everyoneIn = true; }, () => undefined);
   // Who is private, suspended or up for a hit now, and whoever joined since: a refresh's part of the list of everybody.
-  const standingLoad = light ? db.from('profiles').select('id, is_private, suspended_at, open_to_hit_until')
-    .or(`is_private.is.true,suspended_at.not.is.null,open_to_hit_until.gt.${roundly(Date.now())}`).order('id').range(0, 999) : null;
+  const standingLoad = light ? allRows<{ id: string; is_private: boolean | null; suspended_at: string | null; open_to_hit_until: string | null }>((from, to) => db.from('profiles')
+    .select('id, is_private, suspended_at, open_to_hit_until')
+    .or(`is_private.is.true,suspended_at.not.is.null,open_to_hit_until.gt.${roundly(Date.now())}`).order('id').range(from, to)) : null;
   const joinedLoad = light ? db.from('profiles').select(PROFILE_COLUMNS).gt('created_at', light.since).order('created_at').limit(500) : null;
   const chatsLoad = light ? null : Promise.all([
     readChats(),
@@ -1968,7 +1969,8 @@ export async function fetchRemote(me: ID, how: LoadHow = {}): Promise<LoadedData
   const withPeople = async (profileRows: ProfileRow[]): Promise<Pick<LoadedData, 'users' | 'followingIds' | 'followEdges' | 'agesOnProfiles'>> => {
     // A database without its own follow counts (migration 22) needs every
     // follow to count them, as the app used to: fetch them all in that case.
-    const keepsCounts = profileRows.length > 0 && typeof profileRows[0].followers_count === 'number';
+    // (A refresh with nobody in it says nothing of which database this is: only a whole load may ask for them all.)
+    const keepsCounts = !!light || (profileRows.length > 0 && typeof profileRows[0].followers_count === 'number');
     const edges = keepsCounts
       ? follows.data
       : (await allRows<Edge>((from, to) => db.from('follows').select('follower_id, following_id').order('follower_id').order('following_id').range(from, to))).data;
@@ -2045,8 +2047,8 @@ export async function fetchRemote(me: ID, how: LoadHow = {}): Promise<LoadedData
     const standing = standingLoad && await standingLoad;
     return {
       ...small, ...(await withPeople([...(self ? [self] : []), ...joined, ...met])), peoplePartial: true, peopleShown: shown.filter((id) => light.known.has(id)),
-      // (All of them or nothing: past a page of them, who is not in it says nothing.)
-      ...(standing && !standing.error && (standing.data ?? []).length < 1000 ? { standing: new Map((standing.data as { id: string; is_private: boolean | null; suspended_at: string | null; open_to_hit_until: string | null }[])
+      // (All of them or nothing: with some missing, who is not in it says nothing.)
+      ...(standing && !standing.error ? { standing: new Map(standing.data
         .map((r) => [r.id, { isPrivate: !!r.is_private, suspended: !!r.suspended_at, openToHitUntil: r.open_to_hit_until ?? undefined }])) } : {}),
     };
   }
@@ -2554,14 +2556,14 @@ export const remote = {
    * Whether these words (a caption, a place) would be refused for slurs,
    * sexual words about children, telling someone to kill themselves or the
    * gravest threats (migration 117), asked before a photo or clip goes up so
-   * the draft can stay. Null when it cannot be asked: the post itself is
+   * the draft can stay. False when it cannot be asked: the post itself is
    * still checked when it is saved.
    */
-  async wordsRefused(texts: string[]): Promise<boolean | null> {
+  async wordsRefused(texts: string[]): Promise<boolean> {
     const asked = texts.map((t) => t.trim()).filter(Boolean).slice(0, 10);
     if (!asked.length) return false;
     const { data, error } = await need().rpc('words_refused', { p_texts: asked }).then((r) => r, () => ({ data: null, error: true }));
-    return error ? null : data === true;
+    return !error && data === true;
   },
   /**
    * Of these messages, the ones hidden for you by your Hidden words (from

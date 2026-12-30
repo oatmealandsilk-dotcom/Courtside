@@ -106,7 +106,7 @@ function UserProfile() {
   const loads = usePostsOf(id);
   const { refresh } = actions;
   const { again } = loads;
-  const pull = useCallback(() => { again(); return refresh(); }, [again, refresh]);
+  const pull = useCallback(() => { again(); return refresh({ about: id ? [id] : [] }); }, [again, refresh, id]);
   // Their next tournament shows on the banner only while you follow each other (migration 123): asked again on
   // opening, as their Tennis profile does, so an unfollow since the app opened hides it.
   const otherId = id && id !== currentUserId ? id : null;

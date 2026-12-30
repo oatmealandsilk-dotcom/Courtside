@@ -79,7 +79,8 @@ function keepLinks() {
  * The same one, coming back: those still good are there from the first draw, and the browser shows its own copies.
  */
 export function chatPhotoLinksOf(who: string | null) {
-  if (who !== owner) { links.clear(); refused.clear(); noAnswer.clear(); queued.clear(); }
+  // (Nobody known yet, as the app opens straight on a chat: what is queued was asked for by the page this account is on.)
+  if (who !== owner) { links.clear(); refused.clear(); noAnswer.clear(); if (owner) queued.clear(); }
   owner = who;
   if (Platform.OS !== 'web') return;
   const kept = readKept();
