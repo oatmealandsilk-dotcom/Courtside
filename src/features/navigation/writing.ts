@@ -15,7 +15,10 @@ const HOLDS_WORDS: ReadonlySet<string> = new Set([...WRITING, '/group-form', '/s
 
 export const holdsWords = (path: string) => HOLDS_WORDS.has(path);
 
-/** Boxes with words in them on a page you mostly read (the feed's tip page): an app update waits for those too. */
+/**
+ * Boxes with words in them on a page you mostly read (the feed's tip page), and words left behind in a closed one
+ * (a comment, a reply to a thread, a chat): an app update waits for those too.
+ */
 const typedIn = new Set<string>();
 export const noteTyped = (box: string, text: string) => { if (text.trim()) typedIn.add(box); else typedIn.delete(box); };
 export const anythingTyped = () => typedIn.size > 0;

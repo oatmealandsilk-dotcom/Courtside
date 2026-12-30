@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 
 import type { ID } from '@/data/types';
+import { noteTyped } from '@/features/navigation/writing';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useApp } from '@/store/AppContext';
 
@@ -56,6 +57,7 @@ export function useReplyBoxLook(): boolean {
 /**
  * What was being typed as a reply to each thread, kept while the app runs (as a chat's words are: messages/drafts).
  * By account, then by thread: one login's words never show in another's. Only the words, never a photo or clip.
+ * An update doesn't restart the app while there are any (lib/restartWouldLose).
  */
 const kept = new Map<ID, Map<ID, string>>();
 
@@ -65,6 +67,7 @@ export function keepReplyDraft(me: ID, threadId: ID, text: string): void {
   if (text.trim()) {
     if (mine) mine.set(threadId, text); else kept.set(me, new Map([[threadId, text]]));
   } else mine?.delete(threadId);
+  noteTyped('replies', [...kept.values()].some((all) => all.size) ? 'words' : '');
 }
 
 /** What to put back in the thread's reply box as it opens. */
