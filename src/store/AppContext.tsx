@@ -38,6 +38,7 @@ import { Doing, SENT_AGAIN_MS, coachThreadOver, copiedDrafts, heldNow, keepDoneH
 import { forgetAccount, listSavedAccounts, rememberAccount, type SavedAccount } from '@/features/accounts/savedAccounts';
 import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import { gaveUpWaiting, isSupabaseConfigured, READ_LIMIT_MS, storedLoginId, supabase } from '@/lib/supabase';
+import { readCopyOf, takeOpeningReads } from '@/lib/openingReads';
 import { markMessagesOpened } from '@/features/messaging/readReceipts';
 import { GROUP_CAP, MAX_PINNED_CHATS, chatLockNote, eventText, findDirectChat, groupName, isDirectChat, isGroupAdmin, isGroupChat, named } from '@/features/messages/groupRules';
 import { heardMessage, heardUnsent } from '@/features/messages/incoming';
@@ -4199,7 +4200,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!supabase) return;
     let cancelled = false;
-    const remembered = listSavedAccounts();
+    // On a phone these were asked for as the app's code began to load (src/lib/openingReads.ts), and are mostly in by now.
+    const opening = takeOpeningReads();
+    const remembered = opening?.accounts ?? listSavedAccounts();
     // The saved copy is read from the phone while the login is still being
     // checked, rather than only after: the two waits overlap. (The copy still
     // goes up once the check is done, which on an expired login means after
@@ -4207,7 +4210,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // being checked almost every time; its copy is only used if it is.
     const earlyCopy = remembered
       .then((list) => list[0]?.id)
-      .then((id) => (id ? Promise.all([snapshotFailedBefore(id), readSnapshot(id)]).then(([failed, copy]) => ({ id, failed, copy })) : null))
+      .then(async (id) => {
+        if (!id) return null;
+        const begun = await opening?.copy;
+        return begun?.id === id ? begun : readCopyOf(id);
+      })
       .catch(() => null);
     // Instagram-style (Oct 6, owner: "on the loading screen too long"): when the login kept on this
     // device is the account the newest saved copy belongs to, the copy goes up at once, without
@@ -4218,7 +4225,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     let shownEarly: ID | null = null;
     const signingIn = Platform.OS === 'web' && /[?&#](code|access_token)=/.test(`${window.location.search}${window.location.hash}`);
     if (!signingIn) {
-      void Promise.all([earlyCopy, storedLoginId()]).then(([early, kept]) => {
+      void Promise.all([earlyCopy, opening?.login ?? storedLoginId()]).then(([early, kept]) => {
         if (cancelled || checked || !early || early.failed || !early.copy || early.id !== kept) return;
         shownEarly = early.id;
         showSnapshot(early.id, early.copy);
