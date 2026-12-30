@@ -113,6 +113,19 @@ Metro picks the `.web` file on web automatically. **A behaviour change to one
 almost always needs the same change in its sibling** — check both before
 calling anything done.
 
+### The website's two files
+
+The website's pages come in two files (`src/features/navigation/webPages.tsx`):
+the first has the tabs, sign-in and the pages a shared link opens, and shows
+as soon as it is in; every other page waits in a second one, fetched quietly
+after that. A new page lands in the second by itself. Whatever the tabs,
+sign-in or `app/_layout` import goes in the first, so keep big things out of
+them: the auto-tester fails when the first download passes its limit
+(`FIRST_DOWNLOAD_KB` in `scripts/smoke.mjs`). Think twice before adding an
+`import()` of your own: whatever two such files share is moved back to the
+front. A page can also mount later than the account now, so wait for `ready`
+before an effect acts on what the page has shown.
+
 ### Theming
 
 `src/theme/index.ts` defines the token vocabulary (colors, spacing, radius,

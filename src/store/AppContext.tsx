@@ -3495,7 +3495,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (known) {
           // An event line ("Mira added Dev", "Dev named the group…") is never unread.
           const system = message.kind === 'system';
-          setState((prev) => prev.messages.some((m) => m.id === message.id) ? prev : {
+          const stranger = !system && message.senderId !== me && !stateRef.current.users.some((u) => u.id === message.senderId);
+          const add = () => setState((prev) => prev.messages.some((m) => m.id === message.id) ? prev : {
             ...prev,
             messages: [...prev.messages, message],
             conversations: prev.conversations.map((c) => c.id === message.conversationId
@@ -3504,13 +3505,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
               ? { ...c, messageIds: [...c.messageIds, message.id], updatedAt: message.hiddenByWords ? c.updatedAt : message.createdAt, unreadCount: message.senderId === me || system || message.hiddenByWords ? c.unreadCount : c.unreadCount + 1 }
               : c),
           });
+          // As background work: in one go it redrew the whole open tab, holding up whatever the finger or the keys were doing.
+          // (At once from someone new to this phone: their banner looks for the message here, below.)
+          if (stranger) add(); else startTransition(add);
           // It also means the group itself changed (its people, name, photo
           // or admins): fetch it as it stands, so every screen shows it now.
           if (system) void refreshChat(message.conversationId);
           // Someone else's message drops in as a banner at the top (MessageBanner decides whether it shows);
           // never one your Hidden words hid (migration 117), as no alert came for it either.
           else if (message.senderId !== me && !message.hiddenByWords) {
-            if (stateRef.current.users.some((u) => u.id === message.senderId)) heardMessage(message);
+            if (!stranger) heardMessage(message);
             // Someone new to this phone: the banner waits for their name (unless the message was taken back meanwhile).
             else void meet([message.senderId]).then(() => { if (stateRef.current.currentUserId === me && stateRef.current.messages.some((m) => m.id === message.id)) heardMessage(message); });
           }
@@ -9263,7 +9267,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!chat) return;
       setTimeout(() => {
         const message: Message = court ? { ...makeMessage(chat.id, sender(chat), body), kind: 'court', place: court } : makeMessage(chat.id, sender(chat), body);
-        setState((prev) => appendMessage(prev, message));
+        startTransition(() => setState((prev) => appendMessage(prev, message)));
         heardMessage(message);
       }, i * 350);
     });
