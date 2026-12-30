@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { HoldFace } from '@/components/HoldFace';
 import { FollowPill } from '@/components/FollowPill';
 import { OfficialCheck } from '@/components/OfficialCheck';
 import { StreakFlame } from '@/components/StreakFlame';
@@ -144,7 +145,7 @@ export const KnownRow = memo(function KnownRow({ user, line, followsYou, first, 
       onPress={() => onPress(user)}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
-      <Avatar uri={user.avatarUrl} name={user.name} seed={user.avatarSeed} size={44} ring={user.isCoach} />
+      <HoldFace nested onPress={() => onPress(user)}><Avatar uri={user.avatarUrl} name={user.name} seed={user.avatarSeed} size={44} ring={user.isCoach} /></HoldFace>
       <View style={[styles.main, !first && styles.rule]}>
         <View style={styles.words}>
           <View style={styles.nameLine}>

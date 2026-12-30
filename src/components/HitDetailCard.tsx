@@ -1,3 +1,4 @@
+import { HoldFace } from '@/components/HoldFace';
 import { PRESS_SHRINK } from '@/theme/press';
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -131,9 +132,9 @@ export function HitDetailCard({ hit }: { hit: HitRequest }) {
           The two icons are bare (Oct 7), in faint ink with no disc behind them, so the time is
           what the eye lands on; a press still shows the disc. */}
       <View style={styles.head}>
-        <Press accessibilityRole={openPoster ? 'link' : undefined} accessibilityLabel={openPoster ? `Open ${author!.name}'s profile` : undefined} disabled={!openPoster} onPress={(e) => { e.stopPropagation?.(); openPoster?.(); }}>
+        <HoldFace accessibilityRole={openPoster ? 'link' : undefined} accessibilityLabel={openPoster ? `Open ${author!.name}'s profile` : undefined} disabled={!openPoster} onPress={(e) => { e.stopPropagation?.(); openPoster?.(); }}>
           <Avatar name={author?.name ?? '?'} seed={author?.avatarSeed ?? hit.id} uri={author?.avatarUrl} size={40} />
-        </Press>
+        </HoldFace>
         <View style={styles.headWords}>
           <View style={styles.whoRow}>
             <Press accessibilityRole={openPoster ? 'link' : undefined} accessibilityLabel={openPoster ? `${author!.name} is looking for a hit. Open profile` : undefined} disabled={!openPoster} onPress={(e) => { e.stopPropagation?.(); openPoster?.(); }} style={styles.whoPress}>
