@@ -1,3 +1,4 @@
+import { HoldFace } from '@/components/HoldFace';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -100,9 +101,9 @@ export function CommentsCaption({ kind, id, plain = false }: {
     return (
       <View>
         <View style={styles.row}>
-          <Press accessibilityRole="link" accessibilityLabel={`Open ${author.name}'s profile`} onPress={openProfile}>
+          <HoldFace accessibilityRole="link" accessibilityLabel={`Open ${author.name}'s profile`} onPress={openProfile}>
             <Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={PLAIN_FACE} ring={author.isCoach} />
-          </Press>
+          </HoldFace>
           <View style={styles.columnPlain}>
             {/* The name, then when and where on the same line while there is room (they wrap under it on a narrow phone). */}
             <View style={styles.whoPlain}>
@@ -124,9 +125,9 @@ export function CommentsCaption({ kind, id, plain = false }: {
   return (
     <View>
       <View style={styles.row}>
-        <Press accessibilityRole="link" accessibilityLabel={`Open ${author.name}'s profile`} onPress={openProfile}>
+        <HoldFace accessibilityRole="link" accessibilityLabel={`Open ${author.name}'s profile`} onPress={openProfile}>
           <Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={40} ring={author.isCoach} />
-        </Press>
+        </HoldFace>
         <View style={styles.column}>
           <View style={styles.who}>
             {/* The name first and whole: its pills follow on the same line while there is room, and drop
