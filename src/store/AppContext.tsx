@@ -2657,8 +2657,9 @@ function mergeRemote(prev: AppState, data: LoadedData, me: ID, email: string | n
         ...(part === 'light' ? prev.followEdges.filter((e) => e.followerId !== me && e.followingId !== me) : []),
       ],
       followRequests: data.followRequests ?? (own ? prev.followRequests : []),
-      // The feed carries on from the oldest post that came with the open.
-      feed: { cursor: oldestOf(data.posts), more: data.posts.length > 0 },
+      // The feed carries on from the oldest post that came with the open. (Or from where it had got to on this load's own
+      // first part: the posts are the same, and the older page it asked for meanwhile is not asked for again.)
+      feed: part === 'whole' && prev.freshShown && !prev.remoteLoaded && prev.currentUserId === me ? prev.feed : { cursor: oldestOf(data.posts), more: data.posts.length > 0 },
       // Your real conversations replace the demo ones once the messages tables exist.
       ...chats,
       // Saved discussions, coaching and notifications take the place of any local copy with the same id.
