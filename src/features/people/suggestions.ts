@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 
 import type { User } from '@/data/types';
 import { useDiscoverPeople } from '@/features/people/discoverPeople';
@@ -32,6 +32,9 @@ function dailyMix(key: string): number {
   for (let i = 0; i < key.length; i += 1) { h ^= key.charCodeAt(i); h = Math.imul(h, 16777619); }
   return (h >>> 0) / 4294967296;
 }
+
+/** What one person's own profile says beside yours (useSuggestedPlayers). */
+interface ProfileSays { town: string; local: boolean; sameAsThem: boolean; level: boolean; fresh: boolean; mix: number }
 
 /** "Raleigh, NC" → "Raleigh": two players in the same town share this. */
 const townOf = (location: string) => location.split(',')[0].trim();
@@ -72,13 +75,11 @@ export function useSuggestedPlayers({ keep = [], near, exclude = [], friendsOf =
   const keepKey = keep.join(',');
   const excludeKey = exclude.join(',');
   const friendsKey = friendsOf.join(',');
-  return useMemo(() => {
-    if (off || !currentUserId) return [];
-    const me = users.find((u) => u.id === currentUserId);
-    const following = new Set(followingIds);
-    const followsMe = new Set(followEdges.filter((e) => e.followingId === currentUserId).map((e) => e.followerId));
-    const kept = new Set(keepKey ? keepKey.split(',') : []);
-    const left = new Set(excludeKey ? excludeKey.split(',') : []);
+  // Worked out in three steps, each only when what it reads has changed: this list is on Community, which is worked out
+  // again with every page of posts that lands while you scroll, and going through everyone on CourtSide each time held
+  // the scroll up. First, what the posts, comments and chats say (few of either have anything to do with you).
+  const signs = useMemo(() => {
+    if (off || !currentUserId) return null;
     const interacted = new Set<string>();
     // What they actually did, for the reason line (Oct 24: "Interacted with you" read as a robot's words); the first thing found wins.
     const did = new Map<string, string>();
@@ -93,51 +94,111 @@ export function useSuggestedPlayers({ keep = [], near, exclude = [], friendsOf =
     }
     // Someone you have a chat with (one-to-one or a group): "In a chat with you", unless something they did was already found.
     for (const conversation of conversations) conversation.participantIds.forEach((id) => { interacted.add(id); if (id !== currentUserId && !did.has(id)) did.set(id, 'In a chat with you'); });
+    // Who posted lately, for the better order below; and the day its mix is for.
+    const now = Date.now();
+    const active = new Set<string>();
+    if (betterOrder) {
+      const since = now - ACTIVE_DAYS * DAY_MS;
+      for (const post of posts) if (!active.has(post.authorId) && Date.parse(post.createdAt) >= since) active.add(post.authorId);
+    }
+    return { interacted, did, active, today: new Date(now).toISOString().slice(0, 10) };
+  }, [posts, comments, conversations, currentUserId, off, betterOrder]);
+  const today = signs?.today;
+  // Second, what each person's own profile says, whatever anyone posts. Someone new to this phone comes in with nearly
+  // every page of posts, so what one profile says is worked out once and kept with it (`read`): only theirs is new then.
+  const read = useRef<{ of: string; by: WeakMap<User, ProfileSays> }>({ of: '', by: new WeakMap() });
+  const people = useMemo(() => {
+    if (!today || !currentUserId) return [];
+    const me = users.find((u) => u.id === currentUserId);
+    const following = new Set(followingIds);
+    const kept = new Set(keepKey ? keepKey.split(',') : []);
+    const left = new Set(excludeKey ? excludeKey.split(',') : []);
     const myTown = me ? townOf(me.location) : '';
     const theirTown = near ? townOf(near) : '';
     // Who each of `friendsOf` follows, so a friend of theirs reads "Followed by Om" (the first of them to follow).
-    const via = new Map<string, string>();
-    (friendsKey ? friendsKey.split(',') : []).forEach((friendId) => {
-      const name = users.find((u) => u.id === friendId)?.name.split(' ')[0];
-      if (!name) return;
-      followEdges.forEach((e) => { if (e.followerId === friendId && !via.has(e.followingId)) via.set(e.followingId, name); });
-    });
+    const via = new Map<string, { place: number; name: string }>();
+    if (friendsKey) {
+      const place = new Map<string, number>();
+      friendsKey.split(',').forEach((id, i) => { if (!place.has(id)) place.set(id, i); });
+      const names = new Map<string, string>();
+      for (const u of users) if (place.has(u.id) && !names.has(u.id)) names.set(u.id, u.name.split(' ')[0]);
+      for (const e of followEdges) {
+        const at = place.get(e.followerId);
+        const name = at === undefined ? undefined : names.get(e.followerId);
+        if (at === undefined || !name) continue;
+        const held = via.get(e.followingId);
+        if (!held || at < held.place) via.set(e.followingId, { place: at, name });
+      }
+    }
     // Better order: your level (within half an NTRP level, on the one ladder every scale shares: levelsClose), new
     // players, people who posted lately, the most-followed few a little lower, and a steady daily mix for the rest, so
     // a brand-new player's lists are not simply the order the app loaded everyone in.
     const now = Date.now();
     const myLevel = betterOrder && me && me.profile.rating > 0 ? me.profile : null;
-    const active = new Set<string>();
+    const of = JSON.stringify([currentUserId, today, betterOrder, myTown, theirTown, myLevel]);
+    if (read.current.of !== of) read.current = { of, by: new WeakMap() };
     const mostFollowed = new Set<string>();
-    const today = new Date(now).toISOString().slice(0, 10);
     if (betterOrder) {
-      const since = now - ACTIVE_DAYS * DAY_MS;
-      for (const post of posts) if (Date.parse(post.createdAt) >= since) active.add(post.authorId);
-      [...users].filter((u) => u.followers > 0).sort((a, b) => b.followers - a.followers).slice(0, MOST_FOLLOWED).forEach((u) => mostFollowed.add(u.id));
+      // The top few in one pass over everyone (first come first where two are level), not everyone sorted for ten.
+      const top: User[] = [];
+      for (const u of users) {
+        if (!(u.followers > 0) || (top.length === MOST_FOLLOWED && u.followers <= top[top.length - 1].followers)) continue;
+        let place = top.length;
+        while (place > 0 && top[place - 1].followers < u.followers) place -= 1;
+        top.splice(place, 0, u);
+        if (top.length > MOST_FOLLOWED) top.pop();
+      }
+      for (const u of top) mostFollowed.add(u.id);
     }
-    const ranked = users
+    return users
       // Never a suspended account, an admin's lists included (useFindable lets an admin find one, to review it, not to follow it).
       .filter((u) => findable(u) && !u.suspended && !left.has(u.id) && (!following.has(u.id) || kept.has(u.id)))
       .map((user) => {
-        const town = townOf(user.location);
-        const local = !!town && town === myTown;
-        const sameAsThem = !!town && town === theirTown;
-        const friendName = via.get(user.id);
-        const level = !!myLevel && user.profile.rating > 0 && levelsClose(myLevel, user.profile);
-        const fresh = betterOrder && Date.parse(user.joinedAt) >= now - NEW_DAYS * DAY_MS;
-        // The real reason, always (Oct 27, owner: "show real reason" for the vague "Knows you").
-        const [reason, kind]: [string, SuggestionKind] = interacted.has(user.id) ? [did.get(user.id) ?? 'Knows you', 'interacted']
-          : friendName ? [`Followed by ${friendName}`, 'friend']
+        let says = read.current.by.get(user);
+        if (!says) {
+          const town = townOf(user.location);
+          says = {
+            town,
+            local: !!town && town === myTown,
+            sameAsThem: !!town && town === theirTown,
+            level: !!myLevel && user.profile.rating > 0 && levelsClose(myLevel, user.profile),
+            fresh: betterOrder && Date.parse(user.joinedAt) >= now - NEW_DAYS * DAY_MS,
+            mix: betterOrder ? dailyMix(`${currentUserId}:${today}:${user.id}`) : 0,
+          };
+          read.current.by.set(user, says);
+        }
+        const { town, local, sameAsThem, level, fresh, mix } = says;
+        const friendName = via.get(user.id)?.name;
+        // The real reason, always (Oct 27, owner: "show real reason" for the vague "Knows you"). Something they did with you goes before it (below).
+        const [reason, kind]: [string, SuggestionKind] = friendName ? [`Followed by ${friendName}`, 'friend']
           : user.isCoach ? ['Coach on CourtSide', 'coach']
           : local || sameAsThem ? [`Plays in ${town}`, 'town']
           : level ? ['Your level', 'level']
           : fresh ? ['New on CourtSide', 'new']
           : ['Suggested for you', 'other'];
-        const score = (interacted.has(user.id) ? 2 : 0) + (friendName ? 3 : 0) + (local ? 1 : 0) + (sameAsThem ? 1 : 0) + (user.isCoach ? 0.5 : 0)
-          + (betterOrder ? (level ? 1 : 0) + (fresh ? 0.5 : 0) + (active.has(user.id) ? 0.5 : 0) - (mostFollowed.has(user.id) ? 0.75 : 0) : 0);
-        return { user, reason, kind, score, mix: betterOrder ? dailyMix(`${currentUserId}:${today}:${user.id}`) : 0 };
+        const score = (friendName ? 3 : 0) + (local ? 1 : 0) + (sameAsThem ? 1 : 0) + (user.isCoach ? 0.5 : 0)
+          + (betterOrder ? (level ? 1 : 0) + (fresh ? 0.5 : 0) - (mostFollowed.has(user.id) ? 0.75 : 0) : 0);
+        return { user, reason, kind, score, mix };
+      });
+  }, [users, currentUserId, followingIds, followEdges, findable, keepKey, excludeKey, friendsKey, near, betterOrder, today]);
+  // Third, the two together, best first.
+  const ranked = useMemo(() => {
+    if (!signs) return [];
+    const { interacted, did, active } = signs;
+    return people
+      .map((p) => {
+        const { id } = p.user;
+        const knows = interacted.has(id);
+        const extra = (knows ? 2 : 0) + (active.has(id) ? 0.5 : 0);
+        if (!extra) return p;
+        return { ...p, score: p.score + extra, ...(knows ? { reason: did.get(id) ?? 'Knows you', kind: 'interacted' as const } : {}) };
       })
       .sort((a, b) => b.score - a.score || a.mix - b.mix);
+  }, [people, signs]);
+  return useMemo(() => {
+    if (off || !currentUserId) return [];
+    const me = users.find((u) => u.id === currentUserId);
+    const followsMe = new Set(followEdges.filter((e) => e.followingId === currentUserId).map((e) => e.followerId));
     // Who may be shown (see above): a follow back always; anyone else only to
     // a known adult the server lets reach them, asked about the best few only.
     const adult = !!me && !notKnownAdult(me);
@@ -157,5 +218,5 @@ export function useSuggestedPlayers({ keep = [], near, exclude = [], friendsOf =
     return shown;
     // agesOnProfiles: canAddToGroup reads it, so the list is worked out again
     // when the first load says which database this is.
-  }, [users, posts, comments, conversations, currentUserId, followingIds, followEdges, openness, agesOnProfiles, actions, findable, keepKey, excludeKey, friendsKey, near, off, askAtMost, betterOrder]);
+  }, [users, ranked, currentUserId, followEdges, openness, agesOnProfiles, actions, off, askAtMost]);
 }
