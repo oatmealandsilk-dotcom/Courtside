@@ -5,13 +5,8 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, runOnJS, runOnUI, useAnimatedReaction, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { router } from 'expo-router';
 
-import Discuss from '../../app/(tabs)/discuss';
-import Home from '../../app/(tabs)/index';
-import Coaches from '../../app/(tabs)/coaches';
-import Profile from '../../app/(tabs)/profile';
 import { TabFocus } from '@/features/navigation/tabFocus';
 import { DISCOVER } from '@/features/community/communityMapLook';
-import { DiscoverTab } from '@/features/discover/DiscoverTab';
 import { askDiscoverPosts, askDiscussions } from '@/features/navigation/discussionsTab';
 import { catchUpNow } from '@/theme/catchUp';
 import { activationDistance, claimedDepth, tabRowPan, waitsForDeeper } from '@/features/navigation/gestureClaim';
@@ -47,6 +42,21 @@ const LAST = TAB_PATHS.length - 1;
 /** The Feed's place in the row. */
 const FEED = TAB_PATHS.indexOf('/');
 const EASE = Easing.bezier(0.22, 0.61, 0.36, 1);
+/* eslint-disable @typescript-eslint/no-require-imports */
+/**
+ * The four pages, in TAB_PATHS order, each one's code brought in as that page is built (Dec 30): brought in with this
+ * file, as before, a sixth of all the code the app loads before its first picture was for tabs nobody could see yet.
+ * (DISCOVER: Discover in the Feed's place; the Feed itself is still the full-screen reel a clip opens, app/reel.tsx.)
+ */
+const PAGES: readonly (() => React.ComponentType)[] = [
+  () => (require('../../app/(tabs)/discuss') as typeof import('../../app/(tabs)/discuss')).default,
+  () => (DISCOVER
+    ? (require('@/features/discover/DiscoverTab') as typeof import('@/features/discover/DiscoverTab')).DiscoverTab
+    : (require('../../app/(tabs)/index') as typeof import('../../app/(tabs)/index')).default),
+  () => (require('../../app/(tabs)/coaches') as typeof import('../../app/(tabs)/coaches')).default,
+  () => (require('../../app/(tabs)/profile') as typeof import('../../app/(tabs)/profile')).default,
+];
+/* eslint-enable @typescript-eslint/no-require-imports */
 /** The tabs out of sight are built one at a time once the app has opened, this long after the one before... */
 const BUILD_GAP_MS = 100;
 /** ...and never within this long of a finger landing on a tab, so none lands in the first of a scroll... */
@@ -93,8 +103,9 @@ export function TabsPager({ pathname }: { pathname: string }) {
     const whenQuiet = () => {
       const wait = Math.min(touchedAt.current + BUILD_QUIET_MS, buildBy.current) - Date.now();
       if (wait > 0) { timer = setTimeout(whenQuiet, wait); return; }
-      // As background work: a tap or a finger goes first.
-      startTransition(() => build(next));
+      // Its code, then the page itself as background work: a tap or a finger goes in between, and first.
+      PAGES[next]();
+      timer = setTimeout(() => startTransition(() => build(next)), 0);
     };
     // Never under the loading screen, nor while it fades: what it waits for is the page being opened.
     const off = whenCurtainDown(() => {
@@ -397,9 +408,18 @@ export function TabsPager({ pathname }: { pathname: string }) {
   const row = useAnimatedStyle(() => ({ transform: [{ translateX: -position.value * widthValue.value }] }));
   // Built once. React skips re-rendering an element it has seen before, so
   // the address or the bar changing costs nothing inside the tabs themselves.
-  // In TAB_PATHS order.
-  // (DISCOVER: Discover in the Feed's place; the Feed itself is still the full-screen reel a clip opens, app/reel.tsx.)
-  const panes = useMemo(() => [Discuss, DISCOVER ? DiscoverTab : Home, Coaches, Profile].map((Tab, i) => <Tab key={TAB_PATHS[i]} />), []);
+  // Each page made once and kept as it is, so the row being drawn again never draws the pages with it.
+  const panes = useRef(new Map<number, React.ReactElement>()).current;
+  const paneOf = (i: number) => {
+    if (!(built & (1 << i))) return null;
+    let pane = panes.get(i);
+    if (!pane) {
+      const Page = PAGES[i]();
+      pane = <Page key={TAB_PATHS[i]} />;
+      panes.set(i, pane);
+    }
+    return pane;
+  };
 
   return (
     <GestureDetector gesture={pan}>
@@ -407,9 +427,9 @@ export function TabsPager({ pathname }: { pathname: string }) {
         <Animated.View style={[{ flex: 1, flexDirection: 'row', width: width * TAB_PATHS.length }, row]}>
           {/* A press on a tab waits a beat before it shows, so a finger that is swiping never dips a card (swipePress). */}
           <SwipeArea on={isPhone}>
-            {panes.map((pane, i) => (
-              <TabSlot key={TAB_PATHS[i]} index={i} width={width} jumpTab={jumpTab} jumpOffset={jumpOffset}>
-                <TabFocus active={active === i}>{built & (1 << i) ? pane : null}</TabFocus>
+            {TAB_PATHS.map((path, i) => (
+              <TabSlot key={path} index={i} width={width} jumpTab={jumpTab} jumpOffset={jumpOffset}>
+                <TabFocus active={active === i}>{paneOf(i)}</TabFocus>
               </TabSlot>
             ))}
           </SwipeArea>
