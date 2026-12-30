@@ -38,10 +38,12 @@ export function GifSheet({ visible, onClose, onPick }: { visible: boolean; onClo
   const asked = useRef(0);
   const loadingMore = useRef(false);
   const list = useRef<ScrollView>(null);
+  // One a time: a quick second tap as the sheet leaves would send two.
+  const picked = useRef(false);
 
   // Opened again, it starts from what is popular.
   useEffect(() => {
-    if (visible) { setWords(''); setFound(null); setFailed(false); } else asked.current += 1;
+    if (visible) { picked.current = false; setWords(''); setFound(null); setFailed(false); } else asked.current += 1;
   }, [visible]);
   const query = words.trim();
   useEffect(() => {
@@ -97,6 +99,8 @@ export function GifSheet({ visible, onClose, onPick }: { visible: boolean; onClo
   }, [found?.gifs, column]);
 
   const pick = (gif: Gif) => {
+    if (picked.current) return;
+    picked.current = true;
     haptics.tap();
     gifPicked(gif, found?.words ?? '');
     Keyboard.dismiss();

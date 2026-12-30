@@ -539,8 +539,11 @@ export default function CommentsSheet() {
     }
   };
   // The keyboard goes down for the picker without letting a reply go, as it does for the photo library.
-  const openGifs = () => { picking.current = true; Keyboard.dismiss(); setGifOpen(true); };
-  const closeGifs = () => { setGifOpen(false); picking.current = false; };
+  const gifTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (gifTimer.current) clearTimeout(gifTimer.current); }, []);
+  const openGifs = () => { if (gifTimer.current) clearTimeout(gifTimer.current); picking.current = true; Keyboard.dismiss(); setGifOpen(true); };
+  // (Held until the picker's own keyboard has gone down too: its going would let the reply go.)
+  const closeGifs = () => { Keyboard.dismiss(); setGifOpen(false); if (gifTimer.current) clearTimeout(gifTimer.current); gifTimer.current = setTimeout(() => { picking.current = false; }, 600); };
   // Where the caret is in the box (COMMENTS_V2: an emoji goes in there, as typing would put it), and the
   // words it was in. An iPhone says nothing when the page itself changes the words (Reply's "@them ", the
   // strip's ×, a tap out, sending): the caret it last gave is then stale, and an emoji put there would land

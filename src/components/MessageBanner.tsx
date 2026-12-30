@@ -354,7 +354,8 @@ export function MessageBanner({ enabled }: { enabled: boolean }) {
     // after it arrives, so the card doesn't change under you as you read.
     if (!last || (news.alertNewest && news.alert)) {
       const title = news.alert?.title || 'New message';
-      const body = news.alert?.body ?? '';
+      // (A GIF's words carry its address, for apps without GIFs: here only "Sent a GIF".)
+      const body = (news.alert?.body ?? '').replace(/(Sent a GIF) https:\/\/static\d{0,2}\.klipy\.com\/.*$/, '$1');
       const other = chat ? othersIn(chat, users, currentUserId) : [];
       const face: Face = group && chat ? { kind: 'people', people: other, photoUrl: chatPhoto(chat, feedGroups), name: chatName }
         : other[0] ? { kind: 'person', user: other[0] } : { kind: 'none' };

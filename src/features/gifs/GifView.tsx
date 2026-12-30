@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
 
@@ -15,7 +15,14 @@ export function gifSize(ratio: number, maxWidth: number, maxHeight = 260): { wid
 /** A GIF playing, in room kept for it before it arrives. One that will not load says so quietly. */
 export function GifView({ gif, style }: { gif: GifLink; style?: StyleProp<ViewStyle> }) {
   const styles = useThemedStyles(styleDefinitions);
+  // One that failed is tried twice more by itself, a little later each time (a tunnel, a lift).
+  const [tries, setTries] = useState(0);
   const [broken, setBroken] = useState(false);
+  useEffect(() => {
+    if (!broken || tries >= 2) return undefined;
+    const t = setTimeout(() => { setTries((n) => n + 1); setBroken(false); }, 5000 * (tries + 1));
+    return () => clearTimeout(t);
+  }, [broken, tries]);
   return (
     <View style={[styles.room, style]}>
       {broken
