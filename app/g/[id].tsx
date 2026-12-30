@@ -426,7 +426,7 @@ function GroupPage() {
             </Pressable>
           </View>
           {team.unmarked[0] ? <PracticeRow practice={team.unmarked[0]} line={false} roll /> : null}
-          {team.next ? <PracticeCard practice={team.next} style={styles.practice} /> : team.after[0] ? <PracticeRow practice={team.after[0]} line={false} /> : null}
+          {team.next ? <PracticeCard practice={team.next} glow /> : team.after[0] ? <PracticeRow practice={team.after[0]} line={false} /> : null}
         </>
       ) : admin && currentUser && (!teen || ageUnknown(currentUser)) ? (
         // Only an adult who runs the group can set one (the server's rule).
@@ -606,7 +606,6 @@ const styleDefinitions = StyleSheet.create({
   photoAdd: { alignItems: 'center', justifyContent: 'center', gap: 2, width: 76 },
   photoAddText: { ...typography.smallStrong, color: colors.text },
   photoPlay: { position: 'absolute', right: 8, bottom: 8 },
-  practice: { marginTop: spacing.sm },
   weekRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 60, marginTop: spacing.lg },
   joinBox: { gap: spacing.sm },
   // No boxes: the group's head (picture, name, facts; what it is under them) tight, then a step (24) to who vouches

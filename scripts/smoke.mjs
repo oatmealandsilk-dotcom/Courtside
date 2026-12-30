@@ -3563,13 +3563,14 @@ const STEPS = [
     title: 'Practice: who’s coming, and answering for a player',
     async run(page) {
       await page.goto('/team-practices?group=g-wakefield&as=you');
-      await page.waitFor({ text: '1 of 3 coming' }, 45000);
+      await page.waitFor({ text: 'Next practice' }, 45000);
       await page.tap({ text: 'See who’s coming' });
+      await page.waitFor({ text: '1 of 3' });
       await page.waitFor({ text: 'Waiting on 1' }, 15000);
       await page.tap({ label: 'June is coming' });
       await page.gone({ text: 'Waiting on 1' });
     },
-    expect: [{ text: '2 of 3 coming' }, { text: 'Message the team' }],
+    expect: [{ text: '2 of 3' }, { text: 'Message the team' }],
   },
   {
     // The group number (Dec 27, owner: "Group number is sick but also find a way to include pics and videos like

@@ -4,6 +4,7 @@ import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 
 import { Avatar } from '@/components/ui';
 import type { User } from '@/data/types';
+import { useFormInk } from './formTone';
 import { TextScale, colors, font, spacing, typography } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 
@@ -21,6 +22,8 @@ const FACES = 7;
  */
 export function HitUp({ title = 'Your hit is up.', said, name, me, invited, waits, when, where, lead = 0, onDone }: { /** What went up, when it isn't a hit ("Practice is scheduled."). */ title?: string; /** The line under it, in place of who we'll hear from. */ said?: string; name?: string; me?: User | null; /** The people the server really invited. */ invited: User[]; /** Somebody can join: false when it is for invites only and none went. */ waits: boolean; when: string; where: string; /** Room for the court photo over it (useCourtTop). */ lead?: number; onDone: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
+  // On a coach's sheet it is green, and the sheet's own glow shows behind it.
+  const tone = useFormInk();
   // Everyone asked, more of them than there are spots too ("Schedule and invite 3" for one spot is not only the first).
   const coming = invited;
   const names = coming.map((u) => u.name.split(' ')[0]);
@@ -29,17 +32,17 @@ export function HitUp({ title = 'Your hit is up.', said, name, me, invited, wait
   useEffect(() => { AccessibilityInfo.announceForAccessibility(`${title} ${name ? `${name}. ` : ''}${when}. ${where}.`); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const seat = (i: number) => FadeIn.duration(240).delay(260 + i * SEAT_MS);
   return (
-    <Animated.View entering={FadeIn.duration(220)} style={styles.cover}>
+    <Animated.View entering={FadeIn.duration(220)} style={[styles.cover, tone.green && styles.clear]}>
       <Pressable accessibilityRole="button" accessibilityLabel={`${title} ${name ? `${name}. ` : ''}${when}. ${where}. Close`} onPress={onDone} style={[styles.page, { paddingTop: lead + 10 }]}>
         {name ? <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={1} style={styles.name}>{name}</Text> : null}
-        <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.when}>{when.replace(' at ', ', ')}</Text>
+        <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.when, { color: tone.fill }]}>{when.replace(' at ', ', ')}</Text>
         <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={2} style={styles.where}>{where}</Text>
         <Animated.View entering={FadeInDown.duration(320).delay(140)} style={styles.up}>
           <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>{title}</Text>
           {waits ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.line}>{line}</Text> : null}
         </Animated.View>
         <View style={styles.seats}>
-          {[...(me ? [me] : []), ...coming.slice(0, FACES)].map((u, i) => <Animated.View key={u.id} entering={seat(i)}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={52} grey /></Animated.View>)}
+          {[...(me ? [me] : []), ...coming.slice(0, FACES)].map((u, i) => <Animated.View key={u.id} entering={seat(i)}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={52} grey={!tone.green} /></Animated.View>)}
         </View>
       </Pressable>
     </Animated.View>
@@ -48,6 +51,7 @@ export function HitUp({ title = 'Your hit is up.', said, name, me, invited, wait
 
 const styleDefinitions = StyleSheet.create({
   cover: { ...StyleSheet.absoluteFill, backgroundColor: colors.bg, zIndex: 2 },
+  clear: { backgroundColor: 'transparent' },
   page: { flex: 1, paddingHorizontal: spacing.lg },
   // As on the form (HitNameField, HitForm1's Line), so they don't move.
   name: { ...font('500'), fontSize: 19, lineHeight: 24, letterSpacing: -0.4, color: colors.text, paddingTop: 5, minHeight: 43 },

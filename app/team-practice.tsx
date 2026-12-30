@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Animated, { FadeIn, LayoutAnimationConfig } from 'react-native-reanimated';
@@ -8,15 +8,17 @@ import { CourtSpinner } from '@/components/CourtSpinner';
 import { FaceLink } from '@/components/FaceLink';
 import { MenuSheet } from '@/components/MenuSheet';
 import { PickBox, PickOver, PickWords } from '@/components/PickEase';
-import { InkButton } from '@/components/plain/Plain';
-import { Avatar, Button, EmptyState, Field, Screen } from '@/components/ui';
+import { InkButton, TextAction } from '@/components/plain/Plain';
+import { glowInks } from '@/components/tennis/CourtGlow';
+import { Avatar, EmptyState, Field, Screen } from '@/components/ui';
 import { Fold, FoldList } from '@/components/ui/Fold';
 import type { FeedGroup, ID, TeamPractice, TeamPracticePlayer } from '@/data/types';
 import { groupFailed } from '@/features/groups/groupFailed';
+import { Band, BandHead, BigFigure, FootBar, Title, paleGreen, softGreen } from '@/features/lessons/look';
 import { shownName } from '@/features/people/shownName';
-import { AnswerButtons, CourtPhoto, useAnswer } from '@/features/teamPractice/PracticeCard';
+import { AnswerButtons, daySaid, useAnswer } from '@/features/teamPractice/PracticeCard';
 import { useTeamPractices } from '@/features/teamPractice/useTeamPractices';
-import { dayWords, endOf, rollCallOpen, startOf, tally, timesWords, whenWords } from '@/features/teamPractice/words';
+import { dayWords, endOf, rollCallOpen, startOf, tally, timesWords } from '@/features/teamPractice/words';
 import { clockWords } from '@/features/players/openToHit';
 import { confirmAfterMenu } from '@/lib/confirm';
 import { cutWords } from '@/lib/cutWords';
@@ -68,11 +70,12 @@ export default function TeamPracticePage() {
     </Pressable>
   ) : undefined;
 
+  const head = { title, back, right: edit };
   return (
-    <Screen title={title} compactTitle bar={false} padded={false} scroll={false} onBack={back} right={edit}>
+    <View style={styles.fill}>
       {p.yours ? (showing === 'here'
-        ? <RollCall key={`${p.practiceId}${p.day}`} practice={p} onList={() => setHalf('list')} />
-        : <WhosComing practice={p} group={group} onHere={roll ? () => setHalf('here') : undefined} />) : <PlayerView practice={p} group={group} />}
+        ? <RollCall key={`${p.practiceId}${p.day}`} head={head} practice={p} onList={() => setHalf('list')} />
+        : <WhosComing head={head} practice={p} group={group} onHere={roll ? () => setHalf('here') : undefined} />) : <PlayerView head={head} practice={p} group={group} />}
       <MenuSheet visible={menu} onClose={() => setMenu(false)} title={title} items={[
         { icon: 'create-outline', label: 'Change this practice', note: 'The days, time, court or dates', onPress: () => router.push({ pathname: '/schedule-practice', params: { group: p.groupId, id: p.practiceId, day: p.day } }) },
         ...(p.calledOff ? [] : [{ icon: 'close-circle-outline' as const, label: `Call off ${word === 'Today' || word === 'Tomorrow' ? word.toLowerCase() : word}`, note: 'Only this one. Your team is told', danger: true, onPress: () => confirmAfterMenu({
@@ -84,18 +87,26 @@ export default function TeamPracticePage() {
           onConfirm: async () => { try { await actions.stopTeamPractice(p.practiceId); back(); } catch (e) { said(e); } },
         }) },
       ]} />
-    </Screen>
+    </View>
+  );
+}
+
+interface Head { title: string; back: () => void; right?: React.ReactNode }
+
+/** The page: its top on the glow (Dec 30, "Your week"), what follows, and what stays at the foot. */
+function Page({ head, foot, children }: { head: Head; foot?: React.ReactNode; children: React.ReactNode }) {
+  const styles = useThemedStyles(styleDefinitions);
+  return (
+    <View style={styles.page}>
+      <View style={styles.fill}><Screen title={head.title} compactTitle bar={false} topGlow={150} onBack={head.back} right={head.right}>{children}</Screen></View>
+      {foot ? <FootBar>{foot}</FootBar> : null}
+    </View>
   );
 }
 
 function usePerson() {
   const { users } = useApp();
   return (id: ID) => { const u = users.find((x) => x.id === id); return { name: u ? shownName(u) : 'A player', first: u?.name.split(' ')[0] ?? 'Player', seed: u?.avatarSeed ?? id, uri: u?.avatarUrl }; };
-}
-
-function Foot({ children }: { children: React.ReactNode }) {
-  const styles = useThemedStyles(styleDefinitions);
-  return <View style={styles.foot}>{children}</View>;
 }
 
 /** The faces, four across. */
@@ -106,7 +117,7 @@ function Faces({ children }: { children: React.ReactNode }) {
 
 /* --------------------------- The coach: who's coming --------------------------- */
 
-function WhosComing({ practice: p, group, onHere }: { practice: TeamPractice; group?: FeedGroup; onHere?: () => void }) {
+function WhosComing({ head, practice: p, group, onHere }: { head: Head; practice: TeamPractice; group?: FeedGroup; onHere?: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const { conversations, actions } = useApp();
   const person = usePerson();
@@ -117,6 +128,7 @@ function WhosComing({ practice: p, group, onHere }: { practice: TeamPractice; gr
   const cant = players.filter((x) => x.coming === false);
   const coming = players.filter((x) => x.coming);
   const count = tally(p);
+  const inks = glowInks();
   const open = !p.calledOff && startOf(p) > Date.now();
   const reminded = !!p.remindedAt && Date.now() - Date.parse(p.remindedAt) < 6 * 3_600_000;
 
@@ -140,7 +152,7 @@ function WhosComing({ practice: p, group, onHere }: { practice: TeamPractice; gr
     const u = person(x.id);
     return (
       <View key={x.id} style={styles.row}>
-        <FaceLink userId={x.id} name={u.name}><Avatar grey name={u.name} seed={u.seed} uri={u.uri} size={40} /></FaceLink>
+        <FaceLink userId={x.id} name={u.name}><Avatar name={u.name} seed={u.seed} uri={u.uri} size={42} /></FaceLink>
         <View style={styles.who}>
           <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={2} style={styles.name}>{u.name}</Text>
           {x.coming === false && x.why ? <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={3} style={styles.why}>{x.why}</Text> : null}
@@ -150,72 +162,67 @@ function WhosComing({ practice: p, group, onHere }: { practice: TeamPractice; gr
     );
   };
   const pill = (x: TeamPracticePlayer, yes: boolean) => (
-    <Pressable accessibilityRole="button" accessibilityLabel={yes ? `${person(x.id).first} is coming` : `${person(x.id).first} can’t come`} hitSlop={{ top: 4, bottom: 4 }} onPress={() => mark(x.id, yes)} style={({ pressed }) => [styles.pill, pressed && styles.dim]}>
-      <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.pillText}>{yes ? 'Coming' : 'Can’t'}</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel={yes ? `${person(x.id).first} is coming` : `${person(x.id).first} can’t come`} hitSlop={{ top: 4, bottom: 4 }} onPress={() => mark(x.id, yes)} style={({ pressed }) => [styles.pill, { backgroundColor: yes ? paleGreen() : colors.surfaceAlt }, pressed && styles.dim]}>
+      <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.pillText, yes && styles.pillYes]}>{yes ? 'Coming' : 'Can’t'}</Text>
     </Pressable>
   );
 
+  const remindable = open && waiting.length > 0;
+  const facts = [p.place.name, p.courts ? `${p.courts} ${p.courts === 1 ? 'court' : 'courts'}` : '', p.maxPlayers ? `${p.maxPlayers} players at most` : ''].filter(Boolean).join(' · ');
   return (
-    <>
-      <ScrollView style={styles.fill} contentContainerStyle={styles.body}>
-        <View>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.when}>{dayWords(new Date(p.startsAt))}, {timesWords(p)}</Text>
-          <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={styles.big}>{p.calledOff ? 'Called off' : `${count.coming} of ${p.team} coming`}</Text>
-          {p.team ? (
-            <View accessible accessibilityLabel={`${count.coming} coming, ${count.cant} can’t come, ${count.waiting} haven’t answered`} style={styles.bar}>
-              {p.team <= 24 ? [...coming, ...cant, ...waiting].map((x, i) => <PickBox key={i} style={[styles.bit, x.coming ? styles.bitYes : x.coming === false ? styles.bitNo : null]} />)
-                : ([[count.coming, styles.bitYes], [count.cant, styles.bitNo], [count.waiting, null]] as const).map(([n, look], i) => (n ? <View key={i} style={[styles.bit, look, { flex: n }]} /> : null))}
-            </View>
-          ) : null}
-        </View>
-
-        {onHere ? <InkButton tone="quiet" label="Mark who’s here" onPress={onHere} /> : null}
-        {!p.team ? (
-          <EmptyState icon="people-outline" title="Your team isn’t here yet" body="Send them the group’s link. They ask to join, you say yes, and they show up in this list."
-            action={{ label: 'Invite your team', onPress: () => router.push({ pathname: '/group-invite', params: { id: p.groupId } }) }} />
-        ) : null}
-
-        {/* A player who answers leaves one part for another: the row folds away and the next part opens, nothing jumps. */}
-        <Fold open={waiting.length > 0} gap={spacing.xl}>
-          <View style={styles.sectionRow}>
-            <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.section}>{open ? `Waiting on ${waiting.length}` : `Never answered · ${waiting.length}`}</Text>
-            {open ? <InkButton small label={reminded ? 'Reminded' : waiting.length === 1 ? `Remind ${person(waiting[0].id).first}` : waiting.length === 2 ? 'Remind both' : `Remind all ${waiting.length}`} loading={busy} disabled={reminded} onPress={() => { void remind(); }} /> : null}
+    <Page head={head} foot={group && group.members.length > 1 ? <InkButton tone={remindable && !reminded ? 'quiet' : 'brand'} label="Message the team" loading={chatBusy} onPress={() => { void message(); }} /> : null}>
+      <Band>
+        <BandHead title={`${dayWords(new Date(p.startsAt))}, ${timesWords(p)}`} />
+        {p.calledOff ? <BigFigure figure="Called off" /> : <BigFigure figure={`${count.coming} of ${p.team}`} after="coming" />}
+        {p.team ? (
+          <View accessible accessibilityLabel={`${count.coming} coming, ${count.cant} can’t come, ${count.waiting} haven’t answered`} style={styles.bar}>
+            {p.team <= 24 ? [...coming, ...cant, ...waiting].map((x, i) => <PickBox key={i} style={[styles.bit, { backgroundColor: x.coming ? colors.brand : x.coming === false ? colors.clay : softGreen() }]} />)
+              : ([[count.coming, colors.brand], [count.cant, colors.clay], [count.waiting, softGreen()]] as const).map(([n, fill], i) => (n ? <View key={i} style={[styles.bit, { backgroundColor: fill, flex: n }]} /> : null))}
           </View>
-          <FoldList items={waiting} keyOf={(x) => x.id} render={(x) => row(x, open ? <View style={styles.pills}>{pill(x, true)}{pill(x, false)}</View> : null)} />
-        </Fold>
+        ) : null}
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.where, { color: inks.words }]}>{facts}{p.note ? `\n${p.note}` : ''}</Text>
+      </Band>
 
-        <Fold open={cant.length > 0} gap={spacing.xl}>
-          <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.section}>Can’t come</Text>
-          <FoldList items={cant} keyOf={(x) => x.id} render={(x) => row(x, open ? pill(x, true) : null)} />
-        </Fold>
+      {onHere ? <InkButton tone="brand" label="Mark who’s here" onPress={onHere} style={styles.markHere} /> : null}
+      {!p.team ? (
+        <EmptyState icon="people-outline" title="Your team isn’t here yet" body="Send them the group’s link. They ask to join, you say yes, and they show up in this list."
+          action={{ label: 'Invite your team', onPress: () => router.push({ pathname: '/group-invite', params: { id: p.groupId } }) }} />
+      ) : null}
 
-        <Fold open={coming.length > 0} gap={spacing.xl}>
-          <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.section}>Coming</Text>
-          <Faces>
-            <LayoutAnimationConfig skipEntering>
-              {coming.map((x) => {
-                const u = person(x.id);
-                return (
-                  <Animated.View key={x.id} entering={FadeIn.duration(220)} style={styles.face}>
-                    <FaceLink userId={x.id} name={u.name}><Avatar grey name={u.name} seed={u.seed} uri={u.uri} size={58} /></FaceLink>
-                    <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={styles.faceName}>{u.first}</Text>
-                  </Animated.View>
-                );
-              })}
-            </LayoutAnimationConfig>
-          </Faces>
-        </Fold>
+      {/* A player who answers leaves one part for another: the row folds away and the next part opens, nothing jumps. */}
+      <Fold open={waiting.length > 0}>
+        <Title right={open ? <InkButton small tone={onHere ? 'quiet' : 'brand'} label={reminded ? 'Reminded' : waiting.length === 1 ? `Remind ${person(waiting[0].id).first}` : waiting.length === 2 ? 'Remind both' : `Remind all ${waiting.length}`} loading={busy} disabled={reminded} onPress={() => { void remind(); }} /> : undefined}>{open ? `Waiting on ${waiting.length}` : `Never answered · ${waiting.length}`}</Title>
+        <FoldList items={waiting} keyOf={(x) => x.id} render={(x) => row(x, open ? <View style={styles.pills}>{pill(x, true)}{pill(x, false)}</View> : null)} />
+      </Fold>
 
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.fine}>{[p.place.name, p.courts ? `${p.courts} ${p.courts === 1 ? 'court' : 'courts'}` : '', p.maxPlayers ? `${p.maxPlayers} players at most` : ''].filter(Boolean).join(' · ')}{p.note ? `\n${p.note}` : ''}</Text>
-      </ScrollView>
-      {group && group.members.length > 1 ? <Foot><Button full label="Message the team" loading={chatBusy} onPress={() => { void message(); }} /></Foot> : null}
-    </>
+      <Fold open={cant.length > 0}>
+        <Title>Can’t come</Title>
+        <FoldList items={cant} keyOf={(x) => x.id} render={(x) => row(x, open ? pill(x, true) : null)} />
+      </Fold>
+
+      <Fold open={coming.length > 0}>
+        <Title>Coming</Title>
+        <Faces>
+          <LayoutAnimationConfig skipEntering>
+            {coming.map((x) => {
+              const u = person(x.id);
+              return (
+                <Animated.View key={x.id} entering={FadeIn.duration(220)} style={styles.face}>
+                  <FaceLink userId={x.id} name={u.name}><Avatar name={u.name} seed={u.seed} uri={u.uri} size={58} /></FaceLink>
+                  <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={styles.faceName}>{u.first}</Text>
+                </Animated.View>
+              );
+            })}
+          </LayoutAnimationConfig>
+        </Faces>
+      </Fold>
+    </Page>
   );
 }
 
 /* --------------------------- The coach: who's here --------------------------- */
 
-function RollCall({ practice: p, onList }: { practice: TeamPractice; onList: () => void }) {
+function RollCall({ head, practice: p, onList }: { head: Head; practice: TeamPractice; onList: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const { actions } = useApp();
   const person = usePerson();
@@ -242,11 +249,10 @@ function RollCall({ practice: p, onList }: { practice: TeamPractice; onList: () 
     return (
       <Pressable key={x.id} accessibilityRole="checkbox" accessibilityLabel={`${u.name} is here`} accessibilityState={{ checked: on }} aria-checked={on} onPress={() => flip(x.id)} style={({ pressed }) => [styles.face, pressed && styles.dim]}>
         <View>
-          <Avatar grey name={u.name} seed={u.seed} uri={u.uri} size={58} style={styles.away} />
-          {/* A photo covers the black, so the tick says it too. */}
+          <View style={styles.away}><Avatar name={u.name} seed={u.seed} uri={u.uri} size={58} /></View>
           <PickOver on={on}>
-            <Avatar grey name={u.name} seed={u.seed} uri={u.uri} size={58} style={styles.here} />
-            <View style={styles.tick}><Ionicons name="checkmark" size={13} color={colors.bg} /></View>
+            <Avatar name={u.name} seed={u.seed} uri={u.uri} size={58} />
+            <View style={styles.tick}><Ionicons name="checkmark" size={13} color={colors.brandInk} /></View>
           </PickOver>
         </View>
         <PickWords maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={[styles.faceName, !on && styles.faceOff]}>{u.first}</PickWords>
@@ -255,32 +261,30 @@ function RollCall({ practice: p, onList }: { practice: TeamPractice; onList: () 
   };
   const yes = players.filter((x) => x.coming);
   const rest = players.filter((x) => !x.coming);
+  const inks = glowInks();
   return (
-    <>
-      <ScrollView style={styles.fill} contentContainerStyle={styles.body}>
-        <View>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.when}>{dayWords(new Date(p.startsAt))}, {timesWords(p)}</Text>
-          <Text accessibilityRole="header" accessibilityLiveRegion="polite" maxFontSizeMultiplier={TextScale.TITLE} style={styles.big}>{here.size} here</Text>
-          {yes.length ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.when}>Tap a player if they didn’t show up</Text> : null}
-        </View>
-        {yes.length ? <View><Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.section}>Said they’re coming</Text><Faces>{yes.map(face)}</Faces></View> : null}
-        {rest.length ? (
-          <View>
-            <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={[styles.section, styles.sectionTight]}>{yes.length ? 'Everyone else' : 'Your team'}</Text>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.when, styles.under]}>{yes.length ? 'Tap a player if they came anyway' : 'Tap everyone who came'}</Text>
-            <Faces>{rest.map(face)}</Faces>
-          </View>
-        ) : null}
-        <Pressable accessibilityRole="button" hitSlop={10} onPress={onList} style={({ pressed }) => pressed && styles.dim}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.link}>See the answers</Text></Pressable>
-      </ScrollView>
-      <Foot><Button full label={p.saved && !changed ? 'Attendance saved' : 'Save attendance'} loading={busy} disabled={p.saved && !changed} onPress={() => { void save(); }} /></Foot>
-    </>
+    <Page head={head} foot={<InkButton tone="brand" label={p.saved && !changed ? 'Attendance saved' : 'Save attendance'} loading={busy} disabled={p.saved && !changed} onPress={() => { void save(); }} />}>
+      <Band>
+        <BandHead title={`${dayWords(new Date(p.startsAt))}, ${timesWords(p)}`} />
+        <View accessible accessibilityLiveRegion="polite"><BigFigure figure={String(here.size)} after="here" /></View>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.where, { color: inks.words }]}>{yes.length ? 'Tap a player if they didn’t show up' : 'Tap everyone who came'}</Text>
+      </Band>
+      {yes.length ? <><Title style={styles.first}>Said they’re coming</Title><Faces>{yes.map(face)}</Faces></> : null}
+      {rest.length ? (
+        <>
+          <Title>{yes.length ? 'Everyone else' : 'Your team'}</Title>
+          {yes.length ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.fine}>Tap a player if they came anyway</Text> : null}
+          <Faces>{rest.map(face)}</Faces>
+        </>
+      ) : null}
+      <TextAction tone="brand" label="See the answers" onPress={onList} style={styles.answers} />
+    </Page>
   );
 }
 
 /* --------------------------------- A player --------------------------------- */
 
-function PlayerView({ practice: p, group }: { practice: TeamPractice; group?: FeedGroup }) {
+function PlayerView({ head, practice: p, group }: { head: Head; practice: TeamPractice; group?: FeedGroup }) {
   const styles = useThemedStyles(styleDefinitions);
   const person = usePerson();
   const { answer, busy } = useAnswer(p);
@@ -293,35 +297,36 @@ function PlayerView({ practice: p, group }: { practice: TeamPractice; group?: Fe
   const line = (label: string, value: string) => (
     <View style={styles.fact}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.factName}>{label}</Text><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.factValue}>{value}</Text></View>
   );
+  const inks = glowInks();
   return (
-    <>
-      <ScrollView style={styles.fill} contentContainerStyle={styles.playerBody} keyboardShouldPersistTaps="handled">
-        <CourtPhoto place={p.place} style={styles.photo} />
-        <View style={styles.body}>
-          <View>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.when}>{group?.name ?? 'Practice'}</Text>
-            <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={styles.big}>{p.calledOff ? 'Called off' : whenWords(p).replace(' at ', ', ')}</Text>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.when}>{p.calledOff ? `${whenWords(p)}, ` : `Until ${clockWords(new Date(endOf(p)))}, `}{p.place.name}</Text>
-          </View>
-          <Fold open={open && p.answer === false} gap={spacing.xl}>
-            <View style={styles.whyBox}>
-              <Field well label="Why can’t you come?" value={why} onChangeText={(v) => setWhy(cutWords(v, 80))} maxLength={80} placeholder="Sick, away, a test" accessibilityLabel="Why can’t you come?" />
-              <View style={styles.whyRow}>
-                <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.fine, styles.fill]}>Only your coach sees this.</Text>
-                <InkButton small label={p.why && p.why === why.trim() ? 'Sent' : 'Tell your coach'} loading={busy !== null} disabled={why.trim() === (p.why ?? '')} onPress={() => { void answer(false, why); }} />
-              </View>
-            </View>
-          </Fold>
-          <View>
-            {line('Coach', coach.name)}
-            {p.courts ? line('Courts', String(p.courts)) : null}
-            {p.note ? line('Note', p.note) : null}
-            {p.calledOff ? null : line('Coming', who.length ? `${p.coming} of ${p.team}: ${who.join(', ')}` : 'Nobody yet')}
+    <Page head={head} foot={open ? <><AnswerButtons practice={p} here /><Fold open={p.answer === null}><Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.fine, styles.center]}>If you can’t, only your coach sees why.</Text></Fold></> : null}>
+      <Band>
+        <BandHead title={p.calledOff ? 'Called off' : dayWords(new Date(p.startsAt))} />
+        <BigFigure struck={p.calledOff} figure={clockWords(new Date(p.startsAt))} after={p.calledOff ? daySaid(p) : `to ${clockWords(new Date(endOf(p)))}`} />
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.where, { color: inks.words }]}>{p.place.name}</Text>
+      </Band>
+      <Fold open={open && p.answer === false}>
+        <View style={styles.whyBox}>
+          <Field well label="Why can’t you come?" value={why} onChangeText={(v) => setWhy(cutWords(v, 80))} maxLength={80} placeholder="Sick, away, a test" accessibilityLabel="Why can’t you come?" />
+          <View style={styles.whyRow}>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.fine, styles.fill]}>Only your coach sees this.</Text>
+            <InkButton small tone="brand" label={p.why && p.why === why.trim() ? 'Sent' : 'Tell your coach'} loading={busy !== null} disabled={why.trim() === (p.why ?? '')} onPress={() => { void answer(false, why); }} />
           </View>
         </View>
-      </ScrollView>
-      {open ? <Foot><AnswerButtons practice={p} here /><Fold open={p.answer === null} gap={spacing.sm}><Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.fine, styles.center]}>If you can’t, only your coach sees why.</Text></Fold></Foot> : null}
-    </>
+      </Fold>
+      <View style={styles.facts}>
+        <View style={styles.coach}>
+          <FaceLink userId={p.coachId} name={coach.name}><Avatar name={coach.name} seed={coach.seed} uri={coach.uri} size={48} /></FaceLink>
+          <View style={styles.who}>
+            <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={2} style={styles.name}>{coach.name}</Text>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.why}>{group ? `Coach, ${group.name}` : 'Coach'}</Text>
+          </View>
+        </View>
+        {p.calledOff ? null : line('Coming', who.length ? `${p.coming} of ${p.team}: ${who.join(', ')}` : 'Nobody yet')}
+        {p.courts ? line('Courts', String(p.courts)) : null}
+        {p.note ? line('Note', p.note) : null}
+      </View>
+    </Page>
   );
 }
 
@@ -329,40 +334,34 @@ const styleDefinitions = StyleSheet.create({
   loading: { paddingVertical: 60, alignItems: 'center' },
   dim: { opacity: PRESS_DIM },
   fill: { flex: 1, minHeight: 0 },
-  body: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xl, gap: spacing.xl },
-  playerBody: { gap: spacing.md, paddingBottom: spacing.lg },
-  photo: { height: 170 },
+  page: { flex: 1, backgroundColor: colors.bg },
   edit: { ...typography.body, color: colors.textMuted, paddingHorizontal: spacing.xs },
-  when: { ...typography.body, color: colors.textMuted },
-  big: { ...font('700'), fontSize: 30, lineHeight: 37, letterSpacing: -1.2, color: colors.text },
-  bar: { flexDirection: 'row', gap: 3, marginTop: spacing.md },
-  bit: { flex: 1, height: 7, borderRadius: 4, backgroundColor: colors.border },
-  bitYes: { backgroundColor: colors.text },
-  bitNo: { backgroundColor: colors.danger },
-  sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, marginBottom: spacing.xs },
-  section: { ...typography.bodyStrong, fontSize: 17, lineHeight: 23, color: colors.text, marginBottom: spacing.xs, flexShrink: 1 },
-  sectionTight: { marginBottom: 0 },
-  under: { marginBottom: spacing.xs },
+  where: { ...font('400'), fontSize: 15, lineHeight: 21, letterSpacing: -0.1, marginTop: 4 },
+  bar: { flexDirection: 'row', gap: 3, marginTop: spacing.sm, marginBottom: spacing.sm },
+  bit: { flex: 1, height: 8, borderRadius: 4 },
+  markHere: { marginTop: spacing.sm },
+  first: { marginTop: spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 58 },
   name: { ...typography.body, ...font('500'), color: colors.text },
   who: { flex: 1, minWidth: 0, paddingVertical: 6 },
   why: { ...typography.small, color: colors.textMuted },
   pills: { flexDirection: 'row', gap: spacing.sm },
-  pill: { height: 38, paddingHorizontal: 15, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
+  pill: { height: 38, paddingHorizontal: 15, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, alignItems: 'center', justifyContent: 'center' },
   pillText: { ...typography.smallStrong, color: colors.text },
+  pillYes: { color: colors.brand },
   // A little past the page's edges, so the first face stands near the words above it.
   faces: { flexDirection: 'row', flexWrap: 'wrap', rowGap: spacing.lg, paddingTop: spacing.sm, marginHorizontal: -spacing.md },
   face: { width: '25%', maxWidth: 104, alignItems: 'center', gap: 6, paddingHorizontal: 2 },
   faceName: { ...typography.small, color: colors.text, maxWidth: '100%' },
   faceOff: { color: colors.textMuted },
-  here: { backgroundColor: colors.text },
-  away: { backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.borderStrong, opacity: 0.6 },
-  tick: { position: 'absolute', right: -3, bottom: -3, width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: colors.bg, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
-  foot: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.md, gap: spacing.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, backgroundColor: colors.bg },
+  away: { opacity: 0.4 },
+  tick: { position: 'absolute', right: -3, bottom: -3, width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: colors.bg, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center' },
   fine: { ...typography.small, color: colors.textMuted },
   center: { textAlign: 'center' },
-  link: { ...typography.body, ...font('600'), color: colors.text },
-  whyBox: { gap: spacing.sm },
+  answers: { alignSelf: 'center', marginTop: spacing.lg },
+  whyBox: { gap: spacing.sm, paddingTop: spacing.sm, paddingBottom: spacing.lg },
+  facts: { marginTop: spacing.xs },
+  coach: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 74, paddingVertical: spacing.md },
   whyRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   fact: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.xl, paddingVertical: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   factName: { ...typography.body, ...font('600'), color: colors.text },

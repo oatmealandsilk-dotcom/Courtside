@@ -1,18 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Pressable, StyleSheet, Text, View, type TextInput } from 'react-native';
-import Animated from 'react-native-reanimated';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { CourtSearch, type CourtsState } from '@/components/CourtSearch';
-import { DragSheet } from '@/components/DragSheet';
-import { CourtTop, useCourtTop } from '@/components/hits/CourtTop';
 import { Line, PickRow, Row, WhereList, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
 import { HitUp } from '@/components/hits/HitUp';
+import { SheetFrame } from '@/components/hits/SheetFrame';
 import { WHEEL_ROW, WHEEL_ROWS, Wheel } from '@/components/hits/WhenWheel';
-import { Fine, Submit, formBody } from '@/components/sheet/SheetForm';
+import { Fine, Submit } from '@/components/sheet/SheetForm';
 import { Field } from '@/components/ui';
 import type { FeedGroup, HitRequest, TeamPractice } from '@/data/types';
+import { paleGreen } from '@/features/lessons/look';
 import { labelOf } from '@/features/places/courtName';
 import { courtRows, fetchCourts, isClosedCourt, type Court } from '@/features/players/courts';
 import { formatMiles, milesBetween } from '@/features/players/geo';
@@ -23,7 +22,6 @@ import { NOT_THAT_MORNING, WEEKDAYS, WEEKDAYS_LONG, daysWords } from '@/features
 import { cutWords } from '@/lib/cutWords';
 import { backToPage, goBack } from '@/lib/goBack';
 import * as haptics from '@/lib/haptics';
-import { KeyboardScrollContext, useFormKeyboard } from '@/lib/keyboardScroll';
 import { show as showToast } from '@/lib/toast';
 import { useStillLoading } from '@/lib/useStillLoading';
 import { useApp } from '@/store/AppContext';
@@ -203,10 +201,6 @@ function PracticeSheet({ group, was }: { group: FeedGroup; was?: TeamPractice })
   // ---- The lines, one open at a time ----
   const [openLine, setOpenLine] = useState<LineName | null>(null);
   const lineState = (l: LineName): LineState => (openLine === l ? 'open' : openLine ? 'small' : 'rest');
-  const keyboard = useFormKeyboard();
-  const court = useCourtTop();
-  const [formH, setFormH] = useState(0);
-  const [footH, setFootH] = useState(0);
   const toggle = (l: LineName) => {
     haptics.untap();
     Keyboard.dismiss();
@@ -227,57 +221,50 @@ function PracticeSheet({ group, was }: { group: FeedGroup; was?: TeamPractice })
   const lengths = LENGTHS.includes(minutes) ? LENGTHS : [...LENGTHS, minutes].sort((a, b) => a - b);
 
   return (
-    <DragSheet closeSignal={closeSignal} onDismissed={done} peekFraction={0.9} slideOpen waitForFit refitAfterKeyboard contentHeight={formH && footH ? formH + footH : undefined}
-      coverHeader header={<CourtTop title={was ? 'Change the practice' : 'Schedule practice'} place={place} scroll={court.scroll} tall={court.tall} onClose={close} />}>
-      <View style={styles.body}>
-        <KeyboardScrollContext.Provider value={keyboard.reveal}>
-          <Animated.ScrollView ref={keyboard.scroller} onScroll={court.onScroll} scrollEventThrottle={16} style={styles.scroll} contentContainerStyle={[styles.form, { paddingTop: court.lead + spacing.xs }]} keyboardShouldPersistTaps="handled"
-            onScrollBeginDrag={keyboard.letGo} onContentSizeChange={(_w, h) => { keyboard.contentChanged(); setFormH(Math.ceil(h)); }}>
-            <Line name="When" big {...line('when')} title={whenTitle}>
-              <View style={styles.days} accessibilityLabel="Days of the week">
-                {WEEKDAYS.map((w, i) => {
-                  const on = days.includes(i + 1);
-                  return (
-                    <Pressable key={w} accessibilityRole="checkbox" accessibilityLabel={WEEKDAYS_LONG[i]} accessibilityState={{ checked: on }} aria-checked={on} onPress={() => toggleDay(i + 1)} style={({ pressed }) => [styles.day, on && styles.dayOn, pressed && styles.dim]}>
-                      <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.dayText, on && styles.dayTextOn]}>{w}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-              <View style={styles.wheels}>
-                <View pointerEvents="none" style={styles.band} />
-                <Wheel items={times.map((m) => ({ key: String(m), label: clockWords(atMinutes(m)) }))} index={Math.max(0, times.indexOf(mins))} onIndex={(i) => setMins(times[i])} label="Start time" />
-              </View>
-            </Line>
-            <Line name="Where" {...line('where')} title={place?.name ?? 'Pick the court'}>
-              <CourtSearch pillOnly pillOnSurface home={home} nearby={courts} nearbyState={courtsState} chosen={null} onChoose={pickWhere} typed={typed} onType={setTyped} />
-              {typed.trim() ? null : <WhereList rows={whereRows} chosen={place ? keyOf(place) : null} onPick={pickWhere} />}
-            </Line>
-            <View style={styles.rows}>
-              <PickRow label="Ends" value={String(minutes)} onChange={(v) => { haptics.untap(); setMinutes(Number(v)); }} {...line('ends')}
-                options={lengths.map((m) => ({ value: String(m), words: `${clockWords(atMinutes(mins + m))} (${lengthWords(m)})` }))} />
-              {running ? null : <PickRow label="First one" value={startOptions.some((o) => o.value === startWeek) ? startWeek : starts[0].value} onChange={setStartWeek} {...line('starts')} options={startOptions} />}
-              <PickRow label="Repeats" value={until} onChange={setUntil} {...line('until')} options={untilOptions} />
-              <PickRow label="Ask the team" value={ask} onChange={setAsk} {...line('ask')} options={[
-                ...(early ? [] : [{ value: '0', words: 'That morning' }]), { value: '1', words: 'The day before' }, { value: '2', words: '2 days before' }, { value: '3', words: '3 days before' }, { value: '5', words: '5 days before' }, { value: '7', words: 'A week before' },
-              ]} />
-              <Stepper label="Courts" value={courtCount} none="Not set" first={1} max={50} onChange={setCourtCount} />
-              <Stepper label="Most players" value={most} none="No limit" first={Math.max(4, Math.min(200, group.members.length - 1))} max={200} onChange={setMost} />
-              <Row label="Note" value={openLine === 'note' ? 'Done' : note.trim() || 'Add'} {...line('note')}>
-                <Field inputRef={noteRef} value={note} onChangeText={(v) => setNote(cutWords(v, 280))} maxLength={280} accessibilityLabel="Note" placeholder="What to bring, the plan" multiline minHeight={76} />
-              </Row>
-            </View>
-          </Animated.ScrollView>
-        </KeyboardScrollContext.Provider>
-        <View style={styles.footer} onLayout={(e) => setFootH(Math.ceil(e.nativeEvent.layout.height))}>
-          {error ? <Text style={styles.error}>{error}</Text> : null}
-          <Submit radius={28} label={up ? 'Scheduled' : was ? 'Save changes' : 'Schedule practice'} done={up} onPress={() => { void save(); }} disabled={!place || tooEarly} busy={saving} waiting={!place ? 'Pick the court' : 'It ends before it starts'} onWaiting={() => { if (!place && openLine !== 'where') toggle('where'); }} />
+    <SheetFrame title={was ? 'Change the practice' : 'Schedule practice'} closeSignal={closeSignal} onClose={close} onDismissed={done} error={error}
+      foot={(
+        <>
+          <Submit label={was ? 'Save changes' : 'Schedule practice'} onPress={() => { void save(); }} disabled={!place || tooEarly} busy={saving || up} waiting={!place ? 'Pick the court' : 'It ends before it starts'} onWaiting={() => { if (!place && openLine !== 'where') toggle('where'); }} />
           <Fine>{asked ? `Only people in ${group.name} can see it.` : `Only people in ${group.name} can see it. New people have to ask to join from now on, or be invited by someone in it.`}</Fine>
+        </>
+      )}
+      over={up ? <HitUp title="Practice is scheduled." said={soon() ? 'Your team can answer now. The first one is too soon for a phone alert, so tell them yourself too.' : 'Your team can answer now. They get a phone alert before each one.'}
+        me={null} invited={users.filter((u) => u.id !== currentUser?.id && group.members.some((m) => m.id === u.id))} waits when={whenTitle} where={place?.name ?? ''} onDone={close} /> : null}>
+      <Line name="When" big {...line('when')} title={whenTitle}>
+        <View style={styles.days} accessibilityLabel="Days of the week">
+          {WEEKDAYS.map((w, i) => {
+            const on = days.includes(i + 1);
+            return (
+              <Pressable key={w} accessibilityRole="checkbox" accessibilityLabel={WEEKDAYS_LONG[i]} accessibilityState={{ checked: on }} aria-checked={on} onPress={() => toggleDay(i + 1)} style={({ pressed }) => [styles.day, { backgroundColor: paleGreen() }, on && styles.dayOn, pressed && styles.dim]}>
+                <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.dayText, on && styles.dayTextOn]}>{w}</Text>
+              </Pressable>
+            );
+          })}
         </View>
-        {up ? <HitUp title="Practice is scheduled." said={soon() ? 'Your team can answer now. The first one is too soon for a phone alert, so tell them yourself too.' : 'Your team can answer now. They get a phone alert before each one.'}
-          me={null} invited={users.filter((u) => u.id !== currentUser?.id && group.members.some((m) => m.id === u.id))} waits when={whenTitle} where={place?.name ?? ''} lead={court.lead} onDone={close} /> : null}
+        <View style={styles.wheels}>
+          <View pointerEvents="none" style={[styles.band, { backgroundColor: paleGreen() }]} />
+          <Wheel items={times.map((m) => ({ key: String(m), label: clockWords(atMinutes(m)) }))} index={Math.max(0, times.indexOf(mins))} onIndex={(i) => setMins(times[i])} label="Start time" />
+        </View>
+      </Line>
+      <Line name="Where" {...line('where')} title={place?.name ?? 'Pick the court'}>
+        <CourtSearch pillOnly pillOnSurface home={home} nearby={courts} nearbyState={courtsState} chosen={null} onChoose={pickWhere} typed={typed} onType={setTyped} />
+        {typed.trim() ? null : <WhereList rows={whereRows} chosen={place ? keyOf(place) : null} onPick={pickWhere} />}
+      </Line>
+      <View style={styles.rows}>
+        <PickRow label="Ends" value={String(minutes)} onChange={(v) => { haptics.untap(); setMinutes(Number(v)); }} {...line('ends')}
+          options={lengths.map((m) => ({ value: String(m), words: `${clockWords(atMinutes(mins + m))} (${lengthWords(m)})` }))} />
+        {running ? null : <PickRow label="First one" value={startOptions.some((o) => o.value === startWeek) ? startWeek : starts[0].value} onChange={setStartWeek} {...line('starts')} options={startOptions} />}
+        <PickRow label="Repeats" value={until} onChange={setUntil} {...line('until')} options={untilOptions} />
+        <PickRow label="Ask the team" value={ask} onChange={setAsk} {...line('ask')} options={[
+          ...(early ? [] : [{ value: '0', words: 'That morning' }]), { value: '1', words: 'The day before' }, { value: '2', words: '2 days before' }, { value: '3', words: '3 days before' }, { value: '5', words: '5 days before' }, { value: '7', words: 'A week before' },
+        ]} />
+        <Stepper label="Courts" value={courtCount} none="Not set" first={1} max={50} onChange={setCourtCount} />
+        <Stepper label="Most players" value={most} none="No limit" first={Math.max(4, Math.min(200, group.members.length - 1))} max={200} onChange={setMost} />
+        <Row label="Note" value={openLine === 'note' ? 'Done' : note.trim() || 'Add'} {...line('note')}>
+          <Field inputRef={noteRef} value={note} onChangeText={(v) => setNote(cutWords(v, 280))} maxLength={280} accessibilityLabel="Note" placeholder="What to bring, the plan" multiline minHeight={76} />
+        </Row>
       </View>
-    </DragSheet>
+    </SheetFrame>
   );
 }
 
@@ -287,7 +274,7 @@ function Stepper({ label, value, none, first, max, onChange }: { label: string; 
   const step = (by: 1 | -1, words: string, icon: 'add' | 'remove', off: boolean) => (
     <Pressable accessibilityRole="button" accessibilityLabel={words} accessibilityState={{ disabled: off }} disabled={off} style={({ pressed }) => [styles.step, pressed && styles.dim]}
       onPress={() => { haptics.untap(); onChange(value === null ? first : value + by < 1 ? null : value + by); }}>
-      <Ionicons name={icon} size={22} color={off ? colors.borderStrong : colors.text} />
+      <Ionicons name={icon} size={22} color={off ? colors.borderStrong : colors.brand} />
     </Pressable>
   );
   return (
@@ -302,18 +289,13 @@ function Stepper({ label, value, none, first, max, onChange }: { label: string; 
 }
 
 const styleDefinitions = StyleSheet.create({
-  body: { flex: 1, minHeight: 0 },
-  scroll: { flex: 1, minHeight: 0 },
-  form: { ...formBody, paddingTop: spacing.xs, paddingBottom: spacing.lg, gap: 0 },
   rows: { marginTop: spacing.md },
-  footer: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.sm, gap: 20, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, backgroundColor: colors.bg },
-  error: { ...typography.small, color: colors.danger, textAlign: 'center' },
   dim: { opacity: PRESS_DIM },
   days: { flexDirection: 'row', gap: 5 },
   day: { flex: 1, minWidth: 0, height: 48, borderRadius: corner(14), backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
-  dayOn: { backgroundColor: colors.text },
-  dayText: { ...font('600'), fontSize: 14, color: colors.text },
-  dayTextOn: { color: colors.bg },
+  dayOn: { backgroundColor: colors.brand },
+  dayText: { ...font('600'), fontSize: 14, color: colors.brand },
+  dayTextOn: { color: colors.brandInk },
   wheels: { flexDirection: 'row', height: WHEEL_ROW * WHEEL_ROWS },
   band: { position: 'absolute', left: 0, right: 0, top: WHEEL_ROW * Math.floor(WHEEL_ROWS / 2), height: WHEEL_ROW, borderRadius: corner(12), backgroundColor: colors.surfaceAlt },
   // The minus and plus reach past the edge, as Players needed's do (HitForm1).

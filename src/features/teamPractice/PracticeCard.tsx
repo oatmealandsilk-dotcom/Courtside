@@ -1,35 +1,22 @@
-import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
-import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { InkButton } from '@/components/plain/Plain';
-import { Button } from '@/components/ui';
+import { CourtGlow, glowInks } from '@/components/tennis/CourtGlow';
 import type { TeamPractice } from '@/data/types';
-import { photoFor } from '@/components/hits/CourtTop';
-import { COURT_FOCUS, COURT_PHOTOS } from '@/features/onboarding/ask/courtPhotos';
-import { useLoadedSurface } from '@/features/players/courts';
+import { BandHead, BigFigure, Figures } from '@/features/lessons/look';
+import { clockWords } from '@/features/players/openToHit';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
-import { colors, font, spacing, typography } from '@/theme';
-import { corner } from '@/theme/look';
+import { colors, font, spacing } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 
-import { restWords, tally, whenWords } from './words';
+import { dayWords, tally } from './words';
 
 export const openPractice = (p: TeamPractice) => router.push({ pathname: '/team-practice', params: { id: p.practiceId, day: p.day } });
-
-/** A court like the one it is on, from above (never that very court, so nothing says it is). */
-export function CourtPhoto({ place, style }: { place: TeamPractice['place']; style?: StyleProp<ViewStyle> }) {
-  const kind = photoFor(useLoadedSurface(place.id));
-  return (
-    <View accessible={false} importantForAccessibility="no-hide-descendants" style={[{ overflow: 'hidden' }, style]}>
-      <Image source={COURT_PHOTOS[kind]} contentFit="cover" contentPosition={{ top: COURT_FOCUS[kind], left: '50%' }} transition={200} style={StyleSheet.absoluteFill} />
-    </View>
-  );
-}
 
 /** Your answer to a practice, saved as it is tapped. */
 export function useAnswer(p: TeamPractice | undefined) {
@@ -47,55 +34,58 @@ export function useAnswer(p: TeamPractice | undefined) {
 }
 
 /**
- * I'm in / Can't make it. Answered, the one you picked turns dark and the other is a tap away. `here`: on the practice's
- * own page, where the reason is asked for; from a card, saying no opens that page. `card`: on the grey card, the quiet one
- * is the page's own color.
+ * I'm in / Can't make it. Answered, the one you picked turns green and the other is a tap away. `here`: on the practice's
+ * own page, where the reason is asked for; from a card, saying no opens that page. `soft`: on a pale ground, where the
+ * quiet one is the page's own color.
  */
-export function AnswerButtons({ practice, here = false, card = false }: { practice: TeamPractice; here?: boolean; card?: boolean }) {
+export function AnswerButtons({ practice, here = false, soft = false }: { practice: TeamPractice; here?: boolean; soft?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const { answer, busy } = useAnswer(practice);
   const said = practice.answer;
-  const quiet = card ? styles.quietOnCard : null;
+  const quiet = soft ? styles.quietOnSoft : null;
   return (
     <View style={styles.answers}>
-      <InkButton tone={said === false ? 'quiet' : 'ink'} label={said ? 'You’re in' : 'I’m in'} loading={busy === true} onPress={() => { if (!said) void answer(true); }} style={[styles.answer, said === false && quiet]} />
-      <InkButton tone={said === false ? 'ink' : 'quiet'} label={said === false ? 'You can’t come' : 'Can’t make it'} loading={busy === false} style={[styles.answer, said !== false && quiet]}
+      <InkButton tone={said === false ? 'quiet' : 'brand'} label={said ? 'You’re in' : 'I’m in'} loading={busy === true} onPress={() => { if (!said) void answer(true); }} style={[styles.answer, said === false && quiet]} />
+      <InkButton tone={said === false ? 'brand' : 'quiet'} label={said === false ? 'You can’t come' : 'Can’t make it'} loading={busy === false} style={[styles.answer, said !== false && quiet]}
         // Then its page, where the reason goes.
         onPress={() => { if (said !== false) void answer(false).then((ok) => { if (ok && !here) openPractice(practice); }); else if (!here) openPractice(practice); }} />
     </View>
   );
 }
 
-/** The next practice: a court, when, how many are coming, and the one thing to do about it. */
-export function PracticeCard({ practice, style }: { practice: TeamPractice; style?: StyleProp<ViewStyle> }) {
+/** "today", "tomorrow", "Thursday": after the time. */
+export const daySaid = (p: TeamPractice) => dayWords(new Date(p.startsAt)).replace(/^To/, 'to');
+
+/**
+ * The next practice, as the Coach studio has the next lesson (Dec 30, "Your week"): its time large, how the answers stand,
+ * and the one thing to do about it. `glow`: it stands in the middle of a page, so it brings the glow with it.
+ */
+export function PracticeCard({ practice: p, glow = false }: { practice: TeamPractice; glow?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { coming } = tally(practice);
+  const { coming, cant, waiting } = tally(p);
   return (
-    <View style={[styles.card, style]}>
-      <CourtPhoto place={practice.place} style={styles.photo} />
-      <View style={styles.words}>
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quiet}>Next, {whenWords(practice).replace(/^(Today|Tomorrow)/, (w) => w.toLowerCase())}</Text>
-        <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.count}>{practice.team ? `${coming} of ${practice.team} coming` : 'No players yet'}</Text>
-        <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={2} style={styles.quiet}>{practice.yours ? restWords(practice) : practice.place.name}</Text>
-        <View style={styles.act}>
-          {practice.yours
-            ? <Button full label="See who’s coming" onPress={() => openPractice(practice)} />
-            : <><AnswerButtons practice={practice} card /><View style={styles.more}><Button full variant="ghost" label="See the details" onPress={() => openPractice(practice)} /></View></>}
-        </View>
+    <View style={styles.card}>
+      {glow ? <CourtGlow /> : null}
+      {/* In the middle of a page, that page has its own heading over it. */}
+      {glow ? null : <BandHead title="Next practice" />}
+      <BigFigure figure={clockWords(new Date(p.startsAt))} after={daySaid(p)} />
+      <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={2} style={[styles.where, { color: glowInks().words }]}>{p.place.name}</Text>
+      {!p.team ? <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.where, { color: glowInks().words }]}>No players yet</Text>
+        : <Figures items={p.yours ? [{ figure: String(coming), label: 'Coming' }, { figure: String(cant), label: 'Can’t' }, { figure: String(waiting), label: 'To answer' }] : [{ figure: String(coming), unit: `of ${p.team}`, label: 'Coming' }]} />}
+      <View style={styles.act}>
+        {p.yours ? <InkButton tone="brand" label="See who’s coming" onPress={() => openPractice(p)} />
+          : <><AnswerButtons practice={p} /><InkButton tone="quiet" label="See the details" onPress={() => openPractice(p)} style={styles.more} /></>}
       </View>
     </View>
   );
 }
 
 const styleDefinitions = StyleSheet.create({
-  card: { borderRadius: corner(22), overflow: 'hidden', backgroundColor: colors.surfaceAlt },
-  photo: { height: 128 },
-  words: { padding: spacing.lg },
-  quiet: { ...typography.body, color: colors.textMuted },
-  count: { ...font('700'), fontSize: 26, lineHeight: 32, letterSpacing: -0.9, color: colors.text, marginVertical: 2 },
-  act: { marginTop: spacing.lg },
-  more: { marginTop: spacing.xs, marginBottom: -spacing.sm },
+  card: { paddingTop: 8, paddingBottom: 18 },
+  where: { ...font('400'), fontSize: 15, lineHeight: 20, letterSpacing: -0.1, marginTop: 2 },
+  act: { marginTop: spacing.lg, gap: spacing.sm },
+  more: { backgroundColor: 'transparent' },
   answers: { flexDirection: 'row', gap: spacing.sm },
   answer: { flex: 1, minWidth: 0, paddingHorizontal: spacing.sm },
-  quietOnCard: { backgroundColor: colors.bg },
+  quietOnSoft: { backgroundColor: colors.bg },
 });

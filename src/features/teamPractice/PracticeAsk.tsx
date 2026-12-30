@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { FeedGroup, TeamPractice } from '@/data/types';
 import { GroupTile } from '@/features/groups/GroupTile';
+import { paleGreen } from '@/features/lessons/look';
 import { colors, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
 import { PRESS_DIM } from '@/theme/press';
@@ -16,7 +17,7 @@ import { whenWords } from './words';
 export function PracticeAsk({ practice, group }: { practice: TeamPractice; group?: FeedGroup }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
-    <View style={styles.box}>
+    <View style={[styles.box, { backgroundColor: paleGreen() }]}>
       <Pressable accessibilityRole="link" accessibilityLabel={`${group?.name ?? 'Your group'} practice, ${whenWords(practice)}. Are you coming?`} onPress={() => openPractice(practice)} style={({ pressed }) => [styles.row, pressed && { opacity: PRESS_DIM }]}>
         <GroupTile name={group?.name ?? 'Practice'} look={group?.look} size={44} />
         <View style={styles.words}>
@@ -24,13 +25,13 @@ export function PracticeAsk({ practice, group }: { practice: TeamPractice; group
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quiet}>{whenWords(practice)}, {practice.place.name}</Text>
         </View>
       </Pressable>
-      <AnswerButtons practice={practice} />
+      <AnswerButtons practice={practice} soft />
     </View>
   );
 }
 
 const styleDefinitions = StyleSheet.create({
-  box: { padding: spacing.md, gap: spacing.md, borderRadius: corner(18), backgroundColor: colors.surfaceAlt, marginBottom: spacing.md },
+  box: { padding: spacing.md, gap: spacing.md, borderRadius: corner(18), marginBottom: spacing.md },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   words: { flex: 1, minWidth: 0, gap: 2 },
   title: { ...typography.bodyStrong, color: colors.text },
