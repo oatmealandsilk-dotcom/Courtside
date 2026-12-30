@@ -134,9 +134,15 @@ function page(name: string): Page {
 /** What the router asks for: a page by its file's name, and the names of all of them. */
 export const ctx = Object.assign(page, { keys: () => [...NAMES], resolve: (name: string) => name, id: 'courtside-pages' });
 
-/** Whether an address is one of the second file's pages ("/court/way1" is app/court/[id]/index.tsx). */
+/** A page's address, by its file's name: "/court/*" is app/court/[id]/index.tsx. */
+const address = (name: string) => `/${name.slice(2).replace(/\.tsx$/, '').replace(/\([^)]*\)\//g, '').replace(/(^|\/)index$/, '').replace(/\[[^\]]*\]/g, '*')}`;
+
+/** Every address of the app, for the kept copy of the site (public/sw.js), which answers for these and for nothing else. */
+export const pageAddresses = () => NAMES.filter((name) => !/\/[_+][^/]*$/.test(name)).map(address);
+
+/** Whether an address is one of the second file's pages. */
 function isLater(path: string): boolean {
-  const at = (name: string) => new RegExp(`^/${name.slice(2).replace(/\.tsx$/, '').replace(/\([^)]*\)\//g, '').replace(/(^|\/)index$/, '').replace(/\[[^\]]*\]/g, '[^/]+')}/?$`);
+  const at = (name: string) => new RegExp(`^${address(name).replace(/\*/g, '[^/]+')}/?$`);
   return !NAMES.some((name) => first.has(name) && at(name).test(path)) && NAMES.some((name) => !first.has(name) && at(name).test(path));
 }
 
