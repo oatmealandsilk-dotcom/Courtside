@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { startTransition, useEffect, useMemo, useRef, useState } from 'react';
 import { requestScrollToTop } from '@/features/navigation/scrollToTop';
 import { View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -24,6 +24,7 @@ import { followRow } from '@/features/navigation/barShrink';
 import { setRowOnFeed } from '@/features/navigation/barOverMedia';
 import { lensFollow, lensRide, lensSettle } from '@/features/navigation/barLens';
 import { TAP_TIMING, tapMark } from '@/features/navigation/tapTiming';
+import { whenCurtainDown } from '@/features/feed/warmup';
 
 /**
  * The strip, left to right: Community (where the app opens, Find Players
@@ -46,12 +47,23 @@ const LAST = TAB_PATHS.length - 1;
 /** The Feed's place in the row. */
 const FEED = TAB_PATHS.indexOf('/');
 const EASE = Easing.bezier(0.22, 0.61, 0.36, 1);
+/** The tabs out of sight are built one at a time once the app has opened, this long after the one before... */
+const BUILD_GAP_MS = 100;
+/** ...and never within this long of a finger landing on a tab, so none lands in the first of a scroll... */
+const BUILD_QUIET_MS = 400;
+/** ...but by this long after the opening whatever the finger does, so a tab gone to later is there. */
+const BUILD_BY_MS = 3000;
 
 /**
  * The four main tabs, mounted side by side and slid between on the animation
  * thread — the way a native pager works, so a swipe never has to build the
  * next page or hand off to the router mid-flight. The router is told where
  * you landed afterwards, purely so the address and the bottom bar agree.
+ *
+ * The tab the app opens on is built alone (Dec 30): all four used to be built
+ * in one go before the first could be drawn, so the loading screen stood for
+ * three pages nobody could see yet. The other three follow by themselves as
+ * soon as the loading screen has gone (`built`).
  */
 export function TabsPager({ pathname }: { pathname: string }) {
   const { width } = useWindowDimensions();
@@ -67,6 +79,37 @@ export function TabsPager({ pathname }: { pathname: string }) {
   const widthValue = useSharedValue(width || 1);
   useEffect(() => { widthValue.value = width || 1; }, [width, widthValue]);
   const [active, setActive] = useState(target);
+  // Which tabs are built, a bit each: the one the app opens on, then the others (see above). Once built, always.
+  const [built, setBuilt] = useState(1 << target);
+  const build = useRef((index: number) => setBuilt((was) => was | (1 << index))).current;
+  const touchedAt = useRef(0);
+  const buildBy = useRef(0);
+  useEffect(() => {
+    // The nearest one not built yet: a swipe goes there first.
+    const at = activeRef.current;
+    const next = [at + 1, at - 1, at + 2, at - 2, at + 3, at - 3].find((i) => i >= 0 && i <= LAST && !(built & (1 << i)));
+    if (next === undefined) return undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const whenQuiet = () => {
+      const wait = Math.min(touchedAt.current + BUILD_QUIET_MS, buildBy.current) - Date.now();
+      if (wait > 0) { timer = setTimeout(whenQuiet, wait); return; }
+      // As background work: a tap or a finger goes first.
+      startTransition(() => build(next));
+    };
+    // Never under the loading screen, nor while it fades: what it waits for is the page being opened.
+    const off = whenCurtainDown(() => {
+      if (!buildBy.current) buildBy.current = Date.now() + BUILD_BY_MS;
+      timer = setTimeout(whenQuiet, BUILD_GAP_MS);
+    });
+    return () => { off(); if (timer) clearTimeout(timer); };
+  }, [built, build]);
+  // One gone to before its turn (a tap or a link in the first moments): the row sets off at once, and the page is built
+  // on the next frame, rather than the row waiting for it.
+  useEffect(() => {
+    if (built & (1 << active)) return undefined;
+    const frame = requestAnimationFrame(() => build(active));
+    return () => cancelAnimationFrame(frame);
+  }, [active, built, build]);
   const locked = useSharedValue(false);
   const enabled = useSharedValue(isPhone);
   useEffect(() => { enabled.value = isPhone; }, [isPhone, enabled]);
@@ -169,6 +212,8 @@ export function TabsPager({ pathname }: { pathname: string }) {
     // Discussions.
     const from = activeRef.current;
     if (index === from) return;
+    // A finger on its way there in the first moments, before its turn (see `built`).
+    build(index);
     // Profile opens on Posts. (Community's section is set when it is left,
     // not here: asked mid-drag, it changed under the finger while its edge
     // was already sliding in.)
@@ -249,6 +294,7 @@ export function TabsPager({ pathname }: { pathname: string }) {
   // A theme picked a moment ago: a finger on the row lets the tabs either side catch up at once
   // (src/theme/catchUp.ts), so one slid in is never seen in the old court. Nothing when none is held.
   const nearCaughtUp = useRef(() => {
+    touchedAt.current = Date.now();
     const i = activeRef.current;
     catchUpNow([TAB_PATHS[i], TAB_PATHS[i - 1], TAB_PATHS[i + 1]].filter((p): p is (typeof TAB_PATHS)[number] => !!p));
   }).current;
@@ -363,7 +409,7 @@ export function TabsPager({ pathname }: { pathname: string }) {
           <SwipeArea on={isPhone}>
             {panes.map((pane, i) => (
               <TabSlot key={TAB_PATHS[i]} index={i} width={width} jumpTab={jumpTab} jumpOffset={jumpOffset}>
-                <TabFocus active={active === i}>{pane}</TabFocus>
+                <TabFocus active={active === i}>{built & (1 << i) ? pane : null}</TabFocus>
               </TabSlot>
             ))}
           </SwipeArea>
