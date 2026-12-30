@@ -103,6 +103,8 @@ export function RouteTransition({ children }: { children: React.ReactNode }) {
     const before = trailing[trailing.length - 1];
     if (before === key) return;
     const wentBack = trailing.length > 1 && trailing[trailing.length - 2] === key;
+    // Never seen before in this trail: a page opened from a sheet, not the page the sheet was over.
+    const isNew = !trailing.includes(key);
     if (wentBack) trailing.pop();
     else trailing.push(key);
     if (trailing.length > 30) trailing.shift();
@@ -121,7 +123,10 @@ export function RouteTransition({ children }: { children: React.ReactNode }) {
     // "Let your watch log it" takes a session sheet's place before it has shown (sessionNudge): it still fades in.
     // And a chat opened from New message on a phone, where that is a whole page, slides in as any chat does.
     const chatFromNew = beforePath === '/messages/new' && !wentBack && pathname.startsWith('/messages/') && !isDesktopBrowser();
-    if ((SHEETS.has(pathname) || SHEETS.has(beforePath)) && pathname !== '/watch-nudge' && !chatFromNew) return giveTaps;
+    // A page opened from a sheet (a name in the comments, "Share as a picture") slides in as from anywhere else; the page
+    // a sheet was over never left, so it is simply there as the sheet goes.
+    const pageFromSheet = SHEETS.has(beforePath) && !SHEETS.has(pathname) && isNew;
+    if ((SHEETS.has(pathname) || SHEETS.has(beforePath)) && pathname !== '/watch-nudge' && !chatFromNew && !pageFromSheet) return giveTaps;
     // Back to Community from another tab: its page never left (the map stays built, Oct 19), so it is
     // simply there, with no fade up from 0.65 in front of what is already drawn (Oct 21).
     if (tabToTab && pathname === '/discuss') return giveTaps;
@@ -129,7 +134,7 @@ export function RouteTransition({ children }: { children: React.ReactNode }) {
     // A tap on the bar still fades.
     if (tabToTab && swiped) return giveTaps;
     if (COURT.has(pathname) && COURT.has(beforePath) && !from && !beforeFrom) return giveTaps;
-    const slide = tabToTab || auth ? 0 : wentBack ? -24 : 36;
+    const slide = tabToTab || auth || (pageFromSheet && TABS.has(pathname)) ? 0 : wentBack ? -24 : 36;
     // Like the phone (Oct 20 sweep: "pages fade in from blank and sign-in fades more slowly than
     // on the phone"): a page slides in from a light fade (0.65, as tab to tab), never from blank,
     // on the app's own ease-out; sign-in fades in 280 ms as the phone's does. The glass tab bar sits outside this box (AppShell), so it never fades with a page.

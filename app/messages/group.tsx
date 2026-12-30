@@ -702,7 +702,7 @@ const styleDefinitions = StyleSheet.create({
   // a full group reads as a list of people, not a list of things to delete
   // (and the words stay easy to read on every court theme's grey). 30 tall with a 7-point hitSlop: a 44-point
   // tap (Dec 22 polish; it was 6, two points short).
-  remove: { paddingHorizontal: 12, minHeight: 30, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
+  remove: { paddingHorizontal: 12, minHeight: buttonShape.smallHeight, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   removePressed: { opacity: PRESS_DIM },
   removeText: { ...typography.smallStrong, color: colors.text },
   lead: { width: 26, alignItems: 'center' },
@@ -716,7 +716,7 @@ const styleDefinitions = StyleSheet.create({
   // Which group the add-people page adds to, and the room left in it.
   addTo: { ...typography.small, color: colors.textMuted, paddingTop: spacing.xs },
   // Add, in the add-people page's header: a small pill in the brand colour.
-  headAdd: { paddingHorizontal: 14, minHeight: 32, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
+  headAdd: { paddingHorizontal: 14, minHeight: buttonShape.smallHeight, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
   headAddOff: { backgroundColor: colors.surfaceAlt },
   headAddText: { ...typography.smallStrong, color: colors.bg },
   headAddTextOff: { color: colors.textMuted },

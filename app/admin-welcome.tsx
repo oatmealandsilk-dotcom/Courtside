@@ -17,6 +17,7 @@ import { remote, type ComebackWeek, type FirstDayStats, type FirstMove, type New
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { goBack } from '@/lib/goBack';
 import { relativeAgo, relativeTime } from '@/lib/format';
+import { PaneFade } from '@/components/PickEase';
 import { show as showToast } from '@/lib/toast';
 import { confirmUnfollow } from '@/lib/confirm';
 import { useApp } from '@/store/AppContext';
@@ -152,7 +153,7 @@ function NewThisWeek({ players, longer, onLonger }: { players: NewPlayer[]; long
         {!shown.length ? 'Nobody new yet.' : `${shown.length} new ${shown.length === 1 ? 'player' : 'players'}${!waiting ? '' : waiting < shown.length ? `, ${waiting} you don’t follow yet` : shown.length === 1 ? ' you don’t follow yet' : ', none you follow yet'}. A follow on day one brings people back. Say hi is for adults only; teens and players with no birthday get a follow.`}
       </Text>
       {shown.length ? (
-        <View style={styles.card}>
+        <PaneFade of={longer ? 'month' : 'week'} style={styles.card}>
           {shown.map(({ user, joinedAt, adult, posted }, index) => (
             <Pressable key={user.id} accessibilityRole="link" accessibilityLabel={`${user.name}, open profile`} onPress={() => router.push(`/user/${user.id}`)} style={({ pressed }) => [styles.row, index > 0 && styles.rowLine, pressed && { backgroundColor: colors.surfaceAlt }]}>
               <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={44} />
@@ -176,7 +177,7 @@ function NewThisWeek({ players, longer, onLonger }: { players: NewPlayer[]; long
               </View>
             </Pressable>
           ))}
-        </View>
+        </PaneFade>
       ) : null}
       <Press accessibilityRole="button" onPress={onLonger} hitSlop={13} style={styles.longer}>
         <Text style={styles.longerText}>{longer ? 'Just this week' : 'Show the last 30 days'}</Text>
@@ -284,7 +285,7 @@ const styleDefinitions = StyleSheet.create({
   teen: { ...typography.caption, letterSpacing: 0, color: colors.textFaint, height: 28, lineHeight: 28, textAlign: 'center' },
   longer: { alignSelf: 'flex-start', paddingTop: spacing.sm },
   longerText: { ...typography.smallStrong, color: colors.brand },
-  hi: { minHeight: 32, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
+  hi: { minHeight: buttonShape.smallHeight, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   hiText: { ...typography.smallStrong, color: colors.text },
   done: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   doneText: { ...typography.smallStrong, color: colors.brand },

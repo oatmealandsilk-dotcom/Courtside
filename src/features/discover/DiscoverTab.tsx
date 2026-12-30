@@ -228,11 +228,24 @@ const PILL_FILL_FROM = 0.62;
  */
 const FLOAT_SWIPE_SPAN = 240;
 
-function FloatSections({ sections, section, base, progress, onTap, y, shown, want, wordH, widths, styles }: {
+type FloatSectionsProps = {
   sections: readonly Section[]; section: Section; base: SharedValue<number>; progress: SharedValue<number>;
   onTap: (value: Section, docked: boolean) => void; y: SharedValue<number>; shown: SharedValue<number>;
   want: SharedValue<number>; wordH: number; widths: number[]; styles: ReturnType<typeof useThemedStyles<typeof styleDefinitions>>;
-}) {
+};
+
+/**
+ * Drawn only once the top and the words are measured, and built then: a place worked out before that was the buttons'
+ * line, so the first time the Feed opened its words lay over the title for two frames before they dropped under it.
+ */
+function FloatSections(props: FloatSectionsProps) {
+  const row = useFloatRow();
+  const { sections, widths } = props;
+  if (!row || !(row.belowY > 0) || widths.length !== sections.length || widths.some((w) => !(w > 0))) return null;
+  return <FloatSectionsPlaced {...props} />;
+}
+
+function FloatSectionsPlaced({ sections, section, base, progress, onTap, y, shown, want, wordH, widths, styles }: FloatSectionsProps) {
   const row = useFloatRow();
   const { width: screenW } = useResponsive();
   const n = sections.length;
@@ -296,8 +309,6 @@ function FloatSections({ sections, section, base, progress, onTap, y, shown, wan
   // Touch: at the page's top each word's whole share of the row (today's); in the pill, its own part of the pill.
   const [docked, setDocked] = useState(false);
   useAnimatedReaction(() => k.value > 0.5, (now, was) => { if (now !== was) runOnJS(setDocked)(now); });
-  // (Not until the top and the words are measured: their places are not known before.)
-  if (!row || !(row.belowY > 0) || widths.length !== n || widths.some((w) => !(w > 0))) return null;
   return (
     <>
       <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, pillMove]}>

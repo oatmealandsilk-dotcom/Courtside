@@ -133,7 +133,7 @@ export function HoldToPromise({ days, words, label, kept, onPromise, onFinished 
       <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={TextScale.CARD} style={[styles.hint, made && styles.hintMade]}>
         {made ? kept : state === 'saving' ? 'Saving…' : state === 'holding' ? 'Keep holding…' : 'Hold to promise'}
       </Text>
-      {short && state === 'idle' ? <TextAction small tone="muted" label="Can’t hold? Promise with a tap" onPress={() => { void make(); }} /> : null}
+      {short && state === 'idle' ? <Animated.View entering={FadeIn.duration(180)}><TextAction small tone="muted" label="Can’t hold? Promise with a tap" onPress={() => { void make(); }} /></Animated.View> : null}
     </View>
   );
 }

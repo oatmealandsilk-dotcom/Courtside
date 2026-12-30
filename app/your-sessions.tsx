@@ -819,12 +819,12 @@ const styleDefinitions = StyleSheet.create({
   postWordText: { color: colors.brand },
   // The Share page's buttons: white, round, a hairline round them.
   share: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.borderStrong },
-  circle: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.borderStrong },
+  circle: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   // As wide as Post it, its button at the right edge: the share buttons line up whatever is beside them.
   postSlot: { width: 76, alignItems: 'flex-end' },
-  // Post it, Log it, Accept, Turn on: a white outline pill. The page's one filled green button is Log, at the top.
-  action: { height: 32, justifyContent: 'center', paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.borderStrong },
-  outline: { height: 32, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.borderStrong },
+  // Post it, Log it, Accept, Turn on: the quiet grey every repeated button has. The page's one filled button is Log, at the top.
+  action: { height: buttonShape.smallHeight, justifyContent: 'center', paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt },
+  outline: { height: buttonShape.smallHeight, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt },
   actionText: { ...typography.smallStrong, color: colors.text },
   posted: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 4, paddingVertical: 6 },
   postedText: { ...typography.smallStrong, color: colors.textMuted },

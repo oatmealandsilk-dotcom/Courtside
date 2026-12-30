@@ -23,6 +23,7 @@ import { useDragDismiss } from '@/lib/dragDismiss';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { buttonShape, colors, font, radius, spacing, typography } from '@/theme';
+import { inputCorner } from '@/theme/look';
 
 /** Dec 22 polish: the 17-point clear mark reaches the full 44 points up and down (and out to the pill's edge), less into the words. */
 const CLEAR_REACH = { top: 14, bottom: 14, left: 8, right: 14 } as const;
@@ -159,7 +160,7 @@ const styleDefinitions = StyleSheet.create({
   searchRow: { paddingHorizontal: spacing.lg, paddingTop: spacing.xs, paddingBottom: spacing.sm },
   search: {
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 42, paddingHorizontal: 14,
-    borderRadius: radius.pill, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
+    borderRadius: inputCorner(radius.pill), backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border,
   },
   // Sized by its padding inside a row with no fixed height (a fixed one drew the words low and cut off on an iPhone).
   searchInput: { flex: 1, minWidth: 0, ...typography.body, fontSize: 16, color: colors.text, minHeight: 40, paddingVertical: 8, outlineStyle: 'none' } as object,
@@ -174,6 +175,6 @@ const styleDefinitions = StyleSheet.create({
   words: { flex: 1, minWidth: 0, gap: 2 },
   name: { ...typography.body, ...font('600'), color: colors.text },
   meta: { ...typography.small, color: colors.textMuted },
-  sendPill: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt },
+  sendPill: { minHeight: buttonShape.smallHeight, justifyContent: 'center', paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt },
   sendText: { ...typography.smallStrong, color: colors.text },
 });

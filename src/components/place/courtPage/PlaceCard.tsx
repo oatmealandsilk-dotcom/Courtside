@@ -477,8 +477,8 @@ const styleDefinitions = StyleSheet.create({
   nowSubRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.brand },
   nowQuiet: { ...typography.small, color: colors.textMuted, flexShrink: 1 },
-  nowUpdate: { height: 30, paddingHorizontal: 13, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },
-  nowUpdateText: { ...typography.smallStrong, color: colors.brand },
+  nowUpdate: { height: buttonShape.smallHeight, paddingHorizontal: 13, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
+  nowUpdateText: { ...typography.smallStrong, color: colors.text },
   // The one primary, then the round actions.
   primary: { marginTop: spacing.lg },
   acts: { marginTop: 20, paddingHorizontal: spacing.sm },

@@ -413,7 +413,7 @@ function RowButton({ g, state, working, full, onPress }: { g: Listed; state: Row
   const joined = state === 'joined';
   const label = working ? (g.ask ? 'Asking…' : 'Joining…')
     : joined ? 'Joined' : state === 'requested' ? 'Requested' : state === 'request' ? 'Ask' : 'Join';
-  const ink = active ? brandOn(colors.bg) : joined ? colors.brandInk : colors.textMuted;
+  const ink = active ? colors.text : joined ? colors.brandInk : colors.textMuted;
   const a11y = joined ? `You’re in ${g.name}. Open it`
     : state === 'requested' ? `You asked to join ${g.name}. Cancel the request`
     : shut ? `${g.ask ? 'Ask to join' : 'Join'} ${g.name}. ${FULL_LINE}`
@@ -490,8 +490,8 @@ const styleDefinitions = StyleSheet.create({
   // The group itself (its tile and words), which a hold reports.
   group: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
 
-  btn: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, height: 30, minWidth: 64, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve },
-  btnRing: { borderWidth: 1, borderColor: colors.brand },
+  btn: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, height: buttonShape.smallHeight, minWidth: 64, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve },
+  btnRing: { backgroundColor: colors.surfaceAlt },
   btnShut: { backgroundColor: colors.surfaceAlt },
   btnIn: { backgroundColor: colors.brand },
   btnText: { ...typography.smallStrong },
