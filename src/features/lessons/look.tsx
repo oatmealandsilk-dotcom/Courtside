@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } fro
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { glowInks } from '@/components/tennis/CourtGlow';
+import { CourtGlow, glowInks } from '@/components/tennis/CourtGlow';
 import { PickBox, PickWords } from '@/components/PickEase';
 import { Press } from '@/components/Press';
 import { mixHex } from '@/features/activity/zones';
@@ -26,10 +26,11 @@ export const paleGreen = () => (pageIsDark() ? colors.brandDim : mixHex(colors.b
 /** A bar still open: a shade deeper, so it stands on the white page. */
 export const softGreen = () => mixHex(colors.brandDim, colors.brand, pageIsDark() ? 0.3 : 0.12);
 
-/** The top of a page, whose Screen draws the glow behind it (topGlow). Its words are green (glowInks). */
+/** The top of a page, on the glow from one edge of the screen to the other. Its words are green (glowInks). */
 export function Band({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
   const styles = useThemedStyles(styleDefinitions);
-  return <View style={[styles.band, style]}>{children}</View>;
+  // First thing on the page: the page cuts off whatever would rise past its top, so the glow starts right there.
+  return <View style={[styles.band, style]}><CourtGlow above={0} />{children}</View>;
 }
 
 /** A face on the glow: a thin rim of the page around it, or a pale one without a photo melts into the peach. */
@@ -210,7 +211,7 @@ export function WayRow({ title, line, onPress, right, last = false, spoken }: { 
 
 const styleDefinitions = StyleSheet.create({
   dim: { opacity: PRESS_DIM },
-  band: { paddingTop: 8, paddingBottom: 18 },
+  band: { paddingTop: 16, paddingBottom: 18 },
   face: { padding: 2, borderRadius: 999, backgroundColor: colors.bg },
   bandHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: spacing.md },
   bandTitle: { ...font('500'), fontSize: 17, lineHeight: 22, letterSpacing: -0.3, color: colors.brand, flexShrink: 1 },
@@ -245,7 +246,7 @@ const styleDefinitions = StyleSheet.create({
   tiles: { flexDirection: 'row', flexWrap: 'wrap', margin: -4, marginTop: 0 },
   tileHit: { flexGrow: 1, padding: 4 },
   tileThird: { flexGrow: 0, flexShrink: 0, width: '33.33%' },
-  tile: { minHeight: 48, borderRadius: corner(12), alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, paddingVertical: 7 },
+  tile: { flexGrow: 1, minHeight: 48, borderRadius: corner(12), alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, paddingVertical: 7 },
   tileWords: { ...font('600'), fontSize: 15, lineHeight: 19, letterSpacing: -0.2, color: colors.brand, textAlign: 'center', fontVariant: ['tabular-nums'] },
   tileOn: { color: colors.brandInk },
   tileLine: { ...font('400'), fontSize: 13, lineHeight: 17, textAlign: 'center' },

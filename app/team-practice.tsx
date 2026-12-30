@@ -98,7 +98,7 @@ function Page({ head, foot, children }: { head: Head; foot?: React.ReactNode; ch
   const styles = useThemedStyles(styleDefinitions);
   return (
     <View style={styles.page}>
-      <View style={styles.fill}><Screen title={head.title} compactTitle bar={false} topGlow={150} onBack={head.back} right={head.right}>{children}</Screen></View>
+      <View style={styles.fill}><Screen title={head.title} compactTitle bar={false} onBack={head.back} right={head.right}>{children}</Screen></View>
       {foot ? <FootBar>{foot}</FootBar> : null}
     </View>
   );

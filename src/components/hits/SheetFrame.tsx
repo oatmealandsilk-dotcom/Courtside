@@ -27,7 +27,7 @@ export function SheetFrame({ title, closeSignal, onClose, onDismissed, foot, err
   const [footH, setFootH] = useState(foot ? 0 : 1);
   return (
     <DragSheet closeSignal={closeSignal} onDismissed={onDismissed} peekFraction={0.9} slideOpen waitForFit refitAfterKeyboard contentHeight={formH && footH ? formH + footH : undefined}
-      ground={<View pointerEvents="none" style={styles.ground}><CourtGlow bleed={0} above={0} below={0} /></View>} header={<SheetTitle title={title} onClose={onClose} />}>
+      ground={<View pointerEvents="none" style={styles.ground}><CourtGlow soft bleed={0} above={0} below={0} /></View>} header={<SheetTitle title={title} onClose={onClose} />}>
       <FormTone.Provider value="green">
         <View style={[styles.body, over ? styles.gone : null]}>
           <KeyboardScrollContext.Provider value={keyboard.reveal}>

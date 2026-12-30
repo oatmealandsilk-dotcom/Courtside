@@ -119,9 +119,9 @@ export function CardGround({ look, green, bleed, above = 0, below = 0 }: {
   const washed = !TENNIS_BAND_SOLID;
   // Solid on Melbourne, Paris and London: their tint, not the near-white surface (TINTED_BANDS).
   const fill = !washed && TINTED_BANDS.has(theme) && !dark && look.tint ? mixHex(colors.surface, colors.brandDim, BAND_TINT) : look.fill;
-  // Clean and Night (Dec 30, owner: the card "could be blended a bit better"): the glow on the page itself, gone before
-  // its own top and bottom, with no colour laid under it, so the band has no edge. Melbourne, Paris, London and New York
-  // keep their solid bands, whose colours the owner picked (Dec 19).
+  // Clean and Night (Dec 30, owner: the card "could be blended a bit better"): the glow on the page itself, with a soft
+  // top and bottom and no colour laid under it. Melbourne, Paris, London and New York keep their solid bands, whose
+  // colours the owner picked (Dec 19).
   if (pick === 'cleanD' || theme === 'night') return <CourtGlow bleed={bleed} />;
   return (
     <View pointerEvents="none" style={[styles.ground, { left: -bleed, right: -bleed, top: -top, bottom: -bottom, backgroundColor: fill }]}>
@@ -144,7 +144,7 @@ const oval = (cx: number, cy: number, rx: number, ry: number) => (Platform.OS ==
 /**
  * The Court glow from corner to corner, for something that ends where it does: the sign-up's live card, and the
  * "Who invited you?" screen (CourtGlowBand). Clay low on the left, Clean's green high on the right. A section of a page
- * takes CourtGlow, which has no edge. Clean's light page only (null elsewhere); lay it first, absolute.
+ * takes CourtGlow, whose top and bottom are soft. Clean's light page only (null elsewhere); lay it first, absolute.
  */
 export function CourtGlowBand({ bleed, below = 0 }: { bleed: number; below?: number }) {
   const { theme } = useTheme();

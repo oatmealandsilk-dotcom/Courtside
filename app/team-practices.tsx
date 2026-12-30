@@ -27,7 +27,7 @@ export default function TeamPracticesPage() {
   const schedule = () => router.push({ pathname: '/schedule-practice', params: { group: id } });
 
   return (
-    <Screen title={group?.name ?? 'Practices'} compactTitle topGlow={!Array.isArray(practices) || !next ? 0 : 240} onBack={() => goBack(id ? `/g/${id}` : '/groups')}>
+    <Screen title={group?.name ?? 'Practices'} compactTitle onBack={() => goBack(id ? `/g/${id}` : '/groups')}>
       {failed ? <EmptyState icon="cloud-offline-outline" title="Practices didn’t load" body="Check your connection and try again." action={{ label: 'Try again', onPress: read }} />
         : practices === undefined ? <View style={styles.loading}><CourtSpinner size={28} /></View>
           : practices === 'off' ? <EmptyState icon="calendar-outline" title="Practices aren’t on yet" body="Try again soon." />

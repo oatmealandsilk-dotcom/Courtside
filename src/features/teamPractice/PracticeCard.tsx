@@ -65,7 +65,7 @@ export function PracticeCard({ practice: p, glow = false }: { practice: TeamPrac
   const { coming, cant, waiting } = tally(p);
   return (
     <View style={styles.card}>
-      {glow ? <CourtGlow /> : null}
+      <CourtGlow above={glow ? undefined : 0} />
       {/* In the middle of a page, that page has its own heading over it. */}
       {glow ? null : <BandHead title="Next practice" />}
       <BigFigure figure={clockWords(new Date(p.startsAt))} after={daySaid(p)} />
@@ -81,7 +81,7 @@ export function PracticeCard({ practice: p, glow = false }: { practice: TeamPrac
 }
 
 const styleDefinitions = StyleSheet.create({
-  card: { paddingTop: 8, paddingBottom: 18 },
+  card: { paddingTop: 16, paddingBottom: 18 },
   where: { ...font('400'), fontSize: 15, lineHeight: 20, letterSpacing: -0.1, marginTop: 2 },
   act: { marginTop: spacing.lg, gap: spacing.sm },
   more: { backgroundColor: 'transparent' },

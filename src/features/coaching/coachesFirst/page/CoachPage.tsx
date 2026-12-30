@@ -12,6 +12,7 @@ import { GuestCoach } from '@/features/coaching/GuestCoach';
 import { statusLabel, usePaidBooking } from '@/features/coaching/bookings';
 import { LessonRow } from '@/features/lessons/LessonRow';
 import { LessonTimes } from '@/features/lessons/LessonTimes';
+import { Band } from '@/features/lessons/look';
 import { isAhead } from '@/features/lessons/times';
 import { useMyLessons } from '@/features/lessons/useLessons';
 import { openJoinSheet } from '@/features/guest/joinAsk';
@@ -156,7 +157,6 @@ export function CoachPage() {
       title={user.name}
       compactTitle
       titleLines={2}
-      topGlow={150}
       onBack={() => goBack('/coaches')}
       scrollRef={pageScroll}
       right={!owner && me ? (
@@ -166,7 +166,7 @@ export function CoachPage() {
       ) : undefined}
     >
       <LayoutAnimationConfig skipEntering>
-        <Top coach={coach} user={user} />
+        <Band><Top coach={coach} user={user} /></Band>
         {owner
           ? <View style={styles.own}><LinkRow title={coach.listed ? 'This is your page, as players see it' : 'Only you can see this until you list it'} line="Edit it" href="/coach-page" onPress={() => openOrReturn('/coach-page', (r) => r.name === 'coach-page')} /></View>
           : blocked ? (
