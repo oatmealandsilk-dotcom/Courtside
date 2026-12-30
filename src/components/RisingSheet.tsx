@@ -53,7 +53,15 @@ export function SheetGrabber({ style }: Pick<ViewProps, 'style'>) {
  *
  * With Reduce Motion the sheet only fades. Nothing here is glass.
  */
-export function RisingSheet({ visible, onClose, onBackdropPress, closeLabel = 'Close', sheetStyle, pullWhole = false, children }: {
+export function RisingSheet(props: RisingSheetProps) {
+  // Nothing of it is made until it first opens, then it stays (Dec 30): a page holds up to five of these, and each one,
+  // shut, was still built in the tap that opened the page.
+  const [opened, setOpened] = useState(props.visible);
+  if (props.visible && !opened) setOpened(true);
+  return opened || props.visible ? <Sheet {...props} /> : null;
+}
+
+interface RisingSheetProps {
   visible: boolean;
   /** Android's Back. */
   onClose: () => void;
@@ -66,7 +74,9 @@ export function RisingSheet({ visible, onClose, onBackdropPress, closeLabel = 'C
   /** Pulled down from anywhere on it, not only from its top: nothing in it scrolls. */
   pullWhole?: boolean;
   children: React.ReactNode;
-}) {
+}
+
+function Sheet({ visible, onClose, onBackdropPress, closeLabel = 'Close', sheetStyle, pullWhole = false, children }: RisingSheetProps) {
   useTheme();
   const reduce = useReducedMotion();
   const card = useSheetIsCard();
