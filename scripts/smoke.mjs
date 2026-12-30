@@ -2753,7 +2753,22 @@ const STEPS = [
       await page.gone({ text: 'Send to' });
     },
     expect: [{ text: 'Sent to JV team' }],
-    after: async (page) => { await page.tap({ label: 'Go back' }); await page.gone({ label: 'Send this hit to a chat' }); },
+    },
+    {
+    // Dec 29, owner: "Clicking the + should function": an open spot on your own hit's page opens the invite list, and the
+    // player picked is invited, their spot saved.
+    name: 'hit-open-spot',
+    title: 'Your hit: the + on an open spot invites a player',
+    async run(page) {
+      await page.reveal({ label: 'Open spot. Invite a player' }, 20000);
+      await page.tap({ label: 'Open spot. Invite a player' });
+      await page.waitFor({ text: 'People you play with' });
+      await page.tap({ label: /^Invite Mira Okafor, / });
+      await page.tap({ text: 'Invite 1 player' });
+      await page.gone({ text: 'People you play with' });
+    },
+    expect: [{ text: 'Mira invited' }, { text: /^1 spot saved until / }, { label: 'Spot saved for an invited player' }],
+    after: async (page) => { await page.reveal({ label: 'Go back' }); await page.tap({ label: 'Go back' }); await page.gone({ label: 'Send this hit to a chat' }); },
     },
     {
     // Dec 28, owner: "to invite ppl it seems kinda hard to find ppl": the likeliest people with Invite in the sheet, and

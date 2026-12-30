@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -10,13 +10,15 @@ import { FaceLink } from '@/components/FaceLink';
 import { PaneFade } from '@/components/PickEase';
 import { CourtMapThumb } from '@/components/map/CourtMapThumb';
 import { surfaceTint } from '@/components/place/SurfaceTag';
-import type { HitRequest, User } from '@/data/types';
-import { HIT_FRIENDS, audienceLine, hitPlayed, isHitOpen, joinedCount, openNowWords, savedSpots, spotsFor, spotsWords } from '@/features/hits/audience';
+import type { HitRequest, ID, User } from '@/data/types';
+import { HIT_FRIENDS, audienceLine, hitPlayed, invitesOver, isHitOpen, joinedCount, openNowWords, savedSpots, spotsFor, spotsWords } from '@/features/hits/audience';
 import { groupBars, groupLine, groupWayIn } from '@/features/hits/groupHit';
 import { canEditHit } from '@/features/hits/editHit';
 import { canLeaveHit, useLeaveHit } from '@/features/hits/useLeaveHit';
 import { FLEXIBLE_COURT, FLEXIBLE_LINE, isFlexibleHit } from '@/features/hits/flexible';
-import { FORMAT_LABEL, hitWhen, levelText } from '@/features/hits/format';
+import { dayMoment } from '@/features/hits/anytime';
+import { FORMAT_LABEL, daysAhead, hitWhen, levelText } from '@/features/hits/format';
+import { InvitePlayersPage } from '@/features/hits/InvitePlayers';
 import { RepeatLine } from '@/features/hits/RepeatLine';
 import { confirmCallOff } from '@/features/hits/repeat';
 import { afterReport } from '@/features/moderation/reportThanks';
@@ -49,6 +51,8 @@ const SEAT_W = 84;
 const RING = 64;
 /** A seat taken or freed while you look: its face or ring fades in, instead of being there from one frame to the next. */
 const SEAT_IN = FadeIn.duration(180).easing(EASE_OUT);
+/** Nobody was asked for by name before the list opened. */
+const NOBODY: ID[] = [];
 
 /**
  * An open hit's own page with its seats (features/inspo/seat, Round 1 #6): the same hit, the same rules and the
@@ -146,6 +150,36 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
   };
   const cantMakeIt = useLeaveHit(hit);
   const callOff = () => confirmCallOff(hit, total, actions);
+
+  // Your own hit, not started: an open spot's + opens the invite list (Dec 29, owner: "Clicking the + should function").
+  // Its spots were saved once already: the server asks nobody more, so the + sends the hit to a chat instead.
+  const canAsk = canEditHit(hit, currentUserId);
+  const [asking, setAsking] = useState(false);
+  const [picked, setPicked] = useState<ID[]>([]);
+  const askSomeone = () => {
+    haptics.tap();
+    if (invitesOver(hit)) { router.push({ pathname: '/share', params: { kind: 'hit-request', id: hit.id } }); return; }
+    setPicked([]);
+    setAsking(true);
+  };
+  // A hit for one group asks only the people in it.
+  const onlyIds = useMemo(() => (hit.forGroup ? feedGroups.find((g) => g.id === hit.forGroup?.id)?.members.map((m) => m.id) ?? NOBODY : undefined), [hit.forGroup, feedGroups]);
+  const taken = new Map<ID, string>([...(hit.invitedIds ?? []).map((id): [ID, string] => [id, 'Already invited']), ...hit.joinedIds.map((id): [ID, string] => [id, 'Already in'])]);
+  const sendInvites = async (): Promise<string> => {
+    const to = picked;
+    const names = (ids: ID[]) => { const first = ids.map((id) => users.find((u) => u.id === id)?.name.split(' ')[0] ?? 'A player'); return first.length === 1 ? first[0] : first.length === 2 ? `${first[0]} and ${first[1]}` : `${first.length} players`; };
+    try {
+      const took = await actions.inviteToHit(hit.id, to);
+      if (!took.length) return `${to.length === 1 ? names(to) : 'The people you picked'} can’t be invited to this hit.`;
+      // It lands in your chat with each of them too, as when you schedule one.
+      actions.shareToChats({ userIds: took }, { kind: 'hit-request', id: hit.id });
+      setAsking(false);
+      showToast({ title: `${names(took)} invited`, body: took.length < to.length ? `${took.length} of ${to.length} were invited.` : undefined, icon: 'paper-plane-outline' });
+      return '';
+    } catch (e) {
+      return e instanceof Error ? e.message : 'The invites didn’t go. Try again.';
+    }
+  };
 
   const seats: User[] = [...(author ? [author] : []), ...joined];
   // Every seat not taken: the free ones, then the ones saved for someone else (an invited player's own is theirs to take).
@@ -279,6 +313,10 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
             <Pressable key={spot} accessibilityRole="button" accessibilityLabel="You? Open spot. Join this hit" disabled={busy} onPress={() => { void join(); }} style={({ pressed }) => [styles.seat, pressed && styles.pressed]}>
               {seat}
             </Pressable>
+          ) : canAsk && !kept ? (
+            <Pressable key={spot} accessibilityRole="button" accessibilityLabel="Open spot. Invite a player" onPress={askSomeone} style={({ pressed }) => [styles.seat, pressed && styles.pressed]}>
+              {seat}
+            </Pressable>
           ) : (
             <View key={spot} accessible accessibilityLabel={kept ? 'Spot saved for an invited player' : 'Open spot'} style={styles.seat}>{seat}</View>
           );
@@ -346,6 +384,10 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
         </View>
       ) : null}
       </PaneFade>
+      {canAsk ? (
+        <InvitePlayersPage visible={asking} focus={false} onClose={() => setAsking(false)} picked={picked} onPicked={setPicked} first={NOBODY} today={daysAhead(dayMoment(hit.startsAt), new Date()) === 0} only={onlyIds}
+          asks={{ send: sendInvites, taken, line: !hit.forGroup && (!hit.audience || hit.audience === 'everyone' || hit.audience === 'save_spot') ? 'Open spots are saved for the players you invite, for up to 3 hours.' : undefined }} />
+      ) : null}
     </View>
   );
 }

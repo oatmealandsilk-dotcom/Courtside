@@ -853,7 +853,7 @@ const toHit = (r: HitRow): HitRequest => {
       // A spot kept for the players invited (migration 267): out for everyone otherwise.
       : r.saved_until && Date.parse(r.saved_until) > Date.now()
         ? { audience: 'save_spot' as const, savedUntil: r.saved_until, savedFor: r.saved_for ?? 0, invitedIds: [] as ID[] }
-        : {}),
+        : r.saved_until ? { savedBefore: true } : {}),
     // Only one group can join it (migration 280). Which one is asked for on its own (withGroups).
     ...(r.group_only ? { forGroup: {} } : {}),
   };
