@@ -13,7 +13,6 @@ import { goBack } from '@/lib/goBack';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
-import { useWordsAhead } from '@/features/hiddenWords/wordsAhead';
 import { useLightStatusWhileFocused } from '@/lib/statusBarStyle';
 import { InstantsGate } from '@/features/stories/InstantsGate';
 import { useApp } from '@/store/AppContext';
@@ -116,7 +115,6 @@ function Hit() {
   // over the picture, the way a story is sent — no second page.
   const [caption, setCaption] = useState('');
   const [posting, setPosting] = useState(false);
-  useWordsAhead(actions.wordsRefused, [caption]);
   const post = () => {
     if (!shot || posting) return;
     setPosting(true);

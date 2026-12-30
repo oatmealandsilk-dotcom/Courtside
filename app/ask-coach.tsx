@@ -18,7 +18,6 @@ import { MediaPicker, pickFromDevice, type PickedMedia } from '@/components/Medi
 import { GlideHeight, Screen } from '@/components/ui';
 import { useRestKey } from '@/components/ui/restMotion';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
-import { useWordsAhead } from '@/features/hiddenWords/wordsAhead';
 import { clearUnsentCoachQuestion, keepUnsentCoachQuestion, noteCoachQuestionAsked, peekUnsentCoachQuestion } from '@/features/coaching/unsentQuestion';
 import { grownFrom, hintOf } from '@/features/coaching/coachesFirst/askBox';
 import * as haptics from '@/lib/haptics';
@@ -280,7 +279,6 @@ export default function AskCoach() {
     gone.current = false;
     return () => { gone.current = true; if (!sent.current) keepWords(); };
   }, [keepWords]);
-  useWordsAhead(actions.wordsRefused, [title, body], canSubmit);
   const submit = () => {
     if (!canSubmit || sent.current) return;
     sent.current = true;
