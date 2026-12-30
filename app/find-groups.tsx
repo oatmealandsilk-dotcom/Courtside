@@ -154,13 +154,14 @@ export default function FindGroups() {
   const join = (g: DiscoverGroup) => {
     if (busy) return;
     if (full) { showToast({ title: FULL_LINE, icon: 'people-outline' }); return; }
-    setBusy(g.id);
-    void actions.joinFeedGroup(g.id)
+    // One that asks first says Requested on the tap (joinFeedGroup), so nothing is held up for it; an open one is in only once the server says so.
+    if (!g.ask) setBusy(g.id);
+    void actions.joinFeedGroup(g.id, g)
       .then((how) => {
         if (how === 'requested') showToast({ title: `Asked to join ${g.name}`, body: 'You’ll be in once an admin says yes.', icon: 'hourglass-outline', href: popUp.group(g.id) });
       })
       .catch(groupFailed)
-      .finally(() => setBusy(null));
+      .finally(() => setBusy((now) => (now === g.id ? null : now)));
   };
   const cancel = (g: DiscoverGroup) => confirm({
     title: `Cancel your request to join ${g.name}?`,

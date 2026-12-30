@@ -83,10 +83,11 @@ export function GroupInvitesSection({ onOpen, hideManage = false, invites }: {
 
   const answer = async (inv: FeedGroupInvite, accept: boolean) => {
     if (answering) return;
-    setAnswering({ id: inv.groupId, accept });
+    // Not now is done on the tap; only Join waits for the server's word (is there room in your 3, may you be in it).
+    if (accept) setAnswering({ id: inv.groupId, accept });
     setProblem(null);
     const out = await actions.answerFeedGroupInvite(inv.groupId, accept);
-    setAnswering(null);
+    if (accept) setAnswering(null);
     if (out.ok) { toastForJoin(out.outcome, inv.name, inv.groupId); return; }
     if (out.word === 'not_found') { showToast({ title: out.error, icon: 'alert-circle-outline' }); return; }
     setProblem({ id: inv.groupId, text: out.error, full: out.word === 'group_limit' });
