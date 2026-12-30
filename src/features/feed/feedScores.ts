@@ -22,6 +22,10 @@ let owner: string | null = null;
 
 export const feedScores = (): Record<ID, FeedScore> => scores;
 
+/** The posts this phone holds, as the app's state has them: what the numbers are asked for (AppContext says, as it starts). */
+let held: () => ID[] = () => [];
+export const scoresFor = (posts: () => ID[]) => { held = posts; };
+
 /**
  * Asks again when the last answer is over a minute old, or always with
  * `force`. Named for another account than the last answer's, that answer is
@@ -44,7 +48,7 @@ export function loadFeedScores({ force = false, userId }: { force?: boolean; use
   const asker = owner;
   const askedAt = demotedAsked();
   const run = Promise.all([
-    fetchFeedScores()
+    fetchFeedScores(held())
       // No answer (offline, a failed call): the last one stays. Swapping it for nothing would put what you
       // saw on another phone back above "You're all caught up" on the next pull.
       .then((next) => { if (owner !== asker || !next) return; scores = next; loadedAt = Date.now(); })

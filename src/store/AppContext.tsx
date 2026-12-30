@@ -84,7 +84,7 @@ import * as WebBrowser from 'expo-web-browser';
 import * as toast from '@/lib/toast';
 import { anyUploading, cancelUpload, endSaving, filesStillHere, finishUpload, holdQuietUpload, offersTrim, setUploadProgress, showFailed, simulateUpload, sinceLastPost, startSaving, startUpload, subscribeUploads, waitingToRetry } from '@/lib/uploads';
 import { requestFeedRefresh } from '@/features/feed/feedBus';
-import { loadFeedScores } from '@/features/feed/feedScores';
+import { loadFeedScores, scoresFor } from '@/features/feed/feedScores';
 import { demotedPosts, markDemoted } from '@/features/feed/demoted';
 import { blockDevice, groupFor, isDeviceBlocked, rememberAnswered, yearsOld, type AgeGroup } from '@/features/age/ageCheck';
 import { knownOpen, notKnownAdult, type AgeSource, type Openness, type OpennessMap } from '@/features/players/age';
@@ -4361,6 +4361,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Keep a ref so async actions read fresh state without re-creating callbacks.
   const stateRef = React.useRef(state);
   stateRef.current = state;
+  // Which posts the feed's numbers are asked for: those held at that moment.
+  scoresFor(() => stateRef.current.posts.map((p) => p.id));
   // The app as it first stood on the saved copy, while that copy's account is the one on screen: what came from the copy
   // is told apart from what was done since. Null without one, and once another account is here.
   const copyUp = useRef<AppState | null>(null);
