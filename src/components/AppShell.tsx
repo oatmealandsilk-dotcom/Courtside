@@ -1,4 +1,5 @@
 import { useTheme } from '@/theme/ThemeProvider';
+import { WELCOME_PATH, useGroupsWelcome } from '@/features/groupsWelcome/groupsWelcome';
 import { useNeedsGroup } from '@/features/practiceGroup/usePracticeGroup';
 import { THREE_LOCKS, groupLinkWaiting, openWhileWaiting, useThree } from '@/features/three/three';
 import { needGroupOn, openWithoutGroup } from '@/features/practiceGroup/practiceGroup';
@@ -109,7 +110,7 @@ const LIVE_LOOK_MS = 125_000;
 const ToastLayer = React.memo(Toast);
 const UploadLayer = React.memo(UploadBar);
 /** Setup's own pages (app/(auth)): a new account goes through them by itself, so a visitor's old link to one is not kept to come back to. */
-const SETUP_PAGES = /^\/(sign-in|onboarding|birthday|agree|look|photo|three|first-move|auto-log|need-group)$/;
+const SETUP_PAGES = /^\/(sign-in|onboarding|birthday|agree|look|photo|three|first-move|auto-log|need-group|groups-welcome)$/;
 /** The pages a link opens on (publicPaths), a coach's too. */
 const LINKED_PAGE = /^\/(post|user|question|court|g|coach|hit-request)\/[^/]+\/?$/;
 /** A page's own words on the browser's address ("?id=…"), without who sent it (that is kept apart, as in JoinPlain). */
@@ -385,7 +386,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Arriving from the password-reset email is its own calm page, with no app around it yet.
   // (The comments' own address says which clip they are about, for the stage below.)
   const { reset, kind: routeKind, id: routeId, stage: routeStage, from: routeFrom } = useGlobalSearchParams<{ reset?: string; kind?: string; id?: string; stage?: string; from?: string }>();
-  const hideEverywhere = ['/sign-in', '/onboarding', '/agree', '/birthday', '/auto-log', '/first-move', '/three', '/need-group', '/hit'].includes(pathname) || pathname.startsWith('/story/') || (pathname === '/account' && !!reset)
+  const hideEverywhere = ['/sign-in', '/onboarding', '/agree', '/birthday', '/auto-log', '/first-move', '/three', '/need-group', WELCOME_PATH, '/hit'].includes(pathname) || pathname.startsWith('/story/') || (pathname === '/account' && !!reset)
     // A page opened from setup itself (Find friends, the guidelines before I agree): still setup, until its own Back.
     || (!!currentUserId && openedFromSetup());
   // The splash shares Home's address ('/'); only the route's segments tell
@@ -581,7 +582,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Setup not done, on one of the tabs (the browser's Back out of setup, a tab's address opened): back to setup, by the very
   // rule the start page goes by. Only the server's own answer counts, never a saved copy, and only over the tabs.
   const needsSetup = segments[0] === '(tabs)' && !!currentUserId && !!currentUser && (remoteLoaded || !isSupabaseConfigured) && !onboardingComplete;
-  const detour = mustSignIn ? '/sign-in' : needsBirthday ? '/birthday' : needsTerms ? '/agree' : needsSetup ? '/onboarding' : needsThree ? '/three' : lacksGroup ? '/need-group' : null;
+  // The welcome to Groups, once, as the app opens (features/groupsWelcome): after everything that has to be answered, never over a link.
+  const welcoming = useGroupsWelcome(!mustSignIn && !needsBirthday && !needsTerms && !needsSetup && !needsThree && !lacksGroup && !!currentUserId && !isGuest && onboardingComplete && three.waiting === false && !linkFirst && !onSplash, pathname);
+  const detour = mustSignIn ? '/sign-in' : needsBirthday ? '/birthday' : needsTerms ? '/agree' : needsSetup ? '/onboarding' : needsThree ? '/three' : lacksGroup ? '/need-group' : welcoming ? WELCOME_PATH : null;
   // Signed in, with nothing of the account here yet: a page opened from a link or an alert, or reloaded, on a device with no
   // saved copy. Every page would read as empty ("No messages yet", "No sessions yet") about things not read yet, so the wheel
   // stands over it, or "Couldn't load this" with Try again (sweep, Dec 29). Not over sign-up and the pages kept to themselves,

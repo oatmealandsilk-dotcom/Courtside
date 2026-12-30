@@ -29,7 +29,7 @@ import { caloriesEaten } from '@/lib/integrations';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Crypto from 'expo-crypto';
 import type { MyRepeat } from '@/features/hits/repeat';
-import type { AutoLogAudience, MediaCrop, LitCourt, Answer, FriendStreak, ChatEvent, ChatPhoto, Coach, CoachResult, CoachReview, CoachService, CoachSpecialty, DailyHealth, DetectedActivity, IntegrationProvider, CoachQuestion, CoachReply, CoachingRequest, Comment, Conversation, HiddenWords, HiddenWordsKind, ID, Message, Notification, PaymentMethod, PlayerProfile, PlayerStats, Post, PracticeSession, HitRequest, CourtNote, LastSeen, MapPlace, MapVisibility, TaggedCourt, Question, Removed, RemovedItem, ReviewRequest, ReviewStatus, Story, SurfacePreference, TakedownKind, TakedownReason, Tip, TournamentEntry, User, PublicStreak, CoachApplication, RatingCheckEntry, SkillSystem, CourtAccess, CourtAccessSource, CourtDayPart, CourtFacts, CourtFollowCount, CourtNow, CourtNowSaved, CourtKings, CityBoard, CityPage, CourtRegulars, CourtReview, CourtSurfaceAnswer, CourtRightNow, CourtRing, CourtToday, FlybyPerson, FollowedCourt, SessionTag, SessionTagRefusal, SessionTagRole, FeedGroup, FeedGroupCard, FeedGroupInvite, GroupHours, PracticeGroup, GroupInviteAnswer, DiscoverGroup, GroupLook, Invitee, AffiliateStats, LinkDownloads, ContactMatch, HeadToHead, PartnerStreak, MatchSet, SessionWith, FoundVia } from './types';
+import type { AutoLogAudience, MediaCrop, LitCourt, Answer, FriendStreak, ChatEvent, ChatPhoto, Coach, CoachResult, CoachReview, CoachService, CoachSpecialty, DailyHealth, DetectedActivity, IntegrationProvider, CoachQuestion, CoachReply, CoachingRequest, Comment, Conversation, HiddenWords, HiddenWordsKind, ID, Message, Notification, PaymentMethod, PlayerProfile, PlayerStats, Post, PracticeSession, HitRequest, CourtNote, LastSeen, MapPlace, MapVisibility, TaggedCourt, Question, Removed, RemovedItem, ReviewRequest, ReviewStatus, Story, SurfacePreference, TakedownKind, TakedownReason, Tip, TournamentEntry, User, PublicStreak, CoachApplication, RatingCheckEntry, SkillSystem, CourtAccess, CourtAccessSource, CourtDayPart, CourtFacts, CourtFollowCount, CourtNow, CourtNowSaved, CourtKings, CityBoard, CityPage, CourtRegulars, CourtReview, CourtSurfaceAnswer, CourtRightNow, CourtRing, CourtToday, FlybyPerson, FollowedCourt, SessionTag, SessionTagRefusal, SessionTagRole, FeedGroup, FeedGroupCard, FeedGroupInvite, GroupHours, PracticeGroup, PracticePlanRow, GroupInviteAnswer, DiscoverGroup, GroupLook, Invitee, AffiliateStats, LinkDownloads, ContactMatch, HeadToHead, PartnerStreak, MatchSet, SessionWith, FoundVia } from './types';
 import { canScore, splitTiebreaks, validSets, withTiebreaks } from '@/features/activity/score';
 import { keptAvgHr, keptKcal } from '@/features/activity/manualStats';
 import { TERMS_VERSION } from '@/lib/legal';
@@ -5311,6 +5311,22 @@ export const remote = {
   /** Your days a week, in the group that is your practice group: from this week, or from next Monday. Throws with the server's word. */
   async setPracticeDays(id: ID, monday: string, days: number): Promise<'now' | 'next'> {
     const { data, error } = await need().rpc('set_practice_days', { g: id, monday, n: days });
+    if (error) throw new Error(groupWord(error));
+    return data as 'now' | 'next';
+  },
+  /**
+   * Who in this group plays which days (migration 306), and whether you have ever picked yours; 'off' on a database
+   * without them. With no group, only the second. Throws when it could not be asked.
+   */
+  async practicePlans(id: ID | null, monday: string): Promise<{ planned: boolean; rows: PracticePlanRow[] } | 'off'> {
+    const { data, error } = await need().rpc('practice_plans', { g: id, monday });
+    if (error) { if (missingFunction(error)) return 'off'; throw new Error(groupWord(error)); }
+    const got = data as { planned?: boolean; rows?: PracticePlanRow[] } | null;
+    return { planned: !!got?.planned, rows: got?.rows ?? [] };
+  },
+  /** The days you will play, 1 to 7: from this week, or from next Monday. Throws with the server's word. */
+  async setPracticePlan(id: ID, monday: string, days: number[]): Promise<'now' | 'next'> {
+    const { data, error } = await need().rpc('set_practice_plan', { g: id, monday, days });
     if (error) throw new Error(groupWord(error));
     return data as 'now' | 'next';
   },

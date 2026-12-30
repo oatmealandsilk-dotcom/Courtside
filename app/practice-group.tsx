@@ -15,6 +15,7 @@ import { KeptPromise } from '@/features/practiceGroup/KeptPromise';
 import { DAYS_MAX, DAYS_MIN, clampDays, daysWords, didDays, keptWords, promiseWords, startsIn, weekLine } from '@/features/practiceGroup/practiceGroup';
 import { GroupNumber } from '@/features/practiceGroup/GroupNumber';
 import { GroupRecords, GroupSwitches } from '@/features/practiceGroup/GroupHoursRows';
+import { WeekBoard } from '@/features/groupsWelcome/WeekBoard';
 import { useGroupHours, usePracticeGroup } from '@/features/practiceGroup/usePracticeGroup';
 import * as haptics from '@/lib/haptics';
 import { goBack } from '@/lib/goBack';
@@ -146,6 +147,7 @@ function Week({ practice, group, pickFirst }: { practice: PracticeGroup; group: 
         </View>
       </View>
 
+      <WeekBoard groupId={group.id} />
       {pickFirst ? null : daysBlock}
       <GroupRecords hours={hours} groupId={group.id} streak={practice.streak} />
 
