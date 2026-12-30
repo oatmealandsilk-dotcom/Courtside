@@ -49,6 +49,7 @@ import { buttonShape, colors, radius, spacing, typography, font } from '@/theme'
 import { TextScale, oneLine } from '@/theme/textScale';
 import { usePerson } from '@/features/players/usePerson';
 import { useArrived } from '@/lib/useArrived';
+import { useGoes } from '@/lib/useGoes';
 import { usePressV2, useTapFast } from '@/features/navigation/pressV2';
 import { useQuickFollow, type FollowShown } from '@/components/FollowPill';
 import { useMessageReady } from '@/features/messages/useMessageReady';
@@ -166,14 +167,15 @@ function UserProfile() {
 
   // The grid you open on is built with the page; the other three once it has slid in (useArrived),
   // off screen beside it, so nothing shows filling in. Each stays built once it has been.
-  // That wait is the quicker press feel's (pressV2). Not on the website, which has no slide to wait for: there it was
-  // only 0.7 s of three empty grids, so all four come with the page, as before.
+  // That wait is the quicker press feel's (pressV2). Not on the website, which has no slide to wait for: there the page
+  // opens with what is above the grid, and the grid you see, then the other three, come right after it (useGoes).
   const quick = usePressV2() && Platform.OS !== 'web';
   // Taps answering sooner (pressV2's TAP_FAST, admins first): Message, below.
   const tapFast = useTapFast();
-  const arrived = useArrived(quick);
+  const goes = useGoes(2, Platform.OS === 'web');
+  const arrived = useArrived(quick) && goes > 1;
   const built = useRef(new Set<(typeof TABS)[number]>()).current;
-  built.add(tab);
+  if (goes) built.add(tab);
   if (arrived) TABS.forEach((t) => built.add(t));
   const builtKey = TABS.filter((t) => built.has(t)).join();
 
