@@ -322,22 +322,23 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
           const kept = i >= empty - savedSeats;
           // By its place in the row: as someone takes one, the spots after it stay as they are.
           const spot = `open-${seats.length + i}`;
+          // What a tap on it does, whoever you are: take it, join its group first, or (your own hit) invite someone. With nothing
+          // to do, it has no + (Dec 29, owner: "Clicking the + should function").
+          const tap = kept && !yours ? null
+            : canJoin ? { label: yours ? 'You? Open spot. Join this hit' : 'Open spot. Join this hit', go: () => { void join(); } }
+            : canAsk ? { label: 'Open spot. Invite a player', go: askSomeone }
+            : wayIn ? { label: `Open spot. ${wayIn.label}`, go: () => router.push(wayIn.href) } : null;
           const seat = (
             <Reanimated.View entering={SEAT_IN} style={styles.seat}>
               <View style={styles.openRing}>
-                <Ionicons name={kept ? 'bookmark-outline' : 'add'} size={kept ? 22 : 28} color={colors.brand} />
+                <Ionicons name={kept ? 'bookmark-outline' : tap ? 'add' : 'person-outline'} size={kept || !tap ? 22 : 28} color={kept || tap ? colors.brand : colors.textFaint} />
               </View>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.seatName, styles.seatYou, !yours && styles.seatOpen]} numberOfLines={1}>{yours ? 'You?' : kept ? 'Saved' : 'Open spot'}</Text>
               {yours ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.seatSub} numberOfLines={1}>Open spot</Text> : null}
             </Reanimated.View>
           );
-          // Your seat, its green +, joins as I'm in does (Dec 15 sweep loop, #4: it looked tappable and did nothing).
-          return yours ? (
-            <Pressable key={spot} accessibilityRole="button" accessibilityLabel="You? Open spot. Join this hit" disabled={busy} onPress={() => { void join(); }} style={({ pressed }) => [styles.seat, pressed && styles.pressed]}>
-              {seat}
-            </Pressable>
-          ) : canAsk && !kept ? (
-            <Pressable key={spot} accessibilityRole="button" accessibilityLabel="Open spot. Invite a player" onPress={askSomeone} style={({ pressed }) => [styles.seat, pressed && styles.pressed]}>
+          return tap ? (
+            <Pressable key={spot} accessibilityRole="button" accessibilityLabel={tap.label} disabled={busy} onPress={tap.go} style={({ pressed }) => [styles.seat, pressed && styles.pressed]}>
               {seat}
             </Pressable>
           ) : (
