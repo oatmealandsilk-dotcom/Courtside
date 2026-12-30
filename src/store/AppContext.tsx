@@ -8405,8 +8405,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // Its day is when it was played: today as it is now, any other day at its noon.
     const now = new Date();
     const at = day.toDateString() === now.toDateString() ? now : new Date(day.getFullYear(), day.getMonth(), day.getDate(), 12);
+    // Tried again after an answer that never came: the same photo, not a second one.
+    const send = sendAs('p', ['kept', uri, day.toDateString()]);
     let post: Post = {
-      id: nextId('p'), authorId: me, kind: 'note', createdAt: at.toISOString(), body: '', tags: [], likedBy: [], commentIds: [],
+      id: send.id, authorId: me, kind: 'note', createdAt: at.toISOString(), body: '', tags: [], likedBy: [], commentIds: [],
       imageUrl: uri, thumbnailUrl: uri, mediaLabel: label, orientation, archived: true, featureOk: false,
     };
     if (live(me)) {
@@ -8422,6 +8424,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         // Its file comes back down, unless the save was sent (it may have landed with no answer).
         const small = url ? smallCoverOf(url) : undefined;
         if (url && !saving) void remote.removeMedia(me, small ? [url, small] : [url]);
+        if (saving) send.unsure();
         return null;
       }
       if (stateRef.current.currentUserId !== me) return null;

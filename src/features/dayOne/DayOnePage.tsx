@@ -6,6 +6,8 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import { Press } from '@/components/Press';
 import { SetupFooter } from '@/components/setup/SetupBits';
 import { AskPage } from '@/features/onboarding/ask/AskPage';
+import { useAndroidBack } from '@/lib/androidBack';
+import { useBrowserBack } from '@/lib/goBack';
 import * as haptics from '@/lib/haptics';
 import { colors, font, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
@@ -36,6 +38,10 @@ export function DayOnePage({ step, title, lead, onBack, main, quiet, note, child
   children?: React.ReactNode;
 }) {
   const styles = useThemedStyles(styleDefinitions);
+  // The phone's own Back, and the browser's, do what the page's arrow does: the question is asked only once.
+  const stepBack = () => { onBack?.(); return true; };
+  useAndroidBack(stepBack, !!onBack);
+  useBrowserBack(stepBack, !!onBack);
   const said = note ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.note} accessibilityLiveRegion="polite">{note}</Text> : null;
   return (
     <AskPage
