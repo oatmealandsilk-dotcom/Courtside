@@ -2104,6 +2104,8 @@ export interface ReportedItem {
  */
 const missingFunction = (error: { code?: string; message: string }) =>
   error.code === 'PGRST202' || error.code === '42883' || /could not find the function|function .* does not exist/i.test(error.message);
+/** Whether the database has posts_naming (migration 295): asked once, then remembered, so a profile is not asked twice. */
+let postsNamingLive = true;
 
 /**
  * Whether a read failed for want of an answer (no signal, the server busy or down), rather than because it was turned
@@ -4268,17 +4270,33 @@ export const remote = {
   async fetchUserPosts(userId: ID): Promise<{ posts: Post[]; comments: Comment[]; partial: boolean } | null> {
     if (!UUID_RE.test(userId)) return null;
     const db = need();
-    const [own, tagged, played, unlisted] = await Promise.all([
+    // The posts naming them: tagged in, or played in a session they accepted
+    // a tag on (migration 62), those only once the server is known to write
+    // these lists itself: before 62 a phone could write any list, so it is
+    // never searched. One question, which the database finds from an index
+    // (migration 295).
+    const naming = async () => {
+      if (postsNamingLive) {
+        const { data, error } = await db.rpc('posts_naming', { who: userId, with_sessions: sessionTagNamesLive() }).select(POST_SELECT).order('created_at', { ascending: false }).limit(600);
+        // (In the order the two questions below come back in: tagged, then played.)
+        if (!error) { const got = (data ?? []) as FullPostRow[]; const isTagged = (r: FullPostRow) => !!r.tagged_user_ids?.includes(userId); return { rows: [...got.filter(isTagged), ...got.filter((r) => !isTagged(r))], error }; }
+        if (!missingFunction(error)) return { rows: [], error };
+        postsNamingLive = false;
+      }
+      // A database without 295: two questions, each of which reads through every post there is.
+      const [tagged, played] = await Promise.all([
+        db.from('posts').select(POST_SELECT).contains('tagged_user_ids', [userId]).order('created_at', { ascending: false }).limit(300),
+        // The value goes as JSON text: handed an array, the client would write
+        // it as a Postgres array ({…}), which a jsonb column cannot compare.
+        sessionTagNamesLive()
+          ? db.from('posts').select(POST_SELECT).contains('session->with', JSON.stringify([{ id: userId }])).order('created_at', { ascending: false }).limit(300)
+          : Promise.resolve({ data: [] as FullPostRow[], error: null }),
+      ]);
+      return { rows: [...((tagged.data ?? []) as FullPostRow[]), ...((played.data ?? []) as FullPostRow[])], error: tagged.error ?? played.error };
+    };
+    const [own, named, unlisted] = await Promise.all([
       allRows<FullPostRow>((from, to) => db.from('posts').select(POST_SELECT).eq('author_id', userId).order('created_at', { ascending: false }).range(from, to), 3000),
-      db.from('posts').select(POST_SELECT).contains('tagged_user_ids', [userId]).order('created_at', { ascending: false }).limit(300),
-      // Posts whose session they accepted a tag on (migration 62). The value
-      // goes as JSON text: handed an array, the client would write it as a
-      // Postgres array ({…}), which a jsonb column cannot compare. Only once
-      // the server is known to write these lists itself: before 62 a phone
-      // could write any list, so it is never searched.
-      sessionTagNamesLive()
-        ? db.from('posts').select(POST_SELECT).contains('session->with', JSON.stringify([{ id: userId }])).order('created_at', { ascending: false }).limit(300)
-        : Promise.resolve({ data: [] as FullPostRow[], error: null }),
+      naming(),
       // Since migration 124 a player not known to be an adult is no longer
       // named on other people's posts themselves: the server says which posts
       // carry a session they played, and only to them, the post's author and
@@ -4288,14 +4306,13 @@ export const remote = {
         : Promise.resolve({ data: null, error: null }),
     ]);
     if (own.error) { fail('their posts')(own.error); return null; }
-    if (tagged.error) fail('tagged posts')(tagged.error);
-    if (played.error) fail('session-tagged posts')(played.error);
-    const rows = [...own.data, ...((tagged.data ?? []) as FullPostRow[]), ...((played.data ?? []) as FullPostRow[])];
+    if (named.error) fail('tagged posts')(named.error);
+    const rows = [...own.data, ...named.rows];
     const byId = new Map(rows.map((row) => [row.id, row]));
     const entries = unlisted.error ? [] : sessionEntries(unlisted.data);
     // The posts not already here, a handful at a time (one long list of ids makes a web address the database refuses).
     const missing = [...new Set(entries.map((e) => e.postId))].filter((id) => !byId.has(id));
-    let partial = !!tagged.error || !!played.error;
+    let partial = !!named.error;
     for (let at = 0; at < missing.length; at += 100) {
       const { data, error } = await db.from('posts').select(POST_SELECT).in('id', missing.slice(at, at + 100));
       if (error) { fail('session-tagged posts')(error); partial = true; break; }
