@@ -1,6 +1,6 @@
 import type { Coach, ID, Lesson, LessonPage, LessonSetup, OpenLesson } from '@/data/types';
 import { DEMO_PARK } from '@/data/mock/courts';
-import { addDays, dayKey, freeTimes, here, momentAt } from './times';
+import { addDays, dayKey, freeTimes, here, momentAt, weekdayOf } from './times';
 
 /* Private lessons without a server: the demo's coaches teach at courts near its players, and you have one booked. */
 
@@ -39,13 +39,18 @@ export function demoLessons(me: ID, mine: Coach | undefined): { setup: LessonSet
   // Approved a moment ago (?coaching=starting): nothing set yet.
   if (!mine.headline) return { setup: null, lessons: [] };
   const yours = { coachId: mine.id, coachUserId: me, yours: true, price: 6000 };
+  // Teaching today, so the week always has something to show: two booked and an hour open, then a few more.
+  const teach = (n: number) => weekdayOf(addDays(today, n));
   return {
-    setup: setup({ hours: [1, 3, 5].map((day) => ({ day, from: 16 * 60, to: 19 * 60 })).concat([{ day: 6, from: 9 * 60, to: 12 * 60 }]), offers: [{ minutes: 60, price: 6000, duo: 3500, group: 2000 }] }),
+    setup: setup({ noticeHours: 2, hours: [0, 2, 5].map((n) => ({ day: teach(n), from: 16 * 60, to: 19 * 60 })).concat([{ day: teach(3), from: 9 * 60, to: 12 * 60 }]).sort((a, b) => a.day - b.day), offers: [{ minutes: 60, price: 6000, duo: 3500, group: 2000 }] }),
     lessons: [
-      lesson({ ...yours, id: 'l-1', playerId: 'u-dev', startsAt: on(1, 16), note: 'My backhand slice floats.' }),
-      lesson({ ...yours, id: 'l-2', playerId: 'u-june', forChild: true, people: 2, price: 7000, startsAt: on(1, 17) }),
+      lesson({ ...yours, id: 'l-1', playerId: 'u-dev', startsAt: on(0, 16), note: 'My backhand slice floats.' }),
+      lesson({ ...yours, id: 'l-2', playerId: 'u-june', forChild: true, people: 2, price: 7000, startsAt: on(0, 17) }),
       lesson({ ...yours, id: 'l-3', heldFor: 'Karen, by text', price: null, startsAt: on(3, 9) }),
-      lesson({ ...yours, id: 'l-4', playerId: 'u-mira', startsAt: on(3, 17), cancelledBy: 'player' }),
+      lesson({ ...yours, id: 'l-4', playerId: 'u-mira', startsAt: on(2, 17), cancelledBy: 'player' }),
+      lesson({ ...yours, id: 'l-5', playerId: 'u-priya', people: 4, price: 8000, startsAt: on(2, 16) }),
+      lesson({ ...yours, id: 'l-6', playerId: 'u-mira', startsAt: on(-2, 16) }),
+      lesson({ ...yours, id: 'l-7', playerId: 'u-dev', startsAt: on(-2, 17) }),
     ],
   };
 }

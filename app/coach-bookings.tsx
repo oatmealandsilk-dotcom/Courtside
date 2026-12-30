@@ -59,7 +59,7 @@ export function BookingsPanel() {
             return (
               <Press key={r.id} accessibilityRole="link" onPress={() => router.push(`/coach-request/${r.id}`)} style={[styles.row, index > 0 && styles.line]}>
                 {/* The picture opens the player; the rest of the row still opens the booking (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
-                <FaceLink userId={r.userId} name={player?.name}><Avatar grey name={player?.name ?? '?'} seed={player?.avatarSeed ?? r.id} uri={player?.avatarUrl} size={44} /></FaceLink>
+                <FaceLink userId={r.userId} name={player?.name}><Avatar name={player?.name ?? '?'} seed={player?.avatarSeed ?? r.id} uri={player?.avatarUrl} size={44} /></FaceLink>
                 <View style={styles.words}>
                   <Text style={styles.title} numberOfLines={2}>{r.question}</Text>
                   <Text style={[styles.meta, late && { color: colors.danger }]} numberOfLines={2}>

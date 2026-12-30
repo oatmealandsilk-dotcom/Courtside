@@ -4,6 +4,7 @@ import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, V
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 
+import { useFormInk } from '@/components/hits/formTone';
 import { PickBox, PickFill, PickMark, PickWords } from '@/components/PickEase';
 import { Press } from '@/components/Press';
 import { Chip, BrandWash } from '@/components/ui';
@@ -241,6 +242,9 @@ export function Submit({ label, onPress, disabled = false, busy = false, waiting
   done?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const off = disabled || busy;
+  const tone = useFormInk();
+  const toneFill = tone.green ? { backgroundColor: tone.fill } : null;
+  const toneInk = tone.green ? { color: tone.ink } : null;
   // Waiting with somewhere to send you: pressable, and says what it does.
   const guides = disabled && !busy && !!onWaiting;
   const press = guides ? onWaiting! : onPress;
@@ -254,14 +258,14 @@ export function Submit({ label, onPress, disabled = false, busy = false, waiting
   if (noBoxes(42) && !page && !KEEP_SUBMIT.test(pathname)) {
     return (
       <Press dip reach={false} accessibilityRole="button" accessibilityState={{ disabled: shut, busy }} accessibilityHint={hint} disabled={shut} onPress={press} style={[styles.submit, short && styles.submitShort, busy && styles.submitBusy]}>
-        <PickBox pointerEvents="none" style={[styles.submitFill, styles.plainSubmit, corner != null && { borderRadius: corner }, off && !busy ? styles.submitOff : styles.plainSubmitOn]} />
+        <PickBox pointerEvents="none" style={[styles.submitFill, styles.plainSubmit, corner != null && { borderRadius: corner }, off && !busy ? styles.submitOff : [styles.plainSubmitOn, toneFill]]} />
         {busy ? (
           <View style={styles.submitRow}>
-            <ActivityIndicator size="small" color={colors.bg} />
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.submitText, styles.plainSubmitText]}>{busyLabel ?? label}</Text>
+            <ActivityIndicator size="small" color={tone.ink} />
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.submitText, styles.plainSubmitText, toneInk]}>{busyLabel ?? label}</Text>
           </View>
         ) : (
-          <PickWords maxFontSizeMultiplier={TextScale.CARD} style={[styles.submitText, off ? styles.submitTextOff : styles.plainSubmitText]}>{disabled && waiting ? waiting : label}</PickWords>
+          <PickWords maxFontSizeMultiplier={TextScale.CARD} style={[styles.submitText, off ? styles.submitTextOff : [styles.plainSubmitText, toneInk]]}>{disabled && waiting ? waiting : label}</PickWords>
         )}
       </Press>
     );

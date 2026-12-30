@@ -49,7 +49,7 @@ import { shownName } from '@/features/people/shownName';
 export function CoachPage() {
   const styles = useThemedStyles(styleDefinitions);
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { coaches, users, coachingRequests, coachQuestions, coachReplies, coachResults, coachReviews, currentUserId: me, reportedIds, blockedIds, actions, error, remoteLoaded, isGuest, guestLoaded, guestPostsFailed } = useApp();
+  const { coaches, users, coachingRequests, coachQuestions, coachReplies, coachResults, coachReviews, lessonPages, currentUserId: me, reportedIds, blockedIds, actions, error, remoteLoaded, isGuest, guestLoaded, guestPostsFailed } = useApp();
   const { lessons } = useMyLessons();
   // Paid booking is not part of this release (owner, Oct 3): until it is, only admins see prices and booking.
   const paid = usePaidBooking();
@@ -156,6 +156,7 @@ export function CoachPage() {
       title={user.name}
       compactTitle
       titleLines={2}
+      topGlow={150}
       onBack={() => goBack('/coaches')}
       scrollRef={pageScroll}
       right={!owner && me ? (
@@ -167,7 +168,7 @@ export function CoachPage() {
       <LayoutAnimationConfig skipEntering>
         <Top coach={coach} user={user} />
         {owner
-          ? <View style={styles.own}><LinkRow title={coach.listed ? 'This is your page, as players see it' : 'Only you can see this until you list it'} line="Edit it in your studio" href="/coach-studio" /></View>
+          ? <View style={styles.own}><LinkRow title={coach.listed ? 'This is your page, as players see it' : 'Only you can see this until you list it'} line="Edit it" href="/coach-page" /></View>
           : blocked ? (
             <>
               <View style={styles.blockedBox}>
@@ -178,7 +179,7 @@ export function CoachPage() {
               <Button label="Unblock" variant="secondary" onPress={() => actions.toggleBlock(user.id)} full style={styles.unblock} />
             </>
           )
-          : <Pair first={first} onAsk={() => router.push('/ask-coach')} onMessage={() => { void message(); }} messaging={openingChat} />}
+          : <Pair first={first} onAsk={() => router.push('/ask-coach')} onMessage={() => { void message(); }} messaging={openingChat} quiet={lessonPages[coach.id] !== null} />}
         {coming.length ? (
           <>
             <Head title={`Your lessons with ${first}`} />

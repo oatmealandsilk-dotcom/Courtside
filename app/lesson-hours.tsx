@@ -11,6 +11,7 @@ import { Fine, Submit } from '@/components/sheet/SheetForm';
 import { Field, Toggle } from '@/components/ui';
 import { Fold, FoldList } from '@/components/ui/Fold';
 import type { Coach, HitRequest, LessonHours, LessonSetup } from '@/data/types';
+import { paleGreen } from '@/features/lessons/look';
 import { WEEKDAYS_LONG, clockAt, here, hoursWords, lengthWords, offerWords, zoneNote } from '@/features/lessons/times';
 import { useMyLessons } from '@/features/lessons/useLessons';
 import { labelOf } from '@/features/places/courtName';
@@ -190,10 +191,10 @@ function Sheet({ coach }: { coach: Coach }) {
   };
 
   return (
-    <SheetFrame title="Your lesson hours" place={place} closeSignal={closeSignal} onClose={close} onDismissed={done} error={error}
+    <SheetFrame title="Your hours" closeSignal={closeSignal} onClose={close} onDismissed={done} error={error}
       foot={(
         <>
-          <Submit radius={28} label={!was ? 'Open my times' : 'Save changes'} onPress={() => { void save(); }} disabled={!!missing} busy={saving} waiting={missing ?? undefined}
+          <Submit label={!was ? 'Open my times' : 'Save changes'} onPress={() => { void save(); }} disabled={!!missing} busy={saving} waiting={missing ?? undefined}
             onWaiting={() => { const to: LineName = !place ? 'where' : badPrice || tooShort ? 'lengths' : 'day1'; if (openLine !== to) toggle(to); }} />
           <Fine>Anyone with your link can see your open times and the court, never who booked. Players pay you in person.</Fine>
         </>
@@ -223,7 +224,7 @@ function Sheet({ coach }: { coach: Coach }) {
                   return (
                     <View>
                       <View style={styles.wheels}>
-                        <View pointerEvents="none" style={styles.band} />
+                        <View pointerEvents="none" style={[styles.band, { backgroundColor: paleGreen() }]} />
                         <Wheel items={froms.map((m) => ({ key: String(m), label: clockAt(m) }))} index={Math.max(0, froms.indexOf(h.from))} label={`${name} from`}
                           onIndex={(k) => { const from = froms[k]; change(n, { from, to: Math.min(24 * 60, Math.max(from + STEP, h.to > from ? h.to : from + (h.to - h.from))) }); }} />
                         <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.to}>to</Text>
@@ -234,7 +235,7 @@ function Sheet({ coach }: { coach: Coach }) {
                   );
                 }} />
                 <View style={styles.dayActions}>
-                  {last && stretches.length < MOST_A_DAY && last.to <= 21 * 60 ? <TextAction small label="Add more hours" onPress={() => { haptics.untap(); putDay(day, [...stretches, { from: last.to + 60, to: Math.min(24 * 60, last.to + 180) }]); }} /> : <View />}
+                  {last && stretches.length < MOST_A_DAY && last.to <= 21 * 60 ? <TextAction small tone="brand" label="Add more hours" onPress={() => { haptics.untap(); putDay(day, [...stretches, { from: last.to + 60, to: Math.min(24 * 60, last.to + 180) }]); }} /> : <View />}
                   <TextAction small tone="muted" label={`Not on ${name}s`} onPress={() => { haptics.untap(); putDay(day, []); setOpenLine(null); }} />
                 </View>
               </View>
@@ -251,7 +252,7 @@ function Sheet({ coach }: { coach: Coach }) {
               <View key={m}>
                 <Pressable accessibilityRole="checkbox" accessibilityLabel={lengthWords(m)} accessibilityState={{ checked: !!offer }} aria-checked={!!offer} onPress={() => toggleLength(m)} style={({ pressed }) => [styles.offerName, pressed && styles.dim]}>
                   <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.offerText, offer && styles.offerOn]}>{lengthWords(m)}</Text>
-                  {offer ? <Ionicons name="checkmark" size={20} color={colors.text} /> : null}
+                  {offer ? <Ionicons name="checkmark" size={20} color={colors.brand} /> : null}
                 </Pressable>
                 <Fold open={!!offer}>
                   {SIZES.map((z) => (
@@ -273,7 +274,7 @@ function Sheet({ coach }: { coach: Coach }) {
         <Row label="Note" value={openLine === 'note' ? 'Done' : note.trim() || 'Add'} {...line('note')}>
           <Field inputRef={noteRef} value={note} onChangeText={(v) => setNote(cutWords(v, 200))} maxLength={200} accessibilityLabel="Note for players" placeholder="What to bring, which court to find you on" multiline minHeight={76} />
         </Row>
-        {was ? <Row label="Taking lessons" control={<Toggle tint={colors.text} haptic value={open} onChange={setOpen} accessibilityLabel="Taking lessons" />} /> : null}
+        {was ? <Row label="Taking lessons" control={<Toggle haptic value={open} onChange={setOpen} accessibilityLabel="Taking lessons" />} /> : null}
       </View>
     </SheetFrame>
   );

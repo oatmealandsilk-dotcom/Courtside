@@ -24,6 +24,7 @@ import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 
 import { DayStrip, type DayItem } from './DayStrip';
+import { useFormInk } from './formTone';
 import { WHEEL_ROW, WHEEL_ROWS, Wheel, type WheelItem } from './WhenWheel';
 
 /*
@@ -70,6 +71,7 @@ export function Line({ name, says, title, hint, big = false, state, together, on
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const open = state === 'open';
+  const tone = useFormInk();
   // The narrowest phones: "Tomorrow, 12:30pm" stays on one line.
   const small = useWindowDimensions().width < 360;
   const box = useShowOpened(open, LINE_MS);
@@ -77,7 +79,7 @@ export function Line({ name, says, title, hint, big = false, state, together, on
     <View ref={box} collapsable={false} onLayout={onLayout}>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${name}: ${says ?? title}`}
         accessibilityHint={open ? 'Folds it away' : 'Opens the choices'} onPress={onToggle} style={({ pressed }) => [styles.head, big && styles.headBig, pressed && styles.dim]}>
-        <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={2} style={[styles.title, big && styles.titleBig, big && small && styles.titleSmall, nudged && styles.titleNudged]}>{title}</Text>
+        <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={2} style={[styles.title, big && styles.titleBig, big && small && styles.titleSmall, nudged && styles.titleNudged, tone.green && { color: tone.fill }]}>{title}</Text>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.change}>{open ? 'Done' : 'Change'}</Text>
       </Pressable>
       {hint ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.courtClock}>{hint}</Text> : null}
@@ -131,6 +133,7 @@ export function PickRow<T extends string>({ label, options, value, onChange, onT
   state: LineState; together?: FoldTogether; onToggle: () => void; onLayout?: (e: LayoutChangeEvent) => void;
 }) {
   const styles = useThemedStyles(styleDefinitions);
+  const tone = useFormInk();
   return (
     <Row label={label} value={options.find((o) => o.value === value)?.words ?? 'Choose'} onToggle={onToggle} {...line}>
       <View accessibilityRole="radiogroup" accessibilityLabel={label}>
@@ -140,7 +143,7 @@ export function PickRow<T extends string>({ label, options, value, onChange, onT
             <Pressable key={o.value} accessibilityRole="radio" accessibilityState={{ checked: on, selected: on }} aria-checked={on} accessibilityLabel={o.a11y ?? o.words}
               onPress={() => { if (!on) onChange(o.value); onToggle(); }} style={({ pressed }) => [styles.option, pressed && styles.dim]}>
               <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.optionText, on && styles.optionOn]}>{o.words}</Text>
-              {on ? <Ionicons name="checkmark" size={20} color={colors.text} /> : null}
+              {on ? <Ionicons name="checkmark" size={20} color={tone.fill} /> : null}
             </Pressable>
           );
         })}
@@ -198,6 +201,7 @@ export interface WhereChoice {
 /** The Where line, open: your court and the nearest ones (each with how far, how many courts, lights), then Flexible. */
 export function WhereList({ rows, chosen, onPick }: { rows: WhereChoice[]; chosen: string | null; onPick: (p: HitRequest['place']) => void }) {
   const styles = useThemedStyles(styleDefinitions);
+  const tone = useFormInk();
   if (!rows.length) return null;
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel="Places to play">
@@ -211,7 +215,7 @@ export function WhereList({ rows, chosen, onPick }: { rows: WhereChoice[]; chose
                 <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={2} style={styles.choiceName}>{r.name}</Text>
                 <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={2} style={styles.choiceMeta}>{r.meta}</Text>
               </View>
-              {on ? <Ionicons name="checkmark" size={20} color={colors.text} /> : null}
+              {on ? <Ionicons name="checkmark" size={20} color={tone.fill} /> : null}
             </View>
           </Pressable>
         );

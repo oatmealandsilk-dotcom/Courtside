@@ -2154,22 +2154,25 @@ const STEPS = [
     after: async (page) => { await page.reveal({ text: 'Results' }); await page.tap({ label: 'Go back' }); await page.waitFor({ label: 'Ask a coach a question' }); },
   },
   {
-    // Private lessons (migration 290): a free time on the coach's page, said back, booked, then the lesson itself.
+    // Private lessons (migration 290): a free time on the coach's page, then the page it is booked on (that time picked
+    // already, said back beside Book), booked, then the lesson itself.
     name: 'lesson-book',
     title: 'Coaching: book a lesson',
     async run(page) {
       await page.tap({ label: /^Tomás Herrera, / });
       await page.reveal({ label: /^Book \w+, \w+ \d+ at / });
       await page.tap({ label: /^Book \w+, \w+ \d+ at / });
-      await page.waitFor({ text: 'For my child' });
-      await page.tap({ text: 'Book lesson' });
+      await page.waitFor({ text: 'Pick a day' });
+      await page.tap({ text: 'With a friend' });
+      await page.waitFor({ text: /in all, in person/ });
+      await page.tap({ label: /^Book it, / });
       await page.waitFor({ text: 'Add to calendar' });
     },
-    expect: [{ text: 'Your lesson is booked.' }, { text: 'Message Tomás' }],
+    expect: [{ text: 'You’re booked' }, { text: 'Message Tomás' }],
     // Then the lesson's own sheet, from the coach's page: it can be cancelled there.
     after: async (page) => {
-      await page.tap({ label: 'Close' });
-      await page.gone({ text: 'Your lesson is booked.' });
+      await page.tap({ label: 'Go back' });
+      await page.gone({ text: 'You’re booked' });
       await page.reveal({ label: /^Lesson, / });
       await page.tap({ label: /^Lesson, / });
       await page.waitFor({ text: 'Cancel lesson' });

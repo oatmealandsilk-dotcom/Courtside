@@ -75,7 +75,7 @@ const OPEN_PAGES = new Set([
   '/sign-in', '/birthday', '/agree', '/onboarding', '/photo', '/look', '/auto-log', '/first-move', '/three',
   '/settings', '/account', '/accounts', '/privacy-center', '/blocked', '/help', '/about', '/guidelines', '/privacy', '/terms', '/theme',
   // Coaching someone has paid for is never held back.
-  '/coach-bookings', '/coach-inbox', '/coach-studio', '/coach-questions', '/booking-done', '/payments',
+  '/coach-bookings', '/coach-inbox', '/coach-studio', '/coach-page', '/coach-questions', '/booking-done', '/payments',
 ]);
 
 /** The pages open while someone has no group (not the Feed, whose address '/' is the splash's too): finding, joining or starting one, their chats, their account, paid coaching. */

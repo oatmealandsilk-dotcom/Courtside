@@ -33,7 +33,7 @@ export function LessonRow({ lesson, under = false, here = false, last = false }:
   return (
     <Press accessibilityRole="link" accessibilityLabel={`${off ? 'Cancelled lesson' : 'Lesson'}, ${when}, ${name}${line ? `. ${line}` : ''}`} onPress={() => router.push({ pathname: '/lesson', params: { id: lesson.id } })} style={[styles.row, last && styles.last]}>
       {here ? null : lesson.yours && !lesson.playerId ? <View aria-hidden style={styles.own}><Ionicons name="calendar-outline" size={20} color={colors.text} /></View>
-        : <View aria-hidden><Avatar grey name={name} seed={user?.avatarSeed ?? lesson.id} uri={user?.avatarUrl} size={44} /></View>}
+        : <View aria-hidden><Avatar name={name} seed={user?.avatarSeed ?? lesson.id} uri={user?.avatarUrl} size={44} /></View>}
       <View style={styles.words}>
         <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={2} style={[styles.when, off && styles.off]}>{when}</Text>
         <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={2} style={styles.who}>{here ? (off ? 'Cancelled' : lesson.place.name) : line ? `${name}, ${line.charAt(0).toLowerCase()}${line.slice(1)}` : name}</Text>

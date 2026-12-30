@@ -44,7 +44,7 @@ export function QuestionsPanel() {
         return (
           <Press key={q.id} accessibilityRole="link" onPress={() => router.push(`/coach-question/${q.id}`)} style={[styles.row, index > 0 && styles.line]}>
             {/* The picture opens the player who asked; the rest of the row still opens the question (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
-            <FaceLink userId={q.authorId} name={author?.name}><Avatar grey name={author?.name ?? '?'} seed={author?.avatarSeed ?? q.id} uri={author?.avatarUrl} size={44} /></FaceLink>
+            <FaceLink userId={q.authorId} name={author?.name}><Avatar name={author?.name ?? '?'} seed={author?.avatarSeed ?? q.id} uri={author?.avatarUrl} size={44} /></FaceLink>
             <View style={styles.words}>
               <Text style={styles.title} numberOfLines={2}>{q.title}</Text>
               {/* The whole row is the question; the name is not a second door. */}
