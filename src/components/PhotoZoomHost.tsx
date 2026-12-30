@@ -137,8 +137,9 @@ function ZoomLayer({ zoom, closing }: { zoom: PhotoZoom; closing: boolean }) {
     <View
       ref={layerRef}
       onLayout={measure}
-      // While it shrinks back the page is already the page's again: a tap goes straight to it.
-      pointerEvents={closing ? 'none' : 'auto'}
+      // While it shrinks back the page is already the page's again: a tap goes straight to it. Not in a browser, which
+      // sends a tap's click a moment after the finger lifts: it would press whatever is under the picture just closed.
+      pointerEvents={closing && Platform.OS !== 'web' ? 'none' : 'auto'}
       style={[styles.layer, Platform.OS === 'web' && webFixed]}
       // A tap anywhere puts it back (the finger that held it lifting still belongs to the small picture, not to this).
       onStartShouldSetResponder={() => true}
