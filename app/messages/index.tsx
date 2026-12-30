@@ -242,6 +242,9 @@ function InboxBody() {
   const { height: windowHeight } = useWindowDimensions();
   const rowsThatFit = Math.min(FIRST_ROWS, Math.max(ROWS_AT_ONCE, Math.ceil((windowHeight - ABOVE_ROWS) / ROW_H) + 1));
   const shownThreads = arrived || words ? threads : threads.slice(0, goes > 1 ? FIRST_ROWS : goes || Platform.OS !== 'web' ? rowsThatFit : ROWS_AT_ONCE);
+  // What follows the chats (Past hits, who else is up) waits until they fill the screen: sooner, it stood under the
+  // first chat, where the others then pushed it down, away from a finger on its way to it.
+  const rowsIn = under || shownThreads.length >= threads.length;
   // Until the whole list has been drawn once, a row that comes in was already there on opening, so it simply shows (no
   // burst of fades, mostly off screen).
   const arrivedOnce = useRef(false);
@@ -503,13 +506,13 @@ function InboxBody() {
         <LayoutAnimationConfig skipEntering>
         <View style={styles.list}>
           {shownThreads.map(chatRow)}
-          {showPast ? pastRow : null}
+          {showPast && rowsIn ? pastRow : null}
           {/* Unfolded and folded away as one, so what is under them glides. */}
-          {showPast ? <Fold open={pastOpen}><LayoutAnimationConfig skipEntering>{past.map((t, i) => chatRow(t, shownThreads.length + i))}</LayoutAnimationConfig></Fold> : null}
+          {showPast && rowsIn ? <Fold open={pastOpen}><LayoutAnimationConfig skipEntering>{past.map((t, i) => chatRow(t, shownThreads.length + i))}</LayoutAnimationConfig></Fold> : null}
         </View>
         </LayoutAnimationConfig>
       )}
-      {!words && !only && alsoUp.length ? (
+      {!words && !only && alsoUp.length && rowsIn ? (
         // Up to hit and not in a chat with you yet: a tap opens one.
         <>
           <View style={[styles.head, styles.headPeople]}>
