@@ -5145,7 +5145,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         // Counted as an upload, so an update never restarts the app halfway through it.
         const release = holdQuietUpload();
         try {
-          avatarUrl = await uploadMedia(me!, patch.avatarUrl!, 'photo');
+          avatarUrl = await uploadMedia(me!, patch.avatarUrl!, 'photo', undefined, { smallFace: true });
         } catch (err) {
           release();
           void reportError(err, { where: 'avatar upload' });
@@ -9799,7 +9799,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     void (async () => {
       let hosted: string | undefined = next;
       if (next && isLocalMedia(next)) {
-        try { hosted = await uploadMedia(me, next, 'photo'); } catch (e) {
+        try { hosted = await uploadMedia(me, next, 'photo', undefined, { smallFace: true }); } catch (e) {
           put([next], before);
           showToast({ title: 'The photo didn’t upload', body: e instanceof Error ? e.message : 'Try again.', icon: 'alert-circle-outline' });
           return;

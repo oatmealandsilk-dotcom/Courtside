@@ -17,7 +17,7 @@ import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { isAuthRetryableFetchError, type Session as AuthSession, type User as AuthUser } from '@supabase/supabase-js';
 import { ANDROID_OAUTH_KEY, READ_LIMIT_MS, androidOAuthClient, supabase, throwawayAuthClient } from '@/lib/supabase';
 import { shrinkCover, shrinkPhoto, shrinkPhotoSized } from '@/lib/shrinkPhoto';
-import { COVER_MARK, smallName } from '@/lib/smallCover';
+import { COVER_MARK, FACE_MARK, SMALL_FACE_EDGE, smallName } from '@/lib/smallCover';
 import { stillMark } from '@/lib/clipStill';
 import { framesAt } from '@/features/compose/frames';
 import { canShrinkVideo, shrinkVideo } from '@/lib/shrinkVideo';
@@ -6618,16 +6618,44 @@ async function sendSmallCover(me: ID, path: string, picture: string): Promise<vo
  * small copy is sent, to be safe.
  */
 const SMALL_COVERS_A_DAY_UNTIL = 40;
-async function roomForSmallCover(me: ID): Promise<boolean> {
+/** The same for a face (sendSmallFace), whose folder may be a group's: that one takes 20 files a day (migration 73). */
+const SMALL_FACES_A_DAY_UNTIL = 12;
+async function roomForSmallCover(me: ID, until = SMALL_COVERS_A_DAY_UNTIL): Promise<boolean> {
   const { data, error } = await need().storage.from('media')
-    .list(me, { limit: SMALL_COVERS_A_DAY_UNTIL, sortBy: { column: 'created_at', order: 'desc' } })
+    .list(me, { limit: until, sortBy: { column: 'created_at', order: 'desc' } })
     .catch((thrown: unknown) => ({ data: null, error: thrown }));
   if (error || !data) {
     console.warn('[remote] could not count today\'s uploads', error);
     return false;
   }
   const dayAgo = Date.now() - 86_400_000;
-  return data.filter((file) => file.created_at && Date.parse(file.created_at) > dayAgo).length < SMALL_COVERS_A_DAY_UNTIL;
+  return data.filter((file) => file.created_at && Date.parse(file.created_at) > dayAgo).length < until;
+}
+
+/** How long a new profile or group picture waits for its small copy to be up, making and sending together. */
+const SMALL_FACE_WAIT_MS = 4_000;
+/**
+ * A small copy of a new profile or group picture (smallCover.ts), sent just before the picture itself: gives back what the
+ * picture's name then ends in, or nothing when there is no small copy to point at (near the daily limit, one that could
+ * not be made, a slow line), so a face is never asked for a copy that is not there. Never throws: the picture goes up
+ * either way. One that lands after the wait is taken down again, as nothing points at it.
+ */
+async function sendSmallFace(base: string, ext: string, folder: ID, picture: string): Promise<string> {
+  const target = smallName(`${base}${FACE_MARK}.${ext}`);
+  let late = false;
+  const work = (async () => {
+    const [small, room] = await Promise.all([shrinkCover(picture, SMALL_FACE_EDGE, 0.86), roomForSmallCover(folder, SMALL_FACES_A_DAY_UNTIL)]);
+    if (!small || !room || late) return '';
+    await uploadWithProgress(target, small, 'image/jpeg').catch(async (error) => {
+      if (late || alreadyStored(error)) return;
+      const bytes = await (await fetch(small)).arrayBuffer();
+      const { error: again } = await need().storage.from('media').upload(target, bytes, { contentType: 'image/jpeg', upsert: false, cacheControl: String(YEAR_SECONDS) });
+      if (again && !alreadyStored(again)) throw again;
+    });
+    if (late) { await need().storage.from('media').remove([target]); return ''; }
+    return FACE_MARK;
+  })().catch((error) => { console.warn('[remote] small face not sent', error); return ''; });
+  return Promise.race([work, new Promise<string>((resolve) => setTimeout(() => { late = true; resolve(''); }, SMALL_FACE_WAIT_MS))]);
 }
 
 /**
@@ -6703,7 +6731,7 @@ function phoneError(message: string): string {
   return 'That didn’t go through. Try again.';
 }
 
-export async function uploadMedia(me: ID, original: string, kind: 'photo' | 'video' | 'audio', onProgress?: (fraction: number) => void, options?: { smallCover?: boolean; /** A coach question's clip: a picture out of it goes up beside it (how long it runs, in seconds; 0 when not known). */ still?: number }): Promise<string> {
+export async function uploadMedia(me: ID, original: string, kind: 'photo' | 'video' | 'audio', onProgress?: (fraction: number) => void, options?: { smallCover?: boolean; /** A profile's or a group's picture: its small copy for small circles goes up beside it. */ smallFace?: boolean; /** A coach question's clip: a picture out of it goes up beside it (how long it runs, in seconds; 0 when not known). */ still?: number }): Promise<string> {
   try {
     const db = need();
     // A photo goes up at the size a feed shows it (1440 on its long edge),
@@ -6738,7 +6766,7 @@ export async function uploadMedia(me: ID, original: string, kind: 'photo' | 'vid
     // A cover that gets a small copy says so in its name, which is how tiles know to ask for it.
     const withSmall = kind === 'photo' && !!options?.smallCover;
     const base = `${me}/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-    const mark = withSmall ? COVER_MARK : kind === 'video' && options?.still !== undefined ? await sendClipStill(base, me, uri, options.still) : '';
+    const mark = withSmall ? COVER_MARK : kind === 'photo' && options?.smallFace ? await sendSmallFace(base, ext, me, uri) : kind === 'video' && options?.still !== undefined ? await sendClipStill(base, me, uri, options.still) : '';
     const path = `${base}${mark}.${ext}`;
     // Where a video was filmed is blanked before any of it goes up (see
     // videoLocation.ts): phones write the spot into the file, often a

@@ -16,6 +16,7 @@ import { HitGlyph } from '@/components/HitGlyph';
 import { copyLink, shareOutside, shareToWhatsApp } from '@/lib/shareOutside';
 import { Avatar, Button } from '@/components/ui';
 import { initials } from '@/lib/format';
+import { faceAt } from '@/lib/smallCover';
 import type { ShareItem, User } from '@/data/types';
 import { isLocalMedia } from '@/data/remote';
 import { GroupAvatar, chatPhoto, findDirectChat, groupName, isDirectChat, isGroupChat, othersIn } from '@/features/messages/groups';
@@ -425,7 +426,7 @@ export default function ShareSheet() {
       const u = users.find((x) => x.id === id);
       if (!u) return icon('person-outline');
       return u.avatarUrl
-        ? <Image source={{ uri: u.avatarUrl }} style={styles.thumb} />
+        ? <Image source={{ uri: faceAt(u.avatarUrl, 40) }} style={styles.thumb} />
         : <View style={styles.thumb}><Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.thumbInk}>{initials(u.name)}</Text></View>;
     }
     if (kind === 'post') {
