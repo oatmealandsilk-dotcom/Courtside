@@ -7547,9 +7547,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!drawWaiters.current.length) return;
     drawWaiters.current = drawWaiters.current.filter((w) => { if (!w.ready()) return true; w.resolve(); return false; });
   }, [state]);
-  const drawn = useCallback((ready: () => boolean) => new Promise<void>((resolve) => {
+  const drawn = useCallback((ready: () => boolean, most = 2000) => new Promise<void>((resolve) => {
     if (ready()) { resolve(); return; }
-    const timer = setTimeout(() => { drawWaiters.current = drawWaiters.current.filter((w) => w !== waiter); resolve(); }, 2000);
+    const timer = setTimeout(() => { drawWaiters.current = drawWaiters.current.filter((w) => w !== waiter); resolve(); }, most);
     const waiter = { ready, resolve: () => { clearTimeout(timer); resolve(); } };
     drawWaiters.current.push(waiter);
   }), []);
@@ -9017,12 +9017,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!got) return null;
       const known = new Set(stateRef.current.posts.map((p) => p.id));
       const fresh = got.posts.filter((p) => !known.has(p.id));
-      setState((prev) => ({
-        ...addPosts(prev, got),
-        // A page that came back empty of new posts still moves the cursor on,
-        // so the next ask is for older ones and not the same page again.
-        feed: { cursor: oldestOf(got.posts) ?? prev.feed.cursor, more: got.more },
-      }));
+      // A page that came back empty of new posts still moves the cursor on,
+      // so the next ask is for older ones and not the same page again.
+      const next = { cursor: oldestOf(got.posts) ?? cursor, more: got.more };
+      // Put in as background work, a slice at a time between the frames: it lands while a finger is still scrolling, and in
+      // one go the page stood still under it (a fifth of a second and more on an ordinary phone). Whoever asked hears of it
+      // once it is on the page, not before: a list counts its rows then, and must not take a page still being drawn for one
+      // that brought nothing (Activities asked on and on, and stopped at three rows).
+      const before = stateRef.current.feed;
+      startTransition(() => setState((prev) => ({ ...addPosts(prev, got), feed: next })));
+      await drawn(() => stateRef.current.feed !== before, 10_000);
       return fresh;
     })();
     loadingMore.current = run;
