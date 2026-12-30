@@ -15,7 +15,9 @@ export function usePeopleToInvite(groupId: ID | null) {
   const here = feedGroups.find((g) => g.id === groupId);
   const inGroup = new Set(here?.members.map((m) => m.id) ?? []);
   // Who was in it as this opened: under everyone you can still invite, or the list began with people already in.
-  const inAtOpen = useRef(inGroup);
+  const atOpen = useRef({ groupId, inGroup });
+  // (Another group picked, in the groups welcome: who is in that one.)
+  if (atOpen.current.groupId !== groupId) atOpen.current = { groupId, inGroup };
   // Already asking to join (an admin sees the requests): Approve on the group's page lets them in, so not invited too.
   const asking = new Set(here?.requests ?? []);
   const sentHere = new Set(feedGroupInvitesLive ? (groupId ? feedGroupSentInvites[groupId] : undefined) ?? [] : []);
@@ -33,9 +35,9 @@ export function usePeopleToInvite(groupId: ID | null) {
     const mutual = followingIds.filter((id) => followMe.has(id)).map((id) => byId.get(id)).filter(ok).sort(order);
     const fans = [...followMe].filter((id) => !iFollow.has(id)).map((id) => byId.get(id)).filter(ok).sort(order);
     const rest = followingIds.filter((id) => !followMe.has(id)).map((id) => byId.get(id)).filter(ok).sort(order);
-    const inLast = (list: User[]) => [...list.filter((u) => !inAtOpen.current.has(u.id)), ...list.filter((u) => inAtOpen.current.has(u.id))];
+    const inLast = (list: User[]) => [...list.filter((u) => !atOpen.current.inGroup.has(u.id)), ...list.filter((u) => atOpen.current.inGroup.has(u.id))];
     return { suggested: inLast([...mutual, ...fans]), following: inLast(rest) };
-  }, [users, followingIds, followEdges, blockedIds, conversations, currentUserId]);
+  }, [users, followingIds, followEdges, blockedIds, conversations, currentUserId, groupId]);
   const people = useMemo(() => [...suggested, ...following], [suggested, following]);
   // The chat locks the app already knows about are asked about again as the step opens.
   useEffect(() => {

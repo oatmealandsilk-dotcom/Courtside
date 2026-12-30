@@ -3585,10 +3585,10 @@ const STEPS = [
       await page.tap({ label: 'Start' });
       await page.tap({ label: 'Start a new group' });
       await page.waitFor({ text: 'Add two people' });
-      await page.reveal({ label: 'Add Mira Okafor' });
-      await page.tap({ label: 'Add Mira Okafor' });
-      await page.reveal({ label: 'Add Dev Sharma' });
-      await page.tap({ label: 'Add Dev Sharma' });
+      await page.reveal({ label: 'Add Sam Ortiz' });
+      await page.tap({ label: 'Add Sam Ortiz' });
+      await page.reveal({ label: 'Add Marcus Lee' });
+      await page.tap({ label: 'Add Marcus Lee' });
       await page.tap({ label: 'Next' });
       await page.waitFor({ text: 'Which days are you playing?' }, 15000);
       await page.tap({ label: { re: '^Tuesday' } });
