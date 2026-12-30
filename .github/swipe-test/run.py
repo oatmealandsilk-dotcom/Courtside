@@ -78,9 +78,6 @@ _, new = flow('hold a face', f'- longPressOn:\n    point: "34,{fy}"\n- waitForAn
 up = any('[t] face ' in l and 'closed' not in l for l in new) and not any('face closed' in l for l in new)
 _, new = flow('tap puts it away', '- tapOn:\n    point: "200,700"\n- waitForAnimationToEnd:\n    timeout: 2000\n')
 away = any('face closed' in l for l in new); say(f"face stays {'RIGHT' if up else 'WRONG'}, goes {'RIGHT' if away else 'WRONG'}", '', False); ok &= up and away
-# The + on your own hit.
-cmd('go to=/hit-request/hit-demo-8', 6); say('your hit', '')
-good, _ = flow('the + invites', '- tapOn: "Open spot. Invite a player"\n- extendedWaitUntil:\n    visible: "Invite players"\n    timeout: 15000\n- takeScreenshot: /tmp/list\n- tapOn: "Invite Mira Okafor, .*"\n- tapOn: "Invite 1 player"\n- extendedWaitUntil:\n    visible: "Spot saved for an invited player"\n    timeout: 15000\n'); ok &= good
 # Swipes, each on its own; `touch, move, up, cancel` in the log say what the phone was handed.
 b = community(); y = b[1] + 220; say('Community in place', str(b))
 for r in (1, 2, 3):
@@ -94,5 +91,8 @@ for turn in (1, 2):
     if not opened(n): ok = False; break
     ok &= go(f'full screen {turn}', swipes(430), 'view 2,view 1,view 2,view 1,view 2,view 1')
     ok &= go(f'swipe down closes {turn}', [(200, 210, 200, 350, 640)], 'view closed'); shut()
+# The + on your own hit.
+cmd('go to=/hit-request/hit-demo-8', 6); say('your hit', '')
+good, _ = flow('the + invites', '- tapOn: "Open spot. Invite a player"\n- extendedWaitUntil:\n    visible: "Invite players"\n    timeout: 15000\n- tapOn: "Invite Mira Okafor, .*"\n- tapOn: "Invite 1 player"\n- extendedWaitUntil:\n    visible: "Spot saved for an invited player"\n    timeout: 15000\n'); ok &= good
 raise SystemExit(0 if ok else 1)
 
