@@ -62,7 +62,7 @@ import { mergePast, readOneWithHeartRate, readPastHealth, type PastWorkout } fro
 import { loadHealthChoice, loggedNumbers, postShare, reshare, sameShare, shareWithZones } from '@/features/activity/healthShare';
 import { canSetLength, statsWithLength, withLength } from '@/features/activity/sessionLength';
 import { keptAvgHr, keptKcal } from '@/features/activity/manualStats';
-import { OPPONENT_MAX, REFUSALS, maxTagsFor, canTagKind, firstName, isActive, localRefusal, mirrorCopy, nameFor, patchWith, reconcileWith, refusalWords, roleOn, tagsOnSession, withEntry, withOnNewPost } from '@/features/activity/sessionTags';
+import { OPPONENT_MAX, REFUSALS, maxTagsFor, canTagKind, firstName, isActive, isTaggedIn, localRefusal, mirrorCopy, nameFor, patchWith, reconcileWith, refusalWords, roleOn, tagsOnSession, withEntry, withOnNewPost } from '@/features/activity/sessionTags';
 import { duration } from '@/lib/format';
 import { forgetReferrer, handleFromText, isTrackedCode, isWaitlistCode, peekReferrer } from '@/features/invite/referral';
 import { cleanHitNote, youAreUp, type HitNoteSaved } from '@/features/players/hitNote';
@@ -98,6 +98,8 @@ import { forgetSetupUnsaved, keepSetupUnsaved, readSetupUnsaved } from '@/featur
 import { show as showToast } from '@/lib/toast';
 import { keepHeld } from '@/features/notifications/held';
 import { byId, byPlayer } from './byId';
+import { sameList, useSame, useSteady, useSteadyRows } from './same';
+import { NO_TIES, sameTies, tiesOf, type Ties } from '@/features/people/ties';
 import { popUp } from '@/features/notifications/whereTo';
 import { phoneZone, type MyRepeat } from '@/features/hits/repeat';
 import { hitPlayed, opensAtFor, savedUntilFor } from '@/features/hits/audience';
@@ -1972,6 +1974,13 @@ interface AppContextValue extends AppState {
   guestLoaded: boolean;
   /** Guest mode's posts could not be had on the last try (always false when signed in): the Feed offers Try again. */
   guestPostsFailed: boolean;
+  /**
+   * The posts you wrote or are tagged in, from `posts`: the same list until one of those changes, so a page about you
+   * (Profile, "Add a photo", your first week) is not drawn again for every like and every page of someone else's.
+   */
+  yourPosts: Post[];
+  /** What ties people to you already, for the suggestions: the same until someone new does something (features/people/ties). */
+  ties: Ties;
 }
 
 
@@ -2293,7 +2302,7 @@ const PARTS = {
   courtFollows: 1, courtNow: 1, courtRegulars: 1, courtRings: 1, courtToday: 1, myCourtReviews: 1, followedCourts: 1,
   courtExtras: 1, feedGroups: 1, feedGroupsAsked: 1, feedGroupsOn: 1, feedGroupsLooks: 1, feedGroupInvites: 1,
   feedGroupInvitesLive: 1, feedGroupSentInvites: 1, practiceGroup: 1, groupHours: 1, liveSession: 1,
-  liveSessionRead: 1,
+  liveSessionRead: 1, yourPosts: 1, ties: 1,
 } satisfies Record<keyof AppContextValue, 1>;
 const PART_KEYS = Object.keys(PARTS) as (keyof AppContextValue)[];
 /** What a part says outside <AppProvider>. */
@@ -2325,6 +2334,7 @@ const SavedPostIdsContext = createContext<ID[] | null>(null);
 const NO_USERS: User[] = [];
 const NO_IDS: ID[] = [];
 const NO_COMMENTS: Comment[] = [];
+const NO_POSTS: Post[] = [];
 const NO_ID_SET: ReadonlySet<ID> = new Set();
 /** The list without the ones that are `out`: the very same list when none is. */
 const without = <T,>(list: T[], out: (item: T) => boolean): T[] => (list.some(out) ? list.filter((item) => !out(item)) : list);
@@ -2597,6 +2607,11 @@ function mergeRemote(prev: AppState, data: LoadedData, me: ID, email: string | n
     if (ownAge) users = users.map((u) => (u.id === me && !u.ageGroup ? { ...u, ageGroup: ownAge } : u));
     // A skipped birthday the same way (migration 162): a load from just before the skip does not ask again.
     if (prev.users.find((u) => u.id === me)?.birthdaySkipped) users = users.map((u) => (u.id === me ? { ...u, birthdaySkipped: true } : u));
+    // Your numbers are worked out here, from what you logged and posted (computeStats): the ones already worked out stay until
+    // they are again. The server's own, which can differ, took their place for a moment with every load, and every page that
+    // shows anybody was drawn twice.
+    const ownStats = prev.currentUserId === me && (prev.remoteLoaded || prev.snapshotShown) ? prev.users.find((u) => u.id === me)?.stats : undefined;
+    if (ownStats) users = users.map((u) => (u.id === me ? { ...u, stats: ownStats } : u));
     // The profile row is created by a trigger; if it has not landed yet,
     // stand in for it so the screens have someone to show. Only when the
     // server has said there is no row (noProfileRow, see ownProfileRow):
@@ -3544,7 +3559,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (known) {
           // An event line ("Mira added Dev", "Dev named the group…") is never unread.
           const system = message.kind === 'system';
-          const stranger = !system && message.senderId !== me && !stateRef.current.users.some((u) => u.id === message.senderId);
+          const stranger = !system && message.senderId !== me && !byId(stateRef.current.users).has(message.senderId);
           const add = () => setState((prev) => prev.messages.some((m) => m.id === message.id) ? prev : {
             ...prev,
             messages: [...prev.messages, message],
@@ -4392,7 +4407,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [loadRemote, showSnapshot]);
 
   const currentUser = useMemo(
-    () => state.users.find((u) => u.id === state.currentUserId) ?? null,
+    () => byId(state.users).get(state.currentUserId) ?? null,
     [state.users, state.currentUserId],
   );
   // The quicker press feel goes to admins first (features/navigation/pressV2): it is told who is
@@ -4621,7 +4636,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const me = state.currentUserId;
     if (!isSupabaseConfigured || !me || !UUID.test(me) || !(state.remoteLoaded || state.snapshotShown)) return;
     const stats = computeStats(me, state.sessions, state.posts, state.stories);
-    const self = state.users.find((u) => u.id === me);
+    const self = byId(state.users).get(me);
     if (self && JSON.stringify(self.stats) !== JSON.stringify(stats)) {
       setState((prev) => ({ ...prev, users: prev.users.map((u) => (u.id === me ? { ...u, stats } : u)) }));
     }
@@ -10267,7 +10282,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // Not one only opened on this phone: the server has not been asked about that one yet.
     const chat = findDirectChat(s.conversations, me, userId);
     if (chat && !draftChats.current.has(chat.id)) return true;
-    return openToYou(userId, s.users.find((u) => u.id === userId), me, s.followEdges, ageSource(s, userId), s.openness, wantOpenness);
+    return openToYou(userId, byId(s.users).get(userId), me, s.followEdges, ageSource(s, userId), s.openness, wantOpenness);
   }, [wantOpenness]);
 
   // The group rule has no "already chatting" exception: a teen you message
@@ -10276,7 +10291,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const s = stateRef.current;
     const me = s.currentUserId;
     if (!me || userId === me) return false;
-    return openToYou(userId, s.users.find((u) => u.id === userId), me, s.followEdges, ageSource(s, userId), s.openness, wantOpenness);
+    return openToYou(userId, byId(s.users).get(userId), me, s.followEdges, ageSource(s, userId), s.openness, wantOpenness);
   }, [wantOpenness]);
 
   const reachNow = useCallback(async (userId: ID): Promise<boolean> => {
@@ -10285,7 +10300,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const [following, told] = await Promise.all([recheckFollows([userId]), askOpenness([userId], true)]);
     if (following.includes(userId)) return true;
     const s = stateRef.current;
-    return openToYou(userId, s.users.find((u) => u.id === userId), me, [], ageSource(s, userId), told);
+    return openToYou(userId, byId(s.users).get(userId), me, [], ageSource(s, userId), told);
   }, [recheckFollows, askOpenness]);
 
   const lockedNow = useCallback((userIds: ID[]): ID[] => {
@@ -10294,13 +10309,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!me) return [];
     // Not asked about yet is not "locked" here: only an answer already in (or, before migration 64, an age) counts.
     return userIds.filter((id) => id !== me && (ageSource(s, id) !== 'server' || !!s.openness[id])
-      && !openToYou(id, s.users.find((u) => u.id === id), me, s.followEdges, ageSource(s, id), s.openness));
+      && !openToYou(id, byId(s.users).get(id), me, s.followEdges, ageSource(s, id), s.openness));
   }, []);
 
   const tagHint = useCallback((userId: ID): SessionTagRefusal | null => {
     const s = stateRef.current;
     const me = s.currentUserId;
-    return localRefusal({ me, who: s.users.find((u) => u.id === userId), follows: s.followEdges, source: ageSource(s, userId), told: s.openness, ask: wantOpenness });
+    return localRefusal({ me, who: byId(s.users).get(userId), follows: s.followEdges, source: ageSource(s, userId), told: s.openness, ask: wantOpenness });
   }, [wantOpenness]);
 
   // A lock on a Message button is checked with the server before it is final.
@@ -13047,34 +13062,36 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // that is neither yours nor seen by an admin: the database already keeps
   // those away, so this only catches a copy held from before (an account that
   // stopped being an admin, say).
-  const amAdminNow = !!currentUser?.isAdmin;
+  const held = useSteady(state);
+  const you = byId(held.users).get(held.currentUserId) ?? null;
+  const amAdminNow = !!you?.isAdmin;
   // Each list on its own (Dec 30), worked out again only for what goes into it: in one go, a like, a message or a page of
   // posts made every list here anew for anyone who has blocked or reported somebody, and every page that shows one of them
   // was drawn again. A filter only takes items away, so the same length means nothing went: the list itself is handed
   // back, and everything keyed on it (Tips, Ask a coach, the feed) is not worked out again for nothing either.
-  const reported = useMemo(() => new Set(state.reportedIds), [state.reportedIds]);
-  const blockedHere = useMemo(() => new Set(state.blockedIds), [state.blockedIds]);
-  const shownCoachQuestions = useMemo(() => without(state.coachQuestions, (q) => reported.has(q.id) || blockedHere.has(q.authorId)), [state.coachQuestions, reported, blockedHere]);
-  const shownCoachReplies = useMemo(() => without(state.coachReplies, (r) => reported.has(r.id) || blockedHere.has(r.coachUserId)), [state.coachReplies, reported, blockedHere]);
-  const shownTips = useMemo(() => without(state.tips, (t) => reported.has(t.id) || blockedHere.has(t.authorId)), [state.tips, reported, blockedHere]);
-  const shownHits = useMemo(() => without(state.hitRequests, (h) => reported.has(h.id)), [state.hitRequests, reported]);
+  const reported = useMemo(() => new Set(held.reportedIds), [held.reportedIds]);
+  const blockedHere = useMemo(() => new Set(held.blockedIds), [held.blockedIds]);
+  const shownCoachQuestions = useMemo(() => without(held.coachQuestions, (q) => reported.has(q.id) || blockedHere.has(q.authorId)), [held.coachQuestions, reported, blockedHere]);
+  const shownCoachReplies = useMemo(() => without(held.coachReplies, (r) => reported.has(r.id) || blockedHere.has(r.coachUserId)), [held.coachReplies, reported, blockedHere]);
+  const shownTips = useMemo(() => without(held.tips, (t) => reported.has(t.id) || blockedHere.has(t.authorId)), [held.tips, reported, blockedHere]);
+  const shownHits = useMemo(() => without(held.hitRequests, (h) => reported.has(h.id)), [held.hitRequests, reported]);
   // Comments leave out anyone you blocked too, at once: theirs no longer stayed in a post's
   // comments (and its count) until the next full load. A reply under a comment left out here is
   // not shown (see threadsOf), so it is not counted either.
   const shownComments = useMemo(() => {
-    const dropped = reported.size || blockedHere.size ? new Set(state.comments.filter((c) => reported.has(c.id) || blockedHere.has(c.authorId)).map((c) => c.id)) : NO_ID_SET;
-    if (!dropped.size) return { list: state.comments, gone: NO_ID_SET };
-    const list = without(state.comments, (c) => dropped.has(c.id) || (!!c.parentId && dropped.has(c.parentId)));
+    const dropped = reported.size || blockedHere.size ? new Set(held.comments.filter((c) => reported.has(c.id) || blockedHere.has(c.authorId)).map((c) => c.id)) : NO_ID_SET;
+    if (!dropped.size) return { list: held.comments, gone: NO_ID_SET };
+    const list = without(held.comments, (c) => dropped.has(c.id) || (!!c.parentId && dropped.has(c.parentId)));
     const kept = new Set(list.map((c) => c.id));
-    return { list, gone: new Set(state.comments.filter((c) => !kept.has(c.id)).map((c) => c.id)) as ReadonlySet<ID> };
-  }, [state.comments, reported, blockedHere]);
+    return { list, gone: new Set(held.comments.filter((c) => !kept.has(c.id)).map((c) => c.id)) as ReadonlySet<ID> };
+  }, [held.comments, reported, blockedHere]);
   // ...and each post's (and Instant's) comment count drops them too, the replies under them with them, as a thread's
   // reply count does below: a card said 2 over a sheet that said "No comments yet" (sweep Dec 15). A like from someone
   // you blocked is not counted either: the list of who liked it leaves them out, so the number does too. The same item
   // is handed back for any post that held none of them.
   const goneComments = shownComments.gone;
-  const { shownPosts, shownStories } = useMemo(() => {
-    const me = state.currentUserId;
+  const tidied = useMemo(() => {
+    const me = held.currentUserId;
     const shut = (x: { authorId: ID; removed?: Removed }) => !!x.removed && x.authorId !== me && !amAdminNow;
     const tidy = <T extends { id: ID; authorId: ID; removed?: Removed; commentIds: ID[]; likedBy: ID[] }>(list: T[]): T[] => {
       const left = without(list, (x) => reported.has(x.id) || shut(x));
@@ -13086,29 +13103,35 @@ export function AppProvider({ children }: { children: ReactNode }) {
       });
       return next.some((x, i) => x !== left[i]) ? next : left;
     };
-    return { shownPosts: tidy(state.posts), shownStories: tidy(state.stories) };
-  }, [state.posts, state.stories, state.currentUserId, amAdminNow, reported, blockedHere, goneComments]);
+    return { posts: tidy(held.posts), stories: tidy(held.stories) };
+  }, [held.posts, held.stories, held.currentUserId, amAdminNow, reported, blockedHere, goneComments]);
+  const shownPosts = useSteadyRows(tidied.posts), shownStories = useSteadyRows(tidied.stories);
   // Threads and replies leave out anyone you blocked as well, at once (Oct 5): their
   // replies no longer stay on a thread you had open, nor their threads in Search's
   // recents, until it was loaded again (the database already does the same, 108).
   // A thread's reply count drops the replies hidden here too, so the two agree.
-  const shownAnswers = useMemo(() => without(state.answers, (a) => reported.has(a.id) || blockedHere.has(a.authorId)), [state.answers, reported, blockedHere]);
-  const shownQuestions = useMemo(() => {
-    if (!reported.size && !blockedHere.size) return state.questions;
-    const gone = new Set(state.answers.filter((a) => reported.has(a.id) || blockedHere.has(a.authorId)).map((a) => a.id));
-    const left = without(state.questions, (q) => reported.has(q.id) || blockedHere.has(q.authorId));
+  const shownAnswers = useMemo(() => without(held.answers, (a) => reported.has(a.id) || blockedHere.has(a.authorId)), [held.answers, reported, blockedHere]);
+  const shownQuestions = useSteadyRows(useMemo(() => {
+    if (!reported.size && !blockedHere.size) return held.questions;
+    const gone = new Set(held.answers.filter((a) => reported.has(a.id) || blockedHere.has(a.authorId)).map((a) => a.id));
+    const left = without(held.questions, (q) => reported.has(q.id) || blockedHere.has(q.authorId));
     if (!gone.size) return left;
     const next = left.map((q) => (q.answerIds.some((id) => gone.has(id)) ? { ...q, answerIds: q.answerIds.filter((id) => !gone.has(id)) } : q));
     return next.some((q, i) => q !== left[i]) ? next : left;
-  }, [state.questions, state.answers, reported, blockedHere]);
+  }, [held.questions, held.answers, reported, blockedHere]));
   // Invites to groups as every screen shows them (the Groups sheet, the dots on Feed's + and the
   // Profile menu, a group's page, Notifications): never one from someone you blocked or muted, at
   // once, not only after the next read (the server leaves both out too, migration 181).
   const shownInvites = useMemo(() => {
-    const hide = new Set([...state.blockedIds, ...state.blockedMeIds, ...state.mutedIds]);
-    if (!hide.size || !state.feedGroupInvites.some((i) => hide.has(i.inviterId))) return state.feedGroupInvites;
-    return state.feedGroupInvites.filter((i) => !hide.has(i.inviterId));
-  }, [state.feedGroupInvites, state.blockedIds, state.blockedMeIds, state.mutedIds]);
+    const hide = new Set([...held.blockedIds, ...held.blockedMeIds, ...held.mutedIds]);
+    return without(held.feedGroupInvites, (i) => hide.has(i.inviterId));
+  }, [held.feedGroupInvites, held.blockedIds, held.blockedMeIds, held.mutedIds]);
+  // Your own alerts only. The state also files the ones your likes and comments make for other people (the demo shows them
+  // when you switch to one of them): every page left those out already, but each one drew the bell and the tabs again.
+  const me = held.currentUserId;
+  const notifications = useSame(useMemo(() => without(held.notifications, (n) => n.userId !== me), [held.notifications, me]), sameList);
+  const yourPosts = useSame(useMemo(() => (me ? shownPosts.filter((p) => p.authorId === me || isTaggedIn(p, me)) : NO_POSTS), [shownPosts, me]), sameList);
+  const ties = useSame(useMemo(() => tiesOf(shownPosts, shownComments.list, held.conversations, me), [shownPosts, shownComments, held.conversations, me]), sameTies);
   // ------------------------------------------------------------ guest mode
   // Signed out on the website (Oct 17, owner: "we still want people to be
   // able to read discussions etc, or even view videos ... it's just when you
@@ -13308,9 +13331,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   } satisfies Partial<AppState>), [isGuest, guest]);
   const value = useMemo<AppContextValue>(
     () => (guestValue
-      ? { ...state, ...guestValue, ready: state.ready && state.authResolved, currentUser: null, actions: guestActions, seeing, shownAtCourt, ageSaysAdult, isGuest: true, guestLoaded: !!guest, guestPostsFailed }
-      : { ...state, posts: shownPosts, stories: shownStories, hitRequests: shownHits, questions: shownQuestions, answers: shownAnswers, comments: shownComments.list, coachQuestions: shownCoachQuestions, coachReplies: shownCoachReplies, tips: shownTips, feedGroupInvites: shownInvites, ready: state.ready && state.authResolved, currentUser, actions, seeing, shownAtCourt, ageSaysAdult, isGuest: false, guestLoaded: false, guestPostsFailed: false }),
-    [state, shownPosts, shownStories, shownHits, shownQuestions, shownAnswers, shownComments, shownCoachQuestions, shownCoachReplies, shownTips, shownInvites, currentUser, actions, seeing, shownAtCourt, ageSaysAdult, guestValue, guestActions, guest, guestPostsFailed],
+      ? { ...held, ...guestValue, yourPosts: NO_POSTS, ties: NO_TIES, ready: held.ready && held.authResolved, currentUser: null, actions: guestActions, seeing, shownAtCourt, ageSaysAdult, isGuest: true, guestLoaded: !!guest, guestPostsFailed }
+      : { ...held, notifications, yourPosts, ties, posts: shownPosts, stories: shownStories, hitRequests: shownHits, questions: shownQuestions, answers: shownAnswers, comments: shownComments.list, coachQuestions: shownCoachQuestions, coachReplies: shownCoachReplies, tips: shownTips, feedGroupInvites: shownInvites, ready: held.ready && held.authResolved, currentUser: you, actions, seeing, shownAtCourt, ageSaysAdult, isGuest: false, guestLoaded: false, guestPostsFailed: false }),
+    [held, notifications, yourPosts, ties, shownPosts, shownStories, shownHits, shownQuestions, shownAnswers, shownComments, shownCoachQuestions, shownCoachReplies, shownTips, shownInvites, you, actions, seeing, shownAtCourt, ageSaysAdult, guestValue, guestActions, guest, guestPostsFailed],
   );
   // For a tap that comes from outside the pages (a phone alert, a pop-up, the posting strip): what the app holds at that
   // moment, the same as every page reads, asked for only then (features/notifications/goTo).
@@ -13427,10 +13450,11 @@ const REACH = ['users', 'conversations', 'followEdges', 'openness', 'agesOnProfi
 /**
  * For a part that asks, as it is drawn, whether someone can be messaged, added to a group or tagged (`actions.canMessage`,
  * `canAddToGroup`, `tagHint`, `lockedNow`): those answer from what the app holds without the part following any of it, so
- * this follows it for them. The server's answer about someone comes a moment after they are first asked about.
+ * this follows it for them. The server's answer about someone comes a moment after they are first asked about. `on`:
+ * false while the part asks about nobody (a map with no one's card open).
  */
-export function useReach(): void {
-  for (const key of REACH) use(partOf[key] as Context<unknown>);
+export function useReach(on = true): void {
+  if (on) for (const key of REACH) use(partOf[key] as Context<unknown>);
 }
 
 export function useCurrentUser(): User {

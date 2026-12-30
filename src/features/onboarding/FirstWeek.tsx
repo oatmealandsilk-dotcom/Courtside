@@ -69,7 +69,7 @@ async function write(id: string, next: Kept): Promise<void> {
  * neither card then, so the first-move card never flashes up for a moment before the list replaces it (R7 review).
  */
 export function useFirstWeek(): { showing: boolean; deciding: boolean; card: React.ReactNode } {
-  const { currentUser, currentUserId, followingIds, followRequests, sessions, posts, questions, onboardingComplete, lastSeen } = useApp();
+  const { currentUser, currentUserId, followingIds, followRequests, sessions, yourPosts: posts, questions, onboardingComplete, lastSeen } = useApp();
   const [kept, setKept] = useState<Kept | null>(() => (currentUserId ? known.get(currentUserId) ?? null : null));
   useEffect(() => {
     setKept(currentUserId ? known.get(currentUserId) ?? null : null);

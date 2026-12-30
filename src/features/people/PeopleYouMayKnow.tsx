@@ -168,8 +168,9 @@ export function usePeopleYouMayKnow() {
     setClosing(null);
   }, [hide]);
 
-  if (!on || !memory || closed || !cards.length || (resting && !closing)) return null;
-  return { cards, follow, hide: hideOne, close, left, leaving: !!closing, gone: shut };
+  const shown = on && !!memory && !closed && cards.length > 0 && !(resting && !closing), leaving = !!closing;
+  // The very same while nothing on the row changed, so the page that shows it is not drawn again for nothing.
+  return useMemo(() => (shown ? { cards, follow, hide: hideOne, close, left, leaving, gone: shut } : null), [shown, cards, follow, hideOne, close, left, leaving, shut]);
 }
 
 export type PymkModel = NonNullable<ReturnType<typeof usePeopleYouMayKnow>>;
