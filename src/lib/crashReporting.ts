@@ -1,6 +1,6 @@
 import { AppState, Platform } from 'react-native';
 import Constants from 'expo-constants';
-import * as Device from 'expo-device';
+import * as Device from '@/lib/device';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '@/lib/supabase';
 import { anyUploading, subscribeUploads } from '@/lib/uploads';
