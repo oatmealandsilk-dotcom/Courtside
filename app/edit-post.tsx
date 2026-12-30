@@ -168,8 +168,10 @@ export default function EditPost() {
   const [checking, setChecking] = useState(false);
   const words = isQuestion ? [title, body] : [postBody, location];
   useWordsAhead(actions.wordsRefused, words, canSave);
+  // Saved: the sheet is on its way out, and a double tap's second one saves nothing again.
+  const saved = useRef(false);
   const save = () => {
-    if (!canSave || checking) return;
+    if (!canSave || checking || saved.current) return;
     setChecking(true);
     // Words CourtSide refuses (migration 117) are said here, and the sheet
     // stays open with what you wrote, to change and save again.
@@ -180,6 +182,7 @@ export default function EditPost() {
         showToast({ title: 'Not saved', body: 'It has words that break CourtSide’s rules. Change them and save again.', icon: 'alert-circle-outline', long: true });
         return;
       }
+      saved.current = true;
       if (post) actions.editPost(post.id, { body: postBody, taggedUserIds: tagged, location: placeOk ? location : '', court: courtOk ? court : null, ...(health && available.length ? { share: chosenShare(health, available) } : {}), ...(featurable ? { featureOk: feature } : {}) });
       if (question) actions.editQuestion(question.id, { title: title.trim(), body: body.trim() });
       setCloseSignal((n) => n + 1);
