@@ -481,7 +481,7 @@ function InboxRow({ thread, first, quiet, styles, line, typing, onOpen, onHold, 
       style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
     >
       {/* A one-to-one chat's picture opens the person's profile; the rest of the row still opens the chat (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
-      {group ? <GroupAvatar people={people} size={52} photoUrl={conversation.photoUrl} name={name} /> : <FaceLink userId={other?.id} name={other?.name}><Avatar name={other?.name ?? '?'} seed={other?.avatarSeed ?? conversation.id} uri={other?.avatarUrl} size={52} /></FaceLink>}
+      {group ? <GroupAvatar people={people} size={52} photoUrl={conversation.photoUrl} name={name} /> : <FaceLink userId={other?.id} name={other?.name} onLongPress={onHold}><Avatar name={other?.name ?? '?'} seed={other?.avatarSeed ?? conversation.id} uri={other?.avatarUrl} size={52} /></FaceLink>}
       {quiet ? (
         // Unread stands out, the rest goes quiet (UNREAD_LOOK): Instagram's inbox. A bold name and last message and one
         // green dot while there is something new; else a regular name and grey words. The time is grey, after the words.

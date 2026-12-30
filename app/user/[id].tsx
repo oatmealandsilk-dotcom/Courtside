@@ -291,7 +291,7 @@ function UserProfile() {
           // Left-aligned like your own Profile (Oct 25, "D all for less ai", item 12): the picture at the left, the name
           // and level beside it, the bio and counts under, rather than everything centred like a landing page.
           <View style={styles.identityRow}>
-            {/* Held, it grows into a big round copy of itself (Dec 17, HoldToZoomAvatar); a tap does nothing, as before. */}
+            {/* It grows into a big round copy of itself when held, until tapped away (Dec 17 and 30, HoldToZoomAvatar); a tap on the small one does nothing, as before. */}
             <HoldToZoomAvatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={80} ring={user.isCoach} fill={isMe ? selfTint(user.avatarSeed) : quietTintFor(user.avatarSeed)} />
             <View style={styles.identityWords}>
               <View style={styles.nameLine}>

@@ -2624,6 +2624,24 @@ const STEPS = [
     expect: [{ text: 'Your hit' }],
   },
   {
+    // Dec 29, owner: "Clicking the + should function": an open spot on your own hit's page opens the invite list, and the
+    // player picked is invited, their spot saved.
+    name: 'hit-open-spot',
+    title: 'Your hit: the + on an open spot invites a player',
+    async run(page) {
+      await page.tap({ text: 'Your hit' });
+      await page.waitFor({ label: 'Send this hit to a chat' }, 20000);
+      await page.reveal({ label: 'Open spot. Invite a player' }, 20000);
+      await page.tap({ label: 'Open spot. Invite a player' });
+      await page.waitFor({ text: 'People you follow' });
+      await page.tap({ label: /^Invite Mira Okafor, / });
+      await page.tap({ text: 'Invite 1 player' });
+      await page.gone({ text: 'Search players' });
+    },
+    expect: [{ text: 'Mira invited' }, { text: /saved/ }, { label: 'Spot saved for an invited player' }],
+    after: async (page) => { await page.reveal({ label: 'Go back' }); await page.tap({ label: 'Go back' }); await page.gone({ label: 'Spot saved for an invited player' }); },
+  },
+  {
     // The Session sheet (Oct 16, owner: "do a with week strip"): + → Session opens your week, Start a session,
     // the demo's tracker sessions each with its Log it, and Log one yourself. Closed again, nothing logged,
     // so the next step still finds a session to post. Before it, since that one adds a post.

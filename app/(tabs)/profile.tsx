@@ -290,7 +290,7 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
    <View style={styles.identity}>
      {/* Picture on the left, who you are beside it, the bio under — the way the apps people already use set it. */}
      <View style={styles.identityRow}>
-       {/* Held, it grows into a big round copy of itself (Dec 17, HoldToZoomAvatar); a tap does nothing, as before. */}
+       {/* It grows into a big round copy of itself when held, until tapped away (Dec 17 and 30, HoldToZoomAvatar); a tap on the small one does nothing, as before. */}
        <HoldToZoomAvatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={80} fill={selfTint(user.avatarSeed)}/>
        <View style={styles.identityWords}>
          {/* Your streak is said once here, on the pill under your name; everyone else sees the flame after it. */}

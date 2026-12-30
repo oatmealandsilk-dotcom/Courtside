@@ -1,21 +1,26 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { HoldFace } from '@/components/HoldFace';
 import { Avatar } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
 import { CourtMapThumb } from '@/components/map/CourtMapThumb';
+import { MapCreditDot } from '@/components/map/MapCreditDot';
 import { surfaceTint } from '@/components/place/SurfaceTag';
-import type { HitRequest, User } from '@/data/types';
-import { audienceLine, isHitOpen, joinedCount, savedSpots, spotsFor, spotsWords } from '@/features/hits/audience';
+import type { HitRequest, ID, User } from '@/data/types';
+import { audienceLine, canAskMore, invitesOver, isHitOpen, joinedCount, savedSpots, spotsFor, spotsWords } from '@/features/hits/audience';
 import { canLeaveHit, useLeaveHit } from '@/features/hits/useLeaveHit';
 import { FLEXIBLE_COURT, FLEXIBLE_LINE, isFlexibleHit } from '@/features/hits/flexible';
-import { FORMAT_LABEL, hitWhen, levelText } from '@/features/hits/format';
+import { dayMoment } from '@/features/hits/anytime';
+import { FORMAT_LABEL, daysAhead, hitWhen, levelText } from '@/features/hits/format';
+import { InvitePlayersPage } from '@/features/hits/InvitePlayers';
 import { afterReport } from '@/features/moderation/reportThanks';
 import { sameCourt } from '@/features/places/court';
 import { courtSurfaceOf, surfaceAdjective, surfaceKind, surfaceLabel, type SurfaceKind } from '@/features/places/courtSurface';
 import { areaOf } from '@/features/places/search';
+import { shownName } from '@/features/people/shownName';
 import { openCourt } from '@/features/players/courtLink';
 import { fetchCourts, useLoadedSurface, type Court } from '@/features/players/courts';
 import { isOfficial } from '@/features/players/official';
@@ -38,6 +43,8 @@ const THUMB = 64;
 /** One seat: a face (or the empty dashed ring) over a name and a line. */
 const SEAT_W = 84;
 const RING = 64;
+/** Nobody was asked for by name before the list opened. */
+const NOBODY: ID[] = [];
 
 /**
  * An open hit's own page with its seats (features/inspo/seat, Round 1 #6): the same hit, the same rules and the
@@ -80,6 +87,8 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
   // What the map knows about the court (how many, lights, surface) and its town, as the court's own page asks.
   const [mapCourt, setMapCourt] = useState<Court | null>(null);
   const [town, setTown] = useState<string | null>(null);
+  // The real map is up in the small picture, so it carries the map's credit.
+  const [realMap, setRealMap] = useState(false);
   const placeId = hit.place.id;
   const lat = spot?.lat;
   const lng = spot?.lng;
@@ -126,6 +135,50 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
   const cantMakeIt = useLeaveHit(hit);
   const callOff = () => confirm({ title: 'Call off this hit?', message: total ? `It comes off Open hits, and ${total === 1 ? 'the player who’s in gets' : `the ${total} players who are in get`} a note.` : 'It comes off Open hits.', confirmLabel: 'Call it off', destructive: true, onConfirm: () => actions.cancelHit(hit.id) });
 
+  // Your own hit, not started: an open spot's + opens the invite list (Dec 29, owner: "Clicking the + should function").
+  // Its spots were saved once already: the server asks nobody more, so the + sends the hit to a chat instead.
+  const canAsk = canAskMore(hit, currentUserId);
+  const [asking, setAsking] = useState(false);
+  const [picked, setPicked] = useState<ID[]>([]);
+  // Which opening of the list is up (0: none). Closed while its invites were still going, an answer of no is said in a note
+  // instead, and a list opened again since stays open.
+  const opening = useRef(0);
+  const openings = useRef(0);
+  const closeList = () => { opening.current = 0; setAsking(false); };
+  const askSomeone = () => {
+    haptics.tap();
+    if (invitesOver(hit)) { router.push({ pathname: '/share', params: { kind: 'hit-request', id: hit.id } }); return; }
+    setPicked([]);
+    openings.current += 1;
+    opening.current = openings.current;
+    setAsking(true);
+  };
+  const taken = new Map<ID, string>([...(hit.invitedIds ?? []).map((id): [ID, string] => [id, 'Already invited']), ...hit.joinedIds.map((id): [ID, string] => [id, 'Already in'])]);
+  const sendInvites = async () => {
+    const from = opening.current;
+    const failed = await tryInvites();
+    const same = opening.current === from;
+    if (failed && !same) showToast({ title: failed, icon: 'alert-circle-outline' });
+    if (!failed && same) closeList();
+    return failed;
+  };
+  const tryInvites = async (): Promise<string> => {
+    const to = picked;
+    const names = (ids: ID[]) => { const first = ids.map((id) => users.find((u) => u.id === id)?.name.split(' ')[0] ?? 'A player'); return first.length === 1 ? first[0] : first.length === 2 ? `${first[0]} and ${first[1]}` : `${first.length} players`; };
+    try {
+      const took = await actions.inviteToHit(hit.id, to);
+      if (!took.length) return `${to.length === 1 ? names(to) : 'The people you picked'} can’t be invited to this hit.`;
+      // It lands in your chat with each of them too, as when you schedule one.
+      actions.shareToChats({ userIds: took }, { kind: 'hit-request', id: hit.id });
+      showToast({ title: `${names(took)} invited`, body: took.length < to.length ? `${took.length} of ${to.length} were invited.` : undefined, icon: 'paper-plane-outline' });
+      return '';
+    } catch (e) {
+      // They may have gone and only the answer been lost: the hit is asked for again, so the list says who is invited.
+      void actions.refreshHits().catch(() => false);
+      return e instanceof Error ? e.message : 'The invites didn’t go. Try again.';
+    }
+  };
+
   const seats: { user: User; sub: string | null }[] = [
     ...(author ? [{ user: author, sub: isOfficial(author.id) ? null : levelLabel(author.profile) }] : []),
     ...joined.map((user) => ({ user, sub: isOfficial(user.id) ? null : levelLabel(user.profile) })),
@@ -140,7 +193,7 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
       {/* Who posted it, and when; the paper plane sends it to a chat. */}
       <View style={styles.head}>
         <Pressable accessibilityRole={openPoster ? 'link' : undefined} accessibilityLabel={openPoster ? `${author!.name}. Open profile` : undefined} disabled={!openPoster} onPress={openPoster} style={({ pressed }) => [styles.headWho, pressed && openPoster && styles.pressed]}>
-          <Avatar name={author?.name ?? '?'} seed={author?.avatarSeed ?? hit.id} uri={author?.avatarUrl} size={40} />
+          <HoldFace nested onPress={openPoster}><Avatar name={author?.name ?? '?'} seed={author?.avatarSeed ?? hit.id} uri={author?.avatarUrl} size={40} /></HoldFace>
           <View style={styles.headWords}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.name, mine && styles.nameMine]} numberOfLines={1}>{mine ? 'Your hit' : author?.name ?? 'A player'}</Text>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small} numberOfLines={1}>Posted {agoInWords(hit.createdAt).replace(/^Just now$/, 'just now')}</Text>
@@ -165,9 +218,10 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
         </View>
         {spot ? (
           <View style={styles.thumb}>
-            <CourtMapThumb lat={spot.lat} lng={spot.lng} width={THUMB} height={THUMB} />
+            <CourtMapThumb lat={spot.lat} lng={spot.lng} width={THUMB} height={THUMB} onShown={setRealMap} />
             <View pointerEvents="none" style={styles.thumbDot} />
             <View pointerEvents="none" style={styles.thumbEdge} />
+            {realMap ? <MapCreditDot style={styles.thumbCredit} size={10} fontSize={6.5} /> : null}
           </View>
         ) : canSetCourt ? (
           <Pressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} accessibilityLabel="Set court. Pick the court for this hit" onPress={() => router.push({ pathname: '/set-court', params: { id: hit.id } })} style={({ pressed }) => [styles.smallButton, pressed && styles.shrink]}>
@@ -180,11 +234,22 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
       {/* Game | Level | Surface, each a label over its value, hairlines between. No surface known, two columns. */}
       <View style={styles.facts}>
         <Fact label="Game" value={FORMAT_LABEL[hit.format]} first />
-        <Fact label="Level" value={level} />
+        {/* NTRP is said in the label: beside the numbers it is too long for a third of the row. */}
+        <Fact label={scale === 'NTRP' && (hit.levelMin !== undefined || hit.levelMax !== undefined) ? 'NTRP level' : 'Level'} value={level} />
         {surface ? <Fact label="Surface" value={surfaceLabel[surface]} tint={surfaceWord(surfaceTint(surface))} a11y={`Surface: ${surfaceAdjective[surface]} court`} /> : null}
       </View>
 
       {hit.note ? <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.note}>{hit.note}</Text> : null}
+
+      {/* (Which group is not known here, so I'm in stays: the server says no to anyone outside it.) */}
+      {hit.groupOnly ? (
+        <View style={styles.audience}>
+          <View style={styles.audienceRow}>
+            <Ionicons name="people-outline" size={16} color={colors.brand} />
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.audienceText}>Only players in this hit’s group can join.</Text>
+          </View>
+        </View>
+      ) : null}
 
       {line ? (
         <View style={styles.audience}>
@@ -219,9 +284,9 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
         {seats.map(({ user, sub }) => {
           const you = user.id === currentUserId;
           return (
-            <Pressable key={user.id} accessibilityRole={you ? undefined : 'link'} accessibilityLabel={you ? undefined : `${user.name}${sub ? `, ${sub}` : ''}. Open profile`} disabled={you} onPress={() => router.push(`/user/${user.id}`)} style={({ pressed }) => [styles.seat, pressed && styles.pressed]}>
+            <Pressable key={user.id} accessibilityRole={you ? undefined : 'link'} accessibilityLabel={you ? undefined : `${shownName(user)}${sub ? `, ${sub}` : ''}. Open profile`} disabled={you} onPress={() => router.push(`/user/${user.id}`)} style={({ pressed }) => [styles.seat, pressed && styles.pressed]}>
               <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={RING} />
-              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.seatName} numberOfLines={1}>{you ? 'You' : user.name.split(' ')[0]}</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.seatName} numberOfLines={1}>{you ? 'You' : shownName(user).split(' ')[0]}</Text>
               {sub ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.seatSub} numberOfLines={1}>{sub}</Text> : null}
             </Pressable>
           );
@@ -229,18 +294,22 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
         {Array.from({ length: empty }, (_, i) => {
           const yours = canJoin && i === 0;
           const kept = i >= empty - savedSeats;
+          // What a tap on it does, whoever you are: take it, or (your own hit) invite someone. With nothing to do, it has no +
+          // (Dec 29, owner: "Clicking the + should function").
+          const tap = kept && !yours ? null
+            : canJoin ? { label: yours ? 'You? Open spot. Join this hit' : 'Open spot. Join this hit', go: () => { void join(); } }
+            : canAsk ? { label: 'Open spot. Invite a player', go: askSomeone } : null;
           const seat = (
             <>
               <View style={styles.openRing}>
-                <Ionicons name={kept ? 'bookmark-outline' : 'add'} size={kept ? 22 : 28} color={colors.brand} />
+                <Ionicons name={kept ? 'bookmark-outline' : tap ? 'add' : 'person-outline'} size={kept || !tap ? 22 : 28} color={kept || tap ? colors.brand : colors.textFaint} />
               </View>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.seatName, styles.seatYou, !yours && styles.seatOpen]} numberOfLines={1}>{yours ? 'You?' : kept ? 'Saved' : 'Open spot'}</Text>
               {yours ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.seatSub} numberOfLines={1}>Open spot</Text> : null}
             </>
           );
-          // Your seat, its green +, joins as I'm in does (Dec 15 sweep loop, #4: it looked tappable and did nothing).
-          return yours ? (
-            <Pressable key={`open-${i}`} accessibilityRole="button" accessibilityLabel="You? Open spot. Join this hit" disabled={busy} onPress={() => { void join(); }} style={({ pressed }) => [styles.seat, pressed && styles.pressed]}>
+          return tap ? (
+            <Pressable key={`open-${i}`} accessibilityRole="button" accessibilityLabel={tap.label} disabled={busy} onPress={tap.go} style={({ pressed }) => [styles.seat, pressed && styles.pressed]}>
               {seat}
             </Pressable>
           ) : (
@@ -289,6 +358,10 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
             <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.secondaryText}>Chat</Text>
           </Pressable>
         </View>
+      ) : null}
+      {canAsk ? (
+        <InvitePlayersPage visible={asking} focus={false} onClose={closeList} picked={picked} onPicked={setPicked} first={NOBODY} today={daysAhead(dayMoment(hit.startsAt), new Date()) === 0}
+          asks={{ send: sendInvites, taken, groups: !hit.groupOnly, line: hit.groupOnly ? 'Only players in this hit’s group can be invited.' : !hit.audience || hit.audience === 'everyone' || hit.audience === 'save_spot' ? 'Open spots are saved for the players you invite, for up to 3 hours.' : undefined }} />
       ) : null}
     </View>
   );
@@ -359,6 +432,7 @@ const styleDefinitions = StyleSheet.create({
   placeWords: { flex: 1, minWidth: 0 },
   thumb: { width: THUMB, height: THUMB, borderRadius: 12, overflow: 'hidden', backgroundColor: colors.surfaceAlt, ...buttonShape.curve },
   thumbDot: { position: 'absolute', left: (THUMB - 18) / 2, top: (THUMB - 18) / 2, width: 18, height: 18, borderRadius: 9, backgroundColor: colors.brand, borderWidth: 2, borderColor: colors.surface },
+  thumbCredit: { position: 'absolute', right: 3, bottom: 3 },
   thumbEdge: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   smallButton: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: buttonShape.smallHeight, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceAlt },
   smallButtonText: { ...typography.bodyStrong, color: colors.text },

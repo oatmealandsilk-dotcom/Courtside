@@ -1,3 +1,4 @@
+import { HoldFace } from '@/components/HoldFace';
 import { PRESS_DIM } from '@/theme/press';
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -208,9 +209,9 @@ function Who({ author, onAuthor, newHere = false, place = '', court }: { author:
     <>
       <View style={styles.who}>
         {/* The face opens the profile too; the handle beside it is the one a screen reader hears. */}
-        <Pressable accessible={false} importantForAccessibility="no" onPress={onAuthor} hitSlop={6} style={({ pressed }) => [styles.avatarRing, pressed && styles.pressed]}>
+        <HoldFace nested importantForAccessibility="no" onPress={onAuthor} hitSlop={6} style={styles.avatarRing}>
           <Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={32} />
-        </Pressable>
+        </HoldFace>
         <View style={styles.whoWords}>
           <Pressable accessibilityRole="link" accessibilityLabel={`${author.name}${newHere ? ', new to CourtSide' : ''}${streakWords(streak)}, open profile`} onPress={onAuthor} style={({ pressed }) => [styles.nameRow, pressed && styles.pressed]} hitSlop={NAME_SLOP}>
             <Text style={styles.handle} numberOfLines={1} maxFontSizeMultiplier={MAX_GROW}>{shownName(author)}</Text><OfficialCheck userId={author.id} size={13} onMedia style={styles.flame} />

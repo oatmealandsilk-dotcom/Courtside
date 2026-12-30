@@ -1,4 +1,5 @@
 import { PRESS_DIM } from '@/theme/press';
+import { HoldFace } from '@/components/HoldFace';
 import { LESS_AI, LESS_AI_COURTS } from '@/theme/look';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -456,7 +457,7 @@ export default function Search() {
     const user = r.kind === 'user' ? userById.get(r.key) : undefined;
     const tag = r.kind === 'term' && r.text.startsWith('#');
     const line2 = user ? `@${user.handle}` : r.kind === 'thread' ? 'Thread' : r.kind === 'court' && home && r.lat !== undefined && r.lng !== undefined ? formatMiles(milesBetween(home, { lat: r.lat, lng: r.lng })) : '';
-    const lead = user ? <Avatar uri={user.avatarUrl} name={user.name} seed={user.avatarSeed} size={40} ring={user.isCoach} />
+    const lead = user ? <HoldFace nested onPress={() => openRecent(r)}><Avatar uri={user.avatarUrl} name={user.name} seed={user.avatarSeed} size={40} ring={user.isCoach} /></HoldFace>
       : LESS_AI ? null
       : r.kind === 'court' ? <View style={[styles.circle, styles.circleCourt]}><CourtGlyph size={15} color={colors.brand} /></View>
         : r.kind === 'thread' ? <View style={styles.circle}><Ionicons name="chatbubbles-outline" size={17} color={colors.textMuted} /></View>

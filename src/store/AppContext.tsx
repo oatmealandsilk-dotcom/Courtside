@@ -90,7 +90,7 @@ import { forgetSetupUnsaved, keepSetupUnsaved, readSetupUnsaved } from '@/featur
 import { show as showToast } from '@/lib/toast';
 import { keepHeld } from '@/features/notifications/held';
 import { popUp } from '@/features/notifications/whereTo';
-import { opensAtFor, savedUntilFor } from '@/features/hits/audience';
+import { canAskMore, opensAtFor, savedUntilFor } from '@/features/hits/audience';
 import { isFlexibleHit, isFlexiblePlace } from '@/features/hits/flexible';
 import { keepUnsentThread } from '@/features/community/unsentThread';
 import { holdCoachQuestionWhileUploading, keepUnsentCoachQuestion, releaseCoachQuestion } from '@/features/coaching/unsentQuestion';
@@ -1159,6 +1159,8 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
    * it is up (and told); the card in each chat is the caller's to send.
    */
   postHit: (input: Omit<HitRequest, 'id' | 'authorId' | 'createdAt' | 'joinedIds' | 'conversationId' | 'cancelled' | 'opensAt' | 'savedUntil' | 'savedFor'>) => Promise<ID>;
+  /** Invites more players to your own hit that is already up. On a hit for everyone, a spot is saved for them. Who the server took; throws a plain sentence when it didn't go. */
+  inviteToHit: (hitId: ID, people: ID[]) => Promise<ID[]>;
   /** "Open to everyone now" on your own invite-first hit. */
   openHitNow: (hitId: ID) => Promise<void>;
   /** "Set court" on your own flexible hit: it is at that court now (and its chat named after it). False when it didn't go through (a note says why). */
@@ -5524,16 +5526,37 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return hit.id;
   }, [requireUser]);
 
+  const inviteToHit = useCallback(async (hitId: ID, people: ID[]): Promise<ID[]> => {
+    const me = requireUser();
+    const had = stateRef.current.hitRequests.find((h) => h.id === hitId);
+    if (!had || !canAskMore(had, me)) throw new Error('This hit has started, or it was called off.');
+    const ask = people.filter((x) => x !== me && !had.joinedIds.includes(x));
+    if (!ask.length) return [];
+    // Out for everyone with nothing saved yet: a spot is kept for each, as Schedule a hit does. Any other hit just asks them.
+    const saving = !had.groupOnly && (!had.audience || had.audience === 'everyone');
+    const took = !live(me, hitId) ? ask : await (saving ? remote.saveSpots(hitId, ask) : remote.inviteToHit(hitId, ask));
+    if (!took.length) return took;
+    haptics.commit();
+    setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => {
+      if (h.id !== hitId) return h;
+      const invitedIds = Array.from(new Set([...(h.invitedIds ?? []), ...took]));
+      // A spot for everyone asked who is not in yet, earlier invites too (count_hit_saved, migration 267).
+      const savedFor = invitedIds.filter((x) => !h.joinedIds.includes(x)).length;
+      return { ...h, invitedIds, ...(saving ? { audience: 'save_spot' as const, savedUntil: savedUntilFor(h.startsAt), savedFor } : h.audience === 'save_spot' ? { savedFor } : {}) };
+    }) }));
+    return took;
+  }, [requireUser]);
+
   const openHitNow = useCallback(async (hitId: ID) => {
     const me = requireUser();
     const had = stateRef.current.hitRequests.find((h) => h.id === hitId);
     if (!had || had.authorId !== me || (had.audience !== 'invite_first' && had.audience !== 'save_spot')) return;
     haptics.commit();
-    const opened = { audience: undefined, opensAt: undefined, savedUntil: undefined, savedFor: undefined };
+    const opened = { audience: undefined, opensAt: undefined, savedUntil: undefined, savedFor: undefined, ...(had.audience === 'save_spot' ? { savedBefore: true } : {}) };
     setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hitId ? { ...h, ...opened } : h)) }));
     if (!live(me, hitId)) return;
     try { await (had.audience === 'save_spot' ? remote.freeSavedSpots(hitId) : remote.openHitNow(hitId)); } catch (e) {
-      setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hitId ? { ...h, audience: had.audience, opensAt: had.opensAt, savedUntil: had.savedUntil, savedFor: had.savedFor } : h)) }));
+      setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hitId ? { ...h, audience: had.audience, opensAt: had.opensAt, savedUntil: had.savedUntil, savedFor: had.savedFor, savedBefore: had.savedBefore } : h)) }));
       showToast({ title: e instanceof Error ? e.message : 'That didn’t go through. Try again.', icon: 'alert-circle-outline' });
     }
   }, [requireUser]);
@@ -11884,6 +11907,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setSessionKind,
       loadLastSeen,
       postHit,
+      inviteToHit,
       openHitNow,
       setHitCourt,
       joinHit,
@@ -12164,6 +12188,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setSessionKind,
       loadLastSeen,
       postHit,
+      inviteToHit,
       openHitNow,
       setHitCourt,
       joinHit,

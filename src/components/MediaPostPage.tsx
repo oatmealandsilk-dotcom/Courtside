@@ -1,3 +1,4 @@
+import { HoldFace } from '@/components/HoldFace';
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { PlaceLine } from '@/components/PlaceLine';
@@ -299,6 +300,7 @@ function MediaPostPageInner({ post, author, liked, saved, active, preload = fals
     ? (desktopWeb ? { width: '100%' as const, maxWidth: LANE_MIN, alignSelf: 'center' as const, aspectRatio: shape ?? 16 / 9 } : { alignSelf: 'stretch' as const, aspectRatio: shape ?? 16 / 9 })
     : { width: '100%' as const, maxHeight: '62%' as const, aspectRatio: !post.videoUrl && shape ? shape : 4 / 5, ...(desktopWeb ? { maxWidth: LANE_MIN } : null) };
 
+  const openAuthor = () => { actions.noteFeedSignal({ kind: 'post', id: post.id, profileTap: true }); openPlayer(author.id, currentUserId); };
   return (
     // Top down, the way every post's page is laid out, so the name sits in the same place from one post
     // to the next; "Add a comment…" closes the page at its bottom edge, comments or not (Oct 6 review).
@@ -307,8 +309,8 @@ function MediaPostPageInner({ post, author, liked, saved, active, preload = fals
      <View style={styles.column} onLayout={(e) => { const { width, height } = e.nativeEvent.layout; if (width > 0 && height > 0) setRoom({ w: width, h: height }); }}>
       {/* Who and their level, in the space above the picture. */}
       <View style={[styles.whoRow, lane]} onLayout={measured(setHead, head)}>
-        <Pressable accessibilityRole="link" accessibilityLabel={`View ${author.name}'s profile${streakWords(streak)}`} onPress={() => { actions.noteFeedSignal({ kind: 'post', id: post.id, profileTap: true }); openPlayer(author.id, currentUserId); }} style={styles.who}>
-          <Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={40} />
+        <Pressable accessibilityRole="link" accessibilityLabel={`View ${author.name}'s profile${streakWords(streak)}`} onPress={openAuthor} style={styles.who}>
+          <HoldFace nested onPress={openAuthor}><Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={40} /></HoldFace>
           <View style={styles.whoWords}>
             {/* The name and its badges sit together, the badges right after the name however short it is
                 (Oct 22, owner: "awkward spacing" after a short name). The badges never shrink, so a long

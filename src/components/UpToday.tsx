@@ -1,3 +1,4 @@
+import { HoldFace } from '@/components/HoldFace';
 import { PRESS_DIM } from '@/theme/press';
 import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -387,11 +388,12 @@ const UpFace = memo(function UpFace({ p, note, room, face, item, compact, order,
   }, [wave, reduce]); // eslint-disable-line react-hooks/exhaustive-deps
   // A friend's check-in: how far. Anyone else: only the town they chose ("Raleigh"), never a distance.
   const far = p.town ? p.town : p.miles !== undefined ? formatSpotMiles(p.miles, p.rough) : null;
+  const open = () => (p.town || !mapPeopleOn ? router.push(`/user/${p.user.id}`) : router.push({ pathname: '/map', params: { user: p.user.id } }));
   return (
     <Animated.View entering={FadeIn.duration(220)} layout={LinearTransition.duration(220)} style={{ paddingTop: room }}>
       {note ? <NoteBubble note={note} item={item ?? ITEM} room={room} label={`${p.user.name.split(' ')[0]}’s note: ${note}. Read it`} onPress={() => { haptics.tap(); router.push({ pathname: '/hit-note', params: { user: p.user.id } }); }} /> : null}
       <Pressable accessibilityRole="link" accessibilityLabel={p.town ? `${p.user.name}, up to hit in ${p.town}${theirs ? `, ${theirs}` : ''}. Open profile` : `${p.user.name}, up to hit${theirs ? ` ${theirs}` : ''}${far && !compact ? `, ${far}` : ''}. ${mapWords('Show on the map', 'Open profile')}`} onPress={() => (p.town || !mapPeopleOn ? router.push(`/user/${p.user.id}`) : router.push({ pathname: '/map', params: { user: p.user.id } }))} style={({ pressed }) => [styles.item, itemW, styles.face, pressed && styles.pressed]}>
-        <OpenRing open={drawn} size={face} hairline halo="small"><Avatar name={p.user.name} seed={p.user.avatarSeed} uri={p.user.avatarUrl} size={face} ring={p.user.isCoach} /></OpenRing>
+        <HoldFace nested onPress={open}><OpenRing open={drawn} size={face} hairline halo="small"><Avatar name={p.user.name} seed={p.user.avatarSeed} uri={p.user.avatarUrl} size={face} ring={p.user.isCoach} /></OpenRing></HoldFace>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name} numberOfLines={1}>{p.user.name.split(' ')[0]}</Text>
         {/* How far, then until when ("till 8pm"): two short lines, so neither is cut off. */}
         {far && !compact ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta} numberOfLines={1}>{far}</Text> : null}
