@@ -73,6 +73,7 @@ import { startPicture } from '@/features/feed/startPicture';
 import type { PaneMotion } from '@/components/ui/PaneScroller';
 import { linkState } from '@/lib/netSpeed';
 import { primeClip } from '@/features/feed/clipPrimer';
+import { CLIPS_TAKE_TURNS } from '@/features/feed/clipRoom';
 import { PRIME_LIMITS } from '@/features/feed/preloadMore';
 import { noteOpeningCached, openingCached } from '@/features/feed/quickStart';
 import { useCardWatch, type CardWatch } from './cardWatch';
@@ -764,7 +765,8 @@ export const PLAY_SHOWN = POST_VIDEOS_ON ? 50 : 70;
  * link or the phone's start-up moment); with no main card (none on screen yet: the first clip peeking in, or below the
  * screen), once the list has been at rest AHEAD_AFTER_MS, so the first clip reached starts at once too; and only on a
  * quick link (a player made ahead may fetch its whole file while it waits); on a slow or not yet measured link only its
- * opening is fetched into the cache (primeClip, about a second, then freed), as the Feed's reels are.
+ * opening is fetched into the cache (primeClip, about a second, then freed), as the Feed's reels are. In Chrome it is made
+ * on any link, and sooner: there it takes only what the one playing can spare (features/feed/clipRoom).
  */
 const INSTANT = INSTANT_VIDEO === 'on';
 export const PLAY_SETTLE_MS = INSTANT ? 100 : 200;
@@ -776,7 +778,7 @@ const PLAY_REST_SETTLE_MS = 120;
  */
 const PLAY_STILL_MS = 250;
 /** (INSTANT) The card ahead waits until the main card has been playing this long (with none, the list at rest this long). */
-const AHEAD_AFTER_MS = 800;
+const AHEAD_AFTER_MS = CLIPS_TAKE_TURNS ? 300 : 800;
 /** (INSTANT) A coast slower than this (points a second: its last creeping moments) may have a new player made under it. */
 const PLAY_MAKE_SPEED = 150;
 /** (INSTANT) How many rows past those on screen a clip may be and still have its player made ahead. */
@@ -3021,7 +3023,8 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
       // has been at rest that long (the first clip reached: peeking in at the foot of the screen, or just below it).
       const playingFor = id ? (shownAt.current.id === id ? Date.now() - shownAt.current.at : -1)
         : !was.id && level === 'rest' ? Date.now() - restAt.current : -1;
-      const aheadDue = playingFor >= AHEAD_AFTER_MS || (!id && !was.id && level === 'rest' && firstDue());
+      // (Where it takes only what the one playing can spare, features/feed/clipRoom: with none playing, at once.)
+      const aheadDue = playingFor >= AHEAD_AFTER_MS || (!id && !was.id && level === 'rest' && firstDue()) || (CLIPS_TAKE_TURNS && !id);
       if (aheadTimer.current) { clearTimeout(aheadTimer.current); aheadTimer.current = null; }
       if (want && !made(want) && !aheadDue && playingFor >= 0 && playingFor < AHEAD_AFTER_MS) {
         aheadTimer.current = setTimeout(() => { aheadTimer.current = null; settlePlay(); }, AHEAD_AFTER_MS - playingFor + 10);
@@ -3038,7 +3041,8 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
         const atTop = firstDue() && rowsRef.current[0]?.key === want;
         const link = linkState();
         // (Two players at most: while the one before is still in sight, this one's opening is only fetched.)
-        if (!(id && kept) && (link === 'quick' || (POST_VIDEOS_ON && link === 'unknown' && (atTop || primedQuick.current)))) ahead = want; else primeAhead(want);
+        // (On any link where a clip waiting takes only what the one playing can spare, features/feed/clipRoom.)
+        if (!(id && kept) && (CLIPS_TAKE_TURNS || link === 'quick' || (POST_VIDEOS_ON && link === 'unknown' && (atTop || primedQuick.current)))) ahead = want; else primeAhead(want);
       }
       // Flying or under a moving finger: the one already made ahead is kept (never let go mid-scroll for nothing).
       else if (!canMake && wasAhead && wasAhead !== id) ahead = wasAhead;

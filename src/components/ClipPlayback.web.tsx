@@ -4,6 +4,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import React, { useContext, useEffect, useRef, useState, memo } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, fontFamily } from '@/theme';
+import { CLIPS_TAKE_TURNS, comesBack, goesFirst, takesWhatIsLeft } from '@/features/feed/clipRoom';
 import { onSpaceBar } from '@/features/feed/keyboard';
 import { forgetHeld, holdUntilBack, pageAway } from '@/features/feed/pauseWhenHidden';
 import { CourtSpinner } from './CourtSpinner';
@@ -189,13 +190,27 @@ function ClipPlaybackInner({ uri, poster, active: asked, onDeck = false, preload
     if (end >= length - 0.1 || end - el.currentTime >= 3) { steady.current = true; latestSteady.current?.(onScreen.current); }
   };
   const stalled = (el: HTMLVideoElement) => { if (onScreen.current && !waitFrom.current && !stallFrom.current && el.currentTime > 0.1) stallFrom.current = Date.now(); };
-  // What the browser is asked to fetch: the clip on screen and those preloaded in full, a feed
-  // warming up out of sight only its opening. (Never 'metadata' for a page you may land on: a clip
-  // Chrome parked there does not fetch on when told 'auto', only once it plays, and stalls then.)
+  // What the browser is asked to fetch: the clip on screen all of itself; the ones beside it what that one can spare
+  // (features/feed/clipRoom); a feed warming up out of sight only its opening. (Never 'metadata' for a page you may land
+  // on: a clip Chrome parked there does not fetch on when told 'auto', only once it plays, and stalls then.)
   // Until the visit's first clip has started (firstPlay), the ones lined up after it fetch nothing, so
-  // the first one has the whole connection; then they fetch in full as before.
+  // the first one has the whole connection.
   const firstPlayed = useFirstClipPlayed();
-  const fetchHint = active || preload ? (warmOnly && !active ? 'metadata' : active || firstPlayed ? 'auto' : 'none') : 'none';
+  const fetchHint = active ? 'auto' : !preload ? 'none' : warmOnly ? 'metadata' : firstPlayed && !CLIPS_TAKE_TURNS ? 'auto' : 'none';
+  // (Never one still gliding away, or held under a page: that one stands on its frame.)
+  const beside = !active && !warmOnly && firstPlayed && onTop && !leaving;
+  useEffect(() => {
+    const el = video.current;
+    if (!el || !beside) return undefined;
+    return takesWhatIsLeft(el, uri, trimStart, preload, () => { setReadyState(false); setFramed(false); });
+  }, [beside, preload, uri, trimStart]);
+  useEffect(() => {
+    const el = video.current;
+    if (!el || !active) return undefined;
+    comesBack(el, uri);
+    el.preload = 'auto';
+    return goesFirst(el);
+  }, [active, uri]);
   // Gone from the page (or given another clip): what it had fetched goes with it.
   useEffect(() => () => { latestReady.current?.(false); setFramed(false); }, [uri]);
   // The sound disc eases in when the clip starts and fades out quickly; a
