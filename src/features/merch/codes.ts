@@ -67,13 +67,14 @@ export async function buyWithCode(itemId: string, size: string, code: string): P
   // Closed by hand: usually nothing was paid, but the sheet can go while Stripe is still taking the payment, so Stripe is asked.
   if (await confirmOrder(orderId)) return { outcome: 'back', orderId };
   await new Promise((r) => setTimeout(r, 3000));
-  return { outcome: (await confirmOrder(orderId)) ? 'back' : 'cancelled', orderId };
+  // Couldn't be asked (no signal): the order's page, which can ask again.
+  return { outcome: (await confirmOrder(orderId)) === false ? 'cancelled' : 'back', orderId };
 }
 
-/** Asks Stripe whether an order was paid. */
-export async function confirmOrder(orderId: ID): Promise<boolean> {
+/** Asks Stripe whether an order was paid. Null when it couldn't be asked. */
+export async function confirmOrder(orderId: ID): Promise<boolean | null> {
   if (!isSupabaseConfigured) return true;
-  return remote.confirmShopOrder(orderId).then((r) => r.paid, () => false);
+  return remote.confirmShopOrder(orderId).then((r) => r.paid, () => null);
 }
 
 /** An affiliate's own Shop sales, or null (not known yet, codes off, or not an affiliate). */
