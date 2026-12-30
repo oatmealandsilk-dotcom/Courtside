@@ -11,7 +11,7 @@ import { corner } from '@/theme/look';
 /*
  * Start a group's live preview: the group's row exactly as people will meet
  * it in Find groups (or, hidden from there, on its invite link): its face,
- * its name, "1 member · Ask to join", its line, and the Join or Request
+ * its name, "1 member · Ask to join", its line, and the Join or Ask
  * button the row would have. One row, held at the top of the sheet above
  * what scrolls, so it stays in view while you type, the keyboard up
  * included, and every letter, colour and choice shows in it as you make it.
@@ -40,8 +40,8 @@ export function GroupPreview({ name, look, ask, listed, about, members = 1 }: {
           <Text style={styles.meta} numberOfLines={1}>{meta}</Text>
           {line ? <Text style={styles.about} numberOfLines={1}>{line}</Text> : null}
         </View>
-        <View style={[styles.btn, ask ? styles.btnAsk : styles.btnJoin]}>
-          <Text style={[styles.btnText, ask ? styles.btnTextAsk : styles.btnTextJoin]}>{ask ? 'Request' : 'Join'}</Text>
+        <View style={styles.btn}>
+          <Text style={styles.btnText}>{ask ? 'Ask' : 'Join'}</Text>
         </View>
       </View>
     </View>
@@ -57,10 +57,6 @@ const styleDefinitions = StyleSheet.create({
   faint: { color: colors.textFaint },
   meta: { ...typography.small, color: colors.textMuted },
   about: { ...typography.small, color: colors.textFaint },
-  btn: { height: 30, minWidth: 70, paddingHorizontal: 12, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, alignItems: 'center', justifyContent: 'center' },
-  btnJoin: { backgroundColor: colors.text },
-  btnAsk: { backgroundColor: colors.brandDim },
-  btnText: { ...typography.smallStrong },
-  btnTextJoin: { color: colors.bg },
-  btnTextAsk: { color: colors.brand },
+  btn: { height: buttonShape.smallHeight, minWidth: 64, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
+  btnText: { ...typography.smallStrong, color: colors.text },
 });

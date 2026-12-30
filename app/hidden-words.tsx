@@ -178,7 +178,6 @@ export default function HiddenWordsPage() {
               autoCapitalize="none"
               autoCorrect={false}
               onSubmitEditing={add}
-              well
             />
           </View>
           <Press accessibilityRole="button" accessibilityLabel="Add" accessibilityState={{ disabled: !canAdd }} disabled={!canAdd} onPress={add} hitSlop={6} style={[styles.addButton, !canAdd && styles.addButtonOff]}>
@@ -234,7 +233,7 @@ const styleDefinitions = StyleSheet.create({
   rowDetail: { ...typography.small, color: colors.textFaint, lineHeight: 18 },
   note: { ...typography.small, color: colors.textFaint, paddingTop: spacing.sm, lineHeight: 19 },
   addRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingTop: spacing.md },
-  addButton: { height: 44, paddingHorizontal: 18, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
+  addButton: { height: 48, paddingHorizontal: 18, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
   addButtonOff: { backgroundColor: colors.surfaceAlt },
   addText: { ...typography.smallStrong, color: colors.bg },
   addTextOff: { color: colors.textMuted },

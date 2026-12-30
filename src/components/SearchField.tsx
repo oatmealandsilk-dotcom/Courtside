@@ -77,7 +77,7 @@ export const SearchField = forwardRef<TextInput, Props>(function SearchField(
         // A search field to VoiceOver; on the web the role would make the box a page landmark instead.
         accessibilityRole={Platform.OS === 'web' ? undefined : 'search'}
         accessibilityLabel={accessibilityLabel}
-        style={[styles.input, !!style && styles.inputPage, focused && styles.inputFocused]}
+        style={[styles.input, focused && styles.inputFocused]}
       />
       {value ? (
         <Press reach={false}
@@ -104,7 +104,8 @@ const styleDefinitions = StyleSheet.create({
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: radius.pill,
+    // The one search corner everywhere: Community's.
+    borderRadius: inputCorner(radius.pill),
     paddingLeft: 42,
     paddingRight: 40,
     // At least the box's 46, with room to spare around the line: an iPhone centres the words in it.
@@ -112,8 +113,6 @@ const styleDefinitions = StyleSheet.create({
     paddingVertical: 10,
     ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : null),
   } as object,
-  // Community's search corner, not a pill of its own.
-  inputPage: { borderRadius: inputCorner(radius.pill) },
   inputFocused: { borderColor: colors.borderStrong },
   clear: { position: 'absolute', right: 12, top: 0, bottom: 0, justifyContent: 'center' },
 });

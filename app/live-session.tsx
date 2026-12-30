@@ -2,6 +2,7 @@ import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { brandBoxShadow } from '@/theme/fillMode';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Reanimated, { FadeIn, LayoutAnimationConfig } from 'react-native-reanimated';
 import { router, useIsFocused } from 'expo-router';
 import { goBack } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -9,6 +10,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { DragSheet } from '@/components/DragSheet';
 import { LiveDot } from '@/components/LiveDot';
+import { PaneFade } from '@/components/PickEase';
 import { CardWash, CourtLines, cardLook } from '@/components/session/SessionCard';
 import { Submit, formBody } from '@/components/sheet/SheetForm';
 import { BrandWash } from '@/components/ui';
@@ -41,9 +43,13 @@ const refusedNote = (why: string) => showToast({ title: 'Only you can see this s
 export default function LiveSessionPage() {
   const styles = useThemedStyles(styleDefinitions);
   const { theme } = useTheme();
-  const { liveSession: s, liveSessionRead, actions, currentUser, currentUserId, courtNow, courtFacts, locationEnabled, mapLive, mapVisibility, teenMap } = useApp();
+  const { liveSession: live, liveSessionRead, actions, currentUser, currentUserId, courtNow, courtFacts, locationEnabled, mapLive, mapVisibility, teenMap } = useApp();
   const [closeSignal, setCloseSignal] = useState(0);
   const close = () => setCloseSignal((n) => n + 1);
+  // Discarded: its clock stays while the page slides away, not "No session going" under the finger that threw it out.
+  const last = useRef(live);
+  if (live) last.current = live;
+  const s = live ?? (closeSignal ? last.current : live);
   // Once the page is gone: the log sheet (Finish, Log it), Start (none going), or back where it was opened.
   const next = useRef<'log' | 'start' | null>(null);
   const [contentH, setContentH] = useState(0);
@@ -170,10 +176,10 @@ export default function LiveSessionPage() {
           <CourtLines color={look.lines} />
           <View style={styles.boxTop}>
             <Text style={[styles.boxEyebrow, { color: look.eyebrow }]} numberOfLines={1}>{`${KIND_LABEL[s.kind]} · started ${startClock(s)}`}</Text>
-            {state === 'running' ? null : <View style={[styles.boxPill, { backgroundColor: look.pillFill }]}><Text style={[styles.boxPillText, { color: look.pillInk }]}>{state === 'paused' ? 'Paused' : 'Finished'}</Text></View>}
+            <LayoutAnimationConfig skipEntering>{state === 'running' ? null : <Reanimated.View entering={FadeIn.duration(180)} style={[styles.boxPill, { backgroundColor: look.pillFill }]}><Text style={[styles.boxPillText, { color: look.pillInk }]}>{state === 'paused' ? 'Paused' : 'Finished'}</Text></Reanimated.View>}</LayoutAnimationConfig>
           </View>
           <View>
-            <Text style={[styles.clock, { color: look.figure }, state === 'paused' && styles.clockPaused]} numberOfLines={1} maxFontSizeMultiplier={1.1}>{clockText(ms)}</Text>
+            <Reanimated.Text style={[styles.clock, { color: look.figure }, { opacity: state === 'paused' ? 0.55 : 1 }, CLOCK_EASE]} numberOfLines={1} maxFontSizeMultiplier={1.1}>{clockText(ms)}</Reanimated.Text>
             <Text style={[styles.boxUnder, { color: look.muted }]}>{state === 'finished' ? 'on court' : state === 'paused' ? 'on court so far' : 'on court, and counting'}</Text>
           </View>
         </View>
@@ -199,8 +205,10 @@ export default function LiveSessionPage() {
             onPress={() => (state === 'running' ? actions.pauseLiveSession() : actions.resumeLiveSession())}
             style={({ pressed }) => [styles.second, pressed && styles.pressedScale]}
           >
-            <Ionicons name={state === 'running' ? 'pause' : 'play'} size={20} color={colors.text} />
-            <Text style={styles.secondText}>{state === 'running' ? 'Pause' : 'Resume'}</Text>
+            <PaneFade of={state === 'running' ? 'pause' : 'resume'} style={styles.secondRow}>
+              <Ionicons name={state === 'running' ? 'pause' : 'play'} size={20} color={colors.text} />
+              <Text style={styles.secondText}>{state === 'running' ? 'Pause' : 'Resume'}</Text>
+            </PaneFade>
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -220,6 +228,9 @@ export default function LiveSessionPage() {
     </DragSheet>
   );
 }
+
+/** Paused, the clock dims over a moment, and comes back the same way. */
+const CLOCK_EASE = { transitionProperty: 'opacity' as const, transitionDuration: 180, transitionTimingFunction: 'ease-out' as const };
 
 /** The page's top: LIVE (or PAUSED, FINISHED) with its pulse, where, and a chevron that tucks the page away. */
 function Header({ title, eyebrow, running = false, onClose }: { title: string; eyebrow: string; running?: boolean; onClose: () => void }) {
@@ -258,7 +269,6 @@ const styleDefinitions = StyleSheet.create({
   boxEyebrow: { ...typography.smallStrong, flex: 1 },
   // A fixed size that fits the box up to '10:00:00' (sessions stop at 10 hours). Shrink-to-fit drew it as a dot on iPhone (Oct 7, owner).
   clock: { ...font('600'), fontSize: 60, lineHeight: 68, letterSpacing: -1.5, fontVariant: ['tabular-nums'], marginTop: spacing.sm, alignSelf: 'stretch' },
-  clockPaused: { opacity: 0.55 },
   // Clear of the faint court along the foot of the box.
   boxUnder: { ...font('500'), fontSize: 14, marginTop: -2, marginBottom: 34 },
   boxPill: { paddingHorizontal: 9, paddingVertical: 3, borderRadius: radius.pill },
@@ -268,10 +278,11 @@ const styleDefinitions = StyleSheet.create({
   seenIconOn: { backgroundColor: colors.brandDim },
   seenLine: { ...typography.smallStrong, fontSize: 14, lineHeight: 19, color: colors.textMuted, flex: 1, minWidth: 0 },
   seenShared: { color: colors.text },
-  tryPill: { flexShrink: 0, minWidth: 64, height: 32, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
+  tryPill: { flexShrink: 0, minWidth: 64, height: buttonShape.smallHeight, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   tryText: { ...typography.smallStrong, color: colors.text },
   controls: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.xs },
   second: { ...lift, flex: 1, height: 58, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  secondRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   secondText: { ...typography.bodyStrong, fontSize: 16, color: colors.text },
   // 58pt rather than 48 on purpose: tapped mid-match, on court, often with a sweaty hand.
   primary: { flex: 1, height: 58, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.brand, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, overflow: 'hidden', boxShadow: brandBoxShadow },

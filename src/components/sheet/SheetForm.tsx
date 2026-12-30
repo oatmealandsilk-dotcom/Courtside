@@ -389,7 +389,7 @@ const styleDefinitions = StyleSheet.create({
   // Its fill on a layer of its own under the words, so waiting to ready eases over instead of changing in one frame.
   submitFill: { ...StyleSheet.absoluteFill, borderRadius: buttonShape.radius, ...buttonShape.curve },
   submitShort: { minHeight: buttonShape.height },
-  plainSubmit: { borderRadius: radius.md },
+  plainSubmit: { borderRadius: buttonShape.radius },
   plainSubmitOn: { backgroundColor: colors.text },
   plainSubmitText: { color: colors.bg },
   plainClose: { backgroundColor: 'transparent', boxShadow: 'none', shadowOpacity: 0, elevation: 0 },

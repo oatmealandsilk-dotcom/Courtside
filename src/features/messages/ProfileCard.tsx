@@ -114,6 +114,6 @@ const styleDefinitions = StyleSheet.create({
   facts: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   place: { flexShrink: 1 },
   bio: { ...typography.small, lineHeight: 18, color: colors.text },
-  cta: { minHeight: buttonShape.smallHeight, marginTop: 2, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },
-  ctaText: { ...typography.smallStrong, ...font('600'), color: colors.brand },
+  cta: { minHeight: buttonShape.smallHeight, marginTop: 2, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
+  ctaText: { ...typography.smallStrong, ...font('600'), color: colors.text },
 });
