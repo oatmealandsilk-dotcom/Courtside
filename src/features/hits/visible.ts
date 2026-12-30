@@ -4,6 +4,7 @@ import { sameCourt } from '@/features/places/court';
 import { isMapCourtId } from '@/features/places/courtName';
 import { isAnytime } from './anytime';
 import { hitReaches } from './audience';
+import { isoOrder } from '@/lib/isoOrder';
 
 /**
  * Open hits this close to you (25 km, the reach of hit matches) count as
@@ -21,7 +22,7 @@ export function openHits(hits: HitRequest[], { blockedIds, mutedIds, now = Date.
   const hidden = new Set([...blockedIds, ...mutedIds]);
   return hits
     .filter((h) => !h.cancelled && Date.parse(h.startsAt) > now - (isAnytime(h.startsAt) ? 0 : 3_600_000) && !hidden.has(h.authorId))
-    .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+    .sort((a, b) => isoOrder(a.startsAt, b.startsAt));
 }
 
 /**
