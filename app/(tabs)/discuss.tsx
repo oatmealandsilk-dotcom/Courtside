@@ -55,14 +55,14 @@ import { DISCUSSIONS_IN_FEED } from '@/features/feed/webNewFeed';
 import { FEWER_FACES, HEADING_FEWER_FACES, HEADING_NO_FACES, HEADING_NONE, HEADING_NO_GAP, HEADING_PEEK, HEADING_PEEK_ON, LEAD_PICTURE_FIRST, MAP_OLD_MIDDLE, NEAR_YOU_OFF, ONE_BETWEEN_PHOTOS, OPEN_TO_HIT_CALM, PICTURES_FIRST, PYMK_AFTER_PICTURE, PYMK_INSTAGRAM, TOP_TIGHT_ON, WEEK_BUNDLE } from '@/features/community/headingTweaks';
 import { HEADING_MAP_MIN, useBarTop, useHomeMap, useTallMap } from '@/features/community/tallMap';
 import { GALLERY, galleryTitleOf, useGalleryInPage, type FeedSlot, type InPageRow } from '@/features/activity/feedLooks/ActivitiesList';
-import { useGalleryPosts } from '@/features/activity/feedLooks/galleryPosts';
+import { useGalleryPosts, type GalleryPosts } from '@/features/activity/feedLooks/galleryPosts';
 import { ActivitiesStart } from '@/components/ActivitiesStart';
 import { SIM_DRIVER, simAction, simLog } from '@/lib/simDriver';
 import { CourtsNearSnapshots } from '@/components/place/CourtsNearPeek';
 import { YourCourts } from '@/components/place/YourCourts';
 import { EarlyInvite } from '@/components/EarlyInvite';
 import { CityBoardPreview } from '@/components/CityBoardPreview';
-import { PeopleYouMayKnow, usePeopleYouMayKnow } from '@/features/people/PeopleYouMayKnow';
+import { PeopleYouMayKnow, usePeopleYouMayKnow, type PymkModel } from '@/features/people/PeopleYouMayKnow';
 import { useCityBoard, useCityPage } from '@/features/cityBoard/useCityBoard';
 import { useCityFill } from '@/features/cityBoard/fill';
 import { FollowPill } from '@/components/FollowPill';
@@ -98,6 +98,7 @@ import { AddPhotoCard, useAddPhotoPrompt } from '@/features/posts/AddPhotoPrompt
 import { setStartDrawn, useOpenSettled } from '@/features/feed/warmup';
 import { FirstReveal } from '@/features/feed/FirstReveal';
 import { useApp } from '@/store/AppContext';
+import { byId } from '@/store/byId';
 import { useAndroidBack } from '@/lib/androidBack';
 import { TextScale, colors, oneLine, radius, spacing, typography, font, useLargeText } from '@/theme';
 import { isDesktopBrowser } from '@/lib/browserDevice';
@@ -218,7 +219,17 @@ const joinedLabel = (iso: string) => {
   return days <= 0 ? 'Joined today' : days === 1 ? 'Joined yesterday' : `Joined ${days} days ago`;
 };
 
+/**
+ * Community, with People you may know asked for up here (Dec 30): who has done something with you changes with a like, and
+ * the page itself, everything on it, is drawn again only when the people on that row do.
+ */
 function Discuss({ previewSection }: { previewSection?: string } = {}) {
+  // People you may know (admins first, PYMK_FOR_EVERYONE): null when off, resting or with nobody to show.
+  const pymk = usePeopleYouMayKnow();
+  return <DiscussPage previewSection={previewSection} pymk={pymk} />;
+}
+
+const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { previewSection?: string; pymk: PymkModel | null }) {
   useSimTrace(previewSection ? 'DiscussPreview' : 'Discuss');
   // A picture of the page (a thread's swipe back), with taps that answer sooner (admins first): it loads nothing and
   // leaves out what is never in sight. The real tab under the thread already loaded it all (Nov 3 review).
@@ -426,7 +437,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // Hits still ahead (or just started), not called off, not from anyone blocked
   // or muted, and only those the teen rule lets you see (as on court pages and the map).
   const seenHits = useMemo(() => {
-    const usersById = new Map(users.map((u) => [u.id, u]));
+    const usersById = byId(users);
     return openHitsOf(hitRequests, { blockedIds, mutedIds }).filter((h) => canSeeHitAt(h, { usersById, followingIds, currentUserId, seeing }));
   }, [hitRequests, users, blockedIds, mutedIds, followingIds, currentUserId, seeing]);
   // Near first (within 25 km, the reach of hit matches), soonest first, with how far:
@@ -557,10 +568,8 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // while there is a board to show (on its way, or your city on it or waiting for players). Off, not open
   // to you, or not loaded: the page is exactly as before.
   const cityBoard = useCityBoard();
-  // People you may know (admins first, PYMK_FOR_EVERYONE): null when off, resting or with nobody to show.
-  const pymk = usePeopleYouMayKnow();
   // The iPhone's first page (HOME_FEED): People you may know as the activity's follow block, kept as it is between
-  // unrelated draws (the model is new each time; its parts are not), so the activity's rows are not all drawn again.
+  // unrelated draws, so the activity's rows are not all drawn again.
   const pymkCards = pymk?.cards;
   const pymkFollow = pymk?.follow;
   const pymkHide = pymk?.hide;
@@ -628,7 +637,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
     return () => { on = false; };
   }, [previewSection, currentUserId, onboardingComplete]);
   const followRow = (id: string) => {
-    const who = users.find((u) => u.id === id);
+    const who = byId(users).get(id);
     if (who && followingIds.includes(id)) confirmUnfollow(who, () => actions.toggleFollow(id));
     else actions.toggleFollow(id);
   };
@@ -955,7 +964,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
     const behind = homeHitsOpen ? [] : [...listedHits.slice(near.length), ...listedFurther.slice(far.length)];
     const inThem = [...new Set(behind.flatMap(({ hit }) => [hit.authorId, ...hit.joinedIds]))]
       .filter((id) => id !== currentUserId && !blockedIds.includes(id) && !blockedMeIds.includes(id))
-      .flatMap((id) => { const u = users.find((x) => x.id === id); return u ? [u] : []; });
+      .flatMap((id) => { const u = byId(users).get(id); return u ? [u] : []; });
     const firsts = inThem.slice(0, 2).map((u) => u.name.split(' ')[0]);
     const more = inThem.length - firsts.length;
     const whoPlays = !inThem.length ? null : more ? `${firsts.join(', ')} and ${more} more` : firsts.join(' and ');
@@ -1363,7 +1372,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
     </View>
     </Reanimated.View>
   );
-}
+});
 
 /** The app's ease-out for things settling into place (the same curve as Fold and Collapse). */
 const SETTLE = Easing.bezier(0.22, 0.61, 0.36, 1);
@@ -1419,15 +1428,23 @@ function SearchCancel({ shown, onPress }: { shown: boolean; onPress: () => void 
  * show, or a picture of this tab): nothing marked seen, no pages asked for. A pull refreshes the page as before (the
  * map's players and hits, the posts) and lets the activity ask for older pages again.
  */
-function HomePane({ feedOn, paused, follow, followLeaving, onFollowGone, slots, leadFlush, onRefresh, children, ...pane }: Omit<PaneScrollerProps, 'list'> & { feedOn: boolean; paused: boolean; follow: React.ReactNode;
-  /** The first row right under Open to hit, flush (useGalleryInPage's leadFlush: headingTweaks OPEN_TO_HIT_POLISH). */
-  leadFlush: boolean;
-  /** People you may know folding shut (Not now), and told once it has: then it goes, with nothing left to move. */
-  followLeaving: boolean; onFollowGone?: () => void; slots: FeedSlot[] }) {
+function HomePane(props: HomePaneProps) {
   const { remoteLoaded } = useApp();
   // Always 'gallery-rollup' here (Nov 28, owner: "Gallaty+ friends played"), whatever the Feed tab's Activities shows.
   // Sessions only (Dec 19, owner: "Keep community only activities"): photos and clips are Posts'.
-  const { list, showStart, nearCount, nearAuthors, ready, nearIn } = useGalleryPosts(true);
+  const gallery = useGalleryPosts(true);
+  return <HomePaneBody {...props} remoteLoaded={remoteLoaded} gallery={gallery} />;
+}
+
+type HomePaneProps = Omit<PaneScrollerProps, 'list'> & { feedOn: boolean; paused: boolean; follow: React.ReactNode;
+  /** The first row right under Open to hit, flush (useGalleryInPage's leadFlush: headingTweaks OPEN_TO_HIT_POLISH). */
+  leadFlush: boolean;
+  /** People you may know folding shut (Not now), and told once it has: then it goes, with nothing left to move. */
+  followLeaving: boolean; onFollowGone?: () => void; slots: FeedSlot[] };
+
+/** The list itself, on its own (Dec 30): the part above follows every post in the app to find its few, and this is drawn again only when those change. */
+const HomePaneBody = React.memo(function HomePaneBody({ feedOn, paused, follow, followLeaving, onFollowGone, slots, leadFlush, onRefresh, children, remoteLoaded, gallery, ...pane }: HomePaneProps & { remoteLoaded: boolean; gallery: GalleryPosts }) {
+  const { list, showStart, nearCount, nearAuthors, ready, nearIn } = gallery;
   const sessions = list.length;
   const startShown = !paused && feedOn;
   // Kept as it is between unrelated draws, so the activity's rows are not all drawn again for nothing.
@@ -1468,7 +1485,7 @@ function HomePane({ feedOn, paused, follow, followLeaving, onFollowGone, slots, 
   // A photo tapped full screen (the gallery's viewer, its own full-screen layer) beside the list, which never moves under it.
   // (Its posts for the "Friends' activity" heading in the head, one page: HomeListContext.)
   return <HomeListContext.Provider value={list}><PaneScroller {...pane} onRefresh={pull} list={rows}>{children}</PaneScroller>{feed.viewerNode}</HomeListContext.Provider>;
-}
+});
 
 /** How many friends' faces the "Friends' activity" heading shows. */
 const HEADING_FACES = 3;
