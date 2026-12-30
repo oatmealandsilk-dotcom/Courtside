@@ -43,9 +43,13 @@ const refusedNote = (why: string) => showToast({ title: 'Only you can see this s
 export default function LiveSessionPage() {
   const styles = useThemedStyles(styleDefinitions);
   const { theme } = useTheme();
-  const { liveSession: s, liveSessionRead, actions, currentUser, currentUserId, courtNow, courtFacts, locationEnabled, mapLive, mapVisibility, teenMap } = useApp();
+  const { liveSession: live, liveSessionRead, actions, currentUser, currentUserId, courtNow, courtFacts, locationEnabled, mapLive, mapVisibility, teenMap } = useApp();
   const [closeSignal, setCloseSignal] = useState(0);
   const close = () => setCloseSignal((n) => n + 1);
+  // Discarded: its clock stays while the page slides away, not "No session going" under the finger that threw it out.
+  const last = useRef(live);
+  if (live) last.current = live;
+  const s = live ?? (closeSignal ? last.current : live);
   // Once the page is gone: the log sheet (Finish, Log it), Start (none going), or back where it was opened.
   const next = useRef<'log' | 'start' | null>(null);
   const [contentH, setContentH] = useState(0);

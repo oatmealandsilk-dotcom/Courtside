@@ -64,7 +64,8 @@ typography:
     letterSpacing: "0.1px"
 rounded:
   sm: "8px"
-  button: "10px"
+  button: "12px"
+  button-compact: "10px"
   md: "12px"
   lg: "16px"
   xl: "24px"
@@ -134,7 +135,7 @@ components:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.text}"
     typography: "{typography.body}"
-    rounded: "{rounded.button}"
+    rounded: "{rounded.button-compact}"
     padding: "12px 16px"
   empty-tile:
     backgroundColor: "{colors.brand-dim}"
@@ -342,15 +343,15 @@ not page elements.
 ### Named Rules
 **The One Shadow Rule.** On the page, only the round create and arrow buttons cast a coloured
 shadow. The primary button is flat ink. A grouped list or a genuine card may sit on the shared `lift` and
-nothing heavier; rows, fields and secondary buttons get a hairline. Any other shadow on a card to
+nothing heavier; rows and fields get a hairline. Any other shadow on a card to
 make it look important is a defect.
 
 ## Shapes
 
 Roundness scales with the thing: 8px on small marks, 12px on fields and tiles, 16px on cards and the
 brand-dim tile, 20px on the feature card (tip, end) and message bubbles (with a 6px corner on the
-speaking side), 24px on sheets. Buttons and search boxes take 10px, everywhere (`buttonShape`,
-`inputCorner`). Fully round is for circles (faces, the create and send buttons, icon buttons), chips,
+speaking side), 24px on sheets. Buttons take 12px at full size and 10px
+compact, search boxes 10px, everywhere (`buttonShape`, `inputCorner`). Fully round is for circles (faces, the create and send buttons, icon buttons), chips,
 switches and small tags.
 
 Rules are hairlines (`StyleSheet.hairlineWidth`) in Hairline Tan. Section breaks are a dotted rule:
@@ -358,7 +359,7 @@ Rules are hairlines (`StyleSheet.hairlineWidth`) in Hairline Tan. Section breaks
 collapse into one another.
 
 ### Named Rules
-**The One Corner Rule.** Every button with words on it, big or small, has the same 10px corner. A page
+**The One Corner Rule.** A button with words on it has a 12px corner at full size and 10px compact. A page
 never writes its own number: it takes `buttonShape`. A pill-shaped button next to a square one is a
 defect, and so is a second height for the same job.
 
@@ -368,16 +369,16 @@ one and never a band of surface colour.
 ## Components
 
 ### Buttons
-- **Shape:** a rounded rectangle, 10px corners (`buttonShape`). Full size is 44px tall with a 15px
-  label (48px when it is the one action at the foot of a page or sheet); compact is 34px tall with a
-  14px label. Those are the only sizes.
+- **Shape:** a rounded rectangle (`buttonShape`). Full size is 44px tall, 12px corners, with a 15px
+  label (48px when it is the one action at the foot of a page or sheet); compact is 34px tall, 10px
+  corners, with a 14px label. Those are the only sizes.
 - **Primary:** ink: Court Ink fill, page-colour label, no shadow. One per screen. Disabled is a quiet
   grey fill, not a faded button. Green is kept for Start and live, Follow, and things that are on.
 - **Compact, beside something** ("Join", "Ask", "Accept", "Edit", "Add photo", "Remove"): Warm Sand alt
   fill, Court Ink label, no outline. Never a column of filled ink buttons, and never a green outline.
   The one exception is "Log it" on the Session sheet, which is soft green because the owner asked for
   it to stand out (Dec 15).
-- **Secondary:** Warm Sand alt fill, Court Ink label, Strong Tan border, no shadow.
+- **Secondary:** Warm Sand alt fill, Court Ink label, no border, no shadow: the compact button at full size.
 - **Ghost:** transparent, Muted Ink label. Also appears as a bare Small Strong link ("Back to the
   top", "See everyone's tips and vote →") centred under a primary button.
 - **Danger:** transparent, Danger red label and border; destructive actions are outlined, never

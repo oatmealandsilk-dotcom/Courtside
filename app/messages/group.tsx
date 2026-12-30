@@ -79,7 +79,12 @@ export default function ChatDetails() {
   const styles = useThemedStyles(styleDefinitions);
   const { id, add } = useLocalSearchParams<{ id?: string; add?: string }>();
   const { conversations, users, currentUserId, currentUser, blockedIds, followingIds, hitRequests, actions } = useApp();
-  const conversation = conversations.find((c) => c.id === id);
+  const found = conversations.find((c) => c.id === id);
+  // Left from here, or its person blocked: the page stays as it was while it slides away, not "This chat is gone" on the way out.
+  const going = useRef(false);
+  const held = useRef(found);
+  if (found) held.current = found;
+  const conversation = found ?? (going.current ? held.current : undefined);
   const navigation = useNavigation();
   // The add-people page (see above); only ever for a group.
   const addOnly = add === '1' && !!conversation && isGroupChat(conversation);
@@ -90,8 +95,8 @@ export default function ChatDetails() {
   // yours; one already saved (Done, or a tap elsewhere) is the same name by then, and saving that again does nothing.
   const unsaved = useRef<{ chatId: string; title: string; rename: typeof actions.renameGroup } | null>(null);
   const typedTitle = useRef(false);
-  unsaved.current = typedTitle.current && currentUserId && conversation && isGroupChat(conversation) && (conversation.title ?? '') !== title.trim()
-    ? { chatId: conversation.id, title, rename: actions.renameGroup } : null;
+  unsaved.current = typedTitle.current && currentUserId && found && isGroupChat(found) && (found.title ?? '') !== title.trim()
+    ? { chatId: found.id, title, rename: actions.renameGroup } : null;
   useEffect(() => () => {
     const left = unsaved.current;
     unsaved.current = null;
@@ -135,6 +140,7 @@ export default function ChatDetails() {
   // the chat under it) taken off too. With no inbox further back (the chat
   // was opened from an alert, a profile, a hit…), it is opened fresh.
   const toInbox = () => {
+    going.current = true;
     const routes = navigation.getState()?.routes ?? [];
     if (routes.some((r) => r.name === 'messages/index')) { router.dismissTo('/messages'); return; }
     let ours = 0;

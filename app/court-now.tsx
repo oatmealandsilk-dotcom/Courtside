@@ -202,7 +202,7 @@ export default function CourtNowSheet() {
   };
 
   return (
-    <DragSheet fitContent active={focused && !timeUp} closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.7} contentHeight={contentH || undefined}
+    <DragSheet fitContent active={focused && !timeUp} closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.7} waitForFit contentHeight={contentH || undefined}
       header={<SheetTitle title="How is it right now?" line={standing ? `${name} · ${standing.line}` : name} onClose={() => setCloseSignal((n) => n + 1)} />}>
       <ScrollView contentContainerStyle={formBody} keyboardShouldPersistTaps="handled" onContentSizeChange={(_, h) => { const r = Math.ceil(h); if (r !== contentH) setContentH(r); }}>
         <View style={styles.choices} accessibilityRole="radiogroup">
