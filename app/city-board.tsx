@@ -220,8 +220,8 @@ export default function CityBoard() {
         {status === 'off' ? <EmptyState icon="podium-outline" title="City boards aren’t open yet" body={`When they are, your city’s tennis sessions${allTime ? '' : ' this month'} will show here.`} action={{ label: "Back", onPress: () => goBack() }} /> : null}
         {status === 'error' ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load the board" body="Check your connection and try again." action={{ label: "Try again", onPress: retry }} /> : null}
         {stale ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.stale}>Offline: this is the board from earlier.</Text> : null}
-        {/* The week's moments: one line each, newest first. */}
-        {moments.length && !per ? (
+        {/* The week's moments: one line each, newest first. On both tabs, so the tab you tap stays under your finger. */}
+        {moments.length ? (
           <View style={styles.moments}>
             {moments.map((m) => (
               <View key={m.key} style={styles.moment}>
@@ -238,7 +238,7 @@ export default function CityBoard() {
         {/* Ready, there is always a table: in a month with none ranked yet, every city at 0 ("214 cities · 0 ranked"). */}
         {status === 'loading' || status === 'ready' ? (<>
         {/* Measured again once the board lands (the news lines above it arrive with it). */}
-        <PinnedHead key={`${status}-${mode}`} offsetY={offsetY} viewTop={viewTop} headTop={headTop} headH={headH}>
+        <PinnedHead key={status} offsetY={offsetY} viewTop={viewTop} headTop={headTop} headH={headH}>
         <View style={styles.tableHead}>
           {/* Every city listed, and how many of them are ranked (the places, and a city page's "of 15", count those only). */}
           <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={styles.headCount}>{status === 'loading' ? ' ' : `${board.length + zeros.length} ${board.length + zeros.length === 1 ? 'city' : 'cities'}${narrow ? '' : ` · ${board.length} ranked`}`}</Text>
@@ -258,7 +258,6 @@ export default function CityBoard() {
         <BoardHead name="City" value={per ? 'Per player' : 'Sessions'} valueSpoken={per ? 'Sessions per player' : 'Sessions'} rankWidth={RANK_W} rankShift={RANK_SHIFT} style={styles.boardHead} />
         </PinnedHead>
 
-        {/* Keyed by the tab: the news lines show on Sessions only, so the list moves, and a browser measures a view again only when its size changes. */}
         <PaneFade of={mode} style={styles.list} onLayout={(e) => { listY.value = e.nativeEvent.layout.y; }}>
           {/* Still coming: the rows' own shapes, so nothing jumps when they land. */}
           {status === 'loading' ? [0, 1, 2, 3, 4, 5].map((i) => (

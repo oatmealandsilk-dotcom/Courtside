@@ -159,7 +159,7 @@ export default function SessionTagSheet() {
     : KIND_LABEL[tag.kind];
 
   return (
-    <DragSheet fitContent active={focused} contentHeight={contentH || undefined} closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={height < 720 ? 0.8 : 0.62} header={header}>
+    <DragSheet fitContent active={focused} waitForFit contentHeight={contentH || undefined} closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={height < 720 ? 0.8 : 0.62} header={header}>
       {waiting ? (
         <View style={styles.wait}><CourtSpinner size={34} /></View>
       ) : failed ? (

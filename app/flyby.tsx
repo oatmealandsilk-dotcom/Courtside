@@ -80,7 +80,7 @@ export default function FlybySheet() {
   const playedNote = played.length ? `You played with ${andList(played.map((u) => firstName(u.name)))}.` : null;
 
   return (
-    <DragSheet fitContent active={focused} closeSignal={closeSignal} onDismissed={() => goBack('/your-sessions')} peekFraction={0.7} contentHeight={contentH || undefined}
+    <DragSheet fitContent active={focused} closeSignal={closeSignal} onDismissed={() => goBack('/your-sessions')} peekFraction={0.7} waitForFit contentHeight={contentH || undefined}
       header={<SheetTitle title={`At ${name} ${when}`} line={line} lines={2} onClose={close} />}>
       <ScrollView contentContainerStyle={styles.body} onContentSizeChange={(_, h) => { const r = Math.ceil(h); if (r !== contentH) setContentH(r); }}>
         {list === undefined ? (
