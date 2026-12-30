@@ -21,6 +21,10 @@ import { GroupCover } from '@/features/groups/GroupCover';
 import { ChatSheet } from '@/features/messages/ChatSheet';
 import { isMuted } from '@/features/messages/groupRules';
 import { MUTE_CHOICES, muteUntil } from '@/features/messages/mute';
+import { PracticeCard } from '@/features/teamPractice/PracticeCard';
+import { PracticeRow } from '@/features/teamPractice/PracticeRow';
+import { useTeamPractices } from '@/features/teamPractice/useTeamPractices';
+import { sortPractices } from '@/features/teamPractice/words';
 import { NextHit } from '@/features/hits/NextHit';
 import { hitEnds, nextGroupHit, nextHitIn } from '@/features/hits/nextHit';
 import { usePassed } from '@/features/hits/useWhen';
@@ -43,7 +47,7 @@ import { isSupabaseConfigured } from '@/lib/supabase';
 import { show as showToast } from '@/lib/toast';
 import { wayOn } from '@/lib/wayOn';
 import { publicRoute } from '@/features/share/publicRoute';
-import { notKnownAdult } from '@/features/players/age';
+import { ageUnknown, notKnownAdult } from '@/features/players/age';
 import { useApp } from '@/store/AppContext';
 import { MAX_GROUPS } from '@/store/feedGroups';
 import { colors, font, radius, spacing, typography, buttonShape } from '@/theme';
@@ -86,6 +90,9 @@ function GroupPage() {
   // Its week and streak (features/practiceGroup), once the database has them.
   const practice = usePracticeGroup();
   const readHours = useGroupHours();
+  // Practices its coach set (migration 289), once the database has them.
+  const { practices } = useTeamPractices();
+  const team = sortPractices(practices, id);
   const whole = useGoes(1, Platform.OS === 'web') > 0;
   const { memories } = useMemories(id);
   const [muting, setMuting] = useState(false);
@@ -410,6 +417,27 @@ function GroupPage() {
       </Fold>
       {note ? <Text style={PLAIN ? styles.visitFine : styles.note} accessibilityLiveRegion="polite">{note}</Text> : null}
 
+      {group && Array.isArray(practices) ? (team.next || team.after.length || team.unmarked.length ? (
+        <>
+          <View style={styles.sectionRow}>
+            <Text accessibilityRole="header" style={styles.section}>Practice</Text>
+            <Pressable accessibilityRole="link" accessibilityLabel={`See all of ${title}’s practices`} hitSlop={10} onPress={() => router.push({ pathname: '/team-practices', params: { group: id } })} style={({ pressed }) => pressed && styles.pillPressed}>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionLink}>See all</Text>
+            </Pressable>
+          </View>
+          {team.unmarked[0] ? <PracticeRow practice={team.unmarked[0]} line={false} roll /> : null}
+          {team.next ? <PracticeCard practice={team.next} style={styles.practice} /> : team.after[0] ? <PracticeRow practice={team.after[0]} line={false} /> : null}
+        </>
+      ) : admin && currentUser && (!teen || ageUnknown(currentUser)) ? (
+        // Only an adult who runs the group can set one (the server's rule).
+        <Pressable accessibilityRole="link" onPress={() => router.push({ pathname: '/schedule-practice', params: { group: id } })} style={({ pressed }) => [styles.weekRow, pressed && styles.personPressed]}>
+          <View style={styles.words}>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name}>Schedule practice</Text>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>For a coach: pick the days and see who’s coming</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={17} color={colors.textFaint} />
+        </Pressable>
+      ) : null) : null}
       {group && nextHit ? (
         <>
           <Text accessibilityRole="header" style={styles.section}>Next hit</Text>
@@ -578,6 +606,7 @@ const styleDefinitions = StyleSheet.create({
   photoAdd: { alignItems: 'center', justifyContent: 'center', gap: 2, width: 76 },
   photoAddText: { ...typography.smallStrong, color: colors.text },
   photoPlay: { position: 'absolute', right: 8, bottom: 8 },
+  practice: { marginTop: spacing.sm },
   weekRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 60, marginTop: spacing.lg },
   joinBox: { gap: spacing.sm },
   // No boxes: the group's head (picture, name, facts; what it is under them) tight, then a step (24) to who vouches

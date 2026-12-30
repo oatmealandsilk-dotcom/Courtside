@@ -894,6 +894,76 @@ export interface Lesson {
   yours: boolean;
 }
 
+/** One player of a practice, as its coach sees them (migration 289). */
+export interface TeamPracticePlayer {
+  id: ID;
+  /** Null: not answered yet. */
+  coming: boolean | null;
+  /** Why they can't, in their words: only the coach is given it. */
+  why: string | null;
+  /** Whether they were there; null until the coach saves it. */
+  came: boolean | null;
+}
+
+/**
+ * One day of a group's practice (migration 289, my_practices): set by a coach who runs the group, asked of everyone in
+ * it. Not the weekly streak (PracticeGroup), nor a session you logged (PracticeSession).
+ */
+export interface TeamPractice {
+  practiceId: ID;
+  groupId: ID;
+  /** The date where the practice is ("2027-01-07"); with practiceId, which one this is. */
+  day: string;
+  startsAt: string;
+  minutes: number;
+  place: { id?: string; name: string; lat?: number; lng?: number };
+  courts: number | null;
+  maxPlayers: number | null;
+  note: string | null;
+  coachId: ID;
+  /** The plan it comes from: weekdays (Monday 1), minutes after midnight there, first and last date, days ahead it asks. */
+  days: number[];
+  startMin: number;
+  tz: string;
+  from: string;
+  until: string;
+  askDays: number;
+  calledOff: boolean;
+  /** Attendance is saved. */
+  saved: boolean;
+  /** Yours only: when you last reminded the ones who haven't answered. */
+  remindedAt: string | null;
+  /** You are its coach. */
+  yours: boolean;
+  /** Your own answer (a player's), and why not. */
+  answer: boolean | null;
+  why: string | null;
+  /** How many players are asked, and how many are coming. */
+  team: number;
+  coming: number;
+  /** Who is coming, of the people you follow (a player's view). */
+  names: ID[];
+  /** The whole team; null unless you are its coach. */
+  players: TeamPracticePlayer[] | null;
+}
+
+/** A practice as its coach sets it. `id` changes one that is there. */
+export interface TeamPracticePlan {
+  id?: ID;
+  groupId: ID;
+  days: number[];
+  startMin: number;
+  minutes: number;
+  tz: string;
+  from: string;
+  until: string;
+  place: { id?: string; name: string; lat?: number; lng?: number };
+  courts: number | null;
+  maxPlayers: number | null;
+  askDays: number;
+  note: string;
+}
+
 /** What a group's invite link shows before you are in it. */
 export interface FeedGroupCard {
   id: ID;

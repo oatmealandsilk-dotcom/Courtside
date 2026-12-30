@@ -5,12 +5,13 @@ import { isLocalMedia, remote, uploadMedia } from '@/data/remote';
 import { demoDiscoverGroups, demoGroups } from '@/data/mock/groups';
 import { demoGroupInvites } from '@/data/mock/groupInvites';
 import { demoNewPlayer } from '@/data/api';
-import type { Comment, DiscoverGroup, FeedGroup, FeedGroupCard, FeedGroupInvite, GroupHours, GroupInviteAnswer, GroupLook, ID, Post, PracticeGroup } from '@/data/types';
+import type { Comment, DiscoverGroup, FeedGroup, FeedGroupCard, FeedGroupInvite, GroupHours, GroupInviteAnswer, GroupLook, ID, Post, PracticeGroup, TeamPractice } from '@/data/types';
 import { inGroupFeed } from '@/features/groups/groupFeed';
 import { plainLook, sameLook } from '@/features/groups/look';
 import { weekKey } from '@/features/commit/week';
 import { demoGroupHours, demoPickDays, demoPracticeGroup, demoSetGroupHours } from '@/features/practiceGroup/demo';
 import { popUp } from '@/features/notifications/whereTo';
+import { useTeamPractices, type TeamPracticesActions } from '@/store/teamPractices';
 import { holds, plain } from '@/features/search/words';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
@@ -74,9 +75,11 @@ export interface FeedGroupsState {
   practiceGroup: PracticeGroup | null | 'off' | undefined;
   /** Its hours between you (migration 272), the same way. */
   groupHours: GroupHours | null | 'off' | undefined;
+  /** Practices in your groups (migration 289, store/teamPractices): undefined until read, 'off' on a database without them. */
+  teamPractices: TeamPractice[] | 'off' | undefined;
 }
 
-export const emptyFeedGroups: FeedGroupsState = { feedGroups: [], feedGroupsAsked: [], feedGroupsOn: null, feedGroupsLooks: false, feedGroupInvites: [], feedGroupInvitesLive: false, feedGroupSentInvites: {}, practiceGroup: undefined, groupHours: undefined };
+export const emptyFeedGroups: FeedGroupsState = { feedGroups: [], feedGroupsAsked: [], feedGroupsOn: null, feedGroupsLooks: false, feedGroupInvites: [], feedGroupInvitesLive: false, feedGroupSentInvites: {}, practiceGroup: undefined, groupHours: undefined, teamPractices: undefined };
 
 /** How Join or Not now on an invite went: what happened, or the server's word and its sentence. */
 export type InviteAnswerResult = { ok: true; outcome: GroupInviteAnswer } | { ok: false; word: string; error: string };
@@ -89,7 +92,7 @@ interface Reads extends HereState { currentUserId: ID | null }
  */
 export interface PostReads { doing: { current: Doing }; readAt: { current: Map<ID, number> }; meet: (ids: ID[]) => Promise<void> }
 
-export interface FeedGroupsActions {
+export interface FeedGroupsActions extends TeamPracticesActions {
   /** Your groups, their members and (for an admin) their requests. */
   /**
    * `within`: an answer no older than this will do. `fresh`: one already on its way will not (the server has just said
@@ -176,6 +179,7 @@ export function groupSentence(word: string): string {
     case 'their_limit': return `They’re in ${MAX_GROUPS} groups already, the most anyone can be in.`;
     case 'not_admin': return 'Only the group’s admin can do that.';
     case 'not_found': return 'This group doesn’t exist anymore.';
+    case 'has_practices': return 'This group has practices, so people ask to join. End its practices first.';
     case 'name_needed': return 'Give the group a name.';
     case 'slow_down': return 'That’s a lot of groups at once. Try again tomorrow.';
     case 'not_ready': return 'Groups aren’t switched on yet.';
@@ -588,6 +592,10 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
     if (!live(you)) return;
     try {
       await run(async () => {
+        // Turning asking off goes last, by itself: with practices in the group the server says no to that (289), but beside a
+        // new name it would keep the name and leave asking on without a word, for the phone apps from before practices.
+        // If either save fails, people still have to ask.
+        if (before?.ask && !patch.ask) await remote.updateFeedGroup(id, name, patch.description.trim(), true);
         await remote.updateFeedGroup(id, name, patch.description.trim(), patch.ask);
         if (listed !== wasListed) await remote.setFeedGroupDiscoverable(id, listed);
         if (lookChanged) await saveLook(id, look ?? {});
@@ -809,8 +817,9 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
     return when;
   }, [live, loadPracticeGroup]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const teamPractices = useTeamPractices(stateRef, setState, live);
   return useMemo(
-    () => ({ loadGroupHours, setGroupHours, loadPracticeGroup, setPracticeDays, loadFeedGroups, stillInFeedGroup, createFeedGroup, discoverFeedGroups, feedGroupCard, joinFeedGroup, leaveFeedGroup, answerFeedGroupRequest, removeFeedGroupMember, updateFeedGroup, loadFeedGroupPosts, loadFeedGroupInvites, inviteToFeedGroup, answerFeedGroupInvite }),
-    [loadGroupHours, setGroupHours, loadPracticeGroup, setPracticeDays, loadFeedGroups, stillInFeedGroup, createFeedGroup, discoverFeedGroups, feedGroupCard, joinFeedGroup, leaveFeedGroup, answerFeedGroupRequest, removeFeedGroupMember, updateFeedGroup, loadFeedGroupPosts, loadFeedGroupInvites, inviteToFeedGroup, answerFeedGroupInvite],
+    () => ({ ...teamPractices, loadGroupHours, setGroupHours, loadPracticeGroup, setPracticeDays, loadFeedGroups, stillInFeedGroup, createFeedGroup, discoverFeedGroups, feedGroupCard, joinFeedGroup, leaveFeedGroup, answerFeedGroupRequest, removeFeedGroupMember, updateFeedGroup, loadFeedGroupPosts, loadFeedGroupInvites, inviteToFeedGroup, answerFeedGroupInvite }),
+    [teamPractices, loadGroupHours, setGroupHours, loadPracticeGroup, setPracticeDays, loadFeedGroups, stillInFeedGroup, createFeedGroup, discoverFeedGroups, feedGroupCard, joinFeedGroup, leaveFeedGroup, answerFeedGroupRequest, removeFeedGroupMember, updateFeedGroup, loadFeedGroupPosts, loadFeedGroupInvites, inviteToFeedGroup, answerFeedGroupInvite],
   );
 }
