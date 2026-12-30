@@ -5935,16 +5935,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     void askForAlertsAt('hit-joined');
     if (conversationId) {
       setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hitId ? { ...h, conversationId } : h)) }));
-      // The hit's chat was just made (or joined) on the server: bring it in so it can open.
-      const fetched = await remote.fetchConversation(me, conversationId);
-      const got = fetched && chatUnhidden(me, fetched);
-      // (Out again while it was on its way: its chat stays away.)
-      const out = stateRef.current.hitRequests.some((h) => h.id === hitId && !h.joinedIds.includes(me));
-      if (got && !out && stateRef.current.currentUserId === me) setState((prev) => ({
-        ...prev,
-        conversations: [got.conversation, ...prev.conversations.filter((c) => c.id !== conversationId)],
-        messages: [...prev.messages.filter((m) => m.conversationId !== conversationId), ...got.messages],
-      }));
+      // The hit's chat was just made (or joined) on the server: brought in so it can open. Not waited for: "You're in" is
+      // true already, and the button that said I'm in stood greyed for this second trip. Opened before it is here, the
+      // chat's own page asks for it (syncConversation), so it is laid over what is there, never in place of it.
+      void remote.fetchConversation(me, conversationId).catch(() => null).then((fetched) => {
+        const got = fetched && chatUnhidden(me, fetched);
+        // (Out again while it was on its way: its chat stays away.)
+        const out = hitTurns.current.has(hitId) || stateRef.current.hitRequests.some((h) => h.id === hitId && !h.joinedIds.includes(me));
+        if (got && !out && stateRef.current.currentUserId === me) setState((prev) => applyFetchedChat(prev, got, me));
+      });
     }
     return result;
   }, [requireUser]);
