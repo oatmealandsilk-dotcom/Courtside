@@ -39,6 +39,7 @@ import { profileInLink } from '@/features/messages/profileLink';
 import { AppStateLater, useApp, useMyId, useReach } from '@/store/AppContext';
 import { sameList } from '@/store/same';
 import { useIsFocused } from '@/lib/useIsFocused';
+import { StillComing } from '@/components/StillComing';
 import { StreakFlame } from '@/components/StreakFlame';
 import { SearchField } from '@/components/SearchField';
 import { shownStreak, streakWords } from '@/features/practice/streakFlame';
@@ -120,7 +121,7 @@ const BODY = <InboxBody />;
  */
 function InboxBody() {
   const styles = useThemedStyles(styleDefinitions);
-  const { conversations, messages, users, posts, currentUserId, blockedIds, followingIds, hitRequests, actions, lastSeen, feedGroups, feedGroupsOn, mutedIds, seeing, currentUser, followEdges } = useApp();
+  const { conversations, messages, users, posts, currentUserId, blockedIds, followingIds, hitRequests, actions, lastSeen, feedGroups, feedGroupsOn, mutedIds, seeing, currentUser, followEdges, restComing } = useApp();
   useReach();
   const practice = usePracticeGroup();
   useEffect(() => { if (currentUserId && feedGroupsOn === null) void actions.loadFeedGroups(); }, [currentUserId, feedGroupsOn, actions]);
@@ -520,7 +521,10 @@ function InboxBody() {
         </>
       ) : null}
 
-      {threads.length === 0 && !showPast ? (
+      {threads.length === 0 && !showPast && restComing ? (
+        // The rest of the account is here and the chats are still on their way: never "no messages" about ones not read yet.
+        <StillComing />
+      ) : threads.length === 0 && !showPast ? (
         <EmptyState icon="chatbubble-ellipses-outline" title={emptyCopy.title} body={emptyCopy.body} action={{ label: 'New message', onPress: () => router.push('/messages/new') }} />
       ) : (
         // The rows there when the page opens are simply there; only later changes move.

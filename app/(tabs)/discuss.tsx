@@ -238,7 +238,7 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
   const tapFast = useTapFast();
   const pictureOnly = !!previewSection && previewSection !== 'players' && tapFast;
   const styles = useThemedStyles(styleDefinitions);
-  const { questions, users, currentUserId, currentUser, blockedIds, blockedMeIds, mutedIds, followingIds, saved, actions, detectedCoords, locationEnabled, hitRequests, lastSeen, lastSeenLoaded, onboardingComplete, mapLive, newOnCourtside, mapVisibility, teenMap, seeing, ageSaysAdult, isGuest, guestLoaded, pinnedQuestion, remoteLoaded, followedCourts, courtExtras } = useApp();
+  const { questions, users, currentUserId, currentUser, blockedIds, blockedMeIds, mutedIds, followingIds, saved, actions, detectedCoords, locationEnabled, hitRequests, lastSeen, lastSeenLoaded, restComing, onboardingComplete, mapLive, newOnCourtside, mapVisibility, teenMap, seeing, ageSaysAdult, isGuest, guestLoaded, pinnedQuestion, remoteLoaded, followedCourts, courtExtras } = useApp();
   // The iPhone's Community list under the map (HOME_FEED: the friends' activity with the page's parts as rows among it):
   // the iPhone's, or under the website's own top, signed in, with communityMapLook's WEB_COMMUNITY_ORDER 'iphone' (Dec
   // 17, owner: "when you scroll from under the map, you should see a couple pictures and then the leaderboard and then
@@ -584,7 +584,8 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
   // With every board city listed (the ones not ranked at 0), there is always a list; with your town it leads it,
   // even in a month with none ranked yet. With no town and none ranked, only an A to Z of zeros: "You're early" keeps its place.
   const boardShown = cityBoard.status === 'loading' || (cityBoard.status === 'ready' && (cityBoard.cities.length > 0 || !!cityBoard.board?.me.cityId));
-  const early = (!boardShown || forced('early')) && !!currentUser && !notKnownAdult(currentUser) && !!nearFrom && (lastSeenLoaded || !isSupabaseConfigured) && (nearPlayers.length === 0 || forced('early'));
+  // (Nor while most of the players are still on their way, `restComing`: nobody near you yet is not nobody.)
+  const early = (!boardShown || forced('early')) && !!currentUser && !notKnownAdult(currentUser) && !!nearFrom && (lastSeenLoaded || !isSupabaseConfigured) && !restComing && (nearPlayers.length === 0 || forced('early'));
   // Round 3 (owner, Oct 28: "fill the rest with more circles without the ring"): after who is up, your home
   // city's regulars (by the town on their profile, never where they are), as the server picked them for you.
   const homeCityId = boardShown ? cityBoard.board?.me.cityId ?? null : null;
@@ -599,7 +600,7 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
   // A friend on the map is one anywhere (map_players sends friends who follow each other from
   // anywhere in the world, migration 98), not just within 30 miles, and needs no city of your own.
   const friendOnMap = Object.entries(lastSeen).some(([id, seen]) => id !== currentUserId && !!seen.mutual && !blockedIds.includes(id));
-  const friendsEarly = !!currentUser && notKnownAdult(currentUser) && (lastSeenLoaded || !isSupabaseConfigured) && nearPlayers.length === 0 && !friendOnMap;
+  const friendsEarly = !!currentUser && notKnownAdult(currentUser) && (lastSeenLoaded || !isSupabaseConfigured) && !restComing && nearPlayers.length === 0 && !friendOnMap;
   // The one thing this page leads with, for the tutorial's first tip to light (mapLead.ts).
   const lead: MapLead | null = early ? 'invite' : friendsEarly ? 'friends' : showUpToday ? (teen ? 'free-friends' : 'free') : null;
   useEffect(() => { if (!previewSection) setMapLead(lead); }, [lead, previewSection]);

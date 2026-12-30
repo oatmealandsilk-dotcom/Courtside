@@ -741,6 +741,12 @@ export type LoadedData = Omit<RemoteData, LoadedPart> & Partial<Pick<RemoteData,
   pollsMissed?: true;
   /** The Instants came, but not the comments under them. */
   storyCommentsMissed?: true;
+  /** Only some of the players came (the first page's, or a refresh's): whoever is not among them is here still, never gone. */
+  peoplePartial?: true;
+  /** Whoever a refresh is about that was here already: read again after it, never waited for. */
+  peopleShown?: ID[];
+  /** Who is private, suspended or up for a hit now, of everybody (a refresh); anyone not in it is none of these. */
+  standing?: Map<ID, { isPrivate: boolean; suspended: boolean; openToHitUntil?: string }>;
 };
 /** The rows of one read: none on a database without that table yet, undefined when it could not be read. */
 function partOf<T>(read: { data: unknown; error: unknown }): T[] | undefined {
@@ -822,7 +828,7 @@ const toActivity = (r: ActivityRow): DetectedActivity => ({
  * for a busy fortnight of workouts as well as tennis (migration 107).
  */
 const activitiesQuery = (me: ID, days = 14, limit = 150) => need().from('detected_activities').select('*').eq('user_id', me)
-  .gte('ended_at', new Date(Date.now() - days * 86_400_000).toISOString()).order('started_at', { ascending: false }).limit(limit);
+  .gte('ended_at', roundly(Date.now() - days * 86_400_000)).order('started_at', { ascending: false }).limit(limit);
 
 interface HitRow { id: string; author_id: string; starts_at: string; place: { id?: string; name?: string; lat?: number; lng?: number; flexible?: unknown; near?: unknown; area?: unknown } | null; level_min: number | null; level_max: number | null; format: HitRequest['format']; spots: number; title?: string | null; note: string | null; conversation_id: string | null; cancelled: boolean; created_at: string; hit_joins?: { user_id: string }[]; audience?: string | null; opens_at?: string | null; include_groups?: boolean | null; joined_count?: number | null ; saved_until?: string | null; saved_for?: number | null; group_only?: boolean | null; repeat_days?: number | null }
 /** A flexible hit's place as saved (migration 187 rebuilds it on the server): its town and its rough area, nothing else. */
@@ -1077,6 +1083,7 @@ async function toThreads(rows: ThreadRow[]): Promise<{ questions: Question[]; an
   const me = heldOwner();
   const ids = rows.map((r) => r.id);
   const answers = rows.flatMap((r) => r.answers ?? []).sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0));
+  const byThread = under(answers, (a) => a.question_id);
   const [polls, votes] = await Promise.all([
     need().from('polls').select('question_id, options, counts').in('question_id', ids),
     me ? need().from('poll_votes').select('question_id, option').eq('user_id', me).in('question_id', ids) : null,
@@ -1085,12 +1092,18 @@ async function toThreads(rows: ThreadRow[]): Promise<{ questions: Question[]; an
     me ? learnHeld(sinceHeldRead(answers.filter((a) => a.author_id !== me))) : null,
   ]);
   return {
-    questions: withPolls(rows.map((r) => toQuestion(r, answers)), (polls.data ?? []) as PollRow[], (votes?.data ?? []) as { question_id: string; option: number }[]),
+    questions: withPolls(rows.map((r) => toQuestion(r, byThread.get(r.id) ?? [])), (polls.data ?? []) as PollRow[], (votes?.data ?? []) as { question_id: string; option: number }[]),
     answers: answers.map(toAnswer),
   };
 }
 /** The topics the app draws. A row with any other (written around the app) reads as Technique, never a crash. */
 const QUESTION_TOPICS: ReadonlySet<string> = new Set<Question['topic']>(['general', 'gear', 'technique', 'strategy', 'injury', 'fitness', 'rules', 'mental']);
+/** Rows by what they hang under, gathered once: looking for each thread's (or chat's) among all of them took longer the more there were of both. */
+function under<T>(rows: T[], of: (row: T) => string): Map<string, T[]> {
+  const by = new Map<string, T[]>();
+  for (const row of rows) { const id = of(row); const list = by.get(id); if (list) list.push(row); else by.set(id, [row]); }
+  return by;
+}
 const toQuestion = (r: QuestionRow, answers: AnswerRow[]): Question => withRemoved<Question>({
   id: r.id, authorId: r.author_id, title: r.title, body: r.body, topic: QUESTION_TOPICS.has(r.topic) ? r.topic as Question['topic'] : 'general', tags: r.tags ?? [],
   createdAt: r.created_at, votes: r.votes, votedBy: r.voted_by ?? {}, answerIds: [...standIns(r.answers_more), ...answers.filter((a) => a.question_id === r.id && !heldHere(a.id, a.parent_answer_id)).map((a) => a.id)],
@@ -1241,8 +1254,9 @@ export function toConversations(me: ID, convRows: ConversationRow[], messageRows
       openedAtBy: Object.keys(readAtBy).length ? readAtBy : undefined,
     };
   });
+  const byChat = under(messages, (m) => m.conversationId);
   const conversations: Conversation[] = convRows.map((c) => {
-    const mine = messages.filter((m) => m.conversationId === c.id);
+    const mine = byChat.get(c.id) ?? [];
     const myRead = readAt.get(c.id)?.get(me) ?? '';
     const members = c.conversation_members ?? [];
     const admins = members.filter((m) => m.role === 'admin').map((m) => m.user_id);
@@ -1397,6 +1411,8 @@ const missingColumn = (error: unknown) => !!error && typeof error === 'object' &
  * missing function shows as a failed request in a browser's console.
  */
 const missingThisSession = new Set<string>();
+/** Set once this session has heard that the server tags players on sessions (migration 62): it does not stop, so it is not asked again. */
+let tagsKnownHere = false;
 /**
  * Set once tournament_plans() (migration 123) has answered this session:
  * tournament plans live in each owner's settings row now, so a save of your
@@ -1550,6 +1566,50 @@ async function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data
   }
   return { data: out, error: null };
 }
+/**
+ * The same for a list known to be long (`about`: how long it was last time): its pages side by side, as many as it was
+ * long, or two and then more each time more are needed, so many thousands are a few waits rather than one for every thousand.
+ */
+async function allRowsAtOnce<T>(page: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>, about: number, cap = 20000): Promise<{ data: T[]; error: unknown }> {
+  const out: T[] = [];
+  for (let from = 0, pages = Math.max(2, Math.floor(about / 1000) + 1), next = 2; from < cap; from += pages * 1000, pages = next, next *= 2) {
+    const at = from;
+    const got = await Promise.all(Array.from({ length: Math.min(pages, Math.ceil((cap - at) / 1000)) }, (_, i) => page(at + i * 1000, at + i * 1000 + 999)));
+    for (const { data, error } of got) {
+      if (error) return { data: out, error };
+      const rows = (data ?? []) as T[];
+      out.push(...rows);
+      if (rows.length < 1000) return { data: out, error: null };
+    }
+  }
+  return { data: out, error: null };
+}
+/**
+ * How long the two longest lists were at the last load on this device (every player, the open hits), so the next one asks
+ * for all of them at once. Only ever a guess: whatever it leaves out is asked for after.
+ */
+const SIZES_KEY = 'courtside-load-sizes';
+let sizes: { people: number; hits: number } | null = null;
+async function lastSizes(): Promise<{ people: number; hits: number }> {
+  if (sizes) return sizes;
+  try {
+    const kept = JSON.parse((await AsyncStorage.getItem(SIZES_KEY)) ?? '{}') as { people?: unknown; hits?: unknown };
+    // (Not known yet, on a new phone: the hits are taken for many, so a first open never waits for yours after theirs.)
+    sizes ??= { people: Number(kept.people) || 0, hits: kept.hits === undefined ? HITS_CAP : Number(kept.hits) || 0 };
+  } catch { sizes ??= { people: 0, hits: HITS_CAP }; }
+  return sizes;
+}
+function keepSizes(now: { people?: number; hits?: number }): void {
+  const next = { people: now.people ?? sizes?.people ?? 0, hits: now.hits ?? sizes?.hits ?? 0 };
+  if (sizes && sizes.people === next.people && sizes.hits === next.hits) return;
+  sizes = next;
+  void AsyncStorage.setItem(SIZES_KEY, JSON.stringify(next)).catch(() => undefined);
+}
+/**
+ * A moment some way back, rounded down to the hour (or `minutes`), for a question asked at every open. In a browser each
+ * new address costs a trip of its own to be allowed, and one with the moment it was asked in it is new every time.
+ */
+const roundly = (at: number, minutes = 60): string => new Date(Math.floor(at / (minutes * 60_000)) * minutes * 60_000).toISOString();
 
 /**
  * Whether a channel's own word says the database's changes are coming now. SUBSCRIBED can be said a moment before they
@@ -1582,37 +1642,110 @@ const OLDER_NOTES = 200;
 const FIRST_COACH_QUESTIONS = 200;
 /** The open-hits list: the first this many by start time, anywhere. */
 const HITS_CAP = 100;
+/** Open hits are the ones from an hour ago on. Asked for from a round moment (roundly), and the few that are older by minutes left out here. */
+const HIT_KEPT_MS = 3_600_000;
+const hitsFrom = () => roundly(Date.now() - HIT_KEPT_MS, 10);
+const stillOpen = (h: HitRequest) => Date.parse(h.startsAt) >= Date.now() - HIT_KEPT_MS;
+const openHitsQuery = () => need().from('hit_requests').select('*, hit_joins(user_id)').eq('cancelled', false).gte('starts_at', hitsFrom()).order('starts_at', { ascending: true }).limit(HITS_CAP);
+/**
+ * Your own open hits, however far ahead: the ones you posted, joined, or were invited to. Three small questions side by
+ * side, each found by who you are. Null when one could not be read.
+ */
+async function fetchOwnHits(me: ID): Promise<HitRequest[] | null> {
+  const db = need();
+  const from = hitsFrom();
+  const under = 'hit:hit_requests!inner(*, hit_joins(user_id))';
+  const [posted, joined, invited] = await Promise.all([
+    db.from('hit_requests').select('*, hit_joins(user_id)').eq('author_id', me).eq('cancelled', false).gte('starts_at', from).order('starts_at', { ascending: true }).limit(100),
+    db.from('hit_joins').select(under).eq('user_id', me).eq('hit.cancelled', false).gte('hit.starts_at', from).limit(100),
+    db.from('hit_invites').select(under).eq('user_id', me).eq('hit.cancelled', false).gte('hit.starts_at', from).limit(100),
+  ]);
+  if (posted.error || joined.error) return null;
+  // (No invites on a database before them: there are none to add.)
+  const rows = [...(posted.data as HitRow[]), ...[...(joined.data ?? []), ...(invited.error ? [] : invited.data ?? [])].flatMap((r) => { const { hit } = r as unknown as { hit: HitRow | null }; return hit ? [hit] : []; })];
+  return [...new Map(rows.map((r) => [r.id, toHit(r)])).values()];
+}
 /**
  * A full open-hits list can cut off your own hits further ahead (and ones you
  * joined or were invited to): those are asked for on their own and added, so
- * they never drop off Find Players, the map or Your hit.
+ * they never drop off Find Players, the map or Your hit. `own`: already asked
+ * for alongside the list, as it was full the last time.
  */
-async function withMyHits(hits: HitRequest[], me: ID | null | undefined): Promise<HitRequest[]> {
-  if (hits.length < HITS_CAP || !me || !UUID_RE.test(me)) return hits;
+async function withMyHits(rows: HitRow[], me: ID | null | undefined, own?: Promise<HitRequest[] | null>): Promise<HitRequest[]> {
+  const hits = rows.map(toHit).filter(stillOpen);
+  if (rows.length < HITS_CAP || !me || !UUID_RE.test(me)) return hits;
   try {
-    const db = need();
-    const [joined, invited] = await Promise.all([
-      db.from('hit_joins').select('hit_id').eq('user_id', me).gte('created_at', new Date(Date.now() - 32 * 86_400_000).toISOString()).limit(100),
-      db.from('hit_invites').select('hit_id').eq('user_id', me).limit(100),
-    ]);
-    const ids = [...new Set([...((joined.data ?? []) as { hit_id: string }[]), ...((invited.error ? [] : invited.data ?? []) as { hit_id: string }[])].map((r) => r.hit_id))].filter((id) => UUID_RE.test(id));
-    const base = db.from('hit_requests').select('*, hit_joins(user_id)').eq('cancelled', false).gte('starts_at', new Date(Date.now() - 3_600_000).toISOString());
-    const { data, error } = await (ids.length ? base.or(`author_id.eq.${me},id.in.(${ids.join(',')})`) : base.eq('author_id', me)).order('starts_at', { ascending: true }).limit(100);
-    if (error || !data?.length) return hits;
+    const mine = await (own ?? fetchOwnHits(me));
+    if (!mine?.length) return hits;
     const have = new Set(hits.map((h) => h.id));
-    const extra = (data as HitRow[]).map(toHit).filter((h) => !have.has(h.id));
+    const extra = mine.filter((h) => !have.has(h.id) && stillOpen(h));
     return extra.length ? [...hits, ...extra].sort((a, b) => a.startsAt.localeCompare(b.startsAt)) : hits;
   } catch {
     return hits;
   }
 }
+/** The open-hits list asked for, and yours beside it when the last one was full (withMyHits). */
+async function fetchOpenHits(me: ID | null | undefined): Promise<{ rows: HitRow[] | undefined; hits: () => Promise<HitRequest[]>; error: unknown }> {
+  const own = (await lastSizes()).hits >= HITS_CAP && me && UUID_RE.test(me) ? fetchOwnHits(me).catch(() => null) : undefined;
+  const read = await openHitsQuery();
+  const rows = partOf<HitRow>(read);
+  if (rows) keepSizes({ hits: rows.length });
+  return { rows, hits: async () => withGroups(await withMyHits(rows ?? [], me, own)), error: read.error };
+}
 
 /** How many messages of a chat come at a time: on open, and each time you scroll up for more. */
 export const MESSAGE_PAGE = 40;
 
-/** Everything the signed-in player needs on open, in four queries. */
-export async function fetchRemote(me: ID): Promise<LoadedData> {
+/** How much of the account a load asks for, and what it may show on the way. */
+export interface LoadHow {
+  /**
+   * Told once, when everything but the chats and the list of every player is in, so the first page can show on it: with
+   * whoever is in it, asked for by name if the whole list is still coming. Never told when the rest is in just as soon.
+   * What it returns is waited for before the rest is worked out, so that page is drawn first.
+   */
+  first?: (data: LoadedData) => Promise<void>;
+  /**
+   * A refresh of what is here already (a pull, coming back after a while), not an opening: everything that is small, the
+   * newest threads, and whoever joined since `since`. Not the list of every player (only who is private, suspended or up
+   * for a hit now), and not the chats, which catch up by themselves with what is new in them. `known`: the people held.
+   */
+  light?: { since: string; known: ReadonlySet<ID> };
+}
+/**
+ * The threads a refresh reads again (LoadHow.light); the ones before them are here already. And the ones the first page
+ * waits for on an opening: the rest of the first load's, with all their replies, come with the chats.
+ */
+const LIGHT_THREADS = 40;
+
+/** Everyone these are by, or with. */
+function peopleIn(rows: { posts: FullPostRow[]; stories: StoryRow[]; hits: HitRequest[]; notes: NotificationRow[]; threads: ThreadRow[]; asks: { requester_id: string; target_id: string }[]; coaches: { userId: ID }[]; coachThreads: CoachQuestionRow[]; bookings: CoachingRequestRow[] }): ID[] {
+  const out = new Set<ID>();
+  for (const p of rows.posts) {
+    out.add(p.author_id);
+    const more = postOf(p);
+    more.taggedUserIds?.forEach((id) => out.add(id));
+    more.session?.with?.forEach((w) => out.add(w.id));
+  }
+  for (const x of rows.stories) out.add(x.author_id);
+  for (const h of rows.hits) { out.add(h.authorId); h.joinedIds.forEach((id) => out.add(id)); }
+  for (const n of rows.notes) out.add(n.actor_id);
+  for (const q of rows.threads.slice(0, LIGHT_THREADS)) out.add(q.author_id);
+  for (const r of rows.asks) { out.add(r.requester_id); out.add(r.target_id); }
+  for (const c of rows.coaches) out.add(c.userId);
+  for (const q of rows.coachThreads.slice(0, LIGHT_THREADS)) out.add(q.author_id);
+  for (const b of rows.bookings) { out.add(b.user_id); if (b.coach_user_id) out.add(b.coach_user_id); }
+  return [...out].filter((id) => UUID_RE.test(id));
+}
+/** These people's rows, a hundred to a question, side by side. */
+async function peopleByName(ids: ID[]): Promise<ProfileRow[]> {
+  const got = await Promise.all(Array.from({ length: Math.ceil(ids.length / 100) }, (_, i) => need().from('profiles').select(PROFILE_COLUMNS).in('id', ids.slice(i * 100, i * 100 + 100))));
+  return got.flatMap((r) => { if (r.error) throw r.error; return (r.data ?? []) as unknown as ProfileRow[]; });
+}
+
+/** Everything the signed-in player needs on open (or, `light`, what may have changed since), asked for side by side. */
+export async function fetchRemote(me: ID, how: LoadHow = {}): Promise<LoadedData> {
   const db = need();
+  const { light } = how;
   // Hits are asked for with their likes and comments; on a database that has
   // not had those tables added yet the request is refused, so it falls back
   // to the plain shape rather than taking the whole load down with it — that
@@ -1630,7 +1763,7 @@ export async function fetchRemote(me: ID): Promise<LoadedData> {
     .order('updated_at', { ascending: false })
     .order('created_at', { referencedTable: 'messages', ascending: false })
     .limit(MESSAGE_PAGE, { referencedTable: 'messages' });
-  const chatsLoad = (async () => {
+  const readChats = async () => {
     const withHits = await chatList(MEMBERS_AND_HITS);
     if (!withHits.error || withHits.status === 0) return withHits;
     const now = await chatList(MEMBERS_NOW);
@@ -1638,11 +1771,12 @@ export async function fetchRemote(me: ID): Promise<LoadedData> {
     if (!now.error || now.status === 0) return now;
     const before141 = await chatList(MEMBERS_BEFORE_141);
     return before141.error ? chatList(MEMBERS_BEFORE_54) : before141;
-  })();
+  };
   // Whether this server tags players on sessions (migration 62), asked alongside
   // everything else so it is known before any post is read: until it is, the
   // names on posts' session stats are not shown (see trustedSession).
-  const tagsProbe = db.from('session_tags').select('id').limit(0).then(({ error }) => readinessOf(error), () => null);
+  const tagsProbe: PromiseLike<boolean | null> = tagsKnownHere ? Promise.resolve(true)
+    : db.from('session_tags').select('id').limit(0).then(({ error }) => { const ready = readinessOf(error); if (ready) tagsKnownHere = true; return ready; }, () => null);
   // Who has blocked you (migration 118), so search leaves them out the way it
   // leaves out people you blocked. A database without it (or a failed ask)
   // gives undefined, and search works as it always has. Only the standard
@@ -1666,7 +1800,7 @@ export async function fetchRemote(me: ID): Promise<LoadedData> {
   };
   // Tournament plans you may see (migration 123): yours, and those of people
   // you follow who follow you back.
-  const plansLoad = inTime(fetchPlans());
+  const plansLoad = light ? Promise.resolve(undefined) : inTime(fetchPlans());
   const cityLoad = inTime((async (): Promise<CityAt | undefined> => {
     if (missingThisSession.has('my_city_at')) return ownRow();
     try {
@@ -1682,42 +1816,37 @@ export async function fetchRemote(me: ID): Promise<LoadedData> {
   })());
   // Streaks of 3 days or more that may still be running (migration 134), for
   // the flame beside names: only the number and its last day ever come.
-  const streaksLoad = fetchStreaks();
+  const streaksLoad = light ? Promise.resolve(undefined) : fetchStreaks();
   // Your own rating check (migration 241): the number you gave while it waits, which only you see.
   const ownCheckLoad = fetchOwnRatingCheck(me);
   // Comments your Hidden words hid on what you posted (migration 117), read before any comment is mapped.
   const commentHolds = refreshHeld(me);
   // Messages your Hidden words hid (migration 117), newest first: none on a database without them.
-  const heldLoad = db.from('message_word_holds').select('message_id').order('held_at', { ascending: false }).limit(1000)
+  const readHeld = () => db.from('message_word_holds').select('message_id').order('held_at', { ascending: false }).limit(1000)
     .then(({ data, error }) => (error ? [] : ((data ?? []) as { message_id: string }[]).map((r) => r.message_id)), () => [] as string[]);
-  const [profiles, posts, storiesTry, follows, requests, convs, qs, cqs, creqs, notes, ustate, tipRows, hiddenRows, applicationRows, sessionRows, pollRows, myPollVotes, hitRows, prefRows, activityRows, hitInviteRows] = await Promise.all([
-    // Every profile, in chunks, so nobody is left out past the first 1,000:
-    // the named columns, never anyone's town position (see PROFILE_COLUMNS).
-    // A database older than one of them is read whole, as before.
-    (async () => {
-      const named = await allRows<ProfileRow>((from, to) => db.from('profiles').select(PROFILE_COLUMNS).order('created_at', { ascending: true }).order('id').range(from, to));
-      return missingColumn(named.error) ? allRows<ProfileRow>((from, to) => db.from('profiles').select('*').order('created_at', { ascending: true }).order('id').range(from, to)) : named;
-    })(),
+  // Your own row on its own: the first page never waits for the list of everybody to know who you are.
+  const ownRowLoad = db.from('profiles').select(PROFILE_COLUMNS).eq('id', me).maybeSingle();
+  // The first page's own questions before the big ones, so they are answered first where the server takes them in turn.
+  const smallLoad = Promise.all([
     db.from('posts').select(POST_SELECT).order('created_at', { ascending: false }).limit(POST_PAGE),
+    // Hits still ahead (or just started), with who is in, and yours further on.
+    fetchOpenHits(me),
     storiesFull,
     // Only the follows that involve you: who you follow, and who follows you.
     allRows<Edge>((from, to) => db.from('follows').select('follower_id, following_id').or(`follower_id.eq.${me},following_id.eq.${me}`).order('follower_id').order('following_id').range(from, to)),
     // Only the ones that involve you come back; a database without the table yet just gives none.
     db.from('follow_requests').select('requester_id, target_id, created_at'),
-    chatsLoad,
     // Threads and coach questions, each with its own newest replies (all of
     // them load when the thread is opened), so no app-wide cap cuts replies off.
-    newestThreads().limit(FIRST_THREADS),
+    newestThreads().limit(light || how.first ? LIGHT_THREADS : FIRST_THREADS),
     db.from('coach_questions').select('*, coach_replies(*)').order('created_at', { ascending: false }).limit(FIRST_COACH_QUESTIONS)
       .order('created_at', { referencedTable: 'coach_replies', ascending: false })
       .limit(100, { referencedTable: 'coach_replies' }),
     db.from('coaching_requests').select('*').order('created_at', { ascending: false }),
     // The last month of notifications, so the screen can show this week and the weeks before it.
-    db.from('notifications').select('*').gte('created_at', new Date(Date.now() - 31 * 86_400_000).toISOString()).order('created_at', { ascending: false }).limit(FIRST_NOTES),
+    db.from('notifications').select('*').gte('created_at', roundly(Date.now() - 31 * 86_400_000)).order('created_at', { ascending: false }).limit(FIRST_NOTES),
     db.from('user_state').select('*').eq('user_id', me).maybeSingle(),
     db.from('tips').select('*').order('created_at', { ascending: false }).limit(300),
-    // Messages you deleted for yourself; a database without the table yet just gives none.
-    myHiddenMessages(me),
     // Your own coach application, so the form can show where it stands.
     db.from('coach_applications').select('*').eq('user_id', me).order('created_at', { ascending: false }).limit(3),
     // Your practice log for the last year and a bit: enough for streaks and totals.
@@ -1725,18 +1854,44 @@ export async function fetchRemote(me: ID): Promise<LoadedData> {
     // Polls and your own votes in them, asked for on their own so a database without them (migration 41) loses nothing else.
     db.from('polls').select('question_id, options, counts').order('created_at', { ascending: false }).limit(300),
     db.from('poll_votes').select('question_id, option').eq('user_id', me),
-    // Hits still ahead (or just started), with who is in.
-    db.from('hit_requests').select('*, hit_joins(user_id)').eq('cancelled', false).gte('starts_at', new Date(Date.now() - 3_600_000).toISOString()).order('starts_at', { ascending: true }).limit(HITS_CAP),
-    // Which chats you muted: only your own rows come back (migration 54; none without it).
-    db.from('conversation_prefs').select('*'),
     // Tennis sessions your tracker picked up (migration 58; none without it).
     activitiesQuery(me),
     // Who was invited to the invite-first hits you can see (migration 76; none without it).
     hitInvitesQuery(),
+    ownRowLoad,
   ]);
+  // Every profile, in chunks, so nobody is left out past the first 1,000:
+  // the named columns, never anyone's town position (see PROFILE_COLUMNS).
+  // A database older than one of them is read whole, as before.
+  const everyone = light ? null : (async () => {
+    const page = (columns: string) => (from: number, to: number) => db.from('profiles').select(columns).order('created_at', { ascending: true }).order('id').range(from, to);
+    const about = (await lastSizes()).people;
+    const named = await allRowsAtOnce<ProfileRow>(page(PROFILE_COLUMNS), about);
+    const got = missingColumn(named.error) ? await allRowsAtOnce<ProfileRow>(page('*'), about) : named;
+    if (got.error) throw got.error;
+    keepSizes({ people: got.data.length });
+    return got.data;
+  })();
+  // (Waited for below, after the small ones: failing before then is not a failure nobody heard.)
+  let everyoneIn = false;
+  everyone?.then(() => { everyoneIn = true; }, () => undefined);
+  // Who is private, suspended or up for a hit now, and whoever joined since: a refresh's part of the list of everybody.
+  const standingLoad = light ? db.from('profiles').select('id, is_private, suspended_at, open_to_hit_until')
+    .or(`is_private.is.true,suspended_at.not.is.null,open_to_hit_until.gt.${roundly(Date.now())}`).order('id').range(0, 999) : null;
+  const joinedLoad = light ? db.from('profiles').select(PROFILE_COLUMNS).gt('created_at', light.since).order('created_at').limit(500) : null;
+  const chatsLoad = light ? null : Promise.all([
+    readChats(),
+    // Messages you deleted for yourself; a database without the table yet just gives none.
+    myHiddenMessages(me),
+    // Which chats you muted: only your own rows come back (migration 54; none without it).
+    db.from('conversation_prefs').select('*'),
+    readHeld(),
+  ]);
+  chatsLoad?.catch(() => undefined);
+  const threadsLeft = how.first && !light ? newestThreads().range(LIGHT_THREADS, FIRST_THREADS - 1).then((read) => read, () => null) : null;
+  const [posts, hitsRead, storiesTry, follows, requests, qs, cqs, creqs, notes, ustate, tipRows, applicationRows, sessionRows, pollRows, myPollVotes, activityRows, hitInviteRows, ownRead] = await smallLoad;
   const coaching = await coachingLoad;
   // (A part that could not be read is undefined from here on; see LoadedData.)
-  const chatRows = partOf<ConversationRow>(convs);
   const threadRows = partOf<QuestionRow & { answers?: AnswerRow[] }>(qs);
   const coachThreadRows = partOf<CoachQuestionRow & { coach_replies?: CoachReplyRow[] }>(cqs);
   const requestRows = partOf<{ requester_id: string; target_id: string; created_at: string }>(requests);
@@ -1745,7 +1900,6 @@ export async function fetchRemote(me: ID): Promise<LoadedData> {
   const tipList = partOf<TipRow>(tipRows);
   const applications = partOf<CoachApplicationRow>(applicationRows);
   const logRows = partOf<SessionRow>(sessionRows);
-  const openHits = partOf<HitRow>(hitRows);
   const workouts = partOf<ActivityRow>(activityRows);
   const tagsReady = await tagsProbe;
   const blockedMeIds = await blockedMeLoad;
@@ -1761,39 +1915,18 @@ export async function fetchRemote(me: ID): Promise<LoadedData> {
   const answerRows = questionRows.flatMap((q) => q.answers ?? []).sort(byTime);
   let coachQuestionRows = coachThreadRows ?? [];
   // A coach answers the ones nobody has: any older than the newest page are asked for on their own, so they are seen and counted.
-  if (coachQuestionRows.length === FIRST_COACH_QUESTIONS && (profiles.data as ProfileRow[]).find((row) => row.id === me)?.is_coach) {
+  if (coachQuestionRows.length === FIRST_COACH_QUESTIONS && (ownRead.data as ProfileRow | null)?.is_coach) {
     const before = coachQuestionRows[coachQuestionRows.length - 1].created_at;
     const waiting = await allRows<CoachQuestionRow & { coach_replies?: CoachReplyRow[] }>((from, to) => db.from('coach_questions').select('*, coach_replies(*)').is('coach_replies', null)
       .eq('resolved', false).lt('created_at', before).order('created_at', { ascending: false }).order('id').range(from, to), 2000);
     coachQuestionRows = [...coachQuestionRows, ...waiting.data];
   }
   const replyRows = coachQuestionRows.flatMap((q) => q.coach_replies ?? []).sort(byTime);
-  if (convs.error) console.warn('[remote] messages tables missing; run the pending migrations', convs.error.message);
-  const hidden = new Set(hiddenRows.data.map((r) => r.message_id));
-  const convRows = chatRows ?? [];
-  const messageRows = convRows.flatMap((c) => c.messages ?? []).filter((m) => !hidden.has(m.id)).sort(byTime);
-  const heldMessages = new Set(await heldLoad);
-  const listed = toConversations(me, convRows, messageRows, toMutes(prefRows.error ? [] : prefRows.data), heldMessages);
-  const dm = heldMessages.size ? { ...listed, messages: listed.messages.map((m) => (heldMessages.has(m.id) && m.senderId !== me ? { ...m, hiddenByWords: true } : m)) } : listed;
   if (requests.error) console.warn('[remote] follow requests table missing; run the pending migrations', requests.error.message);
   const stories = storiesTry.error && storiesTry.status !== 0 ? await storiesPlain() : storiesTry;
   if (storiesTry.error) console.warn('[remote] hit likes/comments tables missing; run the pending migrations', storiesTry.error.message);
-  for (const result of [profiles, posts, stories, follows]) if (result.error) throw result.error;
+  for (const result of [posts, stories, follows]) if (result.error) throw result.error;
   await commentHolds;
-
-  // A database without its own follow counts (migration 22) needs every
-  // follow to count them, as the app used to: fetch them all in that case.
-  const profileRows = profiles.data as ProfileRow[];
-  const keepsCounts = profileRows.length > 0 && typeof profileRows[0].followers_count === 'number';
-  const edges = keepsCounts
-    ? follows.data
-    : (await allRows<Edge>((from, to) => db.from('follows').select('follower_id, following_id').order('follower_id').order('following_id').range(from, to))).data;
-  const followers = new Map<string, number>();
-  const following = new Map<string, number>();
-  for (const edge of edges) {
-    followers.set(edge.following_id, (followers.get(edge.following_id) ?? 0) + 1);
-    following.set(edge.follower_id, (following.get(edge.follower_id) ?? 0) + 1);
-  }
 
   // A post or Instant an admin took down comes only to its author and to
   // admins (the database decides), marked: the feeds leave it out, and its
@@ -1801,12 +1934,7 @@ export async function fetchRemote(me: ID): Promise<LoadedData> {
   const postRows = (posts.data ?? []) as FullPostRow[];
   await wholeCounts(postRows, me);
   const storyRows = (stories.data ?? []) as StoryRow[];
-  // Your own age: from your settings row, the only place it is since
-  // migration 64; before that, from your profile row like everyone's.
   const ownState = (ustate.data ?? null) as UserStateRow | null;
-  const ownAge = ownState?.age_group ?? profileRows.find((row) => row.id === me)?.age_group ?? null;
-  // Which database this is: a profile row has an age_group column only before 64.
-  const agesOnProfiles = profileRows.some((row) => 'age_group' in row);
   // A new Apple or Google account has no settings row until its age check,
   // so whether the database has "Let people find me from their contacts"
   // (migration 89) is asked on its own: the switch shows from the first visit.
@@ -1814,7 +1942,7 @@ export async function fetchRemote(me: ID): Promise<LoadedData> {
   const hasColumn = (column: string) => db.from('user_state').select(column).limit(0).then(({ error }) => !error, () => false);
   const [contactsFindableReady, alertSwitchesReady] = ustate.data || ustate.error ? [false, false]
     : await Promise.all([hasColumn('contacts_findable'), hasColumn('push_joined')]);
-  const hitList = openHits && await withGroups(await withMyHits(openHits.map(toHit), me));
+  const hitList = hitsRead.rows && await hitsRead.hits();
   // Tournament plans (where and when someone will play) are only for
   // themselves and friends who follow each other, whoever they are. Since
   // migration 123 they live in each owner's settings row: yours comes with
@@ -1830,24 +1958,54 @@ export async function fetchRemote(me: ID): Promise<LoadedData> {
   const ownPlans = Array.isArray(ownState?.private_profile?.tournaments) ? tournamentsOf(ownState!.private_profile!.tournaments) : undefined;
   const plansFor = (row: ProfileRow): TournamentEntry[] => {
     if (row.id === me) return ownPlans ?? plans?.get(me) ?? tournamentsOf(row.profile?.tournaments);
+    // (A refresh asks for nobody's plans: whoever is here keeps the ones they have, mergeRemote.)
+    if (light) return [];
     if (plans) return plans.get(row.id) ?? [];
     return iFollow.has(row.id) && followMe.has(row.id) ? tournamentsOf(row.profile?.tournaments) : [];
   };
   const withPlans = (row: ProfileRow): ProfileRow => ({ ...row, profile: { ...(row.profile ?? {}), tournaments: plansFor(row) } });
-  const loaded: LoadedData = {
-    agesOnProfiles,
+  /** The follows, who they make up, and the people with them counted: from the rows of everybody, or of only the people named. */
+  const withPeople = async (profileRows: ProfileRow[]): Promise<Pick<LoadedData, 'users' | 'followingIds' | 'followEdges' | 'agesOnProfiles'>> => {
+    // A database without its own follow counts (migration 22) needs every
+    // follow to count them, as the app used to: fetch them all in that case.
+    const keepsCounts = profileRows.length > 0 && typeof profileRows[0].followers_count === 'number';
+    const edges = keepsCounts
+      ? follows.data
+      : (await allRows<Edge>((from, to) => db.from('follows').select('follower_id, following_id').order('follower_id').order('following_id').range(from, to))).data;
+    const followers = new Map<string, number>();
+    const following = new Map<string, number>();
+    for (const edge of edges) {
+      followers.set(edge.following_id, (followers.get(edge.following_id) ?? 0) + 1);
+      following.set(edge.follower_id, (following.get(edge.follower_id) ?? 0) + 1);
+    }
+    // Your own age: from your settings row, the only place it is since
+    // migration 64; before that, from your profile row like everyone's.
+    const ownAge = ownState?.age_group ?? profileRows.find((row) => row.id === me)?.age_group ?? null;
+    return {
+      // Which database this is: a profile row has an age_group column only before 64.
+      agesOnProfiles: profileRows.some((row) => 'age_group' in row),
+      // Your own "up for a hit" when it is kept privately (migration 78: not a known adult) comes from your settings row.
+      // And how far you'd like to go for a hit (migration 120), kept only in that row too.
+      // Nobody else's town position is read (PROFILE_COLUMNS); yours comes on its own (cityLoad).
+      users: profileRows.map((row) => {
+        const user = withStreak(toUser(withPlans(row.id === me
+          ? { ...row, ...(ownCity ?? {}), age_group: ownAge, open_to_hit_until: row.open_to_hit_until ?? ownState?.open_to_hit_until ?? null, open_to_hit_miles: ownState?.open_to_hit_miles ?? null }
+          : { ...row, city_lat: null, city_lng: null }), followers.get(row.id) ?? 0, following.get(row.id) ?? 0), streaks);
+        if (row.id !== me) return user;
+        // Skipped the birthday (migration 162): the app does not ask again, on any phone.
+        // And your own rating while it waits for its check (migration 241).
+        return withOwnCheck(ownState?.age_skipped_at ? { ...user, birthdaySkipped: true } : user, ownCheck);
+      }),
+      followingIds: edges.filter((e) => e.follower_id === me).map((e) => e.following_id),
+      followEdges: edges.map((e) => ({ followerId: e.follower_id, followingId: e.following_id })),
+    };
+  };
+  const byThread = under(answerRows, (a) => a.question_id);
+  // All but the people and the chats: the same for the first page and for the whole load after it, so what is on screen
+  // already is not drawn again when the rest lands.
+  const small = {
     ...(contactsFindableReady ? { contactsFindableReady: true } : {}),
     ...(alertSwitchesReady ? { alertSwitchesReady: true } : {}),
-    // Your own "up for a hit" when it is kept privately (migration 78: not a known adult) comes from your settings row.
-    // And how far you'd like to go for a hit (migration 120), kept only in that row too.
-    // Nobody else's town position is read (PROFILE_COLUMNS); yours comes on its own (cityLoad).
-    users: profileRows.map(withPlans).map((row) => withStreak(toUser(row.id === me
-      ? { ...row, ...(ownCity ?? {}), age_group: ownAge, open_to_hit_until: row.open_to_hit_until ?? ownState?.open_to_hit_until ?? null, open_to_hit_miles: ownState?.open_to_hit_miles ?? null }
-      : { ...row, city_lat: null, city_lng: null }, followers.get(row.id) ?? 0, following.get(row.id) ?? 0), streaks))
-      // Skipped the birthday (migration 162): the app does not ask again, on any phone.
-      .map((u) => (u.id === me && ownState?.age_skipped_at ? { ...u, birthdaySkipped: true } : u))
-      // Your own rating while it waits for its check (migration 241).
-      .map((u) => (u.id === me ? withOwnCheck(u, ownCheck) : u)),
     posts: postRows.map(toPost),
     comments: [
       ...postRows.flatMap((row) => (row.comments ?? []).map(toComment)),
@@ -1855,15 +2013,10 @@ export async function fetchRemote(me: ID): Promise<LoadedData> {
     ],
     stories: storyRows.map(toStory),
     ...(stories === storiesTry ? null : { storyCommentsMissed: true as const }),
-    followingIds: edges.filter((e) => e.follower_id === me).map((e) => e.following_id),
-    followEdges: edges.map((e) => ({ followerId: e.follower_id, followingId: e.following_id })),
     savedPostIds: postRows.filter((row) => (row.post_saves ?? []).some((s) => s.user_id === me)).map((row) => row.id),
     followRequests: requestRows?.map((r) => ({ fromId: r.requester_id, toId: r.target_id, createdAt: r.created_at })),
-    conversations: chatRows && dm.conversations,
-    messages: chatRows && dm.messages,
-    ...(!partOf(prefRows) || !partOf(hiddenRows) ? { chatsPartial: true } : {}),
-    ...(!partOf(pollRows) || !partOf(myPollVotes) ? { pollsMissed: true } : {}),
-    questions: threadRows && withPolls(questionRows.map((r) => toQuestion(r, answerRows)), (pollRows.data ?? []) as PollRow[], (myPollVotes.data ?? []) as { question_id: string; option: number }[]),
+    ...(!partOf(pollRows) || !partOf(myPollVotes) ? { pollsMissed: true as const } : {}),
+    questions: threadRows && withPolls(questionRows.map((r) => toQuestion(r, byThread.get(r.id) ?? [])), (pollRows.data ?? []) as PollRow[], (myPollVotes.data ?? []) as { question_id: string; option: number }[]),
     answers: threadRows && answerRows.map(toAnswer),
     coachQuestions: coachThreadRows && coachQuestionRows.map((r) => toCoachQuestion(r, replyRows)),
     coachReplies: coachThreadRows && replyRows.map(toCoachReply),
@@ -1876,10 +2029,81 @@ export async function fetchRemote(me: ID): Promise<LoadedData> {
     hitRequests: hitList && withInvites(hitList, hitInviteRows.error ? null : (hitInviteRows.data as { hit_id: string; user_id: string }[])),
     activities: workouts?.map(toActivity),
     ...(tagsReady === null ? {} : { sessionTagsReady: tagsReady }),
-    hiddenMessageIds: [...hidden],
     ...(blockedMeIds ? { blockedMeIds } : {}),
     ...(ustate.error ? { userStateFailed: true } : {}),
     ...coaching,
+  };
+  const self = (ownRead.data as unknown as ProfileRow | null) ?? null;
+  const shownIn = () => peopleIn({ posts: postRows, stories: storyRows, hits: small.hitRequests ?? [], notes: noteRows ?? [], threads: questionRows, asks: requestRows ?? [], coaches: small.coaches ?? [], coachThreads: coachQuestionRows, bookings: bookingRows ?? [] });
+  if (light) {
+    // Whoever is new here comes before what they did shows; the rest are here already, as they were last read.
+    const joined = ((joinedLoad && (await joinedLoad).data) ?? []) as unknown as ProfileRow[];
+    const have = new Set([me, ...joined.map((r) => r.id)]);
+    const shown = shownIn().filter((id) => !have.has(id));
+    const strangers = shown.filter((id) => !light.known.has(id));
+    const met = strangers.length ? await peopleByName(strangers).catch(() => [] as ProfileRow[]) : [];
+    const standing = standingLoad && await standingLoad;
+    return {
+      ...small, ...(await withPeople([...(self ? [self] : []), ...joined, ...met])), peoplePartial: true, peopleShown: shown.filter((id) => light.known.has(id)),
+      // (All of them or nothing: past a page of them, who is not in it says nothing.)
+      ...(standing && !standing.error && (standing.data ?? []).length < 1000 ? { standing: new Map((standing.data as { id: string; is_private: boolean | null; suspended_at: string | null; open_to_hit_until: string | null }[])
+        .map((r) => [r.id, { isPrivate: !!r.is_private, suspended: !!r.suspended_at, openToHitUntil: r.open_to_hit_until ?? undefined }])) } : {}),
+    };
+  }
+  // (Everybody made into players once, though the first part had them too: with a few thousand that is work to see.)
+  let made: { rows: ProfileRow[]; people: ReturnType<typeof withPeople> } | null = null;
+  const peopleOf = (rows: ProfileRow[]) => {
+    if (made?.rows !== rows) made = { rows, people: withPeople(rows) };
+    return made.people;
+  };
+  let whole = false;
+  let shown: Promise<void> | undefined;
+  if (how.first && self) {
+    void (async () => {
+      const never = () => new Promise<never>(() => undefined);
+      const all = everyone!.then((rows) => ({ rows, some: false }), never);
+      // Whichever is in first: everybody, or just the people the first page is about.
+      const { rows, some } = await (everyoneIn ? all : Promise.race([
+        all,
+        peopleByName(shownIn().filter((id) => id !== me)).then((got) => ({ rows: [self, ...got], some: true }), never),
+      ]));
+      const people = await peopleOf(rows);
+      if (!whole) shown = how.first!({ ...small, ...people, ...(some ? { peoplePartial: true as const } : {}) }).catch(() => undefined);
+    })().catch(() => undefined);
+  }
+  const [profileRows, [convs, hiddenRows, prefRows, heldIds]] = await Promise.all([everyone!, chatsLoad!]);
+  whole = true;
+  await shown;
+  const chatRows = partOf<ConversationRow>(convs);
+  if (convs.error) console.warn('[remote] messages tables missing; run the pending migrations', convs.error.message);
+  const hidden = new Set(hiddenRows.data.map((r) => r.message_id));
+  const convRows = chatRows ?? [];
+  const messageRows = convRows.flatMap((c) => c.messages ?? []).filter((m) => !hidden.has(m.id)).sort(byTime);
+  const heldMessages = new Set(heldIds);
+  // The rest of the threads, after the ones the first page had. Not read, they are all left out, as any part is.
+  const older = threadsLeft && threadRows ? await threadsLeft : null;
+  const olderRows = older ? partOf<QuestionRow & { answers?: AnswerRow[] }>(older) : undefined;
+  const olderThreads = (() => {
+    if (!threadsLeft || !threadRows) return null;
+    if (!olderRows) return { questions: undefined, answers: undefined };
+    // (One posted between the two questions moves the last of the first ones into these: once is enough.)
+    const had = new Set(questionRows.map((q) => q.id));
+    const rows = olderRows.filter((q) => !had.has(q.id));
+    const replies = rows.flatMap((q) => q.answers ?? []).sort(byTime);
+    const byOlder = under(replies, (a) => a.question_id);
+    return {
+      questions: [...small.questions!, ...withPolls(rows.map((r) => toQuestion(r, byOlder.get(r.id) ?? [])), (pollRows.data ?? []) as PollRow[], (myPollVotes.data ?? []) as { question_id: string; option: number }[])],
+      answers: [...replies.map(toAnswer), ...small.answers!].sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0)),
+    };
+  })();
+  const listed = toConversations(me, convRows, messageRows, toMutes(prefRows.error ? [] : prefRows.data), heldMessages);
+  const dm = heldMessages.size ? { ...listed, messages: listed.messages.map((m) => (heldMessages.has(m.id) && m.senderId !== me ? { ...m, hiddenByWords: true } : m)) } : listed;
+  const loaded: LoadedData = {
+    ...small, ...olderThreads, ...(await peopleOf(profileRows)),
+    conversations: chatRows && dm.conversations,
+    messages: chatRows && dm.messages,
+    ...(!partOf(prefRows) || !partOf(hiddenRows) ? { chatsPartial: true } : {}),
+    hiddenMessageIds: [...hidden],
   };
   // Your own profile missing from the list: asked for on its own before the
   // app ever takes you for a new account (see ownProfileRow).
@@ -3023,18 +3247,18 @@ export const remote = {
    */
   async fetchPeople(me: ID, userIds: ID[]): Promise<User[]> {
     const ids = [...new Set(userIds)].filter((id) => UUID_RE.test(id) && id !== me);
-    const people: User[] = [];
-    for (let i = 0; i < ids.length; i += 100) {
-      const some = [me, ...ids.slice(i, i + 100)];
+    // A hundred to a question, side by side.
+    const parts = await Promise.all(Array.from({ length: Math.ceil(ids.length / 100) }, async (_, i) => {
+      const some = [me, ...ids.slice(i * 100, i * 100 + 100)];
       const named = await need().from('profiles').select(PROFILE_COLUMNS).in('id', some);
       const { data, error } = missingColumn(named.error) ? await need().from('profiles').select('*').in('id', some) : named;
       if (error) throw error;
       const rows = (data ?? []) as unknown as ProfileRow[];
       if (!rows.some((row) => row.id === me)) throw new Error('Couldn’t check who that is just now.');
       // As in the opening load: nobody else's town position, and no tournament plans (only friends who follow each other see those, and the next load brings them).
-      people.push(...rows.filter((row) => row.id !== me).map((row) => toUser({ ...row, city_lat: null, city_lng: null, profile: { ...(row.profile ?? {}), tournaments: [] } }, 0, 0)));
-    }
-    return people;
+      return rows.filter((row) => row.id !== me).map((row) => toUser({ ...row, city_lat: null, city_lng: null, profile: { ...(row.profile ?? {}), tournaments: [] } }, 0, 0));
+    }));
+    return parts.flat();
   },
 
   /** One conversation with its messages — for one that just started on another phone. Null when it cannot be had, for whatever reason. */
@@ -4575,10 +4799,9 @@ export const remote = {
     return (data as unknown[]).map((t) => /^(?:post|hit|hit-request|question|answer|comment|coach-question|coach-reply|tip|coach-review|court-note|group):(.+)$/.exec(String(t))?.[1]).filter((id): id is string => !!id);
   },
   async fetchHits(me?: ID | null): Promise<HitRequest[] | null> {
-    const { data, error } = await need().from('hit_requests').select('*, hit_joins(user_id)').eq('cancelled', false)
-      .gte('starts_at', new Date(Date.now() - 3_600_000).toISOString()).order('starts_at', { ascending: true }).limit(HITS_CAP);
-    if (error) { fail('hits')(error); return null; }
-    const hits = await withGroups(await withMyHits((data as HitRow[]).map(toHit), me));
+    const open = await fetchOpenHits(me);
+    if (open.error) { fail('hits')(open.error); return null; }
+    const hits = await open.hits();
     if (!hits.some((h) => h.audience)) return hits;
     const invites = await hitInvitesQuery();
     return withInvites(hits, invites.error ? null : (invites.data as { hit_id: string; user_id: string }[]));
@@ -4592,14 +4815,16 @@ export const remote = {
   async fetchMyRecentHits(me: ID): Promise<HitRequest[]> {
     if (!UUID_RE.test(me)) return [];
     const db = need();
-    const since = new Date(Date.now() - 2 * 86_400_000).toISOString();
-    // A hit can be joined up to 30 days before it starts (migration 43's rule for posting one).
-    const joined = await db.from('hit_joins').select('hit_id').eq('user_id', me).gte('created_at', new Date(Date.now() - 32 * 86_400_000).toISOString()).limit(100);
-    const ids = ((joined.data ?? []) as { hit_id: string }[]).map((r) => r.hit_id).filter((id) => UUID_RE.test(id));
-    const base = db.from('hit_requests').select('*, hit_joins(user_id)').gte('starts_at', since).lte('starts_at', new Date().toISOString());
-    const { data, error } = await (ids.length ? base.or(`author_id.eq.${me},id.in.(${ids.join(',')})`) : base.eq('author_id', me)).order('starts_at', { ascending: false }).limit(20);
-    if (error) return [];
-    return (data as HitRow[]).map(toHit);
+    const since = roundly(Date.now() - 2 * 86_400_000);
+    // Yours and the ones you joined side by side, each found by who you are; the few that have not begun are left out here.
+    const [posted, joined] = await Promise.all([
+      db.from('hit_requests').select('*, hit_joins(user_id)').eq('author_id', me).gte('starts_at', since).order('starts_at', { ascending: true }).limit(50),
+      db.from('hit_joins').select('hit:hit_requests!inner(*, hit_joins(user_id))').eq('user_id', me).gte('hit.starts_at', since).limit(100),
+    ]);
+    if (posted.error || joined.error) return [];
+    const rows = [...(posted.data as HitRow[]), ...(joined.data ?? []).flatMap((r) => { const { hit } = r as unknown as { hit: HitRow | null }; return hit ? [hit] : []; })];
+    return [...new Map(rows.map((r) => [r.id, toHit(r)])).values()]
+      .filter((h) => Date.parse(h.startsAt) <= Date.now()).sort((a, b) => b.startsAt.localeCompare(a.startsAt)).slice(0, 20);
   },
   /** Your hits of one year that have begun, posted or joined, for Your year in tennis. Empty when they could not be read. */
   async fetchMyHitsOf(me: ID, year: number): Promise<HitRequest[]> {
@@ -4615,14 +4840,14 @@ export const remote = {
     if (mine.error || joined.error) fail('your hits this year')(mine.error ?? joined.error);
     return [...new Map([...mine.data, ...joined.data].map((r) => [r.id, toHit(r)])).values()];
   },
-  /** A hit posted, changed, joined or left anywhere (migration 53): the caller asks for the list again. Also once on connecting, to catch up. */
-  onHits(changed: () => void): () => void {
+  /** A hit posted, changed, joined or left anywhere (migration 53): the caller asks for the list again. Also on connecting, to catch up (`listening`: the changes are coming now). */
+  onHits(tell: { changed: () => void; connected: () => void; listening: () => void }): () => void {
     const db = need();
     const channel = db.channel('hits-live')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'hit_requests' }, () => changed())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'hit_joins' }, () => changed())
-      .on('system', {}, (said) => { if (listeningNow(said)) changed(); })
-      .subscribe((status) => { if (status === 'SUBSCRIBED') changed(); });
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'hit_requests' }, () => tell.changed())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'hit_joins' }, () => tell.changed())
+      .on('system', {}, (said) => { if (listeningNow(said)) tell.listening(); })
+      .subscribe((status) => { if (status === 'SUBSCRIBED') tell.connected(); });
     return () => { void db.removeChannel(channel); };
   },
 

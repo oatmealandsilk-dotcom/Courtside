@@ -556,6 +556,13 @@ interface AppState extends Bootstrap, CourtLifeState, FeedGroupsState, LiveSessi
   /** The saved copy from last time is on screen (see data/snapshot) while the fresh load is on its way. */
   snapshotShown: boolean;
   /**
+   * The newest posts, hits, threads and your own lists are the server's, this run: a load is in, or its first part is while
+   * the chats and the list of every player are still coming (remote's LoadHow.first). `remoteLoaded` still means all of it.
+   */
+  freshShown: boolean;
+  /** Only that first part is up, on a device with no saved copy: your chats and most of the players are not here yet, which is not the same as none. */
+  restComing: boolean;
+  /**
    * Which terms the signed-in account has agreed to: a version, null when it
    * has agreed to none, or undefined while that is not known yet (so nobody
    * is sent to agree before their account has even been read).
@@ -859,6 +866,25 @@ const PARTS_AGAIN_MS = 2500;
  * is not fetched again for that (the feed and Community deal afresh by themselves after the same ten minutes away).
  */
 const LOAD_KEPT_MS = 10 * 60_000;
+/** The first part of a load waits this long for the rest when a saved copy is on screen: landing together, they are drawn once. */
+const FIRST_HOLD_MS = 700;
+/** And with no copy, the rest waits for the page it put up to be drawn, this long at most (untilQuiet). */
+const FIRST_DRAWN_MS = 1500;
+/** Until the phone has caught up with what was just put on screen: two short waits in a row that were not held up, or `most`. */
+async function untilQuiet(most: number): Promise<void> {
+  const end = Date.now() + most;
+  for (let calm = 0; calm < 2 && Date.now() < end;) {
+    const at = Date.now();
+    await new Promise((r) => { setTimeout(r, 40); });
+    calm = Date.now() - at < 65 ? calm + 1 : 0;
+  }
+}
+/** A refresh reads what may have changed (remote's LoadHow.light); once all of it was last read this long ago, that follows too, by itself. */
+const WHOLE_AGAIN_MS = 60 * 60_000;
+/** What was read this short a while ago is not read again only because the live connection has come up: what came between is asked for once, as its word starts coming. */
+const JUST_READ_MS = 10_000;
+/** How long after connecting that word is waited for before catching up without it. */
+const LISTENING_MS = 3000;
 /** The lists an opening load brings that can each be missing (LoadedData): with all of them in it, it is a whole one. */
 const LOAD_LISTS = ['followRequests', 'conversations', 'messages', 'questions', 'answers', 'coachQuestions', 'coachReplies', 'coachingRequests', 'notifications', 'tips', 'coachApplications', 'coaches', 'coachReviews', 'coachResults', 'sessions', 'hitRequests'] as const;
 /** The saved copy is not written again for a glance away ('inactive') this soon after the last time (keepCopy). */
@@ -904,7 +930,7 @@ function withoutUnsent(prev: AppState): Pick<AppState, 'conversations' | 'messag
 
 function signedOut(prev: AppState): AppState {
   return {
-    ...prev, ...withoutUnsent(prev), currentUserId: null, onboardingComplete: false, healthIsReal: false, healthHistory: [], detectedActivities: [],
+    ...prev, ...withoutUnsent(prev), currentUserId: null, freshShown: false, restComing: false, onboardingComplete: false, healthIsReal: false, healthHistory: [], detectedActivities: [],
     // Friends' pins on the map go too: the next account never sees the last one's friends (Oct 28 review).
     ...emptyCourtLife, ...emptyFeedGroups, ...emptyLiveSession, lastSeen: {}, lastSeenLoaded: false, hitNotes: {}, sessionTags: [], partnerStreaks: null, newOnCourtside: null, townPlayers: null, cityBoards: {}, cityPages: {}, reviewRequests: null, reviewsOff: false, reviewsFailed: false,
     mapVisibility: isSupabaseConfigured ? undefined : prev.mapVisibility, teenMap: isSupabaseConfigured ? 'off' : prev.teenMap,
@@ -2084,6 +2110,32 @@ function addPeople(prev: AppState, got: User[]): AppState {
   return fresh.length ? { ...prev, users: [...prev.users, ...fresh] } : prev;
 }
 
+/** Someone read again without the parts a refresh does not ask for (their streak; anyone's plans but yours): those stay as they were here. */
+const readAgain = (now: User, was: User | undefined, me: ID): User => (!was ? now : {
+  ...now, streak: now.streak ?? was.streak,
+  ...(now.id === me || !was.profile.tournaments?.length ? {} : { profile: { ...now.profile, tournaments: was.profile.tournaments } }),
+});
+/**
+ * Some of the players just read, laid into the ones here in their own places; the rest stay. `standing`: who is private,
+ * suspended or up for a hit now, of everybody, so nobody who has gone private or been suspended is shown as before.
+ */
+function withSomePeople(here: User[], got: User[], me: ID, again: boolean, standing: LoadedData['standing']): User[] {
+  const fresh = new Map(got.map((u) => [u.id, u]));
+  const known = new Set(here.map((u) => u.id));
+  const now = Date.now();
+  const kept = here.map((u) => {
+    const read = fresh.get(u.id);
+    if (read) return again ? readAgain(read, u, me) : read;
+    if (!standing || u.id === me || !UUID.test(u.id)) return u;
+    const stands = standing.get(u.id);
+    const up = stands?.openToHitUntil;
+    const wasUp = u.openToHitUntil && Date.parse(u.openToHitUntil) > now ? u.openToHitUntil : undefined;
+    if (!!u.isPrivate === !!stands?.isPrivate && !!u.suspended === !!stands?.suspended && wasUp === up) return u;
+    return { ...u, isPrivate: stands?.isPrivate || undefined, suspended: stands?.suspended || undefined, openToHitUntil: up };
+  });
+  return [...kept, ...got.filter((u) => !known.has(u.id))];
+}
+
 /** Everyone something here is by, or with, whose profile this phone does not hold. Never anyone blocked, either way. */
 function unknownPeople(s: AppState): ID[] {
   const known = new Set<ID>([...s.users.map((u) => u.id), ...s.blockedIds, ...s.blockedMeIds]);
@@ -2302,7 +2354,7 @@ const PARTS = {
   courtFollows: 1, courtNow: 1, courtRegulars: 1, courtRings: 1, courtToday: 1, myCourtReviews: 1, followedCourts: 1,
   courtExtras: 1, feedGroups: 1, feedGroupsAsked: 1, feedGroupsOn: 1, feedGroupsLooks: 1, feedGroupInvites: 1,
   feedGroupInvitesLive: 1, feedGroupSentInvites: 1, practiceGroup: 1, groupHours: 1, liveSession: 1,
-  liveSessionRead: 1, yourPosts: 1, ties: 1,
+  liveSessionRead: 1, yourPosts: 1, ties: 1, freshShown: 1, restComing: 1,
 } satisfies Record<keyof AppContextValue, 1>;
 const PART_KEYS = Object.keys(PARTS) as (keyof AppContextValue)[];
 /** What a part says outside <AppProvider>. */
@@ -2555,9 +2607,10 @@ interface SinceLoad { held: Held; touched: ReadonlySet<string>; drafts: Readonly
  * serves the fresh load from the server and the saved copy shown before it
  * (fromSnapshot); `snap` is what that copy put up, so the fresh load can take
  * off anything the server no longer has. `own`: what is here is this very account's (its last load, or its copy), so it
- * may stand in for a part that did not come; the last account's never does.
+ * may stand in for a part that did not come; the last account's never does. `part`: all of it, its first part (the chats
+ * and the rest of the players still to come), or a refresh of what is here (`light`: neither of those is asked for).
  */
-function mergeRemote(prev: AppState, data: LoadedData, me: ID, email: string | null | undefined, snap: Set<string> | null, fromSnapshot: boolean, settingsBase: string | null = null, since: SinceLoad | null = null, own = true): AppState {
+function mergeRemote(prev: AppState, data: LoadedData, me: ID, email: string | null | undefined, snap: Set<string> | null, fromSnapshot: boolean, settingsBase: string | null = null, since: SinceLoad | null = null, own = true, part: 'whole' | 'first' | 'light' = 'whole'): AppState {
     prev = leftBehind(prev, me);
     const remoteUsers = new Set(data.users.map((u) => u.id));
     const remotePosts = new Set(data.posts.map((p) => p.id));
@@ -2594,7 +2647,8 @@ function mergeRemote(prev: AppState, data: LoadedData, me: ID, email: string | n
         return !run || have.has(x.id) || !was.has(x.id) || (run.length >= 100 && x.createdAt <= floor(run)) || author?.(x) === me;
       });
     };
-    let users = [...data.users, ...prev.users.filter((u) => !remoteUsers.has(u.id) && !gone(u.id))];
+    let users = data.peoplePartial ? withSomePeople(prev.users, data.users, me, part === 'light', data.standing)
+      : [...data.users, ...prev.users.filter((u) => !remoteUsers.has(u.id) && !gone(u.id))];
     // What the coach works around is private: it comes from your own
     // settings row and goes back into your profile here, on your phone only.
     const ownConstraints = data.userState?.constraints;
@@ -2661,15 +2715,21 @@ function mergeRemote(prev: AppState, data: LoadedData, me: ID, email: string | n
       comments: [...data.comments, ...leftUnder(prev.comments, held?.comments, data.comments, data.storyCommentsMissed ? data.posts : [...data.posts, ...data.stories], (c) => c.postId, (c) => c.authorId).filter((c) => !remoteComments.has(c.id) && !gone(c.id))],
       stories: [...data.stories, ...left(prev.stories, held?.stories, data.stories).filter((st) => !remoteStories.has(st.id) && !(gone(st.id) && st.createdAt >= storyFloor))],
       followingIds: blockedHere.size ? data.followingIds.filter((id) => !blockedHere.has(id)) : data.followingIds,
-      followEdges: blockedHere.size ? data.followEdges.filter((e) => !blockedHere.has(e.followerId) && !blockedHere.has(e.followingId)) : data.followEdges,
+      followEdges: [
+        ...(blockedHere.size ? data.followEdges.filter((e) => !blockedHere.has(e.followerId) && !blockedHere.has(e.followingId)) : data.followEdges),
+        // A refresh reads only the follows you are in; whom the people you follow follow stays as it is here.
+        ...(part === 'light' ? prev.followEdges.filter((e) => e.followerId !== me && e.followingId !== me) : []),
+      ],
       followRequests: data.followRequests ?? (own ? prev.followRequests : []),
-      // The feed carries on from the oldest post that came with the open.
-      feed: { cursor: oldestOf(data.posts), more: data.posts.length > 0 },
+      // The feed carries on from the oldest post that came with the open. (Or from where it had got to on this load's own
+      // first part: the posts are the same, and the older page it asked for meanwhile is not asked for again.)
+      feed: part === 'whole' && prev.freshShown && !prev.remoteLoaded && prev.currentUserId === me ? prev.feed : { cursor: oldestOf(data.posts), more: data.posts.length > 0 },
       // Your real conversations replace the demo ones once the messages tables exist.
       ...chats,
       // Saved discussions, coaching and notifications take the place of any local copy with the same id.
-      questions: over(threads, left(prev.questions, held?.questions, data.questions, (q) => q.authorId)),
-      answers: over(data.answers, leftUnder(prev.answers, held?.answers, data.answers, data.questions ?? [], (a) => a.questionId, (a) => a.authorId)),
+      // (The first part has only the newest of the threads: the copy's older ones wait for the rest to say.)
+      questions: over(threads, left(prev.questions, held?.questions, data.questions, (q) => q.authorId), part !== 'first'),
+      answers: over(data.answers, leftUnder(prev.answers, held?.answers, data.answers, data.questions ?? [], (a) => a.questionId, (a) => a.authorId), part !== 'first'),
       coachQuestions: over(data.coachQuestions, left(prev.coachQuestions, held?.coachQuestions, data.coachQuestions, (q) => q.authorId)),
       coachReplies: over(data.coachReplies, leftUnder(prev.coachReplies, held?.coachReplies, data.coachReplies, data.coachQuestions ?? [], (r) => r.questionId, (r) => r.coachUserId)),
       coachingRequests: over(data.coachingRequests, prev.coachingRequests, false),
@@ -2735,8 +2795,12 @@ function mergeRemote(prev: AppState, data: LoadedData, me: ID, email: string | n
       // The settings row carries city_boards only once migration 196 has run.
       cityBoardsVisible: data.userState?.cityBoards ?? (data.userState ? null : prev.cityBoardsVisible),
       // The saved copy shows the app; only the server's answer counts as loaded (live updates, settings sync and retries wait for it).
-      remoteLoaded: fromSnapshot ? prev.remoteLoaded : true,
-      snapshotShown: fromSnapshot ? true : prev.snapshotShown,
+      remoteLoaded: fromSnapshot || part === 'first' ? prev.remoteLoaded : true,
+      // The first part of a load shows the app as the copy does: something to look at while the rest is on its way.
+      snapshotShown: fromSnapshot || part === 'first' ? true : prev.snapshotShown,
+      freshShown: fromSnapshot ? prev.freshShown : true,
+      // (Not with a copy of this account's up: its chats are the ones on screen.)
+      restComing: part === 'first' ? !own || prev.restComing : false,
       ready: true,
       saved: { ...prev.saved, postIds: savedPostIds, questionIds: ours ? ours.saved.questionIds : data.userState ? data.userState.savedQuestionIds : prev.saved.questionIds },
       currentUserId: me,
@@ -3171,6 +3235,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     feed: { cursor: null, more: false },
     remoteLoaded: false,
     snapshotShown: false,
+    freshShown: false,
+    restComing: false,
     termsVersion: undefined,
     savedAccounts: [],
     mutedIds: [],
@@ -3351,6 +3417,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (some || answers.some((found) => found && want.some((id) => found.has(id)))) return 'found';
     return answers.some((found) => !found) ? 'failed' : 'none';
   }, []);
+  /** The people a refresh was about, as they are now: a new name, picture or level shows without the list of every player coming down again. */
+  const freshenPeople = async (ids: ID[]): Promise<void> => {
+    const me = stateRef.current.currentUserId;
+    if (!live(me)) return;
+    const got = await remote.fetchPeople(me!, ids).catch(() => [] as User[]);
+    if (!got.length) return;
+    setState((prev) => {
+      if (prev.currentUserId !== me) return prev;
+      const read = new Map(got.map((u) => [u.id, u]));
+      let changed = false;
+      const users = prev.users.map((u) => {
+        const now = read.get(u.id);
+        if (!now) return u;
+        const next = readAgain(now, u, me!);
+        if (JSON.stringify(next) === JSON.stringify(u)) return u;
+        changed = true;
+        return next;
+      });
+      return changed ? { ...prev, users } : prev;
+    });
+  };
   /** Whoever of these is new to this phone, read before what they did is shown, so it comes with their name. Never waits long. */
   const meet = async (ids: ID[]): Promise<void> => {
     const s = stateRef.current;
@@ -3507,6 +3594,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     let off: (() => void) | undefined;
     let offReads: (() => void) | undefined;
     let retry: ReturnType<typeof setTimeout> | undefined;
+    let lateCatchUp: ReturnType<typeof setTimeout> | undefined;
     // Closing it ourselves (leaving, reconnecting) also reports "closed"; that is not a drop.
     let disposed = false;
     try {
@@ -3515,9 +3603,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
           dropRetries.current = 0;
           const back = heardChats.current === me;
           heardChats.current = me;
+          // Just opened: the load read them a moment ago, and what came since is asked for once, as its word starts coming (listening).
+          if (!back && Date.now() - (wholeLoad.current?.me === me ? wholeLoad.current.at : 0) < JUST_READ_MS) {
+            lateCatchUp = setTimeout(() => { lateCatchUp = undefined; if (!disposed) void catchUpMessages(); }, LISTENING_MS);
+            return;
+          }
           void catchUpMessages().then(() => { if (back && !disposed) void recheckChats(); });
         },
-        listening: () => { void catchUpMessages(); },
+        listening: () => { clearTimeout(lateCatchUp); lateCatchUp = undefined; void catchUpMessages(); },
         // Dropped: try again after a moment, waiting a little longer each time (2s, 4s, 8s… up to 30s).
         dropped: () => {
           if (disposed || retry) return;
@@ -3612,7 +3705,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (readAt) setState((prev) => withRead(prev, me, conversationId, userId, readAt));
       });
     } catch { /* live updates are a nicety */ }
-    return () => { disposed = true; if (retry) clearTimeout(retry); off?.(); offReads?.(); };
+    return () => { disposed = true; if (retry) clearTimeout(retry); clearTimeout(lateCatchUp); off?.(); offReads?.(); };
   }, [remoteLoaded, currentUserForLive, liveEpoch, catchUpMessages, recheckChats, refreshChat]);
 
   // Open hits, live: one posted, joined or called off anywhere is on Find
@@ -3622,15 +3715,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!isSupabaseConfigured || !remoteLoaded || !currentUserForLive || !UUID.test(currentUserForLive)) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let on = true;
-    // A burst of changes (a join adds a row and touches the hit) is one ask.
-    const refetch = () => {
+    // A burst of changes (a join adds a row and touches the hit) is one ask. And one change is heard by every phone with the
+    // app open: each waits a little of its own (`spread`), so they do not all ask for the list in the same moment.
+    const refetch = (wait = 400) => {
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
         void remote.fetchHits(currentUserForLive).then((hits) => { if (on && hits) setState((prev) => (sameRows(prev.hitRequests, hits) ? prev : { ...prev, hitRequests: hits })); }).catch(() => undefined);
-      }, 400);
+      }, wait);
     };
+    const spread = () => refetch(400 + Math.random() * 1600);
+    // Connected: what changed meanwhile, once, as the word of changes starts coming; or without it, should it not say so.
     let off: (() => void) | undefined;
-    try { off = remote.onHits(refetch); } catch { /* live updates are a nicety */ }
+    try { off = remote.onHits({ changed: spread, connected: () => refetch(LISTENING_MS), listening: () => refetch() }); } catch { /* live updates are a nicety */ }
     return () => { on = false; if (timer) clearTimeout(timer); off?.(); };
   }, [remoteLoaded, currentUserForLive, liveEpoch]);
 
@@ -3899,6 +3995,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const keepCopy = useCallback((me: ID, glance = false) => {
     const s = stateRef.current;
     if (s.currentUserId !== me || !UUID.test(me) || !(s.remoteLoaded || copyUp.current?.currentUserId === me)) return;
+    // (Only the first part of a first load is here: kept, the next open would stand on an account with no chats in it.)
+    if (s.restComing) return;
     const base = settingsKept.current?.who === me && settingsKept.current.json !== settingsJson(s) ? settingsKept.current.json : null;
     const was = copyKept.current?.me === me ? copyKept.current : null;
     if (was && was.state === s && was.base === base) return;
@@ -4040,7 +4138,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       };
     }
     if (!stateRef.current.remoteLoaded) listsOf.current = me;
-    setState((prev) => (prev.remoteLoaded || (prev.currentUserId && prev.currentUserId !== me) ? prev : mergeRemote(prev, data, me, null, null, true)));
+    setState((prev) => (prev.remoteLoaded || prev.freshShown || (prev.currentUserId && prev.currentUserId !== me) ? prev : mergeRemote(prev, data, me, null, null, true)));
     // A chat begun here whose messages never got out is still only on this phone: its next send starts it on the server.
     for (const [chat, other] of copiedDrafts(data.conversations, data.messages, me)) if (live(me, other)) draftChats.current.set(chat, other);
     // Find Players' own copy (data/snapshot's MapCopy): the map card's pins, the Open to hit rings and
@@ -4090,7 +4188,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   };
   // The last load that brought everything: whose, and when.
   const wholeLoad = useRef<{ me: ID; at: number } | null>(null);
-  const fetchAndMerge = useCallback(async (me: ID, email?: string | null) => {
+  const fetchAndMerge = useCallback(async (me: ID, email?: string | null, light = false) => {
     const leftThen = timesLeft(me);
     const left = () => timesLeft(me) !== leftThen;
     // Your settings as the server was known to have them when the load that landed set off.
@@ -4103,13 +4201,59 @@ export function AppProvider({ children }: { children: ReactNode }) {
       let data: Awaited<ReturnType<typeof fetchRemote>> | null = null;
       // How posts have been watched (and which you have seen, on any phone), for the feed's deal:
       // asked afresh alongside the load, not after it. The feed waits for it before dealing from the top.
-      void loadFeedScores({ force: true, userId: me });
+      // (Not with a refresh: a feed that deals again asks for it itself.)
+      if (!light) void loadFeedScores({ force: true, userId: me });
       // Setup's answers this device still holds because the server never took them (setupUnsaved), read alongside.
-      const setupKept = readSetupUnsaved(me);
+      const setupKept = light ? Promise.resolve(null) : readSetupUnsaved(me);
+      /** What was done here since the load set off, for its answer (or the first part of it) to be laid under. */
+      const sinceThen = (): SinceLoad | null => {
+        // The same for what it held: the copy's own rows are not news, only what came or went after it was up.
+        const held = !began.state.snapshotShown && copyUp.current?.currentUserId === me
+          ? heldNow(copyUp.current, new Doing(), draftChats.current, began.held.at) : began.held;
+        // Only for the account that was already here as the load set off: signing in or switching takes the answer as it is,
+        // so nothing of the last account's can be laid over it.
+        const mine = began.state.currentUserId === me || copyUp.current?.currentUserId === me;
+        return mine ? { held, touched: doing.current.touched(held.at), drafts: new Map(draftChats.current) } : null;
+      };
+      // (The saved copy may have gone up while it loaded: then what that copy knew.)
+      const settingsThen = () => (keptThen?.who === me ? keptThen : settingsKept.current?.who === me ? settingsKept.current : null);
+      // The first part of an opening load, up as soon as it is in: the page shows on it as it does on the saved copy, and
+      // the chats and everyone else land a moment later, once that page is drawn. Over a copy it waits that moment, so both
+      // land as one.
+      let landed = false;
+      let partHeld: ReturnType<typeof setTimeout> | undefined;
+      const showFirst = async (part: LoadedData) => {
+        // (Setup's answers are still only on this device: the whole load sorts that out, below.)
+        if (await setupKept) return;
+        const show = () => {
+          const s = stateRef.current;
+          if (landed || left() || s.remoteLoaded || (s.currentUserId && s.currentUserId !== me)) return;
+          const own = listsOf.current === me;
+          const base = settingsThen();
+          const snap = snapshotIds.current;
+          const since = sinceThen();
+          listsOf.current = me;
+          if (part.userState && !base && settingsRead.current !== me) {
+            settingsKept.current = { who: me, json: settingsJson({ ...s, ...settingsShown(s, settingsJson(s), part.userState, new Set((part.questions ?? []).map((q) => q.id))) }) };
+          }
+          setState((prev) => (prev.remoteLoaded || (prev.currentUserId && prev.currentUserId !== me) ? prev : mergeRemote(prev, part, me, email, snap, false, base?.json ?? null, since, own, 'first')));
+        };
+        clearTimeout(partHeld);
+        if (stateRef.current.snapshotShown && !stateRef.current.freshShown) { partHeld = setTimeout(show, FIRST_HOLD_MS); return; }
+        show();
+        await untilQuiet(FIRST_DRAWN_MS);
+      };
+      const first = light || (stateRef.current.remoteLoaded && stateRef.current.currentUserId === me) ? undefined : (part: LoadedData) => showFirst(part);
       for (let attempt = 0; ; attempt += 1) {
         keptThen = settingsKept.current;
         if (attempt) began = { state: stateRef.current, held: heldNow(stateRef.current, doing.current, draftChats.current, Date.now()) };
-        try { data = await fetchRemote(me); break; } catch (e) {
+        try {
+          const { users } = stateRef.current;
+          data = await fetchRemote(me, light ? { light: { since: users.reduce((at, u) => (UUID.test(u.id) && u.joinedAt > at ? u.joinedAt : at), ''), known: new Set(users.map((u) => u.id)) } } : { first });
+          landed = true;
+          clearTimeout(partHeld);
+          break;
+        } catch (e) {
           // Your profile missed this load though it is there (see ownProfileRow): tried again, as for any
           // failed load. After the last try it is a failed load too ("Could not load your account / Try
           // again", or the saved copy stays up), never a new account, and never a half-empty load opened as
@@ -4137,7 +4281,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       listsOf.current = me;
       // Chats read without your mutes and pins, or without which messages you deleted: the ones already here say more.
       if (data.chatsPartial && own && stateRef.current.conversations.some((c) => c.participantIds.includes(me))) data = { ...data, conversations: undefined, messages: undefined };
-      const bare = bareParts(data, stateRef.current, own, partsAgain.current.me === me ? partsAgain.current.parts : []);
+      const bare = light ? [] : bareParts(data, stateRef.current, own, partsAgain.current.me === me ? partsAgain.current.parts : []);
       const hidden = hiddenFor(me);
       for (const id of data.hiddenMessageIds ?? []) hidden.add(id);
       heardUpTo(me, data.messages ?? []);
@@ -4145,19 +4289,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // One deleted for yourself a moment ago, before the server had it, stays gone too.
       const shown = { ...data, messages: data.messages && unhidden(me, data.messages) };
       if (data.userState) zoneAge.current = { who: me, years: data.userState.ageYears };
-      // (The saved copy may have gone up while it loaded: then what that copy knew.)
-      const settingsBase = keptThen?.who === me ? keptThen : settingsKept.current?.who === me ? settingsKept.current : null;
-      // The same for what it held: the copy's own rows are not news, only what came or went after it was up.
-      const held = !began.state.snapshotShown && copyUp.current?.currentUserId === me
-        ? heldNow(copyUp.current, new Doing(), draftChats.current, began.held.at) : began.held;
-      // Only for the account that was already here as the load set off: signing in or switching takes the answer as it is,
-      // so nothing of the last account's can be laid over it.
-      const mine = began.state.currentUserId === me || copyUp.current?.currentUserId === me;
-      const since: SinceLoad | null = mine ? { held, touched: doing.current.touched(held.at), drafts: new Map(draftChats.current) } : null;
-      setState((prev) => mergeRemote(prev, shown, me, email, snap, false, settingsBase?.json ?? null, since, own));
+      const settingsBase = settingsThen();
+      const since = sinceThen();
+      setState((prev) => mergeRemote(prev, shown, me, email, snap, false, settingsBase?.json ?? null, since, own, light ? 'light' : 'whole'));
       // A part that did not come, with nothing of it here: asked for once more by itself a moment later, never left looking
       // like an empty log or an empty inbox. Missing again, it is said (once).
       const again = partsAgain.current;
+      if (light) { /* (A refresh says nothing of what the whole load left bare.) */ } else {
       if (again.timer) { clearTimeout(again.timer); again.timer = null; }
       if (!bare.length) partsAgain.current = { me: null, parts: [], told: false, timer: null };
       else if (again.me !== me) {
@@ -4166,7 +4304,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
           if (stateRef.current.currentUserId === me) void loadAgain.current?.(me, email).then((ok) => { if (!ok) sayMissing(me); });
         }, PARTS_AGAIN_MS) };
       } else { again.parts = bare; sayMissing(me); }
-      wholeLoad.current = !data.userStateFailed && !data.chatsPartial && LOAD_LISTS.every((part) => data[part]) ? { me, at: Date.now() } : null;
+      }
+      if (!light) wholeLoad.current = !data.userStateFailed && !data.chatsPartial && LOAD_LISTS.every((part) => data[part]) ? { me, at: Date.now() } : null;
       // Saved asks for all of them again the next time it opens: one taken off on another phone goes then.
       loadedSaved.current = null;
       // Your activity's Likes and Upvotes too.
@@ -4202,10 +4341,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       // Then, without holding up the open: whom the people you follow follow,
       // so search can say "2 mutual" without the app downloading every follow.
-      void remote.fetchFollowEdges(data.followingIds, false).then((edges) => { if (!left()) mergeFollowEdges(edges); });
+      if (!light) void remote.fetchFollowEdges(data.followingIds, false).then((edges) => { if (!left()) mergeFollowEdges(edges); });
       // What you have reported stays out of sight on every device.
-      void remote.fetchMyReported().then((ids) => { if (ids.length && !left()) setState((prev) => ({ ...prev, reportedIds: [...new Set([...prev.reportedIds, ...ids])] })); }).catch(() => undefined);
+      if (!light) void remote.fetchMyReported().then((ids) => { if (ids.length && !left()) setState((prev) => ({ ...prev, reportedIds: [...new Set([...prev.reportedIds, ...ids])] })); }).catch(() => undefined);
       // Now the profile is known, the saved login gets its name and picture.
+      // And after a refresh: the names and pictures of whoever it is about, read again a moment later (they were here already).
+      if (light && data.peopleShown?.length) void freshenPeople(data.peopleShown);
       const who = data.users.find((u) => u.id === me);
       if (who) rememberAccount({ id: me, handle: who.handle, name: who.name, avatarUrl: who.avatarUrl }).then((savedAccounts) => setState(withAccounts(savedAccounts)));
       return true;
@@ -4259,6 +4400,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return run;
   }, [fetchAndMerge]);
   loadAgain.current = (me, email) => loadRemote(me, email, true);
+  /**
+   * What may have changed, read again over what is here (fetchAndMerge's `light`), and what is new in the chats: a pull,
+   * or coming back after a while. Only on top of a load that brought everything. Two asked for at once are one.
+   */
+  const refreshing = useRef<{ me: ID; run: Promise<boolean>; at: number } | null>(null);
+  // The last one that came through: whose, and when.
+  const refreshed = useRef<{ me: ID; at: number } | null>(null);
+  const loadLight = useCallback((me: ID): Promise<boolean> => {
+    const running = refreshing.current;
+    if (running?.me === me && Date.now() - running.at < 5000) return running.run;
+    const run: Promise<boolean> = Promise.all([fetchAndMerge(me, undefined, true), catchUpMessages().then(recheckChats).catch(() => undefined)]).then(([ok]) => {
+      if (ok) refreshed.current = { me, at: Date.now() };
+      // Long since all of it was read: that too now, by itself, with nothing waiting for it.
+      if (ok && stateRef.current.currentUserId === me && Date.now() - (wholeLoad.current?.at ?? 0) > WHOLE_AGAIN_MS) void loadAgain.current?.(me);
+      return ok;
+    }).finally(() => { if (refreshing.current?.run === run) refreshing.current = null; });
+    refreshing.current = { me, run, at: Date.now() };
+    return run;
+  }, [fetchAndMerge, catchUpMessages, recheckChats]);
+  /** Whether a refresh is enough for this account: everything of it came down, this run, and is on screen. */
+  const allHere = (me: ID) => stateRef.current.remoteLoaded && stateRef.current.currentUserId === me && wholeLoad.current?.me === me;
 
   useEffect(() => {
     if (!supabase) return;
@@ -4361,8 +4523,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         // Only a tab looked at again, with this account up and whole a moment ago: nothing is fetched twice (the wake
         // above already catches up the chats, hits, settings and notifications). Signing in, or switching, always loads.
         const s = stateRef.current;
-        const here = s.remoteLoaded && s.currentUserId === session.user.id && wholeLoad.current?.me === session.user.id && Date.now() - wholeLoad.current.at < LOAD_KEPT_MS;
-        if (!here) loadRemote(session.user.id, session.user.email);
+        // (Or a refresh did since: that counts as much, or every glance back after the first ten minutes would set off another.)
+        const readAt = Math.max(wholeLoad.current?.at ?? 0, refreshed.current?.me === session.user.id ? refreshed.current.at : 0);
+        const here = s.remoteLoaded && s.currentUserId === session.user.id && wholeLoad.current?.me === session.user.id && Date.now() - readAt < LOAD_KEPT_MS;
+        if (!here) { if (allHere(session.user.id)) void loadLight(session.user.id); else void loadRemote(session.user.id, session.user.email); }
       }
       // A refreshed token after a failed first load: try again with the new
       // one. A load already running shares its answer (see loadRemote); if
@@ -4404,7 +4568,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       listener.subscription.unsubscribe();
       sub.remove();
     };
-  }, [loadRemote, showSnapshot]);
+  }, [loadRemote, loadLight, showSnapshot]);
 
   const currentUser = useMemo(
     () => byId(state.users).get(state.currentUserId) ?? null,
@@ -5816,6 +5980,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  // Asked at most once a minute while you follow the same number of people: its own first answer (`mapLive`) used to set it asking again.
+  const newAsked = useRef<{ key: string; at: number } | null>(null);
   const loadNewOnCourtside = useCallback(async () => {
     const s = stateRef.current;
     const me = s.currentUserId;
@@ -5825,7 +5991,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return;
     }
     if (s.mapLive === false) return;
+    const key = `${me}|${s.followingIds.length}`;
+    if (newAsked.current?.key === key && Date.now() - newAsked.current.at < 60_000) return;
+    const asked = { key, at: Date.now() };
+    newAsked.current = asked;
     const rows = await remote.fetchNewOnCourtside(14);
+    // (Not answered: the next ask tries again.)
+    if (!rows && newAsked.current === asked) newAsked.current = null;
     if (!rows || stateRef.current.currentUserId !== me) return;
     // (Every profile comes down with the app's first load, so each one listed is already on the phone.)
     setState((prev) => ({ ...prev, newOnCourtside: rows, mapLive: true }));
@@ -7378,11 +7550,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const before = stateRef.current.feed;
     void refreshSessionTags();
     void loadLastSeen();
-    if (await loadRemote(me, undefined, true)) { await drawn(() => stateRef.current.feed !== before); return true; }
+    const light = allHere(me);
+    if (await (light ? loadLight(me) : loadRemote(me, undefined, true))) {
+      await drawn(() => stateRef.current.feed !== before);
+      return true;
+    }
     // An open on the saved copy that could not refresh has already said so.
     if (!quiet && (stateRef.current.remoteLoaded || !stateRef.current.snapshotShown)) showToast({ title: 'Can’t refresh right now', body: 'Check your connection, then pull down to try again.', icon: 'cloud-offline-outline' });
     return false;
-  }, [loadRemote, drawn, refreshSessionTags, loadLastSeen]);
+  }, [loadRemote, loadLight, drawn, refreshSessionTags, loadLastSeen]);
 
   /** "Yes, these were tennis" (migration 193): the server logs them; the sessions and their posts come back with a fresh load. */
   const confirmUnsureTennis = useCallback(async (): Promise<{ logged: number; learned: boolean } | null> => {
@@ -8798,8 +8974,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return run;
     }
     if (!live(me) || !feed.more || !feed.cursor) return Promise.resolve([]);
-    const cursor = feed.cursor;
     const run = (async (): Promise<Post[] | null> => {
+      // The fresh posts are still on their way (the saved copy is what is listed): the page to ask for is the one after
+      // them. A list that fills its page as the app opens used to ask from the copy's end, then again from theirs.
+      const opening = loading.current;
+      if (!stateRef.current.remoteLoaded && !stateRef.current.freshShown && opening?.me === me) {
+        if (await opening.run.catch(() => false)) await drawn(() => stateRef.current.remoteLoaded);
+        if (stateRef.current.currentUserId !== me) return [];
+      }
+      const { cursor } = stateRef.current.feed;
+      if (!cursor) return [];
       const got = await remote.fetchMorePosts(cursor).catch(() => null);
       // Not read (the signal went for a moment): there may well be more, so the list is not at its end, and the next ask is
       // for this same page. It used to be taken for the end: "You're all caught up", with older posts never shown.
@@ -11289,11 +11473,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }, () => { if (!stateRef.current.users.find((u) => u.id === me)?.isPrivate) letIn(); });
   }, [requireUser, patchCurrentUser, acceptFollowRequest]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The same people's asked for again within a few seconds is an opening settling (who is about came in), not news.
+  const notesAsked = useRef<{ key: string; at: number } | null>(null);
   const loadHitNotes = useCallback(async (ids: ID[]) => {
     const me = stateRef.current.currentUserId;
     if (!live(me)) return;
     const turn = hitNoteTurn.current;
+    const key = `${me}|${turn}|${[...ids].sort().join()}`;
+    if (notesAsked.current?.key === key && Date.now() - notesAsked.current.at < 10_000) return;
+    const asked = { key, at: Date.now() };
+    notesAsked.current = asked;
     const notes = await remote.fetchHitNotes([me!, ...ids]).catch(() => null);
+    if (!notes && notesAsked.current === asked) notesAsked.current = null;
     if (!notes || stateRef.current.currentUserId !== me) return;
     if (notes === 'missing') { setState((prev) => (prev.hitNotesReady ? { ...prev, hitNotesReady: false } : prev)); return; }
     setState((prev) => {

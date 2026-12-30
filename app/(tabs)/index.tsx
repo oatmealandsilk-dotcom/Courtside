@@ -498,7 +498,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
   const styles = useThemedStyles(styleDefinitions);
   // The US Open ground is navy; the green wordmark sinks into it, white does not.
   const { theme } = useTheme();
-  const { posts, questions, comments, stories, users, currentUserId, saved, actions, ready: appReady, followingIds, followEdges, mutedIds, blockedIds, conversations, feed: paged, feedGroups: groups, remoteLoaded, snapshotShown, isGuest, guestLoaded } = useApp();
+  const { posts, questions, comments, stories, users, currentUserId, saved, actions, ready: appReady, followingIds, followEdges, mutedIds, blockedIds, conversations, feed: paged, feedGroups: groups, remoteLoaded, snapshotShown, freshShown, isGuest, guestLoaded } = useApp();
   // Whether this feed's page has slid in (a profile's grid, a court's clips) or a moment has passed (the tab): see the stand-ins below.
   const arrived = useArrived();
   // A guest's Feed (guest mode, Oct 17) is dealt once guest mode's posts are in, not from the empty list before them.
@@ -1053,12 +1053,14 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
   // is new is dealt in just ahead of where you are. The page in front of you
   // and the ones you have seen stay exactly where they were.
   const dealtFromCopy = useRef(false);
-  useEffect(() => { if (snapshotShown && !remoteLoaded && order.length) dealtFromCopy.current = true; }, [snapshotShown, remoteLoaded, order.length]);
+  // (The fresh posts can come before the rest of the load, freshShown: then those are what was dealt.)
+  useEffect(() => { if (snapshotShown && !remoteLoaded && !freshShown && order.length) dealtFromCopy.current = true; }, [snapshotShown, remoteLoaded, freshShown, order.length]);
+  const freshIn = remoteLoaded || freshShown;
   useEffect(() => {
-    if (!remoteLoaded || !dealtFromCopy.current || scope) return;
+    if (!freshIn || !dealtFromCopy.current || scope) return;
     dealtFromCopy.current = false;
     offStage(dealFresh);
-  }, [remoteLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [freshIn]); // eslint-disable-line react-hooks/exhaustive-deps
   const dealFresh = () => {
     const data = latest.current;
     const hidden = new Set([...data.blockedIds, ...data.mutedIds]);

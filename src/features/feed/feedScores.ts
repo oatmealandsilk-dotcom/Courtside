@@ -24,11 +24,11 @@ export const feedScores = (): Record<ID, FeedScore> => scores;
 
 /**
  * Asks again when the last answer is over a minute old, or always with
- * `force`. Named for another account than the last answer's, that answer is
+ * `force` (unless it is no older than `within`: just asked for, for this very deal). Named for another account than the last answer's, that answer is
  * dropped at once and the new one asked for. Never throws: without it the
  * feed ranks from this phone's own record of what you have seen.
  */
-export function loadFeedScores({ force = false, userId }: { force?: boolean; userId?: string | null } = {}): Promise<void> {
+export function loadFeedScores({ force = false, userId, within = 0 }: { force?: boolean; userId?: string | null; within?: number } = {}): Promise<void> {
   if (userId !== undefined && userId !== owner) {
     owner = userId;
     scores = {};
@@ -40,7 +40,7 @@ export function loadFeedScores({ force = false, userId }: { force?: boolean; use
   // guest feed never holds a pushed-down post anyway (guest_feed, migration 164).
   if (owner === null && isSupabaseConfigured) return Promise.resolve();
   if (loading) return loading;
-  if (!force && Date.now() - loadedAt < 60_000) return Promise.resolve();
+  if (Date.now() - loadedAt < (force ? within : 60_000)) return Promise.resolve();
   const asker = owner;
   const askedAt = demotedAsked();
   const run = Promise.all([

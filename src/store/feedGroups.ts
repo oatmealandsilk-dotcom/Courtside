@@ -83,7 +83,7 @@ interface Reads { conversations: Conversation[]; messages: Message[]; currentUse
 
 export interface FeedGroupsActions {
   /** Your groups, their members and (for an admin) their requests. */
-  loadFeedGroups: () => Promise<void>;
+  loadFeedGroups: (opts?: { within?: number }) => Promise<void>;
   /**
    * Starts a group with you as admin; its id. Throws a plain sentence when it
    * cannot. `discoverable` false keeps it out of Find groups. `look` is its
@@ -219,6 +219,20 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
       ? { ...prev, feedGroups: got.groups, feedGroupsAsked: got.asked, feedGroupsOn: true, feedGroupsLooks: got.looks }
       : { ...prev, feedGroupsOn: prev.feedGroupsOn ?? false }));
   }, [stateRef, setState, live]);
+
+  // Several pages ask as they open, each before the first has its answer: one on its way is the answer for all of them.
+  // (After a change of yours they are always read afresh: `run`.)
+  // `within`: an answer no older than this will do (Posts is on two tabs, and the second is made ready just after the first).
+  const onItsWay = useRef<{ me: ID; run: Promise<void> } | null>(null);
+  const lastRead = useRef<{ me: ID; at: number } | null>(null);
+  const loadFeedGroups = useCallback((opts?: { within?: number }): Promise<void> => {
+    const me = stateRef.current.currentUserId;
+    if (me && onItsWay.current?.me === me) return onItsWay.current.run;
+    if (opts?.within && stateRef.current.feedGroupsOn && lastRead.current?.me === me && Date.now() - lastRead.current.at < opts.within) return Promise.resolve();
+    const run: Promise<void> = reload().then(() => { if (me) lastRead.current = { me, at: Date.now() }; }).finally(() => { if (onItsWay.current?.run === run) onItsWay.current = null; });
+    if (me) onItsWay.current = { me, run };
+    return run;
+  }, [reload, stateRef]);
 
   /** Read alongside your groups; a database without invites yet keeps the chat-link invites. */
   async function readInvites() {
@@ -625,7 +639,7 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
   }, [live, loadPracticeGroup]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return useMemo(
-    () => ({ loadGroupHours, setGroupHours, loadPracticeGroup, setPracticeDays, loadFeedGroups: reload, createFeedGroup, discoverFeedGroups, feedGroupCard, joinFeedGroup, leaveFeedGroup, answerFeedGroupRequest, removeFeedGroupMember, updateFeedGroup, loadFeedGroupPosts, loadFeedGroupInvites, inviteToFeedGroup, answerFeedGroupInvite }),
-    [loadGroupHours, setGroupHours, loadPracticeGroup, setPracticeDays, reload, createFeedGroup, discoverFeedGroups, feedGroupCard, joinFeedGroup, leaveFeedGroup, answerFeedGroupRequest, removeFeedGroupMember, updateFeedGroup, loadFeedGroupPosts, loadFeedGroupInvites, inviteToFeedGroup, answerFeedGroupInvite],
+    () => ({ loadGroupHours, setGroupHours, loadPracticeGroup, setPracticeDays, loadFeedGroups, createFeedGroup, discoverFeedGroups, feedGroupCard, joinFeedGroup, leaveFeedGroup, answerFeedGroupRequest, removeFeedGroupMember, updateFeedGroup, loadFeedGroupPosts, loadFeedGroupInvites, inviteToFeedGroup, answerFeedGroupInvite }),
+    [loadGroupHours, setGroupHours, loadPracticeGroup, setPracticeDays, loadFeedGroups, createFeedGroup, discoverFeedGroups, feedGroupCard, joinFeedGroup, leaveFeedGroup, answerFeedGroupRequest, removeFeedGroupMember, updateFeedGroup, loadFeedGroupPosts, loadFeedGroupInvites, inviteToFeedGroup, answerFeedGroupInvite],
   );
 }
