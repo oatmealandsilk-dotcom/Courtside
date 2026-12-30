@@ -22,7 +22,7 @@ import { show as showToast } from '@/lib/toast';
 import { confirmUnfollow } from '@/lib/confirm';
 import { useApp } from '@/store/AppContext';
 import { buttonShape, colors, radius, spacing, typography } from '@/theme';
-import { corner } from '@/theme/look';
+import { corner, LESS_AI_ROUND2 } from '@/theme/look';
 
 /**
  * Everyone who joined this week (Oct 20 sweep, R4: "Welcome every new
@@ -163,7 +163,7 @@ function NewThisWeek({ players, longer, onLonger }: { players: NewPlayer[]; long
                 <Text style={styles.body} numberOfLines={1}>{posted ? `Joined ${relativeAgo(joinedAt)} · posted` : `Joined ${relativeAgo(joinedAt)}`}</Text>
               </View>
               <View style={styles.buttons}>
-                <FollowPill small following={followingIds.includes(user.id)} userId={user.id} onPress={() => follow(user.id)} name={user.name.split(' ')[0]} />
+                <FollowPill small soft={LESS_AI_ROUND2} following={followingIds.includes(user.id)} userId={user.id} onPress={() => follow(user.id)} name={user.name.split(' ')[0]} />
                 {!adult ? (
                   // A teen, or no birthday on file: no message from someone they do not follow (teen rules).
                   <Text style={styles.teen} accessibilityLabel="Follow only: teen rules">Follow only</Text>
