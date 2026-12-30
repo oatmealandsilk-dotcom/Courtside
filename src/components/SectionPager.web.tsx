@@ -16,7 +16,7 @@ import { useReducedMotion } from '@/lib/useReducedMotion';
  * the page's side margin (`bleed`), and a slow drag turns the page once it
  * is more than half way.
  */
-export function SectionPager({ index, panes, onIndex, onLand, progress, delegateLeft = false, delegateRight = false, slideChannel, fill = false, slideOnTap = false, bleed = 0, keepMounted = false }: {
+export function SectionPager({ index, panes, onIndex, onLand, progress, delegateLeft = false, delegateRight = false, slideChannel, fill = false, slideOnTap = false, tapped, bleed = 0, keepMounted = false }: {
   index: number;
   panes: React.ReactNode[];
   onIndex: (next: number) => void;
@@ -43,6 +43,11 @@ export function SectionPager({ index, panes, onIndex, onLand, progress, delegate
    * would play after you had arrived.
    */
   slideOnTap?: boolean;
+  /**
+   * With `slideOnTap`, on a page whose sections can also be changed from elsewhere (your own Profile): set true as one
+   * of its tabs is tapped. Only such a change slides; any other is simply there, as it was asked for out of sight.
+   */
+  tapped?: React.MutableRefObject<boolean>;
   /** The page's side margin: the row reaches out over it and each pane puts it back inside. */
   bleed?: number;
   /**
@@ -98,7 +103,9 @@ export function SectionPager({ index, panes, onIndex, onLand, progress, delegate
     const from = drawnRef.current;
     if (target === from) return;
     tapTarget.current = target;
-    if (!reducedRef.current && slide.current?.(target > from ? 1 : -1)) { setTapSliding(true); return; }
+    const byTap = !tapped || tapped.current;
+    if (tapped) tapped.current = false;
+    if (byTap && !reducedRef.current && slide.current?.(target > from ? 1 : -1)) { setTapSliding(true); return; }
     tapTarget.current = null;
     setShown(target);
   };

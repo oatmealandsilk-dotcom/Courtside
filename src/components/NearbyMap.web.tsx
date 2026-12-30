@@ -15,6 +15,8 @@ import { colors, radius, spacing, typography } from '@/theme';
 import { PLAIN_MEASURE, PlainNote, PlainPage } from '@/components/plain/Plain';
 import { forced } from '@/features/noBoxes/demoForce';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
+import { siteAnswers } from '@/lib/siteAnswers';
+import { show as showToast } from '@/lib/toast';
 
 export type { NearbyMapProps };
 
@@ -70,16 +72,31 @@ const WebMap = lazy(() => loadMap().then((m) => {
   // For the no-boxes pictures only (demo website, ?force=map-fail): as if the engine never came.
   if (forced('map-fail')) return { default: MapUnavailable };
   return { default: m.NearbyMap };
-}, () => {
+}, async () => {
   // A tab left open across an update asks for the old file, which is gone:
-  // reload once to pick up the new app. Only once, so an outage can't loop;
-  // after that the map's spot says so quietly instead of the whole page failing.
-  let tried = false;
-  try { tried = sessionStorage.getItem(RELOADED) === '1'; sessionStorage.setItem(RELOADED, '1'); } catch {}
-  if (tried) return { default: MapUnavailable };
+  // reload once to pick up the new app. Only once, so an outage can't loop, and
+  // never with no connection, which would lose the page; otherwise the map's
+  // spot says so quietly instead of the whole page failing.
+  let again = false;
+  try {
+    again = sessionStorage.getItem(RELOADED) !== '1' && await siteAnswers();
+    if (again) sessionStorage.setItem(RELOADED, '1');
+  } catch { again = false; }
+  if (!again) return { default: MapUnavailable };
   window.location.reload();
   return new Promise<never>(() => {});
 }));
+
+let trying = false;
+/** "Try again": the page is opened again, which brings the engine with it. With no connection it stays as it is, and says so. */
+async function tryAgain() {
+  if (trying) return;
+  trying = true;
+  const there = await siteAnswers();
+  trying = false;
+  if (there) window.location.reload();
+  else showToast({ title: 'Couldn’t load the map', body: 'Check your connection and try again.', icon: 'cloud-offline-outline' });
+}
 
 export function NearbyMap(props: NearbyMapProps) {
   return (
@@ -109,18 +126,18 @@ function MapUnavailable({ expanded, onBack, cardHeight, edge }: NearbyMapProps) 
   // The still card says it as the phone's does; a tap loads the page again (the engine comes with it).
   if (!expanded) {
     return (
-      <Pressable accessibilityRole="button" accessibilityLabel="The map didn’t load. Tap to try again" onPress={() => window.location.reload()} style={[styles.card, cardHeight ? { height: cardHeight } : null, edge && styles.cardEdge]}>
+      <Pressable accessibilityRole="button" accessibilityLabel="The map didn’t load. Tap to try again" onPress={() => { void tryAgain(); }} style={[styles.card, cardHeight ? { height: cardHeight } : null, edge && styles.cardEdge]}>
         <MapCardFailed />
       </Pressable>
     );
   }
-  // No boxes: the words at the left, Go back in ink. A page that states one thing, placed as one
+  // No boxes: the words at the left, Try again in ink (it loads the page again) and Go back as words. A page that states one thing, placed as one
   // (PlainPage), with the same headline and button as its sibling pages (Something went wrong, Could not load).
   if (noBoxes(41)) {
     return (
       <View style={[styles.fill, styles.plainFill]}>
         <PlainPage groupStyle={{ width: '100%', maxWidth: PLAIN_MEASURE, alignSelf: 'center' }}>
-          <PlainNote size="xl" title="The map didn’t load" body="Check your connection, then refresh the page." action={onBack ? { label: 'Go back', onPress: onBack } : null} />
+          <PlainNote size="xl" title="The map didn’t load" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { void tryAgain(); } }} secondary={onBack ? { label: 'Go back', onPress: onBack } : null} />
         </PlainPage>
       </View>
     );
@@ -128,7 +145,8 @@ function MapUnavailable({ expanded, onBack, cardHeight, edge }: NearbyMapProps) 
   return (
     <View style={expanded ? styles.fill : styles.card}>
       <Text style={styles.title}>The map didn’t load</Text>
-      <Text style={styles.body}>Check your connection, then refresh the page.</Text>
+      <Text style={styles.body}>Check your connection and try again.</Text>
+      <Button label="Try again" onPress={() => { void tryAgain(); }} style={{ marginTop: spacing.md }} />
       {expanded && onBack ? <Button label="Go back" variant="secondary" onPress={onBack} style={{ marginTop: spacing.md }} /> : null}
     </View>
   );

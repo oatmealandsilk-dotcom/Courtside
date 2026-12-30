@@ -83,10 +83,13 @@ export function GroupInvitesSection({ onOpen, hideManage = false, invites }: {
 
   const answer = async (inv: FeedGroupInvite, accept: boolean) => {
     if (answering) return;
-    setAnswering({ id: inv.groupId, accept });
+    // Not now is done on the tap; only Join waits for the server's word (is there room in your 3, may you be in it).
+    if (accept) setAnswering({ id: inv.groupId, accept });
     setProblem(null);
     const out = await actions.answerFeedGroupInvite(inv.groupId, accept);
-    setAnswering(null);
+    // In: its row folds away as it is, never offering Join again for that moment.
+    if (accept && out.ok) setTimeout(() => setAnswering((now) => (now?.id === inv.groupId ? null : now)), 400);
+    else if (accept) setAnswering(null);
     if (out.ok) { toastForJoin(out.outcome, inv.name, inv.groupId); return; }
     if (out.word === 'not_found') { showToast({ title: out.error, icon: 'alert-circle-outline' }); return; }
     setProblem({ id: inv.groupId, text: out.error, full: out.word === 'group_limit' });
@@ -209,7 +212,7 @@ const styleDefinitions = StyleSheet.create({
   // No boxes: the same surface as "Your groups" under it, on the same hairline.
   card: plainList,
   groupLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  joinSoft: { height: 32, minWidth: 64, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },
+  joinSoft: { height: buttonShape.smallHeight, minWidth: 64, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },
   joinSoftText: { color: colors.brand },
   joinInk: { backgroundColor: colors.surfaceAlt },
   plainAnswers: { marginTop: spacing.xs },

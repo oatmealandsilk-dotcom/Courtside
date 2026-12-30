@@ -12,8 +12,9 @@ import { Avatar } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
 import type { CourtKings, ID, User } from '@/data/types';
 import { useTennisFlags } from '@/features/activity/useTennisFlags';
-import { localDay } from '@/features/practice/stats';
+import { localDay, previous } from '@/features/practice/stats';
 import { useApp } from '@/store/AppContext';
+import { byId } from '@/store/byId';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, radius, spacing, typography, withAlpha } from '@/theme';
 import { shownName } from '@/features/people/shownName';
@@ -28,7 +29,7 @@ export function courtShortName(name: string): string {
 function lastWin(day: string | undefined, now = new Date()): string {
   if (!day) return '';
   if (day === localDay(now)) return 'today';
-  if (day === localDay(now.getTime() - 86_400_000)) return 'yesterday';
+  if (day === previous(localDay(now))) return 'yesterday';
   const d = new Date(`${day}T12:00:00`);
   return now.getTime() - d.getTime() < 6 * 86_400_000
     ? d.toLocaleDateString(undefined, { weekday: 'long' })
@@ -102,7 +103,7 @@ export function CourtKing({ courtId, name, refresh = 0, look = 'section' }: {
 
   if (!switchedOn || kings === null || !currentUserId) return null;
   const place = courtShortName(name);
-  const userOf = (id: ID) => users.find((u) => u.id === id);
+  const userOf = (id: ID) => byId(users).get(id);
   const top = kings ? kings.top.map((t) => ({ ...t, user: userOf(t.userId) })).filter((t): t is typeof t & { user: User } => !!t.user) : [];
   const me = userOf(currentUserId);
   const loading = kings === undefined;

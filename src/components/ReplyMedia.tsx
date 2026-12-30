@@ -12,7 +12,9 @@ import type { Answer } from '@/data/types';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, radius, spacing } from '@/theme';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { useStandsAside } from '@/lib/modalOpen';
 import { useLightStatusWhile } from '@/lib/statusBarStyle';
+import { PICTURE_BUTTON } from '@/lib/spoken';
 import { show as showToast } from '@/lib/toast';
 import { SwipeArea } from '@/features/navigation/swipePress';
 
@@ -71,7 +73,7 @@ export function AttachedPreview({ media, onRemove }: { media: ReplyAttachment; o
  * plays, with sound. A photo opens full screen on a tap, growing out of its
  * spot the way a post's photo does; pinch to look closer, swipe to close.
  */
-export function ReplyMediaView({ media, onLongPress }: { media: ReplyAttachment; onLongPress?: () => void }) {
+export function ReplyMediaView({ media, of = 'reply', onLongPress }: { media: ReplyAttachment; /** What it is said to be in, to a screen reader: a thread's own photo is not a reply's. */ of?: 'reply' | 'thread'; onLongPress?: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const insets = useSafeAreaInsets();
   const [playing, setPlaying] = useState(false);
@@ -82,16 +84,17 @@ export function ReplyMediaView({ media, onLongPress }: { media: ReplyAttachment;
   const frame = useRef<View>(null);
   const zoom = useRef<ZoomableMediaHandle>(null);
   const later = useContext(MediaLaterContext);
+  const close = () => { if (zoom.current) zoom.current.close(); else setFull(false); };
+  useStandsAside(full, close);
   if (media.kind === 'photo') {
     const open = () => {
       const node = frame.current;
       if (!node) { setFull(true); return; }
       node.measureInWindow((x, y, width, height) => { setHome(width > 0 && height > 0 ? { x, y, width, height, radius: radius.lg } : undefined); setFull(true); });
     };
-    const close = () => { if (zoom.current) zoom.current.close(); else setFull(false); };
     return (
       <>
-        <Press ref={frame} accessibilityRole="imagebutton" accessibilityLabel="Photo in this reply. Tap to see it full screen." onPress={open} onLongPress={onLongPress} delayLongPress={350} style={styles.media}>
+        <Press ref={frame} accessibilityRole={PICTURE_BUTTON} accessibilityLabel={`Photo ${of === 'thread' ? 'with this thread' : 'in this reply'}. Tap to see it full screen.`} onPress={open} onLongPress={onLongPress} delayLongPress={350} style={styles.media}>
           {later ? null : <ExpoImage source={{ uri: media.url }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" />}
         </Press>
         <Modal visible={fullShown} transparent animationType="none" statusBarTranslucent onRequestClose={close}><SwipeArea on={false}>

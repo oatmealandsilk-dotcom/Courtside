@@ -8,7 +8,7 @@ import { CourtSpinner } from '@/components/CourtSpinner';
 import { Button, Screen } from '@/components/ui';
 import { showPhone, toE164 } from '@/features/contacts/phoneNumber';
 import { confirm } from '@/lib/confirm';
-import { goBack } from '@/lib/goBack';
+import { goBack, useStillInFront } from '@/lib/goBack';
 import { show as showToast } from '@/lib/toast';
 import { PHONE_LINKING } from '@/lib/phoneLinking';
 import { useApp } from '@/store/AppContext';
@@ -39,6 +39,7 @@ function LinkPhonePage() {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const inFront = useStillInFront();
 
   // Waits for the account: asked before it is known, a linked number read as none.
   useEffect(() => { if (currentUserId) void actions.myPhone().then(setLinked).catch(() => setLinked(null)); }, [actions, currentUserId]);
@@ -63,7 +64,8 @@ function LinkPhonePage() {
     try {
       await actions.confirmPhoneLink(sentTo, entered);
       showToast({ title: 'Phone number linked', body: findable ? 'Friends with it in their contacts can find you now.' : 'No one finds you by it while “Let people find me from their contacts” is off.', icon: 'checkmark-circle-outline' });
-      goBack('/settings');
+      // Left meanwhile: the page you went to stays.
+      if (inFront()) goBack('/settings'); else setBusy(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'That code didn’t work.');
       setBusy(false);

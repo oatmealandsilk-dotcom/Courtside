@@ -6,7 +6,8 @@ import { Press } from '@/components/Press';
 import { ChallengeEntries } from '@/components/ChallengeEntries';
 import { enterChallenge } from '@/components/ChallengePage';
 import { EmptyState, Screen } from '@/components/ui';
-import { challengeFor, entriesFor, timeLeft } from '@/features/challenge/weekly';
+import { useChallenge } from '@/features/challenge/useChallenge';
+import { entriesFor, timeLeft } from '@/features/challenge/weekly';
 import { useDemotedPosts } from '@/features/feed/demoted';
 import { goBack } from '@/lib/goBack';
 import { useTagPosting } from '@/lib/uploads';
@@ -20,7 +21,7 @@ import { noBoxes } from '@/features/noBoxes/noBoxes';
 export default function ChallengeScreen() {
   const styles = useThemedStyles(styleDefinitions);
   const { posts } = useApp();
-  const challenge = useMemo(() => challengeFor(), []);
+  const challenge = useChallenge();
   // One an admin pushed to the bottom stands after all the others (never your own: the list leaves those out).
   const demoted = useDemotedPosts();
   const entries = useMemo(() => entriesFor(challenge, posts, demoted), [challenge, posts, demoted]);

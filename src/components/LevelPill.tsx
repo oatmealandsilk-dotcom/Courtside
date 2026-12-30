@@ -19,11 +19,12 @@ import { TextScale } from '@/theme/textScale';
  * the colour is a light tint on a dark frosted chip, so it holds up on a blue
  * court or green grass alike.
  */
+// On a light page each is deep enough to read at this size on its own faint fill (4.5:1).
 const SYSTEM_INK: Record<string, { light: string; dark: string; media: string }> = {
   // A clear, saturated blue (not steel): UTR's own colour should read at a glance.
-  UTR: { light: '#2370C2', dark: '#7DBEF5', media: '#6EC1FF' },
-  NTRP: { light: '#3D7A4B', dark: '#88C697', media: '#A3DFAE' },
-  ITF: { light: '#A0643F', dark: '#D9A07E', media: '#F2BC96' },
+  UTR: { light: '#1F67B4', dark: '#7DBEF5', media: '#6EC1FF' },
+  NTRP: { light: '#366F43', dark: '#88C697', media: '#A3DFAE' },
+  ITF: { light: '#925A37', dark: '#D9A07E', media: '#F2BC96' },
 };
 
 /**
@@ -64,7 +65,7 @@ export const LevelPill = React.memo(function LevelPill({ profile, userId, small 
   if (neutral && !onMedia) {
     return (
       <View accessible accessibilityLabel={said} style={[styles.pill, small && styles.small, { backgroundColor: colors.surfaceAlt }, style]}>
-        {system ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.system, styles.systemNeutral, small && styles.systemSmall, { color: colors.textMuted }]}>{system}</Text> : null}
+        {system ? <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.system, small && styles.systemSmall, { color: colors.textMuted }]}>{system}</Text> : null}
         <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.value, small && styles.valueSmall, { color: colors.text }]}>{value}</Text>
         {mark ? <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={[styles.mark, { color: colors.textMuted }]}>{'· '}{markWords(mark, 10, colors.textMuted)}</Text> : null}
       </View>
@@ -123,12 +124,11 @@ const styles = StyleSheet.create({
   // The sound button's glass (Oct 4): dark frost, a white hairline, the system's colour only in its letters.
   frost: { backgroundColor: 'rgba(16, 18, 17, 0.38)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255, 255, 255, 0.3)', overflow: 'hidden' },
   frostLiquid: { backgroundColor: 'transparent' },
-  system: { ...font('600'), fontSize: 10.5, letterSpacing: 0.3, opacity: 0.8 },
+  // Smaller and lighter than the number, never faded: at this size a fade took it to 3:1.
+  system: { ...font('600'), fontSize: 10.5, letterSpacing: 0.3 },
   systemSmall: { fontSize: 10 },
-  // On the grey tag the muted ink is already quiet: no fade on top of it, or it falls under 4.5:1.
-  systemNeutral: { opacity: 1 },
   // Over a picture the system's word is a touch bigger (11.5 from 10.5, Nov 27) so it reads over video; it keeps its colour.
-  systemOnMedia: { opacity: 1, fontSize: 11.5 },
+  systemOnMedia: { fontSize: 11.5 },
   systemOnMediaSmall: { fontSize: 11 },
   value: { ...font('700'), fontSize: 12.5, fontVariant: ['tabular-nums'] },
   valueSmall: { fontSize: 12 },

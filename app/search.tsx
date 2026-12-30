@@ -15,6 +15,7 @@ import { SurfaceLine, surfaceSaid } from '@/components/place/SurfaceTag';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { Highlighted, labelOf } from '@/components/CourtSearch';
 import { PersonRow } from '@/components/PersonRow';
+import { StillComing } from '@/components/StillComing';
 import { StreakFlame } from '@/components/StreakFlame';
 import { shownStreak, streakWords } from '@/features/practice/streakFlame';
 import { PostTile } from '@/components/PostTile';
@@ -38,13 +39,17 @@ import { openCourt as openCourtPage } from '@/features/players/courtLink';
 import { useCourtSearch } from '@/features/places/useCourtSearch';
 import { fetchCourts, type Court } from '@/features/players/courts';
 import { formatMiles, milesBetween } from '@/features/players/geo';
-import { homeFor, type LatLng } from '@/features/players/positions';
+import { townAt } from '@/features/places/search';
+import { homeFor, homeIsStandIn, nearCityWords, placeFor, type LatLng } from '@/features/players/positions';
+import { useNoHomeLine } from '@/features/players/useNoHomeLine';
 import { highlightParts, matchCourts, matchPeople, matchPosts, matchThreads, parseQuery, snippet, strongPerson, townOf, type CourtHit, type PersonHit, type ThreadHit } from '@/features/search/match';
 import { readRecents, withRecent, withoutRecent, writeRecents, type Recent } from '@/features/search/recents';
 import { relativeTime } from '@/lib/format';
 import { goBack } from '@/lib/goBack';
+import { useGoes } from '@/lib/useGoes';
 import { KEYBOARD_ROOM, useKeyboardRoom } from '@/lib/keyboardRoom';
 import { LAYOUT, useResponsive } from '@/lib/useResponsive';
+import { useStillLoading } from '@/lib/useStillLoading';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
@@ -99,7 +104,7 @@ export default function Search() {
   const keyboardRoom = useKeyboardRoom();
   const { isPhone, width: windowWidth } = useResponsive();
   const barInset = useBarInset();
-  const { posts, questions, users, coaches, currentUserId, followingIds, followEdges, blockedIds, mutedIds, detectedLocation, detectedCoords, actions } = useApp();
+  const { posts, questions, users, coaches, currentUserId, followingIds, followEdges, blockedIds, mutedIds, detectedLocation, detectedCoords, snapshotShown, restComing, actions } = useApp();
   // People you know first, before you type (inspo/searchfirst.ts; off: exactly today).
   const searchFirst = useSearchFirstLook();
   const params = useLocalSearchParams<{ q?: string; scope?: string; find?: string }>();
@@ -127,6 +132,7 @@ export default function Search() {
   // account (so it never says who is a teen); never you, anyone blocked
   // either way, or a suspended account (see useFindable). Found by name or
   // @handle only, and a row never shows a town (see matchPeople, PersonRow).
+  const stillLoading = useStillLoading();
   const { findable } = useFindable();
   const findableUsers = useMemo(() => users.filter(findable), [users, findable]);
   const me = users.find((u) => u.id === currentUserId);
@@ -233,6 +239,11 @@ export default function Search() {
   // line; the x hides one for 30 days (the same memory as Find Players' People you may know). Waits for that memory, so a
   // hidden person never flashes.
   const { memory: knownMemory, hide: hideKnown } = usePymkMemory(searchFirst ? currentUserId : null);
+  // Recent, the people and this week's tags come as one: drawn as each was read, the tags dropped down the page.
+  // The box is on screen first, and they just after it (useGoes): read in no time, they were built in the tap itself.
+  // (Not on the first part of a first load alone, `restComing`: most of the players are still on their way then.)
+  const shown = useGoes() > 0;
+  const told = shown && recentsRead && !!knownMemory && (!stillLoading || (snapshotShown && !restComing));
   const [allKnown, setAllKnown] = useState(false);
   const knownAll = useMemo(() => {
     if (!searchFirst || !knownMemory || !currentUserId) return [];
@@ -256,14 +267,29 @@ export default function Search() {
   // Once, as the page opens: the courts about 15 miles around you, or none after eight seconds.
   const [courts, setCourts] = useState<Court[] | null>(null);
   const [home, setHome] = useState<LatLng | null>(null);
+  // `home`, for a distance: none when it only stands in for a town that isn't known (homeIsStandIn). Then no courts are loaded
+  // round it either: they are found by name anywhere, and `lost` says what to do when none is.
+  const [from, setFrom] = useState<LatLng | null>(null);
+  const [unknown, setUnknown] = useState(false);
+  const lost = useNoHomeLine(me, unknown);
   const askedCourts = useRef(false);
   useEffect(() => {
     if (!me || askedCourts.current) return;
     askedCourts.current = true;
-    const at = homeFor(me, detectedCoords);
-    setHome(at);
-    const late = new Promise<Court[]>((resolve) => setTimeout(() => resolve([]), 8000));
-    Promise.race([fetchCourts(at, 25000), late]).then(setCourts).catch(() => setCourts([]));
+    // A town the built-in list does not know is looked up by its name first, for three seconds at most (as Add location does).
+    const typed = !detectedCoords && !me.cityAt && !!me.location.trim() && !placeFor(me.location);
+    const town = typed ? Promise.race([townAt(me.location), new Promise<null>((resolve) => setTimeout(() => resolve(null), 3000))]) : Promise.resolve(null);
+    void town.then((known) => {
+      const at = homeFor(me, detectedCoords, known);
+      setHome(at);
+      const standIn = homeIsStandIn(me, detectedCoords, known);
+      setFrom(standIn ? null : at);
+      setUnknown(standIn);
+      // (Location answering after the page opened, or a town added: asked again from there.)
+      if (standIn) { askedCourts.current = false; setCourts([]); return; }
+      const late = new Promise<Court[]>((resolve) => setTimeout(() => resolve([]), 8000));
+      Promise.race([fetchCourts(at, 25000), late]).then(setCourts).catch(() => setCourts([]));
+    });
   }, [me, detectedCoords]);
 
   /* --------------------------------- Results --------------------------------- */
@@ -291,7 +317,7 @@ export default function Search() {
   const threads = useMemo(() => matchThreads(q, questions, blocked, (x) => TOPIC_META[x.topic]?.label ?? ''), [q, questions, blocked]);
   // Courts further away whose names match, from our own database, a beat after
   // the second letter: the ring loaded above only reaches about 15 miles.
-  const farCourts = useCourtSearch(q.mode === 'all' ? q.text : '', home, undefined, 40);
+  const farCourts = useCourtSearch(q.mode === 'all' ? q.text : '', home, undefined, 40, { anywhere: !!lost });
   const foundCourts = useMemo(() => {
     const pool = courts || farCourts.length ? [...(courts ?? []), ...farCourts.map((r) => r.c)] : null;
     return pool ? matchCourts(q, pool, home) : [];
@@ -319,7 +345,7 @@ export default function Search() {
     const ask = setTimeout(() => { void actions.searchPosts(raw).finally(done); }, 300);
     return () => { clearTimeout(ask); clearTimeout(giveUp); };
   }, [q.raw, q.mode, q.text, actions]);
-  const searching = pending === q.raw && (tab === 'all' || tab === 'posts' || tab === 'threads');
+  const searching = pending === q.raw && (tab === 'all' || tab === 'posts' || tab === 'threads' || (tab === 'courts' && !!lost));
 
   // A screen reader hears how many came up once typing settles; the bold is for eyes only.
   useEffect(() => {
@@ -366,6 +392,10 @@ export default function Search() {
 
   /* ---------------------------------- Actions --------------------------------- */
   const openPerson = (user: User) => { save({ kind: 'user', key: user.id, text: user.name }); router.push(`/user/${user.id}`); };
+  // The same one each time, so a player you may know is not drawn again as the page's own words and courts come in.
+  const openNow = useRef(openPerson);
+  openNow.current = openPerson;
+  const openKnown = useCallback((user: User) => openNow.current(user), []);
   const openThread = (question: Question) => { save({ kind: 'thread', key: question.id, text: question.title }); router.push(`/question/${question.id}`); };
   const openCourt = (court: Court) => {
     const name = labelOf(court);
@@ -445,7 +475,7 @@ export default function Search() {
     );
   };
   const courtRow = ({ court, miles }: CourtHit, first: boolean) => {
-    const meta = [home ? formatMiles(miles) : null, court.count > 1 ? `${court.count} courts` : null, court.lit ? 'lights' : null].filter(Boolean).join(' · ');
+    const meta = [from ? formatMiles(miles) : lost ? nearCityWords(court) : null, court.count > 1 ? `${court.count} courts` : null, court.lit ? 'lights' : null].filter(Boolean).join(' · ');
     return (
       <Pressable
         key={court.id}
@@ -465,7 +495,7 @@ export default function Search() {
   const recentRow = (r: Recent, first: boolean) => {
     const user = r.kind === 'user' ? userById.get(r.key) : undefined;
     const tag = r.kind === 'term' && r.text.startsWith('#');
-    const line2 = user ? `@${user.handle}` : r.kind === 'thread' ? 'Thread' : r.kind === 'court' && home && r.lat !== undefined && r.lng !== undefined ? formatMiles(milesBetween(home, { lat: r.lat, lng: r.lng })) : '';
+    const line2 = user ? `@${user.handle}` : r.kind === 'thread' ? 'Thread' : r.kind === 'court' && from && r.lat !== undefined && r.lng !== undefined ? formatMiles(milesBetween(from, { lat: r.lat, lng: r.lng })) : '';
     const lead = user ? <Avatar uri={user.avatarUrl} name={user.name} seed={user.avatarSeed} size={40} ring={user.isCoach} />
       : LESS_AI ? null
       : r.kind === 'court' ? <View style={[styles.circle, styles.circleCourt]}><CourtGlyph size={15} color={colors.brand} /></View>
@@ -543,7 +573,7 @@ export default function Search() {
             </View>
           </Pressable>
         ) : null}
-        {recentsRead ? (
+        {recentsRead && shown ? (
           <>
             <Fold open={!!undo} together={recentsTogether}>
               <View style={recentsAir}>
@@ -575,19 +605,19 @@ export default function Search() {
           : <EmptyState icon="search-outline" title="Search CourtSide" body={LESS_AI ? undefined : 'Find a player by name or @username, a clip by #tag, a thread or a court.'} />
         ) : null}
         {searchFirst ? null : trendingBlock}
-        {searchFirst ? (
+        {searchFirst ? (told ? (
           <>
             {known.length ? (
               <View style={styles.gapAbove}>
                 {head('Players you may know', findPage ? seePlayers : !allKnown && knownAll.length > known.length ? () => setAllKnown(true) : undefined)}
                 <FoldList items={known} keyOf={(k) => k.user.id} render={(k, i) => (
-                  <KnownRow user={k.user} line={k.line} followsYou={k.followsYou} first={i === 0} onPress={() => openPerson(k.user)} onFollowed={noteFollowed} onHide={hideKnown} />
+                  <KnownRow user={k.user} line={k.line} followsYou={k.followsYou} first={i === 0} onPress={openKnown} onFollowed={noteFollowed} onHide={hideKnown} />
                 )} />
               </View>
             ) : null}
             {trendingBlock}
           </>
-        ) : suggested.length ? (
+        ) : null) : suggested.length ? (
           <View style={styles.gapAbove}>
             {head(allNear ? 'Players in your town' : 'Suggested players', findPage ? seePlayers : undefined)}
             {suggested.map((s, i) => (
@@ -604,17 +634,18 @@ export default function Search() {
     return which === 'people' ? `No players called “${t}”`
       : which === 'posts' ? `No posts with “${t}”`
         : which === 'threads' ? `No threads about “${t}”`
-          : which === 'courts' ? `No courts called “${t}” near you`
+          : which === 'courts' ? (lost ? `No courts called “${t}”` : `No courts called “${t}” near you`)
             : `No results for “${t}”`;
   };
   const none = (which: Tab) => (
-    searching ? spinner : which !== 'people' && which !== 'all' && q.text.length < 2 ? (
+    // (Most of the players are still on their way: a name nobody here has is not "no players".)
+    restComing && (which === 'people' || which === 'all') ? <StillComing /> : searching ? spinner : which !== 'people' && which !== 'all' && q.text.length < 2 ? (
       <EmptyState icon="search-outline" title="Keep typing" body={LESS_AI ? undefined : 'Posts, threads and courts show from two letters.'} />
     ) : (
       <EmptyState
         icon="search-outline"
         title={noneTitle(which)}
-        body={LESS_AI ? undefined : which === 'courts' ? 'Courts come from the map, about 15 miles around you.'
+        body={which === 'courts' && lost ? lost : LESS_AI ? undefined : which === 'courts' ? 'Courts come from the map, about 15 miles around you.'
           // What to try is what this tab can find.
           : which === 'people' ? 'Check the spelling, or try their @username.'
             : which === 'posts' || which === 'threads' ? 'Check the spelling, or try one word or a #tag.'

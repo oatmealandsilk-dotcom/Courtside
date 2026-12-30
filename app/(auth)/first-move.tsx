@@ -8,7 +8,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useLeave } from '@/components/LeaveCurtain';
 import { goToStart, replaceWithStart } from '@/features/navigation/startTab';
-import { goBack } from '@/lib/goBack';
+import { goBack, useBrowserBack } from '@/lib/goBack';
 import { FollowPill, flushQuickFollows, type FollowShown } from '@/components/FollowPill';
 import { LevelPill } from '@/components/LevelPill';
 import { useNearCourts } from '@/components/place/CourtsNear';
@@ -245,6 +245,8 @@ export default function FirstMove() {
 
   // Setup's last page: setup's one step count (Oct 20 sweep); none when opened again from the profile.
   const setupCount = useSetupCount('first-move', !overApp);
+  // The browser's Back stays here: the page under this one is setup's start, which would skip the rest of setup.
+  useBrowserBack(() => true, !overApp);
   // `chosen` left out (Continue, Finish): the move is what was done here, counting a Follow tapped a moment ago
   // whose follow the app has not caught up with yet (flushQuickFollows: taps answering sooner, admins first).
   const done = (chosen: FirstMove | null, then?: () => void) => {

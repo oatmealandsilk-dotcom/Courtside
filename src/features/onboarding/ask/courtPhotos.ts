@@ -40,6 +40,19 @@ export const COURT_SOFT: Record<SurfacePreference, string> = {
   indoor: 'data:image/webp;base64,UklGRmoBAABXRUJQVlA4IF4BAACwCACdASokAE4APt1mqVCopSOjqJQLoRAbiWMAwYgwRgv3BPFgsqCI3/mHWzznOLKyTP73YIBG7UgW9J/6NIT4jdpBo9VsH8hiEp0VmOgA/vbKahPFP0glV5lqH5r1bJaKmY7UrgoZI4NGKULNxBvfb2nztN9ggkGWrSoYiTbzxy0Vt1DlaULc4ydGYgtEGOiG1bZNXnBn5Ub1VEh3gJdHM8Yuv0tRgCA5QdH/xRgy3ca7S0U6YD7KZLbMFHKDTgxzDWoimqf4HcYKTHy42u5Z7e5qgpHjegTwh7XFM2xyZmoaoq3xk7e5bciak6hWAI7ZdUWS0cv2pSH++t9l/+XwKyaGehv6JWZdAPPls4/Ix3Pcukbqf4fJF74t3PznksA4zxsC+YBVhIhYxEh3iaLygTLgGwJIRqNXTFuv70zrTBS6u4nWMMTPCNBEgtB9jxvvWErrgGnm8Nex26cAAA==',
 };
 
+/** A court's photo in within this long says the others may come too, before they are picked. */
+const QUICK_MS = 1500;
+/**
+ * Whether the courts not picked yet are worth fetching once the first is in. The phone app has them with it. In a browser
+ * the three are 1.9 MB, so only where the first one came quickly; elsewhere each comes when it is picked, over its soft copy.
+ */
+export function restOfCourtsToo(first: SurfacePreference): boolean {
+  if (Platform.OS !== 'web' || typeof performance === 'undefined') return true;
+  const uri = Asset.fromModule(COURT_PHOTOS[first] as number).uri;
+  const took = performance.getEntriesByType('resource').filter((e) => e.name.endsWith(uri)).map((e) => e.duration);
+  return !took.length || Math.max(...took) < QUICK_MS;
+}
+
 /** Kept, so the browser keeps the picture ready to draw. */
 let ahead: HTMLImageElement | null = null;
 /**

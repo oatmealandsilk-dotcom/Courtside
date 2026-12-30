@@ -8,6 +8,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Press } from '@/components/Press';
 import { DragSheet } from '@/components/DragSheet';
+import { PaneFade } from '@/components/PickEase';
 import { Avatar } from '@/components/ui';
 import type { AffiliateStats, Invitee, ReferralCandidate } from '@/data/types';
 import { AffiliateDashboard } from '@/features/invite/AffiliateDashboard';
@@ -178,7 +179,7 @@ export default function Invite() {
   return (
     <DragSheet fitContent closeSignal={closeSignal} onDismissed={dismissed} peekFraction={0.9} contentHeight={loaded && contentH ? contentH : undefined} header={
       <View style={styles.headerRow}>
-        <Text style={styles.heading}>{mode === 'affiliate' ? 'Affiliate program' : mode === 'deciding' ? ' ' : onboarding ? 'Who do you hit with?' : 'Invite friends'}</Text>
+        <PaneFade of={mode} style={styles.headingFade}><Text style={styles.heading}>{mode === 'affiliate' ? 'Affiliate program' : mode === 'deciding' ? ' ' : onboarding ? 'Who do you hit with?' : 'Invite friends'}</Text></PaneFade>
         {/* hitSlop on a phone, the same room on the website (which ignores hitSlop), drawn where it was. */}
         <Press reach={false} accessibilityRole="button" accessibilityLabel="Close" hitSlop={10} style={webHitArea(11)} onPress={() => setCloseSignal((n) => n + 1)}>
           <Ionicons name="close" size={22} color={colors.textMuted} />
@@ -188,6 +189,8 @@ export default function Invite() {
       {/* Not measured while it is still deciding which page to show: that empty body's height, kept, was what the sheet
           first fitted once all was in, before the page itself was measured, so it dipped and grew again (sweep Dec 15). */}
       <ScrollView contentContainerStyle={styles.body} onContentSizeChange={(_, h) => { if (mode === 'deciding') return; const r = Math.ceil(h); if (r !== contentH) setContentH(r); }}>
+        {/* What the answer brings fades in under the title, never there from one frame to the next. */}
+        <PaneFade of={mode} style={styles.bodyFade}>
         {mode === 'affiliate' && affiliate && currentUser ? (
           <AffiliateDashboard
             stats={affiliate}
@@ -251,6 +254,7 @@ export default function Invite() {
           ) : null}
           </>
         )}
+        </PaneFade>
       </ScrollView>
     </DragSheet>
   );
@@ -258,8 +262,10 @@ export default function Invite() {
 
 const styleDefinitions = StyleSheet.create({
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.lg, paddingBottom: spacing.sm },
+  headingFade: { flexShrink: 1 },
   heading: { ...typography.title, color: colors.text },
-  body: { padding: spacing.lg, paddingTop: spacing.sm, gap: spacing.md, paddingBottom: spacing.xl },
+  body: { padding: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xl },
+  bodyFade: { gap: spacing.md },
   lead: { ...typography.body, color: colors.textMuted, lineHeight: 22 },
   linkBox: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, height: 44, borderRadius: radius.md, backgroundColor: colors.surfaceAlt },
   link: { ...typography.small, color: colors.text, flex: 1 },

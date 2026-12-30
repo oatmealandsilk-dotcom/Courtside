@@ -5,7 +5,7 @@ import { DEFAULT_THEME, themeList, useTheme, useThemedStyles } from '@/theme/The
 import { ThemeTile } from '@/components/ThemeTile';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onSkippedSaved, readSkipped, type SetupStep } from '@/features/onboarding/setupProgress';
-import { Image, Modal, Platform, Pressable, Share, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { Image, Modal, Platform, Pressable, Share, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { router } from 'expo-router';
 import { GuestJoinCard } from '@/features/guest/GuestFindPlayers';
 import { GuestSignIn } from '@/features/guest/GuestSignIn';
@@ -31,8 +31,8 @@ import { StreakFlame } from '@/components/StreakFlame';
 import { shownStreak } from '@/features/practice/streakFlame';
 import { useApp } from '@/store/AppContext';
 import { openGridTile } from '@/features/posts/openTile';
-import { taggedPosts } from '@/features/posts/personPosts';
-import { usePostsOf } from '@/features/posts/useLoads';
+import { isClipPost, taggedPosts } from '@/features/posts/personPosts';
+import { usePostsOf, useSavedPosts } from '@/features/posts/useLoads';
 import { InboxButton, NotificationButton, UnreadBadge } from '@/components/InboxButton';
 import { ROUND, ROUND_GAP, TopRoundIcon } from '@/features/topBar/TopBar';
 import { useTopBarSlim } from '@/features/topBar/topBarLook';
@@ -55,7 +55,7 @@ import { notKnownAdult } from '@/features/players/age';
 import { useShownAt } from '@/features/navigation/shownAt';
 import { useResponsive } from '@/lib/useResponsive';
 import { studioLine } from '@/features/coaching/studioSummary';
-import { useModalOpenWhile } from '@/lib/modalOpen';
+import { useModalOpenWhile, useStandsAside } from '@/lib/modalOpen';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import * as haptics from '@/lib/haptics';
 import { useInstantsOn, withoutInstantRows } from '@/features/stories/instantsSwitch';
@@ -73,6 +73,7 @@ import { Press } from '@/components/Press';
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { CleanGreen, OldCardFill, WashBand } from '@/components/tennis/makeover/SoftWash';
 import { useMerch } from '@/features/merch/merch';
+import { tileCropLayer } from '@/lib/crop';
 
 /** Edit profile and Share stand a touch taller than other compact rows (owner, Oct 24). */
 const tallButton = { minHeight: buttonShape.profileHeight };
@@ -96,12 +97,27 @@ function linkParts(styles: { linkLead: ViewStyle; linkBody: ViewStyle; linkLine:
 
 /** Whether a post of yours belongs in a section of the grid: Posts has every one but a session with no photo or clip (sessionOnly: those are Activity's alone), Clips the clips, Activity those carrying a hit's or a match's numbers. */
 function inSection(p: Post, section: string): boolean {
-  return section === 'Clips' ? p.kind === 'clip' : section === 'Activity' ? !!p.session && hasSessionStats(p.session) : !sessionOnly(p);
+  return section === 'Clips' ? isClipPost(p) : section === 'Activity' ? !!p.session && hasSessionStats(p.session) : !sessionOnly(p);
+}
+
+/**
+ * How many you saved: as many as Saved lists, and no number until they are all here (`whole`). The app opens knowing your
+ * saves only among the newest posts and threads, and that was the number (5 for 120, until Saved had been opened; sweep
+ * Dec 29). A part of its own: it goes by everybody's posts, and the page around it is drawn again only for yours.
+ */
+function SavedNumber({ whole, style }: { whole: boolean; style: TextStyle }) {
+  const { posts, questions, saved } = useApp();
+  const count = useMemo(() => {
+    if (!whole) return 0;
+    const kept = new Set([...saved.postIds, ...saved.questionIds]);
+    return posts.filter((p) => kept.has(p.id) && !p.removed).length + questions.filter((q) => kept.has(q.id) && !q.removed).length;
+  }, [whole, saved, posts, questions]);
+  return count ? <Text maxFontSizeMultiplier={TextScale.CARD} style={style}>{count}</Text> : null;
 }
 
 function Profile({ previewSection }: { previewSection?: string } = {}) {
   const styles = useThemedStyles(styleDefinitions);
- const { currentUser: user, posts, questions, answers, saved, notifications, detectedActivities, currentUserId, savedAccounts, coaches, coachingRequests, coachQuestions, actions, feedGroups, feedGroupInvites, blockedIds, mutedIds, isGuest } = useApp();
+ const { currentUser: user, yourPosts: posts, questions, answers, notifications, detectedActivities, currentUserId, savedAccounts, coaches, coachingRequests, coachQuestions, actions, feedGroups, feedGroupInvites, blockedIds, mutedIds, isGuest } = useApp();
  // A coach's studio, first of your links: what is waiting there, or how far setup has got.
  const myCoach = coaches.find((c) => c.userId === currentUserId);
  const studio = myCoach ? studioLine(myCoach, coachingRequests, coachQuestions, currentUserId) : null;
@@ -115,9 +131,12 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  // Your own posts, however far back they go: the grid and the counts are
  // yours entirely, not just whichever of them the feed happens to hold.
  const loads = usePostsOf(user?.id);
+ // And everything you saved, for the number on its row (SavedNumber).
+ const savedLoads = useSavedPosts();
  const { refresh } = actions;
  const { again } = loads;
- const pull = useCallback(() => { again(); return refresh(); }, [again, refresh]);
+ const { again: savedAgain } = savedLoads;
+ const pull = useCallback(() => { again(); savedAgain(); return refresh(); }, [again, savedAgain, refresh]);
  const { width: windowWidth, scale: pixelScale } = useWindowDimensions();
  // The first time a new player opens Profile on a phone, a tip at the paper plane (Oct 5: it was
  // the tutorial's last tip). Only on this tab, never a picture of it sliding in, never under the tutorial.
@@ -155,6 +174,9 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  const [localTab, setLocalTab] = useState<'Posts' | 'Clips' | 'Activity' | 'Tagged'>('Posts');
  const section = previewSection ?? localTab;
  const tab = section === 'Clips' || section === 'Activity' || section === 'Tagged' ? section : 'Posts';
+ // A tapped tab slides its posts in, as on anyone else's profile; a section asked for from another page is just there.
+ const tabTapped = useRef(false);
+ const tapTab = (next: string) => { tabTapped.current = next !== tab; setTab(next); };
  const setTab = (next: string) => setLocalTab(next === 'Clips' || next === 'Activity' || next === 'Tagged' ? next : 'Posts');
  useEffect(() => subscribeSectionRequest('/profile', (next) => setLocalTab(next === 'Clips' || next === 'Activity' || next === 'Tagged' ? next : 'Posts')), []);
  if (previewSection === undefined) reportSection('/profile', tab);
@@ -189,7 +211,7 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  // How many of each, shown beside the section names.
  const counts: Record<typeof TABS[number], number> = {
    Posts: own.filter(p => inSection(p, 'Posts')).length,
-   Clips: own.filter(p => p.kind === 'clip').length,
+   Clips: own.filter(isClipPost).length,
    Activity: own.filter(p => inSection(p, 'Activity')).length,
    Tagged: tagged.length,
  };
@@ -202,7 +224,6 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  // Nothing about an Instant while they are hidden, as on the page (features/stories/instantsSwitch).
  const instantsOn = useInstantsOn();
  const unseen = unseenCount(withoutInstantRows(notifications.filter(n => n.userId === currentUserId && !blockedIds.includes(n.actorId)), instantsOn), detectedActivities) + (welcome.unread ? 1 : 0);
- const savedCount = saved.postIds.length + saved.questionIds.length;
  const swipe = (direction: 1 | -1) => {
    const next = swipeDestination('/profile', tab, direction);
    if (!next) return;
@@ -224,17 +245,18 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  const content = (selected: string) => {
    if (!user) return null;
    // Pinned first, then newest.
-   const items = (selected === 'Tagged' ? tagged : own.filter(p => inSection(p, selected))).sort((a,b) => Number(!!b.pinned) - Number(!!a.pinned) || Date.parse(b.createdAt)-Date.parse(a.createdAt));
+   // (Tagged is newest first alone: a post is pinned to its author's own page, and one from June stood first in yours, sweep Dec 29.)
+   const items = (selected === 'Tagged' ? tagged : own.filter(p => inSection(p, selected))).sort((a,b) => (selected === 'Tagged' ? 0 : Number(!!b.pinned) - Number(!!a.pinned)) || Date.parse(b.createdAt)-Date.parse(a.createdAt));
    return <View style={{ minHeight: floor, backgroundColor: colors.bg }}>
      {/* Activity (Dec 28, owner): a list, a calendar or photos first, never this grid (components/profile/ActivityPane). */}
      {selected === 'Activity' ? (items.length ? <ActivityPane posts={items} hidden={blockedIds} onOpen={(p) => openGridTile(p, user.id, 'activity', items, user.id)}/> : loads.state === 'loading' ? <ActivityLoading/> : null)
      : <View style={[styles.grid, PROFILE_POLISH && styles.gridPolished]} onLayout={(e) => { const w = Math.floor(e.nativeEvent.layout.width); if (w > 0 && w !== gridW) setGridW(w); }}>{items.map((p, i) => <Press key={p.id} accessibilityRole="link" accessibilityLabel={`Open ${p.pinned && selected !== 'Tagged' ? 'pinned ' : ''}${spokenKind(p)}: ${p.body}`} onPress={() => openGridTile(p, user.id, selected === 'Clips' ? 'clips' : selected === 'Tagged' ? 'tagged' : 'own', items, user.id)} style={[styles.tile, PROFILE_POLISH ? [styles.tilePolished, gridTileStyle(i, tileW, tileH)] : { width: tileW, height: tileH }]}>
        <View style={[StyleSheet.absoluteFill, styles.tileBlank]}><Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={5} style={styles.tileText}>{p.body}</Text></View>
-       {p.thumbnailUrl ? <TileCover accessibilityIgnoresInvertColors uri={p.thumbnailUrl} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={p.id} transition={120}/> : p.session && hasSessionStats(p.session) && !p.imageUrl && !p.videoUrl ? <SessionTile session={p.session} width={tileW}/> : null}
+       {p.thumbnailUrl ? <TileCover accessibilityIgnoresInvertColors uri={p.thumbnailUrl} style={tileCropLayer(p)} contentFit="cover" recyclingKey={p.id} transition={120}/> : p.session && hasSessionStats(p.session) && !p.imageUrl && !p.videoUrl ? <SessionTile session={p.session} width={tileW}/> : null}
        {/* Several photos: the stacked mark, where a clip has its play mark. */}
        <CarouselMark post={p} inset={PROFILE_POLISH ? TILE_MARK_CENTRED : undefined}/>
        {/* White on a picture or a session tile; on the pale text tile, the muted ink, so it still shows. */}
-       {p.kind==='clip' && (() => { const bare = !p.thumbnailUrl && !(p.session && hasSessionStats(p.session) && !p.imageUrl && !p.videoUrl); return <Ionicons name="play" size={14} color={bare ? colors.textMuted : '#FFFFFF'} style={[styles.tilePlay, bare && styles.tilePlayFlat, PROFILE_POLISH && styles.tilePlayCentred]}/>; })()}
+       {isClipPost(p) && (() => { const bare = !p.thumbnailUrl && !(p.session && hasSessionStats(p.session) && !p.imageUrl && !p.videoUrl); return <Ionicons name="play" size={14} color={bare ? colors.textMuted : '#FFFFFF'} style={[styles.tilePlay, bare && styles.tilePlayFlat, PROFILE_POLISH && styles.tilePlayCentred]}/>; })()}
        {/* Views, bottom left, the way Reels and TikTok grids show them. */}
        {(p.videoUrl || p.kind === 'clip') && (p.views ?? 0) > 0 ? <TileViews views={p.views ?? 0} inset={PROFILE_POLISH ? TILE_VIEWS_INSET : undefined} /> : null}
        {/* Pinned, top left; the tile's own label says "pinned" to a screen reader. */}
@@ -327,15 +349,15 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
    {/* One grouped list, the way Settings reads, instead of three boxes. */}
    {plainRows ? <View style={styles.quietLinks}>
      {studio ? <Pressable accessibilityRole="link" accessibilityLabel={`Coach studio. ${studio.line}`} onPress={() => router.push('/coach-studio')} style={({ pressed }) => [styles.quietRow, pressed && styles.quietRowPressed]}><Ionicons name="ribbon-outline" size={20} color={colors.text}/><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Coach studio</Text>{studio.waiting ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{studio.waiting} waiting</Text> : studio.doneCount < 4 ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{studio.doneCount} of 4</Text> : null}<Ionicons name="chevron-forward" size={16} color={colors.textFaint}/></Pressable> : null}
-     <Pressable accessibilityRole="link" accessibilityLabel="Saved videos and discussions" onPress={() => router.push('/saved')} style={({ pressed }) => [styles.quietRow, pressed && styles.quietRowPressed]}><Ionicons name="bookmark-outline" size={20} color={colors.text}/><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Saved</Text>{savedCount ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{savedCount}</Text> : null}<Ionicons name="chevron-forward" size={16} color={colors.textFaint}/></Pressable>
+     <Pressable accessibilityRole="link" accessibilityLabel="Saved videos and discussions" onPress={() => router.push('/saved')} style={({ pressed }) => [styles.quietRow, pressed && styles.quietRowPressed]}><Ionicons name="bookmark-outline" size={20} color={colors.text}/><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Saved</Text><SavedNumber whole={savedLoads.state === 'done'} style={styles.linkValue}/><Ionicons name="chevron-forward" size={16} color={colors.textFaint}/></Pressable>
    </View> : <View style={[styles.links, PROFILE_POLISH && styles.linksPolished, between && styles.linksBetween, between === 'mid2' && styles.linksSoft]}>
      {studio ? <Pressable accessibilityRole="link" accessibilityLabel={`Coach studio. ${studio.line}`} onPress={() => router.push('/coach-studio')} style={({ pressed }) => [styles.linkRow, PROFILE_POLISH && styles.linkRowPolished, pressed && styles.linkPressed]}>{linkParts(styles, false, <Ionicons name="ribbon-outline" size={20} color={colors.brand}/>, <><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Coach studio</Text>{studio.waiting ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{studio.waiting} waiting</Text> : studio.doneCount < 4 ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{studio.doneCount} of 4</Text> : null}<Ionicons name="chevron-forward" size={16} color={colors.textFaint}/></>)}</Pressable> : null}
-     <Pressable accessibilityRole="link" accessibilityLabel="Saved videos and discussions" onPress={() => router.push('/saved')} style={({ pressed }) => [styles.linkRow, PROFILE_POLISH ? styles.linkRowPolished : studio && styles.linkLine, pressed && styles.linkPressed]}>{linkParts(styles, !!studio, <Ionicons name="bookmark-outline" size={20} color={colors.text}/>, <><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Saved</Text>{savedCount ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{savedCount}</Text> : null}<Ionicons name="chevron-forward" size={16} color={colors.textFaint}/></>)}</Pressable>
+     <Pressable accessibilityRole="link" accessibilityLabel="Saved videos and discussions" onPress={() => router.push('/saved')} style={({ pressed }) => [styles.linkRow, PROFILE_POLISH ? styles.linkRowPolished : studio && styles.linkLine, pressed && styles.linkPressed]}>{linkParts(styles, !!studio, <Ionicons name="bookmark-outline" size={20} color={colors.text}/>, <><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Saved</Text><SavedNumber whole={savedLoads.state === 'done'} style={styles.linkValue}/><Ionicons name="chevron-forward" size={16} color={colors.textFaint}/></>)}</Pressable>
    </View>}
    {PROFILE_TABS_LOOK !== 'now'
      // The other looks for this row (Oct 25, owner: "This part could look better"), picked in src/features/profile/ProfileTabRow.tsx.
      // Under the floating top it stays just under the round buttons once scrolled up to them (`pin`, Dec 17).
-     ? <ProfileTabRow look={PROFILE_TABS_LOOK} waiting={loads.state !== 'done'} tabs={TABS.map(t => ({ key: t, label: LABEL[t], count: counts[t] }))} selected={selected} onPress={setTab} tabWidth={tabWidth} onTabWidth={setTabWidth} underlineStyle={live ? underline.style : undefined} pin={live} />
+     ? <ProfileTabRow look={PROFILE_TABS_LOOK} waiting={loads.state !== 'done'} tabs={TABS.map(t => ({ key: t, label: LABEL[t], count: counts[t] }))} selected={selected} onPress={tapTab} tabWidth={tabWidth} onTabWidth={setTabWidth} underlineStyle={live ? underline.style : undefined} pin={live} />
      : <View style={styles.tabs} onLayout={e => setTabWidth(e.nativeEvent.layout.width / TABS.length)}>{TABS.map(t => <Pressable key={t} accessibilityRole="tab" accessibilityState={{selected:selected===t}} accessibilityLabel={`${LABEL[t]}, ${counts[t]}`} onPress={() => setTab(t)} style={styles.tab}><Text {...oneLine(TextScale.TITLE)} style={[typography.body, selected===t ? { ...font('600'), color: colors.text } : { color: colors.textMuted }]}>{LABEL[t]}<Text style={[styles.tabCount, selected===t && { color: colors.brand }]}>  {compactNumber(counts[t])}</Text></Text></Pressable>)}
      {tabWidth > 0 && (live
        ? <Reanimated.View pointerEvents="none" style={[styles.tabIndicator, { width: tabWidth }, underline.style]} />
@@ -344,7 +366,7 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
    {live
      // Under the tab line only the grid slides, all four grids riding side by
      // side. A swipe right from Posts is handed up to the tab row (Coaching).
-     ? <SectionPager index={index} panes={grids} progress={underline.progress} depth={2} delegateRight bleed={spacing.lg} onIndex={(i) => setTab(TABS[i])} />
+     ? <SectionPager index={index} panes={grids} progress={underline.progress} depth={2} delegateRight slideOnTap tapped={tabTapped} bleed={spacing.lg} onIndex={(i) => setTab(TABS[i])} />
      : content(selected)}
   </>;
   // The top half never slides between sections: above the line, a swipe is
@@ -434,6 +456,7 @@ function ProfileMenu({ groupsAsking, groupCount, invites, round = false }: { gro
   const go = (path: '/groups' | '/theme' | '/shop' | '/settings') => { close(); router.push(path); };
   // Android: a message that arrives while the menu is open shows as the phone's own alert, not under it (see modalOpen).
   useModalOpenWhile(up);
+  useStandsAside(!!at, close);
   const place = at ?? last.current;
   return <>
     <View ref={anchor} collapsable={false} onLayout={() => measure()}>

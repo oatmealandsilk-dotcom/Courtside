@@ -80,9 +80,10 @@ export function questionItem(question: CoachQuestion, { replies, users, me, open
   const asker = users.get(question.authorId);
   const who = { face: faceOf(asker, question.authorId, 'Player'), lead: mine ? 'You' : firstOf(asker?.name, 'A player') };
   // No answer you can read: the row says what the question's own page says. One your Hidden words hid is there, under
-  // Hidden replies; one by a coach you blocked, reported or taken down is gone, so the question waits again.
+  // Hidden replies; one by a coach you blocked, reported or taken down is gone, so the question waits again, also one that was
+  // marked answered.
   const hidden = hiddenCoachRepliesOn(replies, question.id, me, question.authorId).at(-1);
-  if (question.resolved) return { ...base, ...who, state: 'said', lead: 'Answered', words: '', quote: false };
+  if (question.resolved && hidden) return { ...base, ...who, state: 'said', lead: 'Answered', words: '', quote: false };
   if (hidden) return { ...base, state: 'said', face: faceOf(users.get(hidden.coachUserId), hidden.coachUserId, 'Coach'), lead: 'A coach replied', words: '', quote: false };
   return { ...base, ...who, state: 'waiting', words: 'Waiting for a coach', quote: false };
 }

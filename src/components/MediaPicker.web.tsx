@@ -4,12 +4,13 @@ import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { colors, radius, spacing, typography } from '@/theme';
-import type { MediaPickerProps, PickedMedia } from './MediaPicker';
+import type { MediaPickerProps, PickedMedia, PostPickOptions } from './MediaPicker';
 import { ClipPlayback } from './ClipPlayback';
 import { ClipVideo } from './ClipVideo';
 import { ZoomableMedia } from './ZoomableMedia';
 import { cropCss } from '@/lib/crop';
 import { show as showToast } from '@/lib/toast';
+import { useStandsAside } from '@/lib/modalOpen';
 import { framesAt } from '@/features/compose/frames';
 import { CAROUSEL_MAX } from '@/features/compose/carousel';
 import { CoverPage } from './CoverPage';
@@ -18,7 +19,7 @@ import { SwipeArea } from '@/features/navigation/swipePress';
 import { corner } from '@/theme/look';
 import { Press } from '@/components/Press';
 
-export type { PickedMedia, MediaPickerProps } from './MediaPicker';
+export type { PickedMedia, MediaPickerProps, PostPickOptions } from './MediaPicker';
 
 /** Reads a video's duration so the caption can show "0:24" like Instagram. */
 function probeDuration(url: string): Promise<number | null> {
@@ -144,8 +145,8 @@ function openPhoto(url: string): Promise<{ width: number; height: number } | nul
 const shapeOf = (size: { width: number; height: number }) => (size.width > size.height ? 'landscape' as const : 'portrait' as const);
 /** Says that many photos were left out because this browser cannot open them. */
 const sayUnopened = (n: number) => showToast({ title: n === 1 ? 'One photo couldn’t be opened' : `${n} photos couldn’t be opened`, body: 'This browser can’t read that kind of photo. Try a JPEG or PNG.', icon: 'image-outline' });
-/** More photos picked than a post has room for: the first ones are kept, and that is said (CarouselStrip's own words). */
-const sayKeptFirst = (n: number) => showToast({ title: 'Some photos left out', body: `${CAROUSEL_MAX} photos is the most a post can hold. The first ${n} were kept.`, icon: 'images-outline' });
+/** More photos picked than a post has room for: the first ones are kept, and that is said (CarouselStrip's own words), and how many of them couldn't be opened. */
+const sayKeptFirst = (n: number, unopened = 0) => showToast({ title: 'Some photos left out', body: `${CAROUSEL_MAX} photos is the most a post can hold. The first ${n} ${unopened ? 'that opened ' : ''}were kept.${unopened ? ` ${unopened === 1 ? 'One' : unopened} couldn’t be opened: this browser can’t read that kind.` : ''}`, icon: 'images-outline', long: !!unopened });
 
 /** A photo picked for a chat: the file in this browser and its size in pixels. */
 export interface PickedPhoto { uri: string; width: number; height: number }
@@ -189,8 +190,7 @@ export function pickPhotos(limit: number, capture = false): Promise<PickedPhoto[
       if (skipped) sayUnopened(skipped);
       finish(picked.length ? picked : null);
     };
-    // Cancelling the dialog fires no change event; a focus return is the cue.
-    window.addEventListener('focus', () => setTimeout(() => { if (!input.files?.length) finish(null); }, 800), { once: true });
+    whenNothingChosen(input, () => finish(null));
     document.body.appendChild(input);
     input.click();
   });
@@ -218,14 +218,16 @@ export function pickFromDevice(selection: 'video' | 'photo' | 'all', _options?: 
  * The browser twin of the phone's post library (Oct 15, carousels): the file
  * dialog with several allowed, up to `limit` (any past that are left out).
  * One file is read exactly as pickFromDevice reads it. Several are a
- * carousel: their photos are read in order, a photo this browser cannot open
- * (an iPhone's HEIC in Chrome, say) is left out with a note, and a video
- * among them comes back bare for the composer to leave out. Must be called
- * from a click. Null when nothing was chosen.
+ * carousel of photos and videos, in the order picked: a photo this browser
+ * cannot open (an iPhone's HEIC in Chrome, say) is left out with a note, and
+ * a video gets a still to show it by, as on the phone. One with none (or with
+ * `photosOnly`) comes back bare for the composer to leave out. Must be called
+ * from a click. Null when nothing was chosen. `photosFirst`: past the limit,
+ * videos go before photos do. `onReading`: several were chosen, and reading them has begun.
  */
-export function pickPostMedia(limit: number, options?: { photosOnly?: boolean }): Promise<PickedMedia[] | null> {
+export function pickPostMedia(limit: number, options?: PostPickOptions): Promise<PickedMedia[] | null> {
   const most = Math.max(1, Math.min(10, limit));
-  return chooseFiles(options?.photosOnly ? 'image/*' : 'image/*,video/*', most);
+  return chooseFiles(options?.photosOnly ? 'image/*' : 'image/*,video/*', most, options);
 }
 
 /**
@@ -239,8 +241,33 @@ export function captureFromCamera(kind: 'photo' | 'video'): Promise<PickedMedia 
   return chooseFile(kind === 'video' ? 'video/*' : 'image/*', true);
 }
 
-/** The file box with several allowed: one file is read as chooseFile reads it; several, as photos. */
-function chooseFiles(accept: string, most: number): Promise<PickedMedia[] | null> {
+/**
+ * A video among several: its length and shape, and its first frame at full size as the still it is shown by (the phone's
+ * picker does the same). The still has an address of its own, so two videos that open on the same picture stay two pages.
+ */
+async function readAmong(file: File): Promise<PickedMedia> {
+  const uri = URL.createObjectURL(file);
+  lastProbedShape = null;
+  const seconds = await probeDuration(uri);
+  const orientation = lastProbedShape ?? 'portrait';
+  const [frame] = await framesAt(uri, [0], 1080).catch(() => []);
+  const still = frame && await fetch(frame.uri).then((r) => r.blob()).then((b) => URL.createObjectURL(b)).catch(() => frame.uri);
+  const name = file.name.replace(/\.[^.]+$/, '');
+  return { uri, label: seconds ? `${name} · ${clock(seconds)}` : name, kind: 'video', thumbnailUrl: still, coverFrom: still ? 0 : undefined, orientation };
+}
+
+/**
+ * The file box closed with nothing chosen. A browser says so itself; an older one says nothing, and coming back to the page
+ * is the cue. That cue waits: a phone's own picker can close seconds before a video is ready to hand over, and an answer
+ * given too soon would lose it.
+ */
+function whenNothingChosen(input: HTMLInputElement, nothing: () => void) {
+  input.addEventListener('cancel', nothing);
+  window.addEventListener('focus', () => setTimeout(() => { if (!input.files?.length) nothing(); }, 'oncancel' in input ? 10_000 : 800), { once: true });
+}
+
+/** The file box with several allowed: one file is read as chooseFile reads it; several, as a carousel's pages. */
+function chooseFiles(accept: string, most: number, options?: PostPickOptions): Promise<PickedMedia[] | null> {
   if (most <= 1) return chooseFile(accept, false).then((one) => (one ? [one] : null));
   return new Promise((resolve) => {
     const input = document.createElement('input');
@@ -252,40 +279,46 @@ function chooseFiles(accept: string, most: number): Promise<PickedMedia[] | null
     const finish = (value: PickedMedia[] | null) => { if (!settled) { settled = true; resolve(value); input.remove(); } };
     input.onchange = async () => {
       const media = Array.from(input.files ?? []).filter((f) => f.type.startsWith('image/') || f.type.startsWith('video/'));
-      // Several: a carousel is photos only, so videos never take a photo's place under the limit (they still come
-      // back bare, for the composer to say they were left out). Photos past the limit are left out, and that is said.
-      const photosIn = media.filter((f) => f.type.startsWith('image/'));
-      const several = media.length > 1;
-      const files = several ? [...photosIn.slice(0, most), ...media.filter((f) => f.type.startsWith('video/')).slice(0, most)] : media.slice(0, most);
-      if (several && photosIn.length > most) sayKeptFirst(most);
-      if (!files.length) {
+      const inTurn = options?.photosFirst ? [...media.filter((f) => f.type.startsWith('image/')), ...media.filter((f) => !f.type.startsWith('image/'))] : media;
+      if (!inTurn.length) {
         // Only kinds this browser cannot even name (a HEIC in some): said, rather than nothing happening.
         const unknown = Array.from(input.files ?? []).filter((f) => !f.type).length;
         if (unknown) sayUnopened(unknown);
         return finish(null);
       }
       // Just one: the very same reading as a single pick, a video's frames and all.
-      if (files.length === 1) {
-        const one = await readFile(files[0]);
+      if (inTurn.length === 1) {
+        const one = await readFile(inTurn[0]);
         return finish(one ? [one] : null);
       }
-      const opened = await Promise.all(files.map((file) => new Promise<PickedMedia | null>((done) => {
+      if (!settled) options?.onReading?.();
+      // The videos are read one at a time, after each other: a phone's browser only opens a few at once.
+      let line: Promise<unknown> = Promise.resolve();
+      const open = (file: File) => new Promise<PickedMedia | null>((done) => {
+        if (file.type.startsWith('video/') && accept.includes('video/')) { line = line.then(() => readAmong(file)).then(done); return; }
         const uri = URL.createObjectURL(file);
         const label = file.name.replace(/\.[^.]+$/, '');
-        // A video among several is never read (no frames cut): the composer leaves it out.
+        // Only photos are wanted here: the composer leaves it out.
         if (file.type.startsWith('video/')) { done({ uri, label, kind: 'video' }); return; }
         void openPhoto(uri).then((size) => {
           if (!size) URL.revokeObjectURL(uri);
           done(size ? { uri, label, kind: 'photo', thumbnailUrl: uri, orientation: shapeOf(size) } : null);
         });
-      })));
-      const picked = opened.filter((p): p is PickedMedia => !!p);
-      const skipped = opened.length - picked.length;
-      if (skipped) sayUnopened(skipped);
+      });
+      // The first ones that open, up to the limit: one this browser can't read leaves its place to the next one picked.
+      const picked: PickedMedia[] = [];
+      let at = 0;
+      while (picked.length < most && at < inTurn.length) {
+        const next = inTurn.slice(at, at + most - picked.length);
+        at += next.length;
+        picked.push(...(await Promise.all(next.map(open))).filter((p): p is PickedMedia => !!p));
+      }
+      const skipped = at - picked.length;
+      // Any past the limit are left out, and that is said.
+      if (at < inTurn.length) sayKeptFirst(picked.length, skipped); else if (skipped) sayUnopened(skipped);
       finish(picked.length ? picked : null);
     };
-    // Cancelling the dialog fires no change event; a focus return is the cue.
-    window.addEventListener('focus', () => setTimeout(() => { if (!input.files?.length) finish(null); }, 800), { once: true });
+    whenNothingChosen(input, () => finish(null));
     document.body.appendChild(input);
     input.click();
   });
@@ -333,8 +366,7 @@ function chooseFile(accept: string, capture: boolean): Promise<PickedMedia | nul
       if (!file) return finish(null);
       finish(await readFile(file));
     };
-    // Cancelling the dialog fires no change event; a focus return is the cue.
-    window.addEventListener('focus', () => setTimeout(() => { if (!input.files?.length) finish(null); }, 800), { once: true });
+    whenNothingChosen(input, () => finish(null));
     document.body.appendChild(input);
     input.click();
   });
@@ -362,6 +394,7 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
   // most), so a Share tapped straight after carries the frame you chose.
   const capture = useRef<Promise<void> | null>(null);
   const [expanded, setExpanded] = useState(false);
+  useStandsAside(expanded, () => setExpanded(false));
 
   // Release the blob URL when the picker unmounts or the choice changes.
   const revoke = useCallback(() => {
@@ -553,7 +586,7 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
             {value.kind === 'video' && value.uri ? (
               // Plays the way it will in the feed: looped, muted, edge to edge.
               // Holds still while the Cover page is up over it.
-              <div style={cropCss(trim?.crop)}><ClipVideo uri={value.uri} poster={value.thumbnailUrl} active={!coverOpen} muted fit={orientation === 'landscape' ? 'contain' : 'cover'} trimStart={trim?.trimStart} trimEnd={trim?.trimEnd} speed={trim?.speed} volume={trim?.volume} /></div>
+              <div style={cropCss(trim?.crop, orientation === 'landscape' ? 16 / 9 : portraitRatio)}><ClipVideo uri={value.uri} poster={value.thumbnailUrl} active={!coverOpen} muted fit={orientation === 'landscape' ? 'contain' : 'cover'} trimStart={trim?.trimStart} trimEnd={trim?.trimEnd} speed={trim?.speed} volume={trim?.volume} /></div>
             ) : value.uri ? (
               <img src={value.uri} alt={describe(value)} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
             ) : null}

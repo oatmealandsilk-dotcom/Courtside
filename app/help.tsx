@@ -73,7 +73,10 @@ function topicsFor({ aiCoachOn, paidBooking, instantsOn }: { aiCoachOn: boolean;
   },
   {
     title: 'How do I change the look?',
-    body: 'Profile → ☰ → Theme. Pick a city court (Melbourne, Paris, London or New York), Night, or Clean; it applies everywhere straight away.',
+    // The website has two looks (ThemeProvider's WEB); the city courts are the app's.
+    body: Platform.OS === 'web'
+      ? 'Profile → ☰ → Theme. Pick Clean or Night, or turn on Match phone to follow your device; it applies everywhere straight away.'
+      : 'Profile → ☰ → Theme. Pick a city court (Melbourne, Paris, London or New York), Night, or Clean; it applies everywhere straight away.',
   },
   ];
 }

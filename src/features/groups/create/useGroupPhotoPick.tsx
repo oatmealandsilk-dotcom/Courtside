@@ -21,7 +21,7 @@ export function useGroupPhotoPick(onPicked: (uri: string) => void): { open: () =
       const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.9 });
       if (!result.canceled) { setError(''); setCropping(result.assets[0].uri); }
     } catch {
-      setError('Your photos couldn’t be opened.');
+      setError('Your photos couldn’t be opened. Try again in a moment.');
     }
   };
   const element = cropping ? (

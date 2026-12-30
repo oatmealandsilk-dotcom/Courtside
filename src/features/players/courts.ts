@@ -7,7 +7,7 @@ import type { CourtAccess } from '@/data/types';
 import { milesBetween } from '@/features/players/geo';
 import type { LatLng } from '@/features/players/positions';
 import { plain } from '@/features/search/words';
-import { looksPublic } from '@/features/places/courtName';
+import { looksPublic, nameWords } from '@/features/places/courtName';
 import { isVotedSurface, type VotedSurface } from '@/features/places/courtSurface';
 // The courts function's own reading of a court's map tags, so a court
 // fetched straight from OpenStreetMap is read the same way as a stored one.
@@ -185,7 +185,7 @@ function keepCourts(key: string, list: Court[]) {
 export function notePlayerSurface(courtId: string, surface: VotedSurface) {
   const patch = (list: Court[]) => (list.some((c) => c.id === courtId && c.playerSurface !== surface) ? list.map((c) => (c.id === courtId ? { ...c, playerSurface: surface } : c)) : list);
   for (const [key, list] of cache) cache.set(key, patch(list));
-  for (const [key, list] of named) named.set(key, patch(list));
+  for (const [key, kept] of named) named.set(key, { ...kept, courts: patch(kept.courts) });
   if (saved) {
     const was = saved;
     const next = Object.fromEntries(Object.entries(was).map(([key, list]) => [key, patch(list)]));
@@ -408,7 +408,11 @@ export function rankForPlace(rows: CourtRow[], place: SearchedPlace, played: (c:
   return [...best(pool.filter((r) => looksPublic(r.c.name))), ...best(pool.filter((r) => !looksPublic(r.c.name)))].slice(0, max);
 }
 
-const named = new Map<string, Court[]>();
+/** Courts found by name; `cut`: there were more than fit, so one that is not among them may still exist. */
+interface NamedCourts { courts: Court[]; cut: boolean }
+const named = new Map<string, NamedCourts>();
+/** The most rows one question by name brings back. */
+const MOST_NAMED = 500;
 const BASE_COLUMNS = 'id,name,lat,lng,lit,surface';
 const ACCESS_COLUMNS = 'access,fee,indoor,book_url';
 /** Set once the courts table turns out to have no access columns (a database before migration 60). */
@@ -417,44 +421,85 @@ let noAccessColumns = false;
 let noPlayerSurface = false;
 
 /**
- * Courts anywhere within about 140 miles whose name has a word starting
- * with the first word typed ("god" finds Robert V. Godbold Park), from our
- * own database, for a place beyond the courts already on the phone. Two
- * letters at least: one letter matches a thousand courts. Answers are kept
- * for the session. The demo searches its own made-up parks.
+ * Courts within about 140 miles whose name answers every word typed, from our
+ * own database, for a place beyond the courts already on the phone: the first
+ * word starts a word of the name ("god" finds Robert V. Godbold Park), the
+ * others are in it. All of them are asked for, as the first alone brings back
+ * more courts than fit where it is a common one: with 600 called "Lake …",
+ * "lake johnson" was not found (sweep Dec 30). Two letters at least: one
+ * letter matches a thousand courts. The pages narrow the answer themselves
+ * (courtName's score). Answers are kept for the session, and one that had
+ * room for every court answers what is typed after it too, with no new
+ * question. The demo searches its own made-up parks.
+ *
+ * `anywhere`: no such limit, for someone whose town isn't known (positions
+ * homeIsStandIn): `near` then only says which come first.
+ *
+ * What is typed is read without accents, but the database is not: a word
+ * after the first is asked for with any letter where an accent may stand
+ * ("jose" is j___), or San José was not found (sweep Dec 30); and a first
+ * word may follow Hawaii's mark ("iolani" for ʻIolani School).
+ *
+ * One question each time. Only when that brings back more than fit are more
+ * asked: the names that start with what was typed, so "Lake Park" is there
+ * among all the Lake Something Parks, and the words as they were typed, so
+ * the loose letters never crowd one of those out (`once`: never).
  */
-export async function searchCourtsByName(text: string, near: LatLng, signal?: AbortSignal): Promise<Court[]> {
+export async function searchCourtsByName(text: string, near: LatLng, anywhere = false, once = false): Promise<NamedCourts> {
   // Only letters, digits, apostrophes and hyphens reach the query, so nothing typed can change its meaning.
-  const word = (plain(text).split(' ')[0] ?? '').replace(/[^\p{L}\p{N}'-]/gu, '');
-  if (word.length < 2) return [];
+  const words = nameWords(text).filter((w) => !/[^\p{L}\p{N}'-]/u.test(w));
+  const typed = words.join(' ');
+  if (words.join('').length < 2) return { courts: [], cut: false };
+  // The first word of two letters or more; none in "A. E.", the start of "A. E. Finley".
+  const main = words.find((w) => w.length >= 2);
   // The demo looks through its own made-up parks.
-  if (!supabase) return fold(demoCourtsNamed(word), near, 300000);
-  const key = `${word}|${near.lat.toFixed(1)},${near.lng.toFixed(1)}`;
-  const kept = named.get(key);
-  if (kept) return kept;
-  const db = supabase;
-  const ask = (columns: string) => {
-    let q = db
-      .from('courts')
-      .select(columns)
-      .gte('lat', near.lat - 2).lte('lat', near.lat + 2)
-      .gte('lng', near.lng - 2.5).lte('lng', near.lng + 2.5)
-      .or(`name.ilike."${word}%",name.ilike."% ${word}%"`)
-      .limit(500);
-    if (signal) q = q.abortSignal(signal);
-    return q;
-  };
-  const columns = () => [BASE_COLUMNS, noAccessColumns ? null : ACCESS_COLUMNS, noPlayerSurface ? null : 'player_surface'].filter(Boolean).join(',');
-  let { data, error } = await ask(columns());
-  // A database before migration 186 has no player_surface, one before 60 no access columns: ask without them from now on.
-  for (let tries = 0; error && tries < 2; tries++) {
-    if (!noPlayerSurface && /player_surface/.test(error.message)) noPlayerSurface = true;
-    else if (!noAccessColumns && /access|book_url|indoor|\bfee\b/.test(error.message)) noAccessColumns = true;
-    else break;
-    ({ data, error } = await ask(columns()));
+  const reach = anywhere ? Infinity : 300000;
+  if (!supabase) return { courts: fold(demoCourtsNamed(main ?? words[0]), near, reach), cut: false };
+  const where = anywhere ? 'anywhere' : `${near.lat.toFixed(1)},${near.lng.toFixed(1)}`;
+  for (let n = typed.length; n >= 2; n -= 1) {
+    const kept = named.get(`${typed.slice(0, n)}|${where}`);
+    if (kept && (n === typed.length || !kept.cut)) return kept;
   }
-  if (error) throw error;
-  const out = fold((data ?? []) as unknown as Row[], near, 300000);
-  named.set(key, out);
+  const db = supabase;
+  // (An apostrophe asks for any mark there: the map's names have both ' and ’.)
+  const like = (w: string) => w.replace(/'/g, '_');
+  const loose = (w: string) => like(w).replace(/[aeiouyncsz]/g, '_');
+  // What a word of the name may start with. Hawaii's mark, in each way the map writes it, stands before a vowel only
+  // (never "any one letter": "ark" would bring back every Park).
+  const starts = !main ? [] : [like(main), ...(/^[aeiou]/.test(main) ? ['\u02bb', '\u2018', '\u2019', "'"].map((mark) => mark + like(main)) : [])];
+  const ask = async (way: 'loose' | 'typed' | 'begins'): Promise<Row[]> => {
+    const question = (columns: string) => {
+      let q = db.from('courts').select(columns).limit(MOST_NAMED);
+      // (By name, so one called just that comes first.)
+      if (way === 'begins') q = q.ilike('name', `${plain(text).replace(/[^\p{L}\p{N} -]/gu, '_').split(' ').map((w, i) => (i ? loose(w) : w)).join(' ')}%`).order('name');
+      else if (!main) q = q.ilike('name', `${words.join('% ')}%`);
+      else {
+        q = q.or(starts.flatMap((w) => [`name.ilike."${w}%"`, `name.ilike."% ${w}%"`]).join(','));
+        for (const w of words) if (w !== main) q = q.ilike('name', `%${way === 'loose' ? loose(w) : like(w)}%`);
+      }
+      return anywhere ? q : q.gte('lat', near.lat - 2).lte('lat', near.lat + 2).gte('lng', near.lng - 2.5).lte('lng', near.lng + 2.5);
+    };
+    const columns = () => [BASE_COLUMNS, noAccessColumns ? null : ACCESS_COLUMNS, noPlayerSurface ? null : 'player_surface'].filter(Boolean).join(',');
+    let { data, error } = await question(columns());
+    // A database before migration 186 has no player_surface, one before 60 no access columns: ask without them from now on.
+    for (let tries = 0; error && tries < 2; tries++) {
+      if (!noPlayerSurface && /player_surface/.test(error.message)) noPlayerSurface = true;
+      else if (!noAccessColumns && /access|book_url|indoor|\bfee\b/.test(error.message)) noAccessColumns = true;
+      else break;
+      ({ data, error } = await question(columns()));
+    }
+    if (error) throw error;
+    return (data ?? []) as unknown as Row[];
+  };
+  let rows = await ask('loose');
+  const full = rows.length >= MOST_NAMED;
+  if (full && !once) {
+    // (One word alone was asked for as it was typed already.)
+    const more = await Promise.all([ask('begins').catch(() => []), main && words.length > 1 ? ask('typed').catch(() => []) : []]);
+    rows = [...new Map([...rows, ...more.flat()].map((r) => [r.id, r])).values()];
+  }
+  // (Only first letters so far: a fuller name can be written without the spaces they were looked for with, so they never stand in for it.)
+  const out = { courts: fold(rows, near, reach, 3 * MOST_NAMED), cut: full || !main };
+  named.set(`${typed}|${where}`, out);
   return out;
 }

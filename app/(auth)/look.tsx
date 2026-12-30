@@ -4,10 +4,12 @@ import { PickBox } from '@/components/PickEase';
 import { router } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
+import { catchSecondTap } from '@/components/ConfirmHost';
 import { SetupFooter, SetupProgress, setupLook, useFootEdge } from '@/components/setup/SetupBits';
 import { StatusShade } from '@/components/StatusShade';
 import { Wash } from '@/components/Wash';
 import { useSetupCount } from '@/features/onboarding/setupCount';
+import { useBrowserBack } from '@/lib/goBack';
 import { replaceWithStart } from '@/features/navigation/startTab';
 import { peekShareTarget } from '@/features/invite/referral';
 import { useApp } from '@/store/AppContext';
@@ -42,6 +44,8 @@ export default function LookStep() {
   const foot = useFootEdge();
   const { currentUser, currentUserId, posts, questions, answers } = useApp();
   const setupCount = useSetupCount('look', true);
+  // The browser's Back stays here: the page under this one is setup's start, which would skip the rest of setup.
+  useBrowserBack(() => true);
   const { setTheme } = useTheme();
   const auto = useAutoDark();
   const court = useCourtUnderneath();
@@ -49,7 +53,8 @@ export default function LookStep() {
   const asked = useRef<Look | null>(null);
 
   const hasPosted = !!currentUserId && (posts.some((p) => p.authorId === currentUserId && !p.autoLogged) || questions.some((q) => q.authorId === currentUserId) || answers.some((a) => a.authorId === currentUserId));
-  const onward = () => { if (hasPosted || peekShareTarget()) replaceWithStart(); else router.replace('/auto-log'); };
+  // The next page's own button stands right where this one's did: a double tap's second is let go (catchSecondTap).
+  const onward = () => { if (hasPosted || peekShareTarget()) replaceWithStart(); else router.replace('/auto-log'); catchSecondTap(); };
 
   if (!currentUser) return <View style={styles.root} />;
 

@@ -24,6 +24,7 @@ import {
   endTourQuietly, lastTourRect, measureTourTarget, nextStep, prevStep, openTour, setTourPending, skipTour, useTour, useTourRequest,
   type TourRect, type TourRun,
 } from '@/features/tour/tourStore';
+import { useWindowBack } from '@/lib/goBack';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { sinceLastPost, useAnyUploading } from '@/lib/uploads';
 import { useReducedMotion } from '@/lib/useReducedMotion';
@@ -78,6 +79,8 @@ const M = 16;
 const SLIDE = 110;
 /** For this long after a tip lands, a tap does not move on, so a quick double tap can't skip one unread. */
 const DWELL = 400;
+/** For this long after Next, a tap on Skip is that tap's second half. */
+const SKIP_WAIT = 500;
 /** The wait on a tab before the tour begins: the page gets a moment, and anything first-move opens wins. */
 const SETTLE_MS = 1200;
 /** A page turn, from asking for it to the page being drawn where it went (the browser's slide is 300ms). */
@@ -912,10 +915,15 @@ function TourLayer({ run, open, onGone }: { run: TourRun; open: boolean; onGone:
   const settling = () => waiting || (!reader && Date.now() - landedAt.current < (step.slidesTo ? SWIPE_DWELL : DWELL));
   const tryNext = () => {
     if (!open || settling()) return false;
+    movedAt.current = Date.now();
     nextStep();
     return true;
   };
   const skip = () => { if (open) skipTour(); };
+  // The next tip's Skip can stand where this one's Next was, so just after moving on the button lets a double tap's
+  // second go. Escape and Android's Back still skip at once.
+  const movedAt = useRef(0);
+  const tapSkip = () => { if (Date.now() - movedAt.current >= SKIP_WAIT) skip(); };
   const tryBack = () => { if (!open || settling()) return; prevStep(); };
   // A touch on the dim, by how far it went. A tap, or a drag up or down,
   // moves on. Sideways, the pages never move against the finger: leftward
@@ -940,7 +948,8 @@ function TourLayer({ run, open, onGone }: { run: TourRun; open: boolean; onGone:
   act.current = { next: tryNext, skip, touched };
   const touchFrom = useRef<{ x: number; y: number } | null>(null);
 
-  // Android's Back button skips.
+  // Android's Back button skips, and so does the browser's on the website: it went to the page before, with the tips still up over it.
+  useWindowBack(open, () => act.current.skip());
   useEffect(() => {
     if (!open || Platform.OS === 'web') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => { act.current.skip(); return true; });
@@ -1146,7 +1155,7 @@ function TourLayer({ run, open, onGone }: { run: TourRun; open: boolean; onGone:
                 to the dim mid-press, so a finger that moves a little still skips. */}
             {shownLast ? null : (
               <Animated.View style={[styles.skipSpot, fadeStyle]}>
-                <Pressable ref={skipRef} cancelable={false} accessibilityRole="button" accessibilityLabel="Skip tutorial" onPress={skip} style={({ pressed }) => [styles.skip, pressed && styles.pressed]}>
+                <Pressable ref={skipRef} cancelable={false} accessibilityRole="button" accessibilityLabel="Skip tutorial" onPress={tapSkip} style={({ pressed }) => [styles.skip, pressed && styles.pressed]}>
                   <Text selectable={false} style={styles.skipText}>Skip</Text>
                 </Pressable>
               </Animated.View>

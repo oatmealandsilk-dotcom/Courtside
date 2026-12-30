@@ -34,10 +34,11 @@ export function ProfilePhotoPicker({ value, name, onChange, label = 'Change prof
   const here = useRef(true);
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   const choose = async () => {
+    setError('');
     try { const result = await ImagePicker.launchImageLibraryAsync({mediaTypes:['images'],quality:0.9});
       // The phone's own cropper is a square; ours is the circle the picture is shown in.
       if (!result.canceled) setCropping(result.assets[0].uri);
-    } catch { setError('Unable to open your photos.'); }
+    } catch { setError('Your photos couldn’t be opened. Try again in a moment.'); }
   };
   if (openRef) openRef.current = () => { void choose(); };
   return <View style={inline ? undefined : {alignItems:'center',gap:12,paddingVertical:16}}>

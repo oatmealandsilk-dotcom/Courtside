@@ -5,6 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image as ExpoImage } from 'expo-image';
 
 import { CarouselMark } from '@/components/CarouselMark';
+import { CropFit } from '@/components/CropFit';
 import { Press } from '@/components/Press';
 import { Duration } from '@/components/session/Duration';
 import { TileCover } from '@/components/TileCover';
@@ -18,6 +19,7 @@ import {
 } from '@/features/profile/activityLayout';
 import { GRID_GAP } from '@/features/profile/profilePolish';
 import { localDay } from '@/features/practice/stats';
+import { tileCropLayer } from '@/lib/crop';
 import { colors, font, spacing, typography, withAlpha } from '@/theme';
 import { corner } from '@/theme/look';
 import { TextScale } from '@/theme/textScale';
@@ -117,7 +119,7 @@ function ListMonth({ month, onOpen }: { month: ActivityMonth; onOpen: Open }) {
               <SessionWords item={item} />
               {item.picture ? (
                 <View style={styles.thumb}>
-                  <TileCover accessibilityIgnoresInvertColors uri={item.picture} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={item.post.id} transition={120} />
+                  <TileCover accessibilityIgnoresInvertColors uri={item.picture} style={tileCropLayer(item.post, 1)} contentFit="cover" recyclingKey={item.post.id} transition={120} />
                   <Marks post={item.post} small />
                 </View>
               ) : null}
@@ -183,7 +185,7 @@ function CalendarMonth({ month, latest, onOpen }: { month: ActivityMonth; /** Th
                 >
                   {pictured ? (
                     <>
-                      <TileCover accessibilityIgnoresInvertColors uri={pictured.picture} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={pictured.post.id} transition={120} />
+                      <CropFit crop={pictured.post.crop}><TileCover accessibilityIgnoresInvertColors uri={pictured.picture} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={pictured.post.id} transition={120} /></CropFit>
                       <ShadeGradient pointerEvents="none" colors={HEAD_SHADE} style={styles.dayShade} />
                     </>
                   ) : null}
@@ -216,7 +218,7 @@ function PickedSession({ item, onOpen }: { item: ActivityItem; onOpen: Open }) {
     <Press accessibilityRole="link" accessibilityLabel={spokenActivity(item)} onPress={() => onOpen(item.post)} style={styles.picked}>
       {item.picture ? (
         <View style={styles.pickedPhoto}>
-          <TileCover accessibilityIgnoresInvertColors uri={item.picture} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={item.post.id} transition={120} />
+          <TileCover accessibilityIgnoresInvertColors uri={item.picture} style={tileCropLayer(item.post, 92 / 112)} contentFit="cover" recyclingKey={item.post.id} transition={120} />
           <Marks post={item.post} small />
         </View>
       ) : null}
@@ -261,7 +263,7 @@ function PhotoTile({ item, shape, onOpen }: { item: ActivityItem; shape: 'big' |
   return (
     <Press accessibilityRole="link" accessibilityLabel={spokenActivity(item)} onPress={() => onOpen(item.post)} style={[styles.photo, shape === 'big' ? styles.photoBig : shape === 'wide' ? styles.photoWide : styles.photoHalf]}>
       {/* The whole width needs the full cover; half of it, the small copy the grids use. */}
-      {shape === 'half' ? <TileCover {...picture} uri={item.picture} /> : <ExpoImage {...picture} source={{ uri: item.picture }} />}
+      <CropFit crop={item.post.crop}>{shape === 'half' ? <TileCover {...picture} uri={item.picture} /> : <ExpoImage {...picture} source={{ uri: item.picture }} />}</CropFit>
       <ShadeGradient pointerEvents="none" colors={FOOT_SHADE} style={styles.photoShade} />
       <View pointerEvents="none" style={styles.photoWords}>
         <Duration minutes={item.session.minutes} size={shape === 'big' ? 44 : 28} color={colors.onMedia} unitColor={colors.onMedia} />

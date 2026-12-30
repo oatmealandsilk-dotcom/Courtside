@@ -6,6 +6,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Toggle } from '@/components/ui';
 import { availableShare, chosenShare, choiceFromTicks, shareHint, shareSummary, type HealthChoice, type HealthNumbers } from '@/features/activity/healthShare';
 import { openHealthShare } from '@/features/activity/healthSharePicker';
+import * as haptics from '@/lib/haptics';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
 
@@ -37,7 +38,7 @@ export function HealthShareRow({ activity, choice, onChoice, line = false, label
   const on = chosen.length > 0;
   const summary = shareSummary(chosen, available);
   // Switched on, all of them; off, none.
-  const flip = (next: boolean) => onChoice({ on: next, off: [] });
+  const flip = (next: boolean) => { (next ? haptics.tap : haptics.untap)(); onChoice({ on: next, off: [] }); };
   const choose = () => openHealthShare({ activity, available, ticked: chosen, onChange: (ticked) => onChoice(choiceFromTicks(ticked, available)) });
   return (
     <View>
@@ -61,7 +62,7 @@ export function HealthShareRow({ activity, choice, onChoice, line = false, label
             <Text style={styles.chooseText}>Choose</Text>
           </Pressable>
           {/* The row is the switch for a screen reader; the knob still flips it to a finger. */}
-          <Pressable accessible={false} importantForAccessibility="no-hide-descendants" onPress={() => flip(!on)} hitSlop={6}>
+          <Pressable accessible={false} tabIndex={-1} importantForAccessibility="no-hide-descendants" onPress={() => flip(!on)} hitSlop={6}>
             <View pointerEvents="none" aria-hidden accessibilityElementsHidden><Toggle value={on} onChange={flip} /></View>
           </Pressable>
         </View>

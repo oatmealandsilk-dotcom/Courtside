@@ -6,7 +6,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { pageSwipeStrip } from '@/components/PageSwipeBack';
 import { Avatar } from '@/components/ui';
-import type { GroupLook, User } from '@/data/types';
+import { CropFit } from '@/components/CropFit';
+import type { GroupLook, MediaCrop, User } from '@/data/types';
 import { groupInitials } from '@/features/groups/GroupTile';
 import { groupIcon, lookTint } from '@/features/groups/look';
 import { colors, font, radius, spacing, typography, withAlpha } from '@/theme';
@@ -20,6 +21,8 @@ export interface GroupCardItem {
   look?: GroupLook;
   /** Its picture: its own photo, else the newest one in its feed. */
   photo?: string;
+  /** That one is a clip's, cut like this. */
+  crop?: MediaCrop;
   people: User[];
   /** The one thing worth knowing now: its next hit, what was just said, its streak. */
   line: string;
@@ -32,6 +35,9 @@ export interface GroupCardItem {
   onHold?: () => void;
 }
 
+/** A chat comes with its newest 40 messages, a few of them the chat's own lines ("Sam joined"): past this many new ones the true number is not known, so it says "30+". */
+const MOST_NEW = 30;
+
 /** Your groups, as pictures you flick through: each one opens its chat. */
 export function GroupCards({ items }: { items: GroupCardItem[] }) {
   const styles = useThemedStyles(styleDefinitions);
@@ -40,7 +46,7 @@ export function GroupCards({ items }: { items: GroupCardItem[] }) {
       {items.map((g) => {
         const icon = groupIcon(g.look?.emoji);
         const fresh = g.unread !== 0 && !g.muted;
-        const news = g.unread > 0 ? `${g.unread} new` : 'New';
+        const news = g.unread > MOST_NEW ? `${MOST_NEW}+ new` : g.unread > 0 ? `${g.unread} new` : 'New';
         return (
           <Pressable
             key={g.key}
@@ -52,7 +58,7 @@ export function GroupCards({ items }: { items: GroupCardItem[] }) {
             delayLongPress={400}
             style={({ pressed }) => [styles.card, { backgroundColor: lookTint(g.look) }, pressed && { opacity: PRESS_DIM }]}
           >
-            {g.photo ? <ExpoImage source={{ uri: g.photo }} contentFit="cover" recyclingKey={g.photo} transition={120} style={StyleSheet.absoluteFill} />
+            {g.photo ? <CropFit crop={g.crop}><ExpoImage source={{ uri: g.photo }} contentFit="cover" recyclingKey={g.photo} transition={120} style={StyleSheet.absoluteFill} /></CropFit>
               // No picture yet: the group's colour, with its icon or letters large and faint behind the words.
               : icon ? <Ionicons name={icon.icon} size={96} color={withAlpha(colors.onMedia, 0.22)} style={styles.mark} />
               : <Text maxFontSizeMultiplier={1} style={[styles.mark, styles.letters]}>{groupInitials(g.name)}</Text>}

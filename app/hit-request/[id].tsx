@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -11,11 +11,14 @@ import { Avatar, EmptyState, Screen } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
 import type { HitRequest } from '@/data/types';
 import { joinedCount, spotsFor } from '@/features/hits/audience';
-import { hitWhen } from '@/features/hits/format';
+import { hitWhenHere } from '@/features/hits/courtClock';
+import { hitEnds } from '@/features/hits/nextHit';
+import { usePassed } from '@/features/hits/useWhen';
 import { openHits } from '@/features/hits/visible';
 import { goBack } from '@/lib/goBack';
 import { wayOn } from '@/lib/wayOn';
 import { useStillLoading } from '@/lib/useStillLoading';
+import { routeId } from '@/lib/routeId';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
@@ -41,7 +44,7 @@ const ASK_MS = 6_000;
  * off and when come from your note about it.
  */
 function HitRequestPage() {
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const id = routeId(useLocalSearchParams<{ id?: string }>().id);
   const { hitRequests, notifications, messages, conversations, users, currentUserId, actions } = useApp();
   const stillLoading = useStillLoading();
   // Round 1 #6, off until the owner says yes (features/inspo/seat): the hit laid out with its seats.
@@ -64,14 +67,23 @@ function HitRequestPage() {
   }, [asking, id, refreshHits]);
   const loading = stillLoading || asking;
   const hit = found && !found.cancelled ? found : undefined;
+  // (Drawn again as it ends, on a page left open.)
+  usePassed(hit ? hitEnds(hit) : undefined);
   // Played already, and nothing of yours (the app left open since before it): it says so, never "I'm in" for a day gone by.
   const over = !!hit && hit.authorId !== currentUserId && !hit.joinedIds.includes(currentUserId ?? '') && !openHits([hit], { blockedIds: [], mutedIds: [] }).length;
   const note = !found ? notifications.find((n) => n.kind === 'hit-called-off' && n.targetId === id && n.userId === currentUserId) : undefined;
+  // Called off with this page open: the line in its chat can be here well before the alert about it is.
+  const line = messages.find((m) => m.event?.type === 'called-off' && m.event.hitId === id);
+  // The hit as this page last had it, for when and where it was once it is gone from the lists.
+  const kept = useRef<HitRequest | undefined>(undefined);
+  if (found) kept.current = found;
+  const words = (h: HitRequest) => `${hitWhenHere(h)} · ${h.place.name}`;
   const calledOff = found?.cancelled
-    ? { by: found.authorId, words: `${hitWhen(found.startsAt)} · ${found.place.name}` }
-    : mine ? { by: mine.authorId, words: `${hitWhen(mine.startsAt)} · ${mine.place.name}` }
-    : note ? { by: note.actorId, words: note.preview ? note.preview.charAt(0).toUpperCase() + note.preview.slice(1) : undefined } : null;
-  const chatId = found?.conversationId ?? mine?.conversationId ?? messages.find((m) => m.event?.type === 'called-off' && m.event.hitId === id)?.conversationId;
+    ? { by: found.authorId, words: words(found) }
+    : mine ? { by: mine.authorId, words: words(mine) }
+    : note ? { by: note.actorId, words: note.preview ? note.preview.charAt(0).toUpperCase() + note.preview.slice(1) : undefined }
+    : !found && line ? { by: line.senderId, words: kept.current && kept.current.id === id ? words(kept.current) : undefined } : null;
+  const chatId = found?.conversationId ?? mine?.conversationId ?? line?.conversationId;
   const chat = chatId && conversations.some((c) => c.id === chatId) ? chatId : undefined;
   const byName = calledOff ? (calledOff.by === currentUserId ? 'You' : users.find((u) => u.id === calledOff.by)?.name.split(' ')[0] ?? 'The poster') : '';
   return (
@@ -83,7 +95,7 @@ function HitRequestPage() {
       {calledOff ? (
         <EmptyState glyph={<HitGlyph size={28} color={colors.textFaint} />} title={`${byName} called off this hit`} body={calledOff.words} action={chat ? { label: 'Open the chat', onPress: () => router.push(`/messages/${chat}`) } : undefined} />
       ) : hit && over ? (
-        <EmptyState glyph={<HitGlyph size={28} color={colors.textFaint} />} title="This hit is over" body={`${hitWhen(hit.startsAt)} · ${hit.place.name}`} action={wayOn.seeHits} />
+        <EmptyState glyph={<HitGlyph size={28} color={colors.textFaint} />} title="This hit is over" body={words(hit)} action={wayOn.seeHits} />
       ) : hit && seatLook ? (
         <HitSeats hit={hit} />
       ) : hit ? (
@@ -91,7 +103,10 @@ function HitRequestPage() {
           <HitDetailCard hit={hit} />
           <WhosIn hit={hit} />
         </View>
-      ) : loading ? <StillComing /> : <EmptyState glyph={<HitGlyph size={28} color={colors.textFaint} />} title="This hit is over" body="It has been played, or called off." action={wayOn.seeHits} />}
+      ) : loading ? <StillComing /> : (
+        // Over, called off, or only for others (invite only, or invited people first): this phone is told none of them apart, so it says none for sure.
+        <EmptyState glyph={<HitGlyph size={28} color={colors.textFaint} />} title="This hit isn’t available" body="It’s over, it was called off, or it isn’t open to you." action={wayOn.seeHits} />
+      )}
     </Screen>
     </View>
   );

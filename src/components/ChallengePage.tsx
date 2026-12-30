@@ -10,6 +10,7 @@ import { challengeFor, entriesFor, timeLeft, type Challenge } from '@/features/c
 import { useDemotedPosts } from '@/features/feed/demoted';
 import { useTagPosting } from '@/lib/uploads';
 import { useApp } from '@/store/AppContext';
+import { byId } from '@/store/byId';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, radius, spacing, typography, buttonShape } from '@/theme';
 import { corner } from '@/theme/look';
@@ -42,7 +43,7 @@ export function ChallengePage({ challenge, snug = false }: { challenge: Challeng
     const previous = challengeFor(challenge.startsAt, -1);
     // Never one an admin pushed to the bottom: it is not featured, so it never "wins" either.
     const winner = entriesFor(previous, posts, demoted).find((p) => !demoted.has(p.id));
-    const who = winner ? users.find((u) => u.id === winner.authorId) : undefined;
+    const who = winner ? byId(users).get(winner.authorId) : undefined;
     return who ? { title: previous.title, who: shownName(who) } : null;
   }, [challenge, posts, users, demoted]);
   return (

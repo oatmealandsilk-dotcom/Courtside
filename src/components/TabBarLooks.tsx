@@ -1098,8 +1098,10 @@ function Face({ palette: c, look, calm, media, glassMedia, live, copyAlpha, item
           style={hold ? [st.hit, NO_CALLOUT] : st.hit}
           {...(hold ? HOLD_MARK : null)}
         >
-          {/* What the tutorial lights: the tab's width, the icon and its word's height, as today. */}
-          <View ref={live ? tourRef(item.route) : undefined} style={st.target}>
+          {/* What the tutorial lights: the tab's width, the icon and its word's height, as today. In a browser a press is the
+              button's own, never the icon's or the word's: on a page that lights no tab the press itself puts the lit kind of
+              both in their place, and a mouse let go over something else than it came down on makes no click (sweep Dec 30). */}
+          <View ref={live ? tourRef(item.route) : undefined} pointerEvents={Platform.OS === 'web' ? 'none' : undefined} style={st.target}>
             <Animated.View style={[st.inner, settle]}>
               <View>
                 {follow ? (
@@ -1156,7 +1158,7 @@ function Face({ palette: c, look, calm, media, glassMedia, live, copyAlpha, item
           lit + stands out, and catches a tap there to close the box. Only this child fades, never the glass. */}
       {live ? (
         <Animated.View pointerEvents={veilBlocks ? 'auto' : 'none'} style={[st.veil, { backgroundColor: withAlpha(ground, BAR_RECEDE) }, veilStyle]}>
-          <Pressable accessible={false} importantForAccessibility="no" onPress={onVeil} style={StyleSheet.absoluteFill} />
+          <Pressable accessible={false} tabIndex={-1} importantForAccessibility="no" onPress={onVeil} style={StyleSheet.absoluteFill} />
         </Animated.View>
       ) : null}
     </>

@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 
 import { Tiles } from '@/components/sheet/SheetForm';
+import { useToday } from '@/components/tennis/month/useDays';
 import { localDay } from '@/features/practice/stats';
 import * as haptics from '@/lib/haptics';
 
@@ -28,6 +29,8 @@ function daysAgo(n: number): Date {
 export function DayPicker({ value, onChange }: { value: string; onChange: (day: string) => void }) {
   // The day it opened on stays on the row after another is picked, however far back it was.
   const [first] = useState(value);
+  // The row moves on with the day when midnight passes with it open.
+  const today = useToday();
   const options = useMemo(() => {
     // Long enough to hold that day, when it is further back than the usual four weeks.
     let count = BACK;
@@ -46,7 +49,7 @@ export function DayPicker({ value, onChange }: { value: string; onChange: (day: 
         label: i === 0 ? `Today, ${long}` : i === 1 ? `Yesterday, ${long}` : long,
       };
     });
-  }, [first]);
+  }, [first, today]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Tiles
       scroll

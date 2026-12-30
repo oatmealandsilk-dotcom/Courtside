@@ -5,6 +5,8 @@ import Svg, { ClipPath, Defs, Image as SvgImage, Path, Text as SvgText } from 'r
 
 import { Avatar, tintFor } from '@/components/ui';
 import type { User } from '@/data/types';
+import { initials } from '@/lib/format';
+import { faceAt } from '@/lib/smallCover';
 import { colors, font, inkOn, radius } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 
@@ -33,6 +35,7 @@ export {
   removeMemberMessage,
   named,
   chatLockNote,
+  groupChatOnlyNote,
   groupLockNote,
   othersIn,
   seenByLabel,
@@ -86,7 +89,7 @@ export function GroupAvatar({ people, size, photoUrl, name, quiet = true, grey =
           <Avatar name={b.name} seed={b.avatarSeed} uri={b.avatarUrl} size={small} plain quiet grey={grey} />
           {b.avatarUrl ? null : (
             <View style={{ position: 'absolute', left: at - box / 2, top: at - box / 2, width: box, height: box, alignItems: 'center', justifyContent: 'center' }}>
-              <Text maxFontSizeMultiplier={1} style={{ ...font('500'), fontSize: type, color: colors.text }}>{b.name.trim()[0]?.toUpperCase() ?? ''}</Text>
+              <Text maxFontSizeMultiplier={1} style={{ ...font('500'), fontSize: type, color: colors.text }}>{initials(b.name, 1)}</Text>
             </View>
           )}
         </View>
@@ -99,7 +102,7 @@ export function GroupAvatar({ people, size, photoUrl, name, quiet = true, grey =
   const small = Math.round(size * 0.66);
   const room = Math.max(1.5, size / 22);
   const shape = bitten(small / 2, size - small / 2, small / 2 + room);
-  const letter = b.name.trim()[0]?.toUpperCase() ?? '';
+  const letter = initials(b.name, 1);
   const type = Math.round(small * 0.4);
   // The letter sits a little up and to the left of the back face's middle, clear of the bite.
   const at = small / 2 - small * 0.07;
@@ -113,7 +116,7 @@ export function GroupAvatar({ people, size, photoUrl, name, quiet = true, grey =
         </Defs>
         <Path d={shape} fill={backFill} />
         {b.avatarUrl ? (
-          <SvgImage href={{ uri: b.avatarUrl }} x={0} y={0} width={small} height={small} preserveAspectRatio="xMidYMid slice" clipPath={`url(#${clipId})`} />
+          <SvgImage href={{ uri: faceAt(b.avatarUrl, small) }} x={0} y={0} width={small} height={small} preserveAspectRatio="xMidYMid slice" clipPath={`url(#${clipId})`} />
         ) : (
           <SvgText x={at} y={at + type * 0.36} fontSize={type} fontWeight="700" fontFamily={font('700').fontFamily} fill={inkOn(backFill)} textAnchor="middle">{letter}</SvgText>
         )}
@@ -145,7 +148,7 @@ function Cluster({ people, size, grey }: { people: User[]; size: number; grey: b
         return (
           <View key={u.id} style={[styles.spot, { left: Math.round(size * x - face / 2), top: Math.round(size * y - face / 2), width: face, height: face }]}>
             <Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={face} plain quiet grey={grey} />
-            {u.avatarUrl ? null : <View style={styles.initial}><Text maxFontSizeMultiplier={1} style={{ ...font('500'), fontSize: Math.round(face * 0.48), color: colors.text }}>{u.name.trim()[0]?.toUpperCase() ?? ''}</Text></View>}
+            {u.avatarUrl ? null : <View style={styles.initial}><Text maxFontSizeMultiplier={1} style={{ ...font('500'), fontSize: Math.round(face * 0.48), color: colors.text }}>{initials(u.name, 1)}</Text></View>}
           </View>
         );
       })}

@@ -1,4 +1,4 @@
-import { Linking, Share } from 'react-native';
+import { Linking, Platform, Share } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 /**
  * The phone's share sheet with a title and a link. Resolves with a note to
@@ -6,7 +6,8 @@ import * as Clipboard from 'expo-clipboard';
  * iPhone says so; Android never does, so there it always reads as shared.
  */
 export async function shareOutside(title: string, url: string): Promise<string | null> {
-  const result = await Share.share({ title, message: `${title}\n${url}`, url });
+  // An iPhone sends the words and the link as two things, so the link is not in the words too; Android sends only the words.
+  const result = await Share.share(Platform.OS === 'ios' ? { title, message: title, url } : { title, message: `${title}\n${url}`, url });
   return result.action === Share.dismissedAction ? null : '';
 }
 

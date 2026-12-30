@@ -14,7 +14,8 @@ import { WeekPlain, WeekPlainFoot } from '@/components/recap/WeekPlain';
 import { Button, Screen } from '@/components/ui';
 import { requestSection } from '@/features/navigation/swipeOrder';
 import { goToTab } from '@/features/navigation/startTab';
-import { lastWeekStart, weekRange, weekRecap } from '@/features/recap/recap';
+import { usePostsOf } from '@/features/posts/useLoads';
+import { lastWeekStart, recapStreakNow, weekRange, weekRecap } from '@/features/recap/recap';
 import { weekStart } from '@/features/records/records';
 import { canCopyStory, canSaveStory, exportStory, stageSize, warmStory, type StoryAction } from '@/features/share/storyImage';
 import { duration } from '@/lib/format';
@@ -57,11 +58,16 @@ const ACTIONS: { key: StoryAction; label: string; spoken: string; icon: React.Co
 export default function WeeklyRecap() {
   const styles = useThemedStyles(styleDefinitions);
   const { week: weekParam } = useLocalSearchParams<{ week?: string }>();
-  const { currentUserId, sessions, posts, stories, ready } = useApp();
+  const { currentUser, currentUserId, sessions, posts, stories, ready } = useApp();
+  // Opened by its own address, the app holds only the newest few of your posts, and a streak counts them all.
+  usePostsOf(currentUserId);
   const week = weekParam && /^\d{4}-\d{2}-\d{2}$/.test(weekParam) ? weekStart(weekParam) : lastWeekStart();
   // "Your week says what happened" (features/inspo/weekrecap): no boxed card, off unless switched on.
   const plain = useWeekRecapLook();
   const recap = useMemo(() => (currentUserId ? weekRecap(currentUserId, sessions, posts, stories, week) : null), [currentUserId, sessions, posts, stories, week]);
+  // A streak still going is today's count here, the number beside your name everywhere else.
+  const live = currentUser?.stats.currentStreakDays ?? 0;
+  const streakNow = useMemo(() => (recap && currentUserId ? recapStreakNow(recap, live, currentUserId, sessions, posts, stories) : undefined), [recap, live, currentUserId, sessions, posts, stories]);
 
   // The out-of-sight copy that is photographed, at 1080 × 1920 pixels (storyImage.ts).
   const stage = useRef<View>(null);
@@ -142,7 +148,7 @@ export default function WeeklyRecap() {
               <WeekPlain recap={recap} me={currentUserId} sessions={sessions} />
             ) : (
               <>
-                <RecapCard recap={recap} label={label} />
+                <RecapCard recap={recap} label={label} streak={streakNow} />
                 <RecapHighlights recap={recap} sessions={sessions} />
               </>
             )}

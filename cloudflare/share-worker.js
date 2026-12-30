@@ -96,9 +96,17 @@ async function preview(kind, id) {
   return data && typeof data === 'object' && data.open === true ? data : null;
 }
 
+// Whole characters only, as src/lib/cutWords.ts has it: a cut inside an emoji showed "�" on the card (sweep Dec 29).
+const WHOLE = new Intl.Segmenter('en', { granularity: 'grapheme' });
 const clip = (text, n) => {
   const s = String(text || '').replace(/\s+/g, ' ').trim();
-  return s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s;
+  if (s.length <= n) return s;
+  let end = 0;
+  for (const { index, segment } of WHOLE.segment(s.slice(0, n + 64))) {
+    if (index + segment.length > n - 1) break;
+    end = index + segment.length;
+  }
+  return `${s.slice(0, end).replace(/[\s\u200b-\u200d\u2060]+$/, '')}…`;
 };
 
 // "NTRP 4.0", or nothing: a rating still waiting for its check comes under another name (migration 250) and is left out.

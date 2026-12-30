@@ -9,6 +9,7 @@ import { Fold, FoldList } from '@/components/ui/Fold';
 import { FoldChevron } from '@/components/ui/FoldChevron';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { DayLead } from '@/components/tennis/ProfileParts';
+import { useToday } from '@/components/tennis/month/useDays';
 import { FlybyPill } from '@/components/flyby/FlybyPill';
 import { WeekSummary } from '@/components/recap/RecapCard';
 import Reanimated, { FadeIn } from 'react-native-reanimated';
@@ -24,6 +25,7 @@ import { LoggedTitle, type PeopleLine } from '@/components/LoggedTitle';
 import { Avatar, EmptyState, Screen } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
 import type { DetectedActivity, Post, PracticeSession, SessionTag, User } from '@/data/types';
+import { askRemoveSession, sessionPostGoes } from '@/features/activity/autoPostsGo';
 import { activityTitle, activityWhen, dayWords, loggedLabel } from '@/features/activity/format';
 import { canTagKind, firstName, peopleText, peopleWords, yourResult } from '@/features/activity/sessionTags';
 import { canScore } from '@/features/activity/score';
@@ -35,7 +37,8 @@ import { useTennisFlags } from '@/features/activity/useTennisFlags';
 import { askWithSharing, formatDistance, isTennisActivity, workoutIcon, WORKOUTS_ASK } from '@/features/activity/workouts';
 import { consentLine, onConnect } from '@/features/activity/autoLogSharing';
 import { appleHealthAvailable } from '@/features/health/appleHealth';
-import { computeStats, localDay } from '@/features/practice/stats';
+import { computeStats, localDay, previous } from '@/features/practice/stats';
+import { usePostsOf } from '@/features/posts/useLoads';
 import { lastWeekStart, showWeekCard, weekRange, weekRecap } from '@/features/recap/recap';
 import { putRecapAway as storeRecapAway, readRecapAway, recapAwayKnown } from '@/features/recap/recapAway';
 import { computeRecords, RECORD_ICON, recordSessionIds, weekStart } from '@/features/records/records';
@@ -43,6 +46,7 @@ import { useMonthLook } from '@/features/players/month/monthLook';
 import { confirm } from '@/lib/confirm';
 import { goBack } from '@/lib/goBack';
 import { useArrived } from '@/lib/useArrived';
+import { useStillLoading } from '@/lib/useStillLoading';
 import { usePressV2 } from '@/features/navigation/pressV2';
 import { duration } from '@/lib/format';
 import { useApp } from '@/store/AppContext';
@@ -81,11 +85,7 @@ function weekLabel(start: string, now = new Date()): string {
   const last = new Date(`${thisWeek}T12:00:00`);
   last.setDate(last.getDate() - 7);
   if (start === localDay(last)) return 'Last week';
-  const a = new Date(`${start}T12:00:00`);
-  const b = new Date(a);
-  b.setDate(b.getDate() + 6);
-  const month = (d: Date) => d.toLocaleDateString(undefined, { month: 'short' });
-  return a.getMonth() === b.getMonth() ? `${month(a)} ${a.getDate()} – ${b.getDate()}` : `${month(a)} ${a.getDate()} – ${month(b)} ${b.getDate()}`;
+  return weekRange(start, now);
 }
 
 /**
@@ -117,7 +117,9 @@ function weekLabel(start: string, now = new Date()): string {
 export default function YourSessions() {
   const styles = useThemedStyles(styleDefinitions);
   const monthLook = useMonthLook();
-  const { currentUserId, sessions, detectedActivities, posts, stories, sessionTags, users, actions, integrations } = useApp();
+  const { currentUserId, sessions, detectedActivities, posts, stories, sessionTags, users, actions, integrations, partnerStreaks, ready, snapshotShown } = useApp();
+  // Opened by its own address, the app holds only the newest few of your posts, and a streak counts them all.
+  usePostsOf(currentUserId);
   const flags = useTennisFlags();
   const apple = integrations.find((i) => i.provider === 'apple-health');
   // Past workouts (Oct 5): once every workout is switched on and Apple Health reads them (their own yes
@@ -248,11 +250,15 @@ export default function YourSessions() {
   // Personal records (Oct 5): from 3 sessions on. The sessions holding one wear a gold "Record", the best week "Best week".
   const tennisCount = useMemo(() => sessions.filter((s) => s.userId === currentUserId && s.kind !== 'fitness').length, [sessions, currentUserId]);
   const records = useMemo(() => (currentUserId ? computeRecords(currentUserId, sessions, posts, stories) : {}), [currentUserId, sessions, posts, stories]);
-  const recordIds = useMemo(() => recordSessionIds(records), [records]);
-  const streakNow = useMemo(() => (currentUserId ? computeStats(currentUserId, sessions, posts, stories).currentStreakDays : 0), [currentUserId, sessions, posts, stories]);
+  // The gold marks too: a first session, or a first week, is not yet the best of anything.
+  const enoughForRecords = tennisCount >= 3;
+  const recordIds = useMemo(() => recordSessionIds(enoughForRecords ? records : {}), [records, enoughForRecords]);
+  // Counted again when the day changes with the page open: a day missed since ends the streak.
+  const today = useToday();
+  const streakNow = useMemo(() => (currentUserId ? computeStats(currentUserId, sessions, posts, stories).currentStreakDays : 0), [currentUserId, sessions, posts, stories, today]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // "Your week" (the weekly recap, in the app): Monday to Wednesday, until put away for that week.
-  const recap = useMemo(() => (currentUserId ? weekRecap(currentUserId, sessions, posts, stories, lastWeekStart()) : null), [currentUserId, sessions, posts, stories]);
+  const recap = useMemo(() => (currentUserId ? weekRecap(currentUserId, sessions, posts, stories, lastWeekStart()) : null), [currentUserId, sessions, posts, stories, today]); // eslint-disable-line react-hooks/exhaustive-deps
   // Known from an earlier visit or read ahead by the Tennis profile, it is there on the first frame (Oct 22):
   // the summary no longer drops in and pushes the lists down.
   const [recapAway, setRecapAway] = useState<boolean | null>(() => (currentUserId && recap ? recapAwayKnown(currentUserId, recap.week) : null));
@@ -268,7 +274,7 @@ export default function YourSessions() {
   };
 
   // Flyby (Oct 5): today's and yesterday's sessions played at a court carry "3 others here today".
-  const flybyDays = [localDay(new Date()), localDay(Date.now() - 86_400_000)];
+  const flybyDays = [localDay(new Date()), previous(localDay(new Date()))];
 
   // The page's cards wear the Share card's cream (Oct 6, owner: "those are better than green"), read from the live theme.
   const { theme } = useTheme();
@@ -282,11 +288,11 @@ export default function YourSessions() {
   // The summary is last week's recap while it is up (Monday to Wednesday, until put away), else this week so far.
   const recapUp = !!recap && showWeekCard(recap);
   const showRecap = recapUp && recapAway === false;
-  const thisWeek = useMemo(() => (currentUserId ? weekRecap(currentUserId, sessions, posts, stories, weekStart(localDay(new Date()))) : null), [currentUserId, sessions, posts, stories]);
+  const thisWeek = useMemo(() => (currentUserId ? weekRecap(currentUserId, sessions, posts, stories, weekStart(today)) : null), [currentUserId, sessions, posts, stories, today]);
   // Personal records fold into one row at the summary's foot; a tap opens them under it.
   const [recordsOpen, setRecordsOpen] = useState(false);
   const recordList = Object.values(records).filter((r): r is NonNullable<typeof r> => !!r);
-  const recordsShown = tennisCount >= 3 && recordList.length > 0;
+  const recordsShown = enoughForRecords && recordList.length > 0;
   const freshRecord = recordList.some((r) => r.reached >= localDay(Date.now() - 7 * 86_400_000));
 
   // The one filled green button on the page: everything else is a white outline or words.
@@ -312,6 +318,22 @@ export default function YourSessions() {
       <FoldChevron open={recordsOpen} color={look.muted} />
     </Pressable>
   ) : null;
+
+  /*
+   * Opened from a link, your streaks with partners come a moment after the page, and the lists under them were pushed
+   * down 110 px as you started to read. Opened that way, the lists wait for them (under a second: they may never come),
+   * then fade in where they stay. Opened inside the app, everything is there on the first frame, as before.
+   */
+  const stillLoading = useStillLoading();
+  const [fromLink] = useState(() => !ready);
+  const accountHere = !stillLoading || snapshotShown;
+  const [waitedOut, setWaitedOut] = useState(false);
+  useEffect(() => {
+    if (!fromLink || !accountHere) return undefined;
+    const t = setTimeout(() => setWaitedOut(true), 900);
+    return () => clearTimeout(t);
+  }, [fromLink, accountHere]);
+  const listsNow = !fromLink || !monthLook.mine || (accountHere && partnerStreaks !== null) || waitedOut;
 
   const todo = taggedYou.length + waiting.length;
   // Whether the summary missed the first frame: then (only then) it fades in when it comes.
@@ -348,6 +370,8 @@ export default function YourSessions() {
           </View>
         ) : null}
       </Collapse>
+      {listsNow ? (
+      <Reanimated.View entering={fromLink ? FadeIn.duration(220) : undefined}>
       {/* Your weekly streaks with hitting partners, here now the Tennis profile is your month (Dec 14, monthLook). */}
       {monthLook.mine ? <PartnerStreaksBox head={<Text accessibilityRole="header" style={styles.sectionTitle}>Partner streaks</Text>} wrap={(rows) => <PlainRows>{rows}</PlainRows>} /> : null}
       {!waiting.length && !groups.length && !taggedYou.length ? (
@@ -364,7 +388,7 @@ export default function YourSessions() {
       {/* (The last one answered, To do folds away whole, its heading with it: both used to go in one frame.) */}
       <Fold open={todo > 0}>
         <View style={styles.weekHead}>
-          <Text style={[styles.sectionTitle, styles.weekName]}>To do</Text>
+          <Text accessibilityRole="header" style={[styles.sectionTitle, styles.weekName]}>To do</Text>
           <Text style={styles.weekHours}>{todo}</Text>
         </View>
         <PlainRows>
@@ -381,8 +405,8 @@ export default function YourSessions() {
           // A week whose last session is removed folds shut as a whole, heading and all.
           <FoldAway key={start} gone={list.every((x) => leaving.has(x.id))}>
             <View style={styles.weekHead}>
-              <Text style={[styles.sectionTitle, styles.weekName]}>{weekLabel(start)}</Text>
-              {records.week?.from === start ? <View style={styles.bestWeek}><RecordPill label="Best week" /></View> : null}
+              <Text accessibilityRole="header" style={[styles.sectionTitle, styles.weekName]}>{weekLabel(start)}</Text>
+              {enoughForRecords && records.week?.from === start ? <View style={styles.bestWeek}><RecordPill label="Best week" /></View> : null}
               {/* This week's hours are the card's at the top: said once under the hand-made look (Oct 24). */}
               {onCourt && !(LESS_AI_SESSIONS && weekLabel(start) === 'This week') ? <Text style={styles.weekHours}>{duration(onCourt)} on court</Text> : null}
             </View>
@@ -436,9 +460,9 @@ export default function YourSessions() {
                     postable={checked && !postId && s.day >= firstPostable && (!LESS_AI_SESSIONS || s.day >= localDay(new Date(Date.now() - 7 * 86400000)))}
                     onPost={() => router.push({ pathname: '/compose', params: pick.type === 'tracker' ? { activity: pick.activity.id } : { session: s.id } })}
                     onShare={share}
-                    onRemove={() => confirm({ title: 'Remove this session?', message: 'It comes off your streak and totals.', confirmLabel: 'Remove', destructive: true, onConfirm: () => removeSession(s.id) })}
+                    onRemove={() => askRemoveSession(s, () => removeSession(s.id))}
                     // Logged for you and not posted: the undo in plain sight (it never comes back to To do).
-                    onNotTennis={s.autoLogged && !postId ? () => confirm({ title: 'Not tennis?', message: 'It comes off your streak and totals, and won’t come back.', confirmLabel: 'Remove', destructive: true, onConfirm: () => removeSession(s.id) }) : undefined}
+                    onNotTennis={s.autoLogged && !postId ? () => confirm({ title: 'Not tennis?', message: `It comes off your streak and totals, and won’t come back.${sessionPostGoes(s)}`, confirmLabel: 'Remove', destructive: true, onConfirm: () => removeSession(s.id) }) : undefined}
                     line={i > 0}
                     record={recordIds.has(s.id)}
                     flyby={flyby}
@@ -472,6 +496,8 @@ export default function YourSessions() {
         </Pressable>
       ) : null}
       {allBuilt && offerOn && currentUserId ? <WorkoutsOffer me={currentUserId} /> : null}
+      </Reanimated.View>
+      ) : null}
     </Screen>
   );
 }
@@ -536,7 +562,7 @@ function WorkoutsOffer({ me }: { me: string }) {
         <Pressable accessibilityRole="button" accessibilityLabel="Not now" disabled={busy} hitSlop={8} onPress={later} style={({ pressed }) => [styles.offerLater, pressed && styles.pressed]}>
           <Text style={styles.offerLaterText}>Not now</Text>
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Turn on every workout from Apple Health" accessibilityState={{ busy, disabled: busy }} disabled={busy} onPress={turnOn} style={({ pressed }) => [styles.action, styles.offerOn, pressed && styles.pressed]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Turn on every workout from Apple Health" accessibilityState={{ busy, disabled: busy }} disabled={busy} hitSlop={8} onPress={turnOn} style={({ pressed }) => [styles.action, styles.offerOn, pressed && styles.pressed]}>
           {busy ? <ActivityIndicator size="small" color={colors.textMuted} /> : <Text style={styles.actionText}>Turn on</Text>}
         </Pressable>
       </View>
@@ -794,12 +820,12 @@ const styleDefinitions = StyleSheet.create({
   postWordText: { color: colors.brand },
   // The Share page's buttons: white, round, a hairline round them.
   share: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.borderStrong },
-  circle: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.borderStrong },
+  circle: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   // As wide as Post it, its button at the right edge: the share buttons line up whatever is beside them.
   postSlot: { width: 76, alignItems: 'flex-end' },
-  // Post it, Log it, Accept, Turn on: a white outline pill. The page's one filled green button is Log, at the top.
-  action: { height: 32, justifyContent: 'center', paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.borderStrong },
-  outline: { height: 32, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.borderStrong },
+  // Post it, Log it, Accept, Turn on: the quiet grey every repeated button has. The page's one filled button is Log, at the top.
+  action: { height: buttonShape.smallHeight, justifyContent: 'center', paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt },
+  outline: { height: buttonShape.smallHeight, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt },
   actionText: { ...typography.smallStrong, color: colors.text },
   posted: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 4, paddingVertical: 6 },
   postedText: { ...typography.smallStrong, color: colors.textMuted },

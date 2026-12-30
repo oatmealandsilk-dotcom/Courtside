@@ -58,7 +58,7 @@ export function HoldToZoomAvatar({ name, seed, uri, size, ring = false, fill, st
       delayLongPress={HOLD_MS}
       pointerEvents="box-only"
       // Not a stop on the website's Tab key (there is nothing for a key to do here); the screen reader's action below.
-      focusable={Platform.OS === 'web' ? false : undefined}
+      tabIndex={Platform.OS === 'web' ? -1 : undefined}
       accessibilityRole="image"
       accessibilityLabel={`${name} profile photo`}
       accessibilityHint="Hold to see the photo bigger"

@@ -23,6 +23,7 @@ import type {
   TrainingBlockKind,
   TournamentEntry,
 } from '@/data/types';
+import { daysUntil } from '@/features/players/tennisProfile';
 
 export interface PlanInputs {
   profile: PlayerProfile;
@@ -78,9 +79,43 @@ const focusOf = (p: Pick<PlayerProfile, 'playStyle'>): string[] => {
   return style ? STYLE_FOCUS[style] : OPEN_FOCUS;
 };
 
-function daysUntil(iso: string, now: Date): number {
-  return Math.ceil((new Date(iso).getTime() - now.getTime()) / 86_400_000);
+/**
+ * How far off a tournament is, by the calendar (daysUntil, as the Tennis profile counts it): "5 days", "1 week", "10 days",
+ * "3 weeks". It was counted in blocks of 24 hours rounded up, so a week off read "2 weeks" (sweep Dec 29).
+ */
+export function awayWords(days: number): string {
+  if (days % 7 && days < 14) return `${days} ${days === 1 ? 'day' : 'days'}`;
+  const weeks = Math.round(days / 7);
+  return `${weeks} ${weeks === 1 ? 'week' : 'weeks'}`;
 }
+
+/*
+ * Injuries as people type them ("Where" is an open box: "R shoulder", "Rotator cuff", "Shin splints"), by what the week then
+ * spares: serves for one side of the body, jumps and bounds for the other. Whole words where a short one hides in another:
+ * "arm" in "warm-up", "hip" in "whiplash", "hand" in "backhand", "shin" in "finishing". Run together ("shinsplints",
+ * "lowback", "hipflexor") and commonly misspelled ("ankel", "archillies") as well: none of those spared anything (sweep Dec 30).
+ */
+const anyOf = (...parts: RegExp[]) => new RegExp(parts.map((part) => part.source).join('|'), 'i');
+/** The middle of the body does both. */
+const TRUNK = /\babs?\b|abdom(?:en|inal)|\bobliques?\b|\bribs?\b|intercostal|\bcore\b|\bstomach\b|\bside[ -]?strain/;
+const ARM_INJURY = anyOf(
+  /sh(?:ou|o|u)lde?r|rotator|\bcuff\b|\bslap (?:tear|lesion)|\bdelts?\b|deltoid|scapula|collar ?bone|clavicle|\bac joint|supraspinatus|infraspinatus/,
+  // The shoulder's, unless they say it is the hip's.
+  /^(?!.*\bhips?\b).*labr(?:um|al)/,
+  /\bpecs?\b|pectoral|\blats?\b|\btraps?\b|trapezius|\bneck\b/,
+  /elbow|epicondyl|\bucl\b|\bulnar?\b|\b(?:fore|upper|lower)?arms?\b|bicep|tricep/,
+  /wrist|\bhands?\b|thumb|finger|\bpink(?:y|ie)\b(?! toe)|knuckle|\btfcc\b|carpal|quervain|scaphoid/,
+  TRUNK,
+);
+const LEG_INJURY = anyOf(
+  /knee|\b[amlp]cl\b|menisc|patell|osgood|\bit ?bands?\b|\bitbs?\b|iliotibial/,
+  /\bhips?(?:flexors?)?\b|groin|adductor|abductor|psoas|piriformis|\bglutes?\b|glute(?:us|al)|hernia/,
+  // "Back", but not "back from a cold" or "back to full training".
+  /\b(?:low|lower|upper|mid|middle|bad|sore|stiff|tight|my)[ -]?back\b|\bback(?:s|ache|pain)?\b(?! (?:from|to|into)\b)|\bspin(?:e|al)\b|\btail ?bone\b|coccyx|\bdis[ck]s?\b|lumbar|\bl[45]\b|sciatic|sacroiliac|\bsi joint/,
+  /\bham[ -]?strings?\b|\bhamm(?:y|ies?)\b|\bquads?\b|quadricep|thigh|\blegs?\b|\bfemur\b|\bcal(?:f|fs|ves)\b|\bshin(?:s|splints?)?\b|tibia|fibula/,
+  /ank(?:le|el)|\bar?chil|\b(?:fore|mid)?foot\b|\bfeet\b|\bheels?\b|plantar|\btoe(?:s|nails?)?\b|metatars|sesamoid|\bbunions?\b|\barch(?:es)?\b|\bsever['\u2019]?s\b/,
+  TRUNK,
+);
 
 function avg(values: number[]): number {
   if (values.length === 0) return 0;
@@ -101,10 +136,10 @@ function block(
 export function generatePlan({ profile, health, now = new Date() }: PlanInputs): TrainingPlan {
   const activeConstraints: Constraint[] = profile.constraints.filter((c) => c.active);
   const shoulderLimited = activeConstraints.some(
-    (c) => c.kind === 'injury' && /shoulder|elbow|arm|wrist/i.test(c.label),
+    (c) => c.kind === 'injury' && ARM_INJURY.test(c.label),
   );
   const legLimited = activeConstraints.some(
-    (c) => c.kind === 'injury' && /knee|ankle|hip|back|calf|achilles/i.test(c.label),
+    (c) => c.kind === 'injury' && LEG_INJURY.test(c.label),
   );
 
   const recentRecovery = avg(health.slice(0, 3).map((d) => d.recovery));
@@ -116,12 +151,12 @@ export function generatePlan({ profile, health, now = new Date() }: PlanInputs):
     .filter((t) => t.registered && daysUntil(t.startsAt, now) >= 0)
     .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime())[0];
 
-  const weeksOut = nextTournament ? Math.ceil(daysUntil(nextTournament.startsAt, now) / 7) : undefined;
-  const taper = weeksOut !== undefined && weeksOut <= 1;
-  const sharpening = weeksOut !== undefined && weeksOut > 1 && weeksOut <= 4;
+  const daysOut = nextTournament ? daysUntil(nextTournament.startsAt, now) : undefined;
+  const taper = daysOut !== undefined && daysOut <= 7;
+  const sharpening = daysOut !== undefined && daysOut > 7 && daysOut <= 28;
 
-  // Not given: plan around three a week, a typical club player's rhythm.
-  const sessions = Math.max(2, Math.min(6, profile.sessionsPerWeek ?? 3));
+  // As many as were picked, 1 to 7. Not given: plan around three a week, a typical club player's rhythm.
+  const sessions = Math.max(1, Math.min(7, Math.round(profile.sessionsPerWeek ?? 3)));
   const focusAreas = focusOf(profile).slice(0, sharpening ? 2 : 3);
 
   const cautions: string[] = [];
@@ -143,7 +178,7 @@ export function generatePlan({ profile, health, now = new Date() }: PlanInputs):
 
   const days: TrainingDay[] = [];
   const labels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  // Spread the available sessions across the week, keeping Sunday light.
+  // Spread the available sessions across the week, keeping Sunday light: rest, or with seven picked the easy one.
   const trainingDayIndexes = pickTrainingDays(sessions);
 
   for (let i = 0; i < 7; i += 1) {
@@ -190,7 +225,7 @@ export function generatePlan({ profile, health, now = new Date() }: PlanInputs):
   const headline = taper
     ? `Race week: ${nextTournament?.name}`
     : sharpening && nextTournament
-      ? `${weeksOut} weeks to ${nextTournament.name}`
+      ? `${awayWords(daysOut)} to ${nextTournament.name}`
       : lowRecovery
         ? 'Rebuild week'
         : 'Base and sharpening week';
@@ -200,25 +235,29 @@ export function generatePlan({ profile, health, now = new Date() }: PlanInputs):
     profile.skillSystem === 'NTRP' ? profile.rating.toFixed(1) : String(profile.rating);
   const style = styleOf(profile);
   summaryParts.push(
-    `${sessions} sessions built around ${style ? STYLE_PHRASE[style] : 'your game'} at ${profile.skillSystem} ${ratingLabel}.`,
+    // No rating given: none said.
+    `${sessions} ${sessions === 1 ? 'session' : 'sessions'} built around ${style ? STYLE_PHRASE[style] : 'your game'}${profile.rating > 0 ? ` at ${profile.skillSystem} ${ratingLabel}` : ''}.`,
   );
+  if (sessions === 7) summaryParts.push('Sunday is a very easy one on purpose, so the other six can count.');
   // A court's note only for a court that was picked: a tournament or a player with none gets none.
   const eventCourt = nextTournament ? surfaceOf(nextTournament.surface) : undefined;
   const ownCourt = surfaceOf(profile.preferredSurface);
   if (nextTournament) {
     summaryParts.push(
       taper
-        ? `${nextTournament.name} is days away, so volume drops and everything becomes short and sharp.`
-        : `${nextTournament.name} is ${weeksOut} weeks out${eventCourt ? ` on ${eventCourt}. ${SURFACE_NOTE[eventCourt]}` : '.'}`,
+        ? `${nextTournament.name} is ${daysOut === 0 ? 'today' : daysOut === 1 ? 'tomorrow' : daysOut === 7 ? 'a week away' : `${daysOut} days away`}, so volume drops and everything becomes short and sharp.`
+        : `${nextTournament.name} is ${awayWords(daysOut ?? 0)} out${eventCourt ? ` on ${eventCourt}. ${SURFACE_NOTE[eventCourt]}` : '.'}`,
     );
   } else if (ownCourt) {
     summaryParts.push(SURFACE_NOTE[ownCourt]);
   }
-  if (shoulderLimited) {
-    summaryParts.push('Serve volume is capped and never lands on back-to-back days.');
+  // One session a week is a match, with no serve practice to cap.
+  if (shoulderLimited && sessions > 1) {
+    summaryParts.push('Serve practice is capped and never lands two days in a row.');
   }
-  if (lowRecovery) {
-    summaryParts.push('Recovery numbers are down, so the hardest session moved later in the week.');
+  // What low recovery changes (buildBlocks). Race week is as short without it.
+  if (lowRecovery && !taper) {
+    summaryParts.push('Recovery numbers are down, so sessions are shorter this week.');
   }
 
   // The week's Monday, as the coach's own week has it (fetchAiPlan): "Week of" over a Mon–Sun strip.
@@ -240,11 +279,13 @@ export function generatePlan({ profile, health, now = new Date() }: PlanInputs):
 
 function pickTrainingDays(sessions: number): number[] {
   const patterns: Record<number, number[]> = {
+    1: [5],
     2: [1, 4],
     3: [0, 2, 5],
     4: [0, 2, 4, 5],
     5: [0, 1, 3, 4, 5],
     6: [0, 1, 2, 3, 4, 5],
+    7: [0, 1, 2, 3, 4, 5, 6],
   };
   return patterns[sessions] ?? [0, 2, 4];
 }
@@ -263,9 +304,32 @@ interface BlockArgs {
 function buildBlocks(args: BlockArgs): TrainingBlock[] {
   const { slot, totalSlots, profile, shoulderLimited, legLimited, lowRecovery, taper } = args;
   const blocks: TrainingBlock[] = [];
+  const everyDay = totalSlots === 7;
   const isServeDay = slot % 2 === 0;
-  const isMatchDay = slot === totalSlots - 1;
+  // The week's last session. Every day picked: the one before it, as the last is the easy one.
+  const isMatchDay = slot === (everyDay ? totalSlots - 2 : totalSlots - 1);
   const baseMinutes = taper ? 55 : lowRecovery ? 60 : 75;
+
+  if (everyDay && slot === totalSlots - 1) {
+    return [
+      block(
+        `s${slot}-easy`,
+        'Easy hit',
+        'on-court',
+        30,
+        ['Mini tennis, then soft crosscourt rallies', 'No serves and no points', 'Stop while it still feels fresh'],
+        'Seven days in a row is a lot. Keeping this one easy is what lets the other six count.',
+      ),
+      block(
+        `s${slot}-mobility`,
+        'Mobility',
+        'recovery',
+        15,
+        ['Hips and thoracic mobility', 'Easy walk to finish'],
+        'The nearest thing to a rest day in your week. Keep it genuinely easy.',
+      ),
+    ];
+  }
 
   blocks.push(
     block(
@@ -294,7 +358,7 @@ function buildBlocks(args: BlockArgs): TrainingBlock[] {
       ),
     );
   } else if (isServeDay) {
-    const serveBalls = shoulderLimited ? 80 : taper ? 60 : 120;
+    const serveBalls = taper ? 60 : shoulderLimited ? 80 : 120;
     blocks.push(
       block(
         `s${slot}-serve`,
@@ -302,12 +366,12 @@ function buildBlocks(args: BlockArgs): TrainingBlock[] {
         'on-court',
         Math.round(baseMinutes * 0.45),
         [
-          `${serveBalls} balls maximum${shoulderLimited ? ' (shoulder cap)' : ''}`,
+          `${serveBalls} balls maximum${shoulderLimited ? ' (your cap)' : ''}`,
           'Alternate deuce and ad, targets in the corners',
           'Second serve to the backhand box, 3 sets of 10',
         ],
         shoulderLimited
-          ? 'Capped at 80 balls because of the shoulder note on your profile. Quality over volume.'
+          ? `Capped at ${serveBalls} balls because of the injury note on your profile. Quality over volume.`
           : 'Serve is the only shot nobody can take away from you. It gets its own block.',
       ),
       block(
@@ -347,9 +411,9 @@ function buildBlocks(args: BlockArgs): TrainingBlock[] {
         lowRecovery ? 20 : 30,
         legLimited
           ? ['Bike intervals 6 x 1 min', 'Isometric split squat holds', 'Core anti-rotation, 3 sets']
-          : ['Med ball rotational throws 4 x 6', 'Lateral bounds 4 x 6', 'Split squats 3 x 8/side', 'Copenhagen plank 3 x 30s'],
+          : [shoulderLimited ? 'Core anti-rotation, 3 sets' : 'Med ball rotational throws 4 x 6', 'Lateral bounds 4 x 6', 'Split squats 3 x 8/side', 'Copenhagen plank 3 x 30s'],
         legLimited
-          ? 'Impact work is swapped out because of the lower-body note on your profile.'
+          ? 'Impact work is swapped out because of the injury note on your profile.'
           : 'Rotational power and single-leg control are what actually show up in a tennis point.',
       ),
     );

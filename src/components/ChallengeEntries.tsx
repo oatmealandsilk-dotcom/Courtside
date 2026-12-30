@@ -10,6 +10,7 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
 import { openPost } from '@/features/navigation/openPost';
+import { tileCropLayer } from '@/lib/crop';
 
 /**
  * Challenge entries three across, in their standing: the place in a small
@@ -25,9 +26,9 @@ export function ChallengeEntries({ entries, from = 1 }: { entries: Post[]; from?
       {tileW ? entries.map((p, i) => {
         const place = from + i;
         return (
-          <Press key={p.id} accessibilityRole="link" accessibilityLabel={`Number ${place}, ${p.likedBy.length} likes: ${p.body}`} onPress={() => openPost(p)} style={[styles.tile, { width: tileW, height: Math.round((tileW * 4) / 3) }]}>
+          <Press key={p.id} accessibilityRole="link" accessibilityLabel={`Number ${place}, ${p.likedBy.length} ${p.likedBy.length === 1 ? 'like' : 'likes'}: ${p.body}`} onPress={() => openPost(p)} style={[styles.tile, { width: tileW, height: Math.round((tileW * 4) / 3) }]}>
             <View style={[StyleSheet.absoluteFill, styles.blank]}><Text numberOfLines={4} style={styles.blankText}>{p.body}</Text></View>
-            {p.thumbnailUrl || p.imageUrl ? <TileCover accessibilityIgnoresInvertColors uri={p.thumbnailUrl || p.imageUrl} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" recyclingKey={p.id} transition={120} /> : null}
+            {p.thumbnailUrl || p.imageUrl ? <TileCover accessibilityIgnoresInvertColors uri={p.thumbnailUrl || p.imageUrl} style={tileCropLayer(p)} contentFit="cover" cachePolicy="memory-disk" recyclingKey={p.id} transition={120} /> : null}
             <View style={[styles.place, place === 1 && styles.placeFirst]}><Text style={[styles.placeText, place === 1 && styles.placeTextFirst]}>{place}</Text></View>
             <View style={styles.likes}><Ionicons name="heart" size={12} color="#FFFFFF" /><Text style={styles.likesText}>{compactNumber(p.likedBy.length)}</Text></View>
           </Press>

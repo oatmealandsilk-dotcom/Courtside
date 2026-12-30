@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, Text, View, type TextStyle, type ViewStyle } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import { useOnceInFront, useStillInFront } from '@/lib/goBack';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 
 import { Faces, useFriendsBack } from './map-visibility';
@@ -13,7 +14,7 @@ import { useAndroidBack } from '@/lib/androidBack';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Fold } from '@/components/ui/Fold';
-import { InkButton, PlainActions, TextAction, plainDialog, plainFoot, plainSheet, plainText } from '@/components/plain/Plain';
+import { InkButton, PlainActions, TextAction, plainDialog, plainFoot, plainSheet, plainSheetBox, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useApp } from '@/store/AppContext';
@@ -72,11 +73,13 @@ export default function AutoLogAsk() {
   // Seen once, however it was opened: never put up by itself again on this phone.
   useEffect(() => { if (currentUserId) void markAsked(currentUserId); }, [currentUserId]);
   // Already chosen (in Settings, on "Tennis logged", or on another phone) before an answer here: Settings' page instead.
+  // (Only in this page's own place, never in that of one opened over it meanwhile: useOnceInFront.)
+  const toSettings = useOnceInFront(() => router.replace('/auto-log-sharing'));
   useEffect(() => {
     if (answered.current || autoLogSharing == null) return;
     answered.current = true;
-    router.replace('/auto-log-sharing');
-  }, [autoLogSharing]);
+    toSettings();
+  }, [autoLogSharing]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const shown = useSharedValue(0);
   const scale = useSharedValue(reduce ? 1 : POP_FROM_SCALE);
@@ -93,12 +96,15 @@ export default function AutoLogAsk() {
     return () => { clearTimeout(up); clearTimeout(focus); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const back = useOnceInFront(() => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
+  });
   const finish = () => {
     if (done.current) return;
     done.current = true;
     if (fallback.current) clearTimeout(fallback.current);
-    if (router.canGoBack()) router.back();
-    else router.replace('/');
+    back();
   };
   const leave = () => {
     if (leaving.current || busyRef.current) return;
@@ -137,17 +143,19 @@ export default function AutoLogAsk() {
   };
 
   useAndroidBack(() => { leave(); return true; });
+  // With another page opened over the card (a message's banner tapped, Create in the side menu), the keys are that page's.
+  const inFront = useStillInFront();
   useEffect(() => {
     if (Platform.OS !== 'web') return undefined;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || !inFront()) return;
       e.preventDefault();
       e.stopPropagation();
       leave();
     };
     const onFocus = (e: FocusEvent) => {
       const box = boxRef.current as unknown as HTMLElement | null;
-      if (box && e.target instanceof Node && !box.contains(e.target)) (keepRef.current as unknown as HTMLElement | null)?.focus?.({ preventScroll: true });
+      if (box && inFront() && e.target instanceof Node && !box.contains(e.target)) (keepRef.current as unknown as HTMLElement | null)?.focus?.({ preventScroll: true });
     };
     window.addEventListener('keydown', onKey, true);
     document.addEventListener('focusin', onFocus);
@@ -211,7 +219,7 @@ export default function AutoLogAsk() {
         </Animated.View>
       </View>
       {/* A tap outside closes it and saves nothing. Not a button for a screen reader: Keep private says no. */}
-      <Pressable accessible={false} focusable={false} importantForAccessibility="no" style={StyleSheet.absoluteFill} onPressIn={() => { touchAt.current = Date.now(); }} onPress={outsideTap} />
+      <Pressable accessible={false} focusable={false} tabIndex={-1} importantForAccessibility="no" style={StyleSheet.absoluteFill} onPressIn={() => { touchAt.current = Date.now(); }} onPress={outsideTap} />
     </View>
   );
 }
@@ -261,7 +269,7 @@ const styleDefinitions = StyleSheet.create({
   error: { ...typography.small, color: colors.danger },
   errorGap: { marginBottom: spacing.xs },
   plainLayer: { justifyContent: 'flex-end', alignItems: 'stretch', paddingHorizontal: 0, paddingBottom: 0 },
-  plainBox: { maxWidth: '100%' as unknown as number },
+  plainBox: { ...plainSheetBox },
   plainSheet: { ...plainSheet, overflow: 'visible' },
   plainDialog: { ...plainDialog },
   plainTitle: { ...plainText.titleLg },

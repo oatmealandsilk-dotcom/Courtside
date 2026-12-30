@@ -19,6 +19,7 @@ import { openCourt } from '@/features/players/courtLink';
 import { confirmUnfollow } from '@/lib/confirm';
 import { relativeTime, timeLeft } from '@/lib/format';
 import { useApp } from '@/store/AppContext';
+import { byId } from '@/store/byId';
 import { colors, font, spacing, typography } from '@/theme';
 import { openPlayer } from '@/features/navigation/openPlayer';
 import { TextScale } from '@/theme/textScale';
@@ -45,7 +46,7 @@ export function CommentsCaption({ kind, id, plain = false }: {
   const { posts, stories, users, currentUserId, followingIds, blockedIds, actions } = useApp();
   const post = kind === 'post' ? posts.find((p) => p.id === id) : undefined;
   const story = kind === 'hit' ? stories.find((st) => st.id === id) : undefined;
-  const author = users.find((u) => u.id === (post?.authorId ?? story?.authorId));
+  const author = byId(users).get(post?.authorId ?? story?.authorId);
   // Follow is offered only to someone you did not follow when the comments
   // opened, and once offered it stays (saying Following after the tap), so
   // nothing in the line jumps.
@@ -66,7 +67,7 @@ export function CommentsCaption({ kind, id, plain = false }: {
   const openProfile = () => openPlayer(author.id, currentUserId);
   const following = followingIds.includes(author.id);
   const streak = shownStreak(author, currentUserId);
-  const tagged = (post?.taggedUserIds ?? []).filter((uid) => !blockedIds.includes(uid)).map((uid) => users.find((u) => u.id === uid)).filter((u): u is User => !!u);
+  const tagged = (post?.taggedUserIds ?? []).filter((uid) => !blockedIds.includes(uid)).map((uid) => byId(users).get(uid)).filter((u): u is User => !!u);
   const first = (name: string) => name.split(' ')[0];
   const withWho = tagged.length === 1 ? first(tagged[0].name) : tagged.length === 2 ? `${first(tagged[0].name)} and ${first(tagged[1].name)}` : tagged.length ? `${first(tagged[0].name)} and ${tagged.length - 1} others` : '';
 

@@ -8,6 +8,7 @@ import { Tappable } from '@/components/Tappable';
 import { CourtHits } from '@/components/place/CourtHits';
 import { FollowHeart, HereTag, useCourtSaid } from '@/components/place/CourtLife';
 import { surfaceTint } from '@/components/place/SurfaceTag';
+import { PaneFade } from '@/components/PickEase';
 import { Collapse } from '@/components/ui/Collapse';
 import type { CourtAccess } from '@/data/types';
 import { surfaceKind, surfaceLabel } from '@/features/places/courtSurface';
@@ -109,8 +110,9 @@ export function FactsLine({ view }: { view: CourtView }) {
 /** Follow, as the heart beside the name (24pt on a 44pt target): a bookmark, so it never weighs as much as Play here. */
 export function NameHeart({ view }: { view: CourtView }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { factsId, extras, name, here, access } = view;
-  if (!extras || !factsId) return null;
+  const { factsId, extras, lifePending, name, here, access } = view;
+  // Its room is held while it is asked, so a long name never wraps again as the heart lands.
+  if (!extras || !factsId) return lifePending ? <View style={styles.heart} /> : null;
   return <FollowHeart court={{ id: factsId, name, lat: here.lat, lng: here.lng, access }} size={24} style={styles.heart} />;
 }
 
@@ -122,21 +124,28 @@ export function NameHeart({ view }: { view: CourtView }) {
  * the status's own icon, "Free · 20 min ago", and Update. Only who is on
  * court is known: the live dot and "3 on court now". A tap opens the
  * right-now sheet. Checked in here: "You're here · Check out" under it.
+ * Still being asked (lifePending): the row stands empty between its lines,
+ * and its words fade in where they belong, so nothing under it moves.
  */
 export function NowRow({ view }: { view: CourtView }) {
   const styles = useThemedStyles(styleDefinitions);
   const { actions } = useApp();
-  const id = view.factsId!;
+  const id = view.factsId;
   const now = useCourtNow(id, view.access);
+  const waiting = view.lifePending || !id;
   return (
     <View style={styles.nowBlock}>
-      <Pressable accessibilityRole="button" accessibilityLabel={now.a11y} onPress={() => openCourtNow({ id, name: view.name, access: view.access })} style={({ pressed }) => [styles.nowRow, pressed && styles.rowPressed]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={now.a11y} disabled={waiting} onPress={() => { if (id) openCourtNow({ id, name: view.name, access: view.access }); }} style={({ pressed }) => [styles.nowRow, pressed && styles.rowPressed]}>
+        <PaneFade of={waiting ? 'asked' : 'said'} style={styles.nowInner}>
+        {waiting ? null : <>
         {now.standing ? <Ionicons name={NOW_ICON[now.standing.status]} size={18} color={colors.brand} /> : now.playing ? <LiveDot size={8} /> : null}
         <View style={styles.nowWords}>
           <Text style={now.said || now.playing ? styles.nowSaid : styles.nowAsk} numberOfLines={1}>{now.title}</Text>
           {now.said && now.playing ? <Text style={styles.nowSub} numberOfLines={2}>{now.playing}</Text> : null}
         </View>
         {now.said ? <Text style={[styles.update, noBoxes(35) && styles.plainUpdate]}>Update</Text> : <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />}
+        </>}
+        </PaneFade>
       </Pressable>
       <Collapse open={now.youHere}><View style={styles.here}><HereTag until={now.youUntil} onCheckOut={() => { void actions.checkOutOfCourt(); }} /></View></Collapse>
     </View>
@@ -161,7 +170,7 @@ export function PlayAndSquares({ view }: { view: CourtView }) {
   if (look !== 'today') {
     const court = { id: view.factsId ?? '', name: view.name, lat: view.here.lat, lng: view.here.lng };
     return (
-      <CourtActions look={look} court={court} place={view.here} mapCourt={!!view.onPost} closed={view.closed} extras={view.extras && !!view.factsId} access={view.access}
+      <CourtActions look={look} court={court} place={view.here} mapCourt={!!view.onPost} closed={view.closed} extras={view.extras && !!view.factsId} soon={view.lifePending} access={view.access}
         page={{ onDirections: view.onDirections, onPost: view.onPost, onShare: view.onShare }} />
     );
   }
@@ -295,7 +304,9 @@ const styleDefinitions = StyleSheet.create({
   heart: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginTop: -5, marginRight: -10 },
   // Right now.
   nowBlock: { marginTop: spacing.lg },
-  nowRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingVertical: 8, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  // As tall with two lines ("Free · 20 min ago" over who is on court) as with one: it is there before its words are.
+  nowRow: { justifyContent: 'center', minHeight: 48, paddingVertical: 5, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  nowInner: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   rowPressed: { backgroundColor: colors.surfaceAlt },
   nowWords: { flex: 1, minWidth: 0, gap: 1 },
   nowAsk: { ...typography.body, color: colors.textMuted },
