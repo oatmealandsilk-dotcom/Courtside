@@ -240,13 +240,15 @@ begin
     select jsonb_agg(jsonb_build_object('coachId', x.coach_id, 'coachUserId', x.user_id, 'place', x.place, 'tz', x.tz,
         'minutes', x.minutes, 'price', x.price, 'next', x.times) order by x.times ->> 0)
     from (
-      select s.coach_id, c.user_id, s.place, s.tz, o.minutes, o.price,
-        (select jsonb_agg(t order by t) from public.lesson_times(s, o.minutes, 3) t) as times
+      select s.coach_id, c.user_id, s.place, s.tz, o.minutes, o.price, o.times
       from (select z.* from public.lesson_setups z where z.is_open order by z.updated_at desc limit 200) s
         join public.coaches c on c.id = s.coach_id and c.user_id <> me
-        cross join lateral (select q.minutes, q.price from jsonb_to_recordset(s.offers) as q(minutes int, price int) order by (q.minutes = 60) desc, q.minutes limit 1) o
+        -- An hour if it has a time left, else the shortest length that has one.
+        cross join lateral (select w.* from (select q.minutes, q.price, (select jsonb_agg(t order by t) from public.lesson_times(s, q.minutes, 3) t) as times
+            from jsonb_to_recordset(s.offers) as q(minutes int, price int)) w
+          where w.times is not null order by (w.minutes = 60) desc, w.minutes limit 1) o
       where public.lesson_open_to(s, me)
-    ) x where x.times is not null), '[]'::jsonb);
+    ) x), '[]'::jsonb);
 end $$;
 
 -- Your lessons, as a player and as a coach, from a month back; and, for a coach, how yours are set up.

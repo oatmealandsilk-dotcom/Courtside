@@ -7,11 +7,14 @@ export interface StudioDay { key: string; lessons: Lesson[]; booked: number; ope
 /** A coach's week, Monday to Sunday. `money` in cents, null when no lesson that week has a price. */
 export interface StudioWeek { key: string; name: string; days: StudioDay[]; booked: number; open: number; money: number | null }
 
-/** Players can book three weeks out, so this week and the three after it. */
+/** Players can book three weeks out, so this week and the three after it; more when the coach has a lesson later than that (Add a lesson reaches 60 days). */
 const WEEKS = 4;
 
 /** The length counted as open times: an hour when it is taught, as the booking page opens on. */
 export const usualOffer = <T extends LessonOffer>(offers: T[]): T | undefined => offers.find((o) => o.minutes === 60) ?? offers[0];
+
+/** The length a player's page opens on: the usual one, or, when that one is full, one that still has a time. */
+export const openOffer = <T extends LessonOffer & { times: string[] }>(offers: T[]): T | undefined => usualOffer(offers.filter((o) => o.times.length)) ?? usualOffer(offers);
 
 const short = (key: string) => dayDate(key).toLocaleDateString('en-US', { ...SHORT_DATE, timeZone: 'UTC' });
 /** "This week", "Next week", "Jan 11 to 17", "Jan 25 to Feb 1". */
@@ -27,7 +30,9 @@ export function studioWeeks(setup: LessonSetup, lessons: Lesson[], listed: boole
   const monday = addDays(today, 1 - weekdayOf(today));
   const offer = usualOffer(setup.offers);
   const free = listed && setup.open && offer ? freeTimes(setup, lessons, offer.minutes, now) : [];
-  return Array.from({ length: WEEKS }, (_, n) => {
+  const last = lessons.filter((l) => isOn(l) && isAhead(l, now)).map((l) => dayKey(l.startsAt, l.tz)).sort().pop();
+  const weeks = last ? Math.max(WEEKS, Math.floor((dayDate(last).getTime() - dayDate(monday).getTime()) / (7 * 86_400_000)) + 1) : WEEKS;
+  return Array.from({ length: weeks }, (_, n) => {
     const days = Array.from({ length: 7 }, (_, i): StudioDay => {
       const key = addDays(monday, n * 7 + i);
       const on = lessons.filter((l) => dayKey(l.startsAt, l.tz) === key).sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));

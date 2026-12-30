@@ -76,11 +76,13 @@ export function StudioWeek({ coach, setup, lessons, canList, waiting }: {
   const mine = useMemo(() => lessons.filter((l) => l.yours), [lessons]);
   const listed = !!coach.listed;
   const weeks = useMemo(() => studioWeeks(setup, mine, listed, now), [setup, mine, listed, now]);
-  const [at, setAt] = useState(() => openingWeek(weeks));
+  const [turned, setAt] = useState(() => openingWeek(weeks));
+  // (The last week goes with the lesson that was in it.)
+  const at = Math.min(turned, weeks.length - 1);
   const week = weeks[at];
   const [picked, setPicked] = useState<string | null>(null);
   const day = week.days.find((d) => d.key === picked) ?? week.days.find((d) => d.key === openingDay(week))!;
-  const turn = (by: number) => { setPicked(null); setAt((n) => n + by); };
+  const turn = (by: number) => { setPicked(null); setAt(at + by); };
 
   const next = mine.filter((l) => isOn(l) && isAhead(l, now)).sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))[0];
   const inks = glowInks();
@@ -187,7 +189,7 @@ function DayList({ day, setup, name, taking, offerMinutes, now, onShare }: { day
   const shown = all || spare < 2 ? day.open : day.open.slice(0, OPEN_SHOWN);
   const rows = [...day.lessons.map((l) => ({ at: l.startsAt, lesson: l as Lesson | null })), ...shown.map((t) => ({ at: t, lesson: null }))].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   const teaches = setup.hours.some((h) => h.day === weekdayOf(day.key));
-  const none = setup.daysOff.includes(day.key) ? 'You have this day off.' : !teaches ? `You don’t teach on ${WEEKDAYS_LONG[weekdayOf(day.key) - 1]}s.` : day.past ? 'No lessons that day.' : day.today ? 'Nothing more today.' : taking ? 'No open times left.' : 'No lessons yet.';
+  const none = setup.daysOff.includes(day.key) ? 'You have this day off.' : !teaches ? `You don’t teach on ${WEEKDAYS_LONG[weekdayOf(day.key) - 1]}s.` : day.past ? 'No lessons that day.' : day.today ? 'Nothing more today.' : day.key > addDays(dayKey(new Date(now), tz), AHEAD) ? 'Players can’t book this far ahead yet.' : taking ? 'No open times left.' : 'No lessons yet.';
   const add = () => router.push({ pathname: '/add-lesson', params: { day: day.key } });
   return (
     <View>

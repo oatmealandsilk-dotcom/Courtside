@@ -168,7 +168,7 @@ export function CoachPage() {
       <LayoutAnimationConfig skipEntering>
         <Top coach={coach} user={user} />
         {owner
-          ? <View style={styles.own}><LinkRow title={coach.listed ? 'This is your page, as players see it' : 'Only you can see this until you list it'} line="Edit it" href="/coach-page" /></View>
+          ? <View style={styles.own}><LinkRow title={coach.listed ? 'This is your page, as players see it' : 'Only you can see this until you list it'} line="Edit it" href="/coach-page" onPress={() => openOrReturn('/coach-page', (r) => r.name === 'coach-page')} /></View>
           : blocked ? (
             <>
               <View style={styles.blockedBox}>
