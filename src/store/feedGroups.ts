@@ -462,6 +462,9 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
     if (!live(you)) return;
     try {
       await run(async () => {
+        // Turning asking off goes first, by itself: with practices in the group the server says no to that (289), but beside a
+        // new name it would keep the name and leave asking on without a word, for the phone apps from before practices.
+        if (before?.ask && !patch.ask) await remote.updateFeedGroup(id, before.name, before.description ?? '', false);
         await remote.updateFeedGroup(id, name, patch.description.trim(), patch.ask);
         if (listed !== wasListed) await remote.setFeedGroupDiscoverable(id, listed);
         if (lookChanged) await saveLook(id, look ?? {});

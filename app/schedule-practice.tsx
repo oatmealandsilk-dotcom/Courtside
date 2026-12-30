@@ -20,7 +20,7 @@ import { clockWords } from '@/features/players/openToHit';
 import { homeFor } from '@/features/players/positions';
 import { useMyCity } from '@/features/players/useMyCity';
 import { NOT_THAT_MORNING, WEEKDAYS, WEEKDAYS_LONG, daysWords } from '@/features/teamPractice/words';
-import { goBack } from '@/lib/goBack';
+import { backToPage, goBack } from '@/lib/goBack';
 import * as haptics from '@/lib/haptics';
 import { KeyboardScrollContext, useFormKeyboard } from '@/lib/keyboardScroll';
 import { show as showToast } from '@/lib/toast';
@@ -188,6 +188,8 @@ function PracticeSheet({ group, was }: { group: FeedGroup; was?: TeamPractice })
   };
   const done = () => {
     clearTimeout(leaving.current);
+    // Opened from the group's Practices page: back to it, never a second copy over it.
+    if (saved.current && !was && backToPage((r) => r.name === 'team-practices' && (r.params as { group?: string } | undefined)?.group === group.id)) return;
     goBack(`/g/${group.id}`);
     if (!saved.current) return;
     if (was) showToast({ title: 'Practice changed', body: 'If the day, time or court moved, players who said yes get an alert, at most one every 10 minutes.', icon: 'checkmark-circle-outline' });

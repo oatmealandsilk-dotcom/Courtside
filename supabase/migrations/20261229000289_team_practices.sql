@@ -205,6 +205,12 @@ returns trigger language plpgsql security definer set search_path = public as $$
 begin
   if not new.ask_to_join and old.ask_to_join and exists (
     select 1 from public.team_practices t where t.group_id = new.id and t.ended_at is null and t.until >= (now() at time zone t.tz)::date) then
+    -- Saved together with a new name or description, those are kept and asking stays on: a phone app from before this step
+    -- would only say "didn't go through" and lose them.
+    if (new.name, new.description) is distinct from (old.name, old.description) then
+      new.ask_to_join := true;
+      return new;
+    end if;
     raise exception 'has_practices';
   end if;
   return new;
@@ -410,7 +416,7 @@ begin
     on conflict (practice_id, day) do update set reminded_at = now(), asked_at = coalesce(team_practice_days.asked_at, now());
   for who in select t.user_id from public.practice_team(p) t
       where not exists (select 1 from public.team_practice_answers a where a.practice_id = which and a.day = d and a.user_id = t.user_id and a.coming is not null) loop
-    perform public.practice_alert(p, who, 'Your coach is waiting for your answer: are you coming ' || public.practice_when(p, d) || '?');
+    perform public.practice_alert(p, who, 'Your coach is waiting for your answer: are you coming ' || public.practice_when(p, d) || '? Answer on the website, or tell your coach.');
     n := n + 1;
   end loop;
   return n;
@@ -484,7 +490,7 @@ begin
         continue when not found;
         for who in select t.user_id from public.practice_team(p) t
             where not exists (select 1 from public.team_practice_answers a where a.practice_id = p.id and a.day = d and a.user_id = t.user_id and a.coming is not null) loop
-          perform public.practice_alert(p, who, 'Practice ' || public.practice_when(p, d) || '. Are you coming?');
+          perform public.practice_alert(p, who, 'Practice ' || public.practice_when(p, d) || '. Are you coming? Answer on the website, or tell your coach.');
           n := n + 1;
         end loop;
       end loop;
