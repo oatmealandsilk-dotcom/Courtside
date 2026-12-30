@@ -62,6 +62,13 @@ export function savedSpots(hit: HitRequest, now = Date.now()): number {
   return Math.min(hit.savedFor ?? 0, Math.max(0, hit.spots - joinedCount(hit)));
 }
 
+/**
+ * A hit for everyone whose saved spots have run out or been let go: the server saves spots once per hit and asks nobody
+ * more after that (save_hit_spots, invite_to_hit). A group's own hit can always ask its people.
+ */
+export const invitesOver = (hit: HitRequest, now = Date.now()): boolean =>
+  !hit.forGroup && (!!hit.savedBefore || (hit.audience === 'save_spot' && !!hit.savedUntil && Date.parse(hit.savedUntil) <= now));
+
 /** How many spots this account could take, or for the poster, how many are not taken: a spot saved for someone else is not free to anyone else. */
 export function spotsFor(hit: HitRequest, me: ID | null, now = Date.now()): number {
   const free = Math.max(0, hit.spots - joinedCount(hit));

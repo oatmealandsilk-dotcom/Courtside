@@ -853,7 +853,7 @@ const toHit = (r: HitRow): HitRequest => {
       // A spot kept for the players invited (migration 267): out for everyone otherwise.
       : r.saved_until && Date.parse(r.saved_until) > Date.now()
         ? { audience: 'save_spot' as const, savedUntil: r.saved_until, savedFor: r.saved_for ?? 0, invitedIds: [] as ID[] }
-        : {}),
+        : r.saved_until ? { savedBefore: true } : {}),
     // Only one group can join it (migration 280). Which one is asked for on its own (withGroups).
     ...(r.group_only ? { forGroup: {} } : {}),
   };
@@ -881,7 +881,7 @@ const withInvites = (hits: HitRequest[], rows: { hit_id: string; user_id: string
   if (!rows?.length) return hits;
   const by = new Map<string, ID[]>();
   for (const r of rows) by.set(r.hit_id, [...(by.get(r.hit_id) ?? []), r.user_id]);
-  return hits.map((h) => (h.audience && by.has(h.id) ? { ...h, invitedIds: by.get(h.id) } : h));
+  return hits.map((h) => (by.has(h.id) ? { ...h, invitedIds: by.get(h.id) } : h));
 };
 
 interface TipRow { id: string; user_id: string; body: string; created_at: string; votes: number | null; voted_by: Record<string, 1 | -1> | null }
@@ -4579,7 +4579,8 @@ export const remote = {
       .gte('starts_at', new Date(Date.now() - 3_600_000).toISOString()).order('starts_at', { ascending: true }).limit(HITS_CAP);
     if (error) { fail('hits')(error); return null; }
     const hits = await withGroups(await withMyHits((data as HitRow[]).map(toHit), me));
-    if (!hits.some((h) => h.audience)) return hits;
+    // Your own hits always say who was asked, whoever they are for.
+    if (!hits.some((h) => h.audience || (!!me && h.authorId === me))) return hits;
     const invites = await hitInvitesQuery();
     return withInvites(hits, invites.error ? null : (invites.data as { hit_id: string; user_id: string }[]));
   },
@@ -5805,7 +5806,7 @@ export const remote = {
   /** "Save a spot" on your own hit for everyone (migration 267): invites these players and keeps their spots for a while. Who the server took. */
   async saveSpots(hitId: ID, userIds: ID[]): Promise<ID[]> {
     const { data, error } = await need().rpc('save_hit_spots', { hit: hitId, people: userIds.filter((x) => UUID_RE.test(x)) });
-    if (error) { fail('save hit spots')(error); throw new Error('The spot wasn’t saved. Try again.'); }
+    if (error) { fail('save hit spots')(error); throw new Error(/already_saved/.test(error.message) ? 'Spots on this hit were already saved. Close this and tap the + again.' : 'The spot wasn’t saved. Try again.'); }
     return (data as string[] | null) ?? [];
   },
   /** "Let anyone take it now": the spots saved on your own hit are free (migration 267). */

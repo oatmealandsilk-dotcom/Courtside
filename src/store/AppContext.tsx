@@ -1184,6 +1184,8 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   myRepeats: () => Promise<MyRepeat[]>;
   /** Stops one of them (by myRepeats' id). */
   stopRepeat: (id: ID) => Promise<boolean>;
+  /** Invites more players to your own hit that is already up, and sends each its card. On a hit for everyone, a spot is saved for them. Who the server took; throws a plain sentence when it didn't go. */
+  inviteToHit: (hitId: ID, people: ID[]) => Promise<ID[]>;
   /** "Open to everyone now" on your own invite-first hit. */
   openHitNow: (hitId: ID) => Promise<void>;
   /** "Set court" on your own flexible hit: it is at that court now (and its chat named after it). False when it didn't go through (a note says why). */
@@ -5830,7 +5832,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         // For a group alone, its people see it whether or not anyone was asked: it still repeats.
         unsent = !rest.forGroup && (!took || (!took.length && !saving && !includeGroups));
         if (rest.forGroup) {
-          if (!took) showToast({ title: 'Your hit is up, but the invites didn’t go', body: 'Your group can still see it and join.', icon: 'alert-circle-outline', href: popUp.hitUp(hit.id) });
+          if (took) setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hit.id ? { ...h, invitedIds: took } : h)) }));
+          else showToast({ title: 'Your hit is up, but the invites didn’t go', body: 'Your group can still see it and join.', icon: 'alert-circle-outline', href: popUp.hitUp(hit.id) });
+        } else if (took && saving && !took.length) {
+          // Nobody could be asked, so nothing is saved: a plain hit for everyone, as the server has it.
+          setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hit.id ? { ...h, audience: undefined, savedUntil: undefined, savedFor: undefined, invitedIds: undefined } : h)) }));
         } else if (took) setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hit.id ? { ...h, invitedIds: took, ...(saving ? { savedFor: took.length } : {}) } : h)) }));
         else if (saving) {
           // Up for everyone all the same, with nothing kept.
@@ -5860,16 +5866,37 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return hit.id;
   }, [requireUser]);
 
+  const inviteToHit = useCallback(async (hitId: ID, people: ID[]): Promise<ID[]> => {
+    const me = requireUser();
+    const had = stateRef.current.hitRequests.find((h) => h.id === hitId);
+    if (!had || !canEditHit(had, me)) throw new Error('This hit has started, or it was called off.');
+    const ask = people.filter((x) => x !== me && !had.joinedIds.includes(x));
+    if (!ask.length) return [];
+    // Out for everyone with nothing saved yet: a spot is kept for each, as Schedule a hit does. Any other hit just asks them.
+    const saving = !had.forGroup && (!had.audience || had.audience === 'everyone');
+    const took = !live(me, hitId) ? ask : await (saving ? remote.saveSpots(hitId, ask) : remote.inviteToHit(hitId, ask));
+    if (!took.length) return took;
+    haptics.commit();
+    setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => {
+      if (h.id !== hitId) return h;
+      const invitedIds = Array.from(new Set([...(h.invitedIds ?? []), ...took]));
+      // A spot for everyone asked who is not in yet, earlier invites too (count_hit_saved, migration 267).
+      const savedFor = invitedIds.filter((x) => !h.joinedIds.includes(x)).length;
+      return { ...h, invitedIds, ...(saving ? { audience: 'save_spot' as const, savedUntil: savedUntilFor(h.startsAt), savedFor } : h.audience === 'save_spot' ? { savedFor } : {}) };
+    }) }));
+    return took;
+  }, [requireUser]);
+
   const openHitNow = useCallback(async (hitId: ID) => {
     const me = requireUser();
     const had = stateRef.current.hitRequests.find((h) => h.id === hitId);
     if (!had || had.authorId !== me || (had.audience !== 'invite_first' && had.audience !== 'save_spot')) return;
     haptics.commit();
-    const opened = { audience: undefined, opensAt: undefined, savedUntil: undefined, savedFor: undefined };
+    const opened = { audience: undefined, opensAt: undefined, savedUntil: undefined, savedFor: undefined, ...(had.audience === 'save_spot' ? { savedBefore: true } : {}) };
     setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hitId ? { ...h, ...opened } : h)) }));
     if (!live(me, hitId)) return;
     try { await (had.audience === 'save_spot' ? remote.freeSavedSpots(hitId) : remote.openHitNow(hitId)); } catch (e) {
-      setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hitId ? { ...h, audience: had.audience, opensAt: had.opensAt, savedUntil: had.savedUntil, savedFor: had.savedFor } : h)) }));
+      setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hitId ? { ...h, audience: had.audience, opensAt: had.opensAt, savedUntil: had.savedUntil, savedFor: had.savedFor, savedBefore: had.savedBefore } : h)) }));
       showToast({ title: e instanceof Error ? e.message : 'That didn’t go through. Try again.', icon: 'alert-circle-outline' });
     }
   }, [requireUser]);
@@ -12506,6 +12533,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       stopRepeating,
       myRepeats,
       stopRepeat,
+      inviteToHit,
       openHitNow,
       setHitCourt,
       editHit,
@@ -12792,6 +12820,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       stopRepeating,
       myRepeats,
       stopRepeat,
+      inviteToHit,
       openHitNow,
       setHitCourt,
       editHit,
