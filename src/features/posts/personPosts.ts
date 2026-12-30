@@ -26,7 +26,7 @@ export function taggedPosts(posts: Post[], userId: ID, blockedIds: ID[], mutedId
 }
 
 /**
- * One person's posts in a grid set, in the grid's own order (pinned first, then newest; the archive newest first only),
+ * One person's posts in a grid set, in the grid's own order (pinned first, then newest; the archive and Tagged newest first only),
  * so the tapped one sits where its tile did. A group-only post, or a session with no photo, only when it is the one
  * tapped (a notification, Saved, a link), so it opens in place.
  */
@@ -38,7 +38,7 @@ export function personPosts(posts: Post[], me: ID | null, userId: ID, set: Posts
       : !p.archived && (!p.groupId || p.id === start) && (set === 'tagged'
         ? isTaggedIn(p, userId)
         : p.authorId === userId && (set === 'clips' ? isClipPost(p) : set === 'activity' ? !!p.session && hasSessionStats(p.session) : !sessionOnly(p) || p.id === start))))
-    .sort((a, b) => (set === 'archived' ? 0 : Number(!!b.pinned) - Number(!!a.pinned)) || Date.parse(b.createdAt) - Date.parse(a.createdAt));
+    .sort((a, b) => (set === 'archived' || set === 'tagged' ? 0 : Number(!!b.pinned) - Number(!!a.pinned)) || Date.parse(b.createdAt) - Date.parse(a.createdAt));
 }
 
 /** A court's posts, by the ids its grid shows, in that order (nothing archived or taken down). */

@@ -4,6 +4,7 @@ import type { FlybyPerson, ID, User } from '@/data/types';
 import { popUp } from '@/features/notifications/whereTo';
 import { localDay, previous } from '@/features/practice/stats';
 import { show as showToast } from '@/lib/toast';
+import { byId } from '@/store/byId';
 
 /*
  * Flyby (owner, Oct 5: "Flyby is good"), Strava's "who else was out there":
@@ -28,7 +29,7 @@ const firstOf = (u: User | undefined) => u?.name.trim().split(/\s+/)[0] || (u ? 
 
 /** The people the app has loaded, in the server's order. */
 export function flybyPeople(list: FlybyPerson[], users: User[]): { person: FlybyPerson; user: User }[] {
-  return list.map((person) => ({ person, user: users.find((u) => u.id === person.userId) })).filter((x): x is { person: FlybyPerson; user: User } => !!x.user);
+  return list.map((person) => ({ person, user: byId(users).get(person.userId) })).filter((x): x is { person: FlybyPerson; user: User } => !!x.user);
 }
 
 /** "Mira", "Mira and Jo", "Mira, Jo and Sam", "Mira, Jo and 3 others". */

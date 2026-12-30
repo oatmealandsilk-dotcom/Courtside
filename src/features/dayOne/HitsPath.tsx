@@ -8,6 +8,7 @@ import { Avatar } from '@/components/ui';
 import type { HitRequest, ID, User } from '@/data/types';
 import { anytimeOn, dayMoment, isAnytime } from '@/features/hits/anytime';
 import { EVERYONE_FRIENDS_LINE, spotsFor } from '@/features/hits/audience';
+import { clocksDiffer } from '@/features/hits/courtClock';
 import { flexiblePlace, hitArea, isFlexibleHit } from '@/features/hits/flexible';
 import { hitTime } from '@/features/hits/format';
 import { groupBars } from '@/features/hits/groupHit';
@@ -176,7 +177,7 @@ function JoinedHit({ hit, onDone }: { hit: HitRequest; onDone: PathProps['onDone
     // Not taken: the chips come back (the app has said why).
     void actions.sendMessage(chat, body).then((r) => { if (r) setSent(null); }, () => setSent(null));
   };
-  const when = isAnytime(hit.startsAt) ? 'Any time' : hitTime(hit.startsAt);
+  const when = isAnytime(hit.startsAt) ? 'Any time' : `${hitTime(hit.startsAt)}${clocksDiffer(hit) ? ' your time' : ''}`;
   const where = isFlexibleHit(hit) ? 'court to be picked together' : `at ${hit.place.name}`;
   const hellos = ['Looking forward to it', 'Should I bring balls?', `First time here, see you ${day}`];
   return (

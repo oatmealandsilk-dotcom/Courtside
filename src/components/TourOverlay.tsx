@@ -24,6 +24,7 @@ import {
   endTourQuietly, lastTourRect, measureTourTarget, nextStep, prevStep, openTour, setTourPending, skipTour, useTour, useTourRequest,
   type TourRect, type TourRun,
 } from '@/features/tour/tourStore';
+import { useWindowBack } from '@/lib/goBack';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { sinceLastPost, useAnyUploading } from '@/lib/uploads';
 import { useReducedMotion } from '@/lib/useReducedMotion';
@@ -947,7 +948,8 @@ function TourLayer({ run, open, onGone }: { run: TourRun; open: boolean; onGone:
   act.current = { next: tryNext, skip, touched };
   const touchFrom = useRef<{ x: number; y: number } | null>(null);
 
-  // Android's Back button skips.
+  // Android's Back button skips, and so does the browser's on the website: it went to the page before, with the tips still up over it.
+  useWindowBack(open, () => act.current.skip());
   useEffect(() => {
     if (!open || Platform.OS === 'web') return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => { act.current.skip(); return true; });

@@ -12,6 +12,7 @@ import { StreakFlame } from '@/components/StreakFlame';
 import { shownStreak, streakWords } from '@/features/practice/streakFlame';
 import { isOfficial } from '@/features/players/official';
 import { levelLabel } from '@/lib/badges';
+import { StillComing } from '@/components/StillComing';
 import { Avatar, EmptyState, Field, Screen } from '@/components/ui';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { PeopleSkeleton } from '@/components/Skeleton';
@@ -22,6 +23,7 @@ import { openPlayer } from '@/features/navigation/openPlayer';
 import { LESS_AI_ROUND2 } from '@/theme/look';
 import { OfficialCheck } from '@/components/OfficialCheck';
 import { shownName } from '@/features/people/shownName';
+import { holds, sought } from '@/features/search/words';
 
 /**
  * Who liked a post or a hit, the way Instagram shows it: opened by holding
@@ -39,7 +41,7 @@ export default function Likes() {
   // "played": the players who accepted their tag on the post's session (migration 62), the "+2" over a clip.
   const played = params.set === 'played';
   const tagged = params.set === 'tagged' || played;
-  const { users, posts, stories, currentUserId, followingIds, followRequests, blockedIds, ready, actions } = useApp();
+  const { users, posts, stories, currentUserId, followingIds, followRequests, blockedIds, ready, restComing, actions } = useApp();
   // Opened from a link before the app has the post: fetch it, and only then decide it is gone.
   const [looked, setLooked] = useState<'gone' | 'failed' | null>(null);
   const [search, setSearch] = useState('');
@@ -67,8 +69,8 @@ export default function Likes() {
     return ordered.map((id) => users.find((u) => u.id === id)).filter((u): u is NonNullable<typeof u> => Boolean(u));
   }, [item, users, lead, blockedIds, currentUserId, tagged, played]);
 
-  const wanted = search.trim().toLowerCase().replace(/^@/, '');
-  const shown = wanted ? people.filter((u) => `${u.name} ${u.handle}`.toLowerCase().includes(wanted)) : people;
+  const wanted = sought(search);
+  const shown = wanted ? people.filter((u) => holds(`${u.name} ${u.handle}`, wanted)) : people;
   const count = tagged ? people.length : item?.likedBy.length ?? 0;
 
   return (
@@ -88,7 +90,10 @@ export default function Likes() {
               <Field value={search} onChangeText={setSearch} placeholder="Search" autoCapitalize="none" />
             </View>
           ) : null}
-          {shown.length === 0 ? (
+          {restComing && !people.length && count > 0 ? (
+            // Liked by people whose names are still on their way.
+            <StillComing />
+          ) : shown.length === 0 ? (
             <EmptyState
               icon={tagged ? 'person-outline' : 'heart-outline'}
               title={wanted ? 'No one by that name' : tagged ? 'No one tagged' : 'No likes yet'}

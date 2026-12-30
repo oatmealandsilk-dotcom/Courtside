@@ -12,7 +12,8 @@ import { brandShadow } from '@/theme/fillMode';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import type { HitRequest } from '@/data/types';
 import { HIT_FRIENDS, audienceLine, hitPlayed, isHitOpen, joinedCount, openNowWords, savedSpots, spotsFor, spotsWords } from '@/features/hits/audience';
-import { FORMAT_LABEL, hitWhen, levelText } from '@/features/hits/format';
+import { hitWhenHere } from '@/features/hits/courtClock';
+import { FORMAT_LABEL, levelText } from '@/features/hits/format';
 import { groupBars, groupLine, groupWayIn } from '@/features/hits/groupHit';
 import { canEditHit } from '@/features/hits/editHit';
 import { RepeatLine } from '@/features/hits/RepeatLine';
@@ -26,6 +27,7 @@ import { confirm, confirmReport } from '@/lib/confirm';
 import { goBack, isChatOf, openOrReturn } from '@/lib/goBack';
 import { afterReport } from '@/features/moderation/reportThanks';
 import { useApp } from '@/store/AppContext';
+import { byId } from '@/store/byId';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { buttonShape, colors, font, lift, radius, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
@@ -45,12 +47,12 @@ const PLAIN = noBoxes(10);
  */
 export function HitDetailCard({ hit }: { hit: HitRequest }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { users, conversations, currentUserId, currentUser, actions, blockedIds, blockedMeIds, feedGroups } = useApp();
-  const author = users.find((u) => u.id === hit.authorId);
+  const { users, conversations, currentUserId, currentUser, actions, blockedIds, blockedMeIds, feedGroups, feedGroupsAsked, feedGroupsOn } = useApp();
+  const author = byId(users).get(hit.authorId);
   const posterFirst = author?.name.split(' ')[0] ?? 'The poster';
   // Never someone blocked either way (Oct 27 audit #4; the server leaves them out too, migration 191).
   const joined = hit.joinedIds.filter((id) => !blockedIds.includes(id) && !blockedMeIds.includes(id))
-    .map((id) => users.find((u) => u.id === id)).filter((u): u is NonNullable<typeof u> => !!u);
+    .map((id) => byId(users).get(id)).filter((u): u is NonNullable<typeof u> => !!u);
   // You first, as the words beside the faces say it.
   const lineUp = currentUserId ? [...joined].sort((a, b) => (a.id === currentUserId ? -1 : b.id === currentUserId ? 1 : 0)) : joined;
   const mine = hit.authorId === currentUserId;
@@ -79,8 +81,8 @@ export function HitDetailCard({ hit }: { hit: HitRequest }) {
   // For one group alone (features/hits/groupHit): who can join, and for anyone else the way into the group where I'm in would be.
   const onlyGroup = groupLine(hit);
   const barred = groupBars(hit, currentUserId, feedGroups);
-  const wayIn = barred ? groupWayIn(hit) : null;
-  const invited = mine ? (hit.invitedIds ?? []).map((id) => users.find((u) => u.id === id)).filter((u): u is NonNullable<typeof u> => !!u) : [];
+  const wayIn = barred ? groupWayIn(hit, feedGroupsOn ? feedGroupsAsked : null) : null;
+  const invited = mine ? (hit.invitedIds ?? []).map((id) => byId(users).get(id)).filter((u): u is NonNullable<typeof u> => !!u) : [];
   const invitedText = invited.length === 0 ? (hit.includeGroups ? 'Your groups are invited' : null)
     : `${invited.length === 1 ? invited[0].name.split(' ')[0] : invited.length === 2 ? `${invited[0].name.split(' ')[0]} and ${invited[1].name.split(' ')[0]}` : `${invited[0].name.split(' ')[0]} and ${invited.length - 1} more`} invited${hit.includeGroups ? ', and your groups' : ''}`;
   // Opened from that chat (its Details' link to the hit): back to it, never a second copy on top.
@@ -151,7 +153,7 @@ export function HitDetailCard({ hit }: { hit: HitRequest }) {
           {/* Its name with the time beside it on one line (Dec 28); a long name puts the time under it, never cut. No name: the time. */}
           <View style={styles.nameRow}>
             {hit.title ? <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.when, quiet && styles.whenQuiet]} numberOfLines={2}>{hit.title}</Text> : null}
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.when, quiet && styles.whenQuiet, !!hit.title && styles.whenBeside]} numberOfLines={1}>{hitWhen(hit.startsAt)}</Text>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.when, quiet && styles.whenQuiet, !!hit.title && styles.whenBeside]} numberOfLines={2}>{hitWhenHere(hit)}</Text>
           </View>
         </View>
       </View>

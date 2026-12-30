@@ -16,7 +16,8 @@ import { groupName, isGroupChat, othersIn } from '@/features/messages/groups';
 import { courtRows, fetchCourts, type Court } from '@/features/players/courts';
 import { formatMiles } from '@/features/players/geo';
 import { plain } from '@/features/search/words';
-import { homeFor } from '@/features/players/positions';
+import { homeFor, homeIsStandIn, nearCityWords } from '@/features/players/positions';
+import { useNoHomeLine } from '@/features/players/useNoHomeLine';
 import { useMyCity } from '@/features/players/useMyCity';
 import { goBack } from '@/lib/goBack';
 import { useDragDismiss } from '@/lib/dragDismiss';
@@ -47,6 +48,11 @@ export default function PickCourt() {
   // A typed town ("Cary, NC") is looked up first, as the map does, so the courts are never another city's in the same state.
   const { town, pending: townPending } = useMyCity(currentUser);
   const home = useMemo(() => (currentUser && !(townPending && !detectedCoords) ? homeFor(currentUser, detectedCoords, town) : null), [currentUser, detectedCoords, town, townPending]);
+  // Where the courts are listed and measured from: never a stand-in for a town that isn't known (homeIsStandIn). The sheet says
+  // so instead, and a search finds courts by name anywhere.
+  const standIn = !!currentUser && homeIsStandIn(currentUser, detectedCoords, town);
+  const from = standIn ? null : home;
+  const lost = useNoHomeLine(currentUser, !!home && standIn);
   const [courts, setCourts] = useState<Court[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [tries, setTries] = useState(0);
@@ -58,16 +64,21 @@ export default function PickCourt() {
   // Where the sheet makes way for, with no chat to send to.
   const sendTo = useRef<Href | null>(null);
   useEffect(() => {
-    if (!home) return;
+    if (!from) return;
     let on = true;
-    fetchCourts(home).then((list) => { if (on) { setFailed(false); setCourts(list); } }).catch(() => { if (on) { setFailed(true); setCourts([]); } });
+    fetchCourts(from).then((list) => { if (on) { setFailed(false); setCourts(list); } }).catch(() => { if (on) { setFailed(true); setCourts([]); } });
     return () => { on = false; };
-  }, [home, tries]);
-  const again = () => { setFailed(false); setCourts(null); setTries((n) => n + 1); };
+  }, [from, tries]);
+  // The search by name got no answer: said, never "No courts by that name" (sweep Dec 30).
+  const [searchFailed, setSearchFailed] = useState(false);
+  const again = () => { setFailed(false); setSearchFailed(false); setWaited(''); setCourts(null); setTries((n) => n + 1); };
   const term = plain(query);
-  const nearby = useMemo(() => courtRows(courts ?? [], home), [courts, home]);
+  const nearby = useMemo(() => courtRows(lost ? [] : courts ?? [], home), [courts, home, lost]);
   // Two letters on, the courts loaded here and, a beat later, matching parks further away.
-  const searched = useCourtSearch(query, home, courts ?? undefined, 40);
+  const searched = useCourtSearch(query, home, lost ? undefined : courts ?? undefined, 40, { anywhere: !!lost, tries, onFailed: setSearchFailed });
+  // By name anywhere, with nothing on the phone to go by: the spinner while the answer is on its way (a second and a half at most), never "No courts" first.
+  const [waited, setWaited] = useState('');
+  useEffect(() => { if (!lost) return undefined; const t = setTimeout(() => setWaited(term), 1500); return () => clearTimeout(t); }, [lost, term, tries]);
   const list = !term ? nearby
     : term.replace(/\s/g, '').length < 2 ? nearby.filter(({ c }) => score(labelOf(c), [term]) !== null)
       : searched;
@@ -119,9 +130,11 @@ export default function PickCourt() {
         </View>
       </View>
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" {...dragDismiss}>
-        {courts === null ? (
+        {lost && term.replace(/\s/g, '').length < 2 ? (
+          <EmptyState icon="location-outline" title="Where do you play?" body={lost} />
+        ) : (lost ? !list.length && waited !== term && !searchFailed : courts === null) ? (
           <View style={styles.loading}><CourtSpinner size={28} /></View>
-        ) : failed && !list.length ? (
+        ) : (failed || (searchFailed && !!term)) && !list.length ? (
           <EmptyState icon="cloud-offline-outline" title="Couldn’t find courts" body="Check your connection and try again." action={{ label: 'Try again', onPress: again }} />
         ) : list.length === 0 ? (
           <EmptyState icon="location-outline" title={term ? 'No courts by that name' : 'No courts found nearby'} body={term ? 'Try another word.' : 'Turn on Location in Settings for courts right where you are.'} />
@@ -129,7 +142,7 @@ export default function PickCourt() {
           <>
             <Text style={styles.section}>{term ? 'Courts' : 'Nearby'}</Text>
             {list.slice(0, 40).map(({ c, miles }) => {
-              const meta = [home ? formatMiles(miles) : null, c.count > 1 ? `${c.count} courts` : null, c.lit ? 'Lights' : null].filter(Boolean).join(' · ');
+              const meta = [from ? formatMiles(miles) : nearCityWords(c), c.count > 1 ? `${c.count} courts` : null, c.lit ? 'Lights' : null].filter(Boolean).join(' · ');
               return (
                 <Pressable
                   key={c.id}

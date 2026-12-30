@@ -26,6 +26,7 @@ import { PAGE_WASH, PageWashContext, type PageWashFrame } from './pageWash';
 import { useBarInset, useLiveBarSpace } from '@/features/navigation/barInset';
 // Where each page that names itself was left (see scrollMemory).
 import { scrollMemory } from './scrollMemory';
+import { useBrowserTabName } from '@/lib/browserTabName';
 import { TextScale, colors, oneLine, spacing, typography } from '@/theme';
 import { FloatRowContext, FloatTopContext, TOP_FADE_NOW, TopFadeContext, isFloatVersion, type FloatRow, type FloatTop } from '@/features/topBar/topFade';
 import { TopFade } from '@/features/topBar/TopFadeLayer';
@@ -310,6 +311,8 @@ const ScreenBody = React.memo(function ScreenBody({
   const barInset = useBarInset();
   // On a computer the live session's bar floats at the page's foot (LiveBar): its room, kept as the tab bar's is on a phone.
   const liveRoom = useLiveBarSpace();
+  // The website: the browser's tab is named after the page (a page with a way back; the four tabs are named by the shell).
+  useBrowserTabName(onBack ? title : undefined);
   const styles = useThemedStyles(styleDefinitions);
   const insets = useSafeAreaInsets();
   // While a sideways page swipe is under way, this scroller stands down.

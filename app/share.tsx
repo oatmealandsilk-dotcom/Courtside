@@ -13,24 +13,30 @@ import { LinearGradient } from 'expo-linear-gradient';
 
 import { DragSheet } from '@/components/DragSheet';
 import { HitGlyph } from '@/components/HitGlyph';
+import { CropFit } from '@/components/CropFit';
+import { cropLayer } from '@/lib/crop';
 import { copyLink, shareOutside, shareToWhatsApp } from '@/lib/shareOutside';
+import { StillComing } from '@/components/StillComing';
 import { Avatar, Button } from '@/components/ui';
 import { initials } from '@/lib/format';
+import { faceAt } from '@/lib/smallCover';
 import type { ShareItem, User } from '@/data/types';
 import { isLocalMedia } from '@/data/remote';
 import { GroupAvatar, chatPhoto, findDirectChat, groupName, isDirectChat, isGroupChat, othersIn } from '@/features/messages/groups';
 import { MESSAGE_MAX } from '@/features/messages/groupRules';
 import { held } from '@/features/notifications/held';
 import { popUp } from '@/features/notifications/whereTo';
+import { useToday } from '@/components/tennis/month/useDays';
 import { isPastHitChat } from '@/features/hits/pastHits';
-import { hitWhen } from '@/features/hits/format';
+import { hitWhenHere } from '@/features/hits/courtClock';
 import { DayTile } from '@/features/hits/DayTile';
 import { hitEnd } from '@/features/hits/followUp';
 import { chatHit, hitChatName, type ChatHit } from '@/features/messages/hitChat';
 import { placeInSentence, placeLabel } from '@/features/hits/flexible';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
-import { useApp } from '@/store/AppContext';
+import { refusedAsTyped } from '@/features/hiddenWords/refusedAsTyped';
+import { useApp, useReach } from '@/store/AppContext';
 import { colors, font, radius, spacing, typography } from '@/theme';
 import { TextScale, oneLine } from '@/theme/textScale';
 import { courtLink, shareLink } from '@/lib/shareLink';
@@ -39,8 +45,9 @@ import { isMapCourtId } from '@/features/places/courtName';
 import { corner, inputCorner } from '@/theme/look';
 import { goBack } from '@/lib/goBack';
 import { notKnownAdult } from '@/features/players/age';
-import { useGroupCovers } from '@/features/groups/useGroupCovers';
+import { useGroupCovers, type GroupPicture } from '@/features/groups/useGroupCovers';
 import { useFindable } from '@/features/people/findable';
+import { plain, sought } from '@/features/search/words';
 import { TextAction } from '@/components/plain/Plain';
 
 /**
@@ -115,7 +122,8 @@ export default function ShareSheet() {
   const kind: Kind = KINDS.includes(params.kind as Kind) ? (params.kind as Kind) : 'post';
   const id = params.id ?? '';
 
-  const { users, posts, questions, hitRequests, messages, conversations, currentUserId, currentUser, followingIds, feedGroups, feedGroupsOn, actions } = useApp();
+  const { users, posts, questions, hitRequests, messages, conversations, currentUserId, currentUser, followingIds, feedGroups, feedGroupsOn, restComing, actions } = useApp();
+  useReach();
   // Who can be offered: search's own rule (never you, anyone blocked either way, or a suspended account).
   const { findable } = useFindable();
   const [selected, setSelected] = useState<string[]>([]);
@@ -165,7 +173,7 @@ export default function ShareSheet() {
       // A hit that was called off can't be sent on.
       const hit = hitRequests.find((h) => h.id === id && !h.cancelled);
       if (!hit) return null;
-      const label = `Looking for a hit · ${hitWhen(hit.startsAt)} · ${placeLabel(hit.place)}`;
+      const label = `Looking for a hit · ${hitWhenHere(hit)} · ${placeLabel(hit.place)}`;
       return { item: { kind: 'hit-request', id }, label, icon: <HitGlyph size={20} color={colors.brand} />, outside: { title: hitShareText(hit, users.find((u) => u.id === hit.authorId), currentUserId), url: shareLink('hit-request', id, me?.handle) } };
     }
     if (kind === 'court') {
@@ -186,7 +194,8 @@ export default function ShareSheet() {
     const shared = message.sharedId;
     const label = message.kind === 'voice' ? 'Voice message'
       : message.kind === 'court' ? `Court · ${message.place?.name ?? message.body}`
-      : message.kind === 'post' ? (posts.find((p) => p.id === shared)?.body.trim() || 'A clip')
+      // (One this phone does not hold is only "A post": it may be either.)
+      : message.kind === 'post' ? (posts.find((p) => p.id === shared)?.body.trim() || (posts.find((p) => p.id === shared)?.kind === 'clip' ? 'A clip' : 'A post'))
       : message.kind === 'question' ? (questions.find((q) => q.id === shared)?.title ?? 'A thread')
       : message.kind === 'profile' ? (users.find((u) => u.id === shared)?.name ?? 'A profile')
       : message.kind === 'hit-request' ? 'Looking for a hit'
@@ -194,11 +203,15 @@ export default function ShareSheet() {
     return { item: { kind: 'message', id }, label, icon: glyph('arrow-redo-outline') };
   }, [kind, id, params.name, params.lat, params.lng, posts, questions, users, hitRequests, messages, currentUserId]);
 
-  const term = search.trim().replace(/^@/, '').toLowerCase();
+  const term = sought(search);
 
   // A post shared to a group only goes only to people in that group: a chat
-  // with anyone else is not offered (they could not open it anyway).
-  const groupOnly = kind === 'post' ? posts.find((p) => p.id === id)?.groupId : undefined;
+  // with anyone else is not offered (they could not open it anyway). The same
+  // for a message forwarded with one in it (sweep Dec 29: it offered everybody).
+  // (A hit for one group is another matter: anyone can open it, only the group can join.)
+  const forwarded = kind === 'message' ? messages.find((m) => m.id === id) : undefined;
+  const postId = kind === 'post' ? id : forwarded?.kind === 'post' ? forwarded.sharedId : undefined;
+  const groupOnly = postId ? posts.find((p) => p.id === postId)?.groupId : undefined;
   const group = groupOnly ? feedGroups.find((g) => g.id === groupOnly) : undefined;
   const members = useMemo(() => (groupOnly ? new Set((group?.members ?? []).map((m) => m.id)) : null), [groupOnly, group]);
   // Opened before your groups were read (a notification, a link): read them, so its members are listed. Until they
@@ -220,6 +233,7 @@ export default function ShareSheet() {
    * you are in, and the people you have actually talked to. Someone you blocked is left out (a group they
    * are in stays: both of you can still write there).
    */
+  const today = useToday();
   const recentFresh = useMemo((): Target[] => {
     if (!currentUserId) return [];
     const list: Target[] = [];
@@ -229,7 +243,7 @@ export default function ShareSheet() {
       if (groupOnly && g.id !== groupOnly) continue;
       const chat = conversations.find((c) => c.feedGroupId === g.id && c.participantIds.includes(currentUserId));
       const people = chat ? othersIn(chat, users, currentUserId) : g.members.flatMap((m) => users.find((u) => u.id === m.id && u.id !== currentUserId) ?? []);
-      list.push({ key: `g:${g.id}`, name: g.name, people, photoUrl: g.look?.photoUrl, joinFirst: !chat && teen, words: `${g.name} ${people.map((p) => `${p.name} ${p.handle}`).join(' ')}`.toLowerCase() });
+      list.push({ key: `g:${g.id}`, name: g.name, people, photoUrl: g.look?.photoUrl, joinFirst: !chat && teen, words: plain(`${g.name} ${people.map((p) => `${p.name} ${p.handle}`).join(' ')}`) });
     }
     for (const c of [...conversations].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))) {
       if (!c.participantIds.includes(currentUserId)) continue;
@@ -240,17 +254,17 @@ export default function ShareSheet() {
         const people = othersIn(c, users, currentUserId);
         const hit = chatHit(c, hitRequests);
         const name = hit ? hitChatName(c, hit) : groupName(c, users, currentUserId);
-        list.push({ key: c.feedGroupId ? `g:${c.feedGroupId}` : `c:${c.id}`, name, people, hit, photoUrl: chatPhoto(c, feedGroups), past: isPastHitChat(c, hitRequests), words: `${name} ${people.map((p) => `${p.name} ${p.handle}`).join(' ')}`.toLowerCase() });
+        list.push({ key: c.feedGroupId ? `g:${c.feedGroupId}` : `c:${c.id}`, name, people, hit, photoUrl: chatPhoto(c, feedGroups), past: isPastHitChat(c, hitRequests), words: plain(`${name} ${people.map((p) => `${p.name} ${p.handle}`).join(' ')}`) });
         continue;
       }
       if (!isDirectChat(c) || !c.messageIds.length) continue;
       const other = users.find((u) => u.id !== currentUserId && c.participantIds.includes(u.id));
       if (!other || !findable(other) || seen.has(other.id)) continue;
       seen.add(other.id);
-      list.push({ key: `u:${other.id}`, name: other.name, user: other, words: `${other.name} ${other.handle}`.toLowerCase() });
+      list.push({ key: `u:${other.id}`, name: other.name, user: other, words: plain(`${other.name} ${other.handle}`) });
     }
     return list;
-  }, [conversations, users, currentUserId, currentUser, findable, members, groupOnly, hitRequests, feedGroups]);
+  }, [conversations, users, currentUserId, currentUser, findable, members, groupOnly, hitRequests, feedGroups, today]); // eslint-disable-line react-hooks/exhaustive-deps
   // The grid keeps the order it opened with (as the Send to row does): Send makes the chats it went to the
   // newest, but their faces stay where your finger left them while the sheet closes. Anyone new joins at the end.
   /** Whether the bottom has changed over since the sheet opened. */
@@ -294,7 +308,7 @@ export default function ShareSheet() {
     return users
       .filter((u) => findable(u) && !inRecent.has(`u:${u.id}`) && (!members || members.has(u.id)))
       .sort((a, b) => Number(followingIds.includes(b.id)) - Number(followingIds.includes(a.id)) || a.name.localeCompare(b.name))
-      .map((u) => ({ key: `u:${u.id}`, name: u.name, user: u, words: `${u.name} ${u.handle}`.toLowerCase() }));
+      .map((u) => ({ key: `u:${u.id}`, name: u.name, user: u, words: plain(`${u.name} ${u.handle}`) }));
   }, [users, findable, followingIds, recent, members]);
 
   /**
@@ -335,14 +349,29 @@ export default function ShareSheet() {
     if (term) setSearch('');
   };
 
+  // The note as it is once it has been looked at, not as it was at the tap.
+  const noteNow = useRef(note);
+  noteNow.current = note;
+  // Closed (the ×, a tap outside, a drag, Back) while its note was still being looked at: nothing goes, and it says so
+  // (sweep Dec 29: it went all the same, "Sent to Ivy" over the page you had gone back to).
+  const closed = useRef(false);
+  useEffect(() => { closed.current = false; return () => { closed.current = true; }; }, []);
+  // From the moment it starts to slide away, not only once it has gone.
+  const closing = () => { if (checking) closed.current = true; return true; };
+  const calledOff = () => {
+    if (!closed.current) return false;
+    showToast({ title: 'Not sent', body: 'You closed it before it went.', icon: 'paper-plane-outline' });
+    return true;
+  };
   const send = async () => {
     if (!selected.length || !sending || sent || checking) return;
     // A note with words CourtSide refuses (migration 117) is said here, before
     // anything goes: the sheet stays open with the note, to change and send.
     if (note.trim()) {
       setChecking(true);
-      const refused = await actions.wordsRefused([note]);
+      const refused = await refusedAsTyped(actions.wordsRefused, () => [noteNow.current]);
       setChecking(false);
+      if (calledOff()) return;
       if (refused) {
         haptics.reject();
         showToast({ title: 'Not sent', body: 'Your message has words that break CourtSide’s rules. Change them and send again.', icon: 'alert-circle-outline', long: true });
@@ -364,15 +393,18 @@ export default function ShareSheet() {
         }
       }
       setChecking(false);
+      if (calledOff()) return;
     }
-    actions.shareToChats(
+    // Known to have failed before the note below is due: that one says who it did not reach (shareToChats), so this one stays away.
+    let missed = false;
+    void actions.shareToChats(
       {
         conversationIds: [...groupChats.values(), ...selected.filter((k) => k.startsWith('c:')).map((k) => k.slice(2))],
         userIds: selected.filter((k) => k.startsWith('u:')).map((k) => k.slice(2)),
       },
       sending.item,
-      note,
-    );
+      noteNow.current,
+    ).then((some) => { missed = some; });
     haptics.reward();
     setSent(true);
     // The way Instagram does it: the button says Sent, the sheet goes, and a
@@ -384,6 +416,7 @@ export default function ShareSheet() {
     const only = selected.length === 1 ? selected[0] : null;
     setTimeout(() => {
       dismiss();
+      if (missed) return;
       // One chat: a tap opens it. Several: Messages, where they all are.
       const chat = only?.startsWith('g:') ? groupChats.get(only) : only?.startsWith('c:') ? only.slice(2) : only && currentUserId ? findDirectChat(held().conversations ?? [], currentUserId, only.slice(2))?.id : undefined;
       showToast({ title: to ? `Sent to ${to}` : 'Sent', icon: 'paper-plane-outline', href: popUp.sent(chat) });
@@ -425,7 +458,7 @@ export default function ShareSheet() {
       const u = users.find((x) => x.id === id);
       if (!u) return icon('person-outline');
       return u.avatarUrl
-        ? <Image source={{ uri: u.avatarUrl }} style={styles.thumb} />
+        ? <Image source={{ uri: faceAt(u.avatarUrl, 40) }} style={styles.thumb} />
         : <View style={styles.thumb}><Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.thumbInk}>{initials(u.name)}</Text></View>;
     }
     if (kind === 'post') {
@@ -434,8 +467,8 @@ export default function ShareSheet() {
       // Dec 22 polish: the post's mark sits under its picture, so a cover still on its way (or one that won't load)
       // reads as a post, never an empty grey square; the picture is the small-tile cover the app's grids use.
       // (A post of words alone is marked as words, not as a picture it doesn't have.)
-      const mark = icon(post?.kind === 'clip' ? 'play-circle-outline' : pic || post?.mediaLabel ? 'image-outline' : 'document-text-outline');
-      return pic ? <View style={styles.thumb}>{mark}<TileCover uri={pic} style={StyleSheet.absoluteFill} contentFit="cover" accessibilityIgnoresInvertColors /></View> : mark;
+      const mark = icon(post?.kind === 'clip' || post?.videoUrl ? 'play-circle-outline' : pic || post?.mediaLabel ? 'image-outline' : 'document-text-outline');
+      return pic ? <View style={styles.thumb}>{mark}<TileCover uri={pic} style={cropLayer(post?.crop, 1)} contentFit="cover" accessibilityIgnoresInvertColors /></View> : mark;
     }
     if (kind === 'question') return icon('chatbubbles-outline');
     if (kind === 'court') return icon('location-outline');
@@ -453,7 +486,7 @@ export default function ShareSheet() {
       return `${by} ${post?.kind === 'clip' ? 'clip' : 'post'}`;
     }
     // "A hit at Pullen Park, …", or with no court yet (Flexible) "A hit near Cary, …".
-    if (kind === 'hit-request') { const h = hitRequests.find((x) => x.id === id); return h ? `A hit${placeInSentence(h.place) ? ` ${placeInSentence(h.place)}` : ''}, ${midSentence(hitWhen(h.startsAt))}` : 'A hit'; }
+    if (kind === 'hit-request') { const h = hitRequests.find((x) => x.id === id); return h ? `A hit${placeInSentence(h.place) ? ` ${placeInSentence(h.place)}` : ''}, ${midSentence(hitWhenHere(h))}` : 'A hit'; }
     return sending.label;
   };
 
@@ -499,7 +532,8 @@ export default function ShareSheet() {
   /** A group (Dec 28, owner's pick, "Groups on cards"): its picture, or black, with its name and how many are in it. */
   const card = (target: Target) => {
     const on = selected.includes(target.key);
-    const photo = target.photoUrl ?? covers.get(target.key.slice(2));
+    const cover: GroupPicture | undefined = target.photoUrl ? { uri: target.photoUrl } : covers.get(target.key.slice(2));
+    const photo = cover?.uri;
     const count = feedGroups.find((g) => `g:${g.id}` === target.key)?.members.length ?? 0;
     return (
       <Press
@@ -514,7 +548,7 @@ export default function ShareSheet() {
         {({ pressed }) => (
           <PickBox style={[styles.card, on && styles.cardOn, pressed && styles.pressed]}>
             <View style={styles.cardPicture}>
-              {photo ? <ExpoImage source={{ uri: photo }} contentFit="cover" recyclingKey={photo} transition={120} style={StyleSheet.absoluteFill} /> : null}
+              {photo ? <CropFit crop={cover?.crop}><ExpoImage source={{ uri: photo }} contentFit="cover" recyclingKey={photo} transition={120} style={StyleSheet.absoluteFill} /></CropFit> : null}
               {/* White words over any picture, in any theme. */}
               {photo ? <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0.05)', 'rgba(0,0,0,0.75)']} style={StyleSheet.absoluteFill} /> : null}
               <Text numberOfLines={2} maxFontSizeMultiplier={TextScale.CARD} style={styles.cardName}>{target.name}</Text>
@@ -584,6 +618,7 @@ export default function ShareSheet() {
     <DragSheet
       closeSignal={closeSignal}
       onDismissed={() => goBack()}
+      beforeClose={closing}
       // Never shorter than its fixed rows need (a small phone's browser, a phone on its side): Send was cut off the bottom.
       peekFraction={sending ? Math.min(1, Math.max(0.72, SHEET_NEEDS / windowHeight)) : 0.72}
       plain
@@ -592,7 +627,7 @@ export default function ShareSheet() {
       header={
         <View style={styles.headerRow}>
           <Text maxFontSizeMultiplier={TextScale.TITLE} accessibilityRole="header" style={styles.heading}>{!sending ? 'Can’t send this' : kind === 'message' ? 'Forward to' : 'Send to'}</Text>
-          <Pressable onPress={dismiss} accessibilityRole="button" accessibilityLabel="Close" hitSlop={10} style={({ pressed }) => [styles.close, pressed && styles.pressed]}>
+          <Pressable onPress={() => { closing(); dismiss(); }} accessibilityRole="button" accessibilityLabel="Close" hitSlop={10} style={({ pressed }) => [styles.close, pressed && styles.pressed]}>
             <Ionicons name="close" size={16} color={colors.textMuted} />
           </Pressable>
         </View>
@@ -609,7 +644,7 @@ export default function ShareSheet() {
         <View style={styles.itemRow} accessible accessibilityLabel={`Sending: ${itemLine()}`}>
           {/* A hit says when, then where, with no picture beside it. */}
           {hitSent ? (
-            <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.itemLine}><Text style={styles.itemWhen}>{hitWhen(hitSent.startsAt)}</Text>{`  ${placeLabel(hitSent.place)}`}</Text>
+            <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.itemLine}><Text style={styles.itemWhen}>{hitWhenHere(hitSent)}</Text>{`  ${placeLabel(hitSent.place)}`}</Text>
           ) : (
             <>
               {thumb()}
@@ -643,8 +678,10 @@ export default function ShareSheet() {
               {groupsShown.length ? <View style={styles.cards}>{groupsShown.map(card)}</View> : null}
               {groupsShown.length && chatsShown.length ? <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.section}>{chatsShown.some((t) => t.people) ? 'People and chats' : 'People'}</Text> : null}
               <View style={styles.grid}>{chatsShown.map(tile)}</View>
-              {nothingFound ? <Text style={styles.empty}>No one matches “{search.trim()}”</Text> : null}
-              {nobody ? <Text style={styles.empty}>{members ? 'No one else is in this group yet' : 'No one to send to yet'}</Text> : null}
+              {/* (Your chats and most of the players still on their way are not "no one".) */}
+              {(nothingFound || nobody) && restComing ? <StillComing />
+                : nothingFound ? <Text style={styles.empty}>No one matches “{search.trim()}”</Text>
+                : nobody ? <Text style={styles.empty}>{members ? 'No one else is in this group yet' : 'No one to send to yet'}</Text> : null}
               {groupFailed ? (
                 <View style={styles.groupFailed}>
                   <Text style={[styles.empty, styles.emptyTight]}>Couldn’t load this group’s members</Text>

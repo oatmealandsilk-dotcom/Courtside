@@ -6,10 +6,12 @@ import { CourtSearch, type ChosenPlace, type CourtsState } from '@/components/Co
 import { DragSheet } from '@/components/DragSheet';
 import { Fine, Section, SheetTitle, Submit, formBody } from '@/components/sheet/SheetForm';
 import { isFlexibleHit } from '@/features/hits/flexible';
-import { FORMAT_LABEL, hitWhen } from '@/features/hits/format';
+import { hitWhenHere } from '@/features/hits/courtClock';
+import { FORMAT_LABEL } from '@/features/hits/format';
 import { popUp } from '@/features/notifications/whereTo';
 import { fetchCourts, isClosedCourt, type Court } from '@/features/players/courts';
-import { homeFor } from '@/features/players/positions';
+import { homeFor, homeIsStandIn } from '@/features/players/positions';
+import { useNoHomeLine } from '@/features/players/useNoHomeLine';
 import { useMyCity } from '@/features/players/useMyCity';
 import { goBack } from '@/lib/goBack';
 import { show as showToast } from '@/lib/toast';
@@ -41,49 +43,55 @@ export default function SetCourt() {
   // The courts around you, as the hit sheet finds them: your town looked up first, members-only and private courts left out.
   const { town, pending: townPending } = useMyCity(currentUser);
   const home = useMemo(() => (currentUser && !(townPending && !detectedCoords) ? homeFor(currentUser, detectedCoords, town) : null), [currentUser, detectedCoords, town, townPending]);
+  // Where the courts are listed from: never a stand-in for a town that isn't known (homeIsStandIn). The picker says so instead.
+  const standIn = !!currentUser && homeIsStandIn(currentUser, detectedCoords, town);
+  const from = standIn ? null : home;
+  const lost = useNoHomeLine(currentUser, !!home && standIn);
   const [courts, setCourts] = useState<Court[]>([]);
   // So an empty Where says why: still on their way, or couldn't load.
   const [courtsState, setCourtsState] = useState<CourtsState>('loading');
   useEffect(() => {
-    if (!home) return undefined;
+    if (!from) { setCourts((had) => (had.length ? [] : had)); setCourtsState('loading'); return undefined; }
     let on = true;
-    fetchCourts(home).then((list) => { if (on) { setCourts(list.filter((c) => !isClosedCourt(c))); setCourtsState('ready'); } }).catch(() => { if (on) { setCourts([]); setCourtsState('failed'); } });
+    fetchCourts(from).then((list) => { if (on) { setCourts(list.filter((c) => !isClosedCourt(c))); setCourtsState('ready'); } }).catch(() => { if (on) { setCourts([]); setCourtsState('failed'); } });
     return () => { on = false; };
-  }, [home]);
+  }, [from]);
   const [place, setPlace] = useState<ChosenPlace | null>(null);
   const [typed, setTyped] = useState('');
-  const [saving, setSaving] = useState(false);
-  // Set: the note once the sheet has gone.
+  // Set: the note once the sheet has gone, and the server has said yes.
   const set = useRef<ChosenPlace | null>(null);
+  const saved = useRef<Promise<boolean> | null>(null);
   // Not yours, or no longer flexible (set elsewhere, called off): nothing to do here. Opened from a
   // link before the hits have come in (a reload), it waits for them rather than closing at once.
   const listed = hitRequests.length > 0;
   const coming = useStillLoading();
-  useEffect(() => { if (!coming && (hit || listed) && !yours && !set.current && !saving) close(); }, [yours, listed, coming]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!coming && (hit || listed) && !yours && !set.current) close(); }, [yours, listed, coming]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const save = async () => {
-    if (!hit || !place || saving) return;
-    setSaving(true);
-    const ok = await actions.setHitCourt(hit.id, place);
-    // Set: the picker stays as it is while the sheet goes (the hit is no longer flexible underneath it).
-    if (ok) set.current = place;
-    setSaving(false);
-    if (ok) close();
+  // The hit shows its court at once, so the sheet goes at once too; one that didn't go through is flexible again, and
+  // the action's own note says so (setHitCourt).
+  const save = () => {
+    if (!hit || !place || set.current) return;
+    // The picker stays as it is while the sheet goes (the hit is no longer flexible underneath it).
+    set.current = place;
+    saved.current = actions.setHitCourt(hit.id, place).catch(() => false);
+    close();
   };
   const done = () => {
     // Back to the page under it; opened first (a reload, a link), to the Players page.
     goBack('/discuss');
     const at = set.current;
     if (!at) return;
-    showToast({
-      title: 'Court set',
-      body: at.lat !== undefined ? 'Your hit is on the map now.' : `Your hit is at ${at.name}.`,
-      icon: 'checkmark-circle-outline',
-      href: hit ? popUp.hitUp(hit.id) : undefined,
+    void saved.current?.then((ok) => {
+      if (ok) showToast({
+        title: 'Court set',
+        body: at.lat !== undefined ? 'Your hit is on the map now.' : `Your hit is at ${at.name}.`,
+        icon: 'checkmark-circle-outline',
+        href: hit ? popUp.hitUp(hit.id) : undefined,
+      });
     });
   };
-  const open = yours || saving || !!set.current;
-  const summary = hit ? `${FORMAT_LABEL[hit.format]} · ${hitWhen(hit.startsAt)}` : undefined;
+  const open = yours || !!set.current;
+  const summary = hit ? `${FORMAT_LABEL[hit.format]} · ${hitWhenHere(hit)}` : undefined;
   const fine = !place ? 'Pick one, and it’s a hit at that court.'
     : place.lat === undefined ? 'A place you typed has no pin on the map.'
       : hit?.conversationId ? 'It goes on the map, and the chat is named after it.' : 'It goes on the map and the court’s page.';
@@ -94,11 +102,11 @@ export default function SetCourt() {
       <View style={styles.body}>
         <ScrollView style={styles.scroll} contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
           <Section strong title="Where">
-            {open ? <CourtSearch home={home} nearby={courts} nearbyState={courtsState} chosen={place} onChoose={setPlace} typed={typed} onType={(t) => { setTyped(t); setPlace(null); }} /> : hit ? <Text style={styles.gone}>This hit already has a court.</Text> : coming ? <StillComing /> : <Text style={styles.gone}>This hit is over.</Text>}
+            {open ? <CourtSearch home={home} lost={lost} nearby={courts} nearbyState={courtsState} chosen={place} onChoose={setPlace} typed={typed} onType={(t) => { setTyped(t); setPlace(null); }} /> : hit ? <Text style={styles.gone}>This hit already has a court.</Text> : coming ? <StillComing /> : <Text style={styles.gone}>This hit is over.</Text>}
           </Section>
         </ScrollView>
         <View style={styles.footer}>
-          <Submit label="Set court" onPress={save} disabled={!open || !place} busy={saving} waiting="Choose a court" />
+          <Submit label="Set court" onPress={save} disabled={!open || !place} waiting="Choose a court" />
           <Fine>{fine}</Fine>
         </View>
       </View>

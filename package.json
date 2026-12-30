@@ -14,6 +14,7 @@
     "rank-check": "node scripts/rank-check.mjs",
     "where-check": "node scripts/where-check.mjs",
     "month-check": "node scripts/month-check.mjs",
+    "kept-copy-check": "node scripts/kept-copy-check.mjs",
     "update": "node scripts/publish-update.mjs",
     "postinstall": "patch-package"
   },
@@ -43,6 +44,7 @@
     "expo-image": "~57.0.5",
     "expo-image-manipulator": "~57.0.20",
     "expo-image-picker": "~57.0.20",
+    "expo-keep-awake": "~57.0.2",
     "expo-linear-gradient": "~57.0.2",
     "expo-linking": "~57.0.10",
     "expo-location": "~57.0.20",

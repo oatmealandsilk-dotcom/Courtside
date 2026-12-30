@@ -8,6 +8,7 @@ import { agoInWords } from '@/lib/format';
 import { asSentence } from '@/lib/spoken';
 import type { Comment } from '@/data/types';
 import { useComments, useUsers } from '@/store/AppContext';
+import { byId } from '@/store/byId';
 import { colors, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -38,7 +39,7 @@ export function SpreadComments({ postId, max, compact = false, from }: { postId:
           </Press>
         ) : null}
         {newest.map((c) => {
-          const who = users.find((u) => u.id === c.authorId);
+          const who = byId(users).get(c.authorId);
           const name = who?.name?.trim() || who?.handle || 'Someone';
           return (
             <Press key={c.id} onPress={open} accessibilityRole="button" accessibilityLabel={`${name}: ${asSentence(c.body || 'A photo.')} Opens the comments`}>
@@ -60,7 +61,7 @@ export function SpreadComments({ postId, max, compact = false, from }: { postId:
         </Press>
       ) : null}
       {newest.map((c) => {
-        const who = users.find((u) => u.id === c.authorId);
+        const who = byId(users).get(c.authorId);
         const name = who?.name?.trim() || who?.handle || 'Someone';
         return (
           <Press key={c.id} onPress={open} accessibilityRole="button" accessibilityLabel={`${name}: ${asSentence(c.body || 'A photo.')} Opens the comments`} style={styles.comment}>

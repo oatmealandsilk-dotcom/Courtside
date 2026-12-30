@@ -1,14 +1,15 @@
 import { useTheme } from '@/theme/ThemeProvider';
 import { useSoundMuted } from '@/features/feed/sound';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import React, { useContext, useEffect, useRef, useState, memo } from 'react';
+import React, { useContext, useEffect, useLayoutEffect, useRef, useState, memo } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, fontFamily } from '@/theme';
+import { CLIPS_TAKE_TURNS, comesBack, goesFirst, takesWhatIsLeft } from '@/features/feed/clipRoom';
 import { onSpaceBar } from '@/features/feed/keyboard';
 import { forgetHeld, holdUntilBack, pageAway } from '@/features/feed/pauseWhenHidden';
 import { CourtSpinner } from './CourtSpinner';
 import { TOP_SHADE } from './ReelCaption';
-import { cropCss } from '@/lib/crop';
+import { cropCss, cropped, inWideBox, WIDE_SHAPE, wideBoxIn } from '@/lib/crop';
 import { reduceMotionNow } from '@/lib/useReducedMotion';
 import type { MediaCrop } from '@/data/types';
 import { useIsFocusedNow } from '@/lib/useIsFocused';
@@ -189,13 +190,27 @@ function ClipPlaybackInner({ uri, poster, active: asked, onDeck = false, preload
     if (end >= length - 0.1 || end - el.currentTime >= 3) { steady.current = true; latestSteady.current?.(onScreen.current); }
   };
   const stalled = (el: HTMLVideoElement) => { if (onScreen.current && !waitFrom.current && !stallFrom.current && el.currentTime > 0.1) stallFrom.current = Date.now(); };
-  // What the browser is asked to fetch: the clip on screen and those preloaded in full, a feed
-  // warming up out of sight only its opening. (Never 'metadata' for a page you may land on: a clip
-  // Chrome parked there does not fetch on when told 'auto', only once it plays, and stalls then.)
+  // What the browser is asked to fetch: the clip on screen all of itself; the ones beside it what that one can spare
+  // (features/feed/clipRoom); a feed warming up out of sight only its opening. (Never 'metadata' for a page you may land
+  // on: a clip Chrome parked there does not fetch on when told 'auto', only once it plays, and stalls then.)
   // Until the visit's first clip has started (firstPlay), the ones lined up after it fetch nothing, so
-  // the first one has the whole connection; then they fetch in full as before.
+  // the first one has the whole connection.
   const firstPlayed = useFirstClipPlayed();
-  const fetchHint = active || preload ? (warmOnly && !active ? 'metadata' : active || firstPlayed ? 'auto' : 'none') : 'none';
+  const fetchHint = active ? 'auto' : !preload ? 'none' : warmOnly ? 'metadata' : firstPlayed && !CLIPS_TAKE_TURNS ? 'auto' : 'none';
+  // (Never one still gliding away, or held under a page: that one stands on its frame.)
+  const beside = !active && !warmOnly && firstPlayed && onTop && !leaving;
+  useEffect(() => {
+    const el = video.current;
+    if (!el || !beside) return undefined;
+    return takesWhatIsLeft(el, uri, trimStart, preload, () => { setReadyState(false); setFramed(false); });
+  }, [beside, preload, uri, trimStart]);
+  useEffect(() => {
+    const el = video.current;
+    if (!el || !active) return undefined;
+    comesBack(el, uri);
+    el.preload = 'auto';
+    return goesFirst(el);
+  }, [active, uri]);
   // Gone from the page (or given another clip): what it had fetched goes with it.
   useEffect(() => () => { latestReady.current?.(false); setFramed(false); }, [uri]);
   // The sound disc eases in when the clip starts and fades out quickly; a
@@ -334,10 +349,39 @@ function ClipPlaybackInner({ uri, poster, active: asked, onDeck = false, preload
     return () => el.removeEventListener('timeupdate', tick);
   }, [trimStart, trimEnd]);
 
-  return <div style={{ position: 'absolute', inset: 0, background: letterbox ? '#000' : undefined, display: 'flex', alignItems: 'center' }}>
-    <div style={{ ...cropCss(crop), display: 'flex', alignItems: 'center' }}>
-      <video ref={video} src={uri} poster={poster} loop muted={muted || silent} playsInline preload={fetchHint} onLoadedMetadata={(e) => waitAtStart(e.currentTarget)} onError={fail} onLoadedData={() => setReady(true)} onCanPlay={() => setReady(true)} onWaiting={(e) => { stalled(e.currentTarget); setReady(false); }} onPlaying={(e) => { played(e.currentTarget); setReady(true); if (onScreen.current) markFirstClipPlaying(); }} onPause={(e) => { if (e.currentTarget.paused) { waitFrom.current = 0; stallFrom.current = 0; } }} onProgress={(e) => steadyCheck(e.currentTarget)} onCanPlayThrough={(e) => steadyCheck(e.currentTarget)} onTimeUpdate={(e) => steadyCheck(e.currentTarget)} style={{ width: '100%', height: '100%', objectFit: letterbox ? 'contain' : fit, pointerEvents: 'none' }} />
+  // Landscape: a wide video whole, with black around. An upright one given the wide frame (or one zoomed in the editor) shows
+  // only what that frame kept, as everywhere else it is drawn. Its cover says which it is first, then the video itself.
+  const root = useRef<HTMLDivElement | null>(null);
+  const [upright, setUpright] = useState(false);
+  const [page, setPage] = useState<{ w: number; h: number } | null>(null);
+  useEffect(() => {
+    if (!letterbox || !poster) return undefined;
+    const cover = new Image();
+    cover.onload = () => { if (cover.naturalHeight > cover.naturalWidth) setUpright(true); };
+    cover.src = poster;
+    return () => { cover.onload = null; };
+  }, [letterbox, poster]);
+  const boxed = letterbox && inWideBox(upright ? 0.5 : 0, crop);
+  // (A cropped clip is laid out by the page's shape too: lib/crop's clipIn. Measured before it is first painted.)
+  const sized = boxed || cropped(crop);
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!sized || !el) return undefined;
+    const measure = () => setPage({ w: el.clientWidth, h: el.clientHeight });
+    measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [sized]);
+  const shape = boxed ? WIDE_SHAPE : page && page.w > 0 && page.h > 0 ? page.w / page.h : undefined;
+
+  return <div ref={root} style={{ position: 'absolute', inset: 0, background: letterbox ? '#000' : undefined, display: 'flex', alignItems: 'center' }}>
+    <div style={boxed && page ? wideBoxIn(page) : { position: 'absolute', inset: 0 }}>
+    <div style={{ ...cropCss(crop, shape), display: 'flex', alignItems: 'center' }}>
+      <video ref={video} src={uri} poster={poster} loop muted={muted || silent} playsInline preload={fetchHint} onLoadedMetadata={(e) => { waitAtStart(e.currentTarget); if (letterbox && e.currentTarget.videoHeight > e.currentTarget.videoWidth) setUpright(true); }} onError={fail} onLoadedData={() => setReady(true)} onCanPlay={() => setReady(true)} onWaiting={(e) => { stalled(e.currentTarget); setReady(false); }} onPlaying={(e) => { played(e.currentTarget); setReady(true); if (onScreen.current) markFirstClipPlaying(); }} onPause={(e) => { if (e.currentTarget.paused) { waitFrom.current = 0; stallFrom.current = 0; } }} onProgress={(e) => steadyCheck(e.currentTarget)} onCanPlayThrough={(e) => steadyCheck(e.currentTarget)} onTimeUpdate={(e) => steadyCheck(e.currentTarget)} style={{ width: '100%', height: '100%', objectFit: letterbox && !boxed ? 'contain' : letterbox ? 'cover' : fit, pointerEvents: 'none' }} />
       {failed ? <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}><span style={{ padding: '8px 14px', borderRadius: 999, background: 'rgba(0,0,0,0.55)', color: 'white', font: `600 13px ${fontFamily.semibold}` }}>This video didn’t load</span></div> : null}
+    </div>
     </div>
     {/* Over the picture, under the disc: the top shade darkens the video, never the disc. */}
     {discInk && !bare ? <div aria-hidden="true" style={{ position: 'absolute', left: 0, right: 0, top: 0, height: insets.top + TOP_SHADE.below, background: TOP_SHADE_CSS, pointerEvents: 'none' }} /> : null}

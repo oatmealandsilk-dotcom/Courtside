@@ -60,7 +60,12 @@ export function useRewardPicks(counted: number): RewardPicks {
   }, [actions, reachedAny]);
   const of = useCallback((tier: number) => picks?.find((p) => p.tier === tier), [picks]);
   const save = useCallback(async (input: RewardPickInput) => {
-    const saved = await actions.saveRewardPick(input, !!picks?.some((p) => p.tier === input.tier));
+    const saved = await actions.saveRewardPick(input, !!picks?.some((p) => p.tier === input.tier)).catch((e: unknown) => {
+      // Refused, most likely sent since this page opened: asked for again, so the row behind the sheet says Sent, not
+      // "your pick" with Change still on it (sweep Dec 29). The sheet says why, as before.
+      void actions.fetchMyRewardPicks().then(setPicks, () => undefined);
+      throw e;
+    });
     setPicks((was) => [...(was ?? []).filter((p) => p.tier !== saved.tier), saved].sort((a, b) => a.tier - b.tier));
     setSaved((was) => ({ tier: saved.tier, n: (was?.n ?? 0) + 1 }));
   }, [actions, picks]);
@@ -184,7 +189,7 @@ function PickSheet({ reward, pick, onClose, onSave }: {
     }
   };
   return (
-    <RisingSheet visible={visible} onClose={onClose} closeLabel="Close" sheetStyle={[styles.sheet, { paddingBottom: bottom }]}>
+    <RisingSheet visible={visible} onClose={onClose} closeLabel="Close" stays={saving || (!same && (cash || !!colour || !!size || (!!item && !single)))} sheetStyle={[styles.sheet, { paddingBottom: bottom }]}>
       <SheetGrabber style={styles.grabber} />
       <View style={styles.body}>
         <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.title} accessibilityRole="header">{pick ? `Your reward at ${r.at} players` : `You reached ${r.at} players`}</Text>

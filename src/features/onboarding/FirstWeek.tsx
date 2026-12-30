@@ -69,7 +69,7 @@ async function write(id: string, next: Kept): Promise<void> {
  * neither card then, so the first-move card never flashes up for a moment before the list replaces it (R7 review).
  */
 export function useFirstWeek(): { showing: boolean; deciding: boolean; card: React.ReactNode } {
-  const { currentUser, currentUserId, followingIds, followRequests, sessions, posts, questions, onboardingComplete, lastSeen } = useApp();
+  const { currentUser, currentUserId, followingIds, followRequests, sessions, yourPosts: posts, questions, onboardingComplete, lastSeen } = useApp();
   const [kept, setKept] = useState<Kept | null>(() => (currentUserId ? known.get(currentUserId) ?? null : null));
   useEffect(() => {
     setKept(currentUserId ? known.get(currentUserId) ?? null : null);
@@ -91,7 +91,7 @@ export function useFirstWeek(): { showing: boolean; deciding: boolean; card: Rea
       // Ever turned on, not only on right now (it runs out at the end of the day); remembered once seen.
       open: openNow || !!kept?.opened,
       session: !!currentUserId && sessions.some((s) => s.userId === currentUserId),
-      post: !!currentUserId && (posts.some((p) => p.authorId === currentUserId && !p.autoLogged) || questions.some((q) => q.authorId === currentUserId)),
+      post: !!currentUserId && (posts.some((p) => p.authorId === currentUserId && !p.autoLogged && !p.archived) || questions.some((q) => q.authorId === currentUserId)),
     };
     // Once ticked, a row stays ticked (an unfollow does not take it back).
     (kept?.ticked ?? []).forEach((s) => { d[s] = true; });

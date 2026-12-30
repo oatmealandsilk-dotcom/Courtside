@@ -24,12 +24,14 @@ import { afterReport } from '@/features/moderation/reportThanks';
 import { useApp } from '@/store/AppContext';
 import { colors, spacing, typography } from '@/theme';
 import { openPlayer } from '@/features/navigation/openPlayer';
+import { useStandsAside } from '@/lib/modalOpen';
 import { useLightStatusWhile } from '@/lib/statusBarStyle';
 import { TextScale } from '@/theme/textScale';
 import { SwipeArea } from '@/features/navigation/swipePress';
 import { useCommentsV2 } from '@/features/feed/commentsV2';
 import { useIsGuest } from '@/features/guest/guestStatus';
 import { OfficialCheck } from '@/components/OfficialCheck';
+import { cutWords } from '@/lib/cutWords';
 
 /**
  * A comment's first few words, in quotes, so a card about it says which one
@@ -40,7 +42,7 @@ function commentGist(comment: Comment): string | undefined {
   if (!words) return comment.imageUrl ? 'A photo' : undefined;
   if (words.length <= 72) return `“${words}”`;
   // Cut at a word, never mid-word, and without a comma or dash left hanging before the dots.
-  const cut = words.slice(0, 70);
+  const cut = cutWords(words, 70);
   const end = cut.lastIndexOf(' ');
   return `“${(end > 30 ? cut.slice(0, end) : cut).replace(/[\s,.;:!?–—-]+$/, '')}…”`;
 }
@@ -123,6 +125,7 @@ export function CommentRow({ comment, big = false, plain = false, reply = false,
   // The photo opened larger is a dark room: the clock and battery go light over it, and on Android
   // the message banner stands aside while it is up (it would be drawn under it), as in the other viewers.
   const viewerShown = useLightStatusWhile(viewing);
+  useStandsAside(viewing, () => setViewing(false));
   // Someone else's comment: hold it to report it. It leaves your screens at once.
   const canReport = !!currentUserId && comment.authorId !== currentUserId;
   const sendReport = () => {

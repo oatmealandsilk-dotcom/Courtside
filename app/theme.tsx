@@ -55,7 +55,8 @@ export default function ThemePage() {
   // guest, an account whose join time isn't read yet, or a link opened before the app has loaded
   // keeps seeing their own court ticked; it is never taken off the page. A known new player has
   // only Clean and Night (EarlyThemesGate has already moved them off any other).
-  const joinedAt = useApp().currentUser?.joinedAt;
+  const { currentUser } = useApp();
+  const joinedAt = currentUser?.joinedAt;
   const [openedOn] = useState(pickedTheme);
   const keepOwn = !joinedAfterCutoff(joinedAt);
   const courts = themeList.filter((option) =>

@@ -5,6 +5,7 @@ import type { DetectedActivity, ID, PracticeSession, TrackerId } from '@/data/ty
 import { appleHealthAvailable, readWorkouts, type HealthWorkout } from '@/features/health/appleHealth';
 import { dismissWorkoutAlerts, presentedWorkoutAlerts } from '@/features/health/workoutWatch';
 import { localDay } from '@/features/practice/stats';
+import { isoOrder } from '@/lib/isoOrder';
 
 /*
  * The check for new tennis sessions and (since Oct 5) other workouts, run
@@ -302,7 +303,7 @@ export function zonesToFill(rows: DetectedActivity[], me: ID, now = Date.now()):
   return rows
     .filter((a) => a.userId === me && a.source === 'apple-health' && !!a.externalId && (!!a.avgHr || !!a.maxHr) && !a.zones?.length
       && a.status !== 'withdrawn' && Date.parse(a.endedAt) >= since)
-    .sort((x, y) => y.startedAt.localeCompare(x.startedAt));
+    .sort((x, y) => isoOrder(y.startedAt, x.startedAt));
 }
 
 /**

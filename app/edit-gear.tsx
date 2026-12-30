@@ -4,9 +4,11 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Button, Field, Screen } from '@/components/ui';
 import { catchSecondTap } from '@/components/ConfirmHost';
 import { AskBeforeLeaving, goBack } from '@/lib/goBack';
+import { looksEmpty } from '@/lib/looksEmpty';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, spacing, typography } from '@/theme';
+import { cutWords } from '@/lib/cutWords';
 
 /** Your gear bag, part of your Tennis profile: whatever you fill in shows there; leave the rest blank. */
 export default function EditGear() {
@@ -34,7 +36,7 @@ export default function EditGear() {
     const fresh = (key: keyof NonNullable<typeof gear>, now: string, set: (v: string) => void) => { if (now === (was?.[key] ?? '')) set(gear?.[key] ?? ''); };
     fresh('racket', racket, setRacket); fresh('strings', strings, setStrings); fresh('tension', tension, setTension); fresh('shoes', shoes, setShoes);
   }, [gear]); // eslint-disable-line react-hooks/exhaustive-deps
-  const tidy = (v: string) => v.trim().slice(0, 80) || undefined;
+  const tidy = (v: string) => (looksEmpty(v) ? undefined : cutWords(v.trim(), 80));
   // Typed and not saved: going back asks first (AskBeforeLeaving), except as Save itself goes back.
   const leaving = useRef(false);
   const unsaved = !!currentUser && filled.current && ([[racket, gear?.racket], [strings, gear?.strings], [tension, gear?.tension], [shoes, gear?.shoes]] as const)
