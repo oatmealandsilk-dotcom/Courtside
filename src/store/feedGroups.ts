@@ -91,7 +91,11 @@ export interface PostReads { doing: { current: Doing }; readAt: { current: Map<I
 
 export interface FeedGroupsActions {
   /** Your groups, their members and (for an admin) their requests. */
-  loadFeedGroups: () => Promise<void>;
+  /**
+   * `within`: an answer no older than this will do. `fresh`: one already on its way will not (the server has just said
+   * they changed).
+   */
+  loadFeedGroups: (opts?: { within?: number; fresh?: boolean }) => Promise<void>;
   /** Reads your groups again and says whether you are in this one still. Null when they could not be read. */
   stillInFeedGroup: (id: ID) => Promise<boolean | null>;
   /**
@@ -108,11 +112,17 @@ export interface FeedGroupsActions {
   discoverFeedGroups: (q: string) => Promise<DiscoverGroup[] | null>;
   /** What an invite link shows. Null when there is no such group; throws when it could not be asked. */
   feedGroupCard: (id: ID) => Promise<FeedGroupCard | null>;
-  /** Joins an open group or asks to join one. Throws a plain sentence when it cannot. */
-  joinFeedGroup: (id: ID) => Promise<'joined' | 'requested' | 'already'>;
+  /**
+   * Joins an open group or asks to join one. Throws a plain sentence when it cannot. `known`: the group as the page
+   * shows it, so one that asks first reads "Requested" on the tap, and goes back if the server says no.
+   */
+  joinFeedGroup: (id: ID, known?: { name: string; ask: boolean; look?: GroupLook }) => Promise<'joined' | 'requested' | 'already'>;
   /** Leaves a group, or takes back a request. Gone from the list at once; back where it was, throwing a plain sentence, when it didn't go through. */
   leaveFeedGroup: (id: ID) => Promise<void>;
-  /** An admin's yes or no to someone asking. False: a yes to someone who isn't asking anymore, so they are not in. Throws a plain sentence when it cannot. */
+  /**
+   * An admin's yes or no to someone asking. Shown at once; back to asking, throwing a plain sentence, when it didn't go
+   * through. False: a yes to someone who isn't asking anymore, so they are not in.
+   */
   answerFeedGroupRequest: (id: ID, who: ID, accept: boolean) => Promise<boolean>;
   /** An admin takes someone out. Back on the list, throwing a plain sentence, when it didn't go through. */
   removeFeedGroupMember: (id: ID, who: ID) => Promise<void>;
@@ -140,7 +150,7 @@ export interface FeedGroupsActions {
   /**
    * Join or Not now on an invite. Join gets you in (or asks the admins for
    * you, when the inviter's say isn't enough there); Not now just clears it,
-   * telling nobody. Never throws.
+   * telling nobody, and at once (it is back if it didn't go through). Never throws.
    */
   answerFeedGroupInvite: (id: ID, accept: boolean) => Promise<InviteAnswerResult>;
   /** Your practice group's week, read again. False when it could not be read (what was there stays). */
@@ -210,9 +220,10 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
   { doing, readAt, meet }: PostReads,
 ): FeedGroupsActions {
   // Each read of your groups is numbered as it sets off. One asked for before a change of yours (joined, left, made one), or
-  // older than what is on screen, tells how things were: its answer is let go, however late it comes.
+  // older than what is on screen, tells how things were: its answer is let go, however late it comes. So is one read while a
+  // change is still on its way (`out`: how many are): what the tap did is on screen, and they are read again once it is answered.
   // (`seen`: your groups as the last answer kept had them, a redraw before the screens do.)
-  const asks = useRef({ groups: { sent: 0, from: 0 }, invites: { sent: 0, from: 0 }, letGo: false, seen: null as FeedGroup[] | null }).current;
+  const asks = useRef({ groups: { sent: 0, from: 0 }, invites: { sent: 0, from: 0 }, out: 0, seen: null as FeedGroup[] | null }).current;
   const changed = () => { asks.groups.from = asks.groups.sent + 1; asks.invites.from = asks.invites.sent + 1; };
 
   /** Reads your groups, and your invites with them unless `alone`. Your groups as they are now, or null when that could not be told. */
@@ -236,8 +247,9 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
     const n = (asks.groups.sent += 1);
     const [got] = await Promise.all([remote.myFeedGroups().catch(() => null), alone ? undefined : readInvites()]);
     if (stateRef.current.currentUserId !== me) return null;
-    if (got && n < asks.groups.from) { asks.letGo = true; return null; }
-    if (got) { asks.groups.from = n; asks.letGo = false; asks.seen = got.groups; }
+    // (Never read before, they are shown while a change is out all the same: there was nothing here to be written over.)
+    if (got && (n < asks.groups.from || (asks.out > 0 && stateRef.current.feedGroupsOn))) return null;
+    if (got) { asks.groups.from = n; asks.seen = got.groups; }
     setState((prev) => {
       if (!got) return { ...prev, feedGroupsOn: prev.feedGroupsOn ?? false };
       // Out of one since (an admin took you out, or it was deleted): its members' posts go with it, as when you leave it yourself.
@@ -249,7 +261,30 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
     });
     return got?.groups ?? null;
   }, [stateRef, setState, live]); // eslint-disable-line react-hooks/exhaustive-deps
-  const reload = useCallback(async () => { await readGroups(); }, [readGroups]);
+  const reading = useRef<{ at: number; from: number; done: Promise<void> } | null>(null);
+  const reload = useCallback((): Promise<void> => {
+    // Asked for twice in the same moment (an answer, and the page it was given on): one read serves both.
+    const now = reading.current;
+    if (now && now.from === asks.groups.from && Date.now() - now.at < 100) return now.done;
+    const done = readGroups().then(() => undefined);
+    reading.current = { at: Date.now(), from: asks.groups.from, done };
+    return done;
+  }, [readGroups]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Several pages ask as they open, each before the first has its answer: one on its way is the answer for all of them,
+  // unless something of yours has changed since it set off. (After a change of yours they are always read afresh: `run`.)
+  // `within`: an answer no older than this will do (Posts is on two tabs, and the second is made ready just after the first).
+  const onItsWay = useRef<{ me: ID; from: number; run: Promise<void> } | null>(null);
+  const lastRead = useRef<{ me: ID; at: number } | null>(null);
+  const loadFeedGroups = useCallback((opts?: { within?: number; fresh?: boolean }): Promise<void> => {
+    const me = stateRef.current.currentUserId;
+    if (!opts?.fresh && me && onItsWay.current?.me === me && onItsWay.current.from === asks.groups.from) return onItsWay.current.run;
+    if (opts?.within && stateRef.current.feedGroupsOn && lastRead.current?.me === me && Date.now() - lastRead.current.at < opts.within) return Promise.resolve();
+    const from = asks.groups.from;
+    const run: Promise<void> = reload().then(() => { if (me) lastRead.current = { me, at: Date.now() }; }).finally(() => { if (onItsWay.current?.run === run) onItsWay.current = null; });
+    if (me) onItsWay.current = { me, from, run };
+    return run;
+  }, [reload, stateRef]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const stillInFeedGroup = useCallback(async (id: ID): Promise<boolean | null> => {
     const groups = await readGroups(true).catch(() => null);
@@ -262,30 +297,45 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
     if (!me || !live(me)) return;
     const n = (asks.invites.sent += 1);
     const got = await remote.myFeedGroupInvites().catch(() => null);
-    if (!got || stateRef.current.currentUserId !== me || n < asks.invites.from) return;
+    if (!got || stateRef.current.currentUserId !== me || n < asks.invites.from || asks.out > 0) return;
     asks.invites.from = n;
     setState((prev) => ({ ...prev, feedGroupInvites: got.invites, feedGroupSentInvites: got.sent, feedGroupInvitesLive: got.live }));
   }
 
-  /** Runs a server call, turning its word into a sentence, then reads the groups again. */
-  const run = useCallback(async <T,>(call: () => Promise<T>): Promise<T> => {
+  /**
+   * Runs a server call, turning its word into a sentence, then reads the groups again. That read is waited for only
+   * where what it brings is not here yet (`wait`: a group just made or joined, its people). What the change did is
+   * already on screen otherwise, and waiting for it kept the button busy for a second trip.
+   */
+  const run = useCallback(async <T,>(call: () => Promise<T>, wait: (out: T) => boolean = () => false): Promise<T> => {
     const before = { groups: asks.groups.from, invites: asks.invites.from };
     changed();
     const mine = { groups: asks.groups.from, invites: asks.invites.from };
-    try {
-      const out = await call();
-      // (Once more: a read sent off while it was being done may have looked a moment too early.)
-      changed();
-      await reload();
-      return out;
-    } catch (e) {
+    asks.out += 1;
+    let got: T;
+    try { got = await call(); } catch (e) {
+      asks.out -= 1;
       // Nothing changed after all: an answer on its way counts again, and one let go meanwhile is asked for once more.
       if (asks.groups.from === mine.groups) asks.groups.from = before.groups;
       if (asks.invites.from === mine.invites) asks.invites.from = before.invites;
-      if (asks.letGo) void reload();
+      void reload().catch(() => undefined);
       throw new Error(groupSentence(e instanceof Error ? e.message : ''));
     }
+    asks.out -= 1;
+    // (Once more: a read sent off while it was being done may have looked a moment too early.)
+    changed();
+    const read = reload().catch(() => undefined);
+    if (wait(got)) await read;
+    return got;
   }, [reload]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Asking to join a group and taking it straight back: one after the other, in the order tapped, so the last tap wins.
+  const turns = useRef(new Map<ID, Promise<unknown>>());
+  const inTurn = <T,>(id: ID, call: () => Promise<T>): Promise<T> => {
+    const mine = (turns.current.get(id) ?? Promise.resolve()).catch(() => undefined).then(call);
+    turns.current.set(id, mine);
+    void mine.catch(() => undefined).then(() => { if (turns.current.get(id) === mine) turns.current.delete(id); });
+    return mine;
+  };
 
   const me = () => stateRef.current.currentUserId;
   const patchGroup = (id: ID, change: (g: FeedGroup) => FeedGroup | null) => setState((prev) => ({
@@ -300,7 +350,7 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
    */
   const saveLook = async (id: ID, look: GroupLook) => {
     let photoUrl = look.photoUrl;
-    if (photoUrl && isLocalMedia(photoUrl)) photoUrl = await uploadMedia(id, photoUrl, 'photo');
+    if (photoUrl && isLocalMedia(photoUrl)) photoUrl = await uploadMedia(id, photoUrl, 'photo', undefined, { smallFace: true });
     await remote.setFeedGroupLook(id, plainLook({ ...look, photoUrl }));
   };
 
@@ -363,7 +413,7 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
         });
       }
       return made;
-    });
+    }, () => true);
     haptics.commit();
     return id;
   }, [stateRef, setState, live, run]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -380,7 +430,7 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
     return remote.feedGroupCard(id);
   }, [stateRef, live]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const joinFeedGroup = useCallback(async (id: ID) => {
+  const joinFeedGroup = useCallback(async (id: ID, known?: { name: string; ask: boolean; look?: GroupLook }) => {
     const you = me();
     if (!you) throw new Error('Log in to join a group.');
     if (!live(you)) {
@@ -393,9 +443,18 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
       setState((prev) => ({ ...prev, feedGroups: [...prev.feedGroups, { ...g, members: [...g.members.filter((m) => m.id !== you), { id: you, admin: false }], requests: [] }] }));
       return 'joined';
     }
-    const out = await run(() => remote.joinFeedGroup(id));
-    haptics.commit();
-    return out;
+    // One that asks first: "Requested" on the tap, as Follow says it for a private account, and taken back if it is refused.
+    const asks = !!known?.ask && !stateRef.current.feedGroupsAsked.some((a) => a.id === id) && !stateRef.current.feedGroups.some((g) => g.id === id);
+    const unask = (prev: S): S => ({ ...prev, feedGroupsAsked: prev.feedGroupsAsked.filter((a) => a.id !== id) });
+    if (asks) { haptics.commit(); setState((prev) => ({ ...unask(prev), feedGroupsAsked: [...unask(prev).feedGroupsAsked, { id, name: known!.name, look: known!.look }] })); }
+    try {
+      const how = await run(() => inTurn(id, () => remote.joinFeedGroup(id)), (it) => it !== 'requested' || !asks);
+      if (!asks) haptics.commit();
+      return how;
+    } catch (e) {
+      if (asks && me() === you) setState(unask);
+      throw e;
+    }
   }, [stateRef, setState, live, run]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const discoverFeedGroups = useCallback(async (q: string): Promise<DiscoverGroup[] | null> => {
@@ -426,16 +485,6 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
     const chat = was.conversations.find((c) => c.feedGroupId === id);
     const itsMessages = chat ? was.messages.filter((m) => m.conversationId === chat.id) : [];
     const itsPosts = was.posts.filter((p) => p.groupId === id && p.authorId !== you);
-    // Only a request is taken back, never a place in the group: they may have said yes while this page was open, and the
-    // server's leave takes you out of either.
-    if (asked && !group && live(you)) {
-      const now = await remote.myFeedGroups().catch(() => null);
-      if (now?.groups.some((g) => g.id === id)) {
-        await reload();
-        showToast({ title: `You’re in ${asked.name}`, body: 'Your request was accepted a moment ago.', icon: 'people-outline' });
-        return;
-      }
-    }
     // Gone from the row at once; the server's answer follows.
     // Its posts go too (other than your own): they are only for its members.
     const without = (prev: S): S => ({
@@ -448,7 +497,17 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
     setState(without);
     if (!live(you)) return;
     try {
-      await run(() => remote.leaveFeedGroup(id));
+      // Only a request is taken back, never a place in the group: they may have said yes while this page was open, and the
+      // server's leave takes you out of either. (Looked up behind the tap, in its turn: the button has answered already.)
+      const letIn = await run(() => inTurn(id, async () => {
+        if (asked && !group && (await remote.myFeedGroups().catch(() => null))?.groups.some((g) => g.id === id)) return true;
+        await remote.leaveFeedGroup(id);
+        return false;
+      }), (it) => it);
+      if (letIn) {
+        showToast({ title: `You’re in ${asked!.name}`, body: 'Your request was accepted a moment ago.', icon: 'people-outline' });
+        return;
+      }
       // Its week goes with it, read again now you are out (the pages showing it asked as you left, maybe too early).
       if (stateRef.current.practiceGroup && stateRef.current.practiceGroup !== 'off' && stateRef.current.practiceGroup.groupId === id) void loadPracticeGroup();
     } catch (e) {
@@ -480,11 +539,21 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
       return true;
     }
     const before = asks.seen;
-    await run(() => remote.answerFeedGroupRequest(id, who, accept));
+    // Their row goes on the tap (and they are in, on a yes); refused, they are back where they were, still asking.
+    const at = stateRef.current.feedGroups.find((g) => g.id === id)?.requests.indexOf(who) ?? -1;
+    const wasIn = !!stateRef.current.feedGroups.find((g) => g.id === id)?.members.some((m) => m.id === who);
+    patchGroup(id, (g) => ({ ...g, requests: g.requests.filter((r) => r !== who), members: accept && !g.members.some((m) => m.id === who) ? [...g.members, { id: who, admin: false }] : g.members }));
+    try {
+      await run(() => remote.answerFeedGroupRequest(id, who, accept), () => accept);
+    } catch (e) {
+      if (at >= 0 && me() === you) patchGroup(id, (g) => ({ ...g, requests: g.requests.includes(who) ? g.requests : [...g.requests.slice(0, at), who, ...g.requests.slice(at)], members: accept && !wasIn ? g.members.filter((m) => m.id !== who) : g.members }));
+      void reload().catch(() => undefined);
+      throw e;
+    }
     // The server says nothing when there was no ask to say yes to (they took it back): the group as read since tells.
     const group = accept && asks.seen !== before ? asks.seen?.find((g) => g.id === id) : undefined;
     return !group || group.members.some((m) => m.id === who) || group.requests.includes(who);
-  }, [live, run]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [stateRef, live, run, reload]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const removeFeedGroupMember = useCallback(async (id: ID, who: ID) => {
     const you = me();
@@ -653,17 +722,30 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
       haptics.commit();
       return { ok: true, outcome: 'joined' };
     }
+    // Not now needs no answer: it is gone on the tap, and back where it was if that didn't go through.
+    const at = stateRef.current.feedGroupInvites.findIndex((i) => i.groupId === id);
+    const unread = new Set(stateRef.current.notifications.filter((n) => n.kind === 'group-invite' && n.targetId === id && !n.read).map((n) => n.id));
+    asks.out += 1;
+    if (!accept) setState(settle);
     try {
-      const outcome = await remote.answerFeedGroupInvite(id, accept);
+      const outcome = await remote.answerFeedGroupInvite(id, accept).finally(() => { asks.out -= 1; });
       changed();
       setState(settle);
       if (accept) haptics.commit();
-      await reload().catch(() => undefined);
+      // Behind you: "You're in" is said on the yes itself. The group's page waits for its people by asking the same (loadFeedGroups).
+      void reload().catch(() => undefined);
       return { ok: true, outcome };
     } catch (e) {
+      // (What was read while it was on its way was let go.)
+      void reload().catch(() => undefined);
       const word = e instanceof Error ? e.message : 'failed';
       // An invite that lapsed (the inviter left, say) leaves the list.
       if (word === 'not_found') { setState(settle); return { ok: false, word, error: INVITE_GONE }; }
+      if (!accept && inv && me() === you) setState((prev) => (prev.feedGroupInvites.some((i) => i.groupId === id) ? prev : {
+        ...prev,
+        feedGroupInvites: [...prev.feedGroupInvites.slice(0, at), inv, ...prev.feedGroupInvites.slice(at)],
+        notifications: prev.notifications.map((n) => (unread.has(n.id) ? { ...n, read: false } : n)),
+      }));
       haptics.reject();
       return { ok: false, word, error: groupSentence(word) };
     }
@@ -728,7 +810,7 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
   }, [live, loadPracticeGroup]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return useMemo(
-    () => ({ loadGroupHours, setGroupHours, loadPracticeGroup, setPracticeDays, loadFeedGroups: reload, stillInFeedGroup, createFeedGroup, discoverFeedGroups, feedGroupCard, joinFeedGroup, leaveFeedGroup, answerFeedGroupRequest, removeFeedGroupMember, updateFeedGroup, loadFeedGroupPosts, loadFeedGroupInvites, inviteToFeedGroup, answerFeedGroupInvite }),
-    [loadGroupHours, setGroupHours, loadPracticeGroup, setPracticeDays, reload, stillInFeedGroup, createFeedGroup, discoverFeedGroups, feedGroupCard, joinFeedGroup, leaveFeedGroup, answerFeedGroupRequest, removeFeedGroupMember, updateFeedGroup, loadFeedGroupPosts, loadFeedGroupInvites, inviteToFeedGroup, answerFeedGroupInvite],
+    () => ({ loadGroupHours, setGroupHours, loadPracticeGroup, setPracticeDays, loadFeedGroups, stillInFeedGroup, createFeedGroup, discoverFeedGroups, feedGroupCard, joinFeedGroup, leaveFeedGroup, answerFeedGroupRequest, removeFeedGroupMember, updateFeedGroup, loadFeedGroupPosts, loadFeedGroupInvites, inviteToFeedGroup, answerFeedGroupInvite }),
+    [loadGroupHours, setGroupHours, loadPracticeGroup, setPracticeDays, loadFeedGroups, stillInFeedGroup, createFeedGroup, discoverFeedGroups, feedGroupCard, joinFeedGroup, leaveFeedGroup, answerFeedGroupRequest, removeFeedGroupMember, updateFeedGroup, loadFeedGroupPosts, loadFeedGroupInvites, inviteToFeedGroup, answerFeedGroupInvite],
   );
 }

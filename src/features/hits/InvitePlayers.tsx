@@ -18,7 +18,8 @@ import { holds, sought } from '@/features/search/words';
 import { levelLabel } from '@/lib/badges';
 import * as haptics from '@/lib/haptics';
 import { useModalSheetBottom } from '@/lib/modalSheet';
-import { useApp } from '@/store/AppContext';
+import { useApp, useReach } from '@/store/AppContext';
+import { byId } from '@/store/byId';
 import { TextScale, buttonShape, colors, font, radius, spacing, typography } from '@/theme';
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -41,6 +42,7 @@ type Picks = { picked: ID[]; onPicked: React.Dispatch<React.SetStateAction<ID[]>
 
 function useInvitePicks({ picked, onPicked }: Picks) {
   const { users, actions, currentUser, followEdges } = useApp();
+  useReach();
   const { findable } = useFindable();
   const [note, setNote] = useState<string | null>(null);
   // Not known to be an adult: the server takes an invite only between two people who follow each other (invite_to_hit).
@@ -73,7 +75,7 @@ function useInvitePicks({ picked, onPicked }: Picks) {
   /** A whole group: everyone in it who can be asked, or, when they all are, all of them taken back out. */
   const toggleGroup = async (ids: ID[]) => {
     setNote(null);
-    const known = ids.filter((id) => findable(users.find((u) => u.id === id)));
+    const known = ids.filter((id) => findable(byId(users).get(id)));
     const open = known.filter(canInvite);
     if (open.length && open.every((id) => now.current.includes(id))) { haptics.untap(); drop(ids); return; }
     const before = now.current;
@@ -140,7 +142,7 @@ export function InviteFaces({ picked, onPicked, first, today, only, nudged, onSe
   // The few stay where they are as you tap Invite: only someone picked elsewhere takes a place, from the last not picked.
   const base = likely.filter((c) => picked.includes(c.user.id) || canInvite(c.user.id)).slice(0, rows);
   const extra = picked.filter((id) => !base.some((c) => c.user.id === id))
-    .flatMap((id) => { const known = likely.find((c) => c.user.id === id); const user = users.find((u) => u.id === id); return known ? [known] : user ? [{ user, why: null, up: false }] : []; });
+    .flatMap((id) => { const known = likely.find((c) => c.user.id === id); const user = byId(users).get(id); return known ? [known] : user ? [{ user, why: null, up: false }] : []; });
   const kept = [...base];
   const shown: InviteChoice[] = [];
   for (const e of extra) {
@@ -202,6 +204,7 @@ function InviteList({ focus, onClose, picked, onPicked, first, today, only }: Pi
   const styles = useThemedStyles(styleDefinitions);
   const { findable, hidden } = useFindable();
   const { users, currentUserId, feedGroups, feedGroupsOn, actions } = useApp();
+  useReach();
   const { playWith, following } = useChoices(first, today, only);
   const { toggle, toggleGroup, canInvite, note, setNote, noneFound } = useInvitePicks({ picked, onPicked });
   const [query, setQuery] = useState('');
@@ -228,7 +231,7 @@ function InviteList({ focus, onClose, picked, onPicked, first, today, only }: Pi
       .sort((a, b) => a.name.localeCompare(b.name)).map((user) => ({ user, why: null, up: false })),
   ].slice(0, 30);
   const groups = (only ? [] : feedGroups).map((g) => ({ g, ids: groupPeople(g, currentUserId, hidden) })).filter((x) => x.ids.length && holds(x.g.name, term));
-  const pickedUsers = picked.flatMap((id) => { const u = users.find((x) => x.id === id); return u ? [u] : []; });
+  const pickedUsers = picked.flatMap((id) => { const u = byId(users).get(id); return u ? [u] : []; });
 
   const row = (c: InviteChoice) => {
     const on = picked.includes(c.user.id);
@@ -247,7 +250,7 @@ function InviteList({ focus, onClose, picked, onPicked, first, today, only }: Pi
     </View>
   ) : null);
   const groupRow = ({ g, ids }: { g: FeedGroup; ids: ID[] }) => {
-    const open = ids.filter((id) => findable(users.find((u) => u.id === id)) && canInvite(id));
+    const open = ids.filter((id) => findable(byId(users).get(id)) && canInvite(id));
     const all = open.length > 0 && open.every((id) => picked.includes(id));
     // Nobody in it can be asked yet: said as a person's row says it, not with an Add all that only answers no.
     const locked = !open.length;

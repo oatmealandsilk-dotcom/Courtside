@@ -65,6 +65,7 @@ import { shareAction, showLogged, useTrackerSession } from '@/features/activity/
 import { openWhoPlayed } from '@/features/activity/whoPlayedPicker';
 import { hitPrefill, namesLeft, prefillFor } from '@/features/hits/followUp';
 import { useHitReady } from '@/features/hits/useHitReady';
+import { loadLastHit } from '@/features/hits/lastHit';
 import { useHitPlayers, usePickedPlayers } from '@/features/hits/useHitPlayers';
 import { beatenBy, recordToast } from '@/features/records/records';
 import { flybyAfter } from '@/features/flyby/flyby';
@@ -276,6 +277,8 @@ function Compose() {
    * filled in, so the workout counts as logged and is never offered again.
    * One already in your log is said, since saving again would count it twice.
    */
+  // Schedule a hit is a tap from here, and opens filled in from the last one: read now, so it is there by then.
+  useEffect(() => { if (currentUserId) void loadLastHit(currentUserId); }, [currentUserId]);
   const [fromLive] = useState(() => (params.live === '1' && !params.activity && liveSession && liveSession.userId === currentUserId && liveState(liveSession) === 'finished' ? liveSession : null));
   const flagsOn = useTennisFlags();
   const [liveTwins] = useState(() => (fromLive && currentUserId ? liveTracker(fromLive, detectedActivities, {
@@ -1193,8 +1196,9 @@ function Compose() {
     liveLogId.current = id;
     // Each person tagged is asked to accept; anyone the server turns away is said after.
     const tagging = canTagKind(input.kind) ? input.players : [];
+    // (Not waited for: they show as asked at once, and the page was held for a trip for each of them.)
     if (tagging.length) {
-      sayNotTagged(await actions.setSessionPlayers(id, tagging).catch(() => []), firstOf);
+      void actions.setSessionPlayers(id, tagging).catch(() => []).then((refused) => sayNotTagged(refused, firstOf));
     }
     return id;
   };

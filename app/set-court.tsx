@@ -58,37 +58,39 @@ export default function SetCourt() {
   }, [from]);
   const [place, setPlace] = useState<ChosenPlace | null>(null);
   const [typed, setTyped] = useState('');
-  const [saving, setSaving] = useState(false);
-  // Set: the note once the sheet has gone.
+  // Set: the note once the sheet has gone, and the server has said yes.
   const set = useRef<ChosenPlace | null>(null);
+  const saved = useRef<Promise<boolean> | null>(null);
   // Not yours, or no longer flexible (set elsewhere, called off): nothing to do here. Opened from a
   // link before the hits have come in (a reload), it waits for them rather than closing at once.
   const listed = hitRequests.length > 0;
   const coming = useStillLoading();
-  useEffect(() => { if (!coming && (hit || listed) && !yours && !set.current && !saving) close(); }, [yours, listed, coming]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!coming && (hit || listed) && !yours && !set.current) close(); }, [yours, listed, coming]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const save = async () => {
-    if (!hit || !place || saving) return;
-    setSaving(true);
-    const ok = await actions.setHitCourt(hit.id, place);
-    // Set: the picker stays as it is while the sheet goes (the hit is no longer flexible underneath it).
-    if (ok) set.current = place;
-    setSaving(false);
-    if (ok) close();
+  // The hit shows its court at once, so the sheet goes at once too; one that didn't go through is flexible again, and
+  // the action's own note says so (setHitCourt).
+  const save = () => {
+    if (!hit || !place || set.current) return;
+    // The picker stays as it is while the sheet goes (the hit is no longer flexible underneath it).
+    set.current = place;
+    saved.current = actions.setHitCourt(hit.id, place).catch(() => false);
+    close();
   };
   const done = () => {
     // Back to the page under it; opened first (a reload, a link), to the Players page.
     goBack('/discuss');
     const at = set.current;
     if (!at) return;
-    showToast({
-      title: 'Court set',
-      body: at.lat !== undefined ? 'Your hit is on the map now.' : `Your hit is at ${at.name}.`,
-      icon: 'checkmark-circle-outline',
-      href: hit ? popUp.hitUp(hit.id) : undefined,
+    void saved.current?.then((ok) => {
+      if (ok) showToast({
+        title: 'Court set',
+        body: at.lat !== undefined ? 'Your hit is on the map now.' : `Your hit is at ${at.name}.`,
+        icon: 'checkmark-circle-outline',
+        href: hit ? popUp.hitUp(hit.id) : undefined,
+      });
     });
   };
-  const open = yours || saving || !!set.current;
+  const open = yours || !!set.current;
   const summary = hit ? `${FORMAT_LABEL[hit.format]} · ${hitWhenHere(hit)}` : undefined;
   const fine = !place ? 'Pick one, and it’s a hit at that court.'
     : place.lat === undefined ? 'A place you typed has no pin on the map.'
@@ -104,7 +106,7 @@ export default function SetCourt() {
           </Section>
         </ScrollView>
         <View style={styles.footer}>
-          <Submit label="Set court" onPress={save} disabled={!open || !place} busy={saving} waiting="Choose a court" />
+          <Submit label="Set court" onPress={save} disabled={!open || !place} waiting="Choose a court" />
           <Fine>{fine}</Fine>
         </View>
       </View>

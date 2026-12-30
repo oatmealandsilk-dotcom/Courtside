@@ -26,7 +26,7 @@ import { goBack, isChatPageOf, isHitPageOf, openOrReturn, useOnceInFront, useSti
 import { wayOn } from '@/lib/wayOn';
 import { show as showToast } from '@/lib/toast';
 import { afterReport } from '@/features/moderation/reportThanks';
-import { useApp } from '@/store/AppContext';
+import { useApp, useReach } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography, buttonShape } from '@/theme';
 import { TextScale } from '@/theme/textScale';
@@ -86,6 +86,7 @@ export default function ChatDetails() {
   // under another page with nobody ticked, it looked as if they had not been added, sweep Dec 30).
   const backOnce = useOnceInFront(() => goBack(`/messages/${id}`));
   const { conversations, users, currentUserId, currentUser, blockedIds, followingIds, hitRequests, actions } = useApp();
+  useReach();
   // Who Add people can offer: search's own rule (never anyone blocked either way, or a suspended account).
   const { findable } = useFindable();
   // The chat as it stands now: a deleted account leaves without a word in it, so the count and the list could still have them.

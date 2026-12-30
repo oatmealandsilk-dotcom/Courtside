@@ -30,7 +30,7 @@ import type { User } from '@/data/types';
 import { backToPage, goBack, isChatOf, nothingHalfWritten, useOnceInFront, useStillInFront } from '@/lib/goBack';
 import { useResponsive } from '@/lib/useResponsive';
 import { isSupabaseConfigured } from '@/lib/supabase';
-import { useApp, type GroupOutcome } from '@/store/AppContext';
+import { useApp, useReach, type GroupOutcome } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { buttonShape, colors, font, lift, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
@@ -123,6 +123,7 @@ export default function NewMessage() {
   const loaded = ready && (!currentUserId || !isSupabaseConfigured || remoteLoaded || !!error);
   // Who can be offered: search's own rule (never you, anyone blocked either way, or a suspended account).
   const { findable } = useFindable();
+  useReach();
   // On a phone the button keeps clear of the home strip, and rides up on the keyboard (the To box opens it).
   const insets = useSafeAreaInsets();
   const footerBottom = Math.max(spacing.xl, insets.bottom + spacing.sm);

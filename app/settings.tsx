@@ -14,6 +14,7 @@ import { router } from 'expo-router';
 // navigation to load (for a redirect before it exists): a page always has its navigation, and the wait drew it twice as it opened.
 import { useFocusEffect } from 'expo-router/build/react-navigation/core/useFocusEffect';
 import { goBack } from '@/lib/goBack';
+import { useGoes } from '@/lib/useGoes';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar, Screen, Toggle } from '@/components/ui';
@@ -90,6 +91,7 @@ interface Row {
 export default function Settings() {
   const styles = useThemedStyles(styleDefinitions);
   const { currentUser, currentUserId, locationEnabled, detectedLocation, actions, prefs, courtExtras, mapLive, mapVisibility, teenMap, contactsFindableLive, joinAlertsLive, questionAlertsLive, hitNudgeAlertsLive, partnerStreakAlertsLive, catchUpAlertsLive, addPhotoAlertsLive, trackerHelpAlertsLive, autoLogLive, autoLogSharing, integrations } = useApp();
+  const whole = useGoes(1, true, true) > 0;
   const [locationNote, setLocationNote] = useState('');
   const toggleLocation = async (next: boolean) => {
     // Location here is this phone's own (courts near you): since migration 189 it never shares anything;
@@ -330,7 +332,8 @@ export default function Settings() {
       ) : null}
 
 
-      {sections.map((section) => (
+      {/* The groups that fill the first screen with the page, the rest just after (useGoes). */}
+      {(whole ? sections : sections.slice(0, Platform.OS === 'web' ? 2 : 3)).map((section) => (
         <View key={section.title} style={styles.section}>
           <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>{section.title}</Text>
           <View style={styles.card}>
@@ -376,10 +379,10 @@ export default function Settings() {
       ))}
 
       {/* Signing out leaves this page too: it sits above the tabs, so nothing else would send you to sign in. */}
-      <Pressable accessibilityRole="button" accessibilityLabel="Log out" onPress={() => confirm({ title: 'Log out?', message: 'You can log back in any time.', confirmLabel: 'Log out', destructive: true, onConfirm: () => leaveGently(() => { leaveOnPurpose('/sign-in'); actions.signOut(); router.replace('/sign-in'); }, actions.loginOff) })} style={({ pressed }) => [styles.card, styles.logout, pressed && styles.rowPressed]}>
+      {whole ? <><Pressable accessibilityRole="button" accessibilityLabel="Log out" onPress={() => confirm({ title: 'Log out?', message: 'You can log back in any time.', confirmLabel: 'Log out', destructive: true, onConfirm: () => leaveGently(() => { leaveOnPurpose('/sign-in'); actions.signOut(); router.replace('/sign-in'); }, actions.loginOff) })} style={({ pressed }) => [styles.card, styles.logout, pressed && styles.rowPressed]}>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.logoutText}>Log out</Text>
       </Pressable>
-      <Text style={styles.version}>CourtSide · Version {Constants.expoConfig?.version ?? '1.0.0'}</Text>
+      <Text style={styles.version}>CourtSide · Version {Constants.expoConfig?.version ?? '1.0.0'}</Text></> : null}
     </Screen>
   );
 }

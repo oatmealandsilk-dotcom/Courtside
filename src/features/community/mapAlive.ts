@@ -13,6 +13,8 @@ import { LIT_DAYS, PLAYED_TODAY_GLOW, PLAYED_YESTERDAY, dayKey, isPublicPost, li
 import { notKnownAdult } from '@/features/players/age';
 import type { MapModel, Placed } from '@/features/players/mapModel';
 import { useApp } from '@/store/AppContext';
+import { byId } from '@/store/byId';
+import { isoOrder } from '@/lib/isoOrder';
 
 /*
  * The Community card alive (headingTweaks MAP_ALIVE; owner, Nov 30: "show stuff and make it seem active like the courts").
@@ -119,7 +121,7 @@ function theirLatest(r: CourtToday, me: ID, posts: Post[], hits: HitRequest[], u
   const down = demotedPosts();
   // What the answer counted, as far as the app has it (a second to spare for how each time is written down).
   const counted = (x: { by: ID; at: number }) => x.at >= from && x.at <= latest + 1000 && r.authorIds.includes(x.by);
-  const posted = posts.filter((p) => p.court?.id === r.courtId && !down.has(p.id) && isPublicPost(p, users.find((u) => u.id === p.authorId), me)).map((p) => ({ by: p.authorId, at: Date.parse(p.createdAt) })).filter(counted);
+  const posted = posts.filter((p) => p.court?.id === r.courtId && !down.has(p.id) && isPublicPost(p, byId(users).get(p.authorId), me)).map((p) => ({ by: p.authorId, at: Date.parse(p.createdAt) })).filter(counted);
   const played = hits.filter((h) => h.place.id === r.courtId && !h.cancelled && (h.audience ?? 'everyone') === 'everyone' && Date.parse(h.startsAt) <= Date.now()).map((h) => ({ by: h.authorId, at: Date.parse(h.startsAt) })).filter(counted);
   if (posted.length < r.posts || played.length < r.hits) return null;
   const all = [...posted, ...played];
@@ -270,7 +272,7 @@ export function aliveCardList({ look, model, me, shown, glow, today, center, w, 
   }
   // 1. Lit courts, the liveliest first: kept where their tile, faces and words have room (under the town's name too: it
   //    is drawn over them); B keeps CALM_LIT at most.
-  const ranked = [...litNow.values()].sort((a, b) => b.level - a.level || b.people - a.people || a.court.id.localeCompare(b.court.id));
+  const ranked = [...litNow.values()].sort((a, b) => b.level - a.level || b.people - a.people || isoOrder(a.court.id, b.court.id));
   const kept = new Map<string, CourtGlow>();
   for (const g of ranked) {
     if (look === 'B' && kept.size >= CALM_LIT) break;

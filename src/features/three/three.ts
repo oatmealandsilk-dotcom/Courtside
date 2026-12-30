@@ -244,7 +244,8 @@ export interface ThreeView {
 }
 
 export function useThree(): ThreeView {
-  const { currentUser, currentUserId, onboardingComplete, remoteLoaded, feedGroups, feedGroupsOn, posts, sessions, messages, hitRequests, questions, answers, comments, actions } = useApp();
+  const app = useApp();
+  const { currentUser, currentUserId, onboardingComplete, remoteLoaded, feedGroups, feedGroupsOn, yourPosts: posts, sessions, actions } = app;
   const asks = onboardingComplete && threeAsks(currentUser);
   const settingUp = !!currentUser && !onboardingComplete && (remoteLoaded || !isSupabaseConfigured);
   useEffect(() => { if (settingUp && currentUserId) noteSetUpHere(currentUserId); }, [settingUp, currentUserId]);
@@ -273,12 +274,15 @@ export function useThree(): ThreeView {
 
   // Set up somewhere else: a message, a hit, a question, an answer or a comment of theirs says the same. (Not on the phone or
   // browser they joined on, where "I'm in" on a shared hit can come before this page; nor a follow, which setup itself offers.)
+  // (These are read only while it is still to be known: the app's shell asks this, and every message drew it again.)
+  const looking = !FORCED && asks && already === false && !!currentUserId && !setUpHere.has(currentUserId);
+  const messages = looking ? app.messages : null, hitRequests = looking ? app.hitRequests : null;
+  const questions = looking ? app.questions : null, answers = looking ? app.answers : null, comments = looking ? app.comments : null;
   const wroteIt = useMemo(() => {
-    if (FORCED || !asks || already !== false || !currentUserId || setUpHere.has(currentUserId)) return false;
     const mine = (x: { authorId: ID }) => x.authorId === currentUserId;
-    return messages.some((m) => m.senderId === currentUserId && m.kind !== 'system') || hitRequests.some((h) => mine(h) || h.joinedIds.includes(currentUserId))
-      || questions.some(mine) || answers.some(mine) || comments.some(mine);
-  }, [asks, already, currentUserId, messages, hitRequests, questions, answers, comments]);
+    return !!messages?.some((m) => m.senderId === currentUserId && m.kind !== 'system') || !!hitRequests?.some((h) => mine(h) || (!!currentUserId && h.joinedIds.includes(currentUserId)))
+      || !!questions?.some(mine) || !!answers?.some(mine) || !!comments?.some(mine);
+  }, [currentUserId, messages, hitRequests, questions, answers, comments]);
 
   const inNow = full || usedIt || wroteIt;
   useEffect(() => { if (asks && inNow && currentUserId) void remember(currentUserId); }, [asks, inNow, currentUserId]);

@@ -11,6 +11,7 @@ import { landed, registerGate, unregisterGate, type GateEntry } from '@/theme/ca
 import { usePressV2, useTapFast } from '@/features/navigation/pressV2';
 import { useJustNavigated } from '@/features/navigation/justNavigated';
 import { sheetOnTop } from '@/lib/goBack';
+import { KeptTabMark } from '@/features/navigation/keptTabs';
 
 /**
  * Whether the tab a component sits in is the one on screen.
@@ -140,7 +141,9 @@ export function asTabRoute<P extends object>(Screen: React.ComponentType<P>, pan
     // Only props a caller passed (a preview, one person's feed) count.
     const own = Object.keys(props).filter((key) => key !== 'segment');
     if (Platform.OS !== 'web' && !inPager && own.length === 0) return null;
-    return <ThemeGate pane={pane}>{() => <OffScreenLater pane={pane}><Screen {...props} /></OffScreenLater>}</ThemeGate>;
+    const tab = <ThemeGate pane={pane}>{() => <OffScreenLater pane={pane}><Screen {...props} /></OffScreenLater>}</ThemeGate>;
+    // (In a browser the tab itself, never a picture of it, says where it lies built, for a swipe to slide it in: keptTabs.)
+    return Platform.OS === 'web' && own.length === 0 ? <><KeptTabMark pane={pane} />{tab}</> : tab;
   }
   return React.memo(TabRoute);
 }

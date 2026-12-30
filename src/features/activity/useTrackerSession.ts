@@ -133,8 +133,9 @@ export function useTrackerSession(activityId: ID | undefined) {
       });
       // A Fitbit "Sport" logged as tennis here is a "Was this tennis?" yes: its note is followed by the Fitbit tip (watchTip).
       if (activity.unsure && activity.source === 'fitbit' && input.kind !== 'fitness') noteFitbitYes(currentUserId, id);
+      // Asked behind the save: they show as asked at once, and the page was held for a trip for each of them.
       if (tagging.length) {
-        sayNotTagged(await actions.setSessionPlayers(id, tagging).catch(() => []), firstOf);
+        void actions.setSessionPlayers(id, tagging).catch(() => []).then((refused) => sayNotTagged(refused, firstOf));
       }
       return id;
     } catch (e) {

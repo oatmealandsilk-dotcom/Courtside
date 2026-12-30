@@ -2,6 +2,7 @@ import type { ID, PersonalRecord, Post, PracticeSession, RecordKey, Records, Sto
 import { scoreText } from '@/features/activity/score';
 import { activeDays, localDay } from '@/features/practice/stats';
 import { duration } from '@/lib/format';
+import { isoOrder } from '@/lib/isoOrder';
 
 /*
  * Personal records (owner, Oct 5: "personal records is good"), the way
@@ -45,7 +46,7 @@ export const RECORD_LABEL: Record<RecordKey, string> = {
 };
 
 const isTennis = (s: PracticeSession) => s.kind !== 'fitness';
-const chronological = (a: PracticeSession, b: PracticeSession) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.createdAt.localeCompare(b.createdAt));
+const chronological = (a: PracticeSession, b: PracticeSession) => (a.day < b.day ? -1 : a.day > b.day ? 1 : isoOrder(a.createdAt, b.createdAt));
 const addDays = (day: string, n: number) => { const d = new Date(`${day}T12:00:00`); d.setDate(d.getDate() + n); return localDay(d); };
 
 /** The Monday a day's week starts on ("2026-09-28"). */
@@ -97,8 +98,8 @@ export function computeRecords(me: ID, sessions: PracticeSession[], posts: Post[
     const mo = months.get(m);
     months.set(m, { total: (mo?.total ?? 0) + 1, last: mo && mo.last > s.day ? mo.last : s.day });
   }
-  for (const [w, { total, last }] of [...weeks].sort(([a], [b]) => a.localeCompare(b))) keep('week', total, { from: w, to: addDays(w, 6), reached: last });
-  for (const [m, { total, last }] of [...months].sort(([a], [b]) => a.localeCompare(b))) {
+  for (const [w, { total, last }] of [...weeks].sort(([a], [b]) => isoOrder(a, b))) keep('week', total, { from: w, to: addDays(w, 6), reached: last });
+  for (const [m, { total, last }] of [...months].sort(([a], [b]) => isoOrder(a, b))) {
     const first = `${m}-01`;
     const end = localDay(new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0, 12));
     keep('month', total, { from: first, to: end, reached: last });

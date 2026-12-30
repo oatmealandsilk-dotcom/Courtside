@@ -160,7 +160,7 @@ export function useCourtLife<S extends CourtLifeState & Reads>(
     ...list.filter((c) => !tappedSince(me, c.courtId, asked) || held.courtFollows[c.courtId]?.following !== false),
   ];
 
-  const loadCourtInfo = useCallback(async (courtIds: string[]) => {
+  const askCourtInfo = useCallback(async (courtIds: string[]) => {
     const ids = [...new Set(courtIds.filter(isMapCourtId))].slice(0, 50);
     const me = stateRef.current.currentUserId;
     if (!ids.length || !me) return;
@@ -208,6 +208,17 @@ export function useCourtLife<S extends CourtLifeState & Reads>(
       courtRegulars: regulars ? { ...prev.courtRegulars, ...Object.fromEntries(ids.map((id) => [id, regularsOf(id)])) } : prev.courtRegulars,
     })));
   }, [stateRef, setState, live]);
+  // The tap that opens a court asks about it (navigation/askAhead), then its page does, and its card on the map: asked
+  // for again while that is still out, it is one ask. Only for looking: anything changed here asks for itself (askCourtInfo).
+  const infoAsks = useRef(new Map<string, { at: number; done: Promise<void> }>());
+  const loadCourtInfo = useCallback((courtIds: string[]): Promise<void> => {
+    const key = JSON.stringify([stateRef.current.currentUserId, ...courtIds]);
+    const had = infoAsks.current.get(key);
+    if (had && Date.now() - had.at < 2000) return had.done;
+    const mine = { at: Date.now(), done: askCourtInfo(courtIds).finally(() => { if (infoAsks.current.get(key) === mine) infoAsks.current.delete(key); }) };
+    infoAsks.current.set(key, mine);
+    return mine.done;
+  }, [stateRef, askCourtInfo]);
 
   const loadMyCourtReview = useCallback(async (courtId: string) => {
     const me = stateRef.current.currentUserId;
@@ -228,8 +239,8 @@ export function useCourtLife<S extends CourtLifeState & Reads>(
       await remote.saveCourtReview(me, clean);
       haptics.commit();
       setState((prev) => ({ ...prev, myCourtReviews: { ...prev.myCourtReviews, [clean.courtId]: clean } }));
-      // The totals as the server now adds them up.
-      await loadCourtInfo([clean.courtId]);
+      // The totals as the server now adds them up, behind you: the sheet closes on the save, not on four questions after it.
+      void askCourtInfo([clean.courtId]).catch(() => undefined);
       return;
     }
     haptics.commit();
@@ -238,7 +249,7 @@ export function useCourtLife<S extends CourtLifeState & Reads>(
       myCourtReviews: { ...prev.myCourtReviews, [clean.courtId]: clean },
       courtFacts: { ...prev.courtFacts, [clean.courtId]: withReview(prev.courtFacts[clean.courtId] ?? demoFactsFor(clean.courtId), prev.myCourtReviews[clean.courtId], clean) },
     }));
-  }, [stateRef, setState, live, loadCourtInfo]);
+  }, [stateRef, setState, live, askCourtInfo]);
 
   const toggleCourtFollow = useCallback((court: CourtToFollow) => {
     const me = stateRef.current.currentUserId;
@@ -376,11 +387,11 @@ export function useCourtLife<S extends CourtLifeState & Reads>(
     }
     if (got.atCourt) put(lit(said));
     // Taking yours back, or an answer from elsewhere replacing yours from the court, can change what lights it: ask again.
-    else if (!status || base.litStatus) void loadCourtInfo([courtId]);
+    else if (!status || base.litStatus) void askCourtInfo([courtId]);
     // Your courts' own line comes with that list: somebody else's answer shows there again too.
     if (!status && wasFollowed) void loadFollowedCourts();
     return got;
-  }, [stateRef, setState, live, loadCourtInfo, loadFollowedCourts]);
+  }, [stateRef, setState, live, askCourtInfo, loadFollowedCourts]);
 
   const myCourtNow = useCallback(async (courtId: string): Promise<CourtNow | null> => {
     const me = stateRef.current.currentUserId;

@@ -37,6 +37,7 @@ import { PICTURE_BUTTON } from '@/lib/spoken';
 import { PaneFade } from '@/components/PickEase';
 import { tileCropLayer } from '@/lib/crop';
 import { goBack, useStillInFront } from '@/lib/goBack';
+import { useGoes } from '@/lib/useGoes';
 import { routeId } from '@/lib/routeId';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { show as showToast } from '@/lib/toast';
@@ -81,10 +82,11 @@ const SETTLE = Easing.bezier(0.22, 0.61, 0.36, 1);
 function GroupPage() {
   const styles = useThemedStyles(styleDefinitions);
   const id = routeId(useLocalSearchParams<{ id: string }>().id);
-  const { feedGroups, feedGroupsAsked, feedGroupInvites, users, currentUser, currentUserId, conversations, messages, hitRequests, followingIds, blockedIds, mutedIds, remoteLoaded, seeing, actions } = useApp();
+  const { feedGroups, feedGroupsOn, feedGroupsAsked, feedGroupInvites, users, currentUser, currentUserId, conversations, messages, hitRequests, followingIds, blockedIds, mutedIds, remoteLoaded, seeing, actions } = useApp();
   // Its week and streak (features/practiceGroup), once the database has them.
   const practice = usePracticeGroup();
   const readHours = useGroupHours();
+  const whole = useGoes(1, Platform.OS === 'web') > 0;
   const { memories } = useMemories(id);
   const [muting, setMuting] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -131,7 +133,9 @@ function GroupPage() {
   }, [id, currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [groupsRead, setGroupsRead] = useState(false);
   useEffect(() => { if (currentUserId) void actions.loadFeedGroups().finally(() => setGroupsRead(true)); }, [currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (!group && groupsRead) void readCard(); }, [group, groupsRead, readCard]);
+  // Someone else's group, as your own read a moment ago say: its card is asked for beside them, not after them.
+  const known = feedGroupsOn === true;
+  useEffect(() => { if (!group && (groupsRead || known)) void readCard(); }, [!group, groupsRead || known, readCard]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const byId = new Map(users.map((u) => [u.id, u]));
   // Never put in the group's chat by joining the group: they tap Join chat themselves.
@@ -178,21 +182,32 @@ function GroupPage() {
     try { const chatId = await actions.openGroupChat(id, teen); router.push(`/messages/${chatId}`); } catch (e) { setNote(e instanceof Error ? e.message : 'That didn’t go through.'); } finally { setChatBusy(false); }
   };
   const setUpHit = () => router.push({ pathname: '/hit-request/new', params: { group: id, ...(chat ? { chat: chat.id } : null), ...((group?.members.length ?? 0) > 3 ? { format: 'doubles' } : null) } });
-  const join = () => act(async () => {
-    const out = await actions.joinFeedGroup(id);
-    if (out === 'requested') {
-      // As the group is now: somebody can have come into an empty one since this page read it (sweep Dec 30).
-      const now = await actions.feedGroupCard(id).catch(() => undefined);
-      if (now !== undefined) setCard(now);
-      const none = now === undefined ? empty : now?.memberCount === 0;
-      setAskedEmpty(none);
-      setNote(none ? 'Asked. Nobody is in this group right now to say yes.' : 'Asked. The admin will say yes or no.');
-    }
-  });
+  const askedNow = (out: string) => {
+    if (out !== 'requested') return;
+    const words = (none: boolean) => (none ? 'Asked. Nobody is in this group right now to say yes.' : 'Asked. The admin will say yes or no.');
+    const said = words(empty);
+    setAskedEmpty(empty);
+    setNote(said);
+    // As the group is now: somebody can have come into an empty one since this page read it (sweep Dec 30).
+    void actions.feedGroupCard(id).then((now) => {
+      setCard(now);
+      setAskedEmpty(now?.memberCount === 0);
+      setNote((was) => (was === said ? words(now?.memberCount === 0) : was));
+    }, () => undefined);
+  };
+  const join = () => {
+    // One that asks first says so on the tap (joinFeedGroup), so nothing here waits for it; an open one is in once the server says so.
+    if (!card?.ask) { void act(async () => askedNow(await actions.joinFeedGroup(id))); return; }
+    setNote(null);
+    void actions.joinFeedGroup(id, card).then(askedNow, (e: unknown) => setNote(e instanceof Error ? e.message : 'That didn’t go through.'));
+  };
+  // An admin's yes or no: the row goes on the tap, so nothing greys while it is sent, and the next one can be answered at once.
   // A yes to someone who has taken their ask back lets nobody in: said, or the row just went as if it had (sweep Dec 29).
-  const approve = async (who: string, first: string) => {
-    if (await actions.answerFeedGroupRequest(id, who, true)) return;
-    showToast({ title: `${first === 'them' ? 'They aren’t' : `${first} isn’t`} asking to join anymore`, body: 'Nobody was let in.', icon: 'people-outline' });
+  const answerAsk = (who: string, accept: boolean, first: string) => {
+    setNote(null);
+    void actions.answerFeedGroupRequest(id, who, accept).then((done) => {
+      if (!done) showToast({ title: `${first === 'them' ? 'They aren’t' : `${first} isn’t`} asking to join anymore`, body: 'Nobody was let in.', icon: 'people-outline' });
+    }, (e: unknown) => setNote(e instanceof Error ? e.message : 'That didn’t go through.'));
   };
   // Join or Not now on an invite: the same answer as in Groups and Notifications.
   const answerInvite = (accept: boolean) => act(async () => {
@@ -200,7 +215,9 @@ function GroupPage() {
     if (!out.ok) throw new Error(out.error);
     if (out.outcome === 'requested') setNote('Sent to the admins. You were taken out of this group, so an admin lets you back in.');
     toastForJoin(out.outcome, invite?.name ?? card?.name ?? 'the group');
-    await readCard();
+    // In: the page opens out once the group and its people are here. Otherwise, how it stands with you now.
+    if (out.outcome === 'joined' || out.outcome === 'already') await actions.loadFeedGroups();
+    else await readCard();
   });
   const inFront = useStillInFront();
   // The last one in it is told what becomes of the group: whoever joins an empty one first runs it. ("May": an older server
@@ -399,7 +416,8 @@ function GroupPage() {
           <NextHit hit={nextHit} chatId={chat?.id} />
         </>
       ) : null}
-      {group ? (
+      {/* On the website, what is further down comes just after the page is on screen (useGoes). */}
+      {group && whole ? (
         <>
           <View style={styles.sectionRow}>
             <Text accessibilityRole="header" style={styles.section}>Photos and clips</Text>
@@ -432,7 +450,7 @@ function GroupPage() {
       ) : null}
 
       {/* An answered request folds away and the rows under it glide up; the last one takes the block with it (sweep Dec 15). */}
-      <Fold open={!!group && admin && group.requests.length > 0}>
+      {whole ? <Fold open={!!group && admin && group.requests.length > 0}>
       {group ? (
         <>
           <Text style={styles.section}>Asking to join · {group.requests.length}</Text>
@@ -450,11 +468,11 @@ function GroupPage() {
                     </View>
                   </Pressable>
                   <View style={styles.rowEnd}>
-                    <Pressable accessibilityRole="button" accessibilityLabel={`Decline ${first}`} hitSlop={PILL_SLOP} disabled={busy} onPress={() => act(() => actions.answerFeedGroupRequest(id, who, false))} style={({ pressed }) => [styles.pill, pressed && styles.pillPressed, busy && styles.off]}>
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Decline ${first}`} hitSlop={PILL_SLOP} disabled={busy} onPress={() => answerAsk(who, false, first)} style={({ pressed }) => [styles.pill, pressed && styles.pillPressed, busy && styles.off]}>
                       <WebHitLayer slop={PILL_SLOP} />
                       <Text style={styles.pillText}>Decline</Text>
                     </Pressable>
-                    <Pressable accessibilityRole="button" accessibilityLabel={`Approve ${first}`} hitSlop={PILL_SLOP} disabled={busy} onPress={() => act(() => approve(who, first))} style={({ pressed }) => [styles.pill, styles.pillYes, pressed && styles.pillPressed, busy && styles.off]}>
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Approve ${first}`} hitSlop={PILL_SLOP} disabled={busy} onPress={() => answerAsk(who, true, first)} style={({ pressed }) => [styles.pill, styles.pillYes, pressed && styles.pillPressed, busy && styles.off]}>
                       <WebHitLayer slop={PILL_SLOP} />
                       <Text style={[styles.pillText, styles.pillYesText]}>Approve</Text>
                     </Pressable>
@@ -465,9 +483,9 @@ function GroupPage() {
           </View>
         </>
       ) : null}
-      </Fold>
+      </Fold> : null}
 
-      <Fold open={!!group}>
+      {whole ? <Fold open={!!group}>
       {group ? (
         <>
           <Text accessibilityRole="header" style={styles.section}>Players · {group.members.length}</Text>
@@ -517,7 +535,7 @@ function GroupPage() {
 
         </>
       ) : null}
-      </Fold>
+      </Fold> : null}
       {visitor ? <View style={styles.visitBelow} /> : null}
       <MenuSheet visible={menuOpen} onClose={() => setMenuOpen(false)} title={title} items={[
         ...(admin ? [{ icon: 'create-outline' as const, label: 'Edit group', onPress: () => router.push({ pathname: '/group-form', params: { id } }) }] : []),

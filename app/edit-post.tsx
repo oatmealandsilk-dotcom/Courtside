@@ -179,8 +179,10 @@ export default function EditPost() {
   // The place picker opened over it while the words were being looked at: this Save waits for what is picked there, and goes
   // with it. It closed the picker in its place, and the place was lost (sweep Dec 30).
   const saveOnceBack = useOnceInFront(() => save());
+  // Saved: the sheet is on its way out, and a double tap's second one saves nothing again.
+  const saved = useRef(false);
   const save = () => {
-    if (!canSave || checking) return;
+    if (!canSave || checking || saved.current) return;
     setChecking(true);
     // Words CourtSide refuses (migration 117) are said here, and the sheet
     // stays open with what you wrote, to change and save again.
@@ -194,6 +196,7 @@ export default function EditPost() {
       }
       // Emptied meanwhile: it stays open, with Save greyed.
       if (!boxes.current.can) return;
+      saved.current = true;
       boxes.current.write();
       setCloseSignal((n) => n + 1);
     });

@@ -29,6 +29,9 @@ export function dropWords(where: string): void {
   kept.delete(where);
 }
 
+/** Whether any wait: the app starting again by itself would lose them (restartWouldLose). */
+export const keepsWords = (): boolean => kept.size > 0;
+
 export function forgetKeptWords(): void {
   kept.clear();
   whose = null;

@@ -54,7 +54,7 @@ import { useWeather } from '@/features/players/useWeather';
 import { show as showToast } from '@/lib/toast';
 import { useStillInFront } from '@/lib/goBack';
 import { confirmUnfollow } from '@/lib/confirm';
-import { useApp } from '@/store/AppContext';
+import { useApp, useReach } from '@/store/AppContext';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { curtainState, useStartMapHold } from '@/features/feed/warmup';
 import { useReducedMotion } from '@/lib/useReducedMotion';
@@ -627,6 +627,8 @@ export function NearbyMap(props: NearbyMapProps) {
   // in by your street address (Cary in Cary, never the big city next door), centred toward its middle within reach of you.
   // (The same `seen` as the held fix's: a town's late answer, its name or its middle, waits while the card is seen too.)
   const model = useMapModel(me, players, place.at, focusCourt, !expanded, focusHit, focusUser, focusSpot, place.locationOn, focusPlace, hint.current, { full: fullCard || v7On || !!aliveLook, seed: expanded ? props.growFrom?.courts : null, onTown: edge && MAP_ON_TOWN, ownTown: edge && MAP_OLD_MIDDLE, savedFirst: !!aliveLook, townOnly: !!aliveLook && !v7On, seen: () => frozen.current || ((cardUp || photoIn) && inViewNow()), onUserGone });
+  // Whether you can message the player whose card is open.
+  useReach(!!model.selected);
   // The Open hits chip is its cards (HitsSheet): put away (the x, a pull, the map tapped, Back), the map is on All again.
   const { filter: mapFilter, setFilter: setMapFilter } = model;
   useEffect(() => { if (mapFilter === 'hits' && !listOpen) setMapFilter('all'); }, [mapFilter, setMapFilter, listOpen]);

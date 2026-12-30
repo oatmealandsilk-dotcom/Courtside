@@ -16,7 +16,7 @@ import { ZoomableMedia, type HomeRect, type ZoomableMediaHandle } from '@/compon
 import { isLocalMedia } from '@/data/remote';
 import type { ChatPhoto } from '@/data/types';
 import { DemoPhoto } from '@/features/messages/DemoPhoto';
-import { isDemoPhoto, photoCacheKey, useChatPhotoSource } from '@/features/messages/chatPhotos';
+import { chatPhotoFailed, isDemoPhoto, photoCacheKey, useChatPhotoSource } from '@/features/messages/chatPhotos';
 import { show as showToast } from '@/lib/toast';
 import { PICTURE_BUTTON } from '@/lib/spoken';
 import { useStandsAside } from '@/lib/modalOpen';
@@ -71,6 +71,7 @@ export function ChatPhotoImage({ photo, fit = 'cover', recycleKey, instant = fal
       contentFit={fit}
       cachePolicy="memory-disk"
       transition={instant ? 0 : 140}
+      onError={() => chatPhotoFailed(photo.path)}
     />
   );
 }

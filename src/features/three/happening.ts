@@ -10,7 +10,7 @@ import { canSeeHitAt, openHits } from '@/features/hits/visible';
 import { useFindable } from '@/features/people/findable';
 import { isClip, isPublicPost } from '@/features/places/playedToday';
 import { duration } from '@/lib/format';
-import { useApp } from '@/store/AppContext';
+import { useApp, useReach } from '@/store/AppContext';
 
 /*
  * What is going on in CourtSide, for the page that waits on friends (Dec 25, owner: "live notifications of what’s
@@ -48,6 +48,7 @@ function postLine(p: Post, companions: string[]): Pick<Happening, 'did' | 'more'
 /** What happened today, newest first, or over the past week when today has too little. */
 export function useHappening(): { items: Happening[]; span: 'today' | 'week' } {
   const { posts, questions, hitRequests, users, blockedIds, mutedIds, followingIds, currentUserId, seeing, openness, agesOnProfiles, actions } = useApp();
+  useReach();
   const { findable } = useFindable();
   // At midnight what happened today begins again.
   const today = useToday();

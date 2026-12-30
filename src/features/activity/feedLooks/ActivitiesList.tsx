@@ -26,6 +26,7 @@ import { PostGap } from '@/features/posts/PostGap';
 import { postGapOn } from '@/features/posts/postGapLook';
 import { agoInWords, compactNumber, duration } from '@/lib/format';
 import { useActions, useApp, useBlockedIds, useSavedPostIds, useUsers } from '@/store/AppContext';
+import { byId } from '@/store/byId';
 import { useScoreLook } from '@/features/inspo/score';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
@@ -75,6 +76,7 @@ import { startPicture } from '@/features/feed/startPicture';
 import type { PaneMotion } from '@/components/ui/PaneScroller';
 import { linkState } from '@/lib/netSpeed';
 import { primeClip } from '@/features/feed/clipPrimer';
+import { CLIPS_TAKE_TURNS } from '@/features/feed/clipRoom';
 import { PRIME_LIMITS } from '@/features/feed/preloadMore';
 import { noteOpeningCached, openingCached } from '@/features/feed/quickStart';
 import { useCardWatch, type CardWatch } from './cardWatch';
@@ -778,7 +780,8 @@ export const PLAY_SHOWN = POST_VIDEOS_ON ? 50 : 70;
  * link or the phone's start-up moment); with no main card (none on screen yet: the first clip peeking in, or below the
  * screen), once the list has been at rest AHEAD_AFTER_MS, so the first clip reached starts at once too; and only on a
  * quick link (a player made ahead may fetch its whole file while it waits); on a slow or not yet measured link only its
- * opening is fetched into the cache (primeClip, about a second, then freed), as the Feed's reels are.
+ * opening is fetched into the cache (primeClip, about a second, then freed), as the Feed's reels are. In Chrome it is made
+ * on any link, and sooner: there it takes only what the one playing can spare (features/feed/clipRoom).
  */
 const INSTANT = INSTANT_VIDEO === 'on';
 export const PLAY_SETTLE_MS = INSTANT ? 100 : 200;
@@ -790,7 +793,7 @@ const PLAY_REST_SETTLE_MS = 120;
  */
 const PLAY_STILL_MS = 250;
 /** (INSTANT) The card ahead waits until the main card has been playing this long (with none, the list at rest this long). */
-const AHEAD_AFTER_MS = 800;
+const AHEAD_AFTER_MS = CLIPS_TAKE_TURNS ? 300 : 800;
 /** (INSTANT) A coast slower than this (points a second: its last creeping moments) may have a new player made under it. */
 const PLAY_MAKE_SPEED = 150;
 /** (INSTANT) How many rows past those on screen a clip may be and still have its player made ahead. */
@@ -1158,7 +1161,7 @@ function ScoreWho({ post }: { post: Post }) {
   if (!people) return null;
   const lead = people.list[0];
   const several = people.list.length > 1;
-  const face = users.find((u) => u.id === lead.id);
+  const face = byId(users).get(lead.id);
   const nameOf = shownName;
   const names = (side: CourtSide) => side.list.map((w, i) => (
     <Text key={w.id}>
@@ -2368,16 +2371,15 @@ export interface GalleryEmpty { icon?: React.ComponentProps<typeof Ionicons>['na
  */
 function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, start, inPage = false, everything = false, startAfterPicture = false, postsIn = false, fewFollowsFirst = false, picturesFirst = false, leadIn = true, leadPictureFirst = false, weekly = false, startLeaving = false, onStartGone, startCame, spaced = false, page = false, paging, empty, playsOnlyInFront = false, partsWidth: partsAsked }: GalleryFeedArgs) {
   const styles = useThemedStyles(styleDefinitions);
-  const app = useApp();
   const scoreFirst = useScoreLook();
-  const { users, currentUserId, followingIds, actions } = app;
+  const { users, currentUser, currentUserId, followingIds, actions, feed, isGuest, guestPostsFailed } = useApp();
   const usersById = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
   const following = useMemo(() => new Set(followingIds), [followingIds]);
   // A Follow on the cards of people you don't follow (discoverPeople's CARD_FOLLOW, admins first), never on a person's
   // own posts page (their Follow is on their profile, a tap away). Whom you have asked to follow (a private account), and
   // who is blocked either way (the lists leave them out already; never a Follow for them should one slip through).
-  const cardFollow = discoverPeopleFor(!!app.currentUser?.isAdmin).cardFollow && !page;
-  const { followRequests, blockedIds, blockedMeIds } = app;
+  const cardFollow = discoverPeopleFor(!!currentUser?.isAdmin).cardFollow && !page;
+  const { followRequests, blockedIds, blockedMeIds } = useApp();
   const askedIds = useMemo(() => new Set(followRequests.filter((r) => r.fromId === currentUserId).map((r) => r.toId)), [followRequests, currentUserId]);
   const blockedEither = useMemo(() => new Set([...blockedIds, ...blockedMeIds]), [blockedIds, blockedMeIds]);
   // `startAfterPicture` (headingTweaks 4A): the follow block after the first item with a picture, or after the 2nd as
@@ -2420,7 +2422,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   const oneBetween = spaced && rollup && !everything;
   const spacedSince = useRef<number | null>(null);
   const alone = useRef(new Set<string>());
-  const { more: feedMore, cursor: feedCursor } = app.feed;
+  const { more: feedMore, cursor: feedCursor } = feed;
   const { rows, head } = useMemo((): { rows: Row[]; head: number } => {
     let weeks: WeekFolds | null = null;
     // The sessions on rows of their own (a "who played" row, your own row) the reader has had on screen, or has passed:
@@ -2673,7 +2675,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   // the list's length, must not start another run) and a plain "Show older posts" row asks on a tap. The run's count
   // starts over only when the list grew, on that tap, or on a pull. The store saying it has no more is the end.
   // (`paging`: a page's own source of older posts instead, its `load` kept fresh in a ref.)
-  const pagedMore = paging ? paging.more : app.feed.more;
+  const pagedMore = paging ? paging.more : feed.more;
   const pagingRef = useRef(paging);
   pagingRef.current = paging;
   const moreRef = useRef(pagedMore);
@@ -3047,7 +3049,8 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
       // has been at rest that long (the first clip reached: peeking in at the foot of the screen, or just below it).
       const playingFor = id ? (shownAt.current.id === id ? Date.now() - shownAt.current.at : -1)
         : !was.id && level === 'rest' ? Date.now() - restAt.current : -1;
-      const aheadDue = playingFor >= AHEAD_AFTER_MS || (!id && !was.id && level === 'rest' && firstDue());
+      // (Where it takes only what the one playing can spare, features/feed/clipRoom: with none playing, at once.)
+      const aheadDue = playingFor >= AHEAD_AFTER_MS || (!id && !was.id && level === 'rest' && firstDue()) || (CLIPS_TAKE_TURNS && !id);
       if (aheadTimer.current) { clearTimeout(aheadTimer.current); aheadTimer.current = null; }
       if (want && !made(want) && !aheadDue && playingFor >= 0 && playingFor < AHEAD_AFTER_MS) {
         aheadTimer.current = setTimeout(() => { aheadTimer.current = null; settlePlay(); }, AHEAD_AFTER_MS - playingFor + 10);
@@ -3064,7 +3067,8 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
         const atTop = firstDue() && rowsRef.current[0]?.key === want;
         const link = linkState();
         // (Two players at most: while the one before is still in sight, this one's opening is only fetched.)
-        if (!(id && kept) && (link === 'quick' || (POST_VIDEOS_ON && link === 'unknown' && (atTop || primedQuick.current)))) ahead = want; else primeAhead(want);
+        // (On any link where a clip waiting takes only what the one playing can spare, features/feed/clipRoom.)
+        if (!(id && kept) && (CLIPS_TAKE_TURNS || link === 'quick' || (POST_VIDEOS_ON && link === 'unknown' && (atTop || primedQuick.current)))) ahead = want; else primeAhead(want);
       }
       // Flying or under a moving finger: the one already made ahead is kept (never let go mid-scroll for nothing).
       else if (!canMake && wasAhead && wasAhead !== id) ahead = wasAhead;
@@ -3248,7 +3252,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
         <StillComing />
       ) : empty ? (
         <EmptyState icon={empty.icon ?? 'images-outline'} title={empty.title} body={empty.body} />
-      ) : everything && app.isGuest && app.guestPostsFailed ? (
+      ) : everything && isGuest && guestPostsFailed ? (
         // A visitor whose posts never came (weak signal): said as that, with Discussions' own words, never as an empty community.
         <EmptyState icon="cloud-offline-outline" title="Couldn’t load posts" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { void actions.refresh(); } }} />
       ) : everything ? (
@@ -3267,7 +3271,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
         />
       )}
     </View>
-  ) : null), [unread, fromOthers, settled, showStart, styles, cardW, anyRows, inPage, rollup, everything, empty, app.isGuest, app.guestPostsFailed, actions]);
+  ) : null), [unread, fromOthers, settled, showStart, styles, cardW, anyRows, inPage, rollup, everything, empty, isGuest, guestPostsFailed, actions]);
   // One fixed height whatever it holds, so swapping spinner, button and words never changes the list's length.
   const end = useMemo(() => (
     <View style={styles.end}>

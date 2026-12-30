@@ -48,6 +48,7 @@ import { openRules } from '@/features/moderation/RemovedNote';
 import { useInstantsOn, withoutInstantRows } from '@/features/stories/instantsSwitch';
 import { lastWords } from '@/features/notifications/lastWord';
 import { useArrived } from '@/lib/useArrived';
+import { useGoes } from '@/lib/useGoes';
 import { useStillLoading } from '@/lib/useStillLoading';
 import { toastForJoin } from '@/features/groups/GroupInvitesSection';
 import { goTo } from '@/features/notifications/goTo';
@@ -269,6 +270,9 @@ const SECTIONS = ['New', 'Today', 'This week', 'This month', 'Earlier'];
 const CREW_FACES = 4;
 /** Rows drawn with the page, a screenful and a half; the rest once it has slid in (see useArrived). */
 const FIRST_ROWS = 18;
+/** Of those, the ones in the page's first go on the website (useGoes; a phone, which slides the whole page in, opens with the screen full), and the least room a row can take, for how many fill the screen. */
+const ROWS_AT_ONCE = 3;
+const SHORTEST_ROW = 64;
 
 /**
  * The server writes a session's length the long way ("1 hr 24 min · from
@@ -587,12 +591,14 @@ function NotificationsBody() {
     await holdGlide();
     const tag = sessionTags.find((t) => t.id === tagId);
     try {
-      await actions.respondSessionTag(tagId, accept);
+      const asked = actions.respondSessionTag(tagId, accept);
+      // Its row has its answer already (the action shows it at once): the next one can be tapped while this is sent.
+      setAnswering(null);
+      await asked;
       showToast(accept ? { title: 'Tag accepted', body: 'It’s in your sessions too.', icon: 'checkmark-circle-outline', href: tag ? popUp.tagAccepted(tag, true) : popUp.sessionsLogged() } : { title: 'Tag declined', body: 'Your name stays off their posts.', icon: 'close-circle-outline' });
     } catch (e) {
       showToast({ title: 'That didn’t go through', body: e instanceof Error ? e.message : undefined, icon: 'alert-circle-outline' });
     }
-    setAnswering(null);
     releaseGlide();
   };
   // Join / Not now on an invite to a group, while it is still open (migration 181).
@@ -602,8 +608,11 @@ function NotificationsBody() {
     if (answeringInvite) return;
     setAnsweringInvite({ id: groupId, accept });
     await holdGlide();
-    const out = await actions.answerFeedGroupInvite(groupId, accept);
-    setAnsweringInvite(null);
+    const sent = actions.answerFeedGroupInvite(groupId, accept);
+    // Not now is done on the tap; only Join waits for the server's word.
+    if (!accept) setAnsweringInvite(null);
+    const out = await sent;
+    if (accept) setAnsweringInvite(null);
     releaseGlide();
     if (out.ok) toastForJoin(out.outcome, name, groupId);
     else showToast({ title: out.error, icon: out.word === 'group_limit' ? 'people-outline' : 'alert-circle-outline', long: out.word === 'group_limit' });
@@ -887,7 +896,9 @@ function NotificationsBody() {
   // Rows whose preview and time no longer fit the preview's lines together (FitsWithTime): their time has its own line.
   const [cutTimes, setCutTimes] = useState<Record<string, boolean>>({});
   const noteTimeFit = (key: string, fits: boolean) => setCutTimes((was) => (!!was[key] === !fits ? was : { ...was, [key]: !fits }));
-  const shownGroups = arrived ? groups : groups.slice(0, FIRST_ROWS);
+  const goes = useGoes();
+  const { height: screenHeight } = useWindowDimensions();
+  const shownGroups = arrived ? groups : groups.slice(0, goes || Platform.OS !== 'web' ? Math.min(FIRST_ROWS, Math.ceil(screenHeight / SHORTEST_ROW)) : ROWS_AT_ONCE);
   // The app opens with the newest FIRST_NOTES of the month: past those, older ones come a page a tap.
   const [olderEnded, setOlderEnded] = useState(false);
   const [olderBusy, setOlderBusy] = useState(false);

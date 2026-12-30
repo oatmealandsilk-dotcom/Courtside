@@ -45,6 +45,7 @@ import { highlightParts, matchCourts, matchPeople, matchPosts, matchThreads, par
 import { readRecents, withRecent, withoutRecent, writeRecents, type Recent } from '@/features/search/recents';
 import { relativeTime } from '@/lib/format';
 import { goBack } from '@/lib/goBack';
+import { useGoes } from '@/lib/useGoes';
 import { KEYBOARD_ROOM, useKeyboardRoom } from '@/lib/keyboardRoom';
 import { LAYOUT, useResponsive } from '@/lib/useResponsive';
 import { useStillLoading } from '@/lib/useStillLoading';
@@ -102,7 +103,7 @@ export default function Search() {
   const keyboardRoom = useKeyboardRoom();
   const { isPhone, width: windowWidth } = useResponsive();
   const barInset = useBarInset();
-  const { posts, questions, users, coaches, currentUserId, followingIds, followEdges, blockedIds, mutedIds, detectedLocation, detectedCoords, snapshotShown, actions } = useApp();
+  const { posts, questions, users, coaches, currentUserId, followingIds, followEdges, blockedIds, mutedIds, detectedLocation, detectedCoords, snapshotShown, restComing, actions } = useApp();
   // People you know first, before you type (inspo/searchfirst.ts; off: exactly today).
   const searchFirst = useSearchFirstLook();
   const params = useLocalSearchParams<{ q?: string; scope?: string; find?: string }>();
@@ -238,7 +239,10 @@ export default function Search() {
   // hidden person never flashes.
   const { memory: knownMemory, hide: hideKnown } = usePymkMemory(searchFirst ? currentUserId : null);
   // Recent, the people and this week's tags come as one: drawn as each was read, the tags dropped down the page.
-  const told = recentsRead && !!knownMemory && (!stillLoading || snapshotShown);
+  // The box is on screen first, and they just after it (useGoes): read in no time, they were built in the tap itself.
+  // (Not on the first part of a first load alone, `restComing`: most of the players are still on their way then.)
+  const shown = useGoes() > 0;
+  const told = shown && recentsRead && !!knownMemory && (!stillLoading || (snapshotShown && !restComing));
   const [allKnown, setAllKnown] = useState(false);
   const knownAll = useMemo(() => {
     if (!searchFirst || !knownMemory || !currentUserId) return [];
@@ -387,6 +391,10 @@ export default function Search() {
 
   /* ---------------------------------- Actions --------------------------------- */
   const openPerson = (user: User) => { save({ kind: 'user', key: user.id, text: user.name }); router.push(`/user/${user.id}`); };
+  // The same one each time, so a player you may know is not drawn again as the page's own words and courts come in.
+  const openNow = useRef(openPerson);
+  openNow.current = openPerson;
+  const openKnown = useCallback((user: User) => openNow.current(user), []);
   const openThread = (question: Question) => { save({ kind: 'thread', key: question.id, text: question.title }); router.push(`/question/${question.id}`); };
   const openCourt = (court: Court) => {
     const name = labelOf(court);
@@ -564,7 +572,7 @@ export default function Search() {
             </View>
           </Pressable>
         ) : null}
-        {recentsRead ? (
+        {recentsRead && shown ? (
           <>
             <Fold open={!!undo} together={recentsTogether}>
               <View style={recentsAir}>
@@ -602,7 +610,7 @@ export default function Search() {
               <View style={styles.gapAbove}>
                 {head('Players you may know', findPage ? seePlayers : !allKnown && knownAll.length > known.length ? () => setAllKnown(true) : undefined)}
                 <FoldList items={known} keyOf={(k) => k.user.id} render={(k, i) => (
-                  <KnownRow user={k.user} line={k.line} followsYou={k.followsYou} first={i === 0} onPress={() => openPerson(k.user)} onFollowed={noteFollowed} onHide={hideKnown} />
+                  <KnownRow user={k.user} line={k.line} followsYou={k.followsYou} first={i === 0} onPress={openKnown} onFollowed={noteFollowed} onHide={hideKnown} />
                 )} />
               </View>
             ) : null}

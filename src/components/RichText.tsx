@@ -4,6 +4,7 @@ import { Platform, Text, type StyleProp, type TextProps, type TextStyle } from '
 import { router } from 'expo-router';
 
 import { useMyId, useUsers } from '@/store/AppContext';
+import { byHandle } from '@/store/byId';
 import { domainOf, openLink, pageInApp, splitLinks } from '@/lib/links';
 import { nameMayStart } from '@/lib/mentions';
 import { colors, font } from '@/theme';
@@ -55,7 +56,7 @@ export function RichText({ children, mentionStyle, hashtagStyle, links, after, m
         return <Text key={`${key}-${i}-${part}`} accessibilityRole="link" style={hashtagStyle} maxFontSizeMultiplier={maxFontSizeMultiplier} suppressHighlighting onPress={(event) => { event.stopPropagation(); router.push({ pathname: '/search', params: { q: part } }); }}>{part}</Text>;
       }
       // What stands right before it: the plain words, or the name or tag it follows with nothing between.
-      const user = nameMayStart(parts[i - 1] || parts[i - 2] || '') ? users.find((u) => u.handle.toLowerCase() === part.slice(1).toLowerCase()) : undefined;
+      const user = nameMayStart(parts[i - 1] || parts[i - 2] || '') ? byHandle(users).get(part.slice(1).toLowerCase()) : undefined;
       if (!user) return part;
       return <Mention key={`${key}-${i}-${part}`} label={part} name={user.name} mentionStyle={mentionStyle} cap={maxFontSizeMultiplier} onPress={() => openPlayer(user.id, currentUserId)} />;
     });

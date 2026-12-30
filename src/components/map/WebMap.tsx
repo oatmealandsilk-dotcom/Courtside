@@ -34,7 +34,7 @@ import { useOpenClock } from '@/features/players/useOpenClock';
 import { show as showToast } from '@/lib/toast';
 import { confirmUnfollow } from '@/lib/confirm';
 import { useBrowserBack, useStillInFront } from '@/lib/goBack';
-import { useApp } from '@/store/AppContext';
+import { useApp, useReach } from '@/store/AppContext';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { levelBadge } from '@/lib/badges';
 import { useWeather } from '@/features/players/useWeather';
@@ -319,6 +319,8 @@ export function NearbyMap(props: NearbyMapProps) {
   const hint = useRef<CardHint | null>(null);
   if (!expanded && !cardShown && !photoIn) hint.current = cardHint(me.id);
   const model = useMapModel(me, players, place.at, focusCourt, !expanded, focusHit, focusUser, focusSpot, place.locationOn, focusPlace, hint.current, { full: fullCard, seed: expanded ? props.growFrom?.courts : null, onUserGone });
+  // Whether you can message the player whose card is open.
+  useReach(!!model.selected);
   // The Open hits chip is its cards (HitsSheet): put away (the x, a pull, the map tapped, Back), the map is on All again.
   const { filter: mapFilter, setFilter: setMapFilter } = model;
   useEffect(() => { if (mapFilter === 'hits' && !listOpen) setMapFilter('all'); }, [mapFilter, setMapFilter, listOpen]);

@@ -27,6 +27,7 @@ import { tipWaiting, useTip } from '@/features/tips/tips';
 import { isChatOf, openOrReturn } from '@/lib/goBack';
 import { useOnScreen } from '@/lib/useOnScreen';
 import { useApp } from '@/store/AppContext';
+import { byId } from '@/store/byId';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { buttonShape, colors, font, lift, spacing, typography } from '@/theme';
 import { LESS_AI_HITS, corner } from '@/theme/look';
@@ -60,19 +61,21 @@ export function HitCard({ hit, miles, tip, tipReady: listReady = false, tipAt, r
   const styles = useThemedStyles(styleDefinitions);
   const rested = usePaneRested(!!tip && restKey !== undefined, restKey);
   const tipReady = listReady && (restKey === undefined || rested);
-  const { users, conversations, currentUserId, currentUser, blockedIds, blockedMeIds, feedGroups, feedGroupsAsked, feedGroupsOn } = useApp();
+  const app = useApp();
+  const { users, currentUserId, currentUser, blockedIds, blockedMeIds, feedGroups, feedGroupsAsked, feedGroupsOn } = app;
   const cardRef = useRef<View>(null);
   const { busy, join } = useJoinHere(hit);
-  const author = users.find((u) => u.id === hit.authorId);
+  const author = byId(users).get(hit.authorId);
   const first = author?.name.split(' ')[0];
   const mine = hit.authorId === currentUserId;
-  // Your own hit's chat, while you are in it: you can leave the chat and the hit stays up.
-  const myChat = mine && !!hit.conversationId && conversations.some((c) => c.id === hit.conversationId);
+  // Your own hit's chat, while you are in it: you can leave the chat and the hit stays up. (Your chats are looked at for
+  // a hit of yours alone, so nobody else's card is drawn again with every message.)
+  const myChat = mine && !!hit.conversationId && app.conversations.some((c) => c.id === hit.conversationId);
   const played = hitPlayed(hit);
   const inIt = !!currentUserId && hit.joinedIds.includes(currentUserId);
   // Never someone blocked either way (Oct 27 audit #4; the server leaves them out too, migration 191). You first.
   const joined = hit.joinedIds.filter((id) => !blockedIds.includes(id) && !blockedMeIds.includes(id))
-    .map((id) => users.find((u) => u.id === id)).filter((u): u is NonNullable<typeof u> => !!u)
+    .map((id) => byId(users).get(id)).filter((u): u is NonNullable<typeof u> => !!u)
     .sort((a, b) => (a.id === currentUserId ? -1 : b.id === currentUserId ? 1 : 0));
   const full = spotsFor(hit, currentUserId) === 0;
   // Full, and neither yours nor one you are in: nothing to do here but look, so it reads that way.

@@ -16,7 +16,7 @@ import * as haptics from '@/lib/haptics';
 import { shareLink } from '@/lib/shareLink';
 import { show as showToast } from '@/lib/toast';
 import { copyLink, shareOutside } from '@/lib/shareOutside';
-import { useApp } from '@/store/AppContext';
+import { useApp, useReach } from '@/store/AppContext';
 import { colors, font, radius, spacing, typography, buttonShape } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { corner } from '@/theme/look';
@@ -78,6 +78,7 @@ export function InvitePeople({ groupId, groupName, picked, onPicked }: {
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const { users, followingIds, followEdges, blockedIds, conversations, currentUserId, currentUser, feedGroups, feedGroupInvitesLive, feedGroupSentInvites, actions } = useApp();
+  useReach();
   const [query, setQuery] = useState('');
   const [note, setNote] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);

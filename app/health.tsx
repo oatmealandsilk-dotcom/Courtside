@@ -113,11 +113,10 @@ const foodCardCovers = (i: Integration) => (i.provider === 'cronometer' || i.pro
 export default function Health() {
   const styles = useThemedStyles(styleDefinitions);
   const monthLook = useMonthLook();
-  const app = useApp();
-  const { healthHistory, actions, currentUserId } = app;
+  const { healthHistory, actions, currentUserId, currentUser, ready, healthIsReal, autoLogSharing, prefs, integrations: held } = useApp();
   // Your numbers and trackers come down by their own request, after the rest of the account. Until it has answered (or
   // 6 seconds have passed: it may never), the wheel: the page used to say "Connect a tracker", then push it all down 500 px.
-  const answered = app.ready && (!currentUserId || isDemo(currentUserId) || !!app.healthIsReal);
+  const answered = ready && (!currentUserId || isDemo(currentUserId) || !!healthIsReal);
   const [waitedOut, setWaitedOut] = useState(false);
   useEffect(() => {
     if (answered) return undefined;
@@ -127,12 +126,12 @@ export default function Health() {
   // Who sees the tennis that logs itself (migration 193), said before a source connects. Apple Health's sheet never
   // chooses it (Apple's 5.1.3: not chosen yet, "only you until you choose", asked on "Tennis logged" or in Settings);
   // WHOOP's says friends will see them, and its Turn on saves that when nothing was chosen.
-  const seenBy = shownTo(app.autoLogSharing, null, app.currentUser);
-  const sharing = consentLine(seenBy, app.currentUser, app.autoLogSharing);
-  const sharingApple = consentLine(onConnect(app.autoLogSharing, 'apple-health', app.currentUser), app.currentUser, app.autoLogSharing);
-  const sharingWhoop = consentLine(onConnect(app.autoLogSharing, 'whoop', app.currentUser), app.currentUser, app.autoLogSharing);
+  const seenBy = shownTo(autoLogSharing, null, currentUser);
+  const sharing = consentLine(seenBy, currentUser, autoLogSharing);
+  const sharingApple = consentLine(onConnect(autoLogSharing, 'apple-health', currentUser), currentUser, autoLogSharing);
+  const sharingWhoop = consentLine(onConnect(autoLogSharing, 'whoop', currentUser), currentUser, autoLogSharing);
   // Every source always has a row: the catalog, with this account's connections laid over it.
-  const integrations = withCatalog(app.integrations);
+  const integrations = withCatalog(held);
   // Food apps the Food card does not already cover (see foodCardCovers).
   const foodRows = integrations.filter((i) => !TRACKER_ROWS.includes(i.provider) && ABOUT[i.provider] && !foodCardCovers(i));
   const [busy, setBusy] = useState<string | null>(null);
@@ -168,7 +167,7 @@ export default function Health() {
   const garminDirect = open('garmin') || !!integrations.find((i) => i.provider === 'garmin')?.connected;
   // The phone's own "Workout detected" alert (from build 15, features/health/workoutWatch): the card
   // says so only when it will come (this build has it, Settings' alert switch is on, and the phone allows alerts).
-  const pushActivity = app.prefs.pushActivity;
+  const pushActivity = prefs.pushActivity;
   const [alertsOn, setAlertsOn] = useState(false);
   useEffect(() => {
     let stale = false;
@@ -210,7 +209,7 @@ export default function Health() {
       else if (what === 'workouts') { if (provider === 'apple-health' || provider === 'whoop') await actions.turnOnTennis(provider, { workouts: true }); }
       else if (provider === 'apple-health' || provider === 'whoop' || isTracker(provider)) await (what === 'tennis' ? actions.turnOnTennis(provider, { workouts: workouts(provider) }) : actions.turnOffTennis(provider));
       // Turned on after being told friends will see the tennis that logs itself (WHOOP only): a choice never made is saved as that.
-      if (told && savesOnConnect(app.autoLogSharing, provider)) void actions.setAutoLogSharing('mutuals');
+      if (told && savesOnConnect(autoLogSharing, provider)) void actions.setAutoLogSharing('mutuals');
     } catch (err) {
       // What failed, in its own words: a failed Sync never says "Could not connect".
       const was = integrations.find((i) => i.provider === provider)?.connected;
@@ -261,7 +260,7 @@ export default function Health() {
     ? confirm({
       title: 'Disconnect WHOOP?',
       // With its switches off the server keeps the numbers it has; not heard about them yet, it says what may go (sweep Dec 30: it asked nothing then).
-      message: !(flags.whoop || flags.workoutsWhoop) ? `Nothing new comes from it until you connect it again. The numbers it already sent ${knownTennisFlags(app.currentUserId) ? 'stay' : 'may be removed'}.` : `Its numbers and ${integrations.find((i) => i.provider === 'whoop')?.readsAllWorkouts && flags.workoutsWhoop ? 'workouts' : 'tennis sessions'} are removed from CourtSide. Connecting again brings back only the last week.${trackerPostsGo('whoop')}`,
+      message: !(flags.whoop || flags.workoutsWhoop) ? `Nothing new comes from it until you connect it again. The numbers it already sent ${knownTennisFlags(currentUserId) ? 'stay' : 'may be removed'}.` : `Its numbers and ${integrations.find((i) => i.provider === 'whoop')?.readsAllWorkouts && flags.workoutsWhoop ? 'workouts' : 'tennis sessions'} are removed from CourtSide. Connecting again brings back only the last week.${trackerPostsGo('whoop')}`,
       confirmLabel: 'Disconnect',
       destructive: true,
       onConfirm: () => run('whoop', 'toggle'),
@@ -433,7 +432,7 @@ export default function Health() {
     );
   };
 
-  const limits = monthLook.mine && app.currentUser ? <Limits user={app.currentUser} /> : null;
+  const limits = monthLook.mine && currentUser ? <Limits user={currentUser} /> : null;
 
   if (!answered && !waitedOut) return <Screen title="Health" compactTitle onBack={() => goBack()}><StillComing /></Screen>;
 

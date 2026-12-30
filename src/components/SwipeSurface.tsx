@@ -1,4 +1,5 @@
 import React, { startTransition, useEffect, useMemo, useState } from 'react';
+import type { KeptPage } from '@/features/navigation/keptTabs';
 import { View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
@@ -88,6 +89,8 @@ export function SwipeSurface({ children, onSwipe, onCommit, onDragTo, onProgress
    * that way finds it ready (see useWarmPreview). Undefined: built as the drag starts, as before.
    */
   warm?: 1 | -1;
+  /** The browser's only (SwipeSurface.web.tsx): the phone's tabs lie side by side in one row, so a swipe always moves the tab itself. */
+  keptBeside?: (direction: 1 | -1) => KeptPage | null;
 }) {
   const { isPhone } = useResponsive();
   const enabled = requestedEnabled && isPhone;

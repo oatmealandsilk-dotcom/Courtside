@@ -6,6 +6,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import type { GroupLook } from '@/data/types';
 import { groupIcon, tileColors } from '@/features/groups/look';
 import { firstSign } from '@/lib/format';
+import { faceAt } from '@/lib/smallCover';
 import { colors, font } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale } from '@/theme/textScale';
@@ -47,7 +48,7 @@ export function GroupTile({ name, size = 48, look, picture = false }: { name: st
   if (look?.photoUrl) {
     return (
       <View accessible={false} importantForAccessibility="no-hide-descendants" style={[styles.tile, styles.photoTile, box]}>
-        <ExpoImage source={{ uri: look.photoUrl }} contentFit="cover" recyclingKey={look.photoUrl} transition={120} style={StyleSheet.absoluteFill} />
+        <ExpoImage source={{ uri: faceAt(look.photoUrl, size) }} contentFit="cover" recyclingKey={look.photoUrl} transition={120} style={StyleSheet.absoluteFill} />
       </View>
     );
   }

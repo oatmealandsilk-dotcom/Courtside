@@ -29,6 +29,7 @@ import { fromKey } from '@/lib/fromKey';
 import { dropWords, keepWords, wordsFor } from '@/lib/keptWords';
 import { useRevealOnFocus } from '@/lib/keyboardScroll';
 import { useApp } from '@/store/AppContext';
+import { byId } from '@/store/byId';
 import type { Answer } from '@/data/types';
 import { listedAnswers } from '@/features/hiddenWords/hiddenWords';
 import { colors, font, radius, spacing, typography } from '@/theme';
@@ -82,7 +83,7 @@ export function ThreadReply({ answer, thread, askerId, depth = 0, preview = fals
   const post = () => {
     if (!canSend) return;
     // A guest keeps their words: join first (guest mode), nothing is cleared.
-    if (isGuest) { openJoinSheet('reply', { who: users.find(user => user.id === answer.authorId)?.name }); return; }
+    if (isGuest) { openJoinSheet('reply', { who: byId(users).get(answer.authorId)?.name }); return; }
     const text = draft.trim();
     const attached = media;
     dropWords(kept);
@@ -111,7 +112,7 @@ export function ThreadReply({ answer, thread, askerId, depth = 0, preview = fals
   const boxRef = useRef<View>(null);
   // A browser focuses the box as it first appears, before its onFocus is listened to, so the web brings it into view here.
   useEffect(() => { if (replying && Platform.OS === 'web') reveal(boxRef.current); }, [replying]);
-  const responder = users.find(user => user.id === answer.authorId);
+  const responder = byId(users).get(answer.authorId);
   // The reply a thread was opened at (a reported one, from Reports): it is scrolled to and lights up for a moment.
   const mark = useJumpTarget(answer.id);
   const streak = shownStreak(responder, currentUserId);
@@ -187,7 +188,7 @@ export function ThreadReply({ answer, thread, askerId, depth = 0, preview = fals
         {!preview && <View style={styles.replyActions}>
           <Press accessibilityRole="button" accessibilityLabel={`Collapse reply by ${name}`} onPress={()=>{ setCollapsed(true); setReplying(false); }} hitSlop={8} style={styles.collapse}>{children.length > 0 ? <View pointerEvents="none" style={styles.collapseMask}/> : null}<Ionicons name="remove-circle-outline" size={20} color={colors.textMuted}/></Press>
           <VoteControls item={answer} userId={currentUserId} onVote={direction => actions.voteAnswer(answer.id, direction)}/>
-          {answer.removed || closed ? null : <Press reach={false} accessibilityRole="button" accessibilityLabel={`Reply to ${responder?.name ?? 'player'}`} hitSlop={REPLY_SLOP} onPress={() => { if (isGuest) { openJoinSheet('reply', { who: users.find(user => user.id === answer.authorId)?.name }); return; } if (!canSend) setDraft((now) => wordsFor(currentUserId, kept)?.text ?? now); setReplying(true); }} style={styles.replyButton}>
+          {answer.removed || closed ? null : <Press reach={false} accessibilityRole="button" accessibilityLabel={`Reply to ${responder?.name ?? 'player'}`} hitSlop={REPLY_SLOP} onPress={() => { if (isGuest) { openJoinSheet('reply', { who: byId(users).get(answer.authorId)?.name }); return; } if (!canSend) setDraft((now) => wordsFor(currentUserId, kept)?.text ?? now); setReplying(true); }} style={styles.replyButton}>
             <WebHitLayer slop={REPLY_SLOP} />
             <Ionicons name="chatbubble-outline" size={16} color={colors.textMuted}/><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.time}>Reply</Text>
           </Press>}

@@ -8,6 +8,7 @@ import { SpreadComments } from '@/features/feed/SpreadComments';
 import type { Post } from '@/data/types';
 import { goBack } from '@/lib/goBack';
 import { useApp, useUsers } from '@/store/AppContext';
+import { byId } from '@/store/byId';
 import { colors, radius, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -29,7 +30,7 @@ export function PostSpreadPage({ post }: { post: Post }) {
   const { comments } = useApp();
   const { height } = useWindowDimensions();
   const wide = usePostWide();
-  const author = users.find((u) => u.id === post.authorId);
+  const author = byId(users).get(post.authorId);
   if (!author) return null;
   // Its count (beside the comment button) says it has some before the words of them have arrived.
   const any = post.commentIds.length > 0 || comments.some((c) => c.postId === post.id && !c.parentId && !c.removed && !c.hiddenByWords);

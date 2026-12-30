@@ -2,6 +2,7 @@ import type { HitRequest, User } from '@/data/types';
 import { hitShort } from '@/features/hits/format';
 import { isClosedCourt, type Court } from '@/features/players/courts';
 import { initials } from '@/lib/format';
+import { faceAt } from '@/lib/smallCover';
 import { quietTintFor } from '@/components/ui/Avatar';
 import { colors, withAlpha } from '@/theme';
 import { LESS_AI } from '@/theme/look';
@@ -40,7 +41,7 @@ const safePicture = (url?: string): string => {
 };
 
 const face = (user: User, size: number) => {
-  const picture = safePicture(user.avatarUrl);
+  const picture = safePicture(user.avatarUrl && faceAt(user.avatarUrl, size));
   const fill = picture ? `background-image:url('${picture}');background-size:cover;` : `background:${quietTintFor(user.avatarSeed)};`;
   return `<div style="width:${size}px;height:${size}px;border-radius:999px;${fill}color:${colors.text};${FONT};display:flex;align-items:center;justify-content:center">${picture ? '' : esc(initials(user.name))}</div>`;
 };
@@ -687,7 +688,7 @@ const SANS = '-apple-system,BlinkMacSystemFont,system-ui,sans-serif';
 
 /** A friend's face at a court: their picture, or their initials on their colour, in a rim of the page. */
 function friendDisc(user: User, px: number): string {
-  const picture = safePicture(user.avatarUrl);
+  const picture = safePicture(user.avatarUrl && faceAt(user.avatarUrl, px));
   const fill = picture ? `background-image:url('${picture}');background-size:cover;background-position:center;` : `background:${quietTintFor(user.avatarSeed)};`;
   return `<div style="width:${px}px;height:${px}px;border-radius:999px;box-sizing:border-box;border:2px solid ${colors.bg};${fill}color:${colors.text};font:700 ${Math.round(px * 0.36)}px ${SANS};letter-spacing:.2px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.26)">${picture ? '' : esc(initials(user.name))}</div>`;
 }

@@ -6,6 +6,7 @@ import { useHitsClock } from '@/features/hits/useHitsClock';
 import { canSeeHitAt, hitSpot, openHits } from '@/features/hits/visible';
 import { milesBetween } from '@/features/players/geo';
 import { useApp } from '@/store/AppContext';
+import { isoOrder } from '@/lib/isoOrder';
 
 /** An open hit at another court near this one, with how far it is from this court. */
 export interface HitNear { hit: HitRequest; spot: { id?: string; name: string; lat: number; lng: number }; miles: number }
@@ -29,6 +30,6 @@ export function useHitsNear(place: { id?: string; lat: number; lng: number } | n
       const miles = milesBetween(place, spot);
       if (miles <= reach) near.push({ hit, spot, miles });
     }
-    return near.sort((a, b) => Math.round(a.miles * 10) - Math.round(b.miles * 10) || a.hit.startsAt.localeCompare(b.hit.startsAt));
+    return near.sort((a, b) => Math.round(a.miles * 10) - Math.round(b.miles * 10) || isoOrder(a.hit.startsAt, b.hit.startsAt));
   }, [hitRequests, users, followingIds, currentUserId, blockedIds, mutedIds, seeing, clock, place?.id, place?.lat, place?.lng, reach]); // eslint-disable-line react-hooks/exhaustive-deps
 }

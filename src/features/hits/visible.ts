@@ -1,8 +1,10 @@
+import type { ById } from '@/store/byId';
 import type { HitRequest, User } from '@/data/types';
 import { sameCourt } from '@/features/places/court';
 import { isMapCourtId } from '@/features/places/courtName';
 import { isAnytime } from './anytime';
 import { hitReaches } from './audience';
+import { isoOrder } from '@/lib/isoOrder';
 
 /**
  * Open hits this close to you (25 km, the reach of hit matches) count as
@@ -25,7 +27,7 @@ export function openHits(hits: HitRequest[], { blockedIds, mutedIds, now = Date.
   const hidden = new Set([...blockedIds, ...mutedIds]);
   return hits
     .filter((h) => !h.cancelled && overAt(h) > now && !hidden.has(h.authorId))
-    .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+    .sort((a, b) => isoOrder(a.startsAt, b.startsAt));
 }
 
 /**
@@ -41,7 +43,7 @@ export function openHits(hits: HitRequest[], { blockedIds, mutedIds, now = Date.
  * people it reaches (hitReaches) until it opens; the database applies that
  * too since migration 76.
  */
-export function canSeeHitAt(hit: HitRequest, { usersById, followingIds, currentUserId, seeing }: { usersById: Map<string, User>; followingIds: string[] | Set<string>; currentUserId: string | null; seeing: (u: User) => boolean }): boolean {
+export function canSeeHitAt(hit: HitRequest, { usersById, followingIds, currentUserId, seeing }: { usersById: ById<User>; followingIds: string[] | Set<string>; currentUserId: string | null; seeing: (u: User) => boolean }): boolean {
   const author = usersById.get(hit.authorId);
   if (!author) return false;
   if (author.id === currentUserId) return true;

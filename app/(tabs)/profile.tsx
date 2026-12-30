@@ -5,7 +5,7 @@ import { DEFAULT_THEME, themeList, useTheme, useThemedStyles } from '@/theme/The
 import { ThemeTile } from '@/components/ThemeTile';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onSkippedSaved, readSkipped, type SetupStep } from '@/features/onboarding/setupProgress';
-import { Image, Modal, Platform, Pressable, Share, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from 'react-native';
+import { Image, Modal, Platform, Pressable, Share, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { router } from 'expo-router';
 import { GuestJoinCard } from '@/features/guest/GuestFindPlayers';
 import { GuestSignIn } from '@/features/guest/GuestSignIn';
@@ -100,9 +100,24 @@ function inSection(p: Post, section: string): boolean {
   return section === 'Clips' ? isClipPost(p) : section === 'Activity' ? !!p.session && hasSessionStats(p.session) : !sessionOnly(p);
 }
 
+/**
+ * How many you saved: as many as Saved lists, and no number until they are all here (`whole`). The app opens knowing your
+ * saves only among the newest posts and threads, and that was the number (5 for 120, until Saved had been opened; sweep
+ * Dec 29). A part of its own: it goes by everybody's posts, and the page around it is drawn again only for yours.
+ */
+function SavedNumber({ whole, style }: { whole: boolean; style: TextStyle }) {
+  const { posts, questions, saved } = useApp();
+  const count = useMemo(() => {
+    if (!whole) return 0;
+    const kept = new Set([...saved.postIds, ...saved.questionIds]);
+    return posts.filter((p) => kept.has(p.id) && !p.removed).length + questions.filter((q) => kept.has(q.id) && !q.removed).length;
+  }, [whole, saved, posts, questions]);
+  return count ? <Text maxFontSizeMultiplier={TextScale.CARD} style={style}>{count}</Text> : null;
+}
+
 function Profile({ previewSection }: { previewSection?: string } = {}) {
   const styles = useThemedStyles(styleDefinitions);
- const { currentUser: user, posts, questions, answers, saved, notifications, detectedActivities, currentUserId, savedAccounts, coaches, coachingRequests, coachQuestions, actions, feedGroups, feedGroupInvites, blockedIds, mutedIds, isGuest } = useApp();
+ const { currentUser: user, yourPosts: posts, questions, answers, notifications, detectedActivities, currentUserId, savedAccounts, coaches, coachingRequests, coachQuestions, actions, feedGroups, feedGroupInvites, blockedIds, mutedIds, isGuest } = useApp();
  // A coach's studio, first of your links: what is waiting there, or how far setup has got.
  const myCoach = coaches.find((c) => c.userId === currentUserId);
  const studio = myCoach ? studioLine(myCoach, coachingRequests, coachQuestions, currentUserId) : null;
@@ -116,7 +131,7 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  // Your own posts, however far back they go: the grid and the counts are
  // yours entirely, not just whichever of them the feed happens to hold.
  const loads = usePostsOf(user?.id);
- // And everything you saved, for the number on its row (savedCount, below).
+ // And everything you saved, for the number on its row (SavedNumber).
  const savedLoads = useSavedPosts();
  const { refresh } = actions;
  const { again } = loads;
@@ -209,13 +224,6 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  // Nothing about an Instant while they are hidden, as on the page (features/stories/instantsSwitch).
  const instantsOn = useInstantsOn();
  const unseen = unseenCount(withoutInstantRows(notifications.filter(n => n.userId === currentUserId && !blockedIds.includes(n.actorId)), instantsOn), detectedActivities) + (welcome.unread ? 1 : 0);
- // As many as Saved lists, and no number until they are all here: the app opens knowing your saves only among the newest
- // posts and threads, and that was the number (5 for 120, until Saved had been opened; sweep Dec 29).
- const savedCount = useMemo(() => {
-   if (savedLoads.state !== 'done') return 0;
-   const kept = new Set([...saved.postIds, ...saved.questionIds]);
-   return posts.filter((p) => kept.has(p.id) && !p.removed).length + questions.filter((q) => kept.has(q.id) && !q.removed).length;
- }, [savedLoads.state, saved, posts, questions]);
  const swipe = (direction: 1 | -1) => {
    const next = swipeDestination('/profile', tab, direction);
    if (!next) return;
@@ -341,10 +349,10 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
    {/* One grouped list, the way Settings reads, instead of three boxes. */}
    {plainRows ? <View style={styles.quietLinks}>
      {studio ? <Pressable accessibilityRole="link" accessibilityLabel={`Coach studio. ${studio.line}`} onPress={() => router.push('/coach-studio')} style={({ pressed }) => [styles.quietRow, pressed && styles.quietRowPressed]}><Ionicons name="ribbon-outline" size={20} color={colors.text}/><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Coach studio</Text>{studio.waiting ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{studio.waiting} waiting</Text> : studio.doneCount < 4 ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{studio.doneCount} of 4</Text> : null}<Ionicons name="chevron-forward" size={16} color={colors.textFaint}/></Pressable> : null}
-     <Pressable accessibilityRole="link" accessibilityLabel="Saved videos and discussions" onPress={() => router.push('/saved')} style={({ pressed }) => [styles.quietRow, pressed && styles.quietRowPressed]}><Ionicons name="bookmark-outline" size={20} color={colors.text}/><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Saved</Text>{savedCount ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{savedCount}</Text> : null}<Ionicons name="chevron-forward" size={16} color={colors.textFaint}/></Pressable>
+     <Pressable accessibilityRole="link" accessibilityLabel="Saved videos and discussions" onPress={() => router.push('/saved')} style={({ pressed }) => [styles.quietRow, pressed && styles.quietRowPressed]}><Ionicons name="bookmark-outline" size={20} color={colors.text}/><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Saved</Text><SavedNumber whole={savedLoads.state === 'done'} style={styles.linkValue}/><Ionicons name="chevron-forward" size={16} color={colors.textFaint}/></Pressable>
    </View> : <View style={[styles.links, PROFILE_POLISH && styles.linksPolished, between && styles.linksBetween, between === 'mid2' && styles.linksSoft]}>
      {studio ? <Pressable accessibilityRole="link" accessibilityLabel={`Coach studio. ${studio.line}`} onPress={() => router.push('/coach-studio')} style={({ pressed }) => [styles.linkRow, PROFILE_POLISH && styles.linkRowPolished, pressed && styles.linkPressed]}>{linkParts(styles, false, <Ionicons name="ribbon-outline" size={20} color={colors.brand}/>, <><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Coach studio</Text>{studio.waiting ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{studio.waiting} waiting</Text> : studio.doneCount < 4 ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{studio.doneCount} of 4</Text> : null}<Ionicons name="chevron-forward" size={16} color={colors.textFaint}/></>)}</Pressable> : null}
-     <Pressable accessibilityRole="link" accessibilityLabel="Saved videos and discussions" onPress={() => router.push('/saved')} style={({ pressed }) => [styles.linkRow, PROFILE_POLISH ? styles.linkRowPolished : studio && styles.linkLine, pressed && styles.linkPressed]}>{linkParts(styles, !!studio, <Ionicons name="bookmark-outline" size={20} color={colors.text}/>, <><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Saved</Text>{savedCount ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkValue}>{savedCount}</Text> : null}<Ionicons name="chevron-forward" size={16} color={colors.textFaint}/></>)}</Pressable>
+     <Pressable accessibilityRole="link" accessibilityLabel="Saved videos and discussions" onPress={() => router.push('/saved')} style={({ pressed }) => [styles.linkRow, PROFILE_POLISH ? styles.linkRowPolished : studio && styles.linkLine, pressed && styles.linkPressed]}>{linkParts(styles, !!studio, <Ionicons name="bookmark-outline" size={20} color={colors.text}/>, <><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.linkText}>Saved</Text><SavedNumber whole={savedLoads.state === 'done'} style={styles.linkValue}/><Ionicons name="chevron-forward" size={16} color={colors.textFaint}/></>)}</Pressable>
    </View>}
    {PROFILE_TABS_LOOK !== 'now'
      // The other looks for this row (Oct 25, owner: "This part could look better"), picked in src/features/profile/ProfileTabRow.tsx.
