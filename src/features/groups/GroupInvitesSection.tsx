@@ -87,7 +87,9 @@ export function GroupInvitesSection({ onOpen, hideManage = false, invites }: {
     if (accept) setAnswering({ id: inv.groupId, accept });
     setProblem(null);
     const out = await actions.answerFeedGroupInvite(inv.groupId, accept);
-    if (accept) setAnswering(null);
+    // In: its row folds away as it is, never offering Join again for that moment.
+    if (accept && out.ok) setTimeout(() => setAnswering((now) => (now?.id === inv.groupId ? null : now)), 400);
+    else if (accept) setAnswering(null);
     if (out.ok) { toastForJoin(out.outcome, inv.name, inv.groupId); return; }
     if (out.word === 'not_found') { showToast({ title: out.error, icon: 'alert-circle-outline' }); return; }
     setProblem({ id: inv.groupId, text: out.error, full: out.word === 'group_limit' });
