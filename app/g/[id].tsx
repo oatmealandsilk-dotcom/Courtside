@@ -14,6 +14,7 @@ import { WebHitLayer } from '@/components/WebHitLayer';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { MenuSheet } from '@/components/MenuSheet';
 import { Tappable } from '@/components/Tappable';
+import { TileCover } from '@/components/TileCover';
 import type { FeedGroupCard } from '@/data/types';
 import { INVITE_FULL, inviterName, toastForJoin } from '@/features/groups/GroupInvitesSection';
 import { GroupCover } from '@/features/groups/GroupCover';
@@ -30,7 +31,6 @@ import { canSeeHitAt } from '@/features/hits/visible';
 import { hoursWords, sum } from '@/features/practiceGroup/hours';
 import { weekLine } from '@/features/practiceGroup/practiceGroup';
 import { pictureOf, useMemories } from '@/features/practiceGroup/useMemories';
-import { Image as ExpoImage } from 'expo-image';
 import { GroupTile } from '@/features/groups/GroupTile';
 import { groupFailed } from '@/features/groups/groupFailed';
 import { openGroupFeed } from '@/features/groups/openGroupFeed';
@@ -399,7 +399,7 @@ function GroupPage() {
             </Pressable>
             {memories.slice(0, 12).map((p) => (
               <Pressable key={p.id} accessibilityRole={PICTURE_BUTTON} accessibilityLabel={`${p.videoUrl ? 'Clip' : 'Photo'} by ${byId.get(p.authorId)?.name ?? 'a player'}`} onPress={() => router.push({ pathname: '/group-memory', params: { group: id, id: p.id } })} style={({ pressed }) => [styles.photo, pressed && styles.pillPressed]}>
-                <ExpoImage source={{ uri: pictureOf(p) }} contentFit="cover" recyclingKey={p.id} transition={120} style={StyleSheet.absoluteFill} />
+                <TileCover uri={pictureOf(p)} contentFit="cover" recyclingKey={p.id} transition={120} style={StyleSheet.absoluteFill} />
                 {p.videoUrl ? <Ionicons name="play" size={16} color={colors.onMedia} style={styles.photoPlay} /> : null}
               </Pressable>
             ))}

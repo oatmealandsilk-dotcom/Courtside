@@ -36,6 +36,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import zlib from 'node:zlib';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Which look the website's Activities ships with (ACTIVITIES_LOOK_WEB in src/features/activity/feedLooks/activitiesLook.ts;
@@ -436,6 +437,20 @@ function buildDemo() {
   return dist;
 }
 
+/**
+ * What has to arrive before the first page can show, squeezed as the site sends it: the scripts index.html names. Every
+ * page but the first ones waits in a file of its own (src/features/navigation/webPages.tsx, Dec 29: the logo stayed 13
+ * seconds on a weak signal). An import from a first page can pull half the app back in without anyone noticing: this
+ * notices. 1,590 KB when it was written. If it is over, look at what the change made the tabs, sign-in or app/_layout
+ * import; raise the number only for something the first page really needs.
+ */
+const FIRST_DOWNLOAD_KB = 1800;
+function firstDownload(dist) {
+  const page = fs.readFileSync(path.join(dist, 'index.html'), 'utf8');
+  const files = [...page.matchAll(/<script[^>]+src="([^"]+\.js)"/g)].map((m) => path.join(dist, m[1]));
+  return Math.round(files.reduce((sum, file) => sum + zlib.gzipSync(fs.readFileSync(file)).length, 0) / 1024);
+}
+
 // ---------------------------------------------------------------------------
 // 2. Serve
 // ---------------------------------------------------------------------------
@@ -582,6 +597,9 @@ async function launchChrome() {
     '--autoplay-policy=no-user-gesture-required',
     '--password-store=basic',
     '--use-mock-keychain',
+    // The page's early "preconnect" (public/index.html) opens a line to the live server before any request is made, which
+    // the block below never sees: here its name leads nowhere.
+    '--host-resolver-rules=MAP *.courtsidebase.com ~NOTFOUND, MAP *.supabase.co ~NOTFOUND',
     `--window-size=${OPTS.width},${OPTS.height}`,
     ...(OPTS.headed ? [] : ['--headless=new']),
     // The map needs WebGL; with no graphics chip, Chrome only offers it in software when asked.
@@ -3655,6 +3673,8 @@ async function run() {
   watchForFreezes(); // from here on (the build above holds the script still on purpose)
   const chrome = await launchChrome();
   const results = [];
+  const download = firstDownload(dist);
+  console.log(`first download: ${download} KB (at most ${FIRST_DOWNLOAD_KB})`);
   let page;
   try {
     const { targetId } = await chrome.cdp.send('Target.createTarget', { url: 'about:blank' });
@@ -3693,6 +3713,7 @@ async function run() {
       await sleep(1000);
       const late = page.problems.slice(checked);
       if (late.length) results.push({ step: { name: 'after', title: 'After the last step' }, ok: false, ms: 0, error: 'an error after the last step', problems: late });
+      else if (download > FIRST_DOWNLOAD_KB) results.push({ step: { name: 'after', title: 'The first download' }, ok: false, ms: 0, error: `every step passed, but the first page now needs ${download} KB of script, over ${FIRST_DOWNLOAD_KB} (see FIRST_DOWNLOAD_KB in scripts/smoke.mjs)`, problems: [] });
     }
   } finally {
     await chrome.close();

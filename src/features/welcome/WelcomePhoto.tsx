@@ -1,6 +1,5 @@
 import React, { useEffect } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from 'react-native';
-import { Image } from 'expo-image';
 import { StatusBar } from 'expo-status-bar';
 import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BrandMark } from '@/components/BrandMark';
 import { InkButton, TextAction, plainFoot } from '@/components/plain/Plain';
 import type { OPENING_PHOTO } from '@/features/onboarding/ask/openingPhoto';
+import { OpeningPicture } from '@/features/welcome/OpeningPicture';
 import { barEdges } from '@/lib/barTint';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { colors, font, radius, spacing, wordmarkFont } from '@/theme';
@@ -81,7 +81,7 @@ function Photo({ photo, drawn, w, up, still }: { photo: Props['photo']; drawn: n
   return (
     <View style={[StyleSheet.absoluteFill, styles.clip, { backgroundColor: photo.ground }]} {...barEdges(photo.sky, photo.ground)} accessible accessibilityRole="image" accessibilityLabel={photo.says}>
       <Animated.View style={[StyleSheet.absoluteFill, styles.fromTop, move]}>
-        <Image source={photo.source} style={{ position: 'absolute', top: -(up ?? 0), left, width: across, height: drawn }} contentFit="cover" priority="high" />
+        <OpeningPicture photo={photo} top={-(up ?? 0)} left={left} across={across} drawn={drawn} />
       </Animated.View>
     </View>
   );
