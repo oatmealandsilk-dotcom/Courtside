@@ -110,7 +110,16 @@ function Studio({ coach }: { coach: Coach }) {
     </View>
   );
 
-  if (failed) return <Note title="Couldn’t load your lessons" line="Check your connection and try again." action={{ label: 'Try again', onPress: again }} />;
+  // What isn't about lessons is still there.
+  if (failed) {
+    return (
+      <View>
+        <Note title="Couldn’t load your lessons" line="Check your connection and try again." action={{ label: 'Try again', onPress: again }} />
+        {waiting}
+        <WayRow last title="Your page" line="What players read before they book you" onPress={() => router.push('/coach-page')} />
+      </View>
+    );
+  }
   if (!lessons) return <Waiting />;
   if (lessons !== 'off' && lessonSetup) return <StudioWeek key={coach.id} coach={coach} setup={lessonSetup} lessons={lessons} canList={setup.page} waiting={waiting} />;
   return <Start coach={coach} setup={setup} lessonsOn={lessons !== 'off'} questions={questions} waiting={waiting} />;

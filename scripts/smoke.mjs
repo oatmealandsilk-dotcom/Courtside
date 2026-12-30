@@ -1162,7 +1162,7 @@ const ASK_WORDS = JOIN_LOOK === 'plain'
 /** Guest mode shows nobody but public adults: none of the demo's teens, private or no-age players appear anywhere on the page. */
 async function guestShowsOnlyAdults(page) {
   const words = await page.eval('document.body.innerText');
-  const seen = ['Ella', 'Leo Tanaka', 'Tomás', 'Mira', 'June Park', 'Dev Sharma', 'Nadia', '@junevolley'].filter((n) => String(words).includes(n));
+  const seen = ['Ella', 'Leo Tanaka', 'Mira', 'June Park', 'Dev Sharma', 'Nadia', '@junevolley'].filter((n) => String(words).includes(n));
   if (seen.length) throw new Error(`a guest sees ${seen.join(', ')} (only public adults may show)`);
 }
 
@@ -1421,16 +1421,16 @@ const STEPS = [
   // adults' posts, threads and replies show: never Ella or Leo (teens, private), never Tomás, Mira,
   // June, Dev or Nadia (no age on file).
   // A thread link opened straight away, signed out (found in review, Oct 17): the guest's first
-  // page lands after the thread and used to wipe its replies. Marcus's reply must still be there
+  // page lands after the thread and used to wipe its replies. Tomás's reply must still be there
   // once that page is in (the demo's two delays, with room to spare).
   {
     name: 'guest-thread-link',
     title: 'Guest mode: a thread link, opened straight away',
     async run(page) {
       await page.goto('/question/q1');
-      await page.waitFor({ text: /^I made the switch at 4\.0/ }, 45000);
+      await page.waitFor({ text: /^Tomás/ }, 45000);
       await sleep(2500);
-      await page.waitFor({ text: /^I made the switch at 4\.0/ }, 2000);
+      await page.waitFor({ text: /^Tomás/ }, 2000);
       if (await page.find({ text: 'Join CourtSide to see this' })) throw new Error('the thread fell back to the locked card');
       await guestShowsOnlyAdults(page);
     },
@@ -1515,6 +1515,30 @@ const STEPS = [
       await page.waitFor({ label: FEED_LIKE }, 45000);
     },
   },
+  // A coach's link opened signed out (Dec 30): the open times to read, the ask at Book, and the picked time kept through it.
+  {
+    name: 'guest-lesson',
+    title: 'Guest mode: a coach’s open times, and Book asks to join',
+    async run(page) {
+      await page.goto('/coach/co-tomas');
+      await page.waitFor({ label: /^Book \w+, \w+ \d+ at / }, 45000);
+      await page.reveal({ label: /^Book \w+, \w+ \d+ at / });
+      await page.tap({ label: /^Book \w+, \w+ \d+ at / });
+      await page.waitFor({ text: 'Pick a day' });
+      if (await page.find({ text: 'It’s for my child' })) throw new Error('a guest sees the questions for the coach');
+      await page.tap({ label: /^Book it, / });
+    },
+    expect: [{ label: ASK_WORDS.join }, { label: 'Log in' }, { label: 'Close' }],
+    after: async (page) => {
+      await page.tap({ label: 'Log in' });
+      await page.waitUntil(() => page.call(() => location.pathname === '/sign-in'), 15000, 'Log in to open the sign-in page');
+      const back = await page.call(() => { try { return JSON.parse(localStorage.getItem('courtside-share-target') || 'null')?.href ?? null; } catch { return null; } });
+      if (!/^\/book-lesson\?coach=.+&start=.+&minutes=\d+&people=1$/.test(back ?? '')) throw new Error(`Log in did not remember the lesson time (remembered ${back ?? 'nothing'})`);
+      await page.call(() => { localStorage.removeItem('courtside-share-target'); });
+      await page.goto('/');
+      await page.waitFor({ label: FEED_LIKE }, 45000);
+    },
+  },
   // The plain letter over a clip's comments (review, Nov 28). Only while it is the look: X's prompt, rolled back, is as it was.
   ...(JOIN_LOOK === 'plain' ? [{
     name: 'guest-comments-ask',
@@ -1554,7 +1578,7 @@ const STEPS = [
         await page.tap({ text: 'Discussions' });
       }
       await page.tap({ text: /^Full poly at 4\.0/ });
-      await page.waitFor({ text: /^I made the switch at 4\.0/ }, 30000);
+      await page.waitFor({ text: /^Tomás/ }, 30000);
       await guestShowsOnlyAdults(page);
       await page.tap({ label: 'Reply to this thread' });
       await page.waitFor({ text: ASK_WORDS.reply });

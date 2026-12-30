@@ -16,7 +16,7 @@ import { barredWords } from './barred';
 import { Tile, Tiles, Title } from './look';
 import { dayKey, dayLong, dayWords, offerWords, sharedWords, timeIn } from './times';
 import { useLessonPage } from './useLessons';
-import { usualOffer } from './week';
+import { openOffer } from './week';
 
 /** The next open times on a coach's page. */
 const NEXT = 3;
@@ -31,7 +31,7 @@ export function LessonTimes({ coach, first, owner }: { coach: Coach; first: stri
   const { isGuest, currentUser } = useApp();
   const { page, failed, again } = useLessonPage(coach.id);
   if (failed) return <Note title="Couldn’t load the lesson times" line="Check your connection and try again." action={{ label: 'Try again', onPress: again }} />;
-  const offer = page ? usualOffer(page.offers) : undefined;
+  const offer = page ? openOffer(page.offers) : undefined;
   if (!page || !offer) return null;
 
   const next = offer.times.slice(0, NEXT);

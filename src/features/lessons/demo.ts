@@ -1,6 +1,7 @@
 import type { Coach, ID, Lesson, LessonPage, LessonSetup, OpenLesson } from '@/data/types';
 import { DEMO_PARK } from '@/data/mock/courts';
 import { addDays, dayKey, freeTimes, here, momentAt, weekdayOf } from './times';
+import { openOffer } from './week';
 
 /* Private lessons without a server: the demo's coaches teach at courts near its players, and you have one booked. */
 
@@ -65,7 +66,7 @@ export function demoOpen(coaches: Coach[], lessons: Lesson[], me: ID): OpenLesso
   const all = demoSetups();
   return coaches.filter((c) => c.userId !== me).flatMap((c) => {
     const page = demoPage(c.id, all[c.id], lessons);
-    const offer = page?.offers.find((o) => o.minutes === 60) ?? page?.offers[0];
+    const offer = page ? openOffer(page.offers) : undefined;
     return page && offer?.times.length ? [{ coachId: c.id, coachUserId: c.userId, place: page.place, tz: page.tz, minutes: offer.minutes, price: offer.price, next: offer.times.slice(0, 3) }] : [];
   }).sort((a, b) => a.next[0].localeCompare(b.next[0]));
 }

@@ -18,7 +18,7 @@ import { Band, BandHead, BigFigure, DayBars, Figures, FootBar, GlowFace, Tile, T
 import { PEOPLE_WORDS, addDays, byDay, dayDate, dayKey, dayLong, dayTop, dayWords, lengthWords, priceEach, priceWords, sizesOf, timeIn, totalFor, zoneNote } from '@/features/lessons/times';
 import { useLessonPage } from '@/features/lessons/useLessons';
 import { useMessage } from '@/features/lessons/useMessage';
-import { usualOffer } from '@/features/lessons/week';
+import { openOffer } from '@/features/lessons/week';
 import { formatMiles, milesBetween } from '@/features/players/geo';
 import { homeFor, homeIsKnown } from '@/features/players/positions';
 import { cutWords } from '@/lib/cutWords';
@@ -43,7 +43,7 @@ const TILE_WORDS: Record<LessonPeople, string> = { 1: 'Just me', 2: PEOPLE_WORDS
  * for their child here, with no name or age asked. A visitor sees the same and is asked to join at Book.
  */
 export default function BookLesson() {
-  const { coach: coachId, start, minutes } = useLocalSearchParams<{ coach?: string; start?: string; minutes?: string }>();
+  const { coach: coachId, start, minutes, people } = useLocalSearchParams<{ coach?: string; start?: string; minutes?: string; people?: string }>();
   const { coaches, users, currentUserId, isGuest, guestLoaded } = useApp();
   const loading = useStillLoading() || (isGuest && !guestLoaded);
   const coach = coaches.find((c) => c.id === coachId);
@@ -51,22 +51,29 @@ export default function BookLesson() {
   // Their own page has no booking for them: the studio has their week.
   const own = !!coach && coach.userId === currentUserId;
   const gone = own || (!loading && (!coach || !user));
-  useEffect(() => { if (gone) goBack(own ? '/coach-studio' : coachId ? `/coach/${coachId}` : '/coaches'); }, [gone]); // eslint-disable-line react-hooks/exhaustive-deps
+  const focused = useIsFocused();
+  useEffect(() => {
+    if (!gone || !focused) return;
+    // (A coach who logged in from their own times: the studio, where those are theirs to change.)
+    if (own) { router.replace('/coach-studio'); return; }
+    showToast({ title: 'This coach isn’t taking lessons right now', icon: 'calendar-outline' });
+    goBack(coachId ? `/coach/${coachId}` : '/coaches');
+  }, [gone, focused]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!coach || !user || gone) return <Screen title="Book a lesson" compactTitle bar={false} onBack={() => goBack('/coaches')}><Places /></Screen>;
-  return <Booking key={coach.id} coach={coach} user={user} start={start} length={Number(minutes) || undefined} />;
+  return <Booking key={coach.id} coach={coach} user={user} start={start} length={Number(minutes) || undefined} size={people === '2' ? 2 : people === '4' ? 4 : 1} />;
 }
 
-function Booking({ coach, user, start, length }: { coach: Coach; user: User; start?: string; length?: number }) {
+function Booking({ coach, user, start, length, size: asked }: { coach: Coach; user: User; start?: string; length?: number; size: LessonPeople }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { currentUser, isGuest, coachReviews, reportedIds, blockedIds, users, detectedCoords, actions } = useApp();
+  const { currentUser, isGuest, coachReviews, reportedIds, blockedIds, users, detectedCoords, lessons, actions } = useApp();
   const { page, failed, again } = useLessonPage(coach.id);
   const first = firstOf(user.name, 'your coach');
   const scroller = useRef<ScrollView | null>(null);
 
   // ---- What is picked ----
   const [minutes, setMinutes] = useState<number | null>(length ?? null);
-  const [people, setPeople] = useState<LessonPeople>(1);
-  const [time, setTime] = useState<string | null>(start && Number.isFinite(Date.parse(start)) ? new Date(start).toISOString() : null);
+  const [people, setPeople] = useState<LessonPeople>(asked);
+  const [time, setTime] = useState<string | null>(start && length && Number.isFinite(Date.parse(start)) ? new Date(start).toISOString() : null);
   const [picked, setPicked] = useState<string | null>(null);
   const [turned, setTurned] = useState<number | null>(null);
   const [child, setChild] = useState(false);
@@ -75,15 +82,15 @@ function Booking({ coach, user, start, length }: { coach: Coach; user: User; sta
   const [error, setError] = useState('');
   const [booked, setBooked] = useState<Lesson | null>(null);
 
-  const offer = page?.offers.find((o) => o.minutes === minutes) ?? (page ? usualOffer(page.offers) : undefined);
+  const offer = page?.offers.find((o) => o.minutes === minutes) ?? (page ? openOffer(page.offers) : undefined);
   const tz = page?.tz ?? 'America/New_York';
   const days = useMemo(() => byDay(offer?.times ?? [], tz), [offer, tz]);
   const sizes = offer ? sizesOf(offer) : [1 as const];
   const size = sizes.includes(people as never) ? people : 1;
   // A time someone else took while the page was open is let go, and said.
   const has = (t: string | null) => !!t && !!offer?.times.some((x) => Date.parse(x) === Date.parse(t));
-  const chosen = has(time) ? time : null;
-  const day = picked ?? (chosen ? dayKey(chosen, tz) : days[0]?.day ?? null);
+  const chosen = has(time) && offer?.minutes === minutes ? time : null;
+  const day = (picked && days.some((d) => d.day === picked) ? picked : null) ?? (chosen ? dayKey(chosen, tz) : days[0]?.day ?? null);
   const times = days.find((d) => d.day === day)?.times ?? [];
 
   const today = dayKey(new Date(), tz);
@@ -97,9 +104,26 @@ function Booking({ coach, user, start, length }: { coach: Coach; user: User; sta
   const pay = price === null ? `Ask ${first} for the price.` : price === 0 ? 'Free.' : `Pay ${first} ${priceWords(price)}${size > 1 ? ' in all,' : ''} in person.`;
   const barred = barredWords(currentUser, isGuest);
 
+  // The page is read again every minute. When the coach changed a length, a price or the park meanwhile, a picked time is
+  // let go and said: Book never books something else than what was picked.
+  const terms = page ? JSON.stringify([page.place.name, page.offers.map((o) => [o.minutes, o.price, o.duo, o.group])]) : null;
+  const agreed = useRef<string | null>(null);
+  useEffect(() => {
+    const before = agreed.current;
+    agreed.current = terms ?? before;
+    if (!terms || !before || terms === before || !time) return;
+    setTime(null);
+    setError(`${first} just changed their lessons. Pick again.`);
+  }, [terms]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A try that seemed to fail may have gone through, its answer lost on the way: looked up whenever the times are read again.
+  const [tried, setTried] = useState<string | null>(null);
+  useEffect(() => { if (tried && !booked && !busy) void actions.loadLessons(); }, [page, tried]); // eslint-disable-line react-hooks/exhaustive-deps
+  const through = tried && !booked && !busy && Array.isArray(lessons) ? lessons.find((l) => l.coachId === coach.id && !l.yours && !l.cancelledBy && Date.parse(l.startsAt) === Date.parse(tried)) : undefined;
+  useEffect(() => { if (through) { setBooked(through); scroller.current?.scrollTo({ y: 0, animated: false }); } }, [through]);
+
   const book = async () => {
     if (busy || booked || !chosen || !offer || !page) return;
-    if (isGuest) { openJoinSheet(`book a lesson with ${first}`, { who: first, target: { href: `/coach/${coach.id}` } }); return; }
+    if (isGuest) { openJoinSheet(`book a lesson with ${first}`, { who: first, target: { href: `/book-lesson?coach=${encodeURIComponent(coach.id)}&start=${encodeURIComponent(chosen)}&minutes=${offer.minutes}&people=${size}` } }); return; }
     Keyboard.dismiss();
     setBusy(true);
     setError('');
@@ -108,7 +132,7 @@ function Booking({ coach, user, start, length }: { coach: Coach; user: User; sta
       haptics.commit();
       setBooked({ id, coachId: coach.id, coachUserId: coach.userId, playerId: currentUser?.id ?? null, heldFor: null, startsAt: chosen, endsAt: new Date(Date.parse(chosen) + offer.minutes * 60_000).toISOString(), tz, people: size, price, place: page.place, forChild: child, note: note.trim() || null, cancelledBy: null, yours: false });
       scroller.current?.scrollTo({ y: 0, animated: false });
-    } catch (e) { setError(e instanceof Error ? e.message : 'That didn’t go through.'); } finally { setBusy(false); }
+    } catch (e) { setTried(chosen); setError(e instanceof Error ? e.message : 'That didn’t go through.'); } finally { setBusy(false); }
   };
 
   // ---- Who they are, in three numbers ----
@@ -127,7 +151,8 @@ function Booking({ coach, user, start, length }: { coach: Coach; user: User; sta
   const toCoach = () => openOrReturn(`/coach/${coach.id}`, (r) => r.name === 'coach/[id]' && (r.params as { id?: string } | undefined)?.id === coach.id);
 
   if (booked) return <Booked lesson={booked} coach={user} me={currentUser} />;
-  const ready = !!page && !!offer && !barred && days.length > 0;
+  const full = !!page && page.offers.every((o) => !o.times.length);
+  const ready = !!page && !!offer && !barred && !full;
   return (
     <View style={styles.page}>
       <View style={styles.fill}>
@@ -147,13 +172,13 @@ function Booking({ coach, user, start, length }: { coach: Coach; user: User; sta
             : page === undefined ? <Places />
             : !page || !offer ? <Note title={`${first} isn’t taking lessons right now`} line="Send a message to ask about a time." />
             : barred ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.barred}>{barred}</Text>
-            : !days.length ? <Note title={`${first} is fully booked`} line="No open times in the next three weeks. Send a message to ask about another one." />
+            : full ? <Note title={`${first} is fully booked`} line="No open times in the next three weeks. Send a message to ask about another one." />
             : (
               <>
                 {page.offers.length > 1 ? (
                   <>
                     <Title>How long?</Title>
-                    <Tiles label="How long">{page.offers.map((o) => <Tile key={o.minutes} words={lengthWords(o.minutes)} line={o.price === null ? 'Ask' : priceWords(o.price)} on={o.minutes === offer.minutes} onPress={() => { haptics.untap(); setMinutes(o.minutes); }} />)}</Tiles>
+                    <Tiles label="How long">{page.offers.map((o) => <Tile key={o.minutes} words={lengthWords(o.minutes)} line={o.price === null ? 'Ask' : priceWords(o.price)} on={o.minutes === offer.minutes} onPress={() => { haptics.untap(); setError(''); setMinutes(o.minutes); if (time && !o.times.some((x) => Date.parse(x) === Date.parse(time))) setTime(null); }} />)}</Tiles>
                   </>
                 ) : null}
                 {sizes.length > 1 ? (
@@ -163,6 +188,8 @@ function Booking({ coach, user, start, length }: { coach: Coach; user: User; sta
                   </>
                 ) : null}
 
+                {days.length ? (
+                <>
                 <Title right={lastWeek ? <WeekArrows back={week > 0 ? () => turn(-1) : undefined} on={week < lastWeek ? () => turn(1) : undefined} /> : undefined}>Pick a day</Title>
                 <DayBars fill label="Pick a day" picked={day} onPick={(key) => { setPicked(key); setTurned(week); setTime(null); }} days={shown.map((key) => {
                   const n = days.find((d) => d.day === key)?.times.length ?? 0;
@@ -172,9 +199,11 @@ function Booking({ coach, user, start, length }: { coach: Coach; user: User; sta
                 <Title right={day ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>{dayLong(day)}</Text> : undefined}>Pick a time</Title>
                 <GlideHeight>
                   <Tiles label="Pick a time">
-                    {times.map((t) => <Tile key={t} basis="33.33%" third words={timeIn(t, tz)} a11y={`${dayLong(day!)} at ${timeIn(t, tz)}`} on={!!chosen && Date.parse(t) === Date.parse(chosen)} onPress={() => { haptics.untap(); setError(''); setPicked(day); setTime(t); }} />)}
+                    {times.map((t) => <Tile key={t} basis="33.33%" third words={timeIn(t, tz)} a11y={`${dayLong(day!)} at ${timeIn(t, tz)}`} on={!!chosen && Date.parse(t) === Date.parse(chosen)} onPress={() => { haptics.untap(); setError(''); setPicked(day); setMinutes(offer.minutes); setTime(t); }} />)}
                   </Tiles>
                 </GlideHeight>
+                </>
+                ) : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.barred}>{`No open times for ${lengthWords(offer.minutes)} in the next three weeks. Try another length.`}</Text>}
                 {zone ? <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.small, styles.under]}>{zone}</Text> : null}
                 {page.note ? <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.small, styles.under]}>“{page.note}”</Text> : null}
 
@@ -199,7 +228,7 @@ function Booking({ coach, user, start, length }: { coach: Coach; user: User; sta
           {error ? <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text> : null}
           <View style={styles.footRow}>
             <View style={styles.words} accessibilityLiveRegion="polite">
-              <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={2} style={styles.footTitle}>{chosen ? `${dayWords(dayKey(chosen, tz), tz)} at ${timeIn(chosen, tz)}` : time ? 'That time was just taken' : 'Pick a time'}</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={2} style={styles.footTitle}>{chosen ? `${dayWords(dayKey(chosen, tz), tz)} at ${timeIn(chosen, tz)}` : time && offer.minutes === minutes ? 'That time was just taken' : 'Pick a time'}</Text>
               <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={2} style={styles.small}>{lengthWords(offer.minutes)}. {pay}</Text>
             </View>
             <InkButton tone="brand" label="Book" accessibilityLabel={chosen ? `Book it, ${dayLong(dayKey(chosen, tz))} at ${timeIn(chosen, tz)}` : 'Book'} disabled={!chosen} loading={busy} onPress={() => { void book(); }} style={styles.book} />

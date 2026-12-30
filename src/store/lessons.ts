@@ -46,7 +46,7 @@ function lessonSentence(word: string): string {
     case 'bad_hours': return 'Check the days, times and prices, then try again.';
     case 'blocked_words': return BLOCKED_WORDS_NOTE;
     case 'time_taken': return 'That time was just taken. Pick another.';
-    case 'offer_gone': return 'Your coach just changed their lessons. Close this and pick again.';
+    case 'offer_gone': return 'Your coach just changed their lessons. Pick again.';
     case 'too_many': return 'That’s the most you can have coming up at once.';
     case 'slow_down': return 'That’s a lot of bookings for one day. Try again tomorrow.';
     case 'not_found': return 'This isn’t there anymore.';
