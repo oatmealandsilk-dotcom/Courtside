@@ -256,12 +256,21 @@ export function useCourtLife<S extends CourtLifeState & Reads>(
       const kept = s.followedCourts ?? Object.values(DEMO_FOLLOWED_AT).map((c) => ({ courtId: c.id, name: c.name, lat: c.lat, lng: c.lng, access: 'unknown' as const, followedAt: c.at, newPosts: 0, upcomingHits: 0 }));
       const now = { ...Object.fromEntries(kept.map((c) => [c.courtId, demoNow(c.courtId, s)])), ...s.courtNow };
       const list = demoMyCourts(kept.map((c) => ({ id: c.courtId, name: c.name ?? 'Tennis courts', lat: c.lat, lng: c.lng, at: c.followedAt, access: s.courtFacts[c.courtId]?.access ?? demoFactsFor(c.courtId).access })), s.posts, s.hitRequests, now, seeing(s));
-      setState((prev) => ({ ...prev, courtExtras: true, followedCourts: list, courtNow: now, courtFollows: { ...Object.fromEntries(list.map((c) => [c.courtId, demoFollowsFor(c.courtId)])), ...prev.courtFollows } }));
+      // The same answer as already held (Your courts asks each time it scrolls into view): nothing is written, nothing redraws.
+      if (s.courtExtras && same(s.followedCourts, list) && same(s.courtNow, now) && list.every((c) => c.courtId in s.courtFollows)) return;
+      quietly(() => setState((prev) => ({ ...prev, courtExtras: true, followedCourts: list, courtNow: now, courtFollows: { ...Object.fromEntries(list.map((c) => [c.courtId, demoFollowsFor(c.courtId)])), ...prev.courtFollows } })));
       return;
     }
     const list = await remote.fetchMyCourts().catch(() => null);
     if (stateRef.current.currentUserId !== me) return;
-    setState((prev) => ({
+    // The same answer as already held: nothing is written, nothing redraws (as loadCourtInfo above).
+    const held = stateRef.current;
+    if (list && held.courtExtras && same(held.followedCourts, list) && list.every((c) => {
+      const f = held.courtFollows[c.courtId];
+      const n = held.courtNow[c.courtId];
+      return !!f?.following && f.followers >= 1 && (!n || n.youHere === !!c.youHere);
+    })) return;
+    quietly(() => setState((prev) => ({
       ...prev,
       courtExtras: list ? true : prev.courtExtras ?? false,
       followedCourts: list ?? prev.followedCourts ?? [],
@@ -269,7 +278,7 @@ export function useCourtLife<S extends CourtLifeState & Reads>(
       courtNow: list ? { ...prev.courtNow, ...Object.fromEntries(list.filter((c) => prev.courtNow[c.courtId]).map((c) => [c.courtId, { ...prev.courtNow[c.courtId], youHere: !!c.youHere }])) } : prev.courtNow,
       // Each one you follow is, plainly, followed by you.
       courtFollows: list ? { ...prev.courtFollows, ...Object.fromEntries(list.map((c) => [c.courtId, { courtId: c.courtId, followers: Math.max(1, prev.courtFollows[c.courtId]?.followers ?? 1), following: true }])) } : prev.courtFollows,
-    }));
+    })));
   }, [stateRef, setState, live]);
 
   const reportCourtNow = useCallback(async (courtId: string, status: CourtNow | null, at?: LatLng): Promise<CourtNowSaved | string> => {
