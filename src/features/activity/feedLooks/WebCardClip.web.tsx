@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import type { Post } from '@/data/types';
+import { CLIPS_TAKE_TURNS, comesBack, goesFirst, takesWhatIsLeft } from '@/features/feed/clipRoom';
 import { notePlayRefused } from '@/features/feed/clipsPlay';
 import { forgetHeld, holdUntilBack, pageAway } from '@/features/feed/pauseWhenHidden';
 import { setSoundMuted, useCardSoundMuted } from '@/features/feed/sound';
@@ -17,11 +18,12 @@ const NEAR_S = 0.05;
  * sound (no tap on the page yet, as every browser asks) starts it silent and turns the switch off, as Instagram's
  * website does, so the speaker shows it is off until it is tapped. It fills the card exactly as the
  * still does (cover, from the middle), and see-through until its first kept frame is drawn, so the still simply starts
- * to move. The list makes it only for the card that plays (`live`) and the one after it (`ahead`: waiting on its first
- * frame, unseen), and takes it away once it is neither (ActivitiesList's chooser); it is emptied then, or it would go on
- * downloading. It starts from the first kept frame, so it never jumps from the still; held still by its list (a page over
- * it, another section: neither of the two), it stays on the frame it stands on and carries on from there. One the browser
- * cannot load (its file gone, a format it has no player for) says so (`onFailed`): the list passes it over.
+ * to move. The list makes it only for the card that plays (`live`) and the one after it (`ahead`: waiting, unseen, with
+ * what the one playing can spare: features/feed/clipRoom), and takes it away once it is neither (ActivitiesList's
+ * chooser); it is emptied then, or it would go on downloading. It starts from the first kept frame, so it never jumps from
+ * the still; held still by its list (a page over it, another section: neither of the two), it stays on the frame it stands
+ * on and carries on from there. One the browser cannot load (its file gone, a format it has no player for) says so
+ * (`onFailed`): the list passes it over.
  */
 export function WebCardClip({ post, live: chosen, ahead, onShown, onFailed }: { post: Post; live: boolean; ahead: boolean; onShown: () => void; onFailed: () => void }) {
   // Covered, it stops in the same go as the page opening over it, sound and all (as ClipVideo); its list hears it a
@@ -122,6 +124,14 @@ export function WebCardClip({ post, live: chosen, ahead, onShown, onFailed }: { 
     };
   }, [uri, from, to, rate]);
 
+  // Playing, it has the connection first; waiting, only what that one can spare (features/feed/clipRoom).
+  useEffect(() => {
+    const el = video.current;
+    if (!el || !uri) return undefined;
+    if (live) { comesBack(el, uri); el.preload = 'auto'; return goesFirst(el); }
+    return ahead ? takesWhatIsLeft(el, uri, from, true, () => { setDrawn(false); again.current?.(); }) : undefined;
+  }, [live, ahead, uri, from]);
+
   useEffect(() => {
     const el = video.current;
     if (!el) return;
@@ -162,7 +172,8 @@ export function WebCardClip({ post, live: chosen, ahead, onShown, onFailed }: { 
       src={uri}
       muted={quiet}
       playsInline
-      preload="auto"
+      // (Waiting, what it fetches is for the one playing to say, above.)
+      preload={chosen || !CLIPS_TAKE_TURNS ? 'auto' : 'none'}
       loop={from <= NEAR_S && to === undefined}
       disablePictureInPicture
       disableRemotePlayback

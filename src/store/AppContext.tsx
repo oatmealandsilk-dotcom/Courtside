@@ -45,7 +45,7 @@ import { markMessagesOpened } from '@/features/messaging/readReceipts';
 import { GROUP_CAP, MAX_PINNED_CHATS, chatLockNote, eventText, findDirectChat, groupName, isDirectChat, isGroupAdmin, isGroupChat, named } from '@/features/messages/groupRules';
 import { heardMessage, heardUnsent } from '@/features/messages/incoming';
 import { isChatInFront } from '@/features/messages/chatInFront';
-import { MAX_CHAT_PHOTOS, clearSendProgress, keepLocalCopy, setSendProgress } from '@/features/messages/chatPhotos';
+import { MAX_CHAT_PHOTOS, chatPhotoLinksOf, clearSendProgress, keepLocalCopy, setSendProgress } from '@/features/messages/chatPhotos';
 import { readReceiptPreference, saveReceiptPreference } from '@/features/messaging/preferences';
 import { connectProvider, disconnectProvider, withCatalog } from '@/lib/integrations';
 import { appleHealthAvailable, connectAppleHealth, readAppleHealth, readAppleNutrition } from '@/features/health/appleHealth';
@@ -3359,6 +3359,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // else just started is fetched whole the first time it is heard from.
   const remoteLoaded = state.remoteLoaded;
   const currentUserForLive = state.currentUserId;
+  // Whose chat photos may open here: the links are theirs alone, and go on every way out of the account (chatPhotos).
+  // (Nothing yet while the login is still being read: null then is not signed out.)
+  const signedOutNow = state.authResolved && !currentUserForLive;
+  useEffect(() => {
+    if (isSupabaseConfigured && (currentUserForLive || signedOutNow)) chatPhotoLinksOf(currentUserForLive);
+  }, [currentUserForLive, signedOutNow]);
   // Bumped to reconnect: after the connection drops, and whenever the app comes back to the front.
   const [liveEpoch, setLiveEpoch] = useState(0);
   const dropRetries = useRef(0);
@@ -5375,7 +5381,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         // Counted as an upload, so an update never restarts the app halfway through it.
         const release = holdQuietUpload();
         try {
-          avatarUrl = await uploadMedia(me!, patch.avatarUrl!, 'photo');
+          avatarUrl = await uploadMedia(me!, patch.avatarUrl!, 'photo', undefined, { smallFace: true });
         } catch (err) {
           release();
           void reportError(err, { where: 'avatar upload' });
@@ -10060,7 +10066,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     void (async () => {
       let hosted: string | undefined = next;
       if (next && isLocalMedia(next)) {
-        try { hosted = await uploadMedia(me, next, 'photo'); } catch (e) {
+        try { hosted = await uploadMedia(me, next, 'photo', undefined, { smallFace: true }); } catch (e) {
           put([next], before);
           showToast({ title: 'The photo didn’t upload', body: e instanceof Error ? e.message : 'Try again.', icon: 'alert-circle-outline' });
           return;

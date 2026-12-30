@@ -39,3 +39,31 @@ const MARKED = new RegExp(`/storage/v1/object/public/media/[^/]+/[0-9a-z]+-[0-9a
 export function smallCoverOf(url?: string): string | undefined {
   return url && MARKED.test(url) ? smallName(url) : undefined;
 }
+
+/*
+ * Small faces, the same way. A new profile or group picture (640 pixels square, about 70 KB) sends a copy 256 pixels
+ * square beside it, about 14 KB: sharp up to SMALL_FACE_UP_TO points on the sharpest phone, and nearly every face in the
+ * app is drawn at 16 to 56.
+ *
+ *   …/media/<player>/mux1abc2-k3j9qz-face.jpeg      the full one (a profile's own page, held to zoom)
+ *   …/media/<player>/mux1abc2-k3j9qz-face-sm.jpeg   the small one (lists, chats, comments, the map)
+ *
+ * Its own mark, given only once the small copy is up (uploadMedia): a picture from before this, or one whose small copy
+ * did not make it, is never asked for one.
+ */
+
+/** A small face, in pixels across. */
+export const SMALL_FACE_EDGE = 256;
+/** The largest a face is drawn from its small copy, in points (three pixels each on the sharpest phones). */
+export const SMALL_FACE_UP_TO = 85;
+/** What a face with a small copy has at the end of its name. */
+export const FACE_MARK = '-face';
+const FACE = new RegExp(`/storage/v1/object/public/media/[^/]+/[0-9a-z]+-[0-9a-z]+${FACE_MARK}\\.[a-z0-9]+$`, 'i');
+
+/** The small copy's address for a face, or undefined when it has none. */
+export function smallFaceOf(url?: string): string | undefined {
+  return url && FACE.test(url) ? smallName(url) : undefined;
+}
+
+/** The address to draw a face from at `size` points: its small copy where that is sharp enough. */
+export const faceAt = (url: string, size: number): string => (size <= SMALL_FACE_UP_TO ? smallFaceOf(url) ?? url : url);

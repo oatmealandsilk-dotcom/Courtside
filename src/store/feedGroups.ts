@@ -305,7 +305,7 @@ export function useFeedGroups<S extends FeedGroupsState & Reads>(
    */
   const saveLook = async (id: ID, look: GroupLook) => {
     let photoUrl = look.photoUrl;
-    if (photoUrl && isLocalMedia(photoUrl)) photoUrl = await uploadMedia(id, photoUrl, 'photo');
+    if (photoUrl && isLocalMedia(photoUrl)) photoUrl = await uploadMedia(id, photoUrl, 'photo', undefined, { smallFace: true });
     await remote.setFeedGroupLook(id, plainLook({ ...look, photoUrl }));
   };
 

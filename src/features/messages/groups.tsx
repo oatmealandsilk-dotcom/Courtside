@@ -5,6 +5,7 @@ import Svg, { ClipPath, Defs, Image as SvgImage, Path, Text as SvgText } from 'r
 
 import { Avatar, tintFor } from '@/components/ui';
 import type { User } from '@/data/types';
+import { faceAt } from '@/lib/smallCover';
 import { colors, font, inkOn, radius } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 
@@ -113,7 +114,7 @@ export function GroupAvatar({ people, size, photoUrl, name, quiet = true, grey =
         </Defs>
         <Path d={shape} fill={backFill} />
         {b.avatarUrl ? (
-          <SvgImage href={{ uri: b.avatarUrl }} x={0} y={0} width={small} height={small} preserveAspectRatio="xMidYMid slice" clipPath={`url(#${clipId})`} />
+          <SvgImage href={{ uri: faceAt(b.avatarUrl, small) }} x={0} y={0} width={small} height={small} preserveAspectRatio="xMidYMid slice" clipPath={`url(#${clipId})`} />
         ) : (
           <SvgText x={at} y={at + type * 0.36} fontSize={type} fontWeight="700" fontFamily={font('700').fontFamily} fill={inkOn(backFill)} textAnchor="middle">{letter}</SvgText>
         )}
