@@ -853,6 +853,25 @@ const PARTS_AGAIN_MS = 2500;
  * is not fetched again for that (the feed and Community deal afresh by themselves after the same ten minutes away).
  */
 const LOAD_KEPT_MS = 10 * 60_000;
+/** The first part of a load waits this long for the rest when a saved copy is on screen: landing together, they are drawn once. */
+const FIRST_HOLD_MS = 700;
+/** And with no copy, the rest waits for the page it put up to be drawn, this long at most (untilQuiet). */
+const FIRST_DRAWN_MS = 1500;
+/** Until the phone has caught up with what was just put on screen: two short waits in a row that were not held up, or `most`. */
+async function untilQuiet(most: number): Promise<void> {
+  const end = Date.now() + most;
+  for (let calm = 0; calm < 2 && Date.now() < end;) {
+    const at = Date.now();
+    await new Promise((r) => { setTimeout(r, 40); });
+    calm = Date.now() - at < 65 ? calm + 1 : 0;
+  }
+}
+/** A refresh reads what may have changed (remote's LoadHow.light); once all of it was last read this long ago, that follows too, by itself. */
+const WHOLE_AGAIN_MS = 60 * 60_000;
+/** What was read this short a while ago is not read again only because the live connection has come up: what came between is asked for once, as its word starts coming. */
+const JUST_READ_MS = 10_000;
+/** How long after connecting that word is waited for before catching up without it. */
+const LISTENING_MS = 3000;
 /** The lists an opening load brings that can each be missing (LoadedData): with all of them in it, it is a whole one. */
 const LOAD_LISTS = ['followRequests', 'conversations', 'messages', 'questions', 'answers', 'coachQuestions', 'coachReplies', 'coachingRequests', 'notifications', 'tips', 'coachApplications', 'coaches', 'coachReviews', 'coachResults', 'sessions', 'hitRequests'] as const;
 /** The saved copy is not written again for a glance away ('inactive') this soon after the last time (keepCopy). */
@@ -3443,6 +3462,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     let off: (() => void) | undefined;
     let offReads: (() => void) | undefined;
     let retry: ReturnType<typeof setTimeout> | undefined;
+    let lateCatchUp: ReturnType<typeof setTimeout> | undefined;
     // Closing it ourselves (leaving, reconnecting) also reports "closed"; that is not a drop.
     let disposed = false;
     try {
@@ -3451,9 +3471,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
           dropRetries.current = 0;
           const back = heardChats.current === me;
           heardChats.current = me;
+          // Just opened: the load read them a moment ago, and what came since is asked for once, as its word starts coming (listening).
+          if (!back && Date.now() - (wholeLoad.current?.me === me ? wholeLoad.current.at : 0) < JUST_READ_MS) {
+            lateCatchUp = setTimeout(() => { lateCatchUp = undefined; if (!disposed) void catchUpMessages(); }, LISTENING_MS);
+            return;
+          }
           void catchUpMessages().then(() => { if (back && !disposed) void recheckChats(); });
         },
-        listening: () => { void catchUpMessages(); },
+        listening: () => { clearTimeout(lateCatchUp); lateCatchUp = undefined; void catchUpMessages(); },
         // Dropped: try again after a moment, waiting a little longer each time (2s, 4s, 8s… up to 30s).
         dropped: () => {
           if (disposed || retry) return;
@@ -3548,7 +3573,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (readAt) setState((prev) => withRead(prev, me, conversationId, userId, readAt));
       });
     } catch { /* live updates are a nicety */ }
-    return () => { disposed = true; if (retry) clearTimeout(retry); off?.(); offReads?.(); };
+    return () => { disposed = true; if (retry) clearTimeout(retry); clearTimeout(lateCatchUp); off?.(); offReads?.(); };
   }, [remoteLoaded, currentUserForLive, liveEpoch, catchUpMessages, recheckChats, refreshChat]);
 
   // Open hits, live: one posted, joined or called off anywhere is on Find
@@ -3558,15 +3583,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!isSupabaseConfigured || !remoteLoaded || !currentUserForLive || !UUID.test(currentUserForLive)) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let on = true;
-    // A burst of changes (a join adds a row and touches the hit) is one ask.
-    const refetch = () => {
+    // A burst of changes (a join adds a row and touches the hit) is one ask. And one change is heard by every phone with the
+    // app open: each waits a little of its own (`spread`), so they do not all ask for the list in the same moment.
+    const refetch = (wait = 400) => {
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
         void remote.fetchHits(currentUserForLive).then((hits) => { if (on && hits) setState((prev) => (sameRows(prev.hitRequests, hits) ? prev : { ...prev, hitRequests: hits })); }).catch(() => undefined);
-      }, 400);
+      }, wait);
     };
+    const spread = () => refetch(400 + Math.random() * 1600);
+    // Connected: what changed meanwhile, once, as the word of changes starts coming; or without it, should it not say so.
     let off: (() => void) | undefined;
-    try { off = remote.onHits(refetch); } catch { /* live updates are a nicety */ }
+    try { off = remote.onHits({ changed: spread, connected: () => refetch(LISTENING_MS), listening: () => refetch() }); } catch { /* live updates are a nicety */ }
     return () => { on = false; if (timer) clearTimeout(timer); off?.(); };
   }, [remoteLoaded, currentUserForLive, liveEpoch]);
 
