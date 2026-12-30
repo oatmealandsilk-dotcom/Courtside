@@ -1106,16 +1106,27 @@ export async function searchPosts(_term: string): Promise<{ posts: Post[]; comme
   return null;
 }
 
+/** Whether the server can be told which posts the feed's numbers are wanted for (migration 295): asked once, then remembered. */
+let scoresByPost = true;
+/** A post's id as the server knows it: one still being sent has the phone's own, which the server would refuse. */
+const SERVER_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
 /**
- * How every post has done in feeds, by post id, for the ranking (migration
- * 143), and when you last saw each (migration 150). Null when it could not
- * be asked (offline, or the server is a version behind): the last answer is
- * kept (features/feed/feedScores), and without one the feed ranks from what
- * this phone has seen (features/feed/seenPosts). The demo has no looks.
+ * How posts have done in feeds, by post id, for the ranking (migration 143),
+ * and when you last saw each (migration 150): the posts this phone holds
+ * (`held`), and the newest ones the feed could be handed next, five pages
+ * past what it has. A server without migration 295 says it of the newest
+ * thousand, as it always did. Null when it could not be asked (offline, or
+ * the server is a version behind): the last answer is kept
+ * (features/feed/feedScores), and without one the feed ranks from what this
+ * phone has seen (features/feed/seenPosts). The demo has no looks.
  */
-export async function fetchFeedScores(): Promise<Record<ID, FeedScore> | null> {
+export async function fetchFeedScores(held: ID[] = []): Promise<Record<ID, FeedScore> | null> {
   if (!supabase) return {};
-  const { data, error } = await supabase.rpc('feed_post_scores');
+  const ids = held.filter((id) => SERVER_ID.test(id)).slice(0, 700);
+  let answer = scoresByPost ? await supabase.rpc('feed_post_scores', { p_ids: ids, p_newest: Math.min(1000, held.length + 200) }) : null;
+  if (answer?.error && noSuchFunction(answer.error)) { scoresByPost = false; answer = null; }
+  const { data, error } = answer ?? await supabase.rpc('feed_post_scores');
   if (error || !Array.isArray(data)) return null;
   const out: Record<ID, FeedScore> = {};
   // my_last_seen (migration 150) is read only when the server sends it: before that runs, "seen" has no time.
