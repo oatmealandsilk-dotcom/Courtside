@@ -1053,12 +1053,14 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
   // is new is dealt in just ahead of where you are. The page in front of you
   // and the ones you have seen stay exactly where they were.
   const dealtFromCopy = useRef(false);
-  useEffect(() => { if (app.snapshotShown && !app.remoteLoaded && order.length) dealtFromCopy.current = true; }, [app.snapshotShown, app.remoteLoaded, order.length]);
+  // (The fresh posts can come before the rest of the load, freshShown: then those are what was dealt.)
+  useEffect(() => { if (app.snapshotShown && !app.remoteLoaded && !app.freshShown && order.length) dealtFromCopy.current = true; }, [app.snapshotShown, app.remoteLoaded, app.freshShown, order.length]);
+  const freshIn = app.remoteLoaded || app.freshShown;
   useEffect(() => {
-    if (!app.remoteLoaded || !dealtFromCopy.current || scope) return;
+    if (!freshIn || !dealtFromCopy.current || scope) return;
     dealtFromCopy.current = false;
     offStage(dealFresh);
-  }, [app.remoteLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [freshIn]); // eslint-disable-line react-hooks/exhaustive-deps
   const dealFresh = () => {
     const data = latest.current;
     const hidden = new Set([...data.blockedIds, ...data.mutedIds]);
