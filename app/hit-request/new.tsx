@@ -1,4 +1,4 @@
-import React, { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent, type TextInput } from 'react-native';
 import Animated, { withTiming } from 'react-native-reanimated';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -641,19 +641,15 @@ export default function NewHit() {
   }, [days]);
   useEffect(() => {
     if (look !== '1' || filled || memory === undefined) return;
-    // As background work: the page behind dims at once, then the sheet's lines are built and it rises. Built in the tap
-    // itself, all of them came before anything showed.
-    startTransition(() => {
-      if (!seed1) {
-        const next = nextFree(last1?.minutes ?? 18 * 60);
-        setDay(next.day);
-        setMins(next.mins);
-        setGuessWhen(!last1);
-      }
-      // (A game the page was opened with, a rematch's singles, is kept.)
-      if (last1 && params.format !== 'singles' && params.format !== 'doubles' && params.format !== 'hit') { setFormat(last1.format); setSpots(last1.spots); }
-      setFilled(true);
-    });
+    if (!seed1) {
+      const next = nextFree(last1?.minutes ?? 18 * 60);
+      setDay(next.day);
+      setMins(next.mins);
+      setGuessWhen(!last1);
+    }
+    // (A game the page was opened with, a rematch's singles, is kept.)
+    if (last1 && params.format !== 'singles' && params.format !== 'doubles' && params.format !== 'hit') { setFormat(last1.format); setSpots(last1.spots); }
+    setFilled(true);
   }, [look, filled, memory]); // eslint-disable-line react-hooks/exhaustive-deps
   // Where: your court (the last hit's, else one you follow), else the nearest. The courts you follow are asked for once;
   // after a moment without them the nearest is used.
