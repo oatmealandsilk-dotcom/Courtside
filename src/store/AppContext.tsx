@@ -6108,16 +6108,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // Someone who could not be taken out, or moved to the other side, is back as they were, and it is said below.
     let unsaved = false;
     const notSaved = (t: SessionTag) => () => { unsaved = true; setState((prev) => ({ ...prev, ...putBackTag(prev, t) })); };
-    for (const t of drop) await remote.untagSession(t.id).catch(notSaved(t));
-    for (const t of turn) await remote.tagSession(sessionId, t.taggedId, turned.get(t.id)).catch(notSaved(t));
-    for (const t of fresh) {
-      try {
-        await remote.tagSession(sessionId, t.taggedId, t.role);
-      } catch (e) {
-        undoAdd(t.id);
-        refused.push({ id: t.taggedId, why: tagWords(e instanceof Error ? e.message : '', t.taggedId) });
-      }
-    }
+    // Those taken out all at once, then the sides changed, then the new people: the order is what makes the room, but
+    // within each nobody waits for anybody (four players one after another was four trips to the server in a row).
+    await Promise.all(drop.map((t) => remote.untagSession(t.id).catch(notSaved(t))));
+    await Promise.all(turn.map((t) => remote.tagSession(sessionId, t.taggedId, turned.get(t.id)).catch(notSaved(t))));
+    await Promise.all(fresh.map((t) => remote.tagSession(sessionId, t.taggedId, t.role).catch((e: unknown) => {
+      undoAdd(t.id);
+      refused.push({ id: t.taggedId, why: tagWords(e instanceof Error ? e.message : '', t.taggedId) });
+    })));
     // The server's own rows (their real ids) replace the ones made here.
     await refreshSessionTags();
     if (unsaved) throw new Error('Who played didn’t save. Try again.');

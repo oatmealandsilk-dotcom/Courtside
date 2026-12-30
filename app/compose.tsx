@@ -1134,9 +1134,11 @@ function Compose() {
     liveLogId.current = id;
     // Each person tagged is asked to accept; anyone the server turns away is said after.
     const tagging = canTagKind(input.kind) ? input.players : [];
+    // (Not waited for: they show as asked at once, and the page was held for a trip for each of them.)
     if (tagging.length) {
-      const refused = await actions.setSessionPlayers(id, tagging).catch(() => []);
-      for (const r of refused) showToast({ title: `${firstName(users.find((u) => u.id === r.id)?.name ?? '') || 'They'} wasn’t tagged`, body: r.why, icon: 'pricetag-outline' });
+      void actions.setSessionPlayers(id, tagging).catch(() => []).then((refused) => {
+        for (const r of refused) showToast({ title: `${firstName(users.find((u) => u.id === r.id)?.name ?? '') || 'They'} wasn’t tagged`, body: r.why, icon: 'pricetag-outline' });
+      });
     }
     return id;
   };
