@@ -1,6 +1,7 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Ionicons from '@expo/vector-icons/Ionicons';
+import { StyleSheet, Text, View } from 'react-native';
+import { PickGlyph } from '@/components/PickEase';
+import { Press } from '@/components/Press';
 
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, spacing, typography } from '@/theme';
@@ -15,7 +16,7 @@ import { TextScale } from '@/theme/textScale';
 export function OldEnoughCheck({ checked, onChange }: { checked: boolean; onChange: (next: boolean) => void }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
-    <Pressable
+    <Press
       accessibilityRole="checkbox"
       accessibilityState={{ checked }}
       aria-checked={checked}
@@ -24,12 +25,12 @@ export function OldEnoughCheck({ checked, onChange }: { checked: boolean; onChan
       hitSlop={6}
       style={styles.row}
     >
-      <Ionicons name={checked ? 'checkbox' : 'square-outline'} size={22} color={checked ? colors.brand : colors.textFaint} />
+      <PickGlyph kind="check" on={checked} />
       <View style={styles.words}>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.label}>I’m 13 or older</Text>
         <Text style={styles.rule}>Without a birthday your account gets the under-18 protections. Add it anytime in Settings.</Text>
       </View>
-    </Pressable>
+    </Press>
   );
 }
 

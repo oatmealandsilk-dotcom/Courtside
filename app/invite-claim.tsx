@@ -8,14 +8,14 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { Avatar, EmptyState, Screen } from '@/components/ui';
 import type { ReferralCandidate } from '@/data/types';
-import { relativeTime } from '@/lib/format';
+import { relativeAgo } from '@/lib/format';
 import { goBack } from '@/lib/goBack';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale } from '@/theme/textScale';
-import { colors, radius, spacing, typography } from '@/theme';
+import { buttonShape, colors, radius, spacing, typography } from '@/theme';
 
 /**
  * "Who did you bring?" (Dec 22, owner; migration 263). Affiliates only: the adults who joined CourtSide in the last 3
@@ -28,9 +28,13 @@ export default function InviteClaim() {
   const { actions, currentUserId } = useApp();
   // undefined: loading; null: not an affiliate (or no server list yet).
   const [people, setPeople] = useState<ReferralCandidate[] | null | undefined>(undefined);
+  const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
 
-  const load = useCallback(async () => { setPeople(await actions.fetchReferralCandidates()); }, [actions]);
+  // One that fails never says "not an affiliate", and leaves a list already here as it was.
+  const load = useCallback(async () => {
+    try { setPeople(await actions.fetchReferralCandidates()); setFailed(false); return true; } catch { setFailed(true); return false; }
+  }, [actions]);
   // Once signed in: opened straight from a link, the account is still loading on the first draw.
   useEffect(() => { if (currentUserId) void load(); }, [currentUserId, load]);
 
@@ -53,7 +57,9 @@ export default function InviteClaim() {
     showToast(out === 'limit'
       ? { title: 'That’s a lot of claims for one day', body: 'Try again tomorrow.', icon: 'time-outline' }
       : out === 'gone'
-        ? { title: `${name} can’t be claimed anymore`, body: 'Someone is already saved as who invited them.', icon: 'information-circle-outline' }
+        // The server says 'gone' for all of these (an inviter saved meanwhile, a private or closed account, more than 3 days
+        // here) and not which, so the words are true of each (sweep Dec 30).
+        ? { title: `${name} can’t be claimed anymore`, body: 'They may have an inviter already, or their account isn’t open to claims.', icon: 'information-circle-outline' }
         : out === 'not-affiliate'
           ? { title: 'Only affiliates can claim players', icon: 'lock-closed-outline' }
           : out === 'declined' || out === 'already'
@@ -61,6 +67,13 @@ export default function InviteClaim() {
             : { title: 'That didn’t go through', body: 'Check your connection and try again.', icon: 'alert-circle-outline' });
   };
 
+  if (people === undefined && failed) {
+    return (
+      <Screen title="Who did you bring?" compactTitle onBack={() => goBack()} onRefresh={load}>
+        <EmptyState icon="cloud-offline-outline" title="Couldn’t load this" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { setFailed(false); void load(); } }} />
+      </Screen>
+    );
+  }
   if (people === undefined) {
     return <Screen title="Who did you bring?" compactTitle onBack={() => goBack()}><View style={styles.loading}><CourtSpinner /></View></Screen>;
   }
@@ -92,7 +105,7 @@ export default function InviteClaim() {
                     <Press accessibilityRole="link" accessibilityLabel={`${name}, open profile`} onPress={() => router.push(`/user/${p.id}`)} style={styles.personWords}>
                       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personName} numberOfLines={1}>{name}</Text>
                       {/* The time first: on a small phone a long handle gives way, never when they joined. */}
-                      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personNote} numberOfLines={1}>{`Joined ${relativeTime(p.joinedAt)}`}{p.name ? ` · @${p.handle}` : ''}</Text>
+                      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personNote} numberOfLines={1}>{`Joined ${relativeAgo(p.joinedAt)}`}{p.name ? ` · @${p.handle}` : ''}</Text>
                     </Press>
                     {st ? (
                       <View style={[styles.pill, st === 'accepted' && styles.pillOn, st === 'declined' && styles.pillNo]} accessible accessibilityLabel={stWord}>
@@ -145,7 +158,7 @@ const styleDefinitions = StyleSheet.create({
   personWords: { flex: 1, minWidth: 0, gap: 1 },
   personName: { ...typography.bodyStrong, color: colors.text },
   personNote: { ...typography.small, color: colors.textMuted },
-  claim: { height: 32, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
+  claim: { height: buttonShape.smallHeight, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   claimDim: { opacity: 0.6 },
   claimText: { ...typography.smallStrong, color: colors.text },
   hidden: { opacity: 0 },

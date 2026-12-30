@@ -5,6 +5,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { requestSection } from '@/features/navigation/swipeOrder';
 import { goToTab } from '@/features/navigation/startTab';
 import { goBack } from '@/lib/goBack';
+import { wayOn } from '@/lib/wayOn';
 
 import { FollowPill } from '@/components/FollowPill';
 import { SectionPager } from '@/components/SectionPager';
@@ -15,10 +16,12 @@ import { shownStreak, streakWords } from '@/features/practice/streakFlame';
 import { isOfficial } from '@/features/players/official';
 import { PAGE_TOP, useSectionFloor } from '@/features/profile/sectionFloor';
 import { levelLabel } from '@/lib/badges';
+import { StillComing } from '@/components/StillComing';
 import { Avatar, EmptyState, Screen, SegmentedControl } from '@/components/ui';
 import { SearchField } from '@/components/SearchField';
 import { useApp } from '@/store/AppContext';
 import { useFollowsOf } from '@/features/posts/useLoads';
+import { usePerson } from '@/features/players/usePerson';
 import { confirmUnfollow } from '@/lib/confirm';
 import { compactNumber } from '@/lib/format';
 import { colors, font, spacing, typography } from '@/theme';
@@ -26,6 +29,7 @@ import { LESS_AI_ROUND2 } from '@/theme/look';
 import { OfficialCheck } from '@/components/OfficialCheck';
 import { shownName } from '@/features/people/shownName';
 import { useDiscoverPeople } from '@/features/people/discoverPeople';
+import { holds, sought } from '@/features/search/words';
 
 type Tab = 'followers' | 'following';
 const TABS: Tab[] = ['followers', 'following'];
@@ -45,7 +49,7 @@ export default function Follows() {
   const params = useLocalSearchParams<{ userId?: string; tab?: string }>();
   // Find players on your own empty Following list opens the page of players to follow (discoverPeople's FIND_PLAYERS_PAGE).
   const { findPage } = useDiscoverPeople();
-  const { users, currentUserId, followingIds, followRequests, followEdges, blockedIds, actions } = useApp();
+  const { users, currentUserId, followingIds, followRequests, followEdges, blockedIds, restComing, actions } = useApp();
   const userId = params.userId ?? currentUserId ?? '';
   const [tab, setTab] = useState<Tab>(params.tab === 'following' ? 'following' : 'followers');
   const [search, setSearch] = useState('');
@@ -55,9 +59,13 @@ export default function Follows() {
     setOpened((was) => (was.has(tab) ? was : new Set([...was, tab])));
   }, [tab]);
   const subject = users.find((u) => u.id === userId);
+  // Who follows you: their button says Follow back, as Find players and Search do.
+  const followsMe = useMemo(() => new Set(followEdges.filter((e) => e.followingId === currentUserId).map((e) => e.followerId)), [followEdges, currentUserId]);
   // Their followers and following come in when the list opens. Until they have, a spinner, and a list that could not
   // be read says so with Try again: never "No followers yet" over someone with 9.1k.
   const loads = useFollowsOf(userId);
+  // Someone this phone has not met is asked for first; "No such player" only once the server has said so (as on user/[id]).
+  const person = usePerson(userId);
 
   // Your own Following keeps someone you unfollow here in their place, now offering "Follow", until
   // you leave the page (Oct 22, as Instagram does): the row no longer vanishes and the list no longer jumps.
@@ -78,10 +86,11 @@ export default function Follows() {
     };
   }, [followEdges, userId, currentUserId, myFollowing, blockedIds]);
 
+  const wanted = sought(search);
   const listOf = (which: Tab) => idsOf[which]
     .map((id) => users.find((u) => u.id === id))
     .filter((u): u is NonNullable<typeof u> => Boolean(u))
-    .filter((u) => `${u.name} ${u.handle}`.toLowerCase().includes(search.trim().toLowerCase()));
+    .filter((u) => holds(`${u.name} ${u.handle}`, wanted));
 
   const counts = {
     followers: subject?.followers ?? 0,
@@ -97,6 +106,9 @@ export default function Follows() {
       <View style={{ minHeight: floor }}>
         {list.length === 0 && loads.state === 'loading' ? (
           <View style={styles.loading}><ActivityIndicator color={colors.textMuted} /></View>
+        ) : list.length === 0 && restComing && idsOf[tab].length > 0 ? (
+          // Who they are is known, and their names are still on their way: not nobody.
+          <StillComing />
         ) : list.length === 0 && search.trim() !== '' && idsOf[tab].length > 0 ? (
           // A search that matches nobody says so, not that the list itself is empty.
           <EmptyState icon="search-outline" title={`No one matches “${search.trim()}”`} />
@@ -112,7 +124,8 @@ export default function Follows() {
               action={tab === 'followers' ? { label: 'Post a clip', onPress: () => router.push('/compose') } : { label: 'Find players', onPress: () => { if (findPage) { router.push('/people'); return; } requestSection('/discuss', 'players'); goToTab('/discuss'); } }}
             />
           ) : (
-            <EmptyState icon="people-outline" title={tab === 'followers' ? 'No followers yet' : 'Not following anyone yet'} />
+            // A count with nobody you may see behind it never says there is nobody.
+            <EmptyState icon="people-outline" title={counts[tab] > 0 ? 'No one to show here' : tab === 'followers' ? 'No followers yet' : 'Not following anyone yet'} />
           )
         ) : (
           list.map((user) => {
@@ -127,7 +140,7 @@ export default function Follows() {
                 key={user.id}
                 accessibilityRole="link"
                 accessibilityLabel={[`${shownName(user)}${streakWords(shownStreak(user, currentUserId))}`, isOfficial(user.id) ? 'official account' : levelLabel(user.profile, ', '), user.isCoach ? 'coach' : ''].filter(Boolean).join(', ')}
-                accessibilityActions={isMe ? undefined : [{ name: 'follow', label: `${following ? 'Following' : asked ? 'Requested' : 'Follow'} ${shownName(user)}` }]}
+                accessibilityActions={isMe ? undefined : [{ name: 'follow', label: `${following ? 'Following' : asked ? 'Requested' : followsMe.has(user.id) ? 'Follow back' : 'Follow'} ${shownName(user)}` }]}
                 onAccessibilityAction={isMe ? undefined : (e) => { if (e.nativeEvent.actionName === 'follow') toggle(); }}
                 onPress={() => router.push(`/user/${user.id}`)}
                 style={styles.row}
@@ -150,7 +163,7 @@ export default function Follows() {
                 </View>
                 {isMe ? null : (
                   // The pill knows about a request sent to a private account: it says Requested, not Follow.
-                  <FollowPill soft={LESS_AI_ROUND2} following={following} userId={user.id} name={user.name} small onPress={toggle} />
+                  <FollowPill soft={LESS_AI_ROUND2} following={following} userId={user.id} name={user.name} small back={followsMe.has(user.id)} onPress={toggle} />
                 )}
                 </View>
                 </>)}
@@ -162,6 +175,15 @@ export default function Follows() {
     );
   };
 
+  if (person.state !== 'here') {
+    return (
+      <Screen title="Players" compactTitle onBack={() => goBack()}>
+        {person.state === 'none' ? <EmptyState icon="person-outline" title="No such player" body="They may have deleted their account." action={wayOn.findPlayers} />
+          : person.state === 'failed' ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load this player" body="Check your connection and try again." action={{ label: 'Try again', onPress: person.retry }} />
+          : <View style={styles.loading}><ActivityIndicator color={colors.textMuted} /></View>}
+      </Screen>
+    );
+  }
   return (
     <Screen title={subject ? shownName(subject) : 'Players'} compactTitle onBack={() => goBack()}>
       <View style={styles.tabs}>

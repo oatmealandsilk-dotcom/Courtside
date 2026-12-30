@@ -27,13 +27,20 @@ export function Results({ results, owner }: { results: CoachResult[]; owner: boo
   const { actions } = useApp();
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState(EMPTY);
+  const [saving, setSaving] = useState(false);
   // The "…" menu: which result it was opened on (kept while the sheet drops away).
   const [menu, setMenu] = useState<{ result: CoachResult; open: boolean } | null>(null);
   if (!owner && !results.length) return null;
-  const ready = draft.client.trim() && draft.focus.trim() && draft.before.trim() && draft.after.trim() && Number(draft.weeks) > 0;
-  const save = () => {
-    if (!ready) return;
-    actions.addCoachResult({ clientName: draft.client.trim(), focus: draft.focus.trim(), before: draft.before.trim(), after: draft.after.trim(), weeks: Number(draft.weeks), note: draft.note.trim() || undefined });
+  // The database's own limits (coach_results): a whole number of weeks, up to ten years, and each line this long.
+  const weeksOk = /^\d{1,3}$/.test(draft.weeks.trim()) && Number(draft.weeks) >= 1 && Number(draft.weeks) <= 520;
+  const ready = draft.client.trim() && draft.focus.trim() && draft.before.trim() && draft.after.trim() && weeksOk;
+  const save = async () => {
+    if (!ready || saving) return;
+    setSaving(true);
+    // Emptied and folded once it is in: one that didn't save keeps its words here (its toast says why).
+    const saved = await actions.addCoachResult({ clientName: draft.client.trim(), focus: draft.focus.trim(), before: draft.before.trim(), after: draft.after.trim(), weeks: Number(draft.weeks), note: draft.note.trim() || undefined });
+    setSaving(false);
+    if (!saved) return;
     setDraft(EMPTY);
     setAdding(false);
   };
@@ -55,15 +62,16 @@ export function Results({ results, owner }: { results: CoachResult[]; owner: boo
       {owner ? (
         <Collapse open={adding}>
           <View style={styles.form}>
-            <Field label="Player (first name or username)" value={draft.client} onChangeText={set('client')} autoCapitalize="words" />
-            <Field label="What you worked on" value={draft.focus} onChangeText={set('focus')} />
+            <Field label="Player (first name or username)" value={draft.client} onChangeText={set('client')} autoCapitalize="words" maxLength={60} />
+            <Field label="What you worked on" value={draft.focus} onChangeText={set('focus')} maxLength={80} />
             <View style={styles.pair}>
-              <View style={styles.half}><Field label="Before" value={draft.before} onChangeText={set('before')} /></View>
-              <View style={styles.half}><Field label="After" value={draft.after} onChangeText={set('after')} /></View>
+              <View style={styles.half}><Field label="Before" value={draft.before} onChangeText={set('before')} maxLength={40} /></View>
+              <View style={styles.half}><Field label="After" value={draft.after} onChangeText={set('after')} maxLength={40} /></View>
               <View style={styles.weeks}><Field label="Weeks" value={draft.weeks} onChangeText={set('weeks')} keyboardType="number-pad" /></View>
             </View>
-            <Field label="One line on how (optional)" value={draft.note} onChangeText={set('note')} />
-            <Button label="Add to my page" onPress={save} disabled={!ready} full />
+            {draft.weeks.trim() && !weeksOk ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small} accessibilityLiveRegion="polite">Weeks is a whole number, from 1 to 520.</Text> : null}
+            <Field label="One line on how (optional)" value={draft.note} onChangeText={set('note')} maxLength={200} />
+            <Button label="Add to my page" onPress={() => void save()} disabled={!ready} loading={saving} full />
           </View>
         </Collapse>
       ) : null}

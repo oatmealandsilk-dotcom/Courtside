@@ -1,6 +1,7 @@
 import React from 'react';
-import { type GestureResponderEvent, Pressable, StyleSheet, Text, View } from 'react-native';
-import Ionicons from '@expo/vector-icons/Ionicons';
+import { type GestureResponderEvent, StyleSheet, Text, View } from 'react-native';
+import { PickGlyph } from '@/components/PickEase';
+import { Press } from '@/components/Press';
 
 import { openLegal } from '@/lib/legal';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -27,7 +28,7 @@ export function TermsCheck({ checked, onChange, onGuidelines }: {
     openLegal(page);
   };
   return (
-    <Pressable
+    <Press
       accessibilityRole="checkbox"
       accessibilityState={{ checked }}
       aria-checked={checked}
@@ -36,7 +37,7 @@ export function TermsCheck({ checked, onChange, onGuidelines }: {
       hitSlop={6}
       style={styles.row}
     >
-      <Ionicons name={checked ? 'checkbox' : 'square-outline'} size={22} color={checked ? colors.brand : colors.textFaint} />
+      <PickGlyph kind="check" on={checked} />
       <View style={styles.words}>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.label}>
           I agree to the{' '}
@@ -53,7 +54,7 @@ export function TermsCheck({ checked, onChange, onGuidelines }: {
         </Text>
         <Text style={styles.rule}>CourtSide has no tolerance for objectionable content or abusive users.{onGuidelines ? ' It may feature your posts on its Instagram; switch that off on any post.' : ''}</Text>
       </View>
-    </Pressable>
+    </Press>
   );
 }
 

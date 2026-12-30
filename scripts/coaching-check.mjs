@@ -34,6 +34,7 @@ const save = (source, to) => {
     .replace(/from '@\/features\/coaching\/bookings'/, "from './bookings.mjs'")
     .replace(/from '@\/features\/hiddenWords\/hiddenWords'/, "from './hiddenWords.mjs'")
     .replace(/from '@\/lib\/clipStill'/, "from './clipStill.mjs'")
+    .replace(/from '@\/lib\/cutWords'/, "from './cutWords.mjs'")
     .replace(/from '\.\/words'/, "from './words.mjs'"));
 };
 // Two small functions out of files that also hold hooks: their own text, nothing copied by hand.
@@ -48,6 +49,7 @@ const only = (file, ...names) => {
 save(only('src/features/coaching/bookings.ts', 'turnaround'), 'bookings.mjs');
 save(only('src/features/hiddenWords/hiddenWords.ts', 'shownInList', 'hiddenCoachRepliesOn'), 'hiddenWords.mjs');
 save(read('src/lib/clipStill.ts'), 'clipStill.mjs');
+save(read('src/lib/cutWords.ts'), 'cutWords.mjs');
 save(read('src/features/coaching/coachesFirst/words.ts'), 'words.mjs');
 save(read('src/features/coaching/coachesFirst/model.ts'), 'model.mjs');
 const model = await import(pathToFileURL(path.join(dir, 'model.mjs')).href);
@@ -137,7 +139,9 @@ check('an answer you cannot read (its coach blocked, reported or taken down): as
   assert.equal(said(ask('q', ME, DAY, ['r1'])), 'waiting: You Waiting for a coach');
   assert.equal(said(ask('q', 'dev', DAY, ['r1'])), 'waiting: Dev Waiting for a coach');
   assert.equal(said(ask('q', ME, DAY, ['r1']), [say('r1', 'q', 'tomas', HOUR, 'Gone.', { removed: { at: at(0) } })]), 'waiting: You Waiting for a coach');
-  assert.equal(said(ask('q', ME, DAY, ['r1'], { resolved: true })), 'said: Answered');
+  // Marked answered, and that answer is gone since: it waits again. One your Hidden words hid is still there to read.
+  assert.equal(said(ask('q', ME, DAY, ['r1'], { resolved: true })), 'waiting: You Waiting for a coach');
+  assert.equal(said(ask('q', ME, DAY, ['r1'], { resolved: true }), [say('r1', 'q', 'tomas', HOUR, 'Hidden.', { hiddenByWords: true })]), 'said: Answered');
 });
 
 check('a private booking waits with yours and never shows what was said in it', () => {

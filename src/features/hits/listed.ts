@@ -1,8 +1,9 @@
 import type { HitRequest, ID, LastSeen, User } from '@/data/types';
 import { milesBetween } from '@/features/players/geo';
+import { regionsAgree } from '@/features/places/search';
 import { placeFor, type LatLng } from '@/features/players/positions';
 import { hitArea } from './flexible';
-import { hitListOrder, isMyHit } from './order';
+import { hitListOrder, leadsList } from './order';
 import { NEAR_HIT_MILES, hitSpot } from './visible';
 
 /**
@@ -46,7 +47,7 @@ export function nearAndFurther(seen: HitRequest[], { from, users, lastSeen, me, 
   const keep = (hit: HitRequest) => hit.authorId === me || hit.joinedIds.includes(me ?? '') || followingIds.includes(hit.authorId);
   if (!from) return { near: seen.filter(keep).map((hit) => ({ hit, miles: undefined })), further: [] };
   const town0 = (myTown ?? '').split(',')[0].trim().toLowerCase();
-  const sameTown = (u: User) => !!town0 && (u.location ?? '').toLowerCase().startsWith(town0);
+  const sameTown = (u: User) => !!town0 && (u.location ?? '').toLowerCase().startsWith(town0) && regionsAgree(myTown ?? '', u.location ?? '', true);
   const near: ListedHit[] = [];
   const typed: ListedHit[] = [];
   const far: ListedHit[] = [];
@@ -86,7 +87,7 @@ export function nearAndFurther(seen: HitRequest[], { from, users, lastSeen, me, 
 export function inListOrder({ near, further }: { near: ListedHit[]; further: ListedHit[] }, me: ID | null): { listed: ListedHit[]; further: ListedHit[] } {
   const hitOf = (item: ListedHit) => item.hit;
   return {
-    listed: hitListOrder([...near, ...further.filter((x) => isMyHit(x.hit, me))], hitOf, me),
-    further: hitListOrder(further.filter((x) => !isMyHit(x.hit, me)), hitOf, me),
+    listed: hitListOrder([...near, ...further.filter((x) => leadsList(x.hit, me))], hitOf, me),
+    further: hitListOrder(further.filter((x) => !leadsList(x.hit, me)), hitOf, me),
   };
 }

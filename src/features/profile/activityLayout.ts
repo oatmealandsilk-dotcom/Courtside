@@ -8,6 +8,7 @@ import { firstName, sessionPeople } from '@/features/activity/sessionTags';
 import { shownName } from '@/features/people/shownName';
 import { localDay } from '@/features/practice/stats';
 import { duration } from '@/lib/format';
+import { isoOrder } from '@/lib/isoOrder';
 
 /**
  * A profile's Activity (owner, Dec 28, of the five pictures: "E. All three, with a switch"): the same sessions as a
@@ -104,7 +105,7 @@ export function activityMonths(posts: Post[], hidden: ID[] = [], now = new Date(
     place: post.court?.name ?? post.location?.trim() ?? '',
     picture: post.thumbnailUrl ?? post.imageUrl,
   }] : []));
-  items.sort((a, b) => b.day.localeCompare(a.day) || Date.parse(b.post.createdAt) - Date.parse(a.post.createdAt));
+  items.sort((a, b) => isoOrder(b.day, a.day) || Date.parse(b.post.createdAt) - Date.parse(a.post.createdAt));
   const months = new Map<string, ActivityItem[]>();
   for (const item of items) {
     const key = item.day.slice(0, 7);

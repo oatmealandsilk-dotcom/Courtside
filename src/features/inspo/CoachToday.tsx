@@ -2,6 +2,8 @@ import { StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import type { TournamentEntry, TrainingBlock, TrainingDay, TrainingPlan } from '@/data/types';
+import { awayWords } from '@/features/aiCoach/planGenerator';
+import { daysUntil } from '@/features/players/tennisProfile';
 import { duration } from '@/lib/format';
 import { colors, font, spacing, typography } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -63,17 +65,14 @@ function sessionLine(day: TrainingDay): string {
   return `${duration(minutes)} · ${names.join(', ')}`;
 }
 
-/** The next registered tournament, said the way the plan's headline counts it: "4 weeks to LA Metro Open". */
+/** The next registered tournament, said the way the plan's headline counts it: "4 weeks to LA Metro Open". Gone the day after it. */
 function countdown(tournaments: TournamentEntry[], now: Date): string | null {
   const next = tournaments
-    .filter((t) => t.registered && new Date(t.startsAt).getTime() >= now.getTime() - 86_400_000)
+    .filter((t) => t.registered && daysUntil(t.startsAt, now) >= 0)
     .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime())[0];
   if (!next) return null;
-  const days = Math.ceil((new Date(next.startsAt).getTime() - now.getTime()) / 86_400_000);
-  if (days <= 0) return `${next.name} today`;
-  if (days < 7) return `${days} ${days === 1 ? 'day' : 'days'} to ${next.name}`;
-  const weeks = Math.ceil(days / 7);
-  return `${weeks} ${weeks === 1 ? 'week' : 'weeks'} to ${next.name}`;
+  const days = daysUntil(next.startsAt, now);
+  return days === 0 ? `${next.name} today` : `${awayWords(days)} to ${next.name}`;
 }
 
 type Row = { dayIndex: number; title: string; line: string | null; label: string };

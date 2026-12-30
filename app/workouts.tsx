@@ -72,6 +72,8 @@ export default function PastWorkouts() {
           icon="fitness-outline"
           title={`No workouts in the last ${PAST_DAYS} days`}
           body={healthHere ? 'Start a workout on your Apple Watch or iPhone. It shows up here, and in Notifications, ready to log.' : 'Workouts from your Apple Watch or iPhone show here once CourtSide has them.'}
+          // (On an iPhone with Apple Health, playing is the way on.)
+          action={healthHere ? undefined : { label: 'See your trackers', onPress: () => router.push('/health') }}
         />
       ) : (
         <WorkoutCard>
@@ -85,6 +87,6 @@ export default function PastWorkouts() {
 }
 
 const styleDefinitions = StyleSheet.create({
-  note: { ...typography.small, color: colors.textMuted, lineHeight: 20, paddingHorizontal: spacing.sm, paddingBottom: spacing.md },
+  note: { ...typography.small, color: colors.textMuted, lineHeight: 20, paddingBottom: spacing.md },
   wait: { paddingVertical: spacing.xxl, alignItems: 'center' },
 });

@@ -27,7 +27,7 @@ import { InstantsGate } from '@/features/stories/InstantsGate';
 import { useApp } from '@/store/AppContext';
 import { colors, radius, spacing, typography, font } from '@/theme';
 import { useStillLoading } from '@/lib/useStillLoading';
-import { CourtSpinner } from '@/components/CourtSpinner';
+import { StillComing } from '@/components/StillComing';
 import { RemovedNote } from '@/features/moderation/RemovedNote';
 import { confirm } from '@/lib/confirm';
 import { openPlayer } from '@/features/navigation/openPlayer';
@@ -53,8 +53,8 @@ function HitThread() {
   // Ticks once a minute so the countdown stays honest while you read.
   const [, tick] = useState(0);
   useEffect(() => { const timer = setInterval(() => tick((n) => n + 1), 60_000); return () => clearInterval(timer); }, []);
-  // New comments and replies arrive while the page is open.
-  useEffect(() => (id ? actions.watchComments(String(id), 'hit') : undefined), [id, actions]);
+  // New comments and replies arrive while the page is open (asked again once you are signed in: a reload is up before that).
+  useEffect(() => (id ? actions.watchComments(String(id), 'hit') : undefined), [id, actions, currentUserId]);
   // Replies, as in the comment sheet: "Reply" puts "@them " in the box with a
   // "Replying to June Park ×" line above it; each thread stays folded until opened.
   const input = useRef<TextInput>(null);
@@ -73,7 +73,7 @@ function HitThread() {
   if (!story || !author) {
     return (
       <Screen title="Instant" compactTitle onBack={() => goBack()}>
-        {loading ? <View style={{ paddingVertical: 60, alignItems: 'center' }}><CourtSpinner size={28} /></View> : <EmptyState title="This Instant has gone" body="It may have expired or been taken down." action={wayOn.browseFeed} />}
+        {loading ? <StillComing /> : <EmptyState title="This Instant has gone" body="It may have expired or been taken down." action={wayOn.browseFeed} />}
       </Screen>
     );
   }
@@ -154,7 +154,7 @@ function HitThread() {
       {story.caption ? <RichText maxFontSizeMultiplier={TextScale.CARD} style={styles.caption}>{story.caption}</RichText> : null}
 
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>{count} {count === 1 ? 'comment' : 'comments'}</Text>
+        <Text accessibilityRole="header" style={styles.sectionTitle}>{count} {count === 1 ? 'comment' : 'comments'}</Text>
         {thread.map((t) => (
           <CommentThread key={t.top.id} thread={t} open={openThreads.has(t.top.id)} onToggle={() => toggleThread(t.top.id)} onReply={story.removed ? undefined : startReply} />
         ))}

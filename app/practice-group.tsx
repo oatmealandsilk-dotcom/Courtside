@@ -1,16 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Fold } from '@/components/ui/Fold';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { CourtSpinner } from '@/components/CourtSpinner';
+import { PickFill, PickGlyph, PickWords } from '@/components/PickEase';
 import { Avatar, Button, EmptyState, Screen } from '@/components/ui';
 import type { FeedGroup, ID, PracticeGroup, PracticeGroupRow } from '@/data/types';
-import { dayOfWeek, daysLeftWords } from '@/features/commit/week';
+import { daysLeftWords } from '@/features/commit/week';
 import { GroupTile } from '@/features/groups/GroupTile';
 import { HoldToPromise } from '@/features/practiceGroup/HoldToPromise';
 import { KeptPromise } from '@/features/practiceGroup/KeptPromise';
-import { DAYS_MAX, DAYS_MIN, clampDays, daysWords, didDays, promiseWords, weekLine } from '@/features/practiceGroup/practiceGroup';
+import { DAYS_MAX, DAYS_MIN, clampDays, daysWords, didDays, keptWords, promiseWords, startsIn, weekLine } from '@/features/practiceGroup/practiceGroup';
 import { GroupNumber } from '@/features/practiceGroup/GroupNumber';
 import { GroupRecords, GroupSwitches } from '@/features/practiceGroup/GroupHoursRows';
 import { useGroupHours, usePracticeGroup } from '@/features/practiceGroup/usePracticeGroup';
@@ -55,11 +57,11 @@ export default function PracticeGroupPage() {
   return page(<Choose groups={feedGroups} first={wanted} leaving={group} onPromising={setChoosing} onStarted={(id) => { setChoosing(false); router.setParams({ group: id }); }} />);
 }
 
-/** Saves the number; false, having said why, when it didn't. */
+/** Saves the number: which week it starts in, or false, having said why, when it didn't. */
 function useSetDays() {
   const { actions } = useApp();
-  return async (id: ID, days: number): Promise<boolean> => {
-    try { await actions.setPracticeDays(id, days); return true; } catch (e) {
+  return async (id: ID, days: number): Promise<'now' | 'next' | false> => {
+    try { return await actions.setPracticeDays(id, days); } catch (e) {
       showToast({ title: e instanceof Error ? e.message : 'That didn’t save. Try again.', icon: 'alert-circle-outline' });
       return false;
     }
@@ -86,24 +88,31 @@ function Week({ practice, group, pickFirst }: { practice: PracticeGroup; group: 
   const changed = draft !== null && draft !== (mine?.next ?? goal);
   // Kept up through "Promise made", after the number has already changed underneath.
   const [promising, setPromising] = useState(false);
-  const lower = dayOfWeek() > 0 && !!mine?.counts && days < goal;
+  const [starts, setStarts] = useState<'now' | 'next'>('now');
+  // Before your first Monday everything waits for it, and so does a lower number already promised; another lower one may (startsIn).
+  const lower = !!mine?.counts && days < goal;
+  const when = mine && (!mine.counts || days === mine.next) ? 'next' : lower ? startsIn() : 'now';
 
   const daysBlock = (
       <View style={styles.block}>
         <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.section}>Your days this week</Text>
-        <DayPicker value={days} onChange={setDraft} />
+        <DayPicker value={days} onChange={(n) => { setPromising(false); setDraft(n); }} />
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quiet}>
-          {lower ? `A lower number starts Monday. This week stays ${daysWords(goal)}.`
+          {lower && when === 'next' ? `A lower number starts Monday. This week stays ${daysWords(goal)}.`
             : mine && !mine.counts ? 'You start counting on Monday, so this week can’t break the streak.'
-              : 'You can go up any time. A lower number starts next Monday.'}
+              : startsIn() === 'now' ? 'Any number you pick today is for this week. You can go up any time.'
+                : `You can go up any time. A lower number ${startsIn() === 'next' ? 'starts next Monday' : 'may wait until Monday'}.`}
         </Text>
-        {changed || promising || (mine && !mine.picked) ? (
+        {/* Not for a lower number already promised for next week: there is nothing more to promise. */}
+        {changed || promising || (mine && !mine.picked && mine.next === null) ? (
           <HoldToPromise
+            // Each number is its own promise: another one picked starts with an empty circle.
+            key={days}
             days={days}
-            words={promiseWords(days, lower || (!!mine && !mine.counts))}
+            words={promiseWords(days, when)}
             label={`Hold to promise ${daysWords(days)}`}
-            kept={`Promise made. ${group.name} can see it.`}
-            onPromise={() => { setPromising(true); return save(group.id, days).then((ok) => { if (!ok) setPromising(false); return ok; }); }}
+            kept={keptWords(group.name, starts, when)}
+            onPromise={() => { setPromising(true); return save(group.id, days).then((got) => { if (got) setStarts(got); else setPromising(false); return !!got; }); }}
             onFinished={() => { setPromising(false); setDraft((d) => (d === days ? null : d)); }}
           />
         ) : null}
@@ -125,7 +134,7 @@ function Week({ practice, group, pickFirst }: { practice: PracticeGroup; group: 
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quiet}>{weekLine(practice, first, currentUserId)}</Text>
         </View>
       </View>
-      {practice.lastWeekOpen ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.warn}>Last week isn’t finished. Anyone who played and didn’t log it has until tonight.</Text> : null}
+      {practice.lastWeekOpen ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.warn}>Last week isn’t finished. Anyone who played and didn’t log it should do it now, before it closes.</Text> : null}
 
       <View style={styles.block}>
         <View style={styles.sectionRow}>
@@ -173,8 +182,9 @@ function DayPicker({ value, onChange }: { value: number; onChange: (n: number) =
   return (
     <View style={styles.picker} accessibilityRole="radiogroup" accessibilityLabel="Days you’ll play this week">
       {Array.from({ length: DAYS_MAX - DAYS_MIN + 1 }, (_, i) => i + DAYS_MIN).map((n) => (
-        <Pressable key={n} accessibilityRole="radio" accessibilityLabel={daysWords(n)} accessibilityState={{ checked: n === value }} aria-checked={n === value} onPress={() => { haptics.tap(); onChange(n); }} style={({ pressed }) => [styles.day, n === value && styles.dayOn, pressed && styles.dim]}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.dayText, n === value && styles.dayTextOn]}>{n}</Text>
+        <Pressable key={n} accessibilityRole="radio" accessibilityLabel={daysWords(n)} accessibilityState={{ checked: n === value }} aria-checked={n === value} onPress={() => { haptics.tap(); onChange(n); }} style={({ pressed }) => [styles.day, pressed && styles.dim]}>
+          <PickFill on={n === value} style={styles.dayOn} />
+          <PickWords maxFontSizeMultiplier={TextScale.CARD} style={[styles.dayText, n === value && styles.dayTextOn]}>{n}</PickWords>
         </Pressable>
       ))}
     </View>
@@ -189,6 +199,7 @@ function Choose({ groups, first, leaving, onPromising, onStarted }: { groups: Fe
   const save = useSetDays();
   const [picked, setPicked] = useState<ID | undefined>(() => (groups.find((g) => g.id === first) ?? groups[0])?.id);
   const [days, setDays] = useState(() => clampDays(currentUser?.profile?.sessionsPerWeek ?? 3));
+  const [starts, setStarts] = useState<'now' | 'next'>('now');
   const group = groups.find((g) => g.id === picked);
   if (!groups.length) {
     return <EmptyState icon="people-outline" title="You’re not in a group yet" body="Start one with the people you play with, or find one near you." action={{ label: 'Go to Groups', onPress: () => router.push('/groups') }} />;
@@ -201,13 +212,13 @@ function Choose({ groups, first, leaving, onPromising, onStarted }: { groups: Fe
       </View>
       <View accessibilityRole="radiogroup" accessibilityLabel="Your groups">
         {groups.map((g, i) => (
-          <Pressable key={g.id} accessibilityRole="radio" accessibilityLabel={g.name} accessibilityState={{ checked: g.id === picked }} aria-checked={g.id === picked} onPress={() => { haptics.tap(); setPicked(g.id); }} style={({ pressed }) => [styles.row, i > 0 && styles.line, pressed && styles.dim]}>
+          <Pressable key={g.id} accessibilityRole="radio" accessibilityLabel={g.name} accessibilityState={{ checked: g.id === picked }} aria-checked={g.id === picked} onPress={() => { haptics.tap(); setPicked(g.id); }} style={({ pressed }) => [styles.row, styles.pickRow, i > 0 && styles.line, pressed && styles.dim]}>
             <GroupTile name={g.name} look={g.look} size={44} />
             <View style={styles.words}>
               <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.strong}>{g.name}</Text>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quiet}>{g.members.length} {g.members.length === 1 ? 'member' : 'members'}</Text>
             </View>
-            <Ionicons name={g.id === picked ? 'radio-button-on' : 'radio-button-off'} size={22} color={g.id === picked ? colors.brand : colors.textFaint} />
+            <PickGlyph on={g.id === picked} />
           </Pressable>
         ))}
       </View>
@@ -215,15 +226,15 @@ function Choose({ groups, first, leaving, onPromising, onStarted }: { groups: Fe
         <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.section}>Days you’ll play each week</Text>
         <DayPicker value={days} onChange={setDays} />
       </View>
-      {leaving && group && leaving.id !== group.id ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.warn}>This takes you out of {leaving.name}’s streak. You stay in the group.</Text> : null}
+      <Fold open={!!leaving && !!group && leaving.id !== group.id} gap={spacing.lg}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.warn}>This takes you out of {leaving?.name}’s streak. You stay in the group.</Text></Fold>
       {group ? (
         <HoldToPromise
           key={group.id}
           days={days}
-          words={promiseWords(days, dayOfWeek() > 0)}
+          words={promiseWords(days, startsIn())}
           label={`Hold to promise ${daysWords(days)}`}
-          kept={`Promise made. ${group.name} can see it.`}
-          onPromise={() => { onPromising(true); return save(group.id, days).then((ok) => { if (!ok) onPromising(false); return ok; }); }}
+          kept={keptWords(group.name, starts, startsIn())}
+          onPromise={() => { onPromising(true); return save(group.id, days).then((got) => { if (got) setStarts(got); else onPromising(false); return !!got; }); }}
           onFinished={() => onStarted(group.id)}
         />
       ) : null}
@@ -232,7 +243,7 @@ function Choose({ groups, first, leaving, onPromising, onStarted }: { groups: Fe
 }
 
 const styleDefinitions = StyleSheet.create({
-  page: { paddingTop: spacing.md, paddingBottom: spacing.xxl, gap: spacing.lg, width: '100%', maxWidth: 520, alignSelf: 'center' },
+  page: { paddingTop: spacing.xs, paddingBottom: spacing.xxl, gap: spacing.lg },
   top: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm },
   streak: { ...typography.display, fontSize: 34, lineHeight: 40, fontVariant: ['tabular-nums'], marginRight: spacing.sm },
   words: { flex: 1, minWidth: 0, gap: 2 },
@@ -244,13 +255,15 @@ const styleDefinitions = StyleSheet.create({
   section: { ...typography.bodyStrong, color: colors.text },
   sectionRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md },
+  // Picking one: closer rows, so with two groups the promise and its "Hold to promise" fit a phone above the tab bar.
+  pickRow: { paddingVertical: spacing.sm },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   dots: { flexDirection: 'row', gap: 5 },
   dot: { width: 11, height: 11, borderRadius: 6, borderWidth: 1.5, borderColor: colors.borderStrong },
   dotOn: { backgroundColor: colors.brand, borderColor: colors.brand },
   picker: { flexDirection: 'row', gap: 6 },
   day: { flex: 1, height: 44, borderRadius: radius.md, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
-  dayOn: { backgroundColor: colors.brand },
+  dayOn: { borderRadius: radius.md, backgroundColor: colors.brand },
   dayText: { ...typography.bodyStrong, color: colors.text, fontVariant: ['tabular-nums'] },
   dayTextOn: { color: colors.brandInk },
   dim: { opacity: 0.6 },

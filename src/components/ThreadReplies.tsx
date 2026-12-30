@@ -5,6 +5,7 @@ import { PlayerName } from '@/components/PlayerName';
 import { StreakFlame } from '@/components/StreakFlame';
 import { shownStreak, streakWords } from '@/features/practice/streakFlame';
 import React, { useEffect, useRef, useState } from 'react';
+import { isDesktopBrowser } from '@/lib/browserDevice';
 import { cancelReply, confirm, confirmDelete, confirmReport } from '@/lib/confirm';
 import { RemovedNote } from '@/features/moderation/RemovedNote';
 import { afterReport } from '@/features/moderation/reportThanks';
@@ -12,7 +13,7 @@ import * as haptics from '@/lib/haptics';
 import { MentionSuggestions } from '@/components/MentionSuggestions';
 import { useMentionDraft } from '@/features/mentions/useMentionDraft';
 import { openJoinSheet } from '@/features/guest/joinAsk';
-import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, TextInput, View, type GestureResponderEvent } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -24,8 +25,11 @@ import { JumpFlash, useJumpTarget } from '@/components/JumpTo';
 import { relativeTime } from '@/lib/format';
 import { RichText } from '@/components/RichText';
 import { AttachButton, AttachedPreview, ReplyMediaView, type ReplyAttachment } from '@/components/ReplyMedia';
+import { fromKey } from '@/lib/fromKey';
+import { dropWords, keepWords, wordsFor } from '@/lib/keptWords';
 import { useRevealOnFocus } from '@/lib/keyboardScroll';
 import { useApp } from '@/store/AppContext';
+import { byId } from '@/store/byId';
 import type { Answer } from '@/data/types';
 import { listedAnswers } from '@/features/hiddenWords/hiddenWords';
 import { colors, font, radius, spacing, typography } from '@/theme';
@@ -52,26 +56,47 @@ export function ThreadReply({ answer, thread, askerId, depth = 0, preview = fals
   const styles = useThemedStyles(styleDefinitions);
   const { users, currentUserId, currentUser, actions, isGuest } = useApp();
   const [replying, setReplying] = useState(false);
+  // Words that came back get a box of their own, built new: the one they were sent from may still be folding shut.
+  const [cameBack, setCameBack] = useState(0);
   const [draft, setDraft] = useState('');
   const [media, setMedia] = useState<ReplyAttachment | null>(null);
   const canSend = !!draft.trim() || !!media;
   // What is in the reply box now, for words sent and then refused (see post).
   const latest = useRef({ draft, media });
   latest.current = { draft, media };
+  // Where words that failed once this page had been left wait for Reply to be tapped again (keptWords).
+  // Words still being written as it is left wait there too, as in a comment's box (sweep Dec 30).
+  const here = useRef(true);
+  const kept = `reply:${answer.id}`;
+  // (Only once it had some: opened and left empty, it lets nothing go that had come back meanwhile. They are kept for whoever wrote them.)
+  const box = useRef({ written: false, writer: currentUserId });
+  if (replying && draft.trim() && !box.current.written) box.current = { written: true, writer: currentUserId };
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+      if (!box.current.written) return;
+      dropWords(kept);
+      keepWords(box.current.writer, kept, { text: latest.current.draft });
+    };
+  }, [kept]);
   const post = () => {
     if (!canSend) return;
     // A guest keeps their words: join first (guest mode), nothing is cleared.
-    if (isGuest) { openJoinSheet('reply', { who: users.find(user => user.id === answer.authorId)?.name }); return; }
+    if (isGuest) { openJoinSheet('reply', { who: byId(users).get(answer.authorId)?.name }); return; }
     const text = draft.trim();
     const attached = media;
+    dropWords(kept);
     // Refused for its words (migration 117): the toast says why, and the reply
     // box opens again with what you wrote (and its photo or clip), unless you
     // have started another reply here since.
     void actions.addAnswer(answer.questionId, text, answer.id, attached ?? undefined).then((result) => {
+      if (result && !here.current) { keepWords(currentUserId, kept, { text }); return; }
       // Not saved at all ('failed', offline say) gets the words back the same way.
       if (!result || latest.current.draft.trim() || latest.current.media) return;
       setDraft(text);
       setMedia(attached);
+      setCameBack((n) => n + 1);
       setReplying(true);
     });
     setDraft('');
@@ -87,7 +112,7 @@ export function ThreadReply({ answer, thread, askerId, depth = 0, preview = fals
   const boxRef = useRef<View>(null);
   // A browser focuses the box as it first appears, before its onFocus is listened to, so the web brings it into view here.
   useEffect(() => { if (replying && Platform.OS === 'web') reveal(boxRef.current); }, [replying]);
-  const responder = users.find(user => user.id === answer.authorId);
+  const responder = byId(users).get(answer.authorId);
   // The reply a thread was opened at (a reported one, from Reports): it is scrolled to and lights up for a moment.
   const mark = useJumpTarget(answer.id);
   const streak = shownStreak(responder, currentUserId);
@@ -116,6 +141,8 @@ export function ThreadReply({ answer, thread, askerId, depth = 0, preview = fals
     }
   } : undefined;
   const hold = askModerate ?? askDelete;
+  // A keyboard on the website cannot hold: its Enter asks what a hold does.
+  const byKey = Platform.OS === 'web' && hold ? (e: GestureResponderEvent) => { if (fromKey(e)) hold(); } : undefined;
   const children = thread.filter(child => child.parentAnswerId === answer.id)
     .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
   // Folded away, Reddit-style: how many replies sit under it (all levels), shown beside the ⊕ that opens it again.
@@ -130,7 +157,9 @@ export function ThreadReply({ answer, thread, askerId, depth = 0, preview = fals
           by mistake, with nothing on screen to bring it back), only the ⊖ under it does. */}
       <Press accessibilityRole={collapsed ? 'button' : undefined} accessibilityLabel={collapsed ? `Expand reply by ${name}${streakWords(streak)}` : undefined}
         accessibilityState={collapsed ? { expanded: false } : undefined}
-        onPress={collapsed ? expand : undefined} onLongPress={hold} style={styles.answerHead}>
+        // Open, a click does nothing here: no stop for the website's Tab key, unless there is no text under it to ask from.
+        tabIndex={collapsed || (byKey && !answer.body) ? undefined : -1}
+        onPress={collapsed ? expand : byKey} onLongPress={hold} style={styles.answerHead}>
         {/* The picture opens their profile, as the name beside it does (and a comment's picture): open, that is; folded,
             a tap on it opens the reply like the rest of its top line. Held, it deletes or reports as the line does. */}
         <Press accessibilityRole={collapsed ? undefined : 'link'} accessibilityLabel={!collapsed && responder ? `Open ${responder.name}'s profile` : undefined}
@@ -139,7 +168,7 @@ export function ThreadReply({ answer, thread, askerId, depth = 0, preview = fals
         </Press>
         <PlayerName userId={responder?.id} style={styles.answerName}>{responder?.name ?? 'Unknown'}</PlayerName><OfficialCheck userId={responder?.id} size={12} style={styles.flame} />
         <StreakFlame days={streak} size="small" style={styles.flame} />
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.time}>{relativeTime(answer.createdAt)}</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.time}>{relativeTime(answer.createdAt)}</Text>
         {askerId && answer.authorId === askerId ? <View style={styles.op}><Text maxFontSizeMultiplier={TextScale.BODY} style={styles.opText}>OP</Text></View> : null}
         {answer.fromCoach && <Ionicons name="shield-checkmark" size={14} color={colors.brand}/>}
         {collapsed ? <Press accessibilityRole="button" accessibilityLabel={`Expand reply by ${name}`} onPress={expand} hitSlop={12} style={styles.expand}>
@@ -151,7 +180,7 @@ export function ThreadReply({ answer, thread, askerId, depth = 0, preview = fals
           it again, instead of snapping (Oct 22 sweep, item 9). */}
       <Fold open={!collapsed} gap={12} onClosed={() => setFolded(true)}><View style={styles.answerBodyFold}>
         {answer.body ? (hold
-          ? <Pressable accessibilityHint={askModerate ? (answer.removed ? 'Hold to restore it' : 'Hold to take it down') : mine ? 'Hold to delete' : 'Hold to report'} onLongPress={hold} delayLongPress={350}><RichText style={styles.replyBody}>{answer.body}</RichText></Pressable>
+          ? <Pressable tabIndex={byKey ? undefined : -1} accessibilityHint={askModerate ? (answer.removed ? 'Hold to restore it' : 'Hold to take it down') : mine ? 'Hold to delete' : 'Hold to report'} onPress={byKey} onLongPress={hold} delayLongPress={350}><RichText style={styles.replyBody}>{answer.body}</RichText></Pressable>
           : <RichText style={styles.replyBody}>{answer.body}</RichText>) : null}
         {answer.media ? <View style={{ paddingLeft: 42 }}><ReplyMediaView media={answer.media} onLongPress={hold} /></View> : null}
         {/* Taken down by an admin: only its author and admins get it, and see why. */}
@@ -159,25 +188,25 @@ export function ThreadReply({ answer, thread, askerId, depth = 0, preview = fals
         {!preview && <View style={styles.replyActions}>
           <Press accessibilityRole="button" accessibilityLabel={`Collapse reply by ${name}`} onPress={()=>{ setCollapsed(true); setReplying(false); }} hitSlop={8} style={styles.collapse}>{children.length > 0 ? <View pointerEvents="none" style={styles.collapseMask}/> : null}<Ionicons name="remove-circle-outline" size={20} color={colors.textMuted}/></Press>
           <VoteControls item={answer} userId={currentUserId} onVote={direction => actions.voteAnswer(answer.id, direction)}/>
-          {answer.removed || closed ? null : <Press reach={false} accessibilityRole="button" accessibilityLabel={`Reply to ${responder?.name ?? 'player'}`} hitSlop={REPLY_SLOP} onPress={() => { if (isGuest) { openJoinSheet('reply', { who: users.find(user => user.id === answer.authorId)?.name }); return; } setReplying(true); }} style={styles.replyButton}>
+          {answer.removed || closed ? null : <Press reach={false} accessibilityRole="button" accessibilityLabel={`Reply to ${responder?.name ?? 'player'}`} hitSlop={REPLY_SLOP} onPress={() => { if (isGuest) { openJoinSheet('reply', { who: byId(users).get(answer.authorId)?.name }); return; } if (!canSend) setDraft((now) => wordsFor(currentUserId, kept)?.text ?? now); setReplying(true); }} style={styles.replyButton}>
             <WebHitLayer slop={REPLY_SLOP} />
             <Ionicons name="chatbubble-outline" size={16} color={colors.textMuted}/><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.time}>Reply</Text>
           </Press>}
         </View>}
         {/* The reply box unfolds under its reply and folds away on Cancel or Send (Oct 22 sweep, item 9). */}
-        <Fold open={replying && !closed && !answer.removed} gap={12}><View ref={boxRef} style={styles.inlineComposer}>
+        <Fold key={cameBack} appear={cameBack > 0} open={replying && !closed && !answer.removed} gap={12}><View ref={boxRef} style={styles.inlineComposer}>
           <MentionSuggestions candidates={tag.rows} onPick={tag.pick} maxHeight={176} />
           <View style={styles.composer}>
             <TextInput maxFontSizeMultiplier={TextScale.BODY} ref={lineRef} autoFocus keyboardType={Platform.OS === 'ios' ? 'twitter' : undefined} onFocus={() => reveal(boxRef.current ?? lineRef.current)} accessibilityLabel={`Reply to ${responder?.name ?? 'player'}`} placeholder={`Reply to ${responder?.name?.split(' ')[0] ?? 'this'}… (@ to tag)`} placeholderTextColor={colors.textFaint} multiline maxLength={10000} value={draft} onChangeText={setDraft} onSelectionChange={tag.onSelectionChange} style={styles.replyInput}
-              // Enter sends on a computer; the web toolkit needs blurOnSubmit to do that in a multiline box.
-              blurOnSubmit={Platform.OS === 'web' ? true : undefined}
-              onSubmitEditing={Platform.OS === 'web' ? post : undefined}/>
+              // Enter sends on a computer (a phone's return is a new line, in its browser too); the web toolkit needs blurOnSubmit to do that in a multiline box.
+              blurOnSubmit={isDesktopBrowser() ? true : undefined}
+              onSubmitEditing={isDesktopBrowser() ? post : undefined}/>
             {media ? <AttachedPreview media={media} onRemove={() => setMedia(null)} /> : null}
             <View style={styles.inlineActions}>
               <AttachButton onPick={setMedia} />
               <View style={{ flex: 1 }} />
-              <Pressable accessibilityRole="button" onPress={() => cancelReply(canSend, () => { setReplying(false); setDraft(''); setMedia(null); })} hitSlop={8} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}><Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.cancel}>Cancel</Text></Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel="Post reply" disabled={!canSend} onPress={post} hitSlop={5} style={({ pressed }) => [styles.send, !canSend && styles.sendOff, pressed && { transform: [{ scale: PRESS_SHRINK }] }]}><Ionicons name="arrow-up" size={18} color={colors.brandInk} /></Pressable>
+              <Pressable accessibilityRole="button" onPress={() => cancelReply(canSend, () => { setReplying(false); setDraft(''); setMedia(null); dropWords(kept); })} hitSlop={8} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}><Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.cancel}>Cancel</Text></Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel="Post reply" disabled={!canSend} onPress={post} hitSlop={5} style={({ pressed }) => [styles.send, !canSend && styles.sendOff, pressed && { transform: [{ scale: PRESS_SHRINK }] }]}><Ionicons name="arrow-up" size={18} color={canSend ? colors.brandInk : colors.textFaint} /></Pressable>
             </View>
           </View>
         </View></Fold>
@@ -198,7 +227,8 @@ export function ThreadReply({ answer, thread, askerId, depth = 0, preview = fals
 const styleDefinitions = StyleSheet.create({
   questionCard: { gap: spacing.md, borderWidth: 0, borderRadius: 0, backgroundColor: colors.bg, paddingHorizontal: 0, paddingBottom: 24, borderBottomWidth: 1, borderBottomColor: colors.border },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
-  time: { ...typography.small, color: colors.textFaint },
+  // A long name gives way to it: "Dec 28" never breaks in two.
+  time: { ...typography.small, color: colors.textFaint, flexShrink: 0 },
   op: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6, backgroundColor: colors.brandDim },
   opText: { fontSize: 10, ...font('700'), letterSpacing: 0.4, color: colors.brand },
   title: { ...typography.title, color: colors.text, lineHeight: 28 },
@@ -232,13 +262,13 @@ const styleDefinitions = StyleSheet.create({
   // The reply's words, media and buttons: the card's own spacing, inside the fold.
   answerBodyFold: { gap: 12 },
   // The same soft rounded box as the thread's own reply box.
-  composer: { gap: 6, paddingTop: 12, paddingBottom: 8, paddingHorizontal: 14, borderRadius: corner(20), backgroundColor: colors.surfaceAlt, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+  composer: { gap: 6, paddingTop: 12, paddingBottom: 8, paddingHorizontal: 14, borderRadius: corner(20), backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   // No browser focus ring either: the cursor is the only sign the box is live.
   replyInput: { minHeight: 40, paddingVertical: 0, color: colors.text, fontSize: 16, lineHeight: 22, textAlignVertical: 'top', ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : {}) },
   inlineActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 16 },
   cancel: { ...typography.smallStrong, color: colors.textMuted },
   send: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.brand },
-  sendOff: { opacity: 0.35 },
+  sendOff: { backgroundColor: colors.border },
   replyActions: { flexDirection: 'row', alignItems: 'center', gap: 12, flexWrap: 'wrap',paddingLeft:42 },
   replyButton: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36 },
   acceptedRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },

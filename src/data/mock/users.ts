@@ -442,7 +442,7 @@ const demoUsers: User[] = [
     stats: { sessionsLogged: 14, matchesPlayed: 8, matchesWon: 4, hoursOnCourt: 22, currentStreakDays: 2, longestStreakDays: 5 },
     profile: {
       skillSystem: 'UTR', rating: 5.2, playStyle: 'aggressive-baseliner', handedness: 'right', backhand: 'two-handed',
-      fitnessLevel: 'competitive', preferredSurface: 'hard', sessionsPerWeek: 4, yearsPlaying: 6, goals: [], constraints: [], tournaments: [],
+      fitnessLevel: 'competitive', preferredSurface: 'hard', sessionsPerWeek: 4, yearsPlaying: 6, onboardedAt: isoDaysAgo(15), goals: [], constraints: [], tournaments: [],
     },
   },
   /*

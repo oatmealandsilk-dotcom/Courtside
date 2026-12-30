@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
-import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { Press } from '@/components/Press';
 import { DragSheet } from '@/components/DragSheet';
+import { Fold } from '@/components/ui/Fold';
 import { openToHitNote } from '@/components/UpToday';
 import { ChipStrip, Chips, Section, SheetTitle, Submit, formBody } from '@/components/sheet/SheetForm';
 import { onTeenMap } from '@/features/players/mapPrivacy';
@@ -28,6 +28,8 @@ type Distance = 'any' | `${(typeof HIT_MILES)[number]}`;
 const PICKER_HOURS = 18;
 /** A quick pick is offered only while it is at least this far ahead. */
 const LEAD_MS = 15 * 60_000;
+/** What the time strip adds to the form: its chips, their margin and the section's gap. */
+const PICKER_H = 32 + 4 + spacing.sm;
 /** "2 hours" lands on a quarter hour. */
 const QUARTER_MS = 15 * 60_000;
 const HALF_HOUR_MS = 30 * 60_000;
@@ -100,6 +102,11 @@ export default function OpenToHitSheet() {
   const turningOff = useRef(false);
   // Opened only as tall as the form (it grows when "Pick a time" opens the picker).
   const [contentH, setContentH] = useState(0);
+  // The form without the picker: opening it, the sheet rises by the picker's height in the same moment, rather than
+  // once it is all there (the button sat half off the foot till then).
+  const shortH = useRef(0);
+  if (until !== 'time' && (!shortH.current || contentH < shortH.current)) shortH.current = contentH;
+  const sheetH = until === 'time' && shortH.current ? Math.max(contentH, shortH.current + PICKER_H) : contentH;
 
   /** The moment chosen: what the line at the top says, and what the button saves. */
   const untilAt = (): Date => {
@@ -176,25 +183,26 @@ export default function OpenToHitSheet() {
   const quick: { value: Until; label: string }[] = [
     ...(keepWords && startedOnKeep ? [{ value: 'keep' as const, label: `T${keepWords.slice(1)}` }] : []),
     { value: 'two-hours', label: '2 hours' },
-    ...(ahead(six) ? [{ value: 'six' as const, label: 'Till 6pm' }] : []),
-    ...(ahead(nine) ? [{ value: 'nine' as const, label: 'Till 9pm' }] : []),
+    ...(ahead(six) ? [{ value: 'six' as const, label: 'Till 6:00pm' }] : []),
+    ...(ahead(nine) ? [{ value: 'nine' as const, label: 'Till 9:00pm' }] : []),
     { value: 'midnight', label: 'Till midnight' },
     { value: 'time', label: 'Pick a time' },
   ];
 
   return (
-    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.8} contentHeight={contentH || undefined}
+    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.8} waitForFit contentHeight={sheetH || undefined}
       header={<SheetTitle title="Up to hit" line={summary} onClose={close} />}>
       <ScrollView contentContainerStyle={formBody} keyboardShouldPersistTaps="handled" onContentSizeChange={(_, h) => { const r = Math.ceil(h); if (r !== contentH) setContentH(r); }}>
         <Section title="Until" hint={currentUser ? openToHitNote(currentUser) : undefined}>
           <Chips value={lit} onChange={pick} options={quick} />
           {/* Any other time: one strip of half hours, from the next one on through the night. It stays open
               on a time that is a chip (9pm, midnight): that chip lights above it, the same moment. */}
-          {until === 'time' ? (
-            <Animated.View entering={FadeInDown.duration(200)} style={styles.picker}>
+          {/* It unfolds, the sheet rising with it: put in whole, it pushed the button off the foot for a moment. */}
+          <Fold open={until === 'time'} gap={spacing.sm}>
+            <View style={styles.picker}>
               <ChipStrip value={slot} onChange={setSlot} options={slots.map((d, i) => ({ value: i, label: clockWords(d) }))} />
-            </Animated.View>
-          ) : null}
+            </View>
+          </Fold>
         </Section>
 
         <Section title="How far you’ll go" hint={teen

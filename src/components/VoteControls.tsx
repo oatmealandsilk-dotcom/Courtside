@@ -1,11 +1,13 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { colors, font, withAlpha } from '@/theme';
+import { compactNumber } from '@/lib/format';
 import { TextScale } from '@/theme/textScale';
 import { LESS_AI_DISCUSS } from '@/theme/look';
 import { useAhead } from '@/lib/useAhead';
+import { PickFill, PickWords } from '@/components/PickEase';
 import { Press } from '@/components/Press';
 import { WebHitLayer } from '@/components/WebHitLayer';
 
@@ -44,11 +46,13 @@ export function VoteControls({ item, userId, onVote, compact = false }: {
     const count = direction === 1 ? counts.up : counts.down;
     return <Press reach={false} key={direction} accessibilityRole="button" accessibilityLabel={`${label}, ${count}`}
       accessibilityState={{ selected: active }} hitSlop={VOTE_SLOP} onPress={event => { event.stopPropagation(); send(was => (was === direction ? 0 : direction), () => onVote(direction)); }}
-      style={[styles.button, compact && styles.compact, active && (direction === 1 ? styles.active : styles.activeDown)]}>
+      style={[styles.button, compact && styles.compact]}>
+      {/* The arrow turns at the tap; the tint behind it eases in and out, as every other choice does. */}
+      <PickFill on={active} style={[styles.tint, direction === 1 ? styles.active : styles.activeDown]} />
       <WebHitLayer slop={VOTE_SLOP} />
       {/* A downvote reads red, an upvote green (Oct 30, owner: "Down voting should be red"). */}
       <Ionicons name={direction === 1 ? 'arrow-up-outline' : 'arrow-down-outline'} size={18} color={active ? (direction === 1 ? colors.brand : colors.danger) : colors.textMuted}/>
-      {LESS_AI_DISCUSS && !count ? null : <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.count, active && { color: direction === 1 ? colors.brand : colors.danger }]}>{count}</Text>}
+      {LESS_AI_DISCUSS && !count ? null : <PickWords maxFontSizeMultiplier={TextScale.CHROME} style={[styles.count, active && { color: direction === 1 ? colors.brand : colors.danger }]}>{compactNumber(count)}</PickWords>}
     </Press>;
   })}</View>;
 }
@@ -59,6 +63,7 @@ const styleDefinitions = StyleSheet.create({
   // fills that room instead of widening the button and pushing what sits beside it.
   button: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, minHeight: 36, borderRadius: 20, backgroundColor: LESS_AI_DISCUSS ? 'transparent' : colors.bgElevated, ...(LESS_AI_DISCUSS ? { minWidth: 52 } : null) },
   compact: { paddingHorizontal: 6, ...(LESS_AI_DISCUSS ? { minWidth: 44 } : null) },
+  tint: { borderRadius: 20 },
   active: { backgroundColor: colors.brandDim },
   activeDown: { backgroundColor: withAlpha(colors.danger, 0.12) },
   count: { color: colors.textMuted, fontSize: 12, ...font('600') },

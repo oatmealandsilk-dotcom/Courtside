@@ -4,7 +4,8 @@ import { Image as ExpoImage } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import type { GroupLook } from '@/data/types';
+import { CropFit } from '@/components/CropFit';
+import type { GroupLook, MediaCrop } from '@/data/types';
 import { groupInitials } from '@/features/groups/GroupTile';
 import { groupIcon, lookTint } from '@/features/groups/look';
 import { colors, font, radius, spacing, typography, withAlpha } from '@/theme';
@@ -12,12 +13,12 @@ import { TextScale } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 
 /** The head of a group's page, the same picture as its card in Messages: its photo (or its colour), its name and one line. */
-export function GroupCover({ name, look, photo, line }: { name: string; look?: GroupLook; photo?: string; line: string }) {
+export function GroupCover({ name, look, photo, crop, line }: { name: string; look?: GroupLook; photo?: string; /** The photo is a clip's, cut like this. */ crop?: MediaCrop; line: string }) {
   const styles = useThemedStyles(styleDefinitions);
   const icon = groupIcon(look?.emoji);
   return (
     <View style={[styles.cover, { backgroundColor: lookTint(look) }]}>
-      {photo ? <ExpoImage source={{ uri: photo }} contentFit="cover" recyclingKey={photo} transition={120} style={StyleSheet.absoluteFill} />
+      {photo ? <CropFit crop={crop}><ExpoImage source={{ uri: photo }} contentFit="cover" recyclingKey={photo} transition={120} style={StyleSheet.absoluteFill} /></CropFit>
         : icon ? <Ionicons name={icon.icon} size={150} color={withAlpha(colors.onMedia, 0.22)} style={styles.mark} />
         : <Text maxFontSizeMultiplier={1} style={[styles.mark, styles.letters]}>{groupInitials(name)}</Text>}
       {/* White words over any picture, in any theme. */}

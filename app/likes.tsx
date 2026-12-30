@@ -12,6 +12,7 @@ import { StreakFlame } from '@/components/StreakFlame';
 import { shownStreak, streakWords } from '@/features/practice/streakFlame';
 import { isOfficial } from '@/features/players/official';
 import { levelLabel } from '@/lib/badges';
+import { StillComing } from '@/components/StillComing';
 import { Avatar, EmptyState, Field, Screen } from '@/components/ui';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { PeopleSkeleton } from '@/components/Skeleton';
@@ -22,6 +23,7 @@ import { openPlayer } from '@/features/navigation/openPlayer';
 import { LESS_AI_ROUND2 } from '@/theme/look';
 import { OfficialCheck } from '@/components/OfficialCheck';
 import { shownName } from '@/features/people/shownName';
+import { holds, sought } from '@/features/search/words';
 
 /**
  * Who liked a post or a hit, the way Instagram shows it: opened by holding
@@ -32,13 +34,14 @@ import { shownName } from '@/features/people/shownName';
  */
 export default function Likes() {
   const styles = useThemedStyles(styleDefinitions);
-  // On the narrowest phones "Not verified" goes under the rating: beside it there is no room before Follow.
+  // On the narrowest phones "Not verified" goes under the rating: beside it there is no room before Follow. A name that
+  // does not fit beside its flame takes a second line there, rather than "Tomá…".
   const narrow = useWindowDimensions().width < 350;
   const params = useLocalSearchParams<{ id?: string; kind?: string; set?: string }>();
   // "played": the players who accepted their tag on the post's session (migration 62), the "+2" over a clip.
   const played = params.set === 'played';
   const tagged = params.set === 'tagged' || played;
-  const { users, posts, stories, currentUserId, followingIds, followRequests, blockedIds, ready, actions } = useApp();
+  const { users, posts, stories, currentUserId, followingIds, followRequests, blockedIds, ready, restComing, actions } = useApp();
   // Opened from a link before the app has the post: fetch it, and only then decide it is gone.
   const [looked, setLooked] = useState<'gone' | 'failed' | null>(null);
   const [search, setSearch] = useState('');
@@ -66,8 +69,8 @@ export default function Likes() {
     return ordered.map((id) => users.find((u) => u.id === id)).filter((u): u is NonNullable<typeof u> => Boolean(u));
   }, [item, users, lead, blockedIds, currentUserId, tagged, played]);
 
-  const wanted = search.trim().toLowerCase().replace(/^@/, '');
-  const shown = wanted ? people.filter((u) => `${u.name} ${u.handle}`.toLowerCase().includes(wanted)) : people;
+  const wanted = sought(search);
+  const shown = wanted ? people.filter((u) => holds(`${u.name} ${u.handle}`, wanted)) : people;
   const count = tagged ? people.length : item?.likedBy.length ?? 0;
 
   return (
@@ -87,7 +90,10 @@ export default function Likes() {
               <Field value={search} onChangeText={setSearch} placeholder="Search" autoCapitalize="none" />
             </View>
           ) : null}
-          {shown.length === 0 ? (
+          {restComing && !people.length && count > 0 ? (
+            // Liked by people whose names are still on their way.
+            <StillComing />
+          ) : shown.length === 0 ? (
             <EmptyState
               icon={tagged ? 'person-outline' : 'heart-outline'}
               title={wanted ? 'No one by that name' : tagged ? 'No one tagged' : 'No likes yet'}
@@ -119,7 +125,7 @@ export default function Likes() {
                   <View style={[styles.body, i > 0 && styles.rule]}>
                     <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
                       <View style={styles.nameLine}>
-                        <Text style={styles.name} numberOfLines={1}>{shownName(user)}</Text><OfficialCheck userId={user.id} size={13} />
+                        <Text style={styles.name} numberOfLines={narrow ? 2 : 1}>{shownName(user)}</Text><OfficialCheck userId={user.id} size={13} />
                         <StreakFlame days={shownStreak(user, currentUserId)} />
                       </View>
                       {/* Their real name above is the only name: the @handle is on their profile (Dec 15). */}
@@ -130,7 +136,7 @@ export default function Likes() {
                     {isMe ? <Text style={styles.you}>You</Text> : (
                       // The pill knows about an ask sent to a private account: it reads Requested, not Follow
                       // (a plain Button stayed "Follow" after the tap, so following looked broken).
-                      <FollowPill soft={LESS_AI_ROUND2} following={following} userId={user.id} name={user.name} onPress={toggle} />
+                      <FollowPill small={narrow} soft={LESS_AI_ROUND2} following={following} userId={user.id} name={user.name} onPress={toggle} />
                     )}
                   </View>
                   </>)}
@@ -158,7 +164,7 @@ const styleDefinitions = StyleSheet.create({
   // The name and their streak's flame (3 days or more), the name giving way first.
   nameLine: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0 },
   // A name in a row: 16 at medium, as PersonRow and DESIGN's rows set it.
-  name: { ...font('500'), fontSize: 16, color: colors.text, flexShrink: 1 },
+  name: { ...font('500'), fontSize: 16, color: colors.text, flexShrink: 1, minWidth: 0 },
   levelNarrow: { alignItems: 'flex-start' },
   meta: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   you: { ...typography.smallStrong, color: colors.textMuted, paddingHorizontal: spacing.sm },

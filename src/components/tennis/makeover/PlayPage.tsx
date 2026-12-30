@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import type { User } from '@/data/types';
 import { lastSessions, levelWords, monthCompare, monthHours, thisWeek, weekSentence } from '@/features/players/makeover/facts';
 import { shortLength, weekDays } from '@/features/players/tennisProfile';
+import { lostOf } from '@/features/practice/stats';
 import { lastWeekStart } from '@/features/recap/recap';
 import { warmRecapAway } from '@/features/recap/recapAway';
 import { useApp } from '@/store/AppContext';
@@ -13,6 +14,7 @@ import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, pageIsDark, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { useMonthTones } from '@/components/tennis/month/tones';
+import { useToday } from '@/components/tennis/month/useDays';
 import { EmptyAsk, GoalRows, MoreRows, Section, SessionLine, WaitingRows, WhoRow, useSessionWords } from './Parts';
 import { WashBand } from './SoftWash';
 import { CourtGlowBand } from '@/components/tennis/PlayerCard';
@@ -33,13 +35,16 @@ export function PlayPage({ user }: { user: User }) {
   const { theme } = useTheme();
   const { sessions } = useApp();
   const words = useSessionWords();
-  useEffect(() => { warmRecapAway(user.id, lastWeekStart()); }, [user.id]);
+  // Moves on at midnight with the page left open: the seven days, and what is in them, stayed on yesterday's (sweep Dec 30).
+  const today = useToday();
+  const now = useMemo(() => new Date(`${today}T12:00:00`), [today]);
+  useEffect(() => { warmRecapAway(user.id, lastWeekStart()); }, [user.id, today]);
   const level = levelWords(user.profile);
-  const week = useMemo(() => thisWeek(sessions, user.id), [sessions, user.id]);
-  const days = useMemo(() => weekDays(sessions, user.id), [sessions, user.id]);
+  const week = useMemo(() => thisWeek(sessions, user.id, now), [sessions, user.id, now]);
+  const days = useMemo(() => weekDays(sessions, user.id, now), [sessions, user.id, now]);
   const recent = useMemo(() => lastSessions(sessions, user.id, 4), [sessions, user.id]);
   // Six months, or from the first month with tennis in it (at least three), so a new player is not shown empty months.
-  const months = useMemo(() => { const all = monthHours(sessions, user.id, 6); const first = all.findIndex((m) => m.minutes > 0); return all.slice(Math.max(0, Math.min(first < 0 ? 3 : first, all.length - 3))); }, [sessions, user.id]);
+  const months = useMemo(() => { const all = monthHours(sessions, user.id, 6, now); const first = all.findIndex((m) => m.minutes > 0); return all.slice(Math.max(0, Math.min(first < 0 ? 3 : first, all.length - 3))); }, [sessions, user.id, now]);
   const compare = monthCompare(months);
   const streak = user.stats.currentStreakDays;
   return (
@@ -47,7 +52,7 @@ export function PlayPage({ user }: { user: User }) {
       {/* Dec 22 polish: a little air under the header, and room between the name and the band's top edge (the picture sat
           right on it). */}
       <View style={styles.who}>
-        <WhoRow user={user} size={44} line={level ? `${level.name} ${level.figure}${level.mark ? ` · ${level.mark}` : ''} · ${user.location.split(',')[0]}` : user.location.split(',')[0]} />
+        <WhoRow user={user} size={44} line={[level ? `${level.name} ${level.figure}` : '', level?.mark, user.location.split(',')[0]].filter(Boolean).join(' · ')} />
       </View>
 
       {/* This week on the soft band, edge to edge (owner, Dec 16: "Make the gradient again from edge to edge and make it
@@ -83,9 +88,9 @@ export function PlayPage({ user }: { user: User }) {
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.streakText}><Text style={styles.strong}>{streak} days in a row</Text> playing right now. Your best is {user.stats.longestStreakDays}.</Text>
           </View>
         ) : null}
-        {user.stats.matchesPlayed ? (
+        {user.stats.matchesWon + lostOf(user.stats) ? (
           <View style={styles.streak}>
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.streakText}><Text style={styles.strong}>{user.stats.matchesWon} won, {user.stats.matchesPlayed - user.stats.matchesWon} lost</Text> in all your matches</Text>
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.streakText}><Text style={styles.strong}>{user.stats.matchesWon.toLocaleString('en-US')} won, {lostOf(user.stats).toLocaleString('en-US')} lost</Text> in all your matches</Text>
           </View>
         ) : null}
       </Section>
@@ -131,10 +136,10 @@ function MonthBars({ months }: { months: ReturnType<typeof monthHours> }) {
   const most = Math.max(60, ...months.map((m) => m.minutes));
   if (!months.some((m) => m.minutes)) return <EmptyAsk text="Your hours each month show here once you log some tennis." action="Log one" spoken="Log a session" onPress={() => router.push('/log-session')} />;
   return (
-    <View accessible accessibilityLabel={months.map((m) => `${m.label}: ${Math.round(m.minutes / 60)} hours`).join(', ')} style={styles.months}>
+    <View accessible accessibilityLabel={months.map((m) => `${m.label}: ${m.minutes && m.minutes < 60 ? `${Math.round(m.minutes)} minutes` : `${Math.round(m.minutes / 60)} ${Math.round(m.minutes / 60) === 1 ? 'hour' : 'hours'}`}`).join(', ')} style={styles.months}>
       {months.map((m) => (
         <View key={m.key} style={styles.monthCol}>
-          <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.monthFigure, m.current && { color: tones.link }]}>{m.minutes ? `${Math.round(m.minutes / 60)}h` : ''}</Text>
+          <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.monthFigure, m.current && { color: tones.link }]}>{m.minutes ? (m.minutes < 60 ? `${Math.round(m.minutes)}m` : `${Math.round(m.minutes / 60).toLocaleString('en-US')}h`) : ''}</Text>
           <View style={styles.monthTrack}>
             <View style={[styles.monthBar, { height: m.minutes ? Math.max(6, Math.round((m.minutes / most) * 72)) : 3, backgroundColor: m.minutes ? (m.current ? tones.won : tones.courtEdge) : colors.border }]} />
           </View>

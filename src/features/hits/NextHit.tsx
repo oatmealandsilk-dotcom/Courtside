@@ -4,14 +4,16 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Avatar } from '@/components/ui';
 import type { HitRequest, ID } from '@/data/types';
 import { DayTile } from '@/features/hits/DayTile';
+import { groupBars } from '@/features/hits/groupHit';
 import { joinedCount, spotsFor, spotsWords } from '@/features/hits/audience';
-import { hitShort } from '@/features/hits/format';
+import { hitWhenHere } from '@/features/hits/courtClock';
 import { isFlexibleHit } from '@/features/hits/flexible';
 import { canLeaveHit, useLeaveHit } from '@/features/hits/useLeaveHit';
 import { useJoinHit } from '@/features/hits/useJoinHit';
 import { isHitPageOf, openOrReturn } from '@/lib/goBack';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
+import { byId } from '@/store/byId';
 import { buttonShape, colors, font, spacing, typography } from '@/theme';
 import { PRESS_DIM } from '@/theme/press';
 import { TextScale } from '@/theme/textScale';
@@ -24,24 +26,22 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
  */
 export function NextHit({ hit, chatId, onLeft }: { hit: HitRequest; chatId?: ID; onLeft?: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { users, currentUserId } = useApp();
-  const { join, busy } = useJoinHit(hit, {
-    then: (open) => showToast({ title: 'You’re in', body: hitShort(hit.startsAt), icon: 'checkmark-circle-outline', action: { label: 'Open its chat', onPress: open } }),
-  });
+  const { users, currentUserId, feedGroups } = useApp();
+  const { join, busy } = useJoinHit(hit);
   const leave = useLeaveHit(hit, onLeft && hit.conversationId === chatId ? { close: onLeft } : undefined);
-  const inIt = [hit.authorId, ...hit.joinedIds].flatMap((id) => { const u = users.find((x) => x.id === id); return u ? [u] : []; });
+  const inIt = [hit.authorId, ...hit.joinedIds].flatMap((id) => { const u = byId(users).get(id); return u ? [u] : []; });
   const mine = hit.authorId === currentUserId;
   const joined = !!currentUserId && hit.joinedIds.includes(currentUserId);
-  const canJoin = !mine && !joined && !!currentUserId && spotsFor(hit, currentUserId) > 0;
+  const canJoin = !mine && !joined && !!currentUserId && spotsFor(hit, currentUserId) > 0 && !groupBars(hit, currentUserId, feedGroups);
   const where = isFlexibleHit(hit) ? 'Court not picked yet' : hit.place.name;
   const count = 1 + joinedCount(hit);
   const spots = spotsWords(hit, currentUserId);
   return (
     <View style={styles.row}>
-      <Pressable accessibilityRole="link" accessibilityLabel={`Next hit: ${hitShort(hit.startsAt)}, ${where}. ${count} in, ${spots}`} onPress={() => openOrReturn(`/hit-request/${hit.id}`, isHitPageOf(hit.id))} style={({ pressed }) => [styles.open, pressed && styles.pressed]}>
+      <Pressable accessibilityRole="link" accessibilityLabel={`Next hit: ${hitWhenHere(hit)}, ${where}. ${count} in, ${spots}`} onPress={() => openOrReturn(`/hit-request/${hit.id}`, isHitPageOf(hit.id))} style={({ pressed }) => [styles.open, pressed && styles.pressed]}>
         <DayTile startsAt={hit.startsAt} />
         <View style={styles.words}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.when} numberOfLines={1}>{hitShort(hit.startsAt)} <Text style={styles.where}>{isFlexibleHit(hit) ? '' : 'at '}{where}</Text></Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.when} numberOfLines={2}>{hitWhenHere(hit)} <Text style={styles.where}>{isFlexibleHit(hit) ? '' : 'at '}{where}</Text></Text>
           <View style={styles.who}>
             <View style={styles.faces}>
               {inIt.slice(0, 4).map((u, i) => <View key={u.id} style={[styles.face, i > 0 && styles.faceOver]}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={18} /></View>)}

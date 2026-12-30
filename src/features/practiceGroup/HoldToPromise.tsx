@@ -102,7 +102,8 @@ export function HoldToPromise({ days, words, label, kept, onPromise, onFinished 
 
   return (
     <View style={styles.block}>
-      <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.words}>{words}</Text>
+      {/* Room for two lines always: "every day" takes one where "4 days a week" takes two, and the days moved under the finger that picked them. */}
+      <View style={styles.wordsRoom}><Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.words}>{words}</Text></View>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label}
@@ -118,7 +119,7 @@ export function HoldToPromise({ days, words, label, kept, onPromise, onFinished 
         style={WEB_HOLD}
         {...(Platform.OS === 'web' ? { onContextMenu: (e: { preventDefault: () => void }) => e.preventDefault() } : null)}
       >
-        <Animated.View style={[styles.mark, circle]}>
+        <Animated.View style={circle}>
           <PromiseMark days={days} fill={fill} burst={burst}>
             {made ? (
               <Animated.View entering={FadeIn.duration(260)} style={styles.done}>
@@ -133,7 +134,7 @@ export function HoldToPromise({ days, words, label, kept, onPromise, onFinished 
       <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={TextScale.CARD} style={[styles.hint, made && styles.hintMade]}>
         {made ? kept : state === 'saving' ? 'Saving…' : state === 'holding' ? 'Keep holding…' : 'Hold to promise'}
       </Text>
-      {short && state === 'idle' ? <TextAction small tone="muted" label="Can’t hold? Promise with a tap" onPress={() => { void make(); }} /> : null}
+      {short && state === 'idle' ? <Animated.View entering={FadeIn.duration(180)}><TextAction small tone="muted" label="Can’t hold? Promise with a tap" onPress={() => { void make(); }} /></Animated.View> : null}
     </View>
   );
 }
@@ -142,9 +143,9 @@ export function HoldToPromise({ days, words, label, kept, onPromise, onFinished 
 const WEB_HOLD = Platform.OS === 'web' ? ({ userSelect: 'none', WebkitTouchCallout: 'none', touchAction: 'none', cursor: 'pointer' } as unknown as ViewStyle) : undefined;
 
 const styleDefinitions = StyleSheet.create({
-  block: { alignItems: 'center', gap: spacing.md, paddingVertical: spacing.sm },
+  block: { alignItems: 'center', gap: spacing.md, paddingBottom: spacing.sm },
   words: { ...typography.display, fontSize: 24, lineHeight: 30, color: colors.text, textAlign: 'center' },
-  mark: { marginVertical: spacing.sm },
+  wordsRoom: { minHeight: 60, justifyContent: 'center' },
   done: { alignItems: 'center' },
   count: { ...typography.display, fontSize: 32, lineHeight: 38, color: colors.brandInk, fontVariant: ['tabular-nums'] },
   unit: { ...typography.smallStrong, color: colors.brandInk },

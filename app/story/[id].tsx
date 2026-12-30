@@ -4,6 +4,7 @@ import { useIsFocused } from '@/lib/useIsFocused';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
 import { goBack } from '@/lib/goBack';
+import { wayOn } from '@/lib/wayOn';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as haptics from '@/lib/haptics';
 import { useLightStatusWhileFocused } from '@/lib/statusBarStyle';
@@ -21,9 +22,9 @@ import { relativeTime } from '@/lib/format';
 import { InstantsGate } from '@/features/stories/InstantsGate';
 import { useApp } from '@/store/AppContext';
 import type { Story } from '@/data/types';
-import { colors, radius, spacing, typography } from '@/theme';
+import { colors, font, radius, spacing, typography } from '@/theme';
 import { useStillLoading } from '@/lib/useStillLoading';
-import { CourtSpinner } from '@/components/CourtSpinner';
+import { StillComing } from '@/components/StillComing';
 
 /** How long a photo stays up. A video gets longer, and either can be tapped past. */
 const PHOTO_MS = 5000;
@@ -124,10 +125,11 @@ function StoryViewer() {
           <Ionicons name="close" size={28} color="#FFFFFF" />
         </Press>
         {/* White words, as everything else on the viewer's black: the page's own ink (EmptyState's) is dark on a light court. */}
-        {loading ? <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><CourtSpinner size={28} ink="white" /></View> : (
+        {loading ? <StillComing onDark /> : (
           <View style={styles.gone}>
             <Text accessibilityRole="header" style={styles.goneTitle}>Nothing to show</Text>
-            <Text style={styles.goneBody}>This Instant has gone.</Text>
+            <Text style={styles.goneBody}>Instants last 24 hours. This one has gone.</Text>
+            <Press accessibilityRole="button" onPress={wayOn.browseFeed.onPress} hitSlop={8} style={styles.goneNext}><Text style={styles.goneNextText}>{wayOn.browseFeed.label}</Text></Press>
           </View>
         )}
       </View>
@@ -231,6 +233,8 @@ const styleDefinitions = StyleSheet.create({
   close: { alignSelf: 'flex-end', padding: spacing.md },
   gone: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.xs, paddingHorizontal: spacing.xl, paddingBottom: spacing.xxxl },
   goneTitle: { ...typography.heading, color: '#FFFFFF', textAlign: 'center' },
+  goneNext: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.lg, marginTop: spacing.sm },
+  goneNextText: { ...typography.body, ...font('600'), color: '#FFFFFF' },
   goneBody: { ...typography.small, lineHeight: 19, color: 'rgba(255,255,255,0.75)', textAlign: 'center', maxWidth: 300 },
   media: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
   placeholder: { width: '100%', maxWidth: 520, padding: spacing.lg },

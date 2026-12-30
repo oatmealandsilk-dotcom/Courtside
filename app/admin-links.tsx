@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { CopyMark, useCopied } from '@/components/CopyMark';
 import { plainList } from '@/components/plain/settingsCard';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { AdminsOnly } from '@/components/AdminsOnly';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { EmptyState, Screen, SegmentedControl } from '@/components/ui';
 import { demoFoundViaAnswer } from '@/data/api';
@@ -17,7 +18,7 @@ import { isSupabaseConfigured } from '@/lib/supabase';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { colors, radius, spacing, typography } from '@/theme';
+import { buttonShape, colors, spacing, typography } from '@/theme';
 
 type Range = '7' | '30' | 'all';
 
@@ -62,18 +63,19 @@ export default function AdminLinks() {
   const styles = useThemedStyles(styleDefinitions);
   const { copied, say } = useCopied();
   const { currentUser } = useApp();
+  // On the narrowest phones the five numbers leave the link's name no room: its name takes the line above them.
+  const narrow = useWindowDimensions().width < 360;
   const [range, setRange] = useState<Range>('7');
   // The 7-day and 30-day answers; all-time numbers come with either.
   const [week, setWeek] = useState<LinkStatRow[] | null>(null);
   const [month, setMonth] = useState<LinkStatRow[] | null>(null);
-  const [error, setError] = useState('');
+  const [failed, setFailed] = useState(false);
   // "How did you find CourtSide?" (Oct 18, migration 166): the answers for accounts made in the
   // last 7 and 30 days. Its own error, so the links still show before migration 166 is in.
   const [found, setFound] = useState<{ week: FoundViaRow[]; month: FoundViaRow[] } | null>(null);
   const [foundError, setFoundError] = useState('');
 
   const load = useCallback(async () => {
-    setError('');
     setFoundError('');
     if (!isSupabaseConfigured) {
       setWeek(demoLinkStats(7));
@@ -83,15 +85,15 @@ export default function AdminLinks() {
     }
     void Promise.all([remote.fetchFoundVia(7), remote.fetchFoundVia(30)])
       .then(([w, m]) => setFound({ week: w, month: m }))
-      .catch((e: unknown) => { setFound({ week: [], month: [] }); setFoundError(e instanceof Error ? e.message : 'Could not load the answers.'); });
+      .catch((e: unknown) => { setFound({ week: [], month: [] }); setFoundError(e instanceof Error ? e.message : 'Couldn’t load the answers.'); });
     try {
       const [w, m] = await Promise.all([remote.fetchLinkStats(7), remote.fetchLinkStats(30)]);
       setWeek(w);
       setMonth(m);
-    } catch (e) {
-      setWeek([]);
-      setMonth([]);
-      setError(e instanceof Error ? e.message : 'Could not load the links.');
+      setFailed(false);
+    } catch {
+      // Never a table of zeros: that reads as nobody came.
+      setFailed(true);
     }
   }, []);
   useEffect(() => { if (currentUser?.isAdmin) void load(); }, [currentUser?.isAdmin, load]);
@@ -110,7 +112,7 @@ export default function AdminLinks() {
   }, [source, range]);
 
   if (!currentUser?.isAdmin) {
-    return <Screen title="Links" compactTitle onBack={() => goBack()}><EmptyState icon="lock-closed-outline" title="Admins only" /></Screen>;
+    return <AdminsOnly title="Links" />;
   }
 
   const copy = async (path: string) => {
@@ -135,8 +137,8 @@ export default function AdminLinks() {
         {COPY_LINKS.map((l, index) => (
           <View key={l.path} style={[styles.linkRow, index > 0 && styles.rowLine]}>
             <View style={styles.words}>
-              <Text style={styles.name} numberOfLines={1}>{l.title}</Text>
-              <Text style={styles.meta} numberOfLines={1} selectable>{l.path}</Text>
+              <Text style={styles.name} numberOfLines={2}>{l.title}</Text>
+              <Text style={styles.meta} numberOfLines={2} selectable>{l.path}</Text>
             </View>
             <Pressable
               accessibilityRole="button"
@@ -167,13 +169,14 @@ export default function AdminLinks() {
         />
       </View>
 
-      {error ? <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text> : null}
-      {rows === null ? (
+      {rows === null && failed ? (
+        <EmptyState icon="cloud-offline-outline" title="Couldn’t load the links" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { setFailed(false); void load(); } }} />
+      ) : rows === null ? (
         <View style={styles.loading}><CourtSpinner size={28} /></View>
       ) : (
         <View style={styles.list}>
           <View style={[styles.statRow, styles.headRow]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            <Text style={[styles.headText, styles.labelCol]}>Link</Text>
+            <Text style={[styles.headText, styles.labelCol]}>{narrow ? '' : 'Link'}</Text>
             {['Visitors', 'App', 'Web', 'Emails', 'Sign-ups'].map((h) => <Text key={h} numberOfLines={1} style={[styles.headText, h === 'Sign-ups' ? styles.wideCol : styles.numCol]}>{h}</Text>)}
           </View>
           {rows.map((row) => {
@@ -182,11 +185,11 @@ export default function AdminLinks() {
             return (
               <View
                 key={row.label}
-                style={[styles.statRow, styles.rowLine]}
+                style={[styles.statRow, styles.rowLine, narrow && styles.statRowNarrow]}
                 accessible
                 accessibilityLabel={`${row.label}${mine ? `, ${mine.title}` : ''}: ${n.visitors} visitors, ${n.app} app taps, ${n.web} web taps, ${n.emails} emails, ${n.signups} sign-ups`}
               >
-                <View style={styles.labelCol}>
+                <View style={narrow ? styles.labelLine : styles.labelCol}>
                   <Text style={styles.name} numberOfLines={1}>{row.label}</Text>
                   {mine ? <Text style={styles.meta} numberOfLines={1}>{mine.title}</Text> : null}
                 </View>
@@ -252,10 +255,12 @@ const styleDefinitions = StyleSheet.create({
   name: { ...typography.bodyStrong, color: colors.text },
   meta: { ...typography.small, color: colors.textMuted },
   // One width whichever it says, so nothing beside it moves.
-  copy: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minWidth: 88, gap: 4, height: 32, paddingHorizontal: 12, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surfaceAlt },
+  copy: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minWidth: 88, gap: 4, minHeight: buttonShape.smallHeight, paddingHorizontal: 12, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surfaceAlt },
   copyText: { ...typography.smallStrong, color: colors.text },
   range: { paddingTop: spacing.xl, paddingBottom: spacing.md },
-  statRow: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingVertical: spacing.md, paddingHorizontal: spacing.md },
+  statRow: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingVertical: spacing.md, paddingHorizontal: spacing.lg },
+  statRowNarrow: { flexWrap: 'wrap', justifyContent: 'flex-end', rowGap: 2 },
+  labelLine: { flexBasis: '100%', flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
   headRow: { paddingVertical: spacing.sm, backgroundColor: colors.surfaceAlt },
   headText: { ...typography.caption, letterSpacing: 0, color: colors.textMuted },
   labelCol: { flex: 1, minWidth: 0 },

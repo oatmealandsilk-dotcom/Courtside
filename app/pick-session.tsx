@@ -40,7 +40,8 @@ export default function PickSession() {
   // The pick to hand back once the sheet has slid away, and whether it was logged on the way.
   const chosen = useRef<{ pick: SessionPick; logged: boolean } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState('');
+  // The row that would not log, which says so itself: at the foot of the list, the words sat below the sheet's edge.
+  const [failed, setFailed] = useState<string | null>(null);
   // Logging one goes to the log sheet in this sheet's place; it comes back to the post when done.
   const toLog = useRef(false);
   // Whether your posts have been checked for these sessions. If they could
@@ -48,10 +49,12 @@ export default function PickSession() {
   // go on, and posting would not go through just then anyway.
   const [checked, setChecked] = useState(false);
   useEffect(() => {
+    // Opened from a link or reloaded, the page is up before the account is known: it waits for it.
+    if (!currentUserId) return undefined;
     let on = true;
     void actions.loadMySessionPosts().finally(() => { if (on) setChecked(true); });
     return () => { on = false; };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const list = useMemo(() => recentSessions({ me: currentUserId, sessions, activities: detectedActivities, flags }), [currentUserId, sessions, detectedActivities, flags]);
   const posted = useMemo(() => postedIndex(posts, currentUserId), [posts, currentUserId]);
@@ -59,7 +62,7 @@ export default function PickSession() {
 
   const choose = async (pick: SessionPick) => {
     if (busy || !checked) return;
-    setError('');
+    setFailed(null);
     if (needsLogging(pick) && pick.type === 'tracker') {
       const a = pick.activity;
       setBusy(keyOf(pick));
@@ -71,7 +74,7 @@ export default function PickSession() {
       } catch (e) {
         const said = e instanceof Error ? e.message : '';
         // Logged already (on another phone, say): attach it all the same.
-        if (said !== 'Already logged.') { setBusy(null); setError('That session didn’t log. Try again.'); return; }
+        if (said !== 'Already logged.') { setBusy(null); setFailed(keyOf(pick)); return; }
         void actions.refreshActivities();
       }
       chosen.current = { pick: { ...pick, activity: { ...a, status: 'logged' } }, logged: true };
@@ -91,7 +94,7 @@ export default function PickSession() {
   // Said once, under the title, where it is read before a row is tapped.
   const unlogged = list.some((p) => needsLogging(p) && !postOf(p, posted));
   const header = unlogged
-    ? <SheetTitle title="Add session stats" line="Your last two weeks. Adding one you haven’t logged logs it too, for your streak." lines={2} onClose={close} />
+    ? <SheetTitle title="Add session stats" line="Your last two weeks. Adding one you haven’t logged logs it too." lines={2} onClose={close} />
     : <SheetTitle title="Add session stats" line="Your sessions from the last two weeks" onClose={close} />;
 
   return (
@@ -135,8 +138,9 @@ export default function PickSession() {
                 >
                   <View style={styles.icon}>{icon}</View>
                   <View style={styles.words}>
-                    <LoggedTitle label={pickTitle(pick)} people={people} style={styles.title} faint={styles.waiting} numberOfLines={1} />
-                    <Text style={styles.sub} numberOfLines={2}>{line}</Text>
+                    <LoggedTitle label={pickTitle(pick)} people={people} style={styles.title} faint={styles.waiting} numberOfLines={2} />
+                    <Text style={styles.sub} numberOfLines={3}>{line}</Text>
+                    {failed === key ? <Text accessibilityLiveRegion="polite" style={styles.error}>That session didn’t log. Try again.</Text> : null}
                   </View>
                   {busy === key ? <ActivityIndicator size="small" color={colors.textMuted} />
                     : used ? <Text style={styles.tag}>Already posted</Text>
@@ -144,7 +148,6 @@ export default function PickSession() {
                 </Pressable>
               );
             })}
-            {error ? <Text style={styles.error}>{error}</Text> : null}
           </>
         )}
       </ScrollView>
@@ -166,7 +169,7 @@ const styleDefinitions = StyleSheet.create({
   sub: { ...typography.small, color: colors.textMuted },
   waiting: { ...typography.small, ...font('500'), color: colors.textFaint },
   tag: { ...typography.caption, ...font('600'), letterSpacing: 0, color: colors.textMuted },
-  error: { ...typography.small, color: colors.danger, paddingHorizontal: spacing.sm },
+  error: { ...typography.small, color: colors.danger },
   // A row's height while your posts are checked, so the sheet doesn't jump much when the list arrives.
   wait: { alignItems: 'center', justifyContent: 'center', minHeight: 120 },
 });

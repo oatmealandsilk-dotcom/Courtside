@@ -3,6 +3,33 @@
   <head>
     <meta charset="utf-8" />
     <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
+    <!-- Five small things iPhones before iOS 15.4 do not have and the app uses: without them it did not open, or could not post, there. -->
+    <script>
+      (function () {
+        function add(on, name, fn) { if (!on[name]) Object.defineProperty(on, name, { value: fn, writable: true, configurable: true }); }
+        function at(i) { i = Math.trunc(i) || 0; return this[i < 0 ? this.length + i : i]; }
+        add(Array.prototype, 'at', at);
+        add(String.prototype, 'at', function (i) { i = Math.trunc(i) || 0; return this.charAt(i < 0 ? this.length + i : i) || undefined; });
+        add(Object.getPrototypeOf(Int8Array.prototype), 'at', at);
+        add(Array.prototype, 'findLastIndex', function (test, self) { for (var i = this.length - 1; i >= 0; i--) if (test.call(self, this[i], i, this)) return i; return -1; });
+        add(Array.prototype, 'findLast', function (test, self) { return this[this.findLastIndex(test, self)]; });
+        add(Object, 'hasOwn', function (on, key) { return Object.prototype.hasOwnProperty.call(on, key); });
+        if (window.crypto && crypto.getRandomValues) add(crypto, 'randomUUID', function () {
+          var b = crypto.getRandomValues(new Uint8Array(16)), h = '';
+          b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
+          for (var i = 0; i < 16; i++) h += (i === 4 || i === 6 || i === 8 || i === 10 ? '-' : '') + (b[i] + 256).toString(16).slice(1);
+          return h;
+        });
+      })();
+    </script>
+    <!-- Back from Google or from a link in an email: what the address ends in is handed to the app (src/lib/supabase.ts), and
+         the page has its ordinary address from the start, which is the one the router goes by. -->
+    <script>
+      if (/[#&]access_token=/.test(location.hash)) {
+        window.__cameWith = location.hash;
+        history.replaceState(history.state, '', location.pathname + location.search);
+      }
+    </script>
     <!-- viewport-fit=cover lets a phone browser report the notch and home bar, so the app keeps clear of them. -->
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, shrink-to-fit=no" />
     <!-- An iPhone zooms the page in whenever a text box smaller than 16px is tapped, and stays zoomed.
@@ -38,6 +65,17 @@
       /* A wrapped line never ends on one word alone (iPhones already do this). The style only, never the text-wrap
          shorthand: that would also switch wrapping back on for the one-line words that end in "…". */
       [dir="auto"], [role="heading"] { text-wrap-style: pretty; }
+      /* A choice (a chip, a radio row, a switch, a tick) eases into its picked colors instead of changing in one frame.
+         Colors only, and only on things that are picked: nothing moves, and no list or page pays for it. */
+      [role="radio"], [role="checkbox"], [role="switch"], [aria-selected], [aria-selected] > div {
+        transition: background-color .14s ease-out, border-color .14s ease-out, box-shadow .14s ease-out;
+      }
+      [role="radio"] [dir="auto"], [role="checkbox"] [dir="auto"], [aria-selected] [dir="auto"] { transition: color .14s ease-out; }
+      /* A button or a link eases back to itself as the finger lifts, as the app's own Press does, instead of snapping. It
+         still answers the finger at once (:active). :where() weighs nothing, so a button with a move of its own keeps it,
+         and one whose look the app drives frame by frame (it is in its style) is left out. */
+      :where([role="button"], [role="link"], button, a):where(:not([style*="opacity"], [style*="transform"])) { transition: opacity .16s ease-out, transform .16s ease-out; }
+      :where([role="button"], [role="link"], button, a):where(:active) { transition-duration: 0s; }
     </style>
     <!-- The app's data and pictures come from auth.courtsidebase.com: the connection is opened while the script downloads. -->
     <link rel="preconnect" href="https://auth.courtsidebase.com" crossorigin />
@@ -61,6 +99,23 @@
           window.__csGuestFeed = asked;
         } catch (e) { /* the app asks itself */ }
       })();
+    </script>
+    <!-- An old copy of this page, kept by the browser, can ask for a script that is gone since: only the logo showed, for good.
+         The page is then opened again, which brings today's: once an hour at most, never a loop, and only when the site
+         answers (asked at the script's own address, so under /Courtside too). With no connection it waits for one. -->
+    <script>
+      addEventListener('error', function (e) {
+        var src = (e.target && e.target.tagName === 'SCRIPT' && e.target.src) || '', KEY = 'courtside-entry-gone';
+        if (!/\/_expo\/.*\/entry-/.test(src)) return;
+        (function look() {
+          try {
+            if (Date.now() - sessionStorage.getItem(KEY) < 36e5) return;
+            fetch(src.split('/_expo/')[0] + '/', { cache: 'no-store' }).then(function (r) {
+              if (r.ok) { sessionStorage.setItem(KEY, Date.now()); location.reload(); }
+            }, function () { addEventListener('online', look, { once: true }); });
+          } catch (x) { /* nothing to count in: it stays as it is */ }
+        })();
+      }, true);
     </script>
     <!-- The icon font, small and early. The ~300 icons the app uses are one 43 KB file (fonts/ionicons-used.woff2),
          fetched in parallel with the app's script instead of after it (the loader waits on it); any other icon comes

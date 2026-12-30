@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useMemo, useRef, useState } from 'react';
+import { Keyboard, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -9,7 +9,7 @@ import { TileCover } from '@/components/TileCover';
 import { Field } from '@/components/ui';
 import { Fine, SheetTitle, Submit, formBody } from '@/components/sheet/SheetForm';
 import { REVIEW_NOTE_MAX } from '@/data/remote';
-import type { Removed } from '@/data/types';
+import type { MediaCrop, Removed } from '@/data/types';
 import { isCarousel, photosOf } from '@/features/compose/carousel';
 import { asKind, removedLine, thingWord } from '@/features/moderation/reasons';
 import { openRules, useReviewOf } from '@/features/moderation/RemovedNote';
@@ -19,7 +19,10 @@ import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, radius, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
-import { goBack } from '@/lib/goBack';
+import { confirm } from '@/lib/confirm';
+import { tileCropLayer } from '@/lib/crop';
+import { goBack, useTabLeave } from '@/lib/goBack';
+import { cutWords } from '@/lib/cutWords';
 
 /**
  * "Ask for a review" (Oct 5, owner): a small sheet over something of yours
@@ -39,6 +42,8 @@ export default function ReviewRequestSheet() {
   const [closeSignal, setCloseSignal] = useState(0);
   const close = () => setCloseSignal((n) => n + 1);
   const [note, setNote] = useState('');
+  const noteNow = useRef(note);
+  noteNow.current = note;
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   // The sheet opens only as tall as what it holds.
@@ -47,9 +52,9 @@ export default function ReviewRequestSheet() {
   const keyboard = useFormKeyboard();
 
   // What it is, as this phone holds it: whose, why it came down, a few words and a picture.
-  const item = useMemo((): { authorId?: string; removed?: Removed; words?: string; picture?: string; photos?: string[]; clip?: boolean } => {
+  const item = useMemo((): { authorId?: string; removed?: Removed; words?: string; picture?: string; crop?: MediaCrop; photos?: string[]; clip?: boolean } => {
     switch (kind) {
-      case 'post': { const p = posts.find((x) => x.id === id); return p ? { authorId: p.authorId, removed: p.removed, words: p.body, picture: p.thumbnailUrl ?? p.imageUrl, photos: isCarousel(p) ? photosOf(p) : undefined, clip: p.kind === 'clip' } : {}; }
+      case 'post': { const p = posts.find((x) => x.id === id); return p ? { authorId: p.authorId, removed: p.removed, words: p.body, picture: p.thumbnailUrl ?? p.imageUrl, crop: p.crop, photos: isCarousel(p) ? photosOf(p) : undefined, clip: p.kind === 'clip' } : {}; }
       case 'hit': { const st = stories.find((x) => x.id === id); return st ? { authorId: st.authorId, removed: st.removed, words: st.caption, picture: st.thumbnailUrl ?? st.imageUrl } : {}; }
       case 'comment': case 'hit-comment': { const c = comments.find((x) => x.id === id); return c ? { authorId: c.authorId, removed: c.removed, words: c.body, picture: c.imageUrl } : {}; }
       case 'question': { const q = questions.find((x) => x.id === id); return q ? { authorId: q.authorId, removed: q.removed, words: q.title } : {}; }
@@ -67,7 +72,11 @@ export default function ReviewRequestSheet() {
     if (!kind || !removed || sending) return;
     setSending(true);
     setError('');
-    const result = await actions.askForReview(kind, id, note);
+    // One ask for each removal, so the note goes as it is now and takes no more words until the answer (below). A phone
+    // puts its last word right as the keyboard goes: that one still counts.
+    Keyboard.dismiss();
+    await new Promise((then) => setTimeout(then, 80));
+    const result = await actions.askForReview(kind, id, noteNow.current);
     if (result === 'done') {
       showToast({ title: 'Review asked', body: 'We’ll let you know what we decide.', icon: 'checkmark-circle-outline' });
       close();
@@ -85,22 +94,37 @@ export default function ReviewRequestSheet() {
   // Asked already about this take-down: where it stands, and no second ask.
   const answered = !blocked && review ? review : null;
 
+  // Closing with a note written (the ×, a drag down, a tap outside, Escape, Back, or a click on a tab in the side menu:
+  // useTabLeave) asks before it is thrown away, as the app's other forms do (sweep Dec 29). While it is sending, it stays.
+  const mayClose = (then: () => void = close): boolean => {
+    if (sending) return false;
+    if (closeSignal || blocked || answered || !note.trim()) return true;
+    confirm({ title: 'Discard your note?', message: 'You haven’t asked for the review yet.', confirmLabel: 'Discard', cancelLabel: 'Keep editing', destructive: true, onConfirm: then });
+    return false;
+  };
+  const guard = useRef(mayClose);
+  guard.current = mayClose;
+  useTabLeave((go) => !guard.current(go));
+
   return (
-    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.9} contentHeight={contentH || undefined}
-      beforeClose={() => !sending}
-      header={<SheetTitle title="Ask for a review" line={removed ? removedLine(removed) : undefined} onClose={close} />}>
+    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.9} waitForFit contentHeight={contentH || undefined}
+      beforeClose={() => guard.current()}
+      header={<SheetTitle title="Ask for a review" line={removed ? removedLine(removed) : undefined} onClose={() => { if (guard.current()) close(); }} />}>
       <KeyboardScrollContext.Provider value={keyboard.reveal}>
       <ScrollView ref={keyboard.scroller} contentContainerStyle={formBody} keyboardShouldPersistTaps="handled" onScrollBeginDrag={keyboard.letGo} onContentSizeChange={(_, h) => { keyboard.contentChanged(); const r = Math.ceil(h); if (r !== contentH) setContentH(r); }}>
         {blocked ? (
+          <>
           <View style={styles.empty}>
             <Ionicons name="eye-outline" size={22} color={colors.textMuted} />
             <Text style={styles.body}>{!removed ? `This ${thing} isn’t removed, so there’s nothing to review.` : !mine ? 'Only whoever posted it can ask for a review.' : 'Reviews aren’t switched on yet. Try again later.'}</Text>
           </View>
+          <Submit label="Close" onPress={close} />
+          </>
         ) : (
           <>
             {/* Which one, so there's no doubt. */}
             <View style={styles.target}>
-              {item.picture ? <TileCover uri={item.picture} style={styles.thumb} accessibilityIgnoresInvertColors /> : <View style={[styles.thumb, styles.noThumb]}><Ionicons name="document-text-outline" size={18} color={colors.textMuted} /></View>}
+              {item.picture ? <View style={styles.thumb}><TileCover uri={item.picture} style={tileCropLayer(item, 40 / 50)} accessibilityIgnoresInvertColors /></View> : <View style={[styles.thumb, styles.noThumb]}><Ionicons name="document-text-outline" size={18} color={colors.textMuted} /></View>}
               <View style={{ flex: 1, gap: 2 }}>
                 <Text style={styles.kind}>Your {thing}</Text>
                 {item.words?.trim() ? <Text style={styles.words} numberOfLines={2}>{item.words.trim()}</Text> : <Text style={styles.muted}>No words with it</Text>}
@@ -122,16 +146,18 @@ export default function ReviewRequestSheet() {
                 <Text style={styles.body}>
                   If you think we got this wrong, tell us. Someone on the CourtSide team will look at your {thing} again and let you know. If it didn’t break the rules, it comes back exactly as it was.
                 </Text>
-                <Field
-                  soft
-                  value={note}
-                  onChangeText={(t) => setNote(t.slice(0, REVIEW_NOTE_MAX))}
-                  placeholder="Anything we should know? (optional)"
-                  multiline
-                  minHeight={88}
-                  maxLength={REVIEW_NOTE_MAX}
-                  accessibilityLabel="A note for the review (optional)"
-                />
+                <View pointerEvents={sending ? 'none' : 'auto'}>
+                  <Field
+                    soft
+                    value={note}
+                    onChangeText={(t) => setNote(cutWords(t, REVIEW_NOTE_MAX))}
+                    placeholder="Anything we should know? (optional)"
+                    multiline
+                    minHeight={88}
+                    maxLength={REVIEW_NOTE_MAX}
+                    accessibilityLabel="A note for the review (optional)"
+                  />
+                </View>
                 <Text style={styles.count}>{note.length ? `${REVIEW_NOTE_MAX - note.length} characters left` : `Up to ${REVIEW_NOTE_MAX} characters. Only CourtSide’s admins read it.`}</Text>
                 {error ? <Text style={styles.error}>{error}</Text> : null}
                 <Submit label="Ask for a review" busyLabel="Sending…" onPress={() => { void send(); }} busy={sending} disabled={!known} waiting="One moment…" />
@@ -149,7 +175,7 @@ export default function ReviewRequestSheet() {
 
 const styleDefinitions = StyleSheet.create({
   target: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: corner(20), borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surface },
-  thumb: { width: 40, height: 50, borderRadius: radius.sm, backgroundColor: colors.surfaceAlt },
+  thumb: { width: 40, height: 50, borderRadius: radius.sm, overflow: 'hidden', backgroundColor: colors.surfaceAlt },
   noThumb: { alignItems: 'center', justifyContent: 'center' },
   kind: { ...typography.smallStrong, color: colors.textMuted },
   words: { ...typography.body, color: colors.text },

@@ -5,9 +5,11 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Press } from '@/components/Press';
+import { FOLD_AWAY_MS, FoldAway } from '@/components/ui/FoldAway';
 import { BrandMark } from '@/components/BrandMark';
 import { Button } from '@/components/ui';
 import { appStoreUrl, noteAppTap } from '@/features/guest/campaign';
+import { useWindowBack } from '@/lib/goBack';
 import { useTourBusy } from '@/features/tour/tourStore';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -56,8 +58,10 @@ const SETTLE_MS = 2500;
 
 const welcomeKey = (id: string) => `courtside-phone-welcome:${id}`;
 const rowKey = (id: string) => `courtside-phone-row-closed:${id}`;
-const kept = (key: string) => { try { return localStorage.getItem(key) === '1'; } catch { return false; } };
-const keep = (key: string) => { try { localStorage.setItem(key, '1'); } catch { /* closed for this visit only */ } };
+// Closed for this visit in any case, also where the browser keeps nothing (blocked, or full): the pop-up came back after every Not now.
+const closedNow = new Set<string>();
+const kept = (key: string) => { if (closedNow.has(key)) return true; try { return localStorage.getItem(key) === '1'; } catch { return false; } };
+const keep = (key: string) => { closedNow.add(key); try { localStorage.setItem(key, '1'); } catch { /* this visit only */ } };
 
 /** Whether this account has never opened the phone app, asked once per account per visit (null: not known). */
 const asked = new Map<string, Promise<boolean | null>>();
@@ -86,11 +90,19 @@ export function PhoneAppRow({ style }: { style?: object }) {
   const [closed, setClosed] = useState(() => !!currentUserId && kept(rowKey(currentUserId)));
   useEffect(() => { setClosed(!!currentUserId && kept(rowKey(currentUserId))); }, [currentUserId]);
   const [android] = useState(onAndroid);
+  // Closed, it folds away first, so the page under it glides up instead of jumping.
+  const [going, setGoing] = useState(false);
+  useEffect(() => {
+    if (!going) return undefined;
+    const t = setTimeout(() => { setClosed(true); setGoing(false); }, FOLD_AWAY_MS);
+    return () => clearTimeout(t);
+  }, [going]);
   if (!((none && !android) || forced('phone-app')) || closed || !currentUserId) return null;
-  const close = () => { keep(rowKey(currentUserId)); setClosed(true); };
+  const close = () => { keep(rowKey(currentUserId)); setGoing(true); };
   if (PLAIN_ROW) {
     // A line on the page between hairlines, not a tinted box: the words, the way there as words, and the ×.
     return (
+      <FoldAway gone={going}>
       <View style={[styles.plainRow, style]}>
         {/* The words are the way there (one tap target, with its ›), and the × beside them: two targets, not three. */}
         <Press accessibilityRole="link" accessibilityLabel="Get the iPhone app" onPress={open} style={styles.plainRowLink}>
@@ -103,6 +115,7 @@ export function PhoneAppRow({ style }: { style?: object }) {
           <Ionicons name="close" size={16} color={colors.textMuted} />
         </Press>
       </View>
+      </FoldAway>
     );
   }
   return (
@@ -140,7 +153,8 @@ export function PhoneAppWelcome({ calm }: { calm: boolean }) {
   }, [due, calm, touring, up]);
   // Once on screen it counts as shown, whatever is tapped.
   useEffect(() => { if (up && currentUserId) keep(welcomeKey(currentUserId)); }, [up, currentUserId]);
-  // Escape closes it on a computer, as every sheet does.
+  // Escape closes it on a computer, as every sheet does, and the browser's Back anywhere.
+  useWindowBack(up, () => setUp(false));
   useEffect(() => {
     if (!up) return undefined;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); setUp(false); } };

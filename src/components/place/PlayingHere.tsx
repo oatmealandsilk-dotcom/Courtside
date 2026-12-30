@@ -205,8 +205,8 @@ export function AtCourtPrompt({ active, onMap = false }: { active: boolean; /** 
   );
 }
 
-/** The floodlights' arrival on the row's court: a quick lift with a touch of give, the one bit of play in it. */
-const LIT_POP = { duration: 380, dampingRatio: 0.55 } as const;
+/** The floodlights' arrival on the row's court: a quick lift that eases back, no wobble. */
+const LIT_POP = { duration: 380, dampingRatio: 1 } as const;
 
 /**
  * The row itself, one of the two that come under the map (with "Add a photo to…", AddPhotoPrompt): a card of the

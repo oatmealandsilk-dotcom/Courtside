@@ -15,13 +15,15 @@ import { SurfaceLine, surfaceSaid } from '@/components/place/SurfaceTag';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { Highlighted, labelOf } from '@/components/CourtSearch';
 import { PersonRow } from '@/components/PersonRow';
+import { StillComing } from '@/components/StillComing';
 import { StreakFlame } from '@/components/StreakFlame';
 import { shownStreak, streakWords } from '@/features/practice/streakFlame';
 import { PostTile } from '@/components/PostTile';
 import { TOPIC_META } from '@/components/QuestionCard';
+import { PaneFade } from '@/components/PickEase';
 import { SearchField } from '@/components/SearchField';
 import { Avatar, DottedRule, EmptyState } from '@/components/ui';
-import { FoldList } from '@/components/ui/Fold';
+import { Fold, FoldList, useFoldTogether } from '@/components/ui/Fold';
 import { useTabUnderline } from '@/features/navigation/useTabUnderline';
 import type { Post, Question, User } from '@/data/types';
 import { useBarInset } from '@/features/navigation/barInset';
@@ -37,13 +39,17 @@ import { openCourt as openCourtPage } from '@/features/players/courtLink';
 import { useCourtSearch } from '@/features/places/useCourtSearch';
 import { fetchCourts, type Court } from '@/features/players/courts';
 import { formatMiles, milesBetween } from '@/features/players/geo';
-import { homeFor, type LatLng } from '@/features/players/positions';
+import { townAt } from '@/features/places/search';
+import { homeFor, homeIsStandIn, nearCityWords, placeFor, type LatLng } from '@/features/players/positions';
+import { useNoHomeLine } from '@/features/players/useNoHomeLine';
 import { highlightParts, matchCourts, matchPeople, matchPosts, matchThreads, parseQuery, snippet, strongPerson, townOf, type CourtHit, type PersonHit, type ThreadHit } from '@/features/search/match';
 import { readRecents, withRecent, withoutRecent, writeRecents, type Recent } from '@/features/search/recents';
 import { relativeTime } from '@/lib/format';
 import { goBack } from '@/lib/goBack';
+import { useGoes } from '@/lib/useGoes';
 import { KEYBOARD_ROOM, useKeyboardRoom } from '@/lib/keyboardRoom';
 import { LAYOUT, useResponsive } from '@/lib/useResponsive';
+import { useStillLoading } from '@/lib/useStillLoading';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
@@ -98,7 +104,7 @@ export default function Search() {
   const keyboardRoom = useKeyboardRoom();
   const { isPhone, width: windowWidth } = useResponsive();
   const barInset = useBarInset();
-  const { posts, questions, users, coaches, currentUserId, followingIds, followEdges, blockedIds, mutedIds, detectedLocation, detectedCoords, actions } = useApp();
+  const { posts, questions, users, coaches, currentUserId, followingIds, followEdges, blockedIds, mutedIds, detectedLocation, detectedCoords, snapshotShown, restComing, actions } = useApp();
   // People you know first, before you type (inspo/searchfirst.ts; off: exactly today).
   const searchFirst = useSearchFirstLook();
   const params = useLocalSearchParams<{ q?: string; scope?: string; find?: string }>();
@@ -126,6 +132,7 @@ export default function Search() {
   // account (so it never says who is a teen); never you, anyone blocked
   // either way, or a suspended account (see useFindable). Found by name or
   // @handle only, and a row never shows a town (see matchPeople, PersonRow).
+  const stillLoading = useStillLoading();
   const { findable } = useFindable();
   const findableUsers = useMemo(() => users.filter(findable), [users, findable]);
   const me = users.find((u) => u.id === currentUserId);
@@ -145,11 +152,13 @@ export default function Search() {
   /* --------------------------------- Recents --------------------------------- */
   const account = currentUserId ?? '';
   const [recents, setRecents] = useState<Recent[]>([]);
+  // Read once from this phone: until then the page holds no place for them, so they are simply there, never unfolding.
+  const [recentsRead, setRecentsRead] = useState(false);
   const [undo, setUndo] = useState<Recent[] | null>(null);
   useEffect(() => {
     if (!account) return;
     let gone = false;
-    void readRecents(account).then((list) => { if (!gone) setRecents(list); });
+    void readRecents(account).then((list) => { if (!gone) { setRecents(list); setRecentsRead(true); } });
     return () => { gone = true; };
   }, [account]);
   const keep = useCallback((next: Recent[]) => { setRecents(next); if (account) void writeRecents(account, next); }, [account]);
@@ -163,6 +172,8 @@ export default function Search() {
   const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (undoTimer.current) clearTimeout(undoTimer.current); }, []);
   const clearAll = () => {
+    // A second tap as the list folds away: nothing left to clear, and what Undo holds stays.
+    if (!recents.length) return;
     setUndo(recents);
     keep([]);
     if (undoTimer.current) clearTimeout(undoTimer.current);
@@ -171,6 +182,11 @@ export default function Search() {
   const putBack = () => { if (undo) keep(undo); setUndo(null); };
   // Gone, blocked (either way) or suspended people are skipped rather than shown as a blank row.
   const shownRecents = recents.filter((r) => r.kind !== 'user' || findable(userById.get(r.key))).slice(0, RECENT_ROWS);
+  // What Recent shows as it folds shut after its last one, or Clear all: the ones just taken away.
+  const lastRecents = useRef<Recent[]>([]);
+  if (shownRecents.length) lastRecents.current = shownRecents;
+  // Recent and the "cleared" line in its place trade in one move.
+  const recentsTogether = useFoldTogether();
 
   /* -------------------------------- Suggestions ------------------------------- */
   // Trending: the tags used most on posts and threads this past week.
@@ -223,6 +239,11 @@ export default function Search() {
   // line; the x hides one for 30 days (the same memory as Find Players' People you may know). Waits for that memory, so a
   // hidden person never flashes.
   const { memory: knownMemory, hide: hideKnown } = usePymkMemory(searchFirst ? currentUserId : null);
+  // Recent, the people and this week's tags come as one: drawn as each was read, the tags dropped down the page.
+  // The box is on screen first, and they just after it (useGoes): read in no time, they were built in the tap itself.
+  // (Not on the first part of a first load alone, `restComing`: most of the players are still on their way then.)
+  const shown = useGoes() > 0;
+  const told = shown && recentsRead && !!knownMemory && (!stillLoading || (snapshotShown && !restComing));
   const [allKnown, setAllKnown] = useState(false);
   const knownAll = useMemo(() => {
     if (!searchFirst || !knownMemory || !currentUserId) return [];
@@ -246,14 +267,29 @@ export default function Search() {
   // Once, as the page opens: the courts about 15 miles around you, or none after eight seconds.
   const [courts, setCourts] = useState<Court[] | null>(null);
   const [home, setHome] = useState<LatLng | null>(null);
+  // `home`, for a distance: none when it only stands in for a town that isn't known (homeIsStandIn). Then no courts are loaded
+  // round it either: they are found by name anywhere, and `lost` says what to do when none is.
+  const [from, setFrom] = useState<LatLng | null>(null);
+  const [unknown, setUnknown] = useState(false);
+  const lost = useNoHomeLine(me, unknown);
   const askedCourts = useRef(false);
   useEffect(() => {
     if (!me || askedCourts.current) return;
     askedCourts.current = true;
-    const at = homeFor(me, detectedCoords);
-    setHome(at);
-    const late = new Promise<Court[]>((resolve) => setTimeout(() => resolve([]), 8000));
-    Promise.race([fetchCourts(at, 25000), late]).then(setCourts).catch(() => setCourts([]));
+    // A town the built-in list does not know is looked up by its name first, for three seconds at most (as Add location does).
+    const typed = !detectedCoords && !me.cityAt && !!me.location.trim() && !placeFor(me.location);
+    const town = typed ? Promise.race([townAt(me.location), new Promise<null>((resolve) => setTimeout(() => resolve(null), 3000))]) : Promise.resolve(null);
+    void town.then((known) => {
+      const at = homeFor(me, detectedCoords, known);
+      setHome(at);
+      const standIn = homeIsStandIn(me, detectedCoords, known);
+      setFrom(standIn ? null : at);
+      setUnknown(standIn);
+      // (Location answering after the page opened, or a town added: asked again from there.)
+      if (standIn) { askedCourts.current = false; setCourts([]); return; }
+      const late = new Promise<Court[]>((resolve) => setTimeout(() => resolve([]), 8000));
+      Promise.race([fetchCourts(at, 25000), late]).then(setCourts).catch(() => setCourts([]));
+    });
   }, [me, detectedCoords]);
 
   /* --------------------------------- Results --------------------------------- */
@@ -281,7 +317,7 @@ export default function Search() {
   const threads = useMemo(() => matchThreads(q, questions, blocked, (x) => TOPIC_META[x.topic]?.label ?? ''), [q, questions, blocked]);
   // Courts further away whose names match, from our own database, a beat after
   // the second letter: the ring loaded above only reaches about 15 miles.
-  const farCourts = useCourtSearch(q.mode === 'all' ? q.text : '', home, undefined, 40);
+  const farCourts = useCourtSearch(q.mode === 'all' ? q.text : '', home, undefined, 40, { anywhere: !!lost });
   const foundCourts = useMemo(() => {
     const pool = courts || farCourts.length ? [...(courts ?? []), ...farCourts.map((r) => r.c)] : null;
     return pool ? matchCourts(q, pool, home) : [];
@@ -309,7 +345,7 @@ export default function Search() {
     const ask = setTimeout(() => { void actions.searchPosts(raw).finally(done); }, 300);
     return () => { clearTimeout(ask); clearTimeout(giveUp); };
   }, [q.raw, q.mode, q.text, actions]);
-  const searching = pending === q.raw && (tab === 'all' || tab === 'posts' || tab === 'threads');
+  const searching = pending === q.raw && (tab === 'all' || tab === 'posts' || tab === 'threads' || (tab === 'courts' && !!lost));
 
   // A screen reader hears how many came up once typing settles; the bold is for eyes only.
   useEffect(() => {
@@ -356,6 +392,10 @@ export default function Search() {
 
   /* ---------------------------------- Actions --------------------------------- */
   const openPerson = (user: User) => { save({ kind: 'user', key: user.id, text: user.name }); router.push(`/user/${user.id}`); };
+  // The same one each time, so a player you may know is not drawn again as the page's own words and courts come in.
+  const openNow = useRef(openPerson);
+  openNow.current = openPerson;
+  const openKnown = useCallback((user: User) => openNow.current(user), []);
   const openThread = (question: Question) => { save({ kind: 'thread', key: question.id, text: question.title }); router.push(`/question/${question.id}`); };
   const openCourt = (court: Court) => {
     const name = labelOf(court);
@@ -435,7 +475,7 @@ export default function Search() {
     );
   };
   const courtRow = ({ court, miles }: CourtHit, first: boolean) => {
-    const meta = [home ? formatMiles(miles) : null, court.count > 1 ? `${court.count} courts` : null, court.lit ? 'lights' : null].filter(Boolean).join(' · ');
+    const meta = [from ? formatMiles(miles) : lost ? nearCityWords(court) : null, court.count > 1 ? `${court.count} courts` : null, court.lit ? 'lights' : null].filter(Boolean).join(' · ');
     return (
       <Pressable
         key={court.id}
@@ -455,7 +495,7 @@ export default function Search() {
   const recentRow = (r: Recent, first: boolean) => {
     const user = r.kind === 'user' ? userById.get(r.key) : undefined;
     const tag = r.kind === 'term' && r.text.startsWith('#');
-    const line2 = user ? `@${user.handle}` : r.kind === 'thread' ? 'Thread' : r.kind === 'court' && home && r.lat !== undefined && r.lng !== undefined ? formatMiles(milesBetween(home, { lat: r.lat, lng: r.lng })) : '';
+    const line2 = user ? `@${user.handle}` : r.kind === 'thread' ? 'Thread' : r.kind === 'court' && from && r.lat !== undefined && r.lng !== undefined ? formatMiles(milesBetween(from, { lat: r.lat, lng: r.lng })) : '';
     const lead = user ? <Avatar uri={user.avatarUrl} name={user.name} seed={user.avatarSeed} size={40} ring={user.isCoach} />
       : LESS_AI ? null
       : r.kind === 'court' ? <View style={[styles.circle, styles.circleCourt]}><CourtGlyph size={15} color={colors.brand} /></View>
@@ -498,7 +538,7 @@ export default function Search() {
   const beforeTyping = () => {
     const tags = findingFriend ? [] : trending;
     const trendingBlock = tags.length ? (
-      <View style={(shownRecents.length || undo || searchFirst) ? styles.gapAbove : null}>
+      <View style={searchFirst ? styles.gapAbove : null}>
         {head('Trending this week')}
         {/* On a phone, one sideways row: three wrapped rows pushed the players below under the
             keyboard. A computer has the room (and no keyboard), and wraps them where a mouse reaches. */}
@@ -515,6 +555,8 @@ export default function Search() {
         })()}
       </View>
     ) : null;
+    // Recent's own air folds with it: above it under the links, or below it before this week's tags.
+    const recentsAir = searchFirst ? styles.gapIn : tags.length ? styles.gapUnder : null;
     const nothing = !shownRecents.length && !undo && !tags.length && !suggested.length && !searchFirst;
     return (
       <ScrollView ref={scrollRef} {...scrolling} contentContainerStyle={bottom}>
@@ -531,43 +573,51 @@ export default function Search() {
             </View>
           </Pressable>
         ) : null}
+        {recentsRead && shown ? (
+          <>
+            <Fold open={!!undo} together={recentsTogether}>
+              <View style={recentsAir}>
+                <View style={styles.head}>
+                  <Text style={styles.clearedText}>Recent searches cleared</Text>
+                  <Press accessibilityRole="button" accessibilityLabel="Undo clearing recent searches" hitSlop={{ top: 14, bottom: 14, left: 12, right: 16 }} onPress={putBack}>
+                    <Text style={styles.seeAll}>Undo</Text>
+                  </Press>
+                </View>
+              </View>
+            </Fold>
+            {/* The last one removed, or all cleared: the title folds away with them. */}
+            <Fold open={!undo && shownRecents.length > 0} together={recentsTogether}>
+              <View style={recentsAir}>
+                <View style={styles.head}>
+                  <Text style={styles.headTitle} accessibilityRole="header">Recent</Text>
+                  <Press accessibilityRole="button" accessibilityLabel="Clear all recent searches" hitSlop={{ top: 14, bottom: 14, left: 12, right: 16 }} onPress={clearAll}>
+                    <Text style={styles.seeAll}>Clear all</Text>
+                  </Press>
+                </View>
+                {/* A removed search folds out and the rows under it glide up (Oct 22 sweep, item 46). */}
+                <FoldList items={shownRecents.length ? shownRecents : lastRecents.current} keyOf={recentKey} render={(r, i) => recentRow(r, i === 0)} />
+              </View>
+            </Fold>
+          </>
+        ) : null}
         {nothing ? (findingFriend
           ? <EmptyState icon="person-add-outline" title="Find a friend" body="Type their name or @username." />
           : <EmptyState icon="search-outline" title="Search CourtSide" body={LESS_AI ? undefined : 'Find a player by name or @username, a clip by #tag, a thread or a court.'} />
         ) : null}
-        {undo ? (
-          <View style={[styles.head, searchFirst && styles.gapAbove]}>
-            <Text style={styles.clearedText}>Recent searches cleared</Text>
-            <Press accessibilityRole="button" accessibilityLabel="Undo clearing recent searches" hitSlop={{ top: 14, bottom: 14, left: 12, right: 16 }} onPress={putBack}>
-              <Text style={styles.seeAll}>Undo</Text>
-            </Press>
-          </View>
-        ) : shownRecents.length ? (
-          <View style={searchFirst ? styles.gapAbove : null}>
-            <View style={styles.head}>
-              <Text style={styles.headTitle} accessibilityRole="header">Recent</Text>
-              <Press accessibilityRole="button" accessibilityLabel="Clear all recent searches" hitSlop={{ top: 14, bottom: 14, left: 12, right: 16 }} onPress={clearAll}>
-                <Text style={styles.seeAll}>Clear all</Text>
-              </Press>
-            </View>
-            {/* A removed search folds out and the rows under it glide up (Oct 22 sweep, item 46). */}
-            <FoldList items={shownRecents} keyOf={recentKey} render={(r, i) => recentRow(r, i === 0)} />
-          </View>
-        ) : null}
         {searchFirst ? null : trendingBlock}
-        {searchFirst ? (
+        {searchFirst ? (told ? (
           <>
             {known.length ? (
               <View style={styles.gapAbove}>
                 {head('Players you may know', findPage ? seePlayers : !allKnown && knownAll.length > known.length ? () => setAllKnown(true) : undefined)}
                 <FoldList items={known} keyOf={(k) => k.user.id} render={(k, i) => (
-                  <KnownRow user={k.user} line={k.line} followsYou={k.followsYou} first={i === 0} onPress={() => openPerson(k.user)} onFollowed={noteFollowed} onHide={hideKnown} />
+                  <KnownRow user={k.user} line={k.line} followsYou={k.followsYou} first={i === 0} onPress={openKnown} onFollowed={noteFollowed} onHide={hideKnown} />
                 )} />
               </View>
             ) : null}
             {trendingBlock}
           </>
-        ) : suggested.length ? (
+        ) : null) : suggested.length ? (
           <View style={styles.gapAbove}>
             {head(allNear ? 'Players in your town' : 'Suggested players', findPage ? seePlayers : undefined)}
             {suggested.map((s, i) => (
@@ -584,17 +634,22 @@ export default function Search() {
     return which === 'people' ? `No players called “${t}”`
       : which === 'posts' ? `No posts with “${t}”`
         : which === 'threads' ? `No threads about “${t}”`
-          : which === 'courts' ? `No courts called “${t}” near you`
+          : which === 'courts' ? (lost ? `No courts called “${t}”` : `No courts called “${t}” near you`)
             : `No results for “${t}”`;
   };
   const none = (which: Tab) => (
-    searching ? spinner : which !== 'people' && which !== 'all' && q.text.length < 2 ? (
+    // (Most of the players are still on their way: a name nobody here has is not "no players".)
+    restComing && (which === 'people' || which === 'all') ? <StillComing /> : searching ? spinner : which !== 'people' && which !== 'all' && q.text.length < 2 ? (
       <EmptyState icon="search-outline" title="Keep typing" body={LESS_AI ? undefined : 'Posts, threads and courts show from two letters.'} />
     ) : (
       <EmptyState
         icon="search-outline"
         title={noneTitle(which)}
-        body={LESS_AI ? undefined : which === 'courts' ? 'Courts come from the map, about 15 miles around you.' : 'Check the spelling, or try a name, an @username, a #tag or a court.'}
+        body={which === 'courts' && lost ? lost : LESS_AI ? undefined : which === 'courts' ? 'Courts come from the map, about 15 miles around you.'
+          // What to try is what this tab can find.
+          : which === 'people' ? 'Check the spelling, or try their @username.'
+            : which === 'posts' || which === 'threads' ? 'Check the spelling, or try one word or a #tag.'
+              : 'Check the spelling, or try a name, an @username, a #tag or a court.'}
       />
     )
   );
@@ -716,7 +771,7 @@ export default function Search() {
             {tabW > 0 ? <Reanimated.View pointerEvents="none" style={[styles.tabLine, { left: spacing.sm + (tabW - TAB_LINE) / 2 }, tabLine.style]} /> : null}
           </View>
         ) : null}
-        {!typing ? beforeTyping() : q.mode === 'people' && !q.text ? followedBody() : pickingTag ? tagBody() : tab === 'all' ? allTab() : oneTab()}
+        {!typing ? beforeTyping() : q.mode === 'people' && !q.text ? followedBody() : pickingTag ? tagBody() : <PaneFade of={tab} style={styles.flex}>{tab === 'all' ? allTab() : oneTab()}</PaneFade>}
       </View>
       {/* Android: the results end at the keyboard's top, not under it (see keyboardRoom). */}
       {KEYBOARD_ROOM ? <Reanimated.View pointerEvents="none" style={keyboardRoom} /> : null}
@@ -743,6 +798,9 @@ const styleDefinitions = StyleSheet.create({
   seeAll: { ...typography.smallStrong, color: colors.brand },
   clearedText: { ...typography.small, color: colors.textMuted },
   gapAbove: { marginTop: spacing.xl },
+  // The same, inside a fold: it folds away with what it is above.
+  gapIn: { paddingTop: spacing.xl },
+  gapUnder: { paddingBottom: spacing.xl },
   ruleWrap: { marginHorizontal: spacing.lg },
   spinner: { paddingTop: spacing.xxl, alignItems: 'center' },
   // One row frame for threads and courts, the same as a person's.

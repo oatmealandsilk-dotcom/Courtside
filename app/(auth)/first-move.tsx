@@ -8,7 +8,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useLeave } from '@/components/LeaveCurtain';
 import { goToStart, replaceWithStart } from '@/features/navigation/startTab';
-import { goBack } from '@/lib/goBack';
+import { goBack, useBrowserBack } from '@/lib/goBack';
 import { FollowPill, flushQuickFollows, type FollowShown } from '@/components/FollowPill';
 import { LevelPill } from '@/components/LevelPill';
 import { useNearCourts } from '@/components/place/CourtsNear';
@@ -245,6 +245,8 @@ export default function FirstMove() {
 
   // Setup's last page: setup's one step count (Oct 20 sweep); none when opened again from the profile.
   const setupCount = useSetupCount('first-move', !overApp);
+  // The browser's Back stays here: the page under this one is setup's start, which would skip the rest of setup.
+  useBrowserBack(() => true, !overApp);
   // `chosen` left out (Continue, Finish): the move is what was done here, counting a Follow tapped a moment ago
   // whose follow the app has not caught up with yet (flushQuickFollows: taps answering sooner, admins first).
   const done = (chosen: FirstMove | null, then?: () => void) => {
@@ -377,7 +379,7 @@ export default function FirstMove() {
                 <View style={[styles.v2PersonWords, i > 0 && !label && styles.v2PersonLine]}>
                   <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                     <View style={styles.v2NameLine}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personName} numberOfLines={1}>{user.name}</Text><OfficialCheck userId={user.id} size={15} /></View>
-                    <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personMeta} numberOfLines={1}>{meta}</Text>
+                    <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personMeta} numberOfLines={2}>{meta}</Text>
                   </View>
                   <FollowPill small soft ink={ASK_PAGES} following={followingIds.includes(user.id)} userId={user.id} onPress={() => follow(user)} name={user.name.split(' ')[0]} />
                 </View>
@@ -602,7 +604,7 @@ const styleDefinitions = StyleSheet.create({
   v2AllText: { ...typography.bodyStrong, color: colors.brand },
   v2Person: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 64 },
   // The hairline starts at the name, not the photo, as on the iPhone's own lists and Instagram's.
-  v2PersonWords: { flex: 1, minWidth: 0, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  v2PersonWords: { flex: 1, minWidth: 0, alignSelf: 'stretch', paddingVertical: spacing.sm, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   v2PersonLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   v2InviteGap: { marginTop: 20 },
   v2Inset: { ...setupLook.inset },

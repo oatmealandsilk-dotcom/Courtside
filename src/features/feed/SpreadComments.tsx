@@ -5,7 +5,10 @@ import { Press } from '@/components/Press';
 import { Avatar } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
 import { agoInWords } from '@/lib/format';
+import { asSentence } from '@/lib/spoken';
+import type { Comment } from '@/data/types';
 import { useComments, useUsers } from '@/store/AppContext';
+import { byId } from '@/store/byId';
 import { colors, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -16,10 +19,12 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
  * `compact` (a tile, two across): each a line, its name and words, no face or time.
  * (It reads only the comments and the people, useComments / useUsers: the card it sits in is never drawn again for
  * them, and it is drawn again for nothing else.)
+ * A comment that is only a photo says so.
  */
-export function SpreadComments({ postId, max, compact = false }: { postId: string; max: number; compact?: boolean }) {
+export function SpreadComments({ postId, max, compact = false, from }: { postId: string; max: number; compact?: boolean; /** The comments, on a page outside the tabs, where useComments has none (the post's own page). */ from?: Comment[] }) {
   const styles = useThemedStyles(styleDefinitions);
-  const comments = useComments();
+  const inTab = useComments();
+  const comments = from ?? inTab;
   const users = useUsers();
   const said = comments.filter((c) => c.postId === postId && !c.parentId && !c.removed && !c.hiddenByWords);
   if (!said.length) return null;
@@ -34,13 +39,13 @@ export function SpreadComments({ postId, max, compact = false }: { postId: strin
           </Press>
         ) : null}
         {newest.map((c) => {
-          const who = users.find((u) => u.id === c.authorId);
+          const who = byId(users).get(c.authorId);
           const name = who?.name?.trim() || who?.handle || 'Someone';
           return (
-            <Press key={c.id} onPress={open} accessibilityRole="button" accessibilityLabel={`${name}: ${c.body}. Opens the comments`}>
+            <Press key={c.id} onPress={open} accessibilityRole="button" accessibilityLabel={`${name}: ${asSentence(c.body || 'A photo.')} Opens the comments`}>
               <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.BODY} style={styles.text}>
                 <Text style={styles.name}>{`${name} `}</Text>
-                {c.body}
+                {c.body || 'Photo'}
               </Text>
             </Press>
           );
@@ -49,23 +54,23 @@ export function SpreadComments({ postId, max, compact = false }: { postId: strin
     );
   }
   return (
-    <View style={styles.comments}>
+    <View style={[styles.comments, from && styles.underLines]}>
       {said.length > newest.length ? (
         <Press onPress={open} accessibilityRole="button" hitSlop={6} style={styles.moreTap}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.more}>{`View all ${said.length} comments`}</Text>
         </Press>
       ) : null}
       {newest.map((c) => {
-        const who = users.find((u) => u.id === c.authorId);
+        const who = byId(users).get(c.authorId);
         const name = who?.name?.trim() || who?.handle || 'Someone';
         return (
-          <Press key={c.id} onPress={open} accessibilityRole="button" accessibilityLabel={`${name}: ${c.body}. Opens the comments`} style={styles.comment}>
+          <Press key={c.id} onPress={open} accessibilityRole="button" accessibilityLabel={`${name}: ${asSentence(c.body || 'A photo.')} Opens the comments`} style={styles.comment}>
             {/* The picture opens who wrote it (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"); the rest of the row still opens the comments. */}
             <FaceLink userId={c.authorId} name={name}><Avatar name={name} seed={who?.avatarSeed ?? c.authorId} uri={who?.avatarUrl} size={28} /></FaceLink>
             <View style={styles.words}>
               <Text numberOfLines={3} maxFontSizeMultiplier={TextScale.BODY} style={styles.text}>
                 <Text style={styles.name}>{`${name} `}</Text>
-                {c.body}
+                {c.body || 'Photo'}
               </Text>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.ago}>{agoInWords(c.createdAt)}</Text>
             </View>
@@ -78,6 +83,8 @@ export function SpreadComments({ postId, max, compact = false }: { postId: strin
 
 const styleDefinitions = StyleSheet.create({
   comments: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, paddingTop: spacing.lg, marginBottom: spacing.md, gap: spacing.md },
+  // On the post's own page its #tags and who played stand right above: air between them and the rule.
+  underLines: { marginTop: spacing.md },
   moreTap: { alignSelf: 'flex-start' },
   compact: { marginTop: spacing.sm, gap: 3 },
   more: { ...typography.small, color: colors.textMuted },

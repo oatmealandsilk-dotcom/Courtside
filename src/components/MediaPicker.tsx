@@ -17,9 +17,12 @@ import { canShrinkVideo } from '@/lib/shrinkVideo';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLightStatusWhile } from '@/lib/statusBarStyle';
+import { useStandsAside } from '@/lib/modalOpen';
 import { SwipeArea } from '@/features/navigation/swipePress';
 import { corner } from '@/theme/look';
 
+/** How several are picked at once (pickPostMedia). The last two are the website's, whose file box knows no limit and says nothing while it reads. */
+export interface PostPickOptions { photosOnly?: boolean; photosFirst?: boolean; onReading?: () => void }
 export interface PickedMedia {
   uri?: string;
   label: string;
@@ -67,7 +70,8 @@ export interface MediaPickerProps {
 }
 /** "clip-final-2 · 0:24" is a filename. "Video · 0:24" is information. */
 function describe(media: PickedMedia): string {
-  const duration = media.label.match(/\d+:\d{2}$/)?.[0];
+  const secs = Math.round(media.seconds ?? 0);
+  const duration = media.label.match(/\d+:\d{2}$/)?.[0] ?? (secs ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}` : undefined);
   if (media.kind === 'video') return duration ? `Video · ${duration}` : 'Video';
   return 'Photo';
 }
@@ -128,7 +132,7 @@ export async function pickFromDevice(selection: 'video' | 'photo' | 'all', optio
  * is for adding photos to a session's carousel. Apple's trimmer does not work with several at once, so this is
  * never used for a clip. Null if cancelled.
  */
-export async function pickPostMedia(limit: number, options?: { photosOnly?: boolean }): Promise<PickedMedia[] | null> {
+export async function pickPostMedia(limit: number, options?: PostPickOptions): Promise<PickedMedia[] | null> {
   const most = Math.max(1, Math.min(10, limit));
   const kinds: ImagePicker.MediaType[] = options?.photosOnly ? ['images'] : ['images', 'videos'];
   try {
@@ -154,7 +158,8 @@ export async function pickPostMedia(limit: number, options?: { photosOnly?: bool
       for (const one of picked) {
         if (one.kind !== 'video' || !one.uri) continue;
         const [frame] = await framesAt(one.uri, [0.1], 1080).catch(() => []);
-        if (frame) one.thumbnailUrl = frame.uri;
+        // `coverFrom` 0: nobody chose it, it stands for the clip's start, so the editor cuts it again when the start is trimmed.
+        if (frame) { one.thumbnailUrl = frame.uri; one.coverFrom = 0; }
       }
     }
     return picked;
@@ -288,19 +293,20 @@ const AS_IS = {
 function explainPickError(err: unknown): string {
   const reason = err instanceof Error ? err.message : String(err);
   // Android has no iCloud and no iPhone error numbers: a plain sentence.
-  if (Platform.OS === 'android') return /cancel/i.test(reason) ? 'Nothing was chosen.' : 'Your photos could not be opened. Try again in a moment.';
-  if (/3164/.test(reason)) return 'That video lives in iCloud and could not be fetched. Check the phone has internet, or open the video once in the Photos app so it downloads, then try again.';
+  if (Platform.OS === 'android') return /cancel/i.test(reason) ? 'Nothing was chosen.' : 'Your photos couldn’t be opened. Try again in a moment.';
+  if (/3164/.test(reason)) return 'That video lives in iCloud and couldn’t be fetched. Check the phone has internet, or open the video once in the Photos app so it downloads, then try again.';
   if (/3072|cancel/i.test(reason)) return 'Nothing was chosen.';
-  return `Could not open your library: ${reason}`;
+  return `Couldn’t open your library: ${reason}`;
 }
 
 export function MediaPicker({ value, onChange, compact, selection = 'all', label, bare = false, orientation = 'portrait', thumb, portraitRatio = 9 / 16, trim, noCover = false, onCoverAt }: MediaPickerProps) {
   useTheme();
-  const { height: screenHeight } = useWindowDimensions();
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const [error, setError] = useState('');
   const [expanded, setExpanded] = useState(false);
   // The larger preview is dark: light status-bar icons over it.
   const expandedShown = useLightStatusWhile(expanded);
+  useStandsAside(expanded, () => setExpanded(false));
   const insets = useSafeAreaInsets();
   // The Cover page, opened from the Edit cover pill on the preview. It keeps
   // the moment the cover came from, and whether the cover is a photo of
@@ -409,8 +415,27 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
       captureSeq.current += 1;
       setUploaded(true);
       onChange({ ...value, thumbnailUrl: result.assets[0].uri, coverFrom: undefined });
-    } catch { setError('Unable to open your library. Please try again.'); }
+    } catch { setError('Your photos couldn’t be opened. Try again in a moment.'); }
   };
+
+  /** Full screen, the clip playing with sound. One tap anywhere brings it back. */
+  const still = value?.kind === 'photo' ? value.uri : value?.thumbnailUrl;
+  const fullPreview = (fit: 'contain' | 'cover') => (
+    <Modal visible={expandedShown} transparent animationType="none" statusBarTranslucent onRequestClose={() => setExpanded(false)}><SwipeArea on={false}>
+      {/* Its own gesture root: on Android a Modal's pinch and swipe need one (see PostVideo). */}
+      <GestureHandlerRootView style={{ flex: 1, backgroundColor: 'transparent' }}>
+        <ZoomableMedia onDismiss={() => setExpanded(false)}>
+          {value?.kind === 'video' && value.uri
+            ? <View style={cropLayer(trim?.crop, fit === 'cover' ? screenWidth / screenHeight : undefined)}><ClipVideo uri={value.uri} poster={value.thumbnailUrl} active={expanded} muted={!!trim?.muted} fit={fit} trimStart={trim?.trimStart} trimEnd={trim?.trimEnd} speed={trim?.speed} volume={trim?.volume} /></View>
+            : still ? <Image source={{ uri: still }} resizeMode="contain" style={{ width: '100%', height: '100%' }}/> : null}
+        </ZoomableMedia>
+        {/* Android: under the status bar or the camera cut-out whatever its height, as PostVideo's close button is. The iPhone keeps its place, 54 from the top. */}
+        <Press accessibilityRole="button" accessibilityLabel="Close preview" onPress={() => setExpanded(false)} hitSlop={8} style={{ position: 'absolute', top: Platform.OS === 'android' ? insets.top + 12 : 54, right: 16, width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' }}>
+          <Ionicons name="close" size={22} color="white" />
+        </Press>
+      </GestureHandlerRootView>
+    </SwipeArea></Modal>
+  );
 
   if (bare && value?.uri) {
     // The media is the whole box: the clip playing (or the photo) edge to
@@ -436,7 +461,7 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
             : { height: clipHeight, aspectRatio: portraitRatio, alignSelf: 'center', borderRadius: corner(16), overflow: 'hidden', backgroundColor: colors.surfaceAlt }}>
         {value.kind === 'video' && value.uri
           // Holds still while the Cover page is up over it.
-          ? <View style={cropLayer(trim?.crop)}><ClipVideo uri={value.uri} poster={value.thumbnailUrl} active={!coverOpen} muted fit="cover" trimStart={trim?.trimStart} trimEnd={trim?.trimEnd} speed={trim?.speed} volume={trim?.volume} /></View>
+          ? <View style={cropLayer(trim?.crop, orientation === 'landscape' ? 16 / 9 : portraitRatio)}><ClipVideo uri={value.uri} poster={value.thumbnailUrl} active={!coverOpen} muted fit="cover" trimStart={trim?.trimStart} trimEnd={trim?.trimEnd} speed={trim?.speed} volume={trim?.volume} /></View>
           : poster
             ? <Image source={{ uri: poster }} resizeMode="cover" style={{ width: '100%', height: '100%' }}/>
             : <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="videocam" size={48} color={colors.textMuted}/></View>}
@@ -477,21 +502,7 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
           onCancel={cancelCover}
         />
       ) : null}
-      {/* Full screen, the clip playing with sound. One tap anywhere brings it back. */}
-      <Modal visible={expandedShown} transparent animationType="none" statusBarTranslucent onRequestClose={() => setExpanded(false)}><SwipeArea on={false}>
-        {/* Its own gesture root: on Android a Modal's pinch and swipe need one (see PostVideo). */}
-        <GestureHandlerRootView style={{ flex: 1, backgroundColor: 'transparent' }}>
-          <ZoomableMedia onDismiss={() => setExpanded(false)}>
-            {value.kind === 'video' && value.uri
-              ? <View style={cropLayer(trim?.crop)}><ClipVideo uri={value.uri} poster={value.thumbnailUrl} active={expanded} muted={!!trim?.muted} fit={orientation === 'landscape' ? 'contain' : 'cover'} trimStart={trim?.trimStart} trimEnd={trim?.trimEnd} speed={trim?.speed} volume={trim?.volume} /></View>
-              : poster ? <Image source={{ uri: poster }} resizeMode="contain" style={{ width: '100%', height: '100%' }}/> : null}
-          </ZoomableMedia>
-          {/* Android: under the status bar or the camera cut-out whatever its height, as PostVideo's close button is. The iPhone keeps its place, 54 from the top. */}
-          <Press accessibilityRole="button" accessibilityLabel="Close preview" onPress={() => setExpanded(false)} style={{ position: 'absolute', top: Platform.OS === 'android' ? insets.top + 12 : 54, right: 16, width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' }}>
-            <Ionicons name="close" size={22} color="white" />
-          </Press>
-        </GestureHandlerRootView>
-      </SwipeArea></Modal>
+      {fullPreview(orientation === 'landscape' ? 'contain' : 'cover')}
       {!!error && <Text style={{ color: colors.danger }}>{error}</Text>}
     </View>;
   }
@@ -507,50 +518,22 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
           style={{ alignItems: 'center' }}
         >
           <View style={{ width: 240, aspectRatio: 9 / 16, borderRadius: corner(14), overflow: 'hidden', backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' }}>
-            {/* A photo shows itself; a video shows its cover, because playing
-                one in place needs expo-video, which this project does not carry. */}
-            {(value.kind === 'photo' ? value.uri : value.thumbnailUrl) ? (
-              <Image source={{ uri: value.kind === 'photo' ? value.uri : value.thumbnailUrl }}
-                resizeMode="contain" style={{ width: '100%', height: '100%' }}/>
+            {/* A photo shows itself; a clip plays, silent, as the website's does (it stood as a black box here). */}
+            {value.kind === 'video' ? (
+              <ClipVideo uri={value.uri} poster={value.thumbnailUrl} active={!expanded} muted fit="contain" />
             ) : (
-              <Ionicons name="videocam" size={40} color={colors.textFaint}/>
-            )}
-            {value.kind === 'video' && (
-              <View style={{ position: 'absolute', alignItems: 'center', justifyContent: 'center' }}>
-                <View style={{ width: 54, height: 54, borderRadius: 27, backgroundColor: '#0009', alignItems: 'center', justifyContent: 'center' }}>
-                  <Ionicons name="play" size={24} color="white"/>
-                </View>
-              </View>
+              <Image source={{ uri: value.uri }} resizeMode="contain" style={{ width: '100%', height: '100%' }}/>
             )}
           </View>
-          <Text style={{ color: colors.textFaint, fontSize: 12, paddingTop: 8 }}>{describe(value)}</Text>
         </Press>
       )}
 
-      <Modal visible={expandedShown} transparent animationType="none" onRequestClose={() => setExpanded(false)}><SwipeArea on={false}>
-        <Press
-          accessibilityRole="button"
-          accessibilityLabel="Close preview"
-          onPress={() => setExpanded(false)}
-          style={{ flex: 1, backgroundColor: 'rgba(6,12,10,0.94)', alignItems: 'center', justifyContent: 'center', padding: 20 }}
-        >
-          {value?.uri ? (
-            <Image
-              source={{ uri: value.kind === 'photo' ? value.uri : value.thumbnailUrl ?? value.uri }}
-              resizeMode="contain"
-              style={{ width: '100%', height: '80%', borderRadius: 12 }}
-            />
-          ) : null}
-          <Text style={{ color: 'white', paddingTop: 14 }}>
-            {value?.kind === 'video' ? 'Cover frame · tap to close' : 'Tap to close'}
-          </Text>
-        </Press>
-      </SwipeArea></Modal>
       <Ionicons name={selection === 'video' ? 'videocam-outline' : 'images-outline'} size={30} color={colors.textMuted}/>
       <Text style={{ color: colors.text, fontSize: 16, ...font('600') }}>{value ? describe(value) : label ?? (compact ? 'Photo or video' : 'Select a photo or video')}</Text>
       {/* An empty box's title already says what it does; the line under it is only for a filled one. */}
       {value ? <Text style={{ color: colors.textMuted }}>Tap to replace</Text> : null}
     </Press>
+    {value ? fullPreview('contain') : null}
     {value?.kind === 'video' && !noCover && <Press accessibilityRole="button" accessibilityLabel="Choose a cover image" onPress={chooseCover}
       style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
       {value.thumbnailUrl
@@ -560,7 +543,7 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
           </View>}
       <Text style={{ color: colors.info, ...font('600') }}>{value.thumbnailUrl ? 'Change cover' : 'Choose a cover'}</Text>
     </Press>}
-    {value && <Press accessibilityRole="button" onPress={() => onChange(null)}><Text style={{ color: colors.danger }}>Remove media</Text></Press>}
+    {value && <Press accessibilityRole="button" accessibilityLabel="Remove media" hitSlop={12} onPress={() => onChange(null)} style={{ alignSelf: 'flex-start' }}><Text style={{ color: colors.danger }}>Remove media</Text></Press>}
     {!!error && <Text style={{ color: colors.danger }}>{error}</Text>}
   </View>;
 }

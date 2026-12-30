@@ -1,4 +1,4 @@
-import type { DetectedActivity, ID, Post, PracticeSession, SessionDetail, User } from '@/data/types';
+import type { DetectedActivity, ID, MediaCrop, Post, PracticeSession, SessionDetail, User } from '@/data/types';
 import { sessionFromLogged, sessionTitle, statsSourceOf, whatWord } from '@/features/activity/format';
 import { autoTitleOf, postWords } from '@/features/activity/postTitle';
 import { isTennisActivity } from '@/features/activity/workouts';
@@ -31,13 +31,15 @@ export interface SessionStory {
   title: string;
   /** The post's photo or its clip's cover: the first design's background. */
   photo?: string;
+  /** That is a clip's cover, cut like this in the editor (lib/crop): the picture shows that part too. */
+  crop?: MediaCrop;
   /** The court or place, already cleared for this person (see above). */
   place?: string;
   /** "PRACTICE · FRI OCT 2": the date itself, since a story is seen tomorrow too. */
   eyebrow: string;
   /** The post it came from, when it was posted. */
   postId?: ID;
-  /** The sharer's invite link (app.courtsidebase.com/join?ref=handle): sent as words with the picture, never drawn on it. */
+  /** The sharer's invite link (share.courtsidebase.com/join?ref=handle): sent as words with the picture, never drawn on it. */
   invite?: string;
   /** The sharer's name, for the ScoreBoard's top row. */
   author?: string;
@@ -77,6 +79,7 @@ export function storyFromPost(post: Post, me: User | undefined): SessionStory | 
     session: post.session,
     title: postWords(post).title ?? autoTitleOf(post, post.session),
     photo: post.imageUrl || post.thumbnailUrl || undefined,
+    crop: post.crop,
     place: placeFor(me, post.court?.name ?? post.location),
     eyebrow: storyEyebrow(post.session, dayOf(post.createdAt)),
     postId: post.id,

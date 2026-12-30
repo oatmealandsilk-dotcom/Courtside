@@ -1,15 +1,18 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { PickBox, PickMark } from '@/components/PickEase';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Press } from '@/components/Press';
+import { StillComing } from '@/components/StillComing';
 import { Avatar, Field } from '@/components/ui';
 import { FormRow } from '@/components/FormRow';
 import { useRevealOnFocus } from '@/lib/keyboardScroll';
 import { useMentionCandidates } from '@/features/mentions/useMentionCandidates';
 import { nameFor, refusalWords } from '@/features/activity/sessionTags';
-import { useApp } from '@/store/AppContext';
+import { useApp, useReach } from '@/store/AppContext';
+import { byId } from '@/store/byId';
 import { TAGS_MAX } from '@/data/remote';
 import * as haptics from '@/lib/haptics';
 import { webHitArea } from '@/lib/webHitArea';
@@ -21,7 +24,7 @@ const DONE_WEB = webHitArea(DONE_SLOP.top, DONE_SLOP.left);
 
 /**
  * "Tag players": the people in the clip, as chips. Tap the button to search —
- * people you follow first, then followers. A tap on a name checks it and
+ * the people closest to you first (useMentionCandidates). A tap on a name checks it and
  * tags them; the list stays open so you can tag several in a row, and a
  * second tap unchecks. Done closes the search. × on a chip takes one off.
  * Each tagged player is told, and the post shows up on their Tagged tab.
@@ -48,7 +51,8 @@ export function TagPlayers({ tagged, onChange, variant = 'button', line = false,
   label?: string;
 }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { users, actions } = useApp();
+  const { users, restComing, actions } = useApp();
+  useReach();
   const candidates = useMentionCandidates();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -65,7 +69,7 @@ export function TagPlayers({ tagged, onChange, variant = 'button', line = false,
   const tag = (id: string) => {
     const adding = !tagged.includes(id);
     const why = adding ? refusal(id) : null;
-    if (why) { setNote(refusalWords(why, nameFor(users.find((u) => u.id === id), users))); return; }
+    if (why) { setNote(refusalWords(why, nameFor(byId(users).get(id), users))); return; }
     if (adding && full) return;
     setNote('');
     haptics.tap();
@@ -90,7 +94,7 @@ export function TagPlayers({ tagged, onChange, variant = 'button', line = false,
   const chips = tagged.length ? (
     <View style={styles.row}>
       {tagged.map((id) => {
-        const who = users.find((u) => u.id === id);
+        const who = byId(users).get(id);
         if (!who) return null;
         return (
           <Press key={id} accessibilityRole="button" accessibilityLabel={`Remove ${who.name}`} onPress={() => onChange(tagged.filter((t) => t !== id))} style={styles.tagChip}>
@@ -116,17 +120,18 @@ export function TagPlayers({ tagged, onChange, variant = 'button', line = false,
           <Text style={styles.tagHandle}>@{user.handle}{sub ? ` · ${sub}` : ''}</Text>
         </View>
         {lockedOut ? <View style={styles.lockBox}><Ionicons name="lock-closed-outline" size={16} color={colors.textFaint} /></View>
-          : <View style={[styles.check, on && styles.checkOn, off && styles.dim]}>{on ? <Ionicons name="checkmark" size={15} color={colors.brandInk} /> : null}</View>}
+          : <PickBox style={[styles.check, on && styles.checkOn, off && styles.dim]}><PickMark on={on}><Ionicons name="checkmark" size={15} color={colors.brandInk} /></PickMark></PickBox>}
       </Press>
     );
   });
   const said = note ? <Text style={styles.note} accessibilityLiveRegion="polite">{note}</Text> : null;
   const fullNote = full && matches.length ? <Text style={[styles.tagHandle, styles.fullNote]}>{`A post can tag up to ${TAGS_MAX} people.`}</Text> : null;
-  const empty = !matches.length ? <Text style={styles.tagHandle}>{query ? 'No one by that name.' : 'Start typing a name.'}</Text> : null;
+  // (A name nobody here has, with most of the players still on their way, is not "no one".)
+  const empty = !matches.length ? query && restComing ? <StillComing /> : <Text style={styles.tagHandle}>{query ? 'No one by that name.' : 'Start typing a name.'}</Text> : null;
   if (variant === 'row') {
     if (!open) {
       // First names: "Maya", "Maya, Jonah", then "Maya, Jonah +1".
-      const names = tagged.map((id) => users.find((u) => u.id === id)?.name.split(' ')[0]).filter((n): n is string => !!n);
+      const names = tagged.map((id) => byId(users).get(id)?.name.split(' ')[0]).filter((n): n is string => !!n);
       const summary = names.length > 2 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : names.join(', ');
       return <FormRow line={line} icon="pricetag-outline" label={label} value={summary || undefined} chevron onPress={() => { setOpen(true); setQuery(''); }} />;
     }

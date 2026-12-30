@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { PickBox } from '@/components/PickEase';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image as ExpoImage } from 'expo-image';
 import Animated, { Easing, FadeIn, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { HitGlyph } from '@/components/HitGlyph';
 import { CarouselMark } from '@/components/CarouselMark';
+import { CropFit } from '@/components/CropFit';
 import { Press } from '@/components/Press';
 import { Duration } from '@/components/session/Duration';
 import { boardSides } from '@/components/session/ScoreBoard';
@@ -25,6 +27,7 @@ import { useMyId, useUsers } from '@/store/AppContext';
 import { duration } from '@/lib/format';
 import { localDay } from '@/features/practice/stats';
 import { colors, font, pageIsDark, spacing, typography, withAlpha } from '@/theme';
+import { tileCropLayer } from '@/lib/crop';
 import { corner } from '@/theme/look';
 import { TextScale } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -171,7 +174,7 @@ function MatchRow({ item, hidden }: { item: ActivityItem; hidden: ID[] }) {
       <View style={styles.matchBody}>
         {item.picture ? (
           <View style={styles.matchPhoto}>
-            <TileCover accessibilityIgnoresInvertColors uri={item.picture} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={post.id} transition={120} />
+            <TileCover accessibilityIgnoresInvertColors uri={item.picture} style={tileCropLayer(item.post, 1)} contentFit="cover" recyclingKey={post.id} transition={120} />
             <Marks post={post} small />
           </View>
         ) : null}
@@ -210,7 +213,7 @@ function RowPicture({ item, hidden }: { item: ActivityItem; hidden: ID[] }) {
   if (item.picture) {
     return (
       <View style={styles.thumb}>
-        <TileCover accessibilityIgnoresInvertColors uri={item.picture} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={item.post.id} transition={120} />
+        <TileCover accessibilityIgnoresInvertColors uri={item.picture} style={tileCropLayer(item.post, 1)} contentFit="cover" recyclingKey={item.post.id} transition={120} />
         <Marks post={item.post} small />
       </View>
     );
@@ -271,7 +274,7 @@ function CalendarMonth({ month, latest, onOpen }: { month: ActivityMonth; /** Th
             const pictured = items.find((i) => i.picture);
             const on = day === picked;
             return (
-              <View key={d} style={[styles.dayRing, on && styles.dayRingOn]}>
+              <PickBox key={d} style={[styles.dayRing, on && styles.dayRingOn]}>
                 <Press
                   accessibilityRole="button"
                   accessibilityState={{ selected: on }}
@@ -281,14 +284,14 @@ function CalendarMonth({ month, latest, onOpen }: { month: ActivityMonth; /** Th
                 >
                   {pictured ? (
                     <>
-                      <TileCover accessibilityIgnoresInvertColors uri={pictured.picture} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={pictured.post.id} transition={120} />
+                      <CropFit crop={pictured.post.crop}><TileCover accessibilityIgnoresInvertColors uri={pictured.picture} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={pictured.post.id} transition={120} /></CropFit>
                       <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: DAY_VEIL }]} />
                     </>
                   ) : null}
                   <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.dayNumber, pictured && { color: colors.onMedia }]}>{dayNumber(day)}</Text>
                   {pictured ? null : <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.dayTime} numberOfLines={1}>{tinyTime(minutes)}</Text>}
                 </Press>
-              </View>
+              </PickBox>
             );
           })}
         </View>
@@ -314,7 +317,7 @@ function PickedSession({ item, onOpen }: { item: ActivityItem; onOpen: Open }) {
     <Press accessibilityRole="link" accessibilityLabel={spokenActivity(item)} onPress={() => onOpen(item.post)} style={styles.picked}>
       {item.picture ? (
         <View style={styles.pickedPhoto}>
-          <TileCover accessibilityIgnoresInvertColors uri={item.picture} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={item.post.id} transition={120} />
+          <TileCover accessibilityIgnoresInvertColors uri={item.picture} style={tileCropLayer(item.post, 88 / 108)} contentFit="cover" recyclingKey={item.post.id} transition={120} />
           <Marks post={item.post} small />
         </View>
       ) : null}
@@ -359,7 +362,7 @@ function PhotoTile({ item, shape, onOpen }: { item: ActivityItem; shape: 'big' |
   return (
     <Press accessibilityRole="link" accessibilityLabel={spokenActivity(item)} onPress={() => onOpen(item.post)} style={[styles.photo, shape === 'big' ? styles.photoBig : shape === 'wide' ? styles.photoWide : styles.photoHalf]}>
       {/* The whole width needs the full cover; half of it, the small copy the grids use. */}
-      {shape === 'half' ? <TileCover {...picture} uri={item.picture} /> : <ExpoImage {...picture} source={{ uri: item.picture }} />}
+      <CropFit crop={item.post.crop}>{shape === 'half' ? <TileCover {...picture} uri={item.picture} /> : <ExpoImage {...picture} source={{ uri: item.picture }} />}</CropFit>
       <ShadeGradient pointerEvents="none" colors={FOOT_SHADE} style={styles.photoShade} />
       <View pointerEvents="none" style={styles.photoWords}>
         <Duration minutes={item.session.minutes} size={shape === 'big' ? 52 : 30} textStyle={shape === 'big' ? LIGHT : REGULAR} color={colors.onMedia} unitColor={colors.onMedia} />

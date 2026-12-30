@@ -1,5 +1,6 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { FoldList } from '@/components/ui/Fold';
+import { CopyMark, useCopied } from '@/components/CopyMark';
 import { Press } from '@/components/Press';
 import { plainList } from '@/components/plain/settingsCard';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -7,13 +8,17 @@ import { StyleSheet, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { goBack } from '@/lib/goBack';
 
+import { AdminsOnly } from '@/components/AdminsOnly';
 import { CourtSpinner } from '@/components/CourtSpinner';
+import { PaneFade } from '@/components/PickEase';
 import { Button, EmptyState, Screen, SegmentedControl } from '@/components/ui';
 import type { BetaInviteStatus, SiteFeedback, WaitlistEntry } from '@/data/remote';
 import { relativeTime } from '@/lib/format';
 import { useApp } from '@/store/AppContext';
 import { confirm } from '@/lib/confirm';
-import { colors, radius, spacing, typography } from '@/theme';
+import * as haptics from '@/lib/haptics';
+import { show as showToast } from '@/lib/toast';
+import { buttonShape, colors, radius, spacing, typography } from '@/theme';
 
 type Tab = 'list' | 'feedback';
 
@@ -29,18 +34,24 @@ export default function AdminWaitlist() {
   const [tab, setTab] = useState<Tab>('list');
   const [entries, setEntries] = useState<WaitlistEntry[] | null>(null);
   const [notes, setNotes] = useState<SiteFeedback[] | null>(null);
-  const [copied, setCopied] = useState('');
+  const { copied, say } = useCopied();
   const [removing, setRemoving] = useState<string | null>(null);
+  // A list that didn't come says so, with Try again; it used to read "Nobody on the list yet".
+  const [failed, setFailed] = useState({ list: false, feedback: false });
   // The beta invite email: where it stands, and a send that asks first.
   const [beta, setBeta] = useState<BetaInviteStatus | null | undefined>(undefined);
   const [betaBusy, setBetaBusy] = useState(false);
 
   const load = useCallback(async () => {
     const [list, feedback, invites] = await Promise.all([actions.loadWaitlist(), actions.loadSiteFeedback(), actions.betaInvites(false)]);
-    setEntries(list);
-    setNotes(feedback);
+    // One already on screen stays there if a reload fails.
+    if (list) setEntries(list);
+    if (feedback) setNotes(feedback);
+    setFailed({ list: !list, feedback: !feedback });
     setBeta(invites);
   }, [actions]);
+
+  const again = () => { setFailed({ list: false, feedback: false }); void load(); };
 
   const sendBeta = async () => {
     setBetaBusy(true);
@@ -56,11 +67,12 @@ export default function AdminWaitlist() {
     onConfirm: sendBeta,
   });
   const betaLine = beta === undefined ? 'Checking…'
-    : beta === null ? 'Could not check. Try again in a moment.'
+    : beta === null ? 'Couldn’t check. Pull down to try again.'
     : !beta.live ? `Turns on the day Apple approves the beta. ${beta.waiting} on the list will get it, top of the list first.`
-    : beta.waiting ? `${beta.invited} sent · ${beta.waiting} waiting. It goes out top of the list first; new signups get it on their own.${beta.failed.length ? ` ${beta.failed.length} did not send; send again to retry them.` : ''}`
+    : beta.waiting ? `${beta.invited} sent · ${beta.waiting} waiting. It goes out top of the list first; new signups get it on their own.${beta.failed.length ? ` ${beta.failed.length} didn’t send; send again to retry them.` : ''}`
     : `Sent to everyone on the list (${beta.invited}). New signups get it on their own.`;
-  useEffect(() => { void load(); }, [load]);
+  const isAdmin = !!currentUser?.isAdmin;
+  useEffect(() => { if (isAdmin) void load(); }, [isAdmin, load]);
 
   // Which posts are working: signups counted by the ?ref= on the link they came
   // from, with anyone brought by a friend's link counted under "a friend".
@@ -86,7 +98,7 @@ export default function AdminWaitlist() {
     setRemoving(id);
     const ok = await actions.removeFromWaitlistPage(table, id);
     setRemoving(null);
-    if (!ok) return;
+    if (!ok) { showToast({ title: 'Couldn’t remove it', body: 'Check your connection and try again.', icon: 'alert-circle-outline' }); return; }
     if (table === 'waitlist') setEntries((list) => list?.filter((e) => e.id !== id) ?? null);
     else setNotes((list) => list?.filter((n) => n.id !== id) ?? null);
   };
@@ -94,19 +106,16 @@ export default function AdminWaitlist() {
   const copyAll = async () => {
     if (!entries?.length) return;
     await Clipboard.setStringAsync(entries.map((e) => e.email).join('\n'));
-    setCopied(`Copied ${entries.length} email${entries.length === 1 ? '' : 's'}.`);
+    haptics.tap();
+    say('emails');
   };
 
   if (!currentUser?.isAdmin) {
-    return (
-      <Screen title="Waitlist" compactTitle onBack={() => goBack()}>
-        <EmptyState icon="lock-closed-outline" title="Only admins can see the waitlist" />
-      </Screen>
-    );
+    return <AdminsOnly title="Waitlist" />;
   }
 
   return (
-    <Screen title="Waitlist" compactTitle onBack={() => goBack()}>
+    <Screen title="Waitlist" compactTitle onBack={() => goBack()} onRefresh={load}>
       <View style={styles.tabs}>
         <SegmentedControl<Tab>
           slide
@@ -120,8 +129,11 @@ export default function AdminWaitlist() {
         />
       </View>
 
+      <PaneFade of={tab}>
       {tab === 'list' ? (
-        entries === null ? (
+        entries === null && failed.list ? (
+          <EmptyState icon="cloud-offline-outline" title="Couldn’t load the waitlist" body="Check your connection and try again." action={{ label: 'Try again', onPress: again }} />
+        ) : entries === null ? (
           // Dec 22 polish: the court spinner every other admin page waits on, not a bare line of text; the words stay for screen readers.
           <View style={styles.loading} accessible accessibilityLabel="Loading the waitlist…"><CourtSpinner size={28} /></View>
         ) : entries.length === 0 ? (
@@ -144,8 +156,10 @@ export default function AdminWaitlist() {
               <Text style={styles.summaryText}>
                 {sources.map(([name, n]) => `${n} from ${name}`).join(' · ')}
               </Text>
-              <Button label="Copy all emails" variant="secondary" onPress={() => void copyAll()} />
-              {copied ? <Text style={styles.muted} accessibilityLiveRegion="polite">{copied}</Text> : null}
+              <Press accessibilityRole="button" accessibilityLabel={copied ? 'Copied all emails' : 'Copy all emails'} hitSlop={buttonShape.smallSlop} onPress={() => void copyAll()} style={styles.copy}>
+                <CopyMark done={!!copied} color={colors.text} />
+                <Text style={styles.copyText} accessibilityLiveRegion="polite">{copied ? `Copied ${entries.length}` : 'Copy all emails'}</Text>
+              </Press>
             </View>
             <View style={styles.list}>
               <FoldList items={entries} keyOf={(entry) => entry.id} render={(entry, index) => (
@@ -169,6 +183,8 @@ export default function AdminWaitlist() {
             </View>
           </>
         )
+      ) : notes === null && failed.feedback ? (
+        <EmptyState icon="cloud-offline-outline" title="Couldn’t load feedback" body="Check your connection and try again." action={{ label: 'Try again', onPress: again }} />
       ) : notes === null ? (
         <View style={styles.loading} accessible accessibilityLabel="Loading feedback…"><CourtSpinner size={28} /></View>
       ) : notes.length === 0 ? (
@@ -190,6 +206,7 @@ export default function AdminWaitlist() {
           )} />
         </View>
       )}
+      </PaneFade>
     </Screen>
   );
 }
@@ -199,6 +216,9 @@ const styleDefinitions = StyleSheet.create({
   loading: { paddingVertical: spacing.xxl, alignItems: 'center' },
   summary: { gap: spacing.sm, paddingBottom: spacing.lg, alignItems: 'flex-start' },
   beta: { gap: spacing.sm, padding: spacing.lg, marginBottom: spacing.lg, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'flex-start' },
+  // One width whichever it says, as the Copy buttons on Invites and Links.
+  copy: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minWidth: 156, gap: 6, minHeight: buttonShape.smallHeight, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surfaceAlt },
+  copyText: { ...typography.smallStrong, color: colors.text },
   summaryText: { ...typography.smallStrong, color: colors.textMuted },
   list: plainList,
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.lg },

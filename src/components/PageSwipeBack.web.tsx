@@ -22,7 +22,8 @@ const EASE = 'cubic-bezier(.2,.8,.25,1)';
  * still scrolls up and down; one that lands on a strip that scrolls sideways
  * (who is up to hit today) is the strip's, and one a row has already taken
  * (sliding an open row shut) is the row's. Only the page moves (a transform,
- * never its opacity), so the glass over it stays glass.
+ * never its opacity), so the glass over it stays glass. The page it came from
+ * shows underneath as it goes (showUnder), as it does in the phone app.
  */
 export function PageSwipeBack({ children, onBack }: { children: React.ReactNode; onBack: () => void; standDown?: SharedValue<boolean>; onStandDown?: () => void; own?: boolean; edge?: number }) {
   const wrap = useRef<View>(null);
@@ -35,14 +36,18 @@ export function PageSwipeBack({ children, onBack }: { children: React.ReactNode;
     if (!el) return undefined;
     let drag: { id: number; x: number; y: number; taken: boolean; dx: number; t: number; v: number } | null = null;
     let leaving = false;
+    let coverUp: (() => void) | null = null;
+    /** The page is back in place: the one under it goes back to being skipped. */
+    const settled = () => { if (!drag?.taken && !leaving) { coverUp?.(); coverUp = null; } };
     const place = (x: number, ms = 0, done?: () => void) => {
       el.style.transition = ms ? `transform ${ms}ms ${EASE}` : 'none';
       el.style.transform = x ? `translate3d(${x}px,0,0)` : '';
       if (!done) return;
       let called = false;
-      const finish = () => { if (called) return; called = true; el.removeEventListener('transitionend', finish); done(); };
+      // Only the page's own slide counts, not one that ends inside it (a message easing back).
+      const finish = (e?: Event) => { if (called || (e && e.target !== el)) return; called = true; el.removeEventListener('transitionend', finish); done(); };
       el.addEventListener('transitionend', finish);
-      setTimeout(finish, ms + 80);
+      setTimeout(() => finish(), ms + 80);
     };
     const touchOf = (e: TouchEvent, id: number) => Array.from(e.changedTouches).find((t) => t.identifier === id);
     const start = (e: TouchEvent) => {
@@ -51,7 +56,7 @@ export function PageSwipeBack({ children, onBack }: { children: React.ReactNode;
         // A second finger mid-drag changes nothing: the first one still has the page.
         if (Array.from(e.touches).some((t) => t.identifier === held)) return;
         // The first finger's lift never reached the page: let go of its drag first.
-        if (drag.taken) { taking.current = false; setPageDragging(false); place(0, 240); }
+        if (drag.taken) { taking.current = false; setPageDragging(false); place(0, 240, settled); }
         drag = null;
       }
       if (leaving || e.touches.length !== 1 || isPageSwipeLocked()) { drag = null; return; }
@@ -68,7 +73,12 @@ export function PageSwipeBack({ children, onBack }: { children: React.ReactNode;
       if (!drag.taken) {
         // A row sliding (an open one closing) has this drag already.
         if (e.defaultPrevented) { drag = null; return; }
+        // Locked since the finger went down: something under it wants the drag (a message to answer, the chat's box).
+        if (isPageSwipeLocked()) { drag = null; return; }
         if (dx > SLOP && dx > Math.abs(dy) * 1.4) {
+          // The keyboard goes down as the page moves, as in the phone app.
+          if (el.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+          coverUp ??= showUnder(el);
           drag.taken = true;
           taking.current = true;
           setPageDragging(true);
@@ -99,10 +109,10 @@ export function PageSwipeBack({ children, onBack }: { children: React.ReactNode;
         place(width, Math.max(140, Math.min(260, ((width - dx) / Math.max(v, 1.4)))), () => {
           latest.current();
           // Still here (nowhere to go back to): put the page back.
-          setTimeout(() => { leaving = false; place(0); }, 400);
+          setTimeout(() => { leaving = false; place(0); settled(); }, 400);
         });
       } else {
-        place(0, 240);
+        place(0, 240, settled);
       }
     };
     el.addEventListener('touchstart', start, { passive: true });
@@ -115,6 +125,7 @@ export function PageSwipeBack({ children, onBack }: { children: React.ReactNode;
       el.removeEventListener('touchend', end);
       el.removeEventListener('touchcancel', end);
       if (taking.current) setPageDragging(false);
+      coverUp?.();
     };
   }, []);
 
@@ -124,6 +135,37 @@ export function PageSwipeBack({ children, onBack }: { children: React.ReactNode;
 
 /** Older iPhones mark a sideways strip with this (PageSwipeBack.tsx); here the page finds strips itself (scrollsSideways). */
 export const pageSwipeStrip = {};
+
+/**
+ * Shows the page underneath while this one is dragged off it. The browser
+ * skips a covered page (patches/expo-router: content-visibility), and this
+ * page's own ground, which stays put, would hide it. Returns what puts both
+ * back; undefined parts are left to React, which rewrites them on Back.
+ */
+function showUnder(el: HTMLElement): (() => void) | null {
+  let page: HTMLElement | null = el;
+  const grounds: HTMLElement[] = [];
+  let under: HTMLElement | null = null;
+  for (; page && page !== document.body; page = page.parentElement) {
+    if (page !== el) grounds.push(page);
+    const before = page.previousElementSibling as HTMLElement | null;
+    if (before?.style?.getPropertyValue('content-visibility') === 'hidden') { under = before; break; }
+  }
+  if (!under) return null;
+  const shown = under;
+  const clip = shown.style.clipPath;
+  const was = grounds.map((n) => n.style.backgroundColor);
+  shown.style.setProperty('content-visibility', 'visible');
+  shown.style.clipPath = 'none';
+  grounds.forEach((n) => { n.style.backgroundColor = 'transparent'; });
+  return () => {
+    grounds.forEach((n, i) => { n.style.backgroundColor = was[i]; });
+    // Gone already (Back went through): React has uncovered it for good.
+    if (!el.isConnected) return;
+    shown.style.setProperty('content-visibility', 'hidden');
+    shown.style.clipPath = clip;
+  };
+}
 
 /** Whether the finger landed on something that scrolls sideways (a strip), inside the page. */
 function scrollsSideways(target: HTMLElement | null, page: HTMLElement): boolean {

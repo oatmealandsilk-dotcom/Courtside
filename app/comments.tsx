@@ -4,7 +4,7 @@ import { brandShadow } from '@/theme/fillMode';
 import { LESS_AI, LESS_AI_ROUND2 } from '@/theme/look';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, BackHandler, Keyboard, Platform, Pressable, Animated as RNAnimated, Easing as RNEasing, StyleSheet, Text, View, type StyleProp, type TextInput, type ViewStyle } from 'react-native';
+import { AccessibilityInfo, BackHandler, Keyboard, Platform, Pressable, Animated as RNAnimated, Easing as RNEasing, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type TextInput, type ViewStyle } from 'react-native';
 import { router, useFocusEffect, useIsFocused, useLocalSearchParams, useNavigation, useRoute } from 'expo-router';
 import { askedPost, openJoinSheet } from '@/features/guest/joinAsk';
 import { StatusBar } from 'expo-status-bar';
@@ -13,7 +13,7 @@ import { Image as ExpoImage } from 'expo-image';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { LayoutAnimationConfig, ZoomIn, ZoomOut, runOnJS, scrollTo, useAnimatedRef, useAnimatedScrollHandler, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming, type AnimatedRef, type SharedValue } from 'react-native-reanimated';
 
-import { CommentThread, threadOf, threadsOf, useReplyDraft, type Thread } from '@/components/CommentThread';
+import { CommentThread, threadOf, threadsOf, useReplyDraft, type Replying, type Thread } from '@/components/CommentThread';
 import { JumpProvider, type JumpCtx } from '@/components/JumpTo';
 import { CommentsCaption } from '@/components/CommentsCaption';
 import { CommentRow } from '@/components/CommentRow';
@@ -21,7 +21,7 @@ import { HiddenComments } from '@/components/HiddenComments';
 import { DragSheet, useSheetDrag, useSheetKeyboard, type SheetKeyboard } from '@/components/DragSheet';
 import { pickFromDevice } from '@/components/MediaPicker';
 import { show as showToast } from '@/lib/toast';
-import { Avatar, BrandWash, Field } from '@/components/ui';
+import { Avatar, BrandWash, EmptyState, Field } from '@/components/ui';
 import type { Comment, ID } from '@/data/types';
 import { LIST_PULL, getStage, markGone, markMounted, setCovered, stageKeyOf, useStageSelect } from '@/features/feed/commentStage';
 import { hiddenCommentsOn, listedComments } from '@/features/hiddenWords/hiddenWords';
@@ -29,13 +29,15 @@ import { COMMENT_MAX } from '@/features/feed/limits';
 import { useCommentsV2 } from '@/features/feed/commentsV2';
 import { useCommentsLook } from '@/features/inspo/comments';
 import { useAskedAt } from '@/features/notifications/lookFor';
-import { commentsOn, findSaid, pageKey, toComments } from '@/features/notifications/whereTo';
+import { canMiss, commentsOn, findSaid, pageKey, toComments } from '@/features/notifications/whereTo';
 import { TextScale } from '@/theme/textScale';
 import * as haptics from '@/lib/haptics';
 import { useApp } from '@/store/AppContext';
 import { colors, radius, spacing, typography } from '@/theme';
 import { goBack } from '@/lib/goBack';
+import { wayOn } from '@/lib/wayOn';
 import { webHitArea } from '@/lib/webHitArea';
+import { keepsUnsent } from '@/features/navigation/writing';
 import { useDragDismiss } from '@/lib/dragDismiss';
 
 /** One tap drops these into the box, the way Instagram's row above the keyboard does. Tennis first. */
@@ -50,6 +52,10 @@ const QUICK_V2 = ['🎾', '❤️', '🔥', '🙌', '👏', '😍', '😮', '�
 const QUICK_ROW_H = 40;
 /** The Replying strip's height before it has ever been drawn (it is measured after that). */
 const STRIP_GUESS = 36;
+/** The "Replying to" strip comes up with a short fade in a browser, by its own CSS; an iPhone's stays plain (see where it is drawn). */
+const STRIP_IN_WEB = Platform.OS === 'web' ? StyleSheet.create({
+  in: { animationKeyframes: [{ '0%': { opacity: 0 }, '100%': { opacity: 1 } }], animationDuration: '160ms', animationTimingFunction: 'ease-out' } as unknown as ViewStyle,
+}).in : null;
 /**
  * On the stage, how many threads come in with the sheet: about what fills
  * it at half. The rest follow once it has come to rest, so the comments are
@@ -57,10 +63,12 @@ const STRIP_GUESS = 36;
  */
 const FIRST_THREADS = 4;
 /**
- * What you were writing, by post, until the app quits: closing the comments
- * (or a stray swipe) never throws away a half-written comment.
+ * What you were writing and whom it answered, by account and post, until the app quits: closing the comments
+ * (or a stray swipe) never throws away a half-written comment, and a reply comes back as a reply. An update doesn't
+ * restart the app while there are any (lib/restartWouldLose).
  */
-const drafts = new Map<string, string>();
+const drafts = new Map<string, { text: string; replyingTo: Replying | null }>();
+keepsUnsent(() => drafts.size > 0, (me) => { for (const key of [...drafts.keys()]) if (key.startsWith(`${me}|`)) drafts.delete(key); });
 
 /**
  * Comments on a clip, a post or a hit, as a sheet over the feed — the way
@@ -92,9 +100,9 @@ export default function CommentsSheet() {
   const { kind: rawKind, id = '', focus, at: atParam, reply: replyParam, stage: stageParam } = useLocalSearchParams<{ kind?: string; id?: string; focus?: string; at?: string; reply?: string; stage?: string }>();
   const kind = rawKind === 'hit' ? 'hit' : 'post';
   const key = stageKeyOf(kind, id);
-  const { comments, posts, stories, users, currentUserId, actions, isGuest } = useApp();
+  const { comments, posts, stories, users, currentUserId, actions, isGuest, ready } = useApp();
   // The comment it is opened at: the address's, or the one an alert was about.
-  const { at, looking, asked } = useAskedAt(pageKey(toComments(kind, id)), atParam, (look, late) => findSaid(commentsOn({ comments }, id), look, users, late), [comments, users]);
+  const { at, looking, asked, missing } = useAskedAt(pageKey(toComments(kind, id)), atParam, (look, late) => findSaid(commentsOn({ comments }, id), look, users, late), [comments, users], (look) => canMiss(look, users));
   // The new comments feel (COMMENTS_V2: admins first): read once as the sheet opens, so it never changes under you.
   const v2Now = useCommentsV2();
   const [v2] = useState(v2Now);
@@ -210,7 +218,12 @@ export default function CommentsSheet() {
     return () => clearTimeout(t);
   }, [focus]);
   const me = users.find((u) => u.id === currentUserId);
-  const [draft, setDraft] = useState(() => drafts.get(key) ?? '');
+  // Whose words these are: still theirs if the sheet closes because they logged out.
+  const writer = useRef(currentUserId);
+  if (currentUserId) writer.current = currentUserId;
+  const draftKey = `${writer.current ?? ''}|${key}`;
+  const [kept] = useState(() => drafts.get(draftKey));
+  const [draft, setDraft] = useState(kept?.text ?? '');
   const [photo, setPhoto] = useState<string | null>(null);
   const [closeSignal, setCloseSignal] = useState(0);
   const close = useCallback(() => setCloseSignal((n) => n + 1), []);
@@ -219,6 +232,11 @@ export default function CommentsSheet() {
   // Taken down by an admin (migration 108): its author and admins can still read it, but nothing new can be added.
   const takenDown = !!(kind === 'hit' ? stories.find((st) => st.id === id)?.removed : post?.removed);
   const author = post ? users.find((u) => u.id === post.authorId) : undefined;
+  // The box's hint names who it is for while that fits on the box's one line: on a narrow phone, or a long name, it
+  // wrapped onto a second line and the empty box stood two lines tall.
+  const narrow = useWindowDimensions().width < 350;
+  const firstName = author?.name.split(' ')[0] ?? '';
+  const oneLine = (name: string, most: number) => !narrow && name.length <= most;
   // Every comment and reply here (the count), and the same laid out as threads.
   // One hidden by the owner's Hidden words (migration 117), or a reply under it, is neither shown nor
   // counted for the owner, who finds it under "Hidden comments" at the end.
@@ -267,14 +285,38 @@ export default function CommentsSheet() {
 
   // A post opened from a notification may not be loaded yet: it is fetched once.
   const [looked, setLooked] = useState(exists);
+  // It could not be asked for (offline): that is not "gone", and the page says which, as the likes page does.
+  const [failed, setFailed] = useState(false);
+  const [tries, setTries] = useState(0);
   useEffect(() => {
-    if (exists || kind !== 'post' || !id) { setLooked(true); return; }
+    if (exists || !id) { setLooked(true); return; }
+    // Opened from a link or reloaded, the page is up before the account: nothing can be asked for (or called gone) yet.
+    if (!ready) return;
+    if (kind !== 'post') { setLooked(true); return; }
     let on = true;
-    void Promise.resolve(actions.loadPost(id)).catch(() => undefined).finally(() => { if (on) setLooked(true); });
+    setFailed(false);
+    void Promise.resolve(actions.loadPost(id)).catch(() => { if (on) setFailed(true); }).finally(() => { if (on) setLooked(true); });
     return () => { on = false; };
-  }, [exists, kind, id, actions]);
-  // New replies and comments arrive while the sheet is open.
-  useEffect(() => (id ? actions.watchComments(id, kind) : undefined), [id, kind, actions]);
+  }, [exists, kind, id, ready, actions, tries]);
+  // New replies and comments arrive while the sheet is open. Opened from a link or reloaded, the page is up before the
+  // account and the post are: asked again once each is (a very busy post then gets its older comments).
+  useEffect(() => (id ? actions.watchComments(id, kind) : undefined), [id, kind, actions, currentUserId, ownerId, exists]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The comment it was opened for isn't here: the post's comments are read once more, and if it isn't among them the page
+  // says so (a row about one deleted since opened on "No comments yet." and nothing else, sweep Dec 29). Deleted, or not
+  // yours to see anymore (whoever wrote it blocked you, say): the words are true of both (sweep Dec 30). Never before the
+  // server has answered, never to a visitor, who isn't shown every comment. An Instant's come only with the app's own
+  // load, so nothing is said of those.
+  const lost = kind === 'post' && exists && ready && !isGuest && (at ? !atHere : missing);
+  const [reread, setReread] = useState(false);
+  useEffect(() => {
+    setReread(false);
+    if (!lost) return undefined;
+    let on = true;
+    void actions.readComments(id).then((read) => { if (on && read) setReread(true); });
+    return () => { on = false; };
+  }, [lost, id, asked, actions]);
+  const notHere = lost && reread;
 
   // Threads whose replies are showing. Folded by default; opened by a tap, by
   // your own reply, or by arriving at a reply from a notification or the page.
@@ -298,16 +340,18 @@ export default function CommentsSheet() {
   useEffect(() => { openThread(atParent); }, [atParent]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Replying: "@them " in the box (the tag) and a "Replying to June Park ×" strip above it (their real name).
-  const { replyingTo, start: startReply, change: changeDraft, stop: stopReplying, cancel: cancelReply, done: doneReplying, resume: resumeDraft, words } = useReplyDraft(setDraft, () => input.current?.focus());
+  const { replyingTo, start: startReply, change: changeDraft, stop: stopReplying, cancel: cancelReply, done: doneReplying, resume: resumeDraft, words } = useReplyDraft(setDraft, () => input.current?.focus(), kept?.replyingTo && comments.some((c) => c.id === kept.replyingTo?.id) ? kept.replyingTo : null);
   // Something of your own to send: words beyond the "@them " Reply put in, or a photo.
   const canSend = exists && !takenDown && (!!words(draft).trim() || !!photo);
   // Kept for next time only if there is something of your own in it.
   const latestWords = useRef(words);
   latestWords.current = words;
+  const latestReply = useRef(replyingTo);
+  latestReply.current = replyingTo;
   useEffect(() => () => {
     const text = latestDraft.current;
-    if (latestWords.current(text).trim()) drafts.set(key, text); else drafts.delete(key);
-  }, [key]);
+    if (latestWords.current(text).trim()) drafts.set(draftKey, { text, replyingTo: latestReply.current }); else drafts.delete(draftKey);
+  }, [draftKey]);
   // Whether the sheet is still open, and the photo in the box now (see send).
   const sheetOpen = useRef(true);
   useEffect(() => { sheetOpen.current = true; return () => { sheetOpen.current = false; }; }, []);
@@ -426,7 +470,7 @@ export default function CommentsSheet() {
     // its photo too. The sheet already closed: it waits there for next time.
     void saving.then((result) => {
       if (!result) return;
-      if (!sheetOpen.current) { if (!drafts.get(key)?.trim()) drafts.set(key, text); return; }
+      if (!sheetOpen.current) { if (!drafts.get(draftKey)?.text.trim()) drafts.set(draftKey, { text, replyingTo: was }); return; }
       if (latestDraft.current.trim() || latestPhoto.current) return;
       resumeDraft(text, was);
       if (picked) setPhoto(picked);
@@ -603,9 +647,9 @@ export default function CommentsSheet() {
         >
           <Animated.View style={sendStyle}>
             <Pressable accessibilityRole="button" accessibilityLabel="Post comment" disabled={!canSend} onPress={send} style={({ pressed }) => [styles.target, pressed && { transform: [{ scale: PRESS_SHRINK }] }]}>
-              <View style={[inside ? styles.sendInside : styles.send, !canSend && { opacity: 0.4 }]}>
-                <BrandWash />
-                <Ionicons name="arrow-up" size={inside ? 17 : 19} color={colors.brandInk} />
+              <View style={[inside ? styles.sendInside : styles.send, !canSend && styles.sendOff]}>
+                {canSend ? <BrandWash /> : null}
+                <Ionicons name="arrow-up" size={inside ? 17 : 19} color={canSend ? colors.brandInk : colors.textFaint} />
               </View>
             </Pressable>
           </Animated.View>
@@ -630,9 +674,9 @@ export default function CommentsSheet() {
             <Animated.View key="send" entering={kind === 'post' ? ZoomIn.duration(160) : undefined} exiting={kind === 'post' ? ZoomOut.duration(110) : undefined} style={[StyleSheet.absoluteFill, styles.center]}>
               <Animated.View style={sendStyle}>
                 <Pressable accessibilityRole="button" accessibilityLabel="Post comment" disabled={!canSend} onPress={send} style={({ pressed }) => [styles.target, pressed && { transform: [{ scale: PRESS_SHRINK }] }]}>
-                  <View style={[inside ? styles.sendInside : styles.send, !canSend && { opacity: 0.4 }]}>
-                    <BrandWash />
-                    <Ionicons name="arrow-up" size={inside ? 17 : 19} color={colors.brandInk} />
+                  <View style={[inside ? styles.sendInside : styles.send, !canSend && styles.sendOff]}>
+                    {canSend ? <BrandWash /> : null}
+                    <Ionicons name="arrow-up" size={inside ? 17 : 19} color={canSend ? colors.brandInk : colors.textFaint} />
                   </View>
                 </Pressable>
               </Animated.View>
@@ -695,18 +739,25 @@ export default function CommentsSheet() {
     >
       {/* The post itself first: who, the whole caption, its small line. */}
       <CommentsCaption kind={kind} id={id} plain={look} />
+      {/* The post has gone (deleted, or a link to nothing): said, with a way on, above any comments still held for it. */}
+      {!exists && looked ? (
+        kind === 'hit' ? <EmptyState title="This Instant has gone" body="It may have expired or been taken down." action={wayOn.browseFeed} />
+          : failed ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load this post" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { setLooked(false); setTries((n) => n + 1); } }} />
+            : <EmptyState icon="lock-closed-outline" title="This post isn’t available" body="It was deleted, or it’s from a private account you don’t follow." action={wayOn.browseFeed} />
+      ) : null}
+      {notHere ? <Text accessibilityLiveRegion="polite" style={styles.empty}>This comment isn’t here anymore.</Text> : null}
       <JumpProvider value={jumpCtx}>
         {threadEls}
       </JumpProvider>
       {/* Only hidden ones so far: "Hidden comments" below says so, not "No comments yet" above it. */}
-      {!threads.length && !(exists && hidden.length) ? <Text style={styles.empty}>{exists ? (LESS_AI || LESS_AI_ROUND2 ? 'No comments yet.' : 'No comments yet. Start the conversation.') : looked ? 'This is no longer available.' : ''}</Text> : null}
+      {exists && !threads.length && !hidden.length && !notHere ? <Text style={styles.empty}>{LESS_AI || LESS_AI_ROUND2 ? 'No comments yet.' : 'No comments yet. Start the conversation.'}</Text> : null}
       <HiddenComments count={hidden.length}>
         {hidden.map((c) => (
           <CommentRow key={c.id} comment={c} big plain={look} onUnhide={() => actions.unhideByWords(kind === 'hit' ? 'hit-comment' : 'comment', c.id)} />
         ))}
       </HiddenComments>
     </CommentList>
-  ), [list, staged, v2Phone, scrollY, styles, kind, id, jumpCtx, threadEls, threads.length, exists, hidden, looked, actions, look]);
+  ), [list, staged, v2Phone, scrollY, styles, kind, id, jumpCtx, threadEls, threads.length, exists, hidden, looked, failed, notHere, actions, look]);
   // The emoji row: always with COMMENTS_V2 (as on Instagram: it never pops in or out with the keyboard) and on the
   // plain sheet; on the stage without it, only while typing.
   const rowAtRest = v2 || !staged;
@@ -753,7 +804,7 @@ export default function CommentsSheet() {
                 height animation: an iPhone kept the animation's first frame (no height) and the
                 strip never showed (Oct 25 recording). */}
             {replyingTo ? (
-              <View style={styles.replying} onLayout={(e) => { stripH.current = e.nativeEvent.layout.height; }}>
+              <View style={[styles.replying, STRIP_IN_WEB]} onLayout={(e) => { stripH.current = e.nativeEvent.layout.height; }}>
                 <Text style={styles.replyingText} numberOfLines={1}>
                   Replying to {replyingTo.self ? 'your comment' : <Text style={styles.replyingHandle}>{replyingTo.name}</Text>}
                 </Text>
@@ -778,7 +829,7 @@ export default function CommentsSheet() {
             <View style={styles.inputRow}>
               <Avatar name={me?.name ?? 'You'} seed={me?.avatarSeed ?? currentUserId ?? 'me'} uri={me?.avatarUrl} size={look ? 36 : 34} style={look ? styles.meLook : styles.me} />
               <View style={{ flex: 1 }}>
-                <Field inputRef={input} value={draft} onChangeText={v2 ? typed : changeDraft} placeholder={takenDown ? 'Comments are closed: this was taken down.' : replyingTo ? (replyingTo.self ? 'Add a reply…' : `Reply to ${replyingTo.name}…`) : author && author.id !== currentUserId ? `Add a comment for ${author.name.split(' ')[0]}…` : 'Add a comment…'} multiline minHeight={44} onSubmitEditing={send} onFocus={onBoxFocus} onBlur={onBoxBlur} onSelectionChange={v2 ? (sel) => { selection.current = { start: sel.start, end: sel.end, text: latestDraft.current }; } : undefined} mentions compact maxLength={COMMENT_MAX} insideRight={look ? actionEl(true) : undefined} />
+                <Field inputRef={input} value={draft} onChangeText={v2 ? typed : changeDraft} placeholder={takenDown ? 'Comments are closed: this was taken down.' : replyingTo ? (replyingTo.self || !oneLine(replyingTo.name, 26) ? 'Add a reply…' : `Reply to ${replyingTo.name}…`) : author && author.id !== currentUserId && oneLine(firstName, 16) ? `Add a comment for ${firstName}…` : 'Add a comment…'} multiline minHeight={44} onSubmitEditing={send} onFocus={onBoxFocus} onBlur={onBoxBlur} onSelectionChange={v2 ? (sel) => { selection.current = { start: sel.start, end: sel.end, text: latestDraft.current }; } : undefined} mentions compact maxLength={COMMENT_MAX} insideRight={look ? actionEl(true) : undefined} />
               </View>
               {look ? null : actionEl(false)}
             </View>
@@ -950,6 +1001,8 @@ const styleDefinitions = StyleSheet.create({
   // The same two round buttons as the message box: a quiet one for the photo (like the mic there), the green one to send.
   photoButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
   photoPressed: { backgroundColor: colors.surfaceAlt },
+  // Nothing written yet: the quiet grey every waiting button wears.
+  sendOff: { backgroundColor: colors.surfaceAlt, boxShadow: 'none', shadowOpacity: 0, elevation: 0 },
   send: { width: 40, height: 40, borderRadius: radius.pill, backgroundColor: colors.brand, alignItems: 'center', justifyContent: 'center', ...brandShadow },
   // Comments like Instagram (look): a centred title over a hairline, the × quiet at the right.
   headerLook: { alignItems: 'center', justifyContent: 'center', minHeight: 44, paddingHorizontal: 56, paddingBottom: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
