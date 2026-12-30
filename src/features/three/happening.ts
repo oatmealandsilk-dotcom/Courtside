@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 
+import { useToday } from '@/components/tennis/month/useDays';
 import type { HitRequest, ID, Post, Question, User } from '@/data/types';
 import { hasSessionStats } from '@/features/activity/format';
 import { unfinishedClip } from '@/features/activity/feedLooks/galleryPosts';
@@ -48,6 +49,8 @@ function postLine(p: Post, companions: string[]): Pick<Happening, 'did' | 'more'
 export function useHappening(): { items: Happening[]; span: 'today' | 'week' } {
   const { posts, questions, hitRequests, users, blockedIds, mutedIds, followingIds, currentUserId, seeing, openness, agesOnProfiles, actions } = useApp();
   const { findable } = useFindable();
+  // At midnight what happened today begins again.
+  const today = useToday();
   return useMemo(() => {
     const now = Date.now();
     const midnight = new Date(now).setHours(0, 0, 0, 0);
@@ -85,12 +88,12 @@ export function useHappening(): { items: Happening[]; span: 'today' | 'week' } {
       const who = open(f.by) ? byId.get(f.by) : undefined;
       if (!who) continue;
       const line = f.post ? postLine(f.post, (f.post.session?.with ?? []).map((w) => w.id).filter((id) => id !== f.by && open(id)).slice(0, 2).map((id) => first(byId.get(id)!)))
-        : f.question ? { did: 'started a discussion', more: oneLine(f.question.title) }
+        : f.question ? { did: 'started a thread', more: oneLine(f.question.title) }
         : { did: 'is looking for a hit', more: `${FORMAT_LABEL[f.hit!.format]} · ${hitWhenHere(f.hit!)}` };
       items.push({ id: f.id, who, at: f.at, ...line });
     }
-    const today = items.filter((i) => Date.parse(i.at) >= midnight);
-    return today.length >= ENOUGH ? { items: today, span: 'today' as const } : { items, span: 'week' as const };
-    // agesOnProfiles: canAddToGroup reads it.
-  }, [posts, questions, hitRequests, users, blockedIds, mutedIds, followingIds, currentUserId, seeing, openness, agesOnProfiles, actions, findable]);
+    const fresh = items.filter((i) => Date.parse(i.at) >= midnight);
+    return fresh.length >= ENOUGH ? { items: fresh, span: 'today' as const } : { items, span: 'week' as const };
+    // agesOnProfiles: canAddToGroup reads it. today: the clock moved on.
+  }, [posts, questions, hitRequests, users, blockedIds, mutedIds, followingIds, currentUserId, seeing, openness, agesOnProfiles, actions, findable, today]);
 }

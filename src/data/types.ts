@@ -120,8 +120,11 @@ export interface PlayerProfile {
   ratingVerified?: boolean;
   /** Your own open rating check, laid on from your own row as the app loads. Never anyone else's, never saved. */
   ratingClaim?: RatingClaim;
-  /** Your own rating an admin approved, when it is above the line: going back to it needs no new link. Never saved. */
-  ratingApproved?: { skillSystem: SkillSystem; rating: number };
+  /**
+   * Your own rating an admin approved, when it is above the line: going back to it needs no new link. `link`: the page on
+   * file with it, which a new number on the same scale is checked by. Never saved.
+   */
+  ratingApproved?: { skillSystem: SkillSystem; rating: number; link?: string };
   /**
    * A UTR or USTA profile link, sent once with the save that needs it. The server files it for an admin and never
    * keeps it on the profile; the app never keeps it here either.
@@ -614,8 +617,12 @@ export interface SessionDetail {
   day?: string;
 }
 
-/** scale ≥ 1; x and y are the picture's centre offset as fractions of the frame's width and height. */
-export interface MediaCrop { scale: number; x: number; y: number }
+/**
+ * scale ≥ 1; x and y are the picture's centre offset as fractions of the frame's width and height. `aspect`: the clip's own
+ * width over its height, and `frame`: the frame's, so every place can lay the whole clip out from the crop alone (lib/crop's clipIn).
+ * One saved before Dec 30 has no `aspect`, and its `frame` is worked out as it is read (cropFrame).
+ */
+export interface MediaCrop { scale: number; x: number; y: number; aspect?: number; frame?: number }
 
 export interface Post {
   id: ID;
@@ -2204,7 +2211,7 @@ export type ShareKind = 'post' | 'profile' | 'hit-request' | 'question' | 'court
 export interface SharePerson { id: ID; name: string; handle: string; avatarUrl?: string; location?: string; isCoach?: boolean }
 
 /** One post as a small picture tile on a shared profile or court. */
-export interface ShareTile { id: ID; kind: PostKind; body?: string; imageUrl?: string; thumbnailUrl?: string }
+export interface ShareTile { id: ID; kind: PostKind; body?: string; imageUrl?: string; thumbnailUrl?: string; orientation?: 'portrait' | 'landscape'; /** A clip's, once the server sends it. */ crop?: MediaCrop }
 
 /**
  * The read-only look a shared link gives someone with no account
@@ -2220,6 +2227,8 @@ export interface SharePreview {
   post?: {
     id: ID; kind: PostKind; body: string; createdAt: string;
     imageUrl?: string; videoUrl?: string; thumbnailUrl?: string; orientation?: 'portrait' | 'landscape';
+    /** How its clip was cut in the editor, once the server sends it. */
+    crop?: MediaCrop;
     /** Demo posts carry a court card instead of a picture. */
     mediaLabel?: string;
     likes: number; comments: number; courtName?: string; courtId?: string; location?: string;

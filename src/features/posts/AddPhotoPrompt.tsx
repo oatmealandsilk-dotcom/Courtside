@@ -254,7 +254,8 @@ export function AddPhotoPrompt({ post, done = false, onNotNow }: { post: Post; d
         <View style={styles.words}>
           <Text style={styles.name} numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD}>{name}</Text>
           <View>
-            <Reanimated.Text style={[styles.meta, askLook]} numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD}>{metaOf(post)}</Reanimated.Text>
+            {/* Two lines on a narrow phone: how long you played was cut off. */}
+            <Reanimated.Text style={[styles.meta, askLook]} numberOfLines={2} maxFontSizeMultiplier={TextScale.CARD}>{metaOf(post)}</Reanimated.Text>
             {done ? <Reanimated.Text style={[styles.meta, styles.metaDone, styles.over, doneLook]} numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD}>Photo added</Reanimated.Text> : null}
           </View>
         </View>

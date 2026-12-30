@@ -73,7 +73,7 @@ export function AttachedPreview({ media, onRemove }: { media: ReplyAttachment; o
  * plays, with sound. A photo opens full screen on a tap, growing out of its
  * spot the way a post's photo does; pinch to look closer, swipe to close.
  */
-export function ReplyMediaView({ media, onLongPress }: { media: ReplyAttachment; onLongPress?: () => void }) {
+export function ReplyMediaView({ media, of = 'reply', onLongPress }: { media: ReplyAttachment; /** What it is said to be in, to a screen reader: a thread's own photo is not a reply's. */ of?: 'reply' | 'thread'; onLongPress?: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const insets = useSafeAreaInsets();
   const [playing, setPlaying] = useState(false);
@@ -94,7 +94,7 @@ export function ReplyMediaView({ media, onLongPress }: { media: ReplyAttachment;
     };
     return (
       <>
-        <Press ref={frame} accessibilityRole={PICTURE_BUTTON} accessibilityLabel="Photo in this reply. Tap to see it full screen." onPress={open} onLongPress={onLongPress} delayLongPress={350} style={styles.media}>
+        <Press ref={frame} accessibilityRole={PICTURE_BUTTON} accessibilityLabel={`Photo ${of === 'thread' ? 'with this thread' : 'in this reply'}. Tap to see it full screen.`} onPress={open} onLongPress={onLongPress} delayLongPress={350} style={styles.media}>
           {later ? null : <ExpoImage source={{ uri: media.url }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" />}
         </Press>
         <Modal visible={fullShown} transparent animationType="none" statusBarTranslucent onRequestClose={close}><SwipeArea on={false}>

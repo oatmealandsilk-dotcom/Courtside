@@ -76,6 +76,7 @@ import { checkInMinute } from '@/features/players/checkIn';
 import { IN_TOWN_MILES, measureFrom } from '@/features/players/mapModel';
 import { agoLabel } from '@/components/map/markers';
 import { confirmUnfollow } from '@/lib/confirm';
+import { useHitsClock } from '@/features/hits/useHitsClock';
 import { canSeeHitAt, openHits as openHitsOf } from '@/features/hits/visible';
 import { inListOrder, nearAndFurther } from '@/features/hits/listed';
 import { hitTipCard, useJustPosted } from '@/features/hits/hitTips';
@@ -86,6 +87,7 @@ import { usePlaceSearch } from '@/features/places/usePlaceSearch';
 import { openCourt, playHere } from '@/features/players/courtLink';
 import { formatMiles, formatSpotMiles, milesBetween, spotMilesKey } from '@/features/players/geo';
 import { isRoughSpot } from '@/features/players/positions';
+import { townNameAt } from '@/features/places/search';
 import { nearestPlace } from '@/data/locations';
 import { useMyCity } from '@/features/players/useMyCity';
 import { useTownPlayers } from '@/features/players/nearMe';
@@ -425,10 +427,11 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   const nearCourts = useNearCourts(youAt);
   // Hits still ahead (or just started), not called off, not from anyone blocked
   // or muted, and only those the teen rule lets you see (as on court pages and the map).
+  const hitsClock = useHitsClock(hitRequests);
   const seenHits = useMemo(() => {
     const usersById = new Map(users.map((u) => [u.id, u]));
     return openHitsOf(hitRequests, { blockedIds, mutedIds }).filter((h) => canSeeHitAt(h, { usersById, followingIds, currentUserId, seeing }));
-  }, [hitRequests, users, blockedIds, mutedIds, followingIds, currentUserId, seeing]);
+  }, [hitRequests, users, blockedIds, mutedIds, followingIds, currentUserId, seeing, hitsClock]); // eslint-disable-line react-hooks/exhaustive-deps
   // Near first (within 25 km, the reach of hit matches), soonest first, with how far:
   // everything that close is near, so today's game beats next week's a mile closer.
   // A place only typed has no spot, so it follows by time when its poster is near (their shared spot,
@@ -536,7 +539,17 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // and Near you used to disagree (Oct 5): the row said nobody was up while Near you, a few
   // rows down, marked five people "open to hit".
   const ownSpot = detectedCoords ?? ownLastSpot;
-  const upToday = useUpToday({ users, lastSeen, me: currentUserId, from: nearFrom, blockedIds, myTown: (currentUser?.location ?? '').split(',')[0], friendsOnly: onTeenMap(currentUser, teenMap) || (!!currentUser && notKnownAdult(currentUser)) });
+  // Away from your own town: the name of the one you stand in (the map card asks for the same one, so they share the answer).
+  const awayAt = ownSpot && myCityAt && milesBetween(ownSpot, myCityAt) > IN_TOWN_MILES ? ownSpot : null;
+  const [townHere, setTownHere] = useState('');
+  useEffect(() => {
+    setTownHere('');
+    if (!awayAt) return undefined;
+    let on = true;
+    void townNameAt(awayAt).then((name) => { if (on && name) setTownHere(name); });
+    return () => { on = false; };
+  }, [awayAt?.lat.toFixed(2), awayAt?.lng.toFixed(2)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const upToday = useUpToday({ users, lastSeen, me: currentUserId, from: nearFrom, blockedIds, myTown: (currentUser?.location ?? '').split(',')[0], myTownAt: myCityAt, townHere, friendsOnly: onTeenMap(currentUser, teenMap) || (!!currentUser && notKnownAdult(currentUser)) });
   // A teen (migration 78) has it too: only friends who follow each other with
   // them are in it, and only those friends see theirs. Under 16s too (migration 119), the same way.
   const teen = onTeenMap(currentUser, teenMap);

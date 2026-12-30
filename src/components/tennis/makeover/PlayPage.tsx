@@ -14,6 +14,7 @@ import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, pageIsDark, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { useMonthTones } from '@/components/tennis/month/tones';
+import { useToday } from '@/components/tennis/month/useDays';
 import { EmptyAsk, GoalRows, MoreRows, Section, SessionLine, WaitingRows, WhoRow, useSessionWords } from './Parts';
 import { WashBand } from './SoftWash';
 import { CourtGlowBand } from '@/components/tennis/PlayerCard';
@@ -34,13 +35,16 @@ export function PlayPage({ user }: { user: User }) {
   const { theme } = useTheme();
   const { sessions } = useApp();
   const words = useSessionWords();
-  useEffect(() => { warmRecapAway(user.id, lastWeekStart()); }, [user.id]);
+  // Moves on at midnight with the page left open: the seven days, and what is in them, stayed on yesterday's (sweep Dec 30).
+  const today = useToday();
+  const now = useMemo(() => new Date(`${today}T12:00:00`), [today]);
+  useEffect(() => { warmRecapAway(user.id, lastWeekStart()); }, [user.id, today]);
   const level = levelWords(user.profile);
-  const week = useMemo(() => thisWeek(sessions, user.id), [sessions, user.id]);
-  const days = useMemo(() => weekDays(sessions, user.id), [sessions, user.id]);
+  const week = useMemo(() => thisWeek(sessions, user.id, now), [sessions, user.id, now]);
+  const days = useMemo(() => weekDays(sessions, user.id, now), [sessions, user.id, now]);
   const recent = useMemo(() => lastSessions(sessions, user.id, 4), [sessions, user.id]);
   // Six months, or from the first month with tennis in it (at least three), so a new player is not shown empty months.
-  const months = useMemo(() => { const all = monthHours(sessions, user.id, 6); const first = all.findIndex((m) => m.minutes > 0); return all.slice(Math.max(0, Math.min(first < 0 ? 3 : first, all.length - 3))); }, [sessions, user.id]);
+  const months = useMemo(() => { const all = monthHours(sessions, user.id, 6, now); const first = all.findIndex((m) => m.minutes > 0); return all.slice(Math.max(0, Math.min(first < 0 ? 3 : first, all.length - 3))); }, [sessions, user.id, now]);
   const compare = monthCompare(months);
   const streak = user.stats.currentStreakDays;
   return (

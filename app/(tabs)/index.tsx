@@ -75,6 +75,7 @@ import { useInstantsOn } from '@/features/stories/instantsSwitch';
 import { RemovedActions, RemovedNote } from '@/features/moderation/RemovedNote';
 import { show as showToast } from '@/lib/toast';
 import { ClipPlayback } from '@/components/ClipPlayback';
+import { CropFit } from '@/components/CropFit';
 import { makeHeadStore, useSwipeFollow } from '@/features/feed/swipeFollow';
 import { FollowClock } from '@/features/feed/FollowClock';
 import { CAUGHT_UP, NEWEST_FIRST, rankFeed, sinkDemoted, type FeedItem, type RankContext } from '@/features/feed/rankFeed';
@@ -92,7 +93,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '@/store/AppContext';
 import { warmOpenOutside } from '@/features/share/openOutside';
 import { shareLabel, sharePost } from '@/features/share/sharePost';
-import type { Post } from '@/data/types';
+import type { MediaCrop, Post } from '@/data/types';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { useSidePanel } from '@/features/feed/sidePanel';
@@ -1135,7 +1136,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
   // A photo or video post's shape: who at the top, the picture's frame (its cover in it, when
   // there is one), the words, and the row of buttons under them. A written post's: who, then lines
   // of words, then the buttons (it has no picture, so no frame).
-  const postBones = useCallback((frame: 'none' | 'empty' | string) => (
+  const postBones = useCallback((frame: 'none' | 'empty' | string, crop?: MediaCrop) => (
     <View style={[styles.holdPost, { paddingTop: insets.top + 66 }]}>
       <View style={[styles.author, { alignSelf: 'stretch', marginBottom: 10 }]}>
         <View style={[styles.boneAvatar, { width: 40, height: 40, borderRadius: 20 }]} />
@@ -1147,7 +1148,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
         </View>
       ) : (
         <View style={styles.boneFrame}>
-          {frame === 'empty' ? null : <ExpoImage accessibilityIgnoresInvertColors source={{ uri: frame }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={0} />}
+          {frame === 'empty' ? null : <CropFit crop={crop}><ExpoImage accessibilityIgnoresInvertColors source={{ uri: frame }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={0} /></CropFit>}
         </View>
       )}
       {frame === 'none' ? null : <View style={{ alignSelf: 'stretch', gap: 8, marginTop: 12 }}><View style={[styles.bone, { width: '80%' }]} /><View style={[styles.bone, { width: '55%' }]} /></View>}
@@ -1907,7 +1908,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
       if (!post.imageUrl && !post.videoUrl) return skeletonWritten;
       // The same picture the built page shows first (a video's is its first frame: startPicture), so nothing swaps as it is built.
       const uri = post.videoUrl ? startPicture(post) : (post.imageUrl ?? post.thumbnailUrl);
-      return covered && uri ? postBones(uri) : skeletonPost;
+      return covered && uri ? postBones(uri, post.crop) : skeletonPost;
     }
     const uri = item.type === 'post' ? (item.post.videoUrl ? startPicture(item.post) : (item.post.thumbnailUrl ?? item.post.imageUrl)) : item.type === 'hit' ? (item.story.videoUrl ? item.story.thumbnailUrl : item.story.imageUrl) : undefined;
     if (!covered || !uri) return skeletonClip;
@@ -1916,7 +1917,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
       <>
         <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.clipFrame, wide && { backgroundColor: '#000' }]}>
           <View style={wide || phone ? StyleSheet.absoluteFill : styles.clipPortrait}>
-            <View style={cropLayer(item.type === 'post' ? item.post.crop : undefined)}>
+            <View style={cropLayer(item.type === 'post' ? item.post.crop : undefined, wide ? undefined : phone ? winW / winH : 9 / 16)}>
               <ExpoImage accessibilityIgnoresInvertColors source={{ uri }} style={StyleSheet.absoluteFill} contentFit={wide ? 'contain' : 'cover'} cachePolicy="memory-disk" />
             </View>
           </View>
@@ -2504,7 +2505,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
                         <ExpoImage
                           accessibilityIgnoresInvertColors
                           source={{ uri: post.thumbnailUrl }}
-                          style={StyleSheet.absoluteFill}
+                          style={cropLayer(post.crop, post.orientation === 'landscape' ? undefined : phone ? winW / winH : 9 / 16)}
                           contentFit="cover" cachePolicy="memory-disk"
                         />
                       </Pressable>

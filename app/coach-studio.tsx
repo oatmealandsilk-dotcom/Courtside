@@ -23,6 +23,7 @@ import * as haptics from '@/lib/haptics';
 import { applyWords } from '@/features/coaching/coachesFirst/model';
 import { KIND_LABEL, PAID_KINDS, SPECIALTY_LABEL, turnaround, usePaidBooking, usePayments } from '@/features/coaching/bookings';
 import { openBookingCount, studioSetup, waitingQuestionCount } from '@/features/coaching/studioSummary';
+import { useNewQuestions } from '@/features/coaching/useNewQuestions';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, radius, spacing, typography, lift, buttonShape } from '@/theme';
@@ -81,6 +82,7 @@ export default function CoachStudio() {
   const payments = usePayments();
   const paidBooking = usePaidBooking();
   const coach = coaches.find((c) => c.userId === currentUserId);
+  useNewQuestions(!!coach);
 
   // The form starts from the saved page, so it opens with nothing to save (unless edits were kept, see Unsaved).
   const [back] = useState(() => (coach && unsaved?.who === currentUserId ? unsaved : null));

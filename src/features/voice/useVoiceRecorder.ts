@@ -33,6 +33,8 @@ const VOICE_OPTIONS: RecordingOptions = {
 /** How often the loudness is read: one bar each time. */
 const LEVEL_EVERY_MS = 80;
 const NATIVE = Platform.OS !== 'web';
+/** In a browser, the longest time between two ticks of the clock below while awake: any more, and the computer slept. */
+const ASLEEP_MS = 10_000;
 /** Who keeps the screen on (lib/stayAwake). */
 const AWAKE_TAG = 'voice-note';
 
@@ -54,15 +56,31 @@ export function useVoiceRecorder() {
   /**
    * How long it has recorded. A phone's recorder stops while the app is away (the lock button, a call, another app) and
    * goes on when it is back, so its own clock says: by the clock on the wall a note left for two minutes was sent by
-   * itself on coming back, and a shorter one went out minutes long. A browser's goes on meanwhile.
+   * itself on coming back, and a shorter one went out minutes long. A browser's goes on meanwhile, except while the
+   * computer sleeps: its time is added up tick by tick, and the time asleep left out.
    */
+  const awake = useRef({ ms: 0, at: 0, slept: false });
   const ranFor = () => {
     const wall = Date.now() - startedAt.current;
-    if (!NATIVE) return wall;
+    if (!NATIVE) {
+      const sum = awake.current;
+      const since = Date.now() - sum.at;
+      sum.at = Date.now();
+      if (since > ASLEEP_MS) sum.slept = true;
+      else sum.ms += Math.max(0, since);
+      return sum.ms;
+    }
     try { const ms = recorder.getStatus().durationMillis; return ms > 0 ? Math.min(ms, wall) : wall; } catch { return wall; /* the recorder is being let go */ }
   };
   const tick = useRef<ReturnType<typeof setInterval> | null>(null);
   const live = useRef(false);
+  /**
+   * What a browser had recorded when it ended the recording by itself (the microphone was unplugged, or taken away): kept
+   * as it comes, for Send. The recorder itself waits, on Send and on the bin, for a sound that has come already, and both
+   * waited for good (sweep Dec 30).
+   */
+  const cutOff = useRef<{ uri: string; ms: number } | null>(null);
+  const browserRecorder = () => (NATIVE ? null : (recorder as unknown as { mediaRecorder?: MediaRecorder | null }).mediaRecorder ?? null);
   const heard = useRef<number[]>([]);
   const watchers = useRef(new Set<() => void>());
   const listen = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -145,13 +163,34 @@ export function useVoiceRecorder() {
         if (lastStart.current === mine) await toSpeaker();
         return 'cancelled';
       }
+      cutOff.current = null;
+      browserRecorder()?.addEventListener('dataavailable', (e) => {
+        // (Ended here, by Send, the bin or leaving: the recorder has it.)
+        if (!live.current || gen.current !== mine) return;
+        cutOff.current = { uri: URL.createObjectURL(e.data), ms: Math.min(VOICE_LIMIT_MS, ranFor()) };
+        if (tick.current) { clearInterval(tick.current); tick.current = null; }
+        stopListening();
+      });
       recorder.record();
       live.current = true;
       startedAt.current = Date.now();
+      awake.current = { ms: 0, at: startedAt.current, slept: false };
       setElapsed(0);
       setRecording(true);
       stayAwake(AWAKE_TAG, true);
-      tick.current = setInterval(() => setElapsed(ranFor()), 200);
+      tick.current = setInterval(() => {
+        const ms = ranFor();
+        // One the computer slept through is never sent by itself (it stops at the limit, and waits there for Send or the bin):
+        // whoever opened the computer again may not know it was still going.
+        if (awake.current.slept && ms >= VOICE_LIMIT_MS) {
+          if (tick.current) { clearInterval(tick.current); tick.current = null; }
+          stopListening();
+          try { recorder.pause(); } catch { /* the recorder is being let go */ }
+          setElapsed(VOICE_LIMIT_MS - 1);
+          return;
+        }
+        setElapsed(ms);
+      }, 200);
       heard.current = [];
       stopListening();
       listen.current = setInterval(() => {
@@ -186,13 +225,16 @@ export function useVoiceRecorder() {
     if (tick.current) { clearInterval(tick.current); tick.current = null; }
     stopListening();
     const levels = packLevels(heard.current);
-    const ms = Math.min(VOICE_LIMIT_MS, ranFor());
+    const cut = cutOff.current;
+    cutOff.current = null;
+    const over = !!cut || browserRecorder()?.state === 'inactive';
+    const ms = cut ? cut.ms : Math.min(VOICE_LIMIT_MS, ranFor());
     stayAwake(AWAKE_TAG, false);
-    try { await recorder.stop(); } catch { /* already stopped */ }
+    if (!over) try { await recorder.stop(); } catch { /* already stopped */ }
     setRecording(false);
     setElapsed(0);
     await toSpeaker();
-    const uri = recorder.uri;
+    const uri = over ? cut?.uri : recorder.uri;
     return uri && ms >= 500 ? { uri, ms, ...(levels ? { levels } : null) } : null;
   };
 

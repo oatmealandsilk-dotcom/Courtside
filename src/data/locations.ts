@@ -1,3 +1,4 @@
+import { milesBetween } from '@/features/players/geo';
 import { plain } from '@/features/search/words';
 
 /**
@@ -49,6 +50,10 @@ export const PLACES: Place[] = [
   { name: 'Brooklyn, NY', lat: 40.68, lng: -73.94 },
   { name: 'Boston, MA', lat: 42.36, lng: -71.06 },
   { name: 'Newport, RI', lat: 41.49, lng: -71.31 },
+  // Far from all the others: a court in Honolulu read "about 2,390 mi from San Francisco" (sweep Dec 30).
+  { name: 'Honolulu, HI', lat: 21.31, lng: -157.86 },
+  { name: 'Anchorage, AK', lat: 61.22, lng: -149.9 },
+  { name: 'San Juan, PR', lat: 18.47, lng: -66.11 },
   { name: 'Toronto, ON', lat: 43.65, lng: -79.38 },
   { name: 'Montreal, QC', lat: 45.5, lng: -73.57 },
   { name: 'Vancouver, BC', lat: 49.28, lng: -123.12 },
@@ -112,7 +117,19 @@ export function searchPlaces(query: string, limit = 5): Place[] {
   return [...starts, ...within].slice(0, limit);
 }
 
-/** Closest entry to a coordinate. Good enough for "which city am I in". */
+/** How close to one of these cities still counts as being in or by it, in miles (the same as mapModel's IN_TOWN_MILES). */
+export const KNOWN_CITY_MILES = 30;
+
+/**
+ * The city of the list you are in or near ("which city am I in"), or null far from all of them: the nearest one can be
+ * a state away, and is not your town (sweep Dec 29: a phone in Honolulu read "San Francisco").
+ */
+export function knownCityNear(lat: number, lng: number): Place | null {
+  const place = nearestPlace(lat, lng);
+  return milesBetween({ lat, lng }, place) <= KNOWN_CITY_MILES ? place : null;
+}
+
+/** Closest entry to a coordinate, however far: check how far before naming it (or use knownCityNear). */
 export function nearestPlace(lat: number, lng: number): Place {
   let best = PLACES[0];
   let bestDistance = Infinity;

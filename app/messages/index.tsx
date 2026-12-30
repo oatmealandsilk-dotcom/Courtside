@@ -15,6 +15,7 @@ import { PageSwipeBack } from '@/components/PageSwipeBack';
 import { chatHit, hitChatName, type ChatHit } from '@/features/messages/hitChat';
 import { MUTE_CHOICES, muteUntil } from '@/features/messages/mute';
 import { useLinkPreview } from '@/features/messages/linkPreview';
+import { useToday } from '@/components/tennis/month/useDays';
 import { isPastHitChat } from '@/features/hits/pastHits';
 import { DayTile } from '@/features/hits/DayTile';
 import { hitEnd } from '@/features/hits/followUp';
@@ -121,7 +122,8 @@ function InboxBody() {
   const styles = useThemedStyles(styleDefinitions);
   const { conversations, messages, users, posts, currentUserId, blockedIds, followingIds, hitRequests, actions, lastSeen, feedGroups, feedGroupsOn, mutedIds, seeing, currentUser, followEdges } = useApp();
   const practice = usePracticeGroup();
-  useEffect(() => { if (currentUserId && feedGroupsOn === null) void actions.loadFeedGroups(); }, [currentUserId, feedGroupsOn, actions]);
+  const groupsRead = useRef(false);
+  useEffect(() => { if (currentUserId && feedGroupsOn === null) { groupsRead.current = true; void actions.loadFeedGroups(); } }, [currentUserId, feedGroupsOn, actions]);
   const [search, setSearch] = useState('');
   const [searching, setSearching] = useState(false);
   const searchBox = useRef<TextInput>(null);
@@ -174,6 +176,8 @@ function InboxBody() {
   const usersById = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
 
   const postsById = useMemo(() => new Map(posts.map((p) => [p.id, p])), [posts]);
+  // A hit's chat goes by its day ("Today 9:40pm at …"), and leaves for Past hits by itself: both looked at again as the day turns.
+  const today = useToday();
   const all = useMemo<Thread[]>(() => conversations
     // A chat you deleted from your inbox stays away until someone writes in it again.
     .filter((c) => !c.hiddenAt || Date.parse(c.updatedAt) > Date.parse(c.hiddenAt))
@@ -210,7 +214,7 @@ function InboxBody() {
     // One with nothing in it yet is not listed (Instagram's way): a chat opened
     // and left without a word is only a chat once someone writes in it.
     .filter((t) => t.group || (Boolean(t.other) && !blockedIds.includes(t.other!.id) && t.conversation.messageIds.length > 0)),
-  [conversations, byId, usersById, users, currentUserId, blockedIds, postsById, hitRequests]);
+  [conversations, byId, usersById, users, currentUserId, blockedIds, postsById, hitRequests, today]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Pinned chats first, in the order they were pinned (iMessage's); then newest first.
   const inOrder = (list: Thread[]) => [...list].sort((a, b) => {
@@ -236,6 +240,9 @@ function InboxBody() {
   const arrivedOnce = useRef(false);
   const bulk = arrived && !arrivedOnce.current;
   useEffect(() => { if (arrived) arrivedOnce.current = true; }, [arrived]);
+  // Your groups are read again each time Messages is opened, once it has slid in: a new name, photo or member showed on the
+  // cards only after a page about groups had been opened (sweep Dec 29).
+  useEffect(() => { if (arrived && currentUserId && !groupsRead.current) { groupsRead.current = true; void actions.loadFeedGroups(); } }, [arrived, currentUserId, actions]);
 
   // Up to hit today: by their own word, or by the map's ring (the same "open" a player wears there), or a friend who tapped
   // Up to hit (friendUp). The green ring on a chat's face; and those you can message but have no chat with yet, after the list.
@@ -289,7 +296,7 @@ function InboxBody() {
       const people = g.members.flatMap((m) => (m.id !== currentUserId && usersById.get(m.id)) || []);
       const weeks = practice && practice !== 'off' && practice.groupId === g.id ? practice.streak : 0;
       return {
-        ...cardOf(g.id, g.name, t), look: g.look, photo: covers.get(g.id), people,
+        ...cardOf(g.id, g.name, t), look: g.look, photo: covers.get(g.id)?.uri, crop: covers.get(g.id)?.crop, people,
         ...cardLine(t, nextGroupHit(g, threadHit(t), hitRequests, sees, currentUserId), weeks > 1 ? `${weeks} weeks in a row` : t?.last ? '' : `${g.members.length} ${g.members.length === 1 ? 'member' : 'members'}`),
         onOpen: () => router.push(t ? `/messages/${t.conversation.id}` : `/g/${g.id}`),
         at: t?.at ?? '', pinnedAt: t?.conversation.pinnedAt,
@@ -593,7 +600,7 @@ function InboxRow({ thread, photo, up, first, quiet, styles, line, typing, onOpe
       {/* A one-to-one chat's picture opens the person's profile; the rest of the row still opens the chat (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
       {thread.hit ? <DayTile startsAt={thread.hit.startsAt} size={52} over={!!thread.hit.cancelled || Date.now() > hitEnd(thread.hit)} />
         : group ? <GroupAvatar people={people} size={52} photoUrl={photo} name={name} />
-        : <FaceLink userId={other?.id} name={other?.name}><View style={up && styles.faceRing}><Avatar name={other?.name ?? '?'} seed={other?.avatarSeed ?? conversation.id} uri={other?.avatarUrl} size={up ? 46 : 52} /></View></FaceLink>}
+        : <FaceLink userId={other?.id} name={other?.name} onLongPress={onHold}><View style={up && styles.faceRing}><Avatar name={other?.name ?? '?'} seed={other?.avatarSeed ?? conversation.id} uri={other?.avatarUrl} size={up ? 46 : 52} /></View></FaceLink>}
       {quiet ? (
         // Unread stands out, the rest goes quiet (UNREAD_LOOK): Instagram's inbox. A bold name and last message and one
         // green dot while there is something new; else a regular name and grey words. The time is grey, after the words.

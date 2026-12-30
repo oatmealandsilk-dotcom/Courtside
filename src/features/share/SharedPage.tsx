@@ -32,6 +32,7 @@ import { NOT_VERIFIED, VERIFIED } from '@/features/players/ratingProof';
 import { InkButton, PlainActions, PlainPage, PlainWords, TextAction } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { newPostLookOn } from '@/features/posts/newPostLook';
+import { cardCropLayer, tileCropLayer } from '@/lib/crop';
 import { duration } from '@/lib/format';
 import { useHoldWebLoader } from '@/lib/webLoader';
 import { shownName } from '@/features/people/shownName';
@@ -254,11 +255,12 @@ function PostCard({ preview }: { preview: SharePreview }) {
         {preview.author ? <Person person={preview.author} line={where ? `at ${where}` : undefined} /> : null}
         {picture ? (
           <View style={[styles.plainMedia, { aspectRatio: post.orientation === 'landscape' ? 16 / 9 : 4 / 5 }]}>
-            <ExpoImage source={{ uri: picture }} style={StyleSheet.absoluteFill} contentFit="cover" accessibilityLabel={moving ? 'The clip' : 'The photo'} />
+            <ExpoImage source={{ uri: picture }} style={cardCropLayer(post)} contentFit="cover" accessibilityLabel={moving ? 'The clip' : 'The photo'} />
             {moving ? <View style={styles.plainPlay}><Ionicons name="play" size={22} color={colors.onMedia} /></View> : null}
           </View>
-        ) : post.mediaLabel ? (
-          <View style={styles.plainMedia}><MediaPlaceholder label={post.mediaLabel} seed={post.id} /></View>
+        ) : post.mediaLabel || moving ? (
+          // (A clip with no cover saved: the court card its card in the app shows, never no sign of it.)
+          <View style={styles.plainMedia}><MediaPlaceholder label={post.mediaLabel ?? 'Clip'} seed={post.id} /></View>
         ) : null}
         {what ? <Text style={styles.plainWhat}>{what}</Text> : null}
         {post.body ? <Text style={styles.body}>{post.body}</Text> : null}
@@ -271,11 +273,11 @@ function PostCard({ preview }: { preview: SharePreview }) {
       {preview.author ? <Person person={preview.author} line={where ? `at ${where}` : undefined} /> : null}
       {picture ? (
         <View style={[styles.media, { aspectRatio: post.orientation === 'landscape' ? 16 / 9 : 4 / 5 }]}>
-          <ExpoImage source={{ uri: picture }} style={StyleSheet.absoluteFill} contentFit="cover" accessibilityLabel={moving ? 'The clip' : 'The photo'} />
+          <ExpoImage source={{ uri: picture }} style={cardCropLayer(post)} contentFit="cover" accessibilityLabel={moving ? 'The clip' : 'The photo'} />
           {moving ? <View style={styles.play}><Ionicons name="play" size={26} color={colors.brandInk} /></View> : null}
         </View>
-      ) : post.mediaLabel ? (
-        <View style={styles.mediaPlain}><MediaPlaceholder label={post.mediaLabel} seed={post.id} /></View>
+      ) : post.mediaLabel || moving ? (
+        <View style={styles.mediaPlain}><MediaPlaceholder label={post.mediaLabel ?? 'Clip'} seed={post.id} /></View>
       ) : null}
       {post.body ? <Text style={styles.body}>{post.body}</Text> : null}
       {session ? <SessionStrip session={session} title={!session.kind && session.focus && session.focus !== 'On court' ? session.focus : undefined} /> : null}
@@ -335,7 +337,7 @@ function Tiles({ tiles }: { tiles: ShareTile[] }) {
       {tiles.slice(0, 6).map((t) => (
         <View key={t.id} style={styles.tile}>
           {t.thumbnailUrl || t.imageUrl
-            ? <TileCover uri={t.thumbnailUrl || t.imageUrl} style={StyleSheet.absoluteFill} contentFit="cover" accessibilityLabel={t.body || 'A post'} />
+            ? <TileCover uri={t.thumbnailUrl || t.imageUrl} style={tileCropLayer(t, 1)} contentFit="cover" accessibilityLabel={t.body || 'A post'} />
             : <View style={[StyleSheet.absoluteFill, styles.tileText]}><Text style={styles.tileWords} numberOfLines={4}>{t.body || 'A post'}</Text></View>}
         </View>
       ))}

@@ -87,10 +87,12 @@ export function useQuickHit({ place, here, onPosted, onCancel, onMore }: { place
     if (hour !== ANYTIME && !timesFor(i).includes(hour)) setHour(pickFor(i));
   };
   const pickTime = (v: number | 'other') => {
-    if (v === 'other') { onMore(format, start.toISOString()); return; }
+    // (Other time… opens the full form, so it waits while this one is going up, as More options does.)
+    if (v === 'other') { if (!saving) onMore(format, start.toISOString()); return; }
     if (v !== hour) { haptics.untap(); setHour(v); setError(''); }
   };
   const pickFormat = (f: HitRequest['format'] | undefined) => { if (f && f !== format) { haptics.untap(); setFormat(f); } };
+  // (Cancel and More options wait while it is going up: it was scheduled after "Cancel" all the same, or twice.)
   const post = async () => {
     if (saving) return;
     // Left open a while, a time today may have gone by: the full sheet's own rule and words.
@@ -121,7 +123,7 @@ export function useQuickHit({ place, here, onPosted, onCancel, onMore }: { place
     <View style={styles.wrap}>
       <View style={styles.head}>
         <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.title} accessibilityRole="header">Schedule a hit here</Text>
-        <TextAction small tone="muted" label="Cancel" accessibilityLabel="Cancel scheduling a hit" onPress={onCancel} />
+        <TextAction small tone="muted" label="Cancel" accessibilityLabel="Cancel scheduling a hit" onPress={() => { if (!saving) onCancel(); }} />
       </View>
       {/* Day, time, game: each row says what it is by its words, so no heading sits over them. */}
       <Chips soft label="Day" value={String(day)} onChange={pickDay}
@@ -138,7 +140,7 @@ export function useQuickHit({ place, here, onPosted, onCancel, onMore }: { place
   const foot = (
     <View style={styles.actions}>
       <InkButton label={`Schedule · ${when}`} accessibilityLabel={`Schedule: ${FORMAT_LABEL[format]}, ${when}`} loading={saving} onPress={() => { void post(); }} style={styles.post} />
-      <TextAction small tone="brand" label="More options" accessibilityLabel="More options: the full hit form" onPress={() => onMore(format, start.toISOString())} style={styles.more} />
+      <TextAction small tone="brand" label="More options" accessibilityLabel="More options: the full hit form" onPress={() => { if (!saving) onMore(format, start.toISOString()); }} style={styles.more} />
     </View>
   );
   return { body, foot };

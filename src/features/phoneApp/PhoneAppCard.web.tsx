@@ -58,8 +58,10 @@ const SETTLE_MS = 2500;
 
 const welcomeKey = (id: string) => `courtside-phone-welcome:${id}`;
 const rowKey = (id: string) => `courtside-phone-row-closed:${id}`;
-const kept = (key: string) => { try { return localStorage.getItem(key) === '1'; } catch { return false; } };
-const keep = (key: string) => { try { localStorage.setItem(key, '1'); } catch { /* closed for this visit only */ } };
+// Closed for this visit in any case, also where the browser keeps nothing (blocked, or full): the pop-up came back after every Not now.
+const closedNow = new Set<string>();
+const kept = (key: string) => { if (closedNow.has(key)) return true; try { return localStorage.getItem(key) === '1'; } catch { return false; } };
+const keep = (key: string) => { closedNow.add(key); try { localStorage.setItem(key, '1'); } catch { /* this visit only */ } };
 
 /** Whether this account has never opened the phone app, asked once per account per visit (null: not known). */
 const asked = new Map<string, Promise<boolean | null>>();

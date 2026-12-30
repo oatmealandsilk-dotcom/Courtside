@@ -9,7 +9,7 @@ import { router } from 'expo-router';
  *
  * A bare domain only counts with an ending people really use for websites:
  * "done.so" or "in.it", typed without a space after the full stop, stay
- * words. Written without lookbehind on purpose: older iPhone browsers
+ * words, and so do "hit.My serve" and "at 6.Coach is late" (newSentence). Written without lookbehind on purpose: older iPhone browsers
  * cannot read a pattern that has one, and the whole app would fail to load.
  */
 
@@ -20,8 +20,25 @@ const BARE_TLDS = new Set([
   'video', 'fit', 'fitness', 'coach', 'sport', 'sports', 'events', 'world', 'media', 'studio', 'design', 'nyc', 'london',
   'paris', 'eu', 'uk', 'au', 'ca', 'nz', 'ie', 'de', 'fr', 'es', 'nl', 'ch', 'se', 'dk', 'fi', 'pt', 'pl', 'cz', 'jp',
   'kr', 'cn', 'br', 'mx', 'ar', 'cl', 'za', 'sg', 'hk', 'tw', 'ru', 'ua', 'gr', 'tr', 'il', 'ae', 'sa', 'ph', 'vn', 'th',
-  'id', 'my', 'pk', 'ng', 'ke', 'eg', 'ma', 'ro', 'hu', 'sk', 'si', 'hr', 'rs', 'bg', 'lt', 'lv', 'ee', 'cc', 'ws', 'gl',
+  'id', 'pk', 'ng', 'ke', 'eg', 'ma', 'ro', 'hu', 'sk', 'si', 'hr', 'rs', 'bg', 'lt', 'lv', 'ee', 'cc', 'ws', 'gl',
 ]);
+
+/** Endings nobody starts a sentence with: an address however it is typed ("Playtomic.Com", "247.com"). */
+const NEVER_WORDS = new Set(['com', 'org', 'edu', 'gov', 'io', 'gg', 'xyz', 'biz', 'uk', 'eu', 'cn']);
+
+/**
+ * A full stop with no space after it, then a new sentence: a capital and small letters after the dot ("Great hit.My serve",
+ * "at the club.Live music"), or a word after nothing but figures ("Meet at 6.coach is late"). A stranger's website opened
+ * from those (sweep Dec 29). An address has a small ending, or is in capitals all through ("CourtSide.app", "USTA.TV").
+ */
+function newSentence(host: string): boolean {
+  const dot = host.lastIndexOf('.');
+  const ending = host.slice(dot + 1);
+  return !NEVER_WORDS.has(ending.toLowerCase()) && (/^[A-Z][a-z]/.test(ending) || /^[\d.]+$/.test(host.slice(0, dot)));
+}
+
+/** Malaysia's ending is the word "my": only after another one ("kltennis.com.my"). */
+const MY = /\.(?:com|net|org|edu|gov)\.my$/i;
 
 /** Short-link sites whose ending is one of those left-out words: they are links wherever they appear. */
 const SHORT_HOSTS = new Set(['youtu.be', 'instagr.am', 'amzn.to', 'wa.me', 't.me', 'fb.me', 'm.me', 'on.be']);
@@ -98,7 +115,10 @@ export function findLinks(body: string): FoundLink[] {
       // A bare name, or one starting www.: its ending must be a real website ending ("www.example" is not one), and it must not be part of an email.
       const host = text.split(/[/?#:]/)[0];
       const tld = host.slice(host.lastIndexOf('.') + 1).toLowerCase();
-      if (!BARE_TLDS.has(tld) && !SHORT_HOSTS.has(host.toLowerCase()) && !(/^www\./i.test(host) && /^[a-z]{2,24}$/.test(tld) && host.split('.').length > 2)) continue;
+      const www = /^www\./i.test(host) && /^[a-z]{2,24}$/.test(tld) && host.split('.').length > 2;
+      if (!BARE_TLDS.has(tld) && !MY.test(host) && !SHORT_HOSTS.has(host.toLowerCase()) && !www) continue;
+      // With a page after it ("club.Live/today") it is an address all the same.
+      if (!www && !SHORT_HOSTS.has(host.toLowerCase()) && text[host.length] !== '/' && newSentence(host)) continue;
       if (body[start + raw.length] === '@') continue;
     }
     const url = normalizeUrl(text);

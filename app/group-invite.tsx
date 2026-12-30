@@ -14,7 +14,7 @@ import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { colors, spacing, typography } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { goBack } from '@/lib/goBack';
+import { goBack, useTabLeave } from '@/lib/goBack';
 import { wayOn } from '@/lib/wayOn';
 
 /*
@@ -44,7 +44,9 @@ export default function GroupInvite() {
   const off = !group && feedGroupsOn === false;
 
   const [sending, setSending] = useState(false);
-  /** Sends, then says so: "Invited …" only once the server took them, otherwise only why not. */
+  const pickedNow = useRef(picked);
+  pickedNow.current = picked;
+  /** Sends, then says so: "Invited …" only once the server took them, otherwise only why not. True: nobody is left to send to. */
   const sendNow = async (): Promise<boolean> => {
     if (!group || !picked.length || sending) return false;
     setSending(true);
@@ -59,14 +61,17 @@ export default function GroupInvite() {
     } else {
       showToast({ title: `${picked.length === 1 ? 'Invite' : `${picked.length} invites`} sent`, body: `To join ${group.name}.`, icon: 'paper-plane-outline', href: popUp.group(group.id) });
     }
-    setPicked([]);
-    return true;
+    // Somebody ticked while these were going stays ticked, and the sheet open for them: they were unticked with the rest,
+    // never invited, without a word (sweep Dec 30).
+    const left = pickedNow.current.filter((one) => !picked.includes(one));
+    setPicked(left);
+    return !left.length;
   };
-  // The sheet closes only once they went; a refusal leaves it open with the people still picked.
-  const send = () => { void sendNow().then((ok) => { if (ok) dismiss(); }); };
+  // The sheet closes only once they all went; a refusal leaves it open with the people still picked.
+  const send = (then: () => void = dismiss) => { void sendNow().then((ok) => { if (ok) then(); }); };
 
   // People ticked but not sent: closing asks first.
-  const mayClose = () => {
+  const mayClose = (then: () => void = dismiss) => {
     if (sending) return false;
     if (!group || !picked.length) return true;
     const n = picked.length;
@@ -74,13 +79,15 @@ export default function GroupInvite() {
       title: `Send ${n} ${n === 1 ? 'invite' : 'invites'}?`,
       message: `You picked ${n === 1 ? 'someone' : `${n} people`} to invite to ${group.name} but haven’t sent ${n === 1 ? 'it' : 'them'} yet.`,
       confirmLabel: 'Send',
-      onConfirm: send,
-      also: { label: 'Don’t send', onPress: dismiss },
+      onConfirm: () => send(then),
+      also: { label: 'Don’t send', onPress: then },
     });
     return false;
   };
   const guard = useRef(mayClose);
   guard.current = mayClose;
+  // A click on a tab in the side menu (a computer) asks the same, then goes on to that tab (useTabLeave).
+  useTabLeave((go) => !guard.current(go));
   const requestClose = () => { if (guard.current()) dismiss(); };
 
   // Nothing to invite to: a short sheet, not a whole page of white.
@@ -117,7 +124,7 @@ export default function GroupInvite() {
                 disabled={!picked.length}
                 busy={sending}
                 busyLabel="Inviting…"
-                onPress={send}
+                onPress={() => send()}
               />
             ) : (
               <Submit

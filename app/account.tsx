@@ -105,6 +105,9 @@ export default function AccountCentre() {
     else showToast({ title: words, icon: 'alert-circle-outline', long: true });
   };
   const openSheet = (next: Sheet) => { setError(''); setSheet(next); };
+  // Not while what was tapped in it is on its way (as a tap beside it already waited): closed by its × after "Delete my
+  // account", it looked called off, and went through.
+  const closeSheet = () => { if (!busy) setSheet(null); };
   // The pop-up last opened, still drawn while it fades away: emptied the moment it closed, its words went first and a
   // blank band faded after them (sweep Dec 15). The next one opened takes its place.
   const lastSheet = useRef<Sheet>(null);
@@ -116,7 +119,8 @@ export default function AccountCentre() {
     setError('');
     try {
       await work();
-      setSheet(null);
+      // The pop-up it was asked in, never one opened since with something typed in it.
+      setSheet((now) => (now === from ? null : now));
       if (done) say(done);
     } catch (err) {
       fail(err instanceof Error ? err.message : 'Something went wrong.', from);
@@ -269,19 +273,19 @@ export default function AccountCentre() {
         {row('trash-outline', 'Delete account', undefined, () => { setConfirmWord(''); openSheet('delete'); }, true, 1)}
       </View>
 
-      <Modal visible={sheet !== null} transparent animationType="fade" onRequestClose={() => setSheet(null)}><SwipeArea on={false}>
+      <Modal visible={sheet !== null} transparent animationType="fade" onRequestClose={closeSheet}><SwipeArea on={false}>
         {/* The dimmed page behind is its own button, beside the sheet rather than around it:
             wrapped around it, a click in a password box also counted as a click on the page and closed the sheet. */}
         {/* Android (edge to edge) does not shrink the sheet's window for the keyboard either, so it is lifted the same way. */}
         <KeyboardAvoidingView behavior={Platform.OS === 'web' ? undefined : 'padding'} style={styles.backdrop}>
-          <Pressable accessibilityLabel="Close" onPress={() => !busy && setSheet(null)} style={StyleSheet.absoluteFill} />
+          <Pressable accessibilityLabel="Close" onPress={closeSheet} style={StyleSheet.absoluteFill} />
           <View style={[styles.sheet, { paddingBottom: sheetBottom }]}>
             <Wash height={240} strength={0.8} />
             {shownSheet === 'password' ? (
               <>
-                <SheetTitle title={hasEmail || !known ? 'Change password' : 'Set a password'} line={info?.email ? `Create a new password for ${info.email}.` : undefined} lines={2} onClose={() => setSheet(null)} />
+                <SheetTitle title={hasEmail || !known ? 'Change password' : 'Set a password'} line={info?.email ? `Create a new password for ${info.email}.` : undefined} lines={2} onClose={closeSheet} />
                 <View style={styles.sheetBody}>
-                  <PasswordFields password={password} again={password2} onPassword={setPassword} onAgain={setPassword2} onSubmit={() => { if (password.length >= 6 && password === password2) void run(() => actions.changePassword(password), 'Password updated.'); }} />
+                  <PasswordFields password={password} again={password2} onPassword={setPassword} onAgain={setPassword2} onSubmit={() => { if (!busy && password.length >= 6 && password === password2) void run(() => actions.changePassword(password), 'Password updated.'); }} />
                   {error ? <Text style={styles.error}>{error}</Text> : null}
                   <Submit label="Update password" busy={busy} disabled={password.length < 6 || password !== password2} onPress={() => { void run(() => actions.changePassword(password), 'Password updated.'); }} />
                 </View>
@@ -289,7 +293,7 @@ export default function AccountCentre() {
             ) : null}
             {shownSheet === 'email' ? (
               <>
-                <SheetTitle title="Change email" line="We send a link to the new address. If your old address gets one too, tap both: the change needs each of them." lines={3} onClose={() => setSheet(null)} />
+                <SheetTitle title="Change email" line="We send a link to the new address. If your old address gets one too, tap both: the change needs each of them." lines={3} onClose={closeSheet} />
                 <View style={styles.sheetBody}>
                   <Field soft value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" placeholder="New email" />
                   {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -299,7 +303,7 @@ export default function AccountCentre() {
             ) : null}
             {shownSheet === 'delete' ? (
               <>
-                <SheetTitle title="Delete your account?" line="This can’t be undone." onClose={() => setSheet(null)} />
+                <SheetTitle title="Delete your account?" line="This can’t be undone." onClose={closeSheet} />
                 <View style={styles.sheetBody}>
                   <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sheetNote}>Your profile, posts, clips, Instants, questions and messages are removed for good.{paidBooking ? ' Coaches keep records of paid sessions.' : ''} Type DELETE to confirm.{appleConfirm ? ' Apple then asks you to log in once more, so CourtSide is also removed from your Apple ID.' : ''}</Text>
                   <Field soft value={confirmWord} onChangeText={setConfirmWord} autoCapitalize="characters" autoCorrect={false} placeholder="DELETE" />

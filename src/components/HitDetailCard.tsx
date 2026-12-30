@@ -46,7 +46,7 @@ const PLAIN = noBoxes(10);
  */
 export function HitDetailCard({ hit }: { hit: HitRequest }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { users, conversations, currentUserId, currentUser, actions, blockedIds, blockedMeIds, feedGroups } = useApp();
+  const { users, conversations, currentUserId, currentUser, actions, blockedIds, blockedMeIds, feedGroups, feedGroupsAsked, feedGroupsOn } = useApp();
   const author = users.find((u) => u.id === hit.authorId);
   const posterFirst = author?.name.split(' ')[0] ?? 'The poster';
   // Never someone blocked either way (Oct 27 audit #4; the server leaves them out too, migration 191).
@@ -80,7 +80,7 @@ export function HitDetailCard({ hit }: { hit: HitRequest }) {
   // For one group alone (features/hits/groupHit): who can join, and for anyone else the way into the group where I'm in would be.
   const onlyGroup = groupLine(hit);
   const barred = groupBars(hit, currentUserId, feedGroups);
-  const wayIn = barred ? groupWayIn(hit) : null;
+  const wayIn = barred ? groupWayIn(hit, feedGroupsOn ? feedGroupsAsked : null) : null;
   const invited = mine ? (hit.invitedIds ?? []).map((id) => users.find((u) => u.id === id)).filter((u): u is NonNullable<typeof u> => !!u) : [];
   const invitedText = invited.length === 0 ? (hit.includeGroups ? 'Your groups are invited' : null)
     : `${invited.length === 1 ? invited[0].name.split(' ')[0] : invited.length === 2 ? `${invited[0].name.split(' ')[0]} and ${invited[1].name.split(' ')[0]}` : `${invited[0].name.split(' ')[0]} and ${invited.length - 1} more`} invited${hit.includeGroups ? ', and your groups' : ''}`;

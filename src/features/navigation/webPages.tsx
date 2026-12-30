@@ -2,6 +2,7 @@ import React, { useSyncExternalStore } from 'react';
 
 import type * as Coming from '@/components/PageComing';
 import { networkQuiet } from '@/lib/networkQuiet';
+import { siteAnswers } from '@/lib/siteAnswers';
 
 /**
  * The website's pages, in two files (Dec 29, Robert: "continue to optimize and find places to improve").
@@ -18,7 +19,7 @@ import { networkQuiet } from '@/lib/networkQuiet';
  * app belongs in FIRST. A page that is a frame for others (`_layout`), or that exports more than itself
  * (ErrorBoundary), has to be there too.
  *
- * Nothing of the app is loaded at the top of this file (networkQuiet is a clock, no more): it runs before app/_layout.tsx,
+ * Nothing of the app is loaded at the top of this file (networkQuiet is a clock and siteAnswers one question, no more): it runs before app/_layout.tsx,
  * whose own first lines have to be the first of the app to run.
  */
 const FIRST = require.context('../../../app', true, /^\.\/(_layout|index|\+not-found|\(tabs\)\/(_layout\.web|index|discuss|coaches|profile)|\(auth\)\/(_layout|sign-in)|user\/\[id\]|post\/\[id\]|question\/\[id\]|hit-request\/\[id\]|hits\/\[id\]|g\/\[id\]|join|peek)\.tsx$/, 'sync');
@@ -48,7 +49,7 @@ async function openNewVersion(): Promise<boolean> {
   const KEY = 'courtside-later-pages';
   try {
     if (Date.now() - Number(sessionStorage.getItem(KEY) ?? 0) < 60_000) return false;
-    if (!(await fetch('/', { cache: 'no-store' })).ok) return false;
+    if (!(await siteAnswers())) return false;
     sessionStorage.setItem(KEY, String(Date.now()));
     location.reload();
     return true;
@@ -90,10 +91,18 @@ function bringForPage() {
   clearTimeout(stall);
   stall = setTimeout(() => { if (fetching && waiting.size) { failed = true; tell(); } }, STALLED_MS);
 }
-/** "Try again". A file still on its way can't be asked for a second time from here, so then the address is opened again. */
+let waitedAgain = false;
+/**
+ * "Try again". A file still on its way can't be asked for a second time from here. It is given as long once more (on a slow
+ * line, opening the address again only started it from nothing); after that the address is opened again, if the site can be
+ * reached: with no connection that would lose the page, so it waits once more instead.
+ */
 function tryAgain() {
-  if (fetching) location.reload();
-  else bringForPage();
+  if (fetching && waitedAgain) void siteAnswers().then((there) => { if (there && !later && waiting.size) location.reload(); });
+  waitedAgain = !!fetching;
+  failed = false;
+  tell();
+  bringForPage();
 }
 
 /** Hears when the second file is in, or could not be had. Hearing asks for it. */

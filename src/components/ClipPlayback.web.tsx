@@ -8,7 +8,7 @@ import { onSpaceBar } from '@/features/feed/keyboard';
 import { forgetHeld, holdUntilBack, pageAway } from '@/features/feed/pauseWhenHidden';
 import { CourtSpinner } from './CourtSpinner';
 import { TOP_SHADE } from './ReelCaption';
-import { cropCss, inWideBox, wideBoxIn } from '@/lib/crop';
+import { cropCss, cropped, inWideBox, WIDE_SHAPE, wideBoxIn } from '@/lib/crop';
 import { reduceMotionNow } from '@/lib/useReducedMotion';
 import type { MediaCrop } from '@/data/types';
 import { useIsFocusedNow } from '@/lib/useIsFocused';
@@ -347,20 +347,23 @@ function ClipPlaybackInner({ uri, poster, active: asked, onDeck = false, preload
     return () => { cover.onload = null; };
   }, [letterbox, poster]);
   const boxed = letterbox && inWideBox(upright ? 0.5 : 0, crop);
+  // (A cropped clip is laid out by the page's shape too: lib/crop's clipIn. Measured before it is first painted.)
+  const sized = boxed || cropped(crop);
   useLayoutEffect(() => {
     const el = root.current;
-    if (!boxed || !el) return undefined;
+    if (!sized || !el) return undefined;
     const measure = () => setPage({ w: el.clientWidth, h: el.clientHeight });
     measure();
     if (typeof ResizeObserver === 'undefined') return undefined;
     const watch = new ResizeObserver(measure);
     watch.observe(el);
     return () => watch.disconnect();
-  }, [boxed]);
+  }, [sized]);
+  const shape = boxed ? WIDE_SHAPE : page && page.w > 0 && page.h > 0 ? page.w / page.h : undefined;
 
   return <div ref={root} style={{ position: 'absolute', inset: 0, background: letterbox ? '#000' : undefined, display: 'flex', alignItems: 'center' }}>
     <div style={boxed && page ? wideBoxIn(page) : { position: 'absolute', inset: 0 }}>
-    <div style={{ ...cropCss(crop), display: 'flex', alignItems: 'center' }}>
+    <div style={{ ...cropCss(crop, shape), display: 'flex', alignItems: 'center' }}>
       <video ref={video} src={uri} poster={poster} loop muted={muted || silent} playsInline preload={fetchHint} onLoadedMetadata={(e) => { waitAtStart(e.currentTarget); if (letterbox && e.currentTarget.videoHeight > e.currentTarget.videoWidth) setUpright(true); }} onError={fail} onLoadedData={() => setReady(true)} onCanPlay={() => setReady(true)} onWaiting={(e) => { stalled(e.currentTarget); setReady(false); }} onPlaying={(e) => { played(e.currentTarget); setReady(true); if (onScreen.current) markFirstClipPlaying(); }} onPause={(e) => { if (e.currentTarget.paused) { waitFrom.current = 0; stallFrom.current = 0; } }} onProgress={(e) => steadyCheck(e.currentTarget)} onCanPlayThrough={(e) => steadyCheck(e.currentTarget)} onTimeUpdate={(e) => steadyCheck(e.currentTarget)} style={{ width: '100%', height: '100%', objectFit: letterbox && !boxed ? 'contain' : letterbox ? 'cover' : fit, pointerEvents: 'none' }} />
       {failed ? <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}><span style={{ padding: '8px 14px', borderRadius: 999, background: 'rgba(0,0,0,0.55)', color: 'white', font: `600 13px ${fontFamily.semibold}` }}>This video didn’t load</span></div> : null}
     </div>

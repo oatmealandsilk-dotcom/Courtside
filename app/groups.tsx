@@ -131,11 +131,14 @@ export default function Groups() {
           <FoldList items={feedGroupsAsked} keyOf={(a) => a.id} render={(a, i) => (
             // Narrow (a small phone, big text): Cancel goes under the name rather than squeezing it out of sight.
             <View style={[styles.row, styles.rowWraps, i > 0 && styles.line]}>
-              <GroupTile name={a.name} look={a.look} size={40} />
-              <View style={[styles.words, styles.wordsKept]}>
-                <Text style={styles.name} numberOfLines={1}>{a.name}</Text>
-                <Text style={styles.meta}>Asked to join</Text>
-              </View>
+              {/* Its page: with nobody left in it to say yes, that is where to ask again. */}
+              <Pressable accessibilityRole="link" accessibilityLabel={`${a.name}, asked to join`} onPress={() => router.push({ pathname: '/g/[id]', params: { id: a.id } })} style={({ pressed }) => [styles.askedOne, pressed && styles.pillPressed]}>
+                <GroupTile name={a.name} look={a.look} size={40} />
+                <View style={styles.words}>
+                  <Text style={styles.name} numberOfLines={1}>{a.name}</Text>
+                  <Text style={styles.meta}>Asked to join</Text>
+                </View>
+              </Pressable>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Cancel your request to join ${a.name}`}
@@ -197,7 +200,8 @@ const styleDefinitions = StyleSheet.create({
   // A request's row when it is too narrow for the name and Cancel side by side: the name keeps room for a few
   // letters and Cancel wraps under it, at the right. Wide enough (any phone at its usual text size): one line, as before.
   rowWraps: { flexWrap: 'wrap' },
-  wordsKept: { minWidth: 96 },
+  // Its picture, and never less than 96 for its name.
+  askedOne: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md, minWidth: 40 + spacing.md + 96 },
   pillEnd: { marginLeft: 'auto' },
   start: { marginTop: spacing.xl, gap: spacing.sm },
   startWhy: { ...typography.small, color: colors.textMuted, textAlign: 'center', lineHeight: 19, paddingHorizontal: spacing.lg },

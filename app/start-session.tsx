@@ -25,7 +25,7 @@ import { courtRows, fetchCourts, peekCourts, type Court } from '@/features/playe
 import { formatMiles, milesBetween } from '@/features/players/geo';
 import type { LatLng } from '@/features/players/positions';
 import { seenByOnMap } from '@/features/players/mapPrivacy';
-import { getPosition } from '@/lib/geo';
+import { getPosition, isRoughFix } from '@/lib/geo';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { useReducedMotion } from '@/lib/useReducedMotion';
@@ -147,7 +147,8 @@ function StartSession() {
     let on = true;
     // On iPhone and iPad quietly: a page opening never brings Apple's question (an "Allow Once" that ran out waits for a tap).
     void getPosition({ quiet: Platform.OS === 'ios', recentMs: 3 * 60_000 }).then((fix) => {
-      if (!on || !fix.ok) return;
+      // A spot that may be miles off can't tell which court you are at, nor how far one is (sweep Dec 30).
+      if (!on || !fix.ok || isRoughFix(fix)) return;
       const at = { lat: fix.lat, lng: fix.lng };
       setAt(at);
       const pick = (list: Court[]) => {

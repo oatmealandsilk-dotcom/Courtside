@@ -586,7 +586,7 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
             {value.kind === 'video' && value.uri ? (
               // Plays the way it will in the feed: looped, muted, edge to edge.
               // Holds still while the Cover page is up over it.
-              <div style={cropCss(trim?.crop)}><ClipVideo uri={value.uri} poster={value.thumbnailUrl} active={!coverOpen} muted fit={orientation === 'landscape' ? 'contain' : 'cover'} trimStart={trim?.trimStart} trimEnd={trim?.trimEnd} speed={trim?.speed} volume={trim?.volume} /></div>
+              <div style={cropCss(trim?.crop, orientation === 'landscape' ? 16 / 9 : portraitRatio)}><ClipVideo uri={value.uri} poster={value.thumbnailUrl} active={!coverOpen} muted fit={orientation === 'landscape' ? 'contain' : 'cover'} trimStart={trim?.trimStart} trimEnd={trim?.trimEnd} speed={trim?.speed} volume={trim?.volume} /></div>
             ) : value.uri ? (
               <img src={value.uri} alt={describe(value)} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
             ) : null}

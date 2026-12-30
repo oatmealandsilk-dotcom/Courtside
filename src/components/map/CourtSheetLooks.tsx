@@ -16,6 +16,7 @@ import { sheetFling } from '@/components/map/sheetFling';
 import { InkButton, TextAction } from '@/components/plain/Plain';
 import { AccessTag, CourtFactsLine, FollowHeart, NowTags } from '@/components/place/CourtLife';
 import { useUpToday } from '@/components/UpToday';
+import { useMyCity } from '@/features/players/useMyCity';
 import type { HitRequest } from '@/data/types';
 import { savedSpots, spotsFor, spotsWords } from '@/features/hits/audience';
 import { groupBars, groupWayIn } from '@/features/hits/groupHit';
@@ -23,6 +24,7 @@ import { hitWhenHere } from '@/features/hits/courtClock';
 import { FORMAT_LABEL, hitShort, levelText } from '@/features/hits/format';
 import { useJoinHit } from '@/features/hits/useJoinHit';
 import { countLabel } from '@/features/places/court';
+import { useCourtKeptFresh } from '@/features/places/useCourtKeptFresh';
 import { isMapCourtId } from '@/features/places/courtName';
 import { courtSurfaceWord } from '@/features/places/courtSurface';
 import type { CourtSheetLook } from '@/features/places/courtSheetLook';
@@ -40,6 +42,7 @@ import { onTeenMap } from '@/features/players/mapPrivacy';
 import { directionsTo } from '@/features/players/openInMaps';
 import { useApp } from '@/store/AppContext';
 import { TextScale, buttonShape, colors, font, oneLine, radius, spacing, typography } from '@/theme';
+import { tileCropLayer } from '@/lib/crop';
 
 /** How far "Near this court" reaches (C, and A's closest one when none are here). */
 const NEAR_REACH_MILES = 5;
@@ -64,19 +67,20 @@ function useDragToClose(onClose: () => void) {
  * today's; what is under it puts finding a hit here first. The court's facts, its clips, Directions, I'm playing
  * here and Post stay, quieter.
  */
-export function CourtSheetNew({ look, court, miles, onClose }: { look: Exclude<CourtSheetLook, 'today'>; court: Court; miles: number; onClose: () => void }) {
+export function CourtSheetNew({ look, court, miles, onClose }: { look: Exclude<CourtSheetLook, 'today'>; court: Court; miles?: number; onClose: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const { height: windowH } = useWindowDimensions();
   const { currentUserId, currentUser, users, lastSeen, blockedIds, teenMap, actions, courtFacts, courtExtras } = useApp();
   const mapCourt = isMapCourtId(court.id);
   const extras = mapCourt && courtExtras === true;
   useEffect(() => { if (mapCourt && currentUserId) void actions.loadCourtInfo([court.id]).catch(() => undefined); }, [court.id, mapCourt, currentUserId, actions]);
+  useCourtKeptFresh(mapCourt && currentUserId ? court.id : undefined);
   const facts = courtFacts[court.id];
   const access = facts && facts.access !== 'unknown' ? facts.access : court.access ?? 'unknown';
   const bookUrl = facts?.bookUrl ?? court.bookUrl;
   const closed = isClosedCourt({ access });
   const playersOnLights = !!facts && facts.lights.yes + facts.lights.no > 0;
-  const meta = [formatMiles(miles), court.count > 1 ? `${court.count} courts` : '1 court', courtSurfaceWord(court), court.lit && !playersOnLights ? 'lit at night' : null].filter(Boolean).join(' · ');
+  const meta = [miles === undefined ? null : formatMiles(miles), court.count > 1 ? `${court.count} courts` : '1 court', courtSurfaceWord(court), court.lit && !playersOnLights ? 'lit at night' : null].filter(Boolean).join(' · ');
   const place = useMemo(() => ({ id: mapCourt ? court.id : undefined, name: court.name, lat: court.lat, lng: court.lng }), [mapCourt, court.id, court.name, court.lat, court.lng]);
   const { posts: here, more } = useCourtPosts(place);
   const hits = useCourtHits(place);
@@ -84,7 +88,8 @@ export function CourtSheetNew({ look, court, miles, onClose }: { look: Exclude<C
   // Players free to hit today around this court: a count only, never who or where (people on the map off, and a
   // stranger's spot never reaches the phone). A teen counts friends only, as their Open to hit row does.
   const friendsOnly = onTeenMap(currentUser, teenMap) || (!!currentUser && notKnownAdult(currentUser));
-  const free = useUpToday({ users, lastSeen, me: currentUserId, from: closed ? null : place, blockedIds, myTown: (currentUser?.location ?? '').split(',')[0], friendsOnly }).length;
+  const { city: myTownAt } = useMyCity(currentUser);
+  const free = useUpToday({ users, lastSeen, me: currentUserId, from: closed ? null : place, blockedIds, myTown: (currentUser?.location ?? '').split(',')[0], myTownAt, friendsOnly }).length;
   const pull = useDragToClose(onClose);
   const [tab, setTab] = useState<'play' | 'court'>('play');
   // The middle scrolls past about 60% of the screen, as today's card does, so the pin and the chips stay in sight.
@@ -277,7 +282,7 @@ function useHitWords(hit: HitRequest) {
 function HitAction({ hit, wide = false }: { hit: HitRequest; wide?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const { join, busy } = useJoinHit(hit);
-  const { currentUserId } = useApp();
+  const { currentUserId, feedGroupsAsked, feedGroupsOn } = useApp();
   const { left, mine, inIt, barred } = useHitWords(hit);
   if (mine) return wide ? <InkButton label="See your hit" onPress={() => router.push(`/hit-request/${hit.id}`)} style={styles.heroButton} /> : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.stateQuiet}>Yours</Text>;
   if (inIt) {
@@ -292,7 +297,7 @@ function HitAction({ hit, wide = false }: { hit: HitRequest; wide?: boolean }) {
   }
   if (!left) return wide ? <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.stateQuiet, styles.heroFull]}>{savedSpots(hit) ? 'This spot is saved for now' : 'This one is full'}</Text> : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.stateQuiet}>{spotsWords(hit, currentUserId)}</Text>;
   if (barred) {
-    const wayIn = groupWayIn(hit);
+    const wayIn = groupWayIn(hit, feedGroupsOn ? feedGroupsAsked : null);
     return wayIn ? <InkButton small={!wide} label={wayIn.label} accessibilityLabel={`${wayIn.label}: only ${hit.forGroup?.name ?? 'the group'} can join this hit`} onPress={() => router.push(wayIn.href)} style={wide ? styles.heroButton : undefined} />
       : <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.stateQuiet, wide && styles.heroFull]}>{wide ? 'Only their group can join' : 'Group only'}</Text>;
   }
@@ -306,9 +311,9 @@ function HitRow({ hit, away, first = false, fresh = false }: { hit: HitRequest; 
   const when = hitWhenHere(hit);
   return (
     <View style={[styles.row, !first && styles.rowRule, fresh && styles.rowFresh]}>
-      <Pressable accessibilityRole="link" accessibilityLabel={`Open hit: ${[when, away ? `${away.spot.name}, ${formatMiles(away.miles)}` : null, what].filter(Boolean).join(', ')}`} onPress={() => router.push(`/hit-request/${hit.id}`)} style={({ pressed }) => [styles.rowWords, pressed && styles.dim]}>
+      <Pressable accessibilityRole="link" accessibilityLabel={`Open hit: ${[when, away ? `${away.spot.name}, ${formatMiles(away.miles, false)}` : null, what].filter(Boolean).join(', ')}`} onPress={() => router.push(`/hit-request/${hit.id}`)} style={({ pressed }) => [styles.rowWords, pressed && styles.dim]}>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowWhen} numberOfLines={1}>{when}{away ? <Text style={styles.rowWhere}>{`  ${away.spot.name}`}</Text> : null}</Text>
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowWhat} numberOfLines={1}>{away ? `${formatMiles(away.miles)} · ${what}` : what}</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowWhat} numberOfLines={1}>{away ? `${formatMiles(away.miles, false)} · ${what}` : what}</Text>
       </Pressable>
       <HitAction hit={hit} />
     </View>
@@ -376,7 +381,7 @@ function Clips({ here, more, name, onOpen, onAll }: { here: ReturnType<typeof us
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.clipsRow}>
           {strip.map((p) => (
             <Pressable key={p.id} accessibilityRole="button" accessibilityLabel={p.kind === 'clip' ? 'A clip from this court' : 'A post from this court'} onPress={() => onOpen(p.id)} style={({ pressed }) => [styles.clip, pressed && styles.dim]}>
-              <TileCover uri={p.thumbnailUrl ?? p.imageUrl} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" />
+              <TileCover uri={p.thumbnailUrl ?? p.imageUrl} style={tileCropLayer(p)} contentFit="cover" cachePolicy="memory-disk" />
               {p.kind === 'clip' || p.videoUrl ? <View style={styles.clipPlay}><Ionicons name="play" size={10} color={colors.onMedia} /></View> : null}
             </Pressable>
           ))}

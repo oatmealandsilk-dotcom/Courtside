@@ -35,8 +35,11 @@ import { reportGroup } from '@/features/groups/reportGroup';
 import { confirm, confirmAfterMenu } from '@/lib/confirm';
 import { PICTURE_BUTTON } from '@/lib/spoken';
 import { PaneFade } from '@/components/PickEase';
-import { goBack } from '@/lib/goBack';
+import { tileCropLayer } from '@/lib/crop';
+import { goBack, useStillInFront } from '@/lib/goBack';
 import { routeId } from '@/lib/routeId';
+import { isSupabaseConfigured } from '@/lib/supabase';
+import { show as showToast } from '@/lib/toast';
 import { wayOn } from '@/lib/wayOn';
 import { publicRoute } from '@/features/share/publicRoute';
 import { notKnownAdult } from '@/features/players/age';
@@ -78,7 +81,7 @@ const SETTLE = Easing.bezier(0.22, 0.61, 0.36, 1);
 function GroupPage() {
   const styles = useThemedStyles(styleDefinitions);
   const id = routeId(useLocalSearchParams<{ id: string }>().id);
-  const { feedGroups, feedGroupsAsked, feedGroupInvites, users, currentUser, currentUserId, conversations, messages, hitRequests, followingIds, blockedIds, mutedIds, seeing, actions } = useApp();
+  const { feedGroups, feedGroupsAsked, feedGroupInvites, users, currentUser, currentUserId, conversations, messages, hitRequests, followingIds, blockedIds, mutedIds, remoteLoaded, seeing, actions } = useApp();
   // Its week and streak (features/practiceGroup), once the database has them.
   const practice = usePracticeGroup();
   const readHours = useGroupHours();
@@ -135,7 +138,12 @@ function GroupPage() {
   const teen = !!currentUser && notKnownAdult(currentUser);
   const admin = !!group?.members.some((m) => m.id === currentUserId && m.admin);
   const waiting = feedGroupsAsked.some((a) => a.id === id);
-  const asked = waiting || !!card?.requested;
+  // With nobody left in it there is no one to answer an ask made before they went: the button asks again, in one tap, and the
+  // server lets the first one in (it said "Asked to join · Cancel" for good, sweep Dec 29). A server that only keeps the ask
+  // says so (`askedEmpty`), and Cancel is back.
+  const empty = card?.memberCount === 0;
+  const [askedEmpty, setAskedEmpty] = useState(false);
+  const asked = (waiting || !!card?.requested) && (!empty || askedEmpty);
   // Answered meanwhile (a yes puts you in, a no takes the ask away): the words about waiting go, and the card is read again.
   const wasWaiting = useRef(waiting);
   useEffect(() => {
@@ -152,6 +160,8 @@ function GroupPage() {
   };
   // The group's own chat, once you have joined it, and what is planned.
   const chat = conversations.find((c) => c.feedGroupId === id);
+  // Said only once your chats are read: before that it isn't known, and "Chat" opens or joins it either way.
+  const outOfChat = !chat && (teen || remoteLoaded || !isSupabaseConfigured);
   const nextHit = group ? nextGroupHit(
     group,
     chat ? nextHitIn(chat, messages.filter((m) => m.conversationId === chat.id && !blockedIds.includes(m.senderId)), hitRequests) : undefined,
@@ -170,8 +180,20 @@ function GroupPage() {
   const setUpHit = () => router.push({ pathname: '/hit-request/new', params: { group: id, ...(chat ? { chat: chat.id } : null), ...((group?.members.length ?? 0) > 3 ? { format: 'doubles' } : null) } });
   const join = () => act(async () => {
     const out = await actions.joinFeedGroup(id);
-    if (out === 'requested') { setNote('Asked. The admin will say yes or no.'); await readCard(); }
+    if (out === 'requested') {
+      // As the group is now: somebody can have come into an empty one since this page read it (sweep Dec 30).
+      const now = await actions.feedGroupCard(id).catch(() => undefined);
+      if (now !== undefined) setCard(now);
+      const none = now === undefined ? empty : now?.memberCount === 0;
+      setAskedEmpty(none);
+      setNote(none ? 'Asked. Nobody is in this group right now to say yes.' : 'Asked. The admin will say yes or no.');
+    }
   });
+  // A yes to someone who has taken their ask back lets nobody in: said, or the row just went as if it had (sweep Dec 29).
+  const approve = async (who: string, first: string) => {
+    if (await actions.answerFeedGroupRequest(id, who, true)) return;
+    showToast({ title: `${first === 'them' ? 'They aren’t' : `${first} isn’t`} asking to join anymore`, body: 'Nobody was let in.', icon: 'people-outline' });
+  };
   // Join or Not now on an invite: the same answer as in Groups and Notifications.
   const answerInvite = (accept: boolean) => act(async () => {
     const out = await actions.answerFeedGroupInvite(id, accept);
@@ -180,15 +202,22 @@ function GroupPage() {
     toastForJoin(out.outcome, invite?.name ?? card?.name ?? 'the group');
     await readCard();
   });
+  const inFront = useStillInFront();
+  // The last one in it is told what becomes of the group: whoever joins an empty one first runs it. ("May": an older server
+  // lets nobody into an ask-first one, and has nobody run an open one.)
+  const last = group?.members.length === 1;
   const leave = () => confirmAfterMenu({
     title: `Leave ${group?.name ?? 'this group'}?`,
-    message: (chat ? 'You leave its chat too. ' : '') + (group?.ask ? 'You’ll need the admin’s yes to come back.' : 'You can join again with the link.'),
+    message: (chat ? 'You leave its chat too. ' : '') + (last ? 'You’re the last one in it. ' : '')
+      + (!group?.ask ? (last ? 'You can join again with the link, but whoever joins first may end up running it.' : 'You can join again with the link.')
+        : last ? 'Whoever joins next with the link may end up running it, and you’d need their yes to come back.' : 'You’ll need the admin’s yes to come back.'),
     confirmLabel: 'Leave',
     destructive: true,
     onConfirm: async () => {
       setLeaving(group ?? null); setBusy(true); setNote(null);
       // Back only once you are really out. It didn't go through: the page stays and says so in a toast.
-      try { await actions.leaveFeedGroup(id); goBack('/groups'); } catch (e) {
+      // (Gone from this page meanwhile: the one you went to stays, sweep Dec 29.)
+      try { await actions.leaveFeedGroup(id); if (inFront()) goBack('/groups'); else { setLeaving(null); setBusy(false); } } catch (e) {
         setLeaving(null); setBusy(false);
         groupFailed(e);
       }
@@ -250,7 +279,7 @@ function GroupPage() {
       <PaneFade of={group ? 'in' : 'out'}>
       {group ? (
         <>
-          <GroupCover name={title} look={group.look} photo={group.look?.photoUrl ?? (memories[0] ? pictureOf(memories[0]) : undefined)} line={together || `${members} · ${ask ? 'Ask to join' : 'Open'}`} />
+          <GroupCover name={title} look={group.look} photo={group.look?.photoUrl ?? (memories[0] ? pictureOf(memories[0]) : undefined)} crop={group.look?.photoUrl ? undefined : memories[0]?.crop} line={together || `${members} · ${ask ? 'Ask to join' : 'Open'}`} />
           {description ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.coverAbout}>{description}</Text> : null}
         </>
       ) : PLAIN ? (
@@ -282,7 +311,8 @@ function GroupPage() {
       <Fold open={!!group}>
         <View style={styles.actions}>
           {([
-            { label: chat || !teen ? 'Chat' : 'Join chat', hint: chat || !teen ? `Open ${title}’s chat` : `Join ${title}’s chat`, main: true, onPress: () => { void openChat(); } },
+            // Not in its chat (they left only that, or are a teen, who joins it themselves): the tap puts them in, so it says so.
+            { label: outOfChat ? 'Join chat' : 'Chat', hint: outOfChat ? `Join ${title}’s chat` : `Open ${title}’s chat`, main: true, onPress: () => { void openChat(); } },
             { label: 'Set up a hit', hint: `Set up a hit with ${title}`, main: false, onPress: setUpHit },
             { label: 'Invite', hint: `Invite people to ${title}`, main: false, onPress: () => router.push({ pathname: '/group-invite', params: { id } }) },
           ]).map((a) => (
@@ -384,7 +414,7 @@ function GroupPage() {
             </Pressable>
             {memories.slice(0, 12).map((p) => (
               <Pressable key={p.id} accessibilityRole={PICTURE_BUTTON} accessibilityLabel={`${p.videoUrl ? 'Clip' : 'Photo'} by ${byId.get(p.authorId)?.name ?? 'a player'}`} onPress={() => router.push({ pathname: '/group-memory', params: { group: id, id: p.id } })} style={({ pressed }) => [styles.photo, pressed && styles.pillPressed]}>
-                <TileCover uri={pictureOf(p)} contentFit="cover" recyclingKey={p.id} transition={120} style={StyleSheet.absoluteFill} />
+                <TileCover uri={pictureOf(p)} contentFit="cover" recyclingKey={p.id} transition={120} style={tileCropLayer(p, 104 / 130)} />
                 {p.videoUrl ? <Ionicons name="play" size={16} color={colors.onMedia} style={styles.photoPlay} /> : null}
               </Pressable>
             ))}
@@ -424,7 +454,7 @@ function GroupPage() {
                       <WebHitLayer slop={PILL_SLOP} />
                       <Text style={styles.pillText}>Decline</Text>
                     </Pressable>
-                    <Pressable accessibilityRole="button" accessibilityLabel={`Approve ${first}`} hitSlop={PILL_SLOP} disabled={busy} onPress={() => act(() => actions.answerFeedGroupRequest(id, who, true))} style={({ pressed }) => [styles.pill, styles.pillYes, pressed && styles.pillPressed, busy && styles.off]}>
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Approve ${first}`} hitSlop={PILL_SLOP} disabled={busy} onPress={() => act(() => approve(who, first))} style={({ pressed }) => [styles.pill, styles.pillYes, pressed && styles.pillPressed, busy && styles.off]}>
                       <WebHitLayer slop={PILL_SLOP} />
                       <Text style={[styles.pillText, styles.pillYesText]}>Approve</Text>
                     </Pressable>

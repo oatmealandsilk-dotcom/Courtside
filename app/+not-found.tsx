@@ -23,7 +23,9 @@ export default function NotFound() {
   const loading = useStillLoading();
   // The site's front page by its file's name (courtsidebase.com/index.html) is the front page; so is /feed, the name people type.
   const front = /^\/(index(\.html)?|feed)\/?$/.test(usePathname());
-  if (Platform.OS !== 'web' || front || (ready && (!currentUserId || isGuest || !onboardingComplete))) return <Redirect href="/" />;
+  // Whose page this is shows only once the account has come: a player's first opening on a browser counted as "still setting
+  // up" until then, and went to Community (sweep Dec 30).
+  if (Platform.OS !== 'web' || front || (ready && !loading && (!currentUserId || isGuest || !onboardingComplete))) return <Redirect href="/" />;
   return (
     <Screen title="" compactTitle onBack={() => goBack()}>
       {loading ? <StillComing /> : <EmptyState title="This page isn’t here" body="The link may be old, or typed wrong." action={wayOn.community} />}

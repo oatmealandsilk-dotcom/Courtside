@@ -1,6 +1,7 @@
-import { PLACES, type Place } from '@/data/locations';
+import { KNOWN_CITY_MILES, PLACES, knownCityNear, nearestPlace, type Place } from '@/data/locations';
 import type { LastSeen, User } from '@/data/types';
 import { US_STATES, inRegion, readTown, readable, regionOfPlace } from '@/features/places/search';
+import { formatMiles, milesBetween } from '@/features/players/geo';
 import { plain } from '@/features/search/words';
 
 export interface LatLng { lat: number; lng: number; }
@@ -38,6 +39,18 @@ export function placeFor(location: string): Place | undefined {
 }
 
 /**
+ * The town said with the spot you share (Up to hit): your profile's own while you are in or near it ("Cary, NC", not
+ * "Raleigh, NC", the big city next door), else the city the app knows there. Far from both, none: a friend's card then
+ * says the town on your profile, never the nearest of the app's cities, which can be a state away (sweep Dec 29).
+ */
+export function townWithSpot(at: LatLng, me: User | undefined): string | undefined {
+  const city = knownCityNear(at.lat, at.lng);
+  const mine = me?.location.trim() ? me.cityAt ?? placeFor(me.location) : undefined;
+  const away = mine ? milesBetween(at, mine) : Infinity;
+  return me && away <= KNOWN_CITY_MILES && (!city || away <= milesBetween(at, city)) ? me.location.trim() : city?.name;
+}
+
+/**
  * States the bank has no city for, and the bank city nearest them — so
  * "Hoboken, NJ" starts the map by New York, not on the other coast.
  */
@@ -47,7 +60,7 @@ const NEAREST_FOR_STATE: Record<string, string> = {
   IN: 'Chicago, IL', WI: 'Chicago, IL', MO: 'Chicago, IL', IA: 'Minneapolis, MN', ND: 'Minneapolis, MN',
   SD: 'Minneapolis, MN', KS: 'Denver, CO', NE: 'Denver, CO', MT: 'Denver, CO', WY: 'Denver, CO',
   OK: 'Dallas, TX', AR: 'Dallas, TX', LA: 'Houston, TX', NM: 'Phoenix, AZ', ID: 'Salt Lake City, UT',
-  NH: 'Boston, MA', VT: 'Boston, MA', ME: 'Boston, MA', AK: 'Seattle, WA', HI: 'Los Angeles, CA', AB: 'Vancouver, BC',
+  NH: 'Boston, MA', VT: 'Boston, MA', ME: 'Boston, MA', AB: 'Vancouver, BC',
 };
 
 /** "north carolina" → "NC", for a state written out in full. */
@@ -71,7 +84,7 @@ function regionFor(location: string): Place | undefined {
 /** Time zones not named after a city in the bank, and the bank city for them. */
 const ZONE_CITY: Record<string, string> = {
   'America/Indiana/Indianapolis': 'Chicago, IL', 'America/Kentucky/Louisville': 'Cincinnati, OH', 'America/Boise': 'Salt Lake City, UT',
-  'America/Anchorage': 'Seattle, WA', 'America/Edmonton': 'Vancouver, BC', 'America/Halifax': 'Boston, MA',
+  'America/Puerto_Rico': 'San Juan, PR', 'America/Edmonton': 'Vancouver, BC', 'America/Halifax': 'Boston, MA',
   'Asia/Kolkata': 'Mumbai, IN', 'Asia/Calcutta': 'Mumbai, IN', 'Asia/Qatar': 'Doha, QA',
 };
 
@@ -134,6 +147,42 @@ export function homeFor(me: User, fix?: LatLng | null, cityGuess?: LatLng | null
   if (!known && cityGuess) return cityGuess;
   const place = known ?? regionFor(me.location) ?? placeForTimeZone() ?? PLACES[0];
   return { lat: place.lat, lng: place.lng };
+}
+
+/**
+ * Whether homeFor could only stand in for where you are: no spot, and no town, or a typed one the app doesn't know and
+ * could not look up, so another city of its state (or your time zone's) answered. Good enough for where a map opens and
+ * for which court found by name comes first, never for "x mi": from Boise every distance was Salt Lake City's, 296 miles
+ * off (sweep Dec 29).
+ *
+ * One rule for every page that offers courts (Schedule a hit, Edit hit, Set the court, Send a court, Add location, Search,
+ * the map): while it is so, no court is chosen for you and none is called near. The page says noHomeLine instead, and what
+ * is typed finds courts by name anywhere. Schedule a hit used to open filled in with a court in New York, from the time
+ * zone alone, and one tap put a hit there (sweep Dec 29).
+ */
+export const homeIsStandIn = (me: User, fix?: LatLng | null, cityGuess?: LatLng | null): boolean => !fix && !me.cityAt && !placeFor(me.location) && !cityGuess;
+
+/**
+ * What such a page says in place of the courts near you: what to do about it. A town that couldn't be found is said, never
+ * asked for as if there were none (as NoCityMap does). `location`: off, on with the phone still looking, or on with nothing
+ * found (useNoHomeLine).
+ */
+export function noHomeLine(me: Pick<User, 'location'>, location: 'off' | 'looking' | 'lost' = 'off'): string {
+  if (location === 'looking') return 'Finding you… You can search for a court too.';
+  const town = me.location.split(',')[0].trim();
+  if (town) return `We couldn’t find ${town} on the map. ${location === 'off' ? 'Turn on Location, or search for a court.' : 'Search for a court.'}`;
+  return location === 'off' ? 'Turn on Location or add your town, or search for a court.' : 'We can’t find you right now. Add your town, or search for a court.';
+}
+
+/**
+ * Where a court found by name anywhere is, so one of many Central Parks can be told from the rest: "near Raleigh, NC", or
+ * further out how far it is from the nearest city the app knows ("about 100 mi from Charlotte, NC"). Most US cities are
+ * further than that from all of them, and their courts said nothing (sweep Dec 30). (A court's own row has no town.)
+ */
+export function nearCityWords(at: LatLng): string {
+  const city = nearestPlace(at.lat, at.lng);
+  const miles = milesBetween(at, city);
+  return miles <= KNOWN_CITY_MILES ? `near ${city.name}` : `about ${formatMiles(Math.round(miles / 10) * 10)} from ${city.name}`;
 }
 
 /**

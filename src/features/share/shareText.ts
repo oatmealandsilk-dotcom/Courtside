@@ -2,6 +2,7 @@ import type { HitRequest, Post, Question, User } from '@/data/types';
 import { spotsFor } from '@/features/hits/audience';
 import { hitWhenThere } from '@/features/hits/courtClock';
 import { isFlexibleHit } from '@/features/hits/flexible';
+import { shorten } from '@/lib/cutWords';
 
 /*
  * The line that goes with a link shared outside the app: short, about the
@@ -10,12 +11,11 @@ import { isFlexibleHit } from '@/features/hits/flexible';
  */
 
 const first = (u?: User | null) => u?.name.trim().split(/\s+/)[0] || (u ? `@${u.handle}` : 'A player');
-const clip = (s: string, n: number) => { const t = s.replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t; };
 
 export function postShareText(post: Post, author: User | undefined, me: string | null): string {
   // A group post's words stay in the group: the message goes to people who may not be in it.
   if (post.groupId) return 'A post in a CourtSide group';
-  const words = clip(post.body, 70);
+  const words = shorten(post.body, 70);
   const what = post.kind === 'clip' || post.videoUrl ? 'clip' : post.imageUrl ? 'photo' : 'post';
   const where = post.court?.name ? ` at ${post.court.name}` : '';
   if (author?.id === me) return words ? `“${words}” · my ${what}${where} on CourtSide` : `My latest ${what}${where}, on CourtSide`;
@@ -41,7 +41,7 @@ export function profileShareText(user: User, me: string | null): string {
 }
 
 export function questionShareText(question: Question): string {
-  return `“${clip(question.title, 80)}” · players are answering on CourtSide`;
+  return `“${shorten(question.title, 80)}” · players are answering on CourtSide`;
 }
 
 export function courtShareText(name: string): string {

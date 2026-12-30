@@ -376,7 +376,7 @@ export default function Settings() {
       ))}
 
       {/* Signing out leaves this page too: it sits above the tabs, so nothing else would send you to sign in. */}
-      <Pressable accessibilityRole="button" accessibilityLabel="Log out" onPress={() => confirm({ title: 'Log out?', message: 'You can log back in any time.', confirmLabel: 'Log out', destructive: true, onConfirm: () => leaveGently(() => { leaveOnPurpose('/sign-in'); actions.signOut(); router.replace('/sign-in'); }) })} style={({ pressed }) => [styles.card, styles.logout, pressed && styles.rowPressed]}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Log out" onPress={() => confirm({ title: 'Log out?', message: 'You can log back in any time.', confirmLabel: 'Log out', destructive: true, onConfirm: () => leaveGently(() => { leaveOnPurpose('/sign-in'); actions.signOut(); router.replace('/sign-in'); }, actions.loginOff) })} style={({ pressed }) => [styles.card, styles.logout, pressed && styles.rowPressed]}>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.logoutText}>Log out</Text>
       </Pressable>
       <Text style={styles.version}>CourtSide · Version {Constants.expoConfig?.version ?? '1.0.0'}</Text>

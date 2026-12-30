@@ -60,7 +60,7 @@ export function HitCard({ hit, miles, tip, tipReady: listReady = false, tipAt, r
   const styles = useThemedStyles(styleDefinitions);
   const rested = usePaneRested(!!tip && restKey !== undefined, restKey);
   const tipReady = listReady && (restKey === undefined || rested);
-  const { users, conversations, currentUserId, currentUser, blockedIds, blockedMeIds, feedGroups } = useApp();
+  const { users, conversations, currentUserId, currentUser, blockedIds, blockedMeIds, feedGroups, feedGroupsAsked, feedGroupsOn } = useApp();
   const cardRef = useRef<View>(null);
   const { busy, join } = useJoinHere(hit);
   const author = users.find((u) => u.id === hit.authorId);
@@ -79,7 +79,7 @@ export function HitCard({ hit, miles, tip, tipReady: listReady = false, tipAt, r
   const quiet = full && !mine && !inIt;
   // For one group alone (features/hits/groupHit): who can join, and for anyone else the way into the group where I'm in would be.
   const barred = groupBars(hit, currentUserId, feedGroups);
-  const wayIn = barred ? groupWayIn(hit) : null;
+  const wayIn = barred ? groupWayIn(hit, feedGroupsOn ? feedGroupsAsked : null) : null;
   // Not known to be an adult: your hits reach only friends (features/hits/visible), and their words say so.
   const limits = [groupLine(hit), audienceLine(hit, currentUserId, !!currentUser && notKnownAdult(currentUser))].filter((w): w is string => !!w);
   const [time, half] = hitTimeParts(hit.startsAt);

@@ -672,6 +672,33 @@ export function setSignedOut(on: boolean) {
 }
 
 /**
+ * A look picked in another tab of the same browser shows in this one too, as it is saved there: it used to wait for a
+ * reload (sweep Dec 29). Only read here, never saved again, so two tabs can't hand it back and forth. A visitor's page
+ * stays Clean or Night by the device, whatever is saved (see `signedOut`).
+ */
+function installOtherTabs(): () => void {
+  if (!WEB || typeof window === 'undefined') return () => undefined;
+  const onStored = (e: StorageEvent) => {
+    if (e.key !== STORAGE_KEY && e.key !== AUTO_DARK_KEY) return;
+    const stored = readStored();
+    if (stored.court === chosen && stored.autoDark === autoDark) return;
+    chosen = stored.court;
+    if (stored.autoDark !== autoDark) {
+      autoDark = stored.autoDark;
+      autoListeners.forEach((listener) => listener());
+    }
+    lookMayHaveChanged();
+    phoneIsDark = phoneDark();
+    const next = shownNow();
+    if (next === live) return;
+    show(next);
+    catchUpShown();
+  };
+  window.addEventListener('storage', onStored);
+  return () => window.removeEventListener('storage', onStored);
+}
+
+/**
  * A look picked on a page with no fade of its own (sign-up's "Light or dark?"): the whole screen cross-fades to it, as it
  * does when the phone turns dark (screenFade; Dec 28, owner: "Switching between these scenes should be smooth").
  * `pick` makes the change (setTheme, setAutoDark).
@@ -725,6 +752,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   });
   useEffect(() => installCatchUp(), []);
   useEffect(() => installFollowPhone(), []);
+  useEffect(() => installOtherTabs(), []);
 
   // A phone has no localStorage, and its own store can only be read back
   // asynchronously — so the app opens on the default and switches to the saved

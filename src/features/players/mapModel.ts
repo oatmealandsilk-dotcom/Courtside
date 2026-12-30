@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'r
 import { nearestPlace } from '@/data/locations';
 import type { CourtRing, HitRequest, ID, LastSeen, TaggedCourt, User } from '@/data/types';
 import { useLitCourts } from '@/features/places/litCourts';
+import { useHitsClock } from '@/features/hits/useHitsClock';
 import { NEAR_HIT_MILES, canSeeHitAt, hitSpot, openHits } from '@/features/hits/visible';
 import { inListOrder, nearAndFurther, type ListedHit } from '@/features/hits/listed';
 import { sameCourt } from '@/features/places/court';
@@ -15,7 +16,7 @@ import { useCourtSearch } from '@/features/places/useCourtSearch';
 import { fuzzyAny, fuzzyMatch } from '@/features/search/fuzzy';
 import { courtRows, fetchCourts, isClosedCourt, peekCourts, peekSavedCourts, type Court, type CourtRow } from '@/features/players/courts';
 import { milesBetween, spotMilesKey } from '@/features/players/geo';
-import { homeFor, homeIsKnown, isRoughSpot, positionFor, wideView, type LatLng, type ViewBounds } from '@/features/players/positions';
+import { homeFor, homeIsKnown, homeIsStandIn, isRoughSpot, positionFor, wideView, type LatLng, type ViewBounds } from '@/features/players/positions';
 import { useMyCity } from '@/features/players/useMyCity';
 import { keptTownMiddle, knownTownMiddle, lookUpTownMiddle } from '@/features/players/townMiddle';
 import { CARD_REACH_MILES } from '@/features/community/headingTweaks';
@@ -27,7 +28,7 @@ import { friendUp, friendUpEnds, friendUpOver } from '@/features/players/friendU
 import { useOpenClock } from '@/features/players/useOpenClock';
 import { isOpenToHit, laterUntil } from '@/features/players/openToHit';
 import { mapPeopleOn } from '@/features/players/mapPeople';
-import { holds, plain } from '@/features/search/words';
+import { holds, sought } from '@/features/search/words';
 import { show as showToast } from '@/lib/toast';
 
 /** The map's chips. 'hits' (Open hits) changes nobody on the map: it opens the open hits as cards (MapChrome's HitsSheet). */
@@ -40,7 +41,7 @@ export type MapFilter = 'all' | 'hits' | 'following' | 'open' | 'near' | 'level'
  * friend who follows each other with you (migration 98), on the map at
  * any distance.
  */
-export interface Placed { user: User; at: LatLng; miles: number; seenAt?: string; seenCity?: string; rough: boolean; court?: { id: string; name: string }; mutual?: boolean; /** Up to hit now: their ring is on, or a friend who tapped Up to hit. Their pin wears the green ring. */ up?: boolean; /** Until when, when known. */ upUntil?: string; /** Playing at `court` until then, as they chose ("here till 6:30pm", migration 204). */ hereUntil?: string }
+export interface Placed { user: User; at: LatLng; miles: number; seenAt?: string; seenCity?: string; rough: boolean; court?: { id: string; name: string }; mutual?: boolean; /** Up to hit now: their ring is on, or a friend who tapped Up to hit. Their pin wears the green ring. */ up?: boolean; /** Until when, when known. */ upUntil?: string; /** Playing at `court` until then, as they chose ("here till 6:30pm", migration 204). */ hereUntil?: string; /** Where you are isn't known (positions homeIsStandIn): `miles` is from a stand-in, and never said. */ unmeasured?: boolean }
 /**
  * A row in the full map's players list: a friend checked in (Placed: on the
  * map, with how far), or, under Near me, a player whose own profile town is
@@ -254,12 +255,20 @@ const ringCourt = (r: CourtRing): Court => ({ id: r.courtId, name: r.name ?? 'Te
  * away (fuzzy.ts, Dec 17: "Jonh" still finds John).
  */
 function personAnswers(typed: string, u: User): boolean {
-  const q = plain(typed);
+  // As every other box reads it: "@mira" is the username mira (typed with its @ it found nobody here, sweep Dec 29).
+  const q = sought(typed);
   if (!q) return true;
   return holds(u.name, q) || holds(u.handle, q) || holds(u.location, q) || fuzzyAny(typed, [u.name, u.location]);
 }
 
-export function useMapModel(me: User, players: User[], fix?: LatLng | null, focus?: TaggedCourt | null, card = false, focusHit?: string | null, focusUser?: string | null, focusSpot?: LatLng | null, locationOn = false, focusPlace?: FoundPlace | null, cardHint?: { lat: number; lng: number; name: string } | null, opts?: { full?: boolean; seed?: Court[] | null; onTown?: boolean; ownTown?: boolean; seen?: () => boolean; savedFirst?: boolean; townOnly?: boolean }) {
+/** Whether what is typed names this player: their handle, or their name, from two letters (a town alone does not). */
+function namedBy(typed: string, u: User): boolean {
+  const t = typed.trim();
+  const h = t.replace(/^@/, '').toLowerCase();
+  return h.length >= 2 && (u.handle.toLowerCase().startsWith(h) || (!t.startsWith('@') && fuzzyMatch(typed, u.name) !== null));
+}
+
+export function useMapModel(me: User, players: User[], fix?: LatLng | null, focus?: TaggedCourt | null, card = false, focusHit?: string | null, focusUser?: string | null, focusSpot?: LatLng | null, locationOn = false, focusPlace?: FoundPlace | null, cardHint?: { lat: number; lng: number; name: string } | null, opts?: { full?: boolean; seed?: Court[] | null; onTown?: boolean; ownTown?: boolean; seen?: () => boolean; savedFirst?: boolean; townOnly?: boolean; onUserGone?: (id: string) => void }) {
   const full = card && !!opts?.full;
   // headingTweaks MAP_ALIVE: the card's full courts from the ones kept on this phone (courts.ts) until the fresh answer comes,
   // as its count of places does, so its lit courts can be asked for (and drawn with the card) sooner on a cold start.
@@ -269,7 +278,7 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
   const townOnly = full && !!opts?.townOnly;
   const onTown = card && !!opts?.onTown;
   const ownTown = onTown && !!opts?.ownTown;
-  const { lastSeen, actions, hitRequests, users, followingIds, followEdges, currentUserId, blockedIds, mutedIds, courtRings, seeing } = useApp();
+  const { lastSeen, actions, hitRequests, users, followingIds, followEdges, currentUserId, blockedIds, mutedIds, courtRings, seeing, detectedCoords } = useApp();
   const { findable } = useFindable();
   // One stable function (it never changes), so asking for rings never repeats because something else did.
   const { loadCourtRings } = actions;
@@ -376,14 +385,18 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
   const where = useMemo(() => fix ?? (mine ? { lat: mine.lat, lng: mine.lng } : null), [fix, mine]);
   const home = useMemo(() => homeFor(me, where, town), [me, where, town]);
   const homeKnown = useMemo(() => homeIsKnown(me, where, town), [me, where, town]);
+  /** `home`, for every "x mi" and for the courts called near: null when it only stands in for a town that isn't known (homeIsStandIn). */
+  const measured = useMemo(() => (homeIsStandIn(me, where, town) ? null : home), [me, where, town, home]);
   /** Your town close up, or zoomed out on your part of the world when it doesn't know it. */
   const homeView = useMemo(() => (homeKnown ? { center: home, zoom: null as number | null } : wideView()), [homeKnown, home]);
   // Open hits with a spot, for flags: the same filters as Find Players (called
   // off, past, blocked, muted, the teen rule). A place only typed has no spot.
+  // Worked out again as each one ends, so a map left open lets it go: it lit "Hit 6pm" long after (sweep Dec 29).
+  const hitsClock = useHitsClock(hitRequests);
   const seenHits = useMemo(() => {
     const usersById = new Map(users.map((u) => [u.id, u]));
     return openHits(hitRequests, { blockedIds, mutedIds }).filter((h) => canSeeHitAt(h, { usersById, followingIds, currentUserId, seeing }));
-  }, [hitRequests, users, blockedIds, mutedIds, followingIds, currentUserId, seeing]);
+  }, [hitRequests, users, blockedIds, mutedIds, followingIds, currentUserId, seeing, hitsClock]); // eslint-disable-line react-hooks/exhaustive-deps
   const hits = useMemo<PlacedHit[]>(() => seenHits.flatMap((hit) => { const at = hitSpot(hit); return at ? [{ hit, at }] : []; }), [seenHits]);
   // Opened on a hit (?hit=…): where it is, once the hits are in. Only a hit
   // you may see: one you may not (a minor's, a blocked player's, one called
@@ -405,7 +418,10 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
         : focusPlace ? { center: { lat: focusPlace.lat, lng: focusPlace.lng }, zoom: placeZoom(focusPlace, COURTS_MIN_ZOOM) as number | null }
           : homeView), [focus, hitLat, hitLng, spotLat, spotLng, focusPlace, homeView]);
   // Each opening fetches where people were last seen round you, so the map is never a day old.
-  useEffect(() => { void actions.loadLastSeen(); }, [actions.loadLastSeen]);
+  // Opened on a player: whether who is on the map has really come in since (focusUser, below).
+  const [peopleIn, setPeopleIn] = useState(false);
+  const notePeople = useCallback((ok: boolean) => { if (ok && focusUser) setPeopleIn(true); }, [focusUser]);
+  useEffect(() => { void actions.loadLastSeen().then(notePeople, () => undefined); }, [actions.loadLastSeen]); // eslint-disable-line react-hooks/exhaustive-deps
   // The full map also asks for who is in view as it comes to rest (migration
   // 63 answers for one part of the map at a time): the view and half of it
   // again all round, at most 2° each way, and only once the view has left
@@ -436,8 +452,8 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
     const area = { minLat: midLat - hLat, maxLat: midLat + hLat, minLng: midLng - hLng, maxLng: midLng + hLng };
     lastArea.current = area;
     // An answer that failed (or was overtaken) lets the next small pan here ask again.
-    void actions.loadLastSeen(area).catch(() => false).then((ok) => { if (!ok && lastArea.current === area) lastArea.current = null; });
-  }, [card, loadLitIn, actions.loadLastSeen]); // eslint-disable-line react-hooks/exhaustive-deps
+    void actions.loadLastSeen(area).catch(() => false).then((ok) => { notePeople(ok); if (!ok && lastArea.current === area) lastArea.current = null; });
+  }, [card, loadLitIn, actions.loadLastSeen, notePeople]); // eslint-disable-line react-hooks/exhaustive-deps
   // A friend whose Up to hit has ended is no longer placed, from that moment.
   const seenNow = useOpenClock(useMemo(() => Object.values(lastSeen).map((row) => friendUpEnds(row)), [lastSeen]));
   // People on the map off (mapPeople, Dec 6, Apple 5.1.2(i)): nobody is placed, so no pin, face, "+N", card friend,
@@ -452,11 +468,11 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
         // Miles to the spot they shared, not to the nudged pin, so a player
         // reads the same distance here as under Near you on Community.
         const miles = seen ? milesBetween(home, { lat: seen.lat, lng: seen.lng }) : milesBetween(home, at);
-        return [{ user, at, miles, seenAt: seen?.seenAt, seenCity: seen?.city, rough: isRoughSpot(seen), court, mutual: !!seen?.mutual, ...upOf(user, seen, followingIds), ...(court && seen?.hereUntil ? { hereUntil: seen.hereUntil } : {}) }];
+        return [{ user, at, miles, seenAt: seen?.seenAt, seenCity: seen?.city, rough: isRoughSpot(seen), court, mutual: !!seen?.mutual, ...upOf(user, seen, followingIds), ...(court && seen?.hereUntil ? { hereUntil: seen.hereUntil } : {}), ...(measured ? {} : { unmeasured: true }) }];
       })
       // In the order the distances read: a rough "~1 mi" never after "1.1 mi".
       .sort((a, b) => spotMilesKey(a.miles, a.rough) - spotMilesKey(b.miles, b.rough) || a.miles - b.miles)),
-    [players, home, lastSeen, followingIds, seenNow], // eslint-disable-line react-hooks/exhaustive-deps
+    [players, home, measured, lastSeen, followingIds, seenNow], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const inTown = useMemo(() => ranked.filter((p) => p.miles <= IN_TOWN_MILES), [ranked]);
 
@@ -616,7 +632,7 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
 
   // Courts by name in the map's search: the ones loaded here at once, further
   // ones from our own database a beat later. The still card has no search.
-  const courtResults = useCourtSearch(card ? '' : query, home, courts, 6, { typos: true });
+  const courtResults = useCourtSearch(card ? '' : query, home, courts, 6, { typos: true, anywhere: !measured });
   /** A court picked from the search: shown (courts on, added if this area did not have it) with its card up, and the box cleared. */
   const pickCourt = useCallback((c: Court) => {
     setCourtsOn(true);
@@ -677,6 +693,17 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
       return [{ user, town: townLabel(user.location), up: true }];
     });
   }, [card, filter, players, lastSeen, me.id, findable, followingIds, home]);
+  // A name typed: the people you follow whom it names and who are not on the map, after those who are, by their town and
+  // said plainly not to be up to hit (sweep Dec 29: "No players named “cora”" for a friend who just wasn't up).
+  const followNamed = useMemo<TownPlayer[]>(() => {
+    if (card || !query.trim() || (filter !== 'all' && filter !== 'hits')) return [];
+    const byId = new Map(users.map((u) => [u.id, u]));
+    return followingIds.flatMap((id) => {
+      const user = byId.get(id);
+      if (!findable(user) || !namedBy(query, user)) return [];
+      return [{ user, town: townLabel(user.location), ...(isOpenToHit(user) || friendUp(lastSeen[id], followingIds) ? { up: true } : { notUp: true }) }];
+    }).sort((a, b) => a.user.name.localeCompare(b.user.name));
+  }, [card, query, filter, users, followingIds, findable, lastSeen]);
   const tray = useMemo<Listed[]>(() => {
     const around = query.trim() || filter === 'following' ? shown : shown.filter((p) => p.miles <= TRAY_MILES);
     // Coaches and Open to hit too (Oct 28, owner: "The near me my level coaches etc. should be the same sideways icons
@@ -685,7 +712,8 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
       : filter === 'level' ? townList.filter((t) => levelsClose(me.profile, t.user.profile))
         : filter === 'following' ? followRows
           : filter === 'coaches' ? townList.filter((t) => t.user.isCoach)
-            : filter === 'open' ? [...friendsUp, ...townList.filter((t) => isOpenToHit(t.user))] : null;
+            : filter === 'open' ? [...friendsUp, ...townList.filter((t) => isOpenToHit(t.user))]
+              : query.trim() ? followNamed : null;
     if (!people) return around;
     const q = query.trim();
     const listed = new Set(around.map((p) => p.user.id));
@@ -696,16 +724,10 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
       return true;
     });
     return [...around, ...rest];
-  }, [shown, query, filter, townList, followRows, friendsUp, me.profile]);
+  }, [shown, query, filter, townList, followRows, friendsUp, followNamed, me.profile]);
   // The players the search's list names (Dec 17): those the search keeps whose name or handle answers it (a town alone
   // only narrows the pins and the players list), a few at most, so typing a friend's name finds them under the bar.
-  const searchPeople = useMemo<Listed[]>(() => {
-    const t = query.trim();
-    const handle = t.startsWith('@');
-    const h = t.replace(/^@/, '').toLowerCase();
-    if (h.length < 2) return [];
-    return tray.filter((p) => p.user.handle.toLowerCase().startsWith(h) || (!handle && fuzzyMatch(query, p.user.name) !== null)).slice(0, 3);
-  }, [tray, query]);
+  const searchPeople = useMemo<Listed[]>(() => tray.filter((p) => namedBy(query, p.user)).slice(0, 3), [tray, query]);
   /** The town Near me lists: the one on your profile ("Raleigh"), or none. */
   const nearTown = townLabel(me.location);
 
@@ -718,6 +740,18 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
     userFocused.current = true;
     select(focusUser);
   }, [focusUser, ranked, select]);
+  // They are not on it (an alert from days ago, or they have stopped since): the page is told, once the map's people are in,
+  // so it can show them another way. The map opened on your town and said nothing about them (sweep Dec 29). Not when you
+  // have picked or typed something here meanwhile, nor while someone who is on it is still being loaded.
+  const onUserGone = opts?.onUserGone;
+  const elsewhere = !!(selectedId || selectedCourtId || selectedHitId || query.trim());
+  useEffect(() => {
+    if (!focusUser || !onUserGone || !peopleIn || userFocused.current || ranked.some((p) => p.user.id === focusUser)) return;
+    const seen = lastSeen[focusUser];
+    if (seen && !friendUpOver(seen) && !players.some((p) => p.id === focusUser)) return;
+    userFocused.current = true;
+    if (!elsewhere) onUserGone(focusUser);
+  }, [focusUser, onUserGone, peopleIn, ranked, lastSeen, players, elsewhere]);
   // Opened on a hit (?hit=…): its card comes up once it is in.
   const hitFocused = useRef(false);
   useEffect(() => {
@@ -726,8 +760,10 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
     selectHit(focusHit);
   }, [focusHit, hits, selectHit]);
 
-  // Your pin: only where you last shared your location (or where the phone says you are now).
-  const mePos = where;
+  // Your pin: only where you last shared your location (or where the phone says you are now). Up to hit with a phone that
+  // only knows about where you are: where friends see it, somewhere in that area, and at no court (sweep Dec 30).
+  const meRough = !!mine && isRoughSpot(mine) && (!where || !!detectedCoords?.rough);
+  const mePos = useMemo(() => (meRough ? positionFor(me, mine) : where), [meRough, me, mine, where]);
 
   // The still card in Find Players shows the town you are in when location is
   // on (see `live`), else the city on your profile. Never a guess. No city, no map.
@@ -783,13 +819,15 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
    * tell nobody anything), those whose names read as public (a park, a rec
    * centre, a school) first, then the rest, nearest first within each. Only
    * a town with no named court at all lists unnamed ones, told apart by how far.
+   * None while where you are isn't known: nothing is near a stand-in (`measured`).
    */
   const nearestCourts = useMemo<CourtRow[]>(() => {
-    const rows = courtRows(courts.filter((c) => !isClosedCourt(c)), home).filter((r) => r.miles <= IN_TOWN_MILES);
+    if (!measured) return [];
+    const rows = courtRows(courts.filter((c) => !isClosedCourt(c)), measured).filter((r) => r.miles <= IN_TOWN_MILES);
     const named = rows.filter((r) => r.c.name !== 'Tennis courts');
     const pool = named.length ? named : rows;
     return [...pool.filter((r) => looksPublic(r.c.name)), ...pool.filter((r) => !looksPublic(r.c.name))].slice(0, 3);
-  }, [courts, home]);
+  }, [courts, measured]);
   // The hits near you: measured from the same spot as the Open hits list
   // under the card (measureFrom: where you are, else your profile's city;
   // never the card's centre), so "2 open hits nearby" agrees with the list.
@@ -820,7 +858,7 @@ export function useMapModel(me: User, players: User[], fix?: LatLng | null, focu
   const cardHits = useMemo(() => (cardFrom ? hits.filter((h) => milesBetween(cardFrom, h.at) <= NEAR_HIT_MILES) : []), [cardFrom, hits]);
   const cardFlags = useMemo(() => cardHits.slice(0, CARD_FLAGS), [cardHits]);
   return {
-    home, homeKnown, homeView, mePos, city, cityName, cityPending, cityExact, inCity, start, ranked, inTown, filter, setFilter, query, setQuery, shown, tray, nearTown, selected, select, loadPlayersIn,
+    home, homeKnown, measured, homeView, mePos, meRough, city, cityName, cityPending, cityExact, inCity, start, ranked, inTown, filter, setFilter, query, setQuery, shown, tray, nearTown, selected, select, loadPlayersIn,
     place, pickPlace, clearPlace, placeSearch, placeRows: placeCourts.rows, placeLoading: placeCourts.loading, placeFailed: placeCourts.failed, retryPlace: placeCourts.retry,
     courtsOn, toggleCourts, courts: card && !full ? [] : pins, courtPool: courts, courtsAt, ringed, ringFor, courtsLoading, loadCourts, loadRings, selectedCourt, selectCourt,
     cardCourts, cardRinged, cardHits, cardFlags, cardFromYou, courtResults, searchPeople, pickCourt, hits, listHits, selectedHit, selectHit, nearestCourts, courtsComing,

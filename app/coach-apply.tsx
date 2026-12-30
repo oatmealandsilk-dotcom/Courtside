@@ -20,6 +20,7 @@ import { ApplicationStatus } from '@/components/ApplicationStatus';
 import { useApp } from '@/store/AppContext';
 import type { CoachSpecialty, ID, User } from '@/data/types';
 import * as haptics from '@/lib/haptics';
+import { looksEmpty } from '@/lib/looksEmpty';
 import { colors, radius, spacing, typography } from '@/theme';
 import { withWebReach } from '@/components/WebHitSlop';
 import { asLink, isUstaLink, isUtrLink } from '@/features/players/ratingProof';
@@ -156,7 +157,7 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
   const problems = (page: number): Record<string, string> => {
     const p: Record<string, string> = {};
     if (page === 0) {
-      if (fullName.trim().length < 3) p.fullName = 'Your full name, as on your ID.';
+      if (looksEmpty(fullName) || fullName.trim().length < 3) p.fullName = 'Your full name, as on your ID.';
       if (!/^\S+@\S+\.\S+$/.test(email.trim())) p.email = 'An email we can reach you at.';
       if (phone.replace(/\D/g, '').length < 7) p.phone = 'A phone number, in case we need to call.';
     }

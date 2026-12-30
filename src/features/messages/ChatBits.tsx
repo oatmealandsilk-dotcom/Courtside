@@ -50,7 +50,7 @@ export function quoteWords(m: Message, post?: SharedPost): string {
   if (m.kind === 'voice') return 'Voice message';
   // Named for what it is, as its card in the chat is; "Post" while it is not loaded here.
   if (m.kind === 'post') return post ? postWord(post) : 'Post';
-  if (m.kind === 'question') return 'Discussion';
+  if (m.kind === 'question') return 'Thread';
   if (m.kind === 'profile') return 'Profile';
   if (m.kind === 'hit-request') return 'Hit';
   // Words (a link reads as its title).

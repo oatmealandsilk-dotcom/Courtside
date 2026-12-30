@@ -9,6 +9,7 @@ import { useActions, useMyId } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, radius, spacing, typography } from '@/theme';
 import { useReducedMotion } from '@/lib/useReducedMotion';
+import { pollShares } from '@/lib/pollShares';
 import { useAhead } from '@/lib/useAhead';
 import { useIsGuest } from '@/features/guest/guestStatus';
 import { CountUp } from '@/components/session/CountUp';
@@ -69,13 +70,14 @@ export function PollView({ question, compact = false }: { question: Question; co
   const lastTap = useRef<{ option: number; at: number } | null>(null);
   if (!poll) return null;
   const total = poll.counts.reduce((a, b) => a + b, 0);
+  const shares = pollShares(poll.options.map((_, i) => poll.counts[i] ?? 0));
   // Taking your vote back: the percentages stay up from the tap itself (closing starts a moment later, once drawn),
   // so they count down to 0 with the bars instead of all showing 0 at once.
   const results = voted || closing || wasVoted.current;
   return (
     <View style={styles.wrap}>
       {poll.options.map((option, i) => {
-        const share = total ? Math.round((poll.counts[i] ?? 0) / total * 100) : 0;
+        const share = shares[i];
         const mine = poll.myVote === i;
         return (
           <Press
@@ -94,7 +96,7 @@ export function PollView({ question, compact = false }: { question: Question; co
             style={[styles.option, compact && styles.optionCompact]}
           >
             <Bar share={voted ? share : 0} mine={mine} index={i} />
-            <Text style={[styles.label, mine && styles.labelMine]} numberOfLines={2}>{option}</Text>
+            <View style={styles.labelRoom}><Text style={[styles.label, mine && styles.labelMine]} numberOfLines={2}>{option}</Text></View>
             {mine ? <Tick pop={settled.current} /> : null}
             {results ? <Share share={voted ? share : 0} mine={mine} index={i} still={!settled.current} /> : null}
           </Press>
@@ -174,7 +176,9 @@ const styleDefinitions = StyleSheet.create({
   optionCompact: { minHeight: 40 },
   fill: { position: 'absolute', left: 0, top: 0, bottom: 0, width: '100%', transformOrigin: 'left', backgroundColor: colors.surfaceAlt },
   fillMine: { backgroundColor: colors.brandDim },
-  label: { flex: 1, ...typography.body, fontSize: 15, color: colors.text, paddingVertical: 10 },
+  // The room above and below is a box's, not the words' own: a browser drew the top of a third line into it.
+  labelRoom: { flex: 1, paddingVertical: 10 },
+  label: { ...typography.body, fontSize: 15, color: colors.text },
   labelMine: { ...font('600'), color: colors.text },
   shareWrap: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', minWidth: 36 },
   share: { ...typography.smallStrong, color: colors.textMuted, fontVariant: ['tabular-nums'] },

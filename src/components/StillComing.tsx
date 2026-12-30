@@ -58,7 +58,7 @@ export function AccountAway() {
   return (
     <View ref={cover} accessibilityViewIsModal style={[StyleSheet.absoluteFill, styles.over, { backgroundColor: colors.bg }]}>
       <StillComing />
-      {failed || long ? <View style={styles.out}><TextAction label="Log out" onPress={() => leaveGently(() => { leaveOnPurpose('/sign-in'); actions.signOut(); router.replace('/sign-in'); })} /></View> : null}
+      {failed || long ? <View style={styles.out}><TextAction label="Log out" onPress={() => leaveGently(() => { leaveOnPurpose('/sign-in'); actions.signOut(); router.replace('/sign-in'); }, actions.loginOff)} /></View> : null}
     </View>
   );
 }

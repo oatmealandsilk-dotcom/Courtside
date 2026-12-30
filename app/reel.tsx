@@ -11,7 +11,7 @@ import { keepReelIds, markReelClosed, markReelOpen, onClipCovered, onClipFirstFr
 import { EDGE, MOVE_IN_PARAM, MoveInEdge, useMoveInSteady } from '@/features/motion/moveIn';
 import { PageSwipeBack } from '@/components/PageSwipeBack';
 import { goBack } from '@/lib/goBack';
-import { cropLayer, wideBoxIn } from '@/lib/crop';
+import { cropLayer, WIDE_SHAPE, wideBoxIn } from '@/lib/crop';
 import { SIM_DRIVER, simLog } from '@/lib/simDriver';
 import { useTheme } from '@/theme/ThemeProvider';
 import { useApp } from '@/store/AppContext';
@@ -139,7 +139,7 @@ function Bridge({ bridge }: { bridge: ReelBridge }) {
       : null;
   return (
     <Animated.View pointerEvents="none" exiting={BRIDGE_OUT} style={[StyleSheet.absoluteFill, styles.ground]}>
-      <View style={bridge.boxed ? wideBoxIn({ w: width, h: height }) : StyleSheet.absoluteFill}><View style={cropLayer(bridge.crop)}>{picture}</View></View>
+      <View style={bridge.boxed ? wideBoxIn({ w: width, h: height }) : StyleSheet.absoluteFill}><View style={cropLayer(bridge.crop, bridge.boxed ? WIDE_SHAPE : width / height)}>{picture}</View></View>
     </Animated.View>
   );
 }

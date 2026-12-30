@@ -8,6 +8,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { NOW_CARD_W, NOW_PAD, NowCardBody, NowHeldBody } from '@/components/place/CourtCardNow';
 import { PEEK_CARD_W, PeekCardBody, PeekHeldBody, peekFrame, useCourtPicturesGo } from '@/components/place/CourtsNearPeek';
 import { hitShort } from '@/features/hits/format';
+import { useHitsClock } from '@/features/hits/useHitsClock';
 import { canSeeHitAt, hitsAtCourt, openHits } from '@/features/hits/visible';
 import { countLabel, sameCourt } from '@/features/places/court';
 import { labelOf, looksPublic } from '@/features/places/courtName';
@@ -142,6 +143,7 @@ export function CourtsNear({ center, revealOrder, foldGap = 0, pictures = true }
     return mine.size ? near.rows.filter((r) => !mine.has(r.c.id)) : near.rows;
   }, [near.rows, followedCourts]);
   // What each card says about its court: the soonest open hit you may see there, and the posts its page would show.
+  const hitsClock = useHitsClock(hitRequests);
   const badges = useMemo(() => {
     const usersById = new Map(users.map((u) => [u.id, u]));
     const hits = openHits(hitRequests, { blockedIds, mutedIds }).filter((h) => canSeeHitAt(h, { usersById, followingIds, currentUserId, seeing }));
@@ -153,7 +155,7 @@ export function CourtsNear({ center, revealOrder, foldGap = 0, pictures = true }
       const here = tagged.filter((p) => sameCourt(p.court!, c));
       return [c.id, { hit: next ? hitShort(next.startsAt).replace(/^Tomorrow/, 'Tmrw') : null, posts: here.length ? countLabel(here, false) : null }];
     }));
-  }, [rows, hitRequests, posts, users, followingIds, currentUserId, blockedIds, mutedIds, seeing, shownAtCourt]);
+  }, [rows, hitRequests, posts, users, followingIds, currentUserId, blockedIds, mutedIds, seeing, shownAtCourt, hitsClock]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Nothing known about here yet: the strip's own shape holds its place, quietly, so nothing below
   // it moves when the courts come (Oct 21). Once the answer is in and there are none, it folds shut,

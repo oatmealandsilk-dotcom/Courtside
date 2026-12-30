@@ -15,6 +15,7 @@ import { usePostsOf } from '@/features/posts/useLoads';
 import { shareCard, warmShareCard } from '@/features/share/shareCard';
 import { stageSize } from '@/features/share/storyImage';
 import { wrappedYear, yearInTennis } from '@/features/wrapped/yearInTennis';
+import { tileCropLayer } from '@/lib/crop';
 import { compactNumber } from '@/lib/format';
 import { goBack } from '@/lib/goBack';
 import { useLightStatusWhileFocused } from '@/lib/statusBarStyle';
@@ -101,7 +102,7 @@ export default function Wrapped() {
           <View style={styles.topWrap}>
             <Text style={styles.eyebrow}>{shot ? 'Your most-liked shot' : 'Your most-liked post'}</Text>
             <View style={styles.print}>
-              <Image source={{ uri: cover }} style={styles.printImage} resizeMode="cover" />
+              <View style={styles.printImage}><Image source={{ uri: cover }} style={tileCropLayer(post, 220 / 290)} resizeMode="cover" /></View>
               <View style={styles.likePill}><Ionicons name="heart" size={15} color="white" /><Text style={styles.likePillText}>{post.likedBy.length}</Text></View>
             </View>
             {post.body ? <Text style={styles.printCaption} numberOfLines={2}>{post.body}</Text> : null}
@@ -250,7 +251,7 @@ const styles = StyleSheet.create({
   likeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10, alignSelf: 'flex-start', paddingHorizontal: 16, height: 42, borderRadius: 21, backgroundColor: 'rgba(255,255,255,0.14)' },
   likeRowText: { fontFamily: fontFamily.semibold, fontWeight: '600', fontSize: 17, color: 'white' },
   print: { marginTop: 8, alignSelf: 'flex-start', padding: 7, borderRadius: corner(22), backgroundColor: 'white', transform: [{ rotate: '-3deg' }], boxShadow: '0px 18px 40px rgba(0, 0, 0, 0.45)' },
-  printImage: { width: 220, height: 290, borderRadius: corner(16), backgroundColor: 'rgba(0,0,0,0.2)' },
+  printImage: { width: 220, height: 290, borderRadius: corner(16), overflow: 'hidden', backgroundColor: 'rgba(0,0,0,0.2)' },
   likePill: { position: 'absolute', right: -14, bottom: 22, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, height: 38, borderRadius: 19, backgroundColor: brand.clay, boxShadow: '0px 6px 16px rgba(0, 0, 0, 0.35)' },
   likePillText: { fontFamily: fontFamily.bold, fontWeight: '700', fontSize: 17, color: 'white', fontVariant: ['tabular-nums'] },
   printCaption: { fontFamily: fontFamily.medium, fontWeight: '500', fontSize: 17, lineHeight: 24, color: 'rgba(255,255,255,0.8)', marginTop: 10 },

@@ -19,10 +19,11 @@ import { appleHealthAvailable, inExpoGo } from '@/features/health/appleHealth';
 import { FoodSection } from '@/features/health/FoodSection';
 import { HealthNumbers } from '@/features/health/HealthNumbers';
 import { alertsAllowed } from '@/features/health/workoutWatch';
-import { isDemo } from '@/features/activity/flags';
+import { isDemo, knownTennisFlags } from '@/features/activity/flags';
 import { useTennisFlags } from '@/features/activity/useTennisFlags';
 import { WHOOP_WORKOUTS_ASK, WORKOUTS_ASK, askWithSharing } from '@/features/activity/workouts';
 import { consentLine, onConnect, savesOnConnect, shownTo } from '@/features/activity/autoLogSharing';
+import { trackerPostsGo } from '@/features/activity/autoPostsGo';
 import { isTracker, useTrackerStatus } from '@/features/activity/trackers';
 import { WATCH_TIP, useWatchTip } from '@/features/activity/watchTip';
 import { WORKOUT_STEPS, WORKOUT_WATCH, reconnectLine, useHealthPageHelp } from '@/features/activity/trackerHelp';
@@ -246,19 +247,21 @@ export default function Health() {
   const askWhoop = () => confirm({ ...askWithSharing(WHOOP_WORKOUTS_ASK, sharingWhoop), confirmLabel: 'Turn on', onConfirm: () => run('whoop', 'workouts', true) });
 
   // Once WHOOP's switch is on, disconnecting it also removes what it sent (the server does), so ask first.
-  // Fitbit, Oura and Polar always remove their tennis sessions on disconnect.
+  // Fitbit, Oura and Polar always remove their tennis sessions on disconnect. The posts made of the sessions that logged
+  // themselves go with them, and the question says how many (autoPostsGo).
   const disconnect = (provider: Integration['provider']) => (isTracker(provider)
     ? confirm({
       title: `Disconnect ${integrations.find((i) => i.provider === provider)?.label ?? 'this tracker'}?`,
-      message: 'Its tennis sessions are removed from CourtSide. Sessions you already logged stay.',
+      message: `Its tennis sessions are removed from CourtSide. Sessions you already logged stay.${trackerPostsGo(provider)}`,
       confirmLabel: 'Disconnect',
       destructive: true,
       onConfirm: () => run(provider, 'toggle'),
     })
-    : provider === 'whoop' && (flags.whoop || flags.workoutsWhoop)
+    : provider === 'whoop'
     ? confirm({
       title: 'Disconnect WHOOP?',
-      message: `Its numbers and ${integrations.find((i) => i.provider === 'whoop')?.readsAllWorkouts && flags.workoutsWhoop ? 'workouts' : 'tennis sessions'} are removed from CourtSide. Connecting again brings back only the last week.`,
+      // With its switches off the server keeps the numbers it has; not heard about them yet, it says what may go (sweep Dec 30: it asked nothing then).
+      message: !(flags.whoop || flags.workoutsWhoop) ? `Nothing new comes from it until you connect it again. The numbers it already sent ${knownTennisFlags(app.currentUserId) ? 'stay' : 'may be removed'}.` : `Its numbers and ${integrations.find((i) => i.provider === 'whoop')?.readsAllWorkouts && flags.workoutsWhoop ? 'workouts' : 'tennis sessions'} are removed from CourtSide. Connecting again brings back only the last week.${trackerPostsGo('whoop')}`,
       confirmLabel: 'Disconnect',
       destructive: true,
       onConfirm: () => run('whoop', 'toggle'),
@@ -305,7 +308,12 @@ export default function Health() {
         {i.connected ? (
           // Connected: one line that says it works. Its buttons wait under it, a tap away.
           <Pressable accessibilityRole="button" accessibilityState={{ expanded: unfolded }} accessibilityLabel={`${name}. ${state}. ${unfolded ? 'Hide' : 'Show'} its options`}
-            onPress={() => { haptics.tap(); setOpenRow(unfolded ? null : i.provider); }} style={({ pressed }) => [styles.row, pressed && styles.pressedDim]}>
+            onPress={() => {
+              haptics.tap();
+              setOpenRow(unfolded ? null : i.provider);
+              // Disconnect is in there: all your posts, so its question can count the ones that would go with it.
+              if (!unfolded && currentUserId && (i.provider === 'whoop' || isTracker(i.provider))) void actions.loadPostsOf(currentUserId);
+            }} style={({ pressed }) => [styles.row, pressed && styles.pressedDim]}>
             {icon}
             <View style={styles.words}>
               <Text style={styles.name}>{name}</Text>

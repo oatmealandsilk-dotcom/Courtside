@@ -4,6 +4,7 @@ import type { Post } from '@/data/types';
 import { notePlayRefused } from '@/features/feed/clipsPlay';
 import { forgetHeld, holdUntilBack, pageAway } from '@/features/feed/pauseWhenHidden';
 import { setSoundMuted, useCardSoundMuted } from '@/features/feed/sound';
+import { cardCropCss } from '@/lib/crop';
 import { noteClipLoad } from '@/lib/netSpeed';
 import { useIsFocusedNow } from '@/lib/useIsFocused';
 
@@ -16,8 +17,8 @@ const NEAR_S = 0.05;
  * silent if it was posted without sound, and while it is not the one playing). A browser that will not start it with
  * sound (no tap on the page yet, as every browser asks) starts it silent and turns the switch off, as Instagram's
  * website does, so the speaker shows it is off until it is tapped. It fills the card exactly as the
- * still does (cover, from the middle), and see-through until its first kept frame is drawn, so the still simply starts
- * to move. The list makes it only for the card that plays (`live`) and the one after it (`ahead`: waiting on its first
+ * still does (cover, from the middle, with its author's crop), and see-through until its first kept frame is drawn, so the
+ * still simply starts to move. The list makes it only for the card that plays (`live`) and the one after it (`ahead`: waiting on its first
  * frame, unseen), and takes it away once it is neither (ActivitiesList's chooser); it is emptied then, or it would go on
  * downloading. It starts from the first kept frame, so it never jumps from the still; held still by its list (a page over
  * it, another section: neither of the two), it stays on the frame it stands on and carries on from there. One the browser
@@ -168,7 +169,7 @@ export function WebCardClip({ post, live: chosen, ahead, onShown, onFailed }: { 
       disableRemotePlayback
       aria-hidden
       tabIndex={-1}
-      style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', pointerEvents: 'none', opacity: up ? 1 : 0 }}
+      style={{ ...cardCropCss(post), objectFit: 'cover', pointerEvents: 'none', opacity: up ? 1 : 0 }}
     />
   );
 }

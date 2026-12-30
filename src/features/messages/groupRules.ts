@@ -1,4 +1,5 @@
 import { dayThen, tightTimes } from '@/lib/format';
+import { handlesIn } from '@/lib/mentions';
 import type { Conversation, FeedGroup, HitRequest, ID, Message, Post, User } from '@/data/types';
 import { postWord } from '@/features/posts/postWord';
 import { readAskWhen } from '@/features/messages/askWhen';
@@ -56,11 +57,11 @@ export function isMutedFor(c: Conversation, m: Message, myHandle: string | undef
   if (!isMuted(c)) return false;
   if (!myHandle) return true;
   const mine = myHandle.toLowerCase();
-  return ![...m.body.matchAll(/@([A-Za-z0-9_]{2,24})/g)].some((hit) => hit[1].toLowerCase() === mine);
+  return !handlesIn(m.body).includes(mine);
 }
 
 /**
- * What a message was, in a few words: its own words, or "Sent a court",
+ * What a message was, in a few words: its own words, or "Sent a court: Pullen Park",
  * "Sent a voice message", "Sent 3 photos" for the kinds with none. The
  * inbox's second line and the message banner both say it this way (and the
  * phone alert, from migration 61, in the same words).
@@ -68,11 +69,12 @@ export function isMutedFor(c: Conversation, m: Message, myHandle: string | undef
 export function messageSummary(m?: Message, post?: Pick<Post, 'kind' | 'videoUrl' | 'imageUrl' | 'imageUrls' | 'session'>): string {
   if (!m) return 'Say hello';
   if (m.kind === 'photo') return photoWords(m.photos?.length ?? 1);
-  if (m.kind === 'court') return 'Sent a court';
+  if (m.kind === 'court') return m.place?.name ? `Sent a court: ${m.place.name}` : 'Sent a court';
   // A shared post, named for what it is (postWord): "Sent a clip" only for a clip; one not loaded here is "a post".
   if (m.kind === 'post') return `Sent a ${(post ? postWord(post) : 'Post').toLowerCase()}`;
-  if (m.kind === 'question') return 'Sent a discussion';
-  if (m.kind === 'profile') return 'Shared a profile';
+  // The app's word for one ("Discussions" is the whole section), and the phone alert's.
+  if (m.kind === 'question') return 'Sent a thread';
+  if (m.kind === 'profile') return 'Sent a profile';
   if (m.kind === 'voice') return 'Sent a voice message';
   if (m.kind === 'hit-request') return 'Sent a hit';
   // A group invite's words carry its link: the inbox says what it is instead.
@@ -81,7 +83,7 @@ export function messageSummary(m?: Message, post?: Pick<Post, 'kind' | 'videoUrl
   if (m.kind === 'text' && readAskWhen(m.body)) return 'When works? Tap to vote';
   // A message that is only a link reads as what it links to ("Sliding on clay…"), never as its address.
   const link = m.kind === 'text' ? cardOnlyLink(m.body) : null;
-  if (link && profileInLink(link.url)) return 'Shared a profile';
+  if (link && profileInLink(link.url)) return 'Sent a profile';
   if (link) return knownLinkTitle(link.url) ?? 'Sent a link';
   return m.body || 'Say hello';
 }
@@ -215,6 +217,12 @@ export function groupLockNote(whos: Named[], pickedAlready = false): string {
   }
   return `${nameList(whos.map((w) => w.label))} can only be added to a group by people they follow.${pickedAlready ? ' Take them out to carry on.' : ''}`;
 }
+
+/**
+ * A group's own chat (migration 287) takes only people in the group, and a teen in it joins the chat by their own tap: true
+ * of both, and never which. Without a name: "Some of them…".
+ */
+export const groupChatOnlyNote = (who?: Named) => `${who ? who.label : 'Some of them'} can only join this chat from the group’s page.`;
 
 /** The others in a chat, as people. */
 export const othersIn = (c: Conversation, users: User[], me: ID | null) =>

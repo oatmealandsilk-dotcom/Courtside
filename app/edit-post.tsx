@@ -21,6 +21,7 @@ import { TagPlayers } from '@/components/TagPlayers';
 import { EditPhotos } from '@/features/posts/EditPhotos';
 import { clearUnsavedEdit, peekUnsavedEdit } from '@/features/posts/unsavedEdit';
 import { hasMedia, hasMoreThanMedia } from '@/features/posts/postMedia';
+import { refusedAsTyped } from '@/features/hiddenWords/refusedAsTyped';
 import { Button, EmptyState, Field, Toggle } from '@/components/ui';
 import { canBeFeatured } from '@/features/compose/featuring';
 import { confirm } from '@/lib/confirm';
@@ -29,7 +30,7 @@ import { KeyboardScrollContext, useFormKeyboard } from '@/lib/keyboardScroll';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { colors, spacing, typography } from '@/theme';
-import { goBack } from '@/lib/goBack';
+import { goBack, pageInFront, useOnceInFront, useTabLeave } from '@/lib/goBack';
 import { webHitArea } from '@/lib/webHitArea';
 
 /**
@@ -165,34 +166,51 @@ export default function EditPost() {
   const canSave = filled && mine && dirty && (isQuestion ? title.trim().length >= 3 : !emptied);
   // A quick second tap on Save would ask twice.
   const [checking, setChecking] = useState(false);
+  // The boxes once the words have been looked at, not as they were at the tap: a typo put right meanwhile was dropped (sweep Dec 29).
+  const boxes = useRef({ words: [] as string[], can: false, write: () => {} });
+  boxes.current = {
+    words: isQuestion ? [title, body] : [postBody, location],
+    can: filled && mine && (isQuestion ? title.trim().length >= 3 : !emptied),
+    write: () => {
+      if (post) actions.editPost(post.id, { body: postBody, taggedUserIds: tagged, location: placeOk ? location : '', court: courtOk ? court : null, ...(health && available.length ? { share: chosenShare(health, available) } : {}), ...(featurable ? { featureOk: feature } : {}) });
+      if (question) actions.editQuestion(question.id, { title: title.trim(), body: body.trim() });
+    },
+  };
+  // The place picker opened over it while the words were being looked at: this Save waits for what is picked there, and goes
+  // with it. It closed the picker in its place, and the place was lost (sweep Dec 30).
+  const saveOnceBack = useOnceInFront(() => save());
   const save = () => {
     if (!canSave || checking) return;
     setChecking(true);
     // Words CourtSide refuses (migration 117) are said here, and the sheet
     // stays open with what you wrote, to change and save again.
-    void actions.wordsRefused(isQuestion ? [title, body] : [postBody, location]).then((refused) => {
+    void refusedAsTyped(actions.wordsRefused, () => boxes.current.words).then((refused) => {
       setChecking(false);
+      if (pageInFront()?.path === '/pick-location') { saveOnceBack(); return; }
       if (refused) {
         haptics.reject();
         showToast({ title: 'Not saved', body: 'It has words that break CourtSide’s rules. Change them and save again.', icon: 'alert-circle-outline', long: true });
         return;
       }
-      if (post) actions.editPost(post.id, { body: postBody, taggedUserIds: tagged, location: placeOk ? location : '', court: courtOk ? court : null, ...(health && available.length ? { share: chosenShare(health, available) } : {}), ...(featurable ? { featureOk: feature } : {}) });
-      if (question) actions.editQuestion(question.id, { title: title.trim(), body: body.trim() });
+      // Emptied meanwhile: it stays open, with Save greyed.
+      if (!boxes.current.can) return;
+      boxes.current.write();
       setCloseSignal((n) => n + 1);
     });
   };
 
   // Closing with something changed (the ×, a drag down, a tap outside, Escape, Android's Back) asks first, as a group's page does.
   const dismiss = () => setCloseSignal((n) => n + 1);
-  const mayClose = (): boolean => {
+  const mayClose = (then: () => void = dismiss): boolean => {
     if (checking) return false;
-    if (!filled || !mine || !dirty) return true;
-    confirm({ title: 'Discard your changes?', message: `Your changes to this ${isQuestion ? 'thread' : post?.kind === 'clip' ? 'clip' : 'post'} won’t be saved.`, confirmLabel: 'Discard', cancelLabel: 'Keep editing', destructive: true, onConfirm: dismiss });
+    if (closeSignal || !filled || !mine || !dirty) return true;
+    confirm({ title: 'Discard your changes?', message: `Your changes to this ${isQuestion ? 'thread' : post?.kind === 'clip' ? 'clip' : 'post'} won’t be saved.`, confirmLabel: 'Discard', cancelLabel: 'Keep editing', destructive: true, onConfirm: then });
     return false;
   };
   const guard = useRef(mayClose);
   guard.current = mayClose;
+  // A click on a tab in the side menu (a computer) asks the same, and Discard goes on to that tab (useTabLeave).
+  useTabLeave((go) => !guard.current(go));
 
   return (
     <DragSheet fitContent active={focused}

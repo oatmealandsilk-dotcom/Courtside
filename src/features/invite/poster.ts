@@ -1,5 +1,6 @@
 import { lightColors as c } from '@/theme';
 import { qrPath } from './qr';
+import { cutWords } from '@/lib/cutWords';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch] ?? ch);
 
@@ -17,7 +18,7 @@ const COURT = `<svg class="court" viewBox="-1 -1 80 38" aria-hidden="true"><g fi
  */
 export function posterHtml({ club, link }: { club: string; link: string }): string {
   const qr = qrPath(link);
-  const name = club.trim().slice(0, 60);
+  const name = cutWords(club.trim(), 60);
   const place = esc(name);
   // A long club name steps the headline down so it still fits in three lines.
   const headline = name.length <= 16 ? 10 : name.length <= 26 ? 8.6 : name.length <= 40 ? 7.2 : 6;

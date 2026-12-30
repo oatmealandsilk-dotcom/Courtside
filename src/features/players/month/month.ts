@@ -227,14 +227,13 @@ export function postsBySession(posts: Post[], me: ID | null): (s: Pick<PracticeS
   return (s) => ({ post: find(own, s), auto: find(auto, s) });
 }
 
-/** The day's photo: the look's own match first (the later of two), then whatever else on it has one. */
-export function photoOfDay(d: DayThings | undefined, postFor: (s: PracticeSession) => Post | undefined): string | undefined {
+/** The post with the day's photo (pictureOf): the look's own match first (the later of two), then whatever else on it has one. */
+export function photoOfDay(d: DayThings | undefined, postFor: (s: PracticeSession) => Post | undefined): Post | undefined {
   if (!d) return undefined;
   const told = d.sessions.find((s) => s.kind === 'match' && s.won !== undefined && s.ended?.how !== 'stopped');
   for (const s of told ? [told, ...d.sessions.filter((x) => x !== told)] : d.sessions) {
     const post = postFor(s);
-    const uri = post ? pictureOf(post) : undefined;
-    if (uri) return uri;
+    if (post && pictureOf(post)) return post;
   }
   return undefined;
 }

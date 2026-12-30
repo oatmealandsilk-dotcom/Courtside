@@ -13,6 +13,7 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { spokenKind } from '@/features/posts/postWord';
+import { tileCropLayer } from '@/lib/crop';
 
 /**
  * One post as a grid tile, the way a profile shows them: its cover picture
@@ -64,7 +65,7 @@ export function PostTile({ post, width, height, onPress, label, words }: {
           <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={5} style={styles.text}>{post.body}</Text>
         </View>
       )}
-      {picture ? <TileCover accessibilityIgnoresInvertColors uri={picture} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={post.id} transition={120} /> : null}
+      {picture ? <TileCover accessibilityIgnoresInvertColors uri={picture} style={tileCropLayer(post, width / height)} contentFit="cover" recyclingKey={post.id} transition={120} /> : null}
       {/* White on a picture; on a tile of words (a clip with no cover yet) white was lost, so there it is the words' ink (and a view count brings its own mark). */}
       {clip && (picture || !post.views) ? <Ionicons name="play" size={14} color={picture ? '#FFFFFF' : colors.textMuted} style={picture ? styles.play : styles.playOnWords} /> : null}
       {/* Several photos: the stacked mark, where a clip has its play mark. */}

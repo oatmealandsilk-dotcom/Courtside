@@ -146,6 +146,33 @@ export async function cameByLink(me: string): Promise<boolean> {
   return (await AsyncStorage.getItem(USED_KEY).catch(() => null)) === me;
 }
 
+/*
+ * A friend's name typed in setup ("Invited by someone?"), kept until the server has answered about it. It is the answer of
+ * the account that typed it, not of whoever joins here next, as a link's is: kept apart from that, with whose it is.
+ */
+const TYPED_KEY = 'courtside-ref-typed';
+
+/** Typed by `me`. One at a time: with nothing that could be a name in it, none is kept. */
+export async function rememberTyped(me: string, typed: string): Promise<void> {
+  const clean = handleFromText(typed);
+  if (/^[a-z0-9_]{2,24}$/.test(clean) || isWaitlistCode(clean)) await put(TYPED_KEY, JSON.stringify({ me, handle: clean }));
+  else await take(TYPED_KEY);
+}
+
+/** The name `me` typed that is still to be answered; null with none, or with another account's. */
+export async function peekTyped(me: string): Promise<string | null> {
+  try {
+    const raw = Platform.OS === 'web' ? localStorage.getItem(TYPED_KEY) : await AsyncStorage.getItem(TYPED_KEY);
+    const kept = JSON.parse(raw ?? 'null') as { me: string; handle: string } | null;
+    return kept?.me === me && typeof kept.handle === 'string' ? kept.handle : null;
+  } catch { return null; }
+}
+
+/** Answered: `me`'s is done with. With nobody named (a log out), whatever is kept goes. */
+export async function forgetTyped(me?: string): Promise<void> {
+  if (!me || (await peekTyped(me))) await take(TYPED_KEY);
+}
+
 /** The court an invite carried, once, for the first page after joining. */
 export async function takeInviteCourt(): Promise<InviteCourt | null> {
   const raw = await take(COURT_KEY);
@@ -237,6 +264,19 @@ export function peekShareTarget(): ShareTarget | null {
     try { pendingTarget = fresh(localStorage.getItem(TARGET_KEY)); } catch { pendingTarget = null; }
   }
   return pendingTarget ?? null;
+}
+
+/**
+ * Whether a kept link that joins something is waiting: the hit an "I'm in" was tapped on, or this very page kept on the way to
+ * signing up ("Take my spot" on a group's link puts them in it once they are in). It is kept for every tab of a browser, so
+ * it is read from there: this tab may have looked before another one kept it.
+ */
+export function joiningLinkWaits(pathname: string): boolean {
+  let kept: ShareTarget | null = null;
+  if (Platform.OS === 'web') { try { kept = fresh(localStorage.getItem(TARGET_KEY)); } catch { /* Nothing kept there: what this tab knows. */ } }
+  const target = kept ?? peekShareTarget();
+  const page = (href: string) => href.split(/[?#]/)[0].replace(/\/+$/, '');
+  return !!target && (!!target.joinHit || (!target.opened && page(target.href) === page(pathname)));
 }
 
 /** The shared thing to open now, once. */

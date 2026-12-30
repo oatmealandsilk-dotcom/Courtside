@@ -32,7 +32,7 @@ import { shownStreak } from '@/features/practice/streakFlame';
 import { useApp } from '@/store/AppContext';
 import { openGridTile } from '@/features/posts/openTile';
 import { isClipPost, taggedPosts } from '@/features/posts/personPosts';
-import { usePostsOf } from '@/features/posts/useLoads';
+import { usePostsOf, useSavedPosts } from '@/features/posts/useLoads';
 import { InboxButton, NotificationButton, UnreadBadge } from '@/components/InboxButton';
 import { ROUND, ROUND_GAP, TopRoundIcon } from '@/features/topBar/TopBar';
 import { useTopBarSlim } from '@/features/topBar/topBarLook';
@@ -73,6 +73,7 @@ import { Press } from '@/components/Press';
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { CleanGreen, OldCardFill, WashBand } from '@/components/tennis/makeover/SoftWash';
 import { useMerch } from '@/features/merch/merch';
+import { tileCropLayer } from '@/lib/crop';
 
 /** Edit profile and Share stand a touch taller than other compact rows (owner, Oct 24). */
 const tallButton = { minHeight: buttonShape.profileHeight };
@@ -115,9 +116,12 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  // Your own posts, however far back they go: the grid and the counts are
  // yours entirely, not just whichever of them the feed happens to hold.
  const loads = usePostsOf(user?.id);
+ // And everything you saved, for the number on its row (savedCount, below).
+ const savedLoads = useSavedPosts();
  const { refresh } = actions;
  const { again } = loads;
- const pull = useCallback(() => { again(); return refresh(); }, [again, refresh]);
+ const { again: savedAgain } = savedLoads;
+ const pull = useCallback(() => { again(); savedAgain(); return refresh(); }, [again, savedAgain, refresh]);
  const { width: windowWidth, scale: pixelScale } = useWindowDimensions();
  // The first time a new player opens Profile on a phone, a tip at the paper plane (Oct 5: it was
  // the tutorial's last tip). Only on this tab, never a picture of it sliding in, never under the tutorial.
@@ -205,7 +209,13 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  // Nothing about an Instant while they are hidden, as on the page (features/stories/instantsSwitch).
  const instantsOn = useInstantsOn();
  const unseen = unseenCount(withoutInstantRows(notifications.filter(n => n.userId === currentUserId && !blockedIds.includes(n.actorId)), instantsOn), detectedActivities) + (welcome.unread ? 1 : 0);
- const savedCount = saved.postIds.length + saved.questionIds.length;
+ // As many as Saved lists, and no number until they are all here: the app opens knowing your saves only among the newest
+ // posts and threads, and that was the number (5 for 120, until Saved had been opened; sweep Dec 29).
+ const savedCount = useMemo(() => {
+   if (savedLoads.state !== 'done') return 0;
+   const kept = new Set([...saved.postIds, ...saved.questionIds]);
+   return posts.filter((p) => kept.has(p.id) && !p.removed).length + questions.filter((q) => kept.has(q.id) && !q.removed).length;
+ }, [savedLoads.state, saved, posts, questions]);
  const swipe = (direction: 1 | -1) => {
    const next = swipeDestination('/profile', tab, direction);
    if (!next) return;
@@ -227,13 +237,14 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  const content = (selected: string) => {
    if (!user) return null;
    // Pinned first, then newest.
-   const items = (selected === 'Tagged' ? tagged : own.filter(p => inSection(p, selected))).sort((a,b) => Number(!!b.pinned) - Number(!!a.pinned) || Date.parse(b.createdAt)-Date.parse(a.createdAt));
+   // (Tagged is newest first alone: a post is pinned to its author's own page, and one from June stood first in yours, sweep Dec 29.)
+   const items = (selected === 'Tagged' ? tagged : own.filter(p => inSection(p, selected))).sort((a,b) => (selected === 'Tagged' ? 0 : Number(!!b.pinned) - Number(!!a.pinned)) || Date.parse(b.createdAt)-Date.parse(a.createdAt));
    return <View style={{ minHeight: floor, backgroundColor: colors.bg }}>
      {/* Activity (Dec 28, owner): a list, a calendar or photos first, never this grid (components/profile/ActivityPane). */}
      {selected === 'Activity' ? (items.length ? <ActivityPane posts={items} hidden={blockedIds} onOpen={(p) => openGridTile(p, user.id, 'activity', items, user.id)}/> : loads.state === 'loading' ? <ActivityLoading/> : null)
      : <View style={[styles.grid, PROFILE_POLISH && styles.gridPolished]} onLayout={(e) => { const w = Math.floor(e.nativeEvent.layout.width); if (w > 0 && w !== gridW) setGridW(w); }}>{items.map((p, i) => <Press key={p.id} accessibilityRole="link" accessibilityLabel={`Open ${p.pinned && selected !== 'Tagged' ? 'pinned ' : ''}${spokenKind(p)}: ${p.body}`} onPress={() => openGridTile(p, user.id, selected === 'Clips' ? 'clips' : selected === 'Tagged' ? 'tagged' : 'own', items, user.id)} style={[styles.tile, PROFILE_POLISH ? [styles.tilePolished, gridTileStyle(i, tileW, tileH)] : { width: tileW, height: tileH }]}>
        <View style={[StyleSheet.absoluteFill, styles.tileBlank]}><Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={5} style={styles.tileText}>{p.body}</Text></View>
-       {p.thumbnailUrl ? <TileCover accessibilityIgnoresInvertColors uri={p.thumbnailUrl} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={p.id} transition={120}/> : p.session && hasSessionStats(p.session) && !p.imageUrl && !p.videoUrl ? <SessionTile session={p.session} width={tileW}/> : null}
+       {p.thumbnailUrl ? <TileCover accessibilityIgnoresInvertColors uri={p.thumbnailUrl} style={tileCropLayer(p)} contentFit="cover" recyclingKey={p.id} transition={120}/> : p.session && hasSessionStats(p.session) && !p.imageUrl && !p.videoUrl ? <SessionTile session={p.session} width={tileW}/> : null}
        {/* Several photos: the stacked mark, where a clip has its play mark. */}
        <CarouselMark post={p} inset={PROFILE_POLISH ? TILE_MARK_CENTRED : undefined}/>
        {/* White on a picture or a session tile; on the pale text tile, the muted ink, so it still shows. */}

@@ -5,7 +5,7 @@ import { Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions
 import { Press } from '@/components/Press';
 import { RisingSheet, SheetGrabber } from '@/components/RisingSheet';
 import { router, useLocalSearchParams } from 'expo-router';
-import { goBack, isChatOf, openOrReturn } from '@/lib/goBack';
+import { goBack, isChatOf, openOrReturn, useStillInFront } from '@/lib/goBack';
 import { requestSection } from '@/features/navigation/swipeOrder';
 import { goToTab } from '@/features/navigation/startTab';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -65,6 +65,7 @@ import { shownName } from '@/features/people/shownName';
 import { FOLLOW_SLOP, GRID_GAP, PROFILE_POLISH, TILE_MARK_CENTRED, TILE_VIEWS_INSET, gridTile, gridTileStyle } from '@/features/profile/profilePolish';
 import { spokenKind } from '@/features/posts/postWord';
 import { PAGE_TOP, SECTION_ROW, useSectionFloor } from '@/features/profile/sectionFloor';
+import { tileCropLayer } from '@/lib/crop';
 
 /** Follow, Message and Edit profile at your own profile's height (its tallButton), so the two pages' buttons match. */
 const tallButton = { minHeight: buttonShape.profileHeight };
@@ -119,6 +120,7 @@ function UserProfile() {
   if (menuOpen && !menuBuilt) setMenuBuilt(true);
   // Message waits on a server check; a second tap meanwhile must not open the chat twice.
   const opening = useRef(false);
+  const inFront = useStillInFront();
   const [openingChat, setOpeningChat] = useState(false);
   // Opened from that very chat (its name, View profile): Message goes back to it rather than opening a second copy.
   const toChat = (id: string) => openOrReturn(`/messages/${id}`, isChatOf(id));
@@ -160,7 +162,8 @@ function UserProfile() {
       Posts: own.filter((p) => !sessionOnly(p)).sort(newestFirst),
       Clips: own.filter(isClipPost).sort(newestFirst),
       Activity: own.filter((p) => !!p.session && hasSessionStats(p.session)).sort(newestFirst),
-      Tagged: taggedPosts(posts, userId, blockedIds, mutedIds).sort(newestFirst),
+      // (Newest first alone: a post is pinned to its author's own page, not to this one.)
+      Tagged: taggedPosts(posts, userId, blockedIds, mutedIds).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)),
     } as Record<(typeof TABS)[number], Post[]>;
   }, [posts, userId, blockedIds, mutedIds]);
 
@@ -201,7 +204,7 @@ function UserProfile() {
               {items.map((p, i) => (
                 <Press key={p.id} accessibilityRole="link" accessibilityLabel={`Open ${p.pinned && section !== 'Tagged' ? 'pinned ' : ''}${spokenKind(p)}: ${p.body}`} onPress={() => openGridTile(p, userId ?? '', section === 'Clips' ? 'clips' : section === 'Tagged' ? 'tagged' : 'own', lists[section], currentUserId)} style={[styles.tile, PROFILE_POLISH ? [styles.tilePolished, gridTileStyle(i, tileW, tileH)] : { width: tileW, height: tileH }]}>
                   <View style={[StyleSheet.absoluteFill, styles.tileBlank]}><Text numberOfLines={5} style={styles.tileText}>{p.body}</Text></View>
-                  {p.thumbnailUrl ? <TileCover accessibilityIgnoresInvertColors uri={p.thumbnailUrl} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={p.id} transition={120} /> : p.session && hasSessionStats(p.session) && !p.imageUrl && !p.videoUrl ? <SessionTile session={p.session} width={tileW} /> : null}
+                  {p.thumbnailUrl ? <TileCover accessibilityIgnoresInvertColors uri={p.thumbnailUrl} style={tileCropLayer(p)} contentFit="cover" recyclingKey={p.id} transition={120} /> : p.session && hasSessionStats(p.session) && !p.imageUrl && !p.videoUrl ? <SessionTile session={p.session} width={tileW} /> : null}
                   {/* Several photos: the stacked mark, where a clip has its play mark. */}
                   <CarouselMark post={p} inset={PROFILE_POLISH ? TILE_MARK_CENTRED : undefined} />
                   {/* White on a picture or a session tile; on the pale text tile, the muted ink, so it still shows. */}
@@ -369,7 +372,7 @@ function UserProfile() {
                   Already open to you, with taps answering sooner (pressV2's TAP_FAST, admins first): the chat
                   opens in the tap, with no spinner drawn first, which redrew this whole page before the chat
                   could start to slide in (Nov 2, owner: "Clicking should respond much faster"). */}
-              <Button label="Message" variant="secondary" onPress={async () => { if (opening.current) return; if (tapFast && actions.canMessage(user.id)) { toChat(actions.openConversationWith(user.id)); return; } opening.current = true; setOpeningChat(true); try { const lock = await actions.messageLock(user.id); if (lock) { showToast({ title: lock, icon: 'lock-closed-outline', long: true }); return; } toChat(actions.openConversationWith(user.id)); } finally { opening.current = false; setOpeningChat(false); } }} loading={openingChat} full size="sm" style={tallButton} />
+              <Button label="Message" variant="secondary" onPress={async () => { if (opening.current) return; if (tapFast && actions.canMessage(user.id)) { toChat(actions.openConversationWith(user.id)); return; } opening.current = true; setOpeningChat(true); try { const lock = await actions.messageLock(user.id); /* Gone on to another page meanwhile: no chat opens over it. */ if (!inFront()) return; if (lock) { showToast({ title: lock, icon: 'lock-closed-outline', long: true }); return; } toChat(actions.openConversationWith(user.id)); } finally { opening.current = false; setOpeningChat(false); } }} loading={openingChat} full size="sm" style={tallButton} />
             </View>
           </View>
         ) : (

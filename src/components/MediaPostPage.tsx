@@ -24,6 +24,7 @@ import { lockPageSwipe } from '@/features/navigation/swipeLock';
 import { useHoldTour } from '@/features/tour/tourHold';
 import { BAR_OVERLAY_PX } from '@/features/navigation/barInset';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { tileCropLayer } from '@/lib/crop';
 import { useStandsAside } from '@/lib/modalOpen';
 import { useLightStatusWhile } from '@/lib/statusBarStyle';
 import { allowTurning, stayUpright } from '@/lib/orientation';
@@ -355,7 +356,7 @@ function MediaPostPageInner({ post, author, liked, saved, active, preload = fals
         onTouchCancel={() => lockPageSwipe(false)}
       >
         {post.videoUrl ? (
-          <PostVideo uri={post.videoUrl} poster={startPicture(post)} active={active} preload={preload} onDoubleTap={onDoubleTap} trimStart={post.trimStart} trimEnd={post.trimEnd} speed={post.speed} volume={post.volume} crop={post.crop} silent={post.muted} discInk={discInk} onReady={onReady} onSize={landscape ? onSize : undefined} />
+          <PostVideo uri={post.videoUrl} poster={startPicture(post)} active={active} preload={preload} onDoubleTap={onDoubleTap} trimStart={post.trimStart} trimEnd={post.trimEnd} speed={post.speed} volume={post.volume} crop={post.crop} box={frameSize ? frameSize.width / frameSize.height : landscape ? shape ?? 16 / 9 : 4 / 5} silent={post.muted} discInk={discInk} onReady={onReady} onSize={landscape ? onSize : undefined} />
         ) : photos.length > 1 && frameSize ? (
           // A carousel: swipe sideways through the photos. Each one taps the
           // way a single photo does: once for full screen, twice to like.
@@ -398,7 +399,7 @@ function MediaPostPageInner({ post, author, liked, saved, active, preload = fals
                 <View style={[StyleSheet.absoluteFill, styles.bandsShade]} />
               </View>
             ) : null}
-            <ExpoImage accessibilityIgnoresInvertColors source={{ uri: post.imageUrl ?? post.thumbnailUrl }} style={StyleSheet.absoluteFill} contentFit={frameSize?.boxed ? 'contain' : 'cover'} cachePolicy="memory-disk" onLoad={() => onReady?.(true)} />
+            <ExpoImage accessibilityIgnoresInvertColors source={{ uri: post.imageUrl ?? post.thumbnailUrl }} style={tileCropLayer(post, frameSize ? frameSize.width / frameSize.height : 4 / 5)} contentFit={frameSize?.boxed ? 'contain' : 'cover'} cachePolicy="memory-disk" onLoad={() => onReady?.(true)} />
           </Pressable>
         )}
         {/* Heart-rate zones, when shared: a thin foot along the picture's bottom edge, nothing over the picture itself. */}

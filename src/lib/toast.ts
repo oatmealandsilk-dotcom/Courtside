@@ -139,6 +139,30 @@ export function sayWhy(toast: Omit<ToastMessage, 'id' | 'onClosed'>): void {
   whyUntil = Date.now() + WHY_MS;
 }
 
+/** How often `showNext` looks whether the note before it has gone, how long it waits for that one to come, and how long counts as read. */
+const LOOK_MS = 300;
+const COMING_MS = 2500;
+const READ_MS = 2500;
+/**
+ * A note that has to be read, said after the one the same tap brings ("Logged", then why someone wasn't tagged): there is
+ * only ever one at a time, so shown together the first was never seen. It waits for that one to come and to go, and,
+ * pushed off again before it could be read, comes back once more.
+ */
+export function showNext(toast: Omit<ToastMessage, 'id' | 'onClosed'>): void {
+  const since = Date.now();
+  let seen = false;
+  let again = true;
+  const look = () => {
+    if (isShowing()) seen = true;
+    else if (seen || Date.now() - since >= COMING_MS) {
+      show({ ...toast, onClosed: (how, upMs) => { if (how !== 'replaced' || upMs >= READ_MS || !again) return; again = false; setTimeout(look, LOOK_MS); } });
+      return;
+    }
+    setTimeout(look, LOOK_MS);
+  };
+  setTimeout(look, LOOK_MS);
+}
+
 /**
  * Whether a toast is up right now. A note that can wait (How was the hit?)
  * checks first, so it never pushes away one that has to be read, such as

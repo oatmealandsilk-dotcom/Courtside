@@ -8,11 +8,12 @@ import { SessionStamp } from '@/components/share/SessionStamp';
 import { HeartRateOverlay, heartRateOf } from '@/components/share/HeartRateOverlay';
 import { ShadedMark, type Halo } from '@/components/share/ShadedMark';
 import { useShareDensity } from '@/components/share/density';
+import { cropLayer } from '@/lib/crop';
 import { duration } from '@/lib/format';
 import { headSource, scoreLine } from '@/features/activity/format';
 import { scoreScale } from '@/features/activity/score';
 import { formatDistance } from '@/features/activity/workouts';
-import type { ID } from '@/data/types';
+import type { ID, MediaCrop } from '@/data/types';
 import type { SessionStory } from '@/features/share/sessionStory';
 import { storyFullOn } from '@/features/share/storyFullLook';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -72,12 +73,14 @@ export function storyDesigns(story: SessionStory | null): { key: StoryDesign; la
  * Only what `story` carries is drawn: its maker (sessionStory.ts) has
  * already left out health numbers that were not shared and a teen's court.
  */
-export function SessionStoryArt({ design, story, width, photo, hidden = [], onPhotoLoad, ground }: {
+export function SessionStoryArt({ design, story, width, photo, crop, hidden = [], onPhotoLoad, ground }: {
   design: StoryDesign;
   story: SessionStory;
   width: number;
   /** The photo behind the words: the post's own, or one picked here. */
   photo?: string;
+  /** The post's own is a clip's cover, cut like this. None for one picked here. */
+  crop?: MediaCrop;
   hidden?: ID[];
   /** Told when the photo has drawn (or failed), so the picture waits for it. */
   onPhotoLoad?: (ok: boolean) => void;
@@ -100,7 +103,7 @@ export function SessionStoryArt({ design, story, width, photo, hidden = [], onPh
     if (ground === 'color') return <Filled width={width} height={height}>{words}</Filled>;
     return (
       <View collapsable={false} style={{ width, height, overflow: 'hidden', backgroundColor: colors.court }}>
-        <PhotoGround source={source} onPhotoLoad={onPhotoLoad} />
+        <PhotoGround source={source} crop={crop} onPhotoLoad={onPhotoLoad} />
         {/* Their words run the whole height, so one even shade over all of it rather than Photo's low down. */}
         <View style={[StyleSheet.absoluteFill, styles.dim]} />
         {words}
@@ -109,7 +112,7 @@ export function SessionStoryArt({ design, story, width, photo, hidden = [], onPh
   };
 
   if (design === 'story') {
-    const full = <FullPhotoStory story={story} width={width} photo={ground === 'photo' ? photo : undefined} onPhotoLoad={onPhotoLoad} bare={ground !== 'photo'} />;
+    const full = <FullPhotoStory story={story} width={width} photo={ground === 'photo' ? photo : undefined} crop={crop} onPhotoLoad={onPhotoLoad} bare={ground !== 'photo'} />;
     return ground === 'color' ? <Filled width={width} height={height}>{full}</Filled> : full;
   }
 
@@ -212,7 +215,7 @@ export function SessionStoryArt({ design, story, width, photo, hidden = [], onPh
   );
   return (
     <View collapsable={false} style={{ width, height, overflow: 'hidden', backgroundColor: ground === 'none' ? undefined : ground === 'color' ? cardLook(theme).fill : colors.court }}>
-      {ground === 'photo' ? <PhotoGround source={source} onPhotoLoad={onPhotoLoad} /> : null}
+      {ground === 'photo' ? <PhotoGround source={source} crop={crop} onPhotoLoad={onPhotoLoad} /> : null}
       {/* A soft shade low down, so the words read on a bright photo too. */}
       {ground === 'photo' ? <LinearGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.22)']} style={[styles.shade, { height: height * 0.35 }]} /> : null}
       {stamp}
@@ -244,9 +247,9 @@ const styles = StyleSheet.create({
 });
 
 /** The photo edge to edge, or the court's own colours until there is one. */
-function PhotoGround({ source, onPhotoLoad }: { source?: { uri: string }; onPhotoLoad?: (ok: boolean) => void }) {
+function PhotoGround({ source, crop, onPhotoLoad }: { source?: { uri: string }; crop?: MediaCrop; onPhotoLoad?: (ok: boolean) => void }) {
   return source ? (
-    <Image source={source} resizeMode="cover" style={StyleSheet.absoluteFill} onLoad={() => onPhotoLoad?.(true)} onError={() => onPhotoLoad?.(false)} />
+    <Image source={source} resizeMode="cover" style={cropLayer(crop, 9 / 16)} onLoad={() => onPhotoLoad?.(true)} onError={() => onPhotoLoad?.(false)} />
   ) : (
     <LinearGradient colors={[colors.court, colors.brand]} start={{ x: 0, y: 0 }} end={{ x: 0.4, y: 1 }} style={StyleSheet.absoluteFill} />
   );

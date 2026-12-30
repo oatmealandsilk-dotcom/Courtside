@@ -49,12 +49,14 @@ export type LineState = 'rest' | 'small' | 'open';
  * When and Where, the sheet's headline: the time large, the court under it in grey. A tap opens either in place (look B, "Black
  * and white (like Nike)", Dec 28: the owner's pick, after turning down icons, green and boxes as "toys").
  */
-export function Line({ name, says, title, big = false, state, together, onToggle, nudged = false, onLayout, children }: {
+export function Line({ name, says, title, hint, big = false, state, together, onToggle, nudged = false, onLayout, children }: {
   /** What the line is about, for a screen reader ("When"). */
   name: string;
   /** Its answer for a screen reader, when it is written shorter on the sheet. */
   says?: string;
   title: string;
+  /** One quiet line under the answer, open or not: what to do when there is nothing to answer it with (noHomeLine). */
+  hint?: string | null;
   big?: boolean;
   state: LineState;
   /** The sheet's folds, which all start in the same frame. */
@@ -76,6 +78,7 @@ export function Line({ name, says, title, big = false, state, together, onToggle
         <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={2} style={[styles.title, big && styles.titleBig, big && small && styles.titleSmall, nudged && styles.titleNudged]}>{title}</Text>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.change}>{open ? 'Done' : 'Change'}</Text>
       </Pressable>
+      {hint ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.courtClock}>{hint}</Text> : null}
       <Collapse open={open} duration={LINE_MS} closeDuration={LINE_MS} together={together}>
         <View style={styles.panel}>{children}</View>
       </Collapse>

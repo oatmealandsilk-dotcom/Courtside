@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { router, type Href } from 'expo-router';
 import { useNavigation } from 'expo-router/build/react-navigation/core/useNavigation';
 import { usePreventRemove } from 'expo-router/build/react-navigation/core/usePreventRemove';
+import { useRoute } from 'expo-router/build/react-navigation/core/useRoute';
 import { useScopedConfirm } from '@/lib/confirm';
 import { holdsWords } from '@/features/navigation/writing';
 import { catchUpNow, noteOwnBack, setCatchUpNav } from '@/theme/catchUp';
@@ -17,13 +18,14 @@ import { catchUpNow, noteOwnBack, setCatchUpNav } from '@/theme/catchUp';
 export const HOME: Href = '/(tabs)';
 
 /** Just enough of the app's navigation to see which page is on show. */
-interface NavState { index?: number; routes?: { name: string; params?: unknown; state?: unknown }[] }
+interface NavState { index?: number; routes?: { key?: string; name: string; params?: unknown; state?: unknown }[] }
 interface RootNavigation { isReady: () => boolean; getRootState: () => unknown; addListener?: (type: 'state', callback: () => void) => () => void; dispatch?: (action: { type: string; payload?: object; target?: string }) => void }
 let rootNavigation: RootNavigation | null = null;
 
 /** The shell hands over the app's navigation once it is up (see AppShell), so the helpers below can look at it. */
 export function setRootNavigation(navigation: RootNavigation | null) {
   rootNavigation = navigation;
+  notePlace();
 }
 
 /**
@@ -185,8 +187,59 @@ export function dropPagesUnder(match: (route: { name: string; params?: unknown }
     if (top !== all.length - 1) return;
     const routes = all.filter((r, i) => i === top || !match(r));
     if (routes.length === all.length) return;
+    leavePlaces(all, routes, top);
     rootNavigation.dispatch({ type: 'RESET', payload: { ...state, routes, index: routes.length - 1 }, target: state.key });
   } catch { /* Left where it was: Back still gets there. */ }
+}
+
+/*
+ * On the website a page taken from under others leaves its place in the browser's list of pages behind. The router takes
+ * one step back in that list and writes the page in front there, and that is all: with two pages or more over the one taken
+ * away, the places from its own up to there still hold what they held. Back from a player opened from Notifications landed
+ * on New post, already sent, instead of on Notifications (sweep Dec 30). A browser lets nobody take a place out of its list,
+ * so these places are remembered, by the mark the router puts on each (history.state's id), and a step onto one is not
+ * handed to the router (see the popstate listener below): Back is done the way the app's own back arrow does it, which
+ * writes the right page there, and Forward goes on past it. A place written anew is an ordinary one again.
+ */
+/** Each place's mark, and the page (its route's key) it was written for. */
+const places = new Map<string, string>();
+/** The marks of the places left behind like that, each with the pages under the one taken away. */
+const leftPlaces = new Map<string, Set<string | undefined>>();
+/** Where the page in front stood before that one step back: the same page once more, the one taken away under it again. Nothing is ahead. */
+const doublePlaces = new Set<string>();
+/** The marks of the taken pages' own places, kept for the browser tab: after a reload they are only stepped over. */
+const LEFT_KEY = 'courtside.leftPlaces';
+const takenPlaces = new Set<string>();
+const keepTaken = () => { try { window.sessionStorage.setItem(LEFT_KEY, JSON.stringify([...takenPlaces])); } catch { /* A private window: only a reload forgets them. */ } };
+/** The mark on the place the browser is at now; '' when it has none. */
+const markHere = (): string => { const id = (window.history.state as { id?: unknown } | null)?.id; return typeof id === 'string' ? id : ''; };
+/** The page in front, by its route's key. */
+const frontKey = (): string | undefined => { try { const state = pageStack(); return state?.routes?.[state.index ?? state.routes.length - 1]?.key; } catch { return undefined; } };
+/** The place the browser is at was just written: it is the page in front's. */
+function notePlace() {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+  const mark = markHere();
+  const page = frontKey();
+  if (!mark || !page) return;
+  places.set(mark, page);
+  leftPlaces.delete(mark);
+  doublePlaces.delete(mark);
+  if (takenPlaces.delete(mark)) keepTaken();
+}
+/** Pages about to be taken from under the one in front (`all`: as they are; `stay`: the ones that stay; `top`: the one in front). */
+function leavePlaces(all: { key?: string }[], stay: { key?: string }[], top: number) {
+  if (Platform.OS !== 'web') return;
+  const lowest = all.findIndex((r) => !stay.includes(r));
+  const under = new Set(all.slice(0, lowest).map((r) => r.key));
+  const from = all.slice(lowest, top);
+  for (const [mark, page] of places) {
+    const route = from.find((r) => r.key === page);
+    if (!route) continue;
+    leftPlaces.set(mark, under);
+    if (!stay.includes(route)) takenPlaces.add(mark);
+  }
+  if (markHere()) doublePlaces.add(markHere());
+  keepTaken();
 }
 
 /** A page's route, by what it is (see isChatPageOf, isHitPageOf, isProfilePageOf). */
@@ -282,6 +335,32 @@ export function onPageChange(onChange: () => void): () => void {
   return rootNavigation?.addListener?.('state', onChange) ?? (() => undefined);
 }
 
+/** Whether a page of this name ("map-visibility") is open, in front or under another. */
+const pageIsOpen = (name: string): boolean => {
+  try { return !!pageStack()?.routes?.some((route) => route.name === name); } catch { return false; }
+};
+/** A page asked for is on the stack well within this, on the slowest phone too. */
+const NEVER_CAME_MS = 4000;
+/**
+ * For whoever opens a page and waits for what it answers ("Who can see you on the map?"): `gone` is called once that page
+ * is no longer open, however it went, or never opened at all. The page says so itself as it closes, but one left before its
+ * code was in (the website's second file, features/navigation/webPages) was never drawn and can't: the asker waited for
+ * good, and every later tap did nothing (sweep Dec 29). It comes a moment later, so a page's own answer is always the first.
+ */
+export function whenPageGone(name: string, gone: () => void): void {
+  let came = false;
+  let over = false;
+  let stop = () => {};
+  const end = () => {
+    if (over || pageIsOpen(name)) return;
+    over = true;
+    stop();
+    gone();
+  };
+  stop = onPageChange(() => { if (pageIsOpen(name)) came = true; else if (came) setTimeout(end, 50); });
+  setTimeout(end, NEVER_CAME_MS);
+}
+
 /** Whether the page on show (down the pages on top, from the outside in) is the one named. */
 function pageOnShow(name: string): boolean {
   try {
@@ -339,6 +418,16 @@ export function goHome() {
   catchUpNow(['active', '/']);
   if (mustCloseToReachTabs()) router.dismissTo(HOME);
   else router.navigate(HOME);
+}
+
+/**
+ * To Home from a menu whose page goes with it, with nothing under that page: Home takes its place. For a post opened by its
+ * link and deleted from its "⋯": Home on top of it left "This post isn’t available" to come back to (sweep Dec 30).
+ */
+export function homeInstead() {
+  catchUpNow(['active', '/']);
+  router.back();
+  router.replace(HOME);
 }
 
 /**
@@ -403,6 +492,9 @@ function windowInFront(): (() => void) | null {
   return close ? () => { if (windows.includes(close)) close(); } : null;
 }
 
+/** Whether a window is open over the page (a menu, a question, a photo full screen, the visitors' Join sheet): the keys are its own then. Website only. */
+export const windowOpen = (): boolean => !!windowInFront();
+
 /** A browser's own "close what is open" listener: it is told of Android's Back in place of the page (Chrome 126 and later). */
 interface CloseWatcher { onclose: (() => void) | null; destroy: () => void }
 /** Told each time a window has come or gone, so Android's browser is asked while one is up. Nothing anywhere else. */
@@ -446,9 +538,15 @@ if (Platform.OS === 'web' && typeof window !== 'undefined') {
   const go = window.history.go.bind(window.history);
   let ownStepAt = -Infinity;
   window.history.go = (by?: number) => { if (by) ownStepAt = Date.now(); go(by); };
+  // Which page each place in the browser's list is for, as the router writes it (see leftPlaces).
+  try { for (const mark of JSON.parse(window.sessionStorage.getItem(LEFT_KEY) ?? '[]') as string[]) takenPlaces.add(mark); } catch { /* None kept. */ }
+  for (const how of ['pushState', 'replaceState'] as const) {
+    const write = window.history[how].bind(window.history);
+    window.history[how] = (data: unknown, unused: string, url?: string | URL | null) => { write(data, unused, url); notePlace(); };
+  }
   // A Back that was kept: the address on its way forward again, and what closes the window once it is there. Not before:
   // a page changing its own address in between would write it over the page before.
-  let undoing: { gone: ReturnType<typeof setTimeout>; then: (() => void) | null } | null = null;
+  let undoing: { gone: ReturnType<typeof setTimeout>; then: (() => void) | null; back: boolean } | null = null;
   const undone = () => {
     if (!undoing) return;
     const { gone, then } = undoing;
@@ -456,16 +554,45 @@ if (Platform.OS === 'web' && typeof window !== 'undefined') {
     clearTimeout(gone);
     then?.();
   };
-  const keep = (then: (() => void) | null) => { undoing = { gone: setTimeout(undone, STEP_MS), then }; go(1); };
+  const keep = (then: (() => void) | null, by = 1) => { undoing = { gone: setTimeout(undone, STEP_MS), then, back: by < 0 }; go(by); };
+  // The browser's Forward is heard here just the same, and is no Back: kept like one, with a menu open it left the address of
+  // the page ahead over the page still showing (sweep Dec 29). A browser that counts the pages of a visit says which way a
+  // step went (the router's own marks have no order), and one going on is the router's alone; an older browser can't, and
+  // there every step is taken for Back, as it was.
+  const visit = (window as unknown as { navigation?: EventTarget & { currentEntry?: { index: number } | null } }).navigation;
+  const pageNow = () => visit?.currentEntry?.index ?? -1;
+  let pageAt = pageNow();
+  // A page opened, or put in another's place: counted as it happens. A step along them is counted below, as it is heard.
+  visit?.addEventListener?.('currententrychange', (e) => { if ((e as Event & { navigationType?: string | null }).navigationType !== 'traverse') pageAt = pageNow(); });
   window.addEventListener('popstate', (e) => {
-    if (undoing) { e.stopImmediatePropagation(); undone(); return; }
+    const from = pageAt;
+    pageAt = pageNow();
+    if (undoing) {
+      e.stopImmediatePropagation();
+      // Back off the last place (doublePlaces), on to the page in front's own: with two pages taken away at once (a hit's chat
+      // and its Details) the ones between are left places too, and the address stayed on the chat just left (sweep Dec 30).
+      const at = markHere();
+      if (undoing.back && (doublePlaces.has(at) || leftPlaces.has(at) || takenPlaces.has(at))) go(-1); else undone();
+      return;
+    }
     const own = Date.now() - ownStepAt < STEP_MS;
     ownStepAt = -Infinity;
     if (own) return;
+    const mark = markHere();
+    const under = leftPlaces.get(mark);
+    // A place a page was taken from (leftPlaces), or the last one, which only says the page in front again.
+    if (doublePlaces.has(mark)) { e.stopImmediatePropagation(); keep(null, -1); return; }
+    if (from >= 0 ? pageAt > from : under?.has(frontKey())) {
+      if (under || takenPlaces.has(mark)) { e.stopImmediatePropagation(); go(1); }
+      return;
+    }
     const close = windowInFront();
-    if (!close && ![...backHolds].reverse().some((hold) => hold())) return;
-    e.stopImmediatePropagation();
-    keep(close);
+    if (close || [...backHolds].reverse().some((hold) => hold())) { e.stopImmediatePropagation(); keep(close); return; }
+    if (under) {
+      e.stopImmediatePropagation();
+      const by = from > pageAt && pageAt >= 0 ? from - pageAt : 1;
+      keep(() => { if (by > 1) router.dismiss(by); else goBack(); }, by);
+    } else if (takenPlaces.has(mark)) { e.stopImmediatePropagation(); go(-1); }
   }, true);
   askAndroid();
 }
@@ -511,6 +638,114 @@ export function useBrowserBack(handle: () => boolean, enabled = true, firstPage 
   }, [navigation, enabled]);
 }
 
+/** The pages holding something half-made: what asks before a tab closes each (useTabLeave), and which page it is. */
+const tabAsks: { page: string; ask: (go: () => void) => boolean }[] = [];
+/**
+ * The pages a click on a tab closes, the one in front first: those open over the tabs. One under the tabs stays where it is
+ * (the site opened on its address), and with no tabs there yet only the page in front makes way for them.
+ */
+function closedByTab(): (string | undefined)[] {
+  try {
+    const state = pageStack();
+    const open = (state?.routes ?? []).slice(0, (state?.index ?? (state?.routes?.length ?? 0) - 1) + 1);
+    const tabs = open.map((route) => route.name).lastIndexOf('(tabs)');
+    return (tabs < 0 ? open.slice(-1) : open.slice(tabs + 1)).map((route) => route.key).reverse();
+  } catch { return []; }
+}
+/**
+ * For the side menu (AppShell), before a click on a tab closes the pages open over the tabs: whether one of them took the
+ * click, having something to ask first. The page in front is asked, then each one under it (words typed in Ask the room,
+ * with Messages opened over it, went with no question: sweep Dec 29), one question at a time: a yes to one goes on to the
+ * next, and past the last it calls `go`, which is never asked about again. A no to any of them leaves every page as it was.
+ */
+export const askBeforeTab = (go: () => void): boolean => {
+  const asks = closedByTab().flatMap((page) => tabAsks.filter((one) => one.page === page));
+  const from = (at: number): boolean => at < asks.length && (asks[at].ask(() => { if (!from(at + 1)) go(); }) || from(at + 1));
+  return from(0);
+};
+/**
+ * On a computer the side menu stays bright and in reach beside an open form, and a click on Feed or Community there used to
+ * throw away everything typed in it, with no question (sweep Dec 29). While the form's page is open, in front or under
+ * another, `ask` is told of such a click first: true and it waits, for its question or for good, with `go` to carry on to
+ * the tab. The same question as its × asks. Pages with AskBeforeLeaving hear the click by themselves and must not use this too. Nothing on a phone,
+ * where the bar is under the form.
+ */
+export function useTabLeave(ask: (go: () => void) => boolean): void {
+  const page = useRoute().key;
+  const latest = useRef(ask);
+  latest.current = ask;
+  useEffect(() => {
+    if (Platform.OS !== 'web') return undefined;
+    return inLine(tabAsks, { page, ask: (go: () => void) => latest.current(go) });
+  }, [page]);
+}
+
+/**
+ * For a page that goes back once the server has answered: whether it is still the one in front by then. Left, or covered by
+ * another page, while the answer was on its way, its late step back closed the page the person had gone to (sweep Dec 29).
+ */
+export function useStillInFront(): () => boolean {
+  const navigation = useNavigation();
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => { here.current = false; };
+  }, []);
+  return useCallback(() => here.current && navigation.isFocused(), [navigation]);
+}
+
+/**
+ * For what a page does to itself once an answer is in (its step back, the page that takes its place): run at once when the
+ * page is the one in front, else as soon as it is again. Another page opened over it meanwhile (an alert tapped, a page
+ * picked in the side menu) was closed or replaced in its place (sweep Dec 30). A page that has gone by then does nothing.
+ */
+export function useOnceInFront(run: () => void): () => void {
+  const navigation = useNavigation();
+  const latest = useRef(run);
+  latest.current = run;
+  const stop = useRef<(() => void) | null>(null);
+  useEffect(() => () => { stop.current?.(); }, []);
+  return useCallback(function once() {
+    stop.current?.();
+    stop.current = null;
+    if (navigation.isFocused()) { latest.current(); return; }
+    stop.current = navigation.addListener('focus', () => {
+      if (Platform.OS !== 'web') { once(); return; }
+      // Back on it by the browser's own Back, the page hears so before the router has written that step down: moved right
+      // there, the router took the two for one, and the browser went a place too far, past a page or off the website (sweep
+      // Dec 30). The router is done by the next turn, well within the same frame or the one after.
+      stop.current?.();
+      const next = setTimeout(once, 0);
+      stop.current = () => clearTimeout(next);
+    });
+  }, [navigation]);
+}
+
+/**
+ * The same for a sheet (components/DragSheet, both of it): asked to close while another page is over it, it waits, and
+ * slides away once it is in front again. Asked here, so no sheet can forget it.
+ */
+export function useSheetClose(closeSignal: number, onDismissed: () => void): { closeSignal: number; onDismissed: () => void } {
+  const navigation = useNavigation();
+  const passed = useRef(closeSignal);
+  const [, look] = useState(0);
+  const waits = closeSignal !== passed.current && !navigation.isFocused();
+  if (!waits) passed.current = closeSignal;
+  useEffect(() => {
+    if (!waits) return undefined;
+    const again = () => look((n) => n + 1);
+    if (navigation.isFocused()) again();
+    return navigation.addListener('focus', again);
+  }, [waits, navigation]);
+  return { closeSignal: passed.current, onDismissed: useOnceInFront(onDismissed) };
+}
+
+/** For a page that is done while another is open over it: taken from under that one, which stays as it is. Nothing when it is in front itself, or has gone. */
+export function useDropFromUnder(): () => void {
+  const page = useRoute().key;
+  return useCallback(() => dropPagesUnder((route) => (route as { key?: string }).key === page), [page]);
+}
+
 /** The page in front that has a step of its own for Escape (useEscapeStep). */
 let escapeStep: (() => boolean) | null = null;
 /** For the app's own Escape (AppShell): whether the page took it as one step back, a question included. */
@@ -535,10 +770,14 @@ export function useEscapeStep(handle: () => boolean): void {
  *
  * Drawn only while there is something to lose (`{unsaved ? <AskBeforeLeaving … /> : null}`), never with the page: telling the
  * stack of pages about it redraws the stack, which a page sliding in must not wait for. `saved` is set true just before the
- * page saves and goes back, so leaving after Save asks nothing.
+ * page saves and goes back, so leaving after Save asks nothing. `saving`: Save was tapped and has not gone through yet.
  */
-export function AskBeforeLeaving({ saved }: { saved: { current: boolean } }) {
+export function AskBeforeLeaving({ saved, saving = false }: { saved: { current: boolean }; saving?: boolean }) {
   const navigation = useNavigation();
+  // Save was tapped and its words are being looked at: leaving waits for the answer, as Edit post's and Ask the room's do.
+  // Asked then, "Discard" was answered and the words saved all the same (sweep Dec 29).
+  const waits = useRef(saving);
+  waits.current = saving;
   const confirm = useScopedConfirm();
   const ask = useCallback((discard: () => void) => confirm({
     title: 'Discard changes?',
@@ -549,7 +788,7 @@ export function AskBeforeLeaving({ saved }: { saved: { current: boolean } }) {
   }), [confirm, saved]);
   usePreventRemove(true, ({ data }) => {
     const go = () => navigation.dispatch(data.action);
-    if (saved.current) go(); else ask(go);
+    if (saved.current) go(); else if (!waits.current) ask(go);
   });
   // The browser's own Back changes the address first and never asks the stack (see backHolds): it is put forward again,
   // so the address stays this page's while the question is up and after Keep editing.
@@ -558,7 +797,7 @@ export function AskBeforeLeaving({ saved }: { saved: { current: boolean } }) {
     return inLine(backHolds, () => {
       // Only while this page is the one showing: Back from a page opened over it (Change handle, Game details) is that page's.
       if (saved.current || !navigation.isFocused()) return false;
-      ask(() => goBack());
+      if (!waits.current) ask(() => goBack());
       return true;
     });
   }, [ask, navigation, saved]);

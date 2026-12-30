@@ -6,9 +6,10 @@ import { Press } from '@/components/Press';
 import { TextBox } from '@/components/ui/TextBox';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { show as showToast } from '@/lib/toast';
+import { show as showToast, withdraw as takeBackToast } from '@/lib/toast';
 import { holdLightStatusBar } from '@/lib/statusBarStyle';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
+import { refusedAsTyped } from '@/features/hiddenWords/refusedAsTyped';
 import { setUploadAside, whenLanded } from '@/lib/uploads';
 import { openShareAfterPost, opensAfterPost, warmShareAfterPost } from '@/features/share/afterPost';
 import { router, useIsFocused, useLocalSearchParams, useNavigation } from 'expo-router';
@@ -76,19 +77,19 @@ import { courtRows, fetchCourts, peekCourts, type Court } from '@/features/playe
 import { labelOf } from '@/features/places/courtName';
 import { notKnownAdult } from '@/features/players/age';
 import { INSTANT_MAX, POST_MAX } from '@/features/feed/limits';
-import { homeFor, type LatLng } from '@/features/players/positions';
-import { getPosition } from '@/lib/geo';
+import { homeFor, homeIsStandIn, type LatLng } from '@/features/players/positions';
+import { getPosition, isRoughFix } from '@/lib/geo';
 import type { TaggedCourt } from '@/data/types';
 import { buttonShape, colors, radius, spacing, typography, font, TextScale } from '@/theme';
 import { challengeFor } from '@/features/challenge/weekly';
-import { goHome, useBrowserBack, useEscapeStep } from '@/lib/goBack';
+import { goHome, useBrowserBack, useDropFromUnder, useEscapeStep, useOnceInFront, useStillInFront, useTabLeave } from '@/lib/goBack';
 import { askDiscoverPosts } from '@/features/navigation/discussionsTab';
 import { DISCOVER } from '@/features/community/communityMapLook';
 import { WEB_DISCOVER } from '@/features/feed/webNewFeed';
 import { requestSection } from '@/features/navigation/swipeOrder';
 import { askActivity } from '@/features/community/activityAsk';
 import { goToTab } from '@/features/navigation/startTab';
-import { liveDay, liveHour, liveMinutes, livePlace, liveState, liveTracker, startClock } from '@/features/activity/liveSession';
+import { liveDay, liveHour, liveMinutes, livePlace, liveState, liveTracker, startWords } from '@/features/activity/liveSession';
 import { LengthPicker } from '@/components/session/LengthPicker';
 import { DayPicker } from '@/components/session/DayPicker';
 import { localDay } from '@/features/practice/stats';
@@ -96,6 +97,8 @@ import { finishLive, openLiveLog } from '@/features/activity/finishLive';
 import { popUp } from '@/features/notifications/whereTo';
 import { useTennisFlags } from '@/features/activity/useTennisFlags';
 import { isOwnAutoPostOf, seenByLine, shownTo } from '@/features/activity/autoLogSharing';
+import { sessionPostGoes } from '@/features/activity/autoPostsGo';
+import { sayNotTagged } from '@/features/activity/notTagged';
 import { knownTennisFlags, tennisFlags } from '@/features/activity/flags';
 import { useRevealOnFocus } from '@/lib/keyboardScroll';
 import { useAndroidBack } from '@/lib/androidBack';
@@ -159,6 +162,8 @@ const landAfterPost = (post: Parameters<typeof sessionOnly>[0]) => {
 const RISE_SPRING = { ...SHEET_SPRING, overshootClamping: true } as const;
 /** How long it takes to slide back down when closed with nothing added (a sheet's own close). */
 const AWAY_MS = SHEET_CLOSE_MS;
+/** How long Back waits for a session being saved (leaveLog). */
+const SAVE_HOLDS_MS = 8000;
 const goBackNow = () => { if (router.canGoBack()) router.back(); else landOnFeed(); };
 /**
  * The post and clip form's room at its foot, over the Screen's own (48 and the home strip): the Share dock as it is
@@ -181,6 +186,11 @@ const SHEET_MAX = 700;
 /** A plain post's step 2 has no title to change. */
 const noTitle = () => undefined;
 const CELEBRATE_SHARE_MS = 900;
+/**
+ * The title and words of a session that failed to save once its page was gone (logNotSaved), and what that page was for:
+ * New post opened for the same again starts with them, once. Nothing kept them (sweep Dec 30).
+ */
+let lostWords: { of: string[]; body: string; titleText: string | null } | null = null;
 
 /**
  * Instagram-shaped composer: pick media, write a caption, post.
@@ -427,8 +437,10 @@ function Compose() {
   useEffect(() => {
     if (!currentUser) return;
     const mine = lastSeen[currentUser.id];
-    const near = homeFor(currentUser, detectedCoords ?? (mine ? { lat: mine.lat, lng: mine.lng } : null));
-    if (!near) return;
+    const fix = detectedCoords ?? (mine ? { lat: mine.lat, lng: mine.lng } : null);
+    // Not round a stand-in for a town that isn't known: Add location lists no court from there.
+    if (homeIsStandIn(currentUser, fix)) return;
+    const near = homeFor(currentUser, fix);
     void fetchCourts(near).catch(() => undefined);
     void fetchCourts(near, 25000).catch(() => undefined);
   }, [currentUser?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -458,6 +470,8 @@ function Compose() {
   const menuMaxH = Math.max(320, windowH - insets.top - insets.bottom - 40);
   const navigation = useNavigation();
   const closing = useRef(false);
+  // The step back once it has faded or slid away is this page's own: with another page opened over it meanwhile, once it is in front again.
+  const leaveOnce = useOnceInFront(goBackNow);
   const closeMenu = () => {
     if (closing.current) return;
     closing.current = true;
@@ -467,7 +481,7 @@ function Compose() {
     // an invisible layer that swallows taps for a moment; it is switched off
     // now, well before the page leaves.
     navigation.setOptions({ animation: 'none' });
-    leave.value = withTiming(1, { duration: 210, easing: Easing.out(Easing.cubic) }, (done) => { if (done) runOnJS(goBackNow)(); });
+    leave.value = withTiming(1, { duration: 210, easing: Easing.out(Easing.cubic) }, (done) => { if (done) runOnJS(leaveOnce)(); });
   };
   // While the box is up, the + in the tab bar can close it the same way.
   const closeRef = useRef(closeMenu);
@@ -488,10 +502,26 @@ function Compose() {
   // with words, a title or a photo added and not saved asks "Discard post?" first, as its ×. Nothing picked or added,
   // and a hit, leave as before.
   useBrowserBack(() => {
+    // (Share still asking: called off here too, as the page's own back does.)
+    if (checking) callOffShare();
     if (mode === 'hit') return false;
-    if (logMode) return added && !busy && !ticked ? stageBack.current() : false;
+    // (Saving: it waits, as the page's own back does.)
+    if (logMode) return (added || busy) && !ticked ? stageBack.current() : false;
     const caption = mode === 'post' && !params.activity && !!body.trim();
     return (!!media || caption) && (stage === 'edit' || stage === 'form') ? stageBack.current() : false;
+  });
+  // A click on a tab in the side menu (a computer) closes the whole page, not one step of it, so the same photos and words
+  // are asked about first; Discard goes on to that tab. Never once Post or Save is on its way.
+  useTabLeave((go) => {
+    if (mode === 'hit' || busy || ticked || (sent.current && !checking)) return false;
+    const caption = mode === 'post' && !params.activity && !!body.trim();
+    if (!(logMode ? added : (!!media || caption) && (stage === 'edit' || stage === 'form'))) return false;
+    // Share is still asking about the words and your group: nothing has gone up yet, so it is asked about too, and that Share
+    // is called off. Discard then never posts it (the app jumped to the group's feed from the tab just picked, or the photo
+    // and words were lost, sweep Dec 30), and Keep editing finds the page as it was before Share.
+    if (checking) callOffShare();
+    confirm({ title: 'Discard post?', message: logMode || media ? undefined : 'Your caption won’t be kept.', confirmLabel: 'Discard', cancelLabel: 'Keep editing', destructive: true, onConfirm: go });
+    return true;
   });
   const [mode, setMode] = useState<Mode>(isHit ? 'hit' : params.mode === 'story' ? 'story' : entering || trimming ? 'clip' : 'post');
   const [media, setMedia] = useState<PickedMedia | null>(isHit ? { uri: shotUri as string, label: 'Instant', kind: 'photo', thumbnailUrl: shotUri as string, orientation: 'portrait' } : null);
@@ -527,10 +557,16 @@ function Compose() {
   const [orientation, setOrientation] = useState<'portrait' | 'landscape'>('portrait');
   // What the edit step decided: where a clip starts and stops, how fast and how loud it plays, and its crop.
   const [edit, setEdit] = useState<Pick<EditedMedia, 'trimStart' | 'trimEnd' | 'muted' | 'volume' | 'speed' | 'crop' | 'coverAt'>>({});
-  const [body, setBody] = useState(entering ? `#${challenge.tag} ` : '');
+  // (By account, and by the tracker's session, the timer's, or "by hand".)
+  const wordsOf = (activityId?: string) => `${currentUserId}:${activityId ?? (fromLive ? fromLive.id : 'hand')}`;
+  const [wordsBack] = useState(() => ((params.activity || fromLive || handLog) && lostWords?.of.includes(wordsOf(params.activity)) ? lostWords : null));
+  useEffect(() => { if (wordsBack && lostWords === wordsBack) lostWords = null; }, [wordsBack]);
+  const [body, setBody] = useState(wordsBack?.body ?? (entering ? `#${challenge.tag} ` : ''));
   // A session post's title (Dec 9, owner: "Let's do a title and then an optional decoration"): null until it is
   // changed, so it follows what the session was ("Morning practice", "Morning match"); `body` is then its description.
-  const [titleText, setTitleText] = useState<string | null>(null);
+  const [titleText, setTitleText] = useState<string | null>(wordsBack?.titleText ?? null);
+  const wordsNow = useRef({ body, titleText });
+  wordsNow.current = { body, titleText };
   // When the preview says it was posted ("now"), fixed so the card does not change under you.
   const [previewAt] = useState(() => new Date().toISOString());
   const inChallenge = mode === 'clip' && new RegExp(`#${challenge.tag}\\b`, 'i').test(body);
@@ -574,7 +610,10 @@ function Compose() {
     if (!canSuggest) { setHere(null); return undefined; }
     let on = true;
     // On iPhone and iPad quietly: compose opening never brings Apple's question (an "Allow Once" that ran out waits for a tap).
-    getPosition({ quiet: Platform.OS === 'ios', recentMs: 3 * 60_000 }).then((r) => { if (on) setHere(r.ok ? { lat: r.lat, lng: r.lng } : null); }).catch(() => undefined);
+    getPosition({ quiet: Platform.OS === 'ios', recentMs: 3 * 60_000 }).then((r) => {
+      // A spot that may be miles off can't tell which court you are at (sweep Dec 30).
+      if (on) setHere(r.ok && !isRoughFix(r) ? { lat: r.lat, lng: r.lng } : null);
+    }).catch(() => undefined);
     return () => { on = false; };
   }, [canSuggest]);
   const hereLat = here?.lat;
@@ -679,7 +718,7 @@ function Compose() {
     navigation.setOptions({ animation: 'none' });
     setAway(true);
     let left = false;
-    const done = () => { if (left) return; left = true; goBackNow(); };
+    const done = () => { if (left) return; left = true; leaveOnce(); };
     // Whatever happens to the animation, the page is not left open behind it.
     setTimeout(done, AWAY_MS + 200);
     if (calm) sheetIn.value = withTiming(0, { duration: 180 }, (ok) => { if (ok) runOnJS(done)(); });
@@ -703,16 +742,25 @@ function Compose() {
     setAutoError('');
     void actions.setSessionKind(liveLog.id, k, result).catch((e: unknown) => setAutoError(e instanceof Error ? e.message : 'That didn’t save. Try again.'));
   };
+  const inFront = useStillInFront();
+  const dropFromUnder = useDropFromUnder();
+  const gone = useRef(false);
+  useEffect(() => { gone.current = false; return () => { gone.current = true; }; }, []);
+  // Where a post or a log leaves you (the feed, the group's, the page before), for this page in front only. Left while Share
+  // was asking, by an alert tapped or a link opened: it goes up all the same, the page you went to stays, and this one is
+  // taken from under it (sweep Dec 30: the app jumped to the feed, and closed what had just been opened).
+  const land = (go: () => void) => { if (inFront()) go(); else dropFromUnder(); };
   const removeIt = () => {
     if (opened?.type !== 'tracker') return;
     const id = opened.activity.id;
     confirm({
       title: 'Remove this session?',
-      message: 'It comes off your log and your streak, and won’t come back.',
+      message: `It comes off your log and your streak, and won’t come back.${openedLog ? sessionPostGoes(openedLog) : ''}`,
       confirmLabel: 'Remove',
       destructive: true,
       onConfirm: () => {
-        void actions.removeAutoLog(id).then(goBackNow).catch((e: unknown) => setAutoError(e instanceof Error ? e.message : 'That didn’t remove. Try again.'));
+        // (Left meanwhile: the page you went to stays.)
+        void actions.removeAutoLog(id).then(() => { if (inFront()) goBackNow(); }).catch((e: unknown) => setAutoError(e instanceof Error ? e.message : 'That didn’t remove. Try again.'));
       },
     });
   };
@@ -878,7 +926,8 @@ function Compose() {
   // The post as it will go up, for the preview: Community's card draws exactly this.
   // (Posting as steps draws a plain post's preview too: step 2 is the post as the feed will show it.)
   const previewPost: Post | null = (logMode || steps) && media && currentUserId ? {
-    id: 'compose-preview', authorId: currentUserId, kind: media.kind === 'video' ? 'clip' : 'note', createdAt: previewAt, body: logMode ? logBody : body,
+    // (A plain post's video is a post too, as it will be saved: its crop is made at 4:5, not in a clip's 9:16: cropIsTall.)
+    id: 'compose-preview', authorId: currentUserId, kind: media.kind === 'video' && portraitRatio === 9 / 16 ? 'clip' : 'note', createdAt: previewAt, body: logMode ? logBody : body,
     orientation, trimStart: edit.trimStart, trimEnd: edit.trimEnd, muted: edit.muted, volume: edit.volume, speed: edit.speed, crop: edit.crop,
     imageUrl: media.kind === 'photo' ? media.uri : undefined,
     imageUrls: photoList,
@@ -1078,16 +1127,17 @@ function Compose() {
   ) : null;
   // A session's people are tagged on the session, never as post tags; a post without one keeps its Instagram tags.
   const postTags = groupMode || copyRow ? undefined : tagged.length ? tagged : undefined;
+  // "Only <group>" with someone tagged from outside it: said where they are picked, as they are never told and can't open it.
+  const onlyFor = shareTo ? feedGroups.find((g) => g.id === shareTo) : undefined;
+  const outsiders = onlyFor ? (postTags ?? []).filter((id) => !onlyFor.members.some((m) => m.id === id)).map((id) => firstName(users.find((u) => u.id === id)?.name ?? '') || 'Someone') : [];
+  const firstOf = (id: ID) => firstName(users.find((u) => u.id === id)?.name ?? '') || 'They';
   // On Share, or Done: what was changed in the list goes on the session (asking anyone new); a name typed goes in your log.
   const applyWho = () => {
     if (!groupMode || !peopleLog || !(drafted || hitOnLog)) return;
     if (drafted && drafted.text.trim() !== (peopleLog.opponent ?? '').trim()) void actions.setSessionOpponent(peopleLog.id, drafted.text.trim()).catch(() => undefined);
     const same = whoPlayers.length === standing.length && whoPlayers.every((p) => standing.some((t) => t.taggedId === p.id && t.role === p.role));
     if (same) return;
-    const first = (id: ID) => { const u = users.find((x) => x.id === id); return u ? firstName(u.name) : 'They'; };
-    void actions.setSessionPlayers(peopleLog.id, whoPlayers).then((refused) => {
-      for (const r of refused) showToast({ title: `${first(r.id)} wasn’t tagged`, body: r.why, icon: 'pricetag-outline' });
-    }).catch(() => showToast({ title: 'Who played didn’t save', body: 'Check your connection and try again.', icon: 'alert-circle-outline' }));
+    void actions.setSessionPlayers(peopleLog.id, whoPlayers).then((refused) => sayNotTagged(refused, firstOf)).catch(() => showToast({ title: 'Who played didn’t save', body: 'Check your connection and try again.', icon: 'alert-circle-outline' }));
   };
   const added = !!body.trim() || titleText !== null || !!media;
   // One of Save privately and Post session at a time, held from the first tap
@@ -1144,10 +1194,26 @@ function Compose() {
     // Each person tagged is asked to accept; anyone the server turns away is said after.
     const tagging = canTagKind(input.kind) ? input.players : [];
     if (tagging.length) {
-      const refused = await actions.setSessionPlayers(id, tagging).catch(() => []);
-      for (const r of refused) showToast({ title: `${firstName(users.find((u) => u.id === r.id)?.name ?? '') || 'They'} wasn’t tagged`, body: r.why, icon: 'pricetag-outline' });
+      sayNotTagged(await actions.setSessionPlayers(id, tagging).catch(() => []), firstOf);
     }
     return id;
+  };
+  // When the save under way began (see leaveLog).
+  const savingFrom = useRef(0);
+  // It didn't save: said over the button, and in a note once this page isn't the one in front (it was said nowhere else, sweep Dec 30).
+  const logNotSaved = () => {
+    setLogError('That session didn’t save. Try again.');
+    if (inFront()) return;
+    const id = opened?.type === 'tracker' ? opened.activity.id : undefined;
+    if (gone.current && (id || liveOnly) && (wordsNow.current.body.trim() || wordsNow.current.titleText !== null)) {
+      lostWords = { of: [...(id ? [wordsOf(id)] : []), ...(fromLive || handLog ? [wordsOf()] : [])], ...wordsNow.current };
+    }
+    showToast({
+      title: 'Your session didn’t save', icon: 'cloud-offline-outline', long: true,
+      // (Still open under another page: it is all there to go back to.)
+      body: !gone.current ? 'It’s still in New post. Go back to it to try again.' : 'Check your connection and log it again.',
+      ...(gone.current && id ? { action: { label: 'Try again', onPress: () => router.push({ pathname: '/compose', params: { activity: id } }) } } : {}),
+    });
   };
   /** Logged (here or elsewhere): a live session it came from is done with, and its bar goes. */
   const liveLogged = () => { if (fromLive) actions.endLiveSession(); };
@@ -1160,6 +1226,7 @@ function Compose() {
     if (typedRead.problem && !liveLogId.current) { setStatsAsked((n) => n + 1); return; }
     acting.current = true;
     const day = logDay;
+    savingFrom.current = Date.now();
     setBusy('log');
     setLogError('');
     const input = logInput();
@@ -1176,7 +1243,7 @@ function Compose() {
       const minutes = input.minutes ?? baseMinutes;
       const next = afterLog(logId, input, day, minutes);
       leaveAfter(() => {
-        closeMenu();
+        land(closeMenu);
         // With an Instagram button on it: the session as a story picture. A beaten record is the moment instead.
         showLogged(minutes, { kind: input.kind, won: input.won, sets: input.sets, workout: input.kind === 'fitness' ? workoutSport : undefined }, streak, logId, next.record);
         // Then who else was at that court today, once the first note has been read.
@@ -1185,7 +1252,7 @@ function Compose() {
     } catch {
       acting.current = false;
       setBusy(null);
-      setLogError('That session didn’t save. Try again.');
+      logNotSaved();
     }
   };
   const justLog = () => {
@@ -1201,6 +1268,12 @@ function Compose() {
   const leaveLog = () => {
     // Saved, and on its way out: now rather than in a moment (and only once).
     if (ticked) { leaveNow(); return; }
+    // Saving: nothing can be called back any more, so nothing is asked, and it waits, as Edit post does. "Discard" was
+    // answered here and the session and its post went up all the same (sweep Dec 30). A save that takes very long holds
+    // nobody: the page goes then, and what was sent still goes up.
+    if (busy) { if (Date.now() - savingFrom.current > SAVE_HOLDS_MS) slideAway(); return; }
+    // (Post still asking about the words: called off, so Discard never posts it.)
+    if (checking) callOffShare();
     if (!added) { slideAway(); return; }
     confirm({ title: 'Discard post?', confirmLabel: 'Discard', cancelLabel: 'Keep editing', destructive: true, onConfirm: slideAway });
   };
@@ -1241,19 +1314,42 @@ function Compose() {
 
   // A quick second tap on Share would post it twice.
   const sent = useRef(false);
+  // What is in the boxes once the words have been looked at, not as they were at the tap (refusedAsTyped).
+  const going = useRef({ words: [] as string[], can: false, go: () => {} });
+  // Which Share is asking: one called off meanwhile (useTabLeave) does nothing when its answer lands.
+  const shareTurn = useRef(0);
+  const callOffShare = () => { shareTurn.current += 1; sent.current = false; setChecking(false); };
+  // Why the last Share was turned down, while that note is up: it goes once a group is picked or Share is tapped again. It
+  // stays 9 seconds, and stood over "Posted" (sweep Dec 30).
+  const whyNot = useRef<number | null>(null);
+  const clearWhyNot = () => { if (whyNot.current !== null) takeBackToast(whyNot.current); whyNot.current = null; };
+  const pickShareTo = (to: string | null) => { clearWhyNot(); setShareTo(to); };
   const submit = () => {
     if (!canSubmit || groupWaiting || groupGone || photosComing || sent.current) return;
     sent.current = true;
+    clearWhyNot();
+    const turn = (shareTurn.current += 1);
     // Words CourtSide refuses (migration 117) are said here, before a photo or
     // clip starts going up, and the draft stays as it is.
-    const words = [body, logMode ? logTitle : '', location];
-    if (words.some((t) => t.trim())) setChecking(true);
-    void actions.wordsRefused(words).then((refused) => {
+    if (shareTo || going.current.words.some((t) => t.trim())) setChecking(true);
+    // Taken out of the group while writing (sweep Dec 29): the page closed, the server said no, and the photo and words were
+    // gone with it. Your groups are asked for again first; no answer in 3 seconds goes on, and the server has the last word.
+    const inIt = shareTo ? Promise.race([actions.stillInFeedGroup(shareTo).catch(() => null), new Promise<null>((done) => setTimeout(() => done(null), 3000))]) : null;
+    void Promise.all([refusedAsTyped(actions.wordsRefused, () => going.current.words), inIt]).then(([refused, still]) => {
+      if (turn !== shareTurn.current) return;
       setChecking(false);
-      if (!refused) { submitNow(); return; }
+      if (still === false) {
+        sent.current = false;
+        haptics.reject();
+        whyNot.current = showToast({ title: 'You’re not in that group anymore', body: 'Pick Everyone or one of your groups to share.', icon: 'people-outline', long: true });
+        return;
+      }
+      // Changed meanwhile to something that can't be shared (the words taken out): it stays, with Share greyed.
+      if (!refused && !going.current.can) { sent.current = false; return; }
+      if (!refused) { going.current.go(); return; }
       sent.current = false;
       haptics.reject();
-      showToast({ title: BLOCKED_WORDS_NOTE, body: 'Change them and share again.', icon: 'alert-circle-outline', long: true });
+      whyNot.current = showToast({ title: BLOCKED_WORDS_NOTE, body: 'Change them and share again.', icon: 'alert-circle-outline', long: true });
     });
   };
   const submitNow = () => {
@@ -1267,7 +1363,7 @@ function Compose() {
         mediaLabel: mode === 'hit' ? 'Instant' : media?.label,
         thumbnailUrl: media?.thumbnailUrl ?? (media?.kind === 'photo' ? media.uri : undefined),
       });
-      landOnFeed();
+      land(landOnFeed);
       return;
     }
 
@@ -1281,7 +1377,7 @@ function Compose() {
       // Post otherwise, as from "Add session stats".
       const stats = withStats && postsChecked;
       const session = stats ? statsOf(opened, shareFor(opened)) : undefined;
-      const shareAfter = sharesAfter(session, shareTo);
+      const shareAfter = inFront() && sharesAfter(session, shareTo);
       applyWho();
       const postId = actions.addPost({
         kind: openedClip ? 'clip' : 'note',
@@ -1305,7 +1401,7 @@ function Compose() {
         session,
       }, { quiet: shareAfter });
       const firstPost = !posts.some((p) => p.authorId === currentUserId && !p.autoLogged);
-      if (shareTo) openGroupFeed(shareTo); else landAfterPost({ kind: openedClip ? 'clip' : 'note', session, imageUrl: media?.kind === 'photo' ? media.uri : undefined, videoUrl: media?.kind === 'video' ? media.uri : undefined, mediaLabel: media?.label });
+      land(() => { if (shareTo) openGroupFeed(shareTo); else landAfterPost({ kind: openedClip ? 'clip' : 'note', session, imageUrl: media?.kind === 'photo' ? media.uri : undefined, videoUrl: media?.kind === 'video' ? media.uri : undefined, mediaLabel: media?.label }); });
       // Then the Share session screen over the feed, Strava's way (sharesAfter). It says "Posted" itself, so no note does (quiet).
       if (shareAfter) openShareAfterPost(postId);
       // Said once the post has actually landed, never while it is still going up (or if it fails).
@@ -1321,7 +1417,7 @@ function Compose() {
     // post made from a session, it is never offered for CourtSide's Instagram.
     const stats = statsRow && statsPick ? statsOf(statsPick, shareFor(statsPick)) : undefined;
     const session: SessionDetail | undefined = stats ?? (onCourt > 0 ? { focus: 'On court', minutes: onCourt, drills: [] } : undefined);
-    const shareAfter = sharesAfter(session, shareTo);
+    const shareAfter = inFront() && sharesAfter(session, shareTo);
     applyWho();
     const postId = actions.addPost({
       kind: mode === 'clip' ? 'clip' : 'note',
@@ -1347,7 +1443,7 @@ function Compose() {
     // The first post is the moment to ask who they hit with, but only after
     // they have seen it go up: a light nudge on the feed, not a whole screen.
     const firstPost = !posts.some((p) => p.authorId === currentUserId && !p.autoLogged);
-    if (shareTo) openGroupFeed(shareTo); else landAfterPost({ kind: mode === 'clip' ? 'clip' : 'note', session, imageUrl: media?.kind === 'photo' ? media.uri : undefined, videoUrl: media?.kind === 'video' ? media.uri : undefined, mediaLabel: media?.label });
+    land(() => { if (shareTo) openGroupFeed(shareTo); else landAfterPost({ kind: mode === 'clip' ? 'clip' : 'note', session, imageUrl: media?.kind === 'photo' ? media.uri : undefined, videoUrl: media?.kind === 'video' ? media.uri : undefined, mediaLabel: media?.label }); });
     // With a session on it, the Share session screen over the feed (sharesAfter), as above.
     if (shareAfter) openShareAfterPost(postId);
     if (firstPost) whenLanded(postId, () => setTimeout(() => showToast({ title: 'Your first post is up', body: 'Tap to invite the people you hit with.', icon: 'people-outline', href: '/invite?first=1' }), 1800));
@@ -1363,15 +1459,14 @@ function Compose() {
     whenLanded(postId, () => flybyAfter({ courtId: at.id, courtName: at.name, day, ask: actions.flyby, users: () => people, delayMs: firstPost ? 5400 : 1500 }));
   };
 
-  // Share from "Log it": log it first (unless it already is), then post it with the log's
-  // kind and result for the first draw; the server writes them again from the log (migration 65).
+  // Share from "Log it": log it first (unless it already is), then post it (postFromLog).
   const shareFromLog = async () => {
     if ((opened?.type !== 'tracker' && !liveOnly && !loggedOpen) || !logDay || acting.current) { sent.current = false; return; }
     if (!openedLog && !tracker.logged && canScore(kind) && scored.problem) { setLogError(scored.problem); sent.current = false; return; }
     if (typedRead.problem && !liveLogId.current) { setStatsAsked((n) => n + 1); sent.current = false; return; }
     acting.current = true;
     const day = logDay;
-    const trackerActivity = opened?.type === 'tracker' ? opened.activity : null;
+    savingFrom.current = Date.now();
     setBusy('share');
     setLogError('');
     let logId = openedLog?.id ?? tracker.logged?.id ?? liveLogId.current ?? undefined;
@@ -1382,7 +1477,7 @@ function Compose() {
     // Logged already from here (a Save privately that came back, say): the people picked go on it now.
     else if (logId && canTagKind(kind) && players.length) {
       const id = logId;
-      void actions.setSessionPlayers(id, players).catch(() => undefined);
+      void actions.setSessionPlayers(id, players).then((refused) => sayNotTagged(refused, firstOf)).catch(() => undefined);
     }
     if (!logId) {
       try { logId = await saveLog(shareInput); } catch (e) {
@@ -1390,13 +1485,20 @@ function Compose() {
         // finds that log and puts what it says on the post (migration 65).
         if (!(e instanceof Error && e.message === 'Already logged.')) {
           setBusy(null);
-          setLogError('That session didn’t save. Try again.');
+          logNotSaved();
           sent.current = false;
           acting.current = false;
           return;
         }
       }
     }
+    postNow.current(logId, freshLog, day, shareInput);
+  };
+  // The post for a session just saved, with the log's kind and result for the first draw; the server writes them again
+  // from the log (migration 65). Made from the boxes as they are by then, not as they were at the tap: a word put right
+  // while the session was being saved was dropped (sweep Dec 30).
+  const postFromLog = (logId: string | undefined, freshLog: boolean, day: string, shareInput: ReturnType<typeof logInput>) => {
+    const trackerActivity = opened?.type === 'tracker' ? opened.activity : null;
     liveLogged();
     const firstPost = !posts.some((p) => p.authorId === currentUserId && !p.autoLogged);
     // Logged, but the server didn't keep the score (a practice's, before migration 136): the post goes
@@ -1404,7 +1506,7 @@ function Compose() {
     const scoreGone = freshLog && tookScoreNotKept(logId);
     const postSession = sessionFor(logId);
     if (postSession && scoreGone) delete postSession.sets;
-    const shareAfter = sharesAfter(postSession);
+    const shareAfter = inFront() && sharesAfter(postSession);
     let postId: string | undefined;
     try {
       postId = actions.addPost({
@@ -1428,7 +1530,7 @@ function Compose() {
       }, { quiet: shareAfter });
     } catch {
       // Logged, but the post did not go: the session waits in Your sessions, ready to post.
-      landOnFeed();
+      land(landOnFeed);
       const again = trackerActivity ? { activity: trackerActivity.id } : logId ? { session: logId } : null;
       showToast({ title: 'Logged. The post didn’t go up.', icon: 'alert-circle-outline', ...(again ? { action: { label: 'Try again', onPress: () => router.push({ pathname: '/compose', params: again }) } } : {}) });
       return;
@@ -1440,7 +1542,11 @@ function Compose() {
     const shareId = shareAfter ? postId : undefined;
     if (shareId) setUploadAside(shareId, true);
     const posted = { kind: openedClip ? 'clip' : 'note', session: postSession ?? undefined, imageUrl: media?.kind === 'photo' ? media.uri : undefined, videoUrl: media?.kind === 'video' ? media.uri : undefined, mediaLabel: media?.label };
-    leaveAfter(() => { landAfterPost(posted); if (shareId) openShareAfterPost(shareId); }, CELEBRATE_SHARE_MS);
+    leaveAfter(() => {
+      // (Not opened over another page: how the upload is going is then on the strip again.)
+      if (shareId && !inFront()) setUploadAside(shareId, false);
+      land(() => { landAfterPost(posted); if (shareId) openShareAfterPost(shareId); });
+    }, CELEBRATE_SHARE_MS);
     const next = afterLog(freshLog ? logId : undefined, shareInput, day, shareInput.minutes ?? baseMinutes);
     const record = freshLog ? next.record : null;
     // Said once the post has actually landed, never while it is still going up (or if it fails).
@@ -1455,6 +1561,9 @@ function Compose() {
     // Then who else was at that court today (the post, landed, is how the server knows you were there too).
     whenLanded(postId, () => next.flyby(600 + (firstPost ? 4800 : record ? 5500 : 3000)));
   };
+
+  const postNow = useRef(postFromLog);
+  postNow.current = postFromLog;
 
   // Each pick's number, so photos still on their way for one pick never land on the next (addPhotos).
   const pickNo = useRef(0);
@@ -1572,6 +1681,7 @@ function Compose() {
   // would go up without them, so Post waits (its button is off while the ring turns). Not for a clip, which posts as it
   // always did; a browser's photos are there at once.
   const photosComing = SEVERAL_PHOTOS_EVERYWHERE && (adding || ((preparing === 'photo' || preparing === 'all') && !prepDone));
+  going.current = { words: [body, logMode ? logTitle : '', location], can: canSubmit && !groupWaiting && !groupGone && !photosComing, go: submitNow };
   // Where from first: "Take photo", "Record video" or "Choose from library" (see askMediaSource).
   // `many` is only ever set by "Create a post" (and its own way back to the
   // library) and, since Dec 14, by a session's post; never read from `mode`,
@@ -1792,7 +1902,7 @@ function Compose() {
       >
         {choiceTile(<Ionicons name={liveSession ? 'radio-button-on' : 'stopwatch-outline'} size={CHOICE_ICON} color={liveSession ? colors.open : colors.text}/>, !!liveSession)}
         {(() => {
-          const status = liveSession ? [liveState(liveSession) === 'finished' ? 'Finished' : `Started ${startClock(liveSession)}`, livePlace(liveSession)].filter(Boolean).join(' · ') : null;
+          const status = liveSession ? [liveState(liveSession) === 'finished' ? 'Finished' : `Started ${startWords(liveSession)}`, livePlace(liveSession)].filter(Boolean).join(' · ') : null;
           return choiceWords(!liveSession ? 'Session' : liveState(liveSession) === 'finished' ? 'Log your session' : 'Session in progress', status ?? 'Start one now, or log a past one.');
         })()}
       </Press></Reanimated.View>}
@@ -2344,6 +2454,8 @@ function Compose() {
   // anywhere for a photo or a video, the caption under it as the post will show it (Dec 19).
   const plainFirst = steps && mode === 'post' && !media && !opened && !params.activity;
   const formBack = () => {
+    // Share still asking about the words or your group: a step back calls it off, or it posted from under the step before.
+    if (checking) callOffShare();
     if (mode === 'hit') { router.navigate('/hit'); return; }
     if ((opened || params.activity) && !media) { goBackNow(); return; }
     // The + menu's Post before its picture: back closes it (asked first when a caption is written).
@@ -2513,8 +2625,8 @@ function Compose() {
                   <View style={styles.shareTo} accessibilityRole="radiogroup" accessibilityLabel="Share to">
                     <Text style={styles.shareToLabel}>Share to</Text>
                     <View style={styles.shareToChips}>
-                      <Chip label="Everyone" selected={!shareTo} onPress={() => setShareTo(null)} />
-                      {feedGroups.map((g) => <Chip key={g.id} label={`Only ${g.name}`} selected={shareTo === g.id} onPress={() => setShareTo(g.id)} />)}
+                      <Chip label="Everyone" selected={!shareTo} onPress={() => pickShareTo(null)} />
+                      {feedGroups.map((g) => <Chip key={g.id} label={`Only ${g.name}`} selected={shareTo === g.id} onPress={() => pickShareTo(g.id)} />)}
                     </View>
                     {groupWaiting ? <Text style={styles.shareToNote}>Checking your groups…</Text>
                       : groupGone ? <Text style={styles.shareToNote}>You’re not in that group anymore. Pick Everyone or one of your groups to share.</Text>
@@ -2526,6 +2638,7 @@ function Compose() {
                 <View style={styles.rows}>
                   {/* One people row: "Who was there" with a session (its people asked to accept), Tag people without. */}
                   {whoRow ?? copyRow ?? <TagPlayers variant="row" label="Tag people" tagged={tagged} onChange={setTagged} />}
+                  {outsiders.length ? <Text style={[styles.shareToNote, styles.outsiders]}>{outsiders.length > 2 ? `${outsiders.length} of them aren’t` : outsiders.length === 2 ? `${outsiders[0]} and ${outsiders[1]} aren’t` : `${outsiders[0]} isn’t`} in this group, so they can’t open the post.</Text> : null}
                   {placeRows}
                   {/* A Post or a Clip can carry one of your sessions: a row to pick it, then its stats in the row's place.
                       How long you played is asked once, here in session stats (owner, Oct 6): a session picked from your
@@ -2642,6 +2755,7 @@ const styleDefinitions = StyleSheet.create({
   shareToLabel: { ...typography.smallStrong, color: colors.textMuted },
   shareToChips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   shareToNote: { ...typography.small, color: colors.textMuted },
+  outsiders: { paddingBottom: spacing.md },
   challengeChip: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, marginTop: spacing.sm, paddingVertical: 5, paddingHorizontal: 10, borderRadius: radius.pill, backgroundColor: colors.brandDim },
   challengeChipText: { ...typography.smallStrong, color: colors.brand },
   rows: { marginTop: spacing.lg },

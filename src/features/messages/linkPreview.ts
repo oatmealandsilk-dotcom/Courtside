@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { supabase } from '@/lib/supabase';
 import { DEMO_LINK_PREVIEWS } from '@/data/mock/linkPreviews';
+import { cutWords } from '@/lib/cutWords';
 
 /*
  * What a link in a chat looks like as a card: its picture, its title and
@@ -87,7 +88,7 @@ export function looksSecret(url: string): boolean {
 function clean(raw: unknown, url: string): LinkPreview | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
-  const text = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().replace(/\s+/g, ' ').slice(0, max) : undefined);
+  const text = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? cutWords(v.trim().replace(/\s+/g, ' '), max) : undefined);
   const image = typeof r.image === 'string' && (supabase ? !!PICTURES && r.image.startsWith(PICTURES) : r.image.startsWith('demo:')) ? r.image : undefined;
   const kind = (['tiktok', 'youtube', 'instagram', 'image', 'link'] as const).find((k) => k === r.kind) ?? kindOf(url);
   const preview: LinkPreview = { url, title: text(r.title, 160), site: text(r.site, 60), image, kind };

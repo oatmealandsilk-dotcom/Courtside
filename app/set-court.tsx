@@ -10,7 +10,8 @@ import { hitWhenHere } from '@/features/hits/courtClock';
 import { FORMAT_LABEL } from '@/features/hits/format';
 import { popUp } from '@/features/notifications/whereTo';
 import { fetchCourts, isClosedCourt, type Court } from '@/features/players/courts';
-import { homeFor } from '@/features/players/positions';
+import { homeFor, homeIsStandIn } from '@/features/players/positions';
+import { useNoHomeLine } from '@/features/players/useNoHomeLine';
 import { useMyCity } from '@/features/players/useMyCity';
 import { goBack } from '@/lib/goBack';
 import { show as showToast } from '@/lib/toast';
@@ -42,15 +43,19 @@ export default function SetCourt() {
   // The courts around you, as the hit sheet finds them: your town looked up first, members-only and private courts left out.
   const { town, pending: townPending } = useMyCity(currentUser);
   const home = useMemo(() => (currentUser && !(townPending && !detectedCoords) ? homeFor(currentUser, detectedCoords, town) : null), [currentUser, detectedCoords, town, townPending]);
+  // Where the courts are listed from: never a stand-in for a town that isn't known (homeIsStandIn). The picker says so instead.
+  const standIn = !!currentUser && homeIsStandIn(currentUser, detectedCoords, town);
+  const from = standIn ? null : home;
+  const lost = useNoHomeLine(currentUser, !!home && standIn);
   const [courts, setCourts] = useState<Court[]>([]);
   // So an empty Where says why: still on their way, or couldn't load.
   const [courtsState, setCourtsState] = useState<CourtsState>('loading');
   useEffect(() => {
-    if (!home) return undefined;
+    if (!from) { setCourts((had) => (had.length ? [] : had)); setCourtsState('loading'); return undefined; }
     let on = true;
-    fetchCourts(home).then((list) => { if (on) { setCourts(list.filter((c) => !isClosedCourt(c))); setCourtsState('ready'); } }).catch(() => { if (on) { setCourts([]); setCourtsState('failed'); } });
+    fetchCourts(from).then((list) => { if (on) { setCourts(list.filter((c) => !isClosedCourt(c))); setCourtsState('ready'); } }).catch(() => { if (on) { setCourts([]); setCourtsState('failed'); } });
     return () => { on = false; };
-  }, [home]);
+  }, [from]);
   const [place, setPlace] = useState<ChosenPlace | null>(null);
   const [typed, setTyped] = useState('');
   const [saving, setSaving] = useState(false);
@@ -95,7 +100,7 @@ export default function SetCourt() {
       <View style={styles.body}>
         <ScrollView style={styles.scroll} contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
           <Section strong title="Where">
-            {open ? <CourtSearch home={home} nearby={courts} nearbyState={courtsState} chosen={place} onChoose={setPlace} typed={typed} onType={(t) => { setTyped(t); setPlace(null); }} /> : hit ? <Text style={styles.gone}>This hit already has a court.</Text> : coming ? <StillComing /> : <Text style={styles.gone}>This hit is over.</Text>}
+            {open ? <CourtSearch home={home} lost={lost} nearby={courts} nearbyState={courtsState} chosen={place} onChoose={setPlace} typed={typed} onType={(t) => { setTyped(t); setPlace(null); }} /> : hit ? <Text style={styles.gone}>This hit already has a court.</Text> : coming ? <StillComing /> : <Text style={styles.gone}>This hit is over.</Text>}
           </Section>
         </ScrollView>
         <View style={styles.footer}>

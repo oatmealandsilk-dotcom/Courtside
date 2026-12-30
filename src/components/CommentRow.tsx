@@ -31,6 +31,7 @@ import { SwipeArea } from '@/features/navigation/swipePress';
 import { useCommentsV2 } from '@/features/feed/commentsV2';
 import { useIsGuest } from '@/features/guest/guestStatus';
 import { OfficialCheck } from '@/components/OfficialCheck';
+import { cutWords } from '@/lib/cutWords';
 
 /**
  * A comment's first few words, in quotes, so a card about it says which one
@@ -41,7 +42,7 @@ function commentGist(comment: Comment): string | undefined {
   if (!words) return comment.imageUrl ? 'A photo' : undefined;
   if (words.length <= 72) return `“${words}”`;
   // Cut at a word, never mid-word, and without a comma or dash left hanging before the dots.
-  const cut = words.slice(0, 70);
+  const cut = cutWords(words, 70);
   const end = cut.lastIndexOf(' ');
   return `“${(end > 30 ? cut.slice(0, end) : cut).replace(/[\s,.;:!?–—-]+$/, '')}…”`;
 }

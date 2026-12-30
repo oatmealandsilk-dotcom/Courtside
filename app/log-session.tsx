@@ -21,6 +21,7 @@ import { PlayedAt, type PlayedAtValue } from '@/components/session/PlayedAt';
 import { ScoreField } from '@/components/session/ScoreField';
 import { ManualStats } from '@/components/session/ManualStats';
 import { readManualStats, type ManualRead } from '@/features/activity/manualStats';
+import { notTagged, sayNotTagged } from '@/features/activity/notTagged';
 import { canScore, readScore, scoreText, setsWinner, tookScoreNotKept } from '@/features/activity/score';
 import { computeStats } from '@/features/practice/stats';
 import { andList, canTagKind, firstName as firstOfName, isActive, tagsOnSession } from '@/features/activity/sessionTags';
@@ -47,7 +48,7 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography, buttonShape } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { corner } from '@/theme/look';
-import { goBack } from '@/lib/goBack';
+import { goBack, useTabLeave } from '@/lib/goBack';
 
 const KINDS: { value: PracticeSession['kind']; label: string }[] = [
   { value: 'practice', label: 'Practice' },
@@ -458,9 +459,10 @@ function LogSession() {
       const before = new Set(standing.map((t) => t.taggedId));
       const added = wanted.filter((p) => !before.has(p.id));
       const refused = sessionTagsReady ? await actions.setSessionPlayers(editing.id, wanted) : [];
-      for (const r of refused) showToast({ title: `${firstOf(r.id)} wasn’t tagged`, body: r.why, icon: 'pricetag-outline' });
+      // Who wasn't tagged goes in the same note: one of its own was pushed off by "Saved" before it was drawn (sweep Dec 29).
+      const no = notTagged(refused, firstOf);
       const asked = andList(added.filter((p) => !refused.some((r) => r.id === p.id)).map((p) => firstOf(p.id)));
-      showToast({ title: 'Saved', body: asked ? `${asked} will be asked to accept.` : undefined, icon: 'checkmark-circle-outline', href: popUp.sessionSaved(editing.id) });
+      showToast({ title: 'Saved', body: [no && `${no.title}. ${no.body}`, asked && `${asked} will be asked to accept.`].filter(Boolean).join(' ') || undefined, icon: 'checkmark-circle-outline', href: popUp.sessionSaved(editing.id), ...(no ? { long: true } : {}) });
       close();
     } catch (e) {
       const said = e instanceof Error ? e.message : 'That didn’t save. Try again.';
@@ -503,9 +505,7 @@ function LogSession() {
       });
       // Each person tagged is asked to accept; anyone the server turns away is said after.
       if (tagging.length) {
-        void actions.setSessionPlayers(id, tagging).then((refused) => {
-          for (const r of refused) showToast({ title: `${firstOf(r.id)} wasn’t tagged`, body: r.why, icon: 'pricetag-outline' });
-        });
+        void actions.setSessionPlayers(id, tagging).then((refused) => sayNotTagged(refused, firstOf));
       }
       const asked = andList(tagging.map((p) => firstOf(p.id)));
       // Logged by hand: straight on to its post page (POST_AFTER_HAND_LOG), which says the streak itself, so no note
@@ -587,20 +587,22 @@ function LogSession() {
     || drops.length > 0
   );
   /** Whether a close the person started can go ahead now; if not, the Discard question decides it. Never while saving or handing over. */
-  const mayClose = (): boolean => {
+  const mayClose = (then: () => void = close): boolean => {
     if (saving || next.current || sheetGone.current) return true;
     if (changedEdit) {
-      confirm({ title: 'Discard your changes?', message: 'Your changes to this session won’t be saved.', confirmLabel: 'Discard', destructive: true, look: 'today', onConfirm: close });
+      confirm({ title: 'Discard your changes?', message: 'Your changes to this session won’t be saved.', confirmLabel: 'Discard', destructive: true, look: 'today', onConfirm: then });
       return false;
     }
     if (formShown && typedNew) {
-      confirm({ title: 'Discard this session?', message: 'It hasn’t been logged yet, so what you’ve filled in will be lost.', confirmLabel: 'Discard', destructive: true, look: 'today', onConfirm: close });
+      confirm({ title: 'Discard this session?', message: 'It hasn’t been logged yet, so what you’ve filled in will be lost.', confirmLabel: 'Discard', destructive: true, look: 'today', onConfirm: then });
       return false;
     }
     return true;
   };
   const guard = useRef(mayClose);
   guard.current = mayClose;
+  // A click on a tab in the side menu (a computer) asks the same, and Discard goes on to that tab (useTabLeave).
+  useTabLeave((go) => !guard.current(go));
   // The x asks by itself (a close through closeSignal never is); a drag, a tap outside and Back ask through beforeClose.
   const askClose = () => { if (guard.current()) close(); };
   const beforeClose = () => {

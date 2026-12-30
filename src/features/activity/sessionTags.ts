@@ -2,6 +2,7 @@ import type { ID, Post, PracticeSession, SessionDetail, SessionPlayer, SessionTa
 import { named, type Named } from '@/features/messages/groupRules';
 import type { AgeSource, OpennessMap } from '@/features/players/age';
 import { scoreText } from './score';
+import { cutWords } from '@/lib/cutWords';
 
 /*
  * Tagging who you played (migration 62). You pick CourtSide players in "Who
@@ -122,7 +123,7 @@ export function mirrorCopy({ me, tag, sessions, taggerName, newId }: { me: ID; t
   const have = sessions.find((s) => s.userId === me && (s.id === tag.mirroredSessionId || s.fromSessionId === tag.sessionId));
   if (have) return have;
   const partnerInMatch = tag.kind === 'match' && tag.role === 'partner';
-  const who = firstName(taggerName).slice(0, 60);
+  const who = cutWords(firstName(taggerName), 60);
   return {
     id: newId, userId: me, day: tag.day, minutes: tag.minutes, kind: tag.kind,
     ...(tag.kind === 'match' && tag.won !== undefined ? { won: tag.won } : {}),

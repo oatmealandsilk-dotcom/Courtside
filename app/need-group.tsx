@@ -11,7 +11,7 @@ import { replaceWithStart } from '@/features/navigation/startTab';
 import { countable, needGroupSoon } from '@/features/practiceGroup/practiceGroup';
 import { useNeedsGroup } from '@/features/practiceGroup/usePracticeGroup';
 import { demoShared } from '@/features/three/three';
-import { goBack } from '@/lib/goBack';
+import { goBack, useOnceInFront } from '@/lib/goBack';
 import * as haptics from '@/lib/haptics';
 import { shareLink } from '@/lib/shareLink';
 import { shareOutside } from '@/lib/shareOutside';
@@ -51,13 +51,15 @@ export default function NeedGroupPage() {
   }, [currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // In: on to picking their days, or into the app where the database has no practice groups yet.
-  useEffect(() => {
+  // (With Find groups or another page open over this one, once that has closed: it was replaced, whatever was typed in it.)
+  const letIn = useOnceInFront(() => {
     if (needs !== false || Date.now() - letInAt < 5000) return;
     letInAt = Date.now();
     haptics.reward();
     replaceWithStart();
     if (practiceGroup === null) setTimeout(() => router.push('/practice-group'), 400);
-  }, [needs]); // eslint-disable-line react-hooks/exhaustive-deps
+  });
+  useEffect(() => { if (needs === false) letIn(); }, [needs]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const start = async () => {
     if (busy || !currentUser) return;

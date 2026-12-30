@@ -78,8 +78,10 @@ export default function FindGroups() {
     const href = next.current;
     // Manage, opened from the Groups page (its "Find a group"): back to it, not a second copy on top.
     if (href === '/groups' && backToPage((r) => r.name === 'groups')) return;
+    // Opened by its address, with nothing under it: going back is Groups already, and it stood there twice (sweep Dec 30).
+    const onGroups = href === '/groups' && !router.canGoBack();
     goBack('/groups');
-    if (href) router.push(href as never);
+    if (href && !onGroups) router.push(href as never);
   };
 
   const off = feedGroupsOn === false;

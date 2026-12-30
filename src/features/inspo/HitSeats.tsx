@@ -64,7 +64,7 @@ const SEAT_IN = FadeIn.duration(180).easing(EASE_OUT);
  */
 export function HitSeats({ hit }: { hit: HitRequest }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { users, conversations, currentUserId, currentUser, actions, blockedIds, blockedMeIds, feedGroups } = useApp();
+  const { users, conversations, currentUserId, currentUser, actions, blockedIds, blockedMeIds, feedGroups, feedGroupsAsked, feedGroupsOn } = useApp();
   const [busy, setBusy] = useState(false);
   const author = users.find((u) => u.id === hit.authorId);
   const posterFirst = author?.name.split(' ')[0] ?? 'The poster';
@@ -86,7 +86,7 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
   const onlyGroup = groupLine(hit);
   const barred = groupBars(hit, currentUserId, feedGroups);
   const played = hitPlayed(hit);
-  const wayIn = barred && !full && !played ? groupWayIn(hit) : null;
+  const wayIn = barred && !full && !played ? groupWayIn(hit, feedGroupsOn ? feedGroupsAsked : null) : null;
   const canJoin = !mine && !inIt && !full && !barred && !played;
   const unnamed = Math.max(0, total - joined.length);
   const open = isHitOpen(hit);

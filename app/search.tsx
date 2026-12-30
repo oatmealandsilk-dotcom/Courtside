@@ -39,7 +39,8 @@ import { useCourtSearch } from '@/features/places/useCourtSearch';
 import { fetchCourts, type Court } from '@/features/players/courts';
 import { formatMiles, milesBetween } from '@/features/players/geo';
 import { townAt } from '@/features/places/search';
-import { homeFor, placeFor, type LatLng } from '@/features/players/positions';
+import { homeFor, homeIsStandIn, nearCityWords, placeFor, type LatLng } from '@/features/players/positions';
+import { useNoHomeLine } from '@/features/players/useNoHomeLine';
 import { highlightParts, matchCourts, matchPeople, matchPosts, matchThreads, parseQuery, snippet, strongPerson, townOf, type CourtHit, type PersonHit, type ThreadHit } from '@/features/search/match';
 import { readRecents, withRecent, withoutRecent, writeRecents, type Recent } from '@/features/search/recents';
 import { relativeTime } from '@/lib/format';
@@ -261,6 +262,11 @@ export default function Search() {
   // Once, as the page opens: the courts about 15 miles around you, or none after eight seconds.
   const [courts, setCourts] = useState<Court[] | null>(null);
   const [home, setHome] = useState<LatLng | null>(null);
+  // `home`, for a distance: none when it only stands in for a town that isn't known (homeIsStandIn). Then no courts are loaded
+  // round it either: they are found by name anywhere, and `lost` says what to do when none is.
+  const [from, setFrom] = useState<LatLng | null>(null);
+  const [unknown, setUnknown] = useState(false);
+  const lost = useNoHomeLine(me, unknown);
   const askedCourts = useRef(false);
   useEffect(() => {
     if (!me || askedCourts.current) return;
@@ -271,6 +277,11 @@ export default function Search() {
     void town.then((known) => {
       const at = homeFor(me, detectedCoords, known);
       setHome(at);
+      const standIn = homeIsStandIn(me, detectedCoords, known);
+      setFrom(standIn ? null : at);
+      setUnknown(standIn);
+      // (Location answering after the page opened, or a town added: asked again from there.)
+      if (standIn) { askedCourts.current = false; setCourts([]); return; }
       const late = new Promise<Court[]>((resolve) => setTimeout(() => resolve([]), 8000));
       Promise.race([fetchCourts(at, 25000), late]).then(setCourts).catch(() => setCourts([]));
     });
@@ -301,7 +312,7 @@ export default function Search() {
   const threads = useMemo(() => matchThreads(q, questions, blocked, (x) => TOPIC_META[x.topic]?.label ?? ''), [q, questions, blocked]);
   // Courts further away whose names match, from our own database, a beat after
   // the second letter: the ring loaded above only reaches about 15 miles.
-  const farCourts = useCourtSearch(q.mode === 'all' ? q.text : '', home, undefined, 40);
+  const farCourts = useCourtSearch(q.mode === 'all' ? q.text : '', home, undefined, 40, { anywhere: !!lost });
   const foundCourts = useMemo(() => {
     const pool = courts || farCourts.length ? [...(courts ?? []), ...farCourts.map((r) => r.c)] : null;
     return pool ? matchCourts(q, pool, home) : [];
@@ -329,7 +340,7 @@ export default function Search() {
     const ask = setTimeout(() => { void actions.searchPosts(raw).finally(done); }, 300);
     return () => { clearTimeout(ask); clearTimeout(giveUp); };
   }, [q.raw, q.mode, q.text, actions]);
-  const searching = pending === q.raw && (tab === 'all' || tab === 'posts' || tab === 'threads');
+  const searching = pending === q.raw && (tab === 'all' || tab === 'posts' || tab === 'threads' || (tab === 'courts' && !!lost));
 
   // A screen reader hears how many came up once typing settles; the bold is for eyes only.
   useEffect(() => {
@@ -455,7 +466,7 @@ export default function Search() {
     );
   };
   const courtRow = ({ court, miles }: CourtHit, first: boolean) => {
-    const meta = [home ? formatMiles(miles) : null, court.count > 1 ? `${court.count} courts` : null, court.lit ? 'lights' : null].filter(Boolean).join(' · ');
+    const meta = [from ? formatMiles(miles) : lost ? nearCityWords(court) : null, court.count > 1 ? `${court.count} courts` : null, court.lit ? 'lights' : null].filter(Boolean).join(' · ');
     return (
       <Pressable
         key={court.id}
@@ -475,7 +486,7 @@ export default function Search() {
   const recentRow = (r: Recent, first: boolean) => {
     const user = r.kind === 'user' ? userById.get(r.key) : undefined;
     const tag = r.kind === 'term' && r.text.startsWith('#');
-    const line2 = user ? `@${user.handle}` : r.kind === 'thread' ? 'Thread' : r.kind === 'court' && home && r.lat !== undefined && r.lng !== undefined ? formatMiles(milesBetween(home, { lat: r.lat, lng: r.lng })) : '';
+    const line2 = user ? `@${user.handle}` : r.kind === 'thread' ? 'Thread' : r.kind === 'court' && from && r.lat !== undefined && r.lng !== undefined ? formatMiles(milesBetween(from, { lat: r.lat, lng: r.lng })) : '';
     const lead = user ? <Avatar uri={user.avatarUrl} name={user.name} seed={user.avatarSeed} size={40} ring={user.isCoach} />
       : LESS_AI ? null
       : r.kind === 'court' ? <View style={[styles.circle, styles.circleCourt]}><CourtGlyph size={15} color={colors.brand} /></View>
@@ -614,7 +625,7 @@ export default function Search() {
     return which === 'people' ? `No players called “${t}”`
       : which === 'posts' ? `No posts with “${t}”`
         : which === 'threads' ? `No threads about “${t}”`
-          : which === 'courts' ? `No courts called “${t}” near you`
+          : which === 'courts' ? (lost ? `No courts called “${t}”` : `No courts called “${t}” near you`)
             : `No results for “${t}”`;
   };
   const none = (which: Tab) => (
@@ -624,7 +635,7 @@ export default function Search() {
       <EmptyState
         icon="search-outline"
         title={noneTitle(which)}
-        body={LESS_AI ? undefined : which === 'courts' ? 'Courts come from the map, about 15 miles around you.'
+        body={which === 'courts' && lost ? lost : LESS_AI ? undefined : which === 'courts' ? 'Courts come from the map, about 15 miles around you.'
           // What to try is what this tab can find.
           : which === 'people' ? 'Check the spelling, or try their @username.'
             : which === 'posts' || which === 'threads' ? 'Check the spelling, or try one word or a #tag.'
