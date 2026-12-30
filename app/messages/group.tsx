@@ -80,7 +80,12 @@ export default function ChatDetails() {
   const { id, add } = useLocalSearchParams<{ id?: string; add?: string }>();
   const { conversations, users, currentUserId, currentUser, blockedIds, followingIds, hitRequests, actions } = useApp();
   useReach();
-  const conversation = conversations.find((c) => c.id === id);
+  const found = conversations.find((c) => c.id === id);
+  // Left from here, or its person blocked: the page stays as it was while it slides away, not "This chat is gone" on the way out.
+  const going = useRef(false);
+  const held = useRef(found);
+  if (found) held.current = found;
+  const conversation = found ?? (going.current ? held.current : undefined);
   const navigation = useNavigation();
   // The add-people page (see above); only ever for a group.
   const addOnly = add === '1' && !!conversation && isGroupChat(conversation);
@@ -91,8 +96,8 @@ export default function ChatDetails() {
   // yours; one already saved (Done, or a tap elsewhere) is the same name by then, and saving that again does nothing.
   const unsaved = useRef<{ chatId: string; title: string; rename: typeof actions.renameGroup } | null>(null);
   const typedTitle = useRef(false);
-  unsaved.current = typedTitle.current && currentUserId && conversation && isGroupChat(conversation) && (conversation.title ?? '') !== title.trim()
-    ? { chatId: conversation.id, title, rename: actions.renameGroup } : null;
+  unsaved.current = typedTitle.current && currentUserId && found && isGroupChat(found) && (found.title ?? '') !== title.trim()
+    ? { chatId: found.id, title, rename: actions.renameGroup } : null;
   useEffect(() => () => {
     const left = unsaved.current;
     unsaved.current = null;
@@ -136,6 +141,7 @@ export default function ChatDetails() {
   // the chat under it) taken off too. With no inbox further back (the chat
   // was opened from an alert, a profile, a hit…), it is opened fresh.
   const toInbox = () => {
+    going.current = true;
     const routes = navigation.getState()?.routes ?? [];
     if (routes.some((r) => r.name === 'messages/index')) { router.dismissTo('/messages'); return; }
     let ours = 0;
@@ -703,7 +709,7 @@ const styleDefinitions = StyleSheet.create({
   // a full group reads as a list of people, not a list of things to delete
   // (and the words stay easy to read on every court theme's grey). 30 tall with a 7-point hitSlop: a 44-point
   // tap (Dec 22 polish; it was 6, two points short).
-  remove: { paddingHorizontal: 12, minHeight: 30, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
+  remove: { paddingHorizontal: 12, minHeight: buttonShape.smallHeight, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   removePressed: { opacity: PRESS_DIM },
   removeText: { ...typography.smallStrong, color: colors.text },
   lead: { width: 26, alignItems: 'center' },
@@ -717,7 +723,7 @@ const styleDefinitions = StyleSheet.create({
   // Which group the add-people page adds to, and the room left in it.
   addTo: { ...typography.small, color: colors.textMuted, paddingTop: spacing.xs },
   // Add, in the add-people page's header: a small pill in the brand colour.
-  headAdd: { paddingHorizontal: 14, minHeight: 32, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
+  headAdd: { paddingHorizontal: 14, minHeight: buttonShape.smallHeight, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
   headAddOff: { backgroundColor: colors.surfaceAlt },
   headAddText: { ...typography.smallStrong, color: colors.bg },
   headAddTextOff: { color: colors.textMuted },

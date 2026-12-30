@@ -240,6 +240,6 @@ const styleDefinitions = StyleSheet.create({
   faceOver: { marginLeft: -8 },
   face: { borderWidth: 2, borderColor: colors.surface, borderRadius: 14 },
   regularsText: { ...typography.small, color: colors.textMuted, flex: 1, minWidth: 0 },
-  ask: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, height: 30, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brandDim },
-  askText: { ...typography.smallStrong, color: colors.brand },
+  ask: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 12, height: buttonShape.smallHeight, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt },
+  askText: { ...typography.smallStrong, color: colors.text },
 });

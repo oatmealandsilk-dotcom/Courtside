@@ -18,6 +18,7 @@ import { useGoes } from '@/lib/useGoes';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar, Screen, Toggle } from '@/components/ui';
+import { Fold } from '@/components/ui/Fold';
 import { plainList } from '@/components/plain/settingsCard';
 import { useApp } from '@/store/AppContext';
 import { askWhoSeesYou, canChooseVisibility, onTeenMap } from '@/features/players/mapPrivacy';
@@ -78,6 +79,8 @@ interface Row {
   toggle?: { value: boolean; onChange: (next: boolean) => void };
   /** A row that flips something where it is: its value says On or Off, and there is no chevron (it opens nothing). */
   flip?: boolean;
+  /** A row that comes and goes with another one's switch: folded shut while false. Left out: always there. */
+  open?: boolean;
 }
 
 /**
@@ -260,7 +263,9 @@ export default function Settings() {
           toggle: { value: prefs.autoLog, onChange: (v: boolean) => actions.setPref('autoLog', v) },
         }] : []),
         // Oct 27 (migration 193; owner: "mutuals can see, no private, its just mutual or public"): who sees them. "Not chosen": only you, until you choose.
-        ...(activityAlerts && autoLogLive && autoLogSharing !== undefined && prefs.autoLog ? [{
+        // Folded away while nothing logs itself, so the rows under it glide rather than jump as the switch above flips.
+        ...(activityAlerts && autoLogLive && autoLogSharing !== undefined ? [{
+          open: prefs.autoLog,
           icon: 'people-outline' as const,
           label: 'Who sees them',
           value: audienceValue(autoLogSharing, currentUser),
@@ -332,7 +337,8 @@ export default function Settings() {
         <View key={section.title} style={styles.section}>
           <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>{section.title}</Text>
           <View style={styles.card}>
-            {section.rows.map((row, index) => (
+            {section.rows.map((row, index) => {
+              const drawn = (
               <Pressable
                 key={row.label}
                 accessibilityRole={row.toggle ? 'switch' : 'button'}
@@ -364,7 +370,9 @@ export default function Settings() {
                   )}
                 </View>
               </Pressable>
-            ))}
+              );
+              return row.open === undefined ? drawn : <Fold key={row.label} open={row.open}>{drawn}</Fold>;
+            })}
           </View>
           {section.note ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionNote}>{section.note}</Text> : null}
         </View>
@@ -388,7 +396,7 @@ const styleDefinitions = StyleSheet.create({
   // hitSlop, so its box grows and a negative margin takes the room back.
   meNameHit: { paddingVertical: 11, marginVertical: -11 },
   meHandle: { ...typography.small, color: colors.textMuted },
-  edit: { minHeight: buttonShape.smallHeight, paddingHorizontal: 16, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
+  edit: { minHeight: buttonShape.smallHeight, paddingHorizontal: 16, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   editText: { ...typography.smallStrong, fontSize: buttonShape.smallLabel, color: colors.text },
   section: { gap: spacing.sm, paddingBottom: spacing.xl },
   sectionTitle: { ...typography.bodyStrong, color: colors.text },

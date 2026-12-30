@@ -91,7 +91,8 @@ export function Button({
 function paletteFor(variant: Variant): { bg: string; fg: string; border: string } {
   switch (variant) {
     case 'secondary':
-      return { bg: colors.surfaceAlt, fg: colors.text, border: colors.borderStrong };
+      // The quiet grey of every second button, with no line round it (InkButton's quiet tone, and the compact buttons beside things).
+      return { bg: colors.surfaceAlt, fg: colors.text, border: 'transparent' };
     case 'ghost':
       return { bg: 'transparent', fg: colors.textMuted, border: 'transparent' };
     case 'danger':

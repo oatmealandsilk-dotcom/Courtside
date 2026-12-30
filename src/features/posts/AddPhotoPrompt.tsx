@@ -297,10 +297,9 @@ const styleDefinitions = StyleSheet.create({
   metaDone: { color: colors.brand },
   // "Photo added" over the line it replaces.
   over: { position: 'absolute', top: 0, left: 0, right: 0 },
-  // Add photo: quieter than the green fill (the session is the row's subject, the button its way in), the brand's own
-  // pale ground and word, the pill's size and corners.
-  button: { minHeight: buttonShape.smallHeight - 4, paddingHorizontal: 12, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },
-  buttonText: { ...typography.smallStrong, color: colors.brand },
+  // Add photo: the app's quiet compact button (the session is the row's subject, the button its way in).
+  button: { minHeight: buttonShape.smallHeight, paddingHorizontal: 12, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
+  buttonText: { ...typography.smallStrong, color: colors.text },
   // The (x): the row's full height and 38 wide, so a finger finds it.
   closeWrap: { flexDirection: 'row' },
   close: { width: 38, alignItems: 'center', justifyContent: 'center' },

@@ -212,7 +212,7 @@ const styleDefinitions = StyleSheet.create({
   // No boxes: the same surface as "Your groups" under it, on the same hairline.
   card: plainList,
   groupLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  joinSoft: { height: 32, minWidth: 64, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },
+  joinSoft: { height: buttonShape.smallHeight, minWidth: 64, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },
   joinSoftText: { color: colors.brand },
   joinInk: { backgroundColor: colors.surfaceAlt },
   plainAnswers: { marginTop: spacing.xs },

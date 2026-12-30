@@ -94,7 +94,7 @@ function NewSession({ nudged }: { nudged: boolean }) {
     <DragSheet
       fitContent
       peekFraction={0.92}
-      contentHeight={contentH || undefined}
+      waitForFit contentHeight={contentH || undefined}
       closeSignal={closeSignal}
       handOverSignal={handOver}
       onSettled={() => { setRisen(true); setViewH(listH.current); }}

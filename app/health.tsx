@@ -34,6 +34,7 @@ import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { useAiCoachOn } from '@/features/aiCoach/switch';
 import type { Integration, User } from '@/data/types';
+import { PaneFade } from '@/components/PickEase';
 import { buttonShape, font, colors, radius, spacing, typography } from '@/theme';
 
 /** What each source is, in a line, and how it connects. */
@@ -298,6 +299,8 @@ export default function Health() {
     return (
       // A row eases to its new height when what is in it comes and goes (Oct 22 sweep).
       <Reanimated.View key={i.provider} layout={ROW_GLIDE} style={index > 0 && styles.rowLine}>
+        {/* Connect's row turning into the connected one (and back) fades over. */}
+        <PaneFade of={i.connected ? 'on' : 'off'}>
         {i.connected ? (
           // Connected: one line that says it works. Its buttons wait under it, a tap away.
           <Pressable accessibilityRole="button" accessibilityState={{ expanded: unfolded }} accessibilityLabel={`${name}. ${state}. ${unfolded ? 'Hide' : 'Show'} its options`}
@@ -330,6 +333,7 @@ export default function Health() {
               )}
           </View>
         )}
+        </PaneFade>
         <Fold open={i.connected && unfolded}>
           <View style={styles.under}>
             {tennisCard && i.readsWorkouts ? (

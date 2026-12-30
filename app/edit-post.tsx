@@ -206,7 +206,7 @@ export default function EditPost() {
       beforeClose={() => guard.current()}
       onDismissed={() => goBack()}
       peekFraction={0.72}
-      contentHeight={contentH || undefined}
+      waitForFit contentHeight={contentH || undefined}
       header={
         <View style={styles.headerRow}>
           <Text accessibilityRole="header" style={styles.heading}>{isQuestion ? 'Edit thread' : post?.kind === 'clip' ? 'Edit clip' : 'Edit post'}</Text>
