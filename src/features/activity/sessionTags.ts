@@ -2,6 +2,7 @@ import type { ID, Post, PracticeSession, SessionDetail, SessionPlayer, SessionTa
 import { named, type Named } from '@/features/messages/groupRules';
 import type { AgeSource, OpennessMap } from '@/features/players/age';
 import { scoreText } from './score';
+import { isoOrder } from '@/lib/isoOrder';
 
 /*
  * Tagging who you played (migration 62). You pick CourtSide players in "Who
@@ -107,7 +108,7 @@ export function rolesForMatch(picked: SessionPlayer[], byHand: ReadonlySet<ID>):
 export function tagsOnSession(tags: SessionTag[], sessionId: ID, me: ID | null, withDropped = false): SessionTag[] {
   return tags
     .filter((t) => t.sessionId === sessionId && t.taggerId === me && (withDropped || !t.dropped))
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+    .sort((a, b) => isoOrder(a.createdAt, b.createdAt) || isoOrder(a.id, b.id));
 }
 
 /**

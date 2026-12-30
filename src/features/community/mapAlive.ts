@@ -12,6 +12,7 @@ import { courtGlows, nearestKey, useLightUpCourts, type CourtGlow } from '@/feat
 import { LIT_DAYS, PLAYED_TODAY_GLOW, PLAYED_YESTERDAY, dayKey, isPublicPost, litDaysFor, playedAge, playedDay, playedDays, playedSince, playedTodayKey, type PlayedDay } from '@/features/places/playedToday';
 import type { MapModel, Placed } from '@/features/players/mapModel';
 import { useApp } from '@/store/AppContext';
+import { isoOrder } from '@/lib/isoOrder';
 
 /*
  * The Community card alive (headingTweaks MAP_ALIVE; owner, Nov 30: "show stuff and make it seem active like the courts").
@@ -267,7 +268,7 @@ export function aliveCardList({ look, model, me, shown, glow, today, center, w, 
   }
   // 1. Lit courts, the liveliest first: kept where their tile, faces and words have room (under the town's name too: it
   //    is drawn over them); B keeps CALM_LIT at most.
-  const ranked = [...litNow.values()].sort((a, b) => b.level - a.level || b.people - a.people || a.court.id.localeCompare(b.court.id));
+  const ranked = [...litNow.values()].sort((a, b) => b.level - a.level || b.people - a.people || isoOrder(a.court.id, b.court.id));
   const kept = new Map<string, CourtGlow>();
   for (const g of ranked) {
     if (look === 'B' && kept.size >= CALM_LIT) break;
