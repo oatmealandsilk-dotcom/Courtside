@@ -13,6 +13,7 @@ import { SCALES, ratingBand, roundRating } from '@/features/players/ratingScales
 import { linkNeededFor, proofLinkKept, proofLinkOk } from '@/features/players/ratingProof';
 import { RatingProofField } from '@/components/RatingProofField';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
+import { useWordsAhead } from '@/features/hiddenWords/wordsAhead';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { LocationField } from '@/components/LocationField';
@@ -175,6 +176,7 @@ export default function EditProfile() {
     || proofNew
   );
   const saveOff = !name.trim() || (showRating && !ratingEmpty && !ratingOk) || (showRating && !proofHolds) || !changed;
+  useWordsAhead(actions.wordsRefused, [name, bio, location], !saveOff);
 
   if (EDIT_PROFILE_V2) {
     return (

@@ -14,6 +14,7 @@ import { PRESS_DIM } from '@/theme/press';
 import { Chips, Section, SheetTitle, Submit, formBody } from '@/components/sheet/SheetForm';
 import { TOPIC_META } from '@/components/QuestionCard';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
+import { useWordsAhead } from '@/features/hiddenWords/wordsAhead';
 import { clearUnsentThread, peekUnsentThread } from '@/features/community/unsentThread';
 import { WebHitLayer } from '@/components/WebHitLayer';
 import { confirm } from '@/lib/confirm';
@@ -75,12 +76,14 @@ export default function Ask() {
 
   // A quick second tap would post it twice.
   const [checking, setChecking] = useState(false);
+  const words = [title, body, ...(poll ?? [])];
+  useWordsAhead(actions.wordsRefused, words, title.trim().length >= 3);
   const submit = () => {
     if (!canSubmit || !topic || checking || posted) return;
     setChecking(true);
     // Words CourtSide refuses (migration 117) are said here, and the card
     // stays open with what you wrote, to change and post again.
-    void actions.wordsRefused([title, body, ...(poll ?? [])]).then((refused) => {
+    void actions.wordsRefused(words).then((refused) => {
       setChecking(false);
       if (refused) {
         haptics.reject();

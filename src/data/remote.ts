@@ -2552,14 +2552,14 @@ export const remote = {
    * Whether these words (a caption, a place) would be refused for slurs,
    * sexual words about children, telling someone to kill themselves or the
    * gravest threats (migration 117), asked before a photo or clip goes up so
-   * the draft can stay. False when it cannot be asked: the post itself is
+   * the draft can stay. Null when it cannot be asked: the post itself is
    * still checked when it is saved.
    */
-  async wordsRefused(texts: string[]): Promise<boolean> {
+  async wordsRefused(texts: string[]): Promise<boolean | null> {
     const asked = texts.map((t) => t.trim()).filter(Boolean).slice(0, 10);
     if (!asked.length) return false;
     const { data, error } = await need().rpc('words_refused', { p_texts: asked }).then((r) => r, () => ({ data: null, error: true }));
-    return !error && data === true;
+    return error ? null : data === true;
   },
   /**
    * Of these messages, the ones hidden for you by your Hidden words (from

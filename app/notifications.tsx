@@ -553,12 +553,14 @@ function NotificationsBody() {
     await holdGlide();
     const tag = sessionTags.find((t) => t.id === tagId);
     try {
-      await actions.respondSessionTag(tagId, accept);
+      const asked = actions.respondSessionTag(tagId, accept);
+      // Its row has its answer already (the action shows it at once): the next one can be tapped while this is sent.
+      setAnswering(null);
+      await asked;
       showToast(accept ? { title: 'Tag accepted', body: 'It’s in your sessions too.', icon: 'checkmark-circle-outline', href: tag ? popUp.tagAccepted(tag, true) : popUp.sessionsLogged() } : { title: 'Tag declined', body: 'Your name stays off their posts.', icon: 'close-circle-outline' });
     } catch (e) {
       showToast({ title: 'That didn’t go through', body: e instanceof Error ? e.message : undefined, icon: 'alert-circle-outline' });
     }
-    setAnswering(null);
     releaseGlide();
   };
   // Join / Not now on an invite to a group, while it is still open (migration 181).
@@ -568,8 +570,11 @@ function NotificationsBody() {
     if (answeringInvite) return;
     setAnsweringInvite({ id: groupId, accept });
     await holdGlide();
-    const out = await actions.answerFeedGroupInvite(groupId, accept);
-    setAnsweringInvite(null);
+    const sent = actions.answerFeedGroupInvite(groupId, accept);
+    // Not now is done on the tap; only Join waits for the server's word.
+    if (!accept) setAnsweringInvite(null);
+    const out = await sent;
+    if (accept) setAnsweringInvite(null);
     releaseGlide();
     if (out.ok) toastForJoin(out.outcome, name, groupId);
     else showToast({ title: out.error, icon: out.word === 'group_limit' ? 'people-outline' : 'alert-circle-outline', long: out.word === 'group_limit' });

@@ -179,6 +179,8 @@ import type {
 import { notePlayerSurface } from '@/features/players/courts';
 import type { VotedSurface } from '@/features/places/courtSurface';
 import { HIDDEN_WORDS_MAX, HIDDEN_WORD_LENGTH, cleanWords, defaultHiddenWords } from '@/features/hiddenWords/hiddenWords';
+import { askWords } from '@/features/hiddenWords/wordsAhead';
+import { keepAsks } from '@/features/navigation/askAhead';
 import { canScore, scoreNotKept, setsWinner } from '@/features/activity/score';
 import { seenWords } from '@/features/players/mapPeople';
 import { hashtagsIn } from '@/features/feed/tags';
@@ -6171,16 +6173,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     void askForAlertsAt('hit-joined');
     if (conversationId) {
       setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hitId ? { ...h, conversationId } : h)) }));
-      // The hit's chat was just made (or joined) on the server: bring it in so it can open.
-      const fetched = await remote.fetchConversation(me, conversationId);
-      const got = fetched && chatUnhidden(me, fetched);
-      // (Out again while it was on its way: its chat stays away.)
-      const out = stateRef.current.hitRequests.some((h) => h.id === hitId && !h.joinedIds.includes(me));
-      if (got && !out && stateRef.current.currentUserId === me) setState((prev) => ({
-        ...prev,
-        conversations: [got.conversation, ...prev.conversations.filter((c) => c.id !== conversationId)],
-        messages: [...prev.messages.filter((m) => m.conversationId !== conversationId), ...got.messages],
-      }));
+      // The hit's chat was just made (or joined) on the server: brought in so it can open. Not waited for: "You're in" is
+      // true already, and the button that said I'm in stood greyed for this second trip. Opened before it is here, the
+      // chat's own page asks for it (syncConversation), so it is laid over what is there, never in place of it.
+      void remote.fetchConversation(me, conversationId).catch(() => null).then((fetched) => {
+        const got = fetched && chatUnhidden(me, fetched);
+        // (Out again while it was on its way: its chat stays away.)
+        const out = hitTurns.current.has(hitId) || stateRef.current.hitRequests.some((h) => h.id === hitId && !h.joinedIds.includes(me));
+        if (got && !out && stateRef.current.currentUserId === me) setState((prev) => applyFetchedChat(prev, got, me));
+      });
     }
     return result;
   }, [requireUser]);
@@ -6345,16 +6346,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // Someone who could not be taken out, or moved to the other side, is back as they were, and it is said below.
     let unsaved = false;
     const notSaved = (t: SessionTag) => () => { unsaved = true; setState((prev) => ({ ...prev, ...putBackTag(prev, t) })); };
-    for (const t of drop) await remote.untagSession(t.id).catch(notSaved(t));
-    for (const t of turn) await remote.tagSession(sessionId, t.taggedId, turned.get(t.id)).catch(notSaved(t));
-    for (const t of fresh) {
-      try {
-        await remote.tagSession(sessionId, t.taggedId, t.role);
-      } catch (e) {
-        undoAdd(t.id);
-        refused.push({ id: t.taggedId, why: tagWords(e instanceof Error ? e.message : '', t.taggedId) });
-      }
-    }
+    // Those taken out all at once, then the sides changed, then the new people: the order is what makes the room, but
+    // within each nobody waits for anybody (four players one after another was four trips to the server in a row).
+    await Promise.all(drop.map((t) => remote.untagSession(t.id).catch(notSaved(t))));
+    await Promise.all(turn.map((t) => remote.tagSession(sessionId, t.taggedId, turned.get(t.id)).catch(notSaved(t))));
+    await Promise.all(fresh.map((t) => remote.tagSession(sessionId, t.taggedId, t.role).catch((e: unknown) => {
+      undoAdd(t.id);
+      refused.push({ id: t.taggedId, why: tagWords(e instanceof Error ? e.message : '', t.taggedId) });
+    })));
     // The server's own rows (their real ids) replace the ones made here.
     await refreshSessionTags();
     if (unsaved) throw new Error('Who played didn’t save. Try again.');
@@ -8883,13 +8882,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return result;
   }, []);
   // Opening someone's followers or following: their follows come in then.
-  const loadFollowsOf = useCallback(async (userId: ID) => {
+  // Asked as the tap on "20 followers" sets off, and again by the list it opens: one ask while it is out.
+  const followAsks = useRef(new Map<string, { at: number; done: Promise<boolean> }>());
+  const loadFollowsOf = useCallback((userId: ID): Promise<boolean> => {
     const me = stateRef.current.currentUserId;
     // Nothing to ask (the demo holds them all); signed out of the live app, nobody was asked.
-    if (!live(me, userId)) return !isSupabaseConfigured || !!me;
-    const edges = await remote.fetchFollowEdges([userId], true).catch(() => null);
-    mergeFollowEdges(edges);
-    return !!edges;
+    if (!live(me, userId)) return Promise.resolve(!isSupabaseConfigured || !!me);
+    const key = `${me}:${userId}`;
+    const had = followAsks.current.get(key);
+    if (had && Date.now() - had.at < 2000) return had.done;
+    const mine = { at: Date.now(), done: remote.fetchFollowEdges([userId], true).catch(() => null).then((edges) => {
+      if (followAsks.current.get(key) === mine) followAsks.current.delete(key);
+      if (stateRef.current.currentUserId !== me) return false;
+      mergeFollowEdges(edges);
+      return !!edges;
+    }) };
+    followAsks.current.set(key, mine);
+    return mine.done;
   }, [mergeFollowEdges]);
   // Whether a chat is with someone you are blocked with (either way), so it cannot be written in.
   const isChatBlocked = useCallback(async (conversationId: ID) => {
@@ -9155,6 +9164,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return got.more;
   }, []);
   // Opening a thread: all of its replies, not only the newest that came with the app.
+  // A thread's replies, on their way. Replies of yours still being saved as this goes out may not be in what comes back.
+  const threadAsks = useRef(new Map<ID, { saving: Set<ID>; at: number; answers: ReturnType<typeof remote.fetchThreadAnswers> }>());
+  const askThread = (questionId: ID) => ({ saving: new Set(answerSaves.current.keys()), at: Date.now(), answers: remote.fetchThreadAnswers(questionId) });
   const loadThread = useCallback(async (questionId: ID, applyAfter?: Promise<unknown>) => {
     if (!live(stateRef.current.currentUserId, questionId)) {
       // The simulator's proof only (simThreadFetch): the server's answer as the live app gets it, the same replies as new lists.
@@ -9170,10 +9182,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const found = await remote.fetchQuestion(questionId);
       if (found) setState((prev) => (prev.questions.some((q) => q.id === questionId) ? prev : { ...prev, questions: [found, ...prev.questions] }));
     }
-    // Replies of yours still being saved as this goes out may not be in what comes back.
-    const saving = new Set(answerSaves.current.keys());
-    const asked = Date.now();
-    const replies = await remote.fetchThreadAnswers(questionId);
+    // Asked for as the tap on it set off (askAhead), or now.
+    const ahead = threadAsks.current.get(questionId);
+    threadAsks.current.delete(questionId);
+    const { saving, at: asked, answers } = ahead && Date.now() - ahead.at < 3000 ? ahead : askThread(questionId);
+    const replies = await answers;
     // (Its replies could not be read: said, never taken for a thread with none.)
     if (!replies) throw new Error('thread replies not read');
     if (applyAfter) await applyAfter;
@@ -12016,7 +12029,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const me = stateRef.current.currentUserId;
     if (!me || !live(me)) return false;
     // Never holds a post up for long: no answer in 4 seconds counts as no (the server still checks it on saving).
-    return Promise.race([remote.wordsRefused(texts).catch(() => false), new Promise<boolean>((done) => setTimeout(() => done(false), 4000))]);
+    // (Asked ahead while you paused in your typing, the answer is here already: features/hiddenWords/wordsAhead.)
+    return Promise.race([askWords(me, texts), new Promise<boolean>((done) => setTimeout(() => done(false), 4000))]);
   }, []);
 
   // Words refused anywhere they were written (migration 117): said once, in plain words.
@@ -12653,6 +12667,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // The courts' own state (migration 60): its actions are written in store/courtLife.
   const courtLife = useCourtLife(stateRef, setState, live);
+  // What a page shows is asked for as the tap that opens it sets off, not once it has been built (navigation/askAhead).
+  const { loadCourtInfo } = courtLife;
+  useEffect(() => keepAsks({
+    player: (id) => { void loadPostsOf(id); },
+    follows: (id) => { void loadFollowsOf(id); },
+    thread: (id) => {
+      if (!live(stateRef.current.currentUserId, id)) return;
+      const ask = askThread(id);
+      void ask.answers.catch(() => undefined);
+      threadAsks.current.set(id, ask);
+    },
+    court: (id) => { void loadCourtInfo([id]).catch(() => undefined); },
+  }), [loadPostsOf, loadFollowsOf, loadCourtInfo]); // eslint-disable-line react-hooks/exhaustive-deps
   // Groups with a feed of their own (migration 67): its actions are written in store/feedGroups.
   const feedGroups = useFeedGroups(stateRef, setState, live);
   loadInvitesRef.current = feedGroups.loadFeedGroupInvites;

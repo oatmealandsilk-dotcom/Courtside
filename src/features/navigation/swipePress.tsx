@@ -235,8 +235,14 @@ export function useSwipePressLook(look: (on: boolean) => void, { enabled = true,
       fn(...args);
     };
   };
-  return { inSwipe, touchStart, pressMove, pressIn, pressOut, wrapPress, delay: inSwipe ? pressDelayProps(delayLongPress, quick) : undefined };
+  return { inSwipe, touchStart, pressMove, pressIn, pressOut, wrapPress, delay: inSwipe ? pressDelayProps(delayLongPress, quick) : AT_ONCE ? atOnce(delayLongPress) : undefined };
 }
+/**
+ * Anywhere else in a browser: the look on the touch itself, as on a phone. react-native-web waits 50 ms before a finger
+ * counts as pressing, which on a quick tap was most of the time the button had to answer in. A hold still takes as long as it did.
+ */
+const AT_ONCE = Platform.OS === 'web';
+const atOnce = (delayLongPress: number | undefined) => ({ delayPressIn: 0, delayLongPress: (delayLongPress ?? WEB_LONG_PRESS) + WEB_PRESS_DELAY }) as { delayLongPress?: number };
 /** A look asked for this recently (ms) is taken as asked for in the same lift as the action (wrapPress). */
 const LOOK_FIRST_MS = 34;
 let afterLook = false;
