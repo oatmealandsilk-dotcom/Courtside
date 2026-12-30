@@ -156,7 +156,8 @@ if (typeof window !== 'undefined') {
     const tapped = (event: Event) => {
       if (!(event.target instanceof Element) || !event.target.closest('a, button, [role="button"], [role="link"], [role="tab"]')) return;
       window.removeEventListener('pointerdown', tapped, true);
-      void bringLaterPages();
+      // A page already waiting for it has asked, and has its own Try again.
+      if (!waiting.size) void bringLaterPages();
     };
     window.addEventListener('pointerdown', tapped, { capture: true, passive: true });
   }

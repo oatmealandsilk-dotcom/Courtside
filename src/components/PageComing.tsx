@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { Press } from '@/components/Press';
 import { EmptyState, Screen } from '@/components/ui';
+import { needGroupOn } from '@/features/practiceGroup/practiceGroup';
 import { goBack, isSheetPath } from '@/lib/goBack';
 import { useHoldWebLoader } from '@/lib/webLoader';
 import { colors, radius, spacing } from '@/theme';
@@ -13,8 +15,11 @@ import { useTheme } from '@/theme/ThemeProvider';
 
 /** Pages that are black from edge to edge (app/_layout.tsx), so the wheel is white on black there. */
 const BLACK = new Set(['story/[id]', 'group-memory', 'hit', 'post-photos', 'reel', 'court/[id]/reel']);
-/** Sign-up's pages, and the ones that have to be answered first: back only led to the same page again. */
-const isGate = (name: string) => name.startsWith('(auth)/') || name === 'need-group';
+/**
+ * Sign-up's pages, which have to be answered first: back only led to the same page again. Opened from a page of the app
+ * (Profile's "Finish setting up"), they say where from, and have their way back.
+ */
+const isGate = (name: string, from?: string) => (name.startsWith('(auth)/') && !from) || (name === 'need-group' && needGroupOn());
 /** A page that comes sooner than this is never announced by a wheel. */
 const QUIET_MS = 200;
 
@@ -27,7 +32,8 @@ export function PageComing({ name, failed, onAgain }: { name: string; failed: bo
   useTheme();
   const insets = useSafeAreaInsets();
   useHoldWebLoader(!failed);
-  const back = isGate(name) ? undefined : () => goBack();
+  const { from } = useLocalSearchParams<{ from?: string }>();
+  const back = isGate(name, from) ? undefined : () => goBack();
   const [wheel, setWheel] = useState(false);
   useEffect(() => { const t = setTimeout(() => setWheel(true), QUIET_MS); return () => clearTimeout(t); }, []);
   if (failed) {
