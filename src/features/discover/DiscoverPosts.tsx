@@ -154,8 +154,7 @@ export function DiscoverPosts({ paused, preview, picture = false, onRefresh, ...
    */
   picture?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
-  const app = useApp();
-  const { feedGroups, posts, currentUserId, actions, snapshotShown, remoteLoaded } = app;
+  const { feedGroups, posts, currentUserId, actions, ready: appReady, snapshotShown, remoteLoaded } = useApp();
   // Your groups, for the row at the top (the Feed's row asked for them; Discover does now).
   useEffect(() => { if (currentUserId && !preview && !picture) void actions.loadFeedGroups(); }, [currentUserId, preview, picture]); // eslint-disable-line react-hooks/exhaustive-deps
   const [deal, setDeal] = useState(0);
@@ -218,8 +217,8 @@ export function DiscoverPosts({ paused, preview, picture = false, onRefresh, ...
   // Coming back to the app after a while (AWAY_REDEAL_MS) is a new visit, as For you's is: the posts fetched again, the
   // server asked afresh what you have seen (on any phone), and Posts dealt again from its top. A shorter trip away
   // leaves every post exactly where it was.
-  const latest = useRef(app);
-  latest.current = app;
+  const latest = useRef({ ready: appReady, currentUserId, remoteLoaded, actions });
+  latest.current = { ready: appReady, currentUserId, remoteLoaded, actions };
   const awaySince = useRef<number | null>(null);
   useEffect(() => {
     if (preview || picture) return undefined;

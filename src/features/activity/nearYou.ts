@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { ID, Post, User } from '@/data/types';
 import { useFindable } from '@/features/people/findable';
 import { notKnownAdult } from '@/features/players/age';
-import { useApp } from '@/store/AppContext';
+import { useApp, useReach } from '@/store/AppContext';
 import { hasSessionStats } from './format';
 
 /*
@@ -97,6 +97,7 @@ const inviters = new Map<ID, Promise<ID | null>>();
  */
 export function useInviterToFollow(): User | null | undefined {
   const { currentUserId, users, followingIds, actions } = useApp();
+  useReach();
   const { findable } = useFindable();
   const [id, setId] = useState<ID | null | undefined>(undefined);
   useEffect(() => {

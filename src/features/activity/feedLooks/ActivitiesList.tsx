@@ -25,6 +25,7 @@ import { PostGap } from '@/features/posts/PostGap';
 import { postGapOn } from '@/features/posts/postGapLook';
 import { agoInWords, compactNumber, duration } from '@/lib/format';
 import { useActions, useApp, useBlockedIds, useSavedPostIds, useUsers } from '@/store/AppContext';
+import { byId } from '@/store/byId';
 import { useScoreLook } from '@/features/inspo/score';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
@@ -1136,7 +1137,7 @@ function ScoreWho({ post }: { post: Post }) {
   if (!people) return null;
   const lead = people.list[0];
   const several = people.list.length > 1;
-  const face = users.find((u) => u.id === lead.id);
+  const face = byId(users).get(lead.id);
   const nameOf = shownName;
   const names = (side: CourtSide) => side.list.map((w, i) => (
     <Text key={w.id}>
@@ -2344,16 +2345,15 @@ export interface GalleryEmpty { icon?: React.ComponentProps<typeof Ionicons>['na
  */
 function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, start, inPage = false, everything = false, startAfterPicture = false, postsIn = false, fewFollowsFirst = false, picturesFirst = false, leadIn = true, leadPictureFirst = false, weekly = false, startLeaving = false, onStartGone, startCame, spaced = false, page = false, paging, empty, playsOnlyInFront = false, partsWidth: partsAsked }: GalleryFeedArgs) {
   const styles = useThemedStyles(styleDefinitions);
-  const app = useApp();
   const scoreFirst = useScoreLook();
-  const { users, currentUserId, followingIds, actions } = app;
+  const { users, currentUser, currentUserId, followingIds, actions, feed, isGuest, guestPostsFailed } = useApp();
   const usersById = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
   const following = useMemo(() => new Set(followingIds), [followingIds]);
   // A Follow on the cards of people you don't follow (discoverPeople's CARD_FOLLOW, admins first), never on a person's
   // own posts page (their Follow is on their profile, a tap away). Whom you have asked to follow (a private account), and
   // who is blocked either way (the lists leave them out already; never a Follow for them should one slip through).
-  const cardFollow = discoverPeopleFor(!!app.currentUser?.isAdmin).cardFollow && !page;
-  const { followRequests, blockedIds, blockedMeIds } = app;
+  const cardFollow = discoverPeopleFor(!!currentUser?.isAdmin).cardFollow && !page;
+  const { followRequests, blockedIds, blockedMeIds } = useApp();
   const askedIds = useMemo(() => new Set(followRequests.filter((r) => r.fromId === currentUserId).map((r) => r.toId)), [followRequests, currentUserId]);
   const blockedEither = useMemo(() => new Set([...blockedIds, ...blockedMeIds]), [blockedIds, blockedMeIds]);
   // `startAfterPicture` (headingTweaks 4A): the follow block after the first item with a picture, or after the 2nd as
@@ -2396,7 +2396,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   const oneBetween = spaced && rollup && !everything;
   const spacedSince = useRef<number | null>(null);
   const alone = useRef(new Set<string>());
-  const { more: feedMore, cursor: feedCursor } = app.feed;
+  const { more: feedMore, cursor: feedCursor } = feed;
   const { rows, head } = useMemo((): { rows: Row[]; head: number } => {
     let weeks: WeekFolds | null = null;
     // The sessions on rows of their own (a "who played" row, your own row) the reader has had on screen, or has passed:
@@ -2647,7 +2647,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
   // the list's length, must not start another run) and a plain "Show older posts" row asks on a tap. The run's count
   // starts over only when the list grew, on that tap, or on a pull. The store saying it has no more is the end.
   // (`paging`: a page's own source of older posts instead, its `load` kept fresh in a ref.)
-  const pagedMore = paging ? paging.more : app.feed.more;
+  const pagedMore = paging ? paging.more : feed.more;
   const pagingRef = useRef(paging);
   pagingRef.current = paging;
   const moreRef = useRef(pagedMore);
@@ -3222,7 +3222,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
         <StillComing />
       ) : empty ? (
         <EmptyState icon={empty.icon ?? 'images-outline'} title={empty.title} body={empty.body} />
-      ) : everything && app.isGuest && app.guestPostsFailed ? (
+      ) : everything && isGuest && guestPostsFailed ? (
         // A visitor whose posts never came (weak signal): said as that, with Discussions' own words, never as an empty community.
         <EmptyState icon="cloud-offline-outline" title="Couldn’t load posts" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { void actions.refresh(); } }} />
       ) : everything ? (
@@ -3241,7 +3241,7 @@ function useGalleryFeed({ posts, rollup, showStart, nearCount, near, paused, sta
         />
       )}
     </View>
-  ) : null), [unread, fromOthers, settled, showStart, styles, cardW, anyRows, inPage, rollup, everything, empty, app.isGuest, app.guestPostsFailed, actions]);
+  ) : null), [unread, fromOthers, settled, showStart, styles, cardW, anyRows, inPage, rollup, everything, empty, isGuest, guestPostsFailed, actions]);
   // One fixed height whatever it holds, so swapping spinner, button and words never changes the list's length.
   const end = useMemo(() => (
     <View style={styles.end}>

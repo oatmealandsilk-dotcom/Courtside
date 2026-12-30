@@ -41,7 +41,7 @@ import { PartnerStreakCard, PartnerStreakLine } from '@/components/PartnerStreak
 import { LESS_AI, LESS_AI_ROUND2 } from '@/theme/look';
 import { PROFILE_TABS_LOOK, ProfileTabRow } from '@/features/profile/ProfileTabRow';
 import { routeId } from '@/lib/routeId';
-import { useApp } from '@/store/AppContext';
+import { useApp, useReach } from '@/store/AppContext';
 import { openGridTile } from '@/features/posts/openTile';
 import { isClipPost, taggedPosts } from '@/features/posts/personPosts';
 import { usePostsOf } from '@/features/posts/useLoads';
@@ -98,6 +98,7 @@ function UserProfile() {
   const tennisEdge = tennisCardEdge && between !== 'mid1' && between !== 'mid2';
   const id = routeId(useLocalSearchParams<{ id: string }>().id);
   const { users, posts, coaches, currentUser, currentUserId, followingIds, followEdges, followRequests, mutedIds, blockedIds, blockedMeIds, actions } = useApp();
+  useReach();
   const person = usePerson(id);
   // Their posts come in when their profile is opened, so the grid and the
   // counts are whole however old the posts are.

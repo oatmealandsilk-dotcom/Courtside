@@ -30,7 +30,7 @@ import { chatHit, hitChatName, type ChatHit } from '@/features/messages/hitChat'
 import { placeInSentence, placeLabel } from '@/features/hits/flexible';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
-import { useApp } from '@/store/AppContext';
+import { useApp, useReach } from '@/store/AppContext';
 import { colors, font, radius, spacing, typography } from '@/theme';
 import { TextScale, oneLine } from '@/theme/textScale';
 import { courtLink, shareLink } from '@/lib/shareLink';
@@ -116,6 +116,7 @@ export default function ShareSheet() {
   const id = params.id ?? '';
 
   const { users, posts, questions, hitRequests, messages, conversations, currentUserId, currentUser, followingIds, feedGroups, feedGroupsOn, actions } = useApp();
+  useReach();
   // Who can be offered: search's own rule (never you, anyone blocked either way, or a suspended account).
   const { findable } = useFindable();
   const [selected, setSelected] = useState<string[]>([]);

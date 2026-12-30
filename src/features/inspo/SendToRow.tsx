@@ -12,7 +12,7 @@ import { popUp } from '@/features/notifications/whereTo';
 import type { SessionStory } from '@/features/share/sessionStory';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
-import { useApp } from '@/store/AppContext';
+import { useApp, useReach } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing } from '@/theme';
 import { TextScale } from '@/theme/textScale';
@@ -59,6 +59,7 @@ export interface SentTo {
  */
 export function useSendTo(story: SessionStory | null, active: boolean) {
   const { users, posts, conversations, currentUserId, blockedIds, sessionTags, feedGroups, actions } = useApp();
+  useReach();
   const postId = story?.postId;
   const groupOnly = postId ? posts.find((p) => p.id === postId)?.groupId : undefined;
   const members = useMemo(() => (groupOnly ? new Set((feedGroups.find((g) => g.id === groupOnly)?.members ?? []).map((m) => m.id)) : null), [groupOnly, feedGroups]);

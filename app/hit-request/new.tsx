@@ -53,7 +53,7 @@ import { confirm } from '@/lib/confirm';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { KeyboardScrollContext, useFormKeyboard } from '@/lib/keyboardScroll';
-import { useApp } from '@/store/AppContext';
+import { useApp, useReach } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale, colors, font, lift, radius, spacing, typography } from '@/theme';
 import { goBack } from '@/lib/goBack';
@@ -123,6 +123,7 @@ const YOUR_COURT_MILES = 30;
 export default function NewHit() {
   const styles = useThemedStyles(styleDefinitions);
   const { currentUser, detectedCoords, users, openness, feedGroups, feedGroupsOn, lastSeen, hitRequests, followedCourts, conversations, currentUserId, blockedIds, followEdges, actions } = useApp();
+  useReach();
   const { findable } = useFindable();
   const [closeSignal, setCloseSignal] = useState(0);
   // Dec 16 (owner: "the scheudl to hit page needs to loook alot better"): new layouts of the same form, behind

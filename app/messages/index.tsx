@@ -36,7 +36,7 @@ import { confirm, confirmAfterMenu } from '@/lib/confirm';
 import { relativeTime } from '@/lib/format';
 import { isOnlyLink } from '@/lib/links';
 import { profileInLink } from '@/features/messages/profileLink';
-import { AppStateLater, useApp, useMyId } from '@/store/AppContext';
+import { AppStateLater, useApp, useMyId, useReach } from '@/store/AppContext';
 import { useIsFocused } from '@/lib/useIsFocused';
 import { StreakFlame } from '@/components/StreakFlame';
 import { SearchField } from '@/components/SearchField';
@@ -119,6 +119,7 @@ const BODY = <InboxBody />;
 function InboxBody() {
   const styles = useThemedStyles(styleDefinitions);
   const { conversations, messages, users, posts, currentUserId, blockedIds, followingIds, hitRequests, actions, lastSeen, feedGroups, feedGroupsOn, mutedIds, seeing, currentUser, followEdges } = useApp();
+  useReach();
   const practice = usePracticeGroup();
   useEffect(() => { if (currentUserId && feedGroupsOn === null) void actions.loadFeedGroups(); }, [currentUserId, feedGroupsOn, actions]);
   const [search, setSearch] = useState('');

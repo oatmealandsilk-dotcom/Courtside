@@ -10,7 +10,8 @@ import { FormRow } from '@/components/FormRow';
 import { useRevealOnFocus } from '@/lib/keyboardScroll';
 import { useMentionCandidates } from '@/features/mentions/useMentionCandidates';
 import { nameFor, refusalWords } from '@/features/activity/sessionTags';
-import { useApp } from '@/store/AppContext';
+import { useApp, useReach } from '@/store/AppContext';
+import { byId } from '@/store/byId';
 import { TAGS_MAX } from '@/data/remote';
 import * as haptics from '@/lib/haptics';
 import { webHitArea } from '@/lib/webHitArea';
@@ -50,6 +51,7 @@ export function TagPlayers({ tagged, onChange, variant = 'button', line = false,
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const { users, actions } = useApp();
+  useReach();
   const candidates = useMentionCandidates();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -66,7 +68,7 @@ export function TagPlayers({ tagged, onChange, variant = 'button', line = false,
   const tag = (id: string) => {
     const adding = !tagged.includes(id);
     const why = adding ? refusal(id) : null;
-    if (why) { setNote(refusalWords(why, nameFor(users.find((u) => u.id === id), users))); return; }
+    if (why) { setNote(refusalWords(why, nameFor(byId(users).get(id), users))); return; }
     if (adding && full) return;
     setNote('');
     haptics.tap();
@@ -91,7 +93,7 @@ export function TagPlayers({ tagged, onChange, variant = 'button', line = false,
   const chips = tagged.length ? (
     <View style={styles.row}>
       {tagged.map((id) => {
-        const who = users.find((u) => u.id === id);
+        const who = byId(users).get(id);
         if (!who) return null;
         return (
           <Press key={id} accessibilityRole="button" accessibilityLabel={`Remove ${who.name}`} onPress={() => onChange(tagged.filter((t) => t !== id))} style={styles.tagChip}>
@@ -127,7 +129,7 @@ export function TagPlayers({ tagged, onChange, variant = 'button', line = false,
   if (variant === 'row') {
     if (!open) {
       // First names: "Maya", "Maya, Jonah", then "Maya, Jonah +1".
-      const names = tagged.map((id) => users.find((u) => u.id === id)?.name.split(' ')[0]).filter((n): n is string => !!n);
+      const names = tagged.map((id) => byId(users).get(id)?.name.split(' ')[0]).filter((n): n is string => !!n);
       const summary = names.length > 2 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : names.join(', ');
       return <FormRow line={line} icon="pricetag-outline" label={label} value={summary || undefined} chevron onPress={() => { setOpen(true); setQuery(''); }} />;
     }

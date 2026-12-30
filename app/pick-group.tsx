@@ -16,7 +16,7 @@ import { goBack } from '@/lib/goBack';
 import { wayOn } from '@/lib/wayOn';
 import { confirm } from '@/lib/confirm';
 import { show as showToast } from '@/lib/toast';
-import { useApp } from '@/store/AppContext';
+import { useApp, useReach } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, radius, spacing, typography } from '@/theme';
 
@@ -38,6 +38,7 @@ export default function PickGroup() {
   const styles = useThemedStyles(styleDefinitions);
   const { user: userId = '' } = useLocalSearchParams<{ user?: string }>();
   const { users, conversations, currentUserId, blockedIds, feedGroups, hitRequests, actions } = useApp();
+  useReach();
   const [closeSignal, setCloseSignal] = useState(0);
   const dismiss = () => setCloseSignal((n) => n + 1);
   const [search, setSearch] = useState('');

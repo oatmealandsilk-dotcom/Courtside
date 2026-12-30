@@ -498,12 +498,11 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
   const styles = useThemedStyles(styleDefinitions);
   // The US Open ground is navy; the green wordmark sinks into it, white does not.
   const { theme } = useTheme();
-  const app = useApp();
-  const { posts, questions, comments, stories, users, currentUserId, saved, actions, ready: appReady, followingIds, mutedIds, blockedIds, conversations } = app;
+  const { posts, questions, comments, stories, users, currentUserId, saved, actions, ready: appReady, followingIds, followEdges, mutedIds, blockedIds, conversations, feed: paged, feedGroups: groups, remoteLoaded, snapshotShown, isGuest, guestLoaded } = useApp();
   // Whether this feed's page has slid in (a profile's grid, a court's clips) or a moment has passed (the tab): see the stand-ins below.
   const arrived = useArrived();
   // A guest's Feed (guest mode, Oct 17) is dealt once guest mode's posts are in, not from the empty list before them.
-  const ready = appReady && (!app.isGuest || app.guestLoaded);
+  const ready = appReady && (!isGuest || guestLoaded);
   // Instants are held back (features/stories/instantsSwitch, owner Oct 8): none dealt in and none
   // shown until the server's switch says so. Read by the deals through a ref, as `latest` is.
   const instantsOn = useInstantsOn() === true;
@@ -522,7 +521,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
   // tapped. Before, it was first drawn empty ("Nothing here yet") and dealt two draws later, once the router's
   // focus hook had caught up: the whole feed drawn three times before the post showed (Nov 4, owner: "profile grid
   // video ... EVERY FUCKING THING TAKES WAY TOO LONG TO RESPOND").
-  const [firstDeal] = useState(() => (scope && !scope.groupId && !scope.activities && ready && tapFastOn() ? dealScoped(app, scope) : null));
+  const [firstDeal] = useState(() => (scope && !scope.groupId && !scope.activities && ready && tapFastOn() ? dealScoped({ posts, currentUserId }, scope) : null));
   const [active, setActive] = useState(firstDeal?.active ?? 0);
   const orderRef = useRef<string[]>([]);
   // The words over a clip end 16pt above the floating tab bar on every phone:
@@ -695,8 +694,9 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
   // Feed sliding in under a finger is not this (its route is the one on screen).
   const routeFocused = useRouteFocusedInBrowser();
   const warming = Platform.OS === 'web' && !scope && !routeFocused && !shownOnce.current;
-  const latest = useRef(app);
-  latest.current = app;
+  const inHand = { posts, questions, comments, stories, users, currentUserId, actions, ready: appReady, followingIds, followEdges, mutedIds, blockedIds, feed: paged, feedGroups: groups, remoteLoaded };
+  const latest = useRef(inHand);
+  latest.current = inHand;
   const [order, setOrder] = useState<string[]>(() => firstDeal?.order ?? []);
   orderRef.current = order;
   // Every page you have seen this session (on screen a moment, see GLANCE_MS); the next deal puts these at the very end.
@@ -881,7 +881,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
   // A group's feed takes its posts as they arrive: the first page from the
   // server deals it; after that, an older page goes on the end and anything
   // newer goes in just after the page on screen, so nothing moves under you.
-  const groupOf = scope?.groupId ? app.feedGroups.find((g) => g.id === scope.groupId) : undefined;
+  const groupOf = scope?.groupId ? groups.find((g) => g.id === scope.groupId) : undefined;
   const groupKeys = useMemo(() => {
     const g = scope?.groupId;
     if (!g) return '';
@@ -962,7 +962,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
   // too, as it is on the phone, so its first clip loads before you arrive;
   // only from the account's own posts, never the stand-in demo ones, which
   // are dropped once the real ones are in and would leave the Feed empty.
-  const dataIn = !isSupabaseConfigured || app.remoteLoaded || app.snapshotShown;
+  const dataIn = !isSupabaseConfigured || remoteLoaded || snapshotShown;
   useEffect(() => { if (Platform.OS === 'web' && !scope && !routeFocused && dataIn) dealOnce(); }, [dealOnce, routeFocused, scope, dataIn]);
   /**
    * Pages that reach this phone after For you was dealt (an older page as you
@@ -1053,12 +1053,12 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
   // is new is dealt in just ahead of where you are. The page in front of you
   // and the ones you have seen stay exactly where they were.
   const dealtFromCopy = useRef(false);
-  useEffect(() => { if (app.snapshotShown && !app.remoteLoaded && order.length) dealtFromCopy.current = true; }, [app.snapshotShown, app.remoteLoaded, order.length]);
+  useEffect(() => { if (snapshotShown && !remoteLoaded && order.length) dealtFromCopy.current = true; }, [snapshotShown, remoteLoaded, order.length]);
   useEffect(() => {
-    if (!app.remoteLoaded || !dealtFromCopy.current || scope) return;
+    if (!remoteLoaded || !dealtFromCopy.current || scope) return;
     dealtFromCopy.current = false;
     offStage(dealFresh);
-  }, [app.remoteLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [remoteLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
   const dealFresh = () => {
     const data = latest.current;
     const hidden = new Set([...data.blockedIds, ...data.mutedIds]);
@@ -1584,8 +1584,8 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
   // Whether it is liked is read at the moment of the tap, not from the
   // handler's closure: the players keep the first handler they were given,
   // and a second double tap through a stale one took the like away again.
-  const likedNow = useRef({ posts, stories: app.stories, me: currentUserId });
-  likedNow.current = { posts, stories: app.stories, me: currentUserId };
+  const likedNow = useRef({ posts, stories, me: currentUserId });
+  likedNow.current = { posts, stories, me: currentUserId };
   const likeByTap = (postId: string, _alreadyLiked?: boolean) => {
     const { posts: all, me } = likedNow.current;
     const post = all.find((p) => p.id === postId);
@@ -1696,12 +1696,12 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
   }, [feed, readyIds, markReady]);
   const [warmTimedOut, setWarmTimedOut] = useState(false);
   useEffect(() => {
-    if (!ready || !feed.length || !(!isSupabaseConfigured || app.remoteLoaded || app.snapshotShown)) return;
+    if (!ready || !feed.length || !(!isSupabaseConfigured || remoteLoaded || snapshotShown)) return;
     // On the saved copy the pictures are already on the phone: a clip still
     // buffering shows its cover rather than holding the logo up for long.
-    const t = setTimeout(() => setWarmTimedOut(true), app.snapshotShown && !app.remoteLoaded ? 1500 : 6000);
+    const t = setTimeout(() => setWarmTimedOut(true), snapshotShown && !remoteLoaded ? 1500 : 6000);
     return () => clearTimeout(t);
-  }, [ready, feed.length, app.remoteLoaded, app.snapshotShown]);
+  }, [ready, feed.length, remoteLoaded, snapshotShown]);
   const warmTargets = useMemo(() => feed.slice(0, FIRST).flatMap((item) => {
     if (item.type === 'hit') return item.story.videoUrl || item.story.imageUrl ? [item.story.id] : [];
     if (item.type === 'post') return item.post.videoUrl || item.post.imageUrl || item.post.thumbnailUrl ? [item.post.id] : [];
@@ -2008,7 +2008,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
     if (showingWhole) hadPlaceholder.current = false;
   }, [windowKey, showingWhole, showingCovered]);
   // A group's feed calls its posts after the group, where For you's say "For you".
-  const groupName = scope?.groupId ? app.feedGroups.find((g) => g.id === scope.groupId)?.name : undefined;
+  const groupName = scope?.groupId ? groups.find((g) => g.id === scope.groupId)?.name : undefined;
   // A group's feed and Activities sit under the Feed's top row (handed its `row`); any other scope has a back button,
   // a group's feed opened as a page of its own too (app/group-feed.tsx, with Discover in the Feed's place).
   const rowed = (!!scope?.groupId || !!scope?.activities) && !!row;
@@ -2069,7 +2069,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
    * read yet under it, "More from the community"); as the very last page, it
    * is the way to post and back to the top instead.
    */
-  const feedCursor = app.feed.more ? app.feed.cursor : null;
+  const feedCursor = paged.more ? paged.cursor : null;
   const caughtUpDays = useMemo(() => {
     let oldest = feedCursor ? Date.parse(feedCursor) : Infinity;
     if (!feedCursor) for (const p of posts) if (forYou(p) && !p.archived) oldest = Math.min(oldest, Date.parse(p.createdAt));
@@ -2182,7 +2182,7 @@ function Home({ scope, topRow, paused, onChrome, onSwipe, row }: {
               </PlainPage>
             ) : (
             <View style={styles.groupEmpty}>
-              <GroupTile name={groupName ?? 'Group'} look={app.feedGroups.find((g) => g.id === scope.groupId)?.look} size={72} />
+              <GroupTile name={groupName ?? 'Group'} look={groups.find((g) => g.id === scope.groupId)?.look} size={72} />
               <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.groupEmptyTitle}>When members post, it shows up here</Text>
               <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.groupEmptyBody}>{`${groupName ?? 'A group'}’s feed shows everything its members post.`}</Text>
               <View style={styles.groupEmptyActions}>
@@ -2930,12 +2930,15 @@ function FeedLayer({ feed, shown, cut = false, children }: { feed: string; shown
 /** The top row's "Activities" word, held where a group's id would be. */
 const ACTIVITIES = 'activities';
 
+/** What the Feed's windows are worked out from, of what the app holds. */
+type FeedsHeld = Pick<ReturnType<typeof useApp>, 'posts' | 'users' | 'currentUserId' | 'followingIds' | 'blockedIds' | 'mutedIds' | 'feedGroups'>;
+
 /**
  * For the Feed's windows: the posts a feed would show, newest first (For you: everything you can
  * reach; a group: its own; Activities: your friends' sessions). Activities without the players near a
  * new player (only the Activities feed itself knows them).
  */
-function feedPostsOf(key: string, app: ReturnType<typeof useApp>): Post[] {
+function feedPostsOf(key: string, app: FeedsHeld): Post[] {
   const me = app.currentUserId;
   const hidden = new Set([...app.blockedIds, ...app.mutedIds]);
   const follows = new Set(app.followingIds);
@@ -2972,7 +2975,7 @@ function ActivitiesGallery({ paused, onChrome, row }: { paused: boolean; onChrom
 }
 
 /** For the Feed's windows: where a feed not built yet would start (its newest post), for its card. */
-function firstSpotOf(key: string, app: ReturnType<typeof useApp>): Spot | null {
+function firstSpotOf(key: string, app: FeedsHeld): Spot | null {
   const best = feedPostsOf(key, app)[0];
   if (!best) return null;
   const authorId = best.authorId;
@@ -2980,7 +2983,7 @@ function firstSpotOf(key: string, app: ReturnType<typeof useApp>): Spot | null {
 }
 
 /** For the Feed's windows: the line under a card's name (who posted, and how many this phone has not shown you). */
-function windowMetaOf(key: string, app: ReturnType<typeof useApp>): WindowMeta | null {
+function windowMetaOf(key: string, app: FeedsHeld): WindowMeta | null {
   const me = app.currentUserId;
   const posts = feedPostsOf(key, app).filter((p) => p.authorId !== me);
   if (!posts.length) return null;
@@ -2997,8 +3000,8 @@ function windowMetaOf(key: string, app: ReturnType<typeof useApp>): WindowMeta |
 }
 
 function GroupedFeed() {
-  const app = useApp();
-  const { feedGroups, feedGroupInvites, currentUserId, actions } = app;
+  const { feedGroups, feedGroupInvites, currentUserId, actions, posts, users, followingIds, blockedIds, mutedIds } = useApp();
+  const held = { posts, users, currentUserId, followingIds, blockedIds, mutedIds, feedGroups };
   const [groupId, setGroupId] = useState<string | null>(null);
   const [chrome, setChrome] = useState<FeedChrome>({ picture: false, hidden: false, pinched: false });
   // How far the top row is away (0 shown, 1 gone), moved by the scroll of whichever feed is on show.
@@ -3098,8 +3101,8 @@ function GroupedFeed() {
           onChoose={(key) => setGroupId(key === FOR_YOU ? null : key)}
           onPrepare={prepareFeed}
           blocked={chrome.hidden}
-          firstSpot={(key) => firstSpotOf(key, app)}
-          metaOf={(key) => windowMetaOf(key, app)}
+          firstSpot={(key) => firstSpotOf(key, held)}
+          metaOf={(key) => windowMetaOf(key, held)}
         />
       ) : null}
     </View>

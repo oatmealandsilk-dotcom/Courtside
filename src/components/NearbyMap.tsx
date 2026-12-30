@@ -53,7 +53,7 @@ import { useOpenClock } from '@/features/players/useOpenClock';
 import { useWeather } from '@/features/players/useWeather';
 import { show as showToast } from '@/lib/toast';
 import { confirmUnfollow } from '@/lib/confirm';
-import { useApp } from '@/store/AppContext';
+import { useApp, useReach } from '@/store/AppContext';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { curtainState, useStartMapHold } from '@/features/feed/warmup';
 import { useReducedMotion } from '@/lib/useReducedMotion';
@@ -132,6 +132,7 @@ export function NearbyMap(props: NearbyMapProps) {
   // under a card only the home indicator is kept, in the card's own colour.
   const barInset = insets.bottom;
   const { followingIds, actions, mapLive, mapVisibility, teenMap, lastSeen, liveSession, courtNow, locationEnabled, remoteLoaded } = useApp();
+  useReach();
   // Who can see you on the map (migration 63): from your card and the location button, once there is a choice to make.
   const choosing = canChooseVisibility(mapLive, me, teenMap);
   // A teen (migration 78) is shared only with friends who follow them back, and with nobody until they say so.

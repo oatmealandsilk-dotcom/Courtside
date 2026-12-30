@@ -1,6 +1,8 @@
 import React, {
   createContext,
+  createElement,
   startTransition,
+  use,
   useCallback,
   useContext,
   useDeferredValue,
@@ -8,6 +10,7 @@ import React, {
   useMemo,
   useRef,
   useState,
+  type Context,
   type ReactNode,
 } from 'react';
 import { AppState as DeviceState, Platform } from 'react-native';
@@ -94,6 +97,7 @@ import { markFirstMoveDone } from '@/features/onboarding/firstMoveDone';
 import { forgetSetupUnsaved, keepSetupUnsaved, readSetupUnsaved } from '@/features/onboarding/setupUnsaved';
 import { show as showToast } from '@/lib/toast';
 import { keepHeld } from '@/features/notifications/held';
+import { byId, byPlayer } from './byId';
 import { popUp } from '@/features/notifications/whereTo';
 import { phoneZone, type MyRepeat } from '@/features/hits/repeat';
 import { hitPlayed, opensAtFor, savedUntilFor } from '@/features/hits/audience';
@@ -2258,34 +2262,79 @@ export function followAsSeen(userId: ID, seen: FollowSeen, press: () => void) {
   try { press(); } finally { followSeen = was; }
 }
 
+/**
+ * The whole of what the app holds, in one: only for handing it on (AppStateLater). A part of a page reads useApp(), which
+ * follows just what that part reads.
+ */
 const AppContext = createContext<AppContextValue | null>(null);
+/**
+ * Everything useApp() can give, by name, each handed down on its own (Dec 30, owner: "as smooth as instagrams"). With the
+ * whole in one, every change redrew every part that read any of it: a like 2,700 parts, a message 2,900, nearly all of
+ * them the same as before. Now a part is drawn again when something it reads has changed, and for nothing else, so keep
+ * each of these the very same list or object while nothing in it changed. A new field of the app's state goes in here
+ * too (TypeScript says so when it is missing).
+ */
+const PARTS = {
+  currentUser: 1, actions: 1, seeing: 1, shownAtCourt: 1, ageSaysAdult: 1, isGuest: 1, guestLoaded: 1,
+  guestPostsFailed: 1, ready: 1, healthIsReal: 1, authResolved: 1, defaultReaction: 1, currentUserId: 1,
+  onboardingComplete: 1, error: 1, saved: 1, followingIds: 1, remoteLoaded: 1, ownPostsIn: 1, snapshotShown: 1,
+  termsVersion: 1, savedAccounts: 1, followEdges: 1, feed: 1, followRequests: 1, mutedIds: 1, reportedIds: 1,
+  blockedIds: 1, blockedMeIds: 1, alertIds: 1, paymentMethods: 1, defaultPaymentId: 1, tips: 1, sessions: 1,
+  sessionTags: 1, sessionTagsReady: 1, manualStatsReady: 1, openness: 1, courtShown: 1, agesOnProfiles: 1,
+  lastSeen: 1, lastSeenLoaded: 1, hitNotes: 1, hitNotesReady: 1, mapLive: 1, mapVisibility: 1, autoLogSharing: 1,
+  teenMap: 1, newOnCourtside: 1, townPlayers: 1, cityBoards: 1, cityPages: 1, cityBoardsVisible: 1,
+  pinnedQuestion: 1, hitRequests: 1, prefs: 1, contactsFindableLive: 1, joinAlertsLive: 1, questionAlertsLive: 1,
+  hitNudgeAlertsLive: 1, partnerStreakAlertsLive: 1, catchUpAlertsLive: 1, addPhotoAlertsLive: 1,
+  trackerHelpAlertsLive: 1, autoLogLive: 1, partnerStreaks: 1, hiddenWords: 1, reviewRequests: 1, reviewsOff: 1,
+  reviewsFailed: 1, locationEnabled: 1, locationAsked: 1, detectedLocation: 1, detectedCoords: 1, users: 1, posts: 1,
+  stories: 1, comments: 1, questions: 1, answers: 1, coaches: 1, coachingRequests: 1, integrations: 1,
+  healthHistory: 1, achievements: 1, coachQuestions: 1, coachReplies: 1, coachApplications: 1, coachResults: 1,
+  coachReviews: 1, conversations: 1, messages: 1, notifications: 1, detectedActivities: 1, courtFacts: 1,
+  courtFollows: 1, courtNow: 1, courtRegulars: 1, courtRings: 1, courtToday: 1, myCourtReviews: 1, followedCourts: 1,
+  courtExtras: 1, feedGroups: 1, feedGroupsAsked: 1, feedGroupsOn: 1, feedGroupsLooks: 1, feedGroupInvites: 1,
+  feedGroupInvitesLive: 1, feedGroupSentInvites: 1, practiceGroup: 1, groupHours: 1, liveSession: 1,
+  liveSessionRead: 1,
+} satisfies Record<keyof AppContextValue, 1>;
+const PART_KEYS = Object.keys(PARTS) as (keyof AppContextValue)[];
+/** What a part says outside <AppProvider>. */
+const OUTSIDE = Symbol('outside');
+const partOf = {} as { [K in keyof AppContextValue]-?: Context<AppContextValue[K] | typeof OUTSIDE> };
+/**
+ * What useApp() gives: each name read from it while a part of a page is being drawn (`const { posts, actions } = useApp()`)
+ * is one that part follows. Read later than that (in a tap, a timer, an effect), it is what the app holds at that moment,
+ * and nothing is followed: appNow() says the same in plain sight.
+ */
+const reader = {} as AppContextValue;
+for (const key of PART_KEYS) {
+  const part = createContext<unknown>(OUTSIDE);
+  (partOf as Record<string, Context<unknown>>)[key] = part;
+  Object.defineProperty(reader, key, {
+    enumerable: true,
+    get: () => {
+      let got: unknown;
+      try { got = use(part); } catch { return newest?.[key]; }
+      if (got === OUTSIDE) throw new Error('useApp must be used inside <AppProvider>');
+      return got;
+    },
+  });
+}
+/** What the app holds right now, whoever asks (AppProvider keeps it up). */
+let newest: AppContextValue | null = null;
+/** Your saved posts' ids alone (`saved.postIds`): a saved thread does not redraw every bookmark. */
+const SavedPostIdsContext = createContext<ID[] | null>(null);
 const NO_USERS: User[] = [];
-/**
- * Just the people, on their own: a part that only needs someone's photo or
- * name (Avatar) reads this, so a like, a view or a message elsewhere in the
- * app does not redraw it. The very same list as the app state's `users`.
- */
-const UsersContext = createContext<User[]>(NO_USERS);
-/**
- * The actions, and who you are, on their own, the same way: a part that only
- * needs those (QuestionCard, a name, a caption's @mentions) is not redrawn by
- * every change elsewhere in the app. The very same `actions` and
- * `currentUserId` as the app state's (a guest's included).
- */
-const ActionsContext = createContext<AppActions | null>(null);
-const MyIdContext = createContext<ID | null>(null);
 const NO_IDS: ID[] = [];
-/**
- * Your saved posts and the people you blocked, each on its own the same way: a feed card's buttons (its bookmark) and its
- * "with"/"vs" line need only these, so a like, a message or a page of posts elsewhere no longer redraws every card's
- * buttons (sweep Dec 15). The very same `saved.postIds` and `blockedIds` as the app state's.
- */
-const SavedPostIdsContext = createContext<ID[]>(NO_IDS);
-const BlockedIdsContext = createContext<ID[]>(NO_IDS);
-/** Every comment the app holds (the app state's `comments`) on its own: a part showing a post's comments (the website's
- * wide posts, features/feed/postWide) is drawn again when they change, never for anything else. */
 const NO_COMMENTS: Comment[] = [];
-const CommentsContext = createContext<Comment[]>(NO_COMMENTS);
+const NO_ID_SET: ReadonlySet<ID> = new Set();
+/** The list without the ones that are `out`: the very same list when none is. */
+const without = <T,>(list: T[], out: (item: T) => boolean): T[] => (list.some(out) ? list.filter((item) => !out(item)) : list);
+
+/** Hands one state of the app down to the pages inside, all its parts together: never one part newer than another. */
+function handDown(held: AppContextValue | null, children: ReactNode) {
+  let inside = children;
+  for (const key of PART_KEYS) inside = createElement(partOf[key] as Context<unknown>, { value: held ? held[key] : OUTSIDE }, inside);
+  return <AppContext.Provider value={held}><SavedPostIdsContext.Provider value={held ? held.saved.postIds : null}>{inside}</SavedPostIdsContext.Provider></AppContext.Provider>;
+}
 
 const emptyBootstrap: Bootstrap = {
   users: [],
@@ -12999,65 +13048,59 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // those away, so this only catches a copy held from before (an account that
   // stopped being an admin, say).
   const amAdminNow = !!currentUser?.isAdmin;
-  const unreported = useMemo(() => {
+  // Each list on its own (Dec 30), worked out again only for what goes into it: in one go, a like, a message or a page of
+  // posts made every list here anew for anyone who has blocked or reported somebody, and every page that shows one of them
+  // was drawn again. A filter only takes items away, so the same length means nothing went: the list itself is handed
+  // back, and everything keyed on it (Tips, Ask a coach, the feed) is not worked out again for nothing either.
+  const reported = useMemo(() => new Set(state.reportedIds), [state.reportedIds]);
+  const blockedHere = useMemo(() => new Set(state.blockedIds), [state.blockedIds]);
+  const shownCoachQuestions = useMemo(() => without(state.coachQuestions, (q) => reported.has(q.id) || blockedHere.has(q.authorId)), [state.coachQuestions, reported, blockedHere]);
+  const shownCoachReplies = useMemo(() => without(state.coachReplies, (r) => reported.has(r.id) || blockedHere.has(r.coachUserId)), [state.coachReplies, reported, blockedHere]);
+  const shownTips = useMemo(() => without(state.tips, (t) => reported.has(t.id) || blockedHere.has(t.authorId)), [state.tips, reported, blockedHere]);
+  const shownHits = useMemo(() => without(state.hitRequests, (h) => reported.has(h.id)), [state.hitRequests, reported]);
+  // Comments leave out anyone you blocked too, at once: theirs no longer stayed in a post's
+  // comments (and its count) until the next full load. A reply under a comment left out here is
+  // not shown (see threadsOf), so it is not counted either.
+  const shownComments = useMemo(() => {
+    const dropped = reported.size || blockedHere.size ? new Set(state.comments.filter((c) => reported.has(c.id) || blockedHere.has(c.authorId)).map((c) => c.id)) : NO_ID_SET;
+    if (!dropped.size) return { list: state.comments, gone: NO_ID_SET };
+    const list = without(state.comments, (c) => dropped.has(c.id) || (!!c.parentId && dropped.has(c.parentId)));
+    const kept = new Set(list.map((c) => c.id));
+    return { list, gone: new Set(state.comments.filter((c) => !kept.has(c.id)).map((c) => c.id)) as ReadonlySet<ID> };
+  }, [state.comments, reported, blockedHere]);
+  // ...and each post's (and Instant's) comment count drops them too, the replies under them with them, as a thread's
+  // reply count does below: a card said 2 over a sheet that said "No comments yet" (sweep Dec 15). A like from someone
+  // you blocked is not counted either: the list of who liked it leaves them out, so the number does too. The same item
+  // is handed back for any post that held none of them.
+  const goneComments = shownComments.gone;
+  const { shownPosts, shownStories } = useMemo(() => {
     const me = state.currentUserId;
-    const out = new Set(state.reportedIds);
-    const blocked = new Set(state.blockedIds);
     const shut = (x: { authorId: ID; removed?: Removed }) => !!x.removed && x.authorId !== me && !amAdminNow;
-    const strays = state.posts.some(shut) || state.stories.some(shut);
-    if (!out.size && !blocked.size && !strays) return null;
-    // A filter only takes items away, so the same length means nothing went: hand back the list itself,
-    // and everything keyed on it (Tips, Ask a coach, the feed) is not worked out again for nothing.
-    const keep = <T,>(src: T[], next: T[]) => (next.length === src.length ? src : next);
-    const patch: Partial<Pick<AppState, 'posts' | 'stories' | 'hitRequests' | 'questions' | 'answers' | 'comments' | 'coachQuestions' | 'coachReplies' | 'tips'>> = {
-      coachQuestions: keep(state.coachQuestions, state.coachQuestions.filter((q) => !out.has(q.id) && !blocked.has(q.authorId))),
-      coachReplies: keep(state.coachReplies, state.coachReplies.filter((r) => !out.has(r.id) && !blocked.has(r.coachUserId))),
-      tips: keep(state.tips, state.tips.filter((t) => !out.has(t.id) && !blocked.has(t.authorId))),
+    const tidy = <T extends { id: ID; authorId: ID; removed?: Removed; commentIds: ID[]; likedBy: ID[] }>(list: T[]): T[] => {
+      const left = without(list, (x) => reported.has(x.id) || shut(x));
+      if (!goneComments.size && !blockedHere.size) return left;
+      const next = left.map((x) => {
+        const comments = goneComments.size && x.commentIds.some((id) => goneComments.has(id));
+        const likes = blockedHere.size && x.likedBy.some((id) => blockedHere.has(id));
+        return comments || likes ? { ...x, commentIds: comments ? x.commentIds.filter((id) => !goneComments.has(id)) : x.commentIds, likedBy: likes ? x.likedBy.filter((id) => !blockedHere.has(id)) : x.likedBy } : x;
+      });
+      return next.some((x, i) => x !== left[i]) ? next : left;
     };
-    if (out.size || strays) {
-      patch.posts = keep(state.posts, state.posts.filter((p) => !out.has(p.id) && !shut(p)));
-      patch.stories = keep(state.stories, state.stories.filter((s) => !out.has(s.id) && !shut(s)));
-      patch.hitRequests = out.size ? keep(state.hitRequests, state.hitRequests.filter((h) => !out.has(h.id))) : state.hitRequests;
-    }
-    // Comments leave out anyone you blocked too, at once: theirs no longer stayed in a post's
-    // comments (and its count) until the next full load. A reply under a comment left out here is
-    // not shown (see threadsOf), so it is not counted either.
-    const dropped = new Set(state.comments.filter((c) => out.has(c.id) || blocked.has(c.authorId)).map((c) => c.id));
-    patch.comments = dropped.size ? state.comments.filter((c) => !dropped.has(c.id) && !(c.parentId && dropped.has(c.parentId))) : state.comments;
-    // ...and each post's (and Instant's) comment count drops them too, the replies under them with them, as a thread's
-    // reply count does below: a card said 2 over a sheet that said "No comments yet" (sweep Dec 15). The same list
-    // is handed back for any post that held none of them.
-    if (dropped.size) {
-      const uncounted = new Set(state.comments.filter((c) => dropped.has(c.id) || (!!c.parentId && dropped.has(c.parentId))).map((c) => c.id));
-      const recount = <T extends { commentIds: ID[] }>(list: T[]): T[] => {
-        const next = list.map((x) => (x.commentIds.some((id) => uncounted.has(id)) ? { ...x, commentIds: x.commentIds.filter((id) => !uncounted.has(id)) } : x));
-        return next.some((x, i) => x !== list[i]) ? next : list;
-      };
-      patch.posts = recount(patch.posts ?? state.posts);
-      patch.stories = recount(patch.stories ?? state.stories);
-    }
-    // A like from someone you blocked is not counted: the list of who liked it leaves them out, so the number does too.
-    if (blocked.size) {
-      const unliked = <T extends { likedBy: ID[] }>(list: T[]): T[] => {
-        const next = list.map((x) => (x.likedBy.some((id) => blocked.has(id)) ? { ...x, likedBy: x.likedBy.filter((id) => !blocked.has(id)) } : x));
-        return next.some((x, i) => x !== list[i]) ? next : list;
-      };
-      patch.posts = unliked(patch.posts ?? state.posts);
-      patch.stories = unliked(patch.stories ?? state.stories);
-    }
-    // Threads and replies leave out anyone you blocked as well, at once (Oct 5): their
-    // replies no longer stay on a thread you had open, nor their threads in Search's
-    // recents, until it was loaded again (the database already does the same, 108).
-    // A thread's reply count drops the replies hidden here too, so the two agree.
-    const gone = new Set(state.answers.filter((a) => out.has(a.id) || blocked.has(a.authorId)).map((a) => a.id));
-    patch.answers = gone.size ? state.answers.filter((a) => !gone.has(a.id)) : state.answers;
-    const questions = state.questions.flatMap((q) => {
-      if (out.has(q.id) || blocked.has(q.authorId)) return [];
-      return gone.size && q.answerIds.some((id) => gone.has(id)) ? [{ ...q, answerIds: q.answerIds.filter((id) => !gone.has(id)) }] : [q];
-    });
-    patch.questions = questions.length === state.questions.length && questions.every((q, i) => q === state.questions[i]) ? state.questions : questions;
-    return patch;
-  }, [state.reportedIds, state.blockedIds, state.posts, state.stories, state.hitRequests, state.questions, state.answers, state.comments, state.coachQuestions, state.coachReplies, state.tips, state.currentUserId, amAdminNow]);
+    return { shownPosts: tidy(state.posts), shownStories: tidy(state.stories) };
+  }, [state.posts, state.stories, state.currentUserId, amAdminNow, reported, blockedHere, goneComments]);
+  // Threads and replies leave out anyone you blocked as well, at once (Oct 5): their
+  // replies no longer stay on a thread you had open, nor their threads in Search's
+  // recents, until it was loaded again (the database already does the same, 108).
+  // A thread's reply count drops the replies hidden here too, so the two agree.
+  const shownAnswers = useMemo(() => without(state.answers, (a) => reported.has(a.id) || blockedHere.has(a.authorId)), [state.answers, reported, blockedHere]);
+  const shownQuestions = useMemo(() => {
+    if (!reported.size && !blockedHere.size) return state.questions;
+    const gone = new Set(state.answers.filter((a) => reported.has(a.id) || blockedHere.has(a.authorId)).map((a) => a.id));
+    const left = without(state.questions, (q) => reported.has(q.id) || blockedHere.has(q.authorId));
+    if (!gone.size) return left;
+    const next = left.map((q) => (q.answerIds.some((id) => gone.has(id)) ? { ...q, answerIds: q.answerIds.filter((id) => !gone.has(id)) } : q));
+    return next.some((q, i) => q !== left[i]) ? next : left;
+  }, [state.questions, state.answers, reported, blockedHere]);
   // Invites to groups as every screen shows them (the Groups sheet, the dots on Feed's + and the
   // Profile menu, a group's page, Notifications): never one from someone you blocked or muted, at
   // once, not only after the next read (the server leaves both out too, migration 181).
@@ -13266,16 +13309,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AppContextValue>(
     () => (guestValue
       ? { ...state, ...guestValue, ready: state.ready && state.authResolved, currentUser: null, actions: guestActions, seeing, shownAtCourt, ageSaysAdult, isGuest: true, guestLoaded: !!guest, guestPostsFailed }
-      : { ...state, ...unreported, feedGroupInvites: shownInvites, ready: state.ready && state.authResolved, currentUser, actions, seeing, shownAtCourt, ageSaysAdult, isGuest: false, guestLoaded: false, guestPostsFailed: false }),
-    [state, unreported, shownInvites, currentUser, actions, seeing, shownAtCourt, ageSaysAdult, guestValue, guestActions, guest, guestPostsFailed],
+      : { ...state, posts: shownPosts, stories: shownStories, hitRequests: shownHits, questions: shownQuestions, answers: shownAnswers, comments: shownComments.list, coachQuestions: shownCoachQuestions, coachReplies: shownCoachReplies, tips: shownTips, feedGroupInvites: shownInvites, ready: state.ready && state.authResolved, currentUser, actions, seeing, shownAtCourt, ageSaysAdult, isGuest: false, guestLoaded: false, guestPostsFailed: false }),
+    [state, shownPosts, shownStories, shownHits, shownQuestions, shownAnswers, shownComments, shownCoachQuestions, shownCoachReplies, shownTips, shownInvites, currentUser, actions, seeing, shownAtCourt, ageSaysAdult, guestValue, guestActions, guest, guestPostsFailed],
   );
   // For a tap that comes from outside the pages (a phone alert, a pop-up, the posting strip): what the app holds at that
   // moment, the same as every page reads, asked for only then (features/notifications/goTo).
   const valueRef = useRef(value);
   valueRef.current = value;
+  newest = value;
   useEffect(() => keepHeld(() => valueRef.current), []);
 
-  return <AppContext.Provider value={value}><UsersContext.Provider value={value.users}><ActionsContext.Provider value={value.actions}><MyIdContext.Provider value={value.currentUserId}><SavedPostIdsContext.Provider value={value.saved.postIds}><BlockedIdsContext.Provider value={value.blockedIds}><CommentsContext.Provider value={value.comments}>{children}</CommentsContext.Provider></BlockedIdsContext.Provider></SavedPostIdsContext.Provider></MyIdContext.Provider></ActionsContext.Provider></UsersContext.Provider></AppContext.Provider>;
+  return handDown(value, children);
 }
 
 /** Your vote on something: up, down or none. */
@@ -13322,45 +13366,71 @@ export function AppStateLater({ hidden, hold = false, children }: {
   const kept = useRef(live);
   if (!holding) kept.current = hidden ? later : live;
   const shown = holding ? kept.current : hidden ? later : live;
-  return <AppContext.Provider value={shown}><UsersContext.Provider value={shown?.users ?? NO_USERS}><ActionsContext.Provider value={shown?.actions ?? null}><MyIdContext.Provider value={shown?.currentUserId ?? null}><SavedPostIdsContext.Provider value={shown?.saved.postIds ?? NO_IDS}><BlockedIdsContext.Provider value={shown?.blockedIds ?? NO_IDS}><CommentsContext.Provider value={shown?.comments ?? NO_COMMENTS}>{children}</CommentsContext.Provider></BlockedIdsContext.Provider></SavedPostIdsContext.Provider></MyIdContext.Provider></ActionsContext.Provider></UsersContext.Provider></AppContext.Provider>;
+  return handDown(shown, children);
+}
+
+/** One part of what the app holds, or `none` outside <AppProvider>. */
+function usePart<K extends keyof AppContextValue, N>(key: K, none: N): AppContextValue[K] | N {
+  const got = useContext(partOf[key] as Context<AppContextValue[K] | typeof OUTSIDE>);
+  return got === OUTSIDE ? none : got as AppContextValue[K];
 }
 
 /** Everyone the app knows about (the app state's `users`), for a part that needs nothing else. */
 export function useUsers(): User[] {
-  return useContext(UsersContext);
+  return usePart('users', NO_USERS);
 }
 
 /** The app's actions (the app state's `actions`), for a part that needs nothing else. */
 export function useActions(): AppActions {
-  const ctx = useContext(ActionsContext);
-  if (!ctx) throw new Error('useActions must be used inside <AppProvider>');
-  return ctx;
+  const actions = usePart('actions', null);
+  if (!actions) throw new Error('useActions must be used inside <AppProvider>');
+  return actions;
 }
 
 /** Who you are (the app state's `currentUserId`), for a part that needs nothing else. */
 export function useMyId(): ID | null {
-  return useContext(MyIdContext);
+  return usePart('currentUserId', null);
 }
 
 /** Your saved posts' ids (the app state's `saved.postIds`), for a part that needs nothing else. */
 export function useSavedPostIds(): ID[] {
-  return useContext(SavedPostIdsContext);
+  return useContext(SavedPostIdsContext) ?? NO_IDS;
 }
 
 /** The people you blocked (the app state's `blockedIds`), for a part that needs nothing else. */
 export function useBlockedIds(): ID[] {
-  return useContext(BlockedIdsContext);
+  return usePart('blockedIds', NO_IDS);
 }
 
 /** Every comment the app holds (the app state's `comments`), for a part that needs nothing else. */
 export function useComments(): Comment[] {
-  return useContext(CommentsContext);
+  return usePart('comments', NO_COMMENTS);
 }
 
+/**
+ * What the app holds and what it can do. Take what you need from it straight away, as the part is drawn
+ * (`const { posts, actions } = useApp()`): the part is then drawn again when one of those changes, and only then (PARTS).
+ * For a tap, a timer or an effect that wants the newest of something the part does not show, ask appNow() there.
+ */
 export function useApp(): AppContextValue {
-  const ctx = useContext(AppContext);
-  if (!ctx) throw new Error('useApp must be used inside <AppProvider>');
-  return ctx;
+  return reader;
+}
+
+/** What the app holds at this moment, for a tap, a timer or an effect. Nothing drawn from it is drawn again when it changes: a part being drawn reads useApp(). */
+export function appNow(): AppContextValue {
+  if (!newest) throw new Error('appNow before <AppProvider>');
+  return newest;
+}
+
+/** What says whether someone can be messaged, added to a group or tagged. */
+const REACH = ['users', 'conversations', 'followEdges', 'openness', 'agesOnProfiles', 'currentUserId'] as const;
+/**
+ * For a part that asks, as it is drawn, whether someone can be messaged, added to a group or tagged (`actions.canMessage`,
+ * `canAddToGroup`, `tagHint`, `lockedNow`): those answer from what the app holds without the part following any of it, so
+ * this follows it for them. The server's answer about someone comes a moment after they are first asked about.
+ */
+export function useReach(): void {
+  for (const key of REACH) use(partOf[key] as Context<unknown>);
 }
 
 export function useCurrentUser(): User {
@@ -13371,10 +13441,10 @@ export function useCurrentUser(): User {
 
 export function useUserLookup(): (id: ID) => User | undefined {
   const { users } = useApp();
-  return useCallback((id: ID) => users.find((u) => u.id === id), [users]);
+  return useCallback((id: ID) => byId(users).get(id), [users]);
 }
 
 export function useCoachForUser(): (userId: ID) => Coach | undefined {
   const { coaches } = useApp();
-  return useCallback((userId: ID) => coaches.find((c) => c.userId === userId), [coaches]);
+  return useCallback((userId: ID) => byPlayer(coaches).get(userId), [coaches]);
 }

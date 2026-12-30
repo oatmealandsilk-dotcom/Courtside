@@ -26,7 +26,7 @@ import { goBack, isChatPageOf, isHitPageOf, openOrReturn } from '@/lib/goBack';
 import { wayOn } from '@/lib/wayOn';
 import { show as showToast } from '@/lib/toast';
 import { afterReport } from '@/features/moderation/reportThanks';
-import { useApp } from '@/store/AppContext';
+import { useApp, useReach } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography, buttonShape } from '@/theme';
 import { TextScale } from '@/theme/textScale';
@@ -79,6 +79,7 @@ export default function ChatDetails() {
   const styles = useThemedStyles(styleDefinitions);
   const { id, add } = useLocalSearchParams<{ id?: string; add?: string }>();
   const { conversations, users, currentUserId, currentUser, blockedIds, followingIds, hitRequests, actions } = useApp();
+  useReach();
   const conversation = conversations.find((c) => c.id === id);
   const navigation = useNavigation();
   // The add-people page (see above); only ever for a group.

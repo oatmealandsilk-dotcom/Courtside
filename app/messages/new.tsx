@@ -25,7 +25,7 @@ import { useReducedMotion } from '@/lib/useReducedMotion';
 import type { User } from '@/data/types';
 import { backToPage, goBack, isChatOf, nothingHalfWritten } from '@/lib/goBack';
 import { useResponsive } from '@/lib/useResponsive';
-import { useApp, type GroupOutcome } from '@/store/AppContext';
+import { useApp, useReach, type GroupOutcome } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { buttonShape, colors, font, lift, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
@@ -113,6 +113,7 @@ export default function NewMessage() {
   const { isPhone } = useResponsive();
   const params = useLocalSearchParams<{ with?: string }>();
   const { users, conversations, currentUserId, blockedIds, feedGroups, hitRequests, actions } = useApp();
+  useReach();
   // On a phone the button keeps clear of the home strip, and rides up on the keyboard (the To box opens it).
   const insets = useSafeAreaInsets();
   const footerBottom = Math.max(spacing.xl, insets.bottom + spacing.sm);
