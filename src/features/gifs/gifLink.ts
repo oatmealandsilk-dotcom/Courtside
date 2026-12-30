@@ -13,7 +13,7 @@ import { isSupabaseConfigured } from '@/lib/supabase';
 /** Only KLIPY's picture servers, over https: a message can never make a phone load a picture from anywhere else. */
 const FROM_KLIPY = String.raw`https://static\d{0,2}\.klipy\.com/[A-Za-z0-9._~%/?=&+-]{1,500}`;
 /** The demo's own drawings: only in the demo. */
-const FROM_DEMO = String.raw`data:image/gif;base64,[A-Za-z0-9+/=]{1,3500}`;
+const FROM_DEMO = String.raw`data:image/gif;base64,[A-Za-z0-9+/=]{1,8000}`;
 const ADDRESS = isSupabaseConfigured ? FROM_KLIPY : `(?:${FROM_KLIPY}|${FROM_DEMO})`;
 const SIZE = String.raw`(?:#(\d{1,4})x(\d{1,4}))?`;
 
