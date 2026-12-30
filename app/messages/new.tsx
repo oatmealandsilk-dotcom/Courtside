@@ -10,6 +10,7 @@ import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { PeopleSkeleton } from '@/components/Skeleton';
+import { StillComing } from '@/components/StillComing';
 import { Avatar, EmptyState, Screen } from '@/components/ui';
 import { brandBoxShadow } from '@/theme/fillMode';
 import { GROUP_CAP, GroupAvatar, chatPhoto, chatLockNote, groupLockNote, groupName, isGroupChat, named, othersIn } from '@/features/messages/groups';
@@ -118,7 +119,7 @@ export default function NewMessage() {
   const styles = useThemedStyles(styleDefinitions);
   const { isPhone } = useResponsive();
   const params = useLocalSearchParams<{ with?: string }>();
-  const { users, conversations, currentUserId, feedGroups, hitRequests, ready, remoteLoaded, error, actions } = useApp();
+  const { users, conversations, currentUserId, feedGroups, hitRequests, ready, remoteLoaded, restComing, error, actions } = useApp();
   // Opened by its address, the page is up before your people are: that is not nobody (sweep Dec 30).
   const loaded = ready && (!currentUserId || !isSupabaseConfigured || remoteLoaded || !!error);
   // Who can be offered: search's own rule (never you, anyone blocked either way, or a suspended account).
@@ -410,7 +411,7 @@ export default function NewMessage() {
           </Pressable>
         );
       })}
-      {matches.length || groups.length ? null : loaded ? <EmptyState title="No players found" body="Try their name or username." /> : <PeopleSkeleton rows={6} />}
+      {matches.length || groups.length ? null : loaded && restComing ? <StillComing /> : loaded ? <EmptyState title="No players found" body="Try their name or username." /> : <PeopleSkeleton rows={6} />}
     </LayoutAnimationConfig>
   );
 

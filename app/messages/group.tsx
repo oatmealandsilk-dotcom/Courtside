@@ -14,6 +14,7 @@ import { FaceLink } from '@/components/FaceLink';
 import { SearchField } from '@/components/SearchField';
 import { HitGlyph } from '@/components/HitGlyph';
 import { ProfilePhotoPicker } from '@/components/ProfilePhotoPicker';
+import { StillComing } from '@/components/StillComing';
 import type { User } from '@/data/types';
 import { GrowRoom } from '@/features/messages/ChatBits';
 import { ChatSheet, type SheetOption } from '@/features/messages/ChatSheet';
@@ -85,7 +86,7 @@ export default function ChatDetails() {
   // Add people, once they are in: back to where it was opened from, or as soon as this page is in front again (left open
   // under another page with nobody ticked, it looked as if they had not been added, sweep Dec 30).
   const backOnce = useOnceInFront(() => goBack(`/messages/${id}`));
-  const { conversations, users, currentUserId, currentUser, blockedIds, followingIds, hitRequests, actions } = useApp();
+  const { conversations, users, currentUserId, currentUser, blockedIds, followingIds, hitRequests, restComing, actions } = useApp();
   useReach();
   // Who Add people can offer: search's own rule (never anyone blocked either way, or a suspended account).
   const { findable } = useFindable();
@@ -143,7 +144,8 @@ export default function ChatDetails() {
   }, [addOnly, conversation?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!conversation) {
-    return <Screen title="Details" compactTitle onBack={() => goBack('/messages')}><EmptyState icon="chatbubbles-outline" title="This chat is gone" body="You may have left it, or it was removed." action={wayOn.toMessages} /></Screen>;
+    // (The account is here and its chats are still on their way: not gone, not read yet.)
+    return <Screen title="Details" compactTitle onBack={() => goBack('/messages')}>{restComing ? <StillComing /> : <EmptyState icon="chatbubbles-outline" title="This chat is gone" body="You may have left it, or it was removed." action={wayOn.toMessages} />}</Screen>;
   }
   const group = isGroupChat(conversation);
   const muted = isMuted(conversation);

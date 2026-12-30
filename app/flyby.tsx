@@ -8,6 +8,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { DragSheet } from '@/components/DragSheet';
 import { FollowPill } from '@/components/FollowPill';
+import { StillComing } from '@/components/StillComing';
 import { Avatar } from '@/components/ui';
 import { confirmUnfollow } from '@/lib/confirm';
 import { SheetTitle } from '@/components/sheet/SheetForm';
@@ -37,7 +38,7 @@ import { shownName } from '@/features/people/shownName';
 export default function FlybySheet() {
   const styles = useThemedStyles(styleDefinitions);
   const params = useLocalSearchParams<{ court?: string; name?: string; day?: string }>();
-  const { actions, users, sessions, sessionTags, currentUserId, followingIds, ready } = useApp();
+  const { actions, users, sessions, sessionTags, currentUserId, followingIds, ready, restComing } = useApp();
   const courtId = isMapCourtId(params.court) ? params.court : null;
   const day = params.day && /^\d{4}-\d{2}-\d{2}$/.test(params.day) ? params.day : null;
   const name = params.name?.trim() || 'this court';
@@ -114,6 +115,9 @@ export default function FlybySheet() {
               <Text style={styles.againText}>Try again</Text>
             </Pressable>
           </View>
+        ) : restComing && list?.length ? (
+          // Somebody was, and their names are still on their way.
+          <StillComing />
         ) : (
           <Text style={styles.none}>Nobody else you can see was here {when}.</Text>
         )}

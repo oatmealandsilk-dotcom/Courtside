@@ -5,6 +5,7 @@ import { PickBox, PickMark } from '@/components/PickEase';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Press } from '@/components/Press';
+import { StillComing } from '@/components/StillComing';
 import { Avatar, Field } from '@/components/ui';
 import { FormRow } from '@/components/FormRow';
 import { useRevealOnFocus } from '@/lib/keyboardScroll';
@@ -50,7 +51,7 @@ export function TagPlayers({ tagged, onChange, variant = 'button', line = false,
   label?: string;
 }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { users, actions } = useApp();
+  const { users, restComing, actions } = useApp();
   useReach();
   const candidates = useMentionCandidates();
   const [open, setOpen] = useState(false);
@@ -125,7 +126,8 @@ export function TagPlayers({ tagged, onChange, variant = 'button', line = false,
   });
   const said = note ? <Text style={styles.note} accessibilityLiveRegion="polite">{note}</Text> : null;
   const fullNote = full && matches.length ? <Text style={[styles.tagHandle, styles.fullNote]}>{`A post can tag up to ${TAGS_MAX} people.`}</Text> : null;
-  const empty = !matches.length ? <Text style={styles.tagHandle}>{query ? 'No one by that name.' : 'Start typing a name.'}</Text> : null;
+  // (A name nobody here has, with most of the players still on their way, is not "no one".)
+  const empty = !matches.length ? query && restComing ? <StillComing /> : <Text style={styles.tagHandle}>{query ? 'No one by that name.' : 'Start typing a name.'}</Text> : null;
   if (variant === 'row') {
     if (!open) {
       // First names: "Maya", "Maya, Jonah", then "Maya, Jonah +1".

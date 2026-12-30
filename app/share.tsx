@@ -16,6 +16,7 @@ import { HitGlyph } from '@/components/HitGlyph';
 import { CropFit } from '@/components/CropFit';
 import { cropLayer } from '@/lib/crop';
 import { copyLink, shareOutside, shareToWhatsApp } from '@/lib/shareOutside';
+import { StillComing } from '@/components/StillComing';
 import { Avatar, Button } from '@/components/ui';
 import { initials } from '@/lib/format';
 import { faceAt } from '@/lib/smallCover';
@@ -121,7 +122,7 @@ export default function ShareSheet() {
   const kind: Kind = KINDS.includes(params.kind as Kind) ? (params.kind as Kind) : 'post';
   const id = params.id ?? '';
 
-  const { users, posts, questions, hitRequests, messages, conversations, currentUserId, currentUser, followingIds, feedGroups, feedGroupsOn, actions } = useApp();
+  const { users, posts, questions, hitRequests, messages, conversations, currentUserId, currentUser, followingIds, feedGroups, feedGroupsOn, restComing, actions } = useApp();
   useReach();
   // Who can be offered: search's own rule (never you, anyone blocked either way, or a suspended account).
   const { findable } = useFindable();
@@ -677,8 +678,10 @@ export default function ShareSheet() {
               {groupsShown.length ? <View style={styles.cards}>{groupsShown.map(card)}</View> : null}
               {groupsShown.length && chatsShown.length ? <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.section}>{chatsShown.some((t) => t.people) ? 'People and chats' : 'People'}</Text> : null}
               <View style={styles.grid}>{chatsShown.map(tile)}</View>
-              {nothingFound ? <Text style={styles.empty}>No one matches “{search.trim()}”</Text> : null}
-              {nobody ? <Text style={styles.empty}>{members ? 'No one else is in this group yet' : 'No one to send to yet'}</Text> : null}
+              {/* (Your chats and most of the players still on their way are not "no one".) */}
+              {(nothingFound || nobody) && restComing ? <StillComing />
+                : nothingFound ? <Text style={styles.empty}>No one matches “{search.trim()}”</Text>
+                : nobody ? <Text style={styles.empty}>{members ? 'No one else is in this group yet' : 'No one to send to yet'}</Text> : null}
               {groupFailed ? (
                 <View style={styles.groupFailed}>
                   <Text style={[styles.empty, styles.emptyTight]}>Couldn’t load this group’s members</Text>

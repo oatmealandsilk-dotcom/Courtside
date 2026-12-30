@@ -6,6 +6,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Press } from '@/components/Press';
 import { PersonRow } from '@/components/PersonRow';
 import { PeopleSkeleton } from '@/components/Skeleton';
+import { StillComing } from '@/components/StillComing';
 import { EmptyState, Screen } from '@/components/ui';
 import type { User } from '@/data/types';
 import { canReadContacts } from '@/features/contacts/phoneContacts';
@@ -66,7 +67,7 @@ export default function FindPlayers() {
 /** The groups of players to follow. */
 function Suggested() {
   const styles = useThemedStyles(styleDefinitions);
-  const { users, currentUserId, followingIds, followEdges, followRequests, mutedIds, newOnCourtside, actions } = useApp();
+  const { users, currentUserId, followingIds, followEdges, followRequests, mutedIds, newOnCourtside, restComing, actions } = useApp();
   const { findable } = useFindable();
   // Followed here: kept where they are, saying Following, rather than leaving under the finger.
   const [kept, setKept] = useState<string[]>([]);
@@ -129,6 +130,9 @@ function Suggested() {
         </View>
       ) : !waited ? (
         <PeopleSkeleton />
+      ) : restComing ? (
+        // Most of the players are still on their way: not nobody.
+        <StillComing />
       ) : (
         // Nobody to suggest (a teen nobody follows yet, say): the ways to bring the people you already play with.
         <View style={styles.bleed}>
@@ -163,7 +167,7 @@ function LinkRow({ icon, label, note, onPress, first = true }: { icon: keyof typ
 /** A plain list of the people given (a court page's "and 3 others", an alert about several friends). */
 function ListOf({ ids, title }: { ids: string[]; title: string }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { users, currentUserId } = useApp();
+  const { users, currentUserId, restComing } = useApp();
   const { findable } = useFindable();
   const people = useMemo(() => {
     const byId = new Map(users.map((u) => [u.id, u]));
@@ -175,7 +179,7 @@ function ListOf({ ids, title }: { ids: string[]; title: string }) {
         <View style={styles.bleed}>
           {people.map((u, i) => <PersonRow key={u.id} user={u} first={i === 0} onPress={() => openPlayer(u.id, currentUserId)} />)}
         </View>
-      ) : <EmptyState icon="people-outline" title="No one to show" action={wayOn.findPlayers} />}
+      ) : restComing && ids.length ? <StillComing /> : <EmptyState icon="people-outline" title="No one to show" action={wayOn.findPlayers} />}
     </Screen>
   );
 }

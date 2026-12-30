@@ -9,6 +9,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar } from '@/components/ui';
 import { SearchField } from '@/components/SearchField';
+import { StillComing } from '@/components/StillComing';
 import type { ID, User } from '@/data/types';
 import { chatLockNote, named } from '@/features/messages/groups';
 import { holds, sought } from '@/features/search/words';
@@ -77,7 +78,7 @@ export function InvitePeople({ groupId, groupName, picked, onPicked }: {
   groupId: ID; groupName: string; picked: ID[]; onPicked: React.Dispatch<React.SetStateAction<ID[]>>;
 }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { users, followingIds, followEdges, blockedIds, conversations, currentUserId, currentUser, feedGroups, feedGroupInvitesLive, feedGroupSentInvites, actions } = useApp();
+  const { users, followingIds, followEdges, blockedIds, conversations, currentUserId, currentUser, feedGroups, feedGroupInvitesLive, feedGroupSentInvites, restComing, actions } = useApp();
   useReach();
   const [query, setQuery] = useState('');
   const [note, setNote] = useState<string | null>(null);
@@ -205,7 +206,10 @@ export function InvitePeople({ groupId, groupName, picked, onPicked }: {
         </View>
       ) : null}
 
-      {!people.length ? (
+      {!shown.length && restComing ? (
+        // Most of the players are still on their way: not nobody.
+        <StillComing />
+      ) : !people.length ? (
         <View style={[styles.card, styles.empty]}>
           <Ionicons name="people-outline" size={22} color={colors.textFaint} />
           <Text style={styles.emptyTitle}>Nobody to pick yet</Text>

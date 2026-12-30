@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { InkButton } from '@/components/plain/Plain';
 import { RisingSheet } from '@/components/RisingSheet';
 import { SearchField } from '@/components/SearchField';
+import { StillComing } from '@/components/StillComing';
 import { Avatar } from '@/components/ui';
 import type { FeedGroup, HitAudience, ID, User } from '@/data/types';
 import { GroupTile } from '@/features/groups/GroupTile';
@@ -136,7 +137,7 @@ export function InviteFaces({ picked, onPicked, first, today, only, nudged, onSe
   // As many as fit, none cut off: four on the smallest phones, five on the others.
   const { width } = useWindowDimensions();
   const rows = width < 360 ? 4 : 5;
-  const { users } = useApp();
+  const { users, restComing } = useApp();
   const { likely } = useChoices(first, today, only);
   const { toggle, canInvite, note, none } = useInvitePicks({ picked, onPicked });
   // The few stay where they are as you tap Invite: only someone picked elsewhere takes a place, from the last not picked.
@@ -177,7 +178,8 @@ export function InviteFaces({ picked, onPicked, first, today, only, nudged, onSe
           );
         })}
       </View>
-      {!shown.length ? <Text style={styles.quiet}>{only ? 'Nobody else is in this group yet.' : none}</Text> : null}
+      {/* (Nothing said while most of the players are still on their way.) */}
+      {!shown.length && !restComing ? <Text style={styles.quiet}>{only ? 'Nobody else is in this group yet.' : none}</Text> : null}
       {more > 0 ? <Text style={styles.quiet}>{`and ${more} more added`}</Text> : null}
       {note ? <Text accessibilityLiveRegion="polite" style={styles.quiet}>{note}</Text> : null}
     </View>
@@ -203,7 +205,7 @@ export function InvitePlayersPage({ visible, focus, onClose, picked, onPicked, f
 function InviteList({ focus, onClose, picked, onPicked, first, today, only }: Picks & { focus: boolean; onClose: () => void; first: ID[]; today: boolean; only?: ID[] }) {
   const styles = useThemedStyles(styleDefinitions);
   const { findable, hidden } = useFindable();
-  const { users, currentUserId, feedGroups, feedGroupsOn, actions } = useApp();
+  const { users, currentUserId, feedGroups, feedGroupsOn, restComing, actions } = useApp();
   useReach();
   const { playWith, following } = useChoices(first, today, only);
   const { toggle, toggleGroup, canInvite, note, setNote, noneFound } = useInvitePicks({ picked, onPicked });
@@ -307,7 +309,7 @@ function InviteList({ focus, onClose, picked, onPicked, first, today, only }: Pi
           </View>
         ) : null}
         {term ? part('Players', found) : <>{part('People you play with', playWith)}{part(only ? 'In the group' : 'People you follow', following)}</>}
-        {nothing ? <Text style={[styles.quiet, styles.none]}>{term ? `Nobody matches “${query.trim()}”.` : only ? 'Nobody else is in this group yet.' : noneFound}</Text> : null}
+        {nothing && restComing ? <StillComing /> : nothing ? <Text style={[styles.quiet, styles.none]}>{term ? `Nobody matches “${query.trim()}”.` : only ? 'Nobody else is in this group yet.' : noneFound}</Text> : null}
       </ScrollView>
       <InkButton label={picked.length ? `Done · ${picked.length} added` : 'Done'} onPress={onClose} />
     </View>

@@ -5,6 +5,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { DragSheet } from '@/components/DragSheet';
 import { SheetTitle } from '@/components/sheet/SheetForm';
+import { StillComing } from '@/components/StillComing';
 import { Avatar, Button, Field } from '@/components/ui';
 import { GROUP_CAP, GroupAvatar, chatPhoto, groupChatOnlyNote, groupLockNote, groupName, isGroupChat, named, othersIn } from '@/features/messages/groups';
 import { LockNote } from '@/features/messages/LockNote';
@@ -42,7 +43,7 @@ const SEARCH_FROM = 7;
 export default function PickGroup() {
   const styles = useThemedStyles(styleDefinitions);
   const { user: userId = '' } = useLocalSearchParams<{ user?: string }>();
-  const { users, conversations, currentUserId, blockedIds, feedGroups, feedGroupSentInvites, hitRequests, actions } = useApp();
+  const { users, conversations, currentUserId, blockedIds, feedGroups, feedGroupSentInvites, hitRequests, restComing, actions } = useApp();
   useReach();
   const [closeSignal, setCloseSignal] = useState(0);
   const dismiss = () => setCloseSignal((n) => n + 1);
@@ -167,6 +168,9 @@ export default function PickGroup() {
         {!person && !userId ? (
           // The link names nobody: nothing has gone wrong with any player, there is just one to pick first.
           <><Text style={styles.note}>Pick a player first. Add to group is in the menu on their profile.</Text><View style={styles.close}><Button label={wayOn.findPlayers.label} full onPress={() => { looking.current = true; dismiss(); }} /></View></>
+        ) : !person && restComing ? (
+          // Most of the players, and your chats, are still on their way: never "isn’t on CourtSide" about someone not read yet.
+          <StillComing />
         ) : !person ? (
           <><Text style={styles.note}>This player isn’t on CourtSide anymore.</Text><View style={styles.close}><Button label="Close" full onPress={dismiss} /></View></>
         ) : blocked ? (
@@ -237,7 +241,7 @@ export default function PickGroup() {
               );
             })}
 
-            {!term && !current.length ? <Text style={styles.note}>You’re not in any groups yet. Start one with {first}.</Text> : null}
+            {!term && !current.length ? restComing ? <StillComing /> : <Text style={styles.note}>You’re not in any groups yet. Start one with {first}.</Text> : null}
             {term && !shown.length ? <Text style={styles.note}>No group matches “{search.trim()}”.</Text> : null}
           </>
         )}
