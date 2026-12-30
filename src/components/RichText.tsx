@@ -4,6 +4,7 @@ import { Platform, Text, type StyleProp, type TextProps, type TextStyle } from '
 import { router } from 'expo-router';
 
 import { useMyId, useUsers } from '@/store/AppContext';
+import { byHandle } from '@/store/byId';
 import { domainOf, openLink, pageInApp, splitLinks } from '@/lib/links';
 import { colors, font } from '@/theme';
 import { openPlayer } from '@/features/navigation/openPlayer';
@@ -53,7 +54,7 @@ export function RichText({ children, mentionStyle, hashtagStyle, links, after, m
       if (part.startsWith('#')) {
         return <Text key={`${key}-${i}-${part}`} accessibilityRole="link" style={hashtagStyle} maxFontSizeMultiplier={maxFontSizeMultiplier} suppressHighlighting onPress={(event) => { event.stopPropagation(); router.push({ pathname: '/search', params: { q: part } }); }}>{part}</Text>;
       }
-      const user = users.find((u) => u.handle.toLowerCase() === part.slice(1).toLowerCase());
+      const user = byHandle(users).get(part.slice(1).toLowerCase());
       if (!user) return part;
       return <Mention key={`${key}-${i}-${part}`} label={part} name={user.name} mentionStyle={mentionStyle} cap={maxFontSizeMultiplier} onPress={() => openPlayer(user.id, currentUserId)} />;
     });

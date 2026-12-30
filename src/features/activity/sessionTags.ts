@@ -1,6 +1,7 @@
 import type { ID, Post, PracticeSession, SessionDetail, SessionPlayer, SessionTag, SessionTagRefusal, SessionTagRole, SessionWith, User } from '@/data/types';
 import { named, type Named } from '@/features/messages/groupRules';
 import type { AgeSource, OpennessMap } from '@/features/players/age';
+import { byId } from '@/store/byId';
 import { scoreText } from './score';
 
 /*
@@ -148,7 +149,7 @@ export function withListFor(tags: SessionTag[], sessionId: ID, taggerId: ID, use
   const list = tagsOnSession(tags, sessionId, taggerId)
     .filter((t) => t.status === 'accepted')
     .map((t) => {
-      const u = users.find((x) => x.id === t.taggedId);
+      const u = byId(users).get(t.taggedId);
       return u ? withEntry(u, t.role) : null;
     })
     .filter((w): w is SessionWith => !!w);
@@ -166,7 +167,7 @@ export function withListFor(tags: SessionTag[], sessionId: ID, taggerId: ID, use
 export function copyWithFor(copy: PracticeSession, me: ID, tags: SessionTag[], users: User[]): SessionWith[] | undefined {
   if (!copy.fromSessionId || !canTagKind(copy.kind)) return undefined;
   const mine = tags.find((t) => t.taggedId === me && t.sessionId === copy.fromSessionId && t.status === 'accepted');
-  const logger = mine ? users.find((u) => u.id === mine.taggerId) : undefined;
+  const logger = mine ? byId(users).get(mine.taggerId) : undefined;
   if (!mine || !logger) return undefined;
   return [withEntry(logger, copy.kind === 'match' && mine.role === 'opponent' ? 'opponent' : 'partner')];
 }
@@ -218,7 +219,7 @@ export function patchWith(posts: Post[], authorId: ID, sessionId: ID, personId: 
  */
 export function reconcileWith(posts: Post[], me: ID, sessions: PracticeSession[], tags: SessionTag[], users: User[]): Post[] {
   let changed = false;
-  const self = users.find((u) => u.id === me);
+  const self = byId(users).get(me);
   // Compared by what shows, never by how the keys happen to be ordered (the server's JSON sorts them its own way).
   const key = (list: SessionWith[] | undefined) => (list ?? []).map((w) => `${w.id}:${w.role}:${w.handle}:${w.name}`).join('|');
   const same = (a: SessionWith[] | undefined, b: SessionWith[] | undefined) => key(a) === key(b);
@@ -347,7 +348,7 @@ export function peopleWords(s: PracticeSession, tags: SessionTag[], users: User[
   let waiting = 0;
   let tagged = 0;
   for (const t of tagsOnSession(tags, s.id, s.userId)) {
-    const u = users.find((x) => x.id === t.taggedId);
+    const u = byId(users).get(t.taggedId);
     if (!u) continue;
     tagged += 1;
     if (t.status === 'pending') waiting += 1;

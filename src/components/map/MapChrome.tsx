@@ -37,6 +37,7 @@ import { useCourtHits } from '@/features/places/useCourtHits';
 import { directionsTo } from '@/features/players/openInMaps';
 import { ratingHidden } from '@/features/players/ratingProof';
 import { useApp } from '@/store/AppContext';
+import { byId } from '@/store/byId';
 import { TipBubble } from '@/components/TipBubble';
 import { releaseTip, useTip } from '@/features/tips/tips';
 import { REASK_SHOW_MS, noteReaskNotNow, noteReaskShown, noteReaskYes } from '@/features/players/noOneReask';
@@ -1729,7 +1730,7 @@ function CourtSheetToday({ court, miles, ringed = false, played, onClose }: Cour
   const moreHits = COURT_CARD_MORE_HITS || !boxes ? allHits.length - hits.length : 0;
   const hitLine = (h: HitRequest) => {
     // People on the map off (mapPeople): a hit over the map says its time, never whose it is (only "You" for your own).
-    const who = h.authorId === currentUserId ? 'You' : mapPeopleOn ? users.find((u) => u.id === h.authorId)?.name.split(' ')[0] : undefined;
+    const who = h.authorId === currentUserId ? 'You' : mapPeopleOn ? byId(users).get(h.authorId)?.name.split(' ')[0] : undefined;
     return [hitShort(h.startsAt), FORMAT_LABEL[h.format], spotsWords(h, currentUserId), who].filter(Boolean).join(' · ');
   };
   // The ring plays the court's newest post, the way a story ring does; without one to play, the disc opens the page.
@@ -2058,7 +2059,7 @@ function MapHitCard({ hit, miles }: { hit: HitRequest; miles?: number }) {
   const left = spotsFor(hit, currentUserId);
   const spots = spotsWords(hit, currentUserId);
   const far = miles === undefined ? null : isFlexibleHit(hit) ? formatSpotMiles(miles, true) : formatMiles(miles);
-  const what = `${FORMAT_LABEL[hit.format]} · ${levelText(hit, users.find((u) => u.id === hit.authorId)?.profile.skillSystem)}${hit.forGroup ? ' · Group only' : ''}`;
+  const what = `${FORMAT_LABEL[hit.format]} · ${levelText(hit, byId(users).get(hit.authorId)?.profile.skillSystem)}${hit.forGroup ? ' · Group only' : ''}`;
   const mine = hit.authorId === currentUserId;
   return (
     <Pressable

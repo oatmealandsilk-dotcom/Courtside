@@ -8,7 +8,7 @@ import type { ID, User } from '@/data/types';
  */
 const kept = new WeakMap<object, Map<unknown, unknown>>();
 
-/** The first row of the list with that id (the very row `list.find((x) => x.id === id)` gives), or nothing. */
+/** The first row of the list with that id (the very row `list.find((x) => x.id === id)` gives), or nothing. Shared by everyone who asks, so only ever read. */
 export interface ById<T> { get(id: ID | null | undefined): T | undefined; has(id: ID | null | undefined): boolean }
 
 function indexOf<T extends object>(list: readonly T[], keysOf: (row: T) => (ID | null | undefined)[]): Map<unknown, unknown> {

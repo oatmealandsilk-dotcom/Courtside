@@ -5,6 +5,7 @@ import { Image, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'r
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useMyId, useUsers } from '@/store/AppContext';
+import { byFace, byId } from '@/store/byId';
 import { SELF_AVATAR_COLOR } from '@/theme/look';
 import { initials } from '@/lib/format';
 import { colors, inkOn, radius, font } from '@/theme';
@@ -98,10 +99,10 @@ export const Avatar = React.memo(function Avatar({ uri, name, seed, size = 40, s
   const styles = useThemedStyles(styleDefinitions);
   // Only the people list, not the whole app: a like or a message elsewhere does not redraw every face on screen.
   const users = useUsers();
-  const photo = uri ?? users.find(user => user.avatarSeed === seed || user.id === seed)?.avatarUrl;
+  const photo = uri ?? byFace(users).get(seed)?.avatarUrl;
   // Your own face: the one colour SELF_AVATAR_COLOR says, wherever it is drawn.
   const myId = useMyId();
-  const mySeed = myId ? users.find((user) => user.id === myId)?.avatarSeed : undefined;
+  const mySeed = byId(users).get(myId)?.avatarSeed;
   // 'today' leaves every other picture of you as it was: the colour of whatever seed the page passed.
   const mine = (SELF_AVATAR_COLOR as string) !== 'today' && !!myId && (seed === myId || seed === mySeed);
   const quiet = grey || (quietAsked ?? !mine);

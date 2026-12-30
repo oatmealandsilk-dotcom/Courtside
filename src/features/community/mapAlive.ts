@@ -12,6 +12,7 @@ import { courtGlows, nearestKey, useLightUpCourts, type CourtGlow } from '@/feat
 import { LIT_DAYS, PLAYED_TODAY_GLOW, PLAYED_YESTERDAY, dayKey, isPublicPost, litDaysFor, playedAge, playedDay, playedDays, playedSince, playedTodayKey, type PlayedDay } from '@/features/places/playedToday';
 import type { MapModel, Placed } from '@/features/players/mapModel';
 import { useApp } from '@/store/AppContext';
+import { byId } from '@/store/byId';
 
 /*
  * The Community card alive (headingTweaks MAP_ALIVE; owner, Nov 30: "show stuff and make it seem active like the courts").
@@ -118,7 +119,7 @@ function theirLatest(r: CourtToday, me: ID, posts: Post[], hits: HitRequest[], u
   const down = demotedPosts();
   // What the answer counted, as far as the app has it (a second to spare for how each time is written down).
   const counted = (x: { by: ID; at: number }) => x.at >= from && x.at <= latest + 1000 && r.authorIds.includes(x.by);
-  const posted = posts.filter((p) => p.court?.id === r.courtId && !down.has(p.id) && isPublicPost(p, users.find((u) => u.id === p.authorId), me)).map((p) => ({ by: p.authorId, at: Date.parse(p.createdAt) })).filter(counted);
+  const posted = posts.filter((p) => p.court?.id === r.courtId && !down.has(p.id) && isPublicPost(p, byId(users).get(p.authorId), me)).map((p) => ({ by: p.authorId, at: Date.parse(p.createdAt) })).filter(counted);
   const played = hits.filter((h) => h.place.id === r.courtId && !h.cancelled && (h.audience ?? 'everyone') === 'everyone' && Date.parse(h.startsAt) <= Date.now()).map((h) => ({ by: h.authorId, at: Date.parse(h.startsAt) })).filter(counted);
   if (posted.length < r.posts || played.length < r.hits) return null;
   const all = [...posted, ...played];

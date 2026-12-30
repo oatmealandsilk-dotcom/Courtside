@@ -6,6 +6,7 @@ import { readGroupInvite } from '@/features/groups/inviteMessage';
 import { knownLinkTitle } from './linkPreview';
 import { cardOnlyLink, profileInLink } from './profileLink';
 import { shownName } from '@/features/people/shownName';
+import { byId } from '@/store/byId';
 
 /**
  * The rules of group chats, as plain functions with no drawing in them, so
@@ -218,7 +219,7 @@ export function groupLockNote(whos: Named[], pickedAlready = false): string {
 
 /** The others in a chat, as people. */
 export const othersIn = (c: Conversation, users: User[], me: ID | null) =>
-  c.participantIds.filter((id) => id !== me).map((id) => users.find((u) => u.id === id)).filter((u): u is User => !!u);
+  c.participantIds.filter((id) => id !== me).map((id) => byId(users).get(id)).filter((u): u is User => !!u);
 
 /** A group chat's own picture, if it has one: a group's chat (migration 273) takes the group's photo. */
 export const chatPhoto = (c: Conversation, feedGroups: FeedGroup[]): string | undefined => (c.feedGroupId ? feedGroups.find((g) => g.id === c.feedGroupId)?.look?.photoUrl : undefined) ?? c.photoUrl;
@@ -235,7 +236,7 @@ export function groupName(c: Conversation, users: User[], me: ID | null): string
 /** A first name for a line about someone; you are "You" (or "you" mid-sentence). */
 function who(id: ID, users: User[], me: ID | null, start: boolean): string {
   if (id === me) return start ? 'You' : 'you';
-  const name = users.find((u) => u.id === id)?.name.trim().split(/\s+/)[0];
+  const name = byId(users).get(id)?.name.trim().split(/\s+/)[0];
   return name || (start ? 'Someone' : 'someone');
 }
 
@@ -286,7 +287,7 @@ export function sharesReceipts(u: Pick<User, 'id' | 'readReceiptsEnabled'> | und
 export function seenByLabel(m: Message, c: Conversation, users: User[], me: ID | null): string {
   const others = c.participantIds.filter((id) => id !== me && id !== m.senderId);
   const readers = others
-    .map((id) => users.find((u) => u.id === id))
+    .map((id) => byId(users).get(id))
     .filter((u): u is User => !!u && sharesReceipts(u, c) && !!m.readAtBy?.[u.id]);
   if (!readers.length) return 'Sent';
   // With only one other person there, their name says more than "everyone".
