@@ -1349,7 +1349,8 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
    * Fetches what is new. False when it could not (no connection, a failed load), so a page does not say "Updated".
    * `quiet`: asked by the app itself (For you coming back after a while), so a failure says nothing.
    */
-  refresh: (opts?: { quiet?: boolean }) => Promise<boolean>;
+  /** `about`: whose page was pulled, read again with it (the rest of the players are only read again by the hour). */
+  refresh: (opts?: { quiet?: boolean; about?: ID[] }) => Promise<boolean>;
   deletePost: (postId: ID) => void;
   /** Deletes a comment (on a post or an Instant) and its replies: your own, or anyone's under something of yours (migration 125). */
   deleteComment: (commentId: ID) => void;
@@ -4288,7 +4289,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const own = listsOf.current === me;
       listsOf.current = me;
       // Chats read without your mutes and pins, or without which messages you deleted: the ones already here say more.
-      if (data.chatsPartial && own && stateRef.current.conversations.some((c) => c.participantIds.includes(me))) data = { ...data, conversations: undefined, messages: undefined };
+      // (Still to come, they are not this account's yet: after a switch the last one's may be there.)
+      if (data.chatsPartial && own && !stateRef.current.restComing && stateRef.current.conversations.some((c) => c.participantIds.includes(me))) data = { ...data, conversations: undefined, messages: undefined };
       const bare = light ? [] : bareParts(data, stateRef.current, own, partsAgain.current.me === me ? partsAgain.current.parts : []);
       const hidden = hiddenFor(me);
       for (const id of data.hiddenMessageIds ?? []) hidden.add(id);
@@ -4351,7 +4353,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // so search can say "2 mutual" without the app downloading every follow.
       if (!light) void remote.fetchFollowEdges(data.followingIds, false).then((edges) => { if (!left()) mergeFollowEdges(edges); });
       // What you have reported stays out of sight on every device.
-      if (!light) void remote.fetchMyReported().then((ids) => { if (ids.length && !left()) setState((prev) => ({ ...prev, reportedIds: [...new Set([...prev.reportedIds, ...ids])] })); }).catch(() => undefined);
+      void remote.fetchMyReported().then((ids) => { if (ids.length && !left()) setState((prev) => ({ ...prev, reportedIds: [...new Set([...prev.reportedIds, ...ids])] })); }).catch(() => undefined);
       // Now the profile is known, the saved login gets its name and picture.
       // And after a refresh: the names and pictures of whoever it is about, read again a moment later (they were here already).
       if (light && data.peopleShown?.length) void freshenPeople(data.peopleShown);
@@ -7553,9 +7555,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     drawWaiters.current.push(waiter);
   }), []);
 
-  const refresh = useCallback(async (opts?: { quiet?: boolean }) => {
+  const refresh = useCallback(async (opts?: { quiet?: boolean; about?: ID[] }) => {
     // Handed straight to a pull's handler, it may be given something else: only a real { quiet: true } is quiet.
     const quiet = !!opts && typeof opts === 'object' && opts.quiet === true;
+    const about = !!opts && typeof opts === 'object' && Array.isArray(opts.about) ? opts.about : [];
     const me = stateRef.current.currentUserId;
     // Any signed-in account fetches, one whose last load failed included: a
     // pull is exactly how someone asks it to try again.
@@ -7564,8 +7567,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     void refreshSessionTags();
     void loadLastSeen();
     const light = allHere(me);
+    const them = light && about.length ? freshenPeople(about) : undefined;
     if (await (light ? loadLight(me) : loadRemote(me, undefined, true))) {
-      await drawn(() => stateRef.current.feed !== before);
+      await Promise.all([them, drawn(() => stateRef.current.feed !== before)]);
       return true;
     }
     // An open on the saved copy that could not refresh has already said so.

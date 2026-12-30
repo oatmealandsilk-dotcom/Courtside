@@ -437,6 +437,7 @@ function InboxBody() {
           under={under}
           canPin={pinnedCount < MAX_PINNED_CHATS}
           minute={minute}
+          hushed={!!t.last && blockedIds.includes(t.last.senderId)}
           call={call}
         />
       </Animated.View>
@@ -580,7 +581,7 @@ interface RowCalls {
 /** A chat's row with what is under it. Its own words, face and times come from `thread`, which is a new one whenever anything in them changes. */
 const ChatRow = memo(function ChatRow({ thread: t, photo, up, first, quiet, styles, typing, slid, under, canPin, call }: {
   thread: Thread; photo?: string; up: boolean; first: boolean; quiet: boolean; styles: any; typing?: string;
-  /** Slid open to its buttons. */ slid: boolean; /** Those buttons are built. */ under: boolean; /** There is room for another pinned chat. */ canPin: boolean; /** When it is drawn, for its time. */ minute: number; call: RowCalls;
+  /** Slid open to its buttons. */ slid: boolean; /** Those buttons are built. */ under: boolean; /** There is room for another pinned chat. */ canPin: boolean; /** When it is drawn, for its time. */ minute: number; /** Its last message is someone's you blocked: its line says so in place of their words. */ hushed: boolean; call: RowCalls;
 }) {
   const { conversation, muted, unread, name } = t;
   // Mute only where the database has it (the hold menu's rule too).
