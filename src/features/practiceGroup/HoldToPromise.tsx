@@ -102,7 +102,8 @@ export function HoldToPromise({ days, words, label, kept, onPromise, onFinished 
 
   return (
     <View style={styles.block}>
-      <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.words}>{words}</Text>
+      {/* Room for two lines always: "every day" takes one where "4 days a week" takes two, and the days moved under the finger that picked them. */}
+      <View style={styles.wordsRoom}><Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.words}>{words}</Text></View>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={label}
@@ -144,6 +145,7 @@ const WEB_HOLD = Platform.OS === 'web' ? ({ userSelect: 'none', WebkitTouchCallo
 const styleDefinitions = StyleSheet.create({
   block: { alignItems: 'center', gap: spacing.md, paddingBottom: spacing.sm },
   words: { ...typography.display, fontSize: 24, lineHeight: 30, color: colors.text, textAlign: 'center' },
+  wordsRoom: { minHeight: 60, justifyContent: 'center' },
   done: { alignItems: 'center' },
   count: { ...typography.display, fontSize: 32, lineHeight: 38, color: colors.brandInk, fontVariant: ['tabular-nums'] },
   unit: { ...typography.smallStrong, color: colors.brandInk },
