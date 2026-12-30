@@ -9,6 +9,7 @@ import { BoardHead, Medal, Movement, hasCoin } from '@/features/cityBoard/BoardB
 import { isAllTime } from '@/features/cityBoard/flag';
 import { cityLabel, zeroCities, type ZeroCity } from '@/features/cityBoard/catalog';
 import { useCityBoard } from '@/features/cityBoard/useCityBoard';
+import { useApp } from '@/store/AppContext';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
@@ -56,6 +57,7 @@ const IN_RUN = 5;
 export function CityBoardPreview() {
   const styles = useThemedStyles(styleDefinitions);
   const { status, board, cities, month } = useCityBoard();
+  const { currentUser } = useApp();
   const ranked = useMemo(() => rankCities(cities, 'total'), [cities]);
   const me = board?.me ?? null;
   const homeId = me?.cityId ?? null;
@@ -66,6 +68,10 @@ export function CityBoardPreview() {
   const mine = ranked.find((c) => c.id === homeId) ?? null;
   const unranked = !mine && me?.cityId && me.cityName ? { name: cityLabel({ name: me.cityName, region: me.region ?? '' }), needed: me.playersNeeded ?? MIN_PLAYERS } : null;
   const noTown = status === 'ready' && !!me && !me.cityId;
+  // A town picked from the search already, and no city with a board near it (London): picking it again changes nothing
+  // (sweep Dec 29), so the line says so, with no link to Edit profile.
+  const noBoardNear = noTown && !!currentUser?.cityAt;
+  const noTownWords = noBoardNear ? 'Your town isn’t near a city with a board yet.' : 'Pick your town from the search in Edit profile to join a city board.';
   // Your city's row, ranked or (not yet) at 0.
   const home = homeId ? rows.find((c) => c.id === homeId) ?? null : null;
   const at = home ? rows.indexOf(home) : -1;
@@ -101,12 +107,12 @@ export function CityBoardPreview() {
   const shown = [...top, ...(apart && home ? [home, ...(below ? [below] : [])] : [])];
   const spokenRows = shown.map((c) => rowWords(c, c.id === homeId)).join('. ');
   const spokenNote = unranked ? ` ${unranked.name} needs ${morePlayersWords(unranked.needed)} to make the board.`
-    : noTown ? ' Pick your town from the search in Edit profile to join a city board.'
+    : noTown ? ` ${noTownWords}`
       : moment ? ` ${moment.text}, ${moment.when}.` : '';
   // The link under the note ("Invite a hitting partner", "Edit profile"): while the card is one link for VoiceOver,
   // its children are hidden from it, so the same link is offered as the card's action; with no list (the card is
   // not a link then), VoiceOver reaches the link itself.
-  const extra = unranked ? { label: 'Invite a hitting partner', go: '/invite' as const } : noTown ? { label: 'Edit profile', go: '/edit-profile' as const } : null;
+  const extra = unranked ? { label: 'Invite a hitting partner', go: '/invite' as const } : noTown && !noBoardNear ? { label: 'Edit profile', go: '/edit-profile' as const } : null;
 
   return (
     <Press
@@ -129,7 +135,7 @@ export function CityBoardPreview() {
         </View>
       ) : noTown ? (
         <View style={styles.newsRow}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.news}>Pick your town from the search in Edit profile to join a city board.</Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.news}>{noTownWords}</Text>
         </View>
       ) : moment ? (
         <View style={styles.newsRow}>
@@ -141,7 +147,7 @@ export function CityBoardPreview() {
         <Press accessibilityRole="link" accessibilityLabel={`Invite a hitting partner to put ${unranked.name} on the board`} hitSlop={6} onPress={() => router.push('/invite')} style={styles.invite}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.inviteText}>Invite a hitting partner</Text>
         </Press>
-      ) : noTown ? (
+      ) : noTown && !noBoardNear ? (
         <Press accessibilityRole="link" accessibilityLabel="Edit profile to pick your town" hitSlop={6} onPress={() => router.push('/edit-profile')} style={styles.invite}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.inviteText}>Edit profile</Text>
         </Press>

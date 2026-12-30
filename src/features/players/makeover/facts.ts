@@ -2,6 +2,7 @@ import type { ID, PlayerProfile, PracticeSession, User } from '@/data/types';
 import { localDay, lostOf, previous } from '@/features/practice/stats';
 import { ratingHidden, verifyWord } from '@/features/players/ratingProof';
 import { fitnessWord, handWord, backhandWord, playingFor, ratingText, shortLength, styleWord, surfaceOf, surfaceWord, yearsWords } from '@/features/players/tennisProfile';
+import { isoOrder } from '@/lib/isoOrder';
 
 /*
  * What the Tennis profile makeover says, as plain words a first-time player reads without help: no scale names left
@@ -46,7 +47,7 @@ export function recordOf(user: Pick<User, 'stats'>): { won: number; lost: number
 }
 
 const tennis = (s: PracticeSession) => s.kind !== 'fitness';
-const newest = (a: PracticeSession, b: PracticeSession) => (a.day < b.day ? 1 : a.day > b.day ? -1 : b.createdAt.localeCompare(a.createdAt));
+const newest = (a: PracticeSession, b: PracticeSession) => (a.day < b.day ? 1 : a.day > b.day ? -1 : isoOrder(b.createdAt, a.createdAt));
 
 /** Your matches with a result, newest first. A match stopped short has no result and is left out. */
 export function lastMatches(sessions: PracticeSession[], me: ID, count = 5): PracticeSession[] {

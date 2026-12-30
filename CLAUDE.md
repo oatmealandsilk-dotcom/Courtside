@@ -126,6 +126,16 @@ them: the auto-tester fails when the first download passes its limit
 front. A page can also mount later than the account now, so wait for `ready`
 before an effect acts on what the page has shown.
 
+### The website's kept copy
+
+Someone who has been before opens the website from their own device
+(`public/sw.js`, started by `src/lib/instantUpdates.web.ts`): the version from
+their last visit shows at once, the newest is fetched on the side for the next
+opening. So after a publish the change shows after a reload or two, not a
+broken deploy. How to turn it off, and what to mind when changing it:
+`docs/kept-copy.md`. Never delete `public/sw.js`. `npm run kept-copy-check`
+tests it without a browser.
+
 ### Theming
 
 `src/theme/index.ts` defines the token vocabulary (colors, spacing, radius,

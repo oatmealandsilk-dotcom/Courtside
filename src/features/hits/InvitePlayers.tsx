@@ -8,16 +8,19 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { InkButton } from '@/components/plain/Plain';
 import { RisingSheet } from '@/components/RisingSheet';
 import { SearchField } from '@/components/SearchField';
+import { StillComing } from '@/components/StillComing';
 import { Avatar } from '@/components/ui';
 import type { FeedGroup, HitAudience, ID, User } from '@/data/types';
 import { GroupTile } from '@/features/groups/GroupTile';
 import { chatLockNote, named } from '@/features/messages/groups';
 import { useFindable } from '@/features/people/findable';
 import { notKnownAdult } from '@/features/players/age';
+import { holds, sought } from '@/features/search/words';
 import { levelLabel } from '@/lib/badges';
 import * as haptics from '@/lib/haptics';
 import { useModalSheetBottom } from '@/lib/modalSheet';
-import { useApp } from '@/store/AppContext';
+import { useApp, useReach } from '@/store/AppContext';
+import { byId } from '@/store/byId';
 import { TextScale, buttonShape, colors, font, radius, spacing, typography } from '@/theme';
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -40,6 +43,7 @@ type Picks = { picked: ID[]; onPicked: React.Dispatch<React.SetStateAction<ID[]>
 
 function useInvitePicks({ picked, onPicked }: Picks) {
   const { users, actions, currentUser, followEdges } = useApp();
+  useReach();
   const { findable } = useFindable();
   const [note, setNote] = useState<string | null>(null);
   // Not known to be an adult: the server takes an invite only between two people who follow each other (invite_to_hit).
@@ -72,7 +76,7 @@ function useInvitePicks({ picked, onPicked }: Picks) {
   /** A whole group: everyone in it who can be asked, or, when they all are, all of them taken back out. */
   const toggleGroup = async (ids: ID[]) => {
     setNote(null);
-    const known = ids.filter((id) => findable(users.find((u) => u.id === id)));
+    const known = ids.filter((id) => findable(byId(users).get(id)));
     const open = known.filter(canInvite);
     if (open.length && open.every((id) => now.current.includes(id))) { haptics.untap(); drop(ids); return; }
     const before = now.current;
@@ -133,13 +137,13 @@ export function InviteFaces({ picked, onPicked, first, today, only, nudged, onSe
   // As many as fit, none cut off: four on the smallest phones, five on the others.
   const { width } = useWindowDimensions();
   const rows = width < 360 ? 4 : 5;
-  const { users } = useApp();
+  const { users, restComing } = useApp();
   const { likely } = useChoices(first, today, only);
   const { toggle, canInvite, note, none } = useInvitePicks({ picked, onPicked });
   // The few stay where they are as you tap Invite: only someone picked elsewhere takes a place, from the last not picked.
   const base = likely.filter((c) => picked.includes(c.user.id) || canInvite(c.user.id)).slice(0, rows);
   const extra = picked.filter((id) => !base.some((c) => c.user.id === id))
-    .flatMap((id) => { const known = likely.find((c) => c.user.id === id); const user = users.find((u) => u.id === id); return known ? [known] : user ? [{ user, why: null, up: false }] : []; });
+    .flatMap((id) => { const known = likely.find((c) => c.user.id === id); const user = byId(users).get(id); return known ? [known] : user ? [{ user, why: null, up: false }] : []; });
   const kept = [...base];
   const shown: InviteChoice[] = [];
   for (const e of extra) {
@@ -174,7 +178,8 @@ export function InviteFaces({ picked, onPicked, first, today, only, nudged, onSe
           );
         })}
       </View>
-      {!shown.length ? <Text style={styles.quiet}>{only ? 'Nobody else is in this group yet.' : none}</Text> : null}
+      {/* (Nothing said while most of the players are still on their way.) */}
+      {!shown.length && !restComing ? <Text style={styles.quiet}>{only ? 'Nobody else is in this group yet.' : none}</Text> : null}
       {more > 0 ? <Text style={styles.quiet}>{`and ${more} more added`}</Text> : null}
       {note ? <Text accessibilityLiveRegion="polite" style={styles.quiet}>{note}</Text> : null}
     </View>
@@ -207,7 +212,8 @@ export function InvitePlayersPage({ visible, focus, onClose, picked, onPicked, f
 function InviteList({ focus, onClose, picked, onPicked, first, today, only, asks }: Picks & { asks?: InviteSend; focus: boolean; onClose: () => void; first: ID[]; today: boolean; only?: ID[] }) {
   const styles = useThemedStyles(styleDefinitions);
   const { findable, hidden } = useFindable();
-  const { users, currentUserId, feedGroups, feedGroupsOn, actions } = useApp();
+  const { users, currentUserId, feedGroups, feedGroupsOn, restComing, actions } = useApp();
+  useReach();
   const { playWith, following } = useChoices(first, today, only);
   const { toggle, toggleGroup, canInvite, note, setNote, noneFound } = useInvitePicks({ picked, onPicked });
   const [query, setQuery] = useState('');
@@ -233,16 +239,16 @@ function InviteList({ focus, onClose, picked, onPicked, first, today, only, asks
     if (locked.length) void actions.recheckFollows(locked);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const term = query.trim().replace(/^@/, '').toLowerCase();
-  const matches = (u: User) => `${u.name} ${u.handle}`.toLowerCase().includes(term);
+  const term = sought(query);
+  const matches = (u: User) => holds(`${u.name} ${u.handle}`, term);
   const known = [...playWith, ...following];
   const found: InviteChoice[] = !term ? [] : [
     ...known.filter((c) => matches(c.user)),
     ...users.filter((u) => findable(u) && matches(u) && (!only || only.includes(u.id)) && !known.some((c) => c.user.id === u.id))
       .sort((a, b) => a.name.localeCompare(b.name)).map((user) => ({ user, why: null, up: false })),
   ].slice(0, 30);
-  const groups = (only ? [] : feedGroups).map((g) => ({ g, ids: groupPeople(g, currentUserId, hidden).filter((id) => !asks?.taken.has(id)) })).filter((x) => x.ids.length && (!term || x.g.name.toLowerCase().includes(term)));
-  const pickedUsers = picked.flatMap((id) => { const u = users.find((x) => x.id === id); return u ? [u] : []; });
+  const groups = (only ? [] : feedGroups).map((g) => ({ g, ids: groupPeople(g, currentUserId, hidden).filter((id) => !asks?.taken.has(id)) })).filter((x) => x.ids.length && holds(x.g.name, term));
+  const pickedUsers = picked.flatMap((id) => { const u = byId(users).get(id); return u ? [u] : []; });
 
   const row = (c: InviteChoice) => {
     const taken = asks?.taken.get(c.user.id);
@@ -273,7 +279,7 @@ function InviteList({ focus, onClose, picked, onPicked, first, today, only, asks
     </View>
   ) : null);
   const groupRow = ({ g, ids }: { g: FeedGroup; ids: ID[] }) => {
-    const open = ids.filter((id) => findable(users.find((u) => u.id === id)) && canInvite(id));
+    const open = ids.filter((id) => findable(byId(users).get(id)) && canInvite(id));
     const all = open.length > 0 && open.every((id) => picked.includes(id));
     // Nobody in it can be asked yet: said as a person's row says it, not with an Add all that only answers no.
     const locked = !open.length;
@@ -330,7 +336,7 @@ function InviteList({ focus, onClose, picked, onPicked, first, today, only, asks
           </View>
         ) : null}
         {term ? part('Players', found) : <>{part('People you play with', playWith)}{part(only ? 'In the group' : 'People you follow', following)}</>}
-        {nothing ? <Text style={[styles.quiet, styles.none]}>{term ? `Nobody matches “${query.trim()}”.` : only ? 'Nobody else is in this group yet.' : noneFound}</Text> : null}
+        {nothing && restComing ? <StillComing /> : nothing ? <Text style={[styles.quiet, styles.none]}>{term ? `Nobody matches “${query.trim()}”.` : only ? 'Nobody else is in this group yet.' : noneFound}</Text> : null}
       </ScrollView>
       {asks ? (
         <>

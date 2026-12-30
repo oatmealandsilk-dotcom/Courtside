@@ -27,6 +27,7 @@ import { usePostsOf } from '@/features/posts/useLoads';
 import { openGridTile } from '@/features/posts/openTile';
 import { buttonShape, colors, font, radius, spacing, typography } from '@/theme';
 import { spokenKind } from '@/features/posts/postWord';
+import { tileCropLayer } from '@/lib/crop';
 
 type Tab = 'stories' | 'posts';
 /** Left to right. Instants first: they land here on their own, so that is where most things are. */
@@ -135,7 +136,7 @@ export default function Archive() {
                 <View style={styles.postThumb}>
                   {/* A photo post is often its own cover: no thumbnail of its own, the photo instead. */}
                   {post.thumbnailUrl || post.imageUrl ? (
-                    <TileCover accessibilityIgnoresInvertColors uri={(post.thumbnailUrl || post.imageUrl)!} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" />
+                    <TileCover accessibilityIgnoresInvertColors uri={(post.thumbnailUrl || post.imageUrl)!} style={tileCropLayer(post, 1)} contentFit="cover" cachePolicy="memory-disk" />
                   ) : (
                     <Ionicons name={post.kind === 'clip' ? 'play' : 'document-text-outline'} size={18} color={colors.textMuted} />
                   )}

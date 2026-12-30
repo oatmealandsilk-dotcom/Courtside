@@ -32,6 +32,8 @@ import { KeyboardScrollContext, useKeyboardReveal, useRevealOnFocus } from '@/li
 import { KEYBOARD_ROOM, useKeyboardRoom } from '@/lib/keyboardRoom';
 import { useAndroidBack } from '@/lib/androidBack';
 import { useBrowserBack } from '@/lib/goBack';
+import { looksEmpty } from '@/lib/looksEmpty';
+import { authErrorKept, forgetAuthError } from '@/lib/authError';
 import { StatusShade } from '@/components/StatusShade';
 import { Welcome } from '@/features/welcome/Welcome';
 import { GoogleMark, PhotoAbove, PhotoBeside, logInPhotoPlace } from '@/features/welcome/LogInPhoto';
@@ -41,6 +43,7 @@ import { preloadNearbyMap } from '@/components/NearbyMap';
 import { InkButton, PLAIN_ABOVE, PLAIN_BELOW, PlainActions, TextAction, plainText } from '@/components/plain/Plain';
 import { forced } from '@/features/noBoxes/demoForce';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
+import { unaccented } from '@/features/search/words';
 
 /** No boxes (features/noBoxes, #19): "Check your inbox" as plain words, the answers as words and one ink button. */
 const PLAIN = noBoxes(19);
@@ -70,10 +73,9 @@ const WELCOME_OUT_MS = 220;
 /** An email too long for a line of its own may break before its @, not in the middle of a word ("…club.co / m"). Any other stays whole and takes the next line. */
 const emailLines = (email: string) => (email.length > 26 ? email.replace('@', '\u200B@') : email);
 
-/** A username made from a name: "Alex Reed" → "alexreed" (accents off, letters and numbers only, 20 at most); too short to use, nothing. */
+/** A username made from a name: "Alex Reed" → "alexreed", "Søren Łuk" → "sorenluk" (accents off, letters and numbers only, 20 at most); too short to use, nothing. */
 function suggestedHandle(name: string): string {
-  const plainName = typeof name.normalize === 'function' ? name.normalize('NFD').replace(/[\u0300-\u036f]/g, '') : name;
-  const handle = plainName.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 20);
+  const handle = unaccented(name).replace(/[^a-z0-9]/g, '').slice(0, 20);
   return handle.length >= 3 ? handle : '';
 }
 
@@ -198,8 +200,7 @@ export default function SignIn() {
     try {
       const fromHash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
       const fromQuery = new URLSearchParams(window.location.search);
-      const stored = sessionStorage.getItem('courtside-auth-error');
-      const message = fromHash.get('error_description') || fromQuery.get('error_description') || stored;
+      const message = fromHash.get('error_description') || fromQuery.get('error_description') || authErrorKept();
       if (message) {
         const said = message.replace(/\+/g, ' ');
         // An emailed link (confirming an account, a new password, a new email)
@@ -210,7 +211,7 @@ export default function SignIn() {
         // The form, which shows it, opens straight away: the first-visit
         // welcome has no room for it, and its buttons would clear it.
         setStarted(true);
-        sessionStorage.removeItem('courtside-auth-error');
+        forgetAuthError();
       }
     } catch { /* No storage, no message to show. */ }
   }, []);
@@ -250,7 +251,7 @@ export default function SignIn() {
     : handleStatus === 'words' ? BLOCKED_WORDS_NOTE
     : null;
   const ready = isSupabaseConfigured
-    ? email.includes('@') && password.length >= 6 && (mode === 'sign-in' || (name.trim().length > 0 && handleFits && !handleGone && (!!birthDate || (birthBlank && over13)) && !ageBlocked && agreed))
+    ? email.includes('@') && password.length >= 6 && (mode === 'sign-in' || (!looksEmpty(name) && handleFits && !handleGone && (!!birthDate || (birthBlank && over13)) && !ageBlocked && agreed))
     : demoHandle.trim().length > 0;
 
   // What a new account still needs, said on the grey button itself once something has been typed, in the form's own
@@ -265,7 +266,7 @@ export default function SignIn() {
   const toYou = () => { if (!loginTyped || busy || via) return; setError(null); setNotice(null); setHalf('you'); setShowPassword(false); setPast(false); keyboard.scroller.current?.scrollTo({ y: 0, animated: false }); };
   const anyTyped = !!name || handleTyped || !birthBlank || over13 || !!email || !!password || agreed;
   const missing = !isSupabaseConfigured || mode !== 'sign-up' || ageBlocked || !anyTyped ? undefined
-    : !name.trim() ? 'Add your name'
+    : looksEmpty(name) ? 'Add your name'
     : !cleanHandle ? 'Pick a username'
     : cleanHandle.length < 3 ? 'Username needs 3 characters'
     : !handleFits || handleGone ? 'Pick another username'

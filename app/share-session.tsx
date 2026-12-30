@@ -203,9 +203,9 @@ function CardLook({ leaving, onGone, children }: { leaving: boolean; onGone: () 
  * "Choose a photo" when it has the photo behind it. On its own and memoised, so the row crossing halfway to the next design
  * (which changes the one showing) does not redraw every card while the swipe is still moving.
  */
-const DesignCard = memo(function DesignCard({ design, label, court, story, cardW, cardH, photo, blockedIds, ground, crosses, onChoosePhoto, onFrame }: {
+const DesignCard = memo(function DesignCard({ design, label, court, story, cardW, cardH, photo, crop, blockedIds, ground, crosses, onChoosePhoto, onFrame }: {
   design: StoryDesign; label: string; court: ThemeName; story: SessionStory; cardW: number; cardH: number;
-  photo: React.ComponentProps<typeof SessionStoryArt>['photo']; blockedIds: string[]; ground: StoryGround;
+  photo: React.ComponentProps<typeof SessionStoryArt>['photo']; crop: React.ComponentProps<typeof SessionStoryArt>['crop']; blockedIds: string[]; ground: StoryGround;
   /** Whether this card is in view just now, so worth crossing over (read as the background changes, so a swipe never redraws it). */
   crosses: (design: StoryDesign) => boolean;
   onChoosePhoto: () => void;
@@ -228,7 +228,7 @@ const DesignCard = memo(function DesignCard({ design, label, court, story, cardW
             {/* A true miniature: drawn at the size it is shared at, then shrunk whole. Drawn small instead, its words held at
                 their least size, so the names were cut ("Alex Ri…") and lines ran into each other as the shared picture's don't. */}
             <View style={{ width: ART.width, height: ART.height, transformOrigin: 'top left', transform: [{ scale: cardW / ART.width }] }}>
-              <SessionStoryArt design={design} story={story} width={ART.width} photo={photo} hidden={blockedIds} ground={look.ground} />
+              <SessionStoryArt design={design} story={story} width={ART.width} photo={photo} crop={crop} hidden={blockedIds} ground={look.ground} />
             </View>
           </ThemeScope>
           {look.ground === 'photo' ? (
@@ -345,6 +345,7 @@ export default function ShareSession() {
   const heldPhoto = useRef<string | undefined>(undefined);
   if (posted && !heldPhoto.current && story?.photo) heldPhoto.current = story.photo;
   const photo = picked ?? heldPhoto.current ?? story?.photo;
+  const crop = picked ? undefined : story?.crop;
   // The four designs, and Heart rate after them when the post shares its zones and heart rate (storyDesigns).
   const designs = useMemo(() => storyDesigns(story), [story]);
   // Each card's ease as you swipe (full size in the middle, its neighbours a touch smaller and quieter), made once per row.
@@ -541,7 +542,7 @@ export default function ShareSession() {
       <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.stage, size]}>
         <View ref={stage} collapsable={false} style={size}>
           <ThemeScope theme={court}>
-            <SessionStoryArt design={design} story={story} width={size.width} photo={photo} hidden={blockedIds} ground={ground} onPhotoLoad={(ok) => { if (photo) setLoaded((was) => (was?.uri === photo && was.design === design && was.ok === ok ? was : { uri: photo, design, ok })); }} />
+            <SessionStoryArt design={design} story={story} width={size.width} photo={photo} crop={crop} hidden={blockedIds} ground={ground} onPhotoLoad={(ok) => { if (photo) setLoaded((was) => (was?.uri === photo && was.design === design && was.ok === ok ? was : { uri: photo, design, ok })); }} />
           </ThemeScope>
         </View>
       </View>
@@ -580,7 +581,7 @@ export default function ShareSession() {
                     // The one in the middle full size; its neighbours a touch smaller and quieter, easing as you swipe.
                     <Animated.View key={d.key} style={[styles.pageSlot, { width: step, height: cardH + SHADOW_ROOM * 2 }, looks[i]]}>
                       <Pressable disabled={i === shownIndex} onPress={() => goTo(i)} accessible={false} tabIndex={-1}>
-                        <DesignCard design={d.key} label={d.label} court={court} story={story} cardW={cardW} cardH={cardH} photo={photo} blockedIds={blockedIds} ground={ground} crosses={crosses} onChoosePhoto={onChoosePhoto} onFrame={onFrame} />
+                        <DesignCard design={d.key} label={d.label} court={court} story={story} cardW={cardW} cardH={cardH} photo={photo} crop={crop} blockedIds={blockedIds} ground={ground} crosses={crosses} onChoosePhoto={onChoosePhoto} onFrame={onFrame} />
                       </Pressable>
                     </Animated.View>
                   ))}
@@ -676,7 +677,7 @@ export default function ShareSession() {
                 <View style={[styles.sendBar, { minHeight: actionsH }]}>
                   <Button
                     label={sendTo.selected.length > 1 ? `Send separately · ${sendTo.selected.length}` : 'Send'}
-                    onPress={() => { const sent = sendTo.send({ quiet: posted }); if (sent) { sentAt.current = Date.now(); if (posted) setSentTo(sent); noteShared(); } }}
+                    onPress={() => { const sent = sendTo.send({ quiet: posted }); if (sent) { sentAt.current = Date.now(); if (posted) { setSentTo(sent); void sent.missed.then((some) => { if (some) setSentTo((now) => (now === sent ? null : now)); }); } noteShared(); } }}
                     full
                   />
                 </View>

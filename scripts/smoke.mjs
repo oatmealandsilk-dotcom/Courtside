@@ -2061,7 +2061,10 @@ const STEPS = [
       // A session in it opens its stats straight away (Nov 28, owner: "it will just open the stats instead of taking
       // to nother screen"), not the post; closed, the row is still open where it was.
       await page.tap({ label: /^(Tomás|Nadia) .*, .+\. .+ on court/ });
-      await page.waitFor({ text: /^(PRACTICE|Practice) · / }, 15000);
+      // Its words standing still first: a tap in the sheet's first third of a second is the second half of a double tap to
+      // the app, and closes nothing (DragSheet.web, OPEN_TAP_GUARD_MS). The page comes up fast enough now to be that quick.
+      await page.waitForStill({ text: /^(PRACTICE|Practice) · / }, 15000);
+      await sleep(400);
       await page.tap({ label: 'Close' });
       await page.gone({ text: /^(PRACTICE|Practice) · / }, 15000);
       await page.waitFor({ label: `${m[1]}, hide sessions` });

@@ -41,7 +41,7 @@ const KEPT = 60;
  * away with the (x). Read here; drawn by AddPhotoPrompt.
  */
 export function useAddPhotoPrompt(): { post: Post | null; notNow: (postId: string) => void } {
-  const { posts, currentUserId, isGuest } = useApp();
+  const { yourPosts: posts, currentUserId, isGuest } = useApp();
   // This version opens a session's photos page, so the server's "Nice hit. Add a photo to your session." alert may come to this
   // account (migration 246 sends it only then). Once a launch per account; never the demo's.
   useEffect(() => {
@@ -146,7 +146,7 @@ function photoLanded(posts: Post[], asked: Post, me: string | null | undefined):
  * room above and below the card, inside its fold, so it goes with it; `gap`: the column's own gap above it (Fold's).
  */
 export function AddPhotoCard({ ask, active: here, gap, inset }: { ask: AddPhotoAsk; active: boolean; gap: number; inset: { top: number; bottom: number } }) {
-  const { posts, currentUserId, actions } = useApp();
+  const { yourPosts: posts, currentUserId, actions } = useApp();
   // On show: its part of the page in front (`active`), and no page open over the tab.
   const active = useIsFocused() && here;
   const want = ask.post;
@@ -254,7 +254,8 @@ export function AddPhotoPrompt({ post, done = false, onNotNow }: { post: Post; d
         <View style={styles.words}>
           <Text style={styles.name} numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD}>{name}</Text>
           <View>
-            <Reanimated.Text style={[styles.meta, askLook]} numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD}>{metaOf(post)}</Reanimated.Text>
+            {/* Two lines on a narrow phone: how long you played was cut off. */}
+            <Reanimated.Text style={[styles.meta, askLook]} numberOfLines={2} maxFontSizeMultiplier={TextScale.CARD}>{metaOf(post)}</Reanimated.Text>
             {done ? <Reanimated.Text style={[styles.meta, styles.metaDone, styles.over, doneLook]} numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD}>Photo added</Reanimated.Text> : null}
           </View>
         </View>

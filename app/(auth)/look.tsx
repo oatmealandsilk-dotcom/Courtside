@@ -9,6 +9,7 @@ import { SetupFooter, SetupProgress, setupLook, useFootEdge } from '@/components
 import { StatusShade } from '@/components/StatusShade';
 import { Wash } from '@/components/Wash';
 import { useSetupCount } from '@/features/onboarding/setupCount';
+import { useBrowserBack } from '@/lib/goBack';
 import { replaceWithStart } from '@/features/navigation/startTab';
 import { peekShareTarget } from '@/features/invite/referral';
 import { useApp } from '@/store/AppContext';
@@ -43,6 +44,8 @@ export default function LookStep() {
   const foot = useFootEdge();
   const { currentUser, currentUserId, posts, questions, answers } = useApp();
   const setupCount = useSetupCount('look', true);
+  // The browser's Back stays here: the page under this one is setup's start, which would skip the rest of setup.
+  useBrowserBack(() => true);
   const { setTheme } = useTheme();
   const auto = useAutoDark();
   const court = useCourtUnderneath();

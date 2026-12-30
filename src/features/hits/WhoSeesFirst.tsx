@@ -8,7 +8,8 @@ import { Avatar, Toggle } from '@/components/ui';
 import type { HitAudience, ID, User } from '@/data/types';
 import { chatLockNote, named } from '@/features/messages/groups';
 import * as haptics from '@/lib/haptics';
-import { useApp } from '@/store/AppContext';
+import { useApp, useReach } from '@/store/AppContext';
+import { byId } from '@/store/byId';
 import { colors, font, radius, spacing, typography } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { RisingSheet, SheetGrabber } from '@/components/RisingSheet';
@@ -79,6 +80,7 @@ export function AudienceSettingRow({ value, onOpen, forFriends = false }: { valu
 export function InviteRow({ picked, onPicked, first }: { picked: ID[]; onPicked: React.Dispatch<React.SetStateAction<ID[]>>; first: ID[] }) {
   const styles = useThemedStyles(styleDefinitions);
   const { users, followingIds, blockedIds, conversations, currentUserId, actions } = useApp();
+  useReach();
   const [note, setNote] = useState<string | null>(null);
   // Who you follow (and whoever was asked), the people you talk to most first.
   const people = useMemo(() => {
@@ -86,7 +88,7 @@ export function InviteRow({ picked, onPicked, first }: { picked: ID[]; onPicked:
     const rank = (u: User) => { const i = first.indexOf(u.id); if (i >= 0) return i - 1000; const r = recent.indexOf(u.id); return r < 0 ? 9999 : r; };
     const ids = Array.from(new Set([...first, ...followingIds]));
     return ids
-      .map((fid) => users.find((u) => u.id === fid))
+      .map((fid) => byId(users).get(fid))
       .filter((u): u is User => !!u && u.id !== currentUserId && !blockedIds.includes(u.id))
       .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
   }, [users, followingIds, blockedIds, conversations, currentUserId, first]);

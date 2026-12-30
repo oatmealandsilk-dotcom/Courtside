@@ -9,6 +9,7 @@ import { activityDay } from '@/features/activity/format';
 import { fitnessLabel, playStyleLabel } from '@/lib/badges';
 import { experienceLabel } from '@/lib/format';
 import { localDay, lostOf, previous } from '@/features/practice/stats';
+import { isoOrder } from '@/lib/isoOrder';
 
 export type RatingSystem = PlayerProfile['skillSystem'];
 
@@ -326,7 +327,7 @@ export function weekdayDate(day: string): string {
 }
 
 /** Your newest sessions first, the way Your sessions lists them. */
-export const newestFirst = (a: PracticeSession, b: PracticeSession) => (a.day < b.day ? 1 : a.day > b.day ? -1 : b.createdAt.localeCompare(a.createdAt));
+export const newestFirst = (a: PracticeSession, b: PracticeSession) => (a.day < b.day ? 1 : a.day > b.day ? -1 : isoOrder(b.createdAt, a.createdAt));
 
 /** The city of a "City, ST" location. */
 export const cityOf = (location: string) => location.split(',')[0].trim();

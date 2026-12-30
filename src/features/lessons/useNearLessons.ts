@@ -4,6 +4,7 @@ import { useIsFocused } from 'expo-router';
 import type { Lesson, OpenLesson } from '@/data/types';
 import { milesBetween } from '@/features/players/geo';
 import type { LatLng } from '@/features/players/positions';
+import { useOpenClock } from '@/features/players/useOpenClock';
 import { useApp } from '@/store/AppContext';
 import { isAhead } from './times';
 
@@ -19,6 +20,8 @@ export function useNearLessons(from: LatLng | null): NearLesson[] {
   const { currentUserId, currentUser, users, openLessons, lessons, blockedIds, blockedMeIds, actions } = useApp();
   const focused = useIsFocused();
   useEffect(() => { if (currentUserId && focused) { void actions.loadOpenLessons(); void actions.loadLessons(); } }, [currentUserId, focused]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A page left open: one that is over, or a free time gone by, leaves the list by itself.
+  const now = useOpenClock(useMemo(() => [...(Array.isArray(lessons) ? lessons.map((l) => l.endsAt) : []), ...(openLessons ?? []).map((o) => o.next[0])], [lessons, openLessons]));
   return useMemo(() => {
     const mine = Array.isArray(lessons) ? lessons.filter((l) => !l.cancelledBy && l.playerId && isAhead(l) && Date.parse(l.startsAt) - Date.now() < SOON_MS) : [];
     const town = currentUser?.location?.trim().toLowerCase();
@@ -31,5 +34,5 @@ export function useNearLessons(from: LatLng | null): NearLesson[] {
       return [{ key: `open-${o.coachId}`, open: o, miles }];
     });
     return [...mine.map((l) => ({ key: l.id, lesson: l })), ...near];
-  }, [openLessons, lessons, from?.lat, from?.lng, currentUser?.location, users, blockedIds, blockedMeIds]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [openLessons, lessons, from?.lat, from?.lng, currentUser?.location, users, blockedIds, blockedMeIds, now]); // eslint-disable-line react-hooks/exhaustive-deps
 }

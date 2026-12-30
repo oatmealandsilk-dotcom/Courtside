@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { ScoreBoardCompact } from '@/components/session/ScoreBoard';
+import { useToday } from '@/components/tennis/month/useDays';
 import { Button } from '@/components/ui/Button';
 import type { User } from '@/data/types';
 import { lastMatches, levelWords, thisWeek, weekSentence, whenWord } from '@/features/players/makeover/facts';
@@ -28,10 +29,13 @@ export function ScoreboardPage({ user }: { user: User }) {
   useTheme();
   const { sessions } = useApp();
   const words = useSessionWords();
-  useEffect(() => { warmRecapAway(user.id, lastWeekStart()); }, [user.id]);
+  // Moves on at midnight with the page left open: the seven days, and what is in them, stayed on yesterday's (sweep Dec 30).
+  const today = useToday();
+  const now = useMemo(() => new Date(`${today}T12:00:00`), [today]);
+  useEffect(() => { warmRecapAway(user.id, lastWeekStart()); }, [user.id, today]);
   const level = levelWords(user.profile);
   const last = useMemo(() => lastMatches(sessions, user.id, 1)[0], [sessions, user.id]);
-  const week = useMemo(() => thisWeek(sessions, user.id), [sessions, user.id]);
+  const week = useMemo(() => thisWeek(sessions, user.id, now), [sessions, user.id, now]);
   const s = user.stats;
   const lost = lostOf(s);
   const record = s.matchesWon + lost > 0;

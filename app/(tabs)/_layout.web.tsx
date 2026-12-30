@@ -28,6 +28,7 @@ import { DISCUSSIONS_IN_FEED, WEB_DISCOVER } from '@/features/feed/webNewFeed';
 import { askDiscussions, topicChannel } from '@/features/navigation/discussionsTab';
 import { warmGuestHits } from '@/features/guest/GuestFindPlayers';
 import { reduceMotionNow } from '@/lib/useReducedMotion';
+import { keptTab, layAhead, type KeptPage } from '@/features/navigation/keptTabs';
 
 /** The browser has been asked to keep data use down (a phone's data saver). */
 function savingData(): boolean {
@@ -36,6 +37,10 @@ function savingData(): boolean {
 
 /** The strip, left to right, the same as the phone's TabsPager: Community, Home, Coaching, Profile. */
 const TAB_PATHS = ['/discuss', '/', '/coaches', '/profile'];
+/** The tabs built out of sight, in the order they are (see `early`). */
+const EARLY = ['/', '/coaches', '/profile'];
+/** Long enough after a tab is built for what it draws a moment later (the Feed's other sections) to be in it too. */
+const LAID_AFTER_MS = 900;
 
 /**
  * The tabs' frame in a browser follows a theme change with the tabs, out of
@@ -101,6 +106,18 @@ function TabsLayoutBody() {
     // picture sliding in stays the same one; the next swipe is a finger's.
     const done = asked.current;
     if (done) setTimeout(() => { if (asked.current === done) asked.current = null; }, 1000);
+  };
+  // The tab a swipe brings in, when it is built already: it slides in itself (keptTabs), turned to the section the swipe
+  // lands on first, and turned back should the drag be let go before half way. (Not the tutorial's turns, which may go
+  // further than next door, and are drawn ahead of the slide as before.)
+  const keptBeside = (direction: 1 | -1): KeptPage | null => {
+    const next = asked.current ? undefined : destination(direction);
+    const page = next && next.pathname !== pathname ? keptTab(pathname, next.pathname) : null;
+    if (!next || !page) return null;
+    const was = shownSection(next.pathname);
+    const turn = !!next.section && was !== undefined && was !== next.section;
+    if (turn) requestSection(next.pathname, next.section);
+    return { ...page, letGo: (landed) => { page.letGo(landed); if (turn && !landed && was) requestSection(next.pathname, was); } };
   };
   // The bar's lens (features/navigation/barLens) rides the swipe, as the phone's rides its tab row:
   // a drag's tab either way is worked out once as it begins (a section of the same tab, or nothing
@@ -177,6 +194,12 @@ function TabsLayoutBody() {
     });
     return () => { live = false; if (idle !== undefined) window.cancelIdleCallback(idle); };
   }, [curtainDown, early, currentUserId, dataIn, touring]);
+  // Each is then measured and placed as well, in a quiet moment of its own (keptTabs' layAhead, which does nothing for a tab
+  // on show or gone by then, so there is nothing to call off).
+  useEffect(() => {
+    const pane = EARLY[early - 1];
+    if (pane) setTimeout(() => (typeof window.requestIdleCallback === 'function' ? window.requestIdleCallback(() => layAhead(pane), { timeout: 2000 }) : layAhead(pane)), LAID_AFTER_MS);
+  }, [early]);
   // A guest opens on the Feed instead: Community's open hits are asked for once it has its posts, so the first swipe there
   // brings them in. (Its map, a big download, still waits for Community itself.)
   useEffect(() => { if (isGuest && guestLoaded && isPhone) warmGuestHits(); }, [isGuest, guestLoaded, isPhone]);
@@ -225,7 +248,7 @@ function TabsLayoutBody() {
       if (direction === null) { lensSettling.current = true; return setPendingTab(null); }
       const next = destination(direction);
       setPendingTab(next ? next.pathname : null);
-    }} delegateLeft={pathname === "/profile"} settledKey={`${pathname}:${shownSection(pathname) ?? params.section ?? ''}`} renderPreview={direction => {
+    }} delegateLeft={pathname === "/profile"} settledKey={`${pathname}:${shownSection(pathname) ?? params.section ?? ''}`} keptBeside={keptBeside} renderPreview={direction => {
       const next = destination(direction);
       if (!next) return null;
       // Home slid in under a finger is a picture of the feed, not the feed:

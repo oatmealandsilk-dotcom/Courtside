@@ -114,6 +114,18 @@ export function setUploadProgress(id: string, fraction: number) {
   progressFrame = setTimeout(() => { progressFrame = null; emit(); }, 16);
 }
 
+/**
+ * While a page with its own button at the top is in front, the strip keeps a "Posted" that comes in meanwhile back
+ * (UploadBar): its few seconds start once that page has gone, so it is still told.
+ */
+const DONE_MS = 4500;
+let heldBack = false;
+const takeOff = (id: string, ms: number) => { timers.set(id, setTimeout(() => { jobs = jobs.filter((j) => j.id !== id); timers.delete(id); emit(); }, ms)); };
+export function holdPosted(on: boolean) {
+  heldBack = on;
+  if (!on) jobs.filter((j) => j.state === 'done' && !timers.has(j.id)).forEach((j) => takeOff(j.id, DONE_MS));
+}
+
 /** Marks the job finished; it leaves the strip on its own a moment later. One that can be tried again (`retry`) stays until it is, or is closed. */
 export function finishUpload(id: string, ok = true, reason?: string, retry = false) {
   const waits = !ok && retry;
@@ -122,9 +134,9 @@ export function finishUpload(id: string, ok = true, reason?: string, retry = fal
   lastStartedAt = Date.now();
   emit();
   stopTimer(id);
-  if (waits) return;
+  if (waits || (ok && heldBack)) return;
   // One offering the trim stays long enough to read it and tap.
-  timers.set(id, setTimeout(() => { jobs = jobs.filter((j) => j.id !== id); timers.delete(id); emit(); }, ok ? 4500 : offersTrim(reason) ? 12000 : 6000));
+  takeOff(id, ok ? DONE_MS : offersTrim(reason) ? 12000 : 6000);
 }
 
 /** A post with nothing to upload that did not save, kept to try again: on the strip like any other that failed. */

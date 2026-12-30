@@ -17,6 +17,7 @@ import { PlayerCard, Swatch, upcoming } from '@/components/tennis/PlayerCard';
 import { MonthPage } from '@/components/tennis/month/MonthPage';
 import { HeaderWord } from '@/components/tennis/month/PlainRows';
 import { TheirPage } from '@/components/tennis/month/TheirPage';
+import { useToday } from '@/components/tennis/month/useDays';
 import { AddRow, Box, Chip, DateTile, DayLead, EmptyRow, MedalGrid, NextMedal, Row, SectionHead, Summary, Tile } from '@/components/tennis/ProfileParts';
 import { PIN_GAP, ProfileTabs } from '@/components/tennis/ProfileTabs';
 import { SectionPager } from '@/components/SectionPager';
@@ -25,6 +26,7 @@ import { Tappable } from '@/components/Tappable';
 import { Avatar, EmptyState, Screen } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
 import type { PracticeSession, TournamentEntry, User } from '@/data/types';
+import { askRemoveSession } from '@/features/activity/autoPostsGo';
 import { KIND_LABEL, activityDay, loggedLabel, spokenDuration } from '@/features/activity/format';
 import { ScoreBoardCompact } from '@/components/session/ScoreBoard';
 import { pickSource, sourceOn, sourceWord } from '@/features/activity/recent';
@@ -46,7 +48,6 @@ import { wrappedYear } from '@/features/wrapped/yearInTennis';
 import { lastWeekStart } from '@/features/recap/recap';
 import { warmRecapAway } from '@/features/recap/recapAway';
 import { evaluateAchievements, surfaceLabel } from '@/lib/badges';
-import { confirm } from '@/lib/confirm';
 import { relativeTime } from '@/lib/format';
 import { goBack } from '@/lib/goBack';
 import { wayOn } from '@/lib/wayOn';
@@ -316,8 +317,11 @@ function Theirs({ user }: { user: User }) {
 function ThisWeek({ user }: { user: User }) {
   const styles = useThemedStyles(styleDefinitions);
   const { sessions } = useApp();
-  const days = useMemo(() => weekDays(sessions, user.id), [sessions, user.id]);
-  const week = useMemo(() => weekNumbers(sessions, user.id), [sessions, user.id]);
+  // Moves on at midnight with the page left open: the seven days, and what is in them, stayed on yesterday's (sweep Dec 30).
+  const today = useToday();
+  const now = useMemo(() => new Date(`${today}T12:00:00`), [today]);
+  const days = useMemo(() => weekDays(sessions, user.id, now), [sessions, user.id, now]);
+  const week = useMemo(() => weekNumbers(sessions, user.id, now), [sessions, user.id, now]);
   const total = days.reduce((sum, d) => sum + d.minutes, 0);
   const [selected, setSelected] = useState<string | null>(null);
   // Off until the first tap, so the page opens on the week's time standing still.
@@ -444,7 +448,7 @@ function Waiting({ user }: { user: User }) {
 function Recent({ user }: { user: User }) {
   const { sessions, sessionTags, users, currentUserId, actions } = useApp();
   const recent = useMemo(() => sessions.filter((s) => s.userId === user.id).sort(newestFirst).slice(0, 3), [sessions, user.id]);
-  const remove = (s: PracticeSession) => confirm({ title: 'Remove this session?', message: 'It comes off your streak and totals.', confirmLabel: 'Remove', destructive: true, onConfirm: () => actions.deleteSession(s.id) });
+  const remove = (s: PracticeSession) => askRemoveSession(s, () => actions.deleteSession(s.id));
   return (
     <View>
       <SectionHead title="Recent sessions" link={{ label: 'See all', accessibilityLabel: 'See all your sessions', onPress: () => router.push('/your-sessions') }} />

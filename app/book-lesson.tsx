@@ -17,6 +17,7 @@ import { PEOPLE_WORDS, dayKey, dayLong, dayWords, priceEach, priceWords, sizesOf
 import { useLessonPage } from '@/features/lessons/useLessons';
 import { useMessage } from '@/features/lessons/useMessage';
 import { goBack } from '@/lib/goBack';
+import { cutWords } from '@/lib/cutWords';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { useStillLoading } from '@/lib/useStillLoading';
@@ -118,7 +119,7 @@ function Sheet({ coach, page, start, offer }: { coach: Coach; page: LessonPage; 
           <Row label="Price" control={<Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.value}>{price ? `${priceWords(price)}${people > 1 ? ' in all' : ''}, paid in person` : priceWords(price)}</Text>} />
           <Row label="For my child" control={<Toggle tint={colors.text} haptic value={child} onChange={setChild} accessibilityLabel="For my child" />} />
           <Row label="Note" value={noteOpen ? 'Done' : note.trim() || 'Add'} state={state('note')} onToggle={() => { toggle('note'); if (!noteOpen) setTimeout(() => noteRef.current?.focus(), 300); }}>
-            <Field inputRef={noteRef} value={note} onChangeText={(v) => setNote(v.slice(0, 280))} maxLength={280} accessibilityLabel={`Note for ${first}`} placeholder="Your level, what you want to work on" multiline minHeight={76} />
+            <Field inputRef={noteRef} value={note} onChangeText={(v) => setNote(cutWords(v, 280))} maxLength={280} accessibilityLabel={`Note for ${first}`} placeholder="Your level, what you want to work on" multiline minHeight={76} />
           </Row>
         </View>
       </Fold>

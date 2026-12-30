@@ -20,6 +20,7 @@ import * as haptics from '@/lib/haptics';
 import { useAndroidBack } from '@/lib/androidBack';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useApp } from '@/store/AppContext';
+import { byId } from '@/store/byId';
 import { TextScale, buttonShape, colors, lift, radius, spacing, typography } from '@/theme';
 import { LESS_AI_DISCUSS, corner } from '@/theme/look';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -71,7 +72,7 @@ export const DiscussionsSection = React.memo(function DiscussionsSection({ tab, 
   );
   const replyOf = (q: Question) => {
     const a = best ? topReplyFor(q, best) : undefined;
-    return a ? { topReply: a, topReplyBy: users.find((u) => u.id === a.authorId) } : null;
+    return a ? { topReply: a, topReplyBy: byId(users).get(a.authorId) } : null;
   };
   const channel = topicChannel(tab);
   // A topic asked for before this tab was built is kept for it, the same as the section.
@@ -320,7 +321,7 @@ export const DiscussionsSection = React.memo(function DiscussionsSection({ tab, 
               </View>
               <QuestionCard
                 question={pinned}
-                author={users.find((u) => u.id === pinned.authorId)}
+                author={byId(users).get(pinned.authorId)}
                 answered={Boolean(pinned.acceptedAnswerId)}
                 saved={saved.questionIds.includes(pinned.id)}
                 onToggleSave={() => actions.toggleSaveQuestion(pinned.id)}
@@ -334,7 +335,7 @@ export const DiscussionsSection = React.memo(function DiscussionsSection({ tab, 
             <QuestionCard
               key={q.id}
               question={q}
-              author={users.find((u) => u.id === q.authorId)}
+              author={byId(users).get(q.authorId)}
               answered={Boolean(q.acceptedAnswerId)}
               saved={saved.questionIds.includes(q.id)}
               onToggleSave={() => actions.toggleSaveQuestion(q.id)}

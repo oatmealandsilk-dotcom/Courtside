@@ -5,7 +5,7 @@ import type { DetectedActivity, ID, Post, PracticeSession, SessionTag, User } fr
 import { sourceOn } from '@/features/activity/recent';
 import { firstName, peopleWords } from '@/features/activity/sessionTags';
 import { useTennisFlags } from '@/features/activity/useTennisFlags';
-import { dayThings, lookOf, photoOfDay, postsBySession, waits, type DayThings, type SessionPosts } from '@/features/players/month/month';
+import { dayThings, lookOf, photoOfDay, pictureOf, postsBySession, waits, type DayThings, type SessionPosts } from '@/features/players/month/month';
 import { daySpoken, monthShort, sessionTitle, whoFrom, type Who } from '@/features/players/month/words';
 import { localDay } from '@/features/practice/stats';
 import { useApp } from '@/store/AppContext';
@@ -96,11 +96,13 @@ export function useDays(me: ID, today: string): Days {
 
   const view = useCallback((day: string, opts?: { next?: boolean; month?: boolean }): DayView => {
     const d = opts?.next ? undefined : things.get(day);
-    const photo = photoOfDay(d, (s) => postsOf(s).post);
+    const pictured = photoOfDay(d, (s) => postsOf(s).post);
+    const photo = pictured && pictureOf(pictured);
     return {
       day,
       look: lookOf(d),
       photo,
+      crop: pictured?.crop,
       dot: waits(d),
       today: day === today,
       next: !!opts?.next,

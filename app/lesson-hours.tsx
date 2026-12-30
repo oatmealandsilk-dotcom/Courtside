@@ -19,6 +19,7 @@ import { formatMiles, milesBetween } from '@/features/players/geo';
 import { homeFor } from '@/features/players/positions';
 import { useMyCity } from '@/features/players/useMyCity';
 import { goBack } from '@/lib/goBack';
+import { cutWords } from '@/lib/cutWords';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { useStillLoading } from '@/lib/useStillLoading';
@@ -270,7 +271,7 @@ function Sheet({ coach }: { coach: Coach }) {
         </Row>
         <PickRow label="Book by" value={notice} onChange={(v) => { haptics.untap(); setNotice(v); }} options={noticeOptions} {...line('notice')} />
         <Row label="Note" value={openLine === 'note' ? 'Done' : note.trim() || 'Add'} {...line('note')}>
-          <Field inputRef={noteRef} value={note} onChangeText={(v) => setNote(v.slice(0, 200))} maxLength={200} accessibilityLabel="Note for players" placeholder="What to bring, which court to find you on" multiline minHeight={76} />
+          <Field inputRef={noteRef} value={note} onChangeText={(v) => setNote(cutWords(v, 200))} maxLength={200} accessibilityLabel="Note for players" placeholder="What to bring, which court to find you on" multiline minHeight={76} />
         </Row>
         {was ? <Row label="Taking lessons" control={<Toggle tint={colors.text} haptic value={open} onChange={setOpen} accessibilityLabel="Taking lessons" />} /> : null}
       </View>

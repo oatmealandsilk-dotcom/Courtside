@@ -5,6 +5,7 @@ import * as haptics from '@/lib/haptics';
 import { useApp } from '@/store/AppContext';
 import { show as showToast } from '@/lib/toast';
 import { confirm } from '@/lib/confirm';
+import { pageInFront, useStillInFront } from '@/lib/goBack';
 import { noteDeclined } from '@/features/players/noOneReask';
 import { askWhoSeesYou, dismissHideTip, onTeenMap, saidYes, showHideTip, type TipSpot } from '@/features/players/mapPrivacy';
 import { liveCheckIn } from '@/features/players/checkIn';
@@ -13,7 +14,7 @@ import { useOpenClock } from '@/features/players/useOpenClock';
 import { learned } from '@/features/tips/tips';
 import { afterLanding, swoopAsks, swoopFinding, swoopFound } from '@/features/players/checkInZoom';
 import type { LatLng } from '@/features/players/positions';
-import { appleLocationFirst, locationAllowed } from '@/lib/geo';
+import { appleLocationFirst, isRoughFix, locationAllowed, preciseHow } from '@/lib/geo';
 import { seenOnMap, seenWords } from '@/features/players/mapPeople';
 import { askForAlertsAt } from '@/features/push/alertsWhy';
 
@@ -145,6 +146,7 @@ export function useCheckIn(where: TipSpot = 'card', zoom?: CheckInZoomHooks): Ch
   // Each tap's turn: a toast still waiting says nothing once a later tap (Up to hit off again) has come.
   const turn = useRef(0);
   // The latest, read when you are up (seconds after the tap, maybe).
+  const inFront = useStillInFront();
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
   const mine = currentUserId ? lastSeen[currentUserId]?.until : undefined;
@@ -216,7 +218,11 @@ export function useCheckIn(where: TipSpot = 'card', zoom?: CheckInZoomHooks): Ch
       if (!yes) return;
     }
     // The zoom on: an open full map holds your pin, and stays where it is, while you are found.
-    const zooming = !!zoomRef.current;
+    // Gone on to another page meanwhile (a slow yes to "who can see you"): you go up all the same, and the map doesn't open
+    // over that page (sweep Dec 30). Not another page: the question's own, on its way out, and the full map, which the zoom
+    // itself opens before the new reading is in.
+    const here = () => inFront() || ['/map-visibility', '/map'].includes(pageInFront()?.path ?? '');
+    const zooming = !!zoomRef.current && here();
     if (zooming) { swoopFinding(); zoomRef.current?.finding?.(); }
     // Said yes to both before: on at once. With a check-in zoom whose pictures wait for where you are (the website's), not.
     const instant = !first && allowed.current && (!zooming || !!zoomRef.current?.instant);
@@ -225,15 +231,15 @@ export function useCheckIn(where: TipSpot = 'card', zoom?: CheckInZoomHooks): Ch
     if (told) setAnswering(currentUserId);
     setBusy(true);
     try {
-      let at: { lat: number; lng: number } | null = null;
+      let at: { lat: number; lng: number; accuracy?: number; area?: boolean } | null = null;
       // Both questions said yes and the phone finding you: the card readies its grow meanwhile (never before).
-      const allowedNow = () => { if (turn.current === tap) zoomRef.current?.allowed?.(); };
+      const allowedNow = () => { if (turn.current === tap && here()) zoomRef.current?.allowed?.(); };
       // The check-in zoom (v8) hears where the phone already is, and the new reading, as soon as each is known.
       // Where the phone already is only once the phone has said yes before this tap (the first time, Apple's own question
       // comes first, and the zoom then starts from the new reading).
       const seen = zooming && (zoomRef.current?.early || zoomRef.current?.read) ? {
-        early: allowed.current ? (a: LatLng) => { if (turn.current === tap) zoomRef.current?.early?.(a); } : undefined,
-        read: (a: LatLng) => { if (turn.current === tap) zoomRef.current?.read?.(a); },
+        early: allowed.current ? (a: LatLng) => { if (turn.current === tap && here()) zoomRef.current?.early?.(a); } : undefined,
+        read: (a: LatLng) => { if (turn.current === tap && here()) zoomRef.current?.read?.(a); },
       } : undefined;
       const problem = await actions.checkInOnMap((fix) => { at = fix; }, zooming ? allowedNow : undefined, instant, seen);
       // Answered, yes or no: the full map goes by your own check-in from here.
@@ -247,33 +253,36 @@ export function useCheckIn(where: TipSpot = 'card', zoom?: CheckInZoomHooks): Ch
         if (problem.startsWith('Location is blocked')) allowed.current = false;
         setFailed((n) => n + 1);
         haptics.reject();
-        setTimeout(() => { if (turn.current === tap) showToast({ title: 'Couldn’t put you up to hit', body: problem, icon: 'navigate-outline' }); }, FAIL_TOAST_AFTER_MS);
+        setTimeout(() => { if (turn.current === tap) showToast({ title: 'Couldn’t put you up to hit', body: problem, icon: 'navigate-outline', /* What to change in the phone's Settings is read whole. */ long: problem === preciseHow() }); }, FAIL_TOAST_AFTER_MS);
         return;
       }
       allowed.current = true;
       const upAt = Date.now();
-      const spot: { lat: number; lng: number } | null = at;
+      const spot = at as { lat: number; lng: number; accuracy?: number; area?: boolean } | null;
       // The check-in zoom: the full map swoops down to you (opening first, from the card).
       const asks = swoopAsks();
-      const opened = spot && turn.current === tap ? zoomRef.current?.up(spot) ?? false : false;
+      const opened = spot && turn.current === tap && zooming && here() ? zoomRef.current?.up(spot) ?? false : false;
       // A swoop set off: the toast and the one tip wait for your pin to land, so nothing slides in over the top mid-swoop.
       // Listened for now, before the court below is looked up: a short swoop can land first. The iPhone's zoom (v8) says
       // when it has arrived itself.
       const own = opened ? zoomRef.current?.landed?.() ?? null : null;
       const landing = own ?? (swoopAsks() !== asks ? new Promise<void>((done) => afterLanding(done)) : null);
-      // Standing at a court: it lights up too, from this same tap (courts lighting up, admins first).
-      const lit = spot ? await lightUpCourtHere(spot, { me: currentUser, accessOf: (id) => courtFacts[id]?.access, checkIn: actions.checkInAtCourt }) : null;
+      // Standing at a court: it lights up too, from this same tap (courts lighting up, admins first). Never from a rough
+      // spot, which can't tell which court you are at.
+      const lit = spot && !isRoughFix(spot) ? await lightUpCourtHere(spot, { me: currentUser, accessOf: (id) => courtFacts[id]?.access, checkIn: actions.checkInAtCourt }) : null;
       // People on the map off (mapPeople): a court shows others only a count, once 2 or more are there (court-now's own words),
       // so "Rowena Courts shows you’re here too" is not true then. The note says what it says anywhere else.
       const court = seenOnMap ? lit : null;
+      // The phone only knew about where you are: friends see that area, and the note says so.
+      const area = seenOnMap && !!spot?.area;
       const say = () => {
         if (turn.current !== tap) return;
         const span = litSpan();
         showToast({
           title: litLine(span),
-          body: court ? `${court} shows you’re here too.` : seenWords('Friends who follow you back can see you on the map.', 'Friends who follow you back see you’re up to hit.'),
+          body: court ? `${court} shows you’re here too.` : area ? 'Friends who follow you back see your rough area on the map.' : seenWords('Friends who follow you back can see you on the map.', 'Friends who follow you back see you’re up to hit.'),
           // The one-line look's words, should he pick it (theme/look TOAST_LOOK): "Up to hit till 10pm · friends can see you".
-          line: court ? `Up to hit ${span} · ${court} shows you too` : `Up to hit ${span} · friends can see you`,
+          line: court ? `Up to hit ${span} · ${court} shows you too` : area ? `Up to hit ${span} · friends see your rough area` : `Up to hit ${span} · friends can see you`,
           about: 'up-to-hit',
           icon: 'checkmark-circle-outline',
         });

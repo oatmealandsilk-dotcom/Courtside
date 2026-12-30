@@ -9,7 +9,7 @@ import * as Location from 'expo-location';
  * revoking — nothing is stored here.
  */
 export type GeoResult =
-  | { ok: true; lat: number; lng: number }
+  | { ok: true; lat: number; lng: number; /** How far off it may be, in metres, when the device says. */ accuracy?: number }
   | { ok: false; reason: 'unavailable' | 'denied' | 'timeout' };
 
 /**
@@ -40,9 +40,9 @@ async function fromDevice({ recentMs, quiet, onAllowed }: Ask): Promise<GeoResul
     if (!fix) {
       const last = await Location.getLastKnownPositionAsync(recentMs ? { maxAge: recentMs } : undefined);
       if (!last) return { ok: false, reason: 'timeout' };
-      return { ok: true, lat: last.coords.latitude, lng: last.coords.longitude };
+      return { ok: true, lat: last.coords.latitude, lng: last.coords.longitude, accuracy: last.coords.accuracy ?? undefined };
     }
-    return { ok: true, lat: fix.coords.latitude, lng: fix.coords.longitude };
+    return { ok: true, lat: fix.coords.latitude, lng: fix.coords.longitude, accuracy: fix.coords.accuracy ?? undefined };
   } catch {
     return { ok: false, reason: 'unavailable' };
   }
@@ -82,9 +82,11 @@ async function fromBrowser({ recentMs, quiet }: Ask): Promise<GeoResult> {
     };
     try {
       geo.getCurrentPosition(
-        (position) => done({ ok: true, lat: position.coords.latitude, lng: position.coords.longitude }),
+        (position) => done({ ok: true, lat: position.coords.latitude, lng: position.coords.longitude, accuracy: position.coords.accuracy ?? undefined }),
         (error) => done({ ok: false, reason: error.code === 1 ? 'denied' : 'timeout' }),
-        { enableHighAccuracy: false, timeout: 8000, maximumAge: recentMs ?? 300000 },
+        // An older answer will do only when it was a good one: with precise location turned on since, "try again" got the same
+        // rough area back for five minutes (sweep Dec 30).
+        { enableHighAccuracy: false, timeout: 8000, maximumAge: onlyRoughNow() ? 0 : recentMs ?? 300000 },
       );
     } catch {
       done({ ok: false, reason: 'unavailable' });
@@ -95,13 +97,41 @@ async function fromBrowser({ recentMs, quiet }: Ask): Promise<GeoResult> {
 }
 
 /** The last place the device answered with this session, and when (only in memory, never kept or sent). */
-let lastFix: { lat: number; lng: number; at: number } | null = null;
+let lastFix: { lat: number; lng: number; accuracy?: number; at: number } | null = null;
+
+/** Whether the device's last answer was only a rough area: by it, no court is "right here" (players/geo formatMiles). */
+export const onlyRoughNow = (): boolean => isRoughFix(lastFix);
+
+/** How many readings are being waited for now, and who wants to know (useNoHomeLine: "Finding you…" only while one is). */
+let looking = 0;
+const lookers = new Set<() => void>();
+const setLooking = (by: 1 | -1) => { looking += by; lookers.forEach((fn) => fn()); };
+export const lookingForYou = (): boolean => looking > 0;
+export const onLooking = (fn: () => void) => { lookers.add(fn); return () => { lookers.delete(fn); }; };
 
 export function getPosition(ask: Ask = {}): Promise<GeoResult> {
+  setLooking(1);
   return (Platform.OS === 'web' ? fromBrowser(ask) : fromDevice(ask)).then((r) => {
-    if (r.ok) lastFix = { lat: r.lat, lng: r.lng, at: Date.now() };
+    if (r.ok) lastFix = { lat: r.lat, lng: r.lng, accuracy: r.accuracy, at: Date.now() };
     return r;
-  });
+  }).finally(() => setLooking(-1));
+}
+
+/** How far off a spot may be (metres) before it can't tell which court you are at: a phone with its exact location off. */
+const ROUGH_M = 1000;
+/** And before it is no place at all: miles out, or a computer's guess from its internet. */
+const VERY_ROUGH_M = 5000;
+export const isRoughFix = (at: { accuracy?: number } | null | undefined): boolean => (at?.accuracy ?? 0) > ROUGH_M;
+export const isVeryRoughFix = (at: { accuracy?: number } | null | undefined): boolean => (at?.accuracy ?? 0) > VERY_ROUGH_M;
+/** Where the phone is, as the app holds it: `rough` when that is only an area (isRoughFix), so nothing says which court it is at. */
+export interface HeldSpot { lat: number; lng: number; rough?: boolean }
+export const heldSpot = (at: { lat: number; lng: number; accuracy?: number }): HeldSpot => ({ lat: at.lat, lng: at.lng, ...(isRoughFix(at) ? { rough: true } : {}) });
+
+/** What to do about a rough spot, in the words of what they hold: nothing in the app said why it couldn't tell (sweep Dec 29). */
+export function preciseHow(): string {
+  if (Platform.OS === 'ios') return 'Your phone only shares a rough area. Turn on Precise Location in Settings → CourtSide → Location.';
+  if (Platform.OS === 'android') return 'Your phone only shares a rough area. Turn on precise location in Settings → Apps → CourtSide → Permissions → Location.';
+  return 'Your browser only knows roughly where you are. Turn on precise location for it, or try on your phone.';
 }
 
 /**
@@ -172,13 +202,13 @@ export function appleLocationFirst(): Promise<'granted' | 'denied' | null> {
  * Where the device last said it was, if that is at most `maxMs` old: this session's own last answer, else (on a
  * phone) the one the phone itself keeps. Never asks anything and never waits for a new reading; null otherwise.
  */
-export async function recentPosition(maxMs: number): Promise<{ lat: number; lng: number } | null> {
-  if (lastFix && Date.now() - lastFix.at <= maxMs) return { lat: lastFix.lat, lng: lastFix.lng };
+export async function recentPosition(maxMs: number): Promise<{ lat: number; lng: number; accuracy?: number } | null> {
+  if (lastFix && Date.now() - lastFix.at <= maxMs) return { lat: lastFix.lat, lng: lastFix.lng, accuracy: lastFix.accuracy };
   if (Platform.OS === 'web') return null;
   try {
     if (!(await Location.getForegroundPermissionsAsync()).granted) return null;
     const last = await Location.getLastKnownPositionAsync({ maxAge: maxMs });
-    return last ? { lat: last.coords.latitude, lng: last.coords.longitude } : null;
+    return last ? { lat: last.coords.latitude, lng: last.coords.longitude, accuracy: last.coords.accuracy ?? undefined } : null;
   } catch {
     return null;
   }

@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 
+import { CropFit } from '@/components/CropFit';
 import { InkButton } from '@/components/plain/Plain';
 import { TileCover } from '@/components/TileCover';
 import type { FeedGroup, GroupHours, ID, Post } from '@/data/types';
@@ -11,6 +12,7 @@ import { shownName } from '@/features/people/shownName';
 import { openGroupFeed } from '@/features/groups/openGroupFeed';
 import { along, byThen, climb, hoursSpoken, lastDay, shortDay, smooth, split, sum } from '@/features/practiceGroup/hours';
 import { pictureOf, useMemories } from '@/features/practiceGroup/useMemories';
+import { tileCropLayer } from '@/lib/crop';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -131,7 +133,7 @@ function TheLine({ hours, memories, groupId }: { hours: GroupHours; memories: Po
                   onPress={() => openMemory(groupId, post.id)}
                   style={({ pressed }) => [styles.pin, { left: x - PIN / 2, top: y - STEM - PIN - 2 }, pressed && styles.dim]}
                 >
-                  <View style={styles.pinRound}><TileCover uri={pictureOf(post)} contentFit="cover" style={StyleSheet.absoluteFill} /></View>
+                  <View style={styles.pinRound}><TileCover uri={pictureOf(post)} contentFit="cover" style={tileCropLayer(post, 1)} /></View>
                   <View style={styles.stem} />
                 </Pressable>
               );
@@ -196,7 +198,7 @@ function Memories({ memories, ready, group }: { memories: Post[]; ready: boolean
         onPress={() => openMemory(group.id, post.id)}
         style={({ pressed }) => [styles.tile, style, pressed && styles.dim]}
       >
-        <TileCover uri={pictureOf(post)} contentFit="cover" style={StyleSheet.absoluteFill} />
+        <CropFit crop={post.crop}><TileCover uri={pictureOf(post)} contentFit="cover" style={StyleSheet.absoluteFill} /></CropFit>
         {post.videoUrl ? <View style={styles.play}><Ionicons name="play" size={13} color="#FFFFFF" /></View> : null}
       </Pressable>
     );

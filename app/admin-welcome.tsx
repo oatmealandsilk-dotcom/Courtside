@@ -15,11 +15,12 @@ import { CourtSpinner } from '@/components/CourtSpinner';
 import type { Post } from '@/data/types';
 import { remote, type ComebackWeek, type FirstDayStats, type FirstMove, type NewPlayer } from '@/data/remote';
 import { isSupabaseConfigured } from '@/lib/supabase';
-import { goBack } from '@/lib/goBack';
+import { goBack, useStillInFront } from '@/lib/goBack';
 import { relativeAgo, relativeTime } from '@/lib/format';
 import { PaneFade } from '@/components/PickEase';
 import { show as showToast } from '@/lib/toast';
 import { confirmUnfollow } from '@/lib/confirm';
+import { tileCropLayer } from '@/lib/crop';
 import { useApp } from '@/store/AppContext';
 import { buttonShape, colors, radius, spacing, typography } from '@/theme';
 import { corner, LESS_AI_ROUND2 } from '@/theme/look';
@@ -99,7 +100,7 @@ export default function AdminWelcome() {
                   <Text style={styles.meta} numberOfLines={1}>{[author?.handle ? `@${author.handle}` : null, author?.location?.split(',')[0] || null, relativeTime(post.createdAt)].filter(Boolean).join(' · ')}</Text>
                   {post.body ? <Text style={styles.body} numberOfLines={1}>{post.body}</Text> : null}
                 </View>
-                {picture ? <TileCover accessibilityIgnoresInvertColors uri={picture} style={styles.thumb} /> : null}
+                {picture ? <View style={styles.thumb}><TileCover accessibilityIgnoresInvertColors uri={picture} style={tileCropLayer(post, 40 / 50)} /></View> : null}
                 {done ? (
                   <View style={styles.done}><Ionicons name="checkmark" size={14} color={colors.brand} /><Text style={styles.doneText}>Said hi</Text></View>
                 ) : (
@@ -127,6 +128,7 @@ export default function AdminWelcome() {
 function NewThisWeek({ players, longer, onLonger }: { players: NewPlayer[]; longer: boolean; onLonger: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const { users, followingIds, conversations, messages, currentUserId, actions } = useApp();
+  const inFront = useStillInFront();
   // People you have already sent a message to one-to-one.
   const messaged = new Set<string>();
   for (const c of conversations) {
@@ -143,6 +145,8 @@ function NewThisWeek({ players, longer, onLonger }: { players: NewPlayer[]; long
   };
   const sayHi = async (id: string) => {
     const lock = await actions.messageLock(id);
+    // Gone on to another page meanwhile: no chat opens over it.
+    if (!inFront()) return;
     if (lock) { showToast({ title: lock, icon: 'lock-closed-outline', long: true }); return; }
     router.push(`/messages/${actions.openConversationWith(id)}`);
   };
@@ -271,7 +275,7 @@ const styleDefinitions = StyleSheet.create({
   name: { ...typography.bodyStrong, color: colors.text },
   meta: { ...typography.small, color: colors.textMuted },
   body: { ...typography.small, color: colors.textFaint },
-  thumb: { width: 40, height: 50, borderRadius: radius.sm, backgroundColor: colors.surfaceAlt },
+  thumb: { width: 40, height: 50, borderRadius: radius.sm, overflow: 'hidden', backgroundColor: colors.surfaceAlt },
   // Dec 22 polish: the section heads, their lines and the 30-days link sat 4pt in from the page's own edge (the lead above
   // them has none), so nothing lined up; they start on the same edge now. Heads take the Heading style, as Invites' do,
   // and a section break is 24pt.

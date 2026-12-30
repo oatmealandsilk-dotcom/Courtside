@@ -2,6 +2,8 @@ import React, { useSyncExternalStore } from 'react';
 
 import type * as Coming from '@/components/PageComing';
 import { networkQuiet } from '@/lib/networkQuiet';
+import { siteAnswers } from '@/lib/siteAnswers';
+import { warmPages } from './warmPages';
 
 /**
  * The website's pages, in two files (Dec 29, Robert: "continue to optimize and find places to improve").
@@ -18,10 +20,10 @@ import { networkQuiet } from '@/lib/networkQuiet';
  * app belongs in FIRST. A page that is a frame for others (`_layout`), or that exports more than itself
  * (ErrorBoundary), has to be there too.
  *
- * Nothing of the app is loaded at the top of this file (networkQuiet is a clock, no more): it runs before app/_layout.tsx,
+ * Nothing of the app is loaded at the top of this file (networkQuiet and warmPages are clocks and siteAnswers one question, no more): it runs before app/_layout.tsx,
  * whose own first lines have to be the first of the app to run.
  */
-const FIRST = require.context('../../../app', true, /^\.\/(_layout|index|\+not-found|\(tabs\)\/(_layout\.web|index|discuss|coaches|profile)|\(auth\)\/(_layout|sign-in)|user\/\[id\]|post\/\[id\]|question\/\[id\]|hit-request\/\[id\]|hits\/\[id\]|g\/\[id\]|join|peek)\.tsx$/, 'sync');
+const FIRST = require.context('../../../app', true, /^\.\/(_layout|index|\+not-found|\(tabs\)\/(_layout\.web|index|discuss|coaches|profile)|\(auth\)\/(_layout|sign-in)|user\/\[id\]|post\/\[id\]|question\/\[id\]|hit-request\/\[id\]|hits\/\[id\]|g\/\[id\]|coach\/\[id\]|join|peek)\.tsx$/, 'sync');
 
 /** Every page's name. Only the names: 'lazy-once' is never used elsewhere, and scripts/page-names.js takes the pages themselves out of such a list. */
 const NAMES = require.context('../../../app', true, /^(?:\.\/)(?!(?:(?:(?:.*\+api)|(?:\+middleware)|(?:\+(html|native-intent))))\.[tj]sx?$).*(?:\.android|\.ios|\.native)?\.[tj]sx?$/, 'lazy-once').keys();
@@ -48,7 +50,7 @@ async function openNewVersion(): Promise<boolean> {
   const KEY = 'courtside-later-pages';
   try {
     if (Date.now() - Number(sessionStorage.getItem(KEY) ?? 0) < 60_000) return false;
-    if (!(await fetch('/', { cache: 'no-store' })).ok) return false;
+    if (!(await siteAnswers())) return false;
     sessionStorage.setItem(KEY, String(Date.now()));
     location.reload();
     return true;
@@ -64,7 +66,8 @@ export function bringLaterPages(): Promise<void> {
   fetching = (async () => {
     for (let go = 0; !later; go++) {
       try {
-        later = (await import('./webPagesLater')).PAGES as Pages;
+        const pages = (later = (await import('./webPagesLater')).PAGES as Pages);
+        warmPages((name) => (first.has(name) ? FIRST(name) : pages(name)));
       } catch (error) {
         if (go < 2) { await pause(go ? 2500 : 700); continue; }
         if (waiting.size && await openNewVersion()) return;
@@ -90,10 +93,18 @@ function bringForPage() {
   clearTimeout(stall);
   stall = setTimeout(() => { if (fetching && waiting.size) { failed = true; tell(); } }, STALLED_MS);
 }
-/** "Try again". A file still on its way can't be asked for a second time from here, so then the address is opened again. */
+let waitedAgain = false;
+/**
+ * "Try again". A file still on its way can't be asked for a second time from here. It is given as long once more (on a slow
+ * line, opening the address again only started it from nothing); after that the address is opened again, if the site can be
+ * reached: with no connection that would lose the page, so it waits once more instead.
+ */
 function tryAgain() {
-  if (fetching) location.reload();
-  else bringForPage();
+  if (fetching && waitedAgain) void siteAnswers().then((there) => { if (there && !later && waiting.size) location.reload(); });
+  waitedAgain = !!fetching;
+  failed = false;
+  tell();
+  bringForPage();
 }
 
 /** Hears when the second file is in, or could not be had. Hearing asks for it. */
@@ -134,9 +145,15 @@ function page(name: string): Page {
 /** What the router asks for: a page by its file's name, and the names of all of them. */
 export const ctx = Object.assign(page, { keys: () => [...NAMES], resolve: (name: string) => name, id: 'courtside-pages' });
 
-/** Whether an address is one of the second file's pages ("/court/way1" is app/court/[id]/index.tsx). */
+/** A page's address, by its file's name: "/court/*" is app/court/[id]/index.tsx. */
+const address = (name: string) => `/${name.slice(2).replace(/\.tsx$/, '').replace(/\([^)]*\)\//g, '').replace(/(^|\/)index$/, '').replace(/\[[^\]]*\]/g, '*')}`;
+
+/** Every address of the app, for the kept copy of the site (public/sw.js), which answers for these and for nothing else. */
+export const pageAddresses = () => NAMES.filter((name) => !/\/[_+][^/]*$/.test(name)).map(address);
+
+/** Whether an address is one of the second file's pages. */
 function isLater(path: string): boolean {
-  const at = (name: string) => new RegExp(`^/${name.slice(2).replace(/\.tsx$/, '').replace(/\([^)]*\)\//g, '').replace(/(^|\/)index$/, '').replace(/\[[^\]]*\]/g, '[^/]+')}/?$`);
+  const at = (name: string) => new RegExp(`^${address(name).replace(/\*/g, '[^/]+')}/?$`);
   return !NAMES.some((name) => first.has(name) && at(name).test(path)) && NAMES.some((name) => !first.has(name) && at(name).test(path));
 }
 

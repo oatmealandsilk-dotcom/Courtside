@@ -10,7 +10,7 @@ import Reanimated, { Easing as REasing, runOnJS, useAnimatedStyle, useSharedValu
 import { Press } from '@/components/Press';
 import { useRestKey } from '@/components/ui/restMotion';
 
-import { goBack } from '@/lib/goBack';
+import { goBack, useBrowserBack } from '@/lib/goBack';
 import { useAndroidBack } from '@/lib/androidBack';
 import { useStillLoading } from '@/lib/useStillLoading';
 import { Button, Chip, Collapse, Field, Screen } from '@/components/ui';
@@ -22,8 +22,10 @@ import { ApplicationStatus } from '@/components/ApplicationStatus';
 import { useApp } from '@/store/AppContext';
 import type { CoachSpecialty, ID, User } from '@/data/types';
 import * as haptics from '@/lib/haptics';
+import { looksEmpty } from '@/lib/looksEmpty';
 import { colors, radius, spacing, typography } from '@/theme';
 import { SPECIALTY_LABEL } from '@/features/coaching/bookings';
+import { keepsUnsent } from '@/features/navigation/writing';
 import { asLink, isUstaLink, isUtrLink } from '@/features/players/ratingProof';
 
 const SPECIALTIES = Object.keys(SPECIALTY_LABEL) as CoachSpecialty[];
@@ -59,6 +61,7 @@ interface Draft {
  * it holds a phone number and an email.
  */
 let kept: { who: ID; draft: Draft } | null = null;
+keepsUnsent(() => !!kept, (me) => { if (kept?.who === me) kept = null; });
 
 /** Where your application stands when there is one, else the form. */
 export default function CoachApply() {
@@ -149,7 +152,7 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
   const problems = (page: number): Record<string, string> => {
     const p: Record<string, string> = {};
     if (page === 0) {
-      if (fullName.trim().length < 3) p.fullName = 'Your full name, as on your ID.';
+      if (looksEmpty(fullName) || fullName.trim().length < 3) p.fullName = 'Your full name, as on your ID.';
       if (!/^\S+@\S+\.\S+$/.test(email.trim())) p.email = 'An email we can reach you at.';
       if (phone.replace(/\D/g, '').length < 7) p.phone = 'A phone number, in case we need to call.';
     }
@@ -187,8 +190,10 @@ function ApplyForm({ who, me, onSent }: { who: ID | null; me?: User | null; onSe
     if (fixing) { setFixing(false); setStep(STEPS.length - 1); return; }
     if (step === 0) goBack(); else setStep((s) => s - 1);
   };
-  // Android's Back steps back through the application rather than losing it.
-  useAndroidBack(() => { if (step === 0 && !fixing) return false; back(); return true; });
+  // Android's Back, and the browser's, steps back through the application rather than leaving it.
+  const stepBack = () => { if (step === 0 && !fixing) return false; back(); return true; };
+  useAndroidBack(stepBack);
+  useBrowserBack(stepBack);
 
   const submit = async () => {
     if (busy) return;

@@ -20,7 +20,7 @@ import { afterReport } from '@/features/moderation/reportThanks';
 import { useTapFast } from '@/features/navigation/pressV2';
 import { confirmBlock, confirmReport } from '@/lib/confirm';
 import { relativeTime } from '@/lib/format';
-import { goBack, isChatOf, openOrReturn } from '@/lib/goBack';
+import { goBack, isChatOf, openOrReturn, useStillInFront } from '@/lib/goBack';
 import { wayOn } from '@/lib/wayOn';
 import { show as showToast } from '@/lib/toast';
 import { useStillLoading } from '@/lib/useStillLoading';
@@ -58,6 +58,7 @@ export function CoachPage() {
   const [retrying, setRetrying] = useState(false);
   // Message waits on a server check; a second tap meanwhile must not open the chat twice.
   const opening = useRef(false);
+  const inFront = useStillInFront();
   const [openingChat, setOpeningChat] = useState(false);
   // Taps answering sooner (pressV2's TAP_FAST, admins first), as on a player's page.
   const tapFast = useTapFast();
@@ -121,12 +122,17 @@ export function CoachPage() {
   // nothing, the button shows it is checking, and opened from that very chat it goes back to it instead of a second copy.
   const toChat = (chatId: string) => openOrReturn(`/messages/${chatId}`, isChatOf(chatId));
   const message = async () => {
+    // Signed out, it asks to join, naming them. The check below is about accounts, so with none it always answered with a
+    // rule that isn't so for them (sweep Dec 29).
+    if (isGuest) { actions.openConversationWith(user.id); return; }
     if (opening.current) return;
     if (tapFast && actions.canMessage(user.id)) { toChat(actions.openConversationWith(user.id)); return; }
     opening.current = true;
     setOpeningChat(true);
     try {
       const lock = await actions.messageLock(user.id);
+      // Gone on to another page meanwhile: no chat opens over it.
+      if (!inFront()) return;
       if (lock) { showToast({ title: lock, icon: 'lock-closed-outline', long: true }); return; }
       toChat(actions.openConversationWith(user.id));
     } finally {

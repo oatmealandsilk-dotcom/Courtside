@@ -127,7 +127,7 @@ export function CoverPage({ visible, uri, from, to, start, photo, ratio, fit, cr
           <View style={styles.stage} onLayout={(e) => setRoom({ w: e.nativeEvent.layout.width - spacing.lg * 2, h: e.nativeEvent.layout.height - spacing.sm * 2 })}>
             {picW ? (
               <View style={[styles.picture, { width: picW, height: picH }]}>
-                <View style={cropLayer(crop)}>
+                <View style={cropLayer(crop, ratio)}>
                   <VideoSurface ref={still} uri={uri} muted paused fit={fit} from={from} onDuration={onDuration} />
                 </View>
                 {showPhoto && photo ? <Image accessibilityIgnoresInvertColors source={{ uri: photo }} resizeMode="cover" style={StyleSheet.absoluteFill} /> : null}

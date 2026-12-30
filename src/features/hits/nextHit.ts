@@ -1,8 +1,10 @@
 import type { Conversation, FeedGroup, HitRequest, ID, Message } from '@/data/types';
 import { isAnytime } from './anytime';
 
+/** When a hit comes off the pages: an hour after it starts, or, one set for Anytime, as its day ends. */
+export const hitEnds = (h: Pick<HitRequest, 'startsAt'>) => Date.parse(h.startsAt) + (isAnytime(h.startsAt) ? 0 : 3_600_000);
 /** Still ahead, or started within the hour (one set for Anytime until its day ends), and not called off. */
-const ahead = (h: HitRequest, now: number) => !h.cancelled && Date.parse(h.startsAt) > now - (isAnytime(h.startsAt) ? 0 : 3_600_000);
+export const ahead = (h: HitRequest, now = Date.now()) => !h.cancelled && hitEnds(h) > now;
 const soonest = (hits: HitRequest[]) => hits.reduce<HitRequest | undefined>((a, b) => (!a || b.startsAt < a.startsAt ? b : a), undefined);
 
 /** A chat's next hit: the one it is the chat of, else the soonest one sent in it that you can still see. */

@@ -10,6 +10,8 @@ import { isMapCourtId } from '@/features/places/courtName';
 import { dayMoment, earliestStart, isAnytime } from '@/features/hits/anytime';
 import { placeForLog } from '@/features/hits/flexible';
 import { clockShort } from '@/lib/format';
+import { shorten } from '@/lib/cutWords';
+import { isoOrder } from '@/lib/isoOrder';
 
 /*
  * "How was the hit?": once a hit you posted or joined is over, the next
@@ -82,7 +84,7 @@ export function dueHits(hits: HitRequest[], { me, sessions, activities, flags, a
       if (liveCovers(h, live, me, now)) return false;
       return !sessions.some((s) => s.userId === me && s.day === day && s !== auto && Date.parse(s.createdAt) >= earliestStart(h.startsAt));
     })
-    .sort((a, b) => b.startsAt.localeCompare(a.startsAt));
+    .sort((a, b) => isoOrder(b.startsAt, a.startsAt));
 }
 
 /** When the next of your hits ends within a few hours, to look again then; null when none does. */
@@ -180,7 +182,7 @@ export function namesLeft(hit: HitPrefill, tagged: { id: ID }[], users: User[]):
 /** A place name short enough for one line of a note at the top of the screen: "Riverside Park Tennis C…". */
 export function shortPlace(name: string, max = 26): string {
   const first = name.split(/\s[-–—]\s|,/)[0].trim() || name;
-  return first.length > max ? `${first.slice(0, max - 1).trimEnd()}…` : first;
+  return shorten(first, max);
 }
 
 // The prompt hands the log sheet its words here, not through the address

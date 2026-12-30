@@ -31,6 +31,7 @@ import { tagsNotInCaption } from '@/features/feed/tags';
 import { TextScale } from '@/theme/textScale';
 import { OfficialCheck } from '@/components/OfficialCheck';
 import { shownName } from '@/features/people/shownName';
+import { cutWords } from '@/lib/cutWords';
 
 /*
  * Every word over a clip or an Instant follows one set of rules, the ones
@@ -292,7 +293,7 @@ export function FoldedWords({ text, onPress, hint = 'Opens the comments, with th
     const at = settled ? cut!.lo : Math.min(text.length, Math.round(text.length * 0.55));
     // End on a whole word when one is close, and never on a comma, a dash or a full stop right before the "…" ("shoulder.…" read as four dots).
     const space = text.lastIndexOf(' ', at);
-    return text.slice(0, space > at - 14 && space > 0 ? space : at).trimEnd().replace(/[\s,;:.–—-]+$/u, '');
+    return cutWords(text, space > at - 14 && space > 0 ? space : at).trimEnd().replace(/[\s,;:.–—-]+$/u, '');
   }, [folds, settled, cut, text]);
   const more = <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.more} onPress={onPress && !touring ? press : undefined}>{MORE_TAIL}</Text>;
   return (
@@ -329,7 +330,7 @@ export function FoldedWords({ text, onPress, hint = 'Opens the comments, with th
               });
             }}
           >
-            {text.slice(0, cut.trial).trimEnd()}<Text style={styles.more}>{MORE_TAIL}</Text>
+            {cutWords(text, cut.trial).trimEnd()}<Text style={styles.more}>{MORE_TAIL}</Text>
           </Text>
         ) : null}
       </View>

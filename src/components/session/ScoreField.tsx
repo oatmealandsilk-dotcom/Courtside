@@ -10,6 +10,7 @@ import type { ID, PracticeSession } from '@/data/types';
 import { readScore, scoreText, setsWinner, spokenScore } from '@/features/activity/score';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale, colors, spacing, typography } from '@/theme';
+import { cutWords } from '@/lib/cutWords';
 
 /**
  * A session's score, typed as one line the way players say it ("6-4 3-6
@@ -76,7 +77,7 @@ export function ScoreField({ value, onChange, kind = 'match', label, focus = fal
           <TextBox
             ref={box}
             value={value}
-            onChangeText={(t) => onChange(t.slice(0, 60))}
+            onChangeText={(t) => onChange(cutWords(t, 60))}
             placeholder={match ? 'e.g. 6-4 3-6 10-7' : 'e.g. 6-4 6-3'}
             placeholderTextColor={colors.textFaint}
             selectionColor={colors.brand}
@@ -101,7 +102,7 @@ export function ScoreField({ value, onChange, kind = 'match', label, focus = fal
         label={label}
         value={value}
         // Room for five sets with their tiebreaks in brackets ("7-6 (10-8)").
-        onChangeText={(t) => onChange(t.slice(0, 60))}
+        onChangeText={(t) => onChange(cutWords(t, 60))}
         placeholder={match ? '6-4 3-6 10-7' : '6-4 6-3'}
         accessibilityLabel={`Score, your games first${read.sets ? `: ${spokenScore(read.sets)}` : ''}`}
         autoCapitalize="none"

@@ -9,7 +9,7 @@ import { canCheckIn, seenByOnMap, yesFirst } from '@/features/players/mapPrivacy
 import { askCourtTime, tillWords } from '@/features/places/courtTime';
 import { courtAt, lightUpCourtsOn } from '@/features/places/lightUp';
 import type { LatLng } from '@/features/players/positions';
-import { appleLocationFirst, appleWouldAsk, getPosition, locationAllowed, recentPosition } from '@/lib/geo';
+import { appleLocationFirst, appleWouldAsk, getPosition, isRoughFix, locationAllowed, recentPosition } from '@/lib/geo';
 import { useApp } from '@/store/AppContext';
 import { seenWords } from '@/features/players/mapPeople';
 
@@ -95,7 +95,7 @@ export function usePlayingHere(courtId: string | null, access: CourtAccess, name
     }
     // How long you're here; Light it up on that card is the check-in itself (anything refused shows on the card).
     const lit = await askCourtTime(name ?? '', async (minutes) => {
-      let at: LatLng | undefined;
+      let at: (LatLng & { accuracy?: number }) | undefined;
       if (!latest.current.locationEnabled) {
         // Location off: Light it up turns it on (the phone's own prompt, if it has never been asked), then checks in from that spot.
         const problem = await actions.setLocationEnabled(true);
@@ -181,8 +181,8 @@ export function useAtCourtPrompt(active: boolean) {
       // Only a spot the phone gives without asking anything.
       const fix = (await locationAllowed()) ? await getPosition({ quiet: true, recentMs: 2 * 60_000 }) : null;
       if (gone) return;
-      if (!fix?.ok) {
-        // No spot to tell by: the card stays for the day it came up.
+      if (!fix?.ok || isRoughFix(fix)) {
+        // No spot to tell by, or one too rough to say which court: the card stays for the day it came up.
         if (offered && new Date(offered.at).toDateString() !== today()) putAway();
         return;
       }

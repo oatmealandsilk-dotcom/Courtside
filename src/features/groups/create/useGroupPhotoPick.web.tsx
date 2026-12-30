@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
+import { useWindowBack } from '@/lib/goBack';
 import { fontFamily } from '@/theme';
 
 /*
@@ -87,6 +88,8 @@ function WebCrop({ img, onDone, onCancel, onClose }: { img: HTMLImageElement; on
     setPos(clamp({ x: D / 2 - fx * w, y: D / 2 - fy * h }, w, h));
   };
 
+  // The browser's Back is Escape's twin (Android's back swipe): out of this step, back to the form.
+  useWindowBack(true, onClose);
   useEffect(() => {
     const onResize = () => setView({ w: window.innerWidth, h: window.innerHeight });
     // Escape here is this step's own: it never reaches the sheet underneath.

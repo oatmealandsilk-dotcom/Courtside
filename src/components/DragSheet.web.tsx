@@ -5,6 +5,8 @@ import { colors } from '@/theme';
 import { catchSecondTap } from '@/components/ConfirmHost';
 import { Wash } from '@/components/Wash';
 import { isDesktopBrowser } from '@/lib/browserDevice';
+import { useNavigation } from 'expo-router/build/react-navigation/core/useNavigation';
+import { useBrowserBack, useSheetClose } from '@/lib/goBack';
 import { usePopUpFocus } from '@/lib/popUpFocus';
 import { setSidePanel } from '@/features/feed/sidePanel';
 import { HAND_IN_FROM, HAND_IN_MS, HAND_LEAVE_MS, HAND_OUT_MS, arrivingHeight, handOverSheet, takeHandOver } from '@/components/sheetHandOver';
@@ -23,6 +25,8 @@ const SLIDE_PAST = 48;
 const FLICK = 0.7;
 /** The widest a pull-up sheet grows (no phone held upright comes near it). */
 const SHEET_MAX_W = 640;
+/** A tap outside this soon after the sheet came up is the second half of a double tap on what opened it (the ⋯ menu's own wait). */
+const OPEN_TAP_GUARD_MS = 350;
 
 /** The phone's sheet has a drag for a list inside it to hand a pull over to; a browser's list keeps its own scroll. */
 export interface SheetDrag { start: () => void; to: (translationY: number) => void; release: (velocityY: number) => void; keyboardUp: () => boolean }
@@ -42,17 +46,21 @@ export const useSheetKeyboard = (): SheetKeyboard | null => null;
  * further, so the shell's own Escape (a plain step back) never closes the
  * page a second time. Heard on the document on the way in: a confirm card
  * over the sheet, which listens on the window before it, still gets it first.
- * Only while the sheet's page is the one in front (`enabled`): with a page
- * opened over it (a profile, Send to), Escape is that page's.
+ * Only while the sheet's page is the one in front: with a page opened over it
+ * (Create, a profile, Send to), Escape is that page's. Asked of the page itself
+ * here, so no sheet can forget to say it (`enabled`): most did, and Escape with
+ * Create open over a form closed the form underneath and left the page stuck
+ * under an empty layer (sweep Dec 29). useBrowserBack asks the same for Back.
  */
 function useEscape(close: () => void, { notWhileTyping = false, enabled = true } = {}) {
   const latest = useRef(close);
   latest.current = close;
   const on = useRef(enabled);
   on.current = enabled;
+  const navigation = useNavigation();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || !on.current) return;
+      if (e.key !== 'Escape' || !on.current || !navigation.isFocused()) return;
       // A phone's plain sheet keeps the shell's old rule: Escape in a box is the box's own.
       const t = e.target as HTMLElement | null;
       if (notWhileTyping && t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
@@ -62,7 +70,7 @@ function useEscape(close: () => void, { notWhileTyping = false, enabled = true }
     };
     document.addEventListener('keydown', onKey, true);
     return () => document.removeEventListener('keydown', onKey, true);
-  }, []);
+  }, [navigation]);
 }
 
 /**
@@ -75,9 +83,9 @@ function useEscape(close: () => void, { notWhileTyping = false, enabled = true }
 export function DragSheet({
   header,
   children,
-  onDismissed,
+  onDismissed: dismissed,
   peekFraction = 0.66,
-  closeSignal = 0,
+  closeSignal: asked = 0,
   fitContent = false,
   contentHeight,
   waitForFit = false,
@@ -145,20 +153,27 @@ export function DragSheet({
   // On a computer a bottom sheet stretched across a wide window looks lost;
   // there it is a centred box instead, the way Instagram's dialogs are.
   const dialog = typeof window !== 'undefined' && isDesktopBrowser() && window.innerWidth >= 700;
+  // Closed only as the page in front: a late answer never takes away the page opened over it.
+  const { closeSignal, onDismissed } = useSheetClose(asked, dismissed);
   if (dialog && side && window.innerWidth >= SIDE_MIN_WINDOW) return <SidePanel header={header} onDismissed={onDismissed} closeSignal={closeSignal} onSettled={onSettled} active={active} beforeClose={beforeClose}>{children}</SidePanel>;
   if (dialog) return <DialogBox header={header} onDismissed={onDismissed} closeSignal={closeSignal} fitContent={fitContent} onSettled={onSettled} active={active} beforeClose={beforeClose} handOverSignal={handOverSignal} plain={plain} coverHeader={coverHeader}>{children}</DialogBox>;
   if (stage) return <StageSheet header={header} onDismissed={onDismissed} closeSignal={closeSignal} onSettled={onSettled} geo={stage} stageOverlay={stageOverlay} active={active} bleed={bleed}>{children}</StageSheet>;
   return <Sheet header={header} onDismissed={onDismissed} peekFraction={peekFraction} closeSignal={closeSignal} onSettled={onSettled} active={active} contentHeight={contentHeight} waitForFit={waitForFit} beforeClose={beforeClose} handOverSignal={handOverSignal} plain={plain} slideOpen={slideOpen} bleed={bleed} refitAfterKeyboard={refitAfterKeyboard} followRef={followRef} coverHeader={coverHeader}>{children}</Sheet>;
 }
 
-/** What is closing a sheet, as beforeClose hears it (see the native twin; a browser has no Back of its own). */
+/** What is closing a sheet, as beforeClose hears it (see the native twin; 'back' is the browser's own, Android's gesture and Safari's edge swipe included). */
 export type SheetCloseHow = 'drag' | 'outside' | 'back' | 'escape';
 
-/** The latest beforeClose, and whether a close the person started (`how`) may go ahead now. */
+/**
+ * The latest beforeClose, and whether a close the person started (`how`) may go ahead now. The browser's Back asks it too:
+ * it used to take the page away with everything typed in it (a thread, a group, a hit half filled in) and no question.
+ */
 function useMayClose(beforeClose?: (how: SheetCloseHow) => boolean) {
   const latest = useRef(beforeClose);
   latest.current = beforeClose;
-  return (how: SheetCloseHow) => !latest.current || latest.current(how);
+  const mayClose = (how: SheetCloseHow) => !latest.current || latest.current(how);
+  useBrowserBack(() => !mayClose('back'), !!beforeClose);
+  return mayClose;
 }
 
 /**
@@ -166,14 +181,17 @@ function useMayClose(beforeClose?: (how: SheetCloseHow) => boolean) {
  * that opens a sheet (your ring in Open to hit, held) ends, in a browser,
  * with a click aimed at whatever is under the finger by then: often this
  * backdrop, which closed the sheet the moment it opened (Oct 5). A click with
- * no pointer behind it (a screen reader, a keyboard) still closes.
+ * no pointer behind it (a screen reader, a keyboard) still closes. Nor does
+ * one in the sheet's first moment: two quick taps on a button high up the page
+ * (Profile's Log) opened the sheet and closed it again (sweep Dec 30).
  */
 function useBackdropPress(onClose: () => void) {
   const began = useRef(false);
+  const openedAt = useRef(Date.now());
   return {
     area: { onPointerDownCapture: () => { began.current = false; } },
     backdrop: {
-      onPointerDown: () => { began.current = true; },
+      onPointerDown: () => { began.current = Date.now() - openedAt.current >= OPEN_TAP_GUARD_MS; },
       onClick: (e: React.MouseEvent) => {
         const ok = began.current || e.detail === 0;
         began.current = false;

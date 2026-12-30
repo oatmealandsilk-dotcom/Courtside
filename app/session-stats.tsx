@@ -12,7 +12,7 @@ import { BETTER, POPUP_LOOK, betterPeek } from '@/components/session/popupLook';
 import { SheetTitle, Submit } from '@/components/sheet/SheetForm';
 import { StageRail } from '@/components/StageRail';
 import { getStage, markGone, markMounted, setCovered, stageKeyOf, useStageSelect } from '@/features/feed/commentStage';
-import { useApp } from '@/store/AppContext';
+import { useApp, useReach } from '@/store/AppContext';
 import { postZones } from '@/features/activity/zones';
 import { startRematch } from '@/features/hits/rematch';
 import { goHome } from '@/lib/goBack';
@@ -67,6 +67,7 @@ export default function SessionStatsSheet() {
   }, [close]));
 
   const { posts, users, currentUserId, sessions, sessionTags, detectedActivities, blockedIds, ready, actions } = useApp();
+  useReach();
   const post = posts.find((p) => p.id === id);
   // A post opened from a link may not be loaded yet: it is fetched once.
   const [looked, setLooked] = useState(!!post);

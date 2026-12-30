@@ -152,12 +152,19 @@ export function useLessons<S extends Reads>(
         };
         return { ...p, lessons: inOrder([...(Array.isArray(p.lessons) ? p.lessons : []), made]) };
       }, id);
+    } catch (e) {
+      // It may have gone through with only its answer lost: then this time is "taken", by the very person asking for it.
+      const you = stateRef.current.currentUserId;
+      const got = live(you) ? await remote.myLessons().catch(() => null) : null;
+      const there = got && got !== 'off' ? got.lessons.find((l) => l.coachId === coachId && l.playerId === you && !l.cancelledBy && Date.parse(l.startsAt) === Date.parse(start)) : undefined;
+      if (there) return there.id;
+      throw e;
     } finally {
       // Booked, or taken by someone else meanwhile: the times as they are now.
       void loadLessonPage(coachId);
       void loadOpenLessons();
     }
-  }, [change, loadLessonPage, loadOpenLessons]);
+  }, [stateRef, live, change, loadLessonPage, loadOpenLessons]);
 
   const holdLessonTime = useCallback(async (start: string, minutes: number, heldFor: string) => {
     await change(() => remote.holdLessonTime(start, minutes, heldFor), (p) => {

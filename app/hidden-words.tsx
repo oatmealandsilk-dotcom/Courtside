@@ -45,9 +45,6 @@ export default function HiddenWordsPage() {
   useEffect(() => { if (currentUserId) load(); }, [currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [draft, setDraft] = useState('');
   const input = useRef<TextInput>(null);
-  // The settings as they are now, for an Undo that comes after other changes.
-  const latest = useRef(hiddenWords);
-  latest.current = hiddenWords;
   // The words on show: the last one taken off stays drawn while its row folds shut.
   const lastWords = useRef<string[]>([]);
   if (hiddenWords?.customWords.length) lastWords.current = hiddenWords.customWords;
@@ -73,11 +70,10 @@ export default function HiddenWordsPage() {
   const settings = hiddenWords;
   const locked = settings.locked;
   // Every change is saved at once; a refusal puts the page back and says why.
+  const refused = (problem: string | null) => { if (problem) showToast({ title: problem, icon: 'alert-circle-outline', long: true }); };
   const save = (patch: Partial<Omit<HiddenWords, 'locked'>>) => {
     const { locked: _locked, ...current } = settings;
-    void actions.saveHiddenWords({ ...current, ...patch }).then((problem) => {
-      if (problem) showToast({ title: problem, icon: 'alert-circle-outline', long: true });
-    });
+    void actions.saveHiddenWords({ ...current, ...patch }).then(refused);
   };
   const words = settings.customWords;
   const typed = draft.replace(/\s+/g, ' ').trim();
@@ -92,29 +88,8 @@ export default function HiddenWordsPage() {
     setDraft('');
     input.current?.focus();
   };
-  const remove = (word: string) => {
-    // Where it sat, so Undo puts it back exactly there, not at the end.
-    const at = words.indexOf(word);
-    haptics.untap();
-    save({ customWords: words.filter((w) => w !== word) });
-    showToast({
-      title: `Removed “${word}”`,
-      icon: 'eye-outline',
-      action: {
-        label: 'Undo',
-        onPress: () => {
-          const now = latest.current;
-          if (!now || now.customWords.some((w) => w.toLowerCase() === word.toLowerCase())) return;
-          const { locked: _locked, ...rest } = now;
-          const back = [...now.customWords];
-          back.splice(Math.min(Math.max(at, 0), back.length), 0, word);
-          void actions.saveHiddenWords({ ...rest, customWords: cleanWords(back) }).then((problem) => {
-            if (problem) showToast({ title: problem, icon: 'alert-circle-outline', long: true });
-          });
-        },
-      },
-    });
-  };
+  // (With Undo, which puts it back exactly where it sat: removeHiddenWord.)
+  const remove = (word: string) => { haptics.untap(); void actions.removeHiddenWord(word).then(refused); };
   const addNote = tooLong ? `Up to ${HIDDEN_WORD_LENGTH} characters each.`
     : already ? 'That one is on your list already.'
     : full ? `That’s ${HIDDEN_WORDS_MAX}, the most you can add. Remove one to add another.`
@@ -151,7 +126,8 @@ export default function HiddenWordsPage() {
   return (
     <Screen title="Hidden words" compactTitle onBack={() => goBack()}>
       <Text style={styles.intro}>
-        Hide comments and messages you’d rather not see. Nobody is told.
+        {/* The server looks at a comment or a message once, as it is written or edited (migration 117), never again when these change. */}
+        Hide comments and messages you’d rather not see. Nobody is told. Changes count for new ones: what’s already hidden or shown stays as it is.
       </Text>
 
       <Text accessibilityRole="header" style={styles.sectionTitle}>Offensive words and phrases</Text>

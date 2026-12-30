@@ -12,6 +12,7 @@ import type { LessonSetup } from '@/data/types';
 import { addDays, clockAt, dayDate, dayKey, dayLong, dayTop, dayWords, lengthWords, momentAt } from '@/features/lessons/times';
 import { useMyLessons } from '@/features/lessons/useLessons';
 import { goBack } from '@/lib/goBack';
+import { cutWords } from '@/lib/cutWords';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { useStillLoading } from '@/lib/useStillLoading';
@@ -85,7 +86,7 @@ function Sheet({ setup, start, length }: { setup: LessonSetup; start?: string; l
       </Line>
       <View style={styles.rows}>
         <PickRow label="Length" value={String(minutes)} onChange={(v) => setMinutes(Number(v))} state={state('length')} onToggle={() => toggle('length')} options={lengths.map((m) => ({ value: String(m), words: lengthWords(m) }))} />
-        <Row label="Who" control={<View style={styles.who}><Field well value={who} onChangeText={(v) => setWho(v.slice(0, 60))} maxLength={60} accessibilityLabel="Who the lesson is with" placeholder="Name, if you like" /></View>} />
+        <Row label="Who" control={<View style={styles.who}><Field well value={who} onChangeText={(v) => setWho(cutWords(v, 60))} maxLength={60} accessibilityLabel="Who the lesson is with" placeholder="Name, if you like" /></View>} />
       </View>
     </SheetFrame>
   );

@@ -12,6 +12,7 @@ import { shownInList } from '@/features/hiddenWords/hiddenWords';
 import * as haptics from '@/lib/haptics';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useApp } from '@/store/AppContext';
+import { byId } from '@/store/byId';
 import { colors, spacing, typography, withAlpha } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 import { shownName } from '@/features/people/shownName';
@@ -68,7 +69,7 @@ export function useReplyDraft(setDraft: React.Dispatch<React.SetStateAction<stri
   const set = (next: Replying | null) => { now.current = next; setReplyingTo(next); };
   const without = (words: string, handle: string | null) => (handle && words.startsWith(`@${handle}`) ? words.slice(handle.length + 1).trimStart() : words);
   const start = (comment: Comment) => {
-    const who = users.find((u) => u.id === comment.authorId);
+    const who = byId(users).get(comment.authorId);
     const prefixed = !!who && comment.authorId !== currentUserId;
     const before = now.current?.prefixed ? now.current.handle : null;
     setDraft((d) => (prefixed ? `@${who!.handle} ` : '') + without(without(d, before), prefixed ? who!.handle : null));
