@@ -174,6 +174,7 @@ import { notePlayerSurface } from '@/features/players/courts';
 import type { VotedSurface } from '@/features/places/courtSurface';
 import { HIDDEN_WORDS_MAX, HIDDEN_WORD_LENGTH, cleanWords, defaultHiddenWords } from '@/features/hiddenWords/hiddenWords';
 import { askWords } from '@/features/hiddenWords/wordsAhead';
+import { keepAsks } from '@/features/navigation/askAhead';
 import { canScore, scoreNotKept, setsWinner } from '@/features/activity/score';
 import { seenWords } from '@/features/players/mapPeople';
 import { hashtagsIn } from '@/features/feed/tags';
@@ -8641,13 +8642,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return result;
   }, []);
   // Opening someone's followers or following: their follows come in then.
-  const loadFollowsOf = useCallback(async (userId: ID) => {
+  // Asked as the tap on "20 followers" sets off, and again by the list it opens: one ask while it is out.
+  const followAsks = useRef(new Map<string, { at: number; done: Promise<boolean> }>());
+  const loadFollowsOf = useCallback((userId: ID): Promise<boolean> => {
     const me = stateRef.current.currentUserId;
     // Nothing to ask (the demo holds them all); signed out of the live app, nobody was asked.
-    if (!live(me, userId)) return !isSupabaseConfigured || !!me;
-    const edges = await remote.fetchFollowEdges([userId], true).catch(() => null);
-    mergeFollowEdges(edges);
-    return !!edges;
+    if (!live(me, userId)) return Promise.resolve(!isSupabaseConfigured || !!me);
+    const key = `${me}:${userId}`;
+    const had = followAsks.current.get(key);
+    if (had && Date.now() - had.at < 2000) return had.done;
+    const mine = { at: Date.now(), done: remote.fetchFollowEdges([userId], true).catch(() => null).then((edges) => {
+      if (followAsks.current.get(key) === mine) followAsks.current.delete(key);
+      if (stateRef.current.currentUserId !== me) return false;
+      mergeFollowEdges(edges);
+      return !!edges;
+    }) };
+    followAsks.current.set(key, mine);
+    return mine.done;
   }, [mergeFollowEdges]);
   // Whether a chat is with someone you are blocked with (either way), so it cannot be written in.
   const isChatBlocked = useCallback(async (conversationId: ID) => {
@@ -8905,6 +8916,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return got.more;
   }, []);
   // Opening a thread: all of its replies, not only the newest that came with the app.
+  // A thread's replies, on their way. Replies of yours still being saved as this goes out may not be in what comes back.
+  const threadAsks = useRef(new Map<ID, { saving: Set<ID>; at: number; answers: ReturnType<typeof remote.fetchThreadAnswers> }>());
+  const askThread = (questionId: ID) => ({ saving: new Set(answerSaves.current.keys()), at: Date.now(), answers: remote.fetchThreadAnswers(questionId) });
   const loadThread = useCallback(async (questionId: ID, applyAfter?: Promise<unknown>) => {
     if (!live(stateRef.current.currentUserId, questionId)) {
       // The simulator's proof only (simThreadFetch): the server's answer as the live app gets it, the same replies as new lists.
@@ -8920,10 +8934,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const found = await remote.fetchQuestion(questionId);
       if (found) setState((prev) => (prev.questions.some((q) => q.id === questionId) ? prev : { ...prev, questions: [found, ...prev.questions] }));
     }
-    // Replies of yours still being saved as this goes out may not be in what comes back.
-    const saving = new Set(answerSaves.current.keys());
-    const asked = Date.now();
-    const replies = await remote.fetchThreadAnswers(questionId);
+    // Asked for as the tap on it set off (askAhead), or now.
+    const ahead = threadAsks.current.get(questionId);
+    threadAsks.current.delete(questionId);
+    const { saving, at: asked, answers } = ahead && Date.now() - ahead.at < 3000 ? ahead : askThread(questionId);
+    const replies = await answers;
     // (Its replies could not be read: said, never taken for a thread with none.)
     if (!replies) throw new Error('thread replies not read');
     if (applyAfter) await applyAfter;
@@ -12397,6 +12412,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // The courts' own state (migration 60): its actions are written in store/courtLife.
   const courtLife = useCourtLife(stateRef, setState, live);
+  // What a page shows is asked for as the tap that opens it sets off, not once it has been built (navigation/askAhead).
+  const { loadCourtInfo } = courtLife;
+  useEffect(() => keepAsks({
+    player: (id) => { void loadPostsOf(id); },
+    follows: (id) => { void loadFollowsOf(id); },
+    thread: (id) => {
+      if (!live(stateRef.current.currentUserId, id)) return;
+      const ask = askThread(id);
+      void ask.answers.catch(() => undefined);
+      threadAsks.current.set(id, ask);
+    },
+    court: (id) => { void loadCourtInfo([id]).catch(() => undefined); },
+  }), [loadPostsOf, loadFollowsOf, loadCourtInfo]); // eslint-disable-line react-hooks/exhaustive-deps
   // Groups with a feed of their own (migration 67): its actions are written in store/feedGroups.
   const feedGroups = useFeedGroups(stateRef, setState, live);
   loadInvitesRef.current = feedGroups.loadFeedGroupInvites;

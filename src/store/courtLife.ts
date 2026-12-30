@@ -1,4 +1,4 @@
-import { startTransition, useCallback, useMemo } from 'react';
+import { startTransition, useCallback, useMemo, useRef } from 'react';
 
 import { remote } from '@/data/remote';
 import { DEMO_FOLLOWED_AT, demoFactsFor, demoFollowsFor, demoLit, demoMyCourts, demoNowFor, demoRegulars, demoRings, demoToday, withReview, type Seeing } from '@/data/mock/courtLife';
@@ -141,7 +141,7 @@ export function useCourtLife<S extends CourtLifeState & Reads>(
   setState: (update: (prev: S) => S) => void,
   live: (...ids: (ID | null | undefined)[]) => boolean,
 ): CourtLifeActions {
-  const loadCourtInfo = useCallback(async (courtIds: string[]) => {
+  const askCourtInfo = useCallback(async (courtIds: string[]) => {
     const ids = [...new Set(courtIds.filter(isMapCourtId))].slice(0, 50);
     const me = stateRef.current.currentUserId;
     if (!ids.length || !me) return;
@@ -188,6 +188,17 @@ export function useCourtLife<S extends CourtLifeState & Reads>(
       courtRegulars: regulars ? { ...prev.courtRegulars, ...Object.fromEntries(ids.map((id) => [id, regularsOf(id)])) } : prev.courtRegulars,
     })));
   }, [stateRef, setState, live]);
+  // The tap that opens a court asks about it (navigation/askAhead), then its page does, and its card on the map: asked
+  // for again while that is still out, it is one ask. Only for looking: anything changed here asks for itself (askCourtInfo).
+  const infoAsks = useRef(new Map<string, { at: number; done: Promise<void> }>());
+  const loadCourtInfo = useCallback((courtIds: string[]): Promise<void> => {
+    const key = JSON.stringify([stateRef.current.currentUserId, ...courtIds]);
+    const had = infoAsks.current.get(key);
+    if (had && Date.now() - had.at < 2000) return had.done;
+    const mine = { at: Date.now(), done: askCourtInfo(courtIds).finally(() => { if (infoAsks.current.get(key) === mine) infoAsks.current.delete(key); }) };
+    infoAsks.current.set(key, mine);
+    return mine.done;
+  }, [stateRef, askCourtInfo]);
 
   const loadMyCourtReview = useCallback(async (courtId: string) => {
     const me = stateRef.current.currentUserId;
@@ -208,8 +219,8 @@ export function useCourtLife<S extends CourtLifeState & Reads>(
       await remote.saveCourtReview(me, clean);
       haptics.commit();
       setState((prev) => ({ ...prev, myCourtReviews: { ...prev.myCourtReviews, [clean.courtId]: clean } }));
-      // The totals as the server now adds them up.
-      await loadCourtInfo([clean.courtId]);
+      // The totals as the server now adds them up, behind you: the sheet closes on the save, not on four questions after it.
+      void askCourtInfo([clean.courtId]).catch(() => undefined);
       return;
     }
     haptics.commit();
@@ -218,7 +229,7 @@ export function useCourtLife<S extends CourtLifeState & Reads>(
       myCourtReviews: { ...prev.myCourtReviews, [clean.courtId]: clean },
       courtFacts: { ...prev.courtFacts, [clean.courtId]: withReview(prev.courtFacts[clean.courtId] ?? demoFactsFor(clean.courtId), prev.myCourtReviews[clean.courtId], clean) },
     }));
-  }, [stateRef, setState, live, loadCourtInfo]);
+  }, [stateRef, setState, live, askCourtInfo]);
 
   const toggleCourtFollow = useCallback((court: CourtToFollow) => {
     const me = stateRef.current.currentUserId;
@@ -328,9 +339,9 @@ export function useCourtLife<S extends CourtLifeState & Reads>(
     }
     if (got.atCourt) put(lit(said));
     // Taking yours back, or an answer from elsewhere replacing yours from the court, can change what lights it: ask again.
-    else if (!status || base.litStatus) void loadCourtInfo([courtId]);
+    else if (!status || base.litStatus) void askCourtInfo([courtId]);
     return got;
-  }, [stateRef, setState, live, loadCourtInfo]);
+  }, [stateRef, setState, live, askCourtInfo]);
 
   const checkInAtCourt = useCallback(async (courtId: string, at?: { lat: number; lng: number }, minutes?: number): Promise<CheckedIn | string> => {
     const s = stateRef.current;
