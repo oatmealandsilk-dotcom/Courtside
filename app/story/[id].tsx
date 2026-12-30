@@ -1,3 +1,4 @@
+import { HoldFace } from '@/components/HoldFace';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useIsFocused } from '@/lib/useIsFocused';
@@ -184,7 +185,7 @@ function StoryViewer() {
         </View>
         <View style={styles.head}>
           <Press accessibilityRole="link" onPress={() => router.push(`/user/${user.id}`)} style={styles.who}>
-            <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={34} />
+            <HoldFace nested onPress={() => router.push(`/user/${user.id}`)}><Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={34} /></HoldFace>
             <Text style={styles.name} numberOfLines={1}>{mine ? 'Your Instant' : user.name}</Text>
             <Text style={styles.time} numberOfLines={1}>{relativeTime(current.createdAt)} · {hitClock(current)}</Text>
           </Press>
