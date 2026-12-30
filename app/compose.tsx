@@ -63,6 +63,7 @@ import { canTagKind } from '@/features/activity/sessionTags';
 import { shareAction, showLogged, useTrackerSession } from '@/features/activity/useTrackerSession';
 import { openWhoPlayed } from '@/features/activity/whoPlayedPicker';
 import { hitPrefill, namesLeft, prefillFor } from '@/features/hits/followUp';
+import { loadLastHit } from '@/features/hits/lastHit';
 import { useHitPlayers, usePickedPlayers } from '@/features/hits/useHitPlayers';
 import { beatenBy, recordToast } from '@/features/records/records';
 import { flybyAfter } from '@/features/flyby/flyby';
@@ -262,6 +263,8 @@ function Compose() {
    * filled in, so the workout counts as logged and is never offered again.
    * One already in your log is said, since saving again would count it twice.
    */
+  // Schedule a hit is a tap from here, and opens filled in from the last one: read now, so it is there by then.
+  useEffect(() => { if (currentUserId) void loadLastHit(currentUserId); }, [currentUserId]);
   const [fromLive] = useState(() => (params.live === '1' && !params.activity && liveSession && liveSession.userId === currentUserId && liveState(liveSession) === 'finished' ? liveSession : null));
   const flagsOn = useTennisFlags();
   const [liveTwins] = useState(() => (fromLive && currentUserId ? liveTracker(fromLive, detectedActivities, {

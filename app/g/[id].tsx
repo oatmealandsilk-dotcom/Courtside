@@ -35,6 +35,7 @@ import { confirm, confirmAfterMenu } from '@/lib/confirm';
 import { PICTURE_BUTTON } from '@/lib/spoken';
 import { PaneFade } from '@/components/PickEase';
 import { goBack } from '@/lib/goBack';
+import { useGoes } from '@/lib/useGoes';
 import { routeId } from '@/lib/routeId';
 import { wayOn } from '@/lib/wayOn';
 import { publicRoute } from '@/features/share/publicRoute';
@@ -81,6 +82,7 @@ function GroupPage() {
   // Its week and streak (features/practiceGroup), once the database has them.
   const practice = usePracticeGroup();
   const readHours = useGroupHours();
+  const whole = useGoes(1, Platform.OS === 'web') > 0;
   const { memories } = useMemories(id);
   const [muting, setMuting] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -356,7 +358,8 @@ function GroupPage() {
           <NextHit hit={nextHit} chatId={chat?.id} />
         </>
       ) : null}
-      {group ? (
+      {/* On the website, what is further down comes just after the page is on screen (useGoes). */}
+      {group && whole ? (
         <>
           <View style={styles.sectionRow}>
             <Text accessibilityRole="header" style={styles.section}>Photos and clips</Text>
@@ -389,7 +392,7 @@ function GroupPage() {
       ) : null}
 
       {/* An answered request folds away and the rows under it glide up; the last one takes the block with it (sweep Dec 15). */}
-      <Fold open={!!group && admin && group.requests.length > 0}>
+      {whole ? <Fold open={!!group && admin && group.requests.length > 0}>
       {group ? (
         <>
           <Text style={styles.section}>Asking to join · {group.requests.length}</Text>
@@ -422,9 +425,9 @@ function GroupPage() {
           </View>
         </>
       ) : null}
-      </Fold>
+      </Fold> : null}
 
-      <Fold open={!!group}>
+      {whole ? <Fold open={!!group}>
       {group ? (
         <>
           <Text accessibilityRole="header" style={styles.section}>Players · {group.members.length}</Text>
@@ -474,7 +477,7 @@ function GroupPage() {
 
         </>
       ) : null}
-      </Fold>
+      </Fold> : null}
       {visitor ? <View style={styles.visitBelow} /> : null}
       <MenuSheet visible={menuOpen} onClose={() => setMenuOpen(false)} title={title} items={[
         ...(admin ? [{ icon: 'create-outline' as const, label: 'Edit group', onPress: () => router.push({ pathname: '/group-form', params: { id } }) }] : []),

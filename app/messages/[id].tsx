@@ -29,6 +29,7 @@ import { Press } from '@/components/Press';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useIsFocused } from '@/lib/useIsFocused';
+import { useGoes } from '@/lib/useGoes';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -113,7 +114,7 @@ import { afterMenu, confirm, confirmAfterMenu, confirmBlock, confirmReport } fro
 import { REPORT_THANKS } from '@/features/moderation/reportThanks';
 import * as haptics from '@/lib/haptics';
 import type { HitRequest, ID, Message, Post, Question, User } from '@/data/types';
-import Reanimated, { Easing, FadeIn, FadeInDown, FadeInUp, FadeOut, ZoomIn, cancelAnimation, runOnJS, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
+import Reanimated, { Easing, FadeIn, FadeInDown, FadeInUp, FadeOut, LayoutAnimationConfig, ZoomIn, cancelAnimation, runOnJS, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import { EASE_IN, EASE_OUT } from '@/theme/motion';
 import { BlurView } from 'expo-blur';
 import { corner } from '@/theme/look';
@@ -286,13 +287,28 @@ export default function Thread() {
   );
 }
 
+/** How many of the newest messages come first as a chat opens on the website; the ones above them follow a few at a time. */
+const FIRST_ROWS = 4;
+/** On a phone, which slides the whole page in: as many as fill the screen, by the least room each can take, and never more than this. */
+const FIRST_ROWS_MOST = 16;
+function rowsToFill(data: ThreadRow[], screen: number): number {
+  let room = screen;
+  let n = 0;
+  while (n < data.length && n < FIRST_ROWS_MOST && room > 0) {
+    const m = data[n].message;
+    room -= m.photos?.length || (m.kind !== 'text' && m.kind !== 'system' && m.kind !== 'voice') ? 110 : 28 + 20 * Math.ceil((m.body?.length || 1) / 46);
+    n += 1;
+  }
+  return Math.min(n + 1, FIRST_ROWS_MOST);
+}
+
 function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
   const styles = useThemedStyles(styleDefinitions);
   const { id: routeId } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   /** How far the header steps in on each side to sit in the messages' column (a computer only). */
   const [headerSide, setHeaderSide] = useState(0);
-  const { width: winW } = useWindowDimensions();
+  const { width: winW, height: winH } = useWindowDimensions();
   const { conversations, messages, users, posts, questions, hitRequests, currentUserId, currentUser, detectedCoords, defaultReaction, actions, blockedIds, followingIds, lastSeen, remoteLoaded, feedGroups } = useApp();
   // A new chat opened here that took the server's id with its first message
   // (the server already had one with them): followed to that id, and the
@@ -385,12 +401,13 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
   // Folded messages you chose to see, by id, for as long as the chat is open.
   const [shownIds, setShownIds] = useState<string[]>([]);
   useEffect(() => {
-    setShownIds([]); setViewing(null); setReplyTo(null); setFlash(null);
+    // Each stays as it is when there is nothing to clear: a chat just opened was drawn a second time for it, before it could show.
+    setShownIds((now) => (now.length ? [] : now)); setViewing(null); setReplyTo(null); setFlash(null);
     // An edit belongs to the chat it was opened in (the box takes this chat's own words: Composer).
     if (id && editingNow.current && actions.resolveChatId(editingNow.current.conversationId) !== id) { setEditing(null); draftBeforeEdit.current = null; }
     // Android: photos taken or chosen here just before the phone closed the app come back to the tray (see pendingPick).
     const recovered = id ? takeRecoveredPick(id) : null;
-    setPicked(recovered ? recovered.slice(0, MAX_CHAT_PHOTOS) : []);
+    setPicked((now) => (recovered ? recovered.slice(0, MAX_CHAT_PHOTOS) : now.length ? [] : now));
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // While this chat is the page in front, a tapped alert about it leaves it be (see chatInFront).
@@ -469,7 +486,7 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
   const onServer = thread.some((m) => m.kind !== 'system' && !m.sending && !m.failed);
   useEffect(() => {
     if (!id || removed) return;
-    setTyping({});
+    setTyping((now) => (Object.keys(now).length ? {} : now));
     const link = actions.watchTyping(id, (uid, stopped) => setTyping((t) => {
       if (!stopped) return { ...t, [uid]: Date.now() };
       if (!t[uid]) return t;
@@ -598,6 +615,11 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
   const data = useMemo(() => [...rows].reverse(), [rows]);
   const dataRef = useRef(data);
   dataRef.current = data;
+  // The website opens the page with its header and the message box; the newest messages come just after, the ones above
+  // them a few at a time, and who the chat is with (above the first of them) last (useGoes).
+  const goes = useGoes(2, Platform.OS === 'web');
+  const firstRows = useRef(0);
+  if (!firstRows.current && data.length) firstRows.current = Platform.OS === 'web' ? FIRST_ROWS : rowsToFill(data, winH);
 
   // Scrolled up to read: the "back down" button, and how many came meanwhile.
   const [away, setAway] = useState(false);
@@ -1193,7 +1215,7 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
     // ...and its footer the top: a spinner while older messages load, and, once every message is here, who the chat is with.
     <View style={styles.listTop}>
       {olderLoading ? <View style={styles.olderSpinner}><ActivityIndicator size="small" color={colors.textMuted} /></View> : null}
-      {wholeHistory && !olderLoading ? (
+      {wholeHistory && !olderLoading && (goes > 1 || data.length <= FIRST_ROWS) ? (
         <View style={styles.intro}>
           {group || !other
             ? groupFace(72)
@@ -1332,7 +1354,7 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
           // Swiping the messages to the left shows when each was sent (iMessage's way); see MessageTimes.
           // Not while a message's menu or a photo is open over the chat.
           <TimeSwipeArea enabled={!menu && !viewing}>
-            <FlatList
+            {!goes ? <View style={styles.scroll} /> : <FlatList
               ref={listRef}
               inverted
               data={data}
@@ -1348,8 +1370,9 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
               // A new message while you read further up leaves you where you were (the button counts it);
               // at the bottom, the list follows it in.
               maintainVisibleContentPosition={{ minIndexForVisible: 0, autoscrollToTopThreshold: NEAR_PX }}
-              initialNumToRender={16}
-              maxToRenderPerBatch={12}
+              // The newest, then the rest in small batches: all sixteen at once held up the tap that opened the chat.
+              initialNumToRender={firstRows.current || FIRST_ROWS}
+              maxToRenderPerBatch={5}
               windowSize={13}
               onScroll={onScroll}
               scrollEventThrottle={32}
@@ -1359,7 +1382,7 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
               }}
               keyboardShouldPersistTaps="handled"
               {...dragDown.props}
-            />
+            />}
           </TimeSwipeArea>
         )}
         <NewMessagesButton visible={(away || unseen > 0) && !menu} count={unseen} onPress={() => toNewest(true)} />
@@ -1724,6 +1747,8 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
       </GrowRoom>
       <View style={styles.composer}>
         <View style={styles.field}>
+          {/* The "+" is simply there as the chat opens: its own fade began only once the messages were built, well after the box. */}
+          <LayoutAnimationConfig skipEntering>
           {voice.recording ? (
             <RecordingStrip mode={recMode} elapsed={voice.elapsed} levels={voice.levels} onThrow={throwRecording} styles={styles} />
           ) : (
@@ -1778,6 +1803,7 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
               </ComposerTool>
             </>
           )}
+          </LayoutAnimationConfig>
           {/* Tip (features/tips): the mic records only while held. Drawn only while the mic is there to point at
               (Send takes its place as soon as there are words). */}
           <TipBubble tip="hold-to-record" shown={micTip.shown && micTipFits} onClose={micTip.close} pointer="down" pointerRight={MIC_POINTER} on="page" style={{ bottom: '100%', right: 0, marginBottom: 8, alignItems: 'flex-end' }} />
