@@ -2,6 +2,7 @@ import React, { useSyncExternalStore } from 'react';
 
 import type * as Coming from '@/components/PageComing';
 import { networkQuiet } from '@/lib/networkQuiet';
+import { warmPages } from './warmPages';
 
 /**
  * The website's pages, in two files (Dec 29, Robert: "continue to optimize and find places to improve").
@@ -18,7 +19,7 @@ import { networkQuiet } from '@/lib/networkQuiet';
  * app belongs in FIRST. A page that is a frame for others (`_layout`), or that exports more than itself
  * (ErrorBoundary), has to be there too.
  *
- * Nothing of the app is loaded at the top of this file (networkQuiet is a clock, no more): it runs before app/_layout.tsx,
+ * Nothing of the app is loaded at the top of this file (networkQuiet and warmPages are clocks, no more): it runs before app/_layout.tsx,
  * whose own first lines have to be the first of the app to run.
  */
 const FIRST = require.context('../../../app', true, /^\.\/(_layout|index|\+not-found|\(tabs\)\/(_layout\.web|index|discuss|coaches|profile)|\(auth\)\/(_layout|sign-in)|user\/\[id\]|post\/\[id\]|question\/\[id\]|hit-request\/\[id\]|hits\/\[id\]|g\/\[id\]|join|peek)\.tsx$/, 'sync');
@@ -64,7 +65,8 @@ export function bringLaterPages(): Promise<void> {
   fetching = (async () => {
     for (let go = 0; !later; go++) {
       try {
-        later = (await import('./webPagesLater')).PAGES as Pages;
+        const pages = (later = (await import('./webPagesLater')).PAGES as Pages);
+        warmPages((name) => (first.has(name) ? FIRST(name) : pages(name)));
       } catch (error) {
         if (go < 2) { await pause(go ? 2500 : 700); continue; }
         if (waiting.size && await openNewVersion()) return;
