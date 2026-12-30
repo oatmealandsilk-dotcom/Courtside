@@ -322,7 +322,7 @@ function InviteList({ focus, onClose, picked, onPicked, first, today, only, asks
       {note ? (
         <Press accessibilityRole="button" accessibilityLabel={`${note} Dismiss`} onPress={() => setNote(null)} style={styles.note}><Text accessibilityLiveRegion="polite" style={styles.noteText}>{note}</Text></Press>
       ) : null}
-      <ScrollView style={styles.list} contentContainerStyle={styles.listIn} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+      <ScrollView pointerEvents={sending ? 'none' : 'auto'} style={styles.list} contentContainerStyle={styles.listIn} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         {groups.length ? (
           <View>
             <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={styles.partTitle}>Your groups</Text>

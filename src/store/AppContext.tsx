@@ -5833,6 +5833,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         unsent = !rest.forGroup && (!took || (!took.length && !saving && !includeGroups));
         if (rest.forGroup) {
           if (!took) showToast({ title: 'Your hit is up, but the invites didn’t go', body: 'Your group can still see it and join.', icon: 'alert-circle-outline', href: popUp.hitUp(hit.id) });
+        } else if (took && saving && !took.length) {
+          // Nobody could be asked, so nothing is saved: a plain hit for everyone, as the server has it.
+          setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hit.id ? { ...h, audience: undefined, savedUntil: undefined, savedFor: undefined, invitedIds: undefined } : h)) }));
         } else if (took) setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => (h.id === hit.id ? { ...h, invitedIds: took, ...(saving ? { savedFor: took.length } : {}) } : h)) }));
         else if (saving) {
           // Up for everyone all the same, with nothing kept.
@@ -5873,16 +5876,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const took = !live(me, hitId) ? ask : await (saving ? remote.saveSpots(hitId, ask) : remote.inviteToHit(hitId, ask));
     if (!took.length) return took;
     haptics.commit();
-    // A group's hit keeps no list of who was asked, as when it is posted.
-    if (!had.forGroup) {
-      setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => {
-        if (h.id !== hitId) return h;
-        const before = h.invitedIds ?? [];
-        const fresh = took.filter((x) => !before.includes(x));
-        return { ...h, invitedIds: [...before, ...fresh],
-          ...(saving ? { audience: 'save_spot' as const, savedUntil: savedUntilFor(h.startsAt), savedFor: took.length } : h.audience === 'save_spot' ? { savedFor: (h.savedFor ?? 0) + fresh.length } : {}) };
-      }) }));
-    }
+    setState((prev) => ({ ...prev, hitRequests: prev.hitRequests.map((h) => {
+      if (h.id !== hitId) return h;
+      const invitedIds = Array.from(new Set([...(h.invitedIds ?? []), ...took]));
+      // A spot for everyone asked who is not in yet, earlier invites too (count_hit_saved, migration 267).
+      const savedFor = invitedIds.filter((x) => !h.joinedIds.includes(x)).length;
+      return { ...h, invitedIds, ...(saving ? { audience: 'save_spot' as const, savedUntil: savedUntilFor(h.startsAt), savedFor } : h.audience === 'save_spot' ? { savedFor } : {}) };
+    }) }));
     return took;
   }, [requireUser]);
 

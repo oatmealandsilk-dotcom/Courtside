@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -156,6 +156,9 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
   const canAsk = canEditHit(hit, currentUserId);
   const [asking, setAsking] = useState(false);
   const [picked, setPicked] = useState<ID[]>([]);
+  // The list closed while the invites were still going: an answer of no is said in a note instead.
+  const listOpen = useRef(false);
+  listOpen.current = asking;
   const askSomeone = () => {
     haptics.tap();
     if (invitesOver(hit)) { router.push({ pathname: '/share', params: { kind: 'hit-request', id: hit.id } }); return; }
@@ -165,7 +168,12 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
   // A hit for one group asks only the people in it.
   const onlyIds = useMemo(() => (hit.forGroup ? feedGroups.find((g) => g.id === hit.forGroup?.id)?.members.map((m) => m.id) ?? NOBODY : undefined), [hit.forGroup, feedGroups]);
   const taken = new Map<ID, string>([...(hit.invitedIds ?? []).map((id): [ID, string] => [id, 'Already invited']), ...hit.joinedIds.map((id): [ID, string] => [id, 'Already in'])]);
-  const sendInvites = async (): Promise<string> => {
+  const sendInvites = async () => {
+    const failed = await tryInvites();
+    if (failed && !listOpen.current) showToast({ title: failed, icon: 'alert-circle-outline' });
+    return failed;
+  };
+  const tryInvites = async (): Promise<string> => {
     const to = picked;
     const names = (ids: ID[]) => { const first = ids.map((id) => users.find((u) => u.id === id)?.name.split(' ')[0] ?? 'A player'); return first.length === 1 ? first[0] : first.length === 2 ? `${first[0]} and ${first[1]}` : `${first.length} players`; };
     try {
@@ -177,6 +185,8 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
       showToast({ title: `${names(took)} invited`, body: took.length < to.length ? `${took.length} of ${to.length} were invited.` : undefined, icon: 'paper-plane-outline' });
       return '';
     } catch (e) {
+      // They may have gone and only the answer been lost: the hit is asked for again, so the list says who is invited.
+      void actions.refreshHits().catch(() => false);
       return e instanceof Error ? e.message : 'The invites didn’t go. Try again.';
     }
   };

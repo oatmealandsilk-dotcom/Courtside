@@ -881,7 +881,7 @@ const withInvites = (hits: HitRequest[], rows: { hit_id: string; user_id: string
   if (!rows?.length) return hits;
   const by = new Map<string, ID[]>();
   for (const r of rows) by.set(r.hit_id, [...(by.get(r.hit_id) ?? []), r.user_id]);
-  return hits.map((h) => (h.audience && by.has(h.id) ? { ...h, invitedIds: by.get(h.id) } : h));
+  return hits.map((h) => (by.has(h.id) ? { ...h, invitedIds: by.get(h.id) } : h));
 };
 
 interface TipRow { id: string; user_id: string; body: string; created_at: string; votes: number | null; voted_by: Record<string, 1 | -1> | null }
@@ -5805,7 +5805,7 @@ export const remote = {
   /** "Save a spot" on your own hit for everyone (migration 267): invites these players and keeps their spots for a while. Who the server took. */
   async saveSpots(hitId: ID, userIds: ID[]): Promise<ID[]> {
     const { data, error } = await need().rpc('save_hit_spots', { hit: hitId, people: userIds.filter((x) => UUID_RE.test(x)) });
-    if (error) { fail('save hit spots')(error); throw new Error('The spot wasn’t saved. Try again.'); }
+    if (error) { fail('save hit spots')(error); throw new Error(/already_saved/.test(error.message) ? 'Spots on this hit were already saved. Close this and tap the + again.' : 'The spot wasn’t saved. Try again.'); }
     return (data as string[] | null) ?? [];
   },
   /** "Let anyone take it now": the spots saved on your own hit are free (migration 267). */
