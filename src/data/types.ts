@@ -2183,6 +2183,8 @@ export interface HitRequest {
   savedUntil?: string;
   /** 'save_spot': how many invited players have not joined yet. Each keeps a spot while one is free (savedSpots). */
   savedFor?: number;
+  /** Spots were saved on it once and no longer are. Only once per hit (save_hit_spots), so it takes no more invites. */
+  savedBefore?: boolean;
   /** The people in the poster's groups (Groups, migration 67) see it too. */
   includeGroups?: boolean;
   /** Who was invited. The poster has the whole list; an invited player only themselves. */
