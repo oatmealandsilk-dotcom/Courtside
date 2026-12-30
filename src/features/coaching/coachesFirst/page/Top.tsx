@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { HoldFace } from '@/components/HoldFace';
 import { Tappable } from '@/components/Tappable';
 import { Avatar } from '@/components/ui';
 import type { Coach, User } from '@/data/types';
@@ -27,9 +28,9 @@ export function Top({ coach, user }: { coach: Coach; user: User }) {
   return (
     <>
       <View style={styles.top}>
-        <Tappable accessibilityRole="link" accessibilityLabel={`${user.name}’s profile`} onPress={() => openPlayer(user.id, me)}>
+        <HoldFace accessibilityRole="link" accessibilityLabel={`${user.name}’s profile`} onPress={() => openPlayer(user.id, me)}>
           <View aria-hidden><Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={88} /></View>
-        </Tappable>
+        </HoldFace>
         {/* Beside the face while there is room for the widest of the three; at a very large text size (a browser at 200%)
             they go under it as one block, rather than "Replies in about" running off the screen (Dec 15 sweep). */}
         <View style={[styles.facts, { flexBasis: FACTS_MIN * scale }]}>

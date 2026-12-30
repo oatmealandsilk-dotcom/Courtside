@@ -1,3 +1,4 @@
+import { HoldFace } from '@/components/HoldFace';
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { Press } from '@/components/Press';
@@ -161,11 +162,11 @@ export function ThreadReply({ answer, thread, askerId, depth = 0, preview = fals
         tabIndex={collapsed || (byKey && !answer.body) ? undefined : -1}
         onPress={collapsed ? expand : byKey} onLongPress={hold} style={styles.answerHead}>
         {/* The picture opens their profile, as the name beside it does (and a comment's picture): open, that is; folded,
-            a tap on it opens the reply like the rest of its top line. Held, it deletes or reports as the line does. */}
-        <Press accessibilityRole={collapsed ? undefined : 'link'} accessibilityLabel={!collapsed && responder ? `Open ${responder.name}'s profile` : undefined}
-          disabled={collapsed || !responder} onPress={() => { if (responder) openPlayer(responder.id, currentUserId); }} onLongPress={hold}>
+            a tap on it opens the reply like the rest of its top line. Held, it shows big (Dec 30); the rest of the line, held, deletes or reports. */}
+        <HoldFace accessibilityRole={collapsed ? undefined : 'link'} accessibilityLabel={!collapsed && responder ? `Open ${responder.name}'s profile` : undefined}
+          disabled={collapsed || !responder} onPress={() => { if (responder) openPlayer(responder.id, currentUserId); }}>
           <Avatar name={responder?.name ?? '?'} seed={responder?.avatarSeed ?? answer.authorId} uri={responder?.avatarUrl} size={30}/>
-        </Press>
+        </HoldFace>
         <PlayerName userId={responder?.id} style={styles.answerName}>{responder?.name ?? 'Unknown'}</PlayerName><OfficialCheck userId={responder?.id} size={12} style={styles.flame} />
         <StreakFlame days={streak} size="small" style={styles.flame} />
         <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={styles.time}>{relativeTime(answer.createdAt)}</Text>
