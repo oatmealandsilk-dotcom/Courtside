@@ -5752,6 +5752,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  // Asked at most once a minute while you follow the same number of people: its own first answer (`mapLive`) used to set it asking again.
+  const newAsked = useRef<{ key: string; at: number } | null>(null);
   const loadNewOnCourtside = useCallback(async () => {
     const s = stateRef.current;
     const me = s.currentUserId;
@@ -5761,7 +5763,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return;
     }
     if (s.mapLive === false) return;
+    const key = `${me}|${s.followingIds.length}`;
+    if (newAsked.current?.key === key && Date.now() - newAsked.current.at < 60_000) return;
+    const asked = { key, at: Date.now() };
+    newAsked.current = asked;
     const rows = await remote.fetchNewOnCourtside(14);
+    // (Not answered: the next ask tries again.)
+    if (!rows && newAsked.current === asked) newAsked.current = null;
     if (!rows || stateRef.current.currentUserId !== me) return;
     // (Every profile comes down with the app's first load, so each one listed is already on the phone.)
     setState((prev) => ({ ...prev, newOnCourtside: rows, mapLive: true }));
@@ -11225,11 +11233,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }, () => { if (!stateRef.current.users.find((u) => u.id === me)?.isPrivate) letIn(); });
   }, [requireUser, patchCurrentUser, acceptFollowRequest]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The same people's asked for again within a few seconds is an opening settling (who is about came in), not news.
+  const notesAsked = useRef<{ key: string; at: number } | null>(null);
   const loadHitNotes = useCallback(async (ids: ID[]) => {
     const me = stateRef.current.currentUserId;
     if (!live(me)) return;
     const turn = hitNoteTurn.current;
+    const key = `${me}|${turn}|${[...ids].sort().join()}`;
+    if (notesAsked.current?.key === key && Date.now() - notesAsked.current.at < 10_000) return;
+    const asked = { key, at: Date.now() };
+    notesAsked.current = asked;
     const notes = await remote.fetchHitNotes([me!, ...ids]).catch(() => null);
+    if (!notes && notesAsked.current === asked) notesAsked.current = null;
     if (!notes || stateRef.current.currentUserId !== me) return;
     if (notes === 'missing') { setState((prev) => (prev.hitNotesReady ? { ...prev, hitNotesReady: false } : prev)); return; }
     setState((prev) => {

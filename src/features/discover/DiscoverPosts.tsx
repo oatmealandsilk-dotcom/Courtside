@@ -157,7 +157,7 @@ export function DiscoverPosts({ paused, preview, picture = false, onRefresh, ...
   const app = useApp();
   const { feedGroups, posts, currentUserId, actions, snapshotShown, remoteLoaded } = app;
   // Your groups, for the row at the top (the Feed's row asked for them; Discover does now).
-  useEffect(() => { if (currentUserId && !preview && !picture) void actions.loadFeedGroups(); }, [currentUserId, preview, picture]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (currentUserId && !preview && !picture) void actions.loadFeedGroups({ within: 10_000 }); }, [currentUserId, preview, picture]); // eslint-disable-line react-hooks/exhaustive-deps
   const [deal, setDeal] = useState(0);
   const [lifted, setLifted] = useState<string[]>([]);
   const { list, ready } = useDiscoverPosts(deal, lifted, picture);
