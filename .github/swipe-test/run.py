@@ -52,16 +52,20 @@ def tap(x, y):
     open('/tmp/f.yaml', 'w').write(f'appId: co.courtside.app\n---\n- tapOn:\n    point: "{x},{y}"\n'); return sh('maestro', '--udid', U, 'test', '/tmp/f.yaml', t=300)
 def opened(n): return any('[t] view 1' in l for l in log()[n:])
 ok = True
-b = community(); y = b[1] + 220; say('Community in place', str(b))
-ok &= go('Community post', swipes(y), 'photo 2,photo 1,photo 2,photo 1,photo 2,photo 1')
-b = community(); y = b[1] + 220
-for turn in (1, 2, 3):
-    n = len(log()); tap(200, y); time.sleep(3); got = opened(n); say(f'tap {turn} ' + ('opens it' if got else 'did nothing'), '\n'.join(log()[n:]))
-    if not got: cmd('view', 4)
-    if not opened(n): fail('viewer')
-    if turn < 3:
-        ok &= go(f'full screen {turn}', swipes(430), 'view 2,view 1,view 2,view 1,view 2,view 1')
-    ok &= go(f'swipe down closes {turn}', [(200, 210, 200, 350, 640)], 'view closed')
+def shut():
+    """The full screen photos put away, if a swipe opened them, so one wrong swipe is counted once."""
+    v = [l for l in log() if '[t] view' in l]
+    if v and 'closed' not in v[-1]: tap(36, 89); time.sleep(3)
+def single(kind, s, at, want):
+    """One swipe on its own, from a known photo."""
+    global ok
+    n = len(log())
+    open('/tmp/f.yaml', 'w').write(f'appId: co.courtside.app\n---\n- swipe:\n    start: "{s[0]},{at}"\n    end: "{s[1]},{at}"\n    duration: {s[2]}\n')
+    sh('maestro', '--udid', U, 'test', '/tmp/f.yaml', t=300); time.sleep(3)
+    new = [l for l in log()[n:] if '[t] ' in l]; short = [l.split('[t] ')[1] for l in new]
+    got = ','.join(l for l in short if re.match(r'(photo|section|tab \d|view)', l)); good = got == want; ok &= good
+    say(f"{kind} {s[0]} to {s[1]} in {s[2]} {'RIGHT' if good else 'WRONG'}", f'got {got} want {want}\n' + '\n'.join(new), not good)
+    shut()
 def flow(name, steps):
     n = len(log())
     open('/tmp/f.yaml', 'w').write('appId: co.courtside.app\n---\n' + steps)
@@ -69,7 +73,7 @@ def flow(name, steps):
     say(f"{name} {'RIGHT' if r.returncode == 0 else 'WRONG'}", '\n'.join(log()[n:]) + '\n---\n' + (r.stdout + r.stderr)[-1500:])
     return r.returncode == 0, log()[n:]
 # Holding a face: the big picture comes, stays after the finger lifts, and a tap puts it away.
-b = community(); fy = b[1] - 30
+b = community(); fy = b[1] + b[3] + 25
 _, new = flow('hold a face', f'- longPressOn:\n    point: "34,{fy}"\n- waitForAnimationToEnd:\n    timeout: 2000\n')
 up = any('[t] face ' in l and 'closed' not in l for l in new) and not any('face closed' in l for l in new)
 _, new = flow('tap puts it away', '- tapOn:\n    point: "200,700"\n- waitForAnimationToEnd:\n    timeout: 2000\n')
@@ -77,5 +81,18 @@ away = any('face closed' in l for l in new); say(f"face stays {'RIGHT' if up els
 # The + on your own hit.
 cmd('go to=/hit-request/hit-demo-8', 6); say('your hit', '')
 good, _ = flow('the + invites', '- tapOn: "Open spot. Invite a player"\n- extendedWaitUntil:\n    visible: "Invite players"\n    timeout: 15000\n- takeScreenshot: /tmp/list\n- tapOn: "Invite Mira Okafor, .*"\n- tapOn: "Invite 1 player"\n- extendedWaitUntil:\n    visible: "Spot saved for an invited player"\n    timeout: 15000\n'); ok &= good
+# Swipes, each on its own; `touch, move, up, cancel` in the log say what the phone was handed.
+b = community(); y = b[1] + 220; say('Community in place', str(b))
+for r in (1, 2, 3):
+    single(f'Community {r}', (L, R, 150), y, 'photo 2'); single(f'Community {r}', (R, L, 150), y, 'photo 1')
+    single(f'Community {r}', (L, R, 400), y, 'photo 2'); single(f'Community {r}', (R, L, 400), y, 'photo 1')
+go('Community in a row', swipes(y), 'photo 2,photo 1,photo 2,photo 1,photo 2,photo 1'); shut()
+b = community(); y = b[1] + 220
+for turn in (1, 2):
+    n = len(log()); tap(200, y); time.sleep(3); got = opened(n); ok &= got; say(f"tap {turn} {'RIGHT' if got else 'WRONG'}", '\n'.join(log()[n:]))
+    if not got: cmd('view', 4)
+    if not opened(n): ok = False; break
+    ok &= go(f'full screen {turn}', swipes(430), 'view 2,view 1,view 2,view 1,view 2,view 1')
+    ok &= go(f'swipe down closes {turn}', [(200, 210, 200, 350, 640)], 'view closed'); shut()
 raise SystemExit(0 if ok else 1)
 

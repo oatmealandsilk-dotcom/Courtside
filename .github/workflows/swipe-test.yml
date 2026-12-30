@@ -12,11 +12,14 @@ concurrency:
   cancel-in-progress: true
 jobs:
   swipe:
-    runs-on: macos-26
-    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix: { mac: [macos-26, macos-15] }
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 120
     env:
       GH_TOKEN: ${{ github.token }}
-      WHICH: small-update
+      WHICH: small-update-${{ matrix.mac }}
       EXPO_PUBLIC_SIM_DRIVER: '1'
       EXPO_PUBLIC_SIM_SIGNED_IN: '1'
       MAESTRO_CLI_NO_ANALYTICS: '1'
@@ -43,5 +46,5 @@ jobs:
           echo "$HOME/maestro/bin" >> "$GITHUB_PATH"
           echo "JAVA_HOME=$JAVA_HOME_17_arm64" >> "$GITHUB_ENV"
       - name: Swipe
-        timeout-minutes: 45
+        timeout-minutes: 60
         run: python3 .github/swipe-test/run.py
