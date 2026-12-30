@@ -113,7 +113,7 @@ import { useReducedMotion } from '@/lib/useReducedMotion';
 import { afterMenu, confirm, confirmAfterMenu, confirmBlock, confirmReport } from '@/lib/confirm';
 import { REPORT_THANKS } from '@/features/moderation/reportThanks';
 import * as haptics from '@/lib/haptics';
-import type { HitRequest, ID, Message, Post, Question, User } from '@/data/types';
+import type { Conversation, HitRequest, ID, Message, Post, Question, User } from '@/data/types';
 import Reanimated, { Easing, FadeIn, FadeInDown, FadeInUp, FadeOut, ZoomIn, cancelAnimation, runOnJS, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import { EASE_IN, EASE_OUT } from '@/theme/motion';
 import { BlurView } from 'expo-blur';
@@ -371,7 +371,10 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
   // the box, the way Instagram and WhatsApp keep it, instead of vanishing.
   const removedFrom = !liveConversation && id ? actions.removedChat(id) : undefined;
   const removed = !!removedFrom;
-  const conversation = liveConversation ?? removedFrom?.conversation;
+  // Left from here: the chat stays as it was while it slides away, not "This chat is gone" on the way out.
+  const leftHere = useRef<{ conversation: Conversation; messages: Message[] } | null>(null);
+  const heldFrom = removedFrom ?? (!liveConversation && leftHere.current?.conversation.id === id ? leftHere.current : undefined);
+  const conversation = liveConversation ?? heldFrom?.conversation;
   // Which chat is open now: refused words only come back to the chat they were written in.
   const chatNow = useRef(conversation?.id);
   chatNow.current = conversation?.id;
@@ -431,7 +434,7 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
   useEffect(() => {
     const seen = () => (typeof document === 'undefined' ? AppState.currentState === 'active' : document.visibilityState === 'visible');
     const mark = () => {
-      if (focused && conversation && !removed && seen()) actions.markConversationRead(conversation.id);
+      if (focused && liveConversation && seen()) actions.markConversationRead(liveConversation.id);
     };
     mark();
     if (typeof document !== 'undefined') {
@@ -440,10 +443,10 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
     }
     const sub = AppState.addEventListener('change', (now) => { if (now === 'active') mark(); });
     return () => sub.remove();
-  }, [focused, conversation?.id, messages, currentUserId, actions, removed]);
+  }, [focused, liveConversation?.id, messages, currentUserId, actions]);
 
   // A group you were taken out of shows the messages it had when you were.
-  const pool = removedFrom ? removedFrom.messages : messages;
+  const pool = heldFrom ? heldFrom.messages : messages;
   // Every message by its id, once: the chat, and the messages its replies answer, are looked up here.
   const byId = useMemo(() => new Map(pool.map((m) => [m.id, m])), [pool]);
   // One taken back meanwhile (unsent) takes its full-screen photo with it, and the reply to it being written (the words
@@ -895,7 +898,7 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
     message: feedGroupId ? 'You stay in the group, and can join its chat again from the group’s page.' : leaveGroupMessage(conversation, hitRequests, currentUserId),
     confirmLabel: 'Leave',
     destructive: true,
-    onConfirm: () => { actions.leaveGroup(conversation.id); router.dismissTo('/messages'); },
+    onConfirm: () => { leftHere.current = { conversation, messages }; actions.leaveGroup(conversation.id); router.dismissTo('/messages'); },
   });
   // Under the name in the header, something worth knowing: who is typing; in
   // a one-to-one chat, the court they are at, or that they are up to hit

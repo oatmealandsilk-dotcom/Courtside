@@ -41,8 +41,10 @@ const ROUND = corner(18);
  * its shelf address, so it is fetched once). A quiet tile while the link
  * comes; a quiet picture mark if the photo can no longer be opened.
  */
-export function ChatPhotoImage({ photo, fit = 'cover', recycleKey }: {
+export function ChatPhotoImage({ photo, fit = 'cover', recycleKey, instant = false }: {
   photo: ChatPhoto; fit?: 'cover' | 'contain';
+  /** No fade in: it stands over the same picture on the page (full screen growing out of it), which a fade would dim on the way. */
+  instant?: boolean;
   /** Stays the same for this spot while its photo goes up (its address changes from the phone's file to the shelf's), so it is never drawn afresh. */
   recycleKey?: string;
 }) {
@@ -68,7 +70,7 @@ export function ChatPhotoImage({ photo, fit = 'cover', recycleKey }: {
       style={StyleSheet.absoluteFill}
       contentFit={fit}
       cachePolicy="memory-disk"
-      transition={140}
+      transition={instant ? 0 : 140}
     />
   );
 }
@@ -285,9 +287,9 @@ export function PhotoViewer({ photos, start, homes, homeRadius = ROUND, caption,
   const photo = photos[index];
   const source = useChatPhotoSource(photo?.path ?? '');
   // Worked out once, so each page keeps the same spot to go back to however often the viewer re-draws.
-  const homeRects = useMemo(() => photos.map((_, i): HomeRect | undefined => {
+  const homeRects = useMemo(() => photos.map((p, i): HomeRect | undefined => {
     const r = homes?.[i];
-    return r ? { x: r.x, y: r.y, width: r.w, height: r.h, radius: homeRadius } : undefined;
+    return r ? { x: r.x, y: r.y, width: r.w, height: r.h, radius: homeRadius, ratio: p.w > 0 && p.h > 0 ? p.w / p.h : undefined } : undefined;
   }), [homes, photos, homeRadius]);
   const goTo = (i: number, animated = true) => {
     const next = Math.max(0, Math.min(photos.length - 1, i));
@@ -317,7 +319,7 @@ export function PhotoViewer({ photos, start, homes, homeRadius = ROUND, caption,
       if (e.key !== 'Escape' && e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
       e.preventDefault();
       e.stopPropagation();
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') close();
       else if (e.key === 'ArrowRight') goTo(at.current + 1);
       else goTo(at.current - 1);
     };
@@ -357,7 +359,7 @@ export function PhotoViewer({ photos, start, homes, homeRadius = ROUND, caption,
             // By place: the same page stays put, so the opening growth plays once, for the tapped photo only.
             <View key={i} style={{ width: W, height: H }}>
               <ZoomableMedia ref={(z) => { zooms.current[i] = z; }} home={homeOf(i)} grow={i === first} dismissOn="down" onDismiss={onClose} chrome={chrome}>
-                <ChatPhotoImage photo={p} fit="contain" />
+                <ChatPhotoImage photo={p} fit="contain" instant={i === first && !!homeOf(i)} />
               </ZoomableMedia>
             </View>
           ))}

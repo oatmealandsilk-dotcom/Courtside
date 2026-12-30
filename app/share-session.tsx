@@ -1,7 +1,7 @@
 import { PRESS_DIM } from '@/theme/press';
 import React, { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Animated, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ViewStyle } from 'react-native';
-import { PickBox } from '@/components/PickEase';
+import { PaneFade, PickBox } from '@/components/PickEase';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -669,6 +669,8 @@ export default function ShareSession() {
             {/* The controls, at the bottom in thumb's reach. */}
             <View style={[styles.bottom, { paddingBottom: insets.bottom + spacing.lg }]}>
               {addScore ? <AddScore sessionId={addScore} /> : null}
+              {/* Send and the ways to share take each other's place with a fade. */}
+              <PaneFade of={sendPicked ? 'send' : 'share'}>
               {sendPicked ? (
                 // Someone ticked in the row: Send in the buttons' place, as on the Send sheet (Instagram never shows a dead Send).
                 <View style={[styles.sendBar, { minHeight: actionsH }]}>
@@ -696,6 +698,7 @@ export default function ShareSession() {
               />
               </View>
               )}
+              </PaneFade>
             </View>
           </View>
         </Screen>

@@ -264,6 +264,8 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
         {Array.from({ length: empty }, (_, i) => {
           const yours = canJoin && i === 0;
           const kept = i >= empty - savedSeats;
+          // By its place in the row: as someone takes one, the spots after it stay as they are.
+          const spot = `open-${seats.length + i}`;
           const seat = (
             <Reanimated.View entering={SEAT_IN} style={styles.seat}>
               <View style={styles.openRing}>
@@ -275,11 +277,11 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
           );
           // Your seat, its green +, joins as I'm in does (Dec 15 sweep loop, #4: it looked tappable and did nothing).
           return yours ? (
-            <Pressable key={`open-${i}`} accessibilityRole="button" accessibilityLabel="You? Open spot. Join this hit" disabled={busy} onPress={() => { void join(); }} style={({ pressed }) => [styles.seat, pressed && styles.pressed]}>
+            <Pressable key={spot} accessibilityRole="button" accessibilityLabel="You? Open spot. Join this hit" disabled={busy} onPress={() => { void join(); }} style={({ pressed }) => [styles.seat, pressed && styles.pressed]}>
               {seat}
             </Pressable>
           ) : (
-            <View key={`open-${i}`} accessible accessibilityLabel={kept ? 'Spot saved for an invited player' : 'Open spot'} style={styles.seat}>{seat}</View>
+            <View key={spot} accessible accessibilityLabel={kept ? 'Spot saved for an invited player' : 'Open spot'} style={styles.seat}>{seat}</View>
           );
         })}
       </View>
@@ -447,17 +449,17 @@ const styleDefinitions = StyleSheet.create({
   seatSub: { ...typography.small, lineHeight: 18, color: colors.textMuted, textAlign: 'center' },
   unnamed: { ...typography.small, color: colors.textMuted, marginTop: spacing.md },
   cta: { marginTop: 26 },
-  join: { height: 50, borderRadius: 12, ...buttonShape.curve, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
+  join: { height: 48, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
   joinBusy: { opacity: 0.6 },
-  joinText: { fontSize: 17, lineHeight: 22, ...font('600'), color: colors.bg },
+  joinText: { ...typography.bodyStrong, fontSize: buttonShape.label, color: colors.bg },
   ctaNote: { ...typography.small, lineHeight: 18, color: colors.textMuted, textAlign: 'center', marginTop: 10 },
   pair: { flexDirection: 'row', gap: spacing.sm, marginTop: 26 },
-  wide: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 50, borderRadius: 12, ...buttonShape.curve, borderWidth: 1 },
+  wide: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 48, borderRadius: buttonShape.radius, ...buttonShape.curve, borderWidth: 1 },
   openChat: { backgroundColor: colors.text, borderColor: colors.text },
-  openChatText: { fontSize: 17, lineHeight: 22, ...font('600'), color: colors.bg },
+  openChatText: { fontSize: buttonShape.label, lineHeight: 20, ...font('600'), color: colors.bg },
   secondary: { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
-  secondaryText: { fontSize: 17, lineHeight: 22, ...font('600'), color: colors.text },
+  secondaryText: { fontSize: buttonShape.label, lineHeight: 20, ...font('600'), color: colors.text },
   // Its words' own width; the chat takes the rest (as the card's foot, HitCard).
   quietButton: { flex: 0, flexGrow: 0, flexBasis: 'auto', paddingHorizontal: 20, backgroundColor: 'transparent', borderColor: 'transparent' },
-  quietText: { fontSize: 17, lineHeight: 22, ...font('600'), color: colors.danger },
+  quietText: { fontSize: buttonShape.label, lineHeight: 20, ...font('600'), color: colors.danger },
 });

@@ -476,7 +476,7 @@ const styleDefinitions = StyleSheet.create({
   flag: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', marginTop: 2 },
   flagText: { ...typography.smallStrong, color: colors.warning },
   // One width whichever it says, so nothing beside it moves.
-  copy: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minWidth: 104, gap: 4, minHeight: buttonShape.smallHeight, paddingHorizontal: 12, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surfaceAlt },
+  copy: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minWidth: 104, gap: 4, minHeight: buttonShape.smallHeight, paddingHorizontal: 12, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt },
   copyText: { ...typography.smallStrong, color: colors.text },
   numbers: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: spacing.lg, rowGap: spacing.sm, paddingLeft: AVATAR + spacing.md },
   num: { gap: 0 },

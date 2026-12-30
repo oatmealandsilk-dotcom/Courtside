@@ -12,7 +12,7 @@ import { cancelReply } from '@/lib/confirm';
 import { useRevealOnFocus } from '@/lib/keyboardScroll';
 import { Fold } from '@/components/ui/Fold';
 import { colors, spacing, typography, TextScale } from '@/theme';
-import { corner } from '@/theme/look';
+import { inputCorner } from '@/theme/look';
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 
@@ -141,7 +141,7 @@ const styleDefinitions = StyleSheet.create({
   // Open, the face stays level with the field's first line.
   faceOpen: { marginTop: (FIELD - 32) / 2 },
   column: { flex: 1, gap: spacing.sm },
-  field: { flexDirection: 'row', alignItems: 'flex-end', minHeight: FIELD, borderRadius: corner(FIELD / 2), backgroundColor: colors.surfaceAlt, paddingLeft: 14, paddingRight: 12 },
+  field: { flexDirection: 'row', alignItems: 'flex-end', minHeight: FIELD, borderRadius: inputCorner(FIELD / 2), backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, paddingLeft: 14, paddingRight: 12 },
   words: { flex: 1, gap: 6 },
   // No browser focus ring: the cursor is the only sign the box is live (as today's reply box).
   input: { minHeight: FIELD, paddingTop: 10, paddingBottom: 10, color: colors.text, fontSize: 15, lineHeight: 20, letterSpacing: -0.2, textAlignVertical: 'top', ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : {}) },

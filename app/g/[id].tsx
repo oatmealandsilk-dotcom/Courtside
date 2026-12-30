@@ -575,13 +575,13 @@ const styleDefinitions = StyleSheet.create({
   chip: { paddingHorizontal: 7, height: 20, borderRadius: radius.pill, backgroundColor: colors.brandDim, justifyContent: 'center' },
   chipText: { ...typography.caption, letterSpacing: 0.2, color: colors.brand },
   // Remove, Decline: plain words in a soft pill. Approve is the one green one.
-  pill: { paddingHorizontal: 12, height: 30, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
+  pill: { paddingHorizontal: 12, height: buttonShape.smallHeight, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   pillPressed: { opacity: PRESS_DIM },
   pillText: { ...typography.smallStrong, color: colors.text },
   pillYes: { backgroundColor: colors.text },
   pillYesText: { color: colors.bg },
   more: { padding: 4 },
-  // Edit, in the header: plain words in the brand colour.
-  edit: { paddingHorizontal: 12, height: buttonShape.smallHeight, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },
-  editText: { ...typography.smallStrong, color: colors.brand },
+  // Edit, in the header: the app's quiet compact button.
+  edit: { paddingHorizontal: 14, height: buttonShape.smallHeight, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
+  editText: { ...typography.smallStrong, color: colors.text },
 });

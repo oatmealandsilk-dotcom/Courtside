@@ -1421,8 +1421,8 @@ const styleDefinitions = StyleSheet.create({
   // The week's sentence ends in its time, a size down.
   timeAfterOn: { ...typography.small, color: colors.textMuted },
   sideOn: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  yesOn: { minWidth: 56, minHeight: 32, paddingHorizontal: spacing.md, alignItems: 'center', justifyContent: 'center', borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt },
-  yesOnText: { ...typography.bodyStrong, color: colors.text },
+  yesOn: { minWidth: 56, minHeight: buttonShape.smallHeight, paddingHorizontal: spacing.md, alignItems: 'center', justifyContent: 'center', borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt },
+  yesOnText: { ...typography.bodyStrong, fontSize: buttonShape.smallLabel, color: colors.text },
   older: { alignItems: 'center', paddingTop: spacing.lg },
   noOn: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   hidden: { opacity: 0 },

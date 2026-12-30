@@ -15,7 +15,7 @@ import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale } from '@/theme/textScale';
-import { colors, radius, spacing, typography } from '@/theme';
+import { buttonShape, colors, radius, spacing, typography } from '@/theme';
 
 /**
  * "Who did you bring?" (Dec 22, owner; migration 263). Affiliates only: the adults who joined CourtSide in the last 3
@@ -156,7 +156,7 @@ const styleDefinitions = StyleSheet.create({
   personWords: { flex: 1, minWidth: 0, gap: 1 },
   personName: { ...typography.bodyStrong, color: colors.text },
   personNote: { ...typography.small, color: colors.textMuted },
-  claim: { height: 32, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
+  claim: { height: buttonShape.smallHeight, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   claimDim: { opacity: 0.6 },
   claimText: { ...typography.smallStrong, color: colors.text },
   hidden: { opacity: 0 },

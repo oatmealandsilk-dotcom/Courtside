@@ -118,7 +118,7 @@ export default function PickGroup() {
   return (
     <DragSheet
       fitContent
-      contentHeight={contentH || undefined}
+      waitForFit contentHeight={contentH || undefined}
       closeSignal={closeSignal}
       onDismissed={done}
       peekFraction={0.62}
