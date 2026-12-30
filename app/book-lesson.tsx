@@ -156,7 +156,7 @@ function Booking({ coach, user, start, length, size: asked }: { coach: Coach; us
   return (
     <View style={styles.page}>
       <View style={styles.fill}>
-        <Screen title="Book a lesson" compactTitle bar={false} topGlow={150} scrollRef={scroller} onBack={() => goBack(`/coach/${coach.id}`)}>
+        <Screen title="Book a lesson" compactTitle bar={false} scrollRef={scroller} onBack={() => goBack(`/coach/${coach.id}`)}>
           <Band>
             <View style={styles.who}>
               <GlowFace><Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={60} /></GlowFace>
@@ -256,7 +256,7 @@ function Booked({ lesson: l, coach, me }: { lesson: Lesson; coach: User; me: Use
   const off = Array.isArray(lessons) && !!lessons.find((x) => x.id === l.id)?.cancelledBy;
   useEffect(() => { if (off && focused) done(); }, [off, focused]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <Screen title="You’re booked" compactTitle bar={false} topGlow={190} onBack={done}>
+    <Screen title="You’re booked" compactTitle bar={false} onBack={done}>
       <Band>
         <Reanimated.View entering={FadeInDown.duration(320)}>
           <BandHead title={`Lesson with ${first}`} />

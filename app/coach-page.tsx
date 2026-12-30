@@ -305,7 +305,7 @@ export default function CoachPageForm() {
   ) : null;
 
   return (
-    <Screen title="Your page" compactTitle onBack={() => goBack('/coach-studio')} scrollRef={scrollRef} onRefresh={refresh} topGlow={84}>
+    <Screen title="Your page" compactTitle onBack={() => goBack('/coach-studio')} scrollRef={scrollRef} onRefresh={refresh}>
       <View>
         {/* Who it is about, on the glow, and whether players see it. */}
         <Band>

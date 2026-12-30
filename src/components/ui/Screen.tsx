@@ -22,7 +22,6 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { LAYOUT, useResponsive } from '@/lib/useResponsive';
 import { Wash } from '@/components/Wash';
-import { CourtGlow, GLOW_BELOW } from '@/components/tennis/CourtGlow';
 import { PAGE_WASH, PageWashContext, type PageWashFrame } from './pageWash';
 import { useBarInset, useLiveBarSpace } from '@/features/navigation/barInset';
 // Where each page that names itself was left (see scrollMemory).
@@ -77,9 +76,6 @@ const BACK_WEB: ViewStyle | null = Platform.OS === 'web'
  * about 410 ms apart at their quickest.
  */
 const BACK_TWICE_MS = 350;
-
-/** How tall a page's header with a way back is, near enough for a glow that runs on behind it (topGlow). */
-const HEADER_ROOM = 62;
 
 /** A browser's tab title: one line, never broken mid-word (see titleSqueeze). */
 const TITLE_ONE_LINE = { whiteSpace: 'nowrap' } as object;
@@ -161,12 +157,6 @@ interface Props {
   onRefresh?: () => Promise<boolean | void> | boolean | void;
   /** The colour wash behind the top of the page. Every page carries it; pass false to go without. */
   wash?: boolean;
-  /**
-   * The Court glow (CourtGlow) behind the top of the page, for a page that opens on what matters now (the coach pages):
-   * how tall that part is under the header, in points. It starts at the very top, behind the header, and goes up with the
-   * page, so nothing cuts it in a straight line.
-   */
-  topGlow?: number;
   /**
    * Whether the phone's floating tab bar shows over this page. A page that
    * AppShell hides the bar on (its phoneOnlyHide list) passes false, so no
@@ -295,7 +285,6 @@ const ScreenBody = React.memo(function ScreenBody({
   quietScroll,
   onRefresh,
   wash = true,
-  topGlow = 0,
   bar = true,
   scrollsInside = false,
   bleedTop = false,
@@ -580,7 +569,6 @@ const ScreenBody = React.memo(function ScreenBody({
   const scrollY = useSharedValue(0);
   // A browser pays for every frame of this on the main thread, so there the wash simply stays put.
   const washStyle = useAnimatedStyle(() => (Platform.OS === 'web' ? {} : { transform: [{ translateY: -Math.max(0, scrollY.value - strip) }] }));
-  const glowStyle = useAnimatedStyle(() => ({ transform: [{ translateY: -Math.max(0, scrollY.value - strip) }] }));
   const list = useAnimatedRef<Reanimated.ScrollView>();
   // A finger is down; the line has been crossed; the fetch is running; a
   // move back past the strip is under way.
@@ -1030,11 +1018,6 @@ const ScreenBody = React.memo(function ScreenBody({
       onLayout={(e) => { avoiderFrame.current = e.nativeEvent.layout; }}
     >
       {wash ? <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, washStyle]}><Wash height={PAGE_WASH.height} strength={PAGE_WASH.strength} /></Reanimated.View> : null}
-      {topGlow ? (
-        <Reanimated.View pointerEvents="none" style={[styles.topGlow, { height: insets.top + HEADER_ROOM + topGlow + GLOW_BELOW }, glowStyle]}>
-          <View style={[styles.topGlowIn, isPhone ? null : { maxWidth: containerWidth }]}><CourtGlow bleed={0} above={0} below={0} /></View>
-        </Reanimated.View>
-      ) : null}
       {themeFade ? <FadeSpot store={themeFade} render={(layers) => layers.map((layer) => <PageCopy key={layer.key} op={layer.op} theme={layer.theme} washStyle={wash ? washStyle : null} />)} /> : null}
       {slim || fade ? null : headerWrapper ? headerWrapper(header) : header}
       {scroll ? (
@@ -1194,8 +1177,6 @@ const styleDefinitions = StyleSheet.create({
   updated: { position: 'absolute', alignSelf: 'center', top: 8, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 2 } },
   updatedText: { ...typography.smallStrong, color: colors.text },
   constrain: { width: '100%', alignSelf: 'center' },
-  topGlow: { position: 'absolute', top: 0, left: 0, right: 0, alignItems: 'center' },
-  topGlowIn: { flex: 1, width: '100%' },
   header: {
     flexDirection: 'row',
     alignItems: 'center',

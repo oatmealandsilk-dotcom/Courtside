@@ -78,7 +78,6 @@ export default function CoachStudio() {
       onBack={() => goBack('/coaches')}
       scrollRef={scrollRef}
       onRefresh={refresh}
-      topGlow={lessonSetup ? 215 : 110}
       right={currentUser ? (
         // Your own face: your page, as players see it.
         <Press accessibilityRole="link" accessibilityLabel="Your page, as players see it" onPress={() => router.push(`/coach/${coach.id}`)} hitSlop={6}>
