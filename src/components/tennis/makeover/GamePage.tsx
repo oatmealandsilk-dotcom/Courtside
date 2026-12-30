@@ -13,6 +13,7 @@ import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
 import { TextScale, useLargeText } from '@/theme/textScale';
 import { useMonthTones } from '@/components/tennis/month/tones';
+import { useToday } from '@/components/tennis/month/useDays';
 import { EDIT_PROFILE, EmptyAsk, Figure, GoalRows, MoreRows, Section, SessionLine, TournamentBlock, WaitingRows, WhoRow, go, useSessionWords } from './Parts';
 
 /**
@@ -25,12 +26,15 @@ export function GamePage({ user }: { user: User }) {
   useTheme();
   const { sessions } = useApp();
   const words = useSessionWords();
-  useEffect(() => { warmRecapAway(user.id, lastWeekStart()); }, [user.id]);
+  // Moves on at midnight with the page left open: the seven days, and what is in them, stayed on yesterday's (sweep Dec 30).
+  const today = useToday();
+  const now = useMemo(() => new Date(`${today}T12:00:00`), [today]);
+  useEffect(() => { warmRecapAway(user.id, lastWeekStart()); }, [user.id, today]);
   const level = levelWords(user.profile);
   const facts = playFacts(user.profile);
   const rec = recordOf(user);
   const matches = useMemo(() => lastMatches(sessions, user.id, 3), [sessions, user.id]);
-  const week = useMemo(() => thisWeek(sessions, user.id), [sessions, user.id]);
+  const week = useMemo(() => thisWeek(sessions, user.id, now), [sessions, user.id, now]);
   const large = useLargeText();
   return (
     <View>

@@ -127,7 +127,8 @@ export function cardSvg(p: Player, measure: Measure): string {
   for (const l of lines) { words.push(text(l, y, size, 600, '#fff', `letter-spacing="${-size * 0.03}"`)); y += line; }
   if (facts) words.push(text(cut(facts, 50, 500, measure), y - line + 82, 50, 500, '#fff'));
 
-  const initials = (name.split(/[^\p{L}\p{N}]+/u).filter(Boolean).slice(0, 2).map((w) => [...w][0]).join('') || '?').toUpperCase();
+  // (Hawaii's mark and its like count as letters to a computer: ʻIolani is I. The app's own rule, src/lib/format.ts.)
+  const initials = (name.replace(/[\u02b9-\u02bf]/g, '').split(/[^\p{L}\p{N}]+/u).filter(Boolean).slice(0, 2).map((w) => [...w][0]).join('') || '?').toUpperCase();
   const at = (r: number) => `x="${W / 2 - r}" y="${cy - r}" width="${2 * r}" height="${2 * r}"`;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
 <defs><clipPath id="face"><circle cx="${W / 2}" cy="${cy}" r="${FACE / 2}"/></clipPath>

@@ -6,13 +6,14 @@ import { goBack } from '@/lib/goBack';
 import { FoldList } from '@/components/ui/Fold';
 import { Avatar, Button, EmptyState, Screen } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
+import { StillComing } from '@/components/StillComing';
 import { useApp } from '@/store/AppContext';
 import { colors, spacing, typography } from '@/theme';
 
 /** Everyone you have muted, with a way to hear from them again. */
 export default function Muted() {
   const styles = useThemedStyles(styleDefinitions);
-  const { users, mutedIds, actions } = useApp();
+  const { users, mutedIds, restComing, actions } = useApp();
   const muted = mutedIds.map((id) => users.find((u) => u.id === id)).filter((u): u is NonNullable<typeof u> => Boolean(u));
   // One tap at a time: the row tapped goes, the next slides up under the finger, and a quick second tap took that one
   // too (sweep Dec 15). A tap within half a second of the last is let go.
@@ -27,8 +28,8 @@ export default function Muted() {
   return (
     <Screen title="Muted" compactTitle onBack={() => goBack()}>
       <Text style={styles.note}>Muted players stay followed; their posts just stop showing up for you. They aren’t told.</Text>
-      {/* Someone let go folds away and the rows under them glide up; the last one hands over to the note. */}
-      <FoldList items={muted} keyOf={(user) => user.id} empty={<EmptyState icon="volume-mute-outline" title="Nobody muted" body="Mute someone from the menu on one of their posts." />} render={(user) => (
+      {/* Someone let go folds away and the rows under them glide up; the last one hands over to the note. (Muted people whose names are still on their way, `restComing`, are not nobody.) */}
+      <FoldList items={muted} keyOf={(user) => user.id} empty={restComing && mutedIds.length ? <StillComing /> : <EmptyState icon="volume-mute-outline" title="Nobody muted" body="Mute someone from the menu on one of their posts." />} render={(user) => (
         <View style={styles.row}>
           {/* Their picture opens their profile (owner, Dec 19: "Anytime your click on someone's pfp it should take u to their profiel"). */}
           <FaceLink userId={user.id} name={user.name}><Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={44} /></FaceLink>

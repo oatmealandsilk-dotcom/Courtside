@@ -10,7 +10,8 @@ import { OPPONENT_MAX, flipRole, maxTagsFor, nameFor, nextRole, refusalWords, ro
 import { useMentionCandidates, type MentionCandidate } from '@/features/mentions/useMentionCandidates';
 import * as haptics from '@/lib/haptics';
 import { useRevealOnFocus } from '@/lib/keyboardScroll';
-import { useApp } from '@/store/AppContext';
+import { useApp, useReach } from '@/store/AppContext';
+import { byId } from '@/store/byId';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, lift, radius, spacing, typography } from '@/theme';
 
@@ -69,6 +70,7 @@ export function WhoYouPlayed({ kind, players, onPlayers, text, onText, search, s
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const { users, actions } = useApp();
+  useReach();
   const candidates = useMentionCandidates(suggested);
   const box = useRef<TextInput>(null);
   const block = useRef<View>(null);
@@ -81,7 +83,7 @@ export function WhoYouPlayed({ kind, players, onPlayers, text, onText, search, s
   const match = kind === 'match';
   const full = players.length >= maxTagsFor(kind);
   const picked = new Set(players.map((p) => p.id));
-  const userOf = (id: ID) => users.find((u) => u.id === id);
+  const userOf = (id: ID) => byId(users).get(id);
   // Accepted: their side is what they said yes to, so it is not switched here.
   const locked = useMemo(() => new Set(players.filter((p) => status[p.id] === 'accepted').map((p) => p.id)), [players, status]);
   const closedSet = useMemo(() => new Set([...closed, ...declined.map((d) => d.id)]), [closed, declined]);

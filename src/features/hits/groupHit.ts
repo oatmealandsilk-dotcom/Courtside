@@ -24,6 +24,14 @@ export const groupBars = (hit: HitRequest, me: ID | null | undefined, groups: Pi
 export const groupLine = (hit: HitRequest): string | null =>
   (!hit.forGroup ? null : hit.forGroup.name ? `Only ${hit.forGroup.name} can join` : 'Only their group can join');
 
-/** What to offer someone the group bars: its page, to join it first. Null: the group isn't named to you, so there is no way in to offer. */
-export const groupWayIn = (hit: HitRequest): { label: string; href: `/g/${string}` } | null =>
-  (hit.forGroup?.id ? { label: hit.forGroup.requested ? 'Asked to join' : 'Join group', href: `/g/${hit.forGroup.id}` } : null);
+/**
+ * What to offer someone the group bars: its page, to join it first. Null: the group isn't named to you, so there is no way
+ * in to offer. `asked`: the groups you have asked to join, once your groups are read (null before). They say it first, as
+ * what came with the hit is from before you asked, or took it back (sweep Dec 29: it still said "Join group").
+ */
+export const groupWayIn = (hit: HitRequest, asked: { id: ID }[] | null): { label: string; href: `/g/${string}` } | null => {
+  const g = hit.forGroup;
+  if (!g?.id) return null;
+  const waiting = asked ? asked.some((x) => x.id === g.id) : g.requested;
+  return { label: waiting ? 'Asked to join' : 'Join group', href: `/g/${g.id}` };
+};

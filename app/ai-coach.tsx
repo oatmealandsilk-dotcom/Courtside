@@ -20,7 +20,8 @@ import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { askAiCoach, fetchAiPlan, type AiCoachReply, type CoachOption } from '@/data/api';
 import { upcoming } from '@/components/tennis/PlayerCard';
 import { generatePlan } from '@/features/aiCoach/planGenerator';
-import { keepWeek, keptWeek, keptWeekNow } from '@/features/aiCoach/weekCache';
+import { keepWeek, keptWeek, keptWeekNow, thisMonday } from '@/features/aiCoach/weekCache';
+import { useToday } from '@/components/tennis/month/useDays';
 import { useAiCoachLive, useAiCoachOn } from '@/features/aiCoach/switch';
 import { useAiCoachConsent } from '@/features/aiCoach/consent';
 import { usePaidBooking } from '@/features/coaching/bookings';
@@ -41,6 +42,7 @@ import { forced } from '@/features/noBoxes/demoForce';
 import { useAiTodayLook } from '@/features/inspo/aitoday';
 import { AiToday, todayRows } from '@/features/inspo/CoachToday';
 import { withWebReach } from '@/components/WebHitSlop';
+import { cutWords } from '@/lib/cutWords';
 
 /** No boxes (features/noBoxes): the consent as a plain page of words at the left (same words), Agree one ink button. */
 const PLAIN = noBoxes(37);
@@ -307,9 +309,12 @@ function Train() {
   const whoopOn = integrations.some((i) => i.provider === 'whoop' && i.connected);
   const about = currentUser ? aboutYou(currentUser.profile, signal, whoopOn) : '';
   const planHash = currentUser ? planKey(currentUser.profile, signal) : '';
-  const standIn = useMemo(() => (currentUser ? generatePlan({ profile: currentUser.profile, health: shared }) : null), [currentUser, shared]);
+  // The page left open into a new week goes on to that week's plan: the day is looked at again at midnight and on coming back.
+  useToday();
+  const week = thisMonday();
+  const standIn = useMemo(() => (currentUser ? generatePlan({ profile: currentUser.profile, health: shared }) : null), [currentUser, shared, week]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The week the coach wrote: asked for once per profile, kept by the server for the week.
+  // The week the coach wrote: asked for once per profile and week, kept by the server for the week.
   // Asked again only when planKey changes, not every time a wearable number moves; the
   // request still carries today's numbers for when a week does get written.
   // The last week it wrote is kept on this phone (weekCache): the page opens on it at once, and the server is still
@@ -337,7 +342,7 @@ function Train() {
       }
     });
     return () => { on = false; asked.current = ''; };
-  }, [live, planHash]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [live, planHash, week]); // eslint-disable-line react-hooks/exhaustive-deps
   const plan = written ?? standIn;
   // The jump to the day (dayJump, above), once the page is there to scroll: opened cold from a link (?day=), the page
   // first draws its loading wheel, with no scroller, and the one try came and went before the week was in (Dec 15 sweep).
@@ -471,7 +476,7 @@ function Train() {
                   hitSlop={8}
                   style={styles.report}
                   onPress={() => confirmReport('answer', () => {
-                    afterReport(actions.reportUser('ai-coach', `ai-reply:${m.body.slice(0, 180)}`));
+                    afterReport(actions.reportUser('ai-coach', `ai-reply:${cutWords(m.body, 180)}`));
                   })}
                 >
                   {withWebReach(<Text style={styles.reportText}>Report</Text>, 8)}
@@ -523,7 +528,7 @@ function Train() {
                 hitSlop={8}
                 style={styles.report}
                 onPress={() => confirmReport('week', () => {
-                  afterReport(actions.reportUser('ai-coach', `ai-plan:${plan.headline.slice(0, 180)}`));
+                  afterReport(actions.reportUser('ai-coach', `ai-plan:${cutWords(plan.headline, 180)}`));
                 })}
               >
                 {withWebReach(<Text style={styles.reportText}>Report</Text>, 8)}

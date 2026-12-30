@@ -31,7 +31,7 @@ import { Fold, useFoldTogether } from '@/components/ui/Fold';
 import { HeightGlide } from '@/components/ui/HeightGlide';
 import { CourtHeader, CourtStrip, FlexibleRow, brandOn, FormRowE, GamePick, GroupsLine, HalfSwitch, HereHint, HourGrid, PillsE, StepperE, WeekRow, WhenHeading } from '@/components/hits/HitFormE';
 import { CourtTop, useCourtTop } from '@/components/hits/CourtTop';
-import { GAME_OPTIONS, JoinInstead, LINE_MS, Line, PickRow, PlayersRow, Row, WhenPanel, WhereList, levelOptions, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
+import { CourtClock, GAME_OPTIONS, JoinInstead, LINE_MS, Line, PickRow, PlayersRow, Row, WhenPanel, WhereList, levelOptions, type LineState, type WhereChoice } from '@/components/hits/HitForm1';
 import { anytimeOn, dayMoment, isAnytime } from '@/features/hits/anytime';
 import { HitNameField } from '@/components/hits/HitNameField';
 import { HIT_UP_MS, HitUp } from '@/components/hits/HitUp';
@@ -46,18 +46,20 @@ import { useFindable } from '@/features/people/findable';
 import { notKnownAdult } from '@/features/players/age';
 import { formatMiles, milesBetween } from '@/features/players/geo';
 import { clockWords, hitsWithinLine } from '@/features/players/openToHit';
-import { homeFor, placeFor } from '@/features/players/positions';
+import { homeFor, homeIsStandIn, placeFor } from '@/features/players/positions';
+import { useNoHomeLine } from '@/features/players/useNoHomeLine';
 import { nearestPlace } from '@/data/locations';
 import { useMyCity } from '@/features/players/useMyCity';
 import { confirm } from '@/lib/confirm';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { KeyboardScrollContext, useFormKeyboard } from '@/lib/keyboardScroll';
-import { useApp } from '@/store/AppContext';
+import { useApp, useReach } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale, colors, font, lift, radius, spacing, typography } from '@/theme';
-import { goBack } from '@/lib/goBack';
+import { goBack, useTabLeave } from '@/lib/goBack';
 import { useStillLoading } from '@/lib/useStillLoading';
+import { cutWords } from '@/lib/cutWords';
 
 const HOURS = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21];
 /**
@@ -123,6 +125,7 @@ const YOUR_COURT_MILES = 30;
 export default function NewHit() {
   const styles = useThemedStyles(styleDefinitions);
   const { currentUser, detectedCoords, users, openness, feedGroups, feedGroupsOn, lastSeen, hitRequests, followedCourts, conversations, currentUserId, blockedIds, followEdges, actions } = useApp();
+  useReach();
   const { findable } = useFindable();
   const [closeSignal, setCloseSignal] = useState(0);
   // Dec 16 (owner: "the scheudl to hit page needs to loook alot better"): new layouts of the same form, behind
@@ -263,7 +266,7 @@ export default function NewHit() {
     const name = params.courtName?.trim();
     const lat = Number(params.lat); const lng = Number(params.lng);
     if (!name || !params.lat || !params.lng || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-    return { ...(isMapCourtId(params.courtId) ? { id: params.courtId } : {}), name: name.slice(0, 120), lat, lng };
+    return { ...(isMapCourtId(params.courtId) ? { id: params.courtId } : {}), name: cutWords(name, 120), lat, lng };
   });
   const [typed, setTyped] = useState('');
   const [courts, setCourts] = useState<Court[]>([]);
@@ -274,6 +277,11 @@ export default function NewHit() {
   const forFriends = !!currentUser && notKnownAdult(currentUser);
   const { town, city: myCityAt, pending: townPending } = useMyCity(currentUser);
   const home = useMemo(() => (currentUser && !(townPending && !detectedCoords) ? homeFor(currentUser, detectedCoords, town) : null), [currentUser, detectedCoords, town, townPending]);
+  // Where the courts are listed and measured from: never a stand-in for a town that isn't known (homeIsStandIn). Then no court
+  // is filled in and none is called near; the sheet says what to do (`lost`) and the search finds courts by name anywhere.
+  const standIn = !!currentUser && homeIsStandIn(currentUser, detectedCoords, town);
+  const from = standIn ? null : home;
+  const lost = useNoHomeLine(currentUser, !!home && standIn);
   // "Flexible" (no court yet): offered only when where you are is really known (this phone's spot, the
   // spot you last shared, or your profile's town), never the guess the courts list falls back on,
   // so the hit is never put in a city you aren't in. The town it says it is near is the one beside that
@@ -294,18 +302,18 @@ export default function NewHit() {
   }, [currentUser, detectedCoords, mySeen, myCityAt]);
   // Members-only and private courts are never suggested for a hit (a search by name still finds them).
   useEffect(() => {
-    if (!home) return undefined;
+    if (!from) { setCourts((had) => (had.length ? [] : had)); setCourtsState('loading'); return undefined; }
     let on = true;
-    fetchCourts(home).then((list) => { if (on) { setCourts(list.filter((c) => !isClosedCourt(c))); setCourtsState('ready'); } }).catch(() => { if (on) { setCourts([]); setCourtsState('failed'); } });
+    fetchCourts(from).then((list) => { if (on) { setCourts(list.filter((c) => !isClosedCourt(c))); setCourtsState('ready'); } }).catch(() => { if (on) { setCourts([]); setCourtsState('failed'); } });
     return () => { on = false; };
-  }, [home]);
+  }, [from]);
   // Asking one player who'd rather hit nearer than you are (migration 120): the same friendly line as their card, where you pick the court.
   const farLine = useMemo(() => {
     const them = asked.length === 1 ? asked[0] : null;
     const spot = them ? lastSeen[them.id] : undefined;
-    if (!them || !spot || !home) return null;
-    return hitsWithinLine(them, milesBetween(home, spot), spot.city || them.location);
-  }, [asked, lastSeen, home]);
+    if (!them || !spot || !from) return null;
+    return hitsWithinLine(them, milesBetween(from, spot), spot.city || them.location);
+  }, [asked, lastSeen, from]);
   const rating = currentUser?.profile.rating;
   const [level, setLevel] = useState<'any' | 'mine'>(rating ? 'mine' : 'any');
   // The rating may arrive a moment after the sheet: default to your level once it does.
@@ -319,7 +327,7 @@ export default function NewHit() {
   // Doubles needs three more (look E: also when it comes in from the court card's quick step, ?format=doubles).
   const [spots, setSpots] = useState((look === 'E' || look === '1') && params.format === 'doubles' ? 3 : 1);
   // A rematch's note says the last score ("Rematch? Last time 6–4 3–6 10–7").
-  const [note, setNote] = useState(() => (params.note ?? '').slice(0, 280));
+  const [note, setNote] = useState(() => cutWords(params.note ?? '', 280));
   // What they call it ("Open doubles"), said first on its card. Never needed.
   const [hitTitle, setHitTitle] = useState('');
   const [error, setError] = useState('');
@@ -378,6 +386,8 @@ export default function NewHit() {
     if (!ready || !where || posting.current || scheduled) return;
     // Out of the picked group since (or it was deleted): never put up for everyone instead.
     if (groupOnlyId && !groupOnly) { setError('You’re not in that group anymore. Pick who can join again.'); return; }
+    // It goes up as it is now: until the answer the form takes no more words or taps, which closed with it, unsaid (sweep Dec 30).
+    Keyboard.dismiss();
     setSaving(true);
     setError('');
     const going = (async () => {
@@ -502,14 +512,16 @@ export default function NewHit() {
   const pickFormat = (f: HitRequest['format'] | undefined) => { if (!f || f === format) return; haptics.untap(); setFormat(f); if (!countSet.current) setSpots(f === 'doubles' ? 3 : 1); };
   // Closing with a name or a note written, or people picked to invite, asks before it is thrown away (as Ask the room does).
   // Nothing of yours in it, already posting or up, it closes at once.
-  const mayClose = (): boolean => {
-    const written = !!hitTitle.trim() || note.trim() !== (params.note ?? '').slice(0, 280).trim() || picked.some((id) => !askedIds.includes(id));
+  const mayClose = (then: () => void = () => setCloseSignal((n) => n + 1)): boolean => {
+    const written = !!hitTitle.trim() || note.trim() !== cutWords(params.note ?? '', 280).trim() || picked.some((id) => !askedIds.includes(id));
     if (!written || saving || scheduled || posted.current || posting.current) return true;
-    confirm({ title: 'Discard this hit?', message: 'It hasn’t been scheduled yet, so what you’ve filled in will be lost.', confirmLabel: 'Discard', cancelLabel: 'Keep editing', destructive: true, onConfirm: () => setCloseSignal((n) => n + 1) });
+    confirm({ title: 'Discard this hit?', message: 'It hasn’t been scheduled yet, so what you’ve filled in will be lost.', confirmLabel: 'Discard', cancelLabel: 'Keep editing', destructive: true, onConfirm: then });
     return false;
   };
   const guard = useRef(mayClose);
   guard.current = mayClose;
+  // A click on a tab in the side menu (a computer) asks the same, and Discard goes on to that tab (useTabLeave).
+  useTabLeave((go) => !guard.current(go));
   const askClose = () => { if (guard.current()) setCloseSignal((n) => n + 1); };
   const pickLevel = (v: 'any' | 'mine' | undefined) => { if (v && v !== level) { haptics.untap(); setLevel(v); } };
   const nudge = (by: 1 | -1) => { haptics.untap(); countSet.current = true; setSpots((n) => Math.min(MAX_SPOTS, Math.max(1, n + by))); };
@@ -538,7 +550,7 @@ export default function NewHit() {
   const dayStrip = <ChipStrip soft reveal label="Day" value={day} onChange={pickDay} options={dayOptions} />;
   const timeStrip = <ChipStrip soft reveal label="Start time" value={hour} onChange={pickHour} options={hours.map((h) => ({ value: h, label: timeLabel(h, half) }))} />;
   const gameChips = <Chips soft fill label="Game" value={format} onChange={pickFormat} options={[{ value: 'singles', label: 'Singles' }, { value: 'doubles', label: 'Doubles' }, { value: 'hit', label: 'Just hitting' }]} />;
-  const courtPicker = <CourtSearch home={home} nearby={courts} nearbyState={courtsState} chosen={place} onChoose={(c) => { setPlace(c); if (c && look === 'B') setOpenRow(null); }} typed={typed} onType={(t) => { setTyped(t); setPlace(null); }} flexible={flexible} />;
+  const courtPicker = <CourtSearch home={home} lost={lost} nearby={courts} nearbyState={courtsState} chosen={place} onChoose={(c) => { setPlace(c); if (c && look === 'B') setOpenRow(null); }} typed={typed} onType={(t) => { setTyped(t); setPlace(null); }} flexible={flexible} />;
   const levelChips = <Chips soft label="Level" value={level} onChange={pickLevel} options={[{ value: 'mine', label: rating ? `Around ${rating.toFixed(1)}` : 'My level' }, { value: 'any', label: 'Any' }]} />;
   const stepper = (
     <View style={styles.stepper}>
@@ -557,7 +569,7 @@ export default function NewHit() {
       {groupCount && audience !== 'save_spot' ? <GroupsCard on={withGroups} onChange={setWithGroups} count={groupCount} /> : null}
     </Section>
   ) : null;
-  const noteField = <Field soft value={note} onChangeText={(v) => setNote(v.slice(0, 280))} placeholder="Add a note (optional)" multiline minHeight={56} />;
+  const noteField = <Field soft value={note} onChangeText={(v) => setNote(cutWords(v, 280))} placeholder="Add a note (optional)" multiline minHeight={56} />;
   // A: the rarely changed choices folded into one row. Open from the start when something there needs a look
   // (an invite to tick, a note already written).
   const [moreOpen, setMoreOpen] = useState(() => inviting || !!(params.note ?? '').trim());
@@ -657,7 +669,7 @@ export default function NewHit() {
   const [followWaitOver, setFollowWaitOver] = useState(false);
   useEffect(() => { if (look !== '1') return undefined; const t = setTimeout(() => setFollowWaitOver(true), 1200); return () => clearTimeout(t); }, [look]);
   const whereSet = useRef(!!place);
-  const nearHome = useCallback((p: { lat?: number; lng?: number }) => typeof p.lat !== 'number' || typeof p.lng !== 'number' || !home || milesBetween(home, { lat: p.lat, lng: p.lng }) <= YOUR_COURT_MILES, [home]);
+  const nearHome = useCallback((p: { lat?: number; lng?: number }) => typeof p.lat !== 'number' || typeof p.lng !== 'number' || !from || milesBetween(from, { lat: p.lat, lng: p.lng }) <= YOUR_COURT_MILES, [from]);
   const yourCourts = useMemo(() => {
     if (look !== '1') return [] as HitRequest['place'][];
     const out: HitRequest['place'][] = [];
@@ -674,12 +686,13 @@ export default function NewHit() {
     if (followedCourts === null && !followWaitOver) return;
     if (yourCourts[0]) { whereSet.current = true; setPlace(yourCourts[0]); return; }
     if (courtsState === 'loading') return;
-    const near = courtRows(courts, home)[0];
+    // (Only ever round where you really are: with your town not known no courts are loaded, so none is picked for you.)
+    const near = courtRows(courts, from)[0];
     if (!near) return;
     whereSet.current = true;
     setPlace({ id: near.c.id, name: labelOf(near.c), lat: near.c.lat, lng: near.c.lng });
     setGuessWhere(!returning);
-  }, [look, memory, last1, followedCourts, followWaitOver, yourCourts, courtsState, courts, home, place, flexible, nearHome, returning]);
+  }, [look, memory, last1, followedCourts, followWaitOver, yourCourts, courtsState, courts, from, place, flexible, nearHome, returning]);
   // A line about to fold or unfold (or an answer that adds or takes a row): the sheet moves with it.
   useLayoutEffect(() => {
     const t = tall.current;
@@ -794,8 +807,8 @@ export default function NewHit() {
     const nearestRows = (() => { let unnamed = 0; return courtRows(courts, home).filter(({ c }) => (c.name === 'Tennis courts' ? ++unnamed <= 2 : true)).slice(0, 3); })();
     const nearestId = nearestRows[0]?.c.id;
     const courtOf = (id?: string) => (id ? courts.find((c) => c.id === id) : undefined);
-    const milesTo = (p: HitRequest['place']) => (typeof p.lat === 'number' && typeof p.lng === 'number' && home ? milesBetween(home, { lat: p.lat, lng: p.lng }) : null);
-    const tagOf = (p: HitRequest['place']) => (isYours(p) ? 'Your court' : p.id && p.id === nearestId ? (guessWhere && keyOf(p) === (place ? keyOf(place) : '') ? 'The nearest court' : 'Nearest') : null);
+    const milesTo = (p: HitRequest['place']) => (typeof p.lat === 'number' && typeof p.lng === 'number' && from ? milesBetween(from, { lat: p.lat, lng: p.lng }) : null);
+    const tagOf = (p: HitRequest['place']) => (isYours(p) ? 'Your court' : from && p.id && p.id === nearestId ? (guessWhere && keyOf(p) === (place ? keyOf(place) : '') ? 'The nearest court' : 'Nearest') : null);
     const metaOf = (p: HitRequest['place'], withCount: boolean) => {
       if (p.flexible) return FLEXIBLE_LINE;
       if (typeof p.lat !== 'number') return 'The place you typed';
@@ -818,7 +831,7 @@ export default function NewHit() {
       setGuessWhere(false);
       fold();
     };
-    const whereTitle = place ? (place.flexible ? FLEXIBLE_TITLE : place.name) : courtsState === 'loading' && !followWaitOver ? 'Finding courts near you…' : 'Choose where to play';
+    const whereTitle = place ? (place.flexible ? FLEXIBLE_TITLE : place.name) : courtsState === 'loading' && !followWaitOver && !lost ? 'Finding courts near you…' : 'Choose where to play';
 
     // The game and level.
     const levelRange1 = rating ? levelText({ levelMin: Math.max(1, rating - stepFor), levelMax: Math.min(16.5, rating + stepFor) }, currentUser?.profile.skillSystem).replace('–', ' to ') : undefined;
@@ -854,7 +867,7 @@ export default function NewHit() {
       <DragSheet closeSignal={closeSignal} beforeClose={() => guard.current()} onDismissed={done} peekFraction={0.9} slideOpen waitForFit refitAfterKeyboard followRef={follow} onSettled={() => { tall.current.landed = true; }}
         contentHeight={filled && formH && footH ? formH + footH : undefined}
         coverHeader header={<CourtTop title={title} place={place} scroll={court.scroll} tall={court.tall} onClose={askClose} />}>
-        <View style={styles.body}>
+        <View style={styles.body} pointerEvents={saving ? 'none' : 'auto'}>
           {scroller(filled ? (
             <>
               <HitNameField value={hitTitle} onChange={setHitTitle} onFocus={() => setOpenLine(null)} />
@@ -863,10 +876,11 @@ export default function NewHit() {
                   title={whenTitle.replace(' at ', ', ')} nudged={nudged === 'when'}>
                   <WhenPanel days={dayItems} day={Math.max(0, day - dayOffset)} onDay={onDay} times={timeItems} time={Math.max(0, times1.indexOf(mins))} onTime={onTime} timeMin={timeMin} anytime={anytime} onAnytime={onAnytime} />
                 </Line>
+                <CourtClock startsAt={start.toISOString()} place={place} />
                 <Line name="Where" state={lineState('where')} together={together} onToggle={() => toggle('where')} onLayout={placed('where')}
-                  title={whereTitle} nudged={nudged === 'where'}>
+                  title={whereTitle} hint={place ? null : lost} nudged={nudged === 'where'}>
                   {farLine ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowHint}>{farLine}</Text> : null}
-                  <CourtSearch pillOnly pillOnSurface focusSignal={findCourt} home={home} nearby={courts} nearbyState={courtsState} chosen={null}
+                  <CourtSearch pillOnly pillOnSurface focusSignal={findCourt} home={home} lost={lost} nearby={courts} nearbyState={courtsState} chosen={null}
                     onChoose={pickWhere} typed={typed} onType={setTyped} flexible={flexible} />
                   {typed.trim() ? null : <WhereList rows={whereRows} chosen={place ? keyOf(place) : null} onPick={pickWhere} />}
                 </Line>
@@ -878,7 +892,7 @@ export default function NewHit() {
                 <PickRow label="Who can join" options={whoOptions(forFriends, joinGroups)} value={whoValue(audience, groupOnlyId)} onChange={(v) => { const g = groupOfWho(v); if (g) pickGroupOnly(g); else pickAudience(v as HitAudience); }} state={lineState('who')} together={together} onToggle={() => toggle('who')} onLayout={placed('who')} />
                 <RepeatRow value={repeats} start={start} onChange={(v) => { haptics.untap(); setRepeats(v); }} state={lineState('repeat')} together={together} onToggle={() => toggle('repeat')} onLayout={placed('repeat')} />
                 <Row label="Note" value={openLine === 'note' ? 'Done' : note.trim() || 'Add'} state={lineState('note')} together={together} onToggle={() => (openLine === 'note' ? fold() : toggle('note'))} onLayout={placed('note')}>
-                  <Field inputRef={noteRef} value={note} onChangeText={(v) => setNote(v.slice(0, 280))} maxLength={280} accessibilityLabel="Note" placeholder="Pace, match play, who brings balls" multiline minHeight={76} />
+                  <Field inputRef={noteRef} value={note} onChangeText={(v) => setNote(cutWords(v, 280))} maxLength={280} accessibilityLabel="Note" placeholder="Pace, match play, who brings balls" multiline minHeight={76} />
                 </Row>
                 <InviteFaces picked={picked} onPicked={pickFaces} first={askedIds} today={day === 0} only={groupOnlyIds} nudged={nudged === 'invite'} onSeeAll={() => { Keyboard.dismiss(); setInvitePage(true); }} />
                 {inviting && groupCount && audience !== 'save_spot' ? <GroupsLine tint={colors.text} on={withGroups} onChange={setWithGroups} count={groupCount} /> : null}
@@ -934,7 +948,7 @@ export default function NewHit() {
     const whenHead = `${dayWordE} at ${timeLabel(hour, half)}`;
     // The court as the list knows it (its count, lights, surface), and how far it is.
     const chosenCourt = place?.id ? courts.find((c) => c.id === place.id) : undefined;
-    const milesAway = spotE && home ? milesBetween(home, spotE) : null;
+    const milesAway = spotE && from ? milesBetween(from, spotE) : null;
     // The nearest four, as Where's list has them (at most two unnamed "Tennis courts").
     let unnamed = 0;
     const nearest = courtRows(courts, home).filter(({ c }) => (c.name === 'Tennis courts' ? ++unnamed <= 2 : true)).slice(0, 4);
@@ -956,7 +970,7 @@ export default function NewHit() {
     return (
       <DragSheet closeSignal={closeSignal} beforeClose={() => guard.current()} onDismissed={done} peekFraction={0.86} slideOpen
         header={<SheetTitle title={title} onClose={askClose} />}>
-        <View style={styles.body}>
+        <View style={styles.body} pointerEvents={saving ? 'none' : 'auto'}>
           {/* First, so the page covers it: where a phone draws the court maps (a browser needs nothing here). */}
           <CourtMapSnapshots />
           {scroller(
@@ -973,7 +987,7 @@ export default function NewHit() {
                     {farLine ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowHint}>{farLine}</Text> : null}
                     {place ? null : (
                       <>
-                        <CourtSearch pillOnly={strip} focusSignal={findCourt} home={home} nearby={courts} nearbyState={courtsState} chosen={null} onChoose={(c) => { if (c) haptics.untap(); setPlace(c); }} typed={typed} onType={(t) => { setTyped(t); setPlace(null); }} flexible={flexible} />
+                        <CourtSearch pillOnly={strip} focusSignal={findCourt} home={home} lost={lost} nearby={courts} nearbyState={courtsState} chosen={null} onChoose={(c) => { if (c) haptics.untap(); setPlace(c); }} typed={typed} onType={(t) => { setTyped(t); setPlace(null); }} flexible={flexible} />
                         {strip && !typing ? <CourtStrip rows={nearest} onPick={chooseCourt} /> : null}
                         {/* Flexible, always in view under the courts (the search's own list has it while the courts aren't in). */}
                         {strip && !typing && flexible ? <FlexibleRow onPress={() => { haptics.untap(); Keyboard.dismiss(); setPlace(flexiblePlace(flexible.near, flexible.hint)); }} /> : null}
@@ -1027,7 +1041,7 @@ export default function NewHit() {
                   ) : null}
                   {noteOpen || note.trim() ? (
                     <View style={[styles.eNote, styles.rule]}>
-                      <Field well inputRef={noteRef} value={note} onChangeText={(v) => setNote(v.slice(0, 280))} maxLength={280} accessibilityLabel="Note" placeholder="Pace, match play, who brings balls" multiline minHeight={72} />
+                      <Field well inputRef={noteRef} value={note} onChangeText={(v) => setNote(cutWords(v, 280))} maxLength={280} accessibilityLabel="Note" placeholder="Pace, match play, who brings balls" multiline minHeight={72} />
                     </View>
                   ) : (
                     <FormRowE label="Add a note" hint="Pace, match play, who brings balls" a11y="Add a note"
@@ -1055,7 +1069,7 @@ export default function NewHit() {
     return (
       <DragSheet closeSignal={closeSignal} beforeClose={() => guard.current()} onDismissed={done} peekFraction={0.86} slideOpen
         header={<SheetTitle title={title} line={summary} lines={2} onClose={askClose} />}>
-        <View style={styles.body}>
+        <View style={styles.body} pointerEvents={saving ? 'none' : 'auto'}>
           {scroller(
             <>
               <Section title="Where" hint={farLine ?? undefined}>{courtPicker}</Section>
@@ -1125,7 +1139,7 @@ export default function NewHit() {
     return (
       <DragSheet closeSignal={closeSignal} beforeClose={() => guard.current()} onDismissed={done} peekFraction={0.86} slideOpen
         header={<SheetTitle title={title} onClose={askClose} />}>
-        <View style={styles.body}>
+        <View style={styles.body} pointerEvents={saving ? 'none' : 'auto'}>
           {scroller(
             <>
               {/* The hit as players will see it in Open hits, live as you choose. */}
@@ -1161,7 +1175,7 @@ export default function NewHit() {
   return (
     <DragSheet closeSignal={closeSignal} beforeClose={() => guard.current()} onDismissed={done} peekFraction={0.86} slideOpen
       header={<SheetTitle title={asked.length ? (params.rematch === '1' && asked.length === 1 ? `Rematch with ${askedNames}?` : chatName ? `Hit with ${askedNames}` : `Ask ${askedNames} to hit`) : 'Schedule a hit'} line={summary} lines={2} onClose={askClose} />}>
-      <View style={styles.body}>
+      <View style={styles.body} pointerEvents={saving ? 'none' : 'auto'}>
         <KeyboardScrollContext.Provider value={keyboard.reveal}>
         <ScrollView ref={keyboard.scroller} style={styles.scroll} contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled" scrollEventThrottle={32}
           onScroll={(e) => { const s = e.nativeEvent.contentOffset.y > 2; if (s !== scrolled) setScrolled(s); }}
@@ -1179,7 +1193,7 @@ export default function NewHit() {
           </Section>
 
           <Section strong title="Where" hint={farLine ?? undefined}>
-            <CourtSearch home={home} nearby={courts} nearbyState={courtsState} chosen={place} onChoose={setPlace} typed={typed} onType={(t) => { setTyped(t); setPlace(null); }} flexible={flexible} />
+            <CourtSearch home={home} lost={lost} nearby={courts} nearbyState={courtsState} chosen={place} onChoose={setPlace} typed={typed} onType={(t) => { setTyped(t); setPlace(null); }} flexible={flexible} />
           </Section>
 
           <Section strong title="Game">
@@ -1219,7 +1233,7 @@ export default function NewHit() {
             </Section>
           ) : null}
 
-          <Field soft value={note} onChangeText={(v) => setNote(v.slice(0, 280))} placeholder="Anything else? (optional)" multiline minHeight={56} />
+          <Field soft value={note} onChangeText={(v) => setNote(cutWords(v, 280))} placeholder="Anything else? (optional)" multiline minHeight={56} />
         </ScrollView>
         </KeyboardScrollContext.Provider>
         <View pointerEvents="none" style={[styles.topRule, scrolled && styles.topRuleOn]} />

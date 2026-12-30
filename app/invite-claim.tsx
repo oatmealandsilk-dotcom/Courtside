@@ -57,7 +57,9 @@ export default function InviteClaim() {
     showToast(out === 'limit'
       ? { title: 'That’s a lot of claims for one day', body: 'Try again tomorrow.', icon: 'time-outline' }
       : out === 'gone'
-        ? { title: `${name} can’t be claimed anymore`, body: 'Someone is already saved as who invited them.', icon: 'information-circle-outline' }
+        // The server says 'gone' for all of these (an inviter saved meanwhile, a private or closed account, more than 3 days
+        // here) and not which, so the words are true of each (sweep Dec 30).
+        ? { title: `${name} can’t be claimed anymore`, body: 'They may have an inviter already, or their account isn’t open to claims.', icon: 'information-circle-outline' }
         : out === 'not-affiliate'
           ? { title: 'Only affiliates can claim players', icon: 'lock-closed-outline' }
           : out === 'declined' || out === 'already'

@@ -4,8 +4,10 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { TileCover } from '@/components/TileCover';
 import { ShadeGradient } from '@/components/ui/ShadeGradient';
+import type { MediaCrop } from '@/data/types';
 import type { DayLook } from '@/features/players/month/month';
 import type { KeyMark } from '@/features/players/month/words';
+import { cropLayer } from '@/lib/crop';
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font } from '@/theme';
@@ -24,6 +26,8 @@ export interface DayView {
   look?: DayLook;
   /** That day's photo, small. */
   photo?: string;
+  /** It is a clip's, cut like this: that part of it, so not PHOTO_SPOT's. */
+  crop?: MediaCrop;
   /** Something waits for you on it. */
   dot: boolean;
   today: boolean;
@@ -71,7 +75,7 @@ export const DayCell = React.memo(function DayCell({ view: v, chosen, tones, tuc
       )}
       {photo ? (
         <View style={[styles.photo, ring ? [styles.photoInRing, { borderColor: colors.bg }] : null]}>
-          <TileCover accessibilityIgnoresInvertColors uri={photo} contentFit="cover" contentPosition={PHOTO_SPOT} recyclingKey={photo} cachePolicy="memory-disk" onError={() => setFailed(photo)} style={StyleSheet.absoluteFill} />
+          <TileCover accessibilityIgnoresInvertColors uri={photo} contentFit="cover" contentPosition={v.crop ? 'center' : PHOTO_SPOT} recyclingKey={photo} cachePolicy="memory-disk" onError={() => setFailed(photo)} style={cropLayer(v.crop, 1)} />
           {v.today ? (
             <>
               <ShadeGradient colors={tones.shade} locations={[0.35, 0.75]} style={StyleSheet.absoluteFill} />

@@ -6,6 +6,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar } from '@/components/ui/Avatar';
 import { upcoming } from '@/components/tennis/PlayerCard';
 import type { DetectedActivity, PracticeSession, SessionTag, User } from '@/data/types';
+import { askRemoveSession } from '@/features/activity/autoPostsGo';
 import { KIND_LABEL } from '@/features/activity/format';
 import { canScore } from '@/features/activity/score';
 import { firstName, peopleWords } from '@/features/activity/sessionTags';
@@ -19,7 +20,6 @@ import { shortDate, shortLength, tournamentName } from '@/features/players/tenni
 import { lostOf } from '@/features/practice/stats';
 import { wrappedYear } from '@/features/wrapped/yearInTennis';
 import { evaluateAchievements } from '@/lib/badges';
-import { confirm } from '@/lib/confirm';
 import { useApp } from '@/store/AppContext';
 import { PRESS_DIM } from '@/theme/press';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
@@ -165,7 +165,7 @@ export function ResultTag({ s }: { s: PracticeSession }) {
 export function SessionLine({ s, words, first = false, showTag = true }: { s: PracticeSession; words: ReturnType<ReturnType<typeof useSessionWords>>; first?: boolean; showTag?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const { actions } = useApp();
-  const remove = () => confirm({ title: 'Remove this session?', message: 'It comes off your streak and totals.', confirmLabel: 'Remove', destructive: true, onConfirm: () => actions.deleteSession(s.id) });
+  const remove = () => askRemoveSession(s, () => actions.deleteSession(s.id));
   const sub = [words.score, words.line].filter(Boolean).join(' · ');
   const when = whenWord(s.day);
   return (

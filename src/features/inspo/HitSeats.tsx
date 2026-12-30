@@ -17,7 +17,8 @@ import { canEditHit } from '@/features/hits/editHit';
 import { canLeaveHit, useLeaveHit } from '@/features/hits/useLeaveHit';
 import { FLEXIBLE_COURT, FLEXIBLE_LINE, isFlexibleHit } from '@/features/hits/flexible';
 import { dayMoment } from '@/features/hits/anytime';
-import { FORMAT_LABEL, daysAhead, hitWhen, levelText } from '@/features/hits/format';
+import { hitWhenHere } from '@/features/hits/courtClock';
+import { FORMAT_LABEL, daysAhead, levelText } from '@/features/hits/format';
 import { InvitePlayersPage } from '@/features/hits/InvitePlayers';
 import { RepeatLine } from '@/features/hits/RepeatLine';
 import { confirmCallOff } from '@/features/hits/repeat';
@@ -67,7 +68,7 @@ const NOBODY: ID[] = [];
  */
 export function HitSeats({ hit }: { hit: HitRequest }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { users, conversations, currentUserId, currentUser, actions, blockedIds, blockedMeIds, feedGroups } = useApp();
+  const { users, conversations, currentUserId, currentUser, actions, blockedIds, blockedMeIds, feedGroups, feedGroupsAsked, feedGroupsOn } = useApp();
   const [busy, setBusy] = useState(false);
   const author = users.find((u) => u.id === hit.authorId);
   const posterFirst = author?.name.split(' ')[0] ?? 'The poster';
@@ -89,7 +90,7 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
   const onlyGroup = groupLine(hit);
   const barred = groupBars(hit, currentUserId, feedGroups);
   const played = hitPlayed(hit);
-  const wayIn = barred && !full && !played ? groupWayIn(hit) : null;
+  const wayIn = barred && !full && !played ? groupWayIn(hit, feedGroupsOn ? feedGroupsAsked : null) : null;
   const canJoin = !mine && !inIt && !full && !barred && !played;
   const unnamed = Math.max(0, total - joined.length);
   const open = isHitOpen(hit);
@@ -222,7 +223,7 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
       </View>
 
       {hit.title ? <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={[styles.when, quiet && styles.whenQuiet]}>{hit.title}</Text> : null}
-      <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={[styles.when, !!hit.title && styles.whenUnder, quiet && styles.whenQuiet]}>{hitWhen(hit.startsAt)}</Text>
+      <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={[styles.when, !!hit.title && styles.whenUnder, quiet && styles.whenQuiet]}>{hitWhenHere(hit)}</Text>
       <RepeatLine hit={hit} />
 
       {/* The court, with its small map; a tap opens its page. Your flexible hit: Set court where the map would be.

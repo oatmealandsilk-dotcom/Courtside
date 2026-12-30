@@ -19,7 +19,7 @@ import { PhotoPlace } from '@/features/compose/SessionPhotoTop';
 import { autoPostPhotoPage, sayNeedsWords, takePicked } from '@/features/posts/addPhotos';
 import { hasMedia, hasMoreThanMedia, type PostMediaChange } from '@/features/posts/postMedia';
 import { confirm } from '@/lib/confirm';
-import { goBack } from '@/lib/goBack';
+import { AskBeforeLeaving, goBack } from '@/lib/goBack';
 import { holdLightStatusBar } from '@/lib/statusBarStyle';
 import { wayOn } from '@/lib/wayOn';
 import { show as showToast } from '@/lib/toast';
@@ -74,6 +74,10 @@ export default function PostPhotos() {
   // Once: a quick second tap on Save would save twice, or land on the page under this one and close that too.
   const left = useRef(false);
   const leave = () => { if (left.current) return; left.current = true; goBack(); catchSecondTap(); };
+  // Photos added, taken off, moved or cropped, and not saved: Back asks first, whichever way it is taken (AskBeforeLeaving).
+  const changed = setUp && (shots.length !== start.current.length || shots.some((s, i) => (s.uri ?? '') !== start.current[i]));
+  const back = () => { if (changed && !left.current) goBack(); else leave(); };
+  const asks = changed ? <AskBeforeLeaving saved={left} /> : null;
 
   /** What was picked, onto the photos there are: one video alone is a clip; several things are their photos. */
   const take = (list: PickedMedia[], base: PickedMedia[]) => {
@@ -200,6 +204,7 @@ export default function PostPhotos() {
   if (cropping && cropAt !== null) {
     return (
       <View style={styles.deck}>
+        {asks}
         <MediaEditor
           key={cropping.uri}
           media={cropping}
@@ -215,13 +220,15 @@ export default function PostPhotos() {
   const title = had.current ? 'Edit photos' : 'Add photos';
   if (shots.length) {
     return (
+      <>
+      {asks}
       <PhotosStep
         photos={shots}
         max={CAROUSEL_MAX}
         adding={adding}
         title={title}
         nextLabel="Save"
-        onBack={leave}
+        onBack={back}
         onNext={savePhotos}
         onCrop={(i) => setCropAt(i)}
         canCrop={(i) => shots[i]?.kind === 'photo' && isLocalMedia(shots[i]?.uri)}
@@ -236,14 +243,16 @@ export default function PostPhotos() {
         onAdd={addMore}
         addsPhotosOnly
       />
+      </>
     );
   }
 
   // Nothing on it (yet, or any more): the photo's own place, as on the New post page, and Save once one was taken off.
   return (
     <View style={[styles.deck, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+      {asks}
       <View style={styles.bar}>
-        <Press accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={leave} style={styles.barSide}>
+        <Press accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={back} style={styles.barSide}>
           <Ionicons name="chevron-back" size={26} color={colors.onMedia} />
         </Press>
         <Text style={styles.barTitle} maxFontSizeMultiplier={TextScale.CARD}>{title}</Text>

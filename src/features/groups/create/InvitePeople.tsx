@@ -9,13 +9,15 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar } from '@/components/ui';
 import { SearchField } from '@/components/SearchField';
+import { StillComing } from '@/components/StillComing';
 import type { ID, User } from '@/data/types';
 import { chatLockNote, named } from '@/features/messages/groups';
+import { holds, sought } from '@/features/search/words';
 import * as haptics from '@/lib/haptics';
 import { shareLink } from '@/lib/shareLink';
 import { show as showToast } from '@/lib/toast';
 import { copyLink, shareOutside } from '@/lib/shareOutside';
-import { useApp } from '@/store/AppContext';
+import { useApp, useReach } from '@/store/AppContext';
 import { colors, font, radius, spacing, typography, buttonShape } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { corner } from '@/theme/look';
@@ -76,7 +78,8 @@ export function InvitePeople({ groupId, groupName, picked, onPicked }: {
   groupId: ID; groupName: string; picked: ID[]; onPicked: React.Dispatch<React.SetStateAction<ID[]>>;
 }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { users, followingIds, followEdges, blockedIds, conversations, currentUserId, currentUser, feedGroups, feedGroupInvitesLive, feedGroupSentInvites, actions } = useApp();
+  const { users, followingIds, followEdges, blockedIds, conversations, currentUserId, currentUser, feedGroups, feedGroupInvitesLive, feedGroupSentInvites, restComing, actions } = useApp();
+  useReach();
   const [query, setQuery] = useState('');
   const [note, setNote] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -117,8 +120,8 @@ export function InvitePeople({ groupId, groupName, picked, onPicked }: {
   const pickedNow = useRef(picked);
   pickedNow.current = picked;
 
-  const term = query.trim().replace(/^@/, '').toLowerCase();
-  const matches = (u: User) => !term || `${u.name} ${u.handle}`.toLowerCase().includes(term);
+  const term = sought(query);
+  const matches = (u: User) => holds(`${u.name} ${u.handle}`, term);
   const shownSuggested = suggested.filter(matches);
   const shownFollowing = following.filter(matches);
   const shown = [...shownSuggested, ...shownFollowing];
@@ -203,7 +206,10 @@ export function InvitePeople({ groupId, groupName, picked, onPicked }: {
         </View>
       ) : null}
 
-      {!people.length ? (
+      {!shown.length && restComing ? (
+        // Most of the players are still on their way: not nobody.
+        <StillComing />
+      ) : !people.length ? (
         <View style={[styles.card, styles.empty]}>
           <Ionicons name="people-outline" size={22} color={colors.textFaint} />
           <Text style={styles.emptyTitle}>Nobody to pick yet</Text>

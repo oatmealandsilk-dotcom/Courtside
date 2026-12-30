@@ -16,6 +16,7 @@ import { shownStreak, streakWords } from '@/features/practice/streakFlame';
 import { isOfficial } from '@/features/players/official';
 import { PAGE_TOP, useSectionFloor } from '@/features/profile/sectionFloor';
 import { levelLabel } from '@/lib/badges';
+import { StillComing } from '@/components/StillComing';
 import { Avatar, EmptyState, Screen, SegmentedControl } from '@/components/ui';
 import { SearchField } from '@/components/SearchField';
 import { useApp } from '@/store/AppContext';
@@ -28,6 +29,7 @@ import { LESS_AI_ROUND2 } from '@/theme/look';
 import { OfficialCheck } from '@/components/OfficialCheck';
 import { shownName } from '@/features/people/shownName';
 import { useDiscoverPeople } from '@/features/people/discoverPeople';
+import { holds, sought } from '@/features/search/words';
 
 type Tab = 'followers' | 'following';
 const TABS: Tab[] = ['followers', 'following'];
@@ -47,7 +49,7 @@ export default function Follows() {
   const params = useLocalSearchParams<{ userId?: string; tab?: string }>();
   // Find players on your own empty Following list opens the page of players to follow (discoverPeople's FIND_PLAYERS_PAGE).
   const { findPage } = useDiscoverPeople();
-  const { users, currentUserId, followingIds, followRequests, followEdges, blockedIds, actions } = useApp();
+  const { users, currentUserId, followingIds, followRequests, followEdges, blockedIds, restComing, actions } = useApp();
   const userId = params.userId ?? currentUserId ?? '';
   const [tab, setTab] = useState<Tab>(params.tab === 'following' ? 'following' : 'followers');
   const [search, setSearch] = useState('');
@@ -84,10 +86,11 @@ export default function Follows() {
     };
   }, [followEdges, userId, currentUserId, myFollowing, blockedIds]);
 
+  const wanted = sought(search);
   const listOf = (which: Tab) => idsOf[which]
     .map((id) => users.find((u) => u.id === id))
     .filter((u): u is NonNullable<typeof u> => Boolean(u))
-    .filter((u) => `${u.name} ${u.handle}`.toLowerCase().includes(search.trim().toLowerCase()));
+    .filter((u) => holds(`${u.name} ${u.handle}`, wanted));
 
   const counts = {
     followers: subject?.followers ?? 0,
@@ -103,6 +106,9 @@ export default function Follows() {
       <View style={{ minHeight: floor }}>
         {list.length === 0 && loads.state === 'loading' ? (
           <View style={styles.loading}><ActivityIndicator color={colors.textMuted} /></View>
+        ) : list.length === 0 && restComing && idsOf[tab].length > 0 ? (
+          // Who they are is known, and their names are still on their way: not nobody.
+          <StillComing />
         ) : list.length === 0 && search.trim() !== '' && idsOf[tab].length > 0 ? (
           // A search that matches nobody says so, not that the list itself is empty.
           <EmptyState icon="search-outline" title={`No one matches “${search.trim()}”`} />

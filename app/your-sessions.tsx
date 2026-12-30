@@ -25,6 +25,7 @@ import { LoggedTitle, type PeopleLine } from '@/components/LoggedTitle';
 import { Avatar, EmptyState, Screen } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
 import type { DetectedActivity, Post, PracticeSession, SessionTag, User } from '@/data/types';
+import { askRemoveSession, sessionPostGoes } from '@/features/activity/autoPostsGo';
 import { activityTitle, activityWhen, dayWords, loggedLabel } from '@/features/activity/format';
 import { canTagKind, firstName, peopleText, peopleWords, yourResult } from '@/features/activity/sessionTags';
 import { canScore } from '@/features/activity/score';
@@ -459,9 +460,9 @@ export default function YourSessions() {
                     postable={checked && !postId && s.day >= firstPostable && (!LESS_AI_SESSIONS || s.day >= localDay(new Date(Date.now() - 7 * 86400000)))}
                     onPost={() => router.push({ pathname: '/compose', params: pick.type === 'tracker' ? { activity: pick.activity.id } : { session: s.id } })}
                     onShare={share}
-                    onRemove={() => confirm({ title: 'Remove this session?', message: 'It comes off your streak and totals.', confirmLabel: 'Remove', destructive: true, onConfirm: () => removeSession(s.id) })}
+                    onRemove={() => askRemoveSession(s, () => removeSession(s.id))}
                     // Logged for you and not posted: the undo in plain sight (it never comes back to To do).
-                    onNotTennis={s.autoLogged && !postId ? () => confirm({ title: 'Not tennis?', message: 'It comes off your streak and totals, and won’t come back.', confirmLabel: 'Remove', destructive: true, onConfirm: () => removeSession(s.id) }) : undefined}
+                    onNotTennis={s.autoLogged && !postId ? () => confirm({ title: 'Not tennis?', message: `It comes off your streak and totals, and won’t come back.${sessionPostGoes(s)}`, confirmLabel: 'Remove', destructive: true, onConfirm: () => removeSession(s.id) }) : undefined}
                     line={i > 0}
                     record={recordIds.has(s.id)}
                     flyby={flyby}

@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
-import * as Device from 'expo-device';
+import * as Device from '@/lib/device';
 
 /**
  * "Why turn on alerts" (Oct 29, owner: "build why turn on alerats tommorow

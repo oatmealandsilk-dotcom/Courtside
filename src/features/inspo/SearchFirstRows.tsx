@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -105,12 +105,12 @@ export function SearchFirstLinks({ contacts }: { contacts: boolean }) {
 }
 
 /** One player you may know: face, name (with their streak), the reason line, Follow or Follow back, and an x to hide them. */
-export function KnownRow({ user, line, followsYou, first, onPress, onFollowed, onHide }: {
+export const KnownRow = memo(function KnownRow({ user, line, followsYou, first, onPress, onFollowed, onHide }: {
   user: User;
   line: string;
   followsYou: boolean;
   first: boolean;
-  onPress: () => void;
+  onPress: (user: User) => void;
   onFollowed: (userId: string) => void;
   onHide: (userId: string) => void;
 }) {
@@ -141,7 +141,7 @@ export function KnownRow({ user, line, followsYou, first, onPress, onFollowed, o
       accessibilityLabel={`${user.name}${streakWords(streak)}${line ? `, ${line}` : ''}${user.isCoach ? ', coach' : ''}`}
       accessibilityActions={rowActions.map(({ name, label }) => ({ name, label }))}
       onAccessibilityAction={(e) => rowActions.find((a) => a.name === e.nativeEvent.actionName)?.run()}
-      onPress={onPress}
+      onPress={() => onPress(user)}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >
       <Avatar uri={user.avatarUrl} name={user.name} seed={user.avatarSeed} size={44} ring={user.isCoach} />
@@ -178,7 +178,7 @@ export function KnownRow({ user, line, followsYou, first, onPress, onFollowed, o
       </View>
     </SwipePressable>
   );
-}
+});
 
 const styleDefinitions = StyleSheet.create({
   pressed: { backgroundColor: colors.surfaceAlt },

@@ -54,7 +54,7 @@ export function useShareLanding({ pathname, held }: { pathname: string; held: bo
         // "Take my spot" on a friend's group link (Dec 25, features/three): a new account made from it joins that group, so
         // the friend waiting on them is counted without another tap. Only an account made after the tap, as for a hit below.
         const group = /^\/g\/([^/?#]+)/.exec(target.href)?.[1];
-        if (group && threeAsks(currentUser) && (!isSupabaseConfigured || Date.parse(currentUser?.joinedAt ?? '') >= target.at - CLOCK_SKEW)) {
+        if (group && !target.opened && threeAsks(currentUser) && (!isSupabaseConfigured || Date.parse(currentUser?.joinedAt ?? '') >= target.at - CLOCK_SKEW)) {
           // It didn't go through: the group's page is open, with Join on it.
           const out = await actions.joinFeedGroup(decodeURIComponent(group)).catch(() => null);
           if (out === 'joined') showToast({ title: 'You’re in', body: 'This is your hitting group.', icon: 'people-outline' });

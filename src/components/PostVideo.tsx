@@ -20,6 +20,7 @@ import { onSpaceBar } from '@/features/feed/keyboard';
 import { allowTurning, stayUpright } from '@/lib/orientation';
 import { useHoldTour } from '@/features/tour/tourHold';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { useStandsAside } from '@/lib/modalOpen';
 import { useLightStatusWhile } from '@/lib/statusBarStyle';
 import { SwipeArea } from '@/features/navigation/swipePress';
 
@@ -46,7 +47,7 @@ function clock(seconds: number) {
  * middle, a time line with the time along the bottom, sound, and a corner
  * button for full screen. They fade away on their own. Two taps like it.
  */
-export function PostVideo({ uri, poster, active, preload = false, trimStart, trimEnd, speed, volume, silent = false, onDoubleTap, discInk, onReady, onSize, crop }: {
+export function PostVideo({ uri, poster, active, preload = false, trimStart, trimEnd, speed, volume, silent = false, onDoubleTap, discInk, onReady, onSize, crop, box }: {
   uri: string; poster?: string; active: boolean; preload?: boolean; trimStart?: number; trimEnd?: number; silent?: boolean;
   /** The author's rate (1 is normal) and level (0–1), honoured at playback. */
   speed?: number; volume?: number;
@@ -54,6 +55,8 @@ export function PostVideo({ uri, poster, active, preload = false, trimStart, tri
   onReady?: (ready: boolean) => void;
   onSize?: (width: number, height: number) => void;
   crop?: MediaCrop;
+  /** The frame it fills, width over height, for the crop (lib/crop's clipIn). */
+  box?: number;
 }) {
   useTheme();
   const insets = useSafeAreaInsets();
@@ -100,6 +103,7 @@ export function PostVideo({ uri, poster, active, preload = false, trimStart, tri
     node.measureInWindow((x, y, w, h) => { setHome(w > 0 && h > 0 ? { x, y, width: w, height: h, radius: 14 } : undefined); setFull(true); });
   };
   const closeFull = () => { if (zoom.current) zoom.current.close(); else setFull(false); };
+  useStandsAside(full, closeFull);
   // Full screen may turn with the phone; the rest of the app stays upright.
   useEffect(() => { if (full) void allowTurning(); else void stayUpright(); }, [full]);
   useEffect(() => {
@@ -299,7 +303,7 @@ export function PostVideo({ uri, poster, active, preload = false, trimStart, tri
   const idleCursor = desktopWeb && !shown && !paused ? ({ cursor: 'none' } as object) : null;
   return (
     <View ref={rootRef} style={[StyleSheet.absoluteFill, !full && idleCursor]} onPointerMove={desktopWeb ? nudge : undefined} onPointerLeave={desktopWeb ? hoverOut : undefined}>
-      <View style={cropLayer(crop)}>
+      <View style={cropLayer(crop, box)}>
         {/* The page is told only "in" and, when the player is freed, "gone"; a stall mid-play is this player's own spinner. */}
         <ClipVideo ref={player} uri={uri} poster={poster} active={active && !ownCopy} muted={silent || muted || !active || ownCopy} paused={paused} fit="cover" trimStart={trimStart} trimEnd={trimEnd} speed={speed} volume={volume}
           onProgress={onProgress}

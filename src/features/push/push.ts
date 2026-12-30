@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
-import * as Device from 'expo-device';
+import * as Device from '@/lib/device';
 import Constants from 'expo-constants';
 import { supabase } from '@/lib/supabase';
 import { reportError } from '@/lib/crashReporting';
@@ -48,6 +48,8 @@ if (Platform.OS !== 'web') {
 }
 
 let currentToken: string | null = null;
+/** When putting this phone's address on the account last went wrong (no connection, say). */
+let failedAt = 0;
 /** The same address, kept on the phone from one open to the next, so logging out always knows which one to take off. */
 const ADDRESS_KEY = 'courtside-push-address';
 /** An address the server could not be asked to take off (no connection), kept so the next log out asks again: the phone may have been put back on it since. */
@@ -82,6 +84,7 @@ export async function registerForPush({ ask = true }: { ask?: boolean } = {}): P
     await AsyncStorage.removeItem(LEFT_KEY).catch(() => undefined);
     return 'on';
   } catch (error) {
+    failedAt = Date.now();
     // An Android build made without Firebase's file (google-services.json) cannot
     // have a push address; that is a setup step, not a crash, so it is filed once
     // per install rather than on every launch (it buried real crashes).
@@ -93,6 +96,18 @@ export async function registerForPush({ ask = true }: { ask?: boolean } = {}): P
     void reportError(error, { where: 'push setup' });
     return 'unavailable';
   }
+}
+
+/** After one that went wrong, coming back to the app tries again no sooner than this. */
+const TRY_AGAIN_MS = 10 * 60_000;
+/**
+ * The app is back in front: alerts allowed meanwhile in the phone's own Settings start now. The phone tells nobody, and
+ * this was only looked at as the app opened, so they said "on" and none came until it was closed for good and opened
+ * again. Nothing to do while this phone's address is on the account already, and never a question.
+ */
+export async function registerIfAllowedNow(): Promise<void> {
+  if (currentToken || Date.now() - failedAt < TRY_AGAIN_MS) return;
+  await registerForPush({ ask: false });
 }
 
 const NO_FIREBASE_KEY = 'courtside-push-no-firebase';

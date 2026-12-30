@@ -11,6 +11,7 @@ import { computeStats, localDay } from '@/features/practice/stats';
 import { weekRecap } from '@/features/recap/recap';
 import { weekStart } from '@/features/records/records';
 import { useApp } from '@/store/AppContext';
+import { isoOrder } from '@/lib/isoOrder';
 
 /**
  * What the Session sheet (+ → Session, app/new-session.tsx) shows, from the
@@ -35,7 +36,7 @@ export function useSessionChoices() {
   const waiting = useMemo<DetectedActivity[]>(
     () => detectedActivities
       .filter((x) => x.userId === currentUserId && x.status === 'new' && sourceOn(x, flags))
-      .sort((x, y) => y.startedAt.localeCompare(x.startedAt)),
+      .sort((x, y) => isoOrder(y.startedAt, x.startedAt)),
     [detectedActivities, currentUserId, flags],
   );
 

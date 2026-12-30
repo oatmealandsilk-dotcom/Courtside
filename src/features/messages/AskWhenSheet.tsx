@@ -37,7 +37,7 @@ export function AskWhenSheet({ visible, onClose, onSend }: { visible: boolean; o
     setPicked((now) => (now.includes(t) ? now.filter((x) => x !== t) : [...now, t].sort((a, b) => a - b)));
   };
   return (
-    <RisingSheet visible={visible} onClose={onClose} sheetStyle={[styles.sheet, { paddingBottom: bottom }]}>
+    <RisingSheet visible={visible} onClose={onClose} stays={!!picked.length} sheetStyle={[styles.sheet, { paddingBottom: bottom }]}>
       <SheetGrabber style={styles.grabber} />
       <Text accessibilityRole="header" style={styles.title}>When works?</Text>
       <Text style={styles.line}>Pick {ASK_MIN} to {ASK_MAX} times. Everyone here votes on one.</Text>

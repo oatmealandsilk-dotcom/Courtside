@@ -9,6 +9,7 @@ import { FOLD_AWAY_MS, FoldAway } from '@/components/ui/FoldAway';
 import { BrandMark } from '@/components/BrandMark';
 import { Button } from '@/components/ui';
 import { appStoreUrl, noteAppTap } from '@/features/guest/campaign';
+import { useWindowBack } from '@/lib/goBack';
 import { useTourBusy } from '@/features/tour/tourStore';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -57,8 +58,10 @@ const SETTLE_MS = 2500;
 
 const welcomeKey = (id: string) => `courtside-phone-welcome:${id}`;
 const rowKey = (id: string) => `courtside-phone-row-closed:${id}`;
-const kept = (key: string) => { try { return localStorage.getItem(key) === '1'; } catch { return false; } };
-const keep = (key: string) => { try { localStorage.setItem(key, '1'); } catch { /* closed for this visit only */ } };
+// Closed for this visit in any case, also where the browser keeps nothing (blocked, or full): the pop-up came back after every Not now.
+const closedNow = new Set<string>();
+const kept = (key: string) => { if (closedNow.has(key)) return true; try { return localStorage.getItem(key) === '1'; } catch { return false; } };
+const keep = (key: string) => { closedNow.add(key); try { localStorage.setItem(key, '1'); } catch { /* this visit only */ } };
 
 /** Whether this account has never opened the phone app, asked once per account per visit (null: not known). */
 const asked = new Map<string, Promise<boolean | null>>();
@@ -150,7 +153,8 @@ export function PhoneAppWelcome({ calm }: { calm: boolean }) {
   }, [due, calm, touring, up]);
   // Once on screen it counts as shown, whatever is tapped.
   useEffect(() => { if (up && currentUserId) keep(welcomeKey(currentUserId)); }, [up, currentUserId]);
-  // Escape closes it on a computer, as every sheet does.
+  // Escape closes it on a computer, as every sheet does, and the browser's Back anywhere.
+  useWindowBack(up, () => setUp(false));
   useEffect(() => {
     if (!up) return undefined;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); setUp(false); } };

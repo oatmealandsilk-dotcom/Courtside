@@ -16,7 +16,7 @@ import { AdminRewardPicks, pickKey } from '@/features/invite/AdminRewardPicks';
 import type { RewardPick } from '@/data/types';
 import * as demoApi from '@/data/api';
 import { confirm } from '@/lib/confirm';
-import { goBack } from '@/lib/goBack';
+import { goBack, useBrowserBack } from '@/lib/goBack';
 import { useAndroidBack } from '@/lib/androidBack';
 import * as haptics from '@/lib/haptics';
 import { isSupabaseConfigured } from '@/lib/supabase';
@@ -106,8 +106,10 @@ export default function AdminInvites() {
   // Reward picks by affiliate (migration 244); empty before it runs.
   const [picks, setPicks] = useState<Record<string, RewardPick[]>>({});
   const [sending, setSending] = useState<string | null>(null);
-  // Android's Back: from one person's people back to the list, as the page's back does.
-  useAndroidBack(() => { if (!open) return false; setOpen(null); setPeople(null); return true; });
+  // Android's Back, and the browser's: from one person's people back to the list, as the page's back does.
+  const stepBack = () => { if (!open) return false; setOpen(null); setPeople(null); return true; };
+  useAndroidBack(stepBack);
+  useBrowserBack(stepBack);
 
   const load = useCallback(async () => {
     setError('');

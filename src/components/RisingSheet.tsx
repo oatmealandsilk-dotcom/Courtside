@@ -5,6 +5,7 @@ import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withSpring
 import { HeightGlide } from '@/components/ui/HeightGlide';
 import { SwipeArea } from '@/features/navigation/swipePress';
 import { isDesktopBrowser } from '@/lib/browserDevice';
+import { useStandsAside } from '@/lib/modalOpen';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { colors, spacing } from '@/theme';
 import { corner } from '@/theme/look';
@@ -53,7 +54,15 @@ export function SheetGrabber({ style }: Pick<ViewProps, 'style'>) {
  *
  * With Reduce Motion the sheet only fades. Nothing here is glass.
  */
-export function RisingSheet({ visible, onClose, onBackdropPress, closeLabel = 'Close', sheetStyle, pullWhole = false, children }: {
+export function RisingSheet(props: RisingSheetProps) {
+  // Nothing of it is made until it first opens, then it stays (Dec 30): a page holds up to five of these, and each one,
+  // shut, was still built in the tap that opened the page.
+  const [opened, setOpened] = useState(props.visible);
+  if (props.visible && !opened) setOpened(true);
+  return opened || props.visible ? <Sheet {...props} /> : null;
+}
+
+interface RisingSheetProps {
   visible: boolean;
   /** Android's Back. */
   onClose: () => void;
@@ -65,8 +74,12 @@ export function RisingSheet({ visible, onClose, onBackdropPress, closeLabel = 'C
   sheetStyle?: StyleProp<ViewStyle>;
   /** Pulled down from anywhere on it, not only from its top: nothing in it scrolls. */
   pullWhole?: boolean;
+  /** It holds something half made (times picked, a reward chosen): a tapped alert doesn't put it away (lib/modalOpen). */
+  stays?: boolean;
   children: React.ReactNode;
-}) {
+}
+
+function Sheet({ visible, onClose, onBackdropPress, closeLabel = 'Close', sheetStyle, pullWhole = false, stays = false, children }: RisingSheetProps) {
   useTheme();
   const reduce = useReducedMotion();
   const card = useSheetIsCard();
@@ -92,6 +105,7 @@ export function RisingSheet({ visible, onClose, onBackdropPress, closeLabel = 'C
   const sheetEl = useRef<unknown>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  useStandsAside(visible && !stays, onClose);
   const letGo = (dy: number, vy: number) => {
     const back = () => { pull.value = withSpring(0, { ...SHEET_SPRING, overshootClamping: true }); };
     if (dy > PULL_CLOSE || (dy > 0 && vy > PULL_FLICK)) {
