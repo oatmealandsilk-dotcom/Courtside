@@ -7,7 +7,7 @@ import { Press } from '@/components/Press';
 import { ThreadReply } from '@/components/ThreadReplies';
 import { MentionSuggestions } from '@/components/MentionSuggestions';
 import { useMentionDraft } from '@/features/mentions/useMentionDraft';
-import { AttachButton, AttachedPreview, MediaLaterContext, ReplyMediaView, type ReplyAttachment } from '@/components/ReplyMedia';
+import { AttachButton, GifButton, AttachedPreview, MediaLaterContext, ReplyMediaView, type ReplyAttachment } from '@/components/ReplyMedia';
 import { SwipeSurface } from '@/components/SwipeSurface';
 import { askDiscussions, openDiscussions } from '@/features/navigation/discussionsTab';
 import { TabFocus } from '@/features/navigation/tabFocus';
@@ -436,6 +436,7 @@ function QuestionDetail() {
             {media ? <AttachedPreview media={media} onRemove={() => setMedia(null)} /> : null}
             <View style={styles.inlineActions}>
               <AttachButton onPick={setMedia} />
+              <GifButton onPick={setMedia} />
               <View style={{ flex: 1 }} />
               <Pressable accessibilityRole="button" onPress={() => cancelReply(!!draft.trim() || !!media, () => { setReplying(false); setDraft(''); setMedia(null); dropWords(kept); })} hitSlop={8} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}><Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.cancel}>Cancel</Text></Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel="Post reply" disabled={!draft.trim() && !media} onPress={() => submit()} hitSlop={5} style={({ pressed }) => [styles.send, !draft.trim() && !media && styles.sendOff, pressed && { transform: [{ scale: PRESS_SHRINK }] }]}>

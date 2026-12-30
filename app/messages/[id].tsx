@@ -76,6 +76,10 @@ import { tileCropLayer } from '@/lib/crop';
 import { firstLink } from '@/lib/links';
 import { LINK_CARD_W, LinkCard, linkCardShows } from '@/features/messages/LinkCard';
 import { useLinkPreview } from '@/features/messages/linkPreview';
+import { gifMessage, readGifMessage } from '@/features/gifs/gifLink';
+import { GifGlyph, GifView, gifSize } from '@/features/gifs/GifView';
+import { GifSheet } from '@/features/gifs/GifSheet';
+import { gifsOn } from '@/features/gifs/klipy';
 import { cardOnlyLink, profileInLink, withoutLink } from '@/features/messages/profileLink';
 import { PROFILE_CARD_W, ProfileCard } from '@/features/messages/ProfileCard';
 import { useDragDownDismiss, useKeyboardLift } from '@/features/messages/keyboardLift';
@@ -225,6 +229,7 @@ interface Calls {
   plusToggled: () => void;
   camera: () => void;
   photos: () => void;
+  gif: () => void;
   court: () => void;
   setUpHit: () => void;
   /** The hit sheet on a time the chat has voted for. */
@@ -235,7 +240,7 @@ interface Calls {
 }
 const CALL_NAMES: (keyof Calls)[] = [
   'openMenu', 'startReply', 'react', 'anyEmoji', 'copy', 'retry', 'openReactions', 'jumpTo', 'showFolded', 'reportMessage', 'blockSender', 'openPhoto', 'loadShared',
-  'send', 'sendVoice', 'recording', 'typed', 'focused', 'toggleEmoji', 'plusToggled', 'camera', 'photos', 'court', 'setUpHit', 'setUpHitAt', 'askWhen', 'photo', 'escape',
+  'send', 'sendVoice', 'recording', 'typed', 'focused', 'toggleEmoji', 'plusToggled', 'camera', 'photos', 'gif', 'court', 'setUpHit', 'setUpHitAt', 'askWhen', 'photo', 'escape',
 ];
 
 /** What every row shares: the chat's look and people, and the calls. Changes only when one of those does. */
@@ -577,6 +582,7 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
   // Ask when, and the Photo tool's two ways in.
   const [asking, setAsking] = useState(false);
   const [photoMenu, setPhotoMenu] = useState(false);
+  const [gifOpen, setGifOpen] = useState(false);
   const [chatBlocked, setChatBlocked] = useState(false);
   const checkBlocked = actions.isChatBlocked;
   useEffect(() => {
@@ -1249,6 +1255,7 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
     plusToggled: () => { if (emojiOpen) setEmojiOpen(false); },
     camera: openCamera,
     photos: choosePhotos,
+    gif: () => { composer.current?.closePlus(); Keyboard.dismiss(); setGifOpen(true); },
     court: openCourtPicker,
     setUpHit: () => setUpHit(),
     setUpHitAt: (at) => setUpHit(at),
@@ -1510,6 +1517,8 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
       />
 
       <AskWhenSheet visible={asking} onClose={() => setAsking(false)} onSend={(times) => { void actions.sendMessage(conversation.id, askWhenText(times)); toNewest(awayRef.current); }} />
+      {/* A GIF goes the moment it is picked, as in every chat app; it answers whatever the box was answering. */}
+      {gifsOn ? <GifSheet visible={gifOpen} onClose={() => setGifOpen(false)} onPick={(address) => { void actions.sendMessage(conversation.id, gifMessage(address), replyTo?.id); setReplyTo(null); toNewest(awayRef.current); }} /> : null}
       <ChatSheet
         visible={photoMenu}
         title="Photo"
@@ -1808,11 +1817,12 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
             { label: 'Ask when', icon: 'calendar-outline', go: call.askWhen },
             { label: 'Court', icon: 'location-outline', go: call.court },
             ...(cameraOn ? [{ label: 'Photo', icon: 'image-outline', go: call.photo } as const] : []),
+            ...(gifsOn ? [{ label: 'GIF', icon: null, go: call.gif } as const] : []),
             // The mic's switch, one tap each way (features/voice/micSwitch).
             ...(canRecordVoice ? [{ label: mic.on ? 'Mic on' : 'Mic off', icon: mic.on ? 'mic-outline' : 'mic-off-outline', go: mic.toggle } as const] : []),
           ] as const).map((t, i) => (
-            <Pressable key={t.label} ref={i === 0 ? firstTool : undefined} accessibilityRole="button" accessibilityLabel={t.label === 'Court' ? 'Send a court' : t.label === 'Photo' ? 'Send photos' : t.label === 'Mic on' ? 'Turn the microphone off' : t.label === 'Mic off' ? 'Turn the microphone on' : t.label} onPress={t.go} style={({ pressed }) => [styles.plusTool, pressed && styles.pressedDim]}>
-              <View style={styles.plusIcon}>{t.icon ? <Ionicons name={t.icon} size={23} color={colors.text} /> : <HitGlyph size={23} color={colors.text} />}</View>
+            <Pressable key={t.label} ref={i === 0 ? firstTool : undefined} accessibilityRole="button" accessibilityLabel={t.label === 'Court' ? 'Send a court' : t.label === 'Photo' ? 'Send photos' : t.label === 'GIF' ? 'Send a GIF' : t.label === 'Mic on' ? 'Turn the microphone off' : t.label === 'Mic off' ? 'Turn the microphone on' : t.label} onPress={t.go} style={({ pressed }) => [styles.plusTool, pressed && styles.pressedDim]}>
+              <View style={styles.plusIcon}>{t.icon ? <Ionicons name={t.icon} size={23} color={colors.text} /> : t.label === 'GIF' ? <GifGlyph size={23} color={colors.text} /> : <HitGlyph size={23} color={colors.text} />}</View>
               <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.plusWord} numberOfLines={2}>{t.label}</Text>
             </Pressable>
           ))}
@@ -1829,7 +1839,7 @@ const Composer = memo(function Composer({ ref, styles, pickedCount, editingBody,
             <>
               {tools ? (
                 <Reanimated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(90)} style={styles.plusSpot}>
-                  <ComposerTool label={plusOpen ? 'Close' : 'More: set up a hit, ask when, court, photo, microphone'} onPress={() => { setPlusOpen((o) => !o); call.plusToggled(); }} styles={styles}>
+                  <ComposerTool label={plusOpen ? 'Close' : 'More: set up a hit, ask when, court, photo, GIF, microphone'} onPress={() => { setPlusOpen((o) => !o); call.plusToggled(); }} styles={styles}>
                     <PlusGlyph open={plusOpen} />
                   </ComposerTool>
                 </Reanimated.View>
@@ -2135,6 +2145,7 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalGone,
 
   // A group invite is a plain message (its words and the group's link), drawn as the group's card.
   const invite = message.kind === 'text' ? readGroupInvite(message.body) : null;
+  const gif = message.kind === 'text' ? readGifMessage(message.body) : null;
   const askTimes = message.kind === 'text' ? readAskWhen(message.body) : null;
 
   let body: React.ReactNode;
@@ -2269,6 +2280,26 @@ const MessageRow = memo(function MessageRow({ item, ctx, original, originalGone,
           </HoldArea>
           {notSent}
           <Reactions message={askOtherReactions(message)} me={me} mine={mine} styles={styles} onOpen={call.openReactions} inline />
+        </Row>
+      </>
+    );
+  } else if (gif) {
+    const size = gifSize(gif.ratio, Math.min(240, reach(gutter)));
+    const picture = <GifView gif={gif} style={[size, styles.gif]} />;
+    body = (
+      <>
+        {quoteAbove}
+        <Row {...rowProps}>
+          <HoldArea hover={hover} onHold={(rect) => openMenu({ message, mine, rect, copy: picture })} style={[styles.cardArea, { opacity: message.sending ? 0.82 : 1 }, held && styles.heldAway]}>
+            {(hold) => (
+              <>
+                <GifMessage label={`GIF, sent by ${mine ? 'you' : ctx.nameOf(message.senderId)}${sentAt ? `, ${sentAt}` : ''}`} onReact={canReact ? () => { haptics.tap(); call.react(message.id); } : undefined} onHold={hold}>{picture}</GifMessage>
+                {failedMark}
+              </>
+            )}
+          </HoldArea>
+          {notSent}
+          <Reactions message={message} me={me} mine={mine} styles={styles} onOpen={call.openReactions} inline />
         </Row>
       </>
     );
@@ -2961,13 +2992,15 @@ function MessageMenu({ target, me, styles, canReply, canReact, pending, canDelet
   // A photo's caption can be copied like any message's words.
   const caption = message.kind === 'photo' && !!message.body.trim();
   // A message with a link offers its address on its own; one that is only a link offers just that.
-  const link = text || caption ? firstLink(message.body) : null;
+  // (A GIF is a picture here: its address is not offered, nor its words to copy or edit.)
+  const isGif = text && !!readGifMessage(message.body);
+  const link = (text || caption) && !isGif ? firstLink(message.body) : null;
   const onlyLink = text && !!cardOnlyLink(message.body);
   const actionRows = [
     ...(canReply && !pending && message.kind !== 'system' ? [{ key: 'reply', label: 'Reply', icon: 'arrow-undo-outline' as const, run: onReply }] : []),
-    ...((text || caption) && !onlyLink ? [{ key: 'copy', label: caption ? 'Copy caption' : 'Copy', icon: 'copy-outline' as const, run: onCopy }] : []),
+    ...((text || caption) && !onlyLink && !isGif ? [{ key: 'copy', label: caption ? 'Copy caption' : 'Copy', icon: 'copy-outline' as const, run: onCopy }] : []),
     ...(link ? [{ key: 'copy-link', label: 'Copy link', icon: 'link-outline' as const, run: () => onCopyLink(link.url) }] : []),
-    ...(!pending && mine && text && !readAskWhen(target.message.body) ? [{ key: 'edit', label: 'Edit', icon: 'create-outline' as const, run: onEdit }] : []),
+    ...(!pending && mine && text && !isGif && !readAskWhen(target.message.body) ? [{ key: 'edit', label: 'Edit', icon: 'create-outline' as const, run: onEdit }] : []),
     // Anything anyone sent can go on to other chats; an event line ("Mira added Dev") is not a message,
     // and photos stay on their own chat's private shelf.
     ...(!pending && message.kind !== 'system' && message.kind !== 'photo' ? [{ key: 'forward', label: 'Forward', icon: 'arrow-redo-outline' as const, run: onForward }] : []),
@@ -3454,6 +3487,7 @@ const styleDefinitions = StyleSheet.create({
   rowFace: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm },
   faceColumn: { flex: 1, minWidth: 0, alignItems: 'flex-start' },
   faceSpace: { width: FACE, height: FACE },
+  gif: { borderRadius: radius.lg },
   sharedCardArea: { maxWidth: '78%' },
   edited: { ...typography.caption, color: colors.textFaint, letterSpacing: 0, marginTop: 3, marginHorizontal: 6 },
   menuBackdrop: { backgroundColor: colors.overlay },
@@ -3602,7 +3636,7 @@ const styleDefinitions = StyleSheet.create({
   // The "+" row: Photos and Court as two soft chips over the box.
   plusRow: { flexDirection: 'row', paddingHorizontal: spacing.md, paddingTop: spacing.sm, paddingBottom: spacing.xs, maxWidth: 700, width: '100%', alignSelf: 'center' },
   plusTool: { flex: 1, minWidth: 0, alignItems: 'center', gap: 6, paddingVertical: 4 },
-  plusIcon: { width: 52, height: 52, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceAlt },
+  plusIcon: { width: '100%', maxWidth: 52, height: 52, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceAlt },
   plusWord: { ...typography.small, fontSize: 13, color: colors.text, textAlign: 'center' },
   plusSpot: { marginLeft: 3 },
   composer: {
@@ -3679,3 +3713,9 @@ const styleDefinitions = StyleSheet.create({
   // The emoji keyboard, laid over the room under the bar.
   emojiLayer: { position: 'absolute', left: 0, right: 0, bottom: 0 },
 });
+
+/** A GIF in the chat: a double tap leaves your reaction, a hold opens the menu, as on any message. */
+function GifMessage({ label, onReact, onHold, children }: { label: string; onReact?: () => void; onHold: () => void; children: React.ReactNode }) {
+  const tap = useDoubleTap(() => onReact?.());
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint="Hold for more" onPress={tap} onLongPress={onHold} delayLongPress={320}>{children}</Pressable>;
+}

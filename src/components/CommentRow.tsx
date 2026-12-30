@@ -31,6 +31,8 @@ import { SwipeArea } from '@/features/navigation/swipePress';
 import { useCommentsV2 } from '@/features/feed/commentsV2';
 import { useIsGuest } from '@/features/guest/guestStatus';
 import { OfficialCheck } from '@/components/OfficialCheck';
+import { readGif } from '@/features/gifs/gifLink';
+import { GifView, gifSize } from '@/features/gifs/GifView';
 import { cutWords } from '@/lib/cutWords';
 
 /**
@@ -39,7 +41,7 @@ import { cutWords } from '@/lib/cutWords';
  */
 function commentGist(comment: Comment): string | undefined {
   const words = comment.body.replace(/\s+/g, ' ').trim();
-  if (!words) return comment.imageUrl ? 'A photo' : undefined;
+  if (!words) return readGif(comment.imageUrl) ? 'A GIF' : comment.imageUrl ? 'A photo' : undefined;
   if (words.length <= 72) return `“${words}”`;
   // Cut at a word, never mid-word, and without a comma or dash left hanging before the dots.
   const cut = cutWords(words, 70);
@@ -124,6 +126,7 @@ export function CommentRow({ comment, big = false, plain = false, reply = false,
   const [viewing, setViewing] = useState(false);
   // The photo opened larger is a dark room: the clock and battery go light over it, and on Android
   // the message banner stands aside while it is up (it would be drawn under it), as in the other viewers.
+  const gif = readGif(comment.imageUrl);
   const viewerShown = useLightStatusWhile(viewing);
   useStandsAside(viewing, () => setViewing(false));
   // Someone else's comment: hold it to report it. It leaves your screens at once.
@@ -192,8 +195,9 @@ export function CommentRow({ comment, big = false, plain = false, reply = false,
         {/* The photo is its own button beside the words' one, not inside it (a button may not hold another on
             the web): a tap opens it larger, and a hold does what holding the words does. */}
         {comment.imageUrl ? (
-          <Pressable accessibilityRole={PICTURE_BUTTON} accessibilityLabel="Photo in the comment. Open it larger" accessibilityHint={holdHint} onPress={() => setViewing(true)} onLongPress={hold} delayLongPress={400} style={({ pressed }) => [styles.photo, pressed && !!hold && styles.bodyHeld]}>
-            <ExpoImage source={{ uri: comment.imageUrl }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={150} />
+          <Pressable accessibilityRole={PICTURE_BUTTON} accessibilityLabel={`${gif ? 'GIF' : 'Photo'} in the comment. Open it larger`} accessibilityHint={holdHint} onPress={() => setViewing(true)} onLongPress={hold} delayLongPress={400} style={({ pressed }) => [styles.photo, gif && gifSize(gif.ratio, 200, 200), pressed && !!hold && styles.bodyHeld]}>
+            {gif ? <GifView gif={gif} style={StyleSheet.absoluteFill} />
+              : <ExpoImage source={{ uri: comment.imageUrl }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={150} />}
           </Pressable>
         ) : null}
         {/* Its author's "Why? See the rules · Ask for a review": beside the words' own button, not inside it. */}
@@ -222,8 +226,8 @@ export function CommentRow({ comment, big = false, plain = false, reply = false,
       </View>
       {comment.imageUrl ? (
         <Modal visible={viewerShown} transparent animationType="fade" onRequestClose={() => setViewing(false)} statusBarTranslucent><SwipeArea on={false}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close the photo" onPress={() => setViewing(false)} style={styles.viewer}>
-            <ExpoImage source={{ uri: comment.imageUrl }} style={styles.viewerImage} contentFit="contain" cachePolicy="memory-disk" />
+          <Pressable accessibilityRole="button" accessibilityLabel={gif ? 'Close the GIF' : 'Close the photo'} onPress={() => setViewing(false)} style={styles.viewer}>
+            <ExpoImage source={{ uri: gif?.uri ?? comment.imageUrl }} style={styles.viewerImage} contentFit="contain" cachePolicy="memory-disk" />
           </Pressable>
         </SwipeArea></Modal>
       ) : null}

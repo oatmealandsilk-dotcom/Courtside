@@ -2522,6 +2522,11 @@ const STEPS = [
       await page.tap({ label: 'Send message' });
       // Sent: it shows in the chat (a tip may lie over it, which is fine).
       await page.waitFor({ text: 'Smoke test: hello from the auto-tester', any: true });
+      // A GIF (the demo's own drawings): picked from the "+", it goes at once and shows as a picture.
+      await page.tap({ label: /^More: set up a hit/ });
+      await page.tap({ label: 'Send a GIF' });
+      await page.tap({ label: 'GIF: Bouncing tennis ball' });
+      await page.waitFor({ label: /^GIF, sent by you/, any: true });
       // A player's profile link is that player's card in a chat, never a bare link.
       await page.tap({ label: 'Message text' });
       await page.type('https://app.courtsidebase.com/user/u-dev');

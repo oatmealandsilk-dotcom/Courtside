@@ -13,6 +13,7 @@ import React, {
   type Context,
   type ReactNode,
 } from 'react';
+import { readGif } from '@/features/gifs/gifLink';
 import { AppState as DeviceState, Platform } from 'react-native';
 import { randomUUID } from 'expo-crypto';
 import { router } from 'expo-router';
@@ -8409,7 +8410,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
             let imageUrl: string | undefined;
             // The words beyond the "@them" a reply starts with: a reply that was only a photo has none.
             const said = (comment.parentId ? body.replace(/^@[A-Za-z0-9_]+\s*/, '') : body).trim();
-            if (photo) try { imageUrl = await uploadMedia(me, await shrinkPhoto(photo), 'photo'); }
+            // A GIF is already on the web, and stays there (features/gifs): only its address is kept.
+            if (photo && readGif(photo)) imageUrl = photo;
+            else if (photo) try { imageUrl = await uploadMedia(me, await shrinkPhoto(photo), 'photo'); }
             catch {
               if (!withdrawnComments.has(comment.id)) showToast({ title: 'The photo didn’t upload', body: said ? 'Your comment was posted without it.' : 'Your comment wasn’t posted. Try again in a moment.', icon: 'alert-circle-outline' });
             }

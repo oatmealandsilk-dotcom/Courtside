@@ -38,6 +38,10 @@ import { goBack } from '@/lib/goBack';
 import { wayOn } from '@/lib/wayOn';
 import { webHitArea } from '@/lib/webHitArea';
 import { keepsUnsent } from '@/features/navigation/writing';
+import { readGif } from '@/features/gifs/gifLink';
+import { GifGlyph } from '@/features/gifs/GifView';
+import { GifSheet } from '@/features/gifs/GifSheet';
+import { gifsOn } from '@/features/gifs/klipy';
 import { useDragDismiss } from '@/lib/dragDismiss';
 
 /** One tap drops these into the box, the way Instagram's row above the keyboard does. Tennis first. */
@@ -225,6 +229,9 @@ export default function CommentsSheet() {
   const [kept] = useState(() => drafts.get(draftKey));
   const [draft, setDraft] = useState(kept?.text ?? '');
   const [photo, setPhoto] = useState<string | null>(null);
+  // The GIF picker over the sheet; the GIF picked sits in the box as a photo does (an Instant's comments take neither).
+  const [gifOpen, setGifOpen] = useState(false);
+  const gifHere = gifsOn && kind === 'post';
   const [closeSignal, setCloseSignal] = useState(0);
   const close = useCallback(() => setCloseSignal((n) => n + 1), []);
   const post = kind === 'post' ? posts.find((p) => p.id === id) : undefined;
@@ -531,6 +538,9 @@ export default function CommentsSheet() {
       picking.current = false;
     }
   };
+  // The keyboard goes down for the picker without letting a reply go, as it does for the photo library.
+  const openGifs = () => { picking.current = true; Keyboard.dismiss(); setGifOpen(true); };
+  const closeGifs = () => { setGifOpen(false); picking.current = false; };
   // Where the caret is in the box (COMMENTS_V2: an emoji goes in there, as typing would put it), and the
   // words it was in. An iPhone says nothing when the page itself changes the words (Reply's "@them ", the
   // strip's ×, a tap out, sending): the caret it last gave is then stale, and an emoji put there would land
@@ -581,6 +591,11 @@ export default function CommentsSheet() {
       if (Platform.OS === 'web' && !input.current?.isFocused?.()) letGoIfBare();
     }, 250);
   };
+  const gifSlot = (slot: StyleProp<ViewStyle>) => (gifHere ? (
+    <Pressable accessibilityRole="button" accessibilityLabel="Add a GIF" hitSlop={{ top: 4, bottom: 4 }} disabled={takenDown || !exists} onPress={openGifs} style={({ pressed }) => [slot, pressed && { opacity: PRESS_DIM }]}>
+      <GifGlyph size={23} />
+    </Pressable>
+  ) : null);
   const quickRow = v2 ? (
     // COMMENTS_V2: Instagram's row: small glyphs evenly spaced in a compact strip (not stretched across a wide
     // screen), tight on the box, always there, no bubble; a press gives a small squeeze.
@@ -590,6 +605,7 @@ export default function CommentsSheet() {
           <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.quickGlyph}>{e}</Text>
         </Pressable>
       ))}
+      {gifSlot(styles.quickSlot)}
     </View>
   ) : (
     <View style={styles.quick}>
@@ -598,6 +614,7 @@ export default function CommentsSheet() {
           <Text style={styles.quickEmoji}>{e}</Text>
         </Pressable>
       ))}
+      {gifSlot(styles.quickItem)}
     </View>
   );
   // COMMENTS_V2 on a phone: the photo button and send swap with a short cross-fade, both always there (the
@@ -818,8 +835,8 @@ export default function CommentsSheet() {
             {showRow ? quickRow : null}
             {photo ? (
               <View style={styles.attached}>
-                <ExpoImage source={{ uri: photo }} style={StyleSheet.absoluteFill} contentFit="cover" />
-                <Pressable accessibilityRole="button" accessibilityLabel="Remove the photo" onPress={() => setPhoto(null)} style={({ pressed }) => [styles.attachedRemoveTarget, pressed && { opacity: PRESS_DIM }]}>
+                <ExpoImage source={{ uri: readGif(photo)?.uri ?? photo }} style={StyleSheet.absoluteFill} contentFit="cover" />
+                <Pressable accessibilityRole="button" accessibilityLabel={readGif(photo) ? 'Remove the GIF' : 'Remove the photo'} onPress={() => setPhoto(null)} style={({ pressed }) => [styles.attachedRemoveTarget, pressed && { opacity: PRESS_DIM }]}>
                   <View style={styles.attachedRemove}>
                     <Ionicons name="close" size={13} color="#fff" />
                   </View>
@@ -836,6 +853,7 @@ export default function CommentsSheet() {
           </View>
         </View>
       </DragSheet>
+      {gifHere ? <GifSheet visible={gifOpen} onClose={closeGifs} onPick={setPhoto} /> : null}
     </>
   );
 }

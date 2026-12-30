@@ -24,7 +24,7 @@ import { Fold } from '@/components/ui/Fold';
 import { JumpFlash, useJumpTarget } from '@/components/JumpTo';
 import { relativeTime } from '@/lib/format';
 import { RichText } from '@/components/RichText';
-import { AttachButton, AttachedPreview, ReplyMediaView, type ReplyAttachment } from '@/components/ReplyMedia';
+import { AttachButton, GifButton, AttachedPreview, ReplyMediaView, type ReplyAttachment } from '@/components/ReplyMedia';
 import { fromKey } from '@/lib/fromKey';
 import { dropWords, keepWords, wordsFor } from '@/lib/keptWords';
 import { useRevealOnFocus } from '@/lib/keyboardScroll';
@@ -204,6 +204,7 @@ export function ThreadReply({ answer, thread, askerId, depth = 0, preview = fals
             {media ? <AttachedPreview media={media} onRemove={() => setMedia(null)} /> : null}
             <View style={styles.inlineActions}>
               <AttachButton onPick={setMedia} />
+              <GifButton onPick={setMedia} />
               <View style={{ flex: 1 }} />
               <Pressable accessibilityRole="button" onPress={() => cancelReply(canSend, () => { setReplying(false); setDraft(''); setMedia(null); dropWords(kept); })} hitSlop={8} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}><Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.cancel}>Cancel</Text></Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel="Post reply" disabled={!canSend} onPress={post} hitSlop={5} style={({ pressed }) => [styles.send, !canSend && styles.sendOff, pressed && { transform: [{ scale: PRESS_SHRINK }] }]}><Ionicons name="arrow-up" size={18} color={canSend ? colors.brandInk : colors.textFaint} /></Pressable>

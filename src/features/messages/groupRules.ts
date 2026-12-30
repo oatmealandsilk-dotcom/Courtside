@@ -3,6 +3,7 @@ import { handlesIn } from '@/lib/mentions';
 import type { Conversation, FeedGroup, HitRequest, ID, Message, Post, User } from '@/data/types';
 import { postWord } from '@/features/posts/postWord';
 import { readAskWhen } from '@/features/messages/askWhen';
+import { readGifMessage } from '@/features/gifs/gifLink';
 import { readGroupInvite } from '@/features/groups/inviteMessage';
 import { knownLinkTitle } from './linkPreview';
 import { cardOnlyLink, profileInLink } from './profileLink';
@@ -78,6 +79,7 @@ export function messageSummary(m?: Message, post?: Pick<Post, 'kind' | 'videoUrl
   if (m.kind === 'profile') return 'Sent a profile';
   if (m.kind === 'voice') return 'Sent a voice message';
   if (m.kind === 'hit-request') return 'Sent a hit';
+  if (m.kind === 'text' && readGifMessage(m.body)) return 'Sent a GIF';
   // A group invite's words carry its link: the inbox says what it is instead.
   const invite = m.kind === 'text' ? readGroupInvite(m.body) : null;
   if (invite) return `Group invite: ${invite.name}`;
