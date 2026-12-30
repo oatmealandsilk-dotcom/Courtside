@@ -14,6 +14,7 @@ import { PRESS_DIM } from '@/theme/press';
 import { Chips, Section, SheetTitle, Submit, formBody } from '@/components/sheet/SheetForm';
 import { TOPIC_META } from '@/components/QuestionCard';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
+import { refusedAsTyped } from '@/features/hiddenWords/refusedAsTyped';
 import { clearUnsentThread, peekUnsentThread } from '@/features/community/unsentThread';
 import { WebHitLayer } from '@/components/WebHitLayer';
 import { confirm } from '@/lib/confirm';
@@ -22,8 +23,9 @@ import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import type { Question, QuestionTopic } from '@/data/types';
 import { colors, radius, spacing, typography } from '@/theme';
-import { goBack } from '@/lib/goBack';
+import { goBack, useTabLeave } from '@/lib/goBack';
 import { hashtagsIn } from '@/features/feed/tags';
+import { cutWords } from '@/lib/cutWords';
 
 const TOPICS = Object.keys(TOPIC_META) as QuestionTopic[];
 
@@ -51,7 +53,10 @@ export default function Ask() {
   const [posted, setPosted] = useState<string | null>(null);
   // A poll: off until asked for, then two options to start, up to four.
   const [poll, setPoll] = useState<string[] | null>(unsent?.poll ?? null);
-  const pollOk = !poll || poll.filter((o) => o.trim()).length >= 2;
+  // One choice written twice, capitals and spaces aside ("Natural gut", "natural gut"), would split its votes (sweep Dec 29).
+  const choices = (poll ?? []).map((o) => o.trim().replace(/\s+/g, ' ').toLowerCase()).filter(Boolean);
+  const sameTwice = new Set(choices).size < choices.length;
+  const pollOk = !poll || (choices.length >= 2 && !sameTwice);
   // A photo or video with the thread (owner, Dec 22: "I think u should be able to add video to discussion thread" /
   // "Or picture"), one of either, from this device; addQuestion uploads it before the thread is saved.
   const [media, setMedia] = useState<Question['media'] | null>(unsent?.media ?? null);
@@ -75,26 +80,27 @@ export default function Ask() {
 
   // A quick second tap would post it twice.
   const [checking, setChecking] = useState(false);
+  // The boxes once the words have been looked at, not as they were at the tap: a typo put right meanwhile was dropped (sweep Dec 29).
+  const boxes = useRef({ words: [] as string[], add: (): string | null => null });
+  boxes.current = {
+    words: [title, body, ...(poll ?? [])],
+    add: () => (!canSubmit || !topic ? null : actions.addQuestion({ title: title.trim(), body: body.trim(), topic, tags: hashtagsIn(body), poll: poll ?? undefined, media: media ?? undefined })),
+  };
   const submit = () => {
     if (!canSubmit || !topic || checking || posted) return;
     setChecking(true);
     // Words CourtSide refuses (migration 117) are said here, and the card
     // stays open with what you wrote, to change and post again.
-    void actions.wordsRefused([title, body, ...(poll ?? [])]).then((refused) => {
+    void refusedAsTyped(actions.wordsRefused, () => boxes.current.words).then((refused) => {
       setChecking(false);
       if (refused) {
         haptics.reject();
         showToast({ title: BLOCKED_WORDS_NOTE, body: 'Change them and post again.', icon: 'alert-circle-outline', long: true });
         return;
       }
-      const id = actions.addQuestion({
-        title: title.trim(),
-        body: body.trim(),
-        topic,
-        tags: hashtagsIn(body),
-        poll: poll ?? undefined,
-        media: media ?? undefined,
-      });
+      const id = boxes.current.add();
+      // Changed to something that can't be posted (the question taken out): the card stays, with Post greyed.
+      if (!id) return;
       setPosted(id);
       setCloseSignal((n) => n + 1);
     });
@@ -104,14 +110,16 @@ export default function Ask() {
   // is thrown away; an empty card closes as before (sweep Dec 15). While it is being posted, the card stays until it is.
   const typed = !!title.trim() || !!body.trim() || !!poll?.some((o) => o.trim()) || !!media;
   const close = () => setCloseSignal((n) => n + 1);
-  const mayClose = (): boolean => {
+  const mayClose = (then: () => void = close): boolean => {
     if (checking) return false;
     if (posted || !typed) return true;
-    confirm({ title: 'Discard your question?', confirmLabel: 'Discard', cancelLabel: 'Keep editing', destructive: true, onConfirm: close });
+    confirm({ title: 'Discard your question?', confirmLabel: 'Discard', cancelLabel: 'Keep editing', destructive: true, onConfirm: then });
     return false;
   };
   const guard = useRef(mayClose);
   guard.current = mayClose;
+  // A click on a tab in the side menu (a computer) asks the same, and Discard goes on to that tab (useTabLeave).
+  useTabLeave((go) => !guard.current(go));
 
   return (
     <DragSheet fitContent peekFraction={0.86} contentHeight={contentH || undefined} waitForFit
@@ -144,7 +152,7 @@ export default function Ask() {
             {poll ? (
               <Section title="Poll" right={<Press reach={false} accessibilityRole="button" accessibilityLabel="Remove the poll" hitSlop={REMOVE_SLOP} onPress={() => setPoll(null)}><WebHitLayer slop={REMOVE_SLOP} /><Text style={styles.remove}>Remove</Text></Press>}>
                 {poll.map((option, i) => (
-                  <Field key={i} soft value={option} onChangeText={(v) => setPoll((p) => p && p.map((o, j) => (j === i ? v.slice(0, 80) : o)))} placeholder={`Option ${i + 1}`} />
+                  <Field key={i} soft value={option} onChangeText={(v) => setPoll((p) => p && p.map((o, j) => (j === i ? cutWords(v, 80) : o)))} placeholder={`Option ${i + 1}`} />
                 ))}
                 {poll.length < 4 ? (
                   <Press reach={false} accessibilityRole="button" hitSlop={ADD_OPTION_SLOP} onPress={() => setPoll((p) => (p && p.length < 4 ? [...p, ''] : p))} style={styles.link}>
@@ -171,7 +179,7 @@ export default function Ask() {
           <Section title="Topic">
             <Chips options={TOPICS.map((t) => ({ value: t, label: TOPIC_META[t].label }))} value={topic} onChange={(t) => { if (t) setTopic(t); }} />
           </Section>
-          <Submit label="Post to the room" onPress={submit} disabled={!canSubmit} busy={checking} waiting={title.trim().length < 3 ? 'Write your question first' : !topic ? 'Pick a topic first' : 'Fill in two poll options'} />
+          <Submit label="Post to the room" onPress={submit} disabled={!canSubmit} busy={checking} waiting={title.trim().length < 3 ? 'Write your question first' : !topic ? 'Pick a topic first' : sameTwice ? 'Two options are the same' : 'Fill in two poll options'} />
         </ScrollView>
       </KeyboardAvoidingView>
     </DragSheet>

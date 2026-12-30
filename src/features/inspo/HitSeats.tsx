@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -10,13 +10,16 @@ import { FaceLink } from '@/components/FaceLink';
 import { PaneFade } from '@/components/PickEase';
 import { CourtMapThumb } from '@/components/map/CourtMapThumb';
 import { surfaceTint } from '@/components/place/SurfaceTag';
-import type { HitRequest, User } from '@/data/types';
-import { HIT_FRIENDS, audienceLine, hitPlayed, isHitOpen, joinedCount, openNowWords, savedSpots, spotsFor, spotsWords } from '@/features/hits/audience';
+import type { HitRequest, ID, User } from '@/data/types';
+import { HIT_FRIENDS, audienceLine, hitPlayed, invitesOver, isHitOpen, joinedCount, openNowWords, savedSpots, spotsFor, spotsWords } from '@/features/hits/audience';
 import { groupBars, groupLine, groupWayIn } from '@/features/hits/groupHit';
 import { canEditHit } from '@/features/hits/editHit';
 import { canLeaveHit, useLeaveHit } from '@/features/hits/useLeaveHit';
 import { FLEXIBLE_COURT, FLEXIBLE_LINE, isFlexibleHit } from '@/features/hits/flexible';
-import { FORMAT_LABEL, hitWhen, levelText } from '@/features/hits/format';
+import { dayMoment } from '@/features/hits/anytime';
+import { hitWhenHere } from '@/features/hits/courtClock';
+import { FORMAT_LABEL, daysAhead, levelText } from '@/features/hits/format';
+import { InvitePlayersPage } from '@/features/hits/InvitePlayers';
 import { RepeatLine } from '@/features/hits/RepeatLine';
 import { confirmCallOff } from '@/features/hits/repeat';
 import { afterReport } from '@/features/moderation/reportThanks';
@@ -49,6 +52,8 @@ const SEAT_W = 84;
 const RING = 64;
 /** A seat taken or freed while you look: its face or ring fades in, instead of being there from one frame to the next. */
 const SEAT_IN = FadeIn.duration(180).easing(EASE_OUT);
+/** Nobody was asked for by name before the list opened. */
+const NOBODY: ID[] = [];
 
 /**
  * An open hit's own page with its seats (features/inspo/seat, Round 1 #6): the same hit, the same rules and the
@@ -63,7 +68,7 @@ const SEAT_IN = FadeIn.duration(180).easing(EASE_OUT);
  */
 export function HitSeats({ hit }: { hit: HitRequest }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { users, conversations, currentUserId, currentUser, actions, blockedIds, blockedMeIds, feedGroups } = useApp();
+  const { users, conversations, currentUserId, currentUser, actions, blockedIds, blockedMeIds, feedGroups, feedGroupsAsked, feedGroupsOn } = useApp();
   const [busy, setBusy] = useState(false);
   const author = users.find((u) => u.id === hit.authorId);
   const posterFirst = author?.name.split(' ')[0] ?? 'The poster';
@@ -85,7 +90,7 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
   const onlyGroup = groupLine(hit);
   const barred = groupBars(hit, currentUserId, feedGroups);
   const played = hitPlayed(hit);
-  const wayIn = barred && !full && !played ? groupWayIn(hit) : null;
+  const wayIn = barred && !full && !played ? groupWayIn(hit, feedGroupsOn ? feedGroupsAsked : null) : null;
   const canJoin = !mine && !inIt && !full && !barred && !played;
   const unnamed = Math.max(0, total - joined.length);
   const open = isHitOpen(hit);
@@ -147,6 +152,52 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
   const cantMakeIt = useLeaveHit(hit);
   const callOff = () => confirmCallOff(hit, total, actions);
 
+  // Your own hit, not started: an open spot's + opens the invite list (Dec 29, owner: "Clicking the + should function").
+  // Its spots were saved once already: the server asks nobody more, so the + sends the hit to a chat instead.
+  const canAsk = canEditHit(hit, currentUserId);
+  const [asking, setAsking] = useState(false);
+  const [picked, setPicked] = useState<ID[]>([]);
+  // Which opening of the list is up (0: none). Closed while its invites were still going, an answer of no is said in a note
+  // instead, and a list opened again since stays open.
+  const opening = useRef(0);
+  const openings = useRef(0);
+  const closeList = () => { opening.current = 0; setAsking(false); };
+  const askSomeone = () => {
+    haptics.tap();
+    if (invitesOver(hit)) { router.push({ pathname: '/share', params: { kind: 'hit-request', id: hit.id } }); return; }
+    setPicked([]);
+    openings.current += 1;
+    opening.current = openings.current;
+    setAsking(true);
+  };
+  // A hit for one group asks only the people in it.
+  const onlyIds = useMemo(() => (hit.forGroup ? feedGroups.find((g) => g.id === hit.forGroup?.id)?.members.map((m) => m.id) ?? NOBODY : undefined), [hit.forGroup, feedGroups]);
+  const taken = new Map<ID, string>([...(hit.invitedIds ?? []).map((id): [ID, string] => [id, 'Already invited']), ...hit.joinedIds.map((id): [ID, string] => [id, 'Already in'])]);
+  const sendInvites = async () => {
+    const from = opening.current;
+    const failed = await tryInvites();
+    const same = opening.current === from;
+    if (failed && !same) showToast({ title: failed, icon: 'alert-circle-outline' });
+    if (!failed && same) closeList();
+    return failed;
+  };
+  const tryInvites = async (): Promise<string> => {
+    const to = picked;
+    const names = (ids: ID[]) => { const first = ids.map((id) => users.find((u) => u.id === id)?.name.split(' ')[0] ?? 'A player'); return first.length === 1 ? first[0] : first.length === 2 ? `${first[0]} and ${first[1]}` : `${first.length} players`; };
+    try {
+      const took = await actions.inviteToHit(hit.id, to);
+      if (!took.length) return `${to.length === 1 ? names(to) : 'The people you picked'} can’t be invited to this hit.`;
+      // It lands in your chat with each of them too, as when you schedule one.
+      actions.shareToChats({ userIds: took }, { kind: 'hit-request', id: hit.id });
+      showToast({ title: `${names(took)} invited`, body: took.length < to.length ? `${took.length} of ${to.length} were invited.` : undefined, icon: 'paper-plane-outline' });
+      return '';
+    } catch (e) {
+      // They may have gone and only the answer been lost: the hit is asked for again, so the list says who is invited.
+      void actions.refreshHits().catch(() => false);
+      return e instanceof Error ? e.message : 'The invites didn’t go. Try again.';
+    }
+  };
+
   const seats: User[] = [...(author ? [author] : []), ...joined];
   // Every seat not taken: the free ones, then the ones saved for someone else (an invited player's own is theirs to take).
   const savedSeats = canJoin && !!currentUserId && !!hit.invitedIds?.includes(currentUserId) ? 0 : saved;
@@ -172,7 +223,7 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
       </View>
 
       {hit.title ? <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={[styles.when, quiet && styles.whenQuiet]}>{hit.title}</Text> : null}
-      <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={[styles.when, !!hit.title && styles.whenUnder, quiet && styles.whenQuiet]}>{hitWhen(hit.startsAt)}</Text>
+      <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={[styles.when, !!hit.title && styles.whenUnder, quiet && styles.whenQuiet]}>{hitWhenHere(hit)}</Text>
       <RepeatLine hit={hit} />
 
       {/* The court, with its small map; a tap opens its page. Your flexible hit: Set court where the map would be.
@@ -263,6 +314,8 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
         {Array.from({ length: empty }, (_, i) => {
           const yours = canJoin && i === 0;
           const kept = i >= empty - savedSeats;
+          // By its place in the row: as someone takes one, the spots after it stay as they are.
+          const spot = `open-${seats.length + i}`;
           const seat = (
             <Reanimated.View entering={SEAT_IN} style={styles.seat}>
               <View style={styles.openRing}>
@@ -274,11 +327,15 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
           );
           // Your seat, its green +, joins as I'm in does (Dec 15 sweep loop, #4: it looked tappable and did nothing).
           return yours ? (
-            <Pressable key={`open-${i}`} accessibilityRole="button" accessibilityLabel="You? Open spot. Join this hit" disabled={busy} onPress={() => { void join(); }} style={({ pressed }) => [styles.seat, pressed && styles.pressed]}>
+            <Pressable key={spot} accessibilityRole="button" accessibilityLabel="You? Open spot. Join this hit" disabled={busy} onPress={() => { void join(); }} style={({ pressed }) => [styles.seat, pressed && styles.pressed]}>
+              {seat}
+            </Pressable>
+          ) : canAsk && !kept ? (
+            <Pressable key={spot} accessibilityRole="button" accessibilityLabel="Open spot. Invite a player" onPress={askSomeone} style={({ pressed }) => [styles.seat, pressed && styles.pressed]}>
               {seat}
             </Pressable>
           ) : (
-            <View key={`open-${i}`} accessible accessibilityLabel={kept ? 'Spot saved for an invited player' : 'Open spot'} style={styles.seat}>{seat}</View>
+            <View key={spot} accessible accessibilityLabel={kept ? 'Spot saved for an invited player' : 'Open spot'} style={styles.seat}>{seat}</View>
           );
         })}
       </View>
@@ -344,6 +401,10 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
         </View>
       ) : null}
       </PaneFade>
+      {canAsk ? (
+        <InvitePlayersPage visible={asking} focus={false} onClose={closeList} picked={picked} onPicked={setPicked} first={NOBODY} today={daysAhead(dayMoment(hit.startsAt), new Date()) === 0} only={onlyIds}
+          asks={{ send: sendInvites, taken, line: !hit.forGroup && (!hit.audience || hit.audience === 'everyone' || hit.audience === 'save_spot') ? 'Open spots are saved for the players you invite, for up to 3 hours.' : undefined }} />
+      ) : null}
     </View>
   );
 }
@@ -446,17 +507,17 @@ const styleDefinitions = StyleSheet.create({
   seatSub: { ...typography.small, lineHeight: 18, color: colors.textMuted, textAlign: 'center' },
   unnamed: { ...typography.small, color: colors.textMuted, marginTop: spacing.md },
   cta: { marginTop: 26 },
-  join: { height: 50, borderRadius: 12, ...buttonShape.curve, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
+  join: { height: 48, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
   joinBusy: { opacity: 0.6 },
-  joinText: { fontSize: 17, lineHeight: 22, ...font('600'), color: colors.bg },
+  joinText: { ...typography.bodyStrong, fontSize: buttonShape.label, color: colors.bg },
   ctaNote: { ...typography.small, lineHeight: 18, color: colors.textMuted, textAlign: 'center', marginTop: 10 },
   pair: { flexDirection: 'row', gap: spacing.sm, marginTop: 26 },
-  wide: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 50, borderRadius: 12, ...buttonShape.curve, borderWidth: 1 },
+  wide: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 48, borderRadius: buttonShape.radius, ...buttonShape.curve, borderWidth: 1 },
   openChat: { backgroundColor: colors.text, borderColor: colors.text },
-  openChatText: { fontSize: 17, lineHeight: 22, ...font('600'), color: colors.bg },
+  openChatText: { fontSize: buttonShape.label, lineHeight: 20, ...font('600'), color: colors.bg },
   secondary: { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
-  secondaryText: { fontSize: 17, lineHeight: 22, ...font('600'), color: colors.text },
+  secondaryText: { fontSize: buttonShape.label, lineHeight: 20, ...font('600'), color: colors.text },
   // Its words' own width; the chat takes the rest (as the card's foot, HitCard).
   quietButton: { flex: 0, flexGrow: 0, flexBasis: 'auto', paddingHorizontal: 20, backgroundColor: 'transparent', borderColor: 'transparent' },
-  quietText: { fontSize: 17, lineHeight: 22, ...font('600'), color: colors.danger },
+  quietText: { fontSize: buttonShape.label, lineHeight: 20, ...font('600'), color: colors.danger },
 });

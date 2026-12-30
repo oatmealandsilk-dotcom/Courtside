@@ -16,7 +16,7 @@ import { AdminRewardPicks, pickKey } from '@/features/invite/AdminRewardPicks';
 import type { RewardPick } from '@/data/types';
 import * as demoApi from '@/data/api';
 import { confirm } from '@/lib/confirm';
-import { goBack } from '@/lib/goBack';
+import { goBack, useBrowserBack } from '@/lib/goBack';
 import { useAndroidBack } from '@/lib/androidBack';
 import * as haptics from '@/lib/haptics';
 import { isSupabaseConfigured } from '@/lib/supabase';
@@ -106,8 +106,10 @@ export default function AdminInvites() {
   // Reward picks by affiliate (migration 244); empty before it runs.
   const [picks, setPicks] = useState<Record<string, RewardPick[]>>({});
   const [sending, setSending] = useState<string | null>(null);
-  // Android's Back: from one person's people back to the list, as the page's back does.
-  useAndroidBack(() => { if (!open) return false; setOpen(null); setPeople(null); return true; });
+  // Android's Back, and the browser's: from one person's people back to the list, as the page's back does.
+  const stepBack = () => { if (!open) return false; setOpen(null); setPeople(null); return true; };
+  useAndroidBack(stepBack);
+  useBrowserBack(stepBack);
 
   const load = useCallback(async () => {
     setError('');
@@ -474,7 +476,7 @@ const styleDefinitions = StyleSheet.create({
   flag: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', marginTop: 2 },
   flagText: { ...typography.smallStrong, color: colors.warning },
   // One width whichever it says, so nothing beside it moves.
-  copy: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minWidth: 104, gap: 4, minHeight: buttonShape.smallHeight, paddingHorizontal: 12, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surfaceAlt },
+  copy: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minWidth: 104, gap: 4, minHeight: buttonShape.smallHeight, paddingHorizontal: 12, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt },
   copyText: { ...typography.smallStrong, color: colors.text },
   numbers: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: spacing.lg, rowGap: spacing.sm, paddingLeft: AVATAR + spacing.md },
   num: { gap: 0 },

@@ -94,7 +94,7 @@ export default function MerchItemSheet() {
   const line = !item ? undefined : forSale ? (colours.length > 1 ? price : <>{`${item.colour} · `}{price}</>) : colours.length > 1 ? undefined : item.colour;
 
   return (
-    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.92} contentHeight={contentH || undefined}
+    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.92} waitForFit contentHeight={contentH || undefined}
       header={<SheetTitle title={item?.name ?? 'Shop'} line={line} onClose={close} />}>
       <ScrollView contentContainerStyle={formBody} onContentSizeChange={(_, h) => { const r = Math.ceil(h); if (r !== contentH) setContentH(r); }}>
         {item ? (

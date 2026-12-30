@@ -19,6 +19,7 @@ import { DIM_IN, DIM_OUT, SHEET_IN, SHEET_OUT } from '@/features/guest/JoinSheet
 import { forgetShareTarget, rememberReferrer, rememberShareTarget } from '@/features/invite/referral';
 import { formatSpotMiles } from '@/features/players/geo';
 import { getPosition } from '@/lib/geo';
+import { useBrowserBack } from '@/lib/goBack';
 import { useGateSpace } from '@/lib/useGateSpace';
 import { useApp } from '@/store/AppContext';
 import { buttonShape, colors, font, lift, radius, spacing, typography, wordmarkFont } from '@/theme';
@@ -111,7 +112,8 @@ export default function Peek() {
     fetchPeekHits(point, 30).then((found) => land({ hits: found, from: point })).catch(() => land({ hits: null, from: point }));
     return () => { live = false; };
   }, []);
-  // Escape puts the "I'm in" sheet away, as it does the guest Join sheet.
+  // The browser's Back puts the "I'm in" sheet away and stays on the page, and so does Escape, as with the guest Join sheet.
+  useBrowserBack(() => { setAsking(null); void forgetShareTarget(); return true; }, !!asking);
   useEffect(() => {
     if (!asking || Platform.OS !== 'web') return undefined;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); setAsking(null); void forgetShareTarget(); } };

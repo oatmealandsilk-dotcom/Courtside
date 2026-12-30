@@ -15,7 +15,7 @@ import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale } from '@/theme/textScale';
-import { colors, radius, spacing, typography } from '@/theme';
+import { buttonShape, colors, radius, spacing, typography } from '@/theme';
 
 /**
  * "Who did you bring?" (Dec 22, owner; migration 263). Affiliates only: the adults who joined CourtSide in the last 3
@@ -57,7 +57,9 @@ export default function InviteClaim() {
     showToast(out === 'limit'
       ? { title: 'That’s a lot of claims for one day', body: 'Try again tomorrow.', icon: 'time-outline' }
       : out === 'gone'
-        ? { title: `${name} can’t be claimed anymore`, body: 'Someone is already saved as who invited them.', icon: 'information-circle-outline' }
+        // The server says 'gone' for all of these (an inviter saved meanwhile, a private or closed account, more than 3 days
+        // here) and not which, so the words are true of each (sweep Dec 30).
+        ? { title: `${name} can’t be claimed anymore`, body: 'They may have an inviter already, or their account isn’t open to claims.', icon: 'information-circle-outline' }
         : out === 'not-affiliate'
           ? { title: 'Only affiliates can claim players', icon: 'lock-closed-outline' }
           : out === 'declined' || out === 'already'
@@ -156,7 +158,7 @@ const styleDefinitions = StyleSheet.create({
   personWords: { flex: 1, minWidth: 0, gap: 1 },
   personName: { ...typography.bodyStrong, color: colors.text },
   personNote: { ...typography.small, color: colors.textMuted },
-  claim: { height: 32, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
+  claim: { height: buttonShape.smallHeight, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   claimDim: { opacity: 0.6 },
   claimText: { ...typography.smallStrong, color: colors.text },
   hidden: { opacity: 0 },

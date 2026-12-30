@@ -11,6 +11,7 @@ import { StatusShade } from '@/components/StatusShade';
 import { Wash } from '@/components/Wash';
 import { Avatar } from '@/components/ui';
 import { useSetupCount } from '@/features/onboarding/setupCount';
+import { useBrowserBack } from '@/lib/goBack';
 import { replaceWithStart } from '@/features/navigation/startTab';
 import { peekShareTarget } from '@/features/invite/referral';
 import { SELF_AVATAR_COLOR } from '@/theme/look';
@@ -43,6 +44,8 @@ export default function PhotoStep() {
   const foot = useFootEdge();
   const { currentUser, currentUserId, actions, posts, questions, answers } = useApp();
   const setupCount = useSetupCount('photo', true);
+  // The browser's Back stays here: the page under this one is setup's start, which would skip the rest of setup.
+  useBrowserBack(() => true);
   const pick = useRef<(() => void) | null>(null);
   const [chose, setChose] = useState(false);
 

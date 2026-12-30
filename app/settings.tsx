@@ -14,9 +14,11 @@ import { router } from 'expo-router';
 // navigation to load (for a redirect before it exists): a page always has its navigation, and the wait drew it twice as it opened.
 import { useFocusEffect } from 'expo-router/build/react-navigation/core/useFocusEffect';
 import { goBack } from '@/lib/goBack';
+import { useGoes } from '@/lib/useGoes';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar, Screen, Toggle } from '@/components/ui';
+import { Fold } from '@/components/ui/Fold';
 import { plainList } from '@/components/plain/settingsCard';
 import { useApp } from '@/store/AppContext';
 import { askWhoSeesYou, canChooseVisibility, onTeenMap } from '@/features/players/mapPrivacy';
@@ -77,6 +79,8 @@ interface Row {
   toggle?: { value: boolean; onChange: (next: boolean) => void };
   /** A row that flips something where it is: its value says On or Off, and there is no chevron (it opens nothing). */
   flip?: boolean;
+  /** A row that comes and goes with another one's switch: folded shut while false. Left out: always there. */
+  open?: boolean;
 }
 
 /**
@@ -87,6 +91,7 @@ interface Row {
 export default function Settings() {
   const styles = useThemedStyles(styleDefinitions);
   const { currentUser, currentUserId, locationEnabled, detectedLocation, actions, prefs, courtExtras, mapLive, mapVisibility, teenMap, contactsFindableLive, joinAlertsLive, questionAlertsLive, hitNudgeAlertsLive, partnerStreakAlertsLive, catchUpAlertsLive, addPhotoAlertsLive, trackerHelpAlertsLive, autoLogLive, autoLogSharing, integrations } = useApp();
+  const whole = useGoes(1, true, true) > 0;
   const [locationNote, setLocationNote] = useState('');
   const toggleLocation = async (next: boolean) => {
     // Location here is this phone's own (courts near you): since migration 189 it never shares anything;
@@ -258,7 +263,9 @@ export default function Settings() {
           toggle: { value: prefs.autoLog, onChange: (v: boolean) => actions.setPref('autoLog', v) },
         }] : []),
         // Oct 27 (migration 193; owner: "mutuals can see, no private, its just mutual or public"): who sees them. "Not chosen": only you, until you choose.
-        ...(activityAlerts && autoLogLive && autoLogSharing !== undefined && prefs.autoLog ? [{
+        // Folded away while nothing logs itself, so the rows under it glide rather than jump as the switch above flips.
+        ...(activityAlerts && autoLogLive && autoLogSharing !== undefined ? [{
+          open: prefs.autoLog,
           icon: 'people-outline' as const,
           label: 'Who sees them',
           value: audienceValue(autoLogSharing, currentUser),
@@ -327,11 +334,13 @@ export default function Settings() {
       ) : null}
 
 
-      {sections.map((section) => (
+      {/* The groups that fill the first screen with the page, the rest just after (useGoes). */}
+      {(whole ? sections : sections.slice(0, Platform.OS === 'web' ? 2 : 3)).map((section) => (
         <View key={section.title} style={styles.section}>
           <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>{section.title}</Text>
           <View style={styles.card}>
-            {section.rows.map((row, index) => (
+            {section.rows.map((row, index) => {
+              const drawn = (
               <Pressable
                 key={row.label}
                 accessibilityRole={row.toggle ? 'switch' : 'button'}
@@ -363,17 +372,19 @@ export default function Settings() {
                   )}
                 </View>
               </Pressable>
-            ))}
+              );
+              return row.open === undefined ? drawn : <Fold key={row.label} open={row.open}>{drawn}</Fold>;
+            })}
           </View>
           {section.note ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionNote}>{section.note}</Text> : null}
         </View>
       ))}
 
       {/* Signing out leaves this page too: it sits above the tabs, so nothing else would send you to sign in. */}
-      <Pressable accessibilityRole="button" accessibilityLabel="Log out" onPress={() => confirm({ title: 'Log out?', message: 'You can log back in any time.', confirmLabel: 'Log out', destructive: true, onConfirm: () => leaveGently(() => { leaveOnPurpose('/sign-in'); actions.signOut(); router.replace('/sign-in'); }) })} style={({ pressed }) => [styles.card, styles.logout, pressed && styles.rowPressed]}>
+      {whole ? <><Pressable accessibilityRole="button" accessibilityLabel="Log out" onPress={() => confirm({ title: 'Log out?', message: 'You can log back in any time.', confirmLabel: 'Log out', destructive: true, onConfirm: () => leaveGently(() => { leaveOnPurpose('/sign-in'); actions.signOut(); router.replace('/sign-in'); }, actions.loginOff) })} style={({ pressed }) => [styles.card, styles.logout, pressed && styles.rowPressed]}>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.logoutText}>Log out</Text>
       </Pressable>
-      <Text style={styles.version}>CourtSide · Version {Constants.expoConfig?.version ?? '1.0.0'}</Text>
+      <Text style={styles.version}>CourtSide · Version {Constants.expoConfig?.version ?? '1.0.0'}</Text></> : null}
     </Screen>
   );
 }
@@ -387,7 +398,7 @@ const styleDefinitions = StyleSheet.create({
   // hitSlop, so its box grows and a negative margin takes the room back.
   meNameHit: { paddingVertical: 11, marginVertical: -11 },
   meHandle: { ...typography.small, color: colors.textMuted },
-  edit: { minHeight: buttonShape.smallHeight, paddingHorizontal: 16, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
+  edit: { minHeight: buttonShape.smallHeight, paddingHorizontal: 16, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   editText: { ...typography.smallStrong, fontSize: buttonShape.smallLabel, color: colors.text },
   section: { gap: spacing.sm, paddingBottom: spacing.xl },
   sectionTitle: { ...typography.bodyStrong, color: colors.text },

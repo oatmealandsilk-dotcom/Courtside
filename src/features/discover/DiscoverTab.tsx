@@ -228,11 +228,24 @@ const PILL_FILL_FROM = 0.62;
  */
 const FLOAT_SWIPE_SPAN = 240;
 
-function FloatSections({ sections, section, base, progress, onTap, y, shown, want, wordH, widths, styles }: {
+type FloatSectionsProps = {
   sections: readonly Section[]; section: Section; base: SharedValue<number>; progress: SharedValue<number>;
   onTap: (value: Section, docked: boolean) => void; y: SharedValue<number>; shown: SharedValue<number>;
   want: SharedValue<number>; wordH: number; widths: number[]; styles: ReturnType<typeof useThemedStyles<typeof styleDefinitions>>;
-}) {
+};
+
+/**
+ * Drawn only once the top and the words are measured, and built then: a place worked out before that was the buttons'
+ * line, so the first time the Feed opened its words lay over the title for two frames before they dropped under it.
+ */
+function FloatSections(props: FloatSectionsProps) {
+  const row = useFloatRow();
+  const { sections, widths } = props;
+  if (!row || !(row.belowY > 0) || widths.length !== sections.length || widths.some((w) => !(w > 0))) return null;
+  return <FloatSectionsPlaced {...props} />;
+}
+
+function FloatSectionsPlaced({ sections, section, base, progress, onTap, y, shown, want, wordH, widths, styles }: FloatSectionsProps) {
   const row = useFloatRow();
   const { width: screenW } = useResponsive();
   const n = sections.length;
@@ -296,8 +309,6 @@ function FloatSections({ sections, section, base, progress, onTap, y, shown, wan
   // Touch: at the page's top each word's whole share of the row (today's); in the pill, its own part of the pill.
   const [docked, setDocked] = useState(false);
   useAnimatedReaction(() => k.value > 0.5, (now, was) => { if (now !== was) runOnJS(setDocked)(now); });
-  // (Not until the top and the words are measured: their places are not known before.)
-  if (!row || !(row.belowY > 0) || widths.length !== n || widths.some((w) => !(w > 0))) return null;
   return (
     <>
       <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, pillMove]}>
@@ -333,6 +344,9 @@ function FloatWord({ k, mid0, mid1, width, scale1, rowH, slop, selected, label, 
     </Reanimated.View>
   );
 }
+
+/** How long after the Feed is first drawn (the website) its other two sections are built: the fade in from another tab, and a little over. */
+const BESIDE_AFTER_MS = 200;
 
 function Discover({ previewSection }: { previewSection?: string } = {}) {
   useSimTrace(previewSection ? 'DiscoverPreview' : 'Discover');
@@ -506,7 +520,15 @@ function Discover({ previewSection }: { previewSection?: string } = {}) {
   // page, never a second ranking of every post run in the middle of the thread opening. In a browser a picture of the
   // tab is what slides in under a finger (or the tutorial's slide), built as the finger starts to move: the section it
   // lands on is drawn (Posts as it was last dealt, `picture`), the two out of sight beside it are empty pages.
-  const standIn = (value: Section) => !!previewSection && (WEB_DISCOVER ? value !== section : value === 'posts');
+  // The website's Feed, first opened by a tap: the section on show is drawn with the tap, the two beside it just after, as
+  // background work (all three in one go held the tap up for most of a second on a mid-range phone).
+  const [besideIn, setBesideIn] = useState(!WEB_DISCOVER || !!previewSection);
+  useEffect(() => {
+    if (besideIn) return undefined;
+    const t = setTimeout(() => startTransition(() => setBesideIn(true)), BESIDE_AFTER_MS);
+    return () => clearTimeout(t);
+  }, [besideIn]);
+  const standIn = (value: Section) => (!!previewSection && (WEB_DISCOVER ? value !== section : value === 'posts')) || (!besideIn && value !== section);
   const sectionPanes: Record<Section, React.ReactNode> = {
     posts: standIn('posts') ? <View key="posts" style={styles.standIn} />
       : <DiscoverPosts key="posts" memoryKey="discover:posts" active={section === 'posts'} scrollRef={postsRef} offsetY={postsY} inStrip={postsStrip} onRefresh={refresh} column={cardColumn} paused={!!previewSection || section !== 'posts'} preview={false} picture={!!previewSection} />,

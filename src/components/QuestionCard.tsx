@@ -179,7 +179,7 @@ function QuestionCardInner({
         </Tappable>
 
         {onShare ? (
-          <Tappable accessibilityLabel="Share this discussion" onPress={onShare} style={[styles.action, styles.counted, tight && styles.actionTight, tight && styles.countedTight]}>
+          <Tappable accessibilityLabel="Share this thread" onPress={onShare} style={[styles.action, styles.counted, tight && styles.actionTight, tight && styles.countedTight]}>
             <Ionicons name="arrow-redo-outline" size={20} color={colors.text} />
             {LESS_AI_DISCUSS && !question.shares ? null : <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.actionLabel}>{question.shares ?? 0}</Text>}
           </Tappable>
@@ -189,7 +189,7 @@ function QuestionCardInner({
 
         {onToggleSave ? (
           <Tappable
-            accessibilityLabel={savedNow ? 'Remove from saved' : 'Save this discussion'}
+            accessibilityLabel={savedNow ? 'Remove from saved' : 'Save this thread'}
             onPress={() => sendSave((on) => !on, onToggleSave)}
             style={[styles.action, tight && styles.actionTight]}
           >

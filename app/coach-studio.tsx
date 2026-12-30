@@ -23,9 +23,11 @@ import * as haptics from '@/lib/haptics';
 import { applyWords } from '@/features/coaching/coachesFirst/model';
 import { KIND_LABEL, PAID_KINDS, SPECIALTY_LABEL, turnaround, usePaidBooking, usePayments } from '@/features/coaching/bookings';
 import { openBookingCount, studioSetup, waitingQuestionCount } from '@/features/coaching/studioSummary';
+import { useNewQuestions } from '@/features/coaching/useNewQuestions';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, radius, spacing, typography, lift, buttonShape } from '@/theme';
+import { keepsUnsent } from '@/features/navigation/writing';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { PlainPage } from '@/components/plain/Plain';
 import { withWebReach } from '@/components/WebHitSlop';
@@ -55,13 +57,16 @@ type SaveState = 'clean' | 'dirty' | 'saving' | 'done';
  */
 interface Unsaved { headline: string; credentials: string; specialties: CoachSpecialty[]; years: string; reply: number; draft: Draft | null; draftFrom: string }
 let unsaved: (Unsaved & { who: ID }) | null = null;
+keepsUnsent(() => !!unsaved, (me) => { if (unsaved?.who === me) unsaved = null; });
 /** The ways back that can be asked about: the arrow and Android's Back, and the iPhone's swipe. */
 const BACK_ACTIONS = ['GO_BACK', 'POP'];
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /** Credentials as saved: one per line, blank lines dropped, eight at most. */
 const credentialList = (text: string) => text.split('\n').map((c) => c.trim()).filter(Boolean).slice(0, 8);
-const yearsNumber = (text: string) => Math.max(0, Math.min(70, Number(text) || 0));
+/** Whole years, from what is in the box: "3.5" is 3, never 35. */
+const yearsTyped = (text: string) => Number(text.split(/[.,]/)[0]) || 0;
+const yearsNumber = (text: string) => Math.max(0, Math.min(70, yearsTyped(text)));
 
 /**
  * A coach's own studio: the four steps to being bookable (your page,
@@ -79,6 +84,7 @@ export default function CoachStudio() {
   const payments = usePayments();
   const paidBooking = usePaidBooking();
   const coach = coaches.find((c) => c.userId === currentUserId);
+  useNewQuestions(!!coach);
 
   // The form starts from the saved page, so it opens with nothing to save (unless edits were kept, see Unsaved).
   const [back] = useState(() => (coach && unsaved?.who === currentUserId ? unsaved : null));
@@ -254,6 +260,8 @@ export default function CoachStudio() {
   const savePage = async () => {
     if (pageSave === 'saving' || !dirty) return;
     if (settle.current) clearTimeout(settle.current);
+    // Never changed to 70 without a word.
+    if (yearsTyped(years) > 70) { setError({ key: 'page', message: 'Years coaching can be 70 at most.' }); return; }
     setPageSave('saving');
     setError(null);
     savingBoxes.current = true;
@@ -428,7 +436,7 @@ export default function CoachStudio() {
             <View style={[styles.detailRow, styles.line]}>
               <Text style={[styles.label, styles.rowWords]}>Years coaching</Text>
               <View style={styles.yearsBox}>
-                <Field well accessibilityLabel="Years coaching" placeholder="0" value={years} onChangeText={(v) => setYears(v.replace(/[^0-9]/g, '').slice(0, 2))} keyboardType="number-pad" selectTextOnFocus />
+                <Field well accessibilityLabel="Years coaching" placeholder="0" value={years} onChangeText={(v) => setYears(v.replace(/[^0-9.,]/g, '').slice(0, 4))} keyboardType="number-pad" selectTextOnFocus />
               </View>
             </View>
             <View style={[styles.block, styles.line]}>

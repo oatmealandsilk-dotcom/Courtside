@@ -25,6 +25,7 @@ import { LoggedTitle, type PeopleLine } from '@/components/LoggedTitle';
 import { Avatar, EmptyState, Screen } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
 import type { DetectedActivity, Post, PracticeSession, SessionTag, User } from '@/data/types';
+import { askRemoveSession, sessionPostGoes } from '@/features/activity/autoPostsGo';
 import { activityTitle, activityWhen, dayWords, loggedLabel } from '@/features/activity/format';
 import { canTagKind, firstName, peopleText, peopleWords, yourResult } from '@/features/activity/sessionTags';
 import { canScore } from '@/features/activity/score';
@@ -459,9 +460,9 @@ export default function YourSessions() {
                     postable={checked && !postId && s.day >= firstPostable && (!LESS_AI_SESSIONS || s.day >= localDay(new Date(Date.now() - 7 * 86400000)))}
                     onPost={() => router.push({ pathname: '/compose', params: pick.type === 'tracker' ? { activity: pick.activity.id } : { session: s.id } })}
                     onShare={share}
-                    onRemove={() => confirm({ title: 'Remove this session?', message: 'It comes off your streak and totals.', confirmLabel: 'Remove', destructive: true, onConfirm: () => removeSession(s.id) })}
+                    onRemove={() => askRemoveSession(s, () => removeSession(s.id))}
                     // Logged for you and not posted: the undo in plain sight (it never comes back to To do).
-                    onNotTennis={s.autoLogged && !postId ? () => confirm({ title: 'Not tennis?', message: 'It comes off your streak and totals, and won’t come back.', confirmLabel: 'Remove', destructive: true, onConfirm: () => removeSession(s.id) }) : undefined}
+                    onNotTennis={s.autoLogged && !postId ? () => confirm({ title: 'Not tennis?', message: `It comes off your streak and totals, and won’t come back.${sessionPostGoes(s)}`, confirmLabel: 'Remove', destructive: true, onConfirm: () => removeSession(s.id) }) : undefined}
                     line={i > 0}
                     record={recordIds.has(s.id)}
                     flyby={flyby}
@@ -819,12 +820,12 @@ const styleDefinitions = StyleSheet.create({
   postWordText: { color: colors.brand },
   // The Share page's buttons: white, round, a hairline round them.
   share: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.borderStrong },
-  circle: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.borderStrong },
+  circle: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   // As wide as Post it, its button at the right edge: the share buttons line up whatever is beside them.
   postSlot: { width: 76, alignItems: 'flex-end' },
-  // Post it, Log it, Accept, Turn on: a white outline pill. The page's one filled green button is Log, at the top.
-  action: { height: 32, justifyContent: 'center', paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.borderStrong },
-  outline: { height: 32, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.borderStrong },
+  // Post it, Log it, Accept, Turn on: the quiet grey every repeated button has. The page's one filled button is Log, at the top.
+  action: { height: buttonShape.smallHeight, justifyContent: 'center', paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt },
+  outline: { height: buttonShape.smallHeight, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt },
   actionText: { ...typography.smallStrong, color: colors.text },
   posted: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 4, paddingVertical: 6 },
   postedText: { ...typography.smallStrong, color: colors.textMuted },

@@ -57,14 +57,17 @@ export function TipComposer({ onSubmit, onSent, initial = '', placeholder = 'You
     box.style.height = `${box.scrollHeight}px`;
   }, [body, line]);
   useEffect(() => { onText?.(body); }, [body, onText]);
+  const typedNow = useRef(body);
+  typedNow.current = body;
   const send = async () => {
     if (!ready) return;
     setBusy(true);
     setError('');
     try {
       await onSubmit(text);
-      setBody('');
-      input.current?.blur();
+      // Emptied of what went; words typed while it was going stay (sweep Dec 30).
+      setBody((now) => (now.trim() === text ? '' : now));
+      if (typedNow.current.trim() === text) input.current?.blur();
       onSent?.();
     } catch (e) {
       setError(e instanceof Error && e.message ? e.message : 'That did not send. Check your connection and try again.');

@@ -3,17 +3,20 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { catchSecondTap } from '@/components/ConfirmHost';
-import { AskBeforeLeaving, goBack } from '@/lib/goBack';
+import { AskBeforeLeaving, goBack, useStillInFront } from '@/lib/goBack';
 import { Press } from '@/components/Press';
 import { ProfilePhotoPicker } from '@/components/ProfilePhotoPicker';
 import { SELF_AVATAR_COLOR } from '@/theme/look';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { Button, Collapse, Field, Screen, SegmentedControl } from '@/components/ui';
 import { SCALES, ratingBand, roundRating } from '@/features/players/ratingScales';
-import { linkNeededFor, proofLinkKept, proofLinkOk } from '@/features/players/ratingProof';
+import { linkNeededFor, linkOnScale, proofLinkKept, proofLinkOk } from '@/features/players/ratingProof';
 import { RatingProofField } from '@/components/RatingProofField';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
+import { refusedAsTyped } from '@/features/hiddenWords/refusedAsTyped';
+import { finishTown, type CityHit } from '@/features/places/search';
 import * as haptics from '@/lib/haptics';
+import { looksEmpty } from '@/lib/looksEmpty';
 import { show as showToast } from '@/lib/toast';
 import { LocationField } from '@/components/LocationField';
 import { useApp } from '@/store/AppContext';
@@ -22,19 +25,24 @@ import { buttonShape, colors, font, radius, spacing, typography } from '@/theme'
 import { TextScale, oneLine } from '@/theme/textScale';
 import { CapsLabel, setupLook } from '@/components/setup/SetupBits';
 import { EDIT_PROFILE_V2 } from '@/features/profile/editProfileV2';
+import { clearUnsavedWords, peekUnsavedWords } from '@/features/profile/unsavedWords';
 import { isOfficial } from '@/features/players/official';
 
 /** Your picture, name, bio and city. Opened before the app has your account, it waits and then fills in. */
 export default function EditProfile() {
   const styles = useThemedStyles(styleDefinitions);
-  const { currentUser, actions } = useApp();
+  const { currentUser, detectedCoords, actions } = useApp();
   // Your picture with no photo: 'today' keeps the picker's own fixed preview colour, as before SELF_AVATAR_COLOR; else your own seed.
   const photoSeed = (SELF_AVATAR_COLOR as string) === 'today' ? undefined : currentUser?.avatarSeed;
   const [avatarUrl, setAvatarUrl] = useState(currentUser?.avatarUrl);
-  const [name, setName] = useState(currentUser?.name ?? '');
-  const [bio, setBio] = useState(currentUser?.bio ?? '');
-  const [location, setLocation] = useState(currentUser?.location ?? '');
-  const [cityAt, setCityAt] = useState(currentUser?.cityAt ?? null);
+  // Words of yours that did not save: the boxes open with them, still to save, as Ask a coach opens with a question that
+  // didn't post (sweep Dec 29: a long bio was gone once the note about it was). From here on the page has them.
+  const [unsent] = useState(() => peekUnsavedWords(currentUser?.id));
+  useEffect(() => { if (unsent) clearUnsavedWords(currentUser?.id); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const [name, setName] = useState(unsent?.name ?? currentUser?.name ?? '');
+  const [bio, setBio] = useState(unsent?.bio ?? currentUser?.bio ?? '');
+  const [location, setLocation] = useState(unsent?.location ?? currentUser?.location ?? '');
+  const [cityAt, setCityAt] = useState((unsent?.location === undefined ? currentUser?.cityAt : unsent.cityAt) ?? null);
   // Words CourtSide refuses (migration 117) are said before leaving, and what you wrote stays to change.
   const [checking, setChecking] = useState(false);
   // The first time your account is here, its details fill the fields — once, so typing is never overwritten.
@@ -118,25 +126,49 @@ export default function EditProfile() {
     if (ratingText.trim() && ratingText !== savedOn(system)) typedOn.current[system] = ratingText;
     else delete typedOn.current[system];
     setSystem(next);
+    setProofLink((was) => linkOnScale(was, prof, next));
     // A number on one scale means nothing on the other: the new one shows what it last had, or its saved number, and
     // only with neither the middle of the scale. No rating yet stays empty: switching scale is not picking a level.
     setRatingText(typedOn.current[next] ?? savedOn(next) ?? (prof?.rating ? (next === 'UTR' ? 6 : 3.5).toFixed(1) : ''));
   };
   // Set as Save goes back, so it never asks about what it has just saved.
   const leaving = useRef(false);
+  const inFront = useStillInFront();
+  const gone = useRef(false);
+  useEffect(() => { gone.current = false; return () => { gone.current = true; }; }, []);
+  // Each letter typed takes the town's place off (LocationField). Typed back to the town that is saved, it has that one's
+  // place again: Save sent it with none, and "near you" went by nothing (sweep Dec 30).
+  const changeTown = (next: string, at: { lat: number; lng: number } | null) => {
+    setLocation(next);
+    setCityAt(at ?? (next.trim() && next.trim() === (currentUser?.location ?? '').trim() ? currentUser?.cityAt ?? null : null));
+  };
+  // The boxes as they are when the check is over (up to four seconds on a slow connection), not as they were at the tap.
+  const boxes = useRef({ words: [name, bio, location], cannot: false, save: (_town: CityHit | null) => {} });
   const saveAll = () => {
     if (checking) return;
     setChecking(true);
-    void actions.wordsRefused([name, bio, location]).then((refused) => {
+    // Half a town's name and straight to Save is finished here, the way leaving its box finishes it (LocationField): that
+    // came after the page had gone, and "Durh" was saved, with no place on the map (sweep Dec 29).
+    const half = location;
+    const town = currentUser && !cityAt && half.trim() && half.trim() !== (currentUser.location ?? '').trim() ? finishTown(half, detectedCoords) : null;
+    void refusedAsTyped(async (words) => (await Promise.all([actions.wordsRefused(words), town]))[0], () => boxes.current.words).then(async (refused) => {
+      const whole = await town;
+      // The page went meanwhile (signed out, say): nothing is saved after it, and nothing closed.
+      if (gone.current) return;
       setChecking(false);
       if (refused) {
         haptics.reject();
         showToast({ title: BLOCKED_WORDS_NOTE, body: 'Change them and save again.', icon: 'alert-circle-outline', long: true });
         return;
       }
+      // Changed since the tap to something that can't be saved (the name taken out): it stays, with Save greyed.
+      if (boxes.current.cannot) return;
+      const at = whole && boxes.current.words[2] === half ? whole : null;
+      if (at) { setLocation(at.name); setCityAt({ lat: at.lat, lng: at.lng }); }
+      boxes.current.save(at);
+      // Another page opened over this one meanwhile (Username, Game details): it is saved, and that page stays.
+      if (!inFront()) return;
       leaving.current = true;
-      actions.updateIdentity({ name: name.trim(), bio: bio.trim(), location: location.trim(), cityAt: location.trim() ? cityAt : null });
-      if (!(EDIT_PROFILE_V2 && official)) saveRating();
       // Opened from a link or after a reload there is no page behind it: the profile, then.
       goBack('/profile');
       // A double tap on Save: the second one never opens the menu that sits there on the profile.
@@ -174,7 +206,16 @@ export default function EditProfile() {
     || (showRating && (ratingOk ? ratingChanged : ratingText.trim() !== shownRating.text))
     || proofNew
   );
-  const saveOff = !name.trim() || (showRating && !ratingEmpty && !ratingOk) || (showRating && !proofHolds) || !changed;
+  const cannot = looksEmpty(name) || (showRating && !ratingEmpty && !ratingOk) || (showRating && !proofHolds);
+  const saveOff = cannot || !changed;
+  boxes.current = {
+    words: [name, bio, location],
+    cannot,
+    save: (town) => {
+      actions.updateIdentity({ name: name.trim(), bio: bio.trim(), location: town?.name ?? location.trim(), cityAt: town ? { lat: town.lat, lng: town.lng } : location.trim() ? cityAt : null });
+      if (!(EDIT_PROFILE_V2 && official)) saveRating();
+    },
+  };
 
   if (EDIT_PROFILE_V2) {
     return (
@@ -201,7 +242,7 @@ export default function EditProfile() {
           <View style={{ paddingVertical: 60, alignItems: 'center' }}><CourtSpinner size={28} /></View>
         ) : (
           <View style={styles.page}>
-            {unsaved ? <AskBeforeLeaving saved={leaving} /> : null}
+            {unsaved || checking ? <AskBeforeLeaving saved={leaving} saving={checking} /> : null}
             {/* A chosen photo saves at once (Instagram's way, Oct 4); everything below waits for Save. */}
             <ProfilePhotoPicker name={name} seed={photoSeed} value={avatarUrl} label="Edit picture" accessibilityLabel="Change profile photo" onChange={(uri) => {
               setAvatarUrl(uri);
@@ -229,7 +270,7 @@ export default function EditProfile() {
                 </View>
               </View>
               <View style={styles.hairline} />
-              <LocationField row value={location} onChange={(next, at) => { setLocation(next); setCityAt(at); }} />
+              <LocationField row value={location} onChange={changeTown} />
             </View>
             {showRating ? (
               <View style={styles.group}>
@@ -275,7 +316,7 @@ export default function EditProfile() {
         <View style={{ paddingVertical: 60, alignItems: 'center' }}><CourtSpinner size={28} /></View>
       ) : (
         <View style={{ gap: 20 }}>
-          {unsaved ? <AskBeforeLeaving saved={leaving} /> : null}
+          {unsaved || checking ? <AskBeforeLeaving saved={leaving} saving={checking} /> : null}
           {/* Instagram's way (Oct 4, owner): a chosen photo saves at once, without Save changes.
               Only the photo: anything typed above still waits for Save changes. */}
           <ProfilePhotoPicker name={name} seed={photoSeed} value={avatarUrl} onChange={(uri) => {
@@ -312,8 +353,8 @@ export default function EditProfile() {
             </View>
           ) : null}
           <Field label="Bio" value={bio} onChangeText={setBio} multiline />
-          <LocationField value={location} onChange={(next, at) => { setLocation(next); setCityAt(at); }} />
-          <Button label="Save changes" disabled={!name.trim() || (!ratingEmpty && !ratingOk) || !proofHolds} loading={checking} onPress={saveAll} />
+          <LocationField value={location} onChange={changeTown} />
+          <Button label="Save changes" disabled={looksEmpty(name) || (!ratingEmpty && !ratingOk) || !proofHolds} loading={checking} onPress={saveAll} />
         </View>
       )}
     </Screen>
@@ -354,8 +395,8 @@ const styleDefinitions = StyleSheet.create({
   system: { width: 132, marginLeft: spacing.sm },
   level: { ...typography.small, color: colors.textMuted, paddingLeft: spacing.lg + 88, paddingRight: spacing.lg, marginTop: 2 },
   linkText: { flex: 1, ...typography.body, color: colors.text },
-  save: { minWidth: 64, paddingHorizontal: 14, minHeight: 32, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
+  save: { minWidth: 64, paddingHorizontal: 14, minHeight: buttonShape.smallHeight, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
   saveOff: { backgroundColor: colors.surfaceAlt },
-  saveText: { ...typography.smallStrong, color: colors.bg },
+  saveText: { ...typography.smallStrong, fontSize: buttonShape.smallLabel, color: colors.bg },
   saveTextOff: { color: colors.textMuted },
 });

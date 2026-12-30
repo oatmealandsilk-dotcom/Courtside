@@ -71,28 +71,33 @@ jobs:
           touch dist/.nojekyll
 
       # A browser can hold the old index.html for up to ten minutes after a
-      # deploy, and that page points at the old script by name. Keep the
-      # previous build's script alongside the new one so those visitors still
+      # deploy, and that page points at the old scripts by name. Keep the
+      # previous build's scripts alongside the new ones so those visitors still
       # get an app rather than a blank page.
-      - name: Keep the previous build's script alive
+      - name: Keep the previous build's scripts alive
         run: |
           site="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}"
-          old=$(curl -fsSL "$site/" | grep -o '_expo/static/js/web/entry-[a-f0-9]*\.js' | head -1 || true)
-          if [ -n "$old" ] && [ ! -f "dist/$old" ]; then
-            mkdir -p "$(dirname "dist/$old")"
-            curl -fsSL "$site/$old" -o "dist/$old" && echo "kept $old" || echo "previous script not fetchable; skipping"
-            # The pieces that script loads only when needed (the map, the video
-            # shrinker, share pictures) are files of their own, named inside it.
-            # A missing one is left out; nothing here can stop a deploy.
-            parts=$(grep -oE '[A-Za-z0-9_.-]+-[a-f0-9]{32}\.js' "dist/$old" | sort -u || true)
-            for part in $parts; do
-              file="_expo/static/js/web/$part"
-              [ -f "dist/$file" ] && continue
-              curl -fsSL "$site/$file" -o "dist/$file" && echo "kept $part" || rm -f "dist/$file"
+          dir=_expo/static/js/web
+          name='[A-Za-z0-9_.-]+-[a-f0-9]{32}\.js'
+          todo=$(curl -fsSL "$site/" | grep -oE "$dir/$name" | xargs -r -n1 basename | sort -u || true)
+          [ -n "$todo" ] || echo "nothing to keep"
+          seen=" "
+          while [ -n "$todo" ]; do
+            next=""
+            for file in $todo; do
+              case "$seen" in *" $file "*) continue ;; esac
+              seen="$seen$file "
+              if [ ! -f "dist/$dir/$file" ]; then
+                mkdir -p "dist/$dir"
+                # A missing one is left out; nothing here can stop a deploy.
+                curl -fsSL "$site/$dir/$file" -o "dist/$dir/$file" && echo "kept $file" || rm -f "dist/$dir/$file"
+              fi
+              # What a script fetches later (the rest of the pages, the map, the
+              # video shrinker, share pictures) are files of their own, named inside it.
+              [ -f "dist/$dir/$file" ] && next="$next $(grep -oE "$name" "dist/$dir/$file" | sort -u || true)"
             done
-          else
-            echo "nothing to keep"
-          fi
+            todo=$(echo $next)
+          done
 
       - name: Configure Pages
         uses: actions/configure-pages@v5

@@ -7,6 +7,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { SetupFooter, SetupProgress, setupLook, useFootEdge } from '@/components/setup/SetupBits';
 import { useSetupCount } from '@/features/onboarding/setupCount';
+import { useBrowserBack } from '@/lib/goBack';
 import { ONBOARDING_V2 } from '@/features/onboarding/onboardingV2';
 import { catchSecondTap } from '@/components/ConfirmHost';
 import { StatusShade } from '@/components/StatusShade';
@@ -84,8 +85,6 @@ export default function AutoLog() {
   const cardMax = Math.round(contentW * 1.25);
   const [room, setRoom] = useState(0);
   const cardH = Math.round(Math.max(170, Math.min(cardMax, room || win.height - 500)));
-  // Setup's one step count (Oct 20 sweep).
-  const setupCount = useSetupCount('auto-log', true);
   const [gaveUp, setGaveUp] = useState(false);
   useEffect(() => { const t = setTimeout(() => setGaveUp(true), WAIT_MS); return () => clearTimeout(t); }, []);
 
@@ -102,6 +101,10 @@ export default function AutoLog() {
   const offering = auto.ready && !auto.connected && (auto.apple || auto.whoop);
   const [shown, setShown] = useState(false);
   useEffect(() => { if (offering) setShown(true); }, [offering]);
+  // Setup's one step count (Oct 20 sweep). Not counted where it steps straight past itself (most browsers).
+  const setupCount = useSetupCount('auto-log', true, shown || offering);
+  // The browser's Back stays here: the page under this one is setup's start, which would skip the rest of setup.
+  useBrowserBack(() => true, shown || offering);
   // Nothing this phone could connect (Android or a browser, WHOOP not switched on): straight on, with no page flashing first.
   if (!shown && !offering && (auto.ready || gaveUp || (auto.known && !auto.apple && !auto.whoop))) return <Redirect href="/first-move" />;
 

@@ -146,6 +146,8 @@ const DAY = 24 * HOUR;
 const ago = (ms) => new Date(clock - ms).toISOString();
 const ME = 'me';
 const LONG = 'That backhand down the line on the second set point was honestly the best shot I have seen all year 🎾🎾 unreal';
+// As the server keeps an alert's words (file_notification): past 80 letters the first 79 and "…", an emoji being one letter.
+const kept = (words) => (Array.from(words).length > 80 ? `${Array.from(words).slice(0, 79).join('')}…` : words);
 const F = {
   currentUserId: ME,
   users: [{ id: ME, name: 'Robin Lane', handle: 'robin' }, { id: 'sam', name: 'Sam Ortiz', handle: 'samortiz' }, { id: 'mira', name: 'Mira Chen', handle: 'mira' }, { id: 'dev', name: '', handle: 'dev' }],
@@ -216,7 +218,7 @@ section('Every kind of notification');
   // Comments and replies: at that very one.
   row('here', { kind: 'comment', ...post, actorId: 'sam', preview: 'Nice serve', createdAt: ago(5 * MIN) }, '/comments?kind=post&id=p-mine&at=c-sam');
   row('the same words said twice: the one it was about', { kind: 'comment', ...post, actorId: 'sam', preview: 'Nice serve', createdAt: ago(3 * DAY) }, '/comments?kind=post&id=p-mine&at=c-sam-old');
-  row('long words, cut by the server', { kind: 'comment', ...post, actorId: 'mira', preview: flat(LONG), createdAt: ago(2 * HOUR) }, '/comments?kind=post&id=p-mine&at=c-long');
+  row('long words, cut by the server', { kind: 'comment', ...post, actorId: 'mira', preview: kept(LONG), createdAt: ago(2 * HOUR) }, '/comments?kind=post&id=p-mine&at=c-long');
   row('a teen’s alert, with no words in it', { kind: 'comment', ...post, actorId: 'sam', createdAt: ago(5 * MIN) }, '/comments?kind=post&id=p-mine&at=c-sam');
   row('not loaded', { kind: 'comment', ...post, actorId: 'dev', preview: 'New one' }, '/comments?kind=post&id=p-mine', { look: { by: ['dev'], said: 'New one', when: clock - MIN } });
   row('on your Instant', { kind: 'comment', targetId: 'i-mine', targetKind: 'hit', actorId: 'sam', preview: 'Wow' }, '/comments?kind=hit&id=i-mine&at=c-insta');
@@ -452,8 +454,10 @@ section('Nobody is opened on the map');
 section('Finding the comment an alert is about');
 {
   ok(flat('  a \n b  ') === 'a b', 'words are read on one line, as the server keeps them');
-  ok(Array.from(flat(LONG)).length === 80 && flat(LONG).endsWith('…'), 'past 80 letters the server keeps 79 and "…" (an emoji is one letter)');
-  ok(flat('x'.repeat(80)) === 'x'.repeat(80), 'exactly 80 letters are kept whole');
+  ok(Array.from(kept(LONG)).length === 80 && flat(kept(LONG)) === flat(LONG), 'long words read the same whole and as the server cut them (79 letters and "…")');
+  const balls = `${'x'.repeat(58)}${'🎾'.repeat(30)}`;
+  ok(flat(kept(balls)) === flat(balls) && Array.from(flat(balls)).length === 60, 'the first 60 letters are what is told apart, an emoji being one');
+  ok(flat('x'.repeat(60)) === 'x'.repeat(60), 'up to 60 letters are kept whole');
   const said = (id, authorId, body, msAgo, removed) => ({ id, authorId, body, createdAt: ago(msAgo), ...(removed ? { removed: { at: ago(removed) } } : {}) });
   const list = [said('a', 'sam', 'One', 10 * MIN), said('b', 'sam', 'Two', 4 * MIN), said('c', 'mira', 'One', MIN)];
   ok(findSaid(list, { by: ['sam'], said: 'One', when: clock }) === 'a', 'the same words by somebody else are not it');

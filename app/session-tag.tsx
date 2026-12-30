@@ -1,6 +1,6 @@
 import { PRESS_DIM } from '@/theme/press';
-import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -91,42 +91,31 @@ export default function SessionTagSheet() {
   const first = tagger?.name.trim().split(/\s+/)[0] || tagger?.handle || 'Someone';
   const hasCopy = !!tag?.mirroredSessionId;
   const [addToMine, setAddToMine] = useState(true);
-  const [busy, setBusy] = useState<'accept' | 'decline' | 'remove' | null>(null);
-  const [error, setError] = useState('');
   // Their post carrying this session, when this phone has it.
   const post = tag ? posts.find((p) => p.authorId === tag.taggerId && p.session?.sessionId === tag.sessionId) : undefined;
 
-  const answer = async (accept: boolean) => {
-    if (!tag || busy) return;
-    setBusy(accept ? 'accept' : 'decline');
-    setError('');
-    try {
-      await actions.respondSessionTag(tag.id, accept, addToMine);
-      setFrozen({ ...tag, status: accept ? 'accepted' : 'declined' });
-      showToast(accept
-        ? { title: 'Tag accepted', body: addToMine || hasCopy ? 'It’s in your sessions too.' : `You’re on ${first}’s posts of it.`, icon: 'checkmark-circle-outline', href: popUp.tagAccepted(tag, addToMine || hasCopy) }
-        : { title: 'Tag declined', body: 'Your name stays off their posts.', icon: 'close-circle-outline' });
-      close();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'That didn’t go through. Try again.');
-      setBusy(null);
-    }
+  // Answered: everything that shows the tag has it at once (respondSessionTag), so the sheet goes on the tap. What came
+  // of it is said once the server has: "Tag accepted" only when it is, or that it didn't go through, with the tag back
+  // to waiting. (The sheet stays as it is while it slides away.)
+  const answered = useRef(false);
+  const settle = (asked: Promise<unknown>, say: () => void) => {
+    if (!tag) return;
+    answered.current = true;
+    setFrozen(tag);
+    close();
+    void asked.then(say, (e: unknown) => showToast({ title: e instanceof Error ? e.message : 'That didn’t go through. Try again.', icon: 'alert-circle-outline' }));
+  };
+  const answer = (accept: boolean) => {
+    if (!tag || answered.current) return;
+    settle(actions.respondSessionTag(tag.id, accept, addToMine), () => showToast(accept
+      ? { title: 'Tag accepted', body: addToMine || hasCopy ? 'It’s in your sessions too.' : `You’re on ${first}’s posts of it.`, icon: 'checkmark-circle-outline', href: popUp.tagAccepted(tag, addToMine || hasCopy) }
+      : { title: 'Tag declined', body: 'Your name stays off their posts.', icon: 'close-circle-outline' }));
   };
 
   // "Remove tag" asks the one question there is: whether your copy of the session goes too.
-  const removeNow = async (dropMine: boolean) => {
-    if (!tag) return;
-    setBusy('remove');
-    setError('');
-    try {
-      await actions.removeSessionTag(tag.id, dropMine);
-      setFrozen({ ...tag, status: 'removed' });
-      showToast({ title: 'Tag removed', body: dropMine ? 'It’s out of your sessions too.' : undefined, icon: 'pricetag-outline' });
-      close();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'That didn’t go through. Try again.');
-      setBusy(null);
-    }
+  const removeNow = (dropMine: boolean) => {
+    if (!tag || answered.current) return;
+    settle(actions.removeSessionTag(tag.id, dropMine), () => showToast({ title: 'Tag removed', body: dropMine ? 'It’s out of your sessions too.' : undefined, icon: 'pricetag-outline' }));
   };
   const remove = () => {
     if (!tag) return;
@@ -159,7 +148,7 @@ export default function SessionTagSheet() {
     : KIND_LABEL[tag.kind];
 
   return (
-    <DragSheet fitContent active={focused} contentHeight={contentH || undefined} closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={height < 720 ? 0.8 : 0.62} header={header}>
+    <DragSheet fitContent active={focused} waitForFit contentHeight={contentH || undefined} closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={height < 720 ? 0.8 : 0.62} header={header}>
       {waiting ? (
         <View style={styles.wait}><CourtSpinner size={34} /></View>
       ) : failed ? (
@@ -205,9 +194,7 @@ export default function SessionTagSheet() {
             <Submit label="Close" onPress={close} />
           ) : status === 'accepted' ? (
             <>
-              {error ? <Text style={styles.error}>{error}</Text> : null}
-              <Pressable accessibilityRole="button" accessibilityState={{ busy: busy === 'remove' }} disabled={!!busy} onPress={remove} style={({ pressed }) => [styles.second, pressed && styles.pressed]}>
-                {busy === 'remove' ? <ActivityIndicator size="small" color={colors.danger} /> : null}
+              <Pressable accessibilityRole="button" onPress={remove} style={({ pressed }) => [styles.second, pressed && styles.pressed]}>
                 <Text style={[styles.secondText, styles.danger]}>Remove tag</Text>
               </Pressable>
             </>
@@ -232,30 +219,25 @@ export default function SessionTagSheet() {
                   <Text style={styles.rowHint}>Counts toward your streak. Only you see your log.</Text>
                 </View>
               )}
-              {error ? <Text style={styles.error}>{error}</Text> : null}
               {/* Both answers side by side, so neither is ever below the fold. */}
               <View style={styles.answers}>
                 {status === 'pending' ? (
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel="Decline"
-                    accessibilityState={{ busy: busy === 'decline', disabled: !!busy }}
-                    disabled={!!busy}
-                    onPress={() => { void answer(false); }}
-                    style={({ pressed }) => [styles.answer, styles.decline, pressed && styles.pressed, !!busy && busy !== 'decline' && styles.off]}
+                    onPress={() => answer(false)}
+                    style={({ pressed }) => [styles.answer, styles.decline, pressed && styles.pressed]}
                   >
-                    {busy === 'decline' ? <ActivityIndicator size="small" color={colors.text} /> : <Text style={styles.secondText}>Decline</Text>}
+                    <Text style={styles.secondText}>Decline</Text>
                   </Pressable>
                 ) : null}
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Accept"
-                  accessibilityState={{ busy: busy === 'accept', disabled: !!busy }}
-                  disabled={!!busy}
-                  onPress={() => { void answer(true); }}
-                  style={({ pressed }) => [styles.answer, styles.accept, pressed && styles.pressed, !!busy && busy !== 'accept' && styles.off]}
+                  onPress={() => answer(true)}
+                  style={({ pressed }) => [styles.answer, styles.accept, pressed && styles.pressed]}
                 >
-                  {busy === 'accept' ? <ActivityIndicator size="small" color={colors.bg} /> : <><Text style={[styles.secondText, styles.acceptText]}>Accept</Text></>}
+                  <Text style={[styles.secondText, styles.acceptText]}>Accept</Text>
                 </Pressable>
               </View>
             </>
@@ -281,7 +263,6 @@ const styleDefinitions = StyleSheet.create({
   rowHint: { ...typography.small, color: colors.textFaint, marginLeft: 26 + spacing.md, marginTop: -6 },
   inLog: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: spacing.xs },
   inLogText: { ...typography.smallStrong, color: colors.textMuted },
-  error: { ...typography.small, color: colors.danger },
   answers: { flexDirection: 'row', gap: spacing.sm },
   answer: { flex: 1, flexDirection: 'row', gap: 8, height: 54, borderRadius: buttonShape.radius, ...buttonShape.curve, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   decline: { borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.surface },

@@ -5,11 +5,13 @@ import { Pressable } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, KeyboardState, ReduceMotion, runOnJS, useAnimatedKeyboard, useAnimatedReaction, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming, type AnimatedKeyboardInfo, type SharedValue } from 'react-native-reanimated';
+import { catchSecondTap } from '@/components/ConfirmHost';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { colors, radius } from '@/theme';
 import { Wash } from '@/components/Wash';
 import { CLOSE_MS, OPEN_MS_CALM, OPEN_SPRING, STAGE_EASING, getStage, setFull, stageChromeHold, stageDip, stageTop, subscribe as onStageChange, type StageGeo } from '@/features/feed/commentStage';
 import { useAndroidBack } from '@/lib/androidBack';
+import { useSheetClose } from '@/lib/goBack';
 import { HAND_IN_FROM, HAND_IN_MS, HAND_LEAVE_MS, HAND_OUT_MS, arrivingHeight, handOverSheet, takeHandOver } from '@/components/sheetHandOver';
 import { corner } from '@/theme/look';
 
@@ -28,6 +30,8 @@ const PLAIN_CLOSE_MS = 230;
 const SLIDE_SPRING = { damping: 30, stiffness: 240, mass: 0.9, overshootClamping: true } as const;
 /** slideOpen: how far past the screen's foot the card starts and leaves, so its shadow is never seen there. */
 const SLIDE_PAST = 48;
+/** A tap outside this soon after the sheet came up is the second half of a double tap on what opened it (the ⋯ menu's own wait). */
+const OPEN_TAP_GUARD_MS = 350;
 /** slideOpen, once it has risen: its resting place said as a plain style too (components/ui/restMotion). */
 const SLID_AT_REST = { transform: [{ translateY: 0 }] };
 
@@ -272,7 +276,9 @@ export function DragSheet(props: {
   /** The header is a picture that runs to the sheet's top edge: the grabber lies on it, in white. */
   coverHeader?: boolean;
 }) {
-  return props.stage ? <StageSheet {...props} geo={props.stage} /> : <PlainSheet {...props} />;
+  // Closed only as the page in front: a late answer never takes away the page opened over it.
+  const all = { ...props, ...useSheetClose(props.closeSignal ?? 0, props.onDismissed) };
+  return props.stage ? <StageSheet {...all} geo={props.stage} /> : <PlainSheet {...all} />;
 }
 
 /** A tap on a sheet's header puts the keyboard away (keyboardSync); with it down, nothing happens. */
@@ -354,6 +360,7 @@ function PlainSheet({
   const backdropOpacity = useSharedValue(arriving ? 1 : 0);
   const contentOpacity = useSharedValue(arriving ? HAND_IN_FROM : 1);
   const dismissedRef = useRef(false);
+  const openedAt = useRef(Date.now());
   // On its way out (×, a tap outside, a drag down, Back): from then on nothing
   // may move it back up. A fitted sheet re-measures its contents as it slides
   // (a fraction of a point either way as it crosses the screen's pixels), and
@@ -539,6 +546,8 @@ function PlainSheet({
   useEffect(() => {
     if (closeSignal === closeCount.current) return;
     closeCount.current = closeSignal;
+    // Closed by a button in it: the second tap of a double tap lands on nothing, never on what the page has under that button.
+    if (!closing.value) catchSecondTap(PLAIN_CLOSE_MS);
     dismiss();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [closeSignal]);
@@ -607,7 +616,7 @@ function PlainSheet({
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }, backdropStyle]} />
-      <Pressable accessibilityRole="button" accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={() => userDismiss('outside')} />
+      <Pressable accessibilityRole="button" accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={() => { if (Date.now() - openedAt.current >= OPEN_TAP_GUARD_MS) userDismiss('outside'); }} />
       <Animated.View style={[styles.sheet, sheetStyle, risen && SLID_AT_REST]}>
         {/* The same warm glow the pages open with, so a sheet reads as part of the app. */}
         {plain || coverHeader ? null : <Wash height={300} strength={0.85} />}

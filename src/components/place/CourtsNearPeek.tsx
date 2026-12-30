@@ -101,7 +101,7 @@ export interface PeekCardProps {
 }
 
 /** What a card shows. The card's frame (the press, its outline) is CourtsNear's, with peekFrame. */
-export function PeekCardBody(p: PeekCardProps) {
+export const PeekCardBody = React.memo(function PeekCardBody(p: PeekCardProps) {
   const styles = useThemedStyles(styleDefinitions);
   // Inside the card's 1 pt outline, as Courts near you's.
   const mapW = p.width === undefined ? PEEK_W : p.width - 2;
@@ -149,7 +149,7 @@ export function PeekCardBody(p: PeekCardProps) {
       </View>
     </>
   );
-}
+});
 
 /** The court's spot on its map: a small dot in the court colour, ringed. */
 function Pin() {

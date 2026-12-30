@@ -3,6 +3,7 @@ import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { clock } from '@/features/players/checkIn';
+import { onTheMinute } from '@/features/players/openToHit';
 
 /*
  * "How long are you here?" (Oct 29, owner: "Right now if you tap in here at a
@@ -41,10 +42,13 @@ export function courtTimeSpoken(minutes: number): string {
   return [h ? `${h} ${h === 1 ? 'hour' : 'hours'}` : null, m ? `${m} minutes` : null].filter(Boolean).join(' ');
 }
 
-/** "till 6:30pm" for a time still to come; null once it has passed (or none). */
+/**
+ * "till 6:30pm" for a time still to come; null once it has passed (or none). Rounded up to the minute as Up to hit's is
+ * (tillLabel): one tap on the map said "here till 12:09am" over "Up to hit till 12:10am" (sweep Dec 30).
+ */
 export function tillWords(until: string | null | undefined, now = Date.now()): string | null {
   const at = until ? Date.parse(until) : NaN;
-  return Number.isFinite(at) && at > now ? `till ${clock(new Date(at))}` : null;
+  return Number.isFinite(at) && at > now ? `till ${clock(onTheMinute(at))}` : null;
 }
 
 /* ------------------------------------------------------------ the last choice */

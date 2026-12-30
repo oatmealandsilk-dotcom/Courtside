@@ -29,7 +29,7 @@ import { COMMENT_MAX } from '@/features/feed/limits';
 import { useCommentsV2 } from '@/features/feed/commentsV2';
 import { useCommentsLook } from '@/features/inspo/comments';
 import { useAskedAt } from '@/features/notifications/lookFor';
-import { commentsOn, findSaid, pageKey, toComments } from '@/features/notifications/whereTo';
+import { canMiss, commentsOn, findSaid, pageKey, toComments } from '@/features/notifications/whereTo';
 import { TextScale } from '@/theme/textScale';
 import * as haptics from '@/lib/haptics';
 import { useApp } from '@/store/AppContext';
@@ -37,6 +37,7 @@ import { colors, radius, spacing, typography } from '@/theme';
 import { goBack } from '@/lib/goBack';
 import { wayOn } from '@/lib/wayOn';
 import { webHitArea } from '@/lib/webHitArea';
+import { keepsUnsent } from '@/features/navigation/writing';
 import { useDragDismiss } from '@/lib/dragDismiss';
 
 /** One tap drops these into the box, the way Instagram's row above the keyboard does. Tennis first. */
@@ -51,6 +52,10 @@ const QUICK_V2 = ['🎾', '❤️', '🔥', '🙌', '👏', '😍', '😮', '�
 const QUICK_ROW_H = 40;
 /** The Replying strip's height before it has ever been drawn (it is measured after that). */
 const STRIP_GUESS = 36;
+/** The "Replying to" strip comes up with a short fade in a browser, by its own CSS; an iPhone's stays plain (see where it is drawn). */
+const STRIP_IN_WEB = Platform.OS === 'web' ? StyleSheet.create({
+  in: { animationKeyframes: [{ '0%': { opacity: 0 }, '100%': { opacity: 1 } }], animationDuration: '160ms', animationTimingFunction: 'ease-out' } as unknown as ViewStyle,
+}).in : null;
 /**
  * On the stage, how many threads come in with the sheet: about what fills
  * it at half. The rest follow once it has come to rest, so the comments are
@@ -59,9 +64,11 @@ const STRIP_GUESS = 36;
 const FIRST_THREADS = 4;
 /**
  * What you were writing and whom it answered, by account and post, until the app quits: closing the comments
- * (or a stray swipe) never throws away a half-written comment, and a reply comes back as a reply.
+ * (or a stray swipe) never throws away a half-written comment, and a reply comes back as a reply. An update doesn't
+ * restart the app while there are any (lib/restartWouldLose).
  */
 const drafts = new Map<string, { text: string; replyingTo: Replying | null }>();
+keepsUnsent(() => drafts.size > 0, (me) => { for (const key of [...drafts.keys()]) if (key.startsWith(`${me}|`)) drafts.delete(key); });
 
 /**
  * Comments on a clip, a post or a hit, as a sheet over the feed — the way
@@ -95,7 +102,7 @@ export default function CommentsSheet() {
   const key = stageKeyOf(kind, id);
   const { comments, posts, stories, users, currentUserId, actions, isGuest, ready } = useApp();
   // The comment it is opened at: the address's, or the one an alert was about.
-  const { at, looking, asked } = useAskedAt(pageKey(toComments(kind, id)), atParam, (look, late) => findSaid(commentsOn({ comments }, id), look, users, late), [comments, users]);
+  const { at, looking, asked, missing } = useAskedAt(pageKey(toComments(kind, id)), atParam, (look, late) => findSaid(commentsOn({ comments }, id), look, users, late), [comments, users], (look) => canMiss(look, users));
   // The new comments feel (COMMENTS_V2: admins first): read once as the sheet opens, so it never changes under you.
   const v2Now = useCommentsV2();
   const [v2] = useState(v2Now);
@@ -294,6 +301,22 @@ export default function CommentsSheet() {
   // New replies and comments arrive while the sheet is open. Opened from a link or reloaded, the page is up before the
   // account and the post are: asked again once each is (a very busy post then gets its older comments).
   useEffect(() => (id ? actions.watchComments(id, kind) : undefined), [id, kind, actions, currentUserId, ownerId, exists]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The comment it was opened for isn't here: the post's comments are read once more, and if it isn't among them the page
+  // says so (a row about one deleted since opened on "No comments yet." and nothing else, sweep Dec 29). Deleted, or not
+  // yours to see anymore (whoever wrote it blocked you, say): the words are true of both (sweep Dec 30). Never before the
+  // server has answered, never to a visitor, who isn't shown every comment. An Instant's come only with the app's own
+  // load, so nothing is said of those.
+  const lost = kind === 'post' && exists && ready && !isGuest && (at ? !atHere : missing);
+  const [reread, setReread] = useState(false);
+  useEffect(() => {
+    setReread(false);
+    if (!lost) return undefined;
+    let on = true;
+    void actions.readComments(id).then((read) => { if (on && read) setReread(true); });
+    return () => { on = false; };
+  }, [lost, id, asked, actions]);
+  const notHere = lost && reread;
 
   // Threads whose replies are showing. Folded by default; opened by a tap, by
   // your own reply, or by arriving at a reply from a notification or the page.
@@ -722,18 +745,19 @@ export default function CommentsSheet() {
           : failed ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load this post" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { setLooked(false); setTries((n) => n + 1); } }} />
             : <EmptyState icon="lock-closed-outline" title="This post isn’t available" body="It was deleted, or it’s from a private account you don’t follow." action={wayOn.browseFeed} />
       ) : null}
+      {notHere ? <Text accessibilityLiveRegion="polite" style={styles.empty}>This comment isn’t here anymore.</Text> : null}
       <JumpProvider value={jumpCtx}>
         {threadEls}
       </JumpProvider>
       {/* Only hidden ones so far: "Hidden comments" below says so, not "No comments yet" above it. */}
-      {exists && !threads.length && !hidden.length ? <Text style={styles.empty}>{LESS_AI || LESS_AI_ROUND2 ? 'No comments yet.' : 'No comments yet. Start the conversation.'}</Text> : null}
+      {exists && !threads.length && !hidden.length && !notHere ? <Text style={styles.empty}>{LESS_AI || LESS_AI_ROUND2 ? 'No comments yet.' : 'No comments yet. Start the conversation.'}</Text> : null}
       <HiddenComments count={hidden.length}>
         {hidden.map((c) => (
           <CommentRow key={c.id} comment={c} big plain={look} onUnhide={() => actions.unhideByWords(kind === 'hit' ? 'hit-comment' : 'comment', c.id)} />
         ))}
       </HiddenComments>
     </CommentList>
-  ), [list, staged, v2Phone, scrollY, styles, kind, id, jumpCtx, threadEls, threads.length, exists, hidden, looked, failed, actions, look]);
+  ), [list, staged, v2Phone, scrollY, styles, kind, id, jumpCtx, threadEls, threads.length, exists, hidden, looked, failed, notHere, actions, look]);
   // The emoji row: always with COMMENTS_V2 (as on Instagram: it never pops in or out with the keyboard) and on the
   // plain sheet; on the stage without it, only while typing.
   const rowAtRest = v2 || !staged;
@@ -780,7 +804,7 @@ export default function CommentsSheet() {
                 height animation: an iPhone kept the animation's first frame (no height) and the
                 strip never showed (Oct 25 recording). */}
             {replyingTo ? (
-              <View style={styles.replying} onLayout={(e) => { stripH.current = e.nativeEvent.layout.height; }}>
+              <View style={[styles.replying, STRIP_IN_WEB]} onLayout={(e) => { stripH.current = e.nativeEvent.layout.height; }}>
                 <Text style={styles.replyingText} numberOfLines={1}>
                   Replying to {replyingTo.self ? 'your comment' : <Text style={styles.replyingHandle}>{replyingTo.name}</Text>}
                 </Text>

@@ -8,6 +8,7 @@ import type { CourtView } from '@/components/place/courtPage/view';
 import { EmptyState, Screen } from '@/components/ui';
 import type { Post, User } from '@/data/types';
 import { isClip, parseCourtParams, sameCourt } from '@/features/places/court';
+import { useCourtKeptFresh } from '@/features/places/useCourtKeptFresh';
 import { areaOf } from '@/features/places/search';
 import { useCourtPosts } from '@/features/places/useCourtPosts';
 import { fetchCourts, isClosedCourt, type Court } from '@/features/players/courts';
@@ -105,6 +106,8 @@ function CourtPage() {
     void actions.loadCourtInfo([factsId]).catch(() => undefined).then(() => { if (on) later(() => setInfoFor(factsId)); });
     return () => { on = false; };
   }, [factsId, currentUserId, actions]);
+  // Who is playing, again every few minutes while this page stays open.
+  useCourtKeptFresh(currentUserId ? factsId : undefined);
   // The court's own life (migration 60), shown once a read has said the
   // database has it: on one without it, nothing appears that cannot work.
   const extras = !!factsId && courtExtras === true;

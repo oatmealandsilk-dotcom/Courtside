@@ -1,7 +1,7 @@
 import type { User } from '@/data/types';
 import type { CanvasMarker } from '@/components/map/pinEngine';
 import { HIT_LIFT, OPEN_CLASS, PLAYING_CLASS, agoShort, courtPinHtml, discSize, hitPinHtml, litCourtPinHtml, litFootprint, litHalf, mePinHtml, PLAYED_FAR, pileFaceHtml, playedSize, playerPinHtml, tagFootprint } from '@/components/map/markers';
-import type { CourtGlow } from '@/features/places/lightUp';
+import { litCourtOf, type CourtGlow } from '@/features/places/lightUp';
 import { playedAge, playedFade, playedWords, type PlayedDay } from '@/features/places/playedToday';
 import { milesBetween } from '@/features/players/geo';
 import { hitShort } from '@/features/hits/format';
@@ -10,6 +10,7 @@ import { isOpenToHit } from '@/features/players/openToHit';
 import { surfaceAdjective, surfaceKind } from '@/features/places/courtSurface';
 import { LESS_AI_COURTS } from '@/theme/look';
 import { colors } from '@/theme';
+import { cutWords } from '@/lib/cutWords';
 
 /** Your face on your own pin, a touch bigger than everyone else's. */
 export const ME_SIZE = 38;
@@ -154,7 +155,7 @@ export function mapMarkers({ model, expanded, me, shown, selectedId, selectedCou
     const g = glow?.get(c.id);
     const tag = glow ? g?.label ?? (hit ? `Hit ${hitShort(hit).replace(/^Today /, '')}` : undefined) : yours ? (n ? `You + ${n} playing` : 'You’re playing') : n ? `${n} playing` : hit ? `Hit ${hitShort(hit).replace(/^Today /, '')}` : undefined;
     // Your pin standing on it already says so: the court only glows under it, no words beside.
-    const underYou = (yours || !!g?.you) && !on && !!meAt && milesBetween(meAt, c) < 0.05;
+    const underYou = (yours || !!g?.you) && !on && !!meAt && !model.meRough && milesBetween(meAt, c) < 0.05;
     const hits = c.id === pickedAt ? 0 : hitsAt.get(c.id) ?? 0;
     const hitsSaid = hits ? `${hits} open ${hits === 1 ? 'hit' : 'hits'}` : null;
     if (g) {
@@ -209,10 +210,10 @@ export function mapMarkers({ model, expanded, me, shown, selectedId, selectedCou
   }
   for (const p of shown) {
     const on = p.user.id === selectedId;
-    // At a lit court (checked in there, or placed exactly and standing on it): a face on its corner, or
-    // its "+N", in place of a pin of their own beside it (Oct 27 review). Picked, their own pin shows.
-    const litAt = glow && expanded && !on ? (p.court?.id ?? (p.rough ? undefined : courtUnder(p.at)?.slice(2))) : undefined;
-    if (litAt && glow?.has(litAt)) continue;
+    // At a lit court now (lightUp's atCourtNow): a face on its corner, or its "+N", in place of a pin of their own
+    // (Oct 27 review). Picked, their own pin shows. So does a friend's whose spot there is hours old: the court no
+    // longer counts them, and their pin says how long ago it was (sweep Dec 29).
+    if (glow && expanded && !on && litCourtOf(glow, p.user.id)) continue;
     const size = on ? 42 : 34;
     // Open to hit is a class on the pin (cls), so it eases on and off in place rather than redrawing;
     // an open player stands above the plain ones beside them, so a neighbour never covers their ring.
@@ -237,13 +238,13 @@ export function mapMarkers({ model, expanded, me, shown, selectedId, selectedCou
   // Hung by its top, the face on your spot; Open to hit switches its class, so the green ring draws in behind your card.
   // Never gathered: players crowding your spot gather into a "+N" beside you (fix).
   // Your tag: "You", with "· Playing now · <court>", "· Up to hit" or "· Hidden" when they show.
-  const nowWords = playing ? ` · Playing now · ${playing.courtName.slice(0, 18)}` : '';
+  const nowWords = playing ? ` · Playing now · ${cutWords(playing.courtName, 18)}` : '';
   // Your ring, or Up to hit itself: friends see you up either way, so your own pin says so too.
   const meUp = isOpenToHit(me) || (checkedIn && !meHidden);
   const meWidths = nameWidths(`You${nowWords}${meUp ? ' · Up to hit' : ''}${meHidden ? ' · Hidden' : ''}`, { open: meUp || !!playing });
   const meClass = [meUp ? OPEN_CLASS : '', playing ? PLAYING_CLASS : ''].filter(Boolean).join(' ');
-  // Standing on a court (the one you are playing at first): players checked in at it ring round you.
-  if (mine) list.push({ ...meWidths, at: courtUnder(mine, playing?.courtId), id: 'me', lat: mine.lat, lng: mine.lng, html: mePinHtml(me, ME_SIZE, meHidden, playing ? playing.courtName : undefined), cls: meClass, anchor: 'top', offsetY: -discSize(ME_SIZE) / 2, z: 6, k: 'p', fix: true, r: -1, ds: discSize(ME_SIZE), g: 'p', role: 'button', label: 'You', up: !meHidden, rc: colors.brand, ...(land && !meHidden ? { land } : {}) });
+  // Standing on a court (the one you are playing at first): players checked in at it ring round you. (Only an area: at none.)
+  if (mine) list.push({ ...meWidths, at: model.meRough ? undefined : courtUnder(mine, playing?.courtId), id: 'me', lat: mine.lat, lng: mine.lng, html: mePinHtml(me, ME_SIZE, meHidden, playing ? playing.courtName : undefined), cls: meClass, anchor: 'top', offsetY: -discSize(ME_SIZE) / 2, z: 6, k: 'p', fix: true, r: -1, ds: discSize(ME_SIZE), g: 'p', role: 'button', label: 'You', up: !meHidden, rc: colors.brand, ...(land && !meHidden ? { land } : {}) });
   return list;
 }
 

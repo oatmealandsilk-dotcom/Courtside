@@ -93,8 +93,8 @@ const styleDefinitions = StyleSheet.create({
   title: { fontSize: 15, lineHeight: 20, ...font('500'), color: colors.text },
   when: { fontSize: 14, lineHeight: 19, color: colors.textMuted, fontVariant: ['tabular-nums'] },
   actionSpot: { position: 'absolute', right: 0, top: ROW_PAD, height: HERO_LINE, justifyContent: 'center' },
-  // Log it: the brand's filled pill, as on Your sessions' rows waiting to be logged.
-  action: { minWidth: 72, alignItems: 'center', paddingHorizontal: 14, paddingVertical: 7, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt },
+  // Log it: the quiet compact button, as on Your sessions' rows waiting to be logged.
+  action: { minWidth: 72, minHeight: buttonShape.smallHeight, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt },
   actionText: { ...typography.smallStrong, color: colors.text },
   // Dec 22 polish: no right padding, so "Logged" ends on the same edge as the Log it buttons above it.
   done: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingLeft: 4, paddingVertical: 6 },

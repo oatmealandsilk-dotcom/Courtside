@@ -18,12 +18,13 @@ import { LookPicker } from '@/features/groups/create/LookPicker';
 import { plainLook } from '@/features/groups/look';
 import { openGroupFeed } from '@/features/groups/openGroupFeed';
 import { popUp } from '@/features/notifications/whereTo';
-import { goBack } from '@/lib/goBack';
+import { backToPage, goBack, useTabLeave } from '@/lib/goBack';
 import { confirm } from '@/lib/confirm';
 import * as haptics from '@/lib/haptics';
 import { KeyboardScrollContext, afterKeyboard, visibleAboveKeyboard, type Measurable } from '@/lib/keyboardScroll';
 import { show as showToast } from '@/lib/toast';
 import { useReducedMotion } from '@/lib/useReducedMotion';
+import { looksEmpty } from '@/lib/looksEmpty';
 import { useApp } from '@/store/AppContext';
 import { ABOUT_MAX, MAX_GROUPS, NAME_MAX, NAME_MIN, tidyGroupName } from '@/store/feedGroups';
 import { colors, font, spacing, typography } from '@/theme';
@@ -32,6 +33,7 @@ import { corner } from '@/theme/look';
 import { PLAIN_CENTER_MEASURE, plainText } from '@/components/plain/Plain';
 import { forced } from '@/features/noBoxes/demoForce';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
+import { cutLetters } from '@/lib/cutWords';
 
 /** No boxes (features/noBoxes): a stop says so in plain words at the left, no icon disc on top. */
 const PLAIN = noBoxes(28);
@@ -66,7 +68,7 @@ const PLAIN = noBoxes(28);
  * Nothing is lost without asking: closing (X, a drag down, a tap outside,
  * Escape, Android's Back) before the group is made asks "Discard this
  * group?"; with people ticked on the last step it asks "Send N invites?";
- * while it is being made the sheet stays until it is done. Each new step is
+ * closed while it is being made, it is made all the same, and a note says so. Each new step is
  * read out to a screen reader ("Step 2 of 3, About & who can join"), and so
  * is a problem with the name.
  *
@@ -136,9 +138,10 @@ export default function GroupForm() {
   const nameBox = useRef<TextInput>(null);
   // Where to go once the sheet has gone: the new group's feed, or another page.
   const landing = useRef<{ group?: ID; href?: string } | null>(null);
-  // A save on its way (a second tap can't start another), and whether the sheet has already gone.
+  // A save on its way (a second tap can't start another), and whether the sheet has already gone, whichever way it went.
   const inFlight = useRef(false);
   const gone = useRef(false);
+  useEffect(() => { gone.current = false; return () => { gone.current = true; }; }, []);
 
   // ---------------------------------------------------------------- can you?
   // Read once signed in (a link opened cold signs in first).
@@ -153,7 +156,8 @@ export default function GroupForm() {
 
   // ---------------------------------------------------------------- the name
   const clean = tidyGroupName(name);
-  const chars = Array.from(clean).length;
+  // (One that shows as nothing has none, whatever is in it.)
+  const chars = looksEmpty(clean) ? 0 : Array.from(clean).length;
   const self = editing?.id ?? createdId;
   const nameMax = Math.max(NAME_MAX, editing ? Array.from(editing.name).length : 0);
   const aboutMax = Math.max(ABOUT_MAX, editing?.description ? Array.from(editing.description).length : 0);
@@ -241,30 +245,45 @@ export default function GroupForm() {
   // ---------------------------------------------------------------- saving
   // Before migration 73 the look isn't sent at all: it would not be kept.
   const fields = () => ({ name: clean, description: about, ask, discoverable: listed, look: looksOn ? look : undefined });
+  // The form as it stands now, and as the last save took it: words typed while a save was on its way are not in it, so the
+  // sheet stays with them, Save ready, rather than closing (or going on a step) without them (sweep Dec 30).
+  const form = useRef({ fields, snapshot });
+  form.current = { fields, snapshot };
+  const sent = useRef<string | null>(null);
+  const typedSince = () => form.current.snapshot() !== sent.current;
   const commit = async (): Promise<boolean> => {
     if (inFlight.current) return false;
     inFlight.current = true;
+    sent.current = null;
     setBusy(true);
     setError(null);
     try {
+      // A phone corrects the last word as its keyboard goes, just after the tap: that goes with the rest.
+      Keyboard.dismiss();
+      await new Promise((then) => setTimeout(then, 80));
+      const now = form.current;
+      sent.current = now.snapshot();
       if (isEdit && editing) {
-        await actions.updateFeedGroup(editing.id, fields());
-        saved.current = snapshot();
+        await actions.updateFeedGroup(editing.id, now.fields());
+        saved.current = sent.current;
       } else if (!createdId) {
-        const made = await actions.createFeedGroup(fields());
+        const made = await actions.createFeedGroup(now.fields());
         landing.current = { group: made };
-        // Closed some other way while it was being made: it still takes you to it.
-        if (gone.current) { openGroupFeed(made); return true; }
+        // Closed while it was being made: said, with the way to it, rather than taking you off whatever you are on by now.
+        if (gone.current) { showToast({ title: `${now.fields().name} is ready`, body: 'Tap to open it.', icon: 'people-outline', href: popUp.group(made) }); return true; }
         confirmPending.current = true;
         setCreatedId(made);
-      } else if (dirty) {
-        await actions.updateFeedGroup(createdId, fields());
-        saved.current = snapshot();
+      } else if (saved.current !== sent.current) {
+        await actions.updateFeedGroup(createdId, now.fields());
+        saved.current = sent.current;
       }
       return true;
     } catch (e) {
       haptics.reject();
-      setError(e instanceof Error ? e.message : 'That didn’t go through. Check your connection and try again.');
+      const why = e instanceof Error ? e.message : 'That didn’t go through. Check your connection and try again.';
+      setError(why);
+      // Closed meanwhile, there is no sheet left to say it on.
+      if (gone.current) showToast({ title: isEdit || createdId ? 'Your changes to the group didn’t save' : 'Couldn’t create your group', body: why, icon: 'alert-circle-outline', long: true });
       return false;
     } finally {
       inFlight.current = false;
@@ -287,7 +306,7 @@ export default function GroupForm() {
     try {
       setInvited(await sendNow());
       setPicked([]);
-      go(3);
+      if (!gone.current) go(3);
     } finally {
       inFlight.current = false;
       setBusy(false);
@@ -304,16 +323,21 @@ export default function GroupForm() {
 
   const done = () => {
     gone.current = true;
-    goBack('/groups');
     const next = landing.current;
+    // See your groups, opened from Groups: back to it, not a second copy on top. The same when this was opened by its
+    // address, with nothing under it: going back is Groups already.
+    const toGroups = !next?.group && next?.href === '/groups';
+    if (toGroups && backToPage((r) => r.name === 'groups')) return;
+    const onGroups = toGroups && !router.canGoBack();
+    goBack('/groups');
     if (next?.group) openGroupFeed(next.group);
-    else if (next?.href) router.push(next.href as never);
+    else if (next?.href && !onGroups) router.push(next.href as never);
   };
 
   // ---------------------------------------------------------------- closing without losing anything
   const hasInput = !!clean || !!about.trim() || ask || !listed || Object.keys(plainLook(look)).length > 0;
-  const askDiscard = (title: string, message: string) => confirm({ title, message, confirmLabel: 'Discard', cancelLabel: 'Keep editing', destructive: true, onConfirm: dismiss });
-  const askSend = () => {
+  const askDiscard = (title: string, message: string, then: () => void) => confirm({ title, message, confirmLabel: 'Discard', cancelLabel: 'Keep editing', destructive: true, onConfirm: then });
+  const askSend = (then: () => void) => {
     const n = picked.length;
     confirm({
       title: `Send ${n} ${n === 1 ? 'invite' : 'invites'}?`,
@@ -321,22 +345,30 @@ export default function GroupForm() {
       confirmLabel: 'Send',
       onConfirm: () => {
         void sendNow().then((sent) => { if (sent) showToast({ title: `${sent === 1 ? 'Invite' : `${sent} invites`} sent`, body: `To join ${clean}.`, icon: 'paper-plane-outline', href: createdId ? popUp.group(createdId) : undefined }); });
-        dismiss();
+        then();
       },
-      also: { label: 'Don’t send', onPress: dismiss },
+      also: { label: 'Don’t send', onPress: then },
     });
   };
   /** Whether a close the person started can go ahead now; if not, the question that decides it is asked. */
-  const mayClose = (): boolean => {
-    if (inFlight.current) return false;
+  const mayClose = (then: () => void = dismiss): boolean => {
+    // Saving: it closes at once and the save carries on (on a bad line it can hang, and the sheet must never be stuck
+    // open: sweep Dec 30, as Edit hit), unless something was changed after the tap: that is not in the save, so it asks.
+    if (inFlight.current) {
+      if (step === 2 || sent.current === null || !typedSince()) return true;
+      askDiscard('Discard your changes?', 'What you changed while it was saving won’t be saved.', then);
+      return false;
+    }
     if (gate || step === 3) return true;
-    if (!isEdit && step === 2 && createdId && picked.length) { askSend(); return false; }
-    if (!isEdit && !createdId && hasInput) { askDiscard('Discard this group?', 'It hasn’t been made yet, so what you’ve filled in will be lost.'); return false; }
-    if (dirty && (isEdit || (createdId && step < 2))) { askDiscard('Discard your changes?', `Your changes to ${clean || 'the group'} won’t be saved.`); return false; }
+    if (!isEdit && step === 2 && createdId && picked.length) { askSend(then); return false; }
+    if (!isEdit && !createdId && hasInput) { askDiscard('Discard this group?', 'It hasn’t been made yet, so what you’ve filled in will be lost.', then); return false; }
+    if (dirty && (isEdit || (createdId && step < 2))) { askDiscard('Discard your changes?', `Your changes to ${clean || 'the group'} won’t be saved.`, then); return false; }
     return true;
   };
   const guard = useRef(mayClose);
   guard.current = mayClose;
+  // A click on a tab in the side menu (a computer) asks the same, and Discard goes on to that tab (useTabLeave).
+  useTabLeave((go) => !guard.current(go));
   const requestClose = () => { if (guard.current()) dismiss(); };
 
   // ---------------------------------------------------------------- the button
@@ -344,9 +376,9 @@ export default function GroupForm() {
   if (gate === 'off') primary = { label: retrying ? 'Trying again…' : 'Try again', disabled: retrying, onPress: () => { void retry(); } };
   else if (gate === 'full' || gate === 'gone') primary = { label: 'See your groups', disabled: false, onPress: () => { landing.current = { href: '/groups' }; dismiss(); } };
   else if (gate === 'loading') primary = null;
-  else if (isEdit) primary = { label: 'Save', busyLabel: 'Saving…', waiting: nameWaiting ?? 'Save', disabled: !nameOk || !dirty, onPress: () => { void commit().then((ok) => { if (ok) { haptics.commit(); dismiss(); } }); } };
+  else if (isEdit) primary = { label: 'Save', busyLabel: 'Saving…', waiting: nameWaiting ?? 'Save', disabled: !nameOk || !dirty, onPress: () => { void commit().then((ok) => { if (!ok || gone.current) return; haptics.commit(); if (!typedSince()) dismiss(); }); } };
   else if (step === 0) primary = { label: 'Next', waiting: nameWaiting, disabled: !nameOk, onPress: () => { setNameTouched(true); if (nameOk) go(1); } };
-  else if (step === 1) primary = { label: createdId ? 'Next' : 'Create group', busyLabel: createdId ? 'Saving…' : 'Creating…', disabled: !nameOk, waiting: nameWaiting, onPress: () => { void commit().then((ok) => { if (ok) go(2); }); } };
+  else if (step === 1) primary = { label: createdId ? 'Next' : 'Create group', busyLabel: createdId ? 'Saving…' : 'Creating…', disabled: !nameOk, waiting: nameWaiting, onPress: () => { void commit().then((ok) => { if (ok && !gone.current && !typedSince()) go(2); }); } };
   else if (step === 2) primary = { label: picked.length ? `Send ${picked.length} ${picked.length === 1 ? 'invite' : 'invites'}` : 'Done', busyLabel: 'Sending…', disabled: false, onPress: () => { void sendInvites(); } };
   else primary = { label: `Go to ${clean}`, disabled: false, onPress: dismiss };
   // The next step's button sits where the last one was, so the second half of a quick double tap on Next landed on
@@ -382,7 +414,7 @@ export default function GroupForm() {
         <TextBox
           ref={nameBox}
           value={name}
-          onChangeText={(t) => { setName(Array.from(t.replace(/\n/g, ' ')).slice(0, nameMax).join('')); setError(null); }}
+          onChangeText={(t) => { setName(cutLetters(t.replace(/\n/g, ' '), nameMax)); setError(null); }}
           onBlur={() => setNameTouched(true)}
           onFocus={() => reveal(nameBox.current as unknown as Measurable)}
           placeholder="e.g. Sunday hitters"
@@ -407,7 +439,7 @@ export default function GroupForm() {
       label="About"
       labelRight={<Text style={styles.count}>{Array.from(about).length}/{aboutMax}</Text>}
       value={about}
-      onChangeText={(t) => setAbout(Array.from(t).slice(0, aboutMax).join(''))}
+      onChangeText={(t) => setAbout(cutLetters(t, aboutMax))}
       placeholder="Saturday doubles at the park, then coffee"
       accessibilityLabel={`About the group, optional, up to ${aboutMax} characters`}
       hint="Optional. Shown in Find groups and on its invite."
@@ -479,7 +511,6 @@ export default function GroupForm() {
           title={heading}
           line={subline}
           onClose={requestClose}
-          closeDisabled={busy}
           onBack={canBack ? () => go((step - 1) as Step) : undefined}
           step={!isEdit && !gate && step < 3 ? step : undefined}
         />

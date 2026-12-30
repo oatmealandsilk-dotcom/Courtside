@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 
 import type { ID } from '@/data/types';
+import { keepsUnsent } from '@/features/navigation/writing';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useApp } from '@/store/AppContext';
 
@@ -56,8 +57,10 @@ export function useReplyBoxLook(): boolean {
 /**
  * What was being typed as a reply to each thread, kept while the app runs (as a chat's words are: messages/drafts).
  * By account, then by thread: one login's words never show in another's. Only the words, never a photo or clip.
+ * An update doesn't restart the app while there are any (lib/restartWouldLose).
  */
 const kept = new Map<ID, Map<ID, string>>();
+keepsUnsent(() => [...kept.values()].some((mine) => mine.size > 0), (me) => { kept.delete(me); });
 
 /** The words as they stand now; none (sent, cancelled, cleared) forgets the thread. */
 export function keepReplyDraft(me: ID, threadId: ID, text: string): void {

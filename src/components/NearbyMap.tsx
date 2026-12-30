@@ -52,8 +52,9 @@ import { isOpenToHit, laterUntil } from '@/features/players/openToHit';
 import { useOpenClock } from '@/features/players/useOpenClock';
 import { useWeather } from '@/features/players/useWeather';
 import { show as showToast } from '@/lib/toast';
+import { useStillInFront } from '@/lib/goBack';
 import { confirmUnfollow } from '@/lib/confirm';
-import { useApp } from '@/store/AppContext';
+import { useApp, useReach } from '@/store/AppContext';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { curtainState, useStartMapHold } from '@/features/feed/warmup';
 import { useReducedMotion } from '@/lib/useReducedMotion';
@@ -121,7 +122,7 @@ export function nearbyMapSettled(): Promise<void> { return Promise.resolve(); }
  * by side, Snap Map's way (Oct 9), pulled up into the full list.
  */
 export function NearbyMap(props: NearbyMapProps) {
-  const { me, players, onOpen, onExpand, expanded = false, onBack, at, locationOn, locating = false, onToggleLocation, focusCourt, focusHit, focusUser, focusSpot, focusPlace, holdPins = false, hitCount, inviting = false, cardHeight, edge = false, cardCover = 0, cardTop = 0, foot: cardFoot, onCityless, onCardTown, tapOk, holdCurtain = true } = props;
+  const { me, players, onOpen, onExpand, expanded = false, onBack, at, locationOn, locating = false, onToggleLocation, focusCourt, focusHit, focusUser, onUserGone, focusSpot, focusPlace, holdPins = false, hitCount, inviting = false, cardHeight, edge = false, cardCover = 0, cardTop = 0, foot: cardFoot, onCityless, onCardTown, tapOk, holdCurtain = true } = props;
   const styles = useThemedStyles(styleDefinitions);
   const { theme } = useTheme();
   // The still card takes the place names off: it sets your city's name in the middle itself.
@@ -132,6 +133,7 @@ export function NearbyMap(props: NearbyMapProps) {
   // under a card only the home indicator is kept, in the card's own colour.
   const barInset = insets.bottom;
   const { followingIds, actions, mapLive, mapVisibility, teenMap, lastSeen, liveSession, courtNow, locationEnabled, remoteLoaded } = useApp();
+  const inFront = useStillInFront();
   // Who can see you on the map (migration 63): from your card and the location button, once there is a choice to make.
   const choosing = canChooseVisibility(mapLive, me, teenMap);
   // A teen (migration 78) is shared only with friends who follow them back, and with nobody until they say so.
@@ -580,6 +582,8 @@ export function NearbyMap(props: NearbyMapProps) {
   const toggleOpen = useOpenToHitToggle();
   // Your own pin, tapped: the card with your open-to-hit switch.
   const [meOpen, setMeOpen] = useState(false);
+  // Pins tapped so far: each one puts the search's list away (MapTopBar).
+  const [pinTaps, setPinTaps] = useState(0);
   // Everyone around, opened from the "All N players" pill: a short tray of faces side by side (Oct 9), pulled up into the full list.
   // A player's card opened from it comes back to it on closing.
   const [listOpen, setListOpen] = useState(false);
@@ -622,7 +626,9 @@ export function NearbyMap(props: NearbyMapProps) {
   // headingTweaks 1B: the Community card (edge) centred on the town its label names, not near you; 1C: the town you are
   // in by your street address (Cary in Cary, never the big city next door), centred toward its middle within reach of you.
   // (The same `seen` as the held fix's: a town's late answer, its name or its middle, waits while the card is seen too.)
-  const model = useMapModel(me, players, place.at, focusCourt, !expanded, focusHit, focusUser, focusSpot, place.locationOn, focusPlace, hint.current, { full: fullCard || v7On || !!aliveLook, seed: expanded ? props.growFrom?.courts : null, onTown: edge && MAP_ON_TOWN, ownTown: edge && MAP_OLD_MIDDLE, savedFirst: !!aliveLook, townOnly: !!aliveLook && !v7On, seen: () => frozen.current || ((cardUp || photoIn) && inViewNow()) });
+  const model = useMapModel(me, players, place.at, focusCourt, !expanded, focusHit, focusUser, focusSpot, place.locationOn, focusPlace, hint.current, { full: fullCard || v7On || !!aliveLook, seed: expanded ? props.growFrom?.courts : null, onTown: edge && MAP_ON_TOWN, ownTown: edge && MAP_OLD_MIDDLE, savedFirst: !!aliveLook, townOnly: !!aliveLook && !v7On, seen: () => frozen.current || ((cardUp || photoIn) && inViewNow()), onUserGone });
+  // Whether you can message the player whose card is open.
+  useReach(!!model.selected);
   // The Open hits chip is its cards (HitsSheet): put away (the x, a pull, the map tapped, Back), the map is on All again.
   const { filter: mapFilter, setFilter: setMapFilter } = model;
   useEffect(() => { if (mapFilter === 'hits' && !listOpen) setMapFilter('all'); }, [mapFilter, setMapFilter, listOpen]);
@@ -675,6 +681,9 @@ export function NearbyMap(props: NearbyMapProps) {
   const [far, setFar] = useState(() => view.zoom < COURTS_MIN_ZOOM);
   const weather = useWeather(home);
   const cityName = model.cityName;
+  // The full map's bar names your town, and its weather, only when the map opens there: with a town that couldn't be found it
+  // read "Search Boise" over Salt Lake City (sweep Dec 30).
+  const opensHome = !!model.measured;
   // The simulator's proof (simDriver, demo builds only): the town the Community card shows, each time it changes.
   useEffect(() => { if (SIM_DRIVER && growsHere) simLog(`[card] ${cityName}`); }, [cityName, growsHere]);
   // headingTweaks 1C: the page told the town the still card names, so Open to hit's line under it names the same one
@@ -1296,6 +1305,7 @@ export function NearbyMap(props: NearbyMapProps) {
         if (!expanded) { onExpand?.(); return; }
         // The same light tick as the map's other taps (Oct 22 sweep).
         haptics.tap();
+        setPinTaps((n) => n + 1);
         if (id === 'me') { model.select(null); model.selectCourt(null); model.selectHit(null); setMeOpen(true); }
         else if (id.startsWith('c:')) { setMeOpen(false); model.selectCourt(id.slice(2)); }
         else if (id.startsWith('h:')) { setMeOpen(false); model.selectHit(id.slice(2)); }
@@ -1332,7 +1342,7 @@ export function NearbyMap(props: NearbyMapProps) {
   // has taken over); held still from the tap. The Up to hit control is the card's own, live.
   useEffect(() => {
     if (!v7Warm) return;
-    const c: ChromeData = { cityName, homeKnown: model.homeKnown, weather, filter: 'all', courtsOn: true, courtsLoading: false, zoomNote: false, tray: model.tray, nearestCourts: model.nearestCourts, lock, nearTown: model.nearTown };
+    const c: ChromeData = { cityName, homeKnown: opensHome, weather, filter: 'all', courtsOn: true, courtsLoading: false, zoomNote: false, tray: model.tray, nearestCourts: model.nearestCourts, lock, nearTown: model.nearTown };
     v7SetChrome(c as unknown as V7Chrome);
     v7SetChromeControl(cardCheckIn);
   });
@@ -1465,6 +1475,8 @@ export function NearbyMap(props: NearbyMapProps) {
   // Locked (checked with the server first), it says why in a note that stays to be read.
   const message = async (id: string) => {
     const lock = await actions.messageLock(id);
+    // Gone on to another page meanwhile: no chat opens over it.
+    if (!inFront()) return;
     if (lock) { showToast({ title: lock, icon: 'lock-closed-outline', long: true }); return; }
     router.push(`/messages/${actions.openConversationWith(id)}`);
   };
@@ -1531,7 +1543,7 @@ export function NearbyMap(props: NearbyMapProps) {
       ) : null}
       <Reanimated.View pointerEvents="box-none" style={[styles.top, { paddingTop: insets.top + spacing.sm }, growFrom || moveIn ? topSlide : null]}>
         {/* Two rows (Oct 11, owner: "Two rows weather in search"): Back, the search and Location, the city and its weather in the bar itself; then the filter chips. */}
-        <MapTopBar onBack={onBack} query={model.query} onQuery={model.setQuery} checkIn={onToggleLocation ? (fz && chromeControl ? chromeControl : checkIn) : undefined} results={model.courtResults} onPickCourt={model.pickCourt} places={model.placeSearch} onPickPlace={model.pickPlace} people={model.searchPeople} onPickPlayer={pickSearchPlayer} nearby={model.nearestCourts} from={model.home} cityName={fz ? (fz.homeKnown ? fz.cityName : '') : model.homeKnown ? cityName : ''} weather={fz ? (fz.homeKnown ? fz.weather : null) : model.homeKnown ? weather : null} copy={!!fz} />
+        <MapTopBar onBack={onBack} query={model.query} onQuery={model.setQuery} checkIn={onToggleLocation ? (fz && chromeControl ? chromeControl : checkIn) : undefined} results={model.courtResults} onPickCourt={model.pickCourt} places={model.placeSearch} onPickPlace={model.pickPlace} people={model.searchPeople} onPickPlayer={pickSearchPlayer} nearby={model.nearestCourts} from={model.measured} cityName={fz ? (fz.homeKnown ? fz.cityName : '') : opensHome ? cityName : ''} weather={fz ? (fz.homeKnown ? fz.weather : null) : opensHome ? weather : null} copy={!!fz} pinTaps={pinTaps} />
         <View onLayout={(e) => { const { y, height } = e.nativeEvent.layout; setChipsEnd(Math.round(y + height)); }}>
           <FilterChips filter={fz ? fz.filter : model.filter} onFilter={pickFilter} onAgain={(key) => { if (key !== 'all') pickFilter(key); }} courtsOn={fz ? fz.courtsOn : model.courtsOn} onCourts={model.toggleCourts} courtsLoading={fz ? fz.courtsLoading : model.courtsLoading} />
         </View>
@@ -1566,9 +1578,9 @@ export function NearbyMap(props: NearbyMapProps) {
           ) : model.selected ? (
             <PlayerSheet placed={model.selected} following={followingIds.includes(model.selected.user.id)} onClose={() => model.select(null)} onProfile={() => onOpen(model.selected!.user.id)} onMessage={() => message(model.selected!.user.id)} onAskToHit={actions.canMessage(model.selected.user.id) ? () => askToHit([model.selected!.user.id]) : undefined} onAddToGroup={() => addToGroup(model.selected!.user.id)} onFollow={() => { const who = model.selected!.user; if (followingIds.includes(who.id)) confirmUnfollow(who, () => actions.toggleFollow(who.id)); else actions.toggleFollow(who.id); }} />
           ) : model.selectedCourt ? (
-            <CourtSheet court={model.selectedCourt} miles={milesBetween(home, model.selectedCourt)} ringed={model.ringed.has(model.selectedCourt.id)} played={today?.get(model.selectedCourt.id)} onClose={() => model.selectCourt(null)} />
+            <CourtSheet court={model.selectedCourt} miles={model.measured ? milesBetween(model.measured, model.selectedCourt) : undefined} ringed={model.ringed.has(model.selectedCourt.id)} played={today?.get(model.selectedCourt.id)} onClose={() => model.selectCourt(null)} />
           ) : model.selectedHit ? (
-            <HitSheet hit={model.selectedHit.hit} miles={milesBetween(home, model.selectedHit.at)} onClose={() => model.selectHit(null)} />
+            <HitSheet hit={model.selectedHit.hit} miles={model.measured ? milesBetween(model.measured, model.selectedHit.at) : undefined} onClose={() => model.selectHit(null)} />
           ) : model.place ? (
             <PlaceSheet place={model.place} rows={model.placeRows} loading={model.placeLoading} failed={model.placeFailed} onPickCourt={model.pickCourt} onRetry={model.retryPlace} onClose={model.clearPlace} played={model.ringFor} />
           ) : null)}

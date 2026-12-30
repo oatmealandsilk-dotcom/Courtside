@@ -24,6 +24,8 @@ import { lockPageSwipe } from '@/features/navigation/swipeLock';
 import { useHoldTour } from '@/features/tour/tourHold';
 import { BAR_OVERLAY_PX } from '@/features/navigation/barInset';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { tileCropLayer } from '@/lib/crop';
+import { useStandsAside } from '@/lib/modalOpen';
 import { useLightStatusWhile } from '@/lib/statusBarStyle';
 import { allowTurning, stayUpright } from '@/lib/orientation';
 import { Tappable } from '@/components/Tappable';
@@ -116,8 +118,8 @@ export const laneInsetFor = (columnWidth: number) => (desktopWeb && columnWidth 
  * draws the post being written at the same shape.
  */
 export const feedFrameRatio = (landscape: boolean, video: boolean, shape: number | null) => (landscape ? (shape ?? 16 / 9) : (!video && shape ? shape : 4 / 5));
-/** A picture's measured shape, kept within what the feed draws. */
-export const feedShape = (landscape: boolean, w: number, h: number) => (landscape ? Math.max(1.2, Math.min(2.6, w / h)) : Math.max(0.5, Math.min(1.3, w / h)));
+/** A picture's measured shape, kept within what the feed draws. An upright one given the wide frame in the editor is that frame, 16:9. */
+export const feedShape = (landscape: boolean, w: number, h: number) => (landscape ? (h > w ? 16 / 9 : Math.max(1.2, Math.min(2.6, w / h))) : Math.max(0.5, Math.min(1.3, w / h)));
 /** The narrowest the words and buttons under a post get, so a tall picture never squeezes them. */
 const LANE_MIN = 400;
 /**
@@ -179,7 +181,12 @@ function MediaPostPageInner({ post, author, liked, saved, active, preload = fals
     node.measureInWindow((x, y, w, h) => { setHome(w > 0 && h > 0 ? { x, y, width: w, height: h, radius: FRAME_RADIUS } : undefined); setFull(true); });
   };
   const closeFull = () => { if (zoom.current) zoom.current.close(); else setFull(false); };
+  useStandsAside(full, closeFull);
   useEffect(() => { if (!post.videoUrl) { if (full) void allowTurning(); else void stayUpright(); } }, [full, post.videoUrl]);
+  // The page taken away with the photo still open (an alert that leads to a tab): the app stops turning with the phone all the same.
+  const turning = useRef(false);
+  turning.current = full && !post.videoUrl;
+  useEffect(() => () => { if (turning.current) void stayUpright(); }, []);
   useEffect(() => {
     if (!full || Platform.OS !== 'web') return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closeFull(); };
@@ -217,12 +224,15 @@ function MediaPostPageInner({ post, author, liked, saved, active, preload = fals
   // author cut in the editor, so nothing more or less of it should show).
   const [shape, setShape] = useState<number | null>(null);
   const [sized, setSized] = useState(false);
+  // An upright video given the wide frame: the frame's own shape, whatever the player says of the file.
+  const upright = useRef(false);
   useEffect(() => {
     const cover = post.imageUrl ?? post.thumbnailUrl;
     if (!cover || sized) return;
     let live = true;
     Image.getSize(cover, (w, h) => {
       if (!live || w <= 0 || h <= 0) return;
+      upright.current = h > w;
       setShape(feedShape(landscape, w, h));
     }, () => undefined);
     return () => { live = false; };
@@ -231,7 +241,7 @@ function MediaPostPageInner({ post, author, liked, saved, active, preload = fals
   // is applied (a landscape iPhone video often comes back as portrait), so a
   // wide post always takes the wide reading of the two, kept within bounds.
   const onSize = (w: number, h: number) => {
-    if (w <= 0 || h <= 0) return;
+    if (w <= 0 || h <= 0 || upright.current) return;
     setSized(true);
     setShape(Math.max(1.2, Math.min(2.6, Math.max(w, h) / Math.min(w, h))));
   };
@@ -346,7 +356,7 @@ function MediaPostPageInner({ post, author, liked, saved, active, preload = fals
         onTouchCancel={() => lockPageSwipe(false)}
       >
         {post.videoUrl ? (
-          <PostVideo uri={post.videoUrl} poster={startPicture(post)} active={active} preload={preload} onDoubleTap={onDoubleTap} trimStart={post.trimStart} trimEnd={post.trimEnd} speed={post.speed} volume={post.volume} crop={post.crop} silent={post.muted} discInk={discInk} onReady={onReady} onSize={landscape ? onSize : undefined} />
+          <PostVideo uri={post.videoUrl} poster={startPicture(post)} active={active} preload={preload} onDoubleTap={onDoubleTap} trimStart={post.trimStart} trimEnd={post.trimEnd} speed={post.speed} volume={post.volume} crop={post.crop} box={frameSize ? frameSize.width / frameSize.height : landscape ? shape ?? 16 / 9 : 4 / 5} silent={post.muted} discInk={discInk} onReady={onReady} onSize={landscape ? onSize : undefined} />
         ) : photos.length > 1 && frameSize ? (
           // A carousel: swipe sideways through the photos. Each one taps the
           // way a single photo does: once for full screen, twice to like.
@@ -389,7 +399,7 @@ function MediaPostPageInner({ post, author, liked, saved, active, preload = fals
                 <View style={[StyleSheet.absoluteFill, styles.bandsShade]} />
               </View>
             ) : null}
-            <ExpoImage accessibilityIgnoresInvertColors source={{ uri: post.imageUrl ?? post.thumbnailUrl }} style={StyleSheet.absoluteFill} contentFit={frameSize?.boxed ? 'contain' : 'cover'} cachePolicy="memory-disk" onLoad={() => onReady?.(true)} />
+            <ExpoImage accessibilityIgnoresInvertColors source={{ uri: post.imageUrl ?? post.thumbnailUrl }} style={tileCropLayer(post, frameSize ? frameSize.width / frameSize.height : 4 / 5)} contentFit={frameSize?.boxed ? 'contain' : 'cover'} cachePolicy="memory-disk" onLoad={() => onReady?.(true)} />
           </Pressable>
         )}
         {/* Heart-rate zones, when shared: a thin foot along the picture's bottom edge, nothing over the picture itself. */}

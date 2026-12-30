@@ -18,7 +18,7 @@ import { useApp } from '@/store/AppContext';
 import { openJoinSheet } from '@/features/guest/joinAsk';
 import { useGateSpace } from '@/lib/useGateSpace';
 import { useAndroidBack } from '@/lib/androidBack';
-import { goBack, pageAfterGate } from '@/lib/goBack';
+import { goBack, pageAfterGate, useBrowserBack } from '@/lib/goBack';
 import { TERMS_VERSION } from '@/lib/legal';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { StatusShade } from '@/components/StatusShade';
@@ -111,6 +111,8 @@ export default function Birthday() {
     BackHandler.exitApp();
     return true;
   });
+  // The browser's Back too: from the 13-or-older question to the birthday.
+  useBrowserBack(() => { setStep('date'); setError(''); return true; }, step === 'skip');
   useEffect(() => { void isDeviceBlocked().then((b) => { if (b) setBlocked(true); }); }, []);
   // An account that opened on a phone after its under-13 answer, with no age
   // on file (a new Apple or Google sign-in takes no birthday first): one made

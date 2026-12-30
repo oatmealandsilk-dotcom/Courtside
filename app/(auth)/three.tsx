@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
@@ -118,8 +118,10 @@ export default function ThreePage() {
     skip();
     go();
   };
-  // Nothing to ask (an account this never asked, or one already let in): into the app.
-  useEffect(() => { if (waiting === false && !full) go(); }, [waiting, full]);
+  // Nothing to ask (an account this never asked, or one already let in): into the app. Once this page is in front: under
+  // Settings as you logged out there, it opened over the log in page.
+  const inFront = useIsFocused();
+  useEffect(() => { if (inFront && waiting === false && !full) go(); }, [inFront, waiting, full]);
 
   if (!currentUser) return <View style={styles.root} />;
   // Someone's code gets them in (owner, Dec 26: "If they use someone’s code as well they can get in"), for whoever passed

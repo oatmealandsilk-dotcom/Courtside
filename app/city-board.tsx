@@ -15,6 +15,7 @@ import { BoardHead, Medal, Movement, hasCoin } from '@/features/cityBoard/BoardB
 import { MIN_PLAYERS, isFinal, isHot, monthName, morePlayersWords, nextTarget, ordinal, rankCities, resetsOn, sessionsWords, whenWords, type BoardMode, type RankedCity } from '@/features/cityBoard/board';
 import { isAllTime } from '@/features/cityBoard/flag';
 import { useCityBoard } from '@/features/cityBoard/useCityBoard';
+import { useApp } from '@/store/AppContext';
 import { cityLabel, zeroCities, type ZeroCity } from '@/features/cityBoard/catalog';
 import { useBarInset } from '@/features/navigation/barInset';
 import { goBack } from '@/lib/goBack';
@@ -94,6 +95,7 @@ export default function CityBoard() {
   const { status, stale, month, board: data, cities, mySessions, countsHere, retry } = useCityBoard();
   const board = useMemo(() => rankCities(cities, mode), [cities, mode]);
   const homeId = data?.me.cityId ?? null;
+  const { currentUser } = useApp();
   // Every other city at 0, yours first, then the biggest: the same on both tabs (nothing they did can move them). In a
   // month with none ranked yet, every city (keyed by the ids, so a new count of yours does not sort them again).
   const rankedIds = useMemo(() => cities.map((c) => c.id).sort().join(','), [cities]);
@@ -196,10 +198,14 @@ export default function CityBoard() {
   const valueOf = (c: RankedCity) => (per ? c.value.toFixed(1) : String(c.sessions));
   // A small phone (320 wide) has room for the first half only: "57 to pass Austin · you ..." was cut.
   const narrow = windowW < 350;
+  // A longer city's name needs a wider one ("26 clear of Los Angeles · you adde…" at 390, sweep Dec 30): about 6.5 points a
+  // letter, in what the place and the count leave of the row. These words never grow with the phone's text size.
+  const fits = (words: string) => words.length * 6.5 <= windowW - 162;
   const subOf = (c: RankedCity) => {
     if (c.id === mine?.id) {
       // "you added": yours this month, only while your month counts here (after a move it stays where it began).
-      return narrow || per || !countsHere || !mySessions || board.length === 1 ? chaseWords : `${chaseWords} · you added ${mySessions}`;
+      const both = `${chaseWords} · you added ${mySessions}`;
+      return per || !countsHere || !mySessions || board.length === 1 || !fits(both) ? chaseWords : both;
     }
     if (per) return `${sessionsWords(c.sessions)} · ${c.players} players`;
     // A city on a run says how long it has lasted (from 2 weeks: "1 weeks running" says nothing).
@@ -220,8 +226,8 @@ export default function CityBoard() {
         {status === 'off' ? <EmptyState icon="podium-outline" title="City boards aren’t open yet" body={`When they are, your city’s tennis sessions${allTime ? '' : ' this month'} will show here.`} action={{ label: "Back", onPress: () => goBack() }} /> : null}
         {status === 'error' ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load the board" body="Check your connection and try again." action={{ label: "Try again", onPress: retry }} /> : null}
         {stale ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.stale}>Offline: this is the board from earlier.</Text> : null}
-        {/* The week's moments: one line each, newest first. */}
-        {moments.length && !per ? (
+        {/* The week's moments: one line each, newest first. On both tabs, so the tab you tap stays under your finger. */}
+        {moments.length ? (
           <View style={styles.moments}>
             {moments.map((m) => (
               <View key={m.key} style={styles.moment}>
@@ -238,7 +244,7 @@ export default function CityBoard() {
         {/* Ready, there is always a table: in a month with none ranked yet, every city at 0 ("214 cities · 0 ranked"). */}
         {status === 'loading' || status === 'ready' ? (<>
         {/* Measured again once the board lands (the news lines above it arrive with it). */}
-        <PinnedHead key={`${status}-${mode}`} offsetY={offsetY} viewTop={viewTop} headTop={headTop} headH={headH}>
+        <PinnedHead key={status} offsetY={offsetY} viewTop={viewTop} headTop={headTop} headH={headH}>
         <View style={styles.tableHead}>
           {/* Every city listed, and how many of them are ranked (the places, and a city page's "of 15", count those only). */}
           <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={styles.headCount}>{status === 'loading' ? ' ' : `${board.length + zeros.length} ${board.length + zeros.length === 1 ? 'city' : 'cities'}${narrow ? '' : ` · ${board.length} ranked`}`}</Text>
@@ -258,7 +264,6 @@ export default function CityBoard() {
         <BoardHead name="City" value={per ? 'Per player' : 'Sessions'} valueSpoken={per ? 'Sessions per player' : 'Sessions'} rankWidth={RANK_W} rankShift={RANK_SHIFT} style={styles.boardHead} />
         </PinnedHead>
 
-        {/* Keyed by the tab: the news lines show on Sessions only, so the list moves, and a browser measures a view again only when its size changes. */}
         <PaneFade of={mode} style={styles.list} onLayout={(e) => { listY.value = e.nativeEvent.layout.y; }}>
           {/* Still coming: the rows' own shapes, so nothing jumps when they land. */}
           {status === 'loading' ? [0, 1, 2, 3, 4, 5].map((i) => (
@@ -289,7 +294,8 @@ export default function CityBoard() {
               {unrankedHome.name} needs {morePlayersWords(unrankedHome.needed)} to be ranked.
             </Text>
           ) : null}
-          {!homeId ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.unranked}>Pick your town from the search in Edit profile to join a city board.</Text> : null}
+          {/* A town picked already, with no city with a board near it (London), says so: picking it again changes nothing (sweep Dec 29). */}
+          {!homeId ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.unranked}>{currentUser?.cityAt ? 'Your town isn’t near a city with a board yet.' : 'Pick your town from the search in Edit profile to join a city board.'}</Text> : null}
           {(mine || unrankedHome) && PLAIN ? (
             <PlainNote style={{ paddingHorizontal: 0, paddingBottom: spacing.lg }} title={`Help ${mine ? cityLabel(mine) : unrankedHome!.name} climb`} body="Every session a player from here logs counts." action={{ label: 'Invite a hitting partner', onPress: () => router.push('/invite') }} />
           ) : mine || unrankedHome ? (

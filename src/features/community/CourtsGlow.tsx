@@ -4,6 +4,7 @@ import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import { useResponsive } from '@/lib/useResponsive';
 import { useApp } from '@/store/AppContext';
+import { byId } from '@/store/byId';
 import { spacing } from '@/theme';
 import { themes, useTheme, type ThemeName } from '@/theme/ThemeProvider';
 
@@ -34,7 +35,7 @@ export function useCourtsGlowOn(): boolean {
   // Only where the page is the screen's width. In an iPad's or a computer's column the lights are cut in a straight line
   // at the column's side, and the right one shows as a green block beside the narrower post under the section.
   const { isPhone } = useResponsive();
-  const admin = !!users.find((u) => u.id === currentUserId)?.isAdmin;
+  const admin = !!byId(users).get(currentUserId)?.isAdmin;
   return isPhone && (COURTS_GLOW_FOR_EVERYONE || admin);
 }
 
