@@ -9,6 +9,7 @@ import { catchSecondTap } from '@/components/ConfirmHost';
 import { FaceLink } from '@/components/FaceLink';
 import { PaneFade } from '@/components/PickEase';
 import { CourtMapThumb } from '@/components/map/CourtMapThumb';
+import { MapCreditDot } from '@/components/map/MapCreditDot';
 import { surfaceTint } from '@/components/place/SurfaceTag';
 import type { HitRequest, ID, User } from '@/data/types';
 import { HIT_FRIENDS, audienceLine, hitPlayed, invitesOver, isHitOpen, joinedCount, openNowWords, savedSpots, spotsFor, spotsWords } from '@/features/hits/audience';
@@ -25,6 +26,7 @@ import { afterReport } from '@/features/moderation/reportThanks';
 import { sameCourt } from '@/features/places/court';
 import { courtSurfaceOf, surfaceAdjective, surfaceKind, surfaceLabel, type SurfaceKind } from '@/features/places/courtSurface';
 import { areaOf } from '@/features/places/search';
+import { shownName } from '@/features/people/shownName';
 import { notKnownAdult } from '@/features/players/age';
 import { openCourt } from '@/features/players/courtLink';
 import { fetchCourts, useLoadedSurface, type Court } from '@/features/players/courts';
@@ -102,6 +104,8 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
   // What the map knows about the court (how many, lights, surface) and its town, as the court's own page asks.
   const [mapCourt, setMapCourt] = useState<Court | null>(null);
   const [town, setTown] = useState<string | null>(null);
+  // The real map is up in the small picture, so it carries the map's credit.
+  const [realMap, setRealMap] = useState(false);
   const placeId = hit.place.id;
   const lat = spot?.lat;
   const lng = spot?.lng;
@@ -235,9 +239,10 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
         </View>
         {spot ? (
           <View style={styles.thumb}>
-            <CourtMapThumb lat={spot.lat} lng={spot.lng} width={THUMB} height={THUMB} />
+            <CourtMapThumb lat={spot.lat} lng={spot.lng} width={THUMB} height={THUMB} onShown={setRealMap} />
             <View pointerEvents="none" style={styles.thumbDot} />
             <View pointerEvents="none" style={styles.thumbEdge} />
+            {realMap ? <MapCreditDot style={styles.thumbCredit} size={10} fontSize={6.5} /> : null}
           </View>
         ) : canSetCourt ? (
           <Pressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} accessibilityLabel="Set court. Pick the court for this hit" onPress={() => router.push({ pathname: '/set-court', params: { id: hit.id } })} style={({ pressed }) => [styles.smallButton, pressed && styles.shrink]}>
@@ -250,7 +255,8 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
       {/* Game | Level | Surface, each a label over its value, hairlines between. No surface known, two columns. */}
       <View style={styles.facts}>
         <Fact label="Game" value={FORMAT_LABEL[hit.format]} first />
-        <Fact label="Level" value={level} />
+        {/* NTRP is said in the label: beside the numbers it is too long for a third of the row. */}
+        <Fact label={scale === 'NTRP' && (hit.levelMin !== undefined || hit.levelMax !== undefined) ? 'NTRP level' : 'Level'} value={level} />
         {surface ? <Fact label="Surface" value={surfaceLabel[surface]} tint={surfaceWord(surfaceTint(surface))} a11y={`Surface: ${surfaceAdjective[surface]} court`} /> : null}
       </View>
 
@@ -301,10 +307,10 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
           // The level, and whether it is verified on a line of its own: a seat is too narrow for both ("UTR 10.4 · …").
           const level = (between: string) => (isOfficial(user.id) ? '' : levelLabel(user.profile, between));
           return (
-            <Pressable key={user.id} accessibilityRole={you ? undefined : 'link'} accessibilityLabel={you ? undefined : `${user.name}${level('') ? `, ${level(', ')}` : ''}. Open profile`} disabled={you} onPress={() => router.push(`/user/${user.id}`)} style={({ pressed }) => [styles.seat, pressed && styles.pressed]}>
+            <Pressable key={user.id} accessibilityRole={you ? undefined : 'link'} accessibilityLabel={you ? undefined : `${shownName(user)}${level('') ? `, ${level(', ')}` : ''}. Open profile`} disabled={you} onPress={() => router.push(`/user/${user.id}`)} style={({ pressed }) => [styles.seat, pressed && styles.pressed]}>
               <Reanimated.View entering={SEAT_IN} style={styles.seat}>
                 <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={RING} />
-                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.seatName} numberOfLines={1}>{you ? 'You' : user.name.split(' ')[0]}</Text>
+                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.seatName} numberOfLines={1}>{you ? 'You' : shownName(user).split(' ')[0]}</Text>
                 {level('') ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.seatSub} numberOfLines={2}>{level('\n')}</Text> : null}
               </Reanimated.View>
             </Pressable>
@@ -475,6 +481,7 @@ const styleDefinitions = StyleSheet.create({
   placeWords: { flex: 1, minWidth: 0 },
   thumb: { width: THUMB, height: THUMB, borderRadius: 12, overflow: 'hidden', backgroundColor: colors.surfaceAlt, ...buttonShape.curve },
   thumbDot: { position: 'absolute', left: (THUMB - 18) / 2, top: (THUMB - 18) / 2, width: 18, height: 18, borderRadius: 9, backgroundColor: colors.brand, borderWidth: 2, borderColor: colors.surface },
+  thumbCredit: { position: 'absolute', right: 3, bottom: 3 },
   thumbEdge: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   smallButton: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: buttonShape.smallHeight, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceAlt },
   smallButtonText: { ...typography.bodyStrong, color: colors.text },
