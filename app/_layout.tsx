@@ -10,6 +10,8 @@ import '@/lib/launchSplash';
 import '@/lib/linkKeys';
 // What is ticked, chosen or open, said to a screen reader in a browser (the website).
 import '@/lib/spokenState';
+// A long list builds the rows ahead of the finger without holding the scroll up (the website).
+import '@/lib/listsInBackground';
 import React, { useEffect } from 'react';
 import { mapScreenOptions } from '@/features/players/mapGrow';
 import { clipZoomOn, mapZoomOn, moveInAnimation, movedIn } from '@/features/motion/moveIn';

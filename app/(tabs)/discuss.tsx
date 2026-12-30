@@ -1069,8 +1069,13 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // The iPhone's first page (HOME_FEED): the parts that sat under the map, as occasional rows among the activity, each
   // only when it has something to show (useGalleryInPage places them; the follow block is People you may know).
   const courtsShown = (!!youAt && nearCourts.rows.length > 0) || (courtExtras !== false && !!followedCourts?.length);
+  // Open hits, kept as it is while nothing it shows changes: this page is drawn again with every page of posts that lands
+  // while you scroll, and the row with its cards was laid out afresh each time.
+  const hitsInHome = home && !search && listedHits.length + listedFurther.length > 0;
+  const homeHitsNode = useMemo(() => (hitsInHome ? homeHitsRow() : null),
+    [hitsInHome, homeHitsOpen, listedHits, listedFurther, users, currentUserId, blockedIds, blockedMeIds, insets.top, styles, colors]); // eslint-disable-line react-hooks/exhaustive-deps
   const homeSlots: FeedSlot[] = home && !search ? [
-    ...(listedHits.length || listedFurther.length ? [{ key: 'hits', after: HOME_SLOT_AFTER.hits, first: OPEN_HITS_FIRST && listedHits.length > 0, node: homeHitsRow() }] : []),
+    ...(homeHitsNode ? [{ key: 'hits', after: HOME_SLOT_AFTER.hits, first: OPEN_HITS_FIRST && listedHits.length > 0, node: homeHitsNode }] : []),
     ...(courtsShown ? [{ key: 'courts', after: HOME_SLOT_AFTER.courts, node: <View style={styles.courtsPair}>{yourCourts(0)}{courtsBlock(0)}</View> }] : []),
     ...(boardShown ? [{ key: 'board', after: HOME_SLOT_AFTER.board, node: <CityBoardPreview /> }] : []),
     // (headingTweaks 6 'off', Nov 30, owner: "You can also remove near me for players on the community tab": not here.)
