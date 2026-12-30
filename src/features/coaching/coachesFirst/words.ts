@@ -1,4 +1,5 @@
 import type { CoachSpecialty } from '@/data/types';
+import { cutWords } from '@/lib/cutWords';
 
 /*
  * The words of the new Coaching pages, worked out with nothing drawn: what a coach teaches, and an answer cut to the
@@ -88,7 +89,7 @@ export function cutToLines(words: string, { width, size, lines, lead = 0 }: { wi
   const tail = widthOf(MORE, size);
   // No more letters than could ever fit are looked at, however long the answer.
   const most = Math.ceil((room * lines) / (size * 0.2));
-  const parts = words.slice(0, most).split(' ');
+  const parts = cutWords(words, most).split(' ');
   let line = 1;
   let x = lead;
   let fits = 0;
@@ -112,6 +113,7 @@ export function cutToLines(words: string, { width, size, lines, lead = 0 }: { wi
   if (!kept) {
     let left = room * lines - lead - tail - size;
     for (const c of parts[0]) { left -= widthOf(c, size); if (left < 0) break; kept += c; }
+    kept = cutWords(parts[0], kept.length);
   }
   // Never a comma or a full stop right before the "…" ("shoulder.…" read as four dots).
   return { text: kept.replace(/[\s,;:.–—-]+$/u, ''), cut: true };

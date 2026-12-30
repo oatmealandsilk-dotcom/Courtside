@@ -23,8 +23,8 @@ import { TextScale } from '@/theme/textScale';
  */
 /** How many leading letters of a place the typed text already covers. */
 const matchLength = (name: string, typed: string) => {
-  const t = typed.trim().toLowerCase();
-  return t && name.toLowerCase().startsWith(t) ? t.length : 0;
+  const t = plain(typed);
+  return t && plain(name).startsWith(t) ? t.length : 0;
 };
 
 type At = { lat: number; lng: number };
@@ -259,7 +259,7 @@ export function LocationField({ value, onChange, onSettle, onOpen, row: inRow = 
       </View>
       {showDetected ? (
         // The town's own centre, never where the phone is (Oct 27 audit #1): a profile keeps a town,
-        // not someone's home. detectedLocation is always a town from the built-in list (nearestPlace).
+        // not someone's home. detectedLocation is always a town from the built-in list, and only one near you (knownCityNear).
         <Press accessibilityRole="button" onPress={useDetected} style={styles.detected}>
           <Ionicons name="navigate" size={16} color={colors.brand} />
           <Text style={styles.detectedText}>Use my location · {detectedLocation}</Text>

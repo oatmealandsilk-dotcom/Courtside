@@ -45,6 +45,7 @@ import { localDay } from '@/features/practice/stats';
 import { STREAK_FLAME_FROM } from '@/features/practice/streakFlame';
 import { notKnownAdult } from '@/features/players/age';
 import { lastWeekStart, weekRecap } from '@/features/recap/recap';
+import { cropOf } from '@/lib/crop';
 import { supabase } from '@/lib/supabase';
 import type { InviteSummaryRow } from './remote';
 import { emptyProfile, guestCoaches, guestFeed, guestPostPage, guestStandIns, guestThreadPage, guestThreads, type GuestPage } from './remote';
@@ -111,6 +112,7 @@ import type {
   FoundVia,
   MerchItem,
 } from './types';
+import { cutWords } from '@/lib/cutWords';
 
 // The stand-in delay that makes loading states real in the demo. With a real
 // backend there is real latency already, so it drops to nothing.
@@ -1106,16 +1108,27 @@ export async function searchPosts(_term: string): Promise<{ posts: Post[]; comme
   return null;
 }
 
+/** Whether the server can be told which posts the feed's numbers are wanted for (migration 295): asked once, then remembered. */
+let scoresByPost = true;
+/** A post's id as the server knows it: one still being sent has the phone's own, which the server would refuse. */
+const SERVER_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
 /**
- * How every post has done in feeds, by post id, for the ranking (migration
- * 143), and when you last saw each (migration 150). Null when it could not
- * be asked (offline, or the server is a version behind): the last answer is
- * kept (features/feed/feedScores), and without one the feed ranks from what
- * this phone has seen (features/feed/seenPosts). The demo has no looks.
+ * How posts have done in feeds, by post id, for the ranking (migration 143),
+ * and when you last saw each (migration 150): the posts this phone holds
+ * (`held`), and the newest ones the feed could be handed next, five pages
+ * past what it has. A server without migration 295 says it of the newest
+ * thousand, as it always did. Null when it could not be asked (offline, or
+ * the server is a version behind): the last answer is kept
+ * (features/feed/feedScores), and without one the feed ranks from what this
+ * phone has seen (features/feed/seenPosts). The demo has no looks.
  */
-export async function fetchFeedScores(): Promise<Record<ID, FeedScore> | null> {
+export async function fetchFeedScores(held: ID[] = []): Promise<Record<ID, FeedScore> | null> {
   if (!supabase) return {};
-  const { data, error } = await supabase.rpc('feed_post_scores');
+  const ids = held.filter((id) => SERVER_ID.test(id)).slice(0, 700);
+  let answer = scoresByPost ? await supabase.rpc('feed_post_scores', { p_ids: ids, p_newest: Math.min(1000, held.length + 200) }) : null;
+  if (answer?.error && noSuchFunction(answer.error)) { scoresByPost = false; answer = null; }
+  const { data, error } = answer ?? await supabase.rpc('feed_post_scores');
   if (error || !Array.isArray(data)) return null;
   const out: Record<ID, FeedScore> = {};
   // my_last_seen (migration 150) is read only when the server sends it: before that runs, "seen" has no time.
@@ -1217,7 +1230,7 @@ export async function fetchDemotedPosts(): Promise<ID[] | null> {
  * DemoteResult for the answers.
  */
 export async function setPostDemoted(postId: ID, on: boolean, note?: string): Promise<DemoteResult> {
-  const words = note?.replace(/\s+/g, ' ').trim().slice(0, 200) || undefined;
+  const words = cutWords(note?.replace(/\s+/g, ' ').trim() ?? '', 200) || undefined;
   if (!supabase) {
     if (!demoAdmin()) return 'refused';
     if (!on) { demoDemoted.delete(postId); return delay('done' as const, 120); }
@@ -1246,7 +1259,7 @@ export async function fetchDemotedList(): Promise<DemotedPost[] | 'not_ready' | 
       const p = demoPost(postId);
       const author = p ? users.find((u) => u.id === p.authorId) : undefined;
       return [{
-        postId, authorId: p?.authorId, authorHandle: author?.handle, kind: p?.kind, preview: (p?.body ?? '').slice(0, 160),
+        postId, authorId: p?.authorId, authorHandle: author?.handle, kind: p?.kind, preview: cutWords(p?.body ?? '', 160),
         picture: p?.thumbnailUrl ?? p?.imageUrl, demotedAt: d.at, demotedBy: d.by, note: d.note,
       }];
     }).sort((a, b) => Date.parse(b.demotedAt) - Date.parse(a.demotedAt));
@@ -1293,7 +1306,15 @@ export async function fetchSharePreview(kind: ShareKind, id: string): Promise<Sh
     const { data, error } = await supabase.rpc('share_preview', { p_kind: kind, p_id: id });
     if (error || !data || typeof data !== 'object') return null;
     const got = data as SharePreview;
-    return got.author ? { ...got, author: byFirstName(got.author) } : got;
+    // A cut clip's picture is drawn with its crop here too, once the server says it (an older one doesn't: then as before).
+    const cut = <T extends ShareTile | NonNullable<SharePreview['post']>>(p: T): T => (p.crop ? { ...p, crop: cropOf(p) } : p);
+    return {
+      ...got,
+      ...(got.author ? { author: byFirstName(got.author) } : {}),
+      ...(got.post ? { post: cut(got.post) } : {}),
+      ...(got.profile ? { profile: { ...got.profile, recent: (got.profile.recent ?? []).map(cut) } } : {}),
+      ...(got.court ? { court: { ...got.court, recent: (got.court.recent ?? []).map(cut) } } : {}),
+    };
   }
   const locked: SharePreview = { kind, open: false };
   const shareable = (userId: ID) => { const u = users.find((x) => x.id === userId); return !!u && !u.isPrivate && !u.suspended && u.ageGroup === 'adult'; };
@@ -1302,14 +1323,14 @@ export async function fetchSharePreview(kind: ShareKind, id: string): Promise<Sh
     return byFirstName({ id: u.id, name: u.name, handle: u.handle, avatarUrl: u.avatarUrl, location: u.location || undefined, isCoach: u.isCoach || undefined });
   };
   const live = (p: Post) => !p.archived;
-  const tile = (p: Post): ShareTile => ({ id: p.id, kind: p.kind, body: p.body.slice(0, 80), imageUrl: p.imageUrl, thumbnailUrl: p.thumbnailUrl });
+  const tile = (p: Post): ShareTile => ({ id: p.id, kind: p.kind, body: cutWords(p.body, 80), imageUrl: p.imageUrl, thumbnailUrl: p.thumbnailUrl, orientation: p.orientation, crop: p.crop });
   const answer = (value: SharePreview) => delay(clone(value));
   if (kind === 'post') {
     const p = posts.find((x) => x.id === id);
     if (!p || !live(p) || !shareable(p.authorId)) return answer(locked);
     return answer({ kind, open: true, author: person(p.authorId), post: {
-      id: p.id, kind: p.kind, body: p.body.slice(0, 500), createdAt: p.createdAt, imageUrl: p.imageUrl, videoUrl: p.videoUrl,
-      thumbnailUrl: p.thumbnailUrl, orientation: p.orientation, mediaLabel: p.mediaLabel, likes: p.likedBy.length, comments: p.commentIds.length,
+      id: p.id, kind: p.kind, body: cutWords(p.body, 500), createdAt: p.createdAt, imageUrl: p.imageUrl, videoUrl: p.videoUrl,
+      thumbnailUrl: p.thumbnailUrl, orientation: p.orientation, crop: p.crop, mediaLabel: p.mediaLabel, likes: p.likedBy.length, comments: p.commentIds.length,
       courtName: p.court?.name, courtId: p.court?.id, location: p.location,
       session: p.session ? { minutes: p.session.minutes, focus: p.session.focus, kind: p.session.kind } : undefined,
     } });
@@ -1500,7 +1521,7 @@ function demoGuestPost(p: Post): boolean {
 }
 /** A post with only what guest_feed returns: no place, no tags, no tracker numbers, no opponent's name. */
 const guestPostShape = (p: Post, commentIds: ID[]): Post => ({
-  id: p.id, authorId: p.authorId, kind: p.kind, createdAt: p.createdAt, body: guestWords(p.body).slice(0, 2000), mediaLabel: p.mediaLabel && guestWords(p.mediaLabel),
+  id: p.id, authorId: p.authorId, kind: p.kind, createdAt: p.createdAt, body: cutWords(guestWords(p.body), 2000), mediaLabel: p.mediaLabel && guestWords(p.mediaLabel),
   imageUrl: p.imageUrl, imageUrls: p.imageUrls, videoUrl: p.videoUrl, thumbnailUrl: p.thumbnailUrl, firstFrameUrl: p.firstFrameUrl, orientation: p.orientation,
   trimStart: p.trimStart, trimEnd: p.trimEnd, crop: p.crop, muted: p.muted, speed: p.speed, volume: p.volume,
   match: p.match ? { ...p.match, opponentName: '' } : undefined,

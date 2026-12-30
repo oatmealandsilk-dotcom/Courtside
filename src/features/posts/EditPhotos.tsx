@@ -9,6 +9,7 @@ import type { Post } from '@/data/types';
 import { CAROUSEL_MAX, slidesOf } from '@/features/compose/carousel';
 import { startPicture } from '@/features/feed/startPicture';
 import { confirm } from '@/lib/confirm';
+import { tileCropLayer } from '@/lib/crop';
 import { useUploadState } from '@/lib/uploads';
 import { useApp } from '@/store/AppContext';
 import { TextScale, colors, font, radius, spacing, typography } from '@/theme';
@@ -78,8 +79,8 @@ export function EditPhotos({ post }: { post: Post }) {
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row} keyboardShouldPersistTaps="handled">
         {clip ? (
           <View style={styles.tile}>
-            {cover ? <Image accessibilityIgnoresInvertColors source={{ uri: cover }} resizeMode="cover" style={StyleSheet.absoluteFill} /> : null}
-            <Ionicons name="play" size={18} color={colors.onMedia} style={styles.play} />
+            {cover ? <Image accessibilityIgnoresInvertColors source={{ uri: cover }} resizeMode="cover" style={tileCropLayer(post, TILE_W / TILE_H)} /> : null}
+            <Ionicons name="play" size={18} color={cover ? colors.onMedia : colors.textMuted} style={styles.play} />
           </View>
         ) : photos.map(({ picture: uri, video }, i) => (
           <Press

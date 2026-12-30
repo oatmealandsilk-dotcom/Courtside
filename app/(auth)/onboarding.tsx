@@ -10,6 +10,7 @@ import { useAndroidBack } from '@/lib/androidBack';
 import { catchSecondTap } from '@/components/ConfirmHost';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { LocationField } from '@/components/LocationField';
+import { finishTown } from '@/features/places/search';
 import { PermissionRows } from '@/components/PermissionRows';
 import { Button, Collapse, Field, SegmentedControl, Toggle } from '@/components/ui';
 import { SetupFooter, SetupProgress, setupLook, useFootEdge } from '@/components/setup/SetupBits';
@@ -30,20 +31,23 @@ import { TapPick, yearsRangeOf } from '@/features/onboarding/ask/TapPick';
 import { ASK_PAGES } from '@/features/onboarding/ask/switch';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { SCALES } from '@/features/players/ratingScales';
-import { linkNeededFor, proofLater, proofLinkOk } from '@/features/players/ratingProof';
+import { linkNeededFor, linkOnScale, proofLater, proofLinkOk } from '@/features/players/ratingProof';
 import { RatingProofField } from '@/components/RatingProofField';
 import { notKnownAdult } from '@/features/players/age';
-import { perWeekText, playingFor, startedYearBounds, yearsFromStarted, yearsWords } from '@/features/players/tennisProfile';
+import { daysUntil, perWeekText, playingFor, startedYearBounds, yearsFromStarted, yearsWords } from '@/features/players/tennisProfile';
 import { useTrackerPerWeek } from '@/features/players/usePerWeek';
 import { experienceLabel } from '@/lib/format';
 import { writeSkipped, type SetupStep } from '@/features/onboarding/setupProgress';
+import { forgetSetupKept, keepSetup, readSetupKept } from '@/features/onboarding/setupKept';
 import { replaceWithStart } from '@/features/navigation/startTab';
-import { handleFromText, isWaitlistCode, peekReferrer, peekShareTarget } from '@/features/invite/referral';
+import { sayNobodyInvited } from '@/features/invite/nobodyInvited';
+import { forgetTyped, handleFromText, isWaitlistCode, peekReferrer, peekShareTarget, peekTyped, rememberTyped } from '@/features/invite/referral';
 import { FOUND_VIA, guessFoundVia } from '@/features/onboarding/foundVia';
 import { campaignThisVisit } from '@/features/guest/campaignLabel';
 import { openJoinSheet } from '@/features/guest/joinAsk';
 import type { InviteCodeResult, MyInviter } from '@/data/remote';
 import * as haptics from '@/lib/haptics';
+import { looksEmpty } from '@/lib/looksEmpty';
 import { useApp } from '@/store/AppContext';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useGateSpace } from '@/lib/useGateSpace';
@@ -159,6 +163,9 @@ const BEATS = ['court', 'about', 'town', 'level', 'game'] as const;
 
 const round = (n: number, decimals: number) => Number(n.toFixed(decimals));
 
+/** How long Continue waits for each answer about an inviter: whether one can still be given, and who (claimCode). Then it goes on without. */
+const INVITER_WAIT_MS = 5000;
+const inviterWait = () => new Promise<undefined>((late) => setTimeout(() => late(undefined), INVITER_WAIT_MS));
 /** How long after Continue, Finish or Skip moves on that another tap on them is let go (a double tap's second). */
 const STEP_GUARD_MS = 400;
 /** What the "Join CourtSide to …" pop-up says to a visitor with no account who taps Continue, Finish or Skip here (askToJoin). */
@@ -203,7 +210,7 @@ export default function Onboarding() {
 
 function OnboardingSteps() {
   const styles = useThemedStyles(styleDefinitions);
-  const { currentUser, currentUserId, posts, questions, answers, actions, onboardingComplete, remoteLoaded, isGuest } = useApp();
+  const { currentUser, currentUserId, posts, questions, answers, actions, onboardingComplete, remoteLoaded, isGuest, detectedCoords } = useApp();
   // The progress bar sits a calm step below the status bar; the buttons clear the home bar.
   const space = useGateSpace();
   // The box you tap is scrolled clear of the keyboard, on every step. Android:
@@ -241,6 +248,8 @@ function OnboardingSteps() {
   // About you's, the last is Your game's.
   const onePage = ASK_PAGES && ONBOARDING_V2 && setupRun;
   const [beat, setBeat] = useState(0);
+  const beatNow = useRef(beat);
+  beatNow.current = beat;
   const setupCount = useSetupCount(onePage ? BEATS[beat] : step === 0 ? 'about' : 'game', setupRun);
   // The sign-up redraw (ONBOARDING_V2): only while joining. Game details, Edit rating, the coach's
   // setup and the profile's "finish setting up" stay exactly as they are.
@@ -283,7 +292,7 @@ function OnboardingSteps() {
   // The town's own page stands on a map, which answers for a tap on it.
   const [townMapUp, setTownMapUp] = useState(false);
   const townPicker = useRef<((x: number, y: number, got: (town: number) => void) => void) | null>(null);
-  const { city: mapTown } = useMyCity(onePage && currentUser && cardTown.trim() ? { ...currentUser, location: cardTown.trim(), cityAt: townAt.name === cardTown ? townAt.at ?? undefined : undefined } : null);
+  const { city: mapTown, pending: townPending } = useMyCity(onePage && currentUser && cardTown.trim() ? { ...currentUser, location: cardTown.trim(), cityAt: townAt.name === cardTown ? townAt.at ?? undefined : undefined } : null);
   const townCourts = useTownCourts(onePage ? mapTown : null);
   const [skillSystem, setSkillSystem] = useState<'NTRP' | 'UTR'>(existing?.skillSystem === 'UTR' ? 'UTR' : 'NTRP');
   // Joining, the rating starts empty (Oct 5): it used to start at 3.5, and
@@ -327,7 +336,7 @@ function OnboardingSteps() {
   const [tournamentName, setTournamentName] = useState(existing?.tournaments[0]?.name ?? '');
   // Back in setup with a tournament already saved: count from its real date, not a fresh 30 days.
   const savedTournament = existing?.tournaments[0];
-  const [tournamentDays, setTournamentDays] = useState(savedTournament ? Math.max(1, Math.round((Date.parse(savedTournament.startsAt) - Date.now()) / 86_400_000)) : 30);
+  const [tournamentDays, setTournamentDays] = useState(savedTournament ? Math.max(1, daysUntil(savedTournament.startsAt)) : 30);
 
   // "Invited by?": only while joining, and only while no invite link has set it.
   const asksInviter = !editing && !forCoach;
@@ -337,31 +346,40 @@ function OnboardingSteps() {
   // One adult and one teen: no automatic follow; a Follow button instead (Oct 4, owner).
   const [followOffer, setFollowOffer] = useState<{ id: string; handle: string } | null>(null);
   const [inviteCode, setInviteCode] = useState('');
+  const inviteNow = useRef(inviteCode);
+  inviteNow.current = inviteCode;
   // The handle filled in for them, so the hint names what is actually in the box.
   const [prefilled, setPrefilled] = useState<string | null>(null);
   const [inviteNote, setInviteNote] = useState<string | undefined>();
   const [claiming, setClaiming] = useState(false);
+  const whoKept = useRef(false);
+  // That question on its way, for a Continue tapped before its answer (claimCode).
+  const inviterAsk = useRef<Promise<MyInviter | null> | null>(null);
   useEffect(() => {
-    if (!asksInviter) return;
+    // Opened by a reload, the page is up before the account is: asked then, "nobody" came back and the question was gone for good.
+    if (!asksInviter || !currentUserId) return;
     let live = true;
     void (async () => {
-      const r = await actions.myInviter().catch(() => null);
+      inviterAsk.current = actions.myInviter().catch(() => null);
+      const r = await inviterAsk.current;
       if (!live) return;
       if (!r?.canSet) { setInviter(r); setInviterKnown(true); return; }
-      // Filled in for them, still theirs to change: first the invite link this
+      // Filled in for them, still theirs to change: first a name they typed
+      // here with no answer yet, then the invite link this
       // phone opened (kept only when its claim did not get through), then the
       // waitlist's guess (a credit made from it, or a match only offered:
       // nothing counts until they press Continue).
-      const kept = await peekReferrer().catch(() => null);
+      const kept = (await peekTyped(currentUserId)) ?? (await peekReferrer().catch(() => null));
       const suggested = kept ?? r.handle ?? r.suggested ?? null;
       if (!live) return;
-      // Known before "Who invited you?" is drawn: its box is filled as it opens, never after.
-      if (suggested) { setInviteCode((typed) => typed || suggested); setPrefilled(suggested); }
+      // Known before "Who invited you?" is drawn: its box is filled as it opens, never after. Not where it was answered
+      // before a reload (below): "No one invited me" stays so.
+      if (suggested && !whoKept.current) { setInviteCode((typed) => typed || suggested); setPrefilled(suggested); }
       setInviter(r);
       setInviterKnown(true);
     })();
     return () => { live = false; };
-  }, [asksInviter, actions]);
+  }, [asksInviter, actions, currentUserId]);
   // "How did you find CourtSide?" (Oct 18): asked once, while joining, and never required:
   // Continue and Finish work with no answer. A link they came through picks its chip for them
   // (our Facebook link picks Facebook, a friend's invite picks A friend); theirs to change or clear.
@@ -405,10 +423,40 @@ function OnboardingSteps() {
   const claimCode = async (): Promise<boolean> => {
     // A pasted invite link, spaces or an @ all come down to the handle.
     const code = handleFromText(inviteCode);
-    if (!code || !inviter?.canSet) return true;
+    if (inviter && !inviter.canSet) return true;
+    // Kept here for this account alone until the server has answered (referral.ts). Without an answer setup goes on, and the
+    // name is claimed as soon as it can be, or as the app next opens. (Kept before the waiting: a log out meanwhile takes it.)
+    const me = currentUserId ?? undefined;
+    if (me && isSupabaseConfigured) await rememberTyped(me, code);
+    if (!code) return true;
+    const lateAnswer = (r: InviteCodeResult | null) => {
+      if (r?.ok) setInviter({ id: r.id, handle: r.handle, canSet: false });
+      // Nobody by that name: said in a note, as setup has gone on and the box may be behind you (it was dropped without a word).
+      else sayNobodyInvited(r?.error, code);
+    };
     setClaiming(true);
-    const r = await actions.claimInviteCode(code);
+    if (!inviter) {
+      // Reloaded with a friend's username typed, and Continue tapped before the server had said whether one can still be
+      // given: that is waited for, but never for good. It went on as if nothing had been typed, and the friend was never
+      // credited (sweep Dec 29).
+      const ask = inviterAsk.current;
+      const answer = inviterKnown ? null : await Promise.race([ask, inviterWait()]);
+      if (!answer) {
+        setClaiming(false);
+        void ask?.then((late) => {
+          if (late && !late.canSet) void forgetTyped(me);
+          // (Not one taken out of the box, or changed, since.)
+          return late?.canSet && handleFromText(inviteNow.current) === code ? actions.claimInviteCode(code, false, me) : null;
+        }).then(lateAnswer).catch(() => undefined);
+        return true;
+      }
+      if (!answer.canSet) { setClaiming(false); void forgetTyped(me); return true; }
+    }
+    // The claim itself is not waited for without end either: Continue stayed a wheel until a reload (sweep Dec 30).
+    const asked = actions.claimInviteCode(code, false, me);
+    const r = await Promise.race([asked, inviterWait()]);
     setClaiming(false);
+    if (!r) { void asked.then(lateAnswer).catch(() => undefined); return true; }
     if (r.ok) {
       haptics.commit();
       setInviter({ id: r.id, handle: r.handle, canSet: false });
@@ -467,6 +515,50 @@ function OnboardingSteps() {
   // "Who invited you?" as a whole screen first (InvitedBy, Dec 22), while joining and while it can still be said.
   const [whoAnswered, setWhoAnswered] = useState(false);
   const asksWhoFirst = setupRun && asksInviter && !!inviter?.canSet && !whoAnswered;
+  // Reloaded part way (a phone drops a tab left in the background, while they are in their mail app): on from the question
+  // they were on, with their answers, as soon as the account is known and before anything of the start is shown
+  // (setupKept). Something tapped in the meantime stays. Once, for the account this page opened for: these are its boxes. Not
+  // in the demo, which has no account to keep them for and opens on the first question each time (the auto-tester counts on it).
+  const [keptFor, setKeptFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (!onePage || !isSupabaseConfigured || !currentUserId || keptFor) return;
+    const kept = readSetupKept(currentUserId);
+    if (kept) {
+      whoKept.current = kept.who;
+      if (kept.who) { setWhoAnswered(true); setInviteCode(kept.inviteCode); }
+      // Never past the name with none given: it is the one question here that has to be answered.
+      const at = Math.min(Math.max(0, BEATS.findIndex((b) => b === kept.page)), looksEmpty(kept.name) ? BEATS.indexOf('about') : BEATS.length - 1);
+      setBeat((now) => now || at);
+      setStep((now) => now || (BEATS[at] === 'game' ? 1 : 0));
+      if (!looksEmpty(kept.name)) { named.current = true; setName(kept.name); }
+      if (kept.location.trim()) {
+        changeTown(kept.location, kept.cityAt);
+        setCardTown(kept.location);
+        // Half a town's name is finished as its box is left (LocationField), and nobody is in it now to leave it: "Raleig"
+        // was saved so, with no place on the map (sweep Dec 29). Unless it has been changed by the time the answer is in.
+        if (!kept.cityAt) void finishTown(kept.location, detectedCoords).then((hit) => { if (hit && typedTown.current === kept.location) changeTown(hit.name, { lat: hit.lat, lng: hit.lng }); });
+      }
+      setSkillSystem(kept.system === 'UTR' ? 'UTR' : 'NTRP');
+      setRating(kept.rating);
+      setRatingText(kept.ratingText);
+      setYearsText(kept.yearsText);
+      setYearsRange(kept.yearsRange);
+      setPlayStyle(kept.playStyle);
+      setHandedness(kept.handedness);
+      setBackhand(kept.backhand);
+      setSurface((now) => now ?? kept.surface);
+      if (kept.foundTouched) { setFoundTouched(true); setFoundVia(kept.foundVia); }
+    }
+    setKeptFor(currentUserId);
+  }, [onePage, currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    // Not before they were put back, or the page's empty start would be written over them; nor once Finish is pressed.
+    if (!onePage || !keptFor || keptFor !== currentUserId || leaving.current) return;
+    keepSetup(keptFor, {
+      who: whoAnswered, page: BEATS[beat], inviteCode, name, location, cityAt, system: skillSystem, rating, ratingText, yearsText, yearsRange,
+      playStyle, handedness, backhand, surface, foundVia, foundTouched,
+    });
+  }, [onePage, keptFor, currentUserId, whoAnswered, beat, inviteCode, name, location, cityAt, skillSystem, rating, ratingText, yearsText, yearsRange, playStyle, handedness, backhand, surface, foundVia, foundTouched]);
   // Opened by the link tap (never when a link filled it in): the box takes the caret once the fold has opened, so one tap is enough to start typing.
   const inviteInput = useRef<TextInput>(null);
   useEffect(() => {
@@ -509,6 +601,7 @@ function OnboardingSteps() {
     if (ratingText.trim()) onScale.current[skillSystem] = { rating, text: ratingText };
     else delete onScale.current[skillSystem];
     setSkillSystem(next);
+    setProofLink((was) => linkOnScale(was, existing, next));
     const kept = onScale.current[next];
     if (kept) {
       setRating(kept.rating);
@@ -586,7 +679,7 @@ function OnboardingSteps() {
     leaving.current = true;
     haptics.commit();
     if (currentUser && (name.trim() !== currentUser.name || location.trim() !== currentUser.location)) {
-      actions.updateIdentity({ name: name.trim() || currentUser.name, bio: currentUser.bio, location: location.trim(), cityAt: location.trim() ? cityAt : null });
+      actions.updateIdentity({ name: looksEmpty(name) ? currentUser.name : name.trim(), bio: currentUser.bio, location: location.trim(), cityAt: !location.trim() ? null : cityAt ?? (location.trim() === currentUser.location ? currentUser.cityAt ?? null : null) });
     }
     if (editing) {
       // Changing answers later: keep when you first joined, leave the setup reminders alone, and go back.
@@ -604,6 +697,7 @@ function OnboardingSteps() {
     }
     if (step === FOUND_VIA_STEP) sendFoundVia();
     actions.completeOnboarding(profile, proofSent);
+    forgetSetupKept();
     if (currentUserId) void writeSkipped(currentUserId, [...skipped.current]);
     // Came here from the profile's "finish setting up"? Back down to the profile underneath (never a second copy of the tabs on top), not to where the app opens.
     // A new player with nothing posted yet goes on to their first move; anyone
@@ -650,6 +744,9 @@ function OnboardingSteps() {
     moving.current = true;
     try {
       if (BEATS[beat] === 'about' && asksInviter && !(await claimCode())) return;
+      // Back was tapped while the friend's username was looked up: it stays where that led, instead of jumping on a few
+      // seconds later (sweep Dec 30).
+      if (beatNow.current !== beat) return;
       haptics.tap();
       cameBack.current = false;
       setBeat(beat + 1);
@@ -659,7 +756,8 @@ function OnboardingSteps() {
     }
   };
   const cameBack = useRef(false);
-  const beatBack = () => { cameBack.current = true; setBeat(beat - 1); setStep(0); };
+  // (Continue on the page it leads to works at once, whatever the one left behind still waits for.)
+  const beatBack = () => { cameBack.current = true; moving.current = false; setClaiming(false); setBeat(beat - 1); setStep(0); };
   const back = () => setStep(order[position - 1] ?? step - 1);
   // Android's Back goes back a step, as the Back button on the page does. At
   // sign-up this is the only page, so before, it left the app and lost the steps.
@@ -675,13 +773,13 @@ function OnboardingSteps() {
   // the real profile. Changing your answers (Game details, the coach, the profile's card) is not joining.
   const joiningHere = !editing && !forCoach && params.from !== 'profile';
   const setUpAlready = joiningHere && isSupabaseConfigured && remoteLoaded && onboardingComplete && !leaving.current;
-  useEffect(() => { if (setUpAlready) replaceWithStart(); }, [setUpAlready]);
+  useEffect(() => { if (setUpAlready) { forgetSetupKept(); replaceWithStart(); } }, [setUpAlready]);
 
   const last = position === order.length - 1;
-  const canContinue = step === 0 ? (ratingOnly ? ratingValid && proofHolds : name.trim().length > 0 && ratingValid && proofHolds && yearValid && !claiming) : true;
+  const canContinue = step === 0 ? (ratingOnly ? ratingValid && proofHolds : !looksEmpty(name) && ratingValid && proofHolds && yearValid && !claiming) : true;
   // Everything else is in and only the rating is still empty: Continue stays greyed, but a tap
   // on it opens "Not sure?" (the levels in plain words) rather than doing nothing.
-  const ratingMissing = step === 0 && !canContinue && !ratingText.trim() && (ratingOnly || (name.trim().length > 0 && !claiming));
+  const ratingMissing = step === 0 && !canContinue && !ratingText.trim() && (ratingOnly || (!looksEmpty(name) && !claiming));
   const askLevel = () => { haptics.tap(); setLevelsOpen(true); };
 
   // One quiet row of chips under a hairline, marked optional; one tap picks, a second tap clears.
@@ -965,13 +1063,13 @@ function OnboardingSteps() {
       { title: 'Pick your court', lead: 'The surface you play on most.' },
       { title: 'What’s your name?', lead: teen ? 'Your friends find you by it.' : 'It’s how other players know you.' },
       // The town on a map, with its courts, as it is asked for (Dec 25, owner: "push the city more in the sign up to show the map").
-      { title: 'Where do you play?', lead: !near ? townMapUp ? 'Search your town, or tap a dot.' : 'Search your town.' : townCourts?.length ? `${townCourts.length === 1 ? '1 place' : `${townCourts.length} places`} to play around ${near}.` : `Your map opens on ${near}.` },
+      { title: 'Where do you play?', lead: !near ? townMapUp ? 'Search your town, or tap a dot.' : 'Search your town.' : townCourts?.length ? `${townCourts.length === 1 ? '1 place' : `${townCourts.length} places`} to play around ${near}.` : mapTown || townPending ? `Your map opens on ${near}.` : 'We couldn’t find that town. Check the spelling.' },
       { title: 'What’s your level?', lead: '' },
       { title: 'How do you play?', lead: 'All optional. It shows on your profile.' },
     ][beat];
     const page = BEATS[beat];
     const noTown = page === 'town' && !location.trim();
-    const ready = page === 'about' ? name.trim().length > 0 && !claiming : page === 'town' ? !noTown : true;
+    const ready = page === 'about' ? !looksEmpty(name) && !claiming : page === 'town' ? !noTown : true;
     const nameAnswer = (
       <View style={styles.askGroups}>
         <AskInput accessibilityLabel="Name" placeholder="Your name" value={name} onChangeText={setName} autoCapitalize="words" autoCorrect={false} autoComplete="name" maxLength={60} returnKeyType="next" onSubmitEditing={() => { if (ready) void beatOn(); }} />

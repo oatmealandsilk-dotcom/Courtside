@@ -17,6 +17,7 @@ import { canShrinkVideo } from '@/lib/shrinkVideo';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLightStatusWhile } from '@/lib/statusBarStyle';
+import { useStandsAside } from '@/lib/modalOpen';
 import { SwipeArea } from '@/features/navigation/swipePress';
 import { corner } from '@/theme/look';
 
@@ -300,11 +301,12 @@ function explainPickError(err: unknown): string {
 
 export function MediaPicker({ value, onChange, compact, selection = 'all', label, bare = false, orientation = 'portrait', thumb, portraitRatio = 9 / 16, trim, noCover = false, onCoverAt }: MediaPickerProps) {
   useTheme();
-  const { height: screenHeight } = useWindowDimensions();
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const [error, setError] = useState('');
   const [expanded, setExpanded] = useState(false);
   // The larger preview is dark: light status-bar icons over it.
   const expandedShown = useLightStatusWhile(expanded);
+  useStandsAside(expanded, () => setExpanded(false));
   const insets = useSafeAreaInsets();
   // The Cover page, opened from the Edit cover pill on the preview. It keeps
   // the moment the cover came from, and whether the cover is a photo of
@@ -424,7 +426,7 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
       <GestureHandlerRootView style={{ flex: 1, backgroundColor: 'transparent' }}>
         <ZoomableMedia onDismiss={() => setExpanded(false)}>
           {value?.kind === 'video' && value.uri
-            ? <View style={cropLayer(trim?.crop)}><ClipVideo uri={value.uri} poster={value.thumbnailUrl} active={expanded} muted={!!trim?.muted} fit={fit} trimStart={trim?.trimStart} trimEnd={trim?.trimEnd} speed={trim?.speed} volume={trim?.volume} /></View>
+            ? <View style={cropLayer(trim?.crop, fit === 'cover' ? screenWidth / screenHeight : undefined)}><ClipVideo uri={value.uri} poster={value.thumbnailUrl} active={expanded} muted={!!trim?.muted} fit={fit} trimStart={trim?.trimStart} trimEnd={trim?.trimEnd} speed={trim?.speed} volume={trim?.volume} /></View>
             : still ? <Image source={{ uri: still }} resizeMode="contain" style={{ width: '100%', height: '100%' }}/> : null}
         </ZoomableMedia>
         {/* Android: under the status bar or the camera cut-out whatever its height, as PostVideo's close button is. The iPhone keeps its place, 54 from the top. */}
@@ -459,7 +461,7 @@ export function MediaPicker({ value, onChange, compact, selection = 'all', label
             : { height: clipHeight, aspectRatio: portraitRatio, alignSelf: 'center', borderRadius: corner(16), overflow: 'hidden', backgroundColor: colors.surfaceAlt }}>
         {value.kind === 'video' && value.uri
           // Holds still while the Cover page is up over it.
-          ? <View style={cropLayer(trim?.crop)}><ClipVideo uri={value.uri} poster={value.thumbnailUrl} active={!coverOpen} muted fit="cover" trimStart={trim?.trimStart} trimEnd={trim?.trimEnd} speed={trim?.speed} volume={trim?.volume} /></View>
+          ? <View style={cropLayer(trim?.crop, orientation === 'landscape' ? 16 / 9 : portraitRatio)}><ClipVideo uri={value.uri} poster={value.thumbnailUrl} active={!coverOpen} muted fit="cover" trimStart={trim?.trimStart} trimEnd={trim?.trimEnd} speed={trim?.speed} volume={trim?.volume} /></View>
           : poster
             ? <Image source={{ uri: poster }} resizeMode="cover" style={{ width: '100%', height: '100%' }}/>
             : <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="videocam" size={48} color={colors.textMuted}/></View>}

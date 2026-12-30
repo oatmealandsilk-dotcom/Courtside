@@ -1,7 +1,8 @@
 import type Ionicons from '@expo/vector-icons/Ionicons';
 
 import type { GroupColor, GroupLook } from '@/data/types';
-import { colors, pageIsDark, withAlpha, type lightColors } from '@/theme';
+import { mixHex } from '@/features/activity/zones';
+import { colors, pageIsDark, readsOn, withAlpha, type lightColors } from '@/theme';
 
 /*
  * A group's face (migration 73), in one place: the colours a group can
@@ -39,6 +40,18 @@ const slotOf = (c?: GroupColor): Slot => GROUP_COLORS.find((x) => x.id === c)?.s
 export const lookTint = (look?: GroupLook | null) => colors[slotOf(look?.color)];
 
 /**
+ * The ground under a tile's letters: a wash of their own colour over whatever the tile sits on. Where that leaves them
+ * fainter than 3 to 1 on the page, a card or a sheet (New York's blue, Paris's clay and the light theme's gold were, sweep
+ * Dec 29), the same wash is laid as a solid colour on the card's own shade, or on the page's where that one lets them read,
+ * and thinned until they do. The letters stay as they are.
+ */
+function groundUnder(ink: string, alpha: number): string {
+  if ([colors.bg, colors.surface, colors.bgElevated].every((place) => readsOn(ink, mixHex(place, ink, alpha), 3))) return withAlpha(ink, alpha);
+  const tries = [alpha, alpha * 0.75, alpha / 2, alpha / 4].flatMap((thin) => [mixHex(colors.surface, ink, thin), mixHex(colors.bg, ink, thin)]);
+  return tries.find((ground) => readsOn(ink, ground, 3)) ?? withAlpha(ink, alpha / 4);
+}
+
+/**
  * A tile's ground and the letters on it: a soft wash of the colour (the
  * accent's is the theme's own brandDim, as the tile always was) with the
  * letters in the full colour. Soft rather than solid, so a row of tiles
@@ -47,7 +60,7 @@ export const lookTint = (look?: GroupLook | null) => colors[slotOf(look?.color)]
 export function tileColors(look?: GroupLook | null): { ground: string; ink: string } {
   const slot = slotOf(look?.color);
   if (slot === 'brand') return { ground: colors.brandDim, ink: colors.brand };
-  return { ground: withAlpha(colors[slot], slot === 'text' ? 0.1 : 0.18), ink: colors[slot] };
+  return { ground: groundUnder(colors[slot], slot === 'text' ? 0.1 : 0.18), ink: colors[slot] };
 }
 
 /**

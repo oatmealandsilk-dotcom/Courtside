@@ -4,7 +4,7 @@ import { Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-nativ
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { getPosition } from '@/lib/geo';
+import { getPosition, isRoughFix } from '@/lib/geo';
 import { fetchCourts, peekCourts, type Court } from '@/features/players/courts';
 import { courtAt } from '@/features/places/courtReach';
 import { LIT_DAYS } from '@/features/places/playedToday';
@@ -58,7 +58,8 @@ export function PlayedAt({ day, adult, given, value, onChange }: {
       let court = given ?? null;
       if (!court && ago === 0 && !latest.current.cleared) {
         const fix = await getPosition({ quiet: true, recentMs: 15 * 60_000 }).catch(() => null);
-        if (fix?.ok) {
+        // Never guessed from a spot that may be miles off (sweep Dec 30).
+        if (fix?.ok && !isRoughFix(fix)) {
           const at = { lat: fix.lat, lng: fix.lng };
           const list = peekCourts(at) ?? (await fetchCourts(at).catch(() => [] as Court[]));
           const found = courtAt(at, list);

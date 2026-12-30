@@ -9,10 +9,11 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { goBack } from '@/lib/goBack';
+import { goBack, useStillInFront } from '@/lib/goBack';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
+import { refusedAsTyped } from '@/features/hiddenWords/refusedAsTyped';
 import { useLightStatusWhileFocused } from '@/lib/statusBarStyle';
 import { InstantsGate } from '@/features/stories/InstantsGate';
 import { useApp } from '@/store/AppContext';
@@ -115,26 +116,35 @@ function Hit() {
   // over the picture, the way a story is sent — no second page.
   const [caption, setCaption] = useState('');
   const [posting, setPosting] = useState(false);
+  const inFront = useStillInFront();
+  // Posted, with another page over this one by then: Cancel and Retake work again when it is back in front.
+  const up = useRef(false);
+  // The line as it is once it has been looked at, not as it was at the tap.
+  const line = useRef(caption);
+  line.current = caption;
   const post = () => {
     if (!shot || posting) return;
     setPosting(true);
     // Words CourtSide refuses (migration 117) are said before the photo goes up, and the line stays to change.
-    void actions.wordsRefused([caption]).then((refused) => {
+    void refusedAsTyped(actions.wordsRefused, () => [line.current]).then((refused) => {
       if (refused) {
         setPosting(false);
         haptics.reject();
         showToast({ title: BLOCKED_WORDS_NOTE, body: 'Change them and post again.', icon: 'alert-circle-outline', long: true });
         return;
       }
-      actions.addStory({ caption: caption.trim() || undefined, imageUrl: shot, mediaLabel: 'Instant', thumbnailUrl: shot });
-      // Back to the tabs, on Home ('/' is also the splash screen's address).
-      router.dismissTo('/(tabs)');
+      actions.addStory({ caption: line.current.trim() || undefined, imageUrl: shot, mediaLabel: 'Instant', thumbnailUrl: shot });
+      up.current = true;
+      // Back to the tabs, on Home ('/' is also the splash screen's address). Left with Back meanwhile, it posts, and the
+      // page you went to stays, as Ask a coach's.
+      if (inFront()) router.dismissTo('/(tabs)');
     });
   };
   // Another go: the count starts again the moment the camera is back.
   // The camera is drawn afresh after the photo, so the count waits for it to say it is ready again: started on the
   // old camera's "ready", it could reach zero before the new one could take a picture.
-  const retake = () => { setShot(null); setReady(false); setCount(null); };
+  // Not once Post is tapped, nor Cancel: the photo thrown away was posted all the same (sweep Dec 29).
+  const retake = () => { if (posting && !up.current) return; up.current = false; setPosting(false); setShot(null); setReady(false); setCount(null); };
 
   if (!permission) return <View style={styles.root} />;
   // An iPhone or iPad, the camera never asked yet (Apple's 5.1.1(iv), build 22 review, Nov 12): Apple's own camera
@@ -180,7 +190,7 @@ function Hit() {
         <ShadeGradient colors={['rgba(0,0,0,0.45)', 'rgba(0,0,0,0)']} pointerEvents="none" style={styles.scrimTop} />
         <ShadeGradient colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.6)']} pointerEvents="none" style={styles.scrimBottom} />
         <View style={[styles.topBar, { top: insets.top + spacing.sm }]}>
-          <Press accessibilityRole="button" accessibilityLabel="Cancel" onPress={() => goBack()} hitSlop={4} style={styles.iconButton}>
+          <Press accessibilityRole="button" accessibilityLabel="Cancel" onPress={() => { if (!posting || up.current) goBack(); }} hitSlop={4} style={styles.iconButton}>
             <Ionicons name="close" size={24} color="white" />
           </Press>
           <Press accessibilityRole="button" accessibilityLabel="Retake" hitSlop={4} onPress={retake} style={styles.retake}>

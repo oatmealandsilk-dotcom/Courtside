@@ -14,7 +14,7 @@ import { SaveMark } from '@/components/SaveMark';
 import { ClipVideo } from '@/components/ClipVideo';
 import { CommentThread, CommentsPeek, threadsOf } from '@/components/CommentThread';
 import { Heart } from '@/components/Heart';
-import { cropLayer } from '@/lib/crop';
+import { cardCropLayer } from '@/lib/crop';
 import { Tappable } from '@/components/Tappable';
 import { NewHereTag } from '@/components/NewHereTag';
 import { StreakFlame } from '@/components/StreakFlame';
@@ -221,7 +221,7 @@ function PostCardInner({
       {/* The player fills whatever box it is given, so the card gives it one in the post's own shape. */}
       {post.videoUrl ? (
         <View style={[styles.video, { aspectRatio: post.orientation === 'landscape' ? 16 / 9 : 4 / 5 }]}>
-          <View style={cropLayer(post.crop)}><ClipVideo uri={post.videoUrl} poster={startPicture(post)} active={playing} trimStart={post.trimStart} trimEnd={post.trimEnd} speed={post.speed} volume={post.volume} /></View>
+          <View style={cardCropLayer(post)}><ClipVideo uri={post.videoUrl} poster={startPicture(post)} active={playing} trimStart={post.trimStart} trimEnd={post.trimEnd} speed={post.speed} volume={post.volume} /></View>
         </View>
       ) : post.kind === 'clip' ? <MediaPlaceholder label={post.mediaLabel ?? 'Clip'} seed={post.id} portrait /> : null}
       {sessionCard ? (

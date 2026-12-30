@@ -14,6 +14,7 @@ import type { CourtKings, ID, User } from '@/data/types';
 import { useTennisFlags } from '@/features/activity/useTennisFlags';
 import { localDay, previous } from '@/features/practice/stats';
 import { useApp } from '@/store/AppContext';
+import { byId } from '@/store/byId';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, radius, spacing, typography, withAlpha } from '@/theme';
 import { shownName } from '@/features/people/shownName';
@@ -102,7 +103,7 @@ export function CourtKing({ courtId, name, refresh = 0, look = 'section' }: {
 
   if (!switchedOn || kings === null || !currentUserId) return null;
   const place = courtShortName(name);
-  const userOf = (id: ID) => users.find((u) => u.id === id);
+  const userOf = (id: ID) => byId(users).get(id);
   const top = kings ? kings.top.map((t) => ({ ...t, user: userOf(t.userId) })).filter((t): t is typeof t & { user: User } => !!t.user) : [];
   const me = userOf(currentUserId);
   const loading = kings === undefined;

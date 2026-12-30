@@ -3,6 +3,7 @@ import { readWorkouts, type HealthWorkout } from '@/features/health/appleHealth'
 import type { TennisFlags } from './flags';
 import { sourceOn } from './recent';
 import { isTennisActivity } from './workouts';
+import { isoOrder } from '@/lib/isoOrder';
 
 /*
  * Past workouts (owner, Oct 5: "maybe even see his old ones"): the last 30
@@ -83,7 +84,7 @@ export function mergePast(rows: DetectedActivity[], health: HealthWorkout[], fla
       source: 'apple-health', device: w.device, tzOffsetMin: w.tzOffsetMin, health: w, status: 'new',
     });
   }
-  return out.sort((x, y) => y.startedAt.localeCompare(x.startedAt));
+  return out.sort((x, y) => isoOrder(y.startedAt, x.startedAt));
 }
 
 /**

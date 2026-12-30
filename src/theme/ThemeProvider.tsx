@@ -10,6 +10,7 @@ import { DEEPER_GREEN } from './deeperGreen';
 import { ScreenFadeHost, fadeScreen, screenDrawn } from './screenFade';
 import { PHONE_APPEARANCE, onPhoneAppearance, phoneDark } from '@/lib/phoneAppearance';
 import { keysAtOpen, usedBefore } from '@/lib/usedBefore';
+import { openingLogin } from '@/lib/openingReads';
 import { storedLoginId, storedLoginNow } from '@/lib/supabase';
 import { claimedDepth } from '@/features/navigation/gestureClaim';
 import { isPageDragging, isPageScrolling, subscribePageDragging } from '@/features/navigation/swipeLock';
@@ -316,6 +317,19 @@ function readStored(): { court: ThemeName; autoDark: boolean } {
     return { court: DEFAULT_THEME, autoDark: WEB };
   }
 }
+
+/** A phone's saved look: the court and Match phone, what was saved here before this open, and whose login is kept. */
+type SavedLook = [readonly (readonly [string, string | null])[], string[] | null, string | null];
+const readLook = (): Promise<SavedLook> =>
+  Promise.all([AsyncStorage.multiGet([STORAGE_KEY, AUTO_DARK_KEY]), keysAtOpen(), openingLogin() ?? storedLoginId()]);
+/**
+ * Asked for as this file loads (Dec 30), so it is in by the time there are letters to draw with, and the app's first
+ * draw is in your own look: asked for once that draw had started, as before, the whole app waited one more turn for it
+ * under the launch picture. For the first draw only; started again later, it is read afresh.
+ */
+let openingLook: Promise<SavedLook> | null = WEB ? null : readLook();
+let openingLookNow: SavedLook | null = null;
+openingLook?.then((look) => { openingLookNow = look; }, () => undefined);
 
 type ThemeValue = {
   theme: ThemeName;
@@ -672,6 +686,33 @@ export function setSignedOut(on: boolean) {
 }
 
 /**
+ * A look picked in another tab of the same browser shows in this one too, as it is saved there: it used to wait for a
+ * reload (sweep Dec 29). Only read here, never saved again, so two tabs can't hand it back and forth. A visitor's page
+ * stays Clean or Night by the device, whatever is saved (see `signedOut`).
+ */
+function installOtherTabs(): () => void {
+  if (!WEB || typeof window === 'undefined') return () => undefined;
+  const onStored = (e: StorageEvent) => {
+    if (e.key !== STORAGE_KEY && e.key !== AUTO_DARK_KEY) return;
+    const stored = readStored();
+    if (stored.court === chosen && stored.autoDark === autoDark) return;
+    chosen = stored.court;
+    if (stored.autoDark !== autoDark) {
+      autoDark = stored.autoDark;
+      autoListeners.forEach((listener) => listener());
+    }
+    lookMayHaveChanged();
+    phoneIsDark = phoneDark();
+    const next = shownNow();
+    if (next === live) return;
+    show(next);
+    catchUpShown();
+  };
+  window.addEventListener('storage', onStored);
+  return () => window.removeEventListener('storage', onStored);
+}
+
+/**
  * A look picked on a page with no fade of its own (sign-up's "Light or dark?"): the whole screen cross-fades to it, as it
  * does when the phone turns dark (screenFade; Dec 28, owner: "Switching between these scenes should be smooth").
  * `pick` makes the change (setTheme, setAutoDark).
@@ -707,24 +748,37 @@ export function valueFor(name: ThemeName, scoped = false): ThemeValue {
   return value;
 }
 
+/** A phone's saved look, put in place (nothing is drawn by this). */
+function takeLook([pairs, keysBefore, loginId]: SavedLook) {
+  if (!accountKnown) signedOut = !loginId;
+  const saved = pairs[0]?.[1];
+  if (saved && saved in themes) chosen = saved as ThemeName;
+  autoDark = matchPhoneFrom(pairs[1]?.[1], keysBefore);
+}
+
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   // The live colours are set as the app first draws, not as this file loads: style sheets are
   // written in the default palette, and the colour-to-slot map (slotOf) is built from it.
-  useState(() => {
+  const [known] = useState(() => {
     const stored = readStored();
     chosen = stored.court;
     autoDark = stored.autoDark;
-    // In a browser the saved login can be read now; on a phone it is read with the saved court (below).
+    // In a browser the saved login can be read now; on a phone it is read with the saved court (here when it is
+    // already in, or else below).
     signedOut = Platform.OS === 'web' && !storedLoginNow();
+    const look = picked ? null : openingLookNow;
+    openingLookNow = null;
+    if (look) { openingLook = null; takeLook(look); }
     phoneIsDark = phoneDark();
     live = shownNow();
     noteLive(live);
     Object.assign(colors, themes[live]);
     rootSource.set(live);
-    return live;
+    return !!look;
   });
   useEffect(() => installCatchUp(), []);
   useEffect(() => installFollowPhone(), []);
+  useEffect(() => installOtherTabs(), []);
 
   // A phone has no localStorage, and its own store can only be read back
   // asynchronously — so the app opens on the default and switches to the saved
@@ -734,19 +788,19 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   // (a few milliseconds, at most 0.8 s) for the saved theme, showing the launch
   // picture's cream meanwhile, so the loading screen opens in your own theme
   // instead of snapping to it (Oct 2).
-  const [loaded, setLoaded] = useState(Platform.OS === 'web');
+  // On an ordinary open it is in by now (openingLook), and there is no wait at all (Dec 30).
+  const [loaded, setLoaded] = useState(Platform.OS === 'web' || known);
   const launchIsDark = useLaunchDark(!loaded);
   useEffect(() => {
-    if (Platform.OS === 'web') return undefined;
+    if (Platform.OS === 'web' || known) return undefined;
     let alive = true;
     const giveUp = setTimeout(() => { if (alive) setLoaded(true); }, 800);
-    Promise.all([AsyncStorage.multiGet([STORAGE_KEY, AUTO_DARK_KEY]), keysAtOpen(), storedLoginId()])
-      .then(([pairs, keysBefore, loginId]) => {
+    const asked = openingLook ?? readLook();
+    openingLook = null;
+    asked
+      .then((look) => {
         if (!alive || picked) return;
-        if (!accountKnown) signedOut = !loginId;
-        const saved = pairs[0]?.[1];
-        if (saved && saved in themes) chosen = saved as ThemeName;
-        autoDark = matchPhoneFrom(pairs[1]?.[1], keysBefore);
+        takeLook(look);
         if (autoDark) autoListeners.forEach((listener) => listener());
         lookMayHaveChanged();
         phoneIsDark = phoneDark();
@@ -756,7 +810,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       .catch(() => {})
       .finally(() => { if (alive) { clearTimeout(giveUp); setLoaded(true); } });
     return () => { alive = false; clearTimeout(giveUp); };
-  }, []);
+  }, [known]);
 
   return (
     <ThemeSourceContext.Provider value={rootSource}>

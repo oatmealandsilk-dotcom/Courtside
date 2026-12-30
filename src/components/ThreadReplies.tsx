@@ -26,8 +26,10 @@ import { relativeTime } from '@/lib/format';
 import { RichText } from '@/components/RichText';
 import { AttachButton, AttachedPreview, ReplyMediaView, type ReplyAttachment } from '@/components/ReplyMedia';
 import { fromKey } from '@/lib/fromKey';
+import { dropWords, keepWords, wordsFor } from '@/lib/keptWords';
 import { useRevealOnFocus } from '@/lib/keyboardScroll';
 import { useApp } from '@/store/AppContext';
+import { byId } from '@/store/byId';
 import type { Answer } from '@/data/types';
 import { listedAnswers } from '@/features/hiddenWords/hiddenWords';
 import { colors, font, radius, spacing, typography } from '@/theme';
@@ -54,26 +56,47 @@ export function ThreadReply({ answer, thread, askerId, depth = 0, preview = fals
   const styles = useThemedStyles(styleDefinitions);
   const { users, currentUserId, currentUser, actions, isGuest } = useApp();
   const [replying, setReplying] = useState(false);
+  // Words that came back get a box of their own, built new: the one they were sent from may still be folding shut.
+  const [cameBack, setCameBack] = useState(0);
   const [draft, setDraft] = useState('');
   const [media, setMedia] = useState<ReplyAttachment | null>(null);
   const canSend = !!draft.trim() || !!media;
   // What is in the reply box now, for words sent and then refused (see post).
   const latest = useRef({ draft, media });
   latest.current = { draft, media };
+  // Where words that failed once this page had been left wait for Reply to be tapped again (keptWords).
+  // Words still being written as it is left wait there too, as in a comment's box (sweep Dec 30).
+  const here = useRef(true);
+  const kept = `reply:${answer.id}`;
+  // (Only once it had some: opened and left empty, it lets nothing go that had come back meanwhile. They are kept for whoever wrote them.)
+  const box = useRef({ written: false, writer: currentUserId });
+  if (replying && draft.trim() && !box.current.written) box.current = { written: true, writer: currentUserId };
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+      if (!box.current.written) return;
+      dropWords(kept);
+      keepWords(box.current.writer, kept, { text: latest.current.draft });
+    };
+  }, [kept]);
   const post = () => {
     if (!canSend) return;
     // A guest keeps their words: join first (guest mode), nothing is cleared.
-    if (isGuest) { openJoinSheet('reply', { who: users.find(user => user.id === answer.authorId)?.name }); return; }
+    if (isGuest) { openJoinSheet('reply', { who: byId(users).get(answer.authorId)?.name }); return; }
     const text = draft.trim();
     const attached = media;
+    dropWords(kept);
     // Refused for its words (migration 117): the toast says why, and the reply
     // box opens again with what you wrote (and its photo or clip), unless you
     // have started another reply here since.
     void actions.addAnswer(answer.questionId, text, answer.id, attached ?? undefined).then((result) => {
+      if (result && !here.current) { keepWords(currentUserId, kept, { text }); return; }
       // Not saved at all ('failed', offline say) gets the words back the same way.
       if (!result || latest.current.draft.trim() || latest.current.media) return;
       setDraft(text);
       setMedia(attached);
+      setCameBack((n) => n + 1);
       setReplying(true);
     });
     setDraft('');
@@ -89,7 +112,7 @@ export function ThreadReply({ answer, thread, askerId, depth = 0, preview = fals
   const boxRef = useRef<View>(null);
   // A browser focuses the box as it first appears, before its onFocus is listened to, so the web brings it into view here.
   useEffect(() => { if (replying && Platform.OS === 'web') reveal(boxRef.current); }, [replying]);
-  const responder = users.find(user => user.id === answer.authorId);
+  const responder = byId(users).get(answer.authorId);
   // The reply a thread was opened at (a reported one, from Reports): it is scrolled to and lights up for a moment.
   const mark = useJumpTarget(answer.id);
   const streak = shownStreak(responder, currentUserId);
@@ -165,13 +188,13 @@ export function ThreadReply({ answer, thread, askerId, depth = 0, preview = fals
         {!preview && <View style={styles.replyActions}>
           <Press accessibilityRole="button" accessibilityLabel={`Collapse reply by ${name}`} onPress={()=>{ setCollapsed(true); setReplying(false); }} hitSlop={8} style={styles.collapse}>{children.length > 0 ? <View pointerEvents="none" style={styles.collapseMask}/> : null}<Ionicons name="remove-circle-outline" size={20} color={colors.textMuted}/></Press>
           <VoteControls item={answer} userId={currentUserId} onVote={direction => actions.voteAnswer(answer.id, direction)}/>
-          {answer.removed || closed ? null : <Press reach={false} accessibilityRole="button" accessibilityLabel={`Reply to ${responder?.name ?? 'player'}`} hitSlop={REPLY_SLOP} onPress={() => { if (isGuest) { openJoinSheet('reply', { who: users.find(user => user.id === answer.authorId)?.name }); return; } setReplying(true); }} style={styles.replyButton}>
+          {answer.removed || closed ? null : <Press reach={false} accessibilityRole="button" accessibilityLabel={`Reply to ${responder?.name ?? 'player'}`} hitSlop={REPLY_SLOP} onPress={() => { if (isGuest) { openJoinSheet('reply', { who: byId(users).get(answer.authorId)?.name }); return; } if (!canSend) setDraft((now) => wordsFor(currentUserId, kept)?.text ?? now); setReplying(true); }} style={styles.replyButton}>
             <WebHitLayer slop={REPLY_SLOP} />
             <Ionicons name="chatbubble-outline" size={16} color={colors.textMuted}/><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.time}>Reply</Text>
           </Press>}
         </View>}
         {/* The reply box unfolds under its reply and folds away on Cancel or Send (Oct 22 sweep, item 9). */}
-        <Fold open={replying && !closed && !answer.removed} gap={12}><View ref={boxRef} style={styles.inlineComposer}>
+        <Fold key={cameBack} appear={cameBack > 0} open={replying && !closed && !answer.removed} gap={12}><View ref={boxRef} style={styles.inlineComposer}>
           <MentionSuggestions candidates={tag.rows} onPick={tag.pick} maxHeight={176} />
           <View style={styles.composer}>
             <TextInput maxFontSizeMultiplier={TextScale.BODY} ref={lineRef} autoFocus keyboardType={Platform.OS === 'ios' ? 'twitter' : undefined} onFocus={() => reveal(boxRef.current ?? lineRef.current)} accessibilityLabel={`Reply to ${responder?.name ?? 'player'}`} placeholder={`Reply to ${responder?.name?.split(' ')[0] ?? 'this'}… (@ to tag)`} placeholderTextColor={colors.textFaint} multiline maxLength={10000} value={draft} onChangeText={setDraft} onSelectionChange={tag.onSelectionChange} style={styles.replyInput}
@@ -182,7 +205,7 @@ export function ThreadReply({ answer, thread, askerId, depth = 0, preview = fals
             <View style={styles.inlineActions}>
               <AttachButton onPick={setMedia} />
               <View style={{ flex: 1 }} />
-              <Pressable accessibilityRole="button" onPress={() => cancelReply(canSend, () => { setReplying(false); setDraft(''); setMedia(null); })} hitSlop={8} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}><Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.cancel}>Cancel</Text></Pressable>
+              <Pressable accessibilityRole="button" onPress={() => cancelReply(canSend, () => { setReplying(false); setDraft(''); setMedia(null); dropWords(kept); })} hitSlop={8} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}><Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.cancel}>Cancel</Text></Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel="Post reply" disabled={!canSend} onPress={post} hitSlop={5} style={({ pressed }) => [styles.send, !canSend && styles.sendOff, pressed && { transform: [{ scale: PRESS_SHRINK }] }]}><Ionicons name="arrow-up" size={18} color={canSend ? colors.brandInk : colors.textFaint} /></Pressable>
             </View>
           </View>

@@ -16,7 +16,7 @@ import { Submit, formBody } from '@/components/sheet/SheetForm';
 import { BrandWash } from '@/components/ui';
 import { KIND_LABEL } from '@/features/activity/format';
 import { finishLive, openLiveLog } from '@/features/activity/finishLive';
-import { checkInPlan, clockText, elapsedMs, livePlace, liveState, seenShort, spokenClock, startClock, useLiveNow } from '@/features/activity/liveSession';
+import { checkInPlan, clockText, elapsedMs, livePlace, liveState, seenShort, spokenClock, startWords, useLiveNow } from '@/features/activity/liveSession';
 import { seenByOnMap, yesFirst } from '@/features/players/mapPrivacy';
 import { confirm } from '@/lib/confirm';
 import { appleLocationFirst, appleWouldAsk, appleWouldAskLast } from '@/lib/geo';
@@ -153,7 +153,8 @@ export default function LiveSessionPage() {
   const finish = () => finishLive(s, actions, { open: () => { next.current = 'log'; close(); }, onDiscard: close });
   const discard = () => confirm({
     title: 'Discard this session?',
-    message: 'The time won’t be logged, and friends stop seeing you here.',
+    // (Only while they do: with "Only you can see this" right under it, it said friends saw you: sweep Dec 30.)
+    message: seen.shared ? 'The time won’t be logged, and friends stop seeing you here.' : 'The time won’t be logged.',
     confirmLabel: 'Discard',
     destructive: true,
     look: 'today',
@@ -170,16 +171,16 @@ export default function LiveSessionPage() {
           style={[styles.box, { backgroundColor: look.fill, borderColor: look.border, borderWidth: look.dark ? 1 : 0 }]}
           accessible
           accessibilityRole="timer"
-          accessibilityLabel={`${KIND_LABEL[s.kind]}, started ${startClock(s)}. ${spokenClock(ms)}${state === 'paused' ? ', paused' : state === 'finished' ? ', finished' : ''}`}
+          accessibilityLabel={`${KIND_LABEL[s.kind]}, started ${startWords(s, now)}. ${spokenClock(ms)}${state === 'paused' ? ', paused' : state === 'finished' ? ', finished' : ''}`}
         >
           <CardWash look={look} radius={corner(28)} />
           <CourtLines color={look.lines} />
           <View style={styles.boxTop}>
-            <Text style={[styles.boxEyebrow, { color: look.eyebrow }]} numberOfLines={1}>{`${KIND_LABEL[s.kind]} · started ${startClock(s)}`}</Text>
+            <Text style={[styles.boxEyebrow, { color: look.eyebrow }]} numberOfLines={2}>{`${KIND_LABEL[s.kind]} · started ${startWords(s, now)}`}</Text>
             <LayoutAnimationConfig skipEntering>{state === 'running' ? null : <Reanimated.View entering={FadeIn.duration(180)} style={[styles.boxPill, { backgroundColor: look.pillFill }]}><Text style={[styles.boxPillText, { color: look.pillInk }]}>{state === 'paused' ? 'Paused' : 'Finished'}</Text></Reanimated.View>}</LayoutAnimationConfig>
           </View>
           <View>
-            <Reanimated.Text style={[styles.clock, { color: look.figure }, { opacity: state === 'paused' ? 0.55 : 1 }, CLOCK_EASE]} numberOfLines={1} maxFontSizeMultiplier={1.1}>{clockText(ms)}</Reanimated.Text>
+            <Reanimated.Text style={[styles.clock, ms >= 10 * 3600_000 && styles.clockLong, { color: look.figure }, { opacity: state === 'paused' ? 0.55 : 1 }, CLOCK_EASE]} numberOfLines={1} maxFontSizeMultiplier={1.1}>{clockText(ms)}</Reanimated.Text>
             <Text style={[styles.boxUnder, { color: look.muted }]}>{state === 'finished' ? 'on court' : state === 'paused' ? 'on court so far' : 'on court, and counting'}</Text>
           </View>
         </View>
@@ -269,6 +270,8 @@ const styleDefinitions = StyleSheet.create({
   boxEyebrow: { ...typography.smallStrong, flex: 1 },
   // A fixed size that fits the box up to '10:00:00' (sessions stop at 10 hours). Shrink-to-fit drew it as a dot on iPhone (Oct 7, owner).
   clock: { ...font('600'), fontSize: 60, lineHeight: 68, letterSpacing: -1.5, fontVariant: ['tabular-nums'], marginTop: spacing.sm, alignSelf: 'stretch' },
+  // Ten hours and more (one left running): a figure longer, so a little smaller, or the seconds were cut on a narrow phone.
+  clockLong: { fontSize: 48 },
   // Clear of the faint court along the foot of the box.
   boxUnder: { ...font('500'), fontSize: 14, marginTop: -2, marginBottom: 34 },
   boxPill: { paddingHorizontal: 9, paddingVertical: 3, borderRadius: radius.pill },

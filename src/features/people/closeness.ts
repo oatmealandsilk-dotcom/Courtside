@@ -1,4 +1,5 @@
 import type { Comment, Conversation, FeedGroup, HitRequest, ID, Message, Post, SessionTag, User } from '@/data/types';
+import { handlesIn } from '@/lib/mentions';
 
 /*
  * How close you are to each person, for every list that offers people to tag or @mention (Dec 28, owner: "we just need
@@ -80,7 +81,7 @@ export function closenessOf(input: ClosenessInput): Map<ID, Closeness> {
   // Tagged or @mentioned by you before.
   const byHandle = new Map(users.map((u) => [u.handle.toLowerCase(), u.id]));
   const mentioned = (body: string, at: number) => {
-    const ids = new Set([...body.matchAll(/(?:^|[\s(])@([a-z0-9_]+)/gi)].map((m) => byHandle.get(m[1].toLowerCase())));
+    const ids = new Set(handlesIn(body).map((handle) => byHandle.get(handle)));
     ids.forEach((id) => { if (id) add('tagged', id, 4 * fresh(at, 45)); });
   };
   const authorOf = new Map<ID, ID>();

@@ -7,6 +7,7 @@ import { TileCover } from '@/components/TileCover';
 import { Avatar } from '@/components/ui/Avatar';
 import { FaceLink } from '@/components/FaceLink';
 import type { DetectedActivity, Post, PracticeSession, SessionTag, User } from '@/data/types';
+import { askRemoveSession } from '@/features/activity/autoPostsGo';
 import { ATTACH_DAYS, sourceWord } from '@/features/activity/recent';
 import { canScore } from '@/features/activity/score';
 import { firstName, yourResult } from '@/features/activity/sessionTags';
@@ -15,7 +16,7 @@ import { openPost } from '@/features/navigation/openPost';
 import { addDays, pictureOf } from '@/features/players/month/month';
 import { dayName, sessionScore, sessionTitle, waitingTitle } from '@/features/players/month/words';
 import { shortLength } from '@/features/players/tennisProfile';
-import { confirm } from '@/lib/confirm';
+import { tileCropLayer } from '@/lib/crop';
 import { show as showToast } from '@/lib/toast';
 import { useActions } from '@/store/AppContext';
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
@@ -85,7 +86,7 @@ export function DayPart({ day, today, days, tones, checked }: { day: string; tod
 /** Taking a session off your log: held, or asked for through a screen reader's actions. */
 function useRemove(s: PracticeSession) {
   const actions = useActions();
-  const ask = () => confirm({ title: 'Remove this session?', message: 'It comes off your streak and totals.', confirmLabel: 'Remove', destructive: true, onConfirm: () => actions.deleteSession(s.id) });
+  const ask = () => askRemoveSession(s, () => actions.deleteSession(s.id));
   return { onLongPress: ask, accessibilityActions: [{ name: 'remove', label: 'Remove' }], onAccessibilityAction: ask } as const;
 }
 
@@ -114,7 +115,7 @@ function WithPhoto({ told, post, picture, date, onFailed }: { told: Told; post: 
         <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.small, styles.where]}>{sub}</Text>
       </Pressable>
       <Pressable accessibilityRole="link" accessibilityLabel={`Your post, ${title}`} onPress={() => openPost(post, post.id)} style={({ pressed }) => [styles.picture, pressed && styles.shrink]}>
-        <TileCover accessibilityIgnoresInvertColors uri={picture} contentFit="cover" contentPosition={PHOTO_SPOT} recyclingKey={picture} cachePolicy="memory-disk" onError={onFailed} style={StyleSheet.absoluteFill} />
+        <TileCover accessibilityIgnoresInvertColors uri={picture} contentFit="cover" contentPosition={post.crop ? 'center' : PHOTO_SPOT} recyclingKey={picture} cachePolicy="memory-disk" onError={onFailed} style={tileCropLayer(post, 1)} />
       </Pressable>
     </View>
   );
@@ -152,7 +153,7 @@ function NextStep({ told, title, today, tones, checked, failed }: { told: Told; 
     if (picture && picture !== failed) {
       return (
         <Pressable accessibilityRole="link" accessibilityLabel={`Your post, ${title}`} hitSlop={2} onPress={open} style={({ pressed }) => [styles.thumb, pressed && styles.shrink]}>
-          <TileCover accessibilityIgnoresInvertColors uri={picture} contentFit="cover" contentPosition={PHOTO_SPOT} recyclingKey={picture} cachePolicy="memory-disk" style={StyleSheet.absoluteFill} />
+          <TileCover accessibilityIgnoresInvertColors uri={picture} contentFit="cover" contentPosition={post.crop ? 'center' : PHOTO_SPOT} recyclingKey={picture} cachePolicy="memory-disk" style={tileCropLayer(post, 1)} />
         </Pressable>
       );
     }

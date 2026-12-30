@@ -30,6 +30,7 @@ import { TENNIS_BAND_SOLID, cleanEdgePick, edgeFadeDark } from '@/features/playe
 import { CleanGreen, WashBand } from '@/components/tennis/makeover/SoftWash';
 import { TextScale } from '@/theme/textScale';
 import { useMyId, useUsers } from '@/store/AppContext';
+import { byFace } from '@/store/byId';
 import { LESS_AI, LESS_AI_ROUND2, corner } from '@/theme/look';
 import { initials } from '@/lib/format';
 import { PROFILE_POLISH } from '@/features/profile/profilePolish';
@@ -535,7 +536,7 @@ function SetupCard({ user, draft }: { user: User; draft: SetupDraft }) {
   const face = draft.roomy ? 52 : 44;
   // A photo covers the disc (Avatar's own lookup): then the initials are never drawn.
   const users = useUsers();
-  const photo = !!(user.avatarUrl ?? users.find((u) => u.avatarSeed === user.avatarSeed || u.id === user.avatarSeed)?.avatarUrl);
+  const photo = !!(user.avatarUrl ?? byFace(users).get(user.avatarSeed)?.avatarUrl);
   // How they play, as picked so far. One not picked yet is a faint stand-in, as the name and town are ("Style",
   // "Surface", "Hand", "Backhand": the words over the switches under the card), never a guess (Dec 15, owner).
   const style = styleWord(p);

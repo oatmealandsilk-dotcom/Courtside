@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { router } from 'expo-router';
 
 import type { HitRequest } from '@/data/types';
-import { hitShort } from '@/features/hits/format';
+import { hitWhenHere } from '@/features/hits/courtClock';
 import { showHitAgeRefusal } from '@/features/share/hitAgeRefusal';
 import { popUp } from '@/features/notifications/whereTo';
 import { learned } from '@/features/tips/tips';
@@ -37,7 +37,7 @@ export function useJoinHit(hit: HitRequest, opts?: {
     }
     const chat = result.conversationId;
     const say = () => showToast({
-      title: 'You’re in', body: hitShort(hit.startsAt), icon: 'checkmark-circle-outline', href: popUp.inHit(hit.id),
+      title: 'You’re in', body: hitWhenHere(hit), icon: 'checkmark-circle-outline', href: popUp.inHit(hit.id),
       ...(chat ? { action: { label: 'Open chat', onPress: () => router.push(`/messages/${chat}`) } } : {}),
     });
     if (opts?.then) opts.then(say);
