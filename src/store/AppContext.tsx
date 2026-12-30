@@ -4353,7 +4353,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // so search can say "2 mutual" without the app downloading every follow.
       if (!light) void remote.fetchFollowEdges(data.followingIds, false).then((edges) => { if (!left()) mergeFollowEdges(edges); });
       // What you have reported stays out of sight on every device.
-      void remote.fetchMyReported().then((ids) => { if (ids.length && !left()) setState((prev) => ({ ...prev, reportedIds: [...new Set([...prev.reportedIds, ...ids])] })); }).catch(() => undefined);
+      void remote.fetchMyReported().then((ids) => { if (ids.length && !left()) setState((prev) => (ids.every((id) => prev.reportedIds.includes(id)) ? prev : { ...prev, reportedIds: [...new Set([...prev.reportedIds, ...ids])] })); }).catch(() => undefined);
       // Now the profile is known, the saved login gets its name and picture.
       // And after a refresh: the names and pictures of whoever it is about, read again a moment later (they were here already).
       if (light && data.peopleShown?.length) void freshenPeople(data.peopleShown);
