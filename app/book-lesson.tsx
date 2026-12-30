@@ -43,7 +43,7 @@ const TILE_WORDS: Record<LessonPeople, string> = { 1: 'Just me', 2: PEOPLE_WORDS
  * for their child here, with no name or age asked. A visitor sees the same and is asked to join at Book.
  */
 export default function BookLesson() {
-  const { coach: coachId, start, minutes } = useLocalSearchParams<{ coach?: string; start?: string; minutes?: string }>();
+  const { coach: coachId, start, minutes, people } = useLocalSearchParams<{ coach?: string; start?: string; minutes?: string; people?: string }>();
   const { coaches, users, currentUserId, isGuest, guestLoaded } = useApp();
   const loading = useStillLoading() || (isGuest && !guestLoaded);
   const coach = coaches.find((c) => c.id === coachId);
@@ -51,16 +51,19 @@ export default function BookLesson() {
   // Their own page has no booking for them: the studio has their week.
   const own = !!coach && coach.userId === currentUserId;
   const gone = own || (!loading && (!coach || !user));
+  const focused = useIsFocused();
   useEffect(() => {
-    if (!gone) return;
-    if (!own) showToast({ title: 'This coach isn’t taking lessons right now', icon: 'calendar-outline' });
-    goBack(own ? '/coach-studio' : coachId ? `/coach/${coachId}` : '/coaches');
-  }, [gone]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!gone || !focused) return;
+    // (A coach who logged in from their own times: the studio, where those are theirs to change.)
+    if (own) { router.replace('/coach-studio'); return; }
+    showToast({ title: 'This coach isn’t taking lessons right now', icon: 'calendar-outline' });
+    goBack(coachId ? `/coach/${coachId}` : '/coaches');
+  }, [gone, focused]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!coach || !user || gone) return <Screen title="Book a lesson" compactTitle bar={false} onBack={() => goBack('/coaches')}><Places /></Screen>;
-  return <Booking key={coach.id} coach={coach} user={user} start={start} length={Number(minutes) || undefined} />;
+  return <Booking key={coach.id} coach={coach} user={user} start={start} length={Number(minutes) || undefined} size={people === '2' ? 2 : people === '4' ? 4 : 1} />;
 }
 
-function Booking({ coach, user, start, length }: { coach: Coach; user: User; start?: string; length?: number }) {
+function Booking({ coach, user, start, length, size: asked }: { coach: Coach; user: User; start?: string; length?: number; size: LessonPeople }) {
   const styles = useThemedStyles(styleDefinitions);
   const { currentUser, isGuest, coachReviews, reportedIds, blockedIds, users, detectedCoords, lessons, actions } = useApp();
   const { page, failed, again } = useLessonPage(coach.id);
@@ -69,7 +72,7 @@ function Booking({ coach, user, start, length }: { coach: Coach; user: User; sta
 
   // ---- What is picked ----
   const [minutes, setMinutes] = useState<number | null>(length ?? null);
-  const [people, setPeople] = useState<LessonPeople>(1);
+  const [people, setPeople] = useState<LessonPeople>(asked);
   const [time, setTime] = useState<string | null>(start && length && Number.isFinite(Date.parse(start)) ? new Date(start).toISOString() : null);
   const [picked, setPicked] = useState<string | null>(null);
   const [turned, setTurned] = useState<number | null>(null);
@@ -87,7 +90,7 @@ function Booking({ coach, user, start, length }: { coach: Coach; user: User; sta
   // A time someone else took while the page was open is let go, and said.
   const has = (t: string | null) => !!t && !!offer?.times.some((x) => Date.parse(x) === Date.parse(t));
   const chosen = has(time) && offer?.minutes === minutes ? time : null;
-  const day = picked ?? (chosen ? dayKey(chosen, tz) : days[0]?.day ?? null);
+  const day = (picked && days.some((d) => d.day === picked) ? picked : null) ?? (chosen ? dayKey(chosen, tz) : days[0]?.day ?? null);
   const times = days.find((d) => d.day === day)?.times ?? [];
 
   const today = dayKey(new Date(), tz);
@@ -120,7 +123,7 @@ function Booking({ coach, user, start, length }: { coach: Coach; user: User; sta
 
   const book = async () => {
     if (busy || booked || !chosen || !offer || !page) return;
-    if (isGuest) { openJoinSheet(`book a lesson with ${first}`, { who: first, target: { href: `/book-lesson?coach=${encodeURIComponent(coach.id)}&start=${encodeURIComponent(chosen)}&minutes=${offer.minutes}` } }); return; }
+    if (isGuest) { openJoinSheet(`book a lesson with ${first}`, { who: first, target: { href: `/book-lesson?coach=${encodeURIComponent(coach.id)}&start=${encodeURIComponent(chosen)}&minutes=${offer.minutes}&people=${size}` } }); return; }
     Keyboard.dismiss();
     setBusy(true);
     setError('');

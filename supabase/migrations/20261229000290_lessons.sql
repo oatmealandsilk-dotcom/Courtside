@@ -244,9 +244,10 @@ begin
       from (select z.* from public.lesson_setups z where z.is_open order by z.updated_at desc limit 200) s
         join public.coaches c on c.id = s.coach_id and c.user_id <> me
         -- An hour if it has a time left, else the shortest length that has one.
-        cross join lateral (select w.* from (select q.minutes, q.price, (select jsonb_agg(t order by t) from public.lesson_times(s, q.minutes, 3) t) as times
-            from jsonb_to_recordset(s.offers) as q(minutes int, price int)) w
-          where w.times is not null order by (w.minutes = 60) desc, w.minutes limit 1) o
+        cross join lateral (select q.minutes, q.price, w.times
+          from (select * from jsonb_to_recordset(s.offers) as r(minutes int, price int) order by (r.minutes = 60) desc, r.minutes) q
+            cross join lateral (select jsonb_agg(t order by t) as times from public.lesson_times(s, q.minutes, 3) t) w
+          where w.times is not null limit 1) o
       where public.lesson_open_to(s, me)
     ) x), '[]'::jsonb);
 end $$;

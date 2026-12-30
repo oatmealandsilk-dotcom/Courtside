@@ -1533,7 +1533,7 @@ const STEPS = [
       await page.tap({ label: 'Log in' });
       await page.waitUntil(() => page.call(() => location.pathname === '/sign-in'), 15000, 'Log in to open the sign-in page');
       const back = await page.call(() => { try { return JSON.parse(localStorage.getItem('courtside-share-target') || 'null')?.href ?? null; } catch { return null; } });
-      if (!/^\/book-lesson\?coach=.+&start=.+&minutes=\d+$/.test(back ?? '')) throw new Error(`Log in did not remember the lesson time (remembered ${back ?? 'nothing'})`);
+      if (!/^\/book-lesson\?coach=.+&start=.+&minutes=\d+&people=1$/.test(back ?? '')) throw new Error(`Log in did not remember the lesson time (remembered ${back ?? 'nothing'})`);
       await page.call(() => { localStorage.removeItem('courtside-share-target'); });
       await page.goto('/');
       await page.waitFor({ label: FEED_LIKE }, 45000);
