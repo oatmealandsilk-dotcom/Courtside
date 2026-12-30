@@ -190,7 +190,7 @@ export default function OpenToHitSheet() {
   ];
 
   return (
-    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.8} contentHeight={sheetH || undefined}
+    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.8} waitForFit contentHeight={sheetH || undefined}
       header={<SheetTitle title="Up to hit" line={summary} onClose={close} />}>
       <ScrollView contentContainerStyle={formBody} keyboardShouldPersistTaps="handled" onContentSizeChange={(_, h) => { const r = Math.ceil(h); if (r !== contentH) setContentH(r); }}>
         <Section title="Until" hint={currentUser ? openToHitNote(currentUser) : undefined}>

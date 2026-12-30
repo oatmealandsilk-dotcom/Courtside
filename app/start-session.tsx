@@ -233,7 +233,7 @@ function StartSession() {
 
   if (goingAtOpen) return <Redirect href="/live-session" />;
   return (
-    <DragSheet fitContent active={focused} closeSignal={closeSignal} handOverSignal={handOver} onDismissed={dismissed} peekFraction={0.9} contentHeight={contentH || undefined}
+    <DragSheet fitContent active={focused} closeSignal={closeSignal} handOverSignal={handOver} onDismissed={dismissed} peekFraction={0.9} waitForFit contentHeight={contentH || undefined}
       header={<Header onClose={close} />}>
       <ScrollView
         contentContainerStyle={[formBody, styles.body]}

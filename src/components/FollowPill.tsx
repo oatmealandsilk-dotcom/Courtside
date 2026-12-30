@@ -371,7 +371,7 @@ const styles = StyleSheet.create({
   // the pill's size, so nothing beside it shifts when you tap (Oct 2). Sized for "✓ Following".
   // Instagram's shape (Oct 22): a compact rounded rectangle with Apple's smooth corner.
   pill: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, width: 116, minHeight: buttonShape.smallHeight, paddingVertical: 6, paddingHorizontal: 10, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, borderWidth: 1 },
-  small: { width: 104, minHeight: 32, paddingVertical: 5, paddingHorizontal: 8 },
+  small: { width: 104, paddingVertical: 5, paddingHorizontal: 8 },
   narrow: { width: 86, paddingHorizontal: 4 },
   wide: { alignSelf: 'stretch', width: 'auto' },
   text: { ...typography.smallStrong, fontSize: 14 },

@@ -376,7 +376,7 @@ function NotificationsBody() {
   const styles = useThemedStyles(styleDefinitions);
   // Join, Accept and Log it at the right of the alert, with a small x (features/inspo/alerts; 'off' is today).
   const onRow = useAlertsLook();
-  const { notifications, users, posts, stories, hitRequests, conversations, questions, currentUserId, currentUser, followRequests, followingIds, followedCourts, sessionTags, detectedActivities, feedGroups, feedGroupsOn, feedGroupInvites, actions, blockedIds, sessions, autoLogSharing } = useApp();
+  const { notifications, users, posts, stories, hitRequests, conversations, questions, currentUserId, currentUser, followRequests, followingIds, followedCourts, sessionTags, detectedActivities, feedGroups, feedGroupsOn, feedGroupInvites, actions, blockedIds, sessions, autoLogSharing, ready } = useApp();
   // Tracker sessions the server logged for you (migration 185), by the tracker session's id.
   const autoLogged = useMemo(() => new Set(sessions.filter((x) => x.autoLogged && x.activityId).map((x) => x.activityId!)), [sessions]);
   // Held back by the server until you choose (Post.autoHeld, migration 193), by the tracker session's id.
@@ -805,10 +805,12 @@ function NotificationsBody() {
   // Opened by its address, it does the same again once the account is in (`coming`): before that there is nothing to mark.
   const coming = useStillLoading();
   useEffect(() => {
+    // Nobody is in yet: asked for now, what comes in a moment later was marked as seen before this page had shown it.
+    if (!ready) return undefined;
     const t = setTimeout(() => actions.markNotificationsRead(), 1500);
     void actions.catchUpNotifications().finally(() => { clearTimeout(t); actions.markNotificationsRead(); });
     return () => clearTimeout(t);
-  }, [actions, coming]);
+  }, [actions, coming, ready]);
 
   // Their real name; their @handle when they have none (Dec 15).
   const nameOf = (id: string) => { const u = usersById.get(id); return u ? shownName(u) : 'Someone'; };
@@ -1419,8 +1421,8 @@ const styleDefinitions = StyleSheet.create({
   // The week's sentence ends in its time, a size down.
   timeAfterOn: { ...typography.small, color: colors.textMuted },
   sideOn: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  yesOn: { minWidth: 56, minHeight: 32, paddingHorizontal: spacing.md, alignItems: 'center', justifyContent: 'center', borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt },
-  yesOnText: { ...typography.bodyStrong, color: colors.text },
+  yesOn: { minWidth: 56, minHeight: buttonShape.smallHeight, paddingHorizontal: spacing.md, alignItems: 'center', justifyContent: 'center', borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt },
+  yesOnText: { ...typography.bodyStrong, fontSize: buttonShape.smallLabel, color: colors.text },
   older: { alignItems: 'center', paddingTop: spacing.lg },
   noOn: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   hidden: { opacity: 0 },

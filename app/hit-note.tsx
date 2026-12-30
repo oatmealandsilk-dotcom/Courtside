@@ -60,7 +60,7 @@ function WriteNote({ me }: { me: User | null }) {
   };
 
   return (
-    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.8} contentHeight={contentH || undefined}
+    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.8} waitForFit contentHeight={contentH || undefined}
       header={<SheetTitle title={was ? 'Your note' : 'Add a note'} line={me ? hitNoteAudience(me) : undefined} lines={2} onClose={close} />}>
       <KeyboardScrollContext.Provider value={keyboard.reveal}>
         <ScrollView ref={keyboard.scroller} contentContainerStyle={formBody} keyboardShouldPersistTaps="handled" onScrollBeginDrag={keyboard.letGo} onContentSizeChange={(_, h) => { keyboard.contentChanged(); const r = Math.ceil(h); if (r !== contentH) setContentH(r); }}>
@@ -98,7 +98,7 @@ function ReadNote({ who }: { who?: User }) {
   };
 
   return (
-    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.8} contentHeight={contentH || undefined}
+    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.8} waitForFit contentHeight={contentH || undefined}
       header={<SheetTitle title={who ? `${first}’s note` : 'Note'} onClose={close} />}>
       <ScrollView contentContainerStyle={formBody} onContentSizeChange={(_, h) => { const r = Math.ceil(h); if (r !== contentH) setContentH(r); }}>
         {who && note ? (

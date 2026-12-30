@@ -5,6 +5,7 @@ import { notePlayRefused } from '@/features/feed/clipsPlay';
 import { forgetHeld, holdUntilBack, pageAway } from '@/features/feed/pauseWhenHidden';
 import { setSoundMuted, useCardSoundMuted } from '@/features/feed/sound';
 import { noteClipLoad } from '@/lib/netSpeed';
+import { useIsFocusedNow } from '@/lib/useIsFocused';
 
 /** A frame this close to the first kept one is that frame (players land a hair before or after where they are sent). */
 const NEAR_S = 0.05;
@@ -22,7 +23,10 @@ const NEAR_S = 0.05;
  * it, another section: neither of the two), it stays on the frame it stands on and carries on from there. One the browser
  * cannot load (its file gone, a format it has no player for) says so (`onFailed`): the list passes it over.
  */
-export function WebCardClip({ post, live, ahead, onShown, onFailed }: { post: Post; live: boolean; ahead: boolean; onShown: () => void; onFailed: () => void }) {
+export function WebCardClip({ post, live: chosen, ahead, onShown, onFailed }: { post: Post; live: boolean; ahead: boolean; onShown: () => void; onFailed: () => void }) {
+  // Covered, it stops in the same go as the page opening over it, sound and all (as ClipVideo); its list hears it a
+  // moment later, as background work (tabFocus's OffScreenLater).
+  const live = useIsFocusedNow() && chosen;
   const video = useRef<HTMLVideoElement>(null);
   const uri = post.videoUrl;
   const from = post.trimStart ?? 0;

@@ -65,7 +65,7 @@ export function InkButton({ label, onPress, onPressIn, tone = 'ink', small = fal
       style={[styles.ink, small ? styles.inkSmall : styles.inkFull, off && !light && styles.off, style, own?.backgroundColor ? styles.clear : null]}
     >
       {/* Its fill, on a layer of its own under the word, so waiting to ready eases over instead of changing in one frame. */}
-      <PickBox pointerEvents="none" style={[styles.inkFill, { borderRadius: own?.borderRadius ?? (small ? radius.sm : radius.md) }, tone === 'danger' && styles.danger, tone === 'brand' && styles.green, tone === 'quiet' && styles.quiet, own?.backgroundColor ? { backgroundColor: own.backgroundColor } : null, light && styles.lightOff]} />
+      <PickBox pointerEvents="none" style={[styles.inkFill, { borderRadius: own?.borderRadius ?? (small ? buttonShape.smallRadius : buttonShape.radius) }, tone === 'danger' && styles.danger, tone === 'brand' && styles.green, tone === 'quiet' && styles.quiet, own?.backgroundColor ? { backgroundColor: own.backgroundColor } : null, light && styles.lightOff]} />
       {loading ? <ActivityIndicator size="small" color={tone === 'danger' ? colors.onDanger : tone === 'brand' ? colors.brandInk : tone === 'quiet' ? colors.text : colors.bg} /> : (
         // Two lines before it ever cuts a word off (a long label, a small phone, large text).
         <PickWords maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={2} style={[styles.inkText, small && styles.inkTextSmall, labelColor, light && styles.lightOffText]}>{label}</PickWords>
@@ -312,8 +312,8 @@ const styleDefinitions = StyleSheet.create({
   ink: { flexShrink: 1, alignItems: 'center', justifyContent: 'center', ...buttonShape.curve },
   inkFill: { ...StyleSheet.absoluteFill, backgroundColor: colors.text, ...buttonShape.curve },
   clear: { backgroundColor: 'transparent' },
-  inkFull: { minHeight: buttonShape.height, paddingHorizontal: spacing.xl, borderRadius: radius.md },
-  inkSmall: { minHeight: buttonShape.smallHeight, paddingHorizontal: spacing.lg, borderRadius: radius.sm },
+  inkFull: { minHeight: buttonShape.height, paddingHorizontal: spacing.xl, borderRadius: buttonShape.radius },
+  inkSmall: { minHeight: buttonShape.smallHeight, paddingHorizontal: spacing.lg, borderRadius: buttonShape.smallRadius },
   danger: { backgroundColor: colors.danger },
   green: { backgroundColor: colors.brand },
   quiet: { backgroundColor: colors.surfaceAlt },

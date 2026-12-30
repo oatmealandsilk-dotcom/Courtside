@@ -218,7 +218,7 @@ function Sheet({ kind, id }: { kind: Kind; id?: string }) {
   }
 
   return (
-    <DragSheet fitContent contentHeight={contentH || undefined} peekFraction={kind === 'achievements' ? 0.85 : 0.7} closeSignal={closeSignal} onDismissed={onDismissed}
+    <DragSheet fitContent waitForFit contentHeight={contentH || undefined} peekFraction={kind === 'achievements' ? 0.85 : 0.7} closeSignal={closeSignal} onDismissed={onDismissed}
       header={<SheetTitle title={title} line={line} lines={!editing && existing ? 6 : 2} onClose={close} />}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={!editing && existing && kind !== 'achievements' ? styles.menuBody : formBody} keyboardShouldPersistTaps="handled" onContentSizeChange={(_, h) => setContentH(Math.ceil(h))} automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}>
