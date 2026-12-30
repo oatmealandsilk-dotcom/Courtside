@@ -27,7 +27,6 @@ import {
 } from 'react-native';
 import { Press } from '@/components/Press';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Image } from 'expo-image';
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useIsFocused } from '@/lib/useIsFocused';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -69,6 +68,7 @@ import { PHOTO_W, PhotoStack, PhotoTray, PhotoViewer, type TileRect, type TrayPh
 import { MAX_CHAT_PHOTOS, useChatPhotosReady, useSendProgress } from '@/features/messages/chatPhotos';
 import { pickPhotos, takePhoto } from '@/components/MediaPicker';
 import { Tappable, useDoubleTap } from '@/components/Tappable';
+import { TileCover } from '@/components/TileCover';
 import { chatStamp, chatStampParts, chatTime } from '@/lib/format';
 import { firstLink } from '@/lib/links';
 import { LINK_CARD_W, LinkCard, linkCardShows } from '@/features/messages/LinkCard';
@@ -112,7 +112,7 @@ import { useReducedMotion } from '@/lib/useReducedMotion';
 import { afterMenu, confirm, confirmAfterMenu, confirmBlock, confirmReport } from '@/lib/confirm';
 import { REPORT_THANKS } from '@/features/moderation/reportThanks';
 import * as haptics from '@/lib/haptics';
-import type { HitRequest, ID, Message, Post, Question, User } from '@/data/types';
+import type { Conversation, HitRequest, ID, Message, Post, Question, User } from '@/data/types';
 import Reanimated, { Easing, FadeIn, FadeInDown, FadeInUp, FadeOut, ZoomIn, cancelAnimation, runOnJS, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import { EASE_IN, EASE_OUT } from '@/theme/motion';
 import { BlurView } from 'expo-blur';
@@ -369,7 +369,10 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
   // the box, the way Instagram and WhatsApp keep it, instead of vanishing.
   const removedFrom = !liveConversation && id ? actions.removedChat(id) : undefined;
   const removed = !!removedFrom;
-  const conversation = liveConversation ?? removedFrom?.conversation;
+  // Left from here: the chat stays as it was while it slides away, not "This chat is gone" on the way out.
+  const leftHere = useRef<{ conversation: Conversation; messages: Message[] } | null>(null);
+  const heldFrom = removedFrom ?? (!liveConversation && leftHere.current?.conversation.id === id ? leftHere.current : undefined);
+  const conversation = liveConversation ?? heldFrom?.conversation;
   // Which chat is open now: refused words only come back to the chat they were written in.
   const chatNow = useRef(conversation?.id);
   chatNow.current = conversation?.id;
@@ -429,7 +432,7 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
   useEffect(() => {
     const seen = () => (typeof document === 'undefined' ? AppState.currentState === 'active' : document.visibilityState === 'visible');
     const mark = () => {
-      if (focused && conversation && !removed && seen()) actions.markConversationRead(conversation.id);
+      if (focused && liveConversation && seen()) actions.markConversationRead(liveConversation.id);
     };
     mark();
     if (typeof document !== 'undefined') {
@@ -438,10 +441,10 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
     }
     const sub = AppState.addEventListener('change', (now) => { if (now === 'active') mark(); });
     return () => sub.remove();
-  }, [focused, conversation?.id, messages, currentUserId, actions, removed]);
+  }, [focused, liveConversation?.id, messages, currentUserId, actions]);
 
   // A group you were taken out of shows the messages it had when you were.
-  const pool = removedFrom ? removedFrom.messages : messages;
+  const pool = heldFrom ? heldFrom.messages : messages;
   // Every message by its id, once: the chat, and the messages its replies answer, are looked up here.
   const byId = useMemo(() => new Map(pool.map((m) => [m.id, m])), [pool]);
   // A chat you deleted from your inbox shows only what came after.
@@ -880,7 +883,7 @@ function ThreadBody({ stand }: { stand: SharedValue<boolean> }) {
     message: feedGroupId ? 'You stay in the group, and can join its chat again from the group’s page.' : leaveGroupMessage(conversation, hitRequests, currentUserId),
     confirmLabel: 'Leave',
     destructive: true,
-    onConfirm: () => { actions.leaveGroup(conversation.id); router.dismissTo('/messages'); },
+    onConfirm: () => { leftHere.current = { conversation, messages }; actions.leaveGroup(conversation.id); router.dismissTo('/messages'); },
   });
   // Under the name in the header, something worth knowing: who is typing; in
   // a one-to-one chat, the court they are at, or that they are up to hit
@@ -2378,7 +2381,7 @@ function SharedCard({ message, posts, questions, sentAt, onLongPress, onMissingP
         // A post shows its picture (or a court-coloured stand-in while it has no cover, a clip's, or a demo post's, which
         // has no picture files); only a clip has a play mark over it.
         <View style={styles.clipThumb}>
-          {thumb ? <Image source={{ uri: thumb }} contentFit="cover" style={StyleSheet.absoluteFill} /> : <LinearGradient colors={[colors.court, colors.hard]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />}
+          {thumb ? <TileCover uri={thumb} contentFit="cover" style={StyleSheet.absoluteFill} /> : <LinearGradient colors={[colors.court, colors.hard]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />}
           {what === 'Clip' ? <View style={styles.clipPlay}><Ionicons name="play" size={14} color={colors.onMedia} /></View> : null}
         </View>
       ) : null}

@@ -354,8 +354,8 @@ const styleDefinitions = StyleSheet.create({
   system: { width: 132, marginLeft: spacing.sm },
   level: { ...typography.small, color: colors.textMuted, paddingLeft: spacing.lg + 88, paddingRight: spacing.lg, marginTop: 2 },
   linkText: { flex: 1, ...typography.body, color: colors.text },
-  save: { minWidth: 64, paddingHorizontal: 14, minHeight: 32, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
+  save: { minWidth: 64, paddingHorizontal: 14, minHeight: buttonShape.smallHeight, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
   saveOff: { backgroundColor: colors.surfaceAlt },
-  saveText: { ...typography.smallStrong, color: colors.bg },
+  saveText: { ...typography.smallStrong, fontSize: buttonShape.smallLabel, color: colors.bg },
   saveTextOff: { color: colors.textMuted },
 });

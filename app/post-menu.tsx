@@ -611,8 +611,13 @@ export default function PostMenu() {
     </ScrollView>
   );
 
-  // Which panel the sheet shows; once it has changed, each new one fades in.
-  const bodyKey = !item ? 'gone' : done ? 'done' : working ? 'working' : 'list';
+  // Which panel the sheet shows; once it has changed, each new one fades in. On its way out it keeps the one it had: the
+  // post deleted (or its author blocked) here is out of the app at once, and the menu slid away saying "This post isn’t
+  // available", or with Pin turned to Unpin.
+  const nowKey = !item ? 'gone' : done ? 'done' : working ? 'working' : 'list';
+  const shown = useRef({ key: nowKey, body });
+  if (!leaving && !deleted.current && !blockedHere.current) shown.current = { key: nowKey, body };
+  const bodyKey = shown.current.key;
   const firstBody = useRef(bodyKey);
   const bodyChanged = useRef(false);
   if (bodyKey !== firstBody.current) bodyChanged.current = true;
@@ -666,7 +671,7 @@ export default function PostMenu() {
             sheet's top edge glides to its new height, instead of both changing in one frame (Oct 22). */}
         <HeightGlide duration={260}>
           <Reanimated.View key={bodyKey} entering={bodyChanged.current ? FadeIn.duration(200) : undefined}>
-            {body}
+            {shown.current.body}
           </Reanimated.View>
         </HeightGlide>
       </Animated.View>

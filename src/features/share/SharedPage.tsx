@@ -14,6 +14,7 @@ import { CourtSpinner } from '@/components/CourtSpinner';
 import { HitGlyph } from '@/components/HitGlyph';
 import { MediaPlaceholder } from '@/components/MediaPlaceholder';
 import { SessionStrip } from '@/components/session/SessionStrip';
+import { TileCover } from '@/components/TileCover';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { Avatar, Button } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
@@ -331,7 +332,7 @@ function Tiles({ tiles }: { tiles: ShareTile[] }) {
       {tiles.slice(0, 6).map((t) => (
         <View key={t.id} style={styles.tile}>
           {t.thumbnailUrl || t.imageUrl
-            ? <ExpoImage source={{ uri: t.thumbnailUrl || t.imageUrl }} style={StyleSheet.absoluteFill} contentFit="cover" accessibilityLabel={t.body || 'A post'} />
+            ? <TileCover uri={t.thumbnailUrl || t.imageUrl} style={StyleSheet.absoluteFill} contentFit="cover" accessibilityLabel={t.body || 'A post'} />
             : <View style={[StyleSheet.absoluteFill, styles.tileText]}><Text style={styles.tileWords} numberOfLines={4}>{t.body || 'A post'}</Text></View>}
         </View>
       ))}

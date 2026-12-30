@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AppState, StyleSheet, Text, View } from 'react-native';
 import { Fold } from '@/components/ui/Fold';
 import { router } from 'expo-router';
@@ -79,6 +79,11 @@ export default function NeedGroupPage() {
     } catch { showToast({ title: 'The link didn’t share', body: 'Try again.', icon: 'alert-circle-outline' }); }
   };
 
+  // What happens next, under the buttons (kept while it folds away, so it never empties first).
+  const note = solo ? 'You’re in as soon as one person joins from your link.' : feedGroupsAsked.length ? `You asked to join ${feedGroupsAsked[0].name}. You’re in once they say yes.` : '';
+  const lastNote = useRef('');
+  if (note) lastNote.current = note;
+
   return (
     <Screen title="Practice group" compactTitle>
       <View style={styles.page}>
@@ -94,9 +99,7 @@ export default function NeedGroupPage() {
           ? <Button label="Share my invite link" onPress={() => { void share(); }} full />
           : <Button label="Start a practice group" onPress={() => { void start(); }} loading={busy} disabled={busy} full />}
         <Button label="Find a group near me" variant="secondary" onPress={() => router.push('/find-groups')} full />
-        <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={TextScale.CARD} style={styles.note}>
-          {solo ? 'You’re in as soon as one person joins from your link.' : feedGroupsAsked.length ? `You asked to join ${feedGroupsAsked[0].name}. You’re in once they say yes.` : ''}
-        </Text>
+        <View accessibilityLiveRegion="polite"><Fold open={!!note} gap={spacing.md}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.note}>{note || lastNote.current}</Text></Fold></View>
         {soon ? <View style={styles.links}><TextAction label="Not now" tone="muted" onPress={() => goBack('/discuss')} /></View> : <View style={styles.links}>
           <TextAction label="Messages" tone="muted" onPress={() => router.push('/messages')} />
           <TextAction label="Settings" tone="muted" onPress={() => router.push('/settings')} />

@@ -51,6 +51,10 @@ const QUICK_V2 = ['🎾', '❤️', '🔥', '🙌', '👏', '😍', '😮', '�
 const QUICK_ROW_H = 40;
 /** The Replying strip's height before it has ever been drawn (it is measured after that). */
 const STRIP_GUESS = 36;
+/** The "Replying to" strip comes up with a short fade in a browser, by its own CSS; an iPhone's stays plain (see where it is drawn). */
+const STRIP_IN_WEB = Platform.OS === 'web' ? StyleSheet.create({
+  in: { animationKeyframes: [{ '0%': { opacity: 0 }, '100%': { opacity: 1 } }], animationDuration: '160ms', animationTimingFunction: 'ease-out' } as unknown as ViewStyle,
+}).in : null;
 /**
  * On the stage, how many threads come in with the sheet: about what fills
  * it at half. The rest follow once it has come to rest, so the comments are
@@ -780,7 +784,7 @@ export default function CommentsSheet() {
                 height animation: an iPhone kept the animation's first frame (no height) and the
                 strip never showed (Oct 25 recording). */}
             {replyingTo ? (
-              <View style={styles.replying} onLayout={(e) => { stripH.current = e.nativeEvent.layout.height; }}>
+              <View style={[styles.replying, STRIP_IN_WEB]} onLayout={(e) => { stripH.current = e.nativeEvent.layout.height; }}>
                 <Text style={styles.replyingText} numberOfLines={1}>
                   Replying to {replyingTo.self ? 'your comment' : <Text style={styles.replyingHandle}>{replyingTo.name}</Text>}
                 </Text>

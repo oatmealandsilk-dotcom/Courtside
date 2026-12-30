@@ -5,13 +5,14 @@ import Animated, { runOnJS, useAnimatedScrollHandler, useAnimatedStyle, useShare
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import type { HitRequest, SurfacePreference } from '@/data/types';
-import { COURT_FOCUS, COURT_PHOTOS } from '@/features/onboarding/ask/courtPhotos';
+import { COURT_TOPS } from '@/components/hits/courtTopPhotos';
+import { COURT_FOCUS } from '@/features/onboarding/ask/courtPhotos';
 import { useLoadedSurface } from '@/features/players/courts';
 import { spacing } from '@/theme';
 import { PRESS_DIM } from '@/theme/press';
 
 /** Which of the four court photos stands for a surface as the map writes it ("clay", "artificial_turf", "grass"…): hard unless it says otherwise. */
-const photoFor = (surface?: string): SurfacePreference => (/clay/i.test(surface ?? '') ? 'clay' : /grass|turf/i.test(surface ?? '') ? 'grass' : 'hard');
+const photoFor = (surface?: string): Exclude<SurfacePreference, 'indoor'> => (/clay/i.test(surface ?? '') ? 'clay' : /grass|turf/i.test(surface ?? '') ? 'grass' : 'hard');
 
 /** What stays of the photo however far the page scrolls: room for the close and the grabber. It is all the sheet counts as its header. */
 const BAR = 74;
@@ -45,7 +46,7 @@ export function CourtTop({ title, place, scroll, tall, onClose }: { /** For a sc
     <View style={{ height: BAR }}>
       <Animated.View accessible accessibilityRole="header" accessibilityLabel={title} style={[styles.window, window]}>
         <Animated.View style={[styles.photo, photo]}>
-          <Image source={COURT_PHOTOS[kind]} contentFit="cover" contentPosition={{ top: COURT_FOCUS[kind], left: '50%' }} transition={240} style={StyleSheet.absoluteFill} />
+          <Image source={COURT_TOPS[kind]} contentFit="cover" contentPosition={{ top: COURT_FOCUS[kind], left: '50%' }} transition={240} style={StyleSheet.absoluteFill} />
         </Animated.View>
       </Animated.View>
       <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={8} onPress={onClose} style={({ pressed }) => [styles.close, pressed && { opacity: PRESS_DIM }]}>

@@ -155,6 +155,9 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
  const [localTab, setLocalTab] = useState<'Posts' | 'Clips' | 'Activity' | 'Tagged'>('Posts');
  const section = previewSection ?? localTab;
  const tab = section === 'Clips' || section === 'Activity' || section === 'Tagged' ? section : 'Posts';
+ // A tapped tab slides its posts in, as on anyone else's profile; a section asked for from another page is just there.
+ const tabTapped = useRef(false);
+ const tapTab = (next: string) => { tabTapped.current = next !== tab; setTab(next); };
  const setTab = (next: string) => setLocalTab(next === 'Clips' || next === 'Activity' || next === 'Tagged' ? next : 'Posts');
  useEffect(() => subscribeSectionRequest('/profile', (next) => setLocalTab(next === 'Clips' || next === 'Activity' || next === 'Tagged' ? next : 'Posts')), []);
  if (previewSection === undefined) reportSection('/profile', tab);
@@ -335,7 +338,7 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
    {PROFILE_TABS_LOOK !== 'now'
      // The other looks for this row (Oct 25, owner: "This part could look better"), picked in src/features/profile/ProfileTabRow.tsx.
      // Under the floating top it stays just under the round buttons once scrolled up to them (`pin`, Dec 17).
-     ? <ProfileTabRow look={PROFILE_TABS_LOOK} waiting={loads.state !== 'done'} tabs={TABS.map(t => ({ key: t, label: LABEL[t], count: counts[t] }))} selected={selected} onPress={setTab} tabWidth={tabWidth} onTabWidth={setTabWidth} underlineStyle={live ? underline.style : undefined} pin={live} />
+     ? <ProfileTabRow look={PROFILE_TABS_LOOK} waiting={loads.state !== 'done'} tabs={TABS.map(t => ({ key: t, label: LABEL[t], count: counts[t] }))} selected={selected} onPress={tapTab} tabWidth={tabWidth} onTabWidth={setTabWidth} underlineStyle={live ? underline.style : undefined} pin={live} />
      : <View style={styles.tabs} onLayout={e => setTabWidth(e.nativeEvent.layout.width / TABS.length)}>{TABS.map(t => <Pressable key={t} accessibilityRole="tab" accessibilityState={{selected:selected===t}} accessibilityLabel={`${LABEL[t]}, ${counts[t]}`} onPress={() => setTab(t)} style={styles.tab}><Text {...oneLine(TextScale.TITLE)} style={[typography.body, selected===t ? { ...font('600'), color: colors.text } : { color: colors.textMuted }]}>{LABEL[t]}<Text style={[styles.tabCount, selected===t && { color: colors.brand }]}>  {compactNumber(counts[t])}</Text></Text></Pressable>)}
      {tabWidth > 0 && (live
        ? <Reanimated.View pointerEvents="none" style={[styles.tabIndicator, { width: tabWidth }, underline.style]} />
@@ -344,7 +347,7 @@ function Profile({ previewSection }: { previewSection?: string } = {}) {
    {live
      // Under the tab line only the grid slides, all four grids riding side by
      // side. A swipe right from Posts is handed up to the tab row (Coaching).
-     ? <SectionPager index={index} panes={grids} progress={underline.progress} depth={2} delegateRight bleed={spacing.lg} onIndex={(i) => setTab(TABS[i])} />
+     ? <SectionPager index={index} panes={grids} progress={underline.progress} depth={2} delegateRight slideOnTap tapped={tabTapped} bleed={spacing.lg} onIndex={(i) => setTab(TABS[i])} />
      : content(selected)}
   </>;
   // The top half never slides between sections: above the line, a swipe is
