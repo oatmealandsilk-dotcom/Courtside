@@ -1421,16 +1421,16 @@ const STEPS = [
   // adults' posts, threads and replies show: never Ella or Leo (teens, private), never Tomás, Mira,
   // June, Dev or Nadia (no age on file).
   // A thread link opened straight away, signed out (found in review, Oct 17): the guest's first
-  // page lands after the thread and used to wipe its replies. Marcus's reply must still be there
+  // page lands after the thread and used to wipe its replies. Tomás's reply must still be there
   // once that page is in (the demo's two delays, with room to spare).
   {
     name: 'guest-thread-link',
     title: 'Guest mode: a thread link, opened straight away',
     async run(page) {
       await page.goto('/question/q1');
-      await page.waitFor({ text: /^If you already have soreness/ }, 45000);
+      await page.waitFor({ text: /^Tomás/ }, 45000);
       await sleep(2500);
-      await page.waitFor({ text: /^If you already have soreness/ }, 2000);
+      await page.waitFor({ text: /^Tomás/ }, 2000);
       if (await page.find({ text: 'Join CourtSide to see this' })) throw new Error('the thread fell back to the locked card');
       await guestShowsOnlyAdults(page);
     },
@@ -1578,7 +1578,7 @@ const STEPS = [
         await page.tap({ text: 'Discussions' });
       }
       await page.tap({ text: /^Full poly at 4\.0/ });
-      await page.waitFor({ text: /^If you already have soreness/ }, 30000);
+      await page.waitFor({ text: /^Tomás/ }, 30000);
       await guestShowsOnlyAdults(page);
       await page.tap({ label: 'Reply to this thread' });
       await page.waitFor({ text: ASK_WORDS.reply });
