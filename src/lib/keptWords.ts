@@ -1,4 +1,5 @@
 import type { ID } from '@/data/types';
+import { keepsUnsent } from '@/features/navigation/writing';
 
 /**
  * Words whose save failed after their box had gone (the page was left while they were on their way), kept while the app
@@ -29,10 +30,5 @@ export function dropWords(where: string): void {
   kept.delete(where);
 }
 
-/** Whether any wait: the app starting again by itself would lose them (restartWouldLose). */
-export const keepsWords = (): boolean => kept.size > 0;
-
-export function forgetKeptWords(): void {
-  kept.clear();
-  whose = null;
-}
+// (An update waits for them too, and a log out forgets them.)
+keepsUnsent(() => kept.size > 0, () => { kept.clear(); whose = null; });

@@ -37,7 +37,7 @@ import { colors, radius, spacing, typography } from '@/theme';
 import { goBack } from '@/lib/goBack';
 import { wayOn } from '@/lib/wayOn';
 import { webHitArea } from '@/lib/webHitArea';
-import { noteTyped } from '@/features/navigation/writing';
+import { keepsUnsent } from '@/features/navigation/writing';
 import { useDragDismiss } from '@/lib/dragDismiss';
 
 /** One tap drops these into the box, the way Instagram's row above the keyboard does. Tennis first. */
@@ -68,10 +68,7 @@ const FIRST_THREADS = 4;
  * restart the app while there are any (lib/restartWouldLose).
  */
 const drafts = new Map<string, { text: string; replyingTo: Replying | null }>();
-function keepWords(key: string, words: { text: string; replyingTo: Replying | null } | null) {
-  if (words) drafts.set(key, words); else drafts.delete(key);
-  noteTyped('comments', drafts.size ? 'words' : '');
-}
+keepsUnsent(() => drafts.size > 0, (me) => { for (const key of [...drafts.keys()]) if (key.startsWith(`${me}|`)) drafts.delete(key); });
 
 /**
  * Comments on a clip, a post or a hit, as a sheet over the feed — the way
@@ -353,7 +350,7 @@ export default function CommentsSheet() {
   latestReply.current = replyingTo;
   useEffect(() => () => {
     const text = latestDraft.current;
-    keepWords(draftKey, latestWords.current(text).trim() ? { text, replyingTo: latestReply.current } : null);
+    if (latestWords.current(text).trim()) drafts.set(draftKey, { text, replyingTo: latestReply.current }); else drafts.delete(draftKey);
   }, [draftKey]);
   // Whether the sheet is still open, and the photo in the box now (see send).
   const sheetOpen = useRef(true);
@@ -473,7 +470,7 @@ export default function CommentsSheet() {
     // its photo too. The sheet already closed: it waits there for next time.
     void saving.then((result) => {
       if (!result) return;
-      if (!sheetOpen.current) { if (!drafts.get(draftKey)?.text.trim()) keepWords(draftKey, { text, replyingTo: was }); return; }
+      if (!sheetOpen.current) { if (!drafts.get(draftKey)?.text.trim()) drafts.set(draftKey, { text, replyingTo: was }); return; }
       if (latestDraft.current.trim() || latestPhoto.current) return;
       resumeDraft(text, was);
       if (picked) setPhoto(picked);

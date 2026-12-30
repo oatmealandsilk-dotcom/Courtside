@@ -32,6 +32,7 @@ import { useReducedMotion } from '@/lib/useReducedMotion';
 import { Button, Chip, Field, Screen, Toggle } from '@/components/ui';
 import { alsoShowsIn } from '@/features/groups/groupFeed';
 import { openGroupFeed } from '@/features/groups/openGroupFeed';
+import { keepsUnsent } from '@/features/navigation/writing';
 import { FormRow } from '@/components/FormRow';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { openPlacePicker } from '@/features/places/picker';
@@ -192,6 +193,7 @@ const CELEBRATE_SHARE_MS = 900;
  * New post opened for the same again starts with them, once. Nothing kept them (sweep Dec 30).
  */
 let lostWords: { of: string[]; body: string; titleText: string | null } | null = null;
+keepsUnsent(() => !!lostWords, (me) => { if (lostWords?.of.some((one) => one.startsWith(`${me}:`))) lostWords = null; });
 
 /**
  * Instagram-shaped composer: pick media, write a caption, post.

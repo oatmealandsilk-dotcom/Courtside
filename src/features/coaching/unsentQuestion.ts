@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import type { CoachSpecialty, ID } from '@/data/types';
+import { keepsUnsent } from '@/features/navigation/writing';
 
 /**
  * Questions to the coaches kept on this phone, so Ask a coach opens with one already typed instead of empty: one that
@@ -13,6 +14,7 @@ type Kept = UnsentCoachQuestion & { who?: ID; draft: boolean };
 
 // The last one kept comes first. A list, so one that fails to post never takes the place of one half-written, nor the other way round.
 let kept: Kept[] = [];
+keepsUnsent(() => kept.length > 0, (me) => { kept = kept.filter((k) => k.who !== me); });
 
 /** This account's next one (another account on the phone, or a visitor with nobody signed in, never sees it): one that didn't post before one half-written. */
 function nextFor(me?: ID | null): Kept | undefined {
@@ -39,6 +41,7 @@ export function clearUnsentCoachQuestion(me?: ID | null) {
  * question to look at something, or an answer that did not send, never loses the words.
  */
 const answers = new Map<string, string>();
+keepsUnsent(() => answers.size > 0, (me) => { for (const key of [...answers.keys()]) if (key.startsWith(`${me}:`)) answers.delete(key); });
 export function keepCoachAnswer(who: ID | null, questionId: ID, text: string) {
   if (!who) return;
   if (text.trim()) answers.set(`${who}:${questionId}`, text);

@@ -23,6 +23,7 @@ import * as haptics from '@/lib/haptics';
 import { looksEmpty } from '@/lib/looksEmpty';
 import { colors, radius, spacing, typography } from '@/theme';
 import { withWebReach } from '@/components/WebHitSlop';
+import { keepsUnsent } from '@/features/navigation/writing';
 import { asLink, isUstaLink, isUtrLink } from '@/features/players/ratingProof';
 
 const SPECIALTIES: { value: CoachSpecialty; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
@@ -65,6 +66,7 @@ interface Draft {
  * it holds a phone number and an email.
  */
 let kept: { who: ID; draft: Draft } | null = null;
+keepsUnsent(() => !!kept, (me) => { if (kept?.who === me) kept = null; });
 
 /** Where your application stands when there is one, else the form. */
 export default function CoachApply() {

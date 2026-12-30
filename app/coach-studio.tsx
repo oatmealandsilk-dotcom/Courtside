@@ -27,6 +27,7 @@ import { useNewQuestions } from '@/features/coaching/useNewQuestions';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, radius, spacing, typography, lift, buttonShape } from '@/theme';
+import { keepsUnsent } from '@/features/navigation/writing';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { PlainPage } from '@/components/plain/Plain';
 import { withWebReach } from '@/components/WebHitSlop';
@@ -56,6 +57,7 @@ type SaveState = 'clean' | 'dirty' | 'saving' | 'done';
  */
 interface Unsaved { headline: string; credentials: string; specialties: CoachSpecialty[]; years: string; reply: number; draft: Draft | null; draftFrom: string }
 let unsaved: (Unsaved & { who: ID }) | null = null;
+keepsUnsent(() => !!unsaved, (me) => { if (unsaved?.who === me) unsaved = null; });
 /** The ways back that can be asked about: the arrow and Android's Back, and the iPhone's swipe. */
 const BACK_ACTIONS = ['GO_BACK', 'POP'];
 

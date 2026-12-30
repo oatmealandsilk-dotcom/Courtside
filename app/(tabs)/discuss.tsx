@@ -36,6 +36,7 @@ import { GuestFindPlayers } from '@/features/guest/GuestFindPlayers';
 import { GuestSignIn } from '@/features/guest/GuestSignIn';
 import { UpToday, useUpToday } from '@/components/UpToday';
 import { PostHitField } from '@/components/PostHitField';
+import { StillComing } from '@/components/StillComing';
 import { useCheckIn, useLocationToggle, useOpenToHitToggle } from '@/features/players/useLocationToggle';
 import { DayHeading } from '@/features/hits/DayHeading';
 import { byDay } from '@/features/hits/byDay';
@@ -1218,7 +1219,7 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
         {search && (foundPlayers.length || courtMatches.length || placeMatches.length) ? <SearchPanel on={frosted} gap={HEAD_GAP}><View style={styles.playersHead}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playersTitle}>Players</Text>
           {/* Players first (Oct 22 sweep, item 6): they are known the moment you type, so nothing that arrives later lands above them. A court matched but no one did: one quiet line, not a big empty state under the court that was found. */}
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playersBody}>{foundPlayers.length ? `${foundPlayers.length} ${foundPlayers.length === 1 ? 'match' : 'matches'}` : `No players named “${search.trim()}”`}</Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playersBody}>{foundPlayers.length ? `${foundPlayers.length} ${foundPlayers.length === 1 ? 'match' : 'matches'}` : restComing ? '' : `No players named “${search.trim()}”`}</Text>
         </View>
         {foundPlayers.map((user, index) => <Pressable key={user.id} accessibilityRole="link" onPress={() => router.push(`/user/${user.id}`)} style={({ pressed }) => [styles.player, pressed && styles.playerPressed]}>
           <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={52} ring={user.isCoach} />
@@ -1271,7 +1272,7 @@ const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { 
             ))}
           </SearchPanel>
         </Fold>
-        {search && !foundPlayers.length && !courtMatches.length && !placeMatches.length && !placeSearch.searching ? <SearchPanel on={frosted}><EmptyState title={`Nothing matches “${search.trim()}”`} body={placeSearch.failed ? 'Places can’t be searched right now. Try a player’s or a court’s name.' : 'No players, courts or places found. Try a name, a city or a park.'} /></SearchPanel> : null}
+        {search && !foundPlayers.length && !courtMatches.length && !placeMatches.length && !placeSearch.searching ? <SearchPanel on={frosted}>{restComing ? <StillComing /> : <EmptyState title={`Nothing matches “${search.trim()}”`} body={placeSearch.failed ? 'Places can’t be searched right now. Try a player’s or a court’s name.' : 'No players, courts or places found. Try a name, a city or a park.'} />}</SearchPanel> : null}
         {/* Near you: friends checked in within 30 miles (only friends since migration 189), with how far, then the players
             whose profile town is yours (migration 190), by their town only: the same "near" as the map's Near me. */}
         {!search && !home && (nearPlayers.length || townNear.length) ? nearSection() : null}

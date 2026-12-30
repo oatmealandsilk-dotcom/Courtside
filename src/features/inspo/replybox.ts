@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
 
 import type { ID } from '@/data/types';
-import { noteTyped } from '@/features/navigation/writing';
+import { keepsUnsent } from '@/features/navigation/writing';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useApp } from '@/store/AppContext';
 
@@ -60,6 +60,7 @@ export function useReplyBoxLook(): boolean {
  * An update doesn't restart the app while there are any (lib/restartWouldLose).
  */
 const kept = new Map<ID, Map<ID, string>>();
+keepsUnsent(() => [...kept.values()].some((mine) => mine.size > 0), (me) => { kept.delete(me); });
 
 /** The words as they stand now; none (sent, cancelled, cleared) forgets the thread. */
 export function keepReplyDraft(me: ID, threadId: ID, text: string): void {
@@ -67,7 +68,6 @@ export function keepReplyDraft(me: ID, threadId: ID, text: string): void {
   if (text.trim()) {
     if (mine) mine.set(threadId, text); else kept.set(me, new Map([[threadId, text]]));
   } else mine?.delete(threadId);
-  noteTyped('replies', [...kept.values()].some((all) => all.size) ? 'words' : '');
 }
 
 /** What to put back in the thread's reply box as it opens. */

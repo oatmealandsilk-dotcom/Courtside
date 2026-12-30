@@ -1,5 +1,4 @@
 import { crashScreen } from '@/lib/crashReporting';
-import { keepsWords } from '@/lib/keptWords';
 import { anythingTyped, holdsWords } from '@/features/navigation/writing';
 import { anyUploading, quietUploading, sinceLastPost, waitingToRetry } from '@/lib/uploads';
 
@@ -26,10 +25,10 @@ const BUSY_UNDER = ['/messages/', '/question/', '/coach-question/', '/coach-requ
  * going up (it lives only in this run of the app, so a restart loses it
  * without a word), one that failed and is waiting on "Try again", one posted
  * a moment ago, or a page with something being written on it (the Create
- * box, a message, a comment), the feed's tip box included. Words that failed to send and wait for their box to open
- * again (keptWords) as well.
+ * box, a message, a comment), the feed's tip box included. So do words left behind in a closed box, or that didn't send
+ * and wait for it to open again (keepsUnsent).
  */
 export function restartWouldLose(): boolean {
   const page = crashScreen();
-  return anyUploading() || waitingToRetry() || quietUploading() || sinceLastPost() < QUIET_AFTER_POST_MS || BUSY_PAGES.includes(page) || holdsWords(page) || anythingTyped() || keepsWords() || BUSY_UNDER.some((under) => page.startsWith(under));
+  return anyUploading() || waitingToRetry() || quietUploading() || sinceLastPost() < QUIET_AFTER_POST_MS || BUSY_PAGES.includes(page) || holdsWords(page) || anythingTyped() || BUSY_UNDER.some((under) => page.startsWith(under));
 }

@@ -81,7 +81,7 @@ import { withFriendEnd } from '@/features/players/friendUp';
 import { shrinkPhoto } from '@/features/compose/shrinkPhoto';
 import { smallCoverOf } from '@/lib/smallCover';
 import { looksEmpty } from '@/lib/looksEmpty';
-import { forgetKeptWords } from '@/lib/keptWords';
+import { forgetUnsentOf } from '@/features/navigation/writing';
 import { mediaFields, type PostMediaChange, type PostMediaFields } from '@/features/posts/postMedia';
 import { carouselFor, carouselWithVideos } from '@/features/compose/carousel';
 import { canBeFeatured } from '@/features/compose/featuring';
@@ -4219,8 +4219,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const loggingOut = useRef<{ id: ID; forget: boolean; off?: boolean } | null>(null);
   /** The copy goes (logging out, the account deleted), and the next one is written whatever was kept before. */
   // (And setup's answers still waiting for the server, setupUnsaved, or kept part way for a reload, setupKept, and a friend's
-  // name typed there, referral.ts: nothing of the account stays on the device.)
-  const dropCopy = useCallback((me: ID) => { noteLeft(me); copyKept.current = null; void clearSnapshot(me); void forgetSetupUnsaved(me); forgetSetupKept(); void forgetTyped(); forgetKeptWords(); }, []);
+  // name typed there, referral.ts: nothing of the account stays on the device. Nor words it typed and never sent, unless
+  // it `stays` among the logins here: Add account.)
+  const dropCopy = useCallback((me: ID, stays = false) => { noteLeft(me); copyKept.current = null; void clearSnapshot(me); void forgetSetupUnsaved(me); forgetSetupKept(); void forgetTyped(); if (!stays) forgetUnsentOf(me); }, []);
   // Asked as the app opens and each time it comes back: whether this login was ended from another device (endedElsewhere).
   // Then it is a log out here too (the listener's SIGNED_OUT), and nothing of the account stays on the device.
   useEffect(() => {
@@ -5552,7 +5553,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const checkedOut = options.keepLogin ? Promise.resolve() : endCheckInFor(leaving);
     // And any setting still to send (a block that has not saved) has its last try.
     const settingsSent = lastSettingsSave(leaving);
-    if (leaving) dropCopy(leaving);
+    if (leaving) dropCopy(leaving, options.keepLogin);
     // Nor the pictures of its map card, or where that card was (cardShot).
     clearCardShots();
     // Nor the cards of the links in its chats.

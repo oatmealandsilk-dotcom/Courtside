@@ -15,6 +15,7 @@ import { SurfaceLine, surfaceSaid } from '@/components/place/SurfaceTag';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { Highlighted, labelOf } from '@/components/CourtSearch';
 import { PersonRow } from '@/components/PersonRow';
+import { StillComing } from '@/components/StillComing';
 import { StreakFlame } from '@/components/StreakFlame';
 import { shownStreak, streakWords } from '@/features/practice/streakFlame';
 import { PostTile } from '@/components/PostTile';
@@ -637,7 +638,8 @@ export default function Search() {
             : `No results for “${t}”`;
   };
   const none = (which: Tab) => (
-    searching ? spinner : which !== 'people' && which !== 'all' && q.text.length < 2 ? (
+    // (Most of the players are still on their way: a name nobody here has is not "no players".)
+    restComing && (which === 'people' || which === 'all') ? <StillComing /> : searching ? spinner : which !== 'people' && which !== 'all' && q.text.length < 2 ? (
       <EmptyState icon="search-outline" title="Keep typing" body={LESS_AI ? undefined : 'Posts, threads and courts show from two letters.'} />
     ) : (
       <EmptyState

@@ -1,5 +1,5 @@
 import type { ID } from '@/data/types';
-import { noteTyped } from '@/features/navigation/writing';
+import { keepsUnsent } from '@/features/navigation/writing';
 
 /**
  * What was being typed in each chat, kept while the app runs so leaving a chat and coming back finds the words still in
@@ -8,13 +8,13 @@ import { noteTyped } from '@/features/navigation/writing';
  * of the app, so an update doesn't restart it while there are any (lib/restartWouldLose).
  */
 const kept = new Map<ID, Map<ID, string>>();
-const noteKept = () => noteTyped('chats', [...kept.values()].some((mine) => mine.size) ? 'words' : '');
 
 /**
  * The message those words answer, kept beside them the same way (sweep Dec 29: half an answer came back without its
  * "Replying to…", and went out answering nothing). By account, then by chat.
  */
 const answers = new Map<ID, Map<ID, ID>>();
+keepsUnsent(() => [...kept.values()].some((mine) => mine.size > 0), (me) => { kept.delete(me); answers.delete(me); });
 
 /** The message being answered in a chat's box now; none forgets it. */
 export function keepReply(me: ID, chatId: ID, messageId: ID | undefined): void {
@@ -33,7 +33,6 @@ export function keepDraft(me: ID, chatId: ID, text: string): void {
   if (text.trim()) {
     if (mine) mine.set(chatId, text); else kept.set(me, new Map([[chatId, text]]));
   } else mine?.delete(chatId);
-  noteKept();
 }
 
 /** Told as refused words are kept (keepRefused): the chat may be open again by then, with its box empty. */
