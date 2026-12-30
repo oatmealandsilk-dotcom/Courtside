@@ -9,6 +9,7 @@ import { Button, Collapse, Field } from '@/components/ui';
 import { Fold } from '@/components/ui/Fold';
 import type { CoachReview, ID } from '@/data/types';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
+import { useWordsAhead } from '@/features/hiddenWords/wordsAhead';
 import { afterReport } from '@/features/moderation/reportThanks';
 import { confirmReport } from '@/lib/confirm';
 import { show as showToast } from '@/lib/toast';
@@ -40,6 +41,7 @@ export function Reviews({ coachId, first, reviews, canReview, rateRef }: { coach
   const [stars, setStars] = useState(0);
   const [body, setBody] = useState('');
   const [posting, setPosting] = useState(false);
+  useWordsAhead(actions.wordsRefused, [body], stars > 0);
   // (A review just posted is in the list, so the part stays while the form folds shut.)
   if (!reviews.length && !canReview) return null;
 

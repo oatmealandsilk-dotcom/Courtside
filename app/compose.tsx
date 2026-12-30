@@ -9,6 +9,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { show as showToast } from '@/lib/toast';
 import { holdLightStatusBar } from '@/lib/statusBarStyle';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
+import { useWordsAhead } from '@/features/hiddenWords/wordsAhead';
 import { setUploadAside, whenLanded } from '@/lib/uploads';
 import { openShareAfterPost, opensAfterPost, warmShareAfterPost } from '@/features/share/afterPost';
 import { router, useIsFocused, useLocalSearchParams, useNavigation } from 'expo-router';
@@ -1234,14 +1235,18 @@ function Compose() {
 
   // A quick second tap on Share would post it twice.
   const sent = useRef(false);
+  // The words to be looked at before sharing, asked about as you pause in writing them, so Share has nothing to wait for.
+  const words = [body, logMode ? logTitle : '', location];
+  useWordsAhead(actions.wordsRefused, words);
   const submit = () => {
     if (!canSubmit || groupWaiting || groupGone || photosComing || sent.current) return;
     sent.current = true;
     // Words CourtSide refuses (migration 117) are said here, before a photo or
     // clip starts going up, and the draft stays as it is.
-    const words = [body, logMode ? logTitle : '', location];
-    if (words.some((t) => t.trim())) setChecking(true);
+    // Known already, nearly always: then the button is never greyed, and the page is not drawn again only to say so.
+    const waiting = setTimeout(() => setChecking(true), 120);
     void actions.wordsRefused(words).then((refused) => {
+      clearTimeout(waiting);
       setChecking(false);
       if (!refused) { submitNow(); return; }
       sent.current = false;

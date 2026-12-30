@@ -26,6 +26,7 @@ import { canBeFeatured } from '@/features/compose/featuring';
 import { confirm } from '@/lib/confirm';
 import * as haptics from '@/lib/haptics';
 import { KeyboardScrollContext, useFormKeyboard } from '@/lib/keyboardScroll';
+import { useWordsAhead } from '@/features/hiddenWords/wordsAhead';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { colors, spacing, typography } from '@/theme';
@@ -165,12 +166,14 @@ export default function EditPost() {
   const canSave = filled && mine && dirty && (isQuestion ? title.trim().length >= 3 : !emptied);
   // A quick second tap on Save would ask twice.
   const [checking, setChecking] = useState(false);
+  const words = isQuestion ? [title, body] : [postBody, location];
+  useWordsAhead(actions.wordsRefused, words, canSave);
   const save = () => {
     if (!canSave || checking) return;
     setChecking(true);
     // Words CourtSide refuses (migration 117) are said here, and the sheet
     // stays open with what you wrote, to change and save again.
-    void actions.wordsRefused(isQuestion ? [title, body] : [postBody, location]).then((refused) => {
+    void actions.wordsRefused(words).then((refused) => {
       setChecking(false);
       if (refused) {
         haptics.reject();

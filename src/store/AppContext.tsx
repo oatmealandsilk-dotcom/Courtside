@@ -173,6 +173,7 @@ import type {
 import { notePlayerSurface } from '@/features/players/courts';
 import type { VotedSurface } from '@/features/places/courtSurface';
 import { HIDDEN_WORDS_MAX, HIDDEN_WORD_LENGTH, cleanWords, defaultHiddenWords } from '@/features/hiddenWords/hiddenWords';
+import { askWords } from '@/features/hiddenWords/wordsAhead';
 import { canScore, scoreNotKept, setsWinner } from '@/features/activity/score';
 import { seenWords } from '@/features/players/mapPeople';
 import { hashtagsIn } from '@/features/feed/tags';
@@ -11758,7 +11759,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const me = stateRef.current.currentUserId;
     if (!me || !live(me)) return false;
     // Never holds a post up for long: no answer in 4 seconds counts as no (the server still checks it on saving).
-    return Promise.race([remote.wordsRefused(texts).catch(() => false), new Promise<boolean>((done) => setTimeout(() => done(false), 4000))]);
+    // (Asked ahead while you paused in your typing, the answer is here already: features/hiddenWords/wordsAhead.)
+    return Promise.race([askWords(me, texts), new Promise<boolean>((done) => setTimeout(() => done(false), 4000))]);
   }, []);
 
   // Words refused anywhere they were written (migration 117): said once, in plain words.

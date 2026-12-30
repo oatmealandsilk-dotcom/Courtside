@@ -27,6 +27,7 @@ import { openLegal } from '@/lib/legal';
 import { useApp } from '@/store/AppContext';
 import { show as showToast } from '@/lib/toast';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
+import { useWordsAhead } from '@/features/hiddenWords/wordsAhead';
 import { afterReport } from '@/features/moderation/reportThanks';
 import { confirmBlock, confirmReport } from '@/lib/confirm';
 import { colors, font, radius, spacing, typography, buttonShape, useLargeText } from '@/theme';
@@ -155,6 +156,7 @@ function CoachDetail() {
     setResult({ client: '', focus: '', before: '', after: '', weeks: '', note: '' });
     setAddingResult(false);
   };
+  useWordsAhead(actions.wordsRefused, [reviewBody], reviewStars > 0);
   const postReview = () => {
     if (!reviewStars || !reviewBody.trim() || posting) return;
     const words = reviewBody;

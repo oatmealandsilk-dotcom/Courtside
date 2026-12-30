@@ -41,6 +41,7 @@ import { goBack } from '@/lib/goBack';
 import { notKnownAdult } from '@/features/players/age';
 import { useGroupCovers } from '@/features/groups/useGroupCovers';
 import { useFindable } from '@/features/people/findable';
+import { useWordsAhead } from '@/features/hiddenWords/wordsAhead';
 import { TextAction } from '@/components/plain/Plain';
 
 /**
@@ -120,6 +121,7 @@ export default function ShareSheet() {
   const { findable } = useFindable();
   const [selected, setSelected] = useState<string[]>([]);
   const [note, setNote] = useState('');
+  useWordsAhead(actions.wordsRefused, [note]);
   const [search, setSearch] = useState('');
   const [sent, setSent] = useState(false);
   // The note is checked for refused words before anything goes (a quick second tap would ask twice).
