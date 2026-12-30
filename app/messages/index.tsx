@@ -37,6 +37,7 @@ import { relativeTime } from '@/lib/format';
 import { isOnlyLink } from '@/lib/links';
 import { profileInLink } from '@/features/messages/profileLink';
 import { AppStateLater, useApp, useMyId, useReach } from '@/store/AppContext';
+import { sameList } from '@/store/same';
 import { useIsFocused } from '@/lib/useIsFocused';
 import { StreakFlame } from '@/components/StreakFlame';
 import { SearchField } from '@/components/SearchField';
@@ -85,6 +86,7 @@ interface Thread {
   /** The last message's shared post, when it is one and loaded here: the line names it for what it is ("Sent a session"). */
   sharedPost?: Post;
 }
+const sameThread = (a: Thread, b: Thread) => sameList(a.people, b.people) && (Object.keys(b) as (keyof Thread)[]).every((k) => k === 'people' || a[k] === b[k]);
 
 /**
  * Under a chat, the inbox keeps up as background work, as the tabs do (AppStateLater): every message sent or received
@@ -174,7 +176,9 @@ function InboxBody() {
   const usersById = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
 
   const postsById = useMemo(() => new Map(posts.map((p) => [p.id, p])), [posts]);
-  const all = useMemo<Thread[]>(() => conversations
+  // Each chat's row is the very same one while nothing in it changed: a message in one chat is news for one row, not for all.
+  const had = useRef(new Map<string, Thread>());
+  const all = useMemo<Thread[]>(() => { const rows = conversations
     // A chat you deleted from your inbox stays away until someone writes in it again.
     .filter((c) => !c.hiddenAt || Date.parse(c.updatedAt) > Date.parse(c.hiddenAt))
     .map((conversation) => {
@@ -195,7 +199,7 @@ function InboxBody() {
       last ??= newest;
       const group = isGroupChat(conversation);
       const hit = chatHit(conversation, hitRequests);
-      return {
+      const row: Thread = {
         conversation, other, last, at, group, muted: isMuted(conversation),
         unread: conversation.unreadCount > 0 || !!conversation.markedUnread,
         hit,
@@ -204,13 +208,17 @@ function InboxBody() {
         past: isPastHitChat(conversation, hitRequests, at),
         sharedPost: last?.kind === 'post' && last.sharedId ? postsById.get(last.sharedId) : undefined,
       };
+      const was = had.current.get(conversation.id);
+      return was && sameThread(was, row) ? was : row;
     })
     // A group stays even when everyone else has gone (or is not loaded yet);
     // a one-to-one needs the other person, and goes when they are blocked.
     // One with nothing in it yet is not listed (Instagram's way): a chat opened
     // and left without a word is only a chat once someone writes in it.
-    .filter((t) => t.group || (Boolean(t.other) && !blockedIds.includes(t.other!.id) && t.conversation.messageIds.length > 0)),
-  [conversations, byId, usersById, users, currentUserId, blockedIds, postsById, hitRequests]);
+    .filter((t) => t.group || (Boolean(t.other) && !blockedIds.includes(t.other!.id) && t.conversation.messageIds.length > 0));
+  had.current = new Map(rows.map((t) => [t.conversation.id, t]));
+  return rows;
+  }, [conversations, byId, usersById, users, currentUserId, blockedIds, postsById, hitRequests]);
 
   // Pinned chats first, in the order they were pinned (iMessage's); then newest first.
   const inOrder = (list: Thread[]) => [...list].sort((a, b) => {

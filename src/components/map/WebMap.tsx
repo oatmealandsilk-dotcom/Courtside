@@ -174,7 +174,6 @@ export function NearbyMap(props: NearbyMapProps) {
   // under a card only the home indicator is kept, in the card's own colour.
   const barInset = insets.bottom;
   const { followingIds, actions, mapLive, mapVisibility, teenMap, lastSeen, liveSession, courtNow, locationEnabled, remoteLoaded } = useApp();
-  useReach();
   // Who can see you on the map (migration 63): from your card and the location button, once there is a choice to make.
   const choosing = canChooseVisibility(mapLive, me, teenMap);
   // A teen (migration 78) is shared only with friends who follow them back, and with nobody until they say so.
@@ -316,6 +315,8 @@ export function NearbyMap(props: NearbyMapProps) {
   const hint = useRef<CardHint | null>(null);
   if (!expanded && !cardShown && !photoIn) hint.current = cardHint(me.id);
   const model = useMapModel(me, players, place.at, focusCourt, !expanded, focusHit, focusUser, focusSpot, place.locationOn, focusPlace, hint.current, { full: fullCard, seed: expanded ? props.growFrom?.courts : null });
+  // Whether you can message the player whose card is open.
+  useReach(!!model.selected);
   // The Open hits chip is its cards (HitsSheet): put away (the x, a pull, the map tapped, Back), the map is on All again.
   const { filter: mapFilter, setFilter: setMapFilter } = model;
   useEffect(() => { if (mapFilter === 'hits' && !listOpen) setMapFilter('all'); }, [mapFilter, setMapFilter, listOpen]);

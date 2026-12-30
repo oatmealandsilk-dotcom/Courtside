@@ -59,14 +59,16 @@ export function HitCard({ hit, miles, tip, tipReady: listReady = false, tipAt, r
   const styles = useThemedStyles(styleDefinitions);
   const rested = usePaneRested(!!tip && restKey !== undefined, restKey);
   const tipReady = listReady && (restKey === undefined || rested);
-  const { users, conversations, currentUserId, currentUser, blockedIds, blockedMeIds, feedGroups } = useApp();
+  const app = useApp();
+  const { users, currentUserId, currentUser, blockedIds, blockedMeIds, feedGroups } = app;
   const cardRef = useRef<View>(null);
   const { busy, join } = useJoinHere(hit);
   const author = byId(users).get(hit.authorId);
   const first = author?.name.split(' ')[0];
   const mine = hit.authorId === currentUserId;
-  // Your own hit's chat, while you are in it: you can leave the chat and the hit stays up.
-  const myChat = mine && !!hit.conversationId && conversations.some((c) => c.id === hit.conversationId);
+  // Your own hit's chat, while you are in it: you can leave the chat and the hit stays up. (Your chats are looked at for
+  // a hit of yours alone, so nobody else's card is drawn again with every message.)
+  const myChat = mine && !!hit.conversationId && app.conversations.some((c) => c.id === hit.conversationId);
   const played = hitPlayed(hit);
   const inIt = !!currentUserId && hit.joinedIds.includes(currentUserId);
   // Never someone blocked either way (Oct 27 audit #4; the server leaves them out too, migration 191). You first.
