@@ -8,6 +8,8 @@ import '@/lib/openingReads';
 import '@/lib/animatedValuesStay';
 // First, before any text is drawn: text follows the phone's size setting, with a ceiling.
 import '@/lib/textScale';
+// Before anything is put into words: the phone keeps what it needs for dates and names (src/lib/keptWords.native.ts).
+import '@/lib/keptWords';
 // The letters and icons, read by the phone while the rest of the code loads (src/lib/openingFonts.ts). After textScale:
 // the icons are drawn with the text it sets a ceiling for.
 import { useOpeningFonts } from '@/lib/openingFonts';
