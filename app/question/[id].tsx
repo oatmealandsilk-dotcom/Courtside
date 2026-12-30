@@ -1,5 +1,6 @@
 import { useSimTrace } from '@/lib/simTrace';
 import { useArrived } from '@/lib/useArrived';
+import { useGoes } from '@/lib/useGoes';
 import { tapFastOn, useTapFast } from '@/features/navigation/pressV2';
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { Press } from '@/components/Press';
@@ -16,9 +17,9 @@ import { DiscoverTab } from '@/features/discover/DiscoverTab';
 import Discuss from '../(tabs)/discuss';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { PlayerName } from '@/components/PlayerName';
-import React, { startTransition, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Linking, Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
-import { router, useLocalSearchParams, useNavigation } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { openJoinSheet } from '@/features/guest/joinAsk';
 import { goBack } from '@/lib/goBack';
 import { afterMenu, cancelReply, confirmAfterMenu, confirmReport } from '@/lib/confirm';
@@ -82,7 +83,7 @@ const backFromThread = () => {
  * with its votes, its fold and maybe a photo) held the slide back by a third of a second (Nov 4, owner: "Tapping a
  * discussion thread is not instant response and open"). Six (more on a taller phone: firstRepliesFor) is more than a
  * screen holds even when every reply is one line, so the ones after are always out of sight below; they are built a
- * moment after the slide has begun (REST_AFTER_MS), well before it lands. So are the photos of replies that are surely
+ * moment after the slide has begun (useGoes), well before it lands. So are the photos of replies that are surely
  * below the first screen (MediaLaterContext, belowFirstScreen); one that may be in sight is drawn with the page, as before.
  */
 const FIRST_REPLIES = 6;
@@ -112,39 +113,6 @@ function belowFirstScreen(replies: Answer[], thread: Answer[], screenHeight: num
   let above = ABOVE_REPLIES;
   return replies.map((a) => { const below = above >= screenHeight; above += leastHeight(a, thread); return below; });
 }
-const REST_AFTER_MS = 60;
-/** In case the slide never says it has begun (opened without one, or the event lost): the rest is built anyway. */
-const REST_FALLBACK_MS = 300;
-
-/**
- * Taps that answer sooner only: whether the replies past the first FIRST_REPLIES are built yet. False on the first
- * draw; true REST_AFTER_MS after the slide has begun (the native slide plays on by itself then, so building them does
- * not hold it), as background work. Always true without the switch, or when the page opens at a reply (`at`).
- */
-function useRestBuilt(lean: boolean): boolean {
-  const navigation = useNavigation();
-  const [built, setBuilt] = useState(!lean);
-  useEffect(() => {
-    if (built) return undefined;
-    let done = false;
-    let beat: ReturnType<typeof setTimeout> | undefined;
-    const build = () => {
-      if (done) return;
-      done = true;
-      startTransition(() => setBuilt(true));
-    };
-    const fallback = setTimeout(build, REST_FALLBACK_MS);
-    const events = navigation as unknown as { addListener?: (name: string, fn: (e?: { data?: { closing?: boolean } }) => void) => () => void };
-    // Leaving before the rest is built: it is never built, so a swipe back is not held by the build.
-    const stop = events.addListener?.('transitionStart', (e) => {
-      if (e?.data?.closing) { done = true; clearTimeout(fallback); if (beat) clearTimeout(beat); return; }
-      if (!beat) beat = setTimeout(build, REST_AFTER_MS);
-    });
-    return () => { done = true; clearTimeout(fallback); if (beat) clearTimeout(beat); stop?.(); };
-  }, [navigation, built]);
-  return built;
-}
-
 function QuestionDetail() {
   useSimTrace('Thread');
   const styles = useThemedStyles(styleDefinitions);
@@ -186,8 +154,7 @@ function QuestionDetail() {
   useEffect(() => { if (ready) void loadThread(String(id), viewLater && Platform.OS !== 'web' ? landed.current?.promise : undefined).then(() => false, () => true).then((bad) => { setFailed(bad); setLooked(true); }); }, [loadThread, id, ready, tries]); // eslint-disable-line react-hooks/exhaustive-deps
   // Taps that answer sooner: the first draw carries the question and the replies a screen can hold (FIRST_REPLIES), the rest
   // come as the page slides in. Not when it opens at a reply (`at`), which may be further down.
-  // Not on the website: it has no native slide to build behind, so the page is built whole there, as before.
-  const restBuilt = useRestBuilt(tapFastOn() && !at && !looking && Platform.OS !== 'web');
+  const restBuilt = useGoes(1, tapFastOn() && !at && !looking, true) > 0;
   const screenHeight = useWindowDimensions().height;
   const firstReplies = firstRepliesFor(screenHeight);
   const jump = useJumpTo(at, looked);
