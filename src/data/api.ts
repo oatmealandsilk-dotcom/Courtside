@@ -216,8 +216,11 @@ export function demoInviteOpen(): boolean {
 /** Who the demo account said invited it (only while ?invite=1 plays). */
 let demoInviter: { id: string; handle: string } | null = null;
 /** The demo's "who invited you": open while ?invite=1 plays and nobody is picked yet. */
-export function demoMyInviter(): { id?: string; handle?: string; canSet: boolean } | null {
+export async function demoMyInviter(): Promise<{ id?: string; handle?: string; canSet: boolean } | null> {
   if (!demoInviteOpen()) return null;
+  // ?invite-wait=2500: the answer that late, as on a slow phone (the auto-tester's check that no court shows before the question).
+  const wait = Number(new URLSearchParams(window.location.search).get('invite-wait')) || 0;
+  if (wait) await new Promise((r) => setTimeout(r, wait));
   return demoInviter ? { ...demoInviter, canSet: false } : { canSet: true };
 }
 const demoHandleOf = (code: string) => code.trim().toLowerCase().replace(/^.*ref=/, '').replace(/[@\s]/g, '');

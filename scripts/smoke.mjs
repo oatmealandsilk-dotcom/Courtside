@@ -3128,6 +3128,18 @@ const STEPS = [
     expect: [{ text: 'Hit with Sam on court two' }, { label: 'Go back' }],
   },
   {
+    // Dec 31 (owner: "There's a blip of a court before this screen"): the answer to "is there someone to name?" comes
+    // late, as on a slow phone. The court must not show, not even for a moment, before that question.
+    name: 'invited-by-slow',
+    title: 'Setup: no court before "Who invited you?" on a slow connection',
+    async run(page) {
+      await page.goto('/onboarding?as=you&invite=1&invite-wait=2500');
+      const { index: seen } = await page.waitForAny([{ text: 'Pick your court' }, { text: 'Who invited you?' }], 45000);
+      if (seen === 0) throw new Error('the court showed before "Who invited you?"');
+    },
+    expect: [{ text: 'Who invited you?' }, { text: 'No one invited me' }],
+  },
+  {
     // "Who invited you?" (Dec 22, owner: "a big as screen that says invited by who … super hard to miss who invites
     // them"): a new account that can still say who invited it (the demo's ?invite=1) sees one whole screen first. A
     // code typed lists who it could be, and a tap picks one before anything is saved (Sam Ortiz for "samhits"); Continue
