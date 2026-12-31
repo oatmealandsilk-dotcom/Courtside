@@ -1,0 +1,63 @@
+import React, { useState } from 'react';
+import { Image, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import { Press } from '@/components/Press';
+import { appStoreUrl, noteAppTap } from '@/features/guest/campaign';
+import * as haptics from '@/lib/haptics';
+import { copyLink } from '@/lib/shareOutside';
+import { buttonShape, colors, radius, spacing, typography } from '@/theme';
+import { useThemedStyles } from '@/theme/ThemeProvider';
+
+/**
+ * Where a friend's invite link lands in an iPhone's browser (Dec 31): it went
+ * to "Create your account" on the website, which said neither who invited
+ * them nor that there is an app. The App Store passes nothing on to the app,
+ * so the name to type at "Who invited you?" is here, with Copy.
+ */
+export function InvitedOnIphone({ handle, onWebsite }: { handle: string; onWebsite: () => void }) {
+  const styles = useThemedStyles(styleDefinitions);
+  const [copied, setCopied] = useState(false);
+  const get = () => { noteAppTap(); void Linking.openURL(appStoreUrl()); };
+  const copy = async () => { if (await copyLink(handle)) { haptics.tap(); setCopied(true); } };
+  return (
+    <ScrollView style={styles.page} contentContainerStyle={styles.fill}>
+      <Image source={{ uri: '/waitlist/invite.jpg' }} style={styles.photo} accessibilityIgnoresInvertColors accessibilityLabel="Two players shaking hands on court" />
+      <View style={styles.words}>
+        <Text style={styles.title}>Get CourtSide to play with @{handle}</Text>
+        <View style={styles.code}>
+          <View style={styles.codeWords}>
+            <Text style={styles.codeAsk}>When it asks who invited you</Text>
+            <Text style={styles.codeName} selectable>{handle}</Text>
+          </View>
+          <Press accessibilityRole="button" accessibilityLabel={`Copy ${handle}`} onPress={() => void copy()} style={styles.copy}>
+            <Text style={styles.copyText}>{copied ? 'Copied' : 'Copy'}</Text>
+          </Press>
+        </View>
+        <Press accessibilityRole="link" accessibilityLabel="Get the iPhone app" onPress={get} style={styles.primary}>
+          <Text style={styles.primaryText}>Get the iPhone app</Text>
+        </Press>
+        <Press accessibilityRole="link" accessibilityLabel="Use the website instead" onPress={onWebsite} style={styles.quiet}>
+          <Text style={styles.quietText}>Use the website instead</Text>
+        </Press>
+      </View>
+    </ScrollView>
+  );
+}
+
+const styleDefinitions = StyleSheet.create({
+  page: { flex: 1, backgroundColor: colors.bg },
+  fill: { flexGrow: 1 },
+  photo: { width: '100%', flexGrow: 1, minHeight: 220 },
+  words: { padding: spacing.xl, paddingBottom: spacing.lg },
+  title: { ...typography.title, color: colors.text },
+  code: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.lg, marginBottom: spacing.md, padding: spacing.md, paddingLeft: spacing.lg, borderRadius: radius.md, backgroundColor: colors.surfaceAlt },
+  codeWords: { flex: 1, minWidth: 0 },
+  codeAsk: { ...typography.small, color: colors.textMuted },
+  codeName: { ...typography.heading, color: colors.text, marginTop: 2 },
+  copy: { minHeight: 44, minWidth: 64, alignItems: 'center', justifyContent: 'center' },
+  copyText: { ...typography.bodyStrong, color: colors.text },
+  primary: { height: 48, borderRadius: buttonShape.radius, ...buttonShape.curve, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.text },
+  primaryText: { ...typography.bodyStrong, color: colors.bg },
+  quiet: { minHeight: 44, marginTop: spacing.xs, alignItems: 'center', justifyContent: 'center' },
+  quietText: { ...typography.bodyStrong, color: colors.textMuted },
+});

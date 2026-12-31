@@ -1,9 +1,11 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { CourtSpinner } from '@/components/CourtSpinner';
-import { rememberReferrer, takeInviteCourt } from '@/features/invite/referral';
+import { handleFromText, rememberReferrer, takeInviteCourt } from '@/features/invite/referral';
+import { InvitedOnIphone } from '@/features/invite/InvitedOnIphone';
+import { isAppleMobileBrowser } from '@/lib/browserDevice';
 import { courtHref } from '@/features/players/courtLink';
 import { useApp } from '@/store/AppContext';
 import { colors } from '@/theme';
@@ -18,6 +20,8 @@ import { colors } from '@/theme';
 export default function Join() {
   const { ref, court, name, lat, lng } = useLocalSearchParams<{ ref?: string; court?: string; name?: string; lat?: string; lng?: string }>();
   const { currentUserId, authResolved, actions } = useApp();
+  // On an iPhone with no account yet: the page that offers the iPhone app, and says whose link this was.
+  const [ask, setAsk] = useState(false);
   useEffect(() => {
     // A saved login is still being read: wait for it, or a signed-in visitor
     // is sent to "Create your account" for a moment, then bounced home, and
@@ -34,9 +38,11 @@ export default function Join() {
         const there = await takeInviteCourt();
         if (there) router.replace(courtHref(there)); else router.replace('/');
       }
+      else if (ref && isAppleMobileBrowser()) setAsk(true);
       else router.replace({ pathname: '/sign-in', params: { mode: 'create' } });
     })();
     return () => { live = false; };
   }, [ref, court, name, lat, lng, currentUserId, authResolved, actions]);
+  if (ask) return <InvitedOnIphone handle={handleFromText(String(ref))} onWebsite={() => router.replace({ pathname: '/sign-in', params: { mode: 'create' } })} />;
   return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg }}><CourtSpinner size={32} /></View>;
 }
