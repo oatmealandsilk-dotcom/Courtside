@@ -120,8 +120,11 @@ export interface PlayerProfile {
   ratingVerified?: boolean;
   /** Your own open rating check, laid on from your own row as the app loads. Never anyone else's, never saved. */
   ratingClaim?: RatingClaim;
-  /** Your own rating an admin approved, when it is above the line: going back to it needs no new link. Never saved. */
-  ratingApproved?: { skillSystem: SkillSystem; rating: number };
+  /**
+   * Your own rating an admin approved, when it is above the line: going back to it needs no new link. `link`: the page on
+   * file with it, which a new number on the same scale is checked by. Never saved.
+   */
+  ratingApproved?: { skillSystem: SkillSystem; rating: number; link?: string };
   /**
    * A UTR or USTA profile link, sent once with the save that needs it. The server files it for an admin and never
    * keeps it on the profile; the app never keeps it here either.
@@ -491,6 +494,8 @@ export interface PlayerStats {
   sessionsLogged: number;
   matchesPlayed: number;
   matchesWon: number;
+  /** A match logged with no result, or stopped short, is played but neither won nor lost. Left out where every match has a result (the demo's players). */
+  matchesLost?: number;
   hoursOnCourt: number;
   currentStreakDays: number;
   longestStreakDays: number;
@@ -612,8 +617,12 @@ export interface SessionDetail {
   day?: string;
 }
 
-/** scale ≥ 1; x and y are the picture's centre offset as fractions of the frame's width and height. */
-export interface MediaCrop { scale: number; x: number; y: number }
+/**
+ * scale ≥ 1; x and y are the picture's centre offset as fractions of the frame's width and height. `aspect`: the clip's own
+ * width over its height, and `frame`: the frame's, so every place can lay the whole clip out from the crop alone (lib/crop's clipIn).
+ * One saved before Dec 30 has no `aspect`, and its `frame` is worked out as it is read (cropFrame).
+ */
+export interface MediaCrop { scale: number; x: number; y: number; aspect?: number; frame?: number }
 
 export interface Post {
   id: ID;
@@ -647,7 +656,7 @@ export interface Post {
    * immediately play"). Unset: the cover is that frame. Read it through features/feed/startPicture, never on its own.
    */
   firstFrameUrl?: string;
-  /** How the clip was shot. Landscape plays letterboxed so nothing is cropped. */
+  /** How the clip was shot. Landscape plays letterboxed so nothing is cropped; an upright video given the wide frame shows what that frame kept (ClipPlayback). */
   orientation?: 'portrait' | 'landscape';
   /** A trim, in seconds, honoured at playback rather than cut into the file. */
   trimStart?: number;
@@ -782,10 +791,43 @@ export interface PracticeGroup {
   /** Weeks in a row, this one included once everyone has done their days. */
   streak: number;
   thisWeekMade: boolean;
-  /** Last week isn't done, but can still be logged until tonight. */
+  /** Last week isn't done, but can still be logged until the server closes it. */
   lastWeekOpen: boolean;
   /** You first. */
   rows: PracticeGroupRow[];
+}
+
+/** Which days someone in a practice group has said they will play (migration 306), 1 for Monday to 7 for Sunday. Null: not said. */
+export interface PracticePlanRow { id: ID; now: number[] | null; next: number[] | null; /** Whether last week counted for them. */ last?: boolean }
+
+/** A group's plans, read for the week of `week` (its Monday) and the one after. */
+export interface PracticePlans { groupId: ID; week: string; /** You first. */ rows: PracticePlanRow[] }
+
+/**
+ * Your practice group's number (migration 272): the hours its people have played between them, in weeks. One total
+ * for each week, only of the people who said yes.
+ */
+export interface GroupHours {
+  groupId: ID;
+  /** Whether your own hours are in it. */
+  on: boolean;
+  /** Whether this group's phone alerts reach you. */
+  alerts: boolean;
+  /** Whether there is a number to show you: not while it is one other person's alone, nor with someone you are blocked with in it. */
+  shown: boolean;
+  /** How many people's hours are in it. */
+  people: number;
+  /** The Monday your own hours count from. */
+  countsFrom: string;
+  /** The Monday these eight weeks began. */
+  start: string;
+  /** Minutes in each week since then, this one last; empty when not shown. */
+  weeks: number[];
+  /** The eight weeks before, to beat; null when nothing was played in them. */
+  before: number[] | null;
+  /** The most minutes in a week, and the most days, each person's own counted. */
+  bestWeek: { week: string; n: number } | null;
+  mostDays: { week: string; n: number } | null;
 }
 
 /** What a group's invite link shows before you are in it. */
@@ -1363,8 +1405,12 @@ export interface ChatPhoto {
  * plain sentence too, for app builds older than this.
  */
 export interface ChatEvent {
-  /** 'called-off': the poster called the hit off (migration 151); the line is theirs, and `hitId` says which hit. 'hit-changed': the poster changed when, where or what it is (migration 276); `title` says how it is now. */
-  type: 'created' | 'added' | 'removed' | 'left' | 'renamed' | 'photo' | 'admin' | 'joined' | 'called-off' | 'hit-changed';
+  /**
+   * 'called-off': the poster called the hit off (migration 151); the line is theirs, and `hitId` says which hit.
+   * 'hit-changed': the poster changed when, where or what it is (migration 276); `title` says how it is now.
+   * 'joined-chat': someone in the group joined its chat (migration 273); with `on`, they started it.
+   */
+  type: 'joined-chat' | 'created' | 'added' | 'removed' | 'left' | 'renamed' | 'photo' | 'admin' | 'joined' | 'called-off' | 'hit-changed';
   /** Who it was done to: the people added or removed, or made an admin. */
   targetIds?: ID[];
   /** 'called-off': the hit that was called off, so its alert can open this chat. */
@@ -1400,8 +1446,8 @@ export interface Message {
    * and how many courts stand there when the list knew it.
    */
   place?: { id?: string; name: string; lat: number; lng: number; count?: number };
-  /** Set when kind is 'voice': the recording and how long it runs. */
-  audio?: { url: string; ms: number };
+  /** Set when kind is 'voice': the recording, how long it runs, and how loud it is along the way (features/voice/levels; migration 274). */
+  audio?: { url: string; ms: number; levels?: string };
   /** Set when kind is 'photo': the pictures, in the order they were picked. The words (`body`) are the caption, if any. */
   photos?: ChatPhoto[];
   /**
@@ -1428,6 +1474,8 @@ export interface Conversation {
   /** A group chat, which may have a name; without one it is called by its members. */
   isGroup?: boolean;
   title?: string;
+  /** The group (its page, /g/<id>) this is the chat of (migration 273): its name, picture and people are the group's. Missing on any other chat. */
+  feedGroupId?: ID;
   /** Who started the group. */
   createdBy?: ID;
   /** A group's admins: they can remove people and make others admins (migration 54). Missing on a database without it. */
@@ -1452,6 +1500,8 @@ export interface Conversation {
    * Nothing changes for anyone else. Only you can see it.
    */
   hiddenAt?: string;
+  /** A hit's own chat: when that hit is, and whether it was called off (features/hits/pastHits). Missing on any other chat. */
+  hits?: { startsAt: string; cancelled?: boolean; place?: HitRequest['place'] }[];
   messageIds: ID[];
   updatedAt: string;
   /** Messages from other people the current user has not opened (event lines never count). */
@@ -1589,6 +1639,12 @@ export type NotificationKind =
    */
   | 'weekly-recap'
   /**
+   * Your practice group's last week (migration 275): Tuesdays from 8am your time. Actor is you; the target is the group
+   * (target kind 'group'); the preview is the whole line: "5 weeks in a row", "Everyone kept their promise", or, when
+   * someone missed, "9 times on court. A new streak starts now." Never who missed.
+   */
+  | 'group-recap'
+  /**
    * Someone in a group invited you to it (migration 181): "Mira invited you
    * to Silver Lake sunrise". Target is the group (target kind 'group'); the
    * preview is its name. Join / Not now on the row while the invite is open.
@@ -1694,7 +1750,7 @@ export interface LastSeen {
    * Since migration 189 nobody else ever comes back. Absent for yourself.
    */
   mutual?: boolean;
-  /** Your own row only (migration 189): when your check-in ends (until 10pm, or 2 hours late in the day). */
+  /** When this check-in ends (until 10pm, or 2 hours late in the day): yours as the server says it (migration 189), a friend's when known (friendUp's withFriendEnd). */
   until?: string;
   /** Playing at their court (place 'court') until then, as they chose it ("here till 6:30pm", migration 204). */
   hereUntil?: string;
@@ -2104,6 +2160,8 @@ export interface HitRequest {
   format: 'singles' | 'doubles' | 'hit';
   /** How many people the poster is looking for. */
   spots: number;
+  /** What the poster calls it ("Open doubles", "Point play"; migration 281): it leads the card, its time beside it. Left out: the time leads. */
+  title?: string;
   note?: string;
   /** The group chat the joiners land in, once someone has joined. */
   conversationId?: ID;
@@ -2133,13 +2191,21 @@ export interface HitRequest {
   savedFor?: number;
   /** Spots were saved on it once and no longer are. Only once per hit (save_hit_spots), so it takes no more invites. */
   savedBefore?: boolean;
-  /** Only the people in one group can join it (migration 280; made on the website). Which group is not known here. */
-  groupOnly?: boolean;
   /** The people in the poster's groups (Groups, migration 67) see it too. */
   includeGroups?: boolean;
   /** Who was invited. The poster has the whole list; an invited player only themselves. */
   invitedIds?: ID[];
+  /** It comes round every 1, 7 or 14 days (migration 277): once it has been played, the server posts the next. Left out: just once. */
+  repeats?: 1 | 7 | 14;
+  /** Everyone sees it, only this group can join it (migration 280). Left out: anyone can. */
+  forGroup?: HitGroup;
 }
+
+/**
+ * The group a hit is for, as far as you may know it: a group kept out of Find groups has no id or name here for someone
+ * outside it. `member`: whether you are in it; left out when that could not be read.
+ */
+export interface HitGroup { id?: ID; name?: string; look?: GroupLook; member?: boolean; requested?: boolean }
 
 /** Who sees a hit first: 'everyone' is the same as leaving it out. */
 export type HitAudience = 'everyone' | 'save_spot' | 'invite_first' | 'invite_only';
@@ -2153,7 +2219,7 @@ export type ShareKind = 'post' | 'profile' | 'hit-request' | 'question' | 'court
 export interface SharePerson { id: ID; name: string; handle: string; avatarUrl?: string; location?: string; isCoach?: boolean }
 
 /** One post as a small picture tile on a shared profile or court. */
-export interface ShareTile { id: ID; kind: PostKind; body?: string; imageUrl?: string; thumbnailUrl?: string }
+export interface ShareTile { id: ID; kind: PostKind; body?: string; imageUrl?: string; thumbnailUrl?: string; orientation?: 'portrait' | 'landscape'; /** A clip's, once the server sends it. */ crop?: MediaCrop }
 
 /**
  * The read-only look a shared link gives someone with no account
@@ -2169,6 +2235,8 @@ export interface SharePreview {
   post?: {
     id: ID; kind: PostKind; body: string; createdAt: string;
     imageUrl?: string; videoUrl?: string; thumbnailUrl?: string; orientation?: 'portrait' | 'landscape';
+    /** How its clip was cut in the editor, once the server sends it. */
+    crop?: MediaCrop;
     /** Demo posts carry a court card instead of a picture. */
     mediaLabel?: string;
     likes: number; comments: number; courtName?: string; courtId?: string; location?: string;
@@ -2184,7 +2252,11 @@ export interface SharePreview {
   };
   hit?: {
     id: ID; startsAt: string; format: HitRequest['format']; spots: number; spotsLeft: number;
-    levelMin?: number; levelMax?: number; note?: string; place: { id?: string; name: string; lat?: number; lng?: number };
+    /** None left, and this many of them only saved for someone invited (migration 287). */
+    spotsSaved?: number;
+    /** Only the people in its group can join (migration 280). Which group is never said here. */
+    groupOnly?: boolean;
+    levelMin?: number; levelMax?: number; title?: string; note?: string; place: { id?: string; name: string; lat?: number; lng?: number };
   };
   question?: { id: ID; title: string; body: string; createdAt: string; answers: number };
   court?: { name?: string; openHits: number; posts: number; players: number; recent: ShareTile[] };

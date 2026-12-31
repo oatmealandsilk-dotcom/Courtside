@@ -8,8 +8,11 @@ import { isSupabaseConfigured } from '@/lib/supabase';
  * its likes, comments and date stay; only the media changes. The store's setPostMedia sends what was picked here first.
  */
 export type PostMediaChange =
-  /** The post's photos in order, the cover first, each online already or picked on this device. None: no media at all. */
-  | { kind: 'photos'; photos: { uri: string; orientation?: 'portrait' | 'landscape' }[] }
+  /**
+   * The post's photos in order, the cover first, each online already or picked on this device. None: no media at all.
+   * A page of a carousel that is a video: its still as `uri`, and the video itself, so it stays a video wherever it goes.
+   */
+  | { kind: 'photos'; photos: { uri: string; video?: string; orientation?: 'portrait' | 'landscape' }[] }
   /** A clip in their place, with what the editor decided (MediaEditor): its trim, sound, speed, crop and cover. */
   | {
     kind: 'clip';
@@ -28,7 +31,7 @@ export type PostMediaChange =
   };
 
 /** Every part of a post that is its media. */
-export type PostMediaFields = Pick<Post, 'kind' | 'imageUrl' | 'imageUrls' | 'videoUrl' | 'thumbnailUrl' | 'firstFrameUrl' | 'orientation' | 'mediaLabel' | 'trimStart' | 'trimEnd' | 'crop' | 'muted' | 'speed' | 'volume'>;
+export type PostMediaFields = Pick<Post, 'kind' | 'imageUrl' | 'imageUrls' | 'slideVideos' | 'videoUrl' | 'thumbnailUrl' | 'firstFrameUrl' | 'orientation' | 'mediaLabel' | 'trimStart' | 'trimEnd' | 'crop' | 'muted' | 'speed' | 'volume'>;
 
 /**
  * What the post's media become: every field set or cleared, so nothing of the old photo or clip is left behind. A post
@@ -37,7 +40,7 @@ export type PostMediaFields = Pick<Post, 'kind' | 'imageUrl' | 'imageUrls' | 'vi
 export function mediaFields(post: Pick<Post, 'kind'>, change: PostMediaChange): PostMediaFields {
   const none: PostMediaFields = {
     kind: post.kind === 'clip' ? 'note' : post.kind,
-    imageUrl: undefined, imageUrls: undefined, videoUrl: undefined, thumbnailUrl: undefined, firstFrameUrl: undefined,
+    imageUrl: undefined, imageUrls: undefined, slideVideos: undefined, videoUrl: undefined, thumbnailUrl: undefined, firstFrameUrl: undefined,
     orientation: undefined, mediaLabel: undefined, trimStart: undefined, trimEnd: undefined, crop: undefined,
     muted: undefined, speed: undefined, volume: undefined,
   };
@@ -61,17 +64,25 @@ export function mediaFields(post: Pick<Post, 'kind'>, change: PostMediaChange): 
   const photos = change.photos.slice(0, CAROUSEL_MAX);
   const cover = photos[0];
   if (!cover) return none;
+  // One video left of a carousel: that clip on its own, whole, its still its cover (as the New post page makes one).
+  if (photos.length === 1 && cover.video) return { ...none, kind: post.kind, videoUrl: cover.video, thumbnailUrl: cover.uri, orientation: cover.orientation };
+  const videos = photos.length > 1 && photos.some((p) => p.video);
   return {
     ...none,
     imageUrl: cover.uri,
     imageUrls: photos.length > 1 ? photos.map((p) => p.uri) : undefined,
+    slideVideos: videos ? photos.map((p) => p.video ?? '') : undefined,
     thumbnailUrl: cover.uri,
-    orientation: cover.orientation,
+    // Photos and videos together are always upright, as the New post page posts them.
+    orientation: videos ? 'portrait' : cover.orientation,
   };
 }
 
 /** Whether a post shows a photo or clip (the demo's drawn court cards count: ActivitiesList's hasPicture). */
 export const hasMedia = (p: Post) => !!(p.imageUrl || p.imageUrls?.length || p.videoUrl || p.thumbnailUrl) || (!isSupabaseConfigured && !!p.mediaLabel);
+
+/** Whether a post has anything besides its photos or clip: its words, its session or its match. The New post page never posts one with nothing on it, so none is left that way. */
+export const hasMoreThanMedia = (p: Pick<Post, 'body' | 'session' | 'match'>) => !!(p.body.trim() || p.session || p.match);
 
 /** Kinds a photo can be added to: never a gear or milestone card. */
 const TAKES_PHOTOS = new Set<Post['kind']>(['note', 'session', 'match', 'clip']);

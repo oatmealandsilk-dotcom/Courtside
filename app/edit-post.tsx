@@ -1,9 +1,10 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { Press } from '@/components/Press';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { DragSheet } from '@/components/DragSheet';
 import { FormRow } from '@/components/FormRow';
@@ -18,14 +19,18 @@ import { notKnownAdult } from '@/features/players/age';
 import { openPlacePicker } from '@/features/places/picker';
 import { TagPlayers } from '@/components/TagPlayers';
 import { EditPhotos } from '@/features/posts/EditPhotos';
+import { clearUnsavedEdit, peekUnsavedEdit } from '@/features/posts/unsavedEdit';
+import { hasMedia, hasMoreThanMedia } from '@/features/posts/postMedia';
+import { refusedAsTyped } from '@/features/hiddenWords/refusedAsTyped';
 import { Button, EmptyState, Field, Toggle } from '@/components/ui';
 import { canBeFeatured } from '@/features/compose/featuring';
+import { confirm } from '@/lib/confirm';
 import * as haptics from '@/lib/haptics';
 import { KeyboardScrollContext, useFormKeyboard } from '@/lib/keyboardScroll';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { colors, spacing, typography } from '@/theme';
-import { goBack } from '@/lib/goBack';
+import { goBack, pageInFront, useOnceInFront, useTabLeave } from '@/lib/goBack';
 import { webHitArea } from '@/lib/webHitArea';
 
 /**
@@ -45,15 +50,20 @@ export default function EditPost() {
   const post = isQuestion ? undefined : posts.find((p) => p.id === id);
   const question = isQuestion ? questions.find((q) => q.id === id) : undefined;
   const mine = (post?.authorId ?? question?.authorId) === currentUserId;
+  // An edit of it that didn't save: the boxes open with what was typed then, not with the old words.
+  const [kept] = useState(() => peekUnsavedEdit(id));
+  useEffect(() => clearUnsavedEdit(id), [id]);
+  const fromPost = post && { ...post, ...kept };
+  const fromQuestion = question && { ...question, ...kept };
 
   // A session post made with a title (Dec 9): its title and its description, each in its own box (postTitle).
   const titled = !!post && editsAsTitle(post);
-  const [body, setBody] = useState((post && titled ? postWords(post).description : post?.body) ?? question?.body ?? '');
-  const [postTitle, setPostTitle] = useState(post && titled ? postWords(post).title ?? '' : '');
-  const [title, setTitle] = useState(question?.title ?? '');
-  const [tagged, setTagged] = useState<string[]>(post?.taggedUserIds ?? []);
-  const [location, setLocation] = useState(post?.location ?? '');
-  const [court, setCourt] = useState<TaggedCourt | null>(post?.court ?? null);
+  const [body, setBody] = useState((fromPost && titled ? postWords(fromPost).description : fromPost?.body) ?? fromQuestion?.body ?? '');
+  const [postTitle, setPostTitle] = useState(fromPost && titled ? postWords(fromPost).title ?? '' : '');
+  const [title, setTitle] = useState(fromQuestion?.title ?? '');
+  const [tagged, setTagged] = useState<string[]>(fromPost?.taggedUserIds ?? []);
+  const [location, setLocation] = useState(fromPost?.location ?? '');
+  const [court, setCourt] = useState<TaggedCourt | null>(fromPost?.court ?? null);
   const [feature, setFeature] = useState(post ? post.featureOk !== false : true);
   // A court goes on a post only for someone known to be an adult (owner
   // decision 7), and never on a group-only post (the server keeps those off
@@ -63,6 +73,8 @@ export default function EditPost() {
   // the server clears it too, migration 191): a place says where a minor plays.
   const placeOk = !!currentUser && !notKnownAdult(currentUser);
   const pickPlace = (typed: string) => openPlacePicker((value, picked) => { setLocation(value); setCourt(courtOk ? picked ?? null : null); }, typed);
+  // A page opened from it is in front: the Tab key and Escape are that page's then.
+  const focused = useIsFocused();
   const [closeSignal, setCloseSignal] = useState(0);
   // Opened before the post had loaded (a reload, a link): the fields fill in
   // once, when it arrives, and Save stays off until then, so saving can
@@ -81,7 +93,7 @@ export default function EditPost() {
   }, [filled, post, question]);
 
   // Not here yet (a link, a reload): asked for once the app is up; until the answer, a spinner, never "not yours".
-  const [looked, setLooked] = useState<'gone' | 'failed' | null>(null);
+  const [looked, setLooked] = useState<'gone' | 'failed' | null>(id ? null : 'gone');
   const here = !!(post || question);
   useEffect(() => {
     if (!ready || here || looked || !id) return undefined;
@@ -149,40 +161,74 @@ export default function EditPost() {
       || (!!health && available.length > 0 && !sameShare(chosenShare(health, available), postShare(post.session)))
       || (featurable && feature !== (post.featureOk !== false))
     );
-  const canSave = filled && mine && dirty && (isQuestion ? title.trim().length >= 3 : true);
+  // Its words taken away with no picture, session or match on it: nothing would be left, so Save waits for some.
+  const emptied = !!post && !!startBody && !hasMedia(post) && !hasMoreThanMedia({ ...post, body: postBody });
+  const canSave = filled && mine && dirty && (isQuestion ? title.trim().length >= 3 : !emptied);
   // A quick second tap on Save would ask twice.
   const [checking, setChecking] = useState(false);
+  // The boxes once the words have been looked at, not as they were at the tap: a typo put right meanwhile was dropped (sweep Dec 29).
+  const boxes = useRef({ words: [] as string[], can: false, write: () => {} });
+  boxes.current = {
+    words: isQuestion ? [title, body] : [postBody, location],
+    can: filled && mine && (isQuestion ? title.trim().length >= 3 : !emptied),
+    write: () => {
+      if (post) actions.editPost(post.id, { body: postBody, taggedUserIds: tagged, location: placeOk ? location : '', court: courtOk ? court : null, ...(health && available.length ? { share: chosenShare(health, available) } : {}), ...(featurable ? { featureOk: feature } : {}) });
+      if (question) actions.editQuestion(question.id, { title: title.trim(), body: body.trim() });
+    },
+  };
+  // The place picker opened over it while the words were being looked at: this Save waits for what is picked there, and goes
+  // with it. It closed the picker in its place, and the place was lost (sweep Dec 30).
+  const saveOnceBack = useOnceInFront(() => save());
+  // Saved: the sheet is on its way out, and a double tap's second one saves nothing again.
+  const saved = useRef(false);
   const save = () => {
-    if (!canSave || checking) return;
+    if (!canSave || checking || saved.current) return;
     setChecking(true);
     // Words CourtSide refuses (migration 117) are said here, and the sheet
     // stays open with what you wrote, to change and save again.
-    void actions.wordsRefused(isQuestion ? [title, body] : [postBody, location]).then((refused) => {
+    void refusedAsTyped(actions.wordsRefused, () => boxes.current.words).then((refused) => {
       setChecking(false);
+      if (pageInFront()?.path === '/pick-location') { saveOnceBack(); return; }
       if (refused) {
         haptics.reject();
         showToast({ title: 'Not saved', body: 'It has words that break CourtSide’s rules. Change them and save again.', icon: 'alert-circle-outline', long: true });
         return;
       }
-      if (post) actions.editPost(post.id, { body: postBody, taggedUserIds: tagged, location: placeOk ? location : '', court: courtOk ? court : null, ...(health && available.length ? { share: chosenShare(health, available) } : {}), ...(featurable ? { featureOk: feature } : {}) });
-      if (question) actions.editQuestion(question.id, { title: title.trim(), body: body.trim() });
+      // Emptied meanwhile: it stays open, with Save greyed.
+      if (!boxes.current.can) return;
+      saved.current = true;
+      boxes.current.write();
       setCloseSignal((n) => n + 1);
     });
   };
 
+  // Closing with something changed (the ×, a drag down, a tap outside, Escape, Android's Back) asks first, as a group's page does.
+  const dismiss = () => setCloseSignal((n) => n + 1);
+  const mayClose = (then: () => void = dismiss): boolean => {
+    if (checking) return false;
+    if (closeSignal || !filled || !mine || !dirty) return true;
+    confirm({ title: 'Discard your changes?', message: `Your changes to this ${isQuestion ? 'thread' : post?.kind === 'clip' ? 'clip' : 'post'} won’t be saved.`, confirmLabel: 'Discard', cancelLabel: 'Keep editing', destructive: true, onConfirm: then });
+    return false;
+  };
+  const guard = useRef(mayClose);
+  guard.current = mayClose;
+  // A click on a tab in the side menu (a computer) asks the same, and Discard goes on to that tab (useTabLeave).
+  useTabLeave((go) => !guard.current(go));
+
   return (
-    <DragSheet fitContent
+    <DragSheet fitContent active={focused}
       closeSignal={closeSignal}
+      beforeClose={() => guard.current()}
       onDismissed={() => goBack()}
       peekFraction={0.72}
-      contentHeight={contentH || undefined}
+      waitForFit contentHeight={contentH || undefined}
       header={
         <View style={styles.headerRow}>
-          <Text style={styles.heading}>{isQuestion ? 'Edit thread' : post?.kind === 'clip' ? 'Edit clip' : 'Edit post'}</Text>
+          <Text accessibilityRole="header" style={styles.heading}>{isQuestion ? 'Edit thread' : post?.kind === 'clip' ? 'Edit clip' : 'Edit post'}</Text>
           {/* 44 to a finger: the slop on an iPhone, padding taken back by margins on the website (it ignores hitSlop). */}
-          <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={11} onPress={() => setCloseSignal((n) => n + 1)} style={webHitArea(11)}>
+          <Press reach={false} accessibilityRole="button" accessibilityLabel="Close" hitSlop={11} onPress={() => { if (guard.current()) dismiss(); }} style={webHitArea(11)}>
             <Ionicons name="close" size={22} color={colors.textMuted} />
-          </Pressable>
+          </Press>
         </View>
       }
     >
@@ -193,7 +239,12 @@ export default function EditPost() {
             ? (
               <EmptyState icon="cloud-offline-outline" title={isQuestion ? 'Couldn’t load this thread' : 'Couldn’t load this post'} body="Check your connection and try again." action={{ label: 'Try again', onPress: () => setLooked(null) }} />
             ) : looked
-            ? <Text style={styles.note}>{isQuestion ? 'This thread isn’t available.' : 'This post isn’t available.'} It may have been deleted.</Text>
+            ? (
+              <>
+                <Text style={styles.note}>{isQuestion ? 'This thread isn’t available.' : 'This post isn’t available.'} It may have been deleted.</Text>
+                <Button label="Close" full onPress={() => setCloseSignal((n) => n + 1)} />
+              </>
+            )
             : <View style={styles.wait}><CourtSpinner size={26} /></View>
         ) : !mine ? (
           <Text style={styles.note}>Only the person who posted this can change it.</Text>
@@ -224,7 +275,7 @@ export default function EditPost() {
                 accessibilityRole="switch"
                 accessibilityState={{ checked: feature }}
                 accessibilityLabel="Let CourtSide feature this on its Instagram"
-                onPress={() => setFeature((on) => !on)}
+                onPress={() => { (feature ? haptics.untap : haptics.tap)(); setFeature((on) => !on); }}
                 // The row is the switch: the toggle only shows its state, so one tap flips it once.
                 accessory={<View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><Toggle value={feature} onChange={setFeature} /></View>}
               />
@@ -234,7 +285,7 @@ export default function EditPost() {
         {filled && mine ? (
           <>
             <Button label="Save" onPress={save} disabled={!canSave} loading={checking} full />
-            <Text style={styles.note}>It will say “Edited” next to the date.</Text>
+            <Text style={styles.note}>{emptied ? 'Write something to save it.' : 'It will say “Edited” next to the date.'}</Text>
           </>
         ) : null}
       </ScrollView>

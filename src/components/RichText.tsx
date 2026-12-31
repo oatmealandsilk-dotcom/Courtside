@@ -1,10 +1,12 @@
 import { useTheme } from '@/theme/ThemeProvider';
 import React, { useMemo, useState } from 'react';
-import { Text, type StyleProp, type TextProps, type TextStyle } from 'react-native';
+import { Platform, Text, type StyleProp, type TextProps, type TextStyle } from 'react-native';
 import { router } from 'expo-router';
 
 import { useMyId, useUsers } from '@/store/AppContext';
-import { domainOf, openLink, splitLinks } from '@/lib/links';
+import { byHandle } from '@/store/byId';
+import { domainOf, openLink, pageInApp, splitLinks } from '@/lib/links';
+import { nameMayStart } from '@/lib/mentions';
 import { colors, font } from '@/theme';
 import { openPlayer } from '@/features/navigation/openPlayer';
 import { TextScale } from '@/theme/textScale';
@@ -53,7 +55,8 @@ export function RichText({ children, mentionStyle, hashtagStyle, links, after, m
       if (part.startsWith('#')) {
         return <Text key={`${key}-${i}-${part}`} accessibilityRole="link" style={hashtagStyle} maxFontSizeMultiplier={maxFontSizeMultiplier} suppressHighlighting onPress={(event) => { event.stopPropagation(); router.push({ pathname: '/search', params: { q: part } }); }}>{part}</Text>;
       }
-      const user = users.find((u) => u.handle.toLowerCase() === part.slice(1).toLowerCase());
+      // What stands right before it: the plain words, or the name or tag it follows with nothing between.
+      const user = nameMayStart(parts[i - 1] || parts[i - 2] || '') ? byHandle(users).get(part.slice(1).toLowerCase()) : undefined;
       if (!user) return part;
       return <Mention key={`${key}-${i}-${part}`} label={part} name={user.name} mentionStyle={mentionStyle} cap={maxFontSizeMultiplier} onPress={() => openPlayer(user.id, currentUserId)} />;
     });
@@ -114,7 +117,7 @@ function LinkSpan({ label, url, look, cap }: { label: string; url: string; look:
     <Text
       accessibilityRole="link"
       accessibilityLabel={`Link: ${domainOf(url)}`}
-      accessibilityHint="Opens in the browser"
+      accessibilityHint={Platform.OS !== 'web' && pageInApp(url) ? undefined : 'Opens in the browser'}
       maxFontSizeMultiplier={cap}
       style={[{ color: colors.link, ...font('500') }, look.style, down && { textDecorationLine: 'underline', opacity: 0.7 }]}
       suppressHighlighting

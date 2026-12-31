@@ -1,13 +1,14 @@
 import { PRESS_DIM } from '@/theme/press';
+import { Press } from '@/components/Press';
 import { plainList } from '@/components/plain/settingsCard';
 import React, { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { SwipePressable } from '@/components/SwipePressable';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import type { FeedGroupInvite, ID } from '@/data/types';
-import { FoldList } from '@/components/ui/Fold';
+import { Fold, FoldList } from '@/components/ui/Fold';
 import { WebHitLayer } from '@/components/WebHitLayer';
 import { GroupTile } from '@/features/groups/GroupTile';
 import { popUp } from '@/features/notifications/whereTo';
@@ -36,7 +37,7 @@ const LESS_AI = LESS_AI_LOOK || PLAIN;
  * in); only someone an admin took out, invited by a member who isn't an
  * admin, is asked about to the admins instead; Not now clears it and tells nobody. Already in 3
  * groups, Join is dimmed from the start (as Create a group is) and the cap
- * is said under each row, with a way to your groups; Not now still works. Tapping the
+ * is said once under them, with a way to your groups; Not now still works. Tapping the
  * group opens its page, where the same Join waits. Nothing at all when there
  * are no invites.
  */
@@ -49,7 +50,7 @@ export function inviterName(inv: FeedGroupInvite, users: { id: ID; name: string 
 /** Manage's reach: a 16pt word to 44pt, sideways no further than before. */
 const MANAGE_SLOP = { top: 14, bottom: 14, left: 8, right: 8 } as const;
 
-/** Under an invite when you're already in the most groups anyone can be in. */
+/** Under the invites when you're already in the most groups anyone can be in. */
 export const INVITE_FULL = `You’re in ${MAX_GROUPS} groups, the most anyone can be in. Leave one to join another.`;
 
 /** What a finished Join says, as a toast. `id`: a tap on it opens the group (none from the group's own page, where you already are). */
@@ -82,14 +83,32 @@ export function GroupInvitesSection({ onOpen, hideManage = false, invites }: {
 
   const answer = async (inv: FeedGroupInvite, accept: boolean) => {
     if (answering) return;
-    setAnswering({ id: inv.groupId, accept });
+    // Not now is done on the tap; only Join waits for the server's word (is there room in your 3, may you be in it).
+    if (accept) setAnswering({ id: inv.groupId, accept });
     setProblem(null);
     const out = await actions.answerFeedGroupInvite(inv.groupId, accept);
-    setAnswering(null);
+    // In: its row folds away as it is, never offering Join again for that moment.
+    if (accept && out.ok) setTimeout(() => setAnswering((now) => (now?.id === inv.groupId ? null : now)), 400);
+    else if (accept) setAnswering(null);
     if (out.ok) { toastForJoin(out.outcome, inv.name, inv.groupId); return; }
     if (out.word === 'not_found') { showToast({ title: out.error, icon: 'alert-circle-outline' }); return; }
     setProblem({ id: inv.groupId, text: out.error, full: out.word === 'group_limit' });
   };
+
+  // Why a Join can't be: under its own row, or under them all when it is the cap.
+  const note = (text: string, manage: boolean, style?: object) => (
+    <View style={[styles.problem, style]} accessibilityLiveRegion="polite">
+      <Ionicons name="information-circle-outline" size={16} color={colors.textMuted} />
+      <Text style={styles.problemText}>{text}</Text>
+      {/* Not on the Groups page itself, where it opened a second Groups page over the first (sweep Dec 15). */}
+      {manage && !hideManage ? (
+        <Press reach={false} accessibilityRole="link" accessibilityLabel="Manage your groups" hitSlop={MANAGE_SLOP} onPress={() => open('/groups')}>
+          <WebHitLayer slop={MANAGE_SLOP} />
+          <Text style={styles.link}>Manage</Text>
+        </Press>
+      ) : null}
+    </View>
+  );
 
   return (
     <View style={styles.part}>
@@ -100,15 +119,15 @@ export function GroupInvitesSection({ onOpen, hideManage = false, invites }: {
           const who = inviterName(inv, users);
           const members = `${inv.memberCount} ${inv.memberCount === 1 ? 'member' : 'members'}`;
           const busyHere = answering?.id === inv.groupId;
-          const p = problem?.id === inv.groupId ? problem : full ? { id: inv.groupId, text: INVITE_FULL, full: true } : null;
+          const p = problem?.id === inv.groupId && !(full && problem.full) ? problem : null;
           return (
             <View style={[styles.row, i > 0 && styles.line]}>
               <View style={LESS_AI ? styles.groupLine : undefined}>
-              <SwipePressable
+              <Press
                 accessibilityRole="link"
                 accessibilityLabel={`${who} invited you to ${inv.name}, ${inv.ask ? 'Ask to join' : 'Open'}, ${members}. Open it`}
                 onPress={() => open(`/g/${inv.groupId}`)}
-                style={({ pressed }) => [styles.group, pressed && styles.pressed]}
+                style={styles.group}
               >
                 <GroupTile name={inv.name} look={inv.look} size={44} />
                 <View style={styles.words}>
@@ -116,7 +135,7 @@ export function GroupInvitesSection({ onOpen, hideManage = false, invites }: {
                   <Text style={styles.name} numberOfLines={1}>{inv.name}</Text>
                   <Text style={styles.meta} numberOfLines={1}>{inv.ask ? 'Ask to join' : 'Open'} · {members}</Text>
                 </View>
-              </SwipePressable>
+              </Press>
               {/* The hand-made look (Oct 24): a small soft Join at the row's end, Not now a text link under the words. */}
               {LESS_AI && !PLAIN ? (
                 <SwipePressable
@@ -176,23 +195,13 @@ export function GroupInvitesSection({ onOpen, hideManage = false, invites }: {
                   {busyHere && !answering?.accept ? <ActivityIndicator size="small" color={colors.textMuted} /> : <Text style={[styles.btnText, styles.btnTextQuiet]}>Not now</Text>}
                 </SwipePressable>
               </View>}
-              {p ? (
-                <View style={styles.problem} accessibilityLiveRegion="polite">
-                  <Ionicons name="information-circle-outline" size={16} color={colors.textMuted} />
-                  <Text style={styles.problemText}>{p.text}</Text>
-                  {/* Not on the Groups page itself, where it opened a second Groups page over the first (sweep Dec 15). */}
-                  {p.full && !hideManage ? (
-                    <Pressable accessibilityRole="link" accessibilityLabel="Manage your groups" hitSlop={MANAGE_SLOP} onPress={() => open('/groups')}>
-                      <WebHitLayer slop={MANAGE_SLOP} />
-                      <Text style={styles.link}>Manage</Text>
-                    </Pressable>
-                  ) : null}
-                </View>
-              ) : null}
+              {p ? note(p.text, p.full, styles.problemIn) : null}
             </View>
           );
         }} />
       </View>
+      {/* It opens as the joined invite folds away: what is under both glides once, with no jump first (Dec 29). */}
+      <Fold open={full} gap={spacing.sm}>{note(INVITE_FULL, true)}</Fold>
     </View>
   );
 }
@@ -203,7 +212,7 @@ const styleDefinitions = StyleSheet.create({
   // No boxes: the same surface as "Your groups" under it, on the same hairline.
   card: plainList,
   groupLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  joinSoft: { height: 32, minWidth: 64, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },
+  joinSoft: { height: buttonShape.smallHeight, minWidth: 64, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },
   joinSoftText: { color: colors.brand },
   joinInk: { backgroundColor: colors.surfaceAlt },
   plainAnswers: { marginTop: spacing.xs },
@@ -213,7 +222,6 @@ const styleDefinitions = StyleSheet.create({
   row: { paddingVertical: spacing.md, paddingHorizontal: spacing.lg, gap: spacing.sm },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   group: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, ...(LESS_AI ? { flex: 1, minWidth: 0 } : null) },
-  pressed: { opacity: PRESS_DIM },
   words: { flex: 1, minWidth: 0, gap: 1 },
   who: { ...typography.small, color: colors.textMuted },
   name: { ...typography.body, ...font('600'), color: colors.text },
@@ -229,7 +237,8 @@ const styleDefinitions = StyleSheet.create({
   btnText: { ...typography.smallStrong },
   btnTextJoin: { color: colors.text },
   btnTextQuiet: { color: colors.textMuted },
-  problem: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.surfaceAlt, marginLeft: 44 + spacing.md },
+  problem: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.surfaceAlt },
+  problemIn: { marginLeft: 44 + spacing.md },
   problemText: { ...typography.small, color: colors.text, flex: 1, lineHeight: 18 },
   link: { ...typography.smallStrong, color: colors.brand },
 });

@@ -223,6 +223,7 @@ export function LogDock({ canJustLog, busy, ticked, error, onJustLog, onShare, s
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const off = !!busy || !!ticked;
+  const waiting = !!shareDisabled && !off;
   // The phone's text set above the normal size: both buttons keep a margin inside their edges (walk Dec 17: "Save
   // privately" ran edge to edge). At the normal size, and in a browser, they are as they always were.
   const roomy = useLargeText(1);
@@ -230,7 +231,7 @@ export function LogDock({ canJustLog, busy, ticked, error, onJustLog, onShare, s
   const bump = useSharedValue(1);
   useEffect(() => {
     if (!ticked || reduced) return;
-    bump.value = withSequence(withTiming(1.05, { duration: 170 }), withSpring(1, { damping: 29, stiffness: 210 }));
+    bump.value = withSequence(withTiming(1.05, { duration: 170 }), withSpring(1, { damping: 29, stiffness: 210, mass: 1 }));
   }, [ticked, reduced, bump]);
   const bumpStyle = useAnimatedStyle(() => ({ transform: [{ scale: bump.value }] }));
   const grew = !!streak && streak.now > streak.before;
@@ -296,10 +297,10 @@ export function LogDock({ canJustLog, busy, ticked, error, onJustLog, onShare, s
           accessibilityState={{ disabled: off || shareDisabled, busy: busy === 'share' }}
           disabled={off || shareDisabled}
           onPress={onShare}
-          style={({ pressed }) => [styles.pill, roomy && styles.pillRoomy, styles.share, { flex: canJustLog ? 1.25 : 1 }, pressed && styles.pressed, (off || shareDisabled) && busy !== 'share' && ticked !== 'share' && styles.off]}
+          style={({ pressed }) => [styles.pill, roomy && styles.pillRoomy, styles.share, { flex: canJustLog ? 1.25 : 1 }, pressed && styles.pressed, waiting ? styles.shareOff : off && busy !== 'share' && ticked !== 'share' && styles.off]}
         >
           {ticked === 'share' ? <DrawnTick size={22} color={colors.brandInk} />
-            : busy === 'share' ? <ActivityIndicator size="small" color={colors.brandInk} /> : <Text style={styles.shareText} numberOfLines={1}>{label}</Text>}
+            : busy === 'share' ? <ActivityIndicator size="small" color={colors.brandInk} /> : <Text style={[styles.shareText, waiting && styles.shareTextOff]} numberOfLines={1}>{label}</Text>}
         </Pressable>
       </View>
     </View>
@@ -354,6 +355,9 @@ const styleDefinitions = StyleSheet.create({
   // flexShrink: held to the room inside the button's padding, so at large text it shrinks to fit there (oneLine).
   quietText: { ...font('600'), fontSize: 16, color: colors.text, flexShrink: 1 },
   share: { backgroundColor: colors.brand },
+  // Nothing to share yet: quiet grey, as every button that is waiting.
+  shareOff: { backgroundColor: colors.surfaceAlt, boxShadow: 'none' },
+  shareTextOff: { color: colors.textMuted },
   shareText: { ...font('600'), fontSize: 16, color: colors.brandInk },
   streak: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', alignSelf: 'center', gap: 5, marginBottom: 6, minHeight: 28, paddingHorizontal: 12, borderRadius: 14 },
   // Saved: the line sits in a soft green pill for the moment before the page goes.

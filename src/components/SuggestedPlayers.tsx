@@ -1,10 +1,11 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import Reanimated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { HoldFace } from '@/components/HoldFace';
+import { Press } from '@/components/Press';
 import { FollowPill } from '@/components/FollowPill';
 import { Avatar } from '@/components/ui';
 import { useSuggestedPlayers } from '@/features/people/suggestions';
@@ -14,7 +15,6 @@ import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, lift, radius, spacing, typography } from '@/theme';
 import { EASE_OUT } from '@/theme/motion';
-import { PRESS_DIM } from '@/theme/press';
 import { TextScale } from '@/theme/textScale';
 
 /**
@@ -38,9 +38,9 @@ export function SuggestedPlayers({ near, exclude, friendsOf, least = 1, onClose,
       {onClose ? (
         <View style={styles.titleRow}>
           <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" numberOfLines={1} style={[styles.title, styles.titleFlex]}>Suggested for you</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close suggestions" hitSlop={10} onPress={onClose} style={({ pressed }) => [styles.close, pressed && { opacity: PRESS_DIM }]}>
+          <Press accessibilityRole="button" accessibilityLabel="Close suggestions" hitSlop={10} onPress={onClose} style={styles.close}>
             <Ionicons name="close" size={20} color={colors.textMuted} />
-          </Pressable>
+          </Press>
         </View>
       ) : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.title}>Suggested for you</Text>}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.scroller} contentContainerStyle={styles.row}>
@@ -48,11 +48,11 @@ export function SuggestedPlayers({ near, exclude, friendsOf, least = 1, onClose,
           const following = followingIds.includes(user.id);
           return (
             <View key={user.id} style={styles.card}>
-              <Pressable accessibilityRole="link" accessibilityLabel={`${user.name}, ${reason}`} onPress={() => router.push(`/user/${user.id}`)} style={styles.body}>
+              <Press accessibilityRole="link" accessibilityLabel={`${user.name}, ${reason}`} onPress={() => router.push(`/user/${user.id}`)} style={styles.body}>
                 <HoldFace nested onPress={() => router.push(`/user/${user.id}`)}><Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={60} ring={user.isCoach} /></HoldFace>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name} numberOfLines={1}>{user.name}</Text>
                 <Text style={styles.reason} numberOfLines={1}>{reason}</Text>
-              </Pressable>
+              </Press>
               <FollowPill
                 small
                 wide

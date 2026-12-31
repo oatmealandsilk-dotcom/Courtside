@@ -4,8 +4,11 @@ import Reanimated, { Easing, runOnJS, useAnimatedReaction, useAnimatedStyle, use
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { Press } from '@/components/Press';
 import { Pop } from '@/components/ui/Fold';
 import { Chip, EmptyState } from '@/components/ui';
+import { StillComing } from '@/components/StillComing';
+import { useLoadFailed, useStillLoading } from '@/lib/useStillLoading';
 import { QuestionCard, TOPIC_META } from '@/components/QuestionCard';
 import { QuestionListSkeleton } from '@/components/Skeleton';
 import { QUESTION_OF_WEEK_MS } from '@/data/api';
@@ -17,9 +20,9 @@ import * as haptics from '@/lib/haptics';
 import { useAndroidBack } from '@/lib/androidBack';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useApp } from '@/store/AppContext';
+import { byId } from '@/store/byId';
 import { TextScale, buttonShape, colors, lift, radius, spacing, typography } from '@/theme';
 import { LESS_AI_DISCUSS, corner } from '@/theme/look';
-import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 
 /*
@@ -69,7 +72,7 @@ export const DiscussionsSection = React.memo(function DiscussionsSection({ tab, 
   );
   const replyOf = (q: Question) => {
     const a = best ? topReplyFor(q, best) : undefined;
-    return a ? { topReply: a, topReplyBy: users.find((u) => u.id === a.authorId) } : null;
+    return a ? { topReply: a, topReplyBy: byId(users).get(a.authorId) } : null;
   };
   const channel = topicChannel(tab);
   // A topic asked for before this tab was built is kept for it, the same as the section.
@@ -78,11 +81,21 @@ export const DiscussionsSection = React.memo(function DiscussionsSection({ tab, 
   // opened on one by a link, it is there from the start: as its chip is first laid out, below.)
   const topicStrip = useRef<ScrollView>(null);
   const chipX = useRef<Record<string, number>>({});
-  useEffect(() => { const x = chipX.current[topic]; if (x !== undefined) topicStrip.current?.scrollTo({ x: Math.max(0, x - 16), animated: true }); }, [topic]);
+  // Asked for by a thread's label, a chip that fits on the screen from the strip's start leaves it there, with All beside it.
+  const chipEnd = useRef<Record<string, number>>({});
+  const askedFor = useRef(false);
+  const { width: screenWidth } = useWindowDimensions();
+  useEffect(() => {
+    const x = chipX.current[topic];
+    const fits = askedFor.current && (chipEnd.current[topic] ?? Infinity) + 2 * spacing.lg <= screenWidth;
+    askedFor.current = false;
+    if (x !== undefined) topicStrip.current?.scrollTo({ x: fits ? 0 : Math.max(0, x - 16), animated: true });
+  }, [topic]); // eslint-disable-line react-hooks/exhaustive-deps
   // A post's category label asks for its topic before opening this tab.
   useEffect(() => {
     const off = subscribeSectionRequest(channel, (value) => {
       if (!preview) takeAskedSection(channel);
+      askedFor.current = true;
       setTopic(asTopic(value));
     });
     if (!preview) { const late = takeAskedSection(channel); if (late) setTopic(asTopic(late)); }
@@ -169,13 +182,14 @@ export const DiscussionsSection = React.memo(function DiscussionsSection({ tab, 
   const slice = rest.slice(0, shownCount);
   // A guest's Discussions (guest mode, Oct 17; found in review: one page of 30, and the topics only
   // filtered those) come a page at a time from the server: a topic's own newest threads when it is
-  // picked, and older ones as they scroll to the end. Signed in, every thread is already here.
+  // picked, and older ones as they scroll to the end. Signed in, the newest 300 are already here, and
+  // older ones come a page at a time from Show more threads.
   const [guestMore, setGuestMore] = useState<Partial<Record<QuestionTopic | 'all', boolean>>>({});
   // A topic whose first page never came (offline, say): 'Try again', not 'be the first to ask'.
   const [guestFailed, setGuestFailed] = useState<Partial<Record<QuestionTopic | 'all', boolean>>>({});
   const [guestRetry, setGuestRetry] = useState(0);
   useEffect(() => {
-    if (!isGuest || !guestLoaded) return;
+    if (isGuest ? !guestLoaded : !remoteLoaded) return;
     let on = true;
     void actions.loadThreads(topic, false).then((more) => {
       if (!on) return;
@@ -184,10 +198,13 @@ export const DiscussionsSection = React.memo(function DiscussionsSection({ tab, 
       setGuestMore((m) => ({ ...m, [topic]: more }));
     });
     return () => { on = false; };
-  }, [isGuest, guestLoaded, topic, actions, guestRetry]);
+  }, [isGuest, guestLoaded, remoteLoaded, topic, actions, guestRetry]);
   // Still asking the server for this topic's threads: their outline, never a flash of 'No questions here'.
   const guestWaiting = isGuest && (!guestLoaded || guestMore[topic] === undefined) && !guestFailed[topic];
-  const serverHasMore = isGuest && !!guestMore[topic];
+  // Signed in, and the account's own load is still coming (or failed, which says so).
+  const accountComing = useStillLoading();
+  const accountFailed = useLoadFailed();
+  const serverHasMore = !!guestMore[topic];
   const showMore = () => {
     if (rest.length > slice.length) { setShownCount((n) => n + 25); return; }
     if (!serverHasMore) return;
@@ -223,13 +240,13 @@ export const DiscussionsSection = React.memo(function DiscussionsSection({ tab, 
         <ScrollView ref={topicStrip} nativeID="topic-filter-strip" horizontal showsHorizontalScrollIndicator={false} style={styles.topicStrip} contentContainerStyle={styles.topicRow}>
           {TOPICS.map((t) => (
             // The picked topic is filled in the section's own colour, so it is plain which one is on.
-            <View key={t} onLayout={(e) => { const x = e.nativeEvent.layout.x; if (WEB && chipX.current[t] === undefined && t === topic && t !== 'all') topicStrip.current?.scrollTo({ x: Math.max(0, x - 16), animated: false }); chipX.current[t] = x; }}>
+            <View key={t} onLayout={(e) => { const x = e.nativeEvent.layout.x; if (WEB && chipX.current[t] === undefined && t === topic && t !== 'all') topicStrip.current?.scrollTo({ x: Math.max(0, x - 16), animated: false }); chipX.current[t] = x; chipEnd.current[t] = x + e.nativeEvent.layout.width; }}>
               <Chip
                 label={t === 'all' ? 'All' : TOPIC_META[t].label}
                 selected={topic === t}
                 tint={colors.text}
                 ink={colors.brandInk}
-                onPress={() => { if (t !== topic) haptics.tick(); setTopic(t); setSortOpen(false); }}
+                onPress={() => { if (t !== topic) haptics.tick(); askedFor.current = false; setTopic(t); setSortOpen(false); }}
                 small
               />
             </View>
@@ -241,13 +258,13 @@ export const DiscussionsSection = React.memo(function DiscussionsSection({ tab, 
         {anyInTopic ? (
         <View style={styles.sortRow}>
           {/* Nothing here: the empty state below says so, not "0 threads" over it. */}
-          <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.sortCount}>{visible.length === 0 ? '' : visible.length === 1 ? '1 thread' : `${visible.length} threads`}</Text>
+          <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.sortCount}>{visible.length === 0 ? '' : visible.length === 1 && !serverHasMore ? '1 thread' : `${visible.length}${serverHasMore ? '+' : ''} threads`}</Text>
           <View>
-            <Pressable accessibilityRole="button" accessibilityLabel={`Sort: ${SORT_LABEL[sort]}`} accessibilityState={{ expanded: sortOpen }} onPress={() => setSortOpen((o) => !o)} hitSlop={8} style={({ pressed }) => [styles.sortButton, pressed && { opacity: PRESS_DIM }]}>
+            <Press accessibilityRole="button" accessibilityLabel={`Sort: ${SORT_LABEL[sort]}`} accessibilityState={{ expanded: sortOpen }} onPress={() => setSortOpen((o) => !o)} hitSlop={8} style={styles.sortButton}>
               <Ionicons name="swap-vertical" size={14} color={colors.textMuted} />
               <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.sortButtonText}>{SORT_LABEL[sort]}</Text>
               <Ionicons name={sortOpen ? 'chevron-up' : 'chevron-down'} size={13} color={colors.textMuted} />
-            </Pressable>
+            </Press>
             {/* It grows out of the Sort button and shrinks back into it (Oct 22 sweep, item 12). */}
             <Pop open={sortOpen} style={styles.sortMenu}>
                 {(['new', 'hot', 'top', 'unanswered'] as const).map((key, i) => (
@@ -283,6 +300,8 @@ export const DiscussionsSection = React.memo(function DiscussionsSection({ tab, 
           body="Check your connection and try again."
           action={{ label: 'Try again', onPress: () => { setGuestFailed((m) => ({ ...m, [topic]: undefined })); setGuestRetry((n) => n + 1); } }}
         />
+      ) : visible.length === 0 && !pinned && accountComing ? (
+        accountFailed ? <StillComing /> : <QuestionListSkeleton />
       ) : visible.length === 0 && !pinned ? (
         <EmptyState
           icon="help-circle-outline"
@@ -302,7 +321,7 @@ export const DiscussionsSection = React.memo(function DiscussionsSection({ tab, 
               </View>
               <QuestionCard
                 question={pinned}
-                author={users.find((u) => u.id === pinned.authorId)}
+                author={byId(users).get(pinned.authorId)}
                 answered={Boolean(pinned.acceptedAnswerId)}
                 saved={saved.questionIds.includes(pinned.id)}
                 onToggleSave={() => actions.toggleSaveQuestion(pinned.id)}
@@ -316,7 +335,7 @@ export const DiscussionsSection = React.memo(function DiscussionsSection({ tab, 
             <QuestionCard
               key={q.id}
               question={q}
-              author={users.find((u) => u.id === q.authorId)}
+              author={byId(users).get(q.authorId)}
               answered={Boolean(q.acceptedAnswerId)}
               saved={saved.questionIds.includes(q.id)}
               onToggleSave={() => actions.toggleSaveQuestion(q.id)}
@@ -327,9 +346,9 @@ export const DiscussionsSection = React.memo(function DiscussionsSection({ tab, 
           ))}
           {/* The count sits once, above the list; the end of the list is just its end. */}
           {rest.length > slice.length || serverHasMore ? (
-            <Pressable ref={listEnd} accessibilityRole="button" onPress={showMore} style={({ pressed }) => [styles.more, pressed && { opacity: PRESS_DIM }]}>
+            <Press ref={listEnd} accessibilityRole="button" onPress={showMore} style={styles.more}>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.moreText}>Show more threads</Text>
-            </Pressable>
+            </Press>
           ) : null}
         </View>
       )}

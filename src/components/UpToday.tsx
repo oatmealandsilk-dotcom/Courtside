@@ -13,8 +13,10 @@ import { TipBubble } from '@/components/TipBubble';
 import type { ID, LastSeen, User } from '@/data/types';
 import { FillDivider, FilledFace } from '@/features/cityBoard/BoardBits';
 import type { FillFace } from '@/features/cityBoard/fill';
+import { knownCityNear } from '@/data/locations';
 import { formatSpotMiles, milesBetween, spotMilesKey } from '@/features/players/geo';
 import { appleWouldAsk, appleWouldAskLast } from '@/lib/geo';
+import { asSentence } from '@/lib/spoken';
 import { IN_TOWN_MILES } from '@/features/players/mapModel';
 import { notKnownAdult } from '@/features/players/age';
 import { friendUp, friendUpEnds } from '@/features/players/friendUp';
@@ -94,7 +96,7 @@ interface Up { user: User; miles?: number; rough: boolean; seenAt?: string; unti
  * city), so the two never disagree. With no spot at all there is no "near",
  * so nobody is listed (and the row says how to fix that).
  */
-export function useUpToday({ users, lastSeen, me, from, blockedIds, myTown = '', friendsOnly = false }: { users: User[]; lastSeen: Record<ID, LastSeen>; me: ID | null; from: LatLng | null; blockedIds: ID[]; /** Your profile's town ("Raleigh"), for players free today there. */ myTown?: string; /** A teen: friends only, never strangers. */ friendsOnly?: boolean }): Up[] {
+export function useUpToday({ users, lastSeen, me, from, blockedIds, myTown = '', myTownAt = null, townHere = '', friendsOnly = false }: { users: User[]; lastSeen: Record<ID, LastSeen>; me: ID | null; from: LatLng | null; blockedIds: ID[]; /** Your profile's town ("Raleigh"), for players free today there. */ myTown?: string; /** Where that town is, when known: it counts only while `from` is near it. */ myTownAt?: LatLng | null; /** Away from it: the town you stand in, when known ("Cary", where the big town there is Raleigh). */ townHere?: string; /** A teen: friends only, never strangers. */ friendsOnly?: boolean }): Up[] {
   const { followingIds } = useApp();
   // Every "open until" the row could show, so it looks again the moment the soonest one ends (someone's "till 6pm" goes at 6pm).
   const byId = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
@@ -122,12 +124,16 @@ export function useUpToday({ users, lastSeen, me, from, blockedIds, myTown = '',
     // to their friends (keep_open_to_hit_private), so never here; a teen sees friends only.
     if (!friendsOnly) {
       const listed = new Set(list.map((u) => u.user.id));
-      const mine = myTown.trim().toLowerCase();
+      // Away from home, the big town you are in stands for it (none near: nobody by name alone): with your profile's
+      // town, somebody in Los Angeles read as near you while you stood in Cary (sweep Dec 29).
+      const away = !!myTownAt && milesBetween(from, myTownAt) > IN_TOWN_MILES;
+      // The town you stand in counts as well: its own people read as nobody's to a visitor (sweep Dec 30).
+      const mine = (away ? [knownCityNear(from.lat, from.lng)?.name.split(',')[0] ?? '', townHere] : [myTown]).map((t) => t.trim().toLowerCase()).filter(Boolean);
       for (const user of users) {
         if (user.id === me || listed.has(user.id) || blockedIds.includes(user.id) || !isOpenToHit(user)) continue;
         const town = user.location.split(',')[0].trim();
         if (!town) continue;
-        const inTown = user.cityAt ? milesBetween(from, user.cityAt) <= IN_TOWN_MILES : !!mine && town.toLowerCase() === mine;
+        const inTown = user.cityAt ? milesBetween(from, user.cityAt) <= IN_TOWN_MILES : mine.includes(town.toLowerCase());
         if (inTown) list.push({ user, rough: true, town, until: user.openToHitUntil });
       }
     }
@@ -135,7 +141,7 @@ export function useUpToday({ users, lastSeen, me, from, blockedIds, myTown = '',
     // a pin on a court or exact first, then the most recent. Then those free today in town, soonest to end last.
     return list.sort((a, b) => Number(!!a.town) - Number(!!b.town) || Number(a.miles === undefined) - Number(b.miles === undefined) || spotMilesKey(a.miles ?? 0, a.rough) - spotMilesKey(b.miles ?? 0, b.rough)
       || Number(a.rough) - Number(b.rough) || (b.seenAt ?? '').localeCompare(a.seenAt ?? '') || (b.until ?? '').localeCompare(a.until ?? ''));
-  }, [byId, users, lastSeen, me, from?.lat, from?.lng, blockedIds, followingIds, now, myTown, friendsOnly]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [byId, users, lastSeen, me, from?.lat, from?.lng, blockedIds, followingIds, now, myTown, myTownAt?.lat, myTownAt?.lng, townHere, friendsOnly]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /**
@@ -355,7 +361,7 @@ export const UpToday = memo(function UpToday({ me, people, teen = false, locatio
               // Who is missing, in the section's own words, then (your ring off) what the "+" on your face is for.
               : (
                 <>
-                  <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.emptyText, calm && styles.emptyTextCalm]}>{teen ? 'No friends open near you yet' : 'No one’s open near you yet'}</Text>
+                  <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.emptyText, calm && styles.emptyTextCalm]}>{teen ? 'No friends up near you yet' : 'No one’s up near you yet'}</Text>
                   {up ? null : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.emptyHint}>Tap your face when you want a hit</Text>}
                 </>
               )}
@@ -391,8 +397,8 @@ const UpFace = memo(function UpFace({ p, note, room, face, item, compact, order,
   const open = () => (p.town || !mapPeopleOn ? router.push(`/user/${p.user.id}`) : router.push({ pathname: '/map', params: { user: p.user.id } }));
   return (
     <Animated.View entering={FadeIn.duration(220)} layout={LinearTransition.duration(220)} style={{ paddingTop: room }}>
-      {note ? <NoteBubble note={note} item={item ?? ITEM} room={room} label={`${p.user.name.split(' ')[0]}’s note: ${note}. Read it`} onPress={() => { haptics.tap(); router.push({ pathname: '/hit-note', params: { user: p.user.id } }); }} /> : null}
-      <Pressable accessibilityRole="link" accessibilityLabel={p.town ? `${p.user.name}, up to hit in ${p.town}${theirs ? `, ${theirs}` : ''}. Open profile` : `${p.user.name}, up to hit${theirs ? ` ${theirs}` : ''}${far && !compact ? `, ${far}` : ''}. ${mapWords('Show on the map', 'Open profile')}`} onPress={() => (p.town || !mapPeopleOn ? router.push(`/user/${p.user.id}`) : router.push({ pathname: '/map', params: { user: p.user.id } }))} style={({ pressed }) => [styles.item, itemW, styles.face, pressed && styles.pressed]}>
+      {note ? <NoteBubble note={note} item={item ?? ITEM} room={room} label={`${p.user.name.split(' ')[0]}’s note: ${asSentence(note)} Read it`} onPress={() => { haptics.tap(); router.push({ pathname: '/hit-note', params: { user: p.user.id } }); }} /> : null}
+      <Pressable accessibilityRole="link" accessibilityLabel={p.town ? `${p.user.name}, up to hit in ${p.town}${theirs ? `, ${theirs}` : ''}. Open profile` : `${p.user.name}, up to hit${theirs ? ` ${theirs}` : ''}${far && !compact ? `, ${far}` : ''}. ${mapWords('Show on the map', 'Open profile')}`} onPress={open} style={({ pressed }) => [styles.item, itemW, styles.face, pressed && styles.pressed]}>
         <HoldFace nested onPress={open}><OpenRing open={drawn} size={face} hairline halo="small"><Avatar name={p.user.name} seed={p.user.avatarSeed} uri={p.user.avatarUrl} size={face} ring={p.user.isCoach} /></OpenRing></HoldFace>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name} numberOfLines={1}>{p.user.name.split(' ')[0]}</Text>
         {/* How far, then until when ("till 8pm"): two short lines, so neither is cut off. */}

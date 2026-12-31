@@ -7,14 +7,15 @@ import { LayoutAnimationConfig } from 'react-native-reanimated';
 import { MenuSheet, type MenuSheetItem } from '@/components/MenuSheet';
 import { Bone, Breathing } from '@/components/Skeleton';
 import { Tappable } from '@/components/Tappable';
-import { EmptyState, Screen } from '@/components/ui';
+import { Button, EmptyState, Screen } from '@/components/ui';
+import { GuestCoach } from '@/features/coaching/GuestCoach';
 import { statusLabel, usePaidBooking } from '@/features/coaching/bookings';
 import { useMessageReady } from '@/features/messages/useMessageReady';
 import { afterReport } from '@/features/moderation/reportThanks';
 import { useTapFast } from '@/features/navigation/pressV2';
 import { confirmBlock, confirmReport } from '@/lib/confirm';
 import { relativeTime } from '@/lib/format';
-import { goBack, isChatOf, openOrReturn } from '@/lib/goBack';
+import { goBack, isChatOf, openOrReturn, useStillInFront } from '@/lib/goBack';
 import { wayOn } from '@/lib/wayOn';
 import { show as showToast } from '@/lib/toast';
 import { useStillLoading } from '@/lib/useStillLoading';
@@ -43,7 +44,7 @@ import { shownName } from '@/features/people/shownName';
 export function CoachPage() {
   const styles = useThemedStyles(styleDefinitions);
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { coaches, users, coachingRequests, coachQuestions, coachReplies, coachResults, coachReviews, currentUserId: me, reportedIds, blockedIds, actions, error, remoteLoaded } = useApp();
+  const { coaches, users, coachingRequests, coachQuestions, coachReplies, coachResults, coachReviews, currentUserId: me, reportedIds, blockedIds, actions, error, remoteLoaded, isGuest, guestLoaded, guestPostsFailed } = useApp();
   // Paid booking is not part of this release (owner, Oct 3): until it is, only admins see prices and booking.
   const paid = usePaidBooking();
   const opened = useOpenedQuestions();
@@ -51,11 +52,12 @@ export function CoachPage() {
   const [retrying, setRetrying] = useState(false);
   // Message waits on a server check; a second tap meanwhile must not open the chat twice.
   const opening = useRef(false);
+  const inFront = useStillInFront();
   const [openingChat, setOpeningChat] = useState(false);
   // Taps answering sooner (pressV2's TAP_FAST, admins first), as on a player's page.
   const tapFast = useTapFast();
   // Opened cold (a link, a notification, a reload): wait for the data before saying "not found".
-  const loading = useStillLoading() && !error;
+  const loading = (useStillLoading() && !error) || (isGuest && !guestLoaded);
 
   const coach = coaches.find((c) => c.id === id);
   const user = users.find((u) => u.id === coach?.userId);
@@ -82,12 +84,14 @@ export function CoachPage() {
   }, [reviewAsked, shown]);
 
   if (!coach || !user) {
-    const failed = !!error && !!me && !remoteLoaded;
-    const retry = () => { setRetrying(true); void Promise.resolve(actions.retryLoad()).finally(() => setRetrying(false)); };
+    const failed = isGuest ? guestPostsFailed : !!error && !!me && !remoteLoaded;
+    const retry = () => { setRetrying(true); void Promise.resolve(isGuest ? actions.refresh() : actions.retryLoad()).finally(() => setRetrying(false)); };
     return (
       <Screen title="Coach" compactTitle onBack={() => goBack('/coaches')}>
         {loading ? <Place />
           : failed ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load this coach" body="Check your connection and try again." action={{ label: retrying ? 'Trying…' : 'Try again', onPress: retry }} />
+          // Signed out, only coaches anyone may see are sent (guest_coaches): the others need an account.
+          : isGuest ? <GuestCoach id={String(id ?? '')} />
           : <EmptyState icon="alert-circle-outline" title="Coach not found" body="They may have paused their listing." action={wayOn.toCoaching} />}
       </Screen>
     );
@@ -95,7 +99,7 @@ export function CoachPage() {
 
   const first = firstOf(user.name, user.name);
   const owner = me === coach.userId;
-  // Blocked: no way to reach them from here, only the profile's own line saying so (••• still has Unblock).
+  // Blocked: no way to reach them from here, only the profile's own line saying so and Unblock (booking them waits for that too).
   const blocked = blockedIds.includes(user.id);
   const mine = coachingRequests
     .filter((r) => r.coachId === coach.id && r.userId === me && r.status !== 'awaiting-payment')
@@ -109,12 +113,17 @@ export function CoachPage() {
   // nothing, the button shows it is checking, and opened from that very chat it goes back to it instead of a second copy.
   const toChat = (chatId: string) => openOrReturn(`/messages/${chatId}`, isChatOf(chatId));
   const message = async () => {
+    // Signed out, it asks to join, naming them. The check below is about accounts, so with none it always answered with a
+    // rule that isn't so for them (sweep Dec 29).
+    if (isGuest) { actions.openConversationWith(user.id); return; }
     if (opening.current) return;
     if (tapFast && actions.canMessage(user.id)) { toChat(actions.openConversationWith(user.id)); return; }
     opening.current = true;
     setOpeningChat(true);
     try {
       const lock = await actions.messageLock(user.id);
+      // Gone on to another page meanwhile: no chat opens over it.
+      if (!inFront()) return;
       if (lock) { showToast({ title: lock, icon: 'lock-closed-outline', long: true }); return; }
       toChat(actions.openConversationWith(user.id));
     } finally {
@@ -151,10 +160,14 @@ export function CoachPage() {
         {owner
           ? <View style={styles.own}><LinkRow title={coach.listed ? 'This is your page, as players see it' : 'Only you can see this until you list it'} line="Edit it in your studio" href="/coach-studio" /></View>
           : blocked ? (
-            <View style={styles.blockedBox}>
-              <Ionicons name="ban-outline" size={18} color={colors.danger} />
-              <Text style={styles.blockedText}>You have blocked {first}. They cannot see your posts or message you.</Text>
-            </View>
+            <>
+              <View style={styles.blockedBox}>
+                <Ionicons name="ban-outline" size={18} color={colors.danger} />
+                <Text style={styles.blockedText}>You blocked {first}. They can’t see your posts or message you.</Text>
+              </View>
+              {/* The way back, where the two buttons were, as on a player's profile. */}
+              <Button label="Unblock" variant="secondary" onPress={() => actions.toggleBlock(user.id)} full style={styles.unblock} />
+            </>
           )
           : <Pair first={first} onAsk={() => router.push('/ask-coach')} onMessage={() => { void message(); }} messaging={openingChat} />}
         {answer ? <Answered first={first} answer={answer} /> : null}
@@ -172,7 +185,7 @@ export function CoachPage() {
             ))}
           </>
         ) : null}
-        {owner || paid ? <Booking coach={coach} first={first} owner={owner} paid={paid} /> : null}
+        {owner || (paid && !blocked) ? <Booking coach={coach} first={first} owner={owner} paid={paid} /> : null}
         <Results results={coachResults.filter((r) => r.coachId === coach.id)} owner={owner} />
         <Reviews coachId={coach.id} first={first} reviews={reviews} canReview={canReview} rateRef={canReview ? rateRow : undefined} />
         {more.length ? (
@@ -226,6 +239,7 @@ const styleDefinitions = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: spacing.sm, alignSelf: 'stretch', marginTop: spacing.lg,
     padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.bgElevated,
   },
+  unblock: { marginTop: spacing.md },
   blockedText: { ...typography.small, color: colors.textMuted, flex: 1, lineHeight: 19 },
   background: { gap: spacing.xs, marginTop: spacing.sm },
   line: { ...font('400'), fontSize: 15, lineHeight: 21, color: colors.text },

@@ -1,4 +1,5 @@
 import { useTheme } from '@/theme/ThemeProvider';
+import { WELCOME_PATH, useGroupsWelcome } from '@/features/groupsWelcome/groupsWelcome';
 import { useNeedsGroup } from '@/features/practiceGroup/usePracticeGroup';
 import { THREE_LOCKS, groupLinkWaiting, openWhileWaiting, useThree } from '@/features/three/three';
 import { needGroupOn, openWithoutGroup } from '@/features/practiceGroup/practiceGroup';
@@ -7,7 +8,7 @@ import { PracticeDaysAsk } from './PracticeDaysAsk';
 import { catchUpNow } from '@/theme/catchUp';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState, Platform, View, type GestureResponderEvent } from 'react-native';
-import { goBack, goHome, openedFromSetup, setRootNavigation } from '@/lib/goBack';
+import { askBeforeTab, goBack, goHome, openedFromSetup, setRootNavigation, takeEscape, windowOpen } from '@/lib/goBack';
 import { router, useGlobalSearchParams, useNavigationContainerRef, usePathname, useSegments } from 'expo-router';
 import { NavBar, useNavBarPrepare } from './NavBar';
 import { setInstantExit } from '@/features/navigation/instantExit';
@@ -38,12 +39,14 @@ import { launchSettle, useCurtainDown } from '@/features/feed/warmup';
 import { preloadNearbyMap } from '@/components/NearbyMap';
 import { useApp } from '@/store/AppContext';
 import { isPublicPath } from '@/features/share/publicPaths';
+import { AccountAway } from '@/components/StillComing';
 import { guestAskFor } from '@/features/guest/guestPaths';
 import { guestCheckWait } from '@/features/guest/leaving';
 import { openJoinSheet } from '@/features/guest/joinAsk';
 import { JoinSheet } from '@/features/guest/JoinSheet';
 import { GetAppBar } from '@/features/guest/GetAppBar';
-import { readShareTargetFromAddress, rememberReferrer } from '@/features/invite/referral';
+import { joiningLinkWaits, readShareTargetFromAddress, rememberReferrer, rememberShareTarget } from '@/features/invite/referral';
+import { forgetSetupKept } from '@/features/onboarding/setupKept';
 import { readLanding } from '@/features/guest/campaign';
 import { HOME } from '@/lib/goBack';
 import { useShareLanding } from '@/features/share/useShareLanding';
@@ -54,13 +57,15 @@ import { claimCarriedBirthDate, isDeviceBlocked, recallAnswered } from '@/featur
 import { auth as remoteAuth } from '@/data/remote';
 import { setCrashScreen } from '@/lib/crashReporting';
 import { goTo } from '@/features/notifications/goTo';
-import { listenForPushTaps, registerForPush } from '@/features/push/push';
+import { listenForPushTaps, registerForPush, registerIfAllowedNow } from '@/features/push/push';
 import { ALERTS_WHY, noteAlertsLaunch } from '@/features/push/alertsWhy';
 import { PhoneAppWelcome } from '@/features/phoneApp/PhoneAppCard';
 import { recoverChatPick } from '@/features/messages/pendingPick';
 import { setUpNotificationChannels } from '@/features/push/channels';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { SECOND_TAP_TOUCHES } from '@/lib/oneTap';
+import { authErrorKept, authErrorNext, authErrorWords, clearAuthErrorAddress, forgetAuthError, keepAuthError } from '@/lib/authError';
+import { show as showToast } from '@/lib/toast';
 import { TERMS_VERSION } from '@/lib/legal';
 import { colors } from '@/theme';
 import { stageKeyOf, useStageSelect } from '@/features/feed/commentStage';
@@ -77,6 +82,7 @@ import { SimDriverHost } from '@/components/SimDriverHost';
 import { SIM_DRIVER } from '@/lib/simDriver';
 import { useSimBanners } from '@/features/topAlert/simBanner';
 import { useDropWebLoader } from '@/lib/webLoader';
+import { nameBrowserTab } from '@/lib/browserTabName';
 import { TAP_TIMING, listenToRouter, tapDown, tapUp } from '@/features/navigation/tapTiming';
 
 /**
@@ -93,7 +99,11 @@ const routes = Object.keys(paths).map(name => ({ key: name, name }));
  * DragSheet.web), so they are not here: a second step back closed the page under them too.
  */
 const SHEETS = new Set(['/compose', '/share', '/pick-group', '/find-groups', '/group-form', '/group-invite', '/pick-court', '/set-court', '/edit-hit', '/ask', '/post-menu', '/edit-post', '/messages/new', '/log-session', '/pick-session', '/session-tag', '/hit-request/new', '/court-report', '/court-now', '/map-visibility', '/auto-log-ask', '/open-to-hit', '/hit-note', '/tennis-sheet', '/review-request', '/start-session', '/live-session', '/new-session']);
+/** The sheets that close themselves on Escape. They rise over the phone's bar the same way (risesOverBar). */
+const OWN_SHEETS = new Set(['/comments', '/session-stats', '/who-played', '/invite', '/flyby', '/health-share', '/shop-item']);
 const TAB_ORDER: string[] = Object.values(paths);
+/** What the browser's own tab says on each, the names the bar has (NavBar). */
+const TAB_NAMES: Record<string, string> = { [paths.discuss]: 'Community', [paths.index]: 'Feed', [paths.coaches]: 'Coaching', [paths.profile]: 'Profile' };
 /** How often an open app looks for new workouts and new Notifications rows: just over the two minutes the Apple Health look waits between looks. */
 const LIVE_LOOK_MS = 125_000;
 // The toast and the posting strip take nothing from the frame, so they are drawn again only when
@@ -101,6 +111,13 @@ const LIVE_LOOK_MS = 125_000;
 // owner: "the buttons like the settings. msg notifications, etc respond too slow").
 const ToastLayer = React.memo(Toast);
 const UploadLayer = React.memo(UploadBar);
+/** Setup's own pages (app/(auth)): a new account goes through them by itself, so a visitor's old link to one is not kept to come back to. */
+const SETUP_PAGES = /^\/(sign-in|onboarding|birthday|agree|look|photo|three|first-move|auto-log|need-group|groups-welcome)$/;
+/** The pages a link opens on (publicPaths), a coach's too. */
+const LINKED_PAGE = /^\/(post|user|question|court|g|coach|hit-request)\/[^/]+\/?$/;
+/** A page's own words on the browser's address ("?id=…"), without who sent it (that is kept apart, as in JoinPlain). */
+const addressWords = (pathname: string) => (Platform.OS === 'web' && typeof window !== 'undefined' && window.location.pathname.endsWith(pathname)
+  ? window.location.search.replace(/([?&])(ref|r)=[^&]*/g, '$1').replace(/[?&]+$/, '') : '');
 /** The pages that can take a clip's stage (see commentStage): its comments, and its session stats. */
 const STAGE_ROUTES = new Set(['/comments', '/session-stats']);
 /** The phone's tab bar in its place, said by its own style (see barSteady). */
@@ -120,13 +137,7 @@ const TAP_TOUCHES = TAP_TIMING ? {
 // back with error_description on the address. Kept for the sign-in page to say, whatever page the
 // link lands on: a new password's link lands on /account, and the sign-in detour below replaced
 // that address (and the error with it) before the start page, which used to keep it, ever drew.
-if (Platform.OS === 'web' && typeof window !== 'undefined') {
-  try {
-    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-    const message = hash.get('error_description') || new URLSearchParams(window.location.search).get('error_description');
-    if (message) sessionStorage.setItem('courtside-auth-error', message);
-  } catch { /* Nothing to carry forward. */ }
-}
+keepAuthError();
 // The person a link to the app's front door carried (courtsidebase.com/?ref=handle, or a friend's
 // ?r=code, forwarded by public/waitlist.html, Oct 17), read once as the page loads, before the
 // splash's hand-over drops the address: a guest who signs up is still credited to them.
@@ -162,6 +173,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
     document.documentElement.style.overscrollBehavior = 'none';
     document.body.style.overscrollBehavior = 'none';
+    // The ring a keyboard moves round the page is drawn just inside what it is on: outside it, a row that runs to the edge
+    // of its list or menu had it cut off on three sides.
+    if (document.getElementById('cs-focus-ring')) return;
+    const css = document.createElement('style');
+    css.id = 'cs-focus-ring';
+    css.textContent = '[role]:focus-visible,[tabindex="0"]:focus-visible{outline-offset:-2px}';
+    document.head.appendChild(css);
   }, []);
   // Keyboard on a computer: Escape closes a sheet, the left and right arrows step between the four tabs in strip order.
   useEffect(() => {
@@ -173,8 +191,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       if (isTourOpen()) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
-      if (e.key === 'Escape' && SHEETS.has(pathname)) { e.preventDefault(); goBack('/'); return; }
-      if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && TAB_ORDER.includes(pathname) && !e.metaKey && !e.altKey) {
+      if (e.key === 'Escape' && SHEETS.has(pathname)) { e.preventDefault(); if (!takeEscape()) goBack('/'); return; }
+      // Not with a window open over the tab (Profile's menu, a question, the visitors' Join sheet): the page behind it turned (sweep Dec 29).
+      if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && TAB_ORDER.includes(pathname) && !e.metaKey && !e.altKey && !windowOpen()) {
         const next = TAB_ORDER[TAB_ORDER.indexOf(pathname) + (e.key === 'ArrowRight' ? 1 : -1)];
         if (next) { e.preventDefault(); if (next === paths.discuss) askForCommunityMap(); noteTabSwitch(); router.navigate(next); }
       }
@@ -187,7 +206,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => { setRootNavigation(rootNavigation); return () => setRootNavigation(null); }, [rootNavigation]);
   // The simulator's tap timing (tapTiming, demo builds with EXPO_PUBLIC_SIM_DRIVER only): the router's calls and page changes.
   useEffect(() => (TAP_TIMING ? listenToRouter(rootNavigation as unknown as Parameters<typeof listenToRouter>[0]) : undefined), [rootNavigation]);
-  const { currentUserId, currentUser, feedGroups, ready, authResolved, remoteLoaded, onboardingComplete, termsVersion, healthIsReal, actions, liveSession, isGuest, guestLoaded } = useApp();
+  const { currentUserId, currentUser, feedGroups, ready, authResolved, remoteLoaded, snapshotShown, onboardingComplete, termsVersion, healthIsReal, actions, liveSession, isGuest, guestLoaded } = useApp();
+  // The website: the browser's tab is named after the page, for someone logged in (browserTabName).
+  useEffect(() => nameBrowserTab(TAB_NAMES[pathname] ?? null, !!currentUserId && !isGuest), [pathname, currentUserId, isGuest]);
   // The simulator harness keeps the message banner away until the Mac asks for one ("banner": features/topAlert/simBanner).
   const simBanners = useSimBanners();
   // Apple's bottom bar (A, admins first): its icons drawn from the first moment it is known this person has it (NavBar).
@@ -218,6 +239,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     void registerForPush({ ask: !ALERTS_WHY });
     void noteAlertsLaunch();
   }, [currentUserId, remoteLoaded, onboardingComplete, currentUser?.ageGroup, currentUser?.birthdaySkipped]);
+  // Back from the phone's Settings with alerts allowed there: they start now (registerIfAllowedNow).
+  useEffect(() => {
+    if (Platform.OS === 'web') return undefined;
+    const sub = AppState.addEventListener('change', (s) => { if (s === 'active' && pushAskedFor.current) void registerIfAllowedNow(); });
+    return () => sub.remove();
+  }, []);
   // Android: a chat photo taken or chosen just before the phone closed the app
   // (short of memory) is collected, and the app goes back to that chat with it
   // in the tray, once the app has settled on its first page (see pendingPick).
@@ -297,6 +324,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           if (who.birthDate && currentUser?.ageGroup) void remoteAuth.forgetSignUpBirthDate().catch(() => undefined);
         }
       }
+      // (A birthday given at sign-up, or the box ticked there, is saved only once the account is in: until then nothing is
+      // said, or the page that asks for one flashed by in between. Everyone else's answer is ready before the account is, so
+      // that page comes first.)
+      if (!accountIn && answer === null && !(await isDeviceBlocked())) {
+        const who = await remoteAuth.signedInUser().catch(() => null);
+        if (who?.birthDate || who?.said13Plus) return;
+      }
       if (!stale) setAnswered(answer);
     })();
     return () => { stale = true; };
@@ -344,7 +378,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // hide it everywhere.
   // The full map (owner, Oct 8: "without the feed community profile etc.") runs without it too:
   // the map fills the screen and its own Back (or the edge swipe) leaves it.
-  const phoneOnlyHide = ['/map', '/compose', '/edit-post', '/post-photos', '/ask', '/ask-coach', '/coach-apply', '/pick-location', '/pick-court', '/set-court', '/edit-hit', '/invite', '/comments', '/session-stats', '/who-played', '/share', '/pick-group', '/find-groups', '/group-form', '/group-invite', '/likes', '/post-menu', '/log-session', '/pick-session', '/session-tag', '/hit-request/new', '/court-report', '/court-now', '/map-visibility', '/auto-log-ask', '/open-to-hit', '/hit-note', '/wrapped', '/health-share', '/share-session', '/share-card', '/tennis-sheet', '/flyby', '/weekly-recap', '/review-request', '/start-session', '/live-session', '/new-session', '/watch-nudge', '/shop-item'].includes(pathname) || pathname === '/messages' || pathname.startsWith('/messages/');
+  const phoneOnlyHide = ['/map', '/compose', '/edit-post', '/post-photos', '/group-memory', '/group-week', '/ask', '/ask-coach', '/coach-apply', '/pick-location', '/pick-court', '/set-court', '/edit-hit', '/invite', '/comments', '/session-stats', '/who-played', '/share', '/pick-group', '/find-groups', '/group-form', '/group-invite', '/likes', '/post-menu', '/log-session', '/pick-session', '/session-tag', '/hit-request/new', '/court-report', '/court-now', '/map-visibility', '/auto-log-ask', '/open-to-hit', '/hit-note', '/wrapped', '/health-share', '/share-session', '/share-card', '/tennis-sheet', '/flyby', '/weekly-recap', '/review-request', '/start-session', '/live-session', '/new-session', '/watch-nudge', '/shop-item'].includes(pathname) || pathname === '/messages' || pathname.startsWith('/messages/');
   // The page the phone's bar sits over: the one on show, or, while a page that takes the bar away is
   // up (the Create box and a clip's comments among them, which leave the bar under them), the one it
   // was over. The quiet pill turns dark over a clip only on the Feed itself (TabBarLooks): a page
@@ -354,7 +388,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Arriving from the password-reset email is its own calm page, with no app around it yet.
   // (The comments' own address says which clip they are about, for the stage below.)
   const { reset, kind: routeKind, id: routeId, stage: routeStage, from: routeFrom } = useGlobalSearchParams<{ reset?: string; kind?: string; id?: string; stage?: string; from?: string }>();
-  const hideEverywhere = ['/sign-in', '/onboarding', '/agree', '/birthday', '/auto-log', '/first-move', '/day-one', '/three', '/need-group', '/hit'].includes(pathname) || pathname.startsWith('/story/') || (pathname === '/account' && !!reset)
+  const hideEverywhere = ['/sign-in', '/onboarding', '/agree', '/birthday', '/auto-log', '/first-move', '/day-one', '/three', '/need-group', WELCOME_PATH, '/hit'].includes(pathname) || pathname.startsWith('/story/') || (pathname === '/account' && !!reset)
     // A page opened from setup itself (Find friends, the guidelines before I agree): still setup, until its own Back.
     || (!!currentUserId && openedFromSetup());
   // The splash shares Home's address ('/'); only the route's segments tell
@@ -409,7 +443,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const showNav = barWanted && (!(isPhone && ((phoneOnlyHide && !leavingWithBar) || growing)) || barOnStage || createBoxUp);
   // In a browser, Ask a coach opened from anywhere but the Coaching tab's box rises from the bottom over the bar's place,
   // like a sheet: the bar goes at once as it starts, never sliding away over it (Dec 15 sweep).
-  const risesOverBar = SHEETS.has(pathname) || (Platform.OS === 'web' && pathname === '/ask-coach' && !grownFrom(routeFrom));
+  // (The comments, a clip's numbers, Invite, Flyby, the shop's piece and the like close themselves on Escape, so they are
+  // not in SHEETS: named here, or the bar slid away over their own box and buttons as they came up.)
+  const risesOverBar = SHEETS.has(pathname) || OWN_SHEETS.has(pathname) || (Platform.OS === 'web' && pathname === '/ask-coach' && !grownFrom(routeFrom));
   useEffect(() => { if (Platform.OS === 'web' && navLayer.current) navLayer.current.inert = barOnStage || !showNav; }, [barOnStage, showNav]);
   // And when a page does take the phone's bar away, it no longer pops: it
   // slips down a little and fades (about a fifth of a second), and comes back
@@ -492,7 +528,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // make you sign up"): a guest reads anywhere guestAskFor allows; a page that needs a profile
   // (a chat, the map, someone's profile, posting) goes back where they were and asks them to join.
   const landedAt = useRef<string | null>(null);
-  if (landedAt.current === null && ready && authResolved) landedAt.current = pathname;
+  const landedSearch = useRef('');
+  if (landedAt.current === null && ready && authResolved) {
+    landedAt.current = pathname;
+    landedSearch.current = addressWords(pathname);
+  }
   useEffect(() => {
     if (!isGuest) return undefined;
     const check = () => {
@@ -502,9 +542,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       // A post's or Instant's ••• menu (its Report row) offers the same no-account way to report as a
       // thread or comment: an email to support naming only that post (found in review, Oct 17).
       const report = pathname === '/post-menu' && routeId ? `${routeKind === 'hit' ? 'hit' : 'post'}:${routeId}` : undefined;
-      if (pathname !== landedAt.current && r.canGoBack?.()) router.back();
-      else router.replace(HOME);
-      openJoinSheet(what, report ? { report } : undefined);
+      if (pathname !== landedAt.current && r.canGoBack?.()) { router.back(); openJoinSheet(what, report ? { report } : undefined); return; }
+      // Opened from a link: the page they came for is remembered, so signing up or logging in opens it, not the Feed under the ask.
+      // (Never an address with no page: they would be taken straight to "This page isn't here".)
+      const landed = pathname === landedAt.current && !SETUP_PAGES.test(pathname) && segments[0] !== '+not-found';
+      router.replace(HOME);
+      // An emailed link that no longer works lands on such a page too (a new password's opens Account center): what is wrong
+      // with it is said over the Feed instead (below), not an ask to join.
+      if (landed && authErrorKept()) return;
+      openJoinSheet(what, report ? { report } : landed ? { target: { href: `${pathname}${landedSearch.current}` } } : undefined);
     };
     // A log out on purpose (Log out, Log out everywhere, Add an account, Delete account) sends you on itself: the page it
     // was tapped on is left alone until that lands (features/guest/leaving), never asked "Join CourtSide to see this".
@@ -536,9 +582,30 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const needsThree = THREE_LOCKS && !!currentUserId && !isGuest && three.waiting === true && !linkFirst && !openWhileWaiting(pathname, feedGroups, three.invited);
   // Everyone in a practice group (Dec 25, features/practiceGroup): off until NEED_GROUP_FROM is set, never in the phone apps.
   const lacksGroup = useNeedsGroup() === true && needGroupOn() && !!currentUserId && !isGuest && three.waiting === false && !linkFirst && !onSplash && !openWithoutGroup(pathname);
-  const detour = mustSignIn ? '/sign-in' : needsBirthday ? '/birthday' : needsTerms ? '/agree' : needsThree ? '/three' : lacksGroup ? '/need-group' : null;
+  // Setup not done, on one of the tabs (the browser's Back out of setup, a tab's address opened): back to setup, by the very
+  // rule the start page goes by. Only the server's own answer counts, never a saved copy, and only over the tabs.
+  const needsSetup = segments[0] === '(tabs)' && !!currentUserId && !!currentUser && (remoteLoaded || !isSupabaseConfigured) && !onboardingComplete;
+  // The welcome to Groups, once, as the app opens (features/groupsWelcome): after everything that has to be answered, never over a link.
+  const welcoming = useGroupsWelcome(!mustSignIn && !needsBirthday && !needsTerms && !needsSetup && !needsThree && !lacksGroup && !!currentUserId && !isGuest && onboardingComplete && three.waiting === false && !linkFirst && !onSplash, pathname);
+  const detour = mustSignIn ? '/sign-in' : needsBirthday ? '/birthday' : needsTerms ? '/agree' : needsSetup ? '/onboarding' : needsThree ? '/three' : lacksGroup ? '/need-group' : welcoming ? WELCOME_PATH : null;
+  // Signed in, with nothing of the account here yet: a page opened from a link or an alert, or reloaded, on a device with no
+  // saved copy. Every page would read as empty ("No messages yet", "No sessions yet") about things not read yet, so the wheel
+  // stands over it, or "Couldn't load this" with Try again (sweep, Dec 29). Not over sign-up and the pages kept to themselves,
+  // the start page (which has its own), a shared link's page or a chat, which ask for their own thing and say how that went,
+  // nor Settings and the account pages, where logging out is.
+  const accountAway = isSupabaseConfigured && ready && authResolved && !!currentUserId && !remoteLoaded && !snapshotShown && !hideEverywhere && !onSplash && !detour
+    && segments[0] !== '(auth)' && !['/settings', '/account', '/accounts', '/help', '/about', '/privacy-center'].includes(pathname) && !isPublicPath(pathname) && !/^\/messages\/(?!new|group)[^/]+$/.test(pathname);
+  // Whether two friends are asked for is not known for a moment after setup. A shared link waits for that, or the page that
+  // asks would take its place; a few seconds at most, for when it can't be found out.
+  const threeUnknown = THREE_LOCKS && !!currentUserId && !isGuest && three.waiting === undefined && !linkFirst;
+  const [threeLate, setThreeLate] = useState(false);
+  useEffect(() => {
+    if (!threeUnknown) { setThreeLate(false); return undefined; }
+    const t = setTimeout(() => setThreeLate(true), 8000);
+    return () => clearTimeout(t);
+  }, [threeUnknown]);
   // Signed up from a shared link: once in, the app opens on what they were looking at.
-  useShareLanding({ pathname, held: !!detour });
+  useShareLanding({ pathname, held: !!detour || (threeUnknown && !threeLate) });
   // The phone's own "Workout detected" alert (build 15): kept in step with the switches, and its tap opens Log it.
   useWorkoutWatch({ settled: !detour && !onSplash });
   // Court detection (Dec 22): watches the nearest courts again on each open, and looks while open; off until switched on.
@@ -554,11 +621,34 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     if (!detour) { sentTo.current = null; return; }
     if (sentTo.current === detour) return;
     sentTo.current = detour;
+    // A friend's link opened with one of these pages still to be answered (the terms changed, two friends not asked yet): kept,
+    // and opened once it is (useShareLanding), as a link opened before signing up is. It used to be thrown away.
+    // Never in the place of a hit they said they're in for, or this same page kept in another tab while signing up (a group's
+    // link joins it then, and this one wouldn't: sweep Dec 29), nor a group already theirs, whose link opens before /three.
+    const words = addressWords(pathname);
+    if (currentUserId && LINKED_PAGE.test(pathname) && pathname !== '/hit-request/new' && !(detour === '/three' && pathname.startsWith('/g/'))
+      && (words || !pathname.startsWith('/court/')) && !joiningLinkWaits(pathname)) void rememberShareTarget(`${pathname}${words}`, undefined, { opened: true });
     router.replace(detour);
   }, [detour]);
+  // An emailed link (or Google's login) that didn't go through: said once, wherever it landed. The sign-in page and Account
+  // center say it themselves. To a visitor too, with the way to log in: they got the Feed with not a word (sweep Dec 29). Once
+  // their page is in: the website's loader stands over it until then.
+  useEffect(() => {
+    if (!(currentUserId || (isGuest && guestLoaded)) || !curtainDown || onSplash || detour || segments[0] === '(auth)' || pathname === '/account') return;
+    const said = authErrorKept();
+    if (!said) return;
+    forgetAuthError();
+    clearAuthErrorAddress();
+    showToast({
+      title: authErrorWords(said), icon: 'alert-circle-outline', long: true,
+      ...(currentUserId ? {} : { body: authErrorNext(said), action: { label: 'Log in', onPress: () => router.push({ pathname: '/sign-in', params: { mode: 'sign-in' } }) } }),
+    });
+  }, [currentUserId, isGuest, guestLoaded, curtainDown, onSplash, detour, pathname]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Setup's answers kept for a reload are one account's: another one logging in here lets them go (setupKept).
+  useEffect(() => { if (currentUserId) forgetSetupKept(currentUserId); }, [currentUserId]);
   // The bar's tab taps. Made once and read through a ref (navigate below), so the bar is handed the
   // same thing every time and is drawn again only when what it shows changes (Oct 25 audit).
-  const navigateNow = useRef<(name: string) => void>(() => undefined);
+  const navigateNow = useRef<(name: string, asked?: boolean) => void>(() => undefined);
   const navigation = useMemo(() => ({
     navigate: (name: string) => navigateNow.current(name),
     // A finger down on a tab: a theme just picked catches up on the tab it will show while the
@@ -573,9 +663,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathnameNow = useRef(pathname);
   pathnameNow.current = pathname;
   const barState = useMemo(() => ({ index: selected.current, routes }), [selected.current]); // eslint-disable-line react-hooks/exhaustive-deps
-  navigateNow.current = name => {
+  navigateNow.current = (name, asked = false) => {
     const destination = paths[name as keyof typeof paths];
     if (!destination) return;
+    // A half-made form this would close, in front or under other pages, on a computer: its own question first, and its
+    // Discard comes back here (useTabLeave).
+    if (!asked && !TAB_ORDER.includes(pathname) && askBeforeTab(() => navigateNow.current(name, true))) return;
     if (destination !== pathname) noteTabSwitch();
     // Community opens on its map, from the top, whenever the bar takes you there.
     if (destination === paths.discuss && destination !== pathname) askForCommunityMap();
@@ -618,7 +711,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return <View style={{ flex: 1, minHeight: 0, backgroundColor: colors.bg, flexDirection: isPhone ? 'column' : 'row' }} {...TAP_TOUCHES} {...SECOND_TAP_TOUCHES}>
     {showNav && !isPhone && nav}
     {/* While the tour is up, TalkBack reads only the tour, not the page under the dim. */}
-    <Reanimated.View importantForAccessibility={tourOpen ? 'no-hide-descendants' : 'auto'} style={[{ flex: 1, minWidth: 0, minHeight: 0 }, settle]}>{isGuest && Platform.OS === 'web' && !hideEverywhere && !onSplash && !guestOwnPage ? <GetAppBar /> : null}<RouteTransition>{children}</RouteTransition>{/* The check-in zoom's layer (v7, iPhone admins): over the pages, under the toasts. */}{currentUserId ? <ZoomLayer /> : null}{liveBarOn && !isPhone ? <LiveBar phone={false} /> : null}<ToastLayer /><UploadLayer /></Reanimated.View>
+    <Reanimated.View importantForAccessibility={tourOpen ? 'no-hide-descendants' : 'auto'} style={[{ flex: 1, minWidth: 0, minHeight: 0 }, settle]}>{isGuest && Platform.OS === 'web' && !hideEverywhere && !onSplash && !guestOwnPage ? <GetAppBar /> : null}<RouteTransition>{children}</RouteTransition>{accountAway ? <AccountAway /> : null}{/* The check-in zoom's layer (v7, iPhone admins): over the pages, under the toasts. */}{currentUserId ? <ZoomLayer /> : null}{liveBarOn && !isPhone ? <LiveBar phone={false} /> : null}<ToastLayer /><UploadLayer /></Reanimated.View>
     {(showNav || (barKept && barWanted)) && isPhone ? (
       <Reanimated.View pointerEvents={showNav ? 'box-none' : 'none'} style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, barSlide, barSteady ? BAR_IN_PLACE : null]}>
       <Reanimated.View ref={((node: unknown) => { navLayer.current = node as HTMLElement | null; navFade.ref?.(node); }) as never} pointerEvents={barOnStage || !showNav ? 'none' : 'box-none'} style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }, barOnStage && { overflow: 'hidden' }, navFade.style]}>
@@ -643,7 +736,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     {!curtainDown && !!currentUserId && !hideEverywhere && (onSplash || isStartTab(pathname)) ? <WarmCurtain /> : null}
     {/* The first-run tour: over the bar, so it can light the bar's own buttons. */}
     {currentUserId ? <TourOverlay eligible={showNav && !detour && !onSplash} /> : null}
-    {/* A new player's first page, once, after the tour (features/dayOne). */}
+    {/* "What brings you to CourtSide?", once, after the tour (features/dayOne). */}
     <DayOneStarter enabled={!SIM_DRIVER && !!currentUserId && !isGuest && three.waiting === false && onboardingComplete && (remoteLoaded || !isSupabaseConfigured) && !hideEverywhere && !onSplash && !detour} />
     {/* On its way to a gate (sign-in, birthday, terms): the page underneath is covered for the moment it takes. */}
     {detour ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.bg }} /> : null}

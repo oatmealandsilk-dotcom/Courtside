@@ -6,11 +6,13 @@ import { Redirect, router } from 'expo-router';
 import { Press } from '@/components/Press';
 import { StillComing } from '@/components/StillComing';
 import type { HitRequest, ID } from '@/data/types';
-import { setFirstDaySays, type DayOneAnswer } from '@/features/dayOne/dayOne';
+import { MEMORIES_ON, NEXT_HIT_FIRST, setFirstDaySays, type DayOneAnswer } from '@/features/dayOne/dayOne';
 import { DayOnePage } from '@/features/dayOne/DayOnePage';
-import { JoinedHit } from '@/features/dayOne/HitsPath';
+import { HitsPath, JoinedHit } from '@/features/dayOne/HitsPath';
+import { MemoriesPath } from '@/features/dayOne/MemoriesPath';
 import { NearPage, NextHitScene } from '@/features/dayOne/NextHit';
 import { PeoplePath } from '@/features/dayOne/PeoplePath';
+import { TalkPath } from '@/features/dayOne/TalkPath';
 import { START_HREF, goToStart } from '@/features/navigation/startTab';
 import { forced } from '@/features/noBoxes/demoForce';
 import * as haptics from '@/lib/haptics';
@@ -23,14 +25,24 @@ import { corner } from '@/theme/look';
 import { TextScale } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 
-/** With no hit yet: other things to start with, each on one of Robert's own photos (Dec 29, owner's pick: "A: photos"). */
+/** The four answers, each on one of Robert's own photos (Dec 29, owner's pick: "A: photos"). */
+type Path = 'hits' | 'people' | 'talk' | 'memories';
 type Tile<K> = { key: K; label: string; photo: number };
-// (Keeping memories is not here yet: before database step 292 a kept photo is saved under today, never the day picked.)
-const NO_HIT: Tile<'ask' | 'post' | 'people'>[] = [
-  { key: 'ask', label: 'Ask a question', photo: require('../assets/day-one/talk.webp') },
-  { key: 'post', label: 'Make my first post', photo: require('../assets/day-one/memories.webp') },
+const ANSWERS: Tile<Path>[] = [
+  { key: 'hits', label: 'Find someone to hit with', photo: require('../assets/day-one/hits.webp') },
   { key: 'people', label: 'Meet tennis people', photo: require('../assets/day-one/people.webp') },
+  { key: 'talk', label: 'Get tips and talk tennis', photo: require('../assets/day-one/talk.webp') },
+  { key: 'memories', label: 'Keep my tennis memories', photo: require('../assets/day-one/memories.webp') },
 ];
+
+/** With no hit yet (NEXT_HIT_FIRST): asking and posting first, on the same photos. */
+const NO_HIT: Tile<'ask' | 'post' | 'people' | 'memories'>[] = [
+  { key: 'ask', label: 'Ask a question', photo: ANSWERS[2].photo },
+  { key: 'post', label: 'Make my first post', photo: ANSWERS[3].photo },
+  { key: 'people', label: 'Meet tennis people', photo: ANSWERS[1].photo },
+  { key: 'memories', label: 'Keep my tennis memories', photo: ANSWERS[0].photo },
+];
+const shown = <K extends string>(tiles: Tile<K>[]) => (MEMORIES_ON ? tiles : tiles.filter((t) => t.key !== 'memories'));
 
 /**
  * "What brings you to CourtSide?": one question, once, right after the tutorial (features/dayOne). One tap answers it and
@@ -41,7 +53,7 @@ export default function DayOne() {
   const loading = useStillLoading();
   if (loading) return <Waiting />;
   if (!currentUserId) return <Redirect href={START_HREF} />;
-  return <NextHitFirst me={currentUserId} />;
+  return NEXT_HIT_FIRST ? <NextHitFirst me={currentUserId} /> : <Question />;
 }
 
 function Waiting() {
@@ -67,7 +79,7 @@ function NextHitFirst({ me }: { me: ID }) {
   const focused = useIsFocused();
   const [stage, setStage] = useState<'plus' | 'who' | 'near' | 'planned' | 'none'>('plus');
   const [linked, setLinked] = useState(false);
-  const [path, setPath] = useState<'people' | null>(null);
+  const [path, setPath] = useState<'people' | 'memories' | null>(null);
   // Read as they come in, until something is tapped: a join from a friend's link, or the hits themselves, may land after this page.
   const [touched, setTouched] = useState(false);
   const watching = ALREADY && !touched;
@@ -90,7 +102,7 @@ function NextHitFirst({ me }: { me: ID }) {
     if (hit) {
       before.current = null;
       setMineId(hit.id);
-      setStage(hit.invitedIds?.length ? 'planned' : 'who');
+      setStage(hit.invitedIds?.length || hit.forGroup ? 'planned' : 'who');
     } else if (own().some((id) => !had.has(id))) {
       // A post or a question instead: their first day has its thing done.
       before.current = null;
@@ -108,11 +120,12 @@ function NextHitFirst({ me }: { me: ID }) {
   const go = (to: typeof stage) => { before.current = null; setTouched(true); setStage(to); };
   if (joinedFirst) return <JoinedHit hit={joinedFirst} onDone={done} />;
   if (path === 'people') return <PeoplePath onBack={() => setPath(null)} onDone={done} />;
+  if (path === 'memories') return <MemoriesPath onBack={() => setPath(null)} onDone={done} />;
   if (stage === 'near') return <NearPage mine={mine} onBack={() => go(mine ? 'who' : 'plus')} onDone={done} onNext={() => go(mine ? 'planned' : 'none')} />;
   if (stage === 'none') {
     return (
       <Tiles
-        step="no-hit" title="No hit yet? Start here" lead="Pick one. Your next hit can wait." tiles={NO_HIT} onBack={() => go('plus')}
+        step="no-hit" title="No hit yet? Start here" lead="Pick one. Your next hit can wait." tiles={shown(NO_HIT)} onBack={() => go('plus')}
         onPick={(key) => {
           before.current = null;
           actions.noteDayOne(key);
@@ -135,21 +148,32 @@ function NextHitFirst({ me }: { me: ID }) {
   );
 }
 
-/** One question, its answers on photos, and a quiet way past. */
+function Question() {
+  const { actions } = useApp();
+  const [answer, setAnswer] = useState<Path | null>(null);
+  const back = () => setAnswer(null);
+  if (answer === 'hits') return <HitsPath onBack={back} onDone={done} />;
+  if (answer === 'people') return <PeoplePath onBack={back} onDone={done} />;
+  if (answer === 'talk') return <TalkPath onBack={back} onDone={done} />;
+  if (answer === 'memories') return <MemoriesPath onBack={back} onDone={done} />;
+  return <Tiles step="question" title="What brings you to CourtSide?" lead="Pick one. You can do the rest any time." tiles={shown(ANSWERS)} onPick={(key) => { actions.noteDayOne(key); setAnswer(key); }} />;
+}
+
+/** One question, four answers on photos, and a quiet way past. */
 function Tiles<K extends DayOneAnswer>({ step, title, lead, tiles, onPick, onBack }: { step: string; title: string; lead: string; tiles: Tile<K>[]; onPick: (key: K) => void; onBack?: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const { actions } = useApp();
-  const tile = (wide: boolean) => ({ key, label, photo }: Tile<K>) => (
+  const tile = ({ key, label, photo }: Tile<K>, i: number, row: Tile<K>[]) => (
     <Press key={key} dip accessibilityRole="button" accessibilityLabel={label} onPress={() => { haptics.tap(); onPick(key); }} style={styles.tile}>
-      <Image source={photo} style={[styles.photo, wide && styles.wide]} contentFit="cover" />
+      <Image source={photo} style={[styles.photo, row.length === 1 && styles.wide]} contentFit="cover" contentPosition={row.length === 1 ? 'top' : 'center'} />
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.label}>{label}</Text>
     </Press>
   );
   return (
     <DayOnePage step={step} title={title} lead={lead} onBack={onBack} quiet={{ label: 'Just looking around', onPress: () => { actions.noteDayOne('look'); done(); } }}>
       <View style={styles.grid}>
-        <View style={styles.pair}>{tiles.slice(0, 2).map(tile(false))}</View>
-        <View style={styles.pair}>{tiles.slice(2).map(tile(tiles.length === 3))}</View>
+        <View style={styles.pair}>{tiles.slice(0, 2).map(tile)}</View>
+        <View style={styles.pair}>{tiles.slice(2).map(tile)}</View>
       </View>
     </DayOnePage>
   );
@@ -161,7 +185,7 @@ const styleDefinitions = StyleSheet.create({
   pair: { flexDirection: 'row', gap: 14 },
   tile: { flex: 1, minWidth: 0, gap: 9 },
   photo: { width: '100%', aspectRatio: 0.922, borderRadius: corner(14), backgroundColor: colors.surfaceAlt },
-  // A third on its own: across the row.
-  wide: { aspectRatio: 1.93 },
+  /** The last of three, across the whole row, low enough that its name shows on a small phone. */
+  wide: { aspectRatio: 2.3 },
   label: { ...typography.bodyStrong, color: colors.text },
 });

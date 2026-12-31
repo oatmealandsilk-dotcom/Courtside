@@ -1,15 +1,19 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { PickBox } from '@/components/PickEase';
 import { useLocalSearchParams } from 'expo-router';
 import { Image } from 'expo-image';
 
+import { Press } from '@/components/Press';
 import { DragSheet } from '@/components/DragSheet';
 import { MediaPlaceholder } from '@/components/MediaPlaceholder';
 import { Chips, Fine, Section, SheetTitle, Submit, formBody } from '@/components/sheet/SheetForm';
+import { EmptyState } from '@/components/ui';
 import type { MerchItem } from '@/data/types';
-import { MERCH_NOTE, openMerchBuy, useMerch } from '@/features/merch/merch';
+import { MERCH_NOTE, openMerchBuy, refreshMerch, useMerch } from '@/features/merch/merch';
 import { coloursOf, merchPrice } from '@/features/merch/parse';
 import { goBack } from '@/lib/goBack';
+import { wayOn } from '@/lib/wayOn';
 import { colors, spacing } from '@/theme';
 import { corner } from '@/theme/look';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -23,21 +27,23 @@ const WIDEST = 5 / 4;
  * A piece in the Shop, as a sheet over the Shop page (see features/merch/merch.ts): its name and price, the picture
  * pictures as large as the sheet allows (under half the screen, so Buy and the fine print stay in view), swiped through, its colours when it comes in more than one (Cream / Green, the same piece's items on
  * the server's list), and Buy, which opens the print partner's checkout for exactly that colour over the app. A
- * piece coming soon has a quiet "Coming soon" where Buy would be. Opened with nothing to show (an old address, a
- * piece taken off the list), it closes.
+ * piece coming soon has a quiet "Coming soon" where Buy would be. A piece no longer on the list (an old link) says so,
+ * with the way to the Shop; a list that didn't load says that, with Try again. With no Shop at all, it closes.
  */
 export default function MerchItemSheet() {
   const styles = useThemedStyles(styleDefinitions);
   const { id } = useLocalSearchParams<{ id?: string }>();
-  const { items } = useMerch();
+  const { items, failed, asking } = useMerch();
   const [chosen, setChosen] = useState(id);
   const [closeSignal, setCloseSignal] = useState(0);
   const [contentH, setContentH] = useState(0);
+  // The picture last on show, so a new color comes in over it instead of over an empty box.
+  const last = useRef<Seen>({});
   const close = () => setCloseSignal((n) => n + 1);
   const item = items?.find((x) => x.id === chosen) ?? items?.find((x) => x.id === id);
   const colours = items && item ? coloursOf(items, item) : [];
-  const gone = !!items && !item;
-  useEffect(() => { if (gone) close(); }, [gone]);
+  const noShop = !!items && !items.length;
+  useEffect(() => { if (noShop) close(); }, [noShop]);
 
   const forSale = !!item && !item.soon && item.price !== undefined && !!item.buyUrl;
   const price = forSale ? merchPrice(item.price!) : undefined;
@@ -46,12 +52,12 @@ export default function MerchItemSheet() {
   const line = !item ? undefined : forSale ? (colours.length > 1 ? price : `${item.colour} · ${price}`) : colours.length > 1 ? undefined : item.colour;
 
   return (
-    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.92} contentHeight={contentH || undefined}
+    <DragSheet fitContent closeSignal={closeSignal} onDismissed={() => goBack()} peekFraction={0.92} waitForFit contentHeight={contentH || undefined}
       header={<SheetTitle title={item?.name ?? 'Shop'} line={line} onClose={close} />}>
       <ScrollView contentContainerStyle={formBody} onContentSizeChange={(_, h) => { const r = Math.ceil(h); if (r !== contentH) setContentH(r); }}>
         {item ? (
           <>
-            <Picture key={item.id} item={item} />
+            <Picture key={item.id} item={item} last={last} />
             {colours.length > 1 ? (
               <Section title="Color">
                 <Chips soft fill label="Color" value={item.id} onChange={(v) => { if (v) setChosen(v); }} options={colours.map((c) => ({ value: c.id, label: c.colour }))} />
@@ -60,6 +66,10 @@ export default function MerchItemSheet() {
             <Submit label="Buy" disabled={!forSale} waiting="Coming soon" onPress={() => { if (item.buyUrl) openMerchBuy(item.buyUrl); }} />
             <Fine>{MERCH_NOTE}</Fine>
           </>
+        ) : items?.length ? (
+          <EmptyState icon="pricetag-outline" title="This piece isn’t in the Shop anymore" action={wayOn.seeShop} />
+        ) : !items && failed && !asking ? (
+          <EmptyState icon="cloud-offline-outline" title="The Shop didn’t load" body="Check your connection and try again." action={{ label: 'Try again', onPress: refreshMerch }} />
         ) : (
           <View style={styles.waiting}><ActivityIndicator color={colors.textMuted} /></View>
         )}
@@ -67,6 +77,8 @@ export default function MerchItemSheet() {
     </DragSheet>
   );
 }
+
+interface Seen { uri?: string; aspect?: number }
 
 /**
  * The piece's pictures (Dec 19, owner: "Should be able to see front of sweatshirt design": the hoodie's main picture is
@@ -76,16 +88,26 @@ export default function MerchItemSheet() {
  * (held between a tall pair of trousers and a cap, so nothing is cropped much), as wide as the sheet and never taller
  * than 44% of the screen. A new colour starts again on its front.
  */
-function Picture({ item }: { item: MerchItem }) {
+function Picture({ item, last }: { item: MerchItem; last: React.RefObject<Seen> }) {
   const styles = useThemedStyles(styleDefinitions);
   const { width: screenW, height: screenH } = useWindowDimensions();
-  const [aspect0, setAspect0] = useState<number | undefined>(undefined);
+  const [aspect0, setAspect0] = useState<number | undefined>(last.current.aspect);
   const [broken, setBroken] = useState<Record<string, boolean>>({});
   const [room, setRoom] = useState(Math.min(screenW, 560) - spacing.lg * 2);
   const [at, setAt] = useState(0);
   const strip = useRef<ScrollView>(null);
   const pictures = item.images?.length ? item.images : item.imageUrl ? [item.imageUrl] : [];
   const count = Math.max(1, pictures.length);
+  // The last color's picture stays underneath until this one's has loaded and faded in over it.
+  const [under, setUnder] = useState(last.current.uri);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    if (!loaded) return undefined;
+    const t = setTimeout(() => setUnder(undefined), 260);
+    return () => clearTimeout(t);
+  }, [loaded]);
+  const now = pictures[at];
+  useEffect(() => { if (loaded) last.current = { uri: now, aspect: aspect0 }; }, [loaded, now, aspect0, last]);
   const aspect = Math.min(WIDEST, Math.max(TALLEST, aspect0 ?? FIRST_ASPECT));
   const height = Math.round(Math.min(room / aspect, screenH * 0.44));
   const width = Math.round(height * aspect);
@@ -100,8 +122,8 @@ function Picture({ item }: { item: MerchItem }) {
         {uri && !broken[uri]
           ? <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" transition={200} accessibilityIgnoresInvertColors
               accessible accessibilityLabel={label}
-              onLoad={i === 0 ? (e) => { const { width: w, height: h } = e.source; if (w && h && aspect0 !== w / h) setAspect0(w / h); } : undefined}
-              onError={() => setBroken((was) => ({ ...was, [uri]: true }))} />
+              onLoad={i === 0 ? (e) => { setLoaded(true); const { width: w, height: h } = e.source; if (w && h && aspect0 !== w / h) setAspect0(w / h); } : undefined}
+              onError={() => { if (i === 0) setUnder(undefined); setBroken((was) => ({ ...was, [uri]: true })); }} />
           : <MediaPlaceholder label={`${item.name} · ${item.colour}`} seed={item.id} fill />}
       </View>
     );
@@ -110,6 +132,7 @@ function Picture({ item }: { item: MerchItem }) {
   return (
     <View onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); if (w && w !== room) setRoom(w); }}>
       <View style={[styles.picture, { width, height }]}>
+        {under ? <Image source={{ uri: under }} style={StyleSheet.absoluteFill} contentFit="cover" accessible={false} aria-hidden /> : null}
         {count > 1 ? (
           <ScrollView ref={strip} horizontal pagingEnabled showsHorizontalScrollIndicator={false} scrollEventThrottle={16}
             nestedScrollEnabled directionalLockEnabled
@@ -121,10 +144,10 @@ function Picture({ item }: { item: MerchItem }) {
       {count > 1 ? (
         <View style={styles.dots} accessibilityRole="tablist">
           {pictures.map((uri, i) => (
-            <Pressable key={uri} accessibilityRole="tab" accessibilityLabel={`Picture ${i + 1} of ${count}`} accessibilityState={{ selected: i === at }} aria-selected={i === at}
+            <Press reach={false} key={uri} accessibilityRole="tab" accessibilityLabel={`Picture ${i + 1} of ${count}`} accessibilityState={{ selected: i === at }} aria-selected={i === at}
               hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }} onPress={() => go(i)} style={styles.dotHit}>
-              <View style={[styles.dot, i === at && styles.dotOn]} />
-            </Pressable>
+              <PickBox style={[styles.dot, i === at && styles.dotOn]} />
+            </Press>
           ))}
         </View>
       ) : null}

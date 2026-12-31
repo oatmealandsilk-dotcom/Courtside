@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { router } from 'expo-router';
 
 import type { HitRequest } from '@/data/types';
+import { hitWhenHere } from '@/features/hits/courtClock';
 import { showHitAgeRefusal } from '@/features/share/hitAgeRefusal';
 import { popUp } from '@/features/notifications/whereTo';
 import { learned } from '@/features/tips/tips';
@@ -9,15 +10,13 @@ import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 
 /**
- * I'm in, from a row rather than a HitCard (the map's court card, COURT_SHEET_LOOK): exactly HitCard's join. The
- * hit's chat opens once you're in; without one, "You're in". Refused for age: why, and the one way in.
+ * I'm in, from a row rather than a HitCard (the map's court card, COURT_SHEET_LOOK; a chat's next hit). You stay where you
+ * are and a note says "You're in", with Open chat on it (Dec 28, owner, of I'm in: "is it best to open the chat"; until
+ * then the hit's chat opened by itself, almost empty for the first one in). Refused for age: why, and the one way in.
  */
 export function useJoinHit(hit: HitRequest, opts?: {
-  /**
-   * In: where to go next (the hit's chat, or the "You're in" note) is handed here instead of done at once, for a sheet
-   * that closes first (the hit form's look E: "I'm in" on a hit already up at that court and time).
-   */
-  then?: (open: () => void) => void;
+  /** In: the "You're in" note is handed here instead of shown at once, for a sheet that closes first (Schedule a hit's "Join Sam's hit instead?"). */
+  then?: (say: () => void) => void;
 }) {
   const { users, currentUser, actions } = useApp();
   const [busy, setBusy] = useState(false);
@@ -37,12 +36,12 @@ export function useJoinHit(hit: HitRequest, opts?: {
       return;
     }
     const chat = result.conversationId;
-    const open = () => {
-      if (chat) router.push(`/messages/${chat}`);
-      else showToast({ title: 'You’re in', body: `${posterFirst ?? 'They'} will see it.`, icon: 'checkmark-circle-outline', href: popUp.inHit(hit.id) });
-    };
-    if (opts?.then) opts.then(open);
-    else open();
+    const say = () => showToast({
+      title: 'You’re in', body: hitWhenHere(hit), icon: 'checkmark-circle-outline', href: popUp.inHit(hit.id),
+      ...(chat ? { action: { label: 'Open chat', onPress: () => router.push(`/messages/${chat}`) } } : {}),
+    });
+    if (opts?.then) opts.then(say);
+    else say();
   };
   return { join, busy };
 }

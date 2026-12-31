@@ -21,8 +21,18 @@ import type { PlayerProfile, RatingClaim, SkillSystem } from '@/data/types';
 /** The line: a rating above it needs a link, checked by an admin, before anyone else sees it. */
 export const PROOF_LINE = { UTR: 10, NTRP: 4.5 } as const;
 
-/** The one plain line under the link box, everywhere it shows. */
-export const PROOF_NOTE = `Ratings above UTR ${PROOF_LINE.UTR} or NTRP ${PROOF_LINE.NTRP} need your UTR or USTA profile link. We’ll check it, then it shows on your profile.`;
+/**
+ * The one plain line under the link box. The link is never required (owner, Dec 28: "This screen shouldn’t be locked if u
+ * don’t link"): without one the number is saved, and this says what others see until it is checked.
+ */
+export const proofNote = (system: string | undefined) => (system === 'UTR'
+  ? `Above ${PROOF_LINE.UTR}, your UTR shows as “Not verified” until we check your profile link.`
+  : `Above ${PROOF_LINE.NTRP}, your profile doesn’t show your NTRP until we check your USTA or UTR link.`);
+
+/** The same said in sign-up, which asks for no link: the Profile card (RatingProofCard) asks for it later. */
+export const proofLater = (system: string | undefined) => (system === 'UTR'
+  ? `Above ${PROOF_LINE.UTR}, it shows as “Not verified”. You can add your UTR link later, on your profile.`
+  : `Above ${PROOF_LINE.NTRP}, your profile won’t show the number yet. Add your USTA or UTR link there later to show it.`);
 
 /** The longest link kept (the server keeps no longer). */
 export const PROOF_LINK_MAX = 300;
@@ -78,9 +88,9 @@ export const shownUnverified = (system: string | undefined, rating: number) =>
 
 /**
  * Someone else's rating that is waiting for its check: no number is shown for it anywhere. A UTR marked Not verified
- * (migration 250) is shown.
+ * (migration 250) is shown. The same for anyone who never gave one (0, or none at all), you included.
  */
-export const ratingHidden = (p: Pick<PlayerProfile, 'ratingCheck' | 'ratingClaim' | 'ratingUnverified'>) => !!p.ratingCheck && !p.ratingClaim && !p.ratingUnverified;
+export const ratingHidden = (p: Pick<PlayerProfile, 'rating' | 'ratingCheck' | 'ratingClaim' | 'ratingUnverified'>) => !(p.rating > 0) || (!!p.ratingCheck && !p.ratingClaim && !p.ratingUnverified);
 
 /** Your own open check, as the small word beside your number ('' when there is none). */
 export const claimWord = (p: Pick<PlayerProfile, 'ratingClaim'>) => (!p.ratingClaim ? '' : p.ratingClaim.status === 'pending' ? 'Checking' : 'Needs link');
@@ -109,7 +119,7 @@ export const ratingMark = (p: Pick<PlayerProfile, 'skillSystem' | 'rating' | 'ra
 export const markSaid = (mark: string) => (mark === 'Checking' ? 'being checked' : mark === 'Needs link' ? 'needs your link' : mark.toLowerCase());
 
 /** The approved number on file for your own profile, when it is above the line (a saved one shown to everyone is one). */
-function approvedOf(p: PlayerProfile): { skillSystem: SkillSystem; rating: number } | null {
+function approvedOf(p: PlayerProfile): { skillSystem: SkillSystem; rating: number; link?: string } | null {
   if (p.ratingApproved) return p.ratingApproved;
   if (!p.ratingClaim && !p.ratingCheck && needsProof(p.skillSystem, p.rating)) return { skillSystem: p.skillSystem, rating: p.rating };
   return null;
@@ -134,20 +144,37 @@ export function withClaim(next: PlayerProfile, saved: PlayerProfile | undefined,
   const { ratingProofLink: _sent, ratingUnverified: _u, ratingVerified: _v, ...profile } = next;
   if (!linkNeededFor(saved, profile.skillSystem, profile.rating)) {
     const { ratingClaim: _c, ratingCheck: _m, ...open } = profile;
-    // The approved number stays on file (going back to it later needs nothing either).
+    // The approved number stays on file (going back to it later needs nothing either), with the last link sent.
     const approved = saved ? approvedOf(saved) : null;
+    const lastLink = saved?.ratingClaim?.link ?? approved?.link;
     // A high UTR here is the approved one: Verified.
     const marked = shownUnverified(open.skillSystem, open.rating) ? { ...open, ratingVerified: true } : open;
-    return approved && !marked.ratingApproved ? { ...marked, ratingApproved: approved } : marked;
+    return approved ? { ...marked, ratingApproved: { skillSystem: approved.skillSystem, rating: approved.rating, ...(lastLink ? { link: lastLink } : {}) } } : marked;
   }
   const was = saved?.ratingClaim;
   const sameClaim = !!was && saved!.skillSystem === profile.skillSystem && saved!.rating === profile.rating;
-  // A link sent now; else the one already on file goes on with the new number (never one an admin turned down).
-  const keptLink = link ?? (was && was.status !== 'declined' ? was.link : undefined);
+  // A link sent now; else the one already on file goes on with the new number (never one an admin turned down): the open
+  // check's, or the approved number's. (UTR 11 approved, then 12.5: it asked for the link the server had, sweep Dec 30.)
+  // Only on the same scale: a page that shows an NTRP is no proof of a UTR.
+  const onFile = was ? (was.status !== 'declined' ? { system: saved!.skillSystem, link: was.link } : null)
+    : saved?.ratingApproved ? { system: saved.ratingApproved.skillSystem, link: saved.ratingApproved.link } : null;
+  const keptLink = link ?? (onFile?.system === profile.skillSystem ? onFile.link : undefined);
   const claim: RatingClaim = sameClaim && !link ? was! : keptLink ? { status: 'pending', link: keptLink } : { status: 'needs_link' };
   // A high UTR is shown to everyone meanwhile, marked Not verified (250); another scale's is shown to nobody else.
   if (shownUnverified(profile.skillSystem, profile.rating)) return { ...profile, ratingClaim: claim, ratingCheck: true, ratingUnverified: true };
   return { ...profile, ratingClaim: claim, ...(profile.ratingApproved ? {} : { ratingCheck: true }) };
+}
+
+/**
+ * What the link box holds once the scale is changed: the link waiting with your rating goes with the scale it was sent for, so
+ * the other scale starts with an empty box, and coming back finds it again. One typed here stays as typed. (NTRP 5.5 with a
+ * usta.com link, changed to UTR 12, was checked by the USTA page, sweep Dec 30.)
+ */
+export function linkOnScale(typed: string, saved: Pick<PlayerProfile, 'skillSystem' | 'ratingClaim'> | undefined, next: string): string {
+  const waiting = saved?.ratingClaim?.status === 'pending' ? saved.ratingClaim.link ?? '' : '';
+  if (!waiting) return typed;
+  if (next === saved!.skillSystem) return typed.trim() ? typed : waiting;
+  return typed === waiting ? '' : typed;
 }
 
 /** An admin's decline note as one sentence (ends with one full stop, whatever was typed), then what to do next. */

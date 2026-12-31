@@ -1,17 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useLocalSearchParams, useRoute } from 'expo-router';
 import { VideoView, type VideoPlayer } from 'expo-video';
 import { Image as ExpoImage } from 'expo-image';
 import Animated, { FadeOut } from 'react-native-reanimated';
 
 import Home from './(tabs)/index';
 import { GlassHoldContext } from '@/components/ui/Glass';
-import { markReelClosed, markReelOpen, onClipCovered, onClipFirstFrame, onClipPlaying, onReelClipReady, takeReelIds, type ReelBridge } from '@/features/feed/reelHandOver';
+import { keepReelIds, markReelClosed, markReelOpen, onClipCovered, onClipFirstFrame, onClipPlaying, onReelClipReady, takeReelIds, type ReelBridge } from '@/features/feed/reelHandOver';
 import { EDGE, MOVE_IN_PARAM, MoveInEdge, useMoveInSteady } from '@/features/motion/moveIn';
 import { PageSwipeBack } from '@/components/PageSwipeBack';
 import { goBack } from '@/lib/goBack';
-import { cropLayer } from '@/lib/crop';
+import { cropLayer, WIDE_SHAPE, wideBoxIn } from '@/lib/crop';
 import { SIM_DRIVER, simLog } from '@/lib/simDriver';
 import { useTheme } from '@/theme/ThemeProvider';
 import { useApp } from '@/store/AppContext';
@@ -53,6 +53,8 @@ export default function ClipReel() {
     ids.current = handed?.ids ?? (list.length ? list : theirs.length ? theirs : params.start ? [params.start] : []);
     bridge.current = moved && Platform.OS === 'ios' ? handed?.bridge ?? null : null;
   }
+  const { key: page } = useRoute();
+  useEffect(() => keepReelIds(page, ids.current ?? []), [page]);
   // Moved in (Apple's zoom from the card): only a swipe from the left edge shrinks it back, so paging the clips up and
   // down never does (MoveInEdge, below); and its glass (the back chevron, the sound disc) is a plain fill until it is at
   // rest, never glass being scaled (Oct 17: glass under a moving parent can turn see-through and stay that way).
@@ -128,7 +130,8 @@ export default function ClipReel() {
 
 /** The card's picture, as the reel's own clip page lays its clip out (ClipPlayback: full screen, a wide clip in a band; the crop). */
 function Bridge({ bridge }: { bridge: ReelBridge }) {
-  const fit = bridge.landscape ? 'contain' : 'cover';
+  const { width, height } = useWindowDimensions();
+  const fit = bridge.landscape && !bridge.boxed ? 'contain' : 'cover';
   const picture = bridge.player
     ? <VideoView player={bridge.player} style={StyleSheet.absoluteFill} contentFit={fit} nativeControls={false} allowsPictureInPicture={false} />
     : bridge.cover
@@ -136,7 +139,7 @@ function Bridge({ bridge }: { bridge: ReelBridge }) {
       : null;
   return (
     <Animated.View pointerEvents="none" exiting={BRIDGE_OUT} style={[StyleSheet.absoluteFill, styles.ground]}>
-      <View style={cropLayer(bridge.crop)}>{picture}</View>
+      <View style={bridge.boxed ? wideBoxIn({ w: width, h: height }) : StyleSheet.absoluteFill}><View style={cropLayer(bridge.crop, bridge.boxed ? WIDE_SHAPE : width / height)}>{picture}</View></View>
     </Animated.View>
   );
 }

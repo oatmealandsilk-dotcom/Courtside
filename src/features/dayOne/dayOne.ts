@@ -24,6 +24,12 @@ export const DAY_ONE: boolean = true;
  */
 export const NEXT_HIT_FIRST: boolean = true;
 
+/**
+ * "Keep my tennis memories" waits for database step 292: without it a photo kept for another day is filed under today, for
+ * good. Turn this on once 292 has run.
+ */
+export const MEMORIES_ON: boolean = false;
+
 /** What they came for; 'look' is "Just looking around". Kept on their profile (first_move, migration 292) for the admins' count. */
 export type DayOneAnswer = 'hits' | 'people' | 'talk' | 'memories' | 'look' | 'ask' | 'post';
 

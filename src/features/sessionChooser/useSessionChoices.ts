@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { router } from 'expo-router';
 
+import { useToday } from '@/components/tennis/month/useDays';
 import type { DetectedActivity, TaggedCourt } from '@/data/types';
 import { sourceOn } from '@/features/activity/recent';
 import { useTennisFlags } from '@/features/activity/useTennisFlags';
@@ -10,6 +11,7 @@ import { computeStats, localDay } from '@/features/practice/stats';
 import { weekRecap } from '@/features/recap/recap';
 import { weekStart } from '@/features/records/records';
 import { useApp } from '@/store/AppContext';
+import { isoOrder } from '@/lib/isoOrder';
 
 /**
  * What the Session sheet (+ → Session, app/new-session.tsx) shows, from the
@@ -34,7 +36,7 @@ export function useSessionChoices() {
   const waiting = useMemo<DetectedActivity[]>(
     () => detectedActivities
       .filter((x) => x.userId === currentUserId && x.status === 'new' && sourceOn(x, flags))
-      .sort((x, y) => y.startedAt.localeCompare(x.startedAt)),
+      .sort((x, y) => isoOrder(y.startedAt, x.startedAt)),
     [detectedActivities, currentUserId, flags],
   );
 
@@ -54,9 +56,10 @@ export function useSessionChoices() {
     ? { name: recent.name, why: 'Last time' }
     : yours ? { name: yours.name ?? 'Tennis courts', why: 'Your court' } : null;
 
+  // Moved on at midnight, so a page left open never shows yesterday's week.
+  const today = useToday();
   const calendar = useMemo(() => {
     if (!currentUserId) return null;
-    const today = localDay(new Date());
     const monday = weekStart(today);
     const recap = weekRecap(currentUserId, sessions, posts, stories, monday);
     const days: CalendarDay[] = recap.days.map((minutes, i) => {
@@ -66,10 +69,10 @@ export function useSessionChoices() {
       return { day, minutes, today: day === today, later: day > today };
     });
     return { days, minutes: recap.minutes };
-  }, [currentUserId, sessions, posts, stories]);
+  }, [currentUserId, sessions, posts, stories, today]);
   const week = calendar?.days ?? [];
   const weekMinutes = calendar?.minutes ?? 0;
-  const streak = useMemo(() => (currentUserId ? computeStats(currentUserId, sessions, posts, stories).currentStreakDays : 0), [currentUserId, sessions, posts, stories]);
+  const streak = useMemo(() => (currentUserId ? computeStats(currentUserId, sessions, posts, stories).currentStreakDays : 0), [currentUserId, sessions, posts, stories, today]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return { waiting, court, week, weekMinutes, streak };
 }

@@ -168,7 +168,7 @@ export default function Index() {
     // already running, the page is already there: no curtain.)
     if (currentUserId && onboardingComplete) { if (!overTabs) raiseCurtain(); setGone(true); return; }
     // The website cuts straight on (Nov 12): the loader in public/index.html covers the page until it has drawn
-    // (webLoader.web.ts), so a fade here only ever showed a blank white beat before the page.
+    // (webLoader.web.ts) and fades off it itself, so a fade here only ever showed a blank white beat before the page.
     if (Platform.OS === 'web') { setGone(true); return; }
     Animated.timing(opacity, { toValue: 0, duration: FADE_MS, useNativeDriver: true }).start(({ finished }) => {
       if (finished) setGone(true);
@@ -196,9 +196,9 @@ export default function Index() {
         // A page that states one thing, placed as one (PlainPage), on the gate pages' 24 margin.
         <View style={[styles.splash, { alignItems: 'stretch', justifyContent: 'flex-start', paddingHorizontal: spacing.xl }]}>
           <PlainPage groupStyle={{ width: '100%', maxWidth: PLAIN_MEASURE, alignSelf: 'center' }}>
-          <PlainNote size="xl" title="Could not load your account" body="Check your connection and try again. Nothing you have saved is lost."
+          <PlainNote size="xl" title="Couldn’t load your account" body="Check your connection and try again. Nothing you have saved is lost."
             action={{ label: retrying ? 'Trying…' : 'Try again', loading: retrying, onPress: async () => { setRetrying(true); try { await actions.retryLoad(); } finally { setRetrying(false); } } }}
-            secondary={{ label: 'Log out', onPress: () => leaveGently(() => actions.signOut()) }} />
+            secondary={{ label: 'Log out', onPress: () => leaveGently(() => actions.signOut(), actions.loginOff) }} />
           </PlainPage>
         </View>
       );
@@ -206,10 +206,10 @@ export default function Index() {
     return (
       <View style={[styles.splash, { padding: spacing.xl, gap: spacing.md }]}>
         <BrandMark size={56} />
-        <Text style={styles.failTitle}>Could not load your account</Text>
+        <Text style={styles.failTitle}>Couldn’t load your account</Text>
         <Text style={styles.failBody}>Check your connection and try again. Nothing you have saved is lost.</Text>
         <Button label={retrying ? 'Trying…' : 'Try again'} loading={retrying} onPress={async () => { setRetrying(true); try { await actions.retryLoad(); } finally { setRetrying(false); } }} />
-        <Button label="Log out" variant="ghost" onPress={() => leaveGently(() => actions.signOut())} />
+        <Button label="Log out" variant="ghost" onPress={() => leaveGently(() => actions.signOut(), actions.loginOff)} />
       </View>
     );
   }

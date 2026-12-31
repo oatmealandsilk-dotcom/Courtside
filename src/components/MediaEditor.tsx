@@ -2,18 +2,20 @@ import { PRESS_SHRINK } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated as RNAnimated, PanResponder, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { PickBox } from '@/components/PickEase';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { Easing, FadeIn, FadeInUp, FadeOut, ReduceMotion, useAnimatedStyle, useFrameCallback, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { Press } from '@/components/Press';
 import type { PickedMedia } from '@/components/MediaPicker';
 import { VideoSurface, type VideoSurfaceHandle } from '@/components/VideoSurface';
 import { framesAt, type Frame } from '@/features/compose/frames';
 import { sameMoment } from '@/features/compose/firstFrame';
 import { editPhotoRect, measureForEdit } from '@/features/compose/photoEdit';
-import { cropLayer } from '@/lib/crop';
+import { cropLayer, VIDEO_ZOOM_MAX } from '@/lib/crop';
 import * as haptics from '@/lib/haptics';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import type { MediaCrop } from '@/data/types';
@@ -428,10 +430,18 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
   // follows the start when it is cut elsewhere.
   const coverFrom = useRef(initial?.cover ? initial.coverFrom : media.coverFrom);
   const coverFollows = useRef(!(initial?.cover ?? media.thumbnailUrl) || sameMoment(coverFrom.current, initial?.trimStart));
+  // The picture still being cut for the last moment picked: Next waits for it, and an earlier one landing late is let go.
+  const coverCut = useRef<Promise<string | undefined> | null>(null);
   const settleCover = (time: number) => {
     if (!media.uri) return;
     coverRepicked.current = true;
-    framesAt(media.uri, [time], 1080).then((got) => { if (got[0]) { setCover(got[0].uri); coverFrom.current = time; coverFollows.current = false; } });
+    const cut: Promise<string | undefined> = framesAt(media.uri, [time], 1080).then((got) => {
+      if (coverCut.current !== cut) return undefined;
+      coverCut.current = null;
+      if (got[0]) { setCover(got[0].uri); coverFrom.current = time; coverFollows.current = false; }
+      return got[0]?.uri;
+    });
+    coverCut.current = cut;
   };
   const scrubTo = (time: number) => {
     const [a, b] = rangeRef.current;
@@ -538,7 +548,6 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
   // for it, and a crop brought back from an earlier pass would be clamped to
   // the wrong room. Every gesture still clamps as it goes.
   useEffect(() => { if (isVideo && vidSize) setCrop((c) => clampVidRef.current(c)); }, [box.w, box.h, vw, vh, isVideo, vidSize]);
-  const VIDEO_ZOOM_MAX = 4;
   // The zoom level shows for a moment while it changes, then fades.
   const [zoomShown, setZoomShown] = useState(false);
   const zoomTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -675,6 +684,9 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
   const drawn = vidDrawn(crop.scale, box, { vw, vh });
   const drawnStyle = { position: 'absolute' as const, width: drawn.w, height: drawn.h, left: (box.w - drawn.w) / 2 + crop.x * box.w, top: (box.h - drawn.h) / 2 + crop.y * box.h };
   const cropChanged = crop.scale > 1.001 || Math.abs(crop.x) > 0.001 || Math.abs(crop.y) > 0.001;
+  // The crop as it is saved: with the clip's own shape and the frame's, so the card and the clip's page can lay the whole clip
+  // out and show this very part (lib/crop's clipIn). The other tools here are drawn from it too.
+  const shaped: MediaCrop = { ...crop, aspect: vidSize ? Number((vw / vh).toFixed(4)) : undefined, frame: Number((box.w / box.h).toFixed(4)) };
 
   /* ----------------------------------- photo ---------------------------------- */
   // Nothing is cut until Next: the stage shows the turn, the shape, the zoom
@@ -849,12 +861,18 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
   const done = async () => {
     if (isVideo) {
       const trimmed = duration && (range[0] > 0.05 || range[1] < duration - 0.05);
-      let poster = cover ?? media.thumbnailUrl;
+      // The cover is the frame on screen: one picked a moment ago is cut before the clip goes on.
+      if (settleTimer.current) { clearTimeout(settleTimer.current); settleTimer.current = null; settleCover(coverAtRef.current); }
+      let picked = cover;
+      while (coverCut.current) { setBusy(true); picked = (await coverCut.current) ?? picked; }
+      let poster = picked ?? media.thumbnailUrl;
       // Nobody picked one: the clip's first kept frame, cut at full size (a browser's pick comes with a small one, of the
       // file's start), and cut again when the start has moved since the last time here.
       const start = trimmed ? Number(range[0].toFixed(2)) : 0;
       const follows = coverFollows.current;
       if (media.uri && follows && (!poster || poster === media.thumbnailUrl || !sameMoment(coverFrom.current, start))) {
+        // The button waits while the frame is cut, so a second tap never sends the clip twice.
+        setBusy(true);
         const first = (await framesAt(media.uri, [start], 1080))[0]?.uri;
         if (first) { poster = first; coverFrom.current = start; }
       }
@@ -867,8 +885,8 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
         // A level of nothing leaves as `muted`, never as a volume of 0.
         volume: !muted && volume > 0 && volume < 1 ? Number(volume.toFixed(2)) : undefined,
         speed: speed !== 1 ? speed : undefined,
-        crop: cropChanged ? { scale: Number(crop.scale.toFixed(3)), x: Number(crop.x.toFixed(4)), y: Number(crop.y.toFixed(4)) } : undefined,
-        coverAt: !follows && cover !== media.thumbnailUrl ? coverAt : undefined,
+        crop: cropChanged ? { ...shaped, scale: Number(crop.scale.toFixed(3)), x: Number(crop.x.toFixed(4)), y: Number(crop.y.toFixed(4)) } : undefined,
+        coverAt: !follows && picked !== media.thumbnailUrl ? coverAt : undefined,
       });
     } else {
       if (!photoTouched || !nat || !media.uri) {
@@ -886,7 +904,7 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
         const out = await editPhotoRect(media.uri, turns, rect);
         onDone({ media: { ...media, uri: out.uri, thumbnailUrl: out.uri, orientation: out.width > out.height ? 'landscape' : 'portrait' }, orientation: frame });
       } catch {
-        setError('Could not cut that photo.');
+        setError('Couldn’t cut that photo.');
         setBusy(false);
       }
     }
@@ -905,7 +923,7 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
       scrubTo(at);
       // The cover is cut once the keys stop, not on every press.
       if (settleTimer.current) clearTimeout(settleTimer.current);
-      settleTimer.current = setTimeout(() => settleCover(coverAtRef.current), 250);
+      settleTimer.current = setTimeout(() => { settleTimer.current = null; settleCover(coverAtRef.current); }, 250);
       return;
     }
     head.value = at;
@@ -1028,10 +1046,10 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
   const frameWords = (
     <View style={styles.words}>
       {(['portrait', 'landscape'] as const).map((o) => (
-        <Pressable key={o} accessibilityRole="radio" accessibilityLabel={o === 'portrait' ? 'Portrait' : 'Landscape'} accessibilityState={{ checked: frame === o }} aria-checked={frame === o} onPress={() => { setFrameTouched(true); setFrame(o); }} style={pressable(styles.word)}>
+        <Press key={o} accessibilityRole="radio" accessibilityLabel={o === 'portrait' ? 'Portrait' : 'Landscape'} accessibilityState={{ checked: frame === o }} aria-checked={frame === o} onPress={() => { setFrameTouched(true); setFrame(o); }} style={pressable(styles.word)}>
           <Text style={[styles.wordText, frame === o && styles.wordTextOn]}>{o === 'portrait' ? 'Portrait' : 'Landscape'}</Text>
           {frame === o ? <View style={styles.wordLine} /> : null}
-        </Pressable>
+        </Press>
       ))}
     </View>
   );
@@ -1052,7 +1070,7 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
     zone = (
       <View style={styles.zoneRow}>
         {frameWords}
-        <Pressable accessibilityRole="button" accessibilityLabel="Rotate" onPress={() => setTurns((t) => t + 1)} style={pressable(styles.action)}><Text style={styles.actionText}>Rotate</Text></Pressable>
+        <Press accessibilityRole="button" accessibilityLabel="Rotate" onPress={() => setTurns((t) => t + 1)} style={pressable(styles.action)}><Text style={styles.actionText}>Rotate</Text></Press>
       </View>
     );
   } else if (tool === 'trim') {
@@ -1095,7 +1113,7 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
       <View style={styles.zoneRow}>
         {frameWords}
         {cropChanged || vCropS < 1 ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="Reset crop" onPress={() => { setCrop({ scale: 1, x: 0, y: 0 }); setVCropS(1); }} style={pressable(styles.action)}><Text style={styles.actionText}>Reset</Text></Pressable>
+          <Press accessibilityRole="button" accessibilityLabel="Reset crop" onPress={() => { setCrop({ scale: 1, x: 0, y: 0 }); setVCropS(1); }} style={pressable(styles.action)}><Text style={styles.actionText}>Reset</Text></Press>
         ) : null}
       </View>
     );
@@ -1103,18 +1121,18 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
     zone = (
       <View style={[styles.speedRow, roomy && styles.speedRowDesktop]}>
         {SPEEDS.map((v) => (
-          <Pressable key={v} accessibilityRole="radio" accessibilityLabel={`${v}×`} accessibilityState={{ checked: speed === v }} onPress={() => setSpeed(v)} style={pressable(styles.speedHit)}>
-            <View style={[styles.speedPill, speed === v && styles.speedPillOn]}><Text style={[styles.speedText, speed === v && styles.speedTextOn]}>{v}×</Text></View>
-          </Pressable>
+          <Press reach={false} key={v} accessibilityRole="radio" accessibilityLabel={`${v}×`} accessibilityState={{ checked: speed === v }} onPress={() => setSpeed(v)} style={pressable(styles.speedHit)}>
+            <PickBox style={[styles.speedPill, speed === v && styles.speedPillOn]}><Text style={[styles.speedText, speed === v && styles.speedTextOn]}>{v}×</Text></PickBox>
+          </Press>
         ))}
       </View>
     );
   } else {
     zone = (
       <View style={styles.soundRow}>
-        <Pressable accessibilityRole="button" accessibilityLabel={muted ? 'Sound off' : 'Sound on'} onPress={toggleSound} style={styles.soundGlyph}>
+        <Press accessibilityRole="button" accessibilityLabel={muted ? 'Sound off' : 'Sound on'} onPress={toggleSound} style={styles.soundGlyph}>
           <Ionicons name={soundGlyph} size={22} color="white" />
-        </Pressable>
+        </Press>
         <View ref={trackRef} accessibilityRole="adjustable" accessibilityLabel="Sound level" accessibilityValue={{ text: levelText }} accessibilityActions={stepActions} onAccessibilityAction={onStep(stepLevel)} style={styles.levelHit} {...levelDrag.panHandlers}>
           <View style={styles.levelTrack}><View style={[styles.levelFill, { width: `${level * 100}%` }]} /></View>
           <View pointerEvents="none" style={[styles.levelKnob, { left: `${level * 100}%` }]} />
@@ -1131,7 +1149,7 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
   if (isVideo) {
     const unread = readFailed && !duration;
     // The one figure on the right is always white, even when it is a problem: the sentence says so, on a stage where a colour would not.
-    const text = unread ? 'Could not read that clip.'
+    const text = unread ? 'Couldn’t read that clip.'
       : tool === 'trim' ? (duration ? (speed !== 1 ? `${clockRound(kept)} kept · plays ${plays}` : `${clockRound(kept)} kept`) : '')
       : tool === 'speed' ? (duration ? `plays ${plays}` : '')
       : tool === 'crop' ? (crop.scale > 1.01 ? `${crop.scale.toFixed(1)}×` : cropChanged ? 'Moved' : 'As filmed')
@@ -1139,16 +1157,16 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
     readoutRight = <Text style={styles.readoutStrong}>{text}</Text>;
   } else if (photoEdited) {
     readoutRight = (
-      <Pressable accessibilityRole="button" accessibilityLabel="Reset edits" hitSlop={10} onPress={() => { setTurns(0); setZoom(1); setPan({ x: 0, y: 0 }); setCropS(1); }} style={pressable({})}>
+      <Press accessibilityRole="button" accessibilityLabel="Reset edits" hitSlop={10} onPress={() => { setTurns(0); setZoom(1); setPan({ x: 0, y: 0 }); setCropS(1); }} style={pressable({})}>
         <Text style={styles.actionText}>Reset</Text>
-      </Pressable>
+      </Press>
     );
   }
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]} onLayout={(e) => { const w = Math.round(e.nativeEvent.layout.width); if (w > 0 && w !== ownWidth) setOwnWidth(w); }}>
       <View style={[styles.bar, column]}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={onBack} style={styles.barSide}><Ionicons name="chevron-back" size={26} color="white" /></Pressable>
+        <Press accessibilityRole="button" accessibilityLabel="Back" hitSlop={10} onPress={onBack} style={styles.barSide}><Ionicons name="chevron-back" size={26} color="white" /></Press>
         <View style={styles.barTitle}><View style={styles.ball} /><Text style={styles.barTitleText}>{isVideo ? 'Edit clip' : 'Edit photo'}</Text></View>
         <Pressable accessibilityRole="button" accessibilityLabel={doneLabel} accessibilityState={{ disabled: busy }} disabled={busy} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} onPress={() => { void done(); }} style={({ pressed }) => [styles.next, busy && { opacity: 0.5 }, pressed && !busy && styles.pressed]}><Text style={styles.nextText}>{doneLabel}</Text></Pressable>
       </View>
@@ -1159,7 +1177,7 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
         <Animated.View style={[!isVideo ? StyleSheet.absoluteFill : frame === 'landscape' ? styles.wideFrame : postPortrait || desktopWeb ? styles.tallFrame : StyleSheet.absoluteFill, stageZoomStyle]}>
           <View style={[!isVideo ? StyleSheet.absoluteFill : frame === 'landscape' ? styles.wideBox : postPortrait ? postBox : desktopWeb ? styles.tallBox : StyleSheet.absoluteFill, isVideo && tool === 'crop' && { overflow: 'visible' as const }]} onLayout={(e) => setBox({ w: Math.max(1, e.nativeEvent.layout.width), h: Math.max(1, e.nativeEvent.layout.height) })}>
             {isVideo && media.uri ? (
-              <View style={tool === 'crop' ? drawnStyle : cropLayer(crop)}>
+              <View style={tool === 'crop' ? drawnStyle : cropLayer(shaped, box.w / box.h)}>
                 <VideoSurface ref={player} uri={media.uri} muted={muted} volume={volume} rate={speed} fit="cover" from={range[0]} to={duration ? range[1] : undefined} paused={frozenAt !== null || userPaused} onTime={onTime} onDuration={onDuration} onSize={onVidSize} />
               </View>
             ) : media.uri && nat ? (
@@ -1255,11 +1273,11 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
         {isVideo && zoomShown ? <View pointerEvents="none" style={[styles.zoomBadge, { top: boxOff.y + 10 }]}><Text style={styles.zoomBadgeText}>{crop.scale.toFixed(1)}×</Text></View> : null}
         {isVideo ? (
           // The feed's own sound disc, in the picture's own corner.
-          <Pressable accessibilityRole="button" accessibilityLabel={muted ? 'Sound off' : 'Sound on'} onPress={toggleSound} style={[styles.soundHit, { right: boxOff.x + 16, top: boxOff.y + 12 }]}>
+          <Press reach={false} accessibilityRole="button" accessibilityLabel={muted ? 'Sound off' : 'Sound on'} onPress={toggleSound} style={[styles.soundHit, { right: boxOff.x + 16, top: boxOff.y + 12 }]}>
             <View style={styles.soundDisc}><Ionicons name={soundGlyph} size={19} color="white" /></View>
-          </Pressable>
+          </Press>
         ) : null}
-        {busy ? <View style={styles.busy}><Text style={styles.busyText}>Cutting…</Text></View> : null}
+        {busy && !isVideo ? <View style={styles.busy}><Text style={styles.busyText}>Cutting…</Text></View> : null}
       </View>
 
       {/* Three rows of fixed height under the picture, so the picture never resizes when the tool changes. */}
@@ -1277,10 +1295,10 @@ export function MediaEditor({ media, initial, onBack, onDone, portraitRatio = 9 
         {isVideo ? (
           <View ref={railRef} onLayout={() => placeRef.current(false)} style={[styles.rail, roomy && styles.railDesktop]}>
             {TOOLS.map(({ key, label, icon }) => (
-              <Pressable key={key} ref={(node) => { wordRefs.current[key] = node; }} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: tool === key }} onPress={() => switchTool(key)} style={pressable(styles.word)}>
+              <Press key={key} ref={(node) => { wordRefs.current[key] = node; }} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: tool === key }} onPress={() => switchTool(key)} style={pressable(styles.word)}>
                 <Ionicons name={tool === key ? (icon.replace('-outline', '') as keyof typeof Ionicons.glyphMap) : icon} size={22} color={tool === key ? colors.onMedia : 'rgba(255,255,255,0.62)'} />
                 <Text style={[styles.wordText, tool === key && styles.wordTextOn]}>{label}</Text>
-              </Pressable>
+              </Press>
             ))}
             <Animated.View pointerEvents="none" style={[styles.railLine, railLineStyle]} />
           </View>

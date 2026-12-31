@@ -26,6 +26,8 @@ export interface NearbyMapProps {
   focusHit?: string | null;
   /** Opened on a player (?user=…, from an alert): their card comes up once their pin is in. */
   focusUser?: string | null;
+  /** Told when that player is not on the map after all, once its people are really in (not while they load, nor with no signal). */
+  onUserGone?: (id: string) => void;
   /** Opened on a spot (?lat=…&lng=…, from an alert): the map starts there. */
   focusSpot?: LatLng | null;
   /** Opened on a place picked in Find Players' search (?place=…): the map starts there with that place's courts listed. */
@@ -51,8 +53,8 @@ export interface NearbyMapProps {
    */
   cardHeight?: number;
   /**
-   * The iPhone's Community map (COMMUNITY_MAP_LOOK 'overlay'; the phone's own file only, never the website): the still card
-   * edge to edge with square corners, one small label top left instead of the city's name in its middle, no weather.
+   * The iPhone's Community map (COMMUNITY_MAP_LOOK 'overlay'; and since Dec 28 the website's on a phone): the still card
+   * edge to edge with square corners. The rest below is the iPhone's only.
    */
   edge?: boolean;
   /**
@@ -61,6 +63,8 @@ export interface NearbyMapProps {
    * it, and Up to hit's zoom starts from exactly the map that shows.
    */
   cardCover?: number;
+  /** With `edge`: how much of the still card's top the page's search box lies on; Up to hit and its tips sit under that. */
+  cardTop?: number;
   /** With `edge`: what lies over the still card's foot (Open to hit), drawn over the map card only, never over the card asking for a city. */
   foot?: ReactNode;
   /** With `edge`: told whether the card is the one asking for a city (no map, nothing over it), so the page shows Open to hit in its usual place then. */

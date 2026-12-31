@@ -1,9 +1,10 @@
-import { PRESS_DIM } from '@/theme/press';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { PickBox, PickMark } from '@/components/PickEase';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { RisingSheet } from '@/components/RisingSheet';
+import { Press } from '@/components/Press';
+import { RisingSheet, SheetGrabber } from '@/components/RisingSheet';
 import { InkButton, PlainActions, TextAction } from '@/components/plain/Plain';
 import type { RewardPick, RewardPickInput } from '@/data/types';
 import * as haptics from '@/lib/haptics';
@@ -59,7 +60,12 @@ export function useRewardPicks(counted: number): RewardPicks {
   }, [actions, reachedAny]);
   const of = useCallback((tier: number) => picks?.find((p) => p.tier === tier), [picks]);
   const save = useCallback(async (input: RewardPickInput) => {
-    const saved = await actions.saveRewardPick(input, !!picks?.some((p) => p.tier === input.tier));
+    const saved = await actions.saveRewardPick(input, !!picks?.some((p) => p.tier === input.tier)).catch((e: unknown) => {
+      // Refused, most likely sent since this page opened: asked for again, so the row behind the sheet says Sent, not
+      // "your pick" with Change still on it (sweep Dec 29). The sheet says why, as before.
+      void actions.fetchMyRewardPicks().then(setPicks, () => undefined);
+      throw e;
+    });
     setPicks((was) => [...(was ?? []).filter((p) => p.tier !== saved.tier), saved].sort((a, b) => a.tier - b.tier));
     setSaved((was) => ({ tier: saved.tier, n: (was?.n ?? 0) + 1 }));
   }, [actions, picks]);
@@ -183,8 +189,8 @@ function PickSheet({ reward, pick, onClose, onSave }: {
     }
   };
   return (
-    <RisingSheet visible={visible} onClose={onClose} closeLabel="Close" sheetStyle={[styles.sheet, { paddingBottom: bottom }]}>
-      <View style={styles.grabber} />
+    <RisingSheet visible={visible} onClose={onClose} closeLabel="Close" stays={saving || (!same && (cash || !!colour || !!size || (!!item && !single)))} sheetStyle={[styles.sheet, { paddingBottom: bottom }]}>
+      <SheetGrabber style={styles.grabber} />
       <View style={styles.body}>
         <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.title} accessibilityRole="header">{pick ? `Your reward at ${r.at} players` : `You reached ${r.at} players`}</Text>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>
@@ -197,17 +203,17 @@ function PickSheet({ reward, pick, onClose, onSave }: {
               {r.choices.map((id, i) => {
                 const on = !cash && item === id;
                 return (
-                  <Pressable
+                  <Press
                     key={id}
                     accessibilityRole="radio"
                     accessibilityState={{ checked: on }}
                     accessibilityLabel={REWARD_ITEMS[id].name}
                     onPress={() => pickItem(id)}
-                    style={({ pressed }) => [styles.item, i > 0 && styles.rule, pressed && { opacity: PRESS_DIM }]}
+                    style={[styles.item, i > 0 && styles.rule]}
                   >
-                    <View style={[styles.radio, on && styles.radioOn]}>{on ? <View style={styles.radioDot} /> : null}</View>
+                    <PickBox style={[styles.radio, on && styles.radioOn]}><PickMark on={on}><View style={styles.radioDot} /></PickMark></PickBox>
                     <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.itemName, on && styles.itemNameOn]}>{REWARD_ITEMS[id].name}</Text>
-                  </Pressable>
+                  </Press>
                 );
               })}
             </View>
@@ -235,19 +241,19 @@ function PickSheet({ reward, pick, onClose, onSave }: {
         </View>
 
         {/* Or the step's cash (owner: "Ok so 60%"): below the gear, quieter, a whole row to tap. */}
-        <Pressable
+        <Press
           accessibilityRole="radio"
           accessibilityState={{ checked: cash }}
           accessibilityLabel={`Or take ${cashWords(r.at)} instead of the gear${r.extra ? `. You still get the ${r.extra}` : ''}`}
           onPress={() => { haptics.tick(); setCash(true); setError(''); }}
-          style={({ pressed }) => [styles.cash, pressed && { opacity: PRESS_DIM }]}
+          style={styles.cash}
         >
           <View style={[styles.radio, cash && styles.radioOn]}>{cash ? <View style={styles.radioDot} /> : null}</View>
           <View style={styles.cashWords}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.cashText, cash && styles.cashTextOn]}>{`Or take ${cashWords(r.at)} instead`}</Text>
             {r.extra ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.cashNote}>{`You still get the ${r.extra}`}</Text> : null}
           </View>
-        </Pressable>
+        </Press>
 
         {error ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.error} accessibilityLiveRegion="polite">{error}</Text> : null}
         <PlainActions style={styles.actions}>
@@ -262,16 +268,16 @@ function PickSheet({ reward, pick, onClose, onSave }: {
 function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
-    <Pressable
+    <Press
       accessibilityRole="radio"
       accessibilityState={{ checked: on }}
       accessibilityLabel={label}
       hitSlop={4}
       onPress={onPress}
-      style={({ pressed }) => [styles.chip, on && styles.chipOn, pressed && { opacity: PRESS_DIM }]}
+      style={[styles.chip, on && styles.chipOn]}
     >
       <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.chipText, on && styles.chipTextOn]}>{label}</Text>
-    </Pressable>
+    </Press>
   );
 }
 

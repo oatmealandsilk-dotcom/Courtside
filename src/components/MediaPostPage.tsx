@@ -1,6 +1,7 @@
 import { HoldFace } from '@/components/HoldFace';
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
+import { Press } from '@/components/Press';
 import { PlaceLine } from '@/components/PlaceLine';
 import { TaggedLine } from '@/components/TaggedLine';
 import { Wash } from '@/components/Wash';
@@ -12,6 +13,7 @@ import { ZoomableMedia, type HomeRect, type ZoomableMediaHandle } from '@/compon
 import { router } from 'expo-router';
 import * as haptics from '@/lib/haptics';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { SaveMark } from '@/components/SaveMark';
 import { Heart } from '@/components/Heart';
 
 import { PostVideo } from '@/components/PostVideo';
@@ -23,6 +25,8 @@ import { lockPageSwipe } from '@/features/navigation/swipeLock';
 import { useHoldTour } from '@/features/tour/tourHold';
 import { BAR_OVERLAY_PX } from '@/features/navigation/barInset';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { tileCropLayer } from '@/lib/crop';
+import { useStandsAside } from '@/lib/modalOpen';
 import { useLightStatusWhile } from '@/lib/statusBarStyle';
 import { allowTurning, stayUpright } from '@/lib/orientation';
 import { Tappable } from '@/components/Tappable';
@@ -115,8 +119,8 @@ export const laneInsetFor = (columnWidth: number) => (desktopWeb && columnWidth 
  * draws the post being written at the same shape.
  */
 export const feedFrameRatio = (landscape: boolean, video: boolean, shape: number | null) => (landscape ? (shape ?? 16 / 9) : (!video && shape ? shape : 4 / 5));
-/** A picture's measured shape, kept within what the feed draws. */
-export const feedShape = (landscape: boolean, w: number, h: number) => (landscape ? Math.max(1.2, Math.min(2.6, w / h)) : Math.max(0.5, Math.min(1.3, w / h)));
+/** A picture's measured shape, kept within what the feed draws. An upright one given the wide frame in the editor is that frame, 16:9. */
+export const feedShape = (landscape: boolean, w: number, h: number) => (landscape ? (h > w ? 16 / 9 : Math.max(1.2, Math.min(2.6, w / h))) : Math.max(0.5, Math.min(1.3, w / h)));
 /** The narrowest the words and buttons under a post get, so a tall picture never squeezes them. */
 const LANE_MIN = 400;
 /**
@@ -178,7 +182,12 @@ function MediaPostPageInner({ post, author, liked, saved, active, preload = fals
     node.measureInWindow((x, y, w, h) => { setHome(w > 0 && h > 0 ? { x, y, width: w, height: h, radius: FRAME_RADIUS } : undefined); setFull(true); });
   };
   const closeFull = () => { if (zoom.current) zoom.current.close(); else setFull(false); };
+  useStandsAside(full, closeFull);
   useEffect(() => { if (!post.videoUrl) { if (full) void allowTurning(); else void stayUpright(); } }, [full, post.videoUrl]);
+  // The page taken away with the photo still open (an alert that leads to a tab): the app stops turning with the phone all the same.
+  const turning = useRef(false);
+  turning.current = full && !post.videoUrl;
+  useEffect(() => () => { if (turning.current) void stayUpright(); }, []);
   useEffect(() => {
     if (!full || Platform.OS !== 'web') return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closeFull(); };
@@ -216,12 +225,15 @@ function MediaPostPageInner({ post, author, liked, saved, active, preload = fals
   // author cut in the editor, so nothing more or less of it should show).
   const [shape, setShape] = useState<number | null>(null);
   const [sized, setSized] = useState(false);
+  // An upright video given the wide frame: the frame's own shape, whatever the player says of the file.
+  const upright = useRef(false);
   useEffect(() => {
     const cover = post.imageUrl ?? post.thumbnailUrl;
     if (!cover || sized) return;
     let live = true;
     Image.getSize(cover, (w, h) => {
       if (!live || w <= 0 || h <= 0) return;
+      upright.current = h > w;
       setShape(feedShape(landscape, w, h));
     }, () => undefined);
     return () => { live = false; };
@@ -230,7 +242,7 @@ function MediaPostPageInner({ post, author, liked, saved, active, preload = fals
   // is applied (a landscape iPhone video often comes back as portrait), so a
   // wide post always takes the wide reading of the two, kept within bounds.
   const onSize = (w: number, h: number) => {
-    if (w <= 0 || h <= 0) return;
+    if (w <= 0 || h <= 0 || upright.current) return;
     setSized(true);
     setShape(Math.max(1.2, Math.min(2.6, Math.max(w, h) / Math.min(w, h))));
   };
@@ -309,7 +321,7 @@ function MediaPostPageInner({ post, author, liked, saved, active, preload = fals
      <View style={styles.column} onLayout={(e) => { const { width, height } = e.nativeEvent.layout; if (width > 0 && height > 0) setRoom({ w: width, h: height }); }}>
       {/* Who and their level, in the space above the picture. */}
       <View style={[styles.whoRow, lane]} onLayout={measured(setHead, head)}>
-        <Pressable accessibilityRole="link" accessibilityLabel={`View ${author.name}'s profile${streakWords(streak)}`} onPress={openAuthor} style={styles.who}>
+        <Press accessibilityRole="link" accessibilityLabel={`View ${author.name}'s profile${streakWords(streak)}`} onPress={openAuthor} style={styles.who}>
           <HoldFace nested onPress={openAuthor}><Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={40} /></HoldFace>
           <View style={styles.whoWords}>
             {/* The name and its badges sit together, the badges right after the name however short it is
@@ -335,7 +347,7 @@ function MediaPostPageInner({ post, author, liked, saved, active, preload = fals
             {/* Where, on its own line under the name, as Instagram sets it: the whole place, a tap opens the court. */}
             <PlaceLine court={post.court} location={post.location} />
           </View>
-        </Pressable>
+        </Press>
       </View>
       {/* A finger on the picture belongs to the picture: no sideways page swipe from here. */}
       <View
@@ -346,7 +358,7 @@ function MediaPostPageInner({ post, author, liked, saved, active, preload = fals
         onTouchCancel={() => lockPageSwipe(false)}
       >
         {post.videoUrl ? (
-          <PostVideo uri={post.videoUrl} poster={startPicture(post)} active={active} preload={preload} onDoubleTap={onDoubleTap} trimStart={post.trimStart} trimEnd={post.trimEnd} speed={post.speed} volume={post.volume} crop={post.crop} silent={post.muted} discInk={discInk} onReady={onReady} onSize={landscape ? onSize : undefined} />
+          <PostVideo uri={post.videoUrl} poster={startPicture(post)} active={active} preload={preload} onDoubleTap={onDoubleTap} trimStart={post.trimStart} trimEnd={post.trimEnd} speed={post.speed} volume={post.volume} crop={post.crop} box={frameSize ? frameSize.width / frameSize.height : landscape ? shape ?? 16 / 9 : 4 / 5} silent={post.muted} discInk={discInk} onReady={onReady} onSize={landscape ? onSize : undefined} />
         ) : photos.length > 1 && frameSize ? (
           // A carousel: swipe sideways through the photos. Each one taps the
           // way a single photo does: once for full screen, twice to like.
@@ -389,7 +401,7 @@ function MediaPostPageInner({ post, author, liked, saved, active, preload = fals
                 <View style={[StyleSheet.absoluteFill, styles.bandsShade]} />
               </View>
             ) : null}
-            <ExpoImage accessibilityIgnoresInvertColors source={{ uri: post.imageUrl ?? post.thumbnailUrl }} style={StyleSheet.absoluteFill} contentFit={frameSize?.boxed ? 'contain' : 'cover'} cachePolicy="memory-disk" onLoad={() => onReady?.(true)} />
+            <ExpoImage accessibilityIgnoresInvertColors source={{ uri: post.imageUrl ?? post.thumbnailUrl }} style={tileCropLayer(post, frameSize ? frameSize.width / frameSize.height : 4 / 5)} contentFit={frameSize?.boxed ? 'contain' : 'cover'} cachePolicy="memory-disk" onLoad={() => onReady?.(true)} />
           </Pressable>
         )}
         {/* Heart-rate zones, when shared: a thin foot along the picture's bottom edge, nothing over the picture itself. */}
@@ -403,9 +415,9 @@ function MediaPostPageInner({ post, author, liked, saved, active, preload = fals
             <ZoomableMedia ref={zoom} home={home} onDismiss={() => { setFull(false); setHome(undefined); }}>
               <ExpoImage accessibilityIgnoresInvertColors source={{ uri: shownPhoto }} style={StyleSheet.absoluteFill} contentFit="contain" cachePolicy="memory-disk" />
             </ZoomableMedia>
-            <Pressable accessibilityRole="button" accessibilityLabel="Close full screen" onPress={closeFull} hitSlop={4} style={[styles.fullClose, { top: insets.top + 12 }]}>
+            <Press accessibilityRole="button" accessibilityLabel="Close full screen" onPress={closeFull} hitSlop={4} style={[styles.fullClose, { top: insets.top + 12 }]}>
               <Ionicons name="close" size={22} color="white" />
-            </Pressable>
+            </Press>
           </GestureHandlerRootView>
         </SwipeArea></Modal>
       ) : null}
@@ -419,9 +431,9 @@ function MediaPostPageInner({ post, author, liked, saved, active, preload = fals
           ) : null}
           {post.body ? (
             // A tap on the words opens the comments, the whole caption at their top, as on Instagram (Oct 12, owner).
-            <Pressable accessibilityRole="button" accessibilityLabel="Open the comments, with the whole caption" onPress={onComment}>
+            <Press accessibilityRole="button" accessibilityLabel="Open the comments, with the whole caption" onPress={onComment}>
               <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={2} style={styles.caption}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.captionName}>{shownName(author)} </Text><RichText maxFontSizeMultiplier={TextScale.CARD} style={styles.caption}>{post.body}</RichText></Text>
-            </Pressable>
+            </Press>
           ) : null}
           {/* Who with, right under the words, out of the name's lines. */}
           <TaggedLine post={post} />
@@ -441,9 +453,9 @@ function MediaPostPageInner({ post, author, liked, saved, active, preload = fals
                 <Heart liked={like.on} pop={pop} size={ICON} ink={colors.text} />
               </Tappable>
               {likes > 0 ? (
-                <Pressable accessibilityRole="button" accessibilityLabel={`${likes} ${likes === 1 ? 'like' : 'likes'}, see who`} onPress={() => router.push({ pathname: '/likes', params: { id: post.id } })} style={styles.count}>
+                <Press accessibilityRole="button" accessibilityLabel={`${likes} ${likes === 1 ? 'like' : 'likes'}, see who`} onPress={() => router.push({ pathname: '/likes', params: { id: post.id } })} style={styles.count}>
                   <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.actionText}>{compactNumber(likes)}</Text>
-                </Pressable>
+                </Press>
               ) : null}
             </View>
             <Tappable onPress={onComment} dim style={styles.action} accessibilityLabel={post.commentIds.length ? `Comments, ${post.commentIds.length}` : 'Comments'}>
@@ -459,7 +471,7 @@ function MediaPostPageInner({ post, author, liked, saved, active, preload = fals
             )}
             <View style={styles.flex} />
             <Tappable onPress={onToggleSave} dim style={styles.action} accessibilityLabel={saved ? 'Remove from saved' : 'Save this post'}>
-              <Ionicons name={saved ? 'bookmark' : 'bookmark-outline'} size={ICON - 1} color={colors.text} />
+              <SaveMark saved={saved} size={ICON - 1} color={colors.text} />
               {post.savedBy?.length ? <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.actionText}>{compactNumber(post.savedBy.length)}</Text> : null}
             </Tappable>
             <Tappable onPress={onMore} dim style={styles.action} accessibilityLabel="More options">

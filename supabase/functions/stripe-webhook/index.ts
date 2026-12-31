@@ -105,11 +105,12 @@ Deno.serve(async (req) => {
         for (const a of admins ?? []) await tell(a.id, r.id, 'A player disputed a booking payment with their bank. Answer it in Stripe → Disputes.');
       }
     } else if (event.type === 'charge.dispute.closed') {
-      // Won: the booking is back on. Lost: the money went back to the player.
+      // Won, or only a question from the bank that closed without a dispute ("warning_closed": no money moved): the
+      // booking is back on. Lost: the money went back to the player.
       const dispute = event.data.object;
       const r = await bookingFor({ payment_intent: dispute.payment_intent, metadata: null });
       if (r) {
-        const won = dispute.status === 'won';
+        const won = dispute.status === 'won' || dispute.status === 'warning_closed';
         const { error } = await admin.from('coaching_requests')
           .update(won ? { disputed_at: null } : { refunded_at: r.refunded_at ?? new Date().toISOString(), ...(r.status === 'answered' ? {} : { status: 'refunded' }) })
           .eq('id', r.id);

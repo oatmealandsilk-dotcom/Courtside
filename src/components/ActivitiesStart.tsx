@@ -1,6 +1,6 @@
-import { PRESS_DIM } from '@/theme/press';
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { Press } from '@/components/Press';
 import { SwipePressable } from '@/components/SwipePressable';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -67,7 +67,7 @@ const GRACE_MS = 250;
  */
 export function ActivitiesStart({ topInset, bottomInset, nearCount, sessions = 0, shown = true, onTop = true, inList = false }: { topInset: number; bottomInset: number; nearCount: number; sessions?: number; shown?: boolean; onTop?: boolean; /** At the head of a scrolling list (the Activities looks, activitiesLook): its own height, and no "Swipe up" line. */ inList?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { followingIds, actions, sessions: log, posts, currentUserId, liveSession, currentUser, autoLogSharing } = useApp();
+  const { followingIds, actions, sessions: log, yourPosts: posts, currentUserId, liveSession, currentUser, autoLogSharing } = useApp();
   // Anything in your own log, or a session of yours posted with its numbers.
   const logs = log.some((s) => s.userId === currentUserId)
     || posts.some((p) => p.authorId === currentUserId && !p.archived && !p.removed && !!p.session && hasSessionStats(p.session));
@@ -120,7 +120,7 @@ export function ActivitiesStart({ topInset, bottomInset, nearCount, sessions = 0
     <View style={[styles.page, inList && styles.inList, { paddingTop: topInset, paddingBottom: bottomInset }]}>
       <Wash height={300} strength={0.6} />
       <View style={styles.head}>
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.title}>{!logs ? 'Start logging' : few ? 'Follow more players' : 'Your activities'}</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.title}>{!logs ? 'Start logging' : few ? (followingIds.length ? 'Follow more players' : 'Follow players') : 'Your activities'}</Text>
         {LESS_AI ? null : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>{logs && few ? 'Their sessions show up here, with yours.' : 'Your sessions and the people you follow show up here.'}</Text>}
       </View>
 
@@ -136,9 +136,9 @@ export function ActivitiesStart({ topInset, bottomInset, nearCount, sessions = 0
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.connectLine}>{busy ? 'Connecting…' : line}</Text>
               </View>
             </SwipePressable>
-            <SwipePressable accessibilityRole="button" accessibilityLabel="Not now: connect your watch" disabled={busy} hitSlop={6} onPress={() => { haptics.tap(); close(); }} style={({ pressed }) => [styles.notNow, pressed && { opacity: PRESS_DIM }]}>
+            <Press accessibilityRole="button" accessibilityLabel="Not now: connect your watch" disabled={busy} hitSlop={6} onPress={() => { haptics.tap(); close(); }} style={styles.notNow}>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.notNowText}>Not now</Text>
-            </SwipePressable>
+            </Press>
           </View>
         ) : tip && watch.source ? (
           // Connected, nothing in from it yet: how to make a session log itself. Got it puts it away for a few days.
@@ -147,9 +147,9 @@ export function ActivitiesStart({ topInset, bottomInset, nearCount, sessions = 0
               {LESS_AI ? null : <View style={styles.tile}><Ionicons name="watch-outline" size={18} color={colors.brand} /></View>}
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.tipText}>{WATCH_TIP[watch.source]}</Text>
             </View>
-            <SwipePressable accessibilityRole="button" accessibilityLabel="Got it: watch tip" hitSlop={6} onPress={() => { haptics.tap(); watch.gotIt(); }} style={({ pressed }) => [styles.notNow, pressed && { opacity: PRESS_DIM }]}>
+            <Press accessibilityRole="button" accessibilityLabel="Got it: watch tip" hitSlop={6} onPress={() => { haptics.tap(); watch.gotIt(); }} style={styles.notNow}>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.notNowText}>Got it</Text>
-            </SwipePressable>
+            </Press>
           </View>
         ) : null}
         <SwipePressable
@@ -175,14 +175,14 @@ export function ActivitiesStart({ topInset, bottomInset, nearCount, sessions = 0
           <View style={styles.card}>
             {people.map(({ user, reason }, i) => (
               <View key={user.id} style={[styles.person, i > 0 && styles.rowLine]}>
-                <Pressable accessibilityRole="link" accessibilityLabel={`${user.name}'s profile`} onPress={() => router.push(`/user/${user.id}`)} style={styles.personTap}>
+                <Press accessibilityRole="link" accessibilityLabel={`${user.name}'s profile`} onPress={() => router.push(`/user/${user.id}`)} style={styles.personTap}>
                   <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={40} ring={user.isCoach} />
                   <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
                     {/* The name has the whole first line; the rating sits with the reason on the second, so names are not cut short. */}
                     <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personName} numberOfLines={1}>{user.name}</Text>
-                    <View style={styles.personMeta}><LevelPill profile={user.profile} userId={user.id} small /><Text style={styles.reason} numberOfLines={1}>{reason}</Text></View>
+                    <View style={styles.personMeta}><LevelPill profile={user.profile} userId={user.id} small /><Text style={styles.reason} numberOfLines={2}>{reason}</Text></View>
                   </View>
-                </Pressable>
+                </Press>
                 <FollowPill small soft={LESS_AI_ROUND2} following={followingIds.includes(user.id)} userId={user.id} onPress={() => follow(user)} name={user.name.split(' ')[0]} />
               </View>
             ))}
@@ -249,7 +249,8 @@ const styleDefinitions = StyleSheet.create({
   person: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 10 },
   personTap: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   personName: { ...typography.bodyStrong, color: colors.text, flexShrink: 1 },
-  personMeta: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  // Why they are here goes under the rating where it does not fit beside it ("L…" said nothing).
+  personMeta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 2 },
   reason: { ...typography.small, color: colors.textMuted, flexShrink: 1 },
   more: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingTop: spacing.sm },
   moreText: { ...typography.small, color: colors.textFaint },

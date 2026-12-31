@@ -64,6 +64,8 @@ typography:
     letterSpacing: "0.1px"
 rounded:
   sm: "8px"
+  button: "12px"
+  button-compact: "10px"
   md: "12px"
   lg: "16px"
   xl: "24px"
@@ -81,26 +83,26 @@ components:
     backgroundColor: "{colors.text}"
     textColor: "{colors.bg}"
     typography: "{typography.body-strong}"
-    rounded: "{rounded.pill}"
-    padding: "14px 24px"
+    rounded: "{rounded.button}"
+    padding: "12px 20px"
   button-secondary:
     backgroundColor: "{colors.surface-alt}"
     textColor: "{colors.text}"
     typography: "{typography.body-strong}"
-    rounded: "{rounded.pill}"
-    padding: "14px 24px"
+    rounded: "{rounded.button}"
+    padding: "12px 20px"
   button-ghost:
     backgroundColor: "transparent"
     textColor: "{colors.text-muted}"
     typography: "{typography.body-strong}"
-    rounded: "{rounded.pill}"
-    padding: "14px 24px"
+    rounded: "{rounded.button}"
+    padding: "12px 20px"
   button-danger:
     backgroundColor: "transparent"
     textColor: "{colors.danger}"
     typography: "{typography.body-strong}"
-    rounded: "{rounded.pill}"
-    padding: "14px 24px"
+    rounded: "{rounded.button}"
+    padding: "12px 20px"
   chip:
     backgroundColor: "{colors.surface-alt}"
     textColor: "{colors.text-muted}"
@@ -133,7 +135,7 @@ components:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.text}"
     typography: "{typography.body}"
-    rounded: "{rounded.pill}"
+    rounded: "{rounded.button-compact}"
     padding: "12px 16px"
   empty-tile:
     backgroundColor: "{colors.brand-dim}"
@@ -158,7 +160,7 @@ stacked as page structure), which is exactly what the previous system was.
 
 What stayed from the earlier world is the material: the six palettes and the recolour-by-slot rule,
 the 4px spacing ladder, the 8/12/16/24/pill radius ladder, hairline tan borders, initials avatars
-and tinted court placeholders, pill-shaped actions. What changed is the voice on top of it. Type
+and tinted court placeholders, quiet actions. What changed is the voice on top of it. Type
 is now Inter, bundled with the app, and display and title dropped from 800 and 700 to 500 with
 tracking that tightens as size grows (since Oct 22 the face is the phone's own, SF Pro; see
 Typography). Section breaks are dotted rules. Colour arrives as a wash,
@@ -166,7 +168,7 @@ not a fill. One shadow exists on the page: the primary action lifting on a soft 
 green. And the mark draws itself once, on the success and end cards.
 
 Density is lower than the content would suggest. Lists are rows on hairlines, not cards; a screen
-opens with its title, one muted line, and air. Colour is rare enough that a single green pill is
+opens with its title, one muted line, and air. Colour is rare enough that a single green button is
 the loudest thing on most screens.
 
 **Key Characteristics:**
@@ -217,9 +219,9 @@ scale.
 - **Ball Can Cream** (`bg`): the page and the tab bar.
 - **Warm Sand** (`surface`, `bg-elevated`, `surface-alt`): three small steps up from the page. A
   card, a received bubble and a field are `surface`; a pressed inbox row is `bg-elevated`; an
-  unselected chip and the secondary pill are `surface-alt`.
+  unselected chip and the secondary button are `surface-alt`.
 - **Hairline Tan** (`border`) and **Strong Tan** (`border-strong`): every rule and border. Strong
-  tan draws the dotted rule, the secondary pill's edge and a field under press.
+  tan draws the dotted rule, the secondary button's edge and a field under press.
 - **Court Ink** (`text`): all reading text, and the "All" filter chip's fill in the inbox.
 - **Muted Ink** (`text-muted`) and **Faint Ink** (`text-faint`): subtitles, previews, metadata,
   placeholders. Both deepened from the previous world to match the waitlist page and hold contrast
@@ -266,7 +268,7 @@ takes about 60% of the tracking Inter needed; the values below are the code's.
   same size at 500; see Empty State.)
 - **Body** (400, 15px): posts, threads, bubbles at 21px line height. Names in rows are body at 500
   and 16px; a field's text is 16px so iOS does not zoom it.
-- **Body Strong** (600, 15px, -0.1px): pill labels, prices (tabular numerals), anything found while
+- **Body Strong** (600, 15px, -0.1px): button labels, prices (tabular numerals), anything found while
   scrolling.
 - **Small** (400, 13px) and **Small Strong** (600, 13px): subtitles under titles, previews,
   timestamps, links inside cards. Subtitle and card body run at 19px line height.
@@ -341,23 +343,25 @@ not page elements.
 ### Named Rules
 **The One Shadow Rule.** On the page, only the round create and arrow buttons cast a coloured
 shadow. The primary button is flat ink. A grouped list or a genuine card may sit on the shared `lift` and
-nothing heavier; rows, fields and secondary pills get a hairline. Any other shadow on a card to
+nothing heavier; rows and fields get a hairline. Any other shadow on a card to
 make it look important is a defect.
 
 ## Shapes
 
 Roundness scales with the thing: 8px on small marks, 12px on fields and tiles, 16px on cards and the
 brand-dim tile, 20px on the feature card (tip, end) and message bubbles (with a 6px corner on the
-speaking side), 24px on sheets, and fully round on anything pressed that is smaller than a card,
-including the ask field and the inbox search.
+speaking side), 24px on sheets. Buttons take 12px at full size and 10px
+compact, search boxes 10px, everywhere (`buttonShape`, `inputCorner`). Fully round is for circles (faces, the create and send buttons, icon buttons), chips,
+switches and small tags.
 
 Rules are hairlines (`StyleSheet.hairlineWidth`) in Hairline Tan. Section breaks are a dotted rule:
 1px dotted, Strong Tan at 70% opacity. Cards carry a 1px border; without it the warm surfaces
 collapse into one another.
 
 ### Named Rules
-**The Pill Rule.** Actions are pills; fields that behave like actions (ask, search) are pills too;
-containers are rounded rectangles. If it is fully round, you can press it or type into it.
+**The One Corner Rule.** A button with words on it has a 12px corner at full size and 10px compact. A page
+never writes its own number: it takes `buttonShape`. A pill-shaped button next to a square one is a
+defect, and so is a second height for the same job.
 
 **The Dotted Break Rule.** A break between sections of one screen is a dotted rule, never a solid
 one and never a band of surface colour.
@@ -365,18 +369,26 @@ one and never a band of surface colour.
 ## Components
 
 ### Buttons
-- **Shape:** fully round, 14px vertical and 24px horizontal padding, 1px border in every variant
-  so all four share a silhouette.
+- **Shape:** a rounded rectangle (`buttonShape`). Full size is 44px tall, 12px corners, with a 15px
+  label (48px when it is the one action at the foot of a page or sheet); compact is 34px tall, 10px
+  corners, with a 14px label. Those are the only sizes.
 - **Primary:** ink: Court Ink fill, page-colour label, no shadow. One per screen. Disabled is a quiet
   grey fill, not a faded button. Green is kept for Start and live, Follow, and things that are on.
-- **Repeated in a list** ("Log it", "Join", "Connect"): Warm Sand alt fill, Court Ink label. Never a
-  column of filled ink buttons.
-- **Secondary:** Warm Sand alt fill, Court Ink label, Strong Tan border, no shadow.
+- **Compact, beside something** ("Join", "Ask", "Accept", "Edit", "Add photo", "Remove"): Warm Sand alt
+  fill, Court Ink label, no outline. Never a column of filled ink buttons, and never a green outline.
+  The one exception is "Log it" on the Session sheet, which is soft green because the owner asked for
+  it to stand out (Dec 15).
+- **Secondary:** Warm Sand alt fill, Court Ink label, no border, no shadow: the compact button at full size.
 - **Ghost:** transparent, Muted Ink label. Also appears as a bare Small Strong link ("Back to the
-  top", "See everyone's tips and vote →") centred under a primary pill.
+  top", "See everyone's tips and vote →") centred under a primary button.
 - **Danger:** transparent, Danger red label and border; destructive actions are outlined, never
   filled.
 - **Press:** scales to 0.97; loading keeps the label and adds a court spinner in the label colour.
+- **Word and icon buttons** ("See all", a ×, a face and a name): `Press`. Dims at once under the
+  finger and eases back over 160 ms as it lifts. Rows in a list take the Warm Sand alt tint instead.
+  Nothing that can be tapped is ever silent.
+- **Copy:** the button itself says "Copied" with a drawn tick for a beat (`CopyMark`), in a width that
+  never changes. No toast.
 - **Round icon button:** 38px (arrow, send) or 50px (create), Club Green, Green Ink glyph, the small
   lift shadow.
 
@@ -390,7 +402,7 @@ one and never a band of surface colour.
 - **Feature card (tip, end, success):** `surface`, 20px corners, 1px Hairline Tan, 24px padding,
   16px gap, max 520px, `overflow: hidden` so the wash inside it clips to the corners. Layout is
   the waitlist's: a 56px brand-dim tile with the mark, title at 22/500, one Small body at 19px
-  line height, a field if it asks for something, one primary pill, one ghost link.
+  line height, a field if it asks for something, one primary button, one ghost link.
 - **Rows:** no container; a hairline above each row after the first.
 - **Hit card** (`HitCard`, Oct 7): `surface`, 20px corners, the soft lift, 16px padding. Head: the
   poster's 40px face, the name (Club Green "Your hit" on your own), the time at 20/500, and the
@@ -410,14 +422,22 @@ one and never a band of surface colour.
 ### Inputs / Fields
 - **Field:** `surface` fill, 1px Hairline Tan, 12px corners, 16px/12px padding, 15px text.
   Multiline fields set a min height (96px on the tip card).
-- **Pill field:** the same, fully round, 16px text, 52px min height, with a round green arrow or a
-  search glyph inside. Press darkens the border to Strong Tan.
-- **Thread composer:** pill field with a 38px round send button that only lifts when there is text.
+- **Search box:** `inputCorner`: Community's 10px corner on every page and sheet, the glyph first, the
+  words muted. Never a grey well on one page and an outline on the next.
+- **Ask field:** the same corner, 16px text, 52px min height, with a round green arrow inside. Press
+  darkens the border to Strong Tan.
+- **Thread composer:** a fully round field with a 38px round send button that only lifts when there is text.
 - **Post field** (`PostHitField`: Community's "Looking for a hit?", a court page's "Play here?"):
   Coaching's question box again, the hit glyph at its start in brand and the round green arrow at
   its end; it opens the hit form. It heads every Open hits list, in place of a small link beside the
   title; with none open, the section's muted line says so and one Small line under the field says
   what happens next.
+
+### Lists that change
+- A row that is taken away (unblocked, undone, answered) folds shut and the rest glide up (`FoldList`);
+  after the last one, the empty note comes in its place.
+- An answer that opens under its row glides open and its arrow turns with it (`Collapse`,
+  `FoldChevron`). With Reduce Motion on, both simply happen.
 
 ### Navigation
 - **Phone:** four tabs on Ball Can Cream under a hairline, labels at 10.5px Small Strong in Faint
@@ -427,6 +447,12 @@ one and never a band of surface colour.
 - **Computer:** a 220px sidebar (76px compact) replaces the bar; the active item sits on `surface`.
 - **Header:** back chevron, display title, one Small muted subtitle; on a pushed screen the title
   compacts to Title size beside the chevron.
+
+### The Soft Tint
+A few alerts in Notifications wear a pale gradient while new (`SpecialTint`: green at 20%, a city court's own
+brand there, thinning into gold at 12%, in a rounded row), and lead the New section. Only good news about you or your people that does not come every
+day (`features/notifications/special`): your week, your group's kept week (words alone, 20 in from the edge, its faces at the right), someone in for your hit, someone who joined from your link. Never
+likes, plain follows or bad news. The next time the page opens they are rows like the rest.
 
 ### The Wash (signature)
 `Wash` in `src/components/Wash.tsx`: an SVG of two radial gradients (clay low-left, brand high-right)
@@ -445,6 +471,14 @@ Motion it appears already drawn. Sits in the 56px brand-dim tile at 30px.
 `LiveDot`: an 8px brand dot with a ring that leaves it every 1.8s (scale to 2.8, fading from 55%),
 the waitlist scoreboard's "in play" mark, for anything still waiting on a person ("Awaiting a
 coach"). Still under Reduce Motion.
+
+### The Promise (signature)
+`PromiseMark`: a practice group's weekly promise, drawn at its size. Each day is a seventh of the
+ring, so only all seven close it; the disc widens 9px a day. Held to make it (`HoldToPromise`, 1s
+for one day up to 2.8s for seven, a firmer tap with each day), it finishes with one to three thin
+rings that leave it, further for more days and never over the words. The same mark shows the week
+once it is kept (`KeptPromise`). One day is a small promise, never a poor one: the days not
+promised are not drawn.
 
 ### The Open Ring (signature)
 Open to hit, on the map (`markers.ts`) and on a card (`OpenRing`): the face, a gap, then a 2.5px
@@ -478,7 +512,7 @@ handle; media with nothing loaded is a tinted court card. No binary imagery ship
 - **Do** build lists as rows on hairlines with the line starting at the words.
 - **Do** break sections with `DottedRule`.
 - **Do** keep the lift shadow to the primary action and round brand buttons, in the brand colour.
-- **Do** use the feature card (tile, title, body, one pill, one link, wash inside) for success and
+- **Do** use the feature card (tile, title, body, one button, one link, wash inside) for success and
   end moments.
 - **Do** take every colour from the theme so all six palettes keep working.
 - **Do** give every animated flourish a Reduce Motion path that lands on the finished state.

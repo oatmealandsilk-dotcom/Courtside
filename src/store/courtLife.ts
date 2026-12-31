@@ -1,4 +1,4 @@
-import { startTransition, useCallback, useMemo } from 'react';
+import { startTransition, useCallback, useMemo, useRef } from 'react';
 
 import { remote } from '@/data/remote';
 import { DEMO_FOLLOWED_AT, demoFactsFor, demoFollowsFor, demoLit, demoMyCourts, demoNowFor, demoRegulars, demoRings, demoToday, withReview, type Seeing } from '@/data/mock/courtLife';
@@ -11,7 +11,7 @@ import { notKnownAdult } from '@/features/players/age';
 import { dayKey, litDaysFor, playedSince } from '@/features/places/playedToday';
 import { saidYes } from '@/features/players/mapPrivacy';
 import type { LatLng } from '@/features/players/positions';
-import { getPosition } from '@/lib/geo';
+import { getPosition, heldSpot, isRoughFix, preciseHow, type HeldSpot } from '@/lib/geo';
 import { pageInFront } from '@/lib/goBack';
 import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
@@ -62,7 +62,7 @@ interface Reads {
   /** Your answer to "Who can see you on the map?": "I'm playing here" needs a yes (migration 191). */
   mapVisibility: MapVisibility | null | undefined;
   /** Where the phone was last found, and that town's name; a check-in refreshes the first. */
-  detectedCoords: { lat: number; lng: number } | null; detectedLocation: string | null;
+  detectedCoords: HeldSpot | null; detectedLocation: string | null;
 }
 
 /** A court to follow, with where it is, so "Your courts" can show it at once. */
@@ -91,6 +91,8 @@ export interface CourtLifeActions {
    * kept). Resolves whether it counted as at the court, or a sentence when it did not go through.
    */
   reportCourtNow: (courtId: string, status: CourtNow | null, at?: LatLng) => Promise<CourtNowSaved | string>;
+  /** The answer that is yours at a court while it shows (the server's own says only what the latest is, never whose), or null: the sheet's lit tile tapped again takes only that one back. */
+  myCourtNow: (courtId: string) => Promise<CourtNow | null>;
   /**
    * "I'm playing here", for `minutes` (the "How long are you here?" card: 30
    * minutes to 4 hours, migration 204), or two hours when not said. Resolves
@@ -101,10 +103,10 @@ export interface CourtLifeActions {
    * not asked again. With `minutes`, the card that asked buzzes as the court
    * lights, so this does not.
    */
-  checkInAtCourt: (courtId: string, at?: { lat: number; lng: number }, minutes?: number) => Promise<CheckedIn | string>;
+  checkInAtCourt: (courtId: string, at?: { lat: number; lng: number; accuracy?: number }, minutes?: number) => Promise<CheckedIn | string>;
   checkOutOfCourt: () => Promise<void>;
   /** Court rings in a box of the map. */
-  loadCourtRings: (box: MapBox) => Promise<void>;
+  loadCourtRings: (box: MapBox) => Promise<boolean>;
   /** The courts lit in a box of the map, wherever it looks (played on lately, or someone there now); null when it could not be asked. */
   fetchLitCourts: (box: MapBox) => Promise<LitCourt[] | null>;
   /** Only how up to 50 courts are right now (the map's lit courts, features/places/lightUp). */
@@ -140,8 +142,25 @@ export function useCourtLife<S extends CourtLifeState & Reads>(
   stateRef: { current: S },
   setState: (update: (prev: S) => S) => void,
   live: (...ids: (ID | null | undefined)[]) => boolean,
+  /** The store's own way to save a switch in its turn (it only ever reads refs, so an old copy of it does as well as a new one). */
+  saveSwitch: <T>(key: string, me: ID, was: T, want: T, save: (has: T) => Promise<boolean>, back: (has: T) => void) => void,
 ): CourtLifeActions {
-  const loadCourtInfo = useCallback(async (courtIds: string[]) => {
+  // When each court's Follow was last tapped or saved here (Infinity while it is being saved). An answer asked for before
+  // that is from before the tap, and it turned the button back (sweep Dec 30): it is used only for how many others follow.
+  const followed = useRef({ n: 0, at: new Map<string, number>() });
+  const markFollow = (me: ID, courtId: string, saving = false) => { followed.current.at.set(`${me}|${courtId}`, saving ? Infinity : ++followed.current.n); };
+  const tappedSince = (me: ID, courtId: string, asked: number) => (followed.current.at.get(`${me}|${courtId}`) ?? 0) > asked;
+  const followsKeepingTaps = (prev: Record<string, CourtFollowCount>, rows: CourtFollowCount[], me: ID, asked: number): CourtFollowCount[] => rows.map((r) => {
+    const mine = prev[r.courtId];
+    return mine && mine.following !== r.following && tappedSince(me, r.courtId, asked) ? { ...r, following: mine.following, followers: Math.max(0, r.followers + (mine.following ? 1 : -1)) } : r;
+  });
+  /** The same for your own list of courts: one unfollowed since stays out of it, one followed since stays in. */
+  const withTaps = (held: CourtLifeState, list: FollowedCourt[], me: ID, asked: number): FollowedCourt[] => [
+    ...(held.followedCourts ?? []).filter((c) => tappedSince(me, c.courtId, asked) && !list.some((r) => r.courtId === c.courtId)),
+    ...list.filter((c) => !tappedSince(me, c.courtId, asked) || held.courtFollows[c.courtId]?.following !== false),
+  ];
+
+  const askCourtInfo = useCallback(async (courtIds: string[]) => {
     const ids = [...new Set(courtIds.filter(isMapCourtId))].slice(0, 50);
     const me = stateRef.current.currentUserId;
     if (!ids.length || !me) return;
@@ -162,6 +181,7 @@ export function useCourtLife<S extends CourtLifeState & Reads>(
       })));
       return;
     }
+    const asked = followed.current.n;
     const [facts, follows, now, regulars] = await Promise.all([
       remote.fetchCourtFacts(ids).catch(() => null),
       remote.fetchCourtFollowCounts(ids).catch(() => null),
@@ -175,7 +195,7 @@ export function useCourtLife<S extends CourtLifeState & Reads>(
     const regularsOf = (id: string) => regulars?.find((r) => r.courtId === id)?.userIds ?? [];
     if (held.courtExtras === (any ? true : held.courtExtras ?? false)
       && (!facts || facts.every((r) => same(held.courtFacts[r.courtId], r)))
-      && (!follows || follows.every((r) => same(held.courtFollows[r.courtId], r)))
+      && (!follows || followsKeepingTaps(held.courtFollows, follows, me, asked).every((r) => same(held.courtFollows[r.courtId], r)))
       && (!now || nowKeepingTill(held.courtNow, now).every((r) => same(held.courtNow[r.courtId], r)))
       && (!regulars || ids.every((id) => same(held.courtRegulars[id], regularsOf(id))))) return;
     quietly(() => setState((prev) => ({
@@ -183,11 +203,22 @@ export function useCourtLife<S extends CourtLifeState & Reads>(
       // All four missing: a database without migration 60, so its buttons stay hidden.
       courtExtras: any ? true : prev.courtExtras ?? false,
       courtFacts: facts ? { ...prev.courtFacts, ...byCourt(facts) } : prev.courtFacts,
-      courtFollows: follows ? { ...prev.courtFollows, ...byCourt(follows) } : prev.courtFollows,
+      courtFollows: follows ? { ...prev.courtFollows, ...byCourt(followsKeepingTaps(prev.courtFollows, follows, me, asked)) } : prev.courtFollows,
       courtNow: now ? { ...prev.courtNow, ...byCourt(nowKeepingTill(prev.courtNow, now)) } : prev.courtNow,
       courtRegulars: regulars ? { ...prev.courtRegulars, ...Object.fromEntries(ids.map((id) => [id, regularsOf(id)])) } : prev.courtRegulars,
     })));
   }, [stateRef, setState, live]);
+  // The tap that opens a court asks about it (navigation/askAhead), then its page does, and its card on the map: asked
+  // for again while that is still out, it is one ask. Only for looking: anything changed here asks for itself (askCourtInfo).
+  const infoAsks = useRef(new Map<string, { at: number; done: Promise<void> }>());
+  const loadCourtInfo = useCallback((courtIds: string[]): Promise<void> => {
+    const key = JSON.stringify([stateRef.current.currentUserId, ...courtIds]);
+    const had = infoAsks.current.get(key);
+    if (had && Date.now() - had.at < 2000) return had.done;
+    const mine = { at: Date.now(), done: askCourtInfo(courtIds).finally(() => { if (infoAsks.current.get(key) === mine) infoAsks.current.delete(key); }) };
+    infoAsks.current.set(key, mine);
+    return mine.done;
+  }, [stateRef, askCourtInfo]);
 
   const loadMyCourtReview = useCallback(async (courtId: string) => {
     const me = stateRef.current.currentUserId;
@@ -208,8 +239,8 @@ export function useCourtLife<S extends CourtLifeState & Reads>(
       await remote.saveCourtReview(me, clean);
       haptics.commit();
       setState((prev) => ({ ...prev, myCourtReviews: { ...prev.myCourtReviews, [clean.courtId]: clean } }));
-      // The totals as the server now adds them up.
-      await loadCourtInfo([clean.courtId]);
+      // The totals as the server now adds them up, behind you: the sheet closes on the save, not on four questions after it.
+      void askCourtInfo([clean.courtId]).catch(() => undefined);
       return;
     }
     haptics.commit();
@@ -218,33 +249,47 @@ export function useCourtLife<S extends CourtLifeState & Reads>(
       myCourtReviews: { ...prev.myCourtReviews, [clean.courtId]: clean },
       courtFacts: { ...prev.courtFacts, [clean.courtId]: withReview(prev.courtFacts[clean.courtId] ?? demoFactsFor(clean.courtId), prev.myCourtReviews[clean.courtId], clean) },
     }));
-  }, [stateRef, setState, live, loadCourtInfo]);
+  }, [stateRef, setState, live, askCourtInfo]);
 
   const toggleCourtFollow = useCallback((court: CourtToFollow) => {
     const me = stateRef.current.currentUserId;
     if (!me || !isMapCourtId(court.id)) return;
     const was = stateRef.current.courtFollows[court.id] ?? { courtId: court.id, followers: 0, following: false };
-    const next: CourtFollowCount = { courtId: court.id, following: !was.following, followers: Math.max(0, was.followers + (was.following ? -1 : 1)) };
+    const next = { following: !was.following };
     const entry: FollowedCourt = { courtId: court.id, name: court.name, lat: court.lat, lng: court.lng, access: court.access ?? 'unknown', followedAt: new Date().toISOString(), newPosts: 0, upcomingHits: 0 };
-    const put = (row: CourtFollowCount) => setState((prev) => ({
-      ...prev,
-      courtFollows: { ...prev.courtFollows, [court.id]: row },
-      followedCourts: prev.followedCourts === null ? null
-        : row.following ? (prev.followedCourts.some((c) => c.courtId === court.id) ? prev.followedCourts : [entry, ...prev.followedCourts])
-          : prev.followedCourts.filter((c) => c.courtId !== court.id),
-    }));
+    // Counted from what is held as it is written, not from what was on the screen: the count's own answer may still be on
+    // its way in (quietly), and the tap put the older number over it.
+    const put = (following: boolean) => setState((prev) => {
+      const held = prev.courtFollows[court.id] ?? was;
+      return {
+        ...prev,
+        courtFollows: { ...prev.courtFollows, [court.id]: held.following === following ? held : { ...held, following, followers: Math.max(0, held.followers + (following ? 1 : -1)) } },
+        followedCourts: prev.followedCourts === null ? null
+          : following ? (prev.followedCourts.some((c) => c.courtId === court.id) ? prev.followedCourts : [entry, ...prev.followedCourts])
+            : prev.followedCourts.filter((c) => c.courtId !== court.id),
+      };
+    });
     haptics.tap();
-    put(next);
+    put(next.following);
+    markFollow(me, court.id, live(me));
     // A tap on "Following" shows the court on the map; followed from the map itself, you are looking at it already.
     const href = next.following && pageInFront()?.path !== MAP ? popUp.court(court) : undefined;
     showToast({ title: next.following ? `Following ${court.name}` : `Unfollowed ${court.name}`, body: next.following ? 'New hits and clips here show in Your courts.' : undefined, icon: next.following ? 'heart' : 'heart-outline', href });
     if (!live(me)) return;
-    void (async () => {
-      const problem = next.following ? await remote.followCourt(me, court.id) : ((await remote.unfollowCourt(me, court.id)) ? null : 'That didn’t go through. Try again.');
-      if (!problem || stateRef.current.currentUserId !== me) return;
-      put(was);
-      showToast({ title: problem, icon: 'alert-circle-outline' });
-    })();
+    // In its turn, as every other switch (sweep Dec 29: tapped twice with no connection, it ended on "Following" with nothing
+    // saved). The last tap not saved: back to what the server has, whatever the taps in between said.
+    let problem: string | null = null;
+    saveSwitch(`court-follow:${court.id}`, me, was.following, next.following, async () => {
+      markFollow(me, court.id, true);
+      const said = await (next.following ? remote.followCourt(me, court.id) : remote.unfollowCourt(me, court.id).then((ok) => (ok ? null : 'That didn’t go through. Try again.'))).catch(() => 'That didn’t go through. Try again.');
+      // Only its answer may have been lost: what the server has now settles it (sweep Dec 29: "didn’t go through", and it had).
+      problem = said && (await remote.followsCourt(me, court.id).catch(() => null)) !== next.following ? said : null;
+      markFollow(me, court.id);
+      return !problem;
+    }, (has: boolean) => {
+      put(has);
+      showToast({ title: problem ?? 'That didn’t go through. Try again.', icon: 'alert-circle-outline' });
+    });
   }, [stateRef, setState, live]);
 
   const loadFollowedCourts = useCallback(async () => {
@@ -256,12 +301,24 @@ export function useCourtLife<S extends CourtLifeState & Reads>(
       const kept = s.followedCourts ?? Object.values(DEMO_FOLLOWED_AT).map((c) => ({ courtId: c.id, name: c.name, lat: c.lat, lng: c.lng, access: 'unknown' as const, followedAt: c.at, newPosts: 0, upcomingHits: 0 }));
       const now = { ...Object.fromEntries(kept.map((c) => [c.courtId, demoNow(c.courtId, s)])), ...s.courtNow };
       const list = demoMyCourts(kept.map((c) => ({ id: c.courtId, name: c.name ?? 'Tennis courts', lat: c.lat, lng: c.lng, at: c.followedAt, access: s.courtFacts[c.courtId]?.access ?? demoFactsFor(c.courtId).access })), s.posts, s.hitRequests, now, seeing(s));
-      setState((prev) => ({ ...prev, courtExtras: true, followedCourts: list, courtNow: now, courtFollows: { ...Object.fromEntries(list.map((c) => [c.courtId, demoFollowsFor(c.courtId)])), ...prev.courtFollows } }));
+      // The same answer as already held (Your courts asks each time it scrolls into view): nothing is written, nothing redraws.
+      if (s.courtExtras && same(s.followedCourts, list) && same(s.courtNow, now) && list.every((c) => c.courtId in s.courtFollows)) return;
+      quietly(() => setState((prev) => ({ ...prev, courtExtras: true, followedCourts: list, courtNow: now, courtFollows: { ...Object.fromEntries(list.map((c) => [c.courtId, demoFollowsFor(c.courtId)])), ...prev.courtFollows } })));
       return;
     }
-    const list = await remote.fetchMyCourts().catch(() => null);
+    const asked = followed.current.n;
+    const got = await remote.fetchMyCourts().catch(() => null);
     if (stateRef.current.currentUserId !== me) return;
-    setState((prev) => ({
+    // As loadCourtInfo: one tapped since stays as it was tapped, in the list or out of it.
+    const list = got && withTaps(stateRef.current, got, me, asked);
+    // The same answer as already held: nothing is written, nothing redraws (as loadCourtInfo above).
+    const held = stateRef.current;
+    if (list && held.courtExtras && same(held.followedCourts, list) && list.every((c) => {
+      const f = held.courtFollows[c.courtId];
+      const n = held.courtNow[c.courtId];
+      return !!f?.following && f.followers >= 1 && (!n || n.youHere === !!c.youHere);
+    })) return;
+    quietly(() => setState((prev) => ({
       ...prev,
       courtExtras: list ? true : prev.courtExtras ?? false,
       followedCourts: list ?? prev.followedCourts ?? [],
@@ -269,9 +326,11 @@ export function useCourtLife<S extends CourtLifeState & Reads>(
       courtNow: list ? { ...prev.courtNow, ...Object.fromEntries(list.filter((c) => prev.courtNow[c.courtId]).map((c) => [c.courtId, { ...prev.courtNow[c.courtId], youHere: !!c.youHere }])) } : prev.courtNow,
       // Each one you follow is, plainly, followed by you.
       courtFollows: list ? { ...prev.courtFollows, ...Object.fromEntries(list.map((c) => [c.courtId, { courtId: c.courtId, followers: Math.max(1, prev.courtFollows[c.courtId]?.followers ?? 1), following: true }])) } : prev.courtFollows,
-    }));
+    })));
   }, [stateRef, setState, live]);
 
+  /** The demo's own answers to "How is it right now?", which the server keeps for a real account. */
+  const demoAnswers = useRef<Record<string, { me: ID; status: CourtNow; at: number }>>({});
   const reportCourtNow = useCallback(async (courtId: string, status: CourtNow | null, at?: LatLng): Promise<CourtNowSaved | string> => {
     const me = stateRef.current.currentUserId;
     if (!me || !isMapCourtId(courtId)) return 'This place isn’t on the map yet.';
@@ -289,7 +348,8 @@ export function useCourtLife<S extends CourtLifeState & Reads>(
     // The card's line at once; the court lights only once the answer is known to be given there (migration 207).
     const said: CourtRightNow = status ? { ...base, status, statusAt: stamp } : { ...base, status: undefined, statusAt: undefined };
     // A calmer answer (Free, Wet, Locked) from anywhere turns the glow off at once, as the server does (migration 207).
-    if (status && status !== 'wait' && status !== 'full') { said.litStatus = undefined; said.litAt = undefined; }
+    // So does taking yours back: if somebody else's answer still lights it, the server says so a moment later.
+    if (status !== 'wait' && status !== 'full') { said.litStatus = undefined; said.litAt = undefined; }
     const lit = (row: CourtRightNow): CourtRightNow => (status ? { ...row, litStatus: status, litAt: stamp } : row);
     put(said);
     // Only a spot sent with the answer can count; the demo works it out the way the server does. Only a known adult's
@@ -297,6 +357,14 @@ export function useCourtLife<S extends CourtLifeState & Reads>(
     const self = stateRef.current.users.find((u) => u.id === me);
     const sent = status && at && self && !notKnownAdult(self) ? at : undefined;
     if (!live(me)) {
+      if (status) demoAnswers.current[courtId] = { me, status, at: Date.now() };
+      else {
+        // Yours taken back: the demo's own answer there, if it has one, shows again, as someone else's would.
+        delete demoAnswers.current[courtId];
+        const { status: theirs, statusAt, litStatus, litAt } = demoNow(courtId, stateRef.current);
+        put({ ...said, status: theirs, statusAt, litStatus, litAt });
+        return { atCourt: false };
+      }
       const atCourt = !!sent && await atCourtFor(courtId, sent);
       if (atCourt) put(lit(said));
       return { atCourt };
@@ -319,11 +387,21 @@ export function useCourtLife<S extends CourtLifeState & Reads>(
     }
     if (got.atCourt) put(lit(said));
     // Taking yours back, or an answer from elsewhere replacing yours from the court, can change what lights it: ask again.
-    else if (!status || base.litStatus) void loadCourtInfo([courtId]);
+    else if (!status || base.litStatus) void askCourtInfo([courtId]);
+    // Your courts' own line comes with that list: somebody else's answer shows there again too.
+    if (!status && wasFollowed) void loadFollowedCourts();
     return got;
-  }, [stateRef, setState, live, loadCourtInfo]);
+  }, [stateRef, setState, live, askCourtInfo, loadFollowedCourts]);
 
-  const checkInAtCourt = useCallback(async (courtId: string, at?: { lat: number; lng: number }, minutes?: number): Promise<CheckedIn | string> => {
+  const myCourtNow = useCallback(async (courtId: string): Promise<CourtNow | null> => {
+    const me = stateRef.current.currentUserId;
+    if (!me || !isMapCourtId(courtId)) return null;
+    if (live(me)) return remote.fetchMyCourtStatus(me, courtId).catch(() => null);
+    const mine = demoAnswers.current[courtId];
+    return mine && mine.me === me && Date.now() - mine.at < 90 * 60_000 ? mine.status : null;
+  }, [stateRef, live]);
+
+  const checkInAtCourt = useCallback(async (courtId: string, at?: { lat: number; lng: number; accuracy?: number }, minutes?: number): Promise<CheckedIn | string> => {
     const s = stateRef.current;
     const me = s.currentUserId;
     if (!me || !isMapCourtId(courtId)) return 'This place isn’t on the map yet.';
@@ -345,15 +423,16 @@ export function useCourtLife<S extends CourtLifeState & Reads>(
       const fix = at ? { ok: true as const, ...at } : await getPosition({ recentMs: 2 * 60_000 });
       if (!fix.ok) return fix.reason === 'denied' ? 'Location is blocked, so we can’t tell you’re here.' : 'Couldn’t find you. Try again.';
       if (stateRef.current.currentUserId !== me) return 'That didn’t go through. Try again.';
-      setState((prev) => ({ ...prev, detectedCoords: { lat: fix.lat, lng: fix.lng } }));
+      setState((prev) => ({ ...prev, detectedCoords: heldSpot(fix) }));
       const got = await remote.checkInAtCourt(courtId, { lat: fix.lat, lng: fix.lng }, minutes);
       if ('error' in got) {
-        return got.error === 'too_far' ? 'You need to be at the court for that.'
+        // Too far by a spot that may be miles off: they may well be standing on it, so say how to share the exact one.
+        return got.error === 'too_far' ? (isRoughFix(fix) ? preciseHow() : 'You need to be at the court for that.')
           : got.error === 'location_off' ? 'Turn on Location first, so players know you’re really here.'
             : got.error === 'adults_only' ? '“I’m playing here” is for adults only.'
               : got.error === 'closed_court' ? 'Not at someone’s home court.'
                 : got.error === 'slow_down' ? 'That’s a lot of courts today. Try again tomorrow.'
-                  : got.error === 'hidden' ? seenWords('You chose No one on the map. Change it in Settings → Privacy.', 'You chose No one. Change it in Settings → Privacy.')
+                  : got.error === 'hidden' ? seenWords('You chose No one on the map. Change it in Settings → Privacy center.', 'You chose No one. Change it in Settings → Privacy center.')
                   : got.error === 'ask_first' ? seenWords('Say who can see you on the map first.', 'Say who can see where you play first.')
                   : 'That didn’t go through. Try again.';
       }
@@ -402,15 +481,17 @@ export function useCourtLife<S extends CourtLifeState & Reads>(
   const loadCourtRings = useCallback(async (box: MapBox) => {
     const s = stateRef.current;
     const me = s.currentUserId;
-    if (!me) return;
+    if (!me) return true;
     const rings = live(me) ? await remote.fetchCourtRings(box).catch(() => null) : demoRings(s.posts, s.hitRequests, seeing(s), box);
-    if (!rings || stateRef.current.currentUserId !== me) return;
+    if (!rings) return false;
+    if (stateRef.current.currentUserId !== me) return true;
     // This box's rings replace the ones it had; rings elsewhere stay for the other map.
     const inBox = (r: CourtRing) => r.lat >= box.minLat && r.lat <= box.maxLat && r.lng >= box.minLng && r.lng <= box.maxLng;
     const next = (prev: CourtRing[]) => [...prev.filter((r) => !inBox(r) && !rings.some((x) => x.courtId === r.courtId)), ...rings].slice(-400);
     // The same rings as already held (the map moved a little, the card asked again): nothing is written, nothing redraws.
-    if (same(next(stateRef.current.courtRings), stateRef.current.courtRings)) return;
+    if (same(next(stateRef.current.courtRings), stateRef.current.courtRings)) return true;
     setState((prev) => ({ ...prev, courtRings: next(prev.courtRings) }));
+    return true;
   }, [stateRef, setState, live]);
 
   const fetchLitCourts = useCallback(async (box: MapBox) => {
@@ -466,6 +547,6 @@ export function useCourtLife<S extends CourtLifeState & Reads>(
   }, [stateRef, setState, live]);
 
   return useMemo(() => ({
-    loadCourtInfo, loadMyCourtReview, saveCourtReview, toggleCourtFollow, loadFollowedCourts, reportCourtNow, checkInAtCourt, checkOutOfCourt, loadCourtRings, fetchLitCourts, loadCourtsNow, loadCourtsToday,
-  }), [loadCourtInfo, loadMyCourtReview, saveCourtReview, toggleCourtFollow, loadFollowedCourts, reportCourtNow, checkInAtCourt, checkOutOfCourt, loadCourtRings, fetchLitCourts, loadCourtsNow, loadCourtsToday]);
+    loadCourtInfo, loadMyCourtReview, saveCourtReview, toggleCourtFollow, loadFollowedCourts, reportCourtNow, myCourtNow, checkInAtCourt, checkOutOfCourt, loadCourtRings, fetchLitCourts, loadCourtsNow, loadCourtsToday,
+  }), [loadCourtInfo, loadMyCourtReview, saveCourtReview, toggleCourtFollow, loadFollowedCourts, reportCourtNow, myCourtNow, checkInAtCourt, checkOutOfCourt, loadCourtRings, fetchLitCourts, loadCourtsNow, loadCourtsToday]);
 }

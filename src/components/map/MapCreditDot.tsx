@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Linking, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
+import { Press } from '@/components/Press';
 import { OSM_COPYRIGHT } from '@/components/map/credits';
 import { colors, withAlpha } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -54,20 +55,20 @@ export function MapCreditDot({ style, align = 'right', label = '© OpenStreetMap
   const edge = { textShadowColor: withAlpha(colors.surface, 0.95), textShadowOffset: { width: 0, height: 0 }, textShadowRadius: 3 };
   const words = open ? (
     <Animated.View key="words" entering={FadeIn.duration(140)} exiting={FadeOut.duration(120)}>
-      <Pressable accessibilityRole="link" accessibilityLabel={`${label}. Opens OpenStreetMap’s copyright page`} hitSlop={6}
+      <Press accessibilityRole="link" accessibilityLabel={`${label}. Opens OpenStreetMap’s copyright page`} hitSlop={6}
         onPress={() => { setOpen(false); void Linking.openURL(OSM_COPYRIGHT); }}>
         <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1}
           style={[styles.words, { fontSize, lineHeight: Math.round(fontSize * 1.25) }, edge, align === 'right' ? styles.wordsBefore : styles.wordsAfter]}>
           {label}
         </Text>
-      </Pressable>
+      </Press>
     </Animated.View>
   ) : null;
   const dot = (
-    <Pressable key="dot" accessibilityRole="button" accessibilityLabel={open ? 'Hide map credits' : 'Map credits'} hitSlop={8}
+    <Press key="dot" accessibilityRole="button" accessibilityLabel={open ? 'Hide map credits' : 'Map credits'} hitSlop={8}
       onPress={() => setOpen((v) => !v)} style={styles.dot}>
       <Ionicons name="information-circle-outline" size={size} color={colors.textMuted} style={[styles.glyph, edge]} />
-    </Pressable>
+    </Press>
   );
   return (
     <View pointerEvents="box-none" style={[styles.wrap, style]}>

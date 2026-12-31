@@ -1,4 +1,4 @@
-import { PRESS_DIM } from '@/theme/press';
+import { Press } from '@/components/Press';
 import { plainList } from '@/components/plain/settingsCard';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -10,7 +10,7 @@ import { BrandMark } from '@/components/BrandMark';
 import { CardWash, cardLook, type CardLook } from '@/components/session/SessionCard';
 import { CountUp } from '@/components/session/CountUp';
 import { Avatar } from '@/components/ui';
-import type { AffiliateStats, Invitee, LinkDownloads } from '@/data/types';
+import type { AffiliateStats, Invitee, LinkDownloads, ReferralCandidate } from '@/data/types';
 import * as haptics from '@/lib/haptics';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
@@ -78,7 +78,7 @@ const seenKey = (userId: string) => `courtside-reward-seen:${userId}`;
  * The page's ScrollView, the sheet and the actions belong to the page
  * (app/invite.tsx); this draws what is inside.
  */
-export function AffiliateDashboard({ stats, people, peopleAsked, userId, code, link, friendsOnly, copied, copiedCode, onShare, onCopy, onCopyCode, onOpen, onClaim, tools }: {
+export function AffiliateDashboard({ stats, people, peopleAsked, userId, code, link, friendsOnly, copied, copiedCode, onShare, onCopy, onCopyCode, onOpen, onClaim, claimable, tools }: {
   stats: AffiliateStats;
   /** Counted first, newest first; null while unknown. */
   people: Invitee[] | null;
@@ -101,6 +101,8 @@ export function AffiliateDashboard({ stats, people, peopleAsked, userId, code, l
   tools?: React.ReactNode;
   /** "Who did you bring?" (migration 263): someone who joined without the code, claimed and confirmed by them. */
   onClaim?: () => void;
+  /** Who they could claim now (joined in the last 3 days with no code); null while unknown. */
+  claimable?: ReferralCandidate[] | null;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const counted = stats.qualified;
@@ -114,11 +116,11 @@ export function AffiliateDashboard({ stats, people, peopleAsked, userId, code, l
           <Text style={styles.cardTitle}>Your link</Text>
           {/* The chip drawn inside a box a finger's height to hit (30 was all there was, sweep Dec 15): hitSlop on a phone,
               padding on the website (which ignores it), so the chip draws exactly where it did. */}
-          <Pressable accessibilityRole="button" accessibilityLabel={`Copy your code, ${code}`} hitSlop={{ top: 7, bottom: 7, left: 6, right: 6 }} onPress={onCopyCode} style={({ pressed }) => [styles.codeHit, CODE_HIT, pressed && { opacity: PRESS_DIM }]}>
+          <Press reach={false} accessibilityRole="button" accessibilityLabel={`Copy your code, ${code}`} hitSlop={{ top: 7, bottom: 7, left: 6, right: 6 }} onPress={onCopyCode} style={[styles.codeHit, CODE_HIT]}>
             <View style={styles.code}>
               <Text style={styles.codeText} numberOfLines={1}>{copiedCode ? 'Copied' : `code: ${code}`}</Text>
             </View>
-          </Pressable>
+          </Press>
         </View>
         <Text style={styles.cardLead}>
           {friendsOnly ? 'Send it to your friends' : 'Share it anywhere'}, or they type <Text style={styles.strong}>{code}</Text> at “Invited by?” when they sign up.
@@ -135,13 +137,13 @@ export function AffiliateDashboard({ stats, people, peopleAsked, userId, code, l
           </PlainActions>
         ) : (
         <View style={styles.actions}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Share your invite link" onPress={onShare} style={({ pressed }) => [styles.primary, pressed && { opacity: PRESS_DIM }]}>
+          <Press accessibilityRole="button" accessibilityLabel="Share your invite link" onPress={onShare} style={styles.primary}>
             <Ionicons name="paper-plane-outline" size={16} color={colors.bg} />
             <Text style={styles.primaryText}>Share link</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Copy your invite link" onPress={onCopy} style={({ pressed }) => [styles.secondary, pressed && { opacity: PRESS_DIM }]}>
+          </Press>
+          <Press accessibilityRole="button" accessibilityLabel="Copy your invite link" onPress={onCopy} style={styles.secondary}>
             <Text style={styles.secondaryText}>{copied ? 'Copied' : 'Copy'}</Text>
-          </Pressable>
+          </Press>
         </View>
         )}
         {tools ? <View style={styles.tools}>{tools}</View> : null}
@@ -149,7 +151,9 @@ export function AffiliateDashboard({ stats, people, peopleAsked, userId, code, l
 
       <FromYourLink link={stats.link} />
 
-      <People people={people} asked={peopleAsked} invited={stats.invited} counted={people ? people.filter((p) => p.countedAt).length : counted} onOpen={onOpen} onClaim={onClaim} />
+      {onClaim ? <ClaimRow people={claimable ?? null} onPress={onClaim} /> : null}
+
+      <People people={people} asked={peopleAsked} invited={stats.invited} counted={people ? people.filter((p) => p.countedAt).length : counted} onOpen={onOpen} />
 
       <View style={styles.foot}>
         <Text style={styles.footTitle}>What counts</Text>
@@ -426,7 +430,7 @@ function StepMark({ at, fill, seen, buzz, startOn }: { at: number; fill: SharedV
       if (now === was) return;
       runOnJS(setOn)(now);
       if (!now || was !== false || at <= seen.value) return;
-      scale.value = withSequence(withTiming(1.3, { duration: 150, easing: Easing.out(Easing.quad) }), withSpring(1, { damping: 14, stiffness: 260 }));
+      scale.value = withSequence(withTiming(1.3, { duration: 150, easing: Easing.out(Easing.quad) }), withSpring(1, { damping: 33, stiffness: 260, mass: 1 }));
       if (buzz) runOnJS(tapNow)();
     },
     [at, buzz],
@@ -453,7 +457,7 @@ function RewardTile({ reward, got, isNext, picked, picks }: { reward: Reward; go
   useEffect(() => {
     if (n === was.current) return;
     was.current = n;
-    scale.value = withDelay(160, withSequence(withTiming(0.78, { duration: 110, easing: Easing.out(Easing.quad) }), withSpring(1, { damping: 11, stiffness: 240 })));
+    scale.value = withDelay(160, withSequence(withTiming(0.78, { duration: 110, easing: Easing.out(Easing.quad) }), withSpring(1, { damping: 31, stiffness: 240, mass: 1 })));
   }, [n, scale]);
   const pop = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   return (
@@ -513,8 +517,43 @@ function LinkRow({ label, value, note, line }: { label: string; value: number; n
   );
 }
 
+/** The server's list stops here (referral_candidates, migration 263): this many may be more. */
+const CLAIM_LIST_MAX = 80;
+
+/**
+ * Someone who joined without their code (migration 263), claimed here and confirmed by them. A row of its own just above the
+ * players (Dec 25, owner: "more apparent more visable", then of a card near the top "original sceen was good"; Dec 27
+ * his pick over one under the players): a few faces, how many there are, and Claim in green. With nobody new, or the list unknown, it
+ * asks the question instead, never a zero.
+ */
+function ClaimRow({ people, onPress }: { people: ReferralCandidate[] | null; onPress: () => void }) {
+  const styles = useThemedStyles(styleDefinitions);
+  const open = (people ?? []).filter((p) => !p.status);
+  const n = (people?.length ?? 0) >= CLAIM_LIST_MAX ? `${open.length}+` : String(open.length);
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel="Claim someone who joined without your code" onPress={onPress} style={({ pressed }) => [styles.list, styles.claimRow, pressed && styles.personPressed]}>
+      {open.length ? (
+        <View style={styles.claimFaces} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {open.slice(0, 2).map((p, i) => (
+            <View key={p.id} style={[styles.claimFace, i > 0 && styles.claimFaceOver]}>
+              <Avatar name={p.name || p.handle} seed={p.id} uri={p.avatarUrl} size={36} />
+            </View>
+          ))}
+        </View>
+      ) : (
+        <View style={styles.rewardIcon}><Ionicons name="person-add-outline" size={17} color={colors.textMuted} /></View>
+      )}
+      <View style={styles.claimWords}>
+        <Text style={styles.claimTitle}>{open.length ? `${n} joined without a code` : 'Joined without your code?'}</Text>
+        <Text style={styles.personNote}>{open.length ? 'Did you bring one of them?' : 'Claim someone you brought'}</Text>
+      </View>
+      <Text style={styles.claimAction}>Claim</Text>
+    </Pressable>
+  );
+}
+
 /** Their players, counted first: a row each, the status at the end of the name's line. */
-function People({ people, asked, invited, counted, onOpen, onClaim }: { people: Invitee[] | null; asked: boolean; invited: number; counted: number; onOpen: (id: string) => void; onClaim?: () => void }) {
+function People({ people, asked, invited, counted, onOpen }: { people: Invitee[] | null; asked: boolean; invited: number; counted: number; onOpen: (id: string) => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const list = forced('affiliate-empty') ? [] : people ?? [];
   // Still on its way (the earnings can come first): no "No one yet" for a moment before the list.
@@ -585,16 +624,6 @@ function People({ people, asked, invited, counted, onOpen, onClaim }: { people: 
         </View>
         )
       )}
-      {/* Someone who joined without your code: claim them; they confirm it (migration 263). */}
-      {onClaim ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Claim someone who joined without your code" onPress={onClaim} style={({ pressed }) => [styles.claimRow, pressed && styles.personPressed]}>
-          <View style={styles.claimWords}>
-            <Text style={styles.claimTitle}>Someone joined without your code?</Text>
-            <Text style={styles.personNote}>Claim them. They get asked to confirm.</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
-        </Pressable>
-      ) : null}
     </View>
   );
 }
@@ -677,7 +706,8 @@ const styleDefinitions = StyleSheet.create({
   plainActions: { marginTop: spacing.md },
   primary: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: buttonShape.height, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.text },
   primaryText: { ...typography.bodyStrong, color: colors.bg },
-  secondary: { height: buttonShape.height, paddingHorizontal: 20, borderRadius: buttonShape.radius, ...buttonShape.curve, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
+  // Wide enough for "Copied", so it never grows as it says so.
+  secondary: { minWidth: 96, height: buttonShape.height, paddingHorizontal: 20, borderRadius: buttonShape.radius, ...buttonShape.curve, borderWidth: 1, borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
   secondaryText: { ...typography.bodyStrong, color: colors.text },
   tools: { marginTop: spacing.sm },
 
@@ -691,7 +721,11 @@ const styleDefinitions = StyleSheet.create({
   capLine: { ...typography.small, color: colors.textMuted, lineHeight: 19, marginTop: spacing.xs },
 
   section: { gap: spacing.sm },
-  claimRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 56, paddingVertical: spacing.sm, paddingHorizontal: spacing.xs, borderRadius: radius.md },
+  claimRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 68, paddingVertical: spacing.md, paddingHorizontal: spacing.lg },
+  claimFaces: { flexDirection: 'row' },
+  claimFace: { borderRadius: radius.pill, borderWidth: 2, borderColor: colors.surface },
+  claimFaceOver: { marginLeft: -10 },
+  claimAction: { ...typography.bodyStrong, color: colors.brand },
   claimWords: { flex: 1, minWidth: 0, gap: 1 },
   claimTitle: { ...typography.bodyStrong, color: colors.text },
   sectionHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },

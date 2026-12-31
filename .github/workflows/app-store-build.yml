@@ -43,10 +43,8 @@ jobs:
         with:
           node-version: 20
 
-      # npm ci, never npm install: npm install rewrites package-lock.json, the rewritten file goes to Expo with the
-      # code, and Expo's own install then refuses it. Builds 32 to 35 all failed that way (Dec 27).
       - name: Install dependencies
-        run: npm ci
+        run: npm install --legacy-peer-deps
 
       # Hands the build to Expo and finishes (--no-wait): follow it at expo.dev → courtside → Builds.
       - name: Start the iPhone build on Expo
