@@ -24,7 +24,7 @@ export function PracticeUp({ hole, width, open }: { /** The lit window round you
   const { currentUser } = useApp();
   const from = { x: hole.x + hole.w / 2, y: hole.y + Math.min(hole.w, hole.h) / 2 };
   // Clear of the town's name and who is there over it, and the tip's card under it.
-  const to = { x: width * 0.52, y: Math.max(150, Math.min(hole.y * 0.69, hole.y - 190)) };
+  const to = { x: width * 0.6, y: Math.max(150, Math.min(hole.y * 0.7, hole.y - 184)) };
   /** 0 up, 1 on the map. */
   const down = useSharedValue(0);
   const lit = useSharedValue(0);
