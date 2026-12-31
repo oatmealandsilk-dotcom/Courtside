@@ -7,7 +7,7 @@
  */
 const PREVIEWS_LIVE = true;
 const APP = 'https://app.courtsidebase.com';
-const SHARE = 'https://share.courtsidebase.com';
+export const SHARE = 'https://share.courtsidebase.com';
 /** What the share program draws a preview for; any other link goes straight to the app. */
 const PREVIEWED = new Set(['post', 'profile', 'question']);
 
