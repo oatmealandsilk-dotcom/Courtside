@@ -393,7 +393,7 @@ function End({ week, group, card, foot }: { week: GroupWeekData; group: FeedGrou
   const size = stageSize();
   useEffect(() => { warmStory(); }, []);
   // Only your own photos leave the app: the others posted theirs for the group, not for your Instagram.
-  const own = useMemo(() => week.photos.filter((p) => p.post.authorId === currentUserId), [week, currentUserId]);
+  const own = useMemo(() => week.photos.filter((p) => p.uri && p.post.authorId === currentUserId), [week, currentUserId]);
   const share = async () => {
     if (busy) return;
     setBusy(true);
@@ -430,9 +430,9 @@ function End({ week, group, card, foot }: { week: GroupWeekData; group: FeedGrou
           </View>
         )}
         <View style={styles.fill} />
-{own.length || week.streak ? (
+        {own.length || week.streak ? (
           <>
-    <InkButton tone={'quiet'} label="Share this week" loading={busy} onPress={() => { void share(); }} />
+            <InkButton tone={'quiet'} label="Share this week" loading={busy} onPress={() => { void share(); }} />
             {others ? <Text maxFontSizeMultiplier={1.2} style={styles.only}>{own.length ? 'Only your own photos go on the picture.' : 'The picture has your group’s name and streak, not other people’s photos.'}</Text> : null}
           </>
         ) : null}
