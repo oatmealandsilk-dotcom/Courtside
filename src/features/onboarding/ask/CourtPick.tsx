@@ -9,7 +9,7 @@ import { plainFoot } from '@/components/plain/Plain';
 import type { SidewaysSwipe } from '@/components/PageSwipeBack';
 import { EDGE } from '@/components/setup/StepSwipe';
 import { AskProgress, ASK_MEASURE } from '@/features/onboarding/ask/AskPage';
-import { useCourtNear } from '@/features/onboarding/ask/CourtStage';
+import { useCourtNear, useOnCourt } from '@/features/onboarding/ask/CourtStage';
 import type { SetupCount } from '@/features/onboarding/setupCount';
 import type { SurfacePreference } from '@/data/types';
 import { useGateSpace } from '@/lib/useGateSpace';
@@ -53,7 +53,10 @@ export function CourtPick({ count, title, lead, options, value, onChange, onCont
     else if (by < 0 && Platform.OS === 'ios') onBack?.();
   };
   // An iPhone: from the screen's left edge it is the way back, whichever court is up.
+  // Not while a page, or the wait before the first one, covers the court: the picture would change unseen.
+  const front = useOnCourt();
   swipe.current = (by, from) => {
+    if (!front) return;
     if (by < 0 && from < EDGE && onBack) onBack();
     else go.current(by);
   };
