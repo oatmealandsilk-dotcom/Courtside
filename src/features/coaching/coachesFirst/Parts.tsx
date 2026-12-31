@@ -3,8 +3,9 @@ import { StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { Press } from '@/components/Press';
+import { SwipePressable } from '@/components/SwipePressable';
 import { colors, font, spacing, typography } from '@/theme';
+import { PRESS_DIM } from '@/theme/press';
 import { TextScale } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 
@@ -17,9 +18,9 @@ export function Head({ title, close = false, action }: { title: string; close?: 
     <View style={[styles.head, close && styles.headClose]}>
       <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityRole="header" style={styles.section}>{title}</Text>
       {action ? (
-        <Press accessibilityRole="button" accessibilityLabel={action.spoken} onPress={action.onPress} hitSlop={SLOP}>
+        <SwipePressable accessibilityRole="button" accessibilityLabel={action.spoken} onPress={action.onPress} hitSlop={SLOP} style={({ pressed }) => pressed && styles.pressed}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.action}>{action.label}</Text>
-        </Press>
+        </SwipePressable>
       ) : null}
     </View>
   );
@@ -31,13 +32,13 @@ const SLOP = 13;
 export function LinkRow({ title, line, lines, href, spoken, testID }: { title: string; line?: string; lines?: number; href: string; spoken?: string; testID?: string }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
-    <Press testID={testID} accessibilityRole="link" accessibilityLabel={spoken ?? (line ? `${title}. ${line}` : title)} onPress={() => router.push(href as never)} style={styles.row}>
+    <SwipePressable testID={testID} accessibilityRole="link" accessibilityLabel={spoken ?? (line ? `${title}. ${line}` : title)} onPress={() => router.push(href as never)} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
       <View style={styles.words}>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name} numberOfLines={lines}>{title}</Text>
         {line ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>{line}</Text> : null}
       </View>
       <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
-    </Press>
+    </SwipePressable>
   );
 }
 
@@ -49,9 +50,9 @@ export function Note({ title, line, action }: { title: string; line: string; act
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name}>{title}</Text>
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>{line}</Text>
       {action ? (
-        <Press accessibilityRole="button" onPress={action.onPress} hitSlop={SLOP} style={styles.noteAction}>
+        <SwipePressable accessibilityRole="button" onPress={action.onPress} hitSlop={SLOP} style={({ pressed }) => [styles.noteAction, pressed && styles.pressed]}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.action}>{action.label}</Text>
-        </Press>
+        </SwipePressable>
       ) : null}
     </View>
   );
@@ -61,13 +62,14 @@ export function Note({ title, line, action }: { title: string; line: string; act
 export function ApplyLine({ lead, link }: { lead: string; link: string }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
-    <Press accessibilityRole="link" accessibilityLabel={`${lead} ${link}`} onPress={() => router.push('/coach-apply?from=app')} hitSlop={SLOP} style={styles.apply}>
+    <SwipePressable accessibilityRole="link" accessibilityLabel={`${lead} ${link}`} onPress={() => router.push('/coach-apply?from=app')} hitSlop={SLOP} style={({ pressed }) => [styles.apply, pressed && styles.pressed]}>
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small}>{lead} <Text style={styles.applyWord}>{link}</Text></Text>
-    </Press>
+    </SwipePressable>
   );
 }
 
 const styleDefinitions = StyleSheet.create({
+  pressed: { opacity: PRESS_DIM },
   head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: spacing.md, paddingTop: 24 },
   headClose: { paddingTop: 20 },
   section: { ...typography.heading, lineHeight: 20, color: colors.text, flexShrink: 1 },

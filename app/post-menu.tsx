@@ -6,26 +6,22 @@ import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Press } from '@/components/Press';
 import { SheetBackdrop } from '@/components/SheetBackdrop';
-import { SHEET_CLOSE_CURVE, SHEET_CLOSE_MS, SHEET_DIM_OUT_MS, SHEET_SPRING } from '@/theme/motion';
+import { SHEET_CLOSE_CURVE, SHEET_CLOSE_MS, SHEET_SPRING } from '@/theme/motion';
 import { useApp } from '@/store/AppContext';
 import { shareOutside } from '@/lib/shareOutside';
 import { downloadMedia } from '@/lib/downloadMedia';
-import { goBack, homeInstead, useOnceInFront } from '@/lib/goBack';
-import { isDesktopBrowser } from '@/lib/browserDevice';
-import { usePopUpFocus } from '@/lib/popUpFocus';
+import { goBack, goHome } from '@/lib/goBack';
 import { colors, font, pageIsDark, radius, spacing, typography, buttonShape } from '@/theme';
 import { shareLink } from '@/lib/shareLink';
 import { postShareText } from '@/features/share/shareText';
 import { REPORT_THANKS, blockQuestion, reportQuestion, useScopedConfirm } from '@/lib/confirm';
-import { show as showToast } from '@/lib/toast';
 import { notKnownAdult } from '@/features/players/age';
 import { seenByLine, shownTo } from '@/features/activity/autoLogSharing';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { removedLine, thingWord } from '@/features/moderation/reasons';
 import { useReviewOf } from '@/features/moderation/RemovedNote';
-import { REPORT_NOT_SENT, reportNotSent, thankForReport } from '@/features/moderation/reportThanks';
+import { REPORT_NOT_SENT } from '@/features/moderation/reportThanks';
 import { canShareMediaStory, shareMediaToStory, type StoryMediaKind } from '@/features/share/mediaStory';
 import { stageSize } from '@/features/share/storyImage';
 import { StoryOverlayCanvas } from '@/components/share/StoryOverlay';
@@ -39,7 +35,6 @@ import type { Post, Story } from '@/data/types';
 import { autoLogPage } from '@/features/activity/autoLogPage';
 import { addPhotoPage } from '@/features/posts/addPhotos';
 import { canAddPhotos } from '@/features/posts/postMedia';
-import { reelIdsOf } from '@/features/feed/reelHandOver';
 import { corner } from '@/theme/look';
 import { InkButton, PlainActions, TextAction, plainFoot, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
@@ -88,9 +83,6 @@ type Done = { text: string; ok: boolean; retry?: () => void };
  * whole window with its buttons at the far left (Oct 6 review).
  */
 const SHEET_MAX_W = 480;
-
-/** The narrowest window it is a card on, not a sheet (DragSheet's web twin). */
-const CARD_FROM_W = 700;
 
 /** How far down a drag must carry the sheet (or how fast) before letting go closes it. */
 const DRAG_CLOSE_PX = 90;
@@ -162,9 +154,6 @@ export default function PostMenu() {
   // A long menu (an admin's own post, bigger text on a small phone) scrolls
   // rather than running off the top of the screen.
   const { height: windowHeight, width: windowWidth } = useWindowDimensions();
-  // On a computer it is a card in the middle, as every other sheet is there (DragSheet's DialogBox): no grabber, and it
-  // fades and settles in rather than rising from the window's foot.
-  const [card] = useState(() => Platform.OS === 'web' && isDesktopBrowser() && windowWidth >= CARD_FROM_W);
 
   // When the menu opened: a tap in its first moment is the rest of the double tap that opened it (OPEN_TAP_GUARD_MS).
   const openedAt = useRef(Date.now());
@@ -174,8 +163,7 @@ export default function PostMenu() {
   // How far a finger has pulled the sheet down from where it sits.
   const drag = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    if (card) Animated.timing(rise, { toValue: 0, duration: 240, easing: Easing.bezier(0.22, 0.61, 0.36, 1), useNativeDriver: true }).start();
-    else Animated.spring(rise, { toValue: 0, ...SHEET_SPRING, useNativeDriver: true }).start();
+    Animated.spring(rise, { toValue: 0, ...SHEET_SPRING, useNativeDriver: true }).start();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rise]);
   // How far the sheet travels: its own height, so it leaves the screen
@@ -188,10 +176,6 @@ export default function PostMenu() {
   const deleted = useRef(false);
   // Blocked from here: their posts leave the app at once, as a report's do, so the pages that only showed them go too.
   const blockedHere = useRef(false);
-  // The step back at the end is this menu's own: with a page opened over it by then, it closed that page and stayed behind,
-  // unseen, taking every click (sweep Dec 30). So it waits until the menu is in front again.
-  const lastStep = useRef<() => void>(() => goBack('/'));
-  const leaveOnce = useOnceInFront(() => lastStep.current());
   const close = () => {
     if (closing.current) return;
     closing.current = true;
@@ -205,42 +189,15 @@ export default function PostMenu() {
     const leaveTheirFeed = takenAway && !!author && under?.name === 'posts/[userId]' && (under.params as { userId?: string } | undefined)?.userId === author.id && router.canDismiss();
     // The post's own page (from a notification or a link), and the post just deleted, reported or its author blocked:
     // nothing is left on it but "not available", so it goes too. Opened cold, with no page under that one, Home instead.
-    // Its author blocked from another of their posts, further down that page: the same.
-    const pageOf = under?.name === 'post/[id]' ? (under.params as { id?: string } | undefined)?.id : undefined;
-    const itsPage = !isHit && !!pageOf && (((deleted.current || takenAway) && pageOf === id) || (blockedHere.current && !!author && posts.find((p) => p.id === pageOf)?.authorId === author.id));
-    // The full-screen clips, when the one taken away was the last of them: only an empty page is left, so it goes the same way.
-    const reel = !isHit && (deleted.current || takenAway) && under?.name === 'reel' ? reelIdsOf(under.key) : undefined;
-    const reelEmpty = !!reel && !posts.some((p) => p.id !== id && reel.includes(p.id) && !(blockedHere.current && p.authorId === author?.id));
-    const itGoes = itsPage || reelEmpty;
-    lastStep.current = itGoes && routes.length < 3 ? homeInstead : itGoes || leaveTheirFeed ? () => router.dismiss(2) : () => goBack('/');
-    const away = Animated.timing(rise, { toValue: 1, duration: card ? 150 : SHEET_CLOSE_MS, easing: Easing.bezier(...SHEET_CLOSE_CURVE), useNativeDriver: true });
-    // The card goes a little before the dim behind it: the page waits for both.
-    (card ? Animated.parallel([away, Animated.delay(SHEET_DIM_OUT_MS)]) : away).start(leaveOnce);
+    const itsPage = !isHit && (deleted.current || takenAway) && under?.name === 'post/[id]' && (under.params as { id?: string } | undefined)?.id === id;
+    const leave = itsPage && routes.length < 3 ? goHome : itsPage || leaveTheirFeed ? () => router.dismiss(2) : () => goBack('/');
+    Animated.timing(rise, { toValue: 1, duration: SHEET_CLOSE_MS, easing: Easing.bezier(...SHEET_CLOSE_CURVE), useNativeDriver: true }).start(leave);
   };
   const closeRef = useRef(close);
   closeRef.current = close;
-  // For what closes it once an answer is in (a download, a share): with another page over it by then, it waits and slides
-  // away on the way back, as every other sheet does (DragSheet).
-  const closeOnce = useOnceInFront(() => closeRef.current());
   // Android's Back: the same slide down as a tap outside or a pull on the grabber, rather than the
   // menu vanishing in one frame (as every other sheet does, DragSheet).
   useAndroidBack(() => { closeRef.current(); return true; });
-  // A keyboard on a computer: Tab stays in the card, and the focus goes back to the "…" that opened it.
-  const sheetEl = useRef<unknown>(null);
-  usePopUpFocus(sheetEl, { into: card, keep: card });
-  // Escape in a browser: the same close, seen, rather than the shell's plain step back (as DragSheet's web twin).
-  useEffect(() => {
-    if (Platform.OS !== 'web') return undefined;
-    const onKey = (e: KeyboardEvent) => {
-      // With a page opened over the menu (a message's banner tapped), Escape is that page's.
-      if (e.key !== 'Escape' || !navigation.isFocused()) return;
-      e.preventDefault();
-      e.stopPropagation();
-      closeRef.current();
-    };
-    document.addEventListener('keydown', onKey, true);
-    return () => document.removeEventListener('keydown', onKey, true);
-  }, [navigation]);
 
   // The grabber does what it says: pull the sheet down and let go to close it, or it settles back.
   // From the grabber's strip anywhere; on a phone from anywhere on the sheet too, while its list is at the top.
@@ -313,10 +270,10 @@ export default function PostMenu() {
       });
       if (cancelled()) return;
       if (said) say(said, false, () => { void toStory(); });
-      else closeOnce();
+      else close();
     } catch (err) {
       if (cancelled()) return;
-      say(err instanceof Error && err.message ? err.message : 'Instagram couldn’t be opened. Try again.', false, () => { void toStory(); });
+      say(err instanceof Error && err.message ? err.message : 'Instagram could not be opened. Try again.', false, () => { void toStory(); });
     } finally {
       if (!gone.current && storyRun.current === run) { setWorking(false); setBaking(null); }
     }
@@ -340,11 +297,9 @@ export default function PostMenu() {
     setDownloading(true);
     try {
       await downloadMedia(post.videoUrl ?? post.imageUrl!, post.id.slice(0, 8));
-      closeOnce();
+      if (!gone.current) close();
     } catch (err) {
-      // The menu closed meanwhile: said as a note at the top, as a report is.
-      if (gone.current || closing.current) { showToast({ title: 'That didn’t download', body: 'Check your connection and try again.', icon: 'alert-circle-outline' }); return; }
-      say(err instanceof Error && err.message ? err.message : 'It couldn’t be downloaded. Check your connection and try again.', false, () => { void download(); });
+      say(err instanceof Error && err.message ? err.message : 'It could not be downloaded. Check your connection and try again.', false, () => { void download(); });
     } finally {
       if (!gone.current) setDownloading(false);
     }
@@ -354,7 +309,7 @@ export default function PostMenu() {
     try {
       const note = await shareOutside(postShareText(post, users.find((u) => u.id === post.authorId), currentUserId), url);
       if (note) say(note, true);
-      else closeOnce();
+      else close();
     } catch {
       say(`Share this link: ${url}`, true);
     }
@@ -437,8 +392,7 @@ export default function PostMenu() {
       if (post.location && !post.court && !post.groupId && currentUser && !notKnownAdult(currentUser)) {
         rows.push({ key: 'court', icon: 'court', label: 'Add the court', note: 'Shows it on the court’s page', onPress: () => router.replace({ pathname: '/edit-post', params: { id: post.id, kind: 'post', pickPlace: '1' } }) });
       }
-      // Never on a post shared to one group only: it isn't on your profile, so there is nothing to pin (sweep Dec 29).
-      if (!post.groupId) rows.push({ key: 'pin', icon: 'pin-outline', label: post.pinned ? 'Unpin from profile' : 'Pin to profile', onPress: () => { actions.togglePinPost(post.id); close(); } });
+      rows.push({ key: 'pin', icon: 'pin-outline', label: post.pinned ? 'Unpin from profile' : 'Pin to profile', onPress: () => { actions.togglePinPost(post.id); close(); } });
     }
     rows.push({ key: 'archive', icon: 'archive-outline', label: post.archived ? 'Unarchive' : 'Archive', note: post.archived ? undefined : 'Only you can see it', onPress: () => { actions.toggleArchivePost(post.id); close(); } });
     // Asked once, the way other apps ask; the menu stays up behind the question, so Cancel leaves you on it.
@@ -452,9 +406,7 @@ export default function PostMenu() {
     const sendReport = () => {
       reported.current = { post, story };
       void actions.reportUser(author.id, `${isHit ? 'hit' : 'post'}:${item.id}`).then((filed) => {
-        if (filed) { setReportedNow(true); if (gone.current || closing.current) thankForReport(author, actions); else say(REPORT_THANKS, true); return; }
-        // The menu closed meanwhile: said as a note at the top, as every other report is (it was not said at all, sweep Dec 30).
-        if (gone.current || closing.current) { reportNotSent(); return; }
+        if (filed) { setReportedNow(true); say(REPORT_THANKS, true); return; }
         say(`${REPORT_NOT_SENT.title}. ${REPORT_NOT_SENT.body}`, false, sendReport);
       });
     };
@@ -516,8 +468,8 @@ export default function PostMenu() {
   const plainPanelFoot = { paddingBottom: Math.max(0, plainFoot(insets.bottom) - insets.bottom - spacing.md) };
   const body = PLAIN && !item ? (
     <View style={[styles.plainPanel, plainPanelFoot]} accessibilityLiveRegion="polite">
-      <Text style={styles.plainText}>{isHit ? 'This Instant isn’t available. It may have ended or been deleted.' : 'This post isn’t available. It may have been deleted.'}</Text>
-      <PlainActions style={styles.plainActions}><InkButton label="Close" onPress={close} /></PlainActions>
+      <Text style={styles.plainText}>{isHit ? 'This Instant isn’t here anymore.' : 'This post isn’t here anymore.'}</Text>
+      <PlainActions style={styles.plainActions}><InkButton label="Done" onPress={close} /></PlainActions>
     </View>
   ) : PLAIN && done ? (
     <View style={[styles.plainPanel, plainPanelFoot]} accessibilityLiveRegion="polite" {...(Platform.OS === 'web' ? { role: 'status', 'aria-live': 'polite' } : {})}>
@@ -540,7 +492,7 @@ export default function PostMenu() {
     // Opened for something no longer loaded (an Instant that ran out, a post deleted, an old link).
     <View style={styles.panel} accessibilityLiveRegion="polite">
       <Ionicons name="time-outline" size={26} color={colors.textMuted} />
-      <Text style={styles.panelText}>{isHit ? 'This Instant isn’t available. It may have ended or been deleted.' : 'This post isn’t available. It may have been deleted.'}</Text>
+      <Text style={styles.panelText}>{isHit ? 'This Instant isn’t here anymore.' : 'This post isn’t here anymore.'}</Text>
       <View style={styles.panelButtons}>
         <Pressable accessibilityRole="button" onPress={close} style={({ pressed }) => [styles.primary, pressed && styles.pressedButton]}><Text style={styles.primaryText}>Done</Text></Pressable>
       </View>
@@ -596,7 +548,7 @@ export default function PostMenu() {
           {tiles.map((tile) => {
             const still = tile.waiting || tile.busy;
             return (
-              <Press
+              <Pressable
                 key={tile.key}
                 accessibilityRole="button"
                 accessibilityLabel={tile.spoken}
@@ -613,7 +565,7 @@ export default function PostMenu() {
                     <Text style={[styles.tileLabel, tile.waiting && styles.dimmed]} numberOfLines={1}>{tile.label}</Text>
                   </>
                 )}
-              </Press>
+              </Pressable>
             );
           })}
         </View>
@@ -625,33 +577,24 @@ export default function PostMenu() {
     </ScrollView>
   );
 
-  // Which panel the sheet shows; once it has changed, each new one fades in. On its way out it keeps the one it had: the
-  // post deleted (or its author blocked) here is out of the app at once, and the menu slid away saying "This post isn’t
-  // available", or with Pin turned to Unpin.
-  const nowKey = !item ? 'gone' : done ? 'done' : working ? 'working' : 'list';
-  const shown = useRef({ key: nowKey, body });
-  if (!leaving && !deleted.current && !blockedHere.current) shown.current = { key: nowKey, body };
-  const bodyKey = shown.current.key;
+  // Which panel the sheet shows; once it has changed, each new one fades in.
+  const bodyKey = !item ? 'gone' : done ? 'done' : working ? 'working' : 'list';
   const firstBody = useRef(bodyKey);
   const bodyChanged = useRef(false);
   if (bodyKey !== firstBody.current) bodyChanged.current = true;
 
   return (
-    <View style={[styles.backdrop, card && styles.backdropCard]}>
+    <View style={styles.backdrop}>
       <SheetBackdrop leaving={leaving} />
-      {/* onPress too: a browser runs onPressIn for a quick tap only when there is one (as in Tappable). close() runs once. */}
-      <Pressable accessibilityRole="button" accessibilityLabel="Close menu" onPressIn={() => { if (!justOpened()) close(); }} onPress={() => { if (!justOpened()) close(); }} style={StyleSheet.absoluteFill} />
+      <Pressable accessibilityRole="button" accessibilityLabel="Close menu" onPressIn={() => { if (!justOpened()) close(); }} style={StyleSheet.absoluteFill} />
       <Animated.View
-        ref={sheetEl as never}
         {...sheetPan.panHandlers}
         onLayout={(e) => { const h = Math.ceil(e.nativeEvent.layout.height); if (h > 0) setSheetH((was) => (Math.abs(was - (h + 24)) > 32 ? h + 24 : was)); }}
         style={[
           styles.sheet,
           // On a dark court the page behind is dimmed to almost the sheet's own colour: a step lighter keeps its edge.
           pageIsDark() && { backgroundColor: colors.bgElevated },
-          card
-            ? [styles.card, { opacity: rise.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }), transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [0, 10] }) }, { scale: rise.interpolate({ inputRange: [0, 1], outputRange: [1, 0.97] }) }] }]
-            : { paddingBottom: insets.bottom + spacing.md, transform: [{ translateY: Animated.add(rise.interpolate({ inputRange: [0, 1], outputRange: [0, sheetH] }), drag) }] },
+          { paddingBottom: insets.bottom + spacing.md, transform: [{ translateY: Animated.add(rise.interpolate({ inputRange: [0, 1], outputRange: [0, sheetH] }), drag) }] },
         ]}
       >
         {storyMedia && currentUser ? (
@@ -676,16 +619,14 @@ export default function PostMenu() {
           </>
         ) : null}
         {/* The grabber, in a strip tall enough to take hold of. */}
-        {card ? null : (
-          <View {...grabberPan.panHandlers} style={styles.grabberStrip}>
-            <View style={styles.grabber} />
-          </View>
-        )}
+        <View {...grabberPan.panHandlers} style={styles.grabberStrip}>
+          <View style={styles.grabber} />
+        </View>
         {/* Report → Thanks, or Story → "Getting your clip ready": the new panel fades in as the
             sheet's top edge glides to its new height, instead of both changing in one frame (Oct 22). */}
         <HeightGlide duration={260}>
           <Reanimated.View key={bodyKey} entering={bodyChanged.current ? FadeIn.duration(200) : undefined}>
-            {shown.current.body}
+            {body}
           </Reanimated.View>
         </HeightGlide>
       </Animated.View>
@@ -698,9 +639,6 @@ const styleDefinitions = StyleSheet.create({
   // A drag with a mouse moves the sheet rather than selecting its words.
   // A drag moves the whole sheet (its transform), centred and capped on a wide window, so pulling it down still closes it there.
   sheet: { width: '100%', maxWidth: SHEET_MAX_W, alignSelf: 'center', backgroundColor: colors.bg, borderTopLeftRadius: corner(24), borderTopRightRadius: corner(24), paddingHorizontal: spacing.md, userSelect: 'none' },
-  // On a computer: DialogBox's place, corners and shadow.
-  backdropCard: { justifyContent: 'center' },
-  card: { borderRadius: corner(22), paddingTop: spacing.lg, paddingBottom: spacing.md, boxShadow: '0 24px 60px rgba(0,0,0,0.28), 0 4px 14px rgba(0,0,0,0.12)' },
   // The same grabber as the comments sheet's, in a strip a finger can find.
   grabberStrip: { height: 24, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
   grabber: { width: 40, height: 4, borderRadius: 2, backgroundColor: colors.borderStrong },

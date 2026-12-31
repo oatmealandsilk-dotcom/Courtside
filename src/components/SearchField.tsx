@@ -1,6 +1,5 @@
 import React, { forwardRef, useState } from 'react';
-import { Platform, StyleSheet, TextInput, View, type NativeSyntheticEvent, type StyleProp, type TextInputKeyPressEventData, type ViewStyle } from 'react-native';
-import { Press } from '@/components/Press';
+import { Platform, Pressable, StyleSheet, TextInput, View, type NativeSyntheticEvent, type StyleProp, type TextInputKeyPressEventData, type ViewStyle } from 'react-native';
 import { TextBox } from '@/components/ui/TextBox';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -77,10 +76,10 @@ export const SearchField = forwardRef<TextInput, Props>(function SearchField(
         // A search field to VoiceOver; on the web the role would make the box a page landmark instead.
         accessibilityRole={Platform.OS === 'web' ? undefined : 'search'}
         accessibilityLabel={accessibilityLabel}
-        style={[styles.input, focused && styles.inputFocused]}
+        style={[styles.input, !!style && styles.inputPage, focused && styles.inputFocused]}
       />
       {value ? (
-        <Press reach={false}
+        <Pressable
           accessibilityRole="button"
           accessibilityLabel="Clear search"
           hitSlop={12}
@@ -88,7 +87,7 @@ export const SearchField = forwardRef<TextInput, Props>(function SearchField(
           style={[styles.clear, CLEAR_HIT]}
         >
           <Ionicons name="close-circle" size={18} color={colors.textFaint} />
-        </Press>
+        </Pressable>
       ) : null}
     </View>
   );
@@ -104,8 +103,7 @@ const styleDefinitions = StyleSheet.create({
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
-    // The one search corner everywhere: Community's.
-    borderRadius: inputCorner(radius.pill),
+    borderRadius: radius.pill,
     paddingLeft: 42,
     paddingRight: 40,
     // At least the box's 46, with room to spare around the line: an iPhone centres the words in it.
@@ -113,6 +111,8 @@ const styleDefinitions = StyleSheet.create({
     paddingVertical: 10,
     ...(Platform.OS === 'web' ? { outlineStyle: 'none' } : null),
   } as object,
+  // Community's search corner, not a pill of its own.
+  inputPage: { borderRadius: inputCorner(radius.pill) },
   inputFocused: { borderColor: colors.borderStrong },
   clear: { position: 'absolute', right: 12, top: 0, bottom: 0, justifyContent: 'center' },
 });

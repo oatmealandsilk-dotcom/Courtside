@@ -4,7 +4,6 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 
-import { PickBox, PickFill, PickGlyph, PickWords } from '@/components/PickEase';
 import { groupFor, toBirthDate, yearsOld } from '@/features/age/ageCheck';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { TextScale } from '@/theme/textScale';
@@ -132,17 +131,20 @@ export function AnswerCard({ badge, title, detail, selected, disabled, onPress }
       accessibilityHint={detail}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.answer, pressed && { transform: [{ scale: 0.985 }] }]}
+      style={({ pressed }) => [
+        styles.answer,
+        selected && { borderColor: colors.brand, backgroundColor: withAlpha(colors.brand, pageIsDark() ? 0.16 : 0.06) },
+        pressed && { transform: [{ scale: 0.985 }] },
+      ]}
     >
-      <PickFill on={selected} style={[styles.answerOn, { backgroundColor: withAlpha(colors.brand, pageIsDark() ? 0.16 : 0.06) }]} />
-      <PickBox style={[styles.badge, selected && { backgroundColor: colors.brand }]}>
-        <PickWords style={[styles.badgeText, selected && { color: colors.brandInk }]}>{badge}</PickWords>
-      </PickBox>
+      <View style={[styles.badge, selected && { backgroundColor: colors.brand }]}>
+        <Text style={[styles.badgeText, selected && { color: colors.brandInk }]}>{badge}</Text>
+      </View>
       <View style={styles.answerWords}>
         <Text style={styles.answerTitle}>{title}</Text>
         <Text style={styles.answerDetail}>{detail}</Text>
       </View>
-      <PickGlyph on={selected} />
+      <Ionicons name={selected ? 'radio-button-on' : 'radio-button-off'} size={22} color={selected ? colors.brand : colors.textFaint} />
     </Pressable>
   );
 }
@@ -152,7 +154,7 @@ export function ProtectionsCard() {
   const styles = useThemedStyles(styleDefinitions);
   const rows = [
     'Your account starts private',
-    'Only people you follow can start a one-to-one chat with you',
+    'Only people you follow can message you',
     seenWords('On the map, only friends who follow you back see you', 'Only friends who follow you back see where you are'),
   ];
   return (
@@ -234,7 +236,7 @@ export function NoBirthdayBlock({ rule = true }: { rule?: boolean }) {
     <PlainBlock
       rule={rule}
       label="Without a birthday"
-      lines={['Your account starts private', 'Only people you follow can start a one-to-one chat with you', seenWords('On the map, only friends who follow you back see you', 'Only friends who follow you back see where you are')]}
+      lines={['Your account starts private', 'Only people you follow can message you', seenWords('On the map, only friends who follow you back see you', 'Only friends who follow you back see where you are')]}
       foot="Add it anytime in Settings → Account center."
     />
   );
@@ -313,7 +315,6 @@ const styleDefinitions = StyleSheet.create({
     paddingVertical: spacing.lg, paddingHorizontal: spacing.lg,
     borderRadius: radius.lg, borderWidth: 1.5, borderColor: colors.border, backgroundColor: colors.surface,
   },
-  answerOn: { top: -1.5, left: -1.5, right: -1.5, bottom: -1.5, borderRadius: radius.lg, borderWidth: 1.5, borderColor: colors.brand },
   badge: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceAlt },
   badgeText: { ...typography.bodyStrong, color: colors.text, fontVariant: ['tabular-nums'] },
   answerWords: { flex: 1, gap: 2 },

@@ -2,8 +2,8 @@ import React, { useEffect } from 'react';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { Press } from '@/components/Press';
 import { PreparingRing } from '@/components/PreparingRing';
+import { PRESS_DIM } from '@/theme/press';
 import { TextScale, buttonShape, colors, radius, spacing, typography } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { useTrackerHelp } from './trackerHelp';
@@ -34,9 +34,9 @@ export function TrackerHelpCard({ style }: { style?: StyleProp<ViewStyle> }) {
         </View>
       </Pressable>
       {help.closable ? (
-        <Press accessibilityRole="button" accessibilityLabel="Not now" hitSlop={{ top: 0, bottom: 0, left: 2, right: 4 }} onPress={dismiss} style={styles.close}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Not now" hitSlop={{ top: 0, bottom: 0, left: 2, right: 4 }} onPress={dismiss} style={({ pressed }) => [styles.close, pressed && { opacity: PRESS_DIM }]}>
           <Ionicons name="close" size={16} color={colors.textMuted} />
-        </Press>
+        </Pressable>
       ) : null}
     </View>
   );

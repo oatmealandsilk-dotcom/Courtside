@@ -1,5 +1,5 @@
 import { useTheme } from '@/theme/ThemeProvider';
-import React, { useEffect, useLayoutEffect, useRef, useState, useTransition } from 'react';
+import React, { useEffect, useRef, useState, useTransition } from 'react';
 import { View, type ViewStyle } from 'react-native';
 
 import * as haptics from '@/lib/haptics';
@@ -62,14 +62,6 @@ export function Toggle({ value, onChange, disabled = false, accessibilityLabel, 
     setShown(value);
   }, [answering, value]);
 
-  // In a row that is the switch itself, this one only shows it (its box is hidden from a screen reader): the Tab key stops
-  // at the row alone, not at the row and then again here.
-  const track = useRef<View>(null);
-  useLayoutEffect(() => {
-    const el = track.current as unknown as HTMLElement | null;
-    if (el?.closest('[aria-hidden="true"]')) el.tabIndex = -1;
-  });
-
   const flip = (next: boolean) => {
     aim.current = next;
     setShown(next);
@@ -101,7 +93,6 @@ export function Toggle({ value, onChange, disabled = false, accessibilityLabel, 
 
   return (
     <View
-      ref={track}
       accessibilityRole="switch"
       accessibilityState={{ checked: shown, disabled }}
       aria-checked={shown}

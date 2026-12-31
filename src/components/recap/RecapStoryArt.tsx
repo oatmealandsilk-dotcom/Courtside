@@ -2,7 +2,6 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { RecapCard, RecapHighlights } from '@/components/recap/RecapCard';
-import { AskGlow } from '@/features/onboarding/ask/AskGlow';
 import { weekRange, type WeekRecap } from '@/features/recap/recap';
 import { useTheme } from '@/theme/ThemeProvider';
 import { colors, font } from '@/theme';
@@ -34,9 +33,9 @@ export function RecapStoryArt({ recap, width }: { recap: WeekRecap; width: numbe
           transform: [{ translateX: (width - BASE) / 2 }, { translateY: (height - baseH) / 2 }, { scale: k }],
         }}
       >
-        <AskGlow strength={1.5} />
+        <View style={[styles.wash, { backgroundColor: colors.brand }]} />
         <View style={styles.inner}>
-          <Text style={[styles.week, { color: colors.text }]}>{`My week on court · ${weekRange(recap.week)}`}</Text>
+          <Text style={[styles.week, { color: colors.brandInk }]}>{`My week on court · ${weekRange(recap.week)}`}</Text>
           {/* The week's own dates say which week it was over the card, so an older week never goes out as "last week". */}
           <RecapCard recap={recap} story />
           <RecapHighlights recap={recap} limit={1} compact story />
@@ -47,6 +46,8 @@ export function RecapStoryArt({ recap, width }: { recap: WeekRecap; width: numbe
 }
 
 const styles = StyleSheet.create({
+  // The brand colour across the top of the picture, the card sitting over its edge.
+  wash: { position: 'absolute', left: 0, right: 0, top: 0, height: 280 },
   // Clear of Instagram's own strips (about the top 13% and the bottom 17%).
   inner: { position: 'absolute', left: 20, right: 20, top: 82, gap: 10 },
   week: { ...font('600'), fontSize: 15, letterSpacing: -0.1, textAlign: 'center' },

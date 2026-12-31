@@ -1,16 +1,14 @@
-import { askWhenText } from '@/features/messages/askWhen';
 import { isoDaysAgo } from '@/lib/format';
 import type { Conversation, Message } from '../types';
 import { CURRENT_USER_ID } from './users';
 
 /** A moment `m` minutes ago, for messages a few minutes apart. */
-const nextWeek = (days: number, hour: number) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(hour, 0, 0, 0); return d; };
 const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 
 /**
  * Seed DM threads. Instagram-shaped: one thread per person, newest last,
  * with a couple of shared posts so the share flow has something to render.
- * One group too ("Wakefield crew", its group's own chat, which you started), so the demo shows
+ * One group too ("Saturday hitters", which you started), so the demo shows
  * an event line, courts (one from Mira, one from you), a shared post,
  * photos (two from Mira side by side, one of yours), several voices and
  * "Seen by". The photos are drawn by the app ("demo:" addresses, see
@@ -74,16 +72,7 @@ export const messages: Message[] = [
     body: 'Voice note',
     createdAt: minutesAgo(25 * 60),
     kind: 'voice',
-    audio: { url: 'demo:voice', ms: 9000, levels: '4bmtzqk93257hrxvoia4238cmszwnf6323adkqutlh952311' },
-  },
-  {
-    id: 'm-mira-2f',
-    conversationId: 'cv-mira',
-    senderId: 'u-mira',
-    body: 'Voice note',
-    createdAt: minutesAgo(25 * 60 - 3),
-    kind: 'voice',
-    audio: { url: 'demo:voice', ms: 17000, levels: '029frx7a3kznb512hmvq8306dtzyl9314afpsk72028jwoe41' },
+    audio: { url: 'demo:voice', ms: 9000 },
   },
   {
     id: 'm-mira-3',
@@ -180,10 +169,10 @@ export const messages: Message[] = [
     conversationId: 'cv-saturday',
     senderId: CURRENT_USER_ID,
     // The sentence the server would have written; the chat words it from `event`.
-    body: 'Alex created the group "Wakefield crew"',
+    body: 'Alex created the group "Saturday hitters"',
     createdAt: isoDaysAgo(1, 9),
     kind: 'system',
-    event: { type: 'created', title: 'Wakefield crew' },
+    event: { type: 'created', title: 'Saturday hitters' },
   },
   {
     id: 'm-sat-2',
@@ -250,24 +239,6 @@ export const messages: Message[] = [
     photos: [{ path: 'demo:court-night', w: 1600, h: 1200 }],
   },
   {
-    id: 'm-sat-11',
-    conversationId: 'cv-saturday',
-    senderId: 'u-mira',
-    body: '',
-    createdAt: minutesAgo(74),
-    kind: 'hit-request',
-    sharedId: 'hit-demo-16',
-  },
-  {
-    id: 'm-sat-12',
-    conversationId: 'cv-saturday',
-    senderId: 'u-june',
-    body: askWhenText([nextWeek(2, 18), nextWeek(3, 19), nextWeek(4, 9)]),
-    createdAt: minutesAgo(64),
-    kind: 'text',
-    reactions: { 'u-dev': '1️⃣', 'u-mira': '1️⃣', 'u-june': '2️⃣' },
-  },
-  {
     id: 'm-sat-10',
     conversationId: 'cv-saturday',
     senderId: CURRENT_USER_ID,
@@ -295,12 +266,10 @@ export const conversations: Conversation[] = [
     id: 'cv-saturday',
     participantIds: [CURRENT_USER_ID, 'u-mira', 'u-dev', 'u-june'],
     isGroup: true,
-    title: 'Wakefield crew',
-    // The chat of the demo group of the same name (mock/groups).
-    feedGroupId: 'g-wakefield',
+    title: 'Saturday hitters',
     createdBy: CURRENT_USER_ID,
     adminIds: [CURRENT_USER_ID],
-    messageIds: ['m-sat-1', 'm-sat-2', 'm-sat-3', 'm-sat-4', 'm-sat-5', 'm-sat-7', 'm-sat-8', 'm-sat-9', 'm-sat-10', 'm-sat-11', 'm-sat-6', 'm-sat-12'],
+    messageIds: ['m-sat-1', 'm-sat-2', 'm-sat-3', 'm-sat-4', 'm-sat-5', 'm-sat-7', 'm-sat-8', 'm-sat-9', 'm-sat-10', 'm-sat-6'],
     updatedAt: isoDaysAgo(0, 1),
     // You answered after June's message, so nothing in it is new to you.
     unreadCount: 0,
@@ -308,7 +277,7 @@ export const conversations: Conversation[] = [
   {
     id: 'cv-mira',
     participantIds: [CURRENT_USER_ID, 'u-mira'],
-    messageIds: ['m-mira-1', 'm-mira-2', 'm-mira-2b', 'm-mira-2c', 'm-mira-2d', 'm-mira-2e', 'm-mira-2f', 'm-mira-3', 'm-mira-4'],
+    messageIds: ['m-mira-1', 'm-mira-2', 'm-mira-2b', 'm-mira-2c', 'm-mira-2d', 'm-mira-2e', 'm-mira-3', 'm-mira-4'],
     updatedAt: new Date(Date.parse(isoDaysAgo(0, 5)) + 60_000).toISOString(),
     unreadCount: 2,
   },

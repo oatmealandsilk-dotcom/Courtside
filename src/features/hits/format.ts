@@ -1,8 +1,10 @@
 import type { HitRequest } from '@/data/types';
 import { dayMoment, isAnytime } from '@/features/hits/anytime';
-import { SHORT_DATE, SHORT_WEEKDAY, clockShort, inWords } from '@/lib/format';
+import { CLOCK_TIME, SHORT_DATE, SHORT_WEEKDAY, inWords } from '@/lib/format';
 
 const DAY = 86_400_000;
+// From kept formatters (see inWords): every hit card says when, each time its list is drawn.
+const clock = (d: Date) => inWords(d, CLOCK_TIME);
 
 /**
  * Calendar days from `now`'s day to `d`'s: 0 today, 1 tomorrow, -1 yesterday. Counted midnight to midnight, so a day of
@@ -14,35 +16,10 @@ export function daysAhead(d: Date, now: Date): number {
   return Math.round((to.getTime() - from.getTime()) / DAY);
 }
 
-/** "6:30pm", or "Anytime": a hit's time alone, on a card under its day's heading. */
-export const hitTime = (startsAt: string): string => (isAnytime(startsAt) ? 'Anytime' : clockShort(dayMoment(startsAt)));
-
-/** A hit's time in two parts, one over the other on its card: "6:30" and "pm", or "Any" and "time". */
-export function hitTimeParts(startsAt: string): [time: string, half: string] {
-  if (isAnytime(startsAt)) return ['Any', 'time'];
-  const time = hitTime(startsAt);
-  return [time.slice(0, -2), time.slice(-2)];
-}
-
-/** "Today", "Tomorrow", "Sat" or "Jan 9": a hit's day alone, over its time on a card with no day heading above it. */
-export function hitDay(startsAt: string, now = new Date()): string {
-  const d = dayMoment(startsAt);
-  const days = daysAhead(d, now);
-  return days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : inWords(d, days > 1 && days < 7 ? SHORT_WEEKDAY : SHORT_DATE);
-}
-
-/** What a card calls a hit: its name; with none, "Your hit" or the game and whose it is ("Singles with Rosa", "Hit with Priya"). */
-export function hitCalled(hit: Pick<HitRequest, 'title' | 'format'>, mine: boolean, posterFirst?: string): string {
-  if (hit.title) return hit.title;
-  if (mine) return 'Your hit';
-  const game = hit.format === 'hit' ? 'Hit' : FORMAT_LABEL[hit.format];
-  return posterFirst ? `${game} with ${posterFirst}` : FORMAT_LABEL[hit.format];
-}
-
-/** "Today 6:30pm", "Tomorrow 9:00am", "Sat 9:00am", or a date further out. With no time set: "Sat anytime". */
+/** "Today 6:30 PM", "Tomorrow 9:00 AM", "Sat 9:00 AM", or a date further out. With no time set: "Sat anytime". */
 export function hitWhen(startsAt: string, now = new Date()): string {
   const d = dayMoment(startsAt);
-  const time = isAnytime(startsAt) ? () => 'anytime' : clockShort;
+  const time = isAnytime(startsAt) ? () => 'anytime' : clock;
   const days = daysAhead(d, now);
   if (days === 0) return `Today ${time(d)}`;
   if (days === 1) return `Tomorrow ${time(d)}`;
@@ -64,13 +41,23 @@ export function levelText(h: Pick<HitRequest, 'levelMin' | 'levelMax'>, scale?: 
   return h.levelMin !== undefined ? `${on}${h.levelMin.toFixed(1)}+` : `Up to ${on}${h.levelMax!.toFixed(1)}`;
 }
 
-/** "Today 6:00pm", "Tomorrow 9:00am", "Sat 9:00am", or "Oct 9 9:00am" further out: for a map flag, a badge, a one-line row. */
+/** "6pm" or "6:30pm": as short as a pin or a badge wants. */
+const shortClock = (d: Date) => {
+  const h = d.getHours() % 12 || 12;
+  const m = d.getMinutes();
+  return `${h}${m ? `:${String(m).padStart(2, '0')}` : ''}${d.getHours() < 12 ? 'am' : 'pm'}`;
+};
+
+/** "Today 6pm", "Tomorrow 9am", "Sat 9am", or "Oct 9 9am" further out: for a map flag, a badge, a one-line row. */
 export function hitShort(startsAt: string, now = new Date()): string {
   const d = dayMoment(startsAt);
-  const shortTime = isAnytime(startsAt) ? () => 'anytime' : clockShort;
+  const shortTime = isAnytime(startsAt) ? () => 'anytime' : shortClock;
   const days = daysAhead(d, now);
   if (days === 0) return `Today ${shortTime(d)}`;
   if (days === 1) return `Tomorrow ${shortTime(d)}`;
   if (days > 1 && days < 7) return `${inWords(d, SHORT_WEEKDAY)} ${shortTime(d)}`;
   return `${inWords(d, SHORT_DATE)} ${shortTime(d)}`;
 }
+
+/** "6:30 PM", or "Anytime": a hit's time alone. */
+export const hitTime = (startsAt: string): string => (isAnytime(startsAt) ? 'Anytime' : clock(dayMoment(startsAt)));

@@ -5,8 +5,6 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { FoldList } from '@/components/ui/Fold';
-import { AdminsOnly } from '@/components/AdminsOnly';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { TileCover } from '@/components/TileCover';
 import { Avatar, Button, EmptyState, Screen } from '@/components/ui';
@@ -64,23 +62,23 @@ export default function AdminRemoved() {
   const [busy, setBusy] = useState<string | null>(null);
   // Asks for a review still waiting, by kind:id (none before the migration).
   const [reviews, setReviews] = useState<Map<string, ReviewRequest>>(new Map());
-  // Cards restored on this page, kept off a list that loads again before the server has caught up: each with when it had
-  // been taken down, so the same thing taken down again since is a new card, and shows (it stayed missing until the app
-  // was opened again, sweep Dec 29).
-  const restored = useRef(new Map<string, string>());
+  // Cards restored on this page, kept off a list that loads again before the server has caught up.
+  const restored = useRef(new Set<string>());
 
   const load = useCallback(async () => {
     const [got, asks] = await Promise.all([actions.loadRemoved(), actions.loadOpenReviews()]);
     if (Array.isArray(asks)) setReviews(new Map(asks.map((r) => [`${r.kind}:${r.targetId}`, r])));
-    setItems(got === null ? 'failed' : got === 'not_ready' ? got : got.filter((x) => restored.current.get(`${x.kind}:${x.id}`) !== x.removedAt));
+    setItems(got === null ? 'failed' : got === 'not_ready' ? got : got.filter((x) => !restored.current.has(`${x.kind}:${x.id}`)));
   }, [actions]);
   // Again each time the page comes back into view (after a take-down elsewhere, say).
-  // Asked once the account is in (the page opened by its address): before that there is nobody to answer.
-  const isAdmin = !!currentUser?.isAdmin;
-  useFocusEffect(useCallback(() => { if (isAdmin) void load(); }, [isAdmin, load]));
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
 
   if (!currentUser?.isAdmin) {
-    return <AdminsOnly title="Removed" />;
+    return (
+      <Screen title="Removed" compactTitle onBack={() => goBack()}>
+        <EmptyState icon="lock-closed-outline" title="Only admins can see this" />
+      </Screen>
+    );
   }
 
   const handleOf = (item: RemovedItem) => { const who = users.find((u) => u.id === item.authorId); return who ? `@${who.handle}` : 'Its author'; };
@@ -99,7 +97,7 @@ export default function AdminRemoved() {
       // Off the list at once; back in its place if the server says no.
       const at = Array.isArray(items) ? items.findIndex((x) => x.kind === item.kind && x.id === item.id) : -1;
       setItems((list) => (Array.isArray(list) ? list.filter((x) => !(x.kind === item.kind && x.id === item.id)) : list));
-      restored.current.set(key, item.removedAt);
+      restored.current.add(key);
       const result = await actions.restoreContent(item.kind, item.id);
       if (result !== 'done') {
         restored.current.delete(key);
@@ -124,10 +122,8 @@ export default function AdminRemoved() {
       setBusy(`keep:${key}`);
       setReviews((m) => { const next = new Map(m); next.delete(key); return next; });
       const result = await actions.keepRemoved(item.kind, item.id);
-      // Another admin was first: the list as it stands now (they may have put it back).
-      if (result === 'no_request') await load();
       // Not saved: the ask is back on its card.
-      else if (result !== 'done' && ask) setReviews((m) => new Map(m).set(key, ask));
+      if (result !== 'done' && result !== 'no_request' && ask) setReviews((m) => new Map(m).set(key, ask));
       setBusy(null);
     },
   });
@@ -151,15 +147,17 @@ export default function AdminRemoved() {
         <EmptyState icon="construct-outline" title="Not switched on yet" body="Check back soon." />
       ) : items === 'failed' ? (
         <EmptyState icon="cloud-offline-outline" title="Couldn’t load the list" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { void load(); } }} />
+      ) : items.length === 0 ? (
+        <EmptyState icon="eye-off-outline" title="Nothing taken down" body="Use “Take down” in the … menu of a post, clip or Instant, or hold a comment or reply." />
       ) : (
-        <FoldList items={shown} keyOf={(item) => `${item.kind}:${item.id}`} empty={<EmptyState icon="eye-off-outline" title="Nothing taken down" body="Use “Take down” in the … menu of a post, clip or Instant, or hold a comment or reply." />} render={(item) => {
+        shown.map((item) => {
           const author = users.find((u) => u.id === item.authorId);
           const admin = item.removedBy ? users.find((u) => u.id === item.removedBy) : undefined;
           const byWho = item.removedBy === currentUser.id ? 'by you' : admin ? `by @${admin.handle}` : item.removedBy ? 'by an admin' : 'from Reports';
           const key = `${item.kind}:${item.id}`;
           const review = reviews.get(key);
           return (
-            <View style={[styles.card, review && styles.cardAsked]}>
+            <View key={key} style={[styles.card, review && styles.cardAsked]}>
               <View style={styles.head}>
                 <View style={styles.kind}><Text style={styles.kindText}>{KIND_LABEL[item.kind]}</Text></View>
                 {review ? (
@@ -209,7 +207,7 @@ export default function AdminRemoved() {
               </View>
             </View>
           );
-        }} />
+        })
       )}
     </Screen>
   );

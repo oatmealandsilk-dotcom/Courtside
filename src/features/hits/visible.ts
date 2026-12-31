@@ -1,10 +1,8 @@
-import type { ById } from '@/store/byId';
 import type { HitRequest, User } from '@/data/types';
 import { sameCourt } from '@/features/places/court';
 import { isMapCourtId } from '@/features/places/courtName';
 import { isAnytime } from './anytime';
 import { hitReaches } from './audience';
-import { isoOrder } from '@/lib/isoOrder';
 
 /**
  * Open hits this close to you (25 km, the reach of hit matches) count as
@@ -12,11 +10,6 @@ import { isoOrder } from '@/lib/isoOrder';
  * they agree.
  */
 export const NEAR_HIT_MILES = 15.5;
-
-/** When a hit is over for every list: an hour after it starts, or at its day's end for one set for Anytime. */
-const overAt = (h: Pick<HitRequest, 'startsAt'>) => Date.parse(h.startsAt) + (isAnytime(h.startsAt) ? 0 : 3_600_000);
-/** The same moment for a clock (useOpenClock), so a page left open lets the hit go by itself. */
-export const hitOverAt = (h: Pick<HitRequest, 'startsAt'>): string | undefined => { const at = overAt(h); return Number.isFinite(at) ? new Date(at).toISOString() : undefined; };
 
 /**
  * Hits still ahead (or started within the hour; one set for Anytime until its day ends), not called off, and not
@@ -26,8 +19,8 @@ export const hitOverAt = (h: Pick<HitRequest, 'startsAt'>): string | undefined =
 export function openHits(hits: HitRequest[], { blockedIds, mutedIds, now = Date.now() }: { blockedIds: string[]; mutedIds: string[]; now?: number }): HitRequest[] {
   const hidden = new Set([...blockedIds, ...mutedIds]);
   return hits
-    .filter((h) => !h.cancelled && overAt(h) > now && !hidden.has(h.authorId))
-    .sort((a, b) => isoOrder(a.startsAt, b.startsAt));
+    .filter((h) => !h.cancelled && Date.parse(h.startsAt) > now - (isAnytime(h.startsAt) ? 0 : 3_600_000) && !hidden.has(h.authorId))
+    .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
 }
 
 /**
@@ -43,7 +36,7 @@ export function openHits(hits: HitRequest[], { blockedIds, mutedIds, now = Date.
  * people it reaches (hitReaches) until it opens; the database applies that
  * too since migration 76.
  */
-export function canSeeHitAt(hit: HitRequest, { usersById, followingIds, currentUserId, seeing }: { usersById: ById<User>; followingIds: string[] | Set<string>; currentUserId: string | null; seeing: (u: User) => boolean }): boolean {
+export function canSeeHitAt(hit: HitRequest, { usersById, followingIds, currentUserId, seeing }: { usersById: Map<string, User>; followingIds: string[] | Set<string>; currentUserId: string | null; seeing: (u: User) => boolean }): boolean {
   const author = usersById.get(hit.authorId);
   if (!author) return false;
   if (author.id === currentUserId) return true;

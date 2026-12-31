@@ -98,12 +98,12 @@ export function WeekPlain({ recap, me, sessions }: { recap: WeekRecap; me: ID; s
           </View>
           <View style={styles.weekNames} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             {weeks.map((w, i) => (
-              <View key={w.week} style={[styles.weekNameCol, i === 0 && styles.weekNameFirst, i === weeks.length - 1 && styles.weekNameLast]}>
+              <View key={w.week} style={styles.weekNameCol}>
                 {/* Its own 64-wide room, centred on the slim column and past its sides, so a browser (which holds one line
                     to its box) never cuts "Dec 14" to "Dec …"; an iPhone already gave it that width. */}
                 {NAMED.includes(i) ? (
                   <View style={styles.weekNameRoom}>
-                    <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={[styles.weekName, i === 0 && styles.weekNameLeft, i === weeks.length - 1 && styles.weekNameNow]}>{monday(w.week)}</Text>
+                    <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} style={[styles.weekName, i === weeks.length - 1 && styles.weekNameNow]}>{monday(w.week)}</Text>
                   </View>
                 ) : null}
               </View>
@@ -172,14 +172,9 @@ const styleDefinitions = StyleSheet.create({
   tip: { ...font('600'), fontSize: 12, lineHeight: 16, color: colors.brand, fontVariant: ['tabular-nums'] },
   weekNames: { flexDirection: 'row', gap: 8, marginTop: 6 },
   weekNameCol: { flex: 1, alignItems: 'center' },
-  // The first and the last keep to their own bar's outer edge (as the time over the last one does), so neither runs off
-  // the page's margin on a small phone.
-  weekNameFirst: { alignItems: 'flex-start' },
-  weekNameLast: { alignItems: 'flex-end' },
-  weekNameLeft: { textAlign: 'left' },
   weekNameRoom: { width: 64, alignItems: 'center' },
   weekName: { width: 64, textAlign: 'center', ...typography.small, fontSize: 12, lineHeight: 16, color: colors.textMuted },
-  weekNameNow: { ...font('600'), color: colors.text, textAlign: 'right' },
+  weekNameNow: { ...font('600'), color: colors.text },
   footRule: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginTop: 12 },
   streak: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, marginTop: 20 },
   streakIcon: { width: 20 },

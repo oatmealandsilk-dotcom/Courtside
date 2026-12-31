@@ -8,7 +8,7 @@ import { dayWords } from '@/features/activity/format';
 import { recordLine, scoreText, spokenScore } from '@/features/activity/score';
 import { startRematch } from '@/features/hits/rematch';
 import { Collapse } from '@/components/ui/Collapse';
-import { useApp, useReach } from '@/store/AppContext';
+import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { buttonShape, colors, font, radius, spacing, typography } from '@/theme';
 import { corner } from '@/theme/look';
@@ -28,7 +28,6 @@ const seen = new Map<string, HeadToHead | null>();
 export function HeadToHeadCard({ userId, name }: { userId: ID; name: string }) {
   const styles = useThemedStyles(styleDefinitions);
   const { actions, sessionTags, sessions, currentUserId } = useApp();
-  useReach();
   // The record last seen for them is drawn at once, so the profile arrives whole on every visit after the first, and
   // it is asked for again quietly (sweep Dec 15, round 4: it was asked anew on each visit, and grew in and shoved the
   // Tennis profile and the posts down every time).

@@ -5,13 +5,11 @@ import { Pressable } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, KeyboardState, ReduceMotion, runOnJS, useAnimatedKeyboard, useAnimatedReaction, useAnimatedStyle, useSharedValue, withDelay, withSequence, withSpring, withTiming, type AnimatedKeyboardInfo, type SharedValue } from 'react-native-reanimated';
-import { catchSecondTap } from '@/components/ConfirmHost';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { colors, radius } from '@/theme';
 import { Wash } from '@/components/Wash';
 import { CLOSE_MS, OPEN_MS_CALM, OPEN_SPRING, STAGE_EASING, getStage, setFull, stageChromeHold, stageDip, stageTop, subscribe as onStageChange, type StageGeo } from '@/features/feed/commentStage';
 import { useAndroidBack } from '@/lib/androidBack';
-import { useSheetClose } from '@/lib/goBack';
 import { HAND_IN_FROM, HAND_IN_MS, HAND_LEAVE_MS, HAND_OUT_MS, arrivingHeight, handOverSheet, takeHandOver } from '@/components/sheetHandOver';
 import { corner } from '@/theme/look';
 
@@ -30,8 +28,6 @@ const PLAIN_CLOSE_MS = 230;
 const SLIDE_SPRING = { damping: 30, stiffness: 240, mass: 0.9, overshootClamping: true } as const;
 /** slideOpen: how far past the screen's foot the card starts and leaves, so its shadow is never seen there. */
 const SLIDE_PAST = 48;
-/** A tap outside this soon after the sheet came up is the second half of a double tap on what opened it (the ⋯ menu's own wait). */
-const OPEN_TAP_GUARD_MS = 350;
 /** slideOpen, once it has risen: its resting place said as a plain style too (components/ui/restMotion). */
 const SLID_AT_REST = { transform: [{ translateY: 0 }] };
 
@@ -267,18 +263,8 @@ export function DragSheet(props: {
    * 1: the note's keyboard left it full height over an empty gap). Opt-in; the comments stage ignores it.
    */
   refitAfterKeyboard?: boolean;
-  /**
-   * With contentHeight: lets the page move the sheet along with its contents while they fold, frame by frame and without
-   * drawing the page again (Schedule a hit's lines, Dec 28). Given their height, the sheet is simply that tall at once, so
-   * the two are one movement; otherwise each new height starts a move of its own, and the sheet trails what is in it.
-   */
-  followRef?: React.MutableRefObject<((contentHeight: number) => void) | null>;
-  /** The header is a picture that runs to the sheet's top edge: the grabber lies on it, in white. */
-  coverHeader?: boolean;
 }) {
-  // Closed only as the page in front: a late answer never takes away the page opened over it.
-  const all = { ...props, ...useSheetClose(props.closeSignal ?? 0, props.onDismissed) };
-  return props.stage ? <StageSheet {...all} geo={props.stage} /> : <PlainSheet {...all} />;
+  return props.stage ? <StageSheet {...props} geo={props.stage} /> : <PlainSheet {...props} />;
 }
 
 /** A tap on a sheet's header puts the keyboard away (keyboardSync); with it down, nothing happens. */
@@ -301,8 +287,6 @@ function PlainSheet({
   slideOpen = false,
   bleed = false,
   refitAfterKeyboard = false,
-  followRef,
-  coverHeader = false,
 }: {
   header: React.ReactNode;
   children: React.ReactNode;
@@ -320,8 +304,6 @@ function PlainSheet({
   slideOpen?: boolean;
   bleed?: boolean;
   refitAfterKeyboard?: boolean;
-  followRef?: React.MutableRefObject<((contentHeight: number) => void) | null>;
-  coverHeader?: boolean;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const { height: windowHeight } = useWindowDimensions();
@@ -360,7 +342,6 @@ function PlainSheet({
   const backdropOpacity = useSharedValue(arriving ? 1 : 0);
   const contentOpacity = useSharedValue(arriving ? HAND_IN_FROM : 1);
   const dismissedRef = useRef(false);
-  const openedAt = useRef(Date.now());
   // On its way out (×, a tap outside, a drag down, Back): from then on nothing
   // may move it back up. A fitted sheet re-measures its contents as it slides
   // (a fraction of a point either way as it crosses the screen's pixels), and
@@ -433,21 +414,6 @@ function PlainSheet({
   useEffect(() => {
     if (waitForFit && contentHeight && headH) riseNow.current();
   }, [waitForFit, contentHeight, headH]);
-
-  // followRef: as tall as the contents say, now.
-  const follow = (h: number) => {
-    if (!sent.current || !headH || touched.current || dismissedRef.current || closing.value) return;
-    const to = fullHeight - Math.min(peekHeight, Math.round(headH + h + foot));
-    if (to === restAt.current) return;
-    restAt.current = to;
-    restY.value = to;
-    translateY.value = to;
-  };
-  useLayoutEffect(() => {
-    if (!followRef) return undefined;
-    followRef.current = follow;
-    return () => { followRef.current = null; };
-  });
 
   const finish = () => {
     if (dismissedRef.current) return;
@@ -546,8 +512,6 @@ function PlainSheet({
   useEffect(() => {
     if (closeSignal === closeCount.current) return;
     closeCount.current = closeSignal;
-    // Closed by a button in it: the second tap of a double tap lands on nothing, never on what the page has under that button.
-    if (!closing.value) catchSecondTap(PLAIN_CLOSE_MS);
     dismiss();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [closeSignal]);
@@ -616,15 +580,14 @@ function PlainSheet({
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }, backdropStyle]} />
-      <Pressable accessibilityRole="button" accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={() => { if (Date.now() - openedAt.current >= OPEN_TAP_GUARD_MS) userDismiss('outside'); }} />
+      <Pressable accessibilityRole="button" accessibilityLabel="Close" style={StyleSheet.absoluteFill} onPress={() => userDismiss('outside')} />
       <Animated.View style={[styles.sheet, sheetStyle, risen && SLID_AT_REST]}>
         {/* The same warm glow the pages open with, so a sheet reads as part of the app. */}
-        {plain || coverHeader ? null : <Wash height={300} strength={0.85} />}
+        {plain ? null : <Wash height={300} strength={0.85} />}
         <GestureDetector gesture={pan}>
-          <View style={[styles.handle, coverHeader && styles.handleCover]} onTouchEnd={keyboardSync ? keyboardAway : undefined} onLayout={(e) => { const h = Math.ceil(e.nativeEvent.layout.height); if (h !== headH) setHeadH(h); }}>
-            {coverHeader ? null : <View style={styles.grabber} />}
+          <View style={styles.handle} onTouchEnd={keyboardSync ? keyboardAway : undefined} onLayout={(e) => { const h = Math.ceil(e.nativeEvent.layout.height); if (h !== headH) setHeadH(h); }}>
+            <View style={styles.grabber} />
             <Animated.View style={contentStyle}>{header}</Animated.View>
-            {coverHeader ? <View pointerEvents="none" style={[styles.grabber, styles.grabberOver]} /> : null}
           </View>
         </GestureDetector>
         <Animated.View style={[styles.body, bodyStyle, contentStyle]}>
@@ -967,9 +930,6 @@ const styleDefinitions = StyleSheet.create({
     shadowOpacity: 0, elevation: 0,
   },
   handle: { paddingTop: 10, gap: 10 },
-  // Over the page: the picture may hang below its own box.
-  handleCover: { paddingTop: 0, gap: 0, zIndex: 3 },
-  grabberOver: { position: 'absolute', top: 10, backgroundColor: 'rgba(255,255,255,0.8)' },
   // The grab strip is a full 60pt: an easy thing to catch with a thumb.
   stageHandle: { minHeight: 60 },
   grabber: { width: 40, height: 4, borderRadius: radius.pill, backgroundColor: colors.borderStrong, alignSelf: 'center' },

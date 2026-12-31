@@ -1,21 +1,18 @@
-import React, { useRef } from 'react';
+import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { PickBox } from '@/components/PickEase';
 import { router } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
-import { catchSecondTap } from '@/components/ConfirmHost';
 import { SetupFooter, SetupProgress, setupLook, useFootEdge } from '@/components/setup/SetupBits';
 import { StatusShade } from '@/components/StatusShade';
 import { Wash } from '@/components/Wash';
 import { useSetupCount } from '@/features/onboarding/setupCount';
-import { useBrowserBack } from '@/lib/goBack';
 import { replaceWithStart } from '@/features/navigation/startTab';
 import { peekShareTarget } from '@/features/invite/referral';
 import { useApp } from '@/store/AppContext';
 import * as haptics from '@/lib/haptics';
 import { useGateSpace } from '@/lib/useGateSpace';
-import { AUTO_DARK_AVAILABLE, fadeToPick, setAutoDark, themes, useAutoDark, useCourtUnderneath, useTheme, useThemedStyles, type ThemeName } from '@/theme/ThemeProvider';
+import { AUTO_DARK_AVAILABLE, setAutoDark, themes, useAutoDark, useCourtUnderneath, useTheme, useThemedStyles, type ThemeName } from '@/theme/ThemeProvider';
 import { colors, font, radius, spacing } from '@/theme';
 import { EASE_OUT } from '@/theme/motion';
 import { TextScale } from '@/theme/textScale';
@@ -44,17 +41,12 @@ export default function LookStep() {
   const foot = useFootEdge();
   const { currentUser, currentUserId, posts, questions, answers } = useApp();
   const setupCount = useSetupCount('look', true);
-  // The browser's Back stays here: the page under this one is setup's start, which would skip the rest of setup.
-  useBrowserBack(() => true);
   const { setTheme } = useTheme();
   const auto = useAutoDark();
   const court = useCourtUnderneath();
-  // The look tapped, until the fade puts it on: a quick change of mind is compared with this, not with the look still showing.
-  const asked = useRef<Look | null>(null);
 
   const hasPosted = !!currentUserId && (posts.some((p) => p.authorId === currentUserId && !p.autoLogged) || questions.some((q) => q.authorId === currentUserId) || answers.some((a) => a.authorId === currentUserId));
-  // The next page's own button stands right where this one's did: a double tap's second is let go (catchSecondTap).
-  const onward = () => { if (hasPosted || peekShareTarget()) replaceWithStart(); else router.replace('/auto-log'); catchSecondTap(); };
+  const onward = () => { if (hasPosted || peekShareTarget()) replaceWithStart(); else router.replace('/auto-log'); };
 
   if (!currentUser) return <View style={styles.root} />;
 
@@ -64,15 +56,11 @@ export default function LookStep() {
   const lightCourt: ThemeName = dark ? 'clean' : court;
 
   const choose = (look: Look) => {
-    if (look === (asked.current ?? now)) return;
+    if (look === now) return;
     haptics.tap();
-    asked.current = look;
-    fadeToPick(() => {
-      asked.current = null;
-      if (look === 'phone') { setTheme(lightCourt); setAutoDark(true); return; }
-      setAutoDark(false);
-      setTheme(look === 'dark' ? 'night' : lightCourt);
-    });
+    if (look === 'phone') { setTheme(lightCourt); setAutoDark(true); return; }
+    setAutoDark(false);
+    setTheme(look === 'dark' ? 'night' : lightCourt);
   };
 
   const options: { look: Look; label: string }[] = [
@@ -94,7 +82,7 @@ export default function LookStep() {
             onPress={() => choose(look)}
             style={({ pressed }) => [styles.choice, pressed && styles.pressed]}
           >
-            <PickBox style={[styles.ring, on && styles.ringOn]}>
+            <View style={[styles.ring, on && styles.ringOn]}>
               {look === 'phone' ? (
                 <View style={styles.shotClip}>
                   <Shot theme={lightCourt} />
@@ -104,7 +92,7 @@ export default function LookStep() {
               ) : (
                 <View style={styles.shotClip}><Shot theme={look === 'dark' ? 'night' : lightCourt} /></View>
               )}
-            </PickBox>
+            </View>
             <Text maxFontSizeMultiplier={TextScale.CARD} numberOfLines={1} style={[styles.label, on && styles.labelOn]}>{label}</Text>
           </Pressable>
         );

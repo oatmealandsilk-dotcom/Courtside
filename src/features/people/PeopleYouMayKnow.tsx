@@ -1,11 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Reanimated, { Easing, LayoutAnimationConfig, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { HoldFace } from '@/components/HoldFace';
-import { Press } from '@/components/Press';
 import { Avatar, Button } from '@/components/ui';
 import type { ID, User } from '@/data/types';
 import { useSuggestedPlayers } from '@/features/people/suggestions';
@@ -14,6 +13,7 @@ import { useDiscoverPeople } from '@/features/people/discoverPeople';
 import { useApp } from '@/store/AppContext';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, lift, radius, spacing, typography } from '@/theme';
+import { PRESS_DIM } from '@/theme/press';
 import { TextScale } from '@/theme/textScale';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { webHitArea } from '@/lib/webHitArea';
@@ -169,9 +169,8 @@ export function usePeopleYouMayKnow() {
     setClosing(null);
   }, [hide]);
 
-  const shown = on && !!memory && !closed && cards.length > 0 && !(resting && !closing), leaving = !!closing;
-  // The very same while nothing on the row changed, so the page that shows it is not drawn again for nothing.
-  return useMemo(() => (shown ? { cards, follow, hide: hideOne, close, left, leaving, gone: shut } : null), [shown, cards, follow, hideOne, close, left, leaving, shut]);
+  if (!on || !memory || closed || !cards.length || (resting && !closing)) return null;
+  return { cards, follow, hide: hideOne, close, left, leaving: !!closing, gone: shut };
 }
 
 export type PymkModel = NonNullable<ReturnType<typeof usePeopleYouMayKnow>>;
@@ -204,15 +203,15 @@ export function PeopleYouMayKnow({ model, inFeed = false }: { model: Pick<PymkMo
   // See all (discoverPeople's FIND_PLAYERS_PAGE): the whole page of players to follow, just before Not now.
   const { findPage } = useDiscoverPeople();
   const notNowButton = (
-    <Press reach={false} accessibilityRole="button" accessibilityLabel="Not now" accessibilityHint="Hides People you may know for a few days" hitSlop={10} onPress={close} style={NOT_NOW_HIT}>
+    <Pressable accessibilityRole="button" accessibilityLabel="Not now" accessibilityHint="Hides People you may know for a few days" hitSlop={10} onPress={close} style={({ pressed }) => [NOT_NOW_HIT, pressed && { opacity: PRESS_DIM }]}>
       <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.notNow, inFeed && styles.notNowTop]}>Not now</Text>
-    </Press>
+    </Pressable>
   );
   const notNow = findPage ? (
     <View style={styles.headActions}>
-      <Press reach={false} accessibilityRole="link" accessibilityLabel="See all players to follow" hitSlop={10} onPress={() => router.push('/people')} style={NOT_NOW_HIT}>
+      <Pressable accessibilityRole="link" accessibilityLabel="See all players to follow" hitSlop={10} onPress={() => router.push('/people')} style={({ pressed }) => [NOT_NOW_HIT, pressed && { opacity: PRESS_DIM }]}>
         <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.notNow, styles.seeAll, inFeed && styles.notNowTop]}>See all</Text>
-      </Press>
+      </Pressable>
       {notNowButton}
     </View>
   ) : notNowButton;
@@ -248,13 +247,13 @@ export function PeopleYouMayKnow({ model, inFeed = false }: { model: Pick<PymkMo
           return (
             <CardSlot key={user.id} width={inFeed ? cardW : CARD} going={!!going || narrowing.has(user.id)} onGone={() => (going ? left(user.id) : narrowed(user.id))}>
             <View style={[styles.card, styles.cardInSlot, inFeed && { width: cardW }]}>
-              <Press accessibilityRole="link" accessibilityLabel={[shownName(user), line, second].filter(Boolean).join(', ')} onPress={() => router.push(`/user/${user.id}`)} style={styles.who}>
+              <Pressable accessibilityRole="link" accessibilityLabel={[shownName(user), line, second].filter(Boolean).join(', ')} onPress={() => router.push(`/user/${user.id}`)} style={styles.who}>
                 <HoldFace nested onPress={() => router.push(`/user/${user.id}`)}><Avatar uri={user.avatarUrl} name={user.name} seed={user.avatarSeed} size={68} ring={user.isCoach} /></HoldFace>
                 {/* The name, then one short line of why (Oct 30, owner: "add a short line under their name between that and follow
                     which says smth"; Oct 28 took out the longer explanation). One line only, so the card stays as short. */}
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.name, inFeed && { maxWidth: cardW - spacing.md * 2 }]} numberOfLines={1}>{shownName(user)}</Text>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.why, inFeed && { maxWidth: cardW - spacing.md * 2 }]} numberOfLines={1}>{line}</Text>
-              </Press>
+              </Pressable>
               <Button
                 label={label}
                 accessibilityLabel={`${label} ${user.name}`}
@@ -264,9 +263,9 @@ export function PeopleYouMayKnow({ model, inFeed = false }: { model: Pick<PymkMo
                 onPress={() => { if (!following && !requested) follow(user.id); }}
               />
               {/* After the face, so a screen reader meets the person first. */}
-              <Press reach={false} accessibilityRole="button" accessibilityLabel={`Hide ${user.name}`} hitSlop={8} onPress={() => tapHide(user.id)} style={[styles.hide, HIDE_HIT]}>
+              <Pressable accessibilityRole="button" accessibilityLabel={`Hide ${user.name}`} hitSlop={8} onPress={() => tapHide(user.id)} style={({ pressed }) => [styles.hide, HIDE_HIT, pressed && { opacity: PRESS_DIM }]}>
                 <Ionicons name="close" size={16} color={colors.textFaint} />
-              </Press>
+              </Pressable>
             </View>
             </CardSlot>
           );

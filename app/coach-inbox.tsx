@@ -8,7 +8,6 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar, EmptyState, Screen } from '@/components/ui';
 import { FaceLink } from '@/components/FaceLink';
-import { useNewQuestions } from '@/features/coaching/useNewQuestions';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { relativeTime } from '@/lib/format';
 import { useApp } from '@/store/AppContext';
@@ -17,7 +16,6 @@ import { colors, font, radius, spacing, typography } from '@/theme';
 /** For a coach: every open question, the ones with no reply yet at the top. */
 export default function CoachInbox() {
   const { actions } = useApp();
-  useNewQuestions();
   return (
     <Screen title="Questions for coaches" subtitle="Unanswered first" compactTitle onBack={() => goBack('/coaches')} onRefresh={isDesktopBrowser() ? undefined : actions.refresh}>
       <QuestionsPanel />
@@ -29,10 +27,9 @@ export default function CoachInbox() {
 export function QuestionsPanel() {
   const styles = useThemedStyles(styleDefinitions);
   const { coachQuestions, users, currentUserId } = useApp();
-  // A coach's own question is not work for them. One marked answered whose answer is gone since waits again, as the Coaching
-  // tab counts it and its own page says (sweep Dec 30).
+  // A coach's own question is not work for them.
   const list = [...coachQuestions]
-    .filter((q) => q.authorId !== currentUserId && (!q.resolved || !q.replyIds.length) && !q.removed)
+    .filter((q) => q.authorId !== currentUserId && !q.resolved && !q.removed)
     .sort((a, b) => (a.replyIds.length - b.replyIds.length) || Date.parse(b.createdAt) - Date.parse(a.createdAt));
   return (
     <>

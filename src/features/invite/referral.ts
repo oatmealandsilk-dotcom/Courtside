@@ -3,26 +3,20 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { rememberCampaign } from '@/features/guest/campaignLabel';
 import { isMapCourtId } from '@/features/places/courtName';
-import { SHARE } from '@/lib/shareLink';
 
 /** A court an invite can carry, so the friend who joins lands on its page. */
 export interface InviteCourt { id: string; name: string; lat: number; lng: number }
 
 /**
- * Everyone's invite link: the web app's join page, carrying their handle
- * (through share.courtsidebase.com, which gives a chat app a card with their
- * face on it and sends a person straight on to the page),
+ * Everyone's invite link: the web app's join page, carrying their handle,
  * and a court when one is given ("my court"): whoever joins through it
  * lands on that court's page.
  */
 export const inviteLink = (handle: string, court?: InviteCourt | null) => {
-  const base = `${SHARE}/join?ref=${encodeURIComponent(handle)}`;
+  const base = `https://app.courtsidebase.com/join?ref=${encodeURIComponent(handle)}`;
   if (!court || !isMapCourtId(court.id)) return base;
   return `${base}&court=${encodeURIComponent(court.id)}&name=${encodeURIComponent(court.name)}&lat=${court.lat.toFixed(5)}&lng=${court.lng.toFixed(5)}`;
 };
-
-/** The same link for paper (a poster's QR code): no preview to draw there, so straight to the page. */
-export const printedInviteLink = (handle: string, court?: InviteCourt | null) => inviteLink(handle, court).replace(SHARE, 'https://app.courtsidebase.com');
 
 /**
  * An affiliate's short link (migration 157): the website with their short
@@ -100,8 +94,6 @@ export async function rememberReferrer(handle: string, court?: InviteCourt | nul
   // it is: the claim reads it the way "Invited by?" does.
   const clean = handleFromText(handle);
   if (!/^[a-z0-9_]{2,24}$/.test(clean) && !isWaitlistCode(clean)) return;
-  // Someone else's invite with no court: the last one's court goes with it, or the new player lands on the wrong page.
-  if (!court && (await peekReferrer()) !== clean) await take(COURT_KEY);
   await put(KEY, clean);
   if (isTrackedCode(clean)) { rememberCampaign(clean); await put(TRACKED_KEY, clean); }
   if (court && isMapCourtId(court.id) && Number.isFinite(court.lat) && Number.isFinite(court.lng)) {
@@ -131,46 +123,8 @@ export function referrerHandleOnWeb(): string | null {
   } catch { return null; }
 }
 
-/** The account whose link the server has answered about, on this phone or browser. */
-const USED_KEY = 'courtside-ref-used';
-
-/** The server has answered (someone was credited, or nobody could be): the link is used up, and `me` came here by one (cameByLink). */
-export async function forgetReferrer(me: string): Promise<void> {
-  await put(USED_KEY, me);
+export async function forgetReferrer(): Promise<void> {
   await take(KEY);
-}
-
-/** `me` logged in here from someone's link, whatever became of the credit. */
-export async function cameByLink(me: string): Promise<boolean> {
-  if (Platform.OS === 'web') { try { return localStorage.getItem(USED_KEY) === me; } catch { return false; } }
-  return (await AsyncStorage.getItem(USED_KEY).catch(() => null)) === me;
-}
-
-/*
- * A friend's name typed in setup ("Invited by someone?"), kept until the server has answered about it. It is the answer of
- * the account that typed it, not of whoever joins here next, as a link's is: kept apart from that, with whose it is.
- */
-const TYPED_KEY = 'courtside-ref-typed';
-
-/** Typed by `me`. One at a time: with nothing that could be a name in it, none is kept. */
-export async function rememberTyped(me: string, typed: string): Promise<void> {
-  const clean = handleFromText(typed);
-  if (/^[a-z0-9_]{2,24}$/.test(clean) || isWaitlistCode(clean)) await put(TYPED_KEY, JSON.stringify({ me, handle: clean }));
-  else await take(TYPED_KEY);
-}
-
-/** The name `me` typed that is still to be answered; null with none, or with another account's. */
-export async function peekTyped(me: string): Promise<string | null> {
-  try {
-    const raw = Platform.OS === 'web' ? localStorage.getItem(TYPED_KEY) : await AsyncStorage.getItem(TYPED_KEY);
-    const kept = JSON.parse(raw ?? 'null') as { me: string; handle: string } | null;
-    return kept?.me === me && typeof kept.handle === 'string' ? kept.handle : null;
-  } catch { return null; }
-}
-
-/** Answered: `me`'s is done with. With nobody named (a log out), whatever is kept goes. */
-export async function forgetTyped(me?: string): Promise<void> {
-  if (!me || (await peekTyped(me))) await take(TYPED_KEY);
 }
 
 /** The court an invite carried, once, for the first page after joining. */
@@ -200,8 +154,6 @@ export interface ShareTarget {
   label?: string;
   /** The host's first name, for the landing's words when the join can't go through. */
   host?: string;
-  /** A link opened while already logged in, kept past a page that had to be answered first (AppShell): opened again, never joined by itself. */
-  opened?: boolean;
   at: number;
   /**
    * Read off a page's address (readShareTargetFromAddress), not tapped in this browser. Anyone can make such an
@@ -228,7 +180,6 @@ const fresh = (raw: string | null): ShareTarget | null => {
       href: t.href, joinHit: typeof t.joinHit === 'string' ? t.joinHit : undefined,
       label: typeof t.label === 'string' ? t.label.slice(0, 120) : undefined,
       host: typeof t.host === 'string' ? t.host.slice(0, 30) : undefined,
-      opened: t.opened === true ? true : undefined,
       at: t.at,
       fromAddress: t.fromAddress === true ? true : undefined,
     };
@@ -240,8 +191,8 @@ if (Platform.OS !== 'web') {
   AsyncStorage.getItem(TARGET_KEY).then((raw) => { if (pendingTarget === undefined) pendingTarget = fresh(raw); }).catch(() => { pendingTarget = null; });
 }
 
-export async function rememberShareTarget(href: string, joinHit?: string, words?: { label?: string; host?: string; opened?: boolean }) {
-  const target: ShareTarget = { href, joinHit, label: words?.label, host: words?.host, opened: words?.opened, at: Date.now() };
+export async function rememberShareTarget(href: string, joinHit?: string, words?: { label?: string; host?: string }) {
+  const target: ShareTarget = { href, joinHit, label: words?.label, host: words?.host, at: Date.now() };
   pendingTarget = target;
   await put(TARGET_KEY, JSON.stringify(target));
 }
@@ -264,19 +215,6 @@ export function peekShareTarget(): ShareTarget | null {
     try { pendingTarget = fresh(localStorage.getItem(TARGET_KEY)); } catch { pendingTarget = null; }
   }
   return pendingTarget ?? null;
-}
-
-/**
- * Whether a kept link that joins something is waiting: the hit an "I'm in" was tapped on, or this very page kept on the way to
- * signing up ("Take my spot" on a group's link puts them in it once they are in). It is kept for every tab of a browser, so
- * it is read from there: this tab may have looked before another one kept it.
- */
-export function joiningLinkWaits(pathname: string): boolean {
-  let kept: ShareTarget | null = null;
-  if (Platform.OS === 'web') { try { kept = fresh(localStorage.getItem(TARGET_KEY)); } catch { /* Nothing kept there: what this tab knows. */ } }
-  const target = kept ?? peekShareTarget();
-  const page = (href: string) => href.split(/[?#]/)[0].replace(/\/+$/, '');
-  return !!target && (!!target.joinHit || (!target.opened && page(target.href) === page(pathname)));
 }
 
 /** The shared thing to open now, once. */

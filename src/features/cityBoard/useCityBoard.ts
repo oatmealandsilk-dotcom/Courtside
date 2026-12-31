@@ -92,7 +92,7 @@ export function useCityBoard(enabled = true): {
  * null: a city you may not open (not ranked, and not yours). `mySessions`:
  * yours up to the minute, as on the board.
  */
-export function useCityPage(cityId: string | null, month: string): { status: BoardStatus; stale: boolean; page: CityPage | null; /** When this page came from the server; 0 when a newer ask failed. */ cameAt: number; mySessions: number; retry: () => void } {
+export function useCityPage(cityId: string | null, month: string): { status: BoardStatus; stale: boolean; page: CityPage | null; mySessions: number; retry: () => void } {
   const { currentUser, currentUserId, sessions, cityPages, actions } = useApp();
   const on = cityBoardOn(currentUser) && !!cityId;
   const mine = useMySessionCount();
@@ -110,5 +110,5 @@ export function useCityPage(cityId: string | null, month: string): { status: Boa
     return page.me.sessions + sessionsSince(sessions, currentUserId, page.month, page.refreshedAt);
   }, [page, sessions, currentUserId]);
   const retry = useCallback(() => setTries((n) => n + 1), []);
-  return { status, stale: !!entry?.failed && !!page, page, cameAt: entry && !entry.failed ? entry.at : 0, mySessions, retry };
+  return { status, stale: !!entry?.failed && !!page, page, mySessions, retry };
 }

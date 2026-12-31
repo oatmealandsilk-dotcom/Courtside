@@ -66,13 +66,13 @@ export function PracticeDaysAsk({ enabled }: { enabled: boolean }) {
     const t = setTimeout(() => {
       if (toastShowing() || sheetOnTop()) { setRetry((n) => n + 1); return; }
       up.current = true;
-      const page = () => router.push({ pathname: '/practice-group', params: { group: group.id, pick: '1' } });
+      const page = () => router.push({ pathname: '/practice-group', params: { group: group.id } });
       const goal = mine?.goal;
       showToast({
         title: goal ? `New week with ${group.name}` : `Start a streak with ${group.name}`,
         body: goal ? `Playing ${daysWords(goal)} again?` : 'How many days will you play this week?',
         icon: 'flame-outline',
-        href: `/practice-group?group=${group.id}&pick=1`,
+        href: `/practice-group?group=${group.id}`,
         // The promise itself is held on the page (HoldToPromise), never a tap here.
         action: { label: goal ? 'Promise' : 'Pick', onPress: page },
         holdMs: HOLD_MS,

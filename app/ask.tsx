@@ -4,7 +4,6 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { Press } from '@/components/Press';
 import { DragSheet } from '@/components/DragSheet';
 import { Field, GlideHeight } from '@/components/ui';
 import { Image as ExpoImage } from 'expo-image';
@@ -14,7 +13,6 @@ import { PRESS_DIM } from '@/theme/press';
 import { Chips, Section, SheetTitle, Submit, formBody } from '@/components/sheet/SheetForm';
 import { TOPIC_META } from '@/components/QuestionCard';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
-import { refusedAsTyped } from '@/features/hiddenWords/refusedAsTyped';
 import { clearUnsentThread, peekUnsentThread } from '@/features/community/unsentThread';
 import { WebHitLayer } from '@/components/WebHitLayer';
 import { confirm } from '@/lib/confirm';
@@ -23,9 +21,8 @@ import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import type { Question, QuestionTopic } from '@/data/types';
 import { colors, radius, spacing, typography } from '@/theme';
-import { goBack, useTabLeave } from '@/lib/goBack';
+import { goBack } from '@/lib/goBack';
 import { hashtagsIn } from '@/features/feed/tags';
-import { cutWords } from '@/lib/cutWords';
 
 const TOPICS = Object.keys(TOPIC_META) as QuestionTopic[];
 
@@ -36,11 +33,11 @@ const TOPICS = Object.keys(TOPIC_META) as QuestionTopic[];
  */
 export default function Ask() {
   const styles = useThemedStyles(styleDefinitions);
-  const { actions, currentUserId } = useApp();
+  const { actions } = useApp();
   // On Clean the white boxes all but vanished on the white sheet: a thin outline there only (Nov 3).
   const edged = useTheme().theme === 'clean';
   // A thread that didn't post comes back already typed (its toast's "Post again").
-  const [unsent] = useState(() => peekUnsentThread(currentUserId));
+  const [unsent] = useState(peekUnsentThread);
   useEffect(() => { clearUnsentThread(); }, []);
   const [title, setTitle] = useState(unsent?.title ?? '');
   const [body, setBody] = useState(unsent?.body ?? '');
@@ -53,13 +50,10 @@ export default function Ask() {
   const [posted, setPosted] = useState<string | null>(null);
   // A poll: off until asked for, then two options to start, up to four.
   const [poll, setPoll] = useState<string[] | null>(unsent?.poll ?? null);
-  // One choice written twice, capitals and spaces aside ("Natural gut", "natural gut"), would split its votes (sweep Dec 29).
-  const choices = (poll ?? []).map((o) => o.trim().replace(/\s+/g, ' ').toLowerCase()).filter(Boolean);
-  const sameTwice = new Set(choices).size < choices.length;
-  const pollOk = !poll || (choices.length >= 2 && !sameTwice);
+  const pollOk = !poll || poll.filter((o) => o.trim()).length >= 2;
   // A photo or video with the thread (owner, Dec 22: "I think u should be able to add video to discussion thread" /
   // "Or picture"), one of either, from this device; addQuestion uploads it before the thread is saved.
-  const [media, setMedia] = useState<Question['media'] | null>(unsent?.media ?? null);
+  const [media, setMedia] = useState<Question['media'] | null>(null);
   const [picking, setPicking] = useState<'photo' | 'video' | null>(null);
   const pick = async (kind: 'photo' | 'video') => {
     if (picking) return;
@@ -74,33 +68,28 @@ export default function Ask() {
 
   const canSubmit = title.trim().length >= 3 && !!topic && pollOk;
 
-  // On a phone the sheet opens as tall as the empty form, so its button shows whole (it opened with the button half under
-  // the screen's foot). Measured once: a poll or a photo added later scrolls inside it.
-  const [contentH, setContentH] = useState(0);
-
   // A quick second tap would post it twice.
   const [checking, setChecking] = useState(false);
-  // The boxes once the words have been looked at, not as they were at the tap: a typo put right meanwhile was dropped (sweep Dec 29).
-  const boxes = useRef({ words: [] as string[], add: (): string | null => null });
-  boxes.current = {
-    words: [title, body, ...(poll ?? [])],
-    add: () => (!canSubmit || !topic ? null : actions.addQuestion({ title: title.trim(), body: body.trim(), topic, tags: hashtagsIn(body), poll: poll ?? undefined, media: media ?? undefined })),
-  };
   const submit = () => {
     if (!canSubmit || !topic || checking || posted) return;
     setChecking(true);
     // Words CourtSide refuses (migration 117) are said here, and the card
     // stays open with what you wrote, to change and post again.
-    void refusedAsTyped(actions.wordsRefused, () => boxes.current.words).then((refused) => {
+    void actions.wordsRefused([title, body, ...(poll ?? [])]).then((refused) => {
       setChecking(false);
       if (refused) {
         haptics.reject();
         showToast({ title: BLOCKED_WORDS_NOTE, body: 'Change them and post again.', icon: 'alert-circle-outline', long: true });
         return;
       }
-      const id = boxes.current.add();
-      // Changed to something that can't be posted (the question taken out): the card stays, with Post greyed.
-      if (!id) return;
+      const id = actions.addQuestion({
+        title: title.trim(),
+        body: body.trim(),
+        topic,
+        tags: hashtagsIn(body),
+        poll: poll ?? undefined,
+        media: media ?? undefined,
+      });
       setPosted(id);
       setCloseSignal((n) => n + 1);
     });
@@ -110,30 +99,28 @@ export default function Ask() {
   // is thrown away; an empty card closes as before (sweep Dec 15). While it is being posted, the card stays until it is.
   const typed = !!title.trim() || !!body.trim() || !!poll?.some((o) => o.trim()) || !!media;
   const close = () => setCloseSignal((n) => n + 1);
-  const mayClose = (then: () => void = close): boolean => {
+  const mayClose = (): boolean => {
     if (checking) return false;
     if (posted || !typed) return true;
-    confirm({ title: 'Discard your question?', confirmLabel: 'Discard', cancelLabel: 'Keep editing', destructive: true, onConfirm: then });
+    confirm({ title: 'Discard your question?', confirmLabel: 'Discard', cancelLabel: 'Keep editing', destructive: true, onConfirm: close });
     return false;
   };
   const guard = useRef(mayClose);
   guard.current = mayClose;
-  // A click on a tab in the side menu (a computer) asks the same, and Discard goes on to that tab (useTabLeave).
-  useTabLeave((go) => !guard.current(go));
 
   return (
-    <DragSheet fitContent peekFraction={0.86} contentHeight={contentH || undefined} waitForFit
+    <DragSheet fitContent
       closeSignal={closeSignal}
       onDismissed={() => (posted ? router.replace(`/question/${posted}`) : goBack())}
       beforeClose={() => guard.current()}
       header={<SheetTitle title="Ask the room" line="Players and coaches can answer. Everyone sees it." lines={2} onClose={() => { if (guard.current()) close(); }} />}
     >
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={formBody} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'} onContentSizeChange={(_, h) => { if (!contentH) setContentH(Math.ceil(h)); }}>
+        <ScrollView contentContainerStyle={formBody} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets={Platform.OS === 'ios'}>
           <Section title="Your question">
             {/* The most the database keeps (300 for the question, 10,000 for the details): longer looked posted and was lost. */}
             {/* Grows up to three lines, so a long question never runs off the edge (Dec 15, fix 10). */}
-            <Field soft edged={edged} growTo={3} value={title} onChangeText={setTitle} placeholder="What do you want to know?" accessibilityLabel="Your question" maxLength={300} />
+            <Field soft edged={edged} growTo={3} value={title} onChangeText={setTitle} placeholder={edged ? 'What do you want to know?' : undefined} accessibilityLabel="Your question" maxLength={300} />
           </Section>
           <Section title="Details">
             <Field soft edged={edged} value={body} onChangeText={setBody} placeholder="Optional" accessibilityLabel="Details" multiline minHeight={96} mentions maxLength={10000} />
@@ -144,21 +131,21 @@ export default function Ask() {
               <Reanimated.View entering={FadeIn.duration(220)} exiting={FadeOut.duration(140)} style={styles.media}>
                 {media.thumb ? <ExpoImage source={{ uri: media.thumb }} style={StyleSheet.absoluteFill} contentFit="cover" /> : <View style={[StyleSheet.absoluteFill, styles.mediaBlank]} />}
                 {media.kind === 'video' ? <View style={styles.play}><Ionicons name="play" size={22} color={colors.onMedia} /></View> : null}
-                <Press accessibilityRole="button" accessibilityLabel={media.kind === 'video' ? 'Remove the video' : 'Remove the photo'} hitSlop={10} onPress={() => { haptics.untap(); setMedia(null); }} style={styles.unpick}>
+                <Pressable accessibilityRole="button" accessibilityLabel={media.kind === 'video' ? 'Remove the video' : 'Remove the photo'} hitSlop={10} onPress={() => { haptics.untap(); setMedia(null); }} style={({ pressed }) => [styles.unpick, pressed && { opacity: PRESS_DIM }]}>
                   <Ionicons name="close" size={16} color={colors.onMedia} />
-                </Press>
+                </Pressable>
               </Reanimated.View>
             ) : null}
             {poll ? (
-              <Section title="Poll" right={<Press reach={false} accessibilityRole="button" accessibilityLabel="Remove the poll" hitSlop={REMOVE_SLOP} onPress={() => setPoll(null)}><WebHitLayer slop={REMOVE_SLOP} /><Text style={styles.remove}>Remove</Text></Press>}>
+              <Section title="Poll" right={<Pressable accessibilityRole="button" accessibilityLabel="Remove the poll" hitSlop={REMOVE_SLOP} onPress={() => setPoll(null)}><WebHitLayer slop={REMOVE_SLOP} /><Text style={styles.remove}>Remove</Text></Pressable>}>
                 {poll.map((option, i) => (
-                  <Field key={i} soft value={option} onChangeText={(v) => setPoll((p) => p && p.map((o, j) => (j === i ? cutWords(v, 80) : o)))} placeholder={`Option ${i + 1}`} />
+                  <Field key={i} soft value={option} onChangeText={(v) => setPoll((p) => p && p.map((o, j) => (j === i ? v.slice(0, 80) : o)))} placeholder={`Option ${i + 1}`} />
                 ))}
                 {poll.length < 4 ? (
-                  <Press reach={false} accessibilityRole="button" hitSlop={ADD_OPTION_SLOP} onPress={() => setPoll((p) => (p && p.length < 4 ? [...p, ''] : p))} style={styles.link}>
+                  <Pressable accessibilityRole="button" hitSlop={ADD_OPTION_SLOP} onPress={() => setPoll((p) => (p && p.length < 4 ? [...p, ''] : p))} style={styles.link}>
                     <WebHitLayer slop={ADD_OPTION_SLOP} />
                     <Ionicons name="add" size={18} color={colors.brand} /><Text style={styles.linkText}>Add an option</Text>
-                  </Press>
+                  </Pressable>
                 ) : null}
             </Section>
           ) : null}
@@ -179,7 +166,7 @@ export default function Ask() {
           <Section title="Topic">
             <Chips options={TOPICS.map((t) => ({ value: t, label: TOPIC_META[t].label }))} value={topic} onChange={(t) => { if (t) setTopic(t); }} />
           </Section>
-          <Submit label="Post to the room" onPress={submit} disabled={!canSubmit} busy={checking} waiting={title.trim().length < 3 ? 'Write your question first' : !topic ? 'Pick a topic first' : sameTwice ? 'Two options are the same' : 'Fill in two poll options'} />
+          <Submit label="Post to the room" onPress={submit} disabled={!canSubmit} busy={checking} waiting={title.trim().length < 3 ? 'Write your question first' : !topic ? 'Pick a topic first' : 'Fill in two poll options'} />
         </ScrollView>
       </KeyboardAvoidingView>
     </DragSheet>

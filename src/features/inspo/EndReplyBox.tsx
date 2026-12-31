@@ -2,17 +2,15 @@ import React, { useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { Press } from '@/components/Press';
 import { Avatar } from '@/components/ui';
 import { MentionSuggestions } from '@/components/MentionSuggestions';
 import { AttachButton, AttachedPreview, type ReplyAttachment } from '@/components/ReplyMedia';
 import { useMentionDraft } from '@/features/mentions/useMentionDraft';
-import { isDesktopBrowser } from '@/lib/browserDevice';
 import { cancelReply } from '@/lib/confirm';
 import { useRevealOnFocus } from '@/lib/keyboardScroll';
 import { Fold } from '@/components/ui/Fold';
 import { colors, spacing, typography, TextScale } from '@/theme';
-import { inputCorner } from '@/theme/look';
+import { corner } from '@/theme/look';
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 
@@ -90,9 +88,8 @@ export function EndReplyBox({ me, placeholder, label, draft, setDraft, media, se
                   style={styles.input}
                   // One line until there is more (a browser's text box is two lines tall otherwise).
                   {...(Platform.OS === 'web' ? ({ rows: 1 } as object) : {})}
-                  // Enter sends on a computer; a phone's return is a new line, in its browser too.
-                  blurOnSubmit={isDesktopBrowser() ? true : undefined}
-                  onSubmitEditing={isDesktopBrowser() ? send : undefined}
+                  blurOnSubmit={Platform.OS === 'web' ? true : undefined}
+                  onSubmitEditing={Platform.OS === 'web' ? send : undefined}
                 />
                 {media ? <View style={styles.attached}><AttachedPreview media={media} onRemove={() => setMedia(null)} /></View> : null}
               </View>
@@ -100,10 +97,10 @@ export function EndReplyBox({ me, placeholder, label, draft, setDraft, media, se
             </View>
           ) : (
             // A guest: the same field, and a tap asks them to join (as the Reply button does).
-            <Press accessibilityRole="button" accessibilityLabel={label} onPress={onGuest} style={styles.field}>
+            <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onGuest} style={({ pressed }) => [styles.field, pressed && { opacity: PRESS_DIM }]}>
               <Text maxFontSizeMultiplier={TextScale.BODY} numberOfLines={1} style={[styles.input, styles.guestWords]}>{placeholder}</Text>
               <View style={styles.photo}><Ionicons name="image-outline" size={20} color={colors.textMuted} /></View>
-            </Press>
+            </Pressable>
           )}
           {/* Cancel and Send unfold under the field as it opens, and fold away as it closes (they popped in: sweep Dec 15). */}
           <Fold open={open} gap={spacing.sm}>
@@ -112,7 +109,7 @@ export function EndReplyBox({ me, placeholder, label, draft, setDraft, media, se
                 <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.cancel}>Cancel</Text>
               </Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel="Post reply" disabled={!canSend} onPress={send} hitSlop={5} style={({ pressed }) => [styles.send, !canSend && styles.sendOff, pressed && { transform: [{ scale: PRESS_SHRINK }] }]}>
-                <Ionicons name="arrow-up" size={18} color={canSend ? colors.brandInk : colors.textFaint} />
+                <Ionicons name="arrow-up" size={18} color={colors.brandInk} />
               </Pressable>
             </View>
           </Fold>
@@ -141,7 +138,7 @@ const styleDefinitions = StyleSheet.create({
   // Open, the face stays level with the field's first line.
   faceOpen: { marginTop: (FIELD - 32) / 2 },
   column: { flex: 1, gap: spacing.sm },
-  field: { flexDirection: 'row', alignItems: 'flex-end', minHeight: FIELD, borderRadius: inputCorner(FIELD / 2), backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, paddingLeft: 14, paddingRight: 12 },
+  field: { flexDirection: 'row', alignItems: 'flex-end', minHeight: FIELD, borderRadius: corner(FIELD / 2), backgroundColor: colors.surfaceAlt, paddingLeft: 14, paddingRight: 12 },
   words: { flex: 1, gap: 6 },
   // No browser focus ring: the cursor is the only sign the box is live (as today's reply box).
   input: { minHeight: FIELD, paddingTop: 10, paddingBottom: 10, color: colors.text, fontSize: 15, lineHeight: 20, letterSpacing: -0.2, textAlignVertical: 'top', ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : {}) },
@@ -151,5 +148,5 @@ const styleDefinitions = StyleSheet.create({
   actions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 16 },
   cancel: { ...typography.smallStrong, color: colors.textMuted },
   send: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.brand },
-  sendOff: { backgroundColor: colors.border },
+  sendOff: { opacity: 0.35 },
 });

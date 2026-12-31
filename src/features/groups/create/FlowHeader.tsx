@@ -13,14 +13,16 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
  * close button, and Start a group's step dots between them; under it the
  * title, the size of every other sheet's (SheetTitle, 24), and one line.
  */
-export function FlowHeader({ title, line, onClose, onBack, step }: {
+export function FlowHeader({ title, line, onClose, onBack, step, closeDisabled }: {
   title?: string; line?: string; onClose: () => void; onBack?: () => void;
   /** Start a group's step (0, 1 or 2), for its dots. */
   step?: number;
+  /** While something is being saved: the sheet stays until it is done. */
+  closeDisabled?: boolean;
 }) {
   const styles = useThemedStyles(styleDefinitions);
-  const round = (icon: 'chevron-back' | 'close', label: string, onPress: () => void) => (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={8} onPress={onPress} style={({ pressed }) => [styles.round, pressed && styles.pressed]}>
+  const round = (icon: 'chevron-back' | 'close', label: string, onPress: () => void, disabled = false) => (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} disabled={disabled} hitSlop={8} onPress={onPress} style={({ pressed }) => [styles.round, (pressed || disabled) && styles.pressed]}>
       <Ionicons name={icon} size={icon === 'close' ? 18 : 20} color={colors.textMuted} />
     </Pressable>
   );
@@ -32,7 +34,7 @@ export function FlowHeader({ title, line, onClose, onBack, step }: {
           <Text style={styles.title} accessibilityRole="header">{title}</Text>
           {line ? <Text style={styles.line} numberOfLines={2}>{line}</Text> : null}
         </View>
-        {round('close', 'Close', onClose)}
+        {round('close', 'Close', onClose, closeDisabled)}
       </View>
     );
   }
@@ -41,7 +43,7 @@ export function FlowHeader({ title, line, onClose, onBack, step }: {
       <View style={styles.topRow}>
         {onBack ? round('chevron-back', 'Back', onBack) : <View style={styles.roundSpace} />}
         {step !== undefined ? <StepDots step={step} /> : null}
-        {round('close', 'Close', onClose)}
+        {round('close', 'Close', onClose, closeDisabled)}
       </View>
       {title ? (
         <View style={styles.titles}>

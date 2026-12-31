@@ -7,8 +7,7 @@ import { HeightGlide } from '@/components/ui/HeightGlide';
 import type { User } from '@/data/types';
 import { monthsBack, type Month } from '@/features/players/month/month';
 import { countParts, monthName, type KeyPart } from '@/features/players/month/words';
-import { StillComing } from '@/components/StillComing';
-import { useLoadFailed, useStillLoading } from '@/lib/useStillLoading';
+import { useStillLoading } from '@/lib/useStillLoading';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, typography } from '@/theme';
@@ -32,7 +31,6 @@ export function AllDays({ user, asked, offsetY }: { user: User; asked?: string; 
   const styles = useThemedStyles(styleDefinitions);
   const { sessions, actions } = useApp();
   const loading = useStillLoading();
-  const failed = useLoadFailed();
   const tones = useMonthTones();
   const today = useToday();
   const days = useDays(user.id, today);
@@ -61,7 +59,7 @@ export function AllDays({ user, asked, offsetY }: { user: User; asked?: string; 
     [height, more, whole],
   );
   const shown = months.slice(0, Math.max(drawn, down));
-  if (loading && !days.things.size) return failed ? <StillComing /> : null;
+  if (loading && !days.things.size) return null;
   return (
     <View onLayout={(e) => { tall.value = e.nativeEvent.layout.height; }}>
       {shown.map((m, i) => (

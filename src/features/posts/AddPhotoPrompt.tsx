@@ -4,7 +4,6 @@ import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withT
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { Press } from '@/components/Press';
 import { PreparingRing } from '@/components/PreparingRing';
 import { RowCourtTile } from '@/components/place/CourtTile';
 import { Fold } from '@/components/ui/Fold';
@@ -20,6 +19,7 @@ import { cancelUpload, finishUpload, setUploadProgress, startUpload, useUploads,
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useApp } from '@/store/AppContext';
+import { PRESS_DIM } from '@/theme/press';
 import { TextScale, buttonShape, colors, radius, spacing, typography } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { pickPhotosFor } from './addPhotos';
@@ -41,7 +41,7 @@ const KEPT = 60;
  * away with the (x). Read here; drawn by AddPhotoPrompt.
  */
 export function useAddPhotoPrompt(): { post: Post | null; notNow: (postId: string) => void } {
-  const { yourPosts: posts, currentUserId, isGuest } = useApp();
+  const { posts, currentUserId, isGuest } = useApp();
   // This version opens a session's photos page, so the server's "Nice hit. Add a photo to your session." alert may come to this
   // account (migration 246 sends it only then). Once a launch per account; never the demo's.
   useEffect(() => {
@@ -107,7 +107,7 @@ function metaOf(post: Post): string {
 /** "Added to <session>" stays this long on show before the card folds away: time to see the tick and read the words. */
 const DONE_HOLD_MS = 1200;
 /** The tick's arrival: a spring with a touch of give, the one bit of play in the card. */
-const TICK_SPRING = { duration: 380, dampingRatio: 1 } as const;
+const TICK_SPRING = { duration: 420, dampingRatio: 0.6 } as const;
 
 /**
  * The proofs' handle on the card, in demo builds only (no backend): "hold" puts it away as "You're at <court>?" coming
@@ -146,7 +146,7 @@ function photoLanded(posts: Post[], asked: Post, me: string | null | undefined):
  * room above and below the card, inside its fold, so it goes with it; `gap`: the column's own gap above it (Fold's).
  */
 export function AddPhotoCard({ ask, active: here, gap, inset }: { ask: AddPhotoAsk; active: boolean; gap: number; inset: { top: number; bottom: number } }) {
-  const { yourPosts: posts, currentUserId, actions } = useApp();
+  const { posts, currentUserId, actions } = useApp();
   // On show: its part of the page in front (`active`), and no page open over the tab.
   const active = useIsFocused() && here;
   const want = ask.post;
@@ -254,8 +254,7 @@ export function AddPhotoPrompt({ post, done = false, onNotNow }: { post: Post; d
         <View style={styles.words}>
           <Text style={styles.name} numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD}>{name}</Text>
           <View>
-            {/* Two lines on a narrow phone: how long you played was cut off. */}
-            <Reanimated.Text style={[styles.meta, askLook]} numberOfLines={2} maxFontSizeMultiplier={TextScale.CARD}>{metaOf(post)}</Reanimated.Text>
+            <Reanimated.Text style={[styles.meta, askLook]} numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD}>{metaOf(post)}</Reanimated.Text>
             {done ? <Reanimated.Text style={[styles.meta, styles.metaDone, styles.over, doneLook]} numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD}>Photo added</Reanimated.Text> : null}
           </View>
         </View>
@@ -264,9 +263,9 @@ export function AddPhotoPrompt({ post, done = false, onNotNow }: { post: Post; d
         </Reanimated.View>
       </Pressable>
       <Reanimated.View style={[styles.closeWrap, backLook]} pointerEvents={done ? 'none' : 'auto'}>
-        <Press accessibilityRole="button" accessibilityLabel="Not now" accessibilityElementsHidden={done} importantForAccessibility={done ? 'no-hide-descendants' : 'auto'} hitSlop={{ top: 0, bottom: 0, left: 2, right: 4 }} onPress={() => onNotNow(post.id)} style={styles.close}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Not now" accessibilityElementsHidden={done} importantForAccessibility={done ? 'no-hide-descendants' : 'auto'} hitSlop={{ top: 0, bottom: 0, left: 2, right: 4 }} onPress={() => onNotNow(post.id)} style={({ pressed }) => [styles.close, pressed && { opacity: PRESS_DIM }]}>
           <Ionicons name="close" size={16} color={colors.textMuted} />
-        </Press>
+        </Pressable>
       </Reanimated.View>
     </View>
   );
@@ -298,9 +297,10 @@ const styleDefinitions = StyleSheet.create({
   metaDone: { color: colors.brand },
   // "Photo added" over the line it replaces.
   over: { position: 'absolute', top: 0, left: 0, right: 0 },
-  // Add photo: the app's quiet compact button (the session is the row's subject, the button its way in).
-  button: { minHeight: buttonShape.smallHeight, paddingHorizontal: 12, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
-  buttonText: { ...typography.smallStrong, color: colors.text },
+  // Add photo: quieter than the green fill (the session is the row's subject, the button its way in), the brand's own
+  // pale ground and word, the pill's size and corners.
+  button: { minHeight: buttonShape.smallHeight - 4, paddingHorizontal: 12, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },
+  buttonText: { ...typography.smallStrong, color: colors.brand },
   // The (x): the row's full height and 38 wide, so a finger finds it.
   closeWrap: { flexDirection: 'row' },
   close: { width: 38, alignItems: 'center', justifyContent: 'center' },

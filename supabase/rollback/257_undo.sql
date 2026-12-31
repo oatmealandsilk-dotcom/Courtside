@@ -1,12 +1,5 @@
 -- Undoes migration 257 (courts light up by themselves): court_right_now back exactly as it was, then the rest.
--- If migration 269 (lit courts seen from far away) is in, undo it first.
 begin;
-do $$
-begin
-  if to_regprocedure('public.lit_courts_in(double precision, double precision, double precision, double precision, timestamptz)') is not null then
-    raise exception 'Undo of 257 stopped before changing anything: migration 269 (lit courts seen from far away) uses it. Run supabase/rollback/269_undo.sql first.';
-  end if;
-end $$;
 CREATE OR REPLACE FUNCTION public.court_right_now(ids text[])
  RETURNS TABLE(court_id text, status text, status_at timestamp with time zone, playing integer, friend_ids uuid[], you_here boolean, you_until timestamp with time zone, lit_status text, lit_at timestamp with time zone)
  LANGUAGE sql

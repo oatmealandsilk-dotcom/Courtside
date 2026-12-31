@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { Image as ExpoImage } from 'expo-image';
-import { picturesAtOnce, whenRoomChanges } from '@/features/feed/clipRoom';
 import { useFirstClipPlayed } from '@/features/feed/firstPlay';
 
 /**
@@ -16,9 +15,7 @@ import { useFirstClipPlayed } from '@/features/feed/firstPlay';
  * cache on a phone, the browser's in a browser). A cover is a small picture (about 250 KB), so ten
  * of them cost about as much as two seconds of one clip, and each is fetched once per visit: as the
  * Feed moves on one page, one new cover is asked for, which that page would have fetched anyway
- * once built. On a slow link only the next three, so they never crowd out the clip on screen. In a browser they come a few
- * at a time, or one, or wait, by what that clip can spare (clipRoom): asked for all at once, they took ten shares of the
- * connection to its one, and it stood still.
+ * once built. On a slow link only the next three, so they never crowd out the clip on screen.
  *
  * Only while this Feed is on show and the app is in front. For everyone: pictures only, no video,
  * no new native code.
@@ -41,24 +38,12 @@ export function usePostersAhead(urls: readonly string[], on: boolean) {
   const firstPlayed = useFirstClipPlayed();
   const key = on && (Platform.OS !== 'web' || firstPlayed) ? urls.filter((url) => /^https?:\/\//i.test(url)).join('\n') : '';
   useEffect(() => {
-    if (!key) return undefined;
-    let over = false;
-    let busy = 0;
-    const next = () => {
-      const fresh = over ? [] : key.split('\n').filter((url) => !asked.has(url));
-      // In a browser, only as many at once as the clip on screen can spare (clipRoom), one asked for as one is in.
-      const now = Platform.OS === 'web' ? fresh.slice(0, Math.max(0, picturesAtOnce() - busy)) : fresh;
-      if (!now.length) return;
-      now.forEach(remember);
-      busy += now.length;
-      // On a phone, kept on disk rather than held decoded in memory: ten full-screen pictures would
-      // be a lot of memory, and a page built a swipe or two ahead reads its cover from disk long
-      // before it is on screen. A browser keeps them in its own cache either way.
-      if (Platform.OS !== 'web') { ExpoImage.prefetch(now, 'disk').catch(() => undefined); return; }
-      now.forEach((url) => { void ExpoImage.prefetch(url, 'disk').catch(() => false).then(() => { busy -= 1; next(); }); });
-    };
-    next();
-    const stop = Platform.OS === 'web' ? whenRoomChanges(next) : undefined;
-    return () => { over = true; stop?.(); };
+    const fresh = key ? key.split('\n').filter((url) => !asked.has(url)) : [];
+    if (!fresh.length) return;
+    fresh.forEach(remember);
+    // On a phone, kept on disk rather than held decoded in memory: ten full-screen pictures would
+    // be a lot of memory, and a page built a swipe or two ahead reads its cover from disk long
+    // before it is on screen. A browser keeps them in its own cache either way.
+    ExpoImage.prefetch(fresh, 'disk').catch(() => undefined);
   }, [key]);
 }

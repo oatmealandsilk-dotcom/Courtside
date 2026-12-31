@@ -1,7 +1,6 @@
 import { HoldFace } from '@/components/HoldFace';
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { Press } from '@/components/Press';
 import { PlaceLine } from '@/components/PlaceLine';
 import { TaggedLine } from '@/components/TaggedLine';
 import React, { useEffect, useMemo, useState, memo } from 'react';
@@ -10,12 +9,11 @@ import { Image as ExpoImage } from 'expo-image';
 import { router } from 'expo-router';
 import * as haptics from '@/lib/haptics';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { SaveMark } from '@/components/SaveMark';
 
 import { ClipVideo } from '@/components/ClipVideo';
 import { CommentThread, CommentsPeek, threadsOf } from '@/components/CommentThread';
 import { Heart } from '@/components/Heart';
-import { cardCropLayer } from '@/lib/crop';
+import { cropLayer } from '@/lib/crop';
 import { Tappable } from '@/components/Tappable';
 import { NewHereTag } from '@/components/NewHereTag';
 import { StreakFlame } from '@/components/StreakFlame';
@@ -222,7 +220,7 @@ function PostCardInner({
       {/* The player fills whatever box it is given, so the card gives it one in the post's own shape. */}
       {post.videoUrl ? (
         <View style={[styles.video, { aspectRatio: post.orientation === 'landscape' ? 16 / 9 : 4 / 5 }]}>
-          <View style={cardCropLayer(post)}><ClipVideo uri={post.videoUrl} poster={startPicture(post)} active={playing} trimStart={post.trimStart} trimEnd={post.trimEnd} speed={post.speed} volume={post.volume} /></View>
+          <View style={cropLayer(post.crop)}><ClipVideo uri={post.videoUrl} poster={startPicture(post)} active={playing} trimStart={post.trimStart} trimEnd={post.trimEnd} speed={post.speed} volume={post.volume} /></View>
         </View>
       ) : post.kind === 'clip' ? <MediaPlaceholder label={post.mediaLabel ?? 'Clip'} seed={post.id} portrait /> : null}
       {sessionCard ? (
@@ -324,13 +322,13 @@ function PostCardInner({
           </Tappable>
           {/* A count only once there is one, as on Instagram: no zeros. */}
           {post.likedBy.length + like.delta > 0 ? (
-            <Press accessibilityRole="button" accessibilityLabel={`${post.likedBy.length + like.delta} ${post.likedBy.length + like.delta === 1 ? 'like' : 'likes'}, see who`} onPress={() => router.push({ pathname: '/likes', params: { id: post.id } })} style={styles.count}>
+            <Pressable accessibilityRole="button" accessibilityLabel={`${post.likedBy.length + like.delta} ${post.likedBy.length + like.delta === 1 ? 'like' : 'likes'}, see who`} onPress={() => router.push({ pathname: '/likes', params: { id: post.id } })} style={styles.count}>
               {(state) => (
                 <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.actionText, (state as { hovered?: boolean }).hovered && styles.countHover, (state as { pressed?: boolean }).pressed && styles.addCommentPressed]}>
                   {compactNumber(post.likedBy.length + like.delta)}
                 </Text>
               )}
-            </Press>
+            </Pressable>
           ) : null}
         </View>
         <Tappable onPress={onComment ?? onPress} dim style={styles.action} accessibilityLabel={post.commentIds.length ? `Comments, ${post.commentIds.length}` : 'Comments'}>
@@ -352,7 +350,7 @@ function PostCardInner({
                 style={styles.action}
                 accessibilityLabel={saved ? 'Remove from saved' : 'Save this post'}
               >
-                <SaveMark saved={saved} size={ICON - 1} color={colors.text} />
+                <Ionicons name={saved ? 'bookmark' : 'bookmark-outline'} size={ICON - 1} color={colors.text} />
               </Tappable>
             ) : null}
             {onMore ? (

@@ -1,10 +1,9 @@
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
-import { PickFill, PickWords } from '@/components/PickEase';
 import { TextScale, colors, font, lift, oneLine, pageIsDark, radius, spacing, typography, withAlpha } from '@/theme';
 import { trackCorner } from '@/theme/look';
 
@@ -93,8 +92,6 @@ export function SegmentedControl<T extends string>({
     x.value = withTiming(to, GLIDE);
   }, [at, chosen, box, x]);
   const pill = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
-  // A pill that slides, not yet measured: the chosen segment fills itself until it is.
-  const unplaced = gliding && !box;
   const items = segments.map((segment, i) => {
     const active = segment.value === value;
     return (
@@ -124,12 +121,11 @@ export function SegmentedControl<T extends string>({
             return was && was.first === next.first && was.second === next.second && was.w === next.w && was.h === next.h && was.step === next.step ? was : next;
           });
         } : undefined}
-        style={({ pressed }) => [styles.segment, calm && styles.segmentCalm, large && styles.segmentLarge, wrap && styles.segmentWrapped, scrollable && styles.segmentLoose, unplaced && active && (calm ? calmOn : styles.segmentActive), unplaced && active && tint ? { backgroundColor: tint, borderColor: tint } : null, pressed && !active && styles.segmentPressed]}
+        style={({ pressed }) => [styles.segment, calm && styles.segmentCalm, large && styles.segmentLarge, wrap && styles.segmentWrapped, scrollable && styles.segmentLoose, active && !(gliding && box) && (calm ? calmOn : styles.segmentActive), active && tint && !(gliding && box) ? { backgroundColor: tint, borderColor: tint } : null, pressed && !active && styles.segmentPressed]}
       >
-        {gliding ? null : <PickFill on={active} style={[styles.pick, calm ? [styles.gliderCalm, styles.pickCalm, calmOn] : styles.segmentActive, scrollable && styles.pickLoose, tint ? { backgroundColor: tint, borderColor: tint } : null]} />}
-        <PickWords style={[styles.label, calm && styles.labelCalm, calm && small && styles.labelCalmSmall, large && styles.labelLarge, scrollable && { flexShrink: 0 }, active && (calm ? styles.labelCalmOn : styles.labelActive), active && ink ? { color: ink } : null]} {...(scrollable ? { numberOfLines: 1, maxFontSizeMultiplier: TextScale.TITLE } : oneLine(TextScale.TITLE, 0.75))} numberOfLines={1}>
+        <Text style={[styles.label, calm && styles.labelCalm, calm && small && styles.labelCalmSmall, large && styles.labelLarge, scrollable && { flexShrink: 0 }, active && (calm ? styles.labelCalmOn : styles.labelActive), active && ink ? { color: ink } : null]} {...(scrollable ? { numberOfLines: 1, maxFontSizeMultiplier: TextScale.TITLE } : oneLine(TextScale.TITLE, 0.75))} numberOfLines={1}>
           {segment.label}
-        </PickWords>
+        </Text>
       </Pressable>
     );
   });
@@ -193,10 +189,6 @@ const styleDefinitions = StyleSheet.create({
   calmOn: { ...lift, backgroundColor: colors.surface },
   calmOnDark: { backgroundColor: colors.surfaceAlt },
   gliderCalm: { borderWidth: StyleSheet.hairlineWidth, borderColor: 'transparent' },
-  // The chosen one's look where nothing slides (choices in a form): it fades in on the one tapped and out on the last, over the segment's own clear edge.
-  pick: { borderRadius: radius.chip },
-  pickCalm: { top: -StyleSheet.hairlineWidth, left: -StyleSheet.hairlineWidth, right: -StyleSheet.hairlineWidth, bottom: -StyleSheet.hairlineWidth },
-  pickLoose: { top: -1, left: -1, right: -1, bottom: -1, borderWidth: 1 },
   labelCalm: { ...typography.body, ...font('500'), color: colors.textMuted },
   labelCalmSmall: { fontSize: typography.smallStrong.fontSize },
   labelCalmOn: { ...font('600'), color: colors.text },

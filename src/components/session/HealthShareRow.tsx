@@ -6,7 +6,6 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Toggle } from '@/components/ui';
 import { availableShare, chosenShare, choiceFromTicks, shareHint, shareSummary, type HealthChoice, type HealthNumbers } from '@/features/activity/healthShare';
 import { openHealthShare } from '@/features/activity/healthSharePicker';
-import * as haptics from '@/lib/haptics';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
 
@@ -38,7 +37,7 @@ export function HealthShareRow({ activity, choice, onChoice, line = false, label
   const on = chosen.length > 0;
   const summary = shareSummary(chosen, available);
   // Switched on, all of them; off, none.
-  const flip = (next: boolean) => { (next ? haptics.tap : haptics.untap)(); onChoice({ on: next, off: [] }); };
+  const flip = (next: boolean) => onChoice({ on: next, off: [] });
   const choose = () => openHealthShare({ activity, available, ticked: chosen, onChange: (ticked) => onChoice(choiceFromTicks(ticked, available)) });
   return (
     <View>
@@ -53,8 +52,8 @@ export function HealthShareRow({ activity, choice, onChoice, line = false, label
         >
           <View style={styles.lead}><Ionicons name="heart-outline" size={20} color={colors.textMuted} /></View>
           <View style={[styles.body, line && styles.line]}>
-            {/* How many are picked ("3 of 4") is for a screen reader only: beside Choose and the switch it was cut to "3 o…", and the line under this one names them. */}
             <Text style={styles.label} numberOfLines={2}>{label}</Text>
+            {summary ? <Text style={styles.value} numberOfLines={1}>{summary}</Text> : null}
           </View>
         </Pressable>
         <View style={[styles.side, line && styles.line]}>
@@ -62,7 +61,7 @@ export function HealthShareRow({ activity, choice, onChoice, line = false, label
             <Text style={styles.chooseText}>Choose</Text>
           </Pressable>
           {/* The row is the switch for a screen reader; the knob still flips it to a finger. */}
-          <Pressable accessible={false} tabIndex={-1} importantForAccessibility="no-hide-descendants" onPress={() => flip(!on)} hitSlop={6}>
+          <Pressable accessible={false} importantForAccessibility="no-hide-descendants" onPress={() => flip(!on)} hitSlop={6}>
             <View pointerEvents="none" aria-hidden accessibilityElementsHidden><Toggle value={on} onChange={flip} /></View>
           </Pressable>
         </View>
@@ -82,6 +81,7 @@ const styleDefinitions = StyleSheet.create({
   side: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingLeft: spacing.sm },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   label: { ...typography.body, color: colors.text, flexShrink: 1 },
+  value: { ...typography.body, color: colors.textMuted },
   choose: { paddingVertical: 4 },
   chooseText: { ...font('600'), fontSize: 15, color: colors.brand },
   // Under the words, where they start.

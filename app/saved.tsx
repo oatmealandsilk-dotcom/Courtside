@@ -1,12 +1,11 @@
+import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import React, { useRef, useState } from 'react';
-import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { PaneFade } from '@/components/PickEase';
+import React, { useState } from 'react';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { goBack, goHome } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { Press } from '@/components/Press';
 import { QuestionCard } from '@/components/QuestionCard';
 import { TileCover } from '@/components/TileCover';
 import { CarouselMark } from '@/components/CarouselMark';
@@ -24,7 +23,6 @@ import { CourtSpinner } from '@/components/CourtSpinner';
 import { useSavedPosts } from '@/features/posts/useLoads';
 import { colors, font, spacing, typography } from '@/theme';
 import { openPost } from '@/features/navigation/openPost';
-import { tileCropLayer } from '@/lib/crop';
 
 /** Everything the player has bookmarked: clips and posts, plus discussions. */
 export default function Saved() {
@@ -51,28 +49,17 @@ export default function Saved() {
     .map((id) => questions.find((q) => q.id === id))
     .filter((q): q is NonNullable<typeof q> => Boolean(q) && !q?.removed);
 
-  // One answer covers both, so what it could not read is told apart: no saved posts is no failure when only the threads
-  // didn't come (sweep Dec 29).
-  const missed = actions.savedMissed();
-  const failed = { videos: loads.state === 'failed' && (missed.posts || !missed.threads), discussions: loads.state === 'failed' && (missed.threads || !missed.posts) };
-  // A number only once all of them are here, as on Profile's Saved row: it said "Posts 0, Discussions 0" while they were on
-  // their way, and when they could not be read (sweep Dec 29). Known once, it stays while they are asked for again.
-  const known = useRef({ videos: false, discussions: false });
-  if (loads.state !== 'loading') known.current = { videos: known.current.videos || !failed.videos, discussions: known.current.discussions || !failed.discussions };
-  const { videos: postsKnown, discussions: threadsKnown } = known.current;
-
   return (
     <Screen title="Saved" compactTitle onBack={() => goBack()}>
       <View style={styles.tabs} onLayout={(e) => setTabWidth(e.nativeEvent.layout.width / 2)}>
-        {([['videos', 'Posts', postsKnown ? savedPosts.length : null], ['discussions', 'Discussions', threadsKnown ? savedQuestions.length : null]] as const).map(([value, label, n]) => (
-          <Press key={value} accessibilityRole="tab" accessibilityState={{ selected: tab === value }} accessibilityLabel={n === null ? label : `${label}, ${n}`} onPress={() => setTab(value)} style={styles.tab}>
-            <Text style={[typography.body, tab === value ? { ...font('600'), color: colors.text } : { color: colors.textMuted }]}>{label}{n === null ? null : <Text style={[styles.tabCount, tab === value && { color: colors.brand }]}>  {n}</Text>}</Text>
-          </Press>
+        {([['videos', 'Posts', savedPosts.length], ['discussions', 'Discussions', savedQuestions.length]] as const).map(([value, label, n]) => (
+          <Pressable key={value} accessibilityRole="tab" accessibilityState={{ selected: tab === value }} accessibilityLabel={`${label}, ${n}`} onPress={() => setTab(value)} style={styles.tab}>
+            <Text style={[typography.body, tab === value ? { ...font('600'), color: colors.text } : { color: colors.textMuted }]}>{label}<Text style={[styles.tabCount, tab === value && { color: colors.brand }]}>  {n}</Text></Text>
+          </Pressable>
         ))}
         {tabWidth > 0 ? <Reanimated.View pointerEvents="none" style={[styles.tabIndicator, { width: tabWidth }, underline.style]} /> : null}
       </View>
 
-      <PaneFade of={tab}>
       {tab === 'videos' ? (
         savedPosts.length ? (
           // The profile grid's look: tall tiles, the picture edge to edge and nothing else on it
@@ -85,29 +72,29 @@ export default function Saved() {
               // A session post with no picture: the same session tile the profile grid shows for it.
               const sessionTile = !picture && !!post.session && hasSessionStats(post.session) && !post.videoUrl;
               return (
-                <Press
+                <Pressable
                   key={post.id}
                   accessibilityRole="link"
                   accessibilityLabel={`Open ${video ? 'video' : 'post'} by ${author?.name ?? 'a player'}: ${post.body}`}
                   onPress={() => openPost(post)}
-                  style={[styles.tile, { width: tileW, height: tileH }]}
+                  style={({ pressed }) => [styles.tile, { width: tileW, height: tileH }, pressed && { opacity: PRESS_DIM }]}
                 >
                   <View style={[StyleSheet.absoluteFill, styles.tileBlank]}>
                     <Text numberOfLines={6} style={styles.tileText}>{post.body}</Text>
                   </View>
-                  {picture ? <TileCover accessibilityIgnoresInvertColors uri={picture} style={tileCropLayer(post)} contentFit="cover" recyclingKey={post.id} transition={120} />
+                  {picture ? <TileCover accessibilityIgnoresInvertColors uri={picture} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={post.id} transition={120} />
                     : sessionTile && post.session ? <SessionTile session={post.session} width={tileW} /> : null}
                   {/* Several photos: the stacked mark, where a video has its play mark. */}
                   {picture ? <CarouselMark post={post} size={15} /> : null}
                   {/* White on a picture; on the pale text tile, the muted ink, so it still shows. */}
                   {video ? <Ionicons name="play" size={15} color={picture || sessionTile ? '#FFFFFF' : colors.textMuted} style={[styles.tileMark, !(picture || sessionTile) && styles.tileMarkFlat]} /> : null}
-                </Press>
+                </Pressable>
               );
             })}
           </View>
         ) : loads.state === 'loading' ? (
           <View style={styles.wait}><CourtSpinner size={28} /></View>
-        ) : failed.videos ? (
+        ) : loads.state === 'failed' ? (
           <EmptyState icon="cloud-offline-outline" title="Couldn’t load your saved posts" body="Check your connection and try again." action={{ label: 'Try again', onPress: loads.retry }} />
         ) : (
           <EmptyState
@@ -131,22 +118,16 @@ export default function Saved() {
             />
           ))}
         </View>
-      ) : loads.state === 'loading' ? (
-        // The older ones are still on their way (the app opens with the newest 300 threads): never "none" meanwhile.
-        <View style={styles.wait}><CourtSpinner size={28} /></View>
-      ) : failed.discussions ? (
-        <EmptyState icon="cloud-offline-outline" title="Couldn’t load your saved threads" body="Check your connection and try again." action={{ label: 'Try again', onPress: loads.retry }} />
       ) : (
         <EmptyState
           icon="bookmark-outline"
-          title="No saved threads"
+          title="No saved discussions"
           body="Bookmark a thread and it will wait for you here."
           // To the threads, not the map Community opens on: they are what can be saved here (Discover's, on the iPhone with
           // DISCOVER; the Feed's, on the website).
           action={{ label: DISCUSSIONS_IN_FEED ? 'Browse Discussions' : 'Browse Community', onPress: () => openDiscussions() }}
         />
       )}
-      </PaneFade>
     </Screen>
   );
 }

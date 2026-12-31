@@ -1,12 +1,11 @@
 import type { ID } from '@/data/types';
 import { afterReport } from '@/features/moderation/reportThanks';
 import { confirmReport } from '@/lib/confirm';
-import { cutWords } from '@/lib/cutWords';
 
 /** What the admin's card says about a reported group: its name, and what it says it is about. */
 export function groupReportNote(name: string, description?: string): string {
   const about = description?.replace(/\s+/g, ' ').trim();
-  return cutWords(`Group “${name.trim()}”${about ? ` · ${about}` : ''}`, 300);
+  return `Group “${name.trim()}”${about ? ` · ${about}` : ''}`.slice(0, 300);
 }
 
 /**

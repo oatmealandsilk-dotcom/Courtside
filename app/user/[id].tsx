@@ -2,10 +2,9 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { show as showToast } from '@/lib/toast';
 import { Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { Press } from '@/components/Press';
-import { RisingSheet, SheetGrabber } from '@/components/RisingSheet';
+import { RisingSheet } from '@/components/RisingSheet';
 import { router, useLocalSearchParams } from 'expo-router';
-import { goBack, isChatOf, openOrReturn, useStillInFront } from '@/lib/goBack';
+import { goBack, isChatOf, openOrReturn } from '@/lib/goBack';
 import { requestSection } from '@/features/navigation/swipeOrder';
 import { goToTab } from '@/features/navigation/startTab';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -16,9 +15,9 @@ import Reanimated from 'react-native-reanimated';
 import { useTabUnderline } from '@/features/navigation/useTabUnderline';
 import { TileCover } from '@/components/TileCover';
 import { CarouselMark } from '@/components/CarouselMark';
-import { ActivityLoading, ActivityPane } from '@/components/profile/ActivityPane';
 import { SessionTile } from '@/components/session/SessionTile';
 import { hasSessionStats, sessionOnly } from '@/features/activity/format';
+import { PlayerName } from '@/components/PlayerName';
 import { StreakFlame } from '@/components/StreakFlame';
 import { shownStreak } from '@/features/practice/streakFlame';
 import { Tappable } from '@/components/Tappable';
@@ -33,23 +32,18 @@ import { TilePin } from '@/components/TilePin';
 import { TileRemoved } from '@/features/moderation/RemovedNote';
 import { SuggestedPlayers } from '@/components/SuggestedPlayers';
 import { useDiscoverPeople } from '@/features/people/discoverPeople';
-import { notKnownAdult } from '@/features/players/age';
-import { isOfficial } from '@/features/players/official';
-import { askToHit } from '@/features/players/courtLink';
 import { HeadToHeadCard } from '@/components/HeadToHeadCard';
 import { PartnerStreakCard, PartnerStreakLine } from '@/components/PartnerStreak';
 import { LESS_AI, LESS_AI_ROUND2 } from '@/theme/look';
 import { PROFILE_TABS_LOOK, ProfileTabRow } from '@/features/profile/ProfileTabRow';
-import { routeId } from '@/lib/routeId';
-import { useApp, useReach } from '@/store/AppContext';
+import { useApp } from '@/store/AppContext';
 import { openGridTile } from '@/features/posts/openTile';
-import { isClipPost, taggedPosts } from '@/features/posts/personPosts';
+import { taggedPosts } from '@/features/posts/personPosts';
 import { usePostsOf } from '@/features/posts/useLoads';
 import { buttonShape, colors, radius, spacing, typography, font } from '@/theme';
 import { TextScale, oneLine } from '@/theme/textScale';
 import { usePerson } from '@/features/players/usePerson';
 import { useArrived } from '@/lib/useArrived';
-import { useGoes } from '@/lib/useGoes';
 import { usePressV2, useTapFast } from '@/features/navigation/pressV2';
 import { useQuickFollow, type FollowShown } from '@/components/FollowPill';
 import { useMessageReady } from '@/features/messages/useMessageReady';
@@ -62,11 +56,11 @@ import { isDesktopBrowser } from '@/lib/browserDevice';
 import { publicRoute } from '@/features/share/publicRoute';
 import { useModalSheetBottom } from '@/lib/modalSheet';
 import { OfficialCheck } from '@/components/OfficialCheck';
-import { shownName } from '@/features/people/shownName';
 import { FOLLOW_SLOP, GRID_GAP, PROFILE_POLISH, TILE_MARK_CENTRED, TILE_VIEWS_INSET, gridTile, gridTileStyle } from '@/features/profile/profilePolish';
 import { spokenKind } from '@/features/posts/postWord';
 import { PAGE_TOP, SECTION_ROW, useSectionFloor } from '@/features/profile/sectionFloor';
-import { tileCropLayer } from '@/lib/crop';
+import { SwipePressable } from '@/components/SwipePressable';
+import { PRESS_DIM } from '@/theme/press';
 
 /** Follow, Message and Edit profile at your own profile's height (its tallButton), so the two pages' buttons match. */
 const tallButton = { minHeight: buttonShape.profileHeight };
@@ -98,16 +92,15 @@ function UserProfile() {
   const oldTennis = useOldTennisCard();
   const tennisWash = oldTennis && between !== 'mid1' && between !== 'mid2' ? oldTennis : softWash;
   const tennisEdge = tennisCardEdge && between !== 'mid1' && between !== 'mid2';
-  const id = routeId(useLocalSearchParams<{ id: string }>().id);
-  const { users, posts, coaches, currentUser, currentUserId, followingIds, followEdges, followRequests, mutedIds, blockedIds, blockedMeIds, actions } = useApp();
-  useReach();
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { users, posts, coaches, currentUser, currentUserId, followingIds, followRequests, mutedIds, blockedIds, blockedMeIds, alertIds, actions } = useApp();
   const person = usePerson(id);
   // Their posts come in when their profile is opened, so the grid and the
   // counts are whole however old the posts are.
   const loads = usePostsOf(id);
   const { refresh } = actions;
   const { again } = loads;
-  const pull = useCallback(() => { again(); return refresh({ about: id ? [id] : [] }); }, [again, refresh, id]);
+  const pull = useCallback(() => { again(); return refresh(); }, [again, refresh]);
   // Their next tournament shows on the banner only while you follow each other (migration 123): asked again on
   // opening, as their Tennis profile does, so an unfollow since the app opened hides it.
   const otherId = id && id !== currentUserId ? id : null;
@@ -122,12 +115,14 @@ function UserProfile() {
   if (menuOpen && !menuBuilt) setMenuBuilt(true);
   // Message waits on a server check; a second tap meanwhile must not open the chat twice.
   const opening = useRef(false);
-  const inFront = useStillInFront();
   const [openingChat, setOpeningChat] = useState(false);
   // Opened from that very chat (its name, View profile): Message goes back to it rather than opening a second copy.
   const toChat = (id: string) => openOrReturn(`/messages/${id}`, isChatOf(id));
   // The menu clears Android's navigation bar, and a message meanwhile shows as the phone's own alert (modalSheet).
   const menuBottom = useModalSheetBottom(menuOpen, spacing.xxl);
+  const [notice, setNotice] = useState('');
+  // One clock for the notice: a second one said within its time keeps its own full time, not what was left of the first's.
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // More players under Follow (discoverPeople's PROFILE_MORE_PLAYERS): the profile followed with this page's Follow
   // in this visit, and whether its x closed them again.
   const { profileMore } = useDiscoverPeople();
@@ -162,24 +157,22 @@ function UserProfile() {
     const own = posts.filter((p) => p.authorId === userId && !p.archived && !p.groupId);
     return {
       Posts: own.filter((p) => !sessionOnly(p)).sort(newestFirst),
-      Clips: own.filter(isClipPost).sort(newestFirst),
+      Clips: own.filter((p) => p.kind === 'clip').sort(newestFirst),
       Activity: own.filter((p) => !!p.session && hasSessionStats(p.session)).sort(newestFirst),
-      // (Newest first alone: a post is pinned to its author's own page, not to this one.)
-      Tagged: taggedPosts(posts, userId, blockedIds, mutedIds).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)),
+      Tagged: taggedPosts(posts, userId, blockedIds, mutedIds).sort(newestFirst),
     } as Record<(typeof TABS)[number], Post[]>;
   }, [posts, userId, blockedIds, mutedIds]);
 
   // The grid you open on is built with the page; the other three once it has slid in (useArrived),
   // off screen beside it, so nothing shows filling in. Each stays built once it has been.
-  // That wait is the quicker press feel's (pressV2). Not on the website, which has no slide to wait for: there the page
-  // opens with what is above the grid, and the grid you see, then the other three, come right after it (useGoes).
+  // That wait is the quicker press feel's (pressV2). Not on the website, which has no slide to wait for: there it was
+  // only 0.7 s of three empty grids, so all four come with the page, as before.
   const quick = usePressV2() && Platform.OS !== 'web';
   // Taps answering sooner (pressV2's TAP_FAST, admins first): Message, below.
   const tapFast = useTapFast();
-  const goes = useGoes(2, Platform.OS === 'web');
-  const arrived = useArrived(quick) && goes > 1;
+  const arrived = useArrived(quick);
   const built = useRef(new Set<(typeof TABS)[number]>()).current;
-  if (goes) built.add(tab);
+  built.add(tab);
   if (arrived) TABS.forEach((t) => built.add(t));
   const builtKey = TABS.filter((t) => built.has(t)).join();
 
@@ -189,61 +182,45 @@ function UserProfile() {
   const firstTiles = (Math.ceil(windowHeight / 2 / Math.max(tileH, 1)) + 1) * 3;
   // Each section at least the screen under its row, so landing on a short one never jumps the page up (sectionFloor).
   const floor = useSectionFloor(PAGE_TOP.pushed + SECTION_ROW);
-  // Nothing posted yet (Dec 28, owner, of a new player's page: "looks like super plain"): their Posts say how to meet them,
-  // with players you may know under it. Only for someone the hit form
-  // itself would invite (its mayAsk): one you may message, and following each other unless you are known to be an adult.
-  const mayAsk = !!userId && userId !== currentUserId && !blockedIds.includes(userId) && !blockedMeIds.includes(userId) && !isOfficial(userId) && actions.canMessage(userId)
-    && !!currentUser && (!notKnownAdult(currentUser) || (followEdges.some((e) => e.followerId === currentUserId && e.followingId === userId) && followEdges.some((e) => e.followerId === userId && e.followingId === currentUserId)));
-  // That page has its own row of players, so Follow opens no second one.
-  const emptyPosts = loads.state === 'done' && !lists.Posts.length;
-  const firstName = user?.name.split(' ')[0] ?? '';
   const grid = (section: (typeof TABS)[number]) => {
     const items = arrived ? lists[section] : lists[section].slice(0, firstTiles);
     return (
         <View style={{ minHeight: floor }}>
-            {/* Activity (Dec 28, owner): a list, a calendar or photos first, as on your own (components/profile/ActivityPane). */}
-            {section === 'Activity' ? (lists.Activity.length ? <ActivityPane posts={lists.Activity} hidden={blockedIds} onOpen={(p) => openGridTile(p, userId ?? '', 'activity', lists.Activity, currentUserId)} /> : loads.state === 'loading' ? <ActivityLoading /> : null)
-            : <View style={[styles.grid, PROFILE_POLISH && styles.gridPolished, !lists[section].length && loads.state !== 'loading' && styles.gridEmpty]} onLayout={(e) => { const w = Math.floor(e.nativeEvent.layout.width); if (w > 0 && w !== gridW) setGridW(w); }}>
+            <View style={[styles.grid, PROFILE_POLISH && styles.gridPolished, !lists[section].length && loads.state !== 'loading' && styles.gridEmpty]} onLayout={(e) => { const w = Math.floor(e.nativeEvent.layout.width); if (w > 0 && w !== gridW) setGridW(w); }}>
               {items.map((p, i) => (
-                <Press key={p.id} accessibilityRole="link" accessibilityLabel={`Open ${p.pinned && section !== 'Tagged' ? 'pinned ' : ''}${spokenKind(p)}: ${p.body}`} onPress={() => openGridTile(p, userId ?? '', section === 'Clips' ? 'clips' : section === 'Tagged' ? 'tagged' : 'own', lists[section], currentUserId)} style={[styles.tile, PROFILE_POLISH ? [styles.tilePolished, gridTileStyle(i, tileW, tileH)] : { width: tileW, height: tileH }]}>
+                <SwipePressable key={p.id} accessibilityRole="link" accessibilityLabel={`Open ${p.pinned && section !== 'Tagged' ? 'pinned ' : ''}${spokenKind(p)}: ${p.body}`} onPress={() => openGridTile(p, userId ?? '', section === 'Clips' ? 'clips' : section === 'Activity' ? 'activity' : section === 'Tagged' ? 'tagged' : 'own', lists[section], currentUserId)} style={({ pressed }) => [styles.tile, PROFILE_POLISH ? [styles.tilePolished, gridTileStyle(i, tileW, tileH)] : { width: tileW, height: tileH }, pressed && { opacity: PRESS_DIM }]}>
                   <View style={[StyleSheet.absoluteFill, styles.tileBlank]}><Text numberOfLines={5} style={styles.tileText}>{p.body}</Text></View>
-                  {p.thumbnailUrl ? <TileCover accessibilityIgnoresInvertColors uri={p.thumbnailUrl} style={tileCropLayer(p)} contentFit="cover" recyclingKey={p.id} transition={120} /> : p.session && hasSessionStats(p.session) && !p.imageUrl && !p.videoUrl ? <SessionTile session={p.session} width={tileW} /> : null}
+                  {p.thumbnailUrl ? <TileCover accessibilityIgnoresInvertColors uri={p.thumbnailUrl} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={p.id} transition={120} /> : p.session && hasSessionStats(p.session) && !p.imageUrl && !p.videoUrl ? <SessionTile session={p.session} width={tileW} /> : null}
                   {/* Several photos: the stacked mark, where a clip has its play mark. */}
                   <CarouselMark post={p} inset={PROFILE_POLISH ? TILE_MARK_CENTRED : undefined} />
                   {/* White on a picture or a session tile; on the pale text tile, the muted ink, so it still shows. */}
-                  {isClipPost(p) && (() => { const bare = !p.thumbnailUrl && !(p.session && hasSessionStats(p.session) && !p.imageUrl && !p.videoUrl); return <Ionicons name="play" size={14} color={bare ? colors.textMuted : '#FFFFFF'} style={[styles.tilePlay, bare && styles.tilePlayFlat, PROFILE_POLISH && styles.tilePlayCentred]} />; })()}
+                  {p.kind === 'clip' && (() => { const bare = !p.thumbnailUrl && !(p.session && hasSessionStats(p.session) && !p.imageUrl && !p.videoUrl); return <Ionicons name="play" size={14} color={bare ? colors.textMuted : '#FFFFFF'} style={[styles.tilePlay, bare && styles.tilePlayFlat, PROFILE_POLISH && styles.tilePlayCentred]} />; })()}
                   {(p.videoUrl || p.kind === 'clip') && (p.views ?? 0) > 0 ? <TileViews views={p.views ?? 0} inset={PROFILE_POLISH ? TILE_VIEWS_INSET : undefined} /> : null}
                   {/* Pinned, top left; the tile's own label says "pinned" to a screen reader. */}
                   {p.pinned && section !== 'Tagged' ? <TilePin /> : null}
                   {/* Taken down (migration 108): only admins ever see someone else's, dimmed and marked. */}
                   {p.removed ? <TileRemoved /> : null}
-                </Press>
+                </SwipePressable>
               ))}
               {/* Still on their way: quiet tiles where they will be, never "none". */}
               {!lists[section].length && loads.state === 'loading' ? [0, 1, 2, 3, 4, 5].map((i) => <View key={i} accessible={i === 0} accessibilityLabel={i === 0 ? 'Loading' : undefined} style={[styles.tile, PROFILE_POLISH ? [styles.tilePolished, gridTileStyle(i, tileW, tileH)] : { width: tileW, height: tileH }]} />) : null}
-            </View>}
+            </View>
             {!lists[section].length && loads.state === 'failed' ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load their posts" body="Check your connection and try again." action={{ label: 'Try again', onPress: loads.retry }} /> : null}
-            {section === 'Posts' && !lists.Posts.length && loads.state === 'done' && userId && userId !== currentUserId ? (
-              <>
-                <EmptyState title="No posts yet" body={mayAsk ? `Hit with ${firstName} and be in the first one.` : 'Their shared moments will appear here.'} action={mayAsk ? { label: `Ask ${firstName} to hit`, onPress: () => askToHit([userId]) } : undefined} />
-                {/* Not leaned to their town (near): the same few players on every empty page, so browsing asks the server nothing new. */}
-                <SuggestedPlayers exclude={[userId, ...mutedIds]} />
-              </>
-            ) : !lists[section].length && loads.state === 'done' && <EmptyState title={section === 'Tagged' ? 'No tagged posts yet' : section === 'Activity' ? 'No activity yet' : `No ${section.toLowerCase()} yet`} body={section === 'Activity' ? 'Hits and matches they post with their stats show up here.' : 'Their shared moments will appear here.'} />}
+            {!lists[section].length && loads.state === 'done' && <EmptyState title={section === 'Tagged' ? 'No tagged posts yet' : section === 'Activity' ? 'No activity yet' : `No ${section.toLowerCase()} yet`} body={section === 'Activity' ? 'Hits and matches they post with their stats show up here.' : 'Their shared moments will appear here.'} />}
         </View>
     );
   };
   // Built again only when what they show changes, not on every redraw of the page (a Follow, the menu).
   const panes = useMemo(
     () => TABS.map((section) => (built.has(section) ? grid(section) : <View style={{ minHeight: floor }} />)),
-    [lists, builtKey, arrived, firstTiles, gridW, tileW, tileH, styles, userId, loads.state, floor, blockedIds, mutedIds, mayAsk, firstName], // eslint-disable-line react-hooks/exhaustive-deps
+    [lists, builtKey, arrived, firstTiles, gridW, tileW, tileH, styles, userId, loads.state, floor], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   if (!user) {
     return (
       <Screen title="Player" compactTitle onBack={() => goBack()}>
         {/* "No such player" only once the server has said so: someone who joined since the app opened is asked for first (usePerson). */}
-        {person.state === 'none' ? <EmptyState icon="person-outline" title="Player not found" body="They may have deleted their account." action={findPlayers} />
+        {person.state === 'none' ? <EmptyState icon="person-outline" title="No such player" body="They may have deleted their account." action={findPlayers} />
           : person.state === 'failed' ? <EmptyState icon="cloud-offline-outline" title="Couldn’t load this player" body="Check your connection and try again." action={{ label: 'Try again', onPress: person.retry }} />
           : <ProfileSkeleton />}
       </Screen>
@@ -264,28 +241,34 @@ function UserProfile() {
   const requested = !!currentUserId && followRequests.some((r) => r.fromId === currentUserId && r.toId === user.id);
   const muted = mutedIds.includes(user.id);
   const blocked = blockedIds.includes(user.id);
+  const alerts = alertIds.includes(user.id);
   const coach = coaches.find((c) => c.userId === user.id);
   // What a private account keeps behind the door until they say yes.
   const locked = !!user.isPrivate && !isMe && !following;
   const counts = { Posts: lists.Posts.length, Clips: lists.Clips.length, Activity: lists.Activity.length, Tagged: lists.Tagged.length };
   const profile = user.profile;
 
+  const say = (text: string) => {
+    setNotice(text);
+    clearTimeout(noticeTimer.current);
+    noticeTimer.current = setTimeout(() => setNotice(''), 2200);
+  };
+
   // One word, as on every app: a private account's Follow sends an ask, and the button then says so (QuickFollowArea).
-  // Someone who follows you: Follow back, as Search, Find players and the map's card say.
-  const followsYou = !!currentUserId && followEdges.some((e) => e.followerId === user.id && e.followingId === currentUserId);
-  const followLabel = following ? 'Following' : requested ? 'Requested' : followsYou ? 'Follow back' : 'Follow';
-  // Unblock and mute announce themselves, in a toast with Undo.
+  const followLabel = following ? 'Following' : requested ? 'Requested' : 'Follow';
+  // Unblock, notifications and mute announce themselves, in a toast with Undo.
   const menu: { icon: keyof typeof Ionicons.glyphMap; label: string; danger?: boolean; onPress: () => void }[] = blocked
     ? [{ icon: 'checkmark-circle-outline', label: 'Unblock', onPress: () => actions.toggleBlock(user.id) }]
     : [
         { icon: following ? 'person-remove-outline' : 'person-add-outline', label: following ? 'Unfollow' : requested ? 'Cancel request' : followLabel, onPress: following ? () => confirmUnfollow(user, () => actions.toggleFollow(user.id), true) : () => actions.toggleFollow(user.id) },
+        { icon: alerts ? 'notifications-off-outline' : 'notifications-outline', label: alerts ? 'Turn off notifications' : 'Turn on notifications', onPress: () => actions.toggleAlerts(user.id) },
         // Instagram's two: their profile into any of your chats, or them into one of your groups. Each opens its sheet once this menu has gone.
         { icon: 'paper-plane-outline', label: 'Send profile…', onPress: () => afterMenu(() => router.push({ pathname: '/share', params: { kind: 'profile', id: user.id } })) },
         { icon: 'people-outline', label: 'Add to group…', onPress: () => afterMenu(() => router.push({ pathname: '/pick-group', params: { user: user.id } })) },
         { icon: muted ? 'volume-high-outline' : 'volume-mute-outline', label: muted ? 'Unmute' : 'Mute', onPress: () => actions.toggleMute(user.id) },
         // Asked first, the same question as everywhere else; then thanks, with Block offered too.
         { icon: 'flag-outline', label: 'Report', danger: true, onPress: () => confirmReport('profile', () => afterReport(actions.reportUser(user.id, `profile:${user.id}`), user, actions), true) },
-        { icon: 'ban-outline', label: 'Block', danger: true, onPress: () => confirmBlock(user, () => { if (!actions.isBlocked(user.id)) actions.toggleBlock(user.id); showToast({ title: `Blocked ${shownName(user)}`, icon: 'ban-outline' }); }, true) },
+        { icon: 'ban-outline', label: 'Block', danger: true, onPress: () => confirmBlock(user, () => { if (!actions.isBlocked(user.id)) actions.toggleBlock(user.id); say(`Blocked ${user.name}`); }, true) },
       ];
 
   return (
@@ -312,7 +295,7 @@ function UserProfile() {
             <HoldToZoomAvatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={80} ring={user.isCoach} fill={isMe ? selfTint(user.avatarSeed) : quietTintFor(user.avatarSeed)} />
             <View style={styles.identityWords}>
               <View style={styles.nameLine}>
-                <Text style={[styles.name, styles.nameLeft, PROFILE_POLISH && styles.namePolished]}>{user.name}</Text>
+                <PlayerName userId={user.id} style={[styles.name, styles.nameLeft, PROFILE_POLISH && styles.namePolished]}>{user.name}</PlayerName>
                 <OfficialCheck userId={user.id} size={18} />
                 <StreakFlame days={shownStreak(user, currentUserId)} size="large" />
               </View>
@@ -327,7 +310,7 @@ function UserProfile() {
         <View style={styles.nameRow}>
           {/* The name and, close after it, their streak's flame (3 days or more). */}
           <View style={styles.nameLine}>
-            <Text style={styles.name}>{user.name}</Text>
+            <PlayerName userId={user.id} style={styles.name}>{user.name}</PlayerName>
             <OfficialCheck userId={user.id} size={17} />
             <StreakFlame days={shownStreak(user, currentUserId)} size="large" />
           </View>
@@ -341,12 +324,12 @@ function UserProfile() {
         {/* Follow and the follower count beside it, drawn together on the tap with taps answering sooner (QuickFollowArea). */}
         <QuickFollowArea userId={user.id} stored={following ? 'following' : requested ? 'requested' : 'none'} onPress={following ? () => confirmUnfollow(user, () => { actions.toggleFollow(user.id); setMoreFor(null); }) : () => { actions.toggleFollow(user.id); if (profileMore && !user.isPrivate && !requested) setMoreFor(user.id); }}>{(quick) => <>
         <View style={styles.followRow}>
-          {([['followers', user.followers + quick.delta, user.followers + quick.delta === 1 ? 'follower' : 'followers'], ['following', user.following, 'following']] as const).map(([which, n, label], i) => (
+          {([['followers', user.followers + quick.delta, 'followers'], ['following', user.following, 'following']] as const).map(([which, n, label], i) => (
             <React.Fragment key={which}>
               {i > 0 && <Text style={styles.followDot}>·</Text>}
-              <Press accessibilityRole="link" accessibilityLabel={`${n} ${label}`} disabled={locked} hitSlop={PROFILE_POLISH ? FOLLOW_SLOP : undefined} onPress={() => router.push({ pathname: '/follows', params: { userId: user.id, tab: which } })} style={styles.follow}>
+              <Pressable accessibilityRole="link" accessibilityLabel={`${n} ${label}`} disabled={locked} hitSlop={PROFILE_POLISH ? FOLLOW_SLOP : undefined} onPress={() => router.push({ pathname: '/follows', params: { userId: user.id, tab: which } })} style={({ pressed }) => [styles.follow, pressed && { opacity: PRESS_DIM }]}>
                 <Text style={[styles.followCount, PROFILE_POLISH && styles.followCountPolished]}>{compactNumber(Number(n))}</Text><Text style={styles.meta}> {label}</Text>
-              </Press>
+              </Pressable>
             </React.Fragment>
           ))}
           {muted ? <Text style={styles.meta}>· Muted</Text> : null}
@@ -355,19 +338,15 @@ function UserProfile() {
         {/* Your streak with them as one line (item 12), in place of the card under Head to head. */}
         {(LESS_AI || LESS_AI_ROUND2) && !isMe && !blocked ? <PartnerStreakLine userId={user.id} gap={LESS_AI_ROUND2 ? 12 : 10} left={LESS_AI_ROUND2} /> : null}
         {blocked ? (
-          <>
-            <View style={styles.blockedBox}>
-              <Ionicons name="ban-outline" size={18} color={colors.danger} />
-              <Text style={styles.blockedText}>You blocked {user.name.split(' ')[0]}. They can’t see your posts or message you.</Text>
-            </View>
-            {/* The way back, where Follow was, as well as in the … menu. */}
-            <Button label="Unblock" variant="secondary" onPress={() => actions.toggleBlock(user.id)} full size="sm" style={tallButton} />
-          </>
+          <View style={styles.blockedBox}>
+            <Ionicons name="ban-outline" size={18} color={colors.danger} />
+            <Text style={styles.blockedText}>You have blocked {user.name.split(' ')[0]}. They cannot see your posts or message you.</Text>
+          </View>
         ) : !isMe ? (
           <View style={styles.buttons}>
             <View style={{ flex: 1 }}>
               {/* Dec 22 polish: as tall as your own profile's Edit profile and Share (tallButton there), so the two pages share one row. */}
-              <Button label={quick.shown === 'following' ? 'Following' : quick.shown === 'requested' ? 'Requested' : followsYou ? 'Follow back' : 'Follow'} variant={quick.shown !== 'none' ? 'secondary' : 'primary'} onPress={quick.press} full size="sm" style={tallButton} />
+              <Button label={quick.shown === 'following' ? 'Following' : quick.shown === 'requested' ? 'Requested' : 'Follow'} variant={quick.shown !== 'none' ? 'secondary' : 'primary'} onPress={quick.press} full size="sm" style={tallButton} />
             </View>
             <View style={{ flex: 1 }}>
               {/* Locked, it asks the server again first (they may have followed you
@@ -375,7 +354,7 @@ function UserProfile() {
                   Already open to you, with taps answering sooner (pressV2's TAP_FAST, admins first): the chat
                   opens in the tap, with no spinner drawn first, which redrew this whole page before the chat
                   could start to slide in (Nov 2, owner: "Clicking should respond much faster"). */}
-              <Button label="Message" variant="secondary" onPress={async () => { if (opening.current) return; if (tapFast && actions.canMessage(user.id)) { toChat(actions.openConversationWith(user.id)); return; } opening.current = true; setOpeningChat(true); try { const lock = await actions.messageLock(user.id); /* Gone on to another page meanwhile: no chat opens over it. */ if (!inFront()) return; if (lock) { showToast({ title: lock, icon: 'lock-closed-outline', long: true }); return; } toChat(actions.openConversationWith(user.id)); } finally { opening.current = false; setOpeningChat(false); } }} loading={openingChat} full size="sm" style={tallButton} />
+              <Button label="Message" variant="secondary" onPress={async () => { if (opening.current) return; if (tapFast && actions.canMessage(user.id)) { toChat(actions.openConversationWith(user.id)); return; } opening.current = true; setOpeningChat(true); try { const lock = await actions.messageLock(user.id); if (lock) { showToast({ title: lock, icon: 'lock-closed-outline', long: true }); return; } toChat(actions.openConversationWith(user.id)); } finally { opening.current = false; setOpeningChat(false); } }} loading={openingChat} full size="sm" style={tallButton} />
             </View>
           </View>
         ) : (
@@ -392,9 +371,11 @@ function UserProfile() {
       {/* Followed with the Follow above, in this visit: a few more players open under it (people they follow, their town,
           your level), never on a private account (its own suggestions are further down) or one that blocked you, gone
           with the x or an unfollow. */}
-      {moreFor === user.id && !moreClosed && !(emptyPosts && tab === 'Posts') && !blocked && !blockedMeIds.includes(user.id) && !user.isPrivate ? (
+      {moreFor === user.id && !moreClosed && !blocked && !blockedMeIds.includes(user.id) && !user.isPrivate ? (
         <SuggestedPlayers grow least={3} friendsOf={[user.id]} near={user.location} exclude={[user.id, ...mutedIds]} onClose={() => setMoreClosed(true)} />
       ) : null}
+
+      {!!notice && <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text>}
 
       {/* Your record against them, from scored matches you are both confirmed on (migration 91); nothing with none, or with a block. */}
       {!isMe && !blocked ? <HeadToHeadCard userId={user.id} name={user.name} /> : null}
@@ -418,21 +399,21 @@ function UserProfile() {
           ) : (
           <View style={styles.tabs} onLayout={(e) => setTabWidth(e.nativeEvent.layout.width / TABS.length)}>
             {TABS.map((t) => (
-              <Press key={t} accessibilityRole="tab" accessibilityState={{ selected: tab === t }} accessibilityLabel={`${t}, ${counts[t]}`} onPress={() => setTab(t)} style={styles.tab}>
+              <Pressable key={t} accessibilityRole="tab" accessibilityState={{ selected: tab === t }} accessibilityLabel={`${t}, ${counts[t]}`} onPress={() => setTab(t)} style={styles.tab}>
                 <Text {...oneLine(TextScale.TITLE)} style={{ color: tab === t ? colors.brand : colors.textMuted, ...font(tab === t ? '700' : '400') }}>{t}<Text style={[styles.tabCount, tab === t && { color: colors.brand }]}>  {compactNumber(counts[t])}</Text></Text>
-              </Press>
+              </Pressable>
             ))}
             {tabWidth > 0 ? <Reanimated.View pointerEvents="none" style={[styles.tabLine, { width: tabWidth }, underline.style]} /> : null}
           </View>
           )}
           {/* Posts, Clips, Activity and Tagged side by side: a swipe slides between them,
               the way your own profile does, instead of landing on a tile as a tap. */}
-          <SectionPager index={TABS.indexOf(tab)} panes={panes} progress={underline.progress} depth={1} delegateRight edgeBack slideOnTap bleed={spacing.lg} onIndex={(i) => setTab(TABS[i])} />
+          <SectionPager index={TABS.indexOf(tab)} panes={panes} progress={underline.progress} depth={1} delegateRight edgeBack bleed={spacing.lg} onIndex={(i) => setTab(TABS[i])} />
         </>
       )}
 
-      {menuBuilt || !quick ? <RisingSheet visible={menuOpen} onClose={() => setMenuOpen(false)} closeLabel="Close menu" pullWhole sheetStyle={[styles.sheet, { paddingBottom: menuBottom }]}>
-          <SheetGrabber style={styles.grabber} />
+      {menuBuilt || !quick ? <RisingSheet visible={menuOpen} onClose={() => setMenuOpen(false)} closeLabel="Close menu" sheetStyle={[styles.sheet, { paddingBottom: menuBottom }]}>
+          <View style={styles.grabber} />
           <Text style={styles.sheetTitle}>{user.name}</Text>
           {menu.map((item, index) => (
             <Pressable
@@ -487,10 +468,11 @@ const styleDefinitions = StyleSheet.create({
   followDot: { color: colors.textFaint, fontSize: 14 },
   buttons: { flexDirection: 'row', gap: 8, alignSelf: 'stretch', marginTop: 6 },
   blockedBox: {
-    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, alignSelf: 'stretch', marginTop: 6,
+    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, alignSelf: 'stretch',
     padding: spacing.md, borderRadius: radius.md, backgroundColor: colors.bgElevated,
   },
   blockedText: { ...typography.small, color: colors.textMuted, flex: 1, lineHeight: 19 },
+  notice: { ...typography.small, color: colors.brand, textAlign: 'center', paddingVertical: spacing.sm },
   tabs: { flexDirection: 'row', marginTop: 16, borderBottomWidth: 2, borderBottomColor: colors.border },
   tab: { flex: 1, alignItems: 'center', paddingVertical: 18 },
   // Drawn over the row's grey rule, exactly where the selected tab's own green edge used to sit.

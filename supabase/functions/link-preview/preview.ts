@@ -240,20 +240,11 @@ export function decodeEntities(text: string): string {
   });
 }
 
-/** Whole characters only, as the app's src/lib/cutWords.ts has it: a cut inside an emoji showed "�" on a link's card (sweep Dec 29). */
-const WHOLE = new Intl.Segmenter('en', { granularity: 'grapheme' });
-
 const tidy = (text: string | undefined, max: number) => {
   if (!text) return undefined;
   const clean = decodeEntities(text.length > 4096 ? text.slice(0, 4096) : text).replace(/\s+/g, ' ').trim();
   if (!clean) return undefined;
-  if (clean.length <= max) return clean;
-  let end = 0;
-  for (const { index, segment } of WHOLE.segment(clean.slice(0, max + 64))) {
-    if (index + segment.length > max - 1) break;
-    end = index + segment.length;
-  }
-  return `${clean.slice(0, end).replace(/[\s\u200b-\u200d\u2060]+$/, '')}…`;
+  return clean.length > max ? `${clean.slice(0, max - 1).trimEnd()}…` : clean;
 };
 
 /**

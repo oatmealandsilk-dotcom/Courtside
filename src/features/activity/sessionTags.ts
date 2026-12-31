@@ -1,10 +1,7 @@
 import type { ID, Post, PracticeSession, SessionDetail, SessionPlayer, SessionTag, SessionTagRefusal, SessionTagRole, SessionWith, User } from '@/data/types';
 import { named, type Named } from '@/features/messages/groupRules';
 import type { AgeSource, OpennessMap } from '@/features/players/age';
-import { byId } from '@/store/byId';
 import { scoreText } from './score';
-import { cutWords } from '@/lib/cutWords';
-import { isoOrder } from '@/lib/isoOrder';
 
 /*
  * Tagging who you played (migration 62). You pick CourtSide players in "Who
@@ -110,7 +107,7 @@ export function rolesForMatch(picked: SessionPlayer[], byHand: ReadonlySet<ID>):
 export function tagsOnSession(tags: SessionTag[], sessionId: ID, me: ID | null, withDropped = false): SessionTag[] {
   return tags
     .filter((t) => t.sessionId === sessionId && t.taggerId === me && (withDropped || !t.dropped))
-    .sort((a, b) => isoOrder(a.createdAt, b.createdAt) || isoOrder(a.id, b.id));
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
 }
 
 /**
@@ -125,7 +122,7 @@ export function mirrorCopy({ me, tag, sessions, taggerName, newId }: { me: ID; t
   const have = sessions.find((s) => s.userId === me && (s.id === tag.mirroredSessionId || s.fromSessionId === tag.sessionId));
   if (have) return have;
   const partnerInMatch = tag.kind === 'match' && tag.role === 'partner';
-  const who = cutWords(firstName(taggerName), 60);
+  const who = firstName(taggerName).slice(0, 60);
   return {
     id: newId, userId: me, day: tag.day, minutes: tag.minutes, kind: tag.kind,
     ...(tag.kind === 'match' && tag.won !== undefined ? { won: tag.won } : {}),
@@ -151,7 +148,7 @@ export function withListFor(tags: SessionTag[], sessionId: ID, taggerId: ID, use
   const list = tagsOnSession(tags, sessionId, taggerId)
     .filter((t) => t.status === 'accepted')
     .map((t) => {
-      const u = byId(users).get(t.taggedId);
+      const u = users.find((x) => x.id === t.taggedId);
       return u ? withEntry(u, t.role) : null;
     })
     .filter((w): w is SessionWith => !!w);
@@ -169,7 +166,7 @@ export function withListFor(tags: SessionTag[], sessionId: ID, taggerId: ID, use
 export function copyWithFor(copy: PracticeSession, me: ID, tags: SessionTag[], users: User[]): SessionWith[] | undefined {
   if (!copy.fromSessionId || !canTagKind(copy.kind)) return undefined;
   const mine = tags.find((t) => t.taggedId === me && t.sessionId === copy.fromSessionId && t.status === 'accepted');
-  const logger = mine ? byId(users).get(mine.taggerId) : undefined;
+  const logger = mine ? users.find((u) => u.id === mine.taggerId) : undefined;
   if (!mine || !logger) return undefined;
   return [withEntry(logger, copy.kind === 'match' && mine.role === 'opponent' ? 'opponent' : 'partner')];
 }
@@ -221,7 +218,7 @@ export function patchWith(posts: Post[], authorId: ID, sessionId: ID, personId: 
  */
 export function reconcileWith(posts: Post[], me: ID, sessions: PracticeSession[], tags: SessionTag[], users: User[]): Post[] {
   let changed = false;
-  const self = byId(users).get(me);
+  const self = users.find((u) => u.id === me);
   // Compared by what shows, never by how the keys happen to be ordered (the server's JSON sorts them its own way).
   const key = (list: SessionWith[] | undefined) => (list ?? []).map((w) => `${w.id}:${w.role}:${w.handle}:${w.name}`).join('|');
   const same = (a: SessionWith[] | undefined, b: SessionWith[] | undefined) => key(a) === key(b);
@@ -350,7 +347,7 @@ export function peopleWords(s: PracticeSession, tags: SessionTag[], users: User[
   let waiting = 0;
   let tagged = 0;
   for (const t of tagsOnSession(tags, s.id, s.userId)) {
-    const u = byId(users).get(t.taggedId);
+    const u = users.find((x) => x.id === t.taggedId);
     if (!u) continue;
     tagged += 1;
     if (t.status === 'pending') waiting += 1;

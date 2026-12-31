@@ -41,7 +41,7 @@ export function DayOnePage({ step, title, lead, onBack, main, quiet, note, child
   // The phone's own Back, and the browser's, do what the page's arrow does: the question is asked only once.
   const stepBack = () => { onBack?.(); return true; };
   useAndroidBack(stepBack, !!onBack);
-  useBrowserBack(stepBack, !!onBack);
+  useBrowserBack(stepBack);
   const said = note ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.note} accessibilityLiveRegion="polite">{note}</Text> : null;
   return (
     <AskPage

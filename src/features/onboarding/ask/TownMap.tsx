@@ -1,27 +1,33 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut, ZoomIn, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 
-import { TownFlight } from '@/components/map/TownFlight';
+import { CourtMapThumb } from '@/components/map/CourtMapThumb';
 import { MapCreditDot } from '@/components/map/MapCreditDot';
-import { townLook } from '@/components/map/look';
-import type { TownPad } from '@/components/map/townFlight';
-import { PLACES } from '@/data/locations';
 import { fetchCourts, isClosedCourt, type Court } from '@/features/players/courts';
 import { wideOn, type LatLng } from '@/features/players/positions';
-import { useReducedMotion } from '@/lib/useReducedMotion';
 import { colors, spacing, withAlpha } from '@/theme';
 import { EASE_OUT } from '@/theme/motion';
-import { themes, useTheme } from '@/theme/ThemeProvider';
+import { useThemedStyles } from '@/theme/ThemeProvider';
 
 /** A town and its edges: about 7 miles across on a phone. */
 const TOWN_ZOOM = 11;
 /** How far round the town's middle its courts are asked for (the map's own ring, so the answer is already here later). */
 const REACH = 9000;
-/** How far under the words the page melts into the map, and over the button the map into the page. */
-const MELT = 96;
-const RISE = 88;
+/** How far the wide map moves in before the town's own map takes over. */
+const CLOSER = 3;
+/** A court on the map. */
+const DOT = 15;
+/** The most courts dotted on the map: past this they only cover the town. */
+const MOST = 40;
+
+/** Where a spot falls on a map picture `w` × `h` centred on `at` (the map's own flat projection, 512-point tiles). */
+function spotOn(p: LatLng, at: LatLng, zoom: number, w: number, h: number) {
+  const world = 512 * 2 ** zoom;
+  const y = (lat: number) => { const s = Math.sin((lat * Math.PI) / 180); return 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI); };
+  return { x: w / 2 + ((p.lng - at.lng) / 360) * world, y: h / 2 + (y(p.lat) - y(at.lat)) * world };
+}
 
 /** Courts within reach of the town, one per place: rows of courts in one park are one dot. */
 export function useTownCourts(at: LatLng | null): Court[] | null {
@@ -39,79 +45,82 @@ export function useTownCourts(at: LatLng | null): Court[] | null {
   return got && got.key === key ? got.courts : null;
 }
 
-/** Which town is under a tap, asked of the map behind the page. */
-export type TownPicker = React.RefObject<((x: number, y: number, got: (town: number) => void) => void) | null>;
-
 /**
- * The map the whole page stands on, where sign-up asks where you play: the country with the towns the app knows as small
- * lights, then one flight down to the town picked, and its courts. `top` and `foot`: how much of the page the words and
- * the button take, where the map fades into the page (Dec 28, owner: "Screen could be a bit better"; it was a band
- * between them, cut off along a line at its foot).
+ * The map on the page that asks where you play, under the box: your part of the world until a town is picked, then
+ * that town, with its courts coming up one after another. Its pictures are drawn by the page's own CourtMapSnapshots, under everything. Pictures of the app's own map (CourtMapThumb), the same on a phone and in a browser.
  */
-export function TownMap({ top, foot, at, courts, picker, onReady }: { onReady?: () => void; top: number; foot: number; at: LatLng | null; courts: Court[] | null; picker: TownPicker }) {
+export function TownMap({ height, at, courts }: { height: number; at: LatLng | null; courts: Court[] | null }) {
+  const styles = useThemedStyles(styleDefinitions);
   const still = useReducedMotion();
-  const { theme } = useTheme();
   const { width } = useWindowDimensions();
-  const lat = at?.lat;
-  const lng = at?.lng;
-  const spot = useMemo(() => (lat === undefined || lng === undefined ? null : { lat, lng }), [lat, lng]);
-  const dots = useMemo(() => courts?.map((c) => ({ lat: c.lat, lng: c.lng, name: c.name, count: Math.max(1, c.count) })) ?? null, [courts]);
-  const setup = useMemo(() => {
-    const look = townLook(themes[theme]);
-    return { look, wide: wideOn(width), zoom: TOWN_ZOOM, towns: PLACES.map((p) => ({ lat: p.lat, lng: p.lng })), colors: { dot: themes[theme].brand, edge: look.background?.fill ?? colors.bg, ink: colors.text, quiet: colors.textMuted }, still };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  // The camera keeps the room there is with the list of towns closed: the list only lies over the map for a moment.
-  const rest = useRef(top);
-  if (top < rest.current) rest.current = top;
-  const restTop = rest.current;
-  // And the foot at its tallest: "Skip for now" going as a town is picked never nudges the flight.
-  const most = useRef(foot);
-  if (foot > most.current) most.current = foot;
-  const footMost = most.current;
-  const pad = useMemo<TownPad>(() => ({ top: Math.round(restTop), bottom: Math.round(footMost) }), [restTop, footMost]);
-  const [ready, setReady] = useState(false);
-  const seen = useSharedValue(0);
-  useEffect(() => { seen.value = ready ? withTiming(1, { duration: still ? 0 : 700, easing: EASE_OUT }) : 0; }, [ready, still, seen]);
-  const shown = useAnimatedStyle(() => ({ opacity: seen.value }));
-  const clear = withAlpha(colors.bg, 0);
+  // The keyboard, or the list of towns, makes its room shorter: the map keeps the tallest it has been, so it is not drawn again.
+  const [tall, setTall] = useState({ width, height });
+  if (tall.width !== width || height > tall.height) setTall({ width, height });
+  const h = tall.height;
+  const wide = useMemo(() => wideOn(width), [width]);
+  // Nothing made up while a picture is on its way (the thumb's stand-in streets): each map fades in once it is really there.
+  const key = at ? `${at.lat},${at.lng}` : '';
+  const [wideUp, setWideUp] = useState(false);
+  const [townUp, setTownUp] = useState('');
+  const up = wideUp || (!!at && townUp === key);
+  // The town's own map drawn: the wide one moves in on it as it takes over, and pulls back out if it is cleared. Never
+  // before then: on a slow signal the wide map would sit there blown up and soft.
+  const fly = useSharedValue(0);
+  const landing = !!at && townUp === key;
+  useEffect(() => { fly.value = still ? 0 : withTiming(landing ? 1 : 0, { duration: landing ? 900 : 420, easing: EASE_OUT }); }, [landing, still, fly]);
+  const to = useMemo(() => {
+    if (!at) return null;
+    const spot = spotOn(at, wide.center, wide.zoom, width, h);
+    // Never so far that the picture's own edge comes into view.
+    const hold = (d: number, side: number) => Math.max(-1, Math.min(1, d / ((side / 2) * (1 - 1 / CLOSER)))) * (side / 2) * (CLOSER - 1);
+    return { x: -hold(spot.x - width / 2, width), y: -hold(spot.y - h / 2, h) };
+  }, [at, wide, width, h]);
+  // Kept while it pulls back out, so the way out is the way in.
+  const aim = useRef({ x: 0, y: 0 });
+  if (to) aim.current = to;
+  const { x: aimX, y: aimY } = aim.current;
+  const flyStyle = useAnimatedStyle(() => ({ transform: [{ translateX: aimX * fly.value }, { translateY: aimY * fly.value }, { scale: 1 + (CLOSER - 1) * fly.value }] }), [aimX, aimY]);
+  const dots = useMemo(() => {
+    if (!at || !courts) return [];
+    return courts
+      .map((c) => ({ id: c.id, ...spotOn(c, at, TOWN_ZOOM, width, h) }))
+      .filter((d) => d.x > 12 && d.x < width - 12 && d.y > 12 && d.y < h - 12)
+      .slice(0, MOST);
+  }, [at, courts, width, h]);
   return (
-    <View style={[StyleSheet.absoluteFill, styles.stage]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
-      <Animated.View style={[StyleSheet.absoluteFill, shown]}>
-        <TownFlight setup={setup} at={spot} courts={dots} pad={pad} picker={picker} onReady={() => { setReady(true); onReady?.(); }} />
+    <Animated.View entering={FadeIn.duration(320)} exiting={FadeOut.duration(220)} style={[styles.stage, { height: h }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+      <Animated.View style={[StyleSheet.absoluteFill, flyStyle]}>
+        <Shown on={wideUp}>
+          <CourtMapThumb lat={wide.center.lat} lng={wide.center.lng} width={width} height={h} zoom={wide.zoom} names="town" onShown={setWideUp} />
+        </Shown>
       </Animated.View>
-      <View style={{ position: 'absolute', left: 0, right: 0, top: 0, height: Math.max(0, top - spacing.md), backgroundColor: colors.bg }} />
-      <LinearGradient colors={[colors.bg, withAlpha(colors.bg, 0.72), withAlpha(colors.bg, 0.24), clear]} locations={[0, 0.32, 0.7, 1]} style={{ position: 'absolute', left: 0, right: 0, top: Math.max(0, top - spacing.md) - 1, height: MELT }} />
-      <LinearGradient colors={[clear, withAlpha(colors.bg, 0.5), withAlpha(colors.bg, 0.94), colors.bg]} locations={[0, 0.35, 0.75, 1]} style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: foot + RISE }} />
-    </View>
+      {at ? (
+        <Animated.View key={key} exiting={FadeOut.duration(260)} style={StyleSheet.absoluteFill}>
+          <Shown on={townUp === key}>
+            <CourtMapThumb lat={at.lat} lng={at.lng} width={width} height={h} zoom={TOWN_ZOOM} names="town" onShown={(up) => { if (up) setTownUp(key); }} />
+          </Shown>
+          {townUp === key ? dots.map((d, i) => (
+            <Animated.View key={d.id} entering={still ? undefined : ZoomIn.delay(260 + i * 28).duration(240).easing(EASE_OUT)} style={[styles.dot, { left: d.x - DOT / 2, top: d.y - DOT / 2 }]} />
+          )) : null}
+        </Animated.View>
+      ) : null}
+      {/* The page runs into the map with no edge between them. */}
+      <LinearGradient pointerEvents="none" colors={[colors.bg, withAlpha(colors.bg, 0)]} style={styles.melt} />
+      {up ? <MapCreditDot style={{ position: 'absolute', right: spacing.md, top: 60 }} /> : null}
+    </Animated.View>
   );
 }
 
-/** The part of the page the map is seen through: a tap on one of its lights picks that town. */
-export function TownTaps({ picker, asks, onPick }: { picker: TownPicker; /** The box is empty: a tap answers it. Otherwise it only puts the keyboard away, and what was typed stays. */ asks: boolean; onPick: (name: string, at: LatLng) => void }) {
-  return (
-    <View style={styles.taps}>
-      <Pressable
-        // The box above does the same by name: nothing here for a screen reader or the Tab key.
-        accessible={false}
-        focusable={false} tabIndex={-1}
-        aria-hidden
-        importantForAccessibility="no"
-        style={StyleSheet.absoluteFill}
-        onPress={(e) => {
-          Keyboard.dismiss();
-          if (!asks) return;
-          // Where on the screen, which the map fills whatever has scrolled over it.
-          const { pageX, pageY } = e.nativeEvent;
-          picker.current?.(pageX, pageY, (i) => { const p = PLACES[i]; if (p) onPick(p.name, { lat: p.lat, lng: p.lng }); });
-        }}
-      />
-      <MapCreditDot style={styles.credit} />
-    </View>
-  );
+/** Its child, fading in once `on`. */
+function Shown({ on, children }: { on: boolean; children: React.ReactNode }) {
+  const seen = useSharedValue(on ? 1 : 0);
+  useEffect(() => { seen.value = withTiming(on ? 1 : 0, { duration: on ? 380 : 0, easing: EASE_OUT }); }, [on]); // eslint-disable-line react-hooks/exhaustive-deps
+  const style = useAnimatedStyle(() => ({ opacity: seen.value }));
+  return <Animated.View style={[StyleSheet.absoluteFill, style]}>{children}</Animated.View>;
 }
 
-const styles = StyleSheet.create({
-  stage: { overflow: 'hidden' },
-  taps: { flex: 1 },
-  credit: { position: 'absolute', right: spacing.lg, bottom: spacing.sm },
+const styleDefinitions = StyleSheet.create({
+  stage: { position: 'absolute', left: 0, right: 0, top: 0, overflow: 'hidden' },
+  dot: { position: 'absolute', width: DOT, height: DOT, borderRadius: DOT / 2, backgroundColor: colors.brand, borderWidth: 2.5, borderColor: '#FFFFFF', boxShadow: '0 1px 4px rgba(0,0,0,0.28)' },
+  melt: { position: 'absolute', left: 0, right: 0, top: 0, height: 56 },
 });

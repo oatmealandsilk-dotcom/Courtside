@@ -1,14 +1,12 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { Image as ExpoImage } from 'expo-image';
-import React, { useState } from 'react';
+import React from 'react';
 import { Image, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useMyId, useUsers } from '@/store/AppContext';
-import { byFace, byId } from '@/store/byId';
 import { SELF_AVATAR_COLOR } from '@/theme/look';
 import { initials } from '@/lib/format';
-import { SMALL_FACE_UP_TO, smallFaceOf } from '@/lib/smallCover';
 import { colors, inkOn, radius, font } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 
@@ -66,12 +64,6 @@ export function quietTints(): string[] {
   return [colors.avatarTint1, colors.avatarTint2, colors.avatarTint3, colors.avatarTint4, colors.avatarTint5, colors.avatarTint6];
 }
 
-/** Small copies of faces found missing this session (taken down since): never asked for twice. */
-const noSmallCopy = new Set<string>();
-
-/** Smaller than this, a face says one letter: two were specks, and the next face in a row sliced the second. */
-const SMALL_FACE = 30;
-
 interface Props {
   uri?: string;
   name: string;
@@ -88,8 +80,6 @@ interface Props {
    * everyone but you (your own face keeps its one colour, SELF_AVATAR_COLOR).
    */
   quiet?: boolean;
-  /** With no photo, plain grey rather than a tone of its own: Schedule a hit's faces (Dec 28, owner, of the tones there: they "look like toys"). */
-  grey?: boolean;
 }
 
 /**
@@ -99,19 +89,19 @@ interface Props {
  */
 const COACH_GREEN = '#4C9A5A';
 
-export const Avatar = React.memo(function Avatar({ uri, name, seed, size = 40, style, ring = false, plain = false, quiet: quietAsked, grey = false }: Props) {
+export const Avatar = React.memo(function Avatar({ uri, name, seed, size = 40, style, ring = false, plain = false, quiet: quietAsked }: Props) {
   const styles = useThemedStyles(styleDefinitions);
   // Only the people list, not the whole app: a like or a message elsewhere does not redraw every face on screen.
   const users = useUsers();
-  const photo = uri ?? byFace(users).get(seed)?.avatarUrl;
+  const photo = uri ?? users.find(user => user.avatarSeed === seed || user.id === seed)?.avatarUrl;
   // Your own face: the one colour SELF_AVATAR_COLOR says, wherever it is drawn.
   const myId = useMyId();
-  const mySeed = byId(users).get(myId)?.avatarSeed;
+  const mySeed = myId ? users.find((user) => user.id === myId)?.avatarSeed : undefined;
   // 'today' leaves every other picture of you as it was: the colour of whatever seed the page passed.
   const mine = (SELF_AVATAR_COLOR as string) !== 'today' && !!myId && (seed === myId || seed === mySeed);
-  const quiet = grey || (quietAsked ?? !mine);
+  const quiet = quietAsked ?? !mine;
   // Always by your avatarSeed, whichever of your id or seed the caller passed, so you are one colour.
-  const tint = grey ? colors.surfaceAlt : quiet ? quietTintFor(seed) : mine ? selfTint(mySeed ?? seed) : tintFor(seed);
+  const tint = quiet ? quietTintFor(seed) : mine ? selfTint(mySeed ?? seed) : tintFor(seed);
   // The fill the initials actually sit on: a caller's own background (the profile's brand disc,
   // the player card's deeper shade) wins over the seed's tint, so the ink is chosen against that.
   const drawn = StyleSheet.flatten(style)?.backgroundColor;
@@ -119,11 +109,6 @@ export const Avatar = React.memo(function Avatar({ uri, name, seed, size = 40, s
   // A quiet face keeps its quiet ink on another of the quiet tones (a row of faces, each its own tone).
   const quietInk = quiet && (typeof drawn !== 'string' || quietTints().includes(drawn));
   const badge = Math.max(14, Math.round(size * 0.36));
-  // A small circle takes the picture's small copy, where it has one (lib/smallCover); a large one shows it until the full one is in.
-  const small = smallFaceOf(photo);
-  const [, setMissed] = useState(0);
-  const hasSmall = !!small && !noSmallCopy.has(small);
-  const fromSmall = hasSmall && size <= SMALL_FACE_UP_TO;
   return (
     <View
       style={[
@@ -138,10 +123,10 @@ export const Avatar = React.memo(function Avatar({ uri, name, seed, size = 40, s
       ]}
     >
       {/* White initials where white reads on the fill, else black: white alone fell to 1.5:1 on New York's yellow. */}
-      {plain ? null : <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.label, quietInk ? { fontSize: size * (size < SMALL_FACE ? 0.44 : 0.36), color: colors.text, ...font('500') } : { fontSize: size * 0.38, color: inkOn(fill) }]}>{size < SMALL_FACE ? Array.from(initials(name))[0] ?? '' : initials(name)}</Text>}
+      {plain ? null : <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.label, quietInk ? { fontSize: size * 0.36, color: colors.text, ...font('500') } : { fontSize: size * 0.38, color: inkOn(fill) }]}>{initials(name)}</Text>}
       {/* Kept in memory too ("memory-disk"; the iPhone's own default is the disk alone): a face already seen is drawn at
           once, not read again from the disk with the initials showing meanwhile. A changed photo has a new address. */}
-      {photo && <ExpoImage key={fromSmall ? 'small' : 'full'} source={{uri:fromSmall ? small : photo}} placeholder={hasSmall && !fromSmall ? {uri:small} : undefined} placeholderContentFit="cover" onError={fromSmall ? () => { noSmallCopy.add(small); setMissed((n) => n + 1); } : undefined} accessibilityLabel={`${name} profile photo`} contentFit="cover" cachePolicy="memory-disk" recyclingKey={photo} style={{position:"absolute",width:size,height:size,borderRadius:size/2}}/>}
+      {photo && <ExpoImage source={{uri:photo}} accessibilityLabel={`${name} profile photo`} contentFit="cover" cachePolicy="memory-disk" recyclingKey={photo} style={{position:"absolute",width:size,height:size,borderRadius:size/2}}/>}
       {ring ? (
         <View
           accessibilityLabel="Coach"

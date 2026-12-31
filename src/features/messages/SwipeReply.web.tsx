@@ -1,13 +1,11 @@
-import React, { useCallback, useEffect, useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { lockPageSwipe } from '@/features/navigation/swipeLock';
 import * as haptics from '@/lib/haptics';
 import { colors } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { EDGE, MessageSpotContext, REPLY_AT, REPLY_SLOP, arrowShow, onMessage, replyTravel } from './replySwipe';
-import type { Spot } from './timeSwipe';
+import { EDGE, REPLY_AT, REPLY_SLOP, arrowShow, replyTravel } from './replySwipe';
 
 const SETTLE_MS = 260;
 const EASE = 'cubic-bezier(.2,.8,.25,1)';
@@ -23,9 +21,7 @@ const elementOf = (view: View | null) => view as unknown as HTMLElement | null;
  * and the arrow are moved straight on the page as the pointer moves, so
  * nothing in React draws again during the drag. A drag to the left is the
  * times' swipe (MessageTimes.web), which watches the same pointer on the way
- * down and lets go of it as soon as it heads right. A finger that goes down
- * on the message keeps the page's own back swipe off (lockPageSwipe) until it
- * lifts; one that goes down beside it is the page's (PageSwipeBack.web).
+ * down and lets go of it as soon as it heads right.
  */
 export function SwipeReply({ enabled = true, onReply, children }: { enabled?: boolean; onReply: () => void; children: React.ReactNode }) {
   const styles = useThemedStyles(styleDefinitions);
@@ -34,8 +30,6 @@ export function SwipeReply({ enabled = true, onReply, children }: { enabled?: bo
   const arrow = useRef<View>(null);
   const drag = useRef<{ id: number; x: number; y: number; taken: boolean; armed: boolean; at: number } | null>(null);
   const swallowClick = useRef(false);
-  const spot = useRef<Spot | null>(null);
-  const place = useCallback((next: Spot) => { spot.current = next; }, []);
   const latest = useRef(onReply);
   latest.current = onReply;
 
@@ -53,10 +47,7 @@ export function SwipeReply({ enabled = true, onReply, children }: { enabled?: bo
         mark.style.transform = `scale(${0.55 + 0.45 * show + (at >= REPLY_AT ? 0.08 : 0)})`;
       }
     };
-    let locking = false;
-    const unlock = () => { if (locking) { locking = false; lockPageSwipe(false); } };
     const end = (e: PointerEvent, cancelled: boolean) => {
-      unlock();
       const d = drag.current;
       if (!d || d.id !== e.pointerId) return;
       drag.current = null;
@@ -73,8 +64,6 @@ export function SwipeReply({ enabled = true, onReply, children }: { enabled?: bo
       if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
       if (e.clientX < EDGE) return;
       if ((e.target as HTMLElement).closest?.('input,textarea,select,[contenteditable="true"],video,audio')) return;
-      if (spot.current && !onMessage(e.clientX - el.getBoundingClientRect().left, spot.current.x, spot.current.w)) return;
-      if (e.pointerType === 'touch') { locking = true; lockPageSwipe(true); }
       drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, taken: false, armed: false, at: 0 };
     };
     const onMove = (e: PointerEvent) => {
@@ -113,7 +102,6 @@ export function SwipeReply({ enabled = true, onReply, children }: { enabled?: bo
     el.addEventListener('pointercancel', cancel);
     el.addEventListener('click', click, true);
     return () => {
-      unlock();
       el.removeEventListener('pointerdown', down);
       el.removeEventListener('pointermove', onMove);
       el.removeEventListener('pointerup', up);
@@ -133,7 +121,7 @@ export function SwipeReply({ enabled = true, onReply, children }: { enabled?: bo
       <View ref={arrow} pointerEvents="none" style={[styles.arrow, { opacity: 0 }]}>
         <View style={styles.arrowDisc}><Ionicons name="arrow-undo" size={15} color={colors.textMuted} /></View>
       </View>
-      <View ref={body}><MessageSpotContext.Provider value={place}>{children}</MessageSpotContext.Provider></View>
+      <View ref={body}>{children}</View>
     </View>
   );
 }

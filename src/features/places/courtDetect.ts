@@ -7,7 +7,7 @@ import { requireOptionalNativeModule } from 'expo-modules-core';
 
 import { remote } from '@/data/remote';
 import { isSupabaseConfigured } from '@/lib/supabase';
-import { getPosition, isRoughFix } from '@/lib/geo';
+import { getPosition } from '@/lib/geo';
 import { CHANNEL, setUpNotificationChannels } from '@/features/push/channels';
 import { fetchCourts, peekCourts, type Court } from '@/features/players/courts';
 import { milesBetween } from '@/features/players/geo';
@@ -193,19 +193,18 @@ async function nameOf(courtId: string): Promise<string> {
   }
 }
 
-/** Where the phone is now, for the server's check that you are at the court; never kept. A rough spot is none: it is tried again. */
+/** Where the phone is now, for the server's check that you are at the court; never kept. */
 async function here(): Promise<{ lat: number; lng: number } | null> {
-  const exact = (fix: Location.LocationObject | null) =>
-    (fix && !isRoughFix({ accuracy: fix.coords.accuracy ?? undefined }) ? { lat: fix.coords.latitude, lng: fix.coords.longitude } : null);
   try {
     const fix = await Promise.race([
       Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
       new Promise<null>((r) => setTimeout(() => r(null), 8000)),
     ]);
-    if (fix) return exact(fix);
+    if (fix) return { lat: fix.coords.latitude, lng: fix.coords.longitude };
   } catch { /* fall back below */ }
   try {
-    return exact(await Location.getLastKnownPositionAsync({ maxAge: 5 * 60_000 }));
+    const last = await Location.getLastKnownPositionAsync({ maxAge: 5 * 60_000 });
+    return last ? { lat: last.coords.latitude, lng: last.coords.longitude } : null;
   } catch {
     return null;
   }
@@ -466,8 +465,7 @@ export function useCourtDetect(signedIn: boolean) {
         const prefs = await readCourtDetect();
         if (!prefs.lightUp && !prefs.logSessions) return;
         const fix = await getPosition({ quiet: true, recentMs: 30_000 });
-        // Nor by a spot that may be miles off: it can't tell which court you are at, or that you have left one (sweep Dec 30).
-        if (!fix.ok || isRoughFix(fix)) return;
+        if (!fix.ok) return;
         const at = { lat: fix.lat, lng: fix.lng };
         const list = peekCourts(at) ?? (await fetchCourts(at).catch(() => [] as Court[]));
         const found = courtAt(at, list);

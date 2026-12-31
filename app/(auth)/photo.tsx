@@ -4,14 +4,12 @@ import { Redirect, router } from 'expo-router';
 import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { catchSecondTap } from '@/components/ConfirmHost';
 import { SetupFooter, SetupProgress, setupLook, useFootEdge } from '@/components/setup/SetupBits';
 import { ProfilePhotoPicker } from '@/components/ProfilePhotoPicker';
 import { StatusShade } from '@/components/StatusShade';
 import { Wash } from '@/components/Wash';
 import { Avatar } from '@/components/ui';
 import { useSetupCount } from '@/features/onboarding/setupCount';
-import { useBrowserBack } from '@/lib/goBack';
 import { replaceWithStart } from '@/features/navigation/startTab';
 import { peekShareTarget } from '@/features/invite/referral';
 import { SELF_AVATAR_COLOR } from '@/theme/look';
@@ -44,16 +42,13 @@ export default function PhotoStep() {
   const foot = useFootEdge();
   const { currentUser, currentUserId, actions, posts, questions, answers } = useApp();
   const setupCount = useSetupCount('photo', true);
-  // The browser's Back stays here: the page under this one is setup's start, which would skip the rest of setup.
-  useBrowserBack(() => true);
   const pick = useRef<(() => void) | null>(null);
   const [chose, setChose] = useState(false);
 
   // The same way on as Your game's Finish had: anyone who has posted, or joined from a shared link, into the app;
   // everyone else to Pick your look, then Log your tennis automatically (which steps on to the first-move page itself).
   const hasPosted = !!currentUserId && (posts.some((p) => p.authorId === currentUserId && !p.autoLogged) || questions.some((q) => q.authorId === currentUserId) || answers.some((a) => a.authorId === currentUserId));
-  // The next page's own button stands right where this one's did: a double tap's second is let go (catchSecondTap).
-  const onward = () => { if (hasPosted || peekShareTarget()) replaceWithStart(); else router.replace('/look'); catchSecondTap(); };
+  const onward = () => { if (hasPosted || peekShareTarget()) replaceWithStart(); else router.replace('/look'); };
 
   if (!currentUser) return <View style={styles.root} />;
   if (currentUser.avatarUrl && !chose) return <Redirect href={hasPosted || peekShareTarget() ? '/' : '/look'} />;

@@ -7,7 +7,6 @@ import { useIsFocused } from '@/lib/useIsFocused';
 
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { EmptyState, Screen } from '@/components/ui';
-import { routeId } from '@/lib/routeId';
 import { useApp } from '@/store/AppContext';
 import { publicRoute } from '@/features/share/publicRoute';
 import { colors } from '@/theme';
@@ -52,7 +51,7 @@ function Leaving({ children }: { children: React.ReactNode }) {
  * land on another clip): for anyone else it opens on the posts page, its notice on it.
  */
 function PostDetail() {
-  const id = routeId(useLocalSearchParams<{ id: string }>().id);
+  const { id } = useLocalSearchParams<{ id: string }>();
   const { posts, users, ready, actions, currentUserId, followingIds, blockedIds, mutedIds, isGuest } = useApp();
   const post = posts.find((p) => p.id === id);
   // The reel's clips, fixed once (a like or a page arriving never reshuffles them): reel.tsx's `of` rule.

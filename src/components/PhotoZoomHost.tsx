@@ -2,12 +2,11 @@ import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { AccessibilityInfo, BackHandler, Platform, StyleSheet, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import Reanimated, { Easing, ReduceMotion, runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { FullWindowOverlay } from 'react-native-screens';
+import { usePathname } from 'expo-router';
 
 import { Avatar } from '@/components/ui';
 import { clearPhotoZoom, closePhotoZoom, photoZoomState, subscribePhotoZoom, type PhotoZoom } from '@/features/profile/photoZoom';
-import { useWindowBack } from '@/lib/goBack';
 import * as haptics from '@/lib/haptics';
-import { useStandsAside } from '@/lib/modalOpen';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { colors } from '@/theme';
 import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
@@ -98,10 +97,12 @@ function ZoomLayer({ zoom, closing }: { zoom: PhotoZoom; closing: boolean }) {
     return () => clearTimeout(t);
   }, [closing]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // A keyboard on a computer: Escape puts it back. Android's back button does the same, and so does the browser's.
-  useWindowBack(!closing, () => closePhotoZoom());
-  // An alert tapped while it is up opens its page with this put away first.
-  useStandsAside(!closing, () => closePhotoZoom());
+  // An alert tapped while it is up opens its page: the picture goes, rather than cover it.
+  const path = usePathname();
+  const openedOn = useRef(path);
+  useEffect(() => { if (path !== openedOn.current) closePhotoZoom(); }, [path]);
+
+  // A keyboard on a computer: Escape puts it back. Android's back button does the same.
   useEffect(() => {
     if (Platform.OS === 'web') {
       if (typeof window === 'undefined') return undefined;
@@ -158,7 +159,7 @@ function ZoomLayer({ zoom, closing }: { zoom: PhotoZoom; closing: boolean }) {
         onAccessibilityTap={() => closePhotoZoom()}
         style={[styles.photo, { left, top, width: side, height: side }, photoStyle]}
       >
-        <Avatar name={zoom.name} seed={zoom.seed} uri={zoom.uri} quiet={zoom.quiet} grey={zoom.grey} size={side} style={zoom.fill ? { backgroundColor: zoom.fill } : undefined} />
+        <Avatar name={zoom.name} seed={zoom.seed} uri={zoom.uri} quiet={zoom.quiet} size={side} style={zoom.fill ? { backgroundColor: zoom.fill } : undefined} />
       </Reanimated.View>
     </View>
   );

@@ -15,7 +15,6 @@ import { buttonShape, colors, font, radius, spacing, typography } from '@/theme'
 import { appStoreUrl, noteAppTap } from './campaign';
 import { closeJoinSheet, type JoinAsk } from './joinAsk';
 import { plainCopy } from './joinPlainCopy';
-import { Press } from '@/components/Press';
 
 /**
  * The website's sign-up ask, the plain letter (Nov 28, owner, of four takes:
@@ -200,9 +199,9 @@ export function JoinPlain({ ask }: { ask: JoinAsk }) {
             </Pressable>
           </View>
           {report ? (
-            <Press accessibilityRole="link" hitSlop={6} onPress={() => { void Linking.openURL(`mailto:support@courtsidebase.com?subject=${encodeURIComponent(`Report ${report}`)}`); closeJoinSheet(); }} style={[styles.quiet, styles.near]}>
+            <Pressable accessibilityRole="link" hitSlop={6} onPress={() => { void Linking.openURL(`mailto:support@courtsidebase.com?subject=${encodeURIComponent(`Report ${report}`)}`); closeJoinSheet(); }} style={[styles.quiet, styles.near]}>
               <Text style={styles.quietText}>No account? <Text style={styles.quietLink}>Email us about it</Text></Text>
-            </Press>
+            </Pressable>
           ) : null}
           {/* Today's prompt had it, so it stays: a quiet line of words, no icon. */}
           <Pressable accessibilityRole="link" accessibilityLabel="Get the iPhone app" hitSlop={8} onPress={() => { noteAppTap(); void Linking.openURL(appStoreUrl()); }} style={({ pressed }) => [styles.quiet, !!report && styles.near, pressed && styles.pressed]}>

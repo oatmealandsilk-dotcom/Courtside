@@ -13,7 +13,6 @@ import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import { colors, font, spacing, typography } from '@/theme';
 import { TextScale, useLargeText } from '@/theme/textScale';
 import { useMonthTones } from '@/components/tennis/month/tones';
-import { useToday } from '@/components/tennis/month/useDays';
 import { EDIT_PROFILE, EmptyAsk, Figure, GoalRows, MoreRows, Section, SessionLine, TournamentBlock, WaitingRows, WhoRow, go, useSessionWords } from './Parts';
 
 /**
@@ -26,15 +25,12 @@ export function GamePage({ user }: { user: User }) {
   useTheme();
   const { sessions } = useApp();
   const words = useSessionWords();
-  // Moves on at midnight with the page left open: the seven days, and what is in them, stayed on yesterday's (sweep Dec 30).
-  const today = useToday();
-  const now = useMemo(() => new Date(`${today}T12:00:00`), [today]);
-  useEffect(() => { warmRecapAway(user.id, lastWeekStart()); }, [user.id, today]);
+  useEffect(() => { warmRecapAway(user.id, lastWeekStart()); }, [user.id]);
   const level = levelWords(user.profile);
   const facts = playFacts(user.profile);
   const rec = recordOf(user);
   const matches = useMemo(() => lastMatches(sessions, user.id, 3), [sessions, user.id]);
-  const week = useMemo(() => thisWeek(sessions, user.id, now), [sessions, user.id, now]);
+  const week = useMemo(() => thisWeek(sessions, user.id), [sessions, user.id]);
   const large = useLargeText();
   return (
     <View>
@@ -59,7 +55,7 @@ export function GamePage({ user }: { user: User }) {
         ) : <EmptyAsk text="Say how you play, so players know what to expect: your style, hand and favourite court." action="Add" spoken="Add how you play" onPress={go(EDIT_PROFILE)} />}
       </Section>
 
-      <Section title="Your record" line={rec.played ? 'Every match with a result' : undefined} action={rec.played ? { label: 'See all', spoken: 'See all your matches', onPress: go('/your-sessions') } : undefined}>
+      <Section title="Your record" line={rec.played ? `Every match you have logged` : undefined} action={rec.played ? { label: 'See all', spoken: 'See all your matches', onPress: go('/your-sessions') } : undefined}>
         {rec.played ? (
           <>
             <View style={styles.recordRow}>
@@ -75,7 +71,7 @@ export function GamePage({ user }: { user: User }) {
               </View>
             ) : null}
           </>
-        ) : <EmptyAsk text={user.stats.matchesPlayed ? 'No results yet. Log a match and who won, and your wins and losses start here.' : 'No matches yet. Log a match and your wins and losses start here.'} action="Log a match" onPress={() => router.push('/log-session')} />}
+        ) : <EmptyAsk text="No matches yet. Log a match and your wins and losses start here." action="Log a match" onPress={() => router.push('/log-session')} />}
       </Section>
 
       <Section title="Time on court">

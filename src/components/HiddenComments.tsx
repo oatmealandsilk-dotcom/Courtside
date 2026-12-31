@@ -4,16 +4,12 @@ import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { Fold } from '@/components/ui/Fold';
-import { FoldChevron } from '@/components/ui/FoldChevron';
-import { Press } from '@/components/Press';
 import { Avatar } from '@/components/ui/Avatar';
 import { RichText } from '@/components/RichText';
 import type { ID } from '@/data/types';
 import * as haptics from '@/lib/haptics';
 import { relativeTime } from '@/lib/format';
 import { useApp } from '@/store/AppContext';
-import { byId } from '@/store/byId';
 import { colors, spacing, typography } from '@/theme';
 import { openPlayer } from '@/features/navigation/openPlayer';
 import { TextScale } from '@/theme/textScale';
@@ -44,9 +40,9 @@ export function HiddenComments({ count, noun = 'comments', children }: {
       >
         <Ionicons name="eye-off-outline" size={15} color={colors.textMuted} />
         <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.toggleText}>Hidden {noun} ({count})</Text>
-        <FoldChevron open={open} size={14} />
+        <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={14} color={colors.textFaint} />
       </Pressable>
-      <Fold open={open} gap={spacing.md}>
+      {open ? (
         <View style={styles.list}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.note}>
             {count === 1
@@ -55,7 +51,7 @@ export function HiddenComments({ count, noun = 'comments', children }: {
           </Text>
           {children}
         </View>
-      </Fold>
+      ) : null}
     </View>
   );
 }
@@ -67,22 +63,22 @@ export function HiddenComments({ count, noun = 'comments', children }: {
 export function HiddenReplyRow({ authorId, body, createdAt, onUnhide }: { authorId: ID; body: string; createdAt: string; onUnhide: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const { users, currentUserId } = useApp();
-  const who = byId(users).get(authorId);
+  const who = users.find((u) => u.id === authorId);
   const open = () => { if (who) openPlayer(who.id, currentUserId); };
   return (
     <View style={styles.row}>
-      <Press accessibilityRole="link" accessibilityLabel={who ? `Open ${who.name}'s profile` : undefined} onPress={open}>
+      <Pressable accessibilityRole="link" accessibilityLabel={who ? `Open ${who.name}'s profile` : undefined} onPress={open}>
         <Avatar name={who?.name ?? '?'} seed={who?.avatarSeed ?? authorId} uri={who?.avatarUrl} size={32} />
-      </Press>
+      </Pressable>
       <View style={styles.body}>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.meta}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name} onPress={open}>{who?.name ?? 'Unknown'}</Text>
           {'  '}{relativeTime(createdAt)}
         </Text>
         {body.trim() ? <RichText style={styles.text}>{body}</RichText> : null}
-        <Press accessibilityRole="button" accessibilityLabel={`Unhide ${who?.name ?? 'this'}'s reply`} hitSlop={{ top: 10, bottom: 12, left: 8, right: 16 }} onPress={onUnhide} style={styles.unhide}>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Unhide ${who?.name ?? 'this'}'s reply`} hitSlop={{ top: 10, bottom: 12, left: 8, right: 16 }} onPress={onUnhide} style={styles.unhide}>
           <Text maxFontSizeMultiplier={TextScale.BODY} style={styles.unhideText}>Unhide</Text>
-        </Press>
+        </Pressable>
       </View>
     </View>
   );

@@ -1,10 +1,9 @@
 import type { ID, LastSeen } from '@/data/types';
-import { clockShort } from '@/lib/format';
 
 /*
  * Check in (Oct 26, after Apple's 5.1.2(i) review; migration 189). Your pin
  * is on the map only after you tap Check in, only for friends who follow
- * each other with you, and only until 10:00pm that day on this phone's clock.
+ * each other with you, and only until 10pm that day on this phone's clock.
  * Checked in at 8pm or later, it lasts 2 hours instead, so a late check-in
  * never vanishes at once. Never longer than 16 hours (the server holds the
  * same limits: 15 minutes to 16 hours from now). Nothing is ever shared on
@@ -19,15 +18,19 @@ export function checkInEnds(now: Date = new Date()): Date {
   return new Date(Math.min(tenPm.getTime(), now.getTime() + 16 * 3_600_000));
 }
 
-/** "10:00pm", "9:30pm": a time the way the app says it. */
-export const clock = clockShort;
+/** "10pm", "9:30pm": a time the way the app says it. */
+export function clock(at: Date): string {
+  const h = at.getHours();
+  const m = at.getMinutes();
+  return `${h % 12 || 12}${m ? `:${String(m).padStart(2, '0')}` : ''}${h < 12 ? 'am' : 'pm'}`;
+}
 
-/** How long a check-in made now lasts, in words: "until 10:00pm", or "for 2 hours" late in the day. */
+/** How long a check-in made now lasts, in words: "until 10pm", or "for 2 hours" late in the day. */
 export function checkInSpan(now: Date = new Date()): string {
   return now.getHours() >= 20 ? 'for 2 hours' : `until ${clock(checkInEnds(now))}`;
 }
 
-/** Until when your live check-in shows: "until 10:00pm". */
+/** Until when your live check-in shows: "until 10pm". */
 export const untilWords = (until: string) => `until ${clock(new Date(until))}`;
 
 /** Your own check-in, while it lasts: when it ends, or null. */

@@ -4,7 +4,6 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { Press } from '@/components/Press';
 import { HitGlyph } from '@/components/HitGlyph';
 import { LiveDot } from '@/components/LiveDot';
 import { Tappable } from '@/components/Tappable';
@@ -122,9 +121,8 @@ export function sessionLook(state: CourtView['session']['state']): { label: stri
 export function PrimaryBar({ session, height = 50 }: { session: CourtView['session']; height?: number }) {
   const styles = useThemedStyles(styleDefinitions);
   const look = sessionLook(session.state);
-  // No boxes: ink, never a green bar. As wide as Schedule a hit here under it, which is the quiet one of the two on this
-  // page (Dec 29 sweep: two black buttons of two widths, neither leading).
-  if (noBoxes(35)) return <View><InkButton label={look.label} accessibilityLabel={look.a11y} onPress={session.onPress} /></View>;
+  // No boxes: ink, sized to its words, at the left, not a full-width green bar.
+  if (noBoxes(35)) return <View style={{ alignItems: 'flex-start' }}><InkButton label={look.label} accessibilityLabel={look.a11y} onPress={session.onPress} /></View>;
   return (
     <Tappable accessibilityLabel={look.a11y} onPress={session.onPress} hoverTo={1.02} style={[styles.primary, { height, borderRadius: buttonShape.radius }, pageIsDark() ? styles.liftDark : styles.lift]}>
       <BrandWash radius={buttonShape.radius} curve />
@@ -158,7 +156,7 @@ export function RoundAction({ icon = 'ellipse-outline', glyph, iconOn, label, on
 }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
-    <Press
+    <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={on === undefined ? undefined : { selected: on }}
@@ -174,7 +172,7 @@ export function RoundAction({ icon = 'ellipse-outline', glyph, iconOn, label, on
           <Text style={styles.actLabel} numberOfLines={1}>{label}</Text>
         </>
       )}
-    </Press>
+    </Pressable>
   );
 }
 

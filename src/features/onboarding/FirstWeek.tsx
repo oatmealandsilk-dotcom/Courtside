@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { Press } from '@/components/Press';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SwipePressable } from '@/components/SwipePressable';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -9,7 +8,6 @@ import Reanimated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from
 
 import { DrawnTick } from '@/components/session/DrawnTick';
 import { notKnownAdult } from '@/features/players/age';
-import { liveCheckIn } from '@/features/players/checkIn';
 import * as haptics from '@/lib/haptics';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useApp } from '@/store/AppContext';
@@ -69,7 +67,7 @@ async function write(id: string, next: Kept): Promise<void> {
  * neither card then, so the first-move card never flashes up for a moment before the list replaces it (R7 review).
  */
 export function useFirstWeek(): { showing: boolean; deciding: boolean; card: React.ReactNode } {
-  const { currentUser, currentUserId, followingIds, followRequests, sessions, yourPosts: posts, questions, onboardingComplete, lastSeen } = useApp();
+  const { currentUser, currentUserId, followingIds, followRequests, sessions, posts, questions, onboardingComplete } = useApp();
   const [kept, setKept] = useState<Kept | null>(() => (currentUserId ? known.get(currentUserId) ?? null : null));
   useEffect(() => {
     setKept(currentUserId ? known.get(currentUserId) ?? null : null);
@@ -83,20 +81,18 @@ export function useFirstWeek(): { showing: boolean; deciding: boolean; card: Rea
   const joined = currentUser?.joinedAt ? Date.parse(currentUser.joinedAt) : NaN;
   const firstWeek = Number.isFinite(joined) && Date.now() - joined < WEEK_MS;
   const follows = !currentUserId ? 0 : followingIds.length + followRequests.filter((r) => r.fromId === currentUserId).length;
-  // A check-in from the map is Open to hit too, though it is not kept on the profile.
-  const openNow = !!currentUser?.openToHitUntil || !!liveCheckIn(lastSeen, currentUserId);
   const done = useMemo(() => {
     const d: Record<Step, boolean> = {
       follow: follows >= FOLLOWS,
       // Ever turned on, not only on right now (it runs out at the end of the day); remembered once seen.
-      open: openNow || !!kept?.opened,
+      open: !!currentUser?.openToHitUntil || !!kept?.opened,
       session: !!currentUserId && sessions.some((s) => s.userId === currentUserId),
-      post: !!currentUserId && (posts.some((p) => p.authorId === currentUserId && !p.autoLogged && !p.archived) || questions.some((q) => q.authorId === currentUserId)),
+      post: !!currentUserId && (posts.some((p) => p.authorId === currentUserId && !p.autoLogged) || questions.some((q) => q.authorId === currentUserId)),
     };
     // Once ticked, a row stays ticked (an unfollow does not take it back).
     (kept?.ticked ?? []).forEach((s) => { d[s] = true; });
     return d;
-  }, [follows, openNow, kept, currentUserId, sessions, posts, questions]);
+  }, [follows, currentUser?.openToHitUntil, kept, currentUserId, sessions, posts, questions]);
   const steps: Step[] = adult ? ['follow', 'open', 'session', 'post'] : ['follow', 'session', 'post'];
 
   // What this card had not seen done before: drawn in now, then kept as ticked.
@@ -105,13 +101,13 @@ export function useFirstWeek(): { showing: boolean; deciding: boolean; card: Rea
     if (!kept || !currentUserId) return;
     const ticked = new Set(kept.ticked ?? []);
     const newly = steps.filter((s) => done[s] && !ticked.has(s));
-    const opened = kept.opened || openNow;
+    const opened = kept.opened || !!currentUser?.openToHitUntil;
     if (!newly.length && opened === !!kept.opened) return;
     newly.forEach((s) => fresh.current.add(s));
     const next = { ...kept, ticked: [...ticked, ...newly], opened };
     setKept(next);
     void write(currentUserId, next);
-  }, [kept, done, currentUserId, openNow]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [kept, done, currentUserId, currentUser?.openToHitUntil]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const showing = !!currentUser && onboardingComplete && firstWeek && !!kept && !kept.closed;
   const deciding = !!currentUser && onboardingComplete && firstWeek && !kept;
@@ -160,9 +156,9 @@ function FirstWeekCard({ steps, done, fresh, follows, adult, onClose }: { steps:
           <Text style={styles.sub}>{all ? 'Your feed and map are filling up.' : 'A few ways to meet players here.'}</Text>
         </View>
         <Text style={styles.count}>{count}/{steps.length}</Text>
-        <Press accessibilityRole="button" accessibilityLabel="Close your first week list" hitSlop={10} onPress={onClose} style={styles.close}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close your first week list" hitSlop={10} onPress={onClose} style={styles.close}>
           <Ionicons name="close" size={16} color={colors.textMuted} />
-        </Press>
+        </Pressable>
       </View>
       <View style={styles.bar} onLayout={(e) => setBarW(e.nativeEvent.layout.width)}>
         <Reanimated.View style={[styles.barFill, fillStyle]} />

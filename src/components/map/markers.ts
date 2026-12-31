@@ -2,7 +2,6 @@ import type { HitRequest, User } from '@/data/types';
 import { hitShort } from '@/features/hits/format';
 import { isClosedCourt, type Court } from '@/features/players/courts';
 import { initials } from '@/lib/format';
-import { faceAt } from '@/lib/smallCover';
 import { quietTintFor } from '@/components/ui/Avatar';
 import { colors, withAlpha } from '@/theme';
 import { LESS_AI } from '@/theme/look';
@@ -41,7 +40,7 @@ const safePicture = (url?: string): string => {
 };
 
 const face = (user: User, size: number) => {
-  const picture = safePicture(user.avatarUrl && faceAt(user.avatarUrl, size));
+  const picture = safePicture(user.avatarUrl);
   const fill = picture ? `background-image:url('${picture}');background-size:cover;` : `background:${quietTintFor(user.avatarSeed)};`;
   return `<div style="width:${size}px;height:${size}px;border-radius:999px;${fill}color:${colors.text};${FONT};display:flex;align-items:center;justify-content:center">${picture ? '' : esc(initials(user.name))}</div>`;
 };
@@ -405,7 +404,7 @@ export function courtPinHtml(court: Court, on: boolean, ring = false, live?: str
   const edge = on ? `2px solid ${colors.bg}` : `1.5px solid ${tone}`;
   // A quiet court (nothing on, not picked) is a 22 point square: an unseen ring about 10 wide round it (cs-reach, its ::before,
   // 11 out from inside its edge, drawn nothing, moving nothing) takes a tap just off it too. Only these: quiet courts sit under every other pin and gather well
-  // before their rings could meet, while courts with something on may stand close together, where a ring would take the next one's taps.
+  // before their rings could meet, while courts with something on may stand 4 apart (LIT_GAP), where a ring would take the next one's taps.
   const reach = !on && !live && !glowOnly && !day;
   return `<div class="cs-court cs-pin${on ? ' cs-on' : ''}${glowing ? ' cs-live' : ''}${reach ? ' cs-reach' : ''}" style="position:relative;width:${size}px;height:${size}px;border-radius:${on ? 8 : 6}px;background:${fill};border:${edge};box-sizing:border-box;display:flex;align-items:center;justify-content:center;box-shadow:${glow}0 2px 6px rgba(0,0,0,${on ? '.3' : '.2'});cursor:pointer${closed && !on ? ';opacity:.75' : ''}">${warm ? todayHalo(size, warm) : ''}${courtGlyph(glyph)}${name}${hitDot()}${hitsBadge(hits, -8, 20)}</div>`;
 }
@@ -622,7 +621,7 @@ function textAcross(text: string, size = 11): number {
 /**
  * Where a lit court's pin reaches round its spot (CanvasMarker.lb): its court, who is there (the faces row, and "+5"), its
  * open hits badge and its words under it, each a box [left, top, right, bottom] in px from its spot, full size, flattened.
- * The first is its court, on its real spot; the pin engine puts its words away where they would run into anything.
+ * The pin engine keeps lit courts this far apart zoomed out, so no face, number or words sit on another lit court's.
  */
 export function litFootprint(court: Court, pin: LitPin, /** Close in (CLOSE_ZOOM_NAMES), where its words start with its name. */ named = false): number[] {
   const look = litLook();
@@ -688,7 +687,7 @@ const SANS = '-apple-system,BlinkMacSystemFont,system-ui,sans-serif';
 
 /** A friend's face at a court: their picture, or their initials on their colour, in a rim of the page. */
 function friendDisc(user: User, px: number): string {
-  const picture = safePicture(user.avatarUrl && faceAt(user.avatarUrl, px));
+  const picture = safePicture(user.avatarUrl);
   const fill = picture ? `background-image:url('${picture}');background-size:cover;background-position:center;` : `background:${quietTintFor(user.avatarSeed)};`;
   return `<div style="width:${px}px;height:${px}px;border-radius:999px;box-sizing:border-box;border:2px solid ${colors.bg};${fill}color:${colors.text};font:700 ${Math.round(px * 0.36)}px ${SANS};letter-spacing:.2px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.26)">${picture ? '' : esc(initials(user.name))}</div>`;
 }
@@ -1181,10 +1180,6 @@ const PILE_DISC = PILE_FACE + 6;
 /** A player's face alone, for a face-stack (pinEngine's pile): put in the `pile` template's {face}. */
 export const pileFaceHtml = (user: User) => face(user, PILE_FACE);
 
-/** A court mark worn on a face (clusterTemplates `worn`): "{n}" beside the little court when there are several. */
-const wornMark = (fill: string, ink: string) =>
-  `<div class="cs-pin cs-reach" style="position:relative;display:flex;align-items:center;gap:2px;height:22px;min-width:18px;justify-content:center;padding:0 3px;border-radius:6px;box-sizing:border-box;background:${fill};color:${ink};border:2px solid ${colors.bg};box-shadow:0 1px 4px rgba(0,0,0,.25);white-space:nowrap;cursor:pointer;${FONT};font-size:11px">${courtGlyph(ink, 11)}{n}</div>`;
-
 /**
  * What gathered pins look like (pinEngine), in the theme's colours. A
  * crowd of players is the leading player's own pin with a second disc
@@ -1204,7 +1199,7 @@ const wornMark = (fill: string, ink: string) =>
  * peeking out behind it, each in a ring of the page colour (`pile`, round
  * a pileFaceHtml face), the way a likes row stacks faces.
  */
-export function clusterTemplates(): { badge: string; stack: string; court: string; courtLit: string; chip: string; more: string; worn: string; wornLit: string; spot: string; pile: string } {
+export function clusterTemplates(): { badge: string; stack: string; court: string; courtLit: string; chip: string; spot: string; pile: string } {
   const box = discSize(30);
   // A crowd of courts with one played on in the last days in it (LIT_DAYS): the same chip, its court mark the gold court a played
   // court is drawn as and a soft gold light round it, so zoomed out the yellow still shows (Dec 17, owner: "The yellow should still
@@ -1221,11 +1216,6 @@ export function clusterTemplates(): { badge: string; stack: string; court: strin
     courtLit: `<div class="cs-pin" style="position:relative;display:flex;align-items:center;gap:4px;height:24px;padding:0 7px 0 4px;border-radius:6px;background:${colors.bg};border:1.5px solid ${colors.court};box-sizing:border-box;box-shadow:0 0 12px 5px ${light},0 2px 6px rgba(0,0,0,.2);color:${colors.court};white-space:nowrap;${FONT};font-size:12px;cursor:pointer"><span style="position:relative;width:13px;height:17px;border-radius:3px;opacity:{o};overflow:hidden;background:linear-gradient(170deg,${k.light} 0%,${k.gold} 100%);box-shadow:inset 0 0 0 1px ${withAlpha(k.deep, 0.5)}">${smallCourt(13, 17, colors.bg)}</span>{n}${hitDot()}</div>`,
     // Beside you (or whoever is picked): the others crowding your spot, as a small ink "+3" with a disc peeking behind it.
     chip: `<div class="cs-pin" style="position:relative;width:40px;height:30px;cursor:pointer"><div style="position:absolute;left:12px;top:2px;width:26px;height:26px;border-radius:999px;background:${colors.surfaceAlt};border:1.5px solid ${colors.bg};box-sizing:border-box;box-shadow:0 2px 6px rgba(0,0,0,.18)"></div><div style="position:absolute;left:0;top:2px;min-width:28px;height:26px;padding:0 7px;box-sizing:border-box;border-radius:999px;background:${colors.text};color:${colors.bg};border:2px solid ${colors.bg};display:flex;align-items:center;justify-content:center;${FONT};box-shadow:0 2px 6px rgba(0,0,0,.22)">{n}</div></div>`,
-    // At the foot of a court with something on, standing for others on its spot: how many more.
-    more: `<div class="cs-pin" style="position:relative;min-width:24px;height:20px;padding:0 6px;box-sizing:border-box;border-radius:999px;background:${colors.text};color:${colors.bg};border:2px solid ${colors.bg};display:flex;align-items:center;justify-content:center;${FONT};font-size:11px;box-shadow:0 1px 4px rgba(0,0,0,.2);cursor:pointer">{n}</div>`,
-    // The courts a face hides, zoomed out, as a small mark on that face: gold (played on lately), or green (something on now).
-    worn: wornMark(`linear-gradient(170deg,${mix(k.light, '#ffffff', 0.15)},${k.light})`, '#ffffff'),
-    wornLit: wornMark(`linear-gradient(170deg,${litColours(2).b},${litColours(2).a})`, litColours(2).ink),
     // In the middle of a ring of players at a court whose own pin is not on the map: a court mark, the way a court pin looks.
     spot: `<div style="width:22px;height:22px;border-radius:6px;background:${colors.bg};border:1.5px solid ${colors.court};box-sizing:border-box;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.2);pointer-events:none">${courtGlyph(colors.court)}</div>`,
     // A face peeking out of a face-stack, from the leader's disc's middle ({x},{y}) out {sx},{sy} times the pin's --cs-pv.

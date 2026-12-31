@@ -15,7 +15,6 @@ import { CourtKing } from '@/components/place/CourtKing';
 import { HereTag } from '@/components/place/CourtLife';
 import { SurfaceAsk } from '@/components/place/SurfaceAsk';
 import { Avatar, Screen } from '@/components/ui';
-import { Collapse } from '@/components/ui/Collapse';
 import { Glass } from '@/components/ui/Glass';
 import type { CourtAccess, User } from '@/data/types';
 import { useCourtHits } from '@/features/places/useCourtHits';
@@ -26,7 +25,7 @@ import { usePressV2 } from '@/features/navigation/pressV2';
 import { PULL_GAP } from '@/lib/pullRefresh';
 import { NATIVE_PULL } from '@/features/topAlert/topAlertLook';
 import { useReducedMotion } from '@/lib/useReducedMotion';
-import { LAYOUT, useResponsive } from '@/lib/useResponsive';
+import { useResponsive } from '@/lib/useResponsive';
 import { useApp } from '@/store/AppContext';
 import { useDiscoverPeople } from '@/features/people/discoverPeople';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -139,8 +138,8 @@ export function PlaceCard({ view }: { view: CourtView }) {
           <View style={styles.gutter}>
             {look === 'final' ? <View style={styles.nameRow}>{nameText}<NameHeart view={view} /></View> : nameText}
             {look === 'final' ? <FactsLine view={view} /> : null}
-            <Collapse open={!!meta || view.areaPending}><Text style={styles.meta} numberOfLines={2}>{meta || ' '}</Text></Collapse>
-            <Collapse open={view.players.length > 0}>{view.players.length ? (
+            {meta || view.areaPending ? <Text style={styles.meta} numberOfLines={2}>{meta || ' '}</Text> : null}
+            {view.players.length ? (
               <View style={styles.people}>
                 <View style={styles.faces}>
                   {view.players.slice(0, 3).map((u, i) => (
@@ -151,14 +150,13 @@ export function PlaceCard({ view }: { view: CourtView }) {
                 </View>
                 <Text style={styles.peopleText} numberOfLines={1}>Played here by {tappableFaces ? <PlayedByLinks players={view.players} style={styles.peopleNames} /> : <Text style={styles.peopleNames}>{view.playedBy}</Text>}</Text>
               </View>
-            ) : null}</Collapse>
+            ) : null}
             {look === 'final' ? (
               <>
-                {/* The court's own facts land a moment after the page: the row is there from the first frame, its words coming in (it pushed Start a session down); no court here, it folds away with the facts line. */}
-                <Collapse open={nowOK || view.lifePending}>{nowOK || view.lifePending ? <NowRow view={view} /> : null}</Collapse>
+                {nowOK ? <NowRow view={view} /> : null}
                 <View style={[styles.primary, short && styles.primaryShort]}><PrimaryBar session={view.session} /></View>
                 <PlayAndSquares view={view} />
-                <Collapse open={!!view.askSurface}>{view.askSurface ? <View style={styles.ask}><SurfaceAsk courtId={view.askSurface} onRegistered={view.onSurface} ruled /></View> : null}</Collapse>
+                {view.askSurface ? <View style={styles.ask}><SurfaceAsk courtId={view.askSurface} onRegistered={view.onSurface} ruled /></View> : null}
               </>
             ) : (
               <>
@@ -477,8 +475,8 @@ const styleDefinitions = StyleSheet.create({
   nowSubRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.brand },
   nowQuiet: { ...typography.small, color: colors.textMuted, flexShrink: 1 },
-  nowUpdate: { height: buttonShape.smallHeight, paddingHorizontal: 13, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
-  nowUpdateText: { ...typography.smallStrong, color: colors.text },
+  nowUpdate: { height: 30, paddingHorizontal: 13, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.brandDim, alignItems: 'center', justifyContent: 'center' },
+  nowUpdateText: { ...typography.smallStrong, color: colors.brand },
   // The one primary, then the round actions.
   primary: { marginTop: spacing.lg },
   acts: { marginTop: 20, paddingHorizontal: spacing.sm },
@@ -506,8 +504,7 @@ const styleDefinitions = StyleSheet.create({
   // The bar over the top.
   bar: { position: 'absolute', left: 0, right: 0, top: 0 },
   barGround: { backgroundColor: colors.bg, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-  // On an iPad or a computer Back sits on the page's own column (Screen's), over the picture's corner, never out by the side menu.
-  barRow: { height: BAR_H, width: '100%', maxWidth: LAYOUT.soloColumn, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, gap: 6 },
+  barRow: { height: BAR_H, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, gap: 6 },
   back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   backPressed: { transform: [{ scale: 0.95 }] },
   backGlass: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, boxShadow: '0px 2px 8px rgba(0, 0, 0, 0.12)' },

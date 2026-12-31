@@ -1,11 +1,11 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown, FadeOut } from 'react-native-reanimated';
 
+import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { TextScale } from '@/theme/textScale';
 import { colors, font, lift, typography } from '@/theme';
-import { Press } from '@/components/Press';
 
 const FONT = 10;
 const LINE = 12;
@@ -28,8 +28,7 @@ export const EMPTY_NOTE = '+ Note';
 function widthOf(words: string): number {
   let w = 0;
   for (const c of words) w += /[\sil.,'’!:;|()]/.test(c) ? 3 : /[jtfr\-]/.test(c) ? 4 : /[mwMW@]/.test(c) ? 9 : /[A-Z0-9?+]/.test(c) ? 6.6 : c.length > 1 ? 13 : 5.7;
-  // A little over: a line guessed to fit that didn't broke again on its own, leaving one word alone in the middle.
-  return w * 1.06;
+  return w;
 }
 /**
  * The note broken into the lines it takes inside a face's own slot (`item`), so the bubble hugs its words (left to
@@ -65,12 +64,12 @@ export function NoteBubble({ note, item, room, label, onPress }: { note?: string
   return (
     // Its foot OVER below the faces' top (the ring's own box starts 2 under the room).
     <Animated.View key={words} entering={FadeInDown.duration(200)} exiting={FadeOut.duration(120)} pointerEvents="box-none" style={[styles.place, { width: item, height: room + 2 + OVER }]}>
-      <Press accessibilityRole="button" accessibilityLabel={label} hitSlop={{ top: 10 }} onPress={onPress} style={[{ maxWidth: item, minWidth: item / 2 + 4 }]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={label} hitSlop={{ top: 10 }} onPress={onPress} style={({ pressed }) => [{ maxWidth: item, minWidth: item / 2 + 4 }, pressed && { opacity: PRESS_DIM }]}>
         <View style={[styles.dot, { right: item / 2 - 6 }]} />
         <View style={styles.bubble}>
           <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={MOST_LINES} style={[styles.text, !note && styles.add]}>{linesOf(words, item).join('\n')}</Text>
         </View>
-      </Press>
+      </Pressable>
     </Animated.View>
   );
 }

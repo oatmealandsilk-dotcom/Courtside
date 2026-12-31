@@ -31,8 +31,8 @@ export const WASHES: Record<ThemeName, readonly [left: Glow, right: Glow]> = {
   default: [[197, 116, 72, 0.24], [197, 116, 72, 0.19]],
   clean: [[197, 116, 72, 0.18], [197, 116, 72, 0.14]],
   night: [[214, 138, 96, 0.18], [214, 138, 96, 0.14]],
-  // Melbourne: the blue court, and the bay's aqua (the sun's orange went grey over the blue).
-  ao: [[30, 122, 196, 0.26], [52, 190, 205, 0.26]],
+  // Melbourne: the blue court, and the sun on it.
+  ao: [[46, 133, 191, 0.26], [236, 140, 84, 0.22]],
   // Paris: clay, and the sun on it — green and blue both went muddy against the clay.
   'roland-garros': [[198, 116, 67, 0.34], [240, 190, 60, 0.24]],
   // London: grass, and the club's purple.

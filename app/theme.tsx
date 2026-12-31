@@ -5,7 +5,6 @@ import * as haptics from '@/lib/haptics';
 import { goBack } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
-import { Press } from '@/components/Press';
 import { Screen, Toggle } from '@/components/ui';
 import { TOGGLE } from '@/components/ui/toggleLook';
 import { settingsCard } from '@/components/plain/settingsCard';
@@ -55,8 +54,7 @@ export default function ThemePage() {
   // guest, an account whose join time isn't read yet, or a link opened before the app has loaded
   // keeps seeing their own court ticked; it is never taken off the page. A known new player has
   // only Clean and Night (EarlyThemesGate has already moved them off any other).
-  const { currentUser } = useApp();
-  const joinedAt = currentUser?.joinedAt;
+  const joinedAt = useApp().currentUser?.joinedAt;
   const [openedOn] = useState(pickedTheme);
   const keepOwn = !joinedAfterCutoff(joinedAt);
   const courts = themeList.filter((option) =>
@@ -242,7 +240,7 @@ const ThemeCard = memo(function ThemeCard({ option, active, onPick, styles, fade
   };
   const cardStyle = useAnimatedStyle(() => ({ transform: [{ scale: push.value }] }));
   return (
-    <Press accessibilityRole="radio" aria-checked={active} accessibilityLabel={`${option.label} theme`} onPress={pick}>
+    <Pressable accessibilityRole="radio" aria-checked={active} accessibilityLabel={`${option.label} theme`} onPress={pick}>
       <Animated.View style={[styles.card, cardStyle]}>
         <FadeSpot store={fade} render={(layers) => layers.map((layer) => <FadeFill key={layer.key} op={layer.op} color={themes[layer.theme].surface} radius={settingsCard.borderRadius} testID="theme-fade-card" />)} />
         {/* Clean's white page vanished on its own white card: a firmer edge and a small mark of its green (Nov 27). */}
@@ -266,7 +264,7 @@ const ThemeCard = memo(function ThemeCard({ option, active, onPick, styles, fade
           </React.Fragment>
         ))} />
       </Animated.View>
-    </Press>
+    </Pressable>
   );
 });
 

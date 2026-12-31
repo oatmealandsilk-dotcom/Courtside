@@ -1,6 +1,4 @@
 import { PRESS_DIM } from '@/theme/press';
-import { Fold, FoldList } from '@/components/ui/Fold';
-import { Press } from '@/components/Press';
 import { plainList } from '@/components/plain/settingsCard';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
@@ -27,7 +25,6 @@ import { usePostsOf } from '@/features/posts/useLoads';
 import { openGridTile } from '@/features/posts/openTile';
 import { buttonShape, colors, font, radius, spacing, typography } from '@/theme';
 import { spokenKind } from '@/features/posts/postWord';
-import { tileCropLayer } from '@/lib/crop';
 
 type Tab = 'stories' | 'posts';
 /** Left to right. Instants first: they land here on their own, so that is where most things are. */
@@ -79,8 +76,7 @@ export default function Archive() {
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
   const counts: Record<Tab, number> = { stories: myStories.length, posts: myPosts.length };
 
-  // The year too when it is not this one: posts and Instants stay here for years.
-  const day = (iso: string) => { const d = new Date(iso); return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' as const } : {}) }); };
+  const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
   const instants = (
     // Keyed, so a browser builds each section afresh rather than handing one
@@ -118,13 +114,11 @@ export default function Archive() {
 
   const archivedPosts = (
     <Section key="posts" id="posts" places={places} active={!instantsOn || tab === 'posts'}>
-      <Text style={[styles.note, !instantsOn && styles.noteFirst]}>Archived posts leave your profile and the feed, and keep their likes and comments. Only you can see this.</Text>
-      {/* A post put back folds away; the list stays until the last one has. */}
-      <Fold open={!!myPosts.length}>
+      <Text style={styles.note}>Archived posts leave your profile and the feed, and keep their likes and comments. Only you can see this.</Text>
+      {myPosts.length ? (
         <View style={styles.list}>
-          <FoldList items={myPosts} keyOf={(post) => post.id} render={(post, i) => (
-            <View style={styles.postRow}>
-              {i > 0 ? <View pointerEvents="none" style={styles.line} /> : null}
+          {myPosts.map((post, i) => (
+            <View key={post.id} style={[styles.postRow, i > 0 && styles.line]}>
               <Pressable
                 accessibilityRole="link"
                 accessibilityLabel={`Open archived ${post.kind}`}
@@ -136,7 +130,7 @@ export default function Archive() {
                 <View style={styles.postThumb}>
                   {/* A photo post is often its own cover: no thumbnail of its own, the photo instead. */}
                   {post.thumbnailUrl || post.imageUrl ? (
-                    <TileCover accessibilityIgnoresInvertColors uri={(post.thumbnailUrl || post.imageUrl)!} style={tileCropLayer(post, 1)} contentFit="cover" cachePolicy="memory-disk" />
+                    <TileCover accessibilityIgnoresInvertColors uri={(post.thumbnailUrl || post.imageUrl)!} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" />
                   ) : (
                     <Ionicons name={post.kind === 'clip' ? 'play' : 'document-text-outline'} size={18} color={colors.textMuted} />
                   )}
@@ -157,10 +151,9 @@ export default function Archive() {
                 <Text style={styles.restoreText}>Unarchive</Text>
               </Pressable>
             </View>
-          )} />
+          ))}
         </View>
-      </Fold>
-      {myPosts.length ? null : loads.state === 'loading' ? (
+      ) : loads.state === 'loading' ? (
         <View style={styles.wait}><CourtSpinner size={28} /></View>
       ) : loads.state === 'failed' ? (
         <EmptyState icon="cloud-offline-outline" title="Couldn’t load your posts" body="Check your connection and try again." action={{ label: 'Try again', onPress: loads.retry }} />
@@ -182,9 +175,9 @@ export default function Archive() {
     <Screen title="Archive" compactTitle onBack={() => goBack()} scroll={false} padded={false} scrollsInside>
       <View style={styles.tabs} accessibilityRole="tablist" onLayout={(e) => setTabWidth(e.nativeEvent.layout.width / TABS.length)}>
         {TABS.map((t) => (
-          <Press key={t} accessibilityRole="tab" accessibilityState={{ selected: tab === t }} accessibilityLabel={`${LABEL[t]}, ${counts[t]}`} onPress={() => setTab(t)} style={styles.tab}>
+          <Pressable key={t} accessibilityRole="tab" accessibilityState={{ selected: tab === t }} accessibilityLabel={`${LABEL[t]}, ${counts[t]}`} onPress={() => setTab(t)} style={styles.tab}>
             <Text style={[styles.tabLabel, tab === t && styles.tabLabelOn]}>{LABEL[t]}<Text style={[styles.tabCount, tab === t && styles.tabCountOn]}>  {counts[t]}</Text></Text>
-          </Press>
+          </Pressable>
         ))}
         {tabWidth > 0 ? <Reanimated.View pointerEvents="none" style={[styles.tabLine, { width: tabWidth }, underline.style]} /> : null}
       </View>
@@ -271,16 +264,13 @@ const styleDefinitions = StyleSheet.create({
   tabCountOn: { color: colors.brand },
   tabLine: { position: 'absolute', left: 0, bottom: -1, height: 2, backgroundColor: colors.brand, borderRadius: 1 },
   section: { paddingHorizontal: spacing.lg },
-  note: { ...typography.small, color: colors.textMuted, lineHeight: 19, paddingVertical: spacing.md },
-  // Straight under the title (no switch between them): where every settings page's line sits.
-  noteFirst: { paddingTop: 0 },
+  note: { ...typography.small, color: colors.textFaint, lineHeight: 19, paddingVertical: spacing.md },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
   storyTile: { borderRadius: radius.sm, overflow: 'hidden', backgroundColor: colors.surfaceAlt, justifyContent: 'flex-end', padding: 8 },
   pressed: { opacity: PRESS_DIM },
   // One grouped list, a shade off the page, hairlines between.
   list: plainList,
-  // From the words, not across the little picture (DESIGN.md).
-  line: { position: 'absolute', top: 0, right: 0, left: spacing.lg + 52 + spacing.md, height: StyleSheet.hairlineWidth, backgroundColor: colors.border },
+  line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   postRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md, paddingHorizontal: spacing.lg },
   postBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   postThumb: { width: 52, height: 52, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
