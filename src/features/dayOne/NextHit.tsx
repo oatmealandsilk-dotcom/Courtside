@@ -58,6 +58,7 @@ const TURNS = 3;
 /** The panel's own round top, and how much of the page it may take. */
 const PANEL_CORNER = 24;
 const PANEL_MOST = 0.68;
+const NO_ONE: Map<ID, string> = new Map();
 
 /** Players near them, for the court and the rows under it: the ones the app would offer anyway (usePeoplePicks), never a coach, a stranger to someone not known to be an adult, or anyone far off. */
 function useAcross(teen: boolean) {
@@ -85,15 +86,18 @@ function useAcross(teen: boolean) {
  * box) schedules the hit; whoever is asked lands across the net; then it is set. Only the panel's words change. On a
  * computer, where there is no tab bar, the + is a button that opens Schedule a hit itself.
  */
-export function NextHitScene({ stage, hit, covered, linked, onPlus, onNear, onNotYet, onSent, onNobody, onLater, onMore, onDone }: {
+export function NextHitScene({ stage, hit, covered, away, linked, onPlus, onNear, onNotYet, onSent, onNobody, onLater, onMore, onDone }: {
   stage: Stage;
   /** Their hit, once it is up. */
   hit?: HitRequest;
   /** The Create box, or what it opened, is over this page: the app's own bar shows then, so this one steps aside. */
   covered: boolean;
+  /** Another page of the first day has slid over this one. */
+  away: boolean;
   /** A link went out. */
   linked: boolean;
-  onPlus: (straight: boolean) => void;
+  /** `ask`: who it is for, picked first in the empty end of the court. */
+  onPlus: (straight: boolean, ask?: ID[]) => void;
   /** Open hits to join, when there are some. */
   onNear: () => void;
   onNotYet: () => void;
@@ -110,6 +114,11 @@ export function NextHitScene({ stage, hit, covered, linked, onPlus, onNear, onNo
   const teen = !currentUser || notKnownAdult(currentUser);
   const { near, close } = useAcross(teen);
   const [open, setOpen] = useState(false);
+  // The empty end, tapped: who to add. Then the time and the court, with them on it.
+  const [adding, setAdding] = useState(false);
+  const [added, setAdded] = useState<ID[]>([]);
+  const add = () => { haptics.tap(); setAdded([]); setAdding(true); };
+  const nearIds = useMemo(() => (near ?? []).flatMap((n) => (n.user ? [n.user.id] : [])), [near]);
   // How tall each stage's words are: the panel stands that far up, and moves from one to the next.
   const [tall, setTall] = useState<Partial<Record<Stage, number>>>({});
   const most = Math.round(height * PANEL_MOST);
@@ -137,12 +146,12 @@ export function NextHitScene({ stage, hit, covered, linked, onPlus, onNear, onNo
   if (!currentUser) return <View style={styles.root} />;
   return (
     <View style={styles.root}>
-      {focused ? <StatusBar style="light" animated /> : null}
+      {focused && !away ? <StatusBar style="light" animated /> : null}
       <View style={[styles.stage, { width: wide }]}>
         {base ? (
-          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, court]}><CourtScene
+          <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, court]}><CourtScene
             surface={surfaceOf(currentUser.profile) ?? 'hard'} width={wide} top={insets.top + 72} foot={foot}
-            me={currentUser} near={near} across={across} isIn={joined.length > 0} paused={covered} onOpen={() => setOpen(true)}
+            me={currentUser} near={near} across={across} isIn={joined.length > 0} paused={covered || away} onOpen={() => setOpen(true)} onAdd={stage === 'plus' ? add : undefined}
           /></Animated.View>
         ) : null}
         <Animated.View style={[styles.panel, { height: most }, panel]}>
@@ -156,6 +165,10 @@ export function NextHitScene({ stage, hit, covered, linked, onPlus, onNear, onNo
           </ScrollView>
         </Animated.View>
       </View>
+      <InvitePlayersPage
+        visible={adding} focus={false} onClose={() => setAdding(false)} picked={added} onPicked={setAdded} first={nearIds} today={false}
+        asks={{ taken: NO_ONE, act: 'Pick a time', firstTitle: teen ? 'Your friends' : 'Near you', send: async () => { setAdding(false); onPlus(true, added); return ''; } }}
+      />
     </View>
   );
 }
@@ -166,18 +179,17 @@ function PlusWords({ teen, near, close, lit, covered, onPlus, onNear, onNotYet }
   const space = useGateSpace();
   const insets = useSafeAreaInsets();
   const { hits } = useNearHits();
-  const lead = teen ? 'Pick a time, then invite a friend.'
-    : close > 1 ? `${close} players near you are around your level.`
-      : near?.length ? `${near[0].name} plays near you. Pick a time, then ask.`
-        : 'Pick a time, then bring a friend. A link gets them in.';
+  // Where to tap comes last, so it is what is left in mind (owner, Dec 31: "I like this screen but it's a bit confusing").
+  const how = `Tap the court to add ${teen ? 'a friend' : 'someone'}, or + to start.`;
+  const lead = !isPhone ? 'Tap the court to add someone, or pick a time first.' : teen || close < 2 ? how : `${close} players near you are around your level.\n${how}`;
   return (
     <View style={{ paddingBottom: isPhone ? newBarFoot(insets.bottom || 12) : plainFoot(space.footer - spacing.md) }}>
       <View style={styles.words}>
         <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>Who’s your next hit with?</Text>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>{lead}</Text>
         <View style={styles.ways}>
-          {hits.length ? <TextAction label={teen ? 'See your friends’ hits' : width < 360 ? 'See open hits' : 'See open hits near you'} style={styles.flush} onPress={() => { haptics.tap(); onNear(); }} /> : null}
-          <TextAction label="Not yet" tone="muted" style={styles.flush} onPress={onNotYet} />
+          {hits.length ? <Press dip accessibilityRole="button" onPress={() => { haptics.tap(); onNear(); }} style={styles.see}><Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.askWord}>{teen ? 'See your friends’ hits' : width < 360 ? 'Open hits' : 'See open hits near you'}</Text></Press> : null}
+          <TextAction label="Skip for now" tone="muted" style={styles.flush} onPress={onNotYet} />
         </View>
       </View>
       <View style={styles.foot}>
@@ -325,7 +337,7 @@ export function NearPage({ mine, onBack, onDone, onNext }: { mine?: HitRequest; 
     <DayOnePage
       step="near" title={!offered || hits.length ? (teen ? 'Your friends’ hits' : 'Hits near you') : 'You’re first'} onBack={onBack}
       lead={!offered ? undefined : hits.length ? `Join one.${yours ? ` ${yours}` : ''}` : `No other open hits near you right now. ${yours}`.trim()}
-      main={mine ? { label: 'Done', onPress: onNext } : undefined} quiet={mine ? undefined : { label: 'Not yet', onPress: onNext }}
+      main={mine ? { label: 'Done', onPress: onNext } : undefined} quiet={mine ? undefined : { label: 'Skip for now', onPress: onNext }}
     >
       {!offered ? <StillComing /> : <View>{hits.map(({ hit, miles }) => <View key={hit.id} style={styles.row}><HitCard hit={hit} miles={miles} flat /></View>)}</View>}
     </DayOnePage>
@@ -374,6 +386,7 @@ const styleDefinitions = StyleSheet.create({
   ask: { height: 36, minWidth: 64, paddingHorizontal: 14, borderRadius: 10, ...buttonShape.curve, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceAlt },
   asking: { opacity: PRESS_DIM },
   askWord: { ...typography.smallStrong, color: colors.text },
+  see: { height: 40, paddingHorizontal: 14, borderRadius: 10, ...buttonShape.curve, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceAlt },
   note: { ...typography.small, lineHeight: 19, color: colors.text, marginTop: spacing.sm },
   wide: { alignSelf: 'stretch' },
   bar: { alignSelf: 'stretch', height: NEW_BAR.height, borderRadius: NEW_BAR.height / 2, marginTop: spacing.xs, paddingHorizontal: spacing.sm, flexDirection: 'row', alignItems: 'center', backgroundColor: colors.surfaceAlt, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },

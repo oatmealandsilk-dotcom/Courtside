@@ -17,7 +17,7 @@ import { requestScrollToTop } from '@/features/navigation/scrollToTop';
 import { isPageDragging, isPageScrolling } from '@/features/navigation/swipeLock';
 import { LAST_BUTTON, PRACTISED, TOUR_STEPS, tourPageAt, type HoleShape, type TourSpot, type TourStep, type TourTargetId } from '@/features/tour/steps';
 import { DAY_ONE, NEXT_HIT_FIRST, isDayOneComing } from '@/features/dayOne/dayOne';
-import { PRACTICE_LANDS_MS, PracticeUp } from '@/features/tour/PracticeUp';
+import { PRACTICE_LANDS_MS, PracticeUp, practiceSpot } from '@/features/tour/PracticeUp';
 import { useTourHeld } from '@/features/tour/tourHold';
 import { useMapLead } from '@/features/tour/mapLead';
 import { TOUR_ON, hasSeenTour, isNewAccount, markTourSeen } from '@/features/tour/tourSeen';
@@ -456,7 +456,7 @@ interface Placement { x: number; y: number; side: Side | null; ptr: number }
  * room), to its right in the sidebar layout. With no window it sits centred,
  * its top edge halfway down the screen.
  */
-function placeCard(o: { hole: Hole | null; W: number; H: number; cardW: number; cardH: number; top: number; bottom: number; left: number; wide: boolean }): Placement {
+function placeCard(o: { /** Under it, or not at all. */ under?: boolean; hole: Hole | null; W: number; H: number; cardW: number; cardH: number; top: number; bottom: number; left: number; wide: boolean }): Placement {
   const { hole, W, H, cardW, cardH } = o;
   if (!hole) {
     const x = o.left + (W - o.left - cardW) / 2;
@@ -467,7 +467,7 @@ function placeCard(o: { hole: Hole | null; W: number; H: number; cardW: number; 
   const hy = hole.y + hole.h / 2;
   const x = clamp(hx - cardW / 2, M, W - M - cardW);
   const ptr = clamp(hx - x, 24, cardW - 24);
-  const order: ('above' | 'below' | 'right')[] = o.wide ? ['right', 'above', 'below'] : ['above', 'below'];
+  const order: ('above' | 'below' | 'right')[] = o.under ? ['below'] : o.wide ? ['right', 'above', 'below'] : ['above', 'below'];
   for (const where of order) {
     if (where === 'above') {
       const y = hole.y - GAP - cardH;
@@ -676,7 +676,7 @@ function TourLayer({ run, open, onGone }: { run: TourRun; open: boolean; onGone:
   const mainShape = pageHole ? pageSpot?.shape : spot?.shape;
 
   /* ---- The card's size, from a hidden copy of every tip's words ---- */
-  const cardW = layout === 'phone' ? Math.min(316, W - M * 2) : 300;
+  const cardW = layout === 'phone' ? Math.min(328, W - M * 2) : 300;
   const innerW = cardW - 2 - PAD * 2;
   const [sizes, setSizes] = useState<Sizes>({});
   const noteSize = (key: TourStep['key'], h: number) => setSizes((s) => (s[key] === h ? s : { ...s, [key]: h }));
@@ -691,7 +691,9 @@ function TourLayer({ run, open, onGone }: { run: TourRun; open: boolean; onGone:
   // The pages are turning to a tip's window on a page: the card steps aside until it is found, and taps wait.
   const waiting = open && !pageMeasured;
   const sidebarW = layout === 'wide' ? (isCompactSidebar ? LAYOUT.sidebarCompact : LAYOUT.sidebar) : 0;
-  const place = placeCard({ hole: mainHole, W, H, cardW, cardH: cardH ?? 160, top: insets.top, bottom: insets.bottom, left: sidebarW, wide: layout === 'wide' });
+  // Practised: the card goes with your face, and points at it on the map.
+  const setDown = landing && pageHole ? practiceSpot(pageHole, W) : null;
+  const place = placeCard({ under: setDown?.under, hole: setDown?.under ? { ...pageHole!, x: setDown.x - 28, y: setDown.y - 28, w: 56, h: 56 } : mainHole, W, H, cardW, cardH: cardH ?? 160, top: insets.top, bottom: insets.bottom, left: sidebarW, wide: layout === 'wide' });
 
   // Each window has its own part of the screen, and each part dims all of
   // itself but its own window: the window's shadow, spread past the part's
@@ -1099,7 +1101,7 @@ function TourLayer({ run, open, onGone }: { run: TourRun; open: boolean; onGone:
   const frame = { borderWidth: reach, borderColor: `rgba(0, 0, 0, ${dimAlpha})` };
   // A soft light just outside each lit window, so it stands out from the lighter dim; on a dark page a faint light rim as well.
   const glow = [{ boxShadow: `0px 0px 14px 2px rgba(255, 255, 255, ${glowAlpha})` }, dark ? styles.holeRim : null];
-  const edge = colors.text;
+  const edge = colors.surface;
   const pointerSides = place.side === 'down' ? styles.pointerDown : place.side === 'up' ? styles.pointerUp : styles.pointerLeft;
   // The swipe tip carries the fingertip that shows the swipe. (The first
   // tip's "Tap anywhere to continue" chip went on Oct 5: Next is the one way
@@ -1306,32 +1308,33 @@ const styleDefinitions = StyleSheet.create({
   cardWrap: { position: 'absolute' },
   // The app's own card, floating: so it takes the overlay shadow, not the page's.
   card: {
-    // The note is the page's own colours turned round, so it stands out with next to no dim behind it.
-    backgroundColor: colors.text,
+    // The app's own light card, as its other cards and sheets are (owner, Dec 31, of the black one: "maybe just better design").
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.text,
-    borderRadius: radius.lg,
+    borderColor: colors.surface,
+    borderRadius: 20,
+    ...buttonShape.curve,
     overflow: 'hidden',
     // A touch deeper than a page's own cards: with the lighter dim, this is what lifts it off the page.
-    boxShadow: '0px 8px 24px rgba(0, 0, 0, 0.22)',
+    boxShadow: '0px 10px 34px rgba(0, 0, 0, 0.24)',
   },
   // A browser's focus ring would draw round the whole card each time a tip lands.
   focusRing: { outlineStyle: 'solid', outlineWidth: 0 },
   words: { position: 'absolute', top: PAD, left: PAD, right: PAD },
-  title: { ...typography.bodyStrong, fontSize: 17, lineHeight: 22, color: colors.bg, marginBottom: TITLE_GAP },
-  body: { ...typography.body, lineHeight: 21, color: colors.bg, opacity: 0.72 },
+  title: { ...typography.bodyStrong, fontSize: 17, lineHeight: 22, color: colors.text, marginBottom: TITLE_GAP },
+  body: { ...typography.body, lineHeight: 21, color: colors.textMuted },
   footerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   footer: { position: 'absolute', left: PAD, right: PAD, bottom: PAD },
   dots: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.bg, opacity: 0.35 },
-  dotOn: { width: 16, height: 6, borderRadius: 3, backgroundColor: colors.bg },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.text, opacity: 0.22 },
+  dotOn: { width: 16, height: 6, borderRadius: 3, backgroundColor: colors.text },
   // Never narrower than "Got it", so the button keeps its size from the first tip to the last.
-  pill: { minWidth: 72, height: 36, paddingHorizontal: spacing.lg, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg },
-  pillWord: { ...typography.smallStrong, color: colors.text },
+  pill: { minWidth: 72, height: 36, paddingHorizontal: spacing.lg, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.text },
+  pillWord: { ...typography.smallStrong, color: colors.bg },
   // A small square turned on its corner, edged on its two outer sides, so the card's outline runs on round it.
   // Its centre sits on the middle of the card's 1-point edge, so its tip lands about 6 points from the window.
   pointerClip: { position: 'absolute', overflow: 'hidden' },
-  pointer: { position: 'absolute', width: 12, height: 12, backgroundColor: colors.text, borderColor: colors.text, transform: [{ rotate: '45deg' }] },
+  pointer: { position: 'absolute', width: 12, height: 12, backgroundColor: colors.surface, borderColor: colors.surface, transform: [{ rotate: '45deg' }] },
   pointerDown: { left: 4, top: -5.5, borderRightWidth: 1, borderBottomWidth: 1 },
   pointerUp: { left: 4, top: 3.5, borderTopWidth: 1, borderLeftWidth: 1 },
   pointerLeft: { left: 3.5, top: 4, borderBottomWidth: 1, borderLeftWidth: 1 },
@@ -1342,7 +1345,7 @@ const styleDefinitions = StyleSheet.create({
   skipSpot: { position: 'absolute', top: 0, right: 0 },
   skip: { paddingTop: PAD + 2, paddingBottom: 10, paddingHorizontal: PAD, alignItems: 'center', justifyContent: 'center' },
   titleBesideSkip: { paddingRight: 48 },
-  skipText: { ...typography.smallStrong, color: colors.bg, opacity: 0.72 },
+  skipText: { ...typography.smallStrong, color: colors.textMuted },
   // Next, Skip and Back dim a little while held, as the app's other word buttons do.
   pressed: { opacity: PRESS_DIM },
   measurer: { position: 'absolute', left: 0, top: 0, opacity: 0 },

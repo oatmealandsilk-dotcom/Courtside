@@ -129,7 +129,7 @@ function PersonRow({ choice, on, locked, onPress, children }: { choice: InviteCh
  * the list itself), or why they didn't. `taken`: who can't be picked again, and why ("Already in"). `line`: what an
  * invite does, over the button.
  */
-export type InviteSend = { send: () => Promise<string>; taken: Map<ID, string>; line?: string; /** Sends the hit's link outside the app, for someone who isn't on CourtSide. */ link?: () => void };
+export type InviteSend = { send: () => Promise<string>; taken: Map<ID, string>; line?: string; /** What the button says, for people picked before there is a hit to invite them to. */ act?: string; /** What the people put first are, said over them ("Near you"), when they are not all people you follow. */ firstTitle?: string; /** Sends the hit's link outside the app, for someone who isn't on CourtSide. */ link?: () => void };
 
 /** The whole list, over the sheet. What you tick counts at once; the button only closes it (or, with `asks`, sends them). */
 export function InvitePlayersPage({ visible, focus, onClose, picked, onPicked, first, today, only, asks }: Picks & { asks?: InviteSend; visible: boolean; /** Opened from the search box: the keyboard comes up with it. */ focus: boolean; onClose: () => void; first: ID[]; today: boolean; only?: ID[] }) {
@@ -273,7 +273,7 @@ function InviteList({ focus, onClose, picked, onPicked, first, today, only, asks
             {groups.map(groupRow)}
           </View>
         ) : null}
-        {term ? part('Players', found) : <>{part('People you play with', playWith)}{part(only ? 'In the group' : 'People you follow', following)}</>}
+        {term ? part('Players', found) : <>{asks?.firstTitle ? part(asks.firstTitle, following.filter((c) => first.includes(c.user.id))) : null}{part('People you play with', playWith)}{part(only ? 'In the group' : 'People you follow', asks?.firstTitle ? following.filter((c) => !first.includes(c.user.id)) : following)}</>}
         {nothing && restComing ? <StillComing /> : nothing ? <Text style={[styles.quiet, styles.none]}>{term ? `Nobody matches “${query.trim()}”.` : only ? 'Nobody else is in this group yet.' : noneFound}</Text> : null}
         {asks?.link ? (
           <Pressable accessibilityRole="button" accessibilityLabel="Not on CourtSide yet? Send them a link to this hit" onPress={asks.link} style={({ pressed }) => [styles.row, pressed && styles.dim]}>
@@ -289,7 +289,7 @@ function InviteList({ focus, onClose, picked, onPicked, first, today, only, asks
       {asks ? (
         <>
           {asks.line ? <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.quiet, styles.sendLine]}>{asks.line}</Text> : null}
-          <InkButton label={sending ? 'Inviting…' : picked.length ? `Invite ${picked.length} ${picked.length === 1 ? 'player' : 'players'}` : 'Invite'} disabled={!picked.length} loading={sending} onPress={() => { void send(); }} />
+          <InkButton label={asks.act ?? (sending ? 'Inviting…' : picked.length ? `Invite ${picked.length} ${picked.length === 1 ? 'player' : 'players'}` : 'Invite')} disabled={!picked.length} loading={sending} onPress={() => { void send(); }} />
         </>
       ) : <InkButton label={picked.length ? `Done · ${picked.length} added` : 'Done'} onPress={onClose} />}
     </View>
