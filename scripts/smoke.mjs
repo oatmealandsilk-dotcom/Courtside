@@ -2826,6 +2826,7 @@ const STEPS = [
       await page.reveal({ label: 'Delete this hit' }, 20000);
       await page.tap({ label: 'Delete this hit' });
       await page.waitFor({ text: 'Delete this hit?' });
+      await sleep(500); // a tap in the question's first moments is ignored as the second half of a double tap
       await page.tap({ text: 'Cancel' });
       await page.gone({ text: 'Delete this hit?' });
       await page.waitFor({ label: 'Edit your hit' });
