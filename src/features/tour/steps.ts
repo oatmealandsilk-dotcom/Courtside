@@ -104,11 +104,10 @@ export const TOUR_STEPS: TourStep[] = [
       // makes the tip two lines, which still clears "15 places to play nearby" on a phone. Never longer than this.
       invite: { title: 'Send your link', body: 'Anyone who joins follows you, and can join your hits.' },
       friends: { title: 'Start here', body: 'Share your link, or find a friend by @username.' },
-      // Never "Tap Up to hit now": a tap during the tutorial only moves it on, so the ring stayed
-      // off while a new player thought they had turned it on (Oct 5). The words say what the ring
-      // is for, for whenever they are free.
-      free: { title: 'Up to hit?', body: seenWords('Tap Up to hit any time you’re free. Friends see it on the map.', 'Tap Up to hit any time you’re free, and friends can see it.') },
-      'free-friends': { title: 'Up to hit?', body: 'Tap Up to hit any time you’re free. Friends who follow you back see it.' },
+      // A tap here turns the ring on as a practice, and says so (PRACTISED): on Oct 5 it only moved the tutorial on, and a
+      // new player thought they had turned it on.
+      free: { title: 'Free to play? Tap your face', body: seenWords('Friends see you on the map.', 'Friends can see it.') },
+      'free-friends': { title: 'Free to play? Tap your face', body: 'Friends who follow you back see it.' },
     },
   },
   {
@@ -155,6 +154,9 @@ export function tourPageAt(steps: TourStep[], at: number): PageStop | null {
   }
   return null;
 }
+
+/** The map tip once its practice tap is done: nothing was sent, and it says so. */
+export const PRACTISED: Words = { title: 'That’s how friends find you', body: 'Just practice. Nobody saw that one.' };
 
 /** The last tip's button: a plain "Got it", and the pages glide back to the map the app opens on. */
 export const LAST_BUTTON = 'Got it';
