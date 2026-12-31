@@ -62,6 +62,8 @@ export function TheirCourt({ user }: { user: User }) {
   const insets = useSafeAreaInsets();
   const tall = bare ? Math.max(TALL, Math.min(TALLEST, height - insets.top - UNDER)) : TALL;
   const face = tall > TALL + 60 ? FACE + 24 : FACE;
+  // Far enough down that the service line runs under their name, never through it.
+  const lead = face > FACE ? 116 : 84;
   const plays = level || game || about.length || joined;
   return (
     <CourtScreen
@@ -69,8 +71,8 @@ export function TheirCourt({ user }: { user: User }) {
       courtHeight={tall}
       top={({ width, inset }) => (
         <View style={{ height: inset + tall }}>
-          <CourtPicture photo={photo} at={layCourt(photo, width, inset + 84).photo} height={inset + tall} />
-          <View accessible accessibilityRole="header" accessibilityLabel={[user.name, from].join(', ')} style={[styles.who, { top: inset + 70 + Math.round((tall - TALL) * 0.36) }]}>
+          <CourtPicture photo={photo} at={layCourt(photo, width, inset + lead).photo} height={inset + tall} />
+          <View accessible accessibilityRole="header" accessibilityLabel={[user.name, from].join(', ')} style={[styles.who, { top: inset + 72 }]}>
             <View style={styles.face}><Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={face} /></View>
             <View style={styles.nameLine}>
               <Text maxFontSizeMultiplier={TextScale.CHROME} numberOfLines={1} adjustsFontSizeToFit style={styles.name}>{user.name}</Text>
