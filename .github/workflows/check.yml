@@ -35,8 +35,12 @@ jobs:
       - name: Install
         run: npm install --legacy-peer-deps
 
+      # Needs about 2.6 GB by now, more than Node takes by itself here (2 GB):
+      # it stopped halfway, "heap out of memory", now and then.
       - name: Type-check
         run: npm run typecheck
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
 
       # For you's order (scripts/rank-check.mjs): nothing you have seen above
       # anything you have not, no author twice within five pages, the same
