@@ -101,6 +101,9 @@ for k in range(4):
     if r.returncode == 0: break
 say(f'the tapping tool started, try {k + 1}: {r.returncode}', (r.stdout + r.stderr)[-600:] if r.returncode else '', False)
 if os.environ.get('ONLY') == 'live':
+    # The bar's words: another tab lit, then a new count on Profile (Notifications read), then back.
+    for to in ('/profile', '/settings', '/messages', '/settings', '/notifications', '/discuss', '/profile'):
+        cmd('go to=' + to, 8); say('bar at ' + to, '')
     taps('+ right after opening the app', 5, fresh); taps('+ with the app open a while', 6, hop)
     fresh()
     flow('Edit opens', '- tapOn: "Edit this hit"\n' + see('Nothing changed yet'))
