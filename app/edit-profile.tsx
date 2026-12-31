@@ -93,8 +93,8 @@ export default function EditProfile() {
   // required (owner, Dec 28): without one the number is saved as not checked yet.
   const claim = prof?.ratingClaim;
   const [proofLink, setProofLink] = useState(claim?.status === 'pending' ? claim.link ?? '' : '');
-  const proofShown = !!prof && ratingOk && linkNeededFor(prof, system, roundRating(typed, scale.decimals));
-  const ratingNew = !!prof && ratingOk && (roundRating(typed, scale.decimals) !== prof.rating || system !== prof.skillSystem);
+  const proofShown = !!prof && ratingOk && linkNeededFor(prof, system, roundRating(system, typed));
+  const ratingNew = !!prof && ratingOk && (roundRating(system, typed) !== prof.rating || system !== prof.skillSystem);
   const proofTyped = proofLink.trim() !== '';
   const proofOk = proofTyped && proofLinkOk(proofLink);
   const proofHolds = !proofShown || !proofTyped || proofOk;
@@ -177,7 +177,7 @@ export default function EditProfile() {
   };
   const saveRating = () => {
     if (!prof || !ratingOk || !proofHolds) return;
-    const next = roundRating(typed, scale.decimals);
+    const next = roundRating(system, typed);
     if (next !== prof.rating || system !== prof.skillSystem) actions.completeOnboarding({ ...prof, skillSystem: system, rating: next }, proofShown && proofOk ? proofLink : undefined);
     else if (proofNew) actions.sendRatingLink(proofLink);
   };
@@ -186,7 +186,7 @@ export default function EditProfile() {
   const official = isOfficial(currentUser?.id);
   const showRating = !!prof && !official;
   const sameAt = (a?: { lat: number; lng: number } | null, b?: { lat: number; lng: number } | null) => (a?.lat ?? null) === (b?.lat ?? null) && (a?.lng ?? null) === (b?.lng ?? null);
-  const ratingChanged = showRating && ratingOk && (roundRating(typed, scale.decimals) !== prof!.rating || system !== prof!.skillSystem);
+  const ratingChanged = showRating && ratingOk && (roundRating(system, typed) !== prof!.rating || system !== prof!.skillSystem);
   // Save waits until something is different from what is saved (the photo saves on its own).
   const changed = !!currentUser && (
     name.trim() !== currentUser.name.trim()
@@ -288,7 +288,7 @@ export default function EditProfile() {
                       </View>
                     </View>
                     <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.level, !ratingEmpty && !ratingOk && styles.ratingBad]}>
-                      {ratingOk ? ratingBand(system, roundRating(typed, scale.decimals)) : ratingEmpty ? 'Add yours: it shows on your profile.' : `Enter ${scale.min.toFixed(1)}–${scale.max.toFixed(1)}`}
+                      {ratingOk ? ratingBand(system, roundRating(system, typed)) : ratingEmpty ? 'Add yours: it shows on your profile.' : `Enter ${scale.min.toFixed(1)}–${scale.max.toFixed(1)}`}
                     </Text>
                   </View>
                   <Collapse open={proofShown}>
@@ -345,7 +345,7 @@ export default function EditProfile() {
                 </View>
               </View>
               <Text style={[styles.ratingNote, !ratingEmpty && !ratingOk && styles.ratingBad]}>
-                {ratingOk ? ratingBand(system, roundRating(typed, scale.decimals)) : ratingEmpty ? 'Add yours: it shows on your profile.' : `Enter ${scale.min.toFixed(1)}–${scale.max.toFixed(1)}`}
+                {ratingOk ? ratingBand(system, roundRating(system, typed)) : ratingEmpty ? 'Add yours: it shows on your profile.' : `Enter ${scale.min.toFixed(1)}–${scale.max.toFixed(1)}`}
               </Text>
               <Collapse open={proofShown}>
                 <RatingProofField value={proofLink} onChangeText={setProofLink} claim={claim} system={system} />

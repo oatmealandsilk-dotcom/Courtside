@@ -28,7 +28,7 @@ import { colors, font, lift, radius, spacing, typography, wordmarkFont } from '@
 import { isOfficial } from '@/features/players/official';
 import { OfficialCheck } from '@/components/OfficialCheck';
 import { markWords } from '@/components/RatingMarkWords';
-import { NOT_VERIFIED, VERIFIED } from '@/features/players/ratingProof';
+import { NOT_VERIFIED, verifiedMark } from '@/features/players/ratingProof';
 import { InkButton, PlainActions, PlainPage, PlainWords, TextAction } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { newPostLookOn } from '@/features/posts/newPostLook';
@@ -350,9 +350,9 @@ function ProfileCard({ preview }: { preview: SharePreview }) {
   const who = preview.author!;
   const p = preview.profile!;
   // A high UTR no admin has approved yet comes as unverifiedRating (migration 250) and shows marked Not verified; an
-  // approved one, marked Verified.
+  // approved one, marked with its whole number ("10 verified").
   const shownRating = p.rating || p.unverifiedRating;
-  const mark = !p.rating && p.unverifiedRating ? NOT_VERIFIED : p.rating && p.ratingVerified ? VERIFIED : '';
+  const mark = !p.rating && p.unverifiedRating ? NOT_VERIFIED : p.rating && p.ratingVerified ? verifiedMark(p.rating) : '';
   return (
     <View style={[styles.card, { alignItems: 'center' }]}>
       <Avatar uri={who.avatarUrl} name={who.name} seed={who.id} size={84} ring={who.isCoach} />

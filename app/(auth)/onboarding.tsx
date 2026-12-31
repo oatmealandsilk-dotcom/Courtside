@@ -30,7 +30,7 @@ import { CourtStage } from '@/features/onboarding/ask/CourtStage';
 import { TapPick, yearsRangeOf } from '@/features/onboarding/ask/TapPick';
 import { ASK_PAGES } from '@/features/onboarding/ask/switch';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { SCALES } from '@/features/players/ratingScales';
+import { SCALES, roundRating } from '@/features/players/ratingScales';
 import { linkNeededFor, linkOnScale, proofLater, proofLinkOk } from '@/features/players/ratingProof';
 import { RatingProofField } from '@/components/RatingProofField';
 import { notKnownAdult } from '@/features/players/age';
@@ -161,7 +161,6 @@ const FOUND_VIA_STEP: number = 1;
 /** Sign-up's questions, one a page (ASK_PAGES), in order. */
 const BEATS = ['court', 'about', 'town', 'level', 'game'] as const;
 
-const round = (n: number, decimals: number) => Number(n.toFixed(decimals));
 
 /** How long Continue waits for each answer about an inviter: whether one can still be given, and who (claimCode). Then it goes on without. */
 const INVITER_WAIT_MS = 5000;
@@ -598,7 +597,7 @@ function OnboardingSteps() {
   const typeRating = (text: string) => {
     setRatingText(text);
     const n = Number(text.replace(',', '.'));
-    if (text.trim() !== '' && Number.isFinite(n) && n >= scale.min && n <= scale.max) setRating(round(n, scale.decimals));
+    if (text.trim() !== '' && Number.isFinite(n) && n >= scale.min && n <= scale.max) setRating(roundRating(skillSystem, n));
   };
   // Figures only, four at most: a year.
   const typeYears = (text: string) => setYearsText(text.replace(/\D/g, '').slice(0, 2));

@@ -10,7 +10,7 @@ import { AdminsOnly } from '@/components/AdminsOnly';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { Button, EmptyState, Field, Screen } from '@/components/ui';
 import type { RatingCheckEntry } from '@/data/types';
-import { NOT_VERIFIED, PROOF_LINE, shownUnverified } from '@/features/players/ratingProof';
+import { NOT_VERIFIED, PROOF_LINE, shownUnverified, verifiedMark, wholeUtr } from '@/features/players/ratingProof';
 import { goBack } from '@/lib/goBack';
 import { relativeTime } from '@/lib/format';
 import { confirm } from '@/lib/confirm';
@@ -79,7 +79,7 @@ export default function AdminRatings() {
   return (
     <Screen title="Ratings" compactTitle onBack={() => goBack()} onRefresh={load}>
       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>
-        {`A UTR above ${PROOF_LINE.UTR} shows as “${NOT_VERIFIED}” until you approve it. An NTRP above ${PROOF_LINE.NTRP} doesn’t show at all until then. Open the player’s link, check the number on that page, then approve or decline.`}
+        {`A UTR above ${PROOF_LINE.UTR} shows as “${NOT_VERIFIED}” until you approve it. An NTRP above ${PROOF_LINE.NTRP} doesn’t show at all until then. Open the player’s link and check the number on that page. UTR shows decimals only to paying members, so for a UTR just match the whole number.`}
       </Text>
       {error ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.error} accessibilityLiveRegion="polite">{error}</Text> : null}
       {failed && !checks ? (
@@ -108,6 +108,11 @@ export default function AdminRatings() {
                       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.detailLabel}>Their link</Text>
                       <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.detailValue} selectable>{c.link}</Text>
                     </View>
+                    {c.system === 'UTR' ? (
+                      <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.detailValue}>
+                        {`Approve if their UTR page says ${wholeUtr(c.rating)}. Their profile will then say “${verifiedMark(c.rating)}”.${Number.isInteger(c.rating) ? ` If it says ${c.rating - 1}, the app may have rounded theirs up: decline, and ask them to enter it again.` : ''}`}
+                      </Text>
+                    ) : null}
                     <View style={styles.buttons}>
                       {c.link ? <View style={{ flex: 1 }}><Button label="Open profile link" variant="secondary" size="sm" full onPress={() => void Linking.openURL(c.link!)} /></View> : null}
                       <View style={{ flex: 1 }}><Button label="CourtSide profile" variant="secondary" size="sm" full onPress={() => router.push(`/user/${c.userId}`)} /></View>

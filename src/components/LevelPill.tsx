@@ -43,7 +43,7 @@ export const LevelPill = React.memo(function LevelPill({ profile, userId, small 
   const system = space > 0 ? badge.label.slice(0, space) : '';
   const value = space > 0 ? badge.label.slice(space + 1) : badge.label;
   // Your own number while its check is open: a quiet word after it ("Checking"), which only you ever see. A high UTR's
-  // mark for everyone (migration 250): "Not verified" until an admin approves it, then "✓ Verified".
+  // mark for everyone (migration 250): "Not verified" until an admin approves it, then "✓ 10 verified".
   const mark = ratingMark(profile);
   const said = mark ? `${badge.label}, ${markSaid(mark)}` : badge.label;
   if (stacked && mark) {

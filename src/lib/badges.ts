@@ -39,7 +39,7 @@ export function levelBadge(profile: PlayerProfile): LevelBadge {
 
 /**
  * A player's level in words with a high UTR's mark (migration 250), for a line of text or a spoken label: "UTR 12.5 ·
- * Not verified", "UTR 11.2 · Verified", "NTRP 3.5". `between` joins the two (", " when it is said aloud). '' when no
+ * Not verified", "UTR 11.2 · 11 verified", "NTRP 3.5". `between` joins the two (", " when it is said aloud). '' when no
  * number is shown for them.
  */
 export function levelLabel(profile: PlayerProfile, between = ' · '): string {
