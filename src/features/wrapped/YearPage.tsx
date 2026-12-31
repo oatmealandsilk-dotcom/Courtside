@@ -10,12 +10,13 @@ import Animated, { Easing, FadeIn, FadeInDown, FadeOut, SlideInDown, cancelAnima
 
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { InkButton, TextAction } from '@/components/plain/Plain';
+import { Avatar } from '@/components/ui';
+import { SOFT, SOFT_DARK, SoftGround } from '@/components/ui/SoftGround';
 import { WrappedCard } from '@/components/WrappedCard';
-import type { HitRequest, Post, User } from '@/data/types';
-import { courtOf } from '@/features/players/court/courtLook';
+import type { HitRequest, User } from '@/data/types';
+import { shownName } from '@/features/people/shownName';
 import { usePostsOf } from '@/features/posts/useLoads';
 import { useShapes } from '@/features/groupWeek/useGroupWeek';
-import { localDay } from '@/features/practice/stats';
 import { shareCard, warmShareCard } from '@/features/share/shareCard';
 import { stageSize } from '@/features/share/storyImage';
 import { barEdges } from '@/lib/barTint';
@@ -26,34 +27,35 @@ import * as haptics from '@/lib/haptics';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { colors, font, spacing, typography } from '@/theme';
-import { useThemedStyles } from '@/theme/ThemeProvider';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 import { corner } from '@/theme/look';
 import { EASE_OUT } from '@/theme/motion';
 import { PRESS_DIM } from '@/theme/press';
-import { YearBall, type BallPlace } from './YearBall';
-import { YearRally, rallyMs } from './YearRally';
-import { ballSize, block, daysMs, landings, layYear, look, monthRows, onCourt, pullBack, scatter, seen, yearPhoto, yearShade, type Camera } from './yearCourt';
-import { wrappedYear, yearInTennis, type YearInTennis } from './yearInTennis';
+import { CARD, cardGrid, grid, photoMs, whole, type Box } from './yearLayout';
+import { wrappedYear, yearInTennis, type YearInTennis, type YearPhoto } from './yearInTennis';
 
-/** The page never gets wider than this on a computer. */
+/** Wider than this (a computer), it plays in the middle. */
 const MEASURE = 480;
-/** What the photo's own edges look like, for the page round it and an iPhone browser's strips. */
-const GROUND = '#0B120E';
-const PART_MS = { best: 3600, months: 3600, streak: 3000, matches: 3200 } as const;
-/** Two days running is most weeks: three is a streak. */
-const STREAK = 3;
+const ALL_MS = 2700;
+const LIKED_MS = 2500;
+const PEOPLE_MS = 2700;
+const GLIDE = Easing.bezier(0.5, 0, 0.15, 1);
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-type Part = 'days' | 'best' | 'months' | 'streak' | 'matches' | 'people' | 'end';
+type Part = 'photos' | 'all' | 'liked' | 'people' | 'end';
+/** One thing on the page: a photo (`i`), or one of the parts after them. */
+interface Step { part: Part; i: number; ms: number }
 
 /**
- * Your year in tennis, on your own court (Dec 31, 2026, owner: "Your year last time could look better"; before it, slides
- * of big numbers). Every day you played is a ball on the court, and the same balls tell the rest: they line up by month,
- * the longest streak hops, matches won lie on your side and lost on the other, then you rally with the people you played
- * most, and the court full of balls is the picture you share. One scene that changes, never slides. A part with nothing in
- * it is left out. Tap to go on, hold to stop, the left edge to go back.
+ * Your year in tennis: twelve photos (Dec 31, 2026, owner, of three moving looks: "b twelve photos is the one that's
+ * good"). Your most-liked photo of each month, whole, one after the other, each going up to its place in the row; then all
+ * of them together, the most liked of the year, who you played with, and the picture you share, which the same photos make.
+ * Someone with photos from only a few months sees their best ones; with none, the numbers. A part with nothing in it is
+ * left out. Tap to go on, hold to stop, the left edge to go back.
  */
 export default function YearPage() {
   const styles = useThemedStyles(styleDefinitions);
+  const { dark } = useTheme();
   const params = useLocalSearchParams<{ year?: string }>();
   const { currentUser, currentUserId, ready, sessions, posts, stories, sessionTags, blockedIds, actions } = useApp();
   const focused = useIsFocused();
@@ -76,185 +78,194 @@ export default function YearPage() {
   const kept = useRef<YearInTennis | null>(null);
   if (!kept.current && here && currentUserId) kept.current = yearInTennis(currentUserId, year, { sessions, posts, stories, hitRequests: hits ?? [], sessionTags, leaveOut: blockedIds });
   const data = kept.current;
-  const cover = data?.topPost?.thumbnailUrl || data?.topPost?.imageUrl;
-  const shapes = useShapes(data ? (cover ? [cover] : []) : undefined);
+  const uris = useMemo(() => data?.photos.map((p) => p.uri), [data]);
+  const read = useShapes(uris);
+  // And the first photo is in before it starts; the others come in while it plays.
+  const [first, setFirst] = useState(false);
+  useEffect(() => {
+    if (!uris) return undefined;
+    if (!uris.length) { setFirst(true); return undefined; }
+    let on = true;
+    const go = () => { if (on) setFirst(true); };
+    const t = setTimeout(go, 4000);
+    void Image.prefetch(uris[0]).then(go, go);
+    void Image.prefetch(uris.slice(1)).catch(() => undefined);
+    return () => { on = false; clearTimeout(t); };
+  }, [uris]);
+  const ground = dark ? SOFT_DARK.base : SOFT.base;
   return (
-    <View style={styles.page} {...barEdges(GROUND, GROUND)}>
-      {focused ? <StatusBar style="light" animated /> : null}
-      {data && currentUser && shapes ? <Playing data={data} me={currentUser} cover={cover} shape={data.topPost && cropped(data.topPost.crop) ? cardShape(data.topPost.orientation) : shapes[0] ?? 1} /> : <View style={styles.middle}><CourtSpinner size={28} /></View>}
+    <View style={[styles.page, { backgroundColor: ground }]} {...barEdges(ground, ground)}>
+      {focused ? <StatusBar style={dark ? 'light' : 'dark'} animated /> : null}
+      <SoftGround dark={dark} />
+      {data && currentUser && read && first
+        // A cropped clip's cover is shown as its card is: the part its author kept.
+        ? <Playing data={data} me={currentUser} shapes={data.photos.map((p, i) => (cropped(p.post.crop) ? cardShape(p.post.orientation) : read[i] ?? 1))} />
+        : <View style={styles.middle}><CourtSpinner size={28} /></View>}
     </View>
   );
 }
 
-const longDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
-const shortDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
+const longDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
+const count = (n: number, one: string) => `${n.toLocaleString('en-US')} ${n === 1 ? one : `${one}s`}`;
 
-function Playing({ data, me, cover, shape }: { data: YearInTennis; me: User; cover?: string; shape: number }) {
+function Playing({ data, me, shapes }: { data: YearInTennis; me: User; shapes: number[] }) {
   const styles = useThemedStyles(styleDefinitions);
   const insets = useSafeAreaInsets();
   const { users } = useApp();
   const [size, setSize] = useState({ w: 0, h: 0 });
-  const [sheet, setSheet] = useState(0);
-  const n = data.played.length;
-  const best = data.topPost && (cover || data.topPost.body.trim()) ? data.topPost : undefined;
+  const photos = data.photos;
+  const n = photos.length;
+  /** One a month: named by the month. Otherwise a few of the best: named by the day. */
+  const monthly = new Set(photos.map((p) => p.month)).size === n && n > 3;
+  const liked = n > 1 && data.topPost ? photos.reduce((best, p, i) => (p.post.likedBy.length > photos[best].post.likedBy.length ? i : best), 0) : -1;
   const people = useMemo(() => data.partners.flatMap((p) => { const user = users.find((u) => u.id === p.id); return user ? [{ user, days: p.days }] : []; }), [data]); // eslint-disable-line react-hooks/exhaustive-deps
-  const parts = useMemo<Part[]>(() => [
-    ...(n ? ['days' as const] : []),
-    ...(best ? ['best' as const] : []),
-    // One or two days lined up say nothing more, nor does one month with no hours in it.
-    ...(n > 2 && (data.hours || data.played[0].slice(0, 7) !== data.played[n - 1].slice(0, 7)) ? ['months' as const] : []),
-    ...(data.longestStreak >= STREAK ? ['streak' as const] : []),
-    ...(data.matchesWon || data.matchesLost ? ['matches' as const] : []),
-    ...(n && people.length ? ['people' as const] : []),
-    'end',
-  ], [n, best, data, people]);
+  const steps = useMemo<Step[]>(() => [
+    ...photos.map((_, i): Step => ({ part: 'photos', i, ms: photoMs(i, n, i === liked) })),
+    ...(n > 1 ? [{ part: 'all', i: 0, ms: ALL_MS } as const] : []),
+    ...(liked >= 0 ? [{ part: 'liked', i: liked, ms: LIKED_MS } as const] : []),
+    ...(data.days && people.length ? [{ part: 'people', i: 0, ms: PEOPLE_MS } as const] : []),
+    { part: 'end', i: 0, ms: 0 },
+  ], [photos, n, liked, people.length, data.days]);
+  const parts = useMemo(() => [...new Set(steps.map((s) => s.part))].filter((p) => p !== 'end'), [steps]);
   const [at, setAt] = useState(0);
-  // Each time a part starts it is told apart, so going back to one plays it again.
+  // Each time a step starts it is told apart, so going back to one plays it again.
   const [turn, setTurn] = useState(0);
-  const part = parts[at];
+  const step = steps[at];
+  const { part, ms: long } = step;
   const ended = part === 'end';
-  const long = part === 'days' ? daysMs(n) : part === 'people' ? rallyMs(people.length) : ended ? 0 : PART_MS[part];
 
-  // The clock: what is left of the part on show, stopped while a finger holds it.
+  // The clock: what is left of the step on show, stopped while a finger holds it. The photos share one line at the top.
   const fill = useSharedValue(0);
   const [held, setHeld] = useState(false);
   const left = useRef({ turn: -1, ms: 0 });
   const laid = size.w > 0;
+  const photosMs = steps.reduce((sum, s) => sum + (s.part === 'photos' ? s.ms : 0), 0);
+  const before = part === 'photos' ? steps.slice(0, at).reduce((sum, s) => sum + s.ms, 0) / photosMs : 0;
+  const after = part === 'photos' ? before + long / photosMs : 1;
   const to = useCallback((next: number) => { setAt(next); setTurn((k) => k + 1); }, []);
   useEffect(() => {
     if (!laid || ended) return undefined;
-    if (left.current.turn !== turn) { left.current = { turn, ms: long }; fill.value = 0; }
+    if (left.current.turn !== turn) { left.current = { turn, ms: long }; fill.value = before; }
     if (held) return undefined;
     const from = Date.now();
     const ms = left.current.ms;
-    fill.value = withTiming(1, { duration: ms, easing: Easing.linear });
-    const t = setTimeout(() => to(Math.min(parts.length - 1, at + 1)), ms);
+    fill.value = withTiming(after, { duration: ms, easing: Easing.linear });
+    const t = setTimeout(() => to(Math.min(steps.length - 1, at + 1)), ms);
     return () => { clearTimeout(t); cancelAnimation(fill); left.current.ms = Math.max(120, ms - (Date.now() - from)); };
   }, [turn, held, laid, long, ended]); // eslint-disable-line react-hooks/exhaustive-deps
-  const go = (by: number) => { haptics.tick(); to(Math.min(parts.length - 1, Math.max(0, at + by))); };
+  // Each photo is felt as it comes in.
+  useEffect(() => { if (laid && part === 'photos' && at) haptics.tick(); }, [turn, laid]); // eslint-disable-line react-hooks/exhaustive-deps
+  const go = (by: number) => { if (part !== 'photos') haptics.tick(); to(Math.min(steps.length - 1, Math.max(0, at + by))); };
   const pressed = useRef(0);
+
+  // The picture you share is drawn out of sight from the end of the photos on, so its own copies of them are in by the time
+  // Share is tapped; tapped sooner, it waits for them, though not for long.
+  const card = useRef<View>(null);
+  const [drawn, setDrawn] = useState(false);
+  useEffect(() => { if (part !== 'photos') setDrawn(true); }, [part]);
+  const loaded = useRef(new Set<number>());
+  const stage = stageSize();
+  const picture = async () => {
+    for (let waited = 0; waited < 5000 && loaded.current.size < n; waited += 100) await new Promise((done) => { setTimeout(done, 100); });
+    return card.current;
+  };
 
   const W = Math.min(size.w, MEASURE);
   const H = size.h;
-  const photo = yearPhoto(courtOf(me));
-  const top = insets.top + 126;
+  const top = insets.top + 34;
+  const foot = Math.max(insets.bottom, spacing.md);
   const lay = useMemo(() => {
-    const stage = layYear(photo, W, H, top, H - Math.max(insets.bottom, spacing.md) - 12);
-    const ball = ballSize(n, stage.court.right - stage.court.left);
-    // (The page can open on a short screen, where the court runs on past its foot: the balls stay where they can be seen.)
-    const inView = { ...stage, court: { ...stage.court, foot: Math.min(stage.court.foot, H - 24) } };
-    const spots = scatter(data.played, photo.court.net > 0 ? (stage.court.net - stage.court.top) / (inView.court.foot - stage.court.top) : 0.5).map((s) => onCourt(inView, s));
-    return { stage: inView, ball, spots, months: n ? monthRows(data.played, inView, ball) : null, lands: landings(n) };
-  }, [photo, W, H, top, insets.bottom, data, n]);
+    const room = { x: spacing.lg, w: W - spacing.lg * 2 };
+    const from = top + HEAD + spacing.md;
+    // The ones already seen stand small along the top, in one row or two.
+    const tall = Math.min(70, H * 0.083);
+    const wide = Math.min(tall * 0.8, (room.w - 5 * 8) / 6);
+    const rowGap = (room.w - wide * 6) / 5;
+    const row = photos.map((_, i): Box => ({ x: room.x + (i % 6) * (wide + rowGap), y: from + Math.floor(i / 6) * (wide * 1.25 + LABEL + 6), w: wide, h: wide * 1.25 }));
+    const under = n > 1 ? from + Math.ceil(n / 6) * (wide * 1.25 + LABEL + 6) + 4 : from;
+    const big = (r: Box) => shapes.map((s) => whole(s, r));
+    // The end: the picture you share, and what to do with it under it.
+    const buttons = 124 + foot;
+    const cardTop = insets.top + spacing.md;
+    const cardW = Math.min(W - spacing.lg * 2, ((H - buttons - cardTop) * CARD.w) / CARD.h);
+    const u = cardW / CARD.w;
+    const card = { x: (W - cardW) / 2, y: cardTop, w: cardW, h: cardW * (CARD.h / CARD.w) };
+    return {
+      row,
+      now: big({ ...room, y: under, h: H - under - foot - spacing.md }),
+      all: grid(n, { ...room, y: from, h: H - from - foot }, 10, LABEL),
+      liked: big({ ...room, y: from, h: H - from - foot - spacing.xxl }),
+      card,
+      last: cardGrid(n).map((b): Box => ({ x: card.x + b.x * u, y: card.y + b.y * u, w: b.w * u, h: b.h * u })),
+      u,
+    };
+  }, [photos, shapes, W, H, top, foot, n, insets.top]);
 
-  // Matches can be more than the days they were on: a ball for each, the extra ones only there for that part.
-  const { won, lost } = useMemo(() => {
-    const size2 = Math.max(lay.ball, 13);
-    return { won: block(data.matchesWon, lay.stage, size2, 'near'), lost: block(data.matchesLost, lay.stage, size2, 'far') };
-  }, [data, lay]);
-  const all = Math.max(n, won.length + lost.length);
-
-  const place = (i: number): BallPlace => {
-    const real = i < n;
-    const rest = lay.spots[i] ?? { x: W / 2, y: lay.stage.court.net };
-    const base = { ...rest, size: lay.ball, o: real ? 1 : 0 };
-    if (part === 'days') return { ...base, how: 'land', wait: lay.lands[i] ?? 0 };
-    const row = lay.months && real ? lay.months.spots[i] : null;
-    if (part === 'months' && row) return { ...row, size: lay.months!.size, o: 1, how: 'roll', wait: (i / Math.max(1, n)) * 480 };
-    if (part === 'streak' && row) {
-      const k = data.streak.indexOf(data.played[i]);
-      return k < 0 ? { ...row, size: lay.months!.size, o: 0.22, how: 'roll', wait: 0 } : { ...row, size: Math.max(lay.months!.size, 0), o: 1, how: 'hop', wait: 420 + k * Math.min(130, 1500 / data.streak.length) };
-    }
-    if (part === 'matches') {
-      const spot = i < won.length ? won[i] : lost[i - won.length];
-      return spot ? { ...spot, size: Math.max(lay.ball, 13), o: 1, how: 'roll', wait: (i / Math.max(1, won.length + lost.length)) * 420 } : { ...base, x: rest.x < W / 2 ? -60 : W + 60, o: 0, how: 'roll', wait: 0 };
-    }
-    // Off the court while it is played on.
-    if (part === 'people') return { ...base, x: rest.x < W / 2 ? -80 : W + 80, o: 0, how: 'roll', wait: (i % 12) * 14 };
-    return { ...base, how: 'roll', wait: part === 'end' ? (i / Math.max(1, all)) * 420 : 0 };
+  const place = (i: number): Place => {
+    if (part === 'photos') return i < step.i ? { ...lay.row[i], o: 1, r: 7 } : { ...lay.now[i], o: i === step.i ? 1 : 0, r: 16 };
+    if (part === 'all') return { ...lay.all[i], o: 1, r: 10, wait: i * 22 };
+    if (part === 'liked') return i === step.i ? { ...lay.liked[i], o: 1, r: 16 } : { ...lay.all[i], o: 0, r: 10 };
+    if (part === 'people') return { ...lay.all[i], o: 0, r: 10 };
+    return { ...lay.last[i], o: 1, r: 8 * lay.u, wait: 160 + i * 30 };
   };
+  const name = (p: YearPhoto) => (monthly ? MONTHS[p.month] : longDay(p.day));
+  const under = (i: number) => (part === 'photos' && i < step.i ? lay.row[i] : part === 'all' ? lay.all[i] : null);
 
-  // The camera: close on the first day, back as the year fills; at the end up over the panel.
-  const cam = useMemo(() => {
-    const mid = { x: W / 2, y: H / 2 };
-    const wide = look(lay.stage, W, H, mid, mid, 1);
-    const close = n ? look(lay.stage, W, H, lay.spots[0], { x: W * 0.46, y: H * 0.56 }, 2.4) : wide;
-    const court = lay.stage.court;
-    const roomTop = insets.top + 58;
-    const room = H - sheet - 20 - roomTop;
-    const z = Math.min(1, room / (court.foot - court.top));
-    const over = sheet ? look(lay.stage, W, H, { x: W / 2, y: court.top }, { x: W / 2, y: roomTop }, z) : wide;
-    return { wide, close, over };
-  }, [W, H, lay, n, sheet, insets.top]);
-
-  const near = seen({ x: W / 2, y: Math.min(lay.stage.court.foot - 40, H - 90) }, cam.wide, W, H);
-  // Their name stands over them, under the page's own words.
-  const far = seen({ x: W / 2, y: lay.stage.court.top + 84 }, cam.wide, W, H);
-  const months = part === 'months' || part === 'streak' ? lay.months : null;
+  const now = photos[step.i];
+  const month = now ? data.months[now.month] : undefined;
   return (
     <View style={styles.page} onLayout={(e) => { const { width, height } = e.nativeEvent.layout; setSize({ w: width, h: height }); }}>
       {laid ? (
         <View style={[styles.column, { width: W }]}>
-          <Stage part={part} turn={turn} cams={cam} count={n}>
-            <Image source={photo.source} contentFit="fill" allowDownscaling={false} style={[styles.photo, lay.stage.photo]} />
-            {/* A touch darker, so white words and lines read on it by day. */}
-            <View style={[styles.photo, lay.stage.photo, { backgroundColor: yearShade(courtOf(me)) }]} />
-            {Array.from({ length: all }, (_, i) => <YearBall key={i} to={place(i)} turn={(i * 137) % 360} part={`${part}${part === 'days' || part === 'streak' ? turn : ''}`} />)}
-          </Stage>
+          {drawn && data.days ? (
+            <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.away, stage]}>
+              <View ref={card} collapsable={false} style={stage}><WrappedCard year={data} me={me} width={stage.width} onPhoto={(i) => { loaded.current.add(i); }} /></View>
+            </View>
+          ) : null}
+          {ended ? (
+            <Animated.View entering={FadeInDown.duration(420).easing(EASE_OUT)} style={[styles.card, { left: lay.card.x, top: lay.card.y, width: lay.card.w, height: lay.card.h }]}>
+              {data.days ? <View style={styles.cardIn}><WrappedCard year={data} me={me} width={lay.card.w} bare /></View> : null}
+            </Animated.View>
+          ) : null}
+          {photos.map((p, i) => <Photo key={p.post.id} photo={p} to={place(i)} front={part !== 'end' && i === step.i && (part === 'photos' || part === 'liked')} />)}
+          {photos.map((p, i) => {
+            const b = under(i);
+            return b ? (
+              <Animated.View key={`${p.post.id}${part}`} pointerEvents="none" entering={FadeIn.delay(part === 'all' ? 420 : 300).duration(240)} exiting={FadeOut.duration(120)} style={[styles.label, { left: b.x - 4, width: b.w + 8, top: b.y + b.h + 3 }]}>
+                <Text numberOfLines={1} maxFontSizeMultiplier={1.1} style={styles.labelText}>{monthly ? MONTHS[p.month].slice(0, 3) : new Date(`${p.day}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}{part === 'all' && monthly ? <Text style={styles.labelQuiet}> {count(data.months[p.month].days, 'day')}</Text> : null}</Text>
+              </Animated.View>
+            ) : null;
+          })}
+          {part === 'liked' && now ? (
+            <Animated.View pointerEvents="none" entering={FadeIn.delay(420).duration(240)} exiting={FadeOut.duration(140)} style={[styles.likes, { left: lay.liked[step.i].x + lay.liked[step.i].w - 92, top: lay.liked[step.i].y + lay.liked[step.i].h - 22 }]}>
+              <View style={styles.likesIn}><Ionicons name="heart" size={18} color="#FFFFFF" /><Text maxFontSizeMultiplier={1.15} style={styles.likesText}>{compactNumber(now.post.likedBy.length)}</Text></View>
+            </Animated.View>
+          ) : null}
+          {part === 'people' ? <People key={turn} people={people} y={H * 0.42} width={W} /> : null}
 
           {!ended ? (
-            <Pressable
-              accessibilityRole="button" accessibilityLabel="Next"
-              onPressIn={() => { pressed.current = Date.now(); setHeld(true); }}
-              onPressOut={() => setHeld(false)}
-              // (A long press is a hold: letting go carries on from where it was.)
-              onPress={(e) => { if (Date.now() - pressed.current < 260) go((e.nativeEvent as { locationX?: number }).locationX !== undefined && e.nativeEvent.locationX < W * 0.28 ? -1 : 1); }}
-              style={StyleSheet.absoluteFill}
-            />
-          ) : null}
+            <>
+              <Pressable
+                accessibilityRole="button" accessibilityLabel="Next"
+                onPressIn={() => { pressed.current = Date.now(); setHeld(true); }}
+                onPressOut={() => setHeld(false)}
+                // (A long press is a hold: letting go carries on from where it was.)
+                onPress={(e) => { if (Date.now() - pressed.current < 260) go((e.nativeEvent as { locationX?: number }).locationX !== undefined && e.nativeEvent.locationX < W * 0.28 ? -1 : 1); }}
+                style={StyleSheet.absoluteFill}
+              />
+              <View pointerEvents="none" style={[styles.head, { top }]}>
+                {part === 'photos' && now && month ? <Head big={name(now)} line={monthly ? [count(month.days, 'day'), month.hours ? count(month.hours, 'hour') : ''].filter(Boolean).join(', ') : ''} />
+                  : part === 'all' ? <Total key={turn} n={data.days} year={data.year} />
+                    : <Animated.View key={part} entering={FadeIn.duration(260)}><Head big={part === 'liked' ? 'Your most-liked photo' : 'Who you played with'} line={part === 'liked' && now ? longDay(now.day) : ''} small /></Animated.View>}
+              </View>
+              <Animated.View pointerEvents="none" exiting={FadeOut.duration(200)} style={[styles.bar, { top: insets.top + spacing.sm }]}>
+                {parts.map((p, i) => <Segment key={p} state={i < parts.indexOf(part) ? 'done' : p === part ? 'now' : 'next'} fill={fill} />)}
+              </Animated.View>
+            </>
+          ) : <End data={data} picture={picture} again={steps.length > 1 ? () => to(0) : undefined} foot={foot} />}
 
-          {months ? (
-            <Animated.View key="rows" pointerEvents="none" entering={FadeIn.delay(420).duration(320)} exiting={FadeOut.duration(160)} style={StyleSheet.absoluteFill}>
-              {months.rows.map((r) => (
-                <React.Fragment key={r.name}>
-                  <Text maxFontSizeMultiplier={1.1} style={[styles.month, { right: W - lay.stage.court.left + 6, top: r.y - 9 }]}>{r.name}</Text>
-                  {r.n ? <Text maxFontSizeMultiplier={1.1} style={[styles.month, { left: r.end, top: r.y - 9 }]}>{r.n}</Text> : null}
-                </React.Fragment>
-              ))}
-            </Animated.View>
-          ) : null}
-
-          {part === 'matches' ? (
-            <Animated.View pointerEvents="none" entering={FadeIn.delay(620).duration(300)} exiting={FadeOut.duration(160)} style={StyleSheet.absoluteFill}>
-              {([[data.matchesWon, 'won', won], [data.matchesLost, 'lost', lost]] as const).map(([k, word, spots]) => (k ? <View key={word} style={[styles.tagRow, { top: Math.min(...spots.map((s) => s.y)) - 54 }]}><View style={fixed.tag}><Text maxFontSizeMultiplier={1.15} style={fixed.tagText}>{k} {word}</Text></View></View> : null))}
-            </Animated.View>
-          ) : null}
-
-          {part === 'people' ? <YearRally key={turn} me={me} people={people} near={near} far={far} half={(lay.stage.court.right - lay.stage.court.left) / 2} /> : null}
-
-          {best ? <Best post={best} cover={cover} shape={shape} open={part === 'best'} from={lay.spots[data.played.indexOf(localDay(best.createdAt))] ?? { x: W / 2, y: H / 2 }} width={W} height={H} top={top} /> : null}
-
-          {!ended ? (
-            <Animated.View key={part} pointerEvents="none" entering={FadeIn.duration(300)} exiting={FadeOut.duration(140)} style={[styles.head, { top: insets.top + 34 }]}>
-              {part === 'days' ? <Landed key={turn} days={data.played} at={lay.lands} />
-                : part === 'best' ? <Head words={best!.kind === 'clip' || best!.videoUrl ? 'Your most-liked shot' : cover ? 'Your most-liked photo' : 'Your most-liked post'} line={longDay(localDay(best!.createdAt))} />
-                  : part === 'months' ? (data.hours ? <Head n={data.hours.toLocaleString('en-US')} words={data.hours === 1 ? 'hour on court' : 'hours on court'} /> : <Head n={String(n)} words="days playing" />)
-                    : part === 'streak' ? <Head n={String(data.longestStreak)} words="days in a row" line={`${shortDay(data.streak[0])} to ${shortDay(data.streak[data.streak.length - 1])}`} />
-                      : part === 'matches' ? <Head n={`${data.matchesWon}–${data.matchesLost}`} words="in matches" />
-                        : <Head words="Who you played with most" />}
-            </Animated.View>
-          ) : null}
-
-          {!ended ? (
-            <Animated.View pointerEvents="none" exiting={FadeOut.duration(200)} style={[styles.bar, { top: insets.top + spacing.sm }]}>
-              {parts.slice(0, -1).map((p, i) => <Segment key={p} state={i < at ? 'done' : i === at ? 'now' : 'next'} fill={fill} />)}
-            </Animated.View>
-          ) : null}
-
-          {ended ? <End data={data} me={me} onHeight={setSheet} again={n ? () => to(0) : undefined} foot={insets.bottom} /> : null}
-
-          <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={8} onPress={() => goBack('/')} style={({ pressed: down }) => [styles.close, { top: insets.top + (ended ? spacing.sm : 22) }, down && styles.dim]}>
-            <Ionicons name="close" size={26} color="#FFFFFF" />
+          <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={8} onPress={() => goBack('/')} style={({ pressed: down }) => [styles.close, { top: insets.top + (ended ? spacing.lg : 22) }, ended && { right: lay.card.x + 6 }, down && styles.dim]}>
+            <Ionicons name="close" size={26} color={ended && data.days ? SOFT.ink : styles.ink.color} />
           </Pressable>
         </View>
       ) : null}
@@ -262,62 +273,95 @@ function Playing({ data, me, cover, shape }: { data: YearInTennis; me: User; cov
   );
 }
 
-/** The court and everything on it, moved as one by the camera. */
-function Stage({ part, turn, cams, count, children }: { part: Part; turn: number; cams: Record<'wide' | 'close' | 'over', Camera>; count: number; children: React.ReactNode }) {
+/** The words over the photos, and the line of days under them. */
+const HEAD = 66;
+/** A photo's own words under it. */
+const LABEL = 22;
+
+interface Place extends Box { /** How much of it shows. */ o: number; /** Its corners. */ r: number; wait?: number }
+const same = (a: Place, b: Place) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h && a.o === b.o && a.r === b.r;
+
+/** One photo, the same one all the way through: it comes up from a little below, and glides to each place it is given after. */
+const Photo = React.memo(function Photo({ photo, to, front }: { photo: YearPhoto; to: Place; front: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
-  const first = part === 'days' ? cams.close : cams.wide;
-  const x = useSharedValue(first.x);
-  const y = useSharedValue(first.y);
-  const z = useSharedValue(first.z);
+  const x = useSharedValue(to.x);
+  const y = useSharedValue(to.y);
+  const w = useSharedValue(to.w);
+  const h = useSharedValue(to.h);
+  const r = useSharedValue(to.r);
+  const o = useSharedValue(0);
+  const shown = useRef(false);
   useEffect(() => {
-    const aim = (c: Camera, wait: number, ms: number, easing = Easing.bezier(0.65, 0, 0.25, 1)) => {
-      x.value = withDelay(wait, withTiming(c.x, { duration: ms, easing }));
-      y.value = withDelay(wait, withTiming(c.y, { duration: ms, easing }));
-      z.value = withDelay(wait, withTiming(c.z, { duration: ms, easing }));
-    };
-    if (part === 'days') {
-      x.value = cams.close.x; y.value = cams.close.y; z.value = cams.close.z;
-      aim(cams.wide, pullBack.wait, pullBack.ms(count));
-    } else aim(part === 'end' ? cams.over : cams.wide, 0, 720);
-  }, [part, turn, cams, count]); // eslint-disable-line react-hooks/exhaustive-deps
-  const style = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }, { translateY: y.value }, { scale: z.value }] }));
-  return <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, style]}><View style={styles.stage}>{children}</View></Animated.View>;
+    if (!to.o) {
+      o.value = withTiming(0, { duration: shown.current ? 240 : 0 });
+      shown.current = false;
+      return;
+    }
+    const wait = to.wait ?? 0;
+    const move = (v: number) => withDelay(wait, withTiming(v, { duration: 460, easing: GLIDE }));
+    if (shown.current) { x.value = move(to.x); y.value = move(to.y); w.value = move(to.w); h.value = move(to.h); r.value = move(to.r); } else {
+      x.value = to.x; w.value = to.w; h.value = to.h; r.value = to.r;
+      y.value = to.y + 40;
+      y.value = withDelay(wait, withTiming(to.y, { duration: 380, easing: Easing.bezier(0.2, 0.9, 0.3, 1) }));
+    }
+    o.value = withDelay(wait, withTiming(1, { duration: 110 }));
+    shown.current = true;
+  }, [to.x, to.y, to.w, to.h, to.o]); // eslint-disable-line react-hooks/exhaustive-deps
+  const style = useAnimatedStyle(() => ({ opacity: o.value, width: w.value, height: h.value, borderRadius: r.value, transform: [{ translateX: x.value }, { translateY: y.value }] }));
+  return (
+    <Animated.View pointerEvents="none" style={[styles.photo, front && styles.front, style]}>
+      {/* Drawn from the whole picture at every size, so nothing blinks as it grows and shrinks. */}
+      <Image source={{ uri: photo.uri }} contentFit="cover" allowDownscaling={false} accessibilityLabel={`Your photo from ${longDay(photo.day)}`} style={cropped(photo.post.crop) ? cardCropLayer(photo.post) : StyleSheet.absoluteFill} />
+    </Animated.View>
+  );
+}, (a, b) => a.photo === b.photo && a.front === b.front && same(a.to, b.to));
+
+function Head({ big, line, small }: { big: string; line: string; small?: boolean }) {
+  const styles = useThemedStyles(styleDefinitions);
+  return (
+    <>
+      <Text numberOfLines={1} maxFontSizeMultiplier={1.15} style={small ? styles.title : styles.month}>{big}</Text>
+      {line ? <Text numberOfLines={1} maxFontSizeMultiplier={1.15} style={styles.line}>{line}</Text> : null}
+    </>
+  );
 }
 
-function Head({ n, words, line }: { n?: string; words: string; line?: string }) {
+/** Every day of it, counted up as the photos open out. */
+function Total({ n, year }: { n: number; year: number }) {
   const styles = useThemedStyles(styleDefinitions);
-  if (!n) return <View style={styles.headAlone}><Text maxFontSizeMultiplier={1.15} style={styles.title}>{words}</Text>{line ? <Text maxFontSizeMultiplier={1.15} style={styles.line}>{line}</Text> : null}</View>;
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    let frame = 0;
+    const from = Date.now();
+    const run = () => {
+      const p = Math.min(1, (Date.now() - from) / 900);
+      setShown(Math.round(n * (1 - (1 - p) ** 3)));
+      if (p < 1) frame = requestAnimationFrame(run);
+    };
+    frame = requestAnimationFrame(run);
+    return () => cancelAnimationFrame(frame);
+  }, [n]);
   return (
-    <View style={styles.headRow} accessible accessibilityLabel={`${n} ${words}${line ? `, ${line}` : ''}`}>
-      <Text maxFontSizeMultiplier={1.1} style={styles.number}>{n}</Text>
-      <View style={styles.beside}><Text maxFontSizeMultiplier={1.15} style={styles.words}>{words}</Text>{line ? <Text maxFontSizeMultiplier={1.15} style={styles.line}>{line}</Text> : null}</View>
+    <View accessible accessibilityLabel={`${count(n, 'day')} playing in ${year}`} style={styles.total}>
+      <Text maxFontSizeMultiplier={1.1} style={styles.number}>{shown}</Text>
+      <Text maxFontSizeMultiplier={1.15} style={styles.words}>{n === 1 ? 'day' : 'days'} playing in {year}</Text>
     </View>
   );
 }
 
-/** The days counted as their balls land, each felt while they are few enough to feel. */
-function Landed({ days, at }: { days: string[]; at: number[] }) {
-  const [n, setN] = useState(0);
-  useEffect(() => {
-    let frame = 0;
-    let was = 0;
-    let felt = 0;
-    const from = Date.now();
-    const step = () => {
-      const t = Date.now() - from;
-      let k = was;
-      while (k < at.length && at[k] <= t) k += 1;
-      if (k !== was) {
-        if (t - felt > 110) { felt = t; if (k < 9) haptics.landed(); else haptics.tick(); }
-        was = k; setN(k);
-      }
-      if (k < at.length) frame = requestAnimationFrame(step);
-    };
-    frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
-  }, [at]);
-  if (!n) return null;
-  return n === 1 ? <Head n="1" words={longDay(days[0])} /> : <Head n={String(n)} words="days playing" />;
+function People({ people, y, width }: { people: { user: User; days: number }[]; y: number; width: number }) {
+  const styles = useThemedStyles(styleDefinitions);
+  return (
+    <View pointerEvents="none" style={[styles.people, { top: y - 70 }]}>
+      {people.map((p, i) => (
+        <Animated.View key={p.user.id} entering={FadeInDown.delay(120 + i * 130).duration(380).easing(EASE_OUT)} exiting={FadeOut.duration(140)} style={styles.person}>
+          <Avatar name={p.user.name} seed={p.user.avatarSeed} uri={p.user.avatarUrl} size={Math.min(92, (width - spacing.md * 2) / 3 - 12)} />
+          <Text numberOfLines={1} maxFontSizeMultiplier={1.15} style={styles.personName}>{shownName(p.user).split(' ')[0]}</Text>
+          <Text maxFontSizeMultiplier={1.15} style={styles.line}>{count(p.days, 'day')}</Text>
+        </Animated.View>
+      ))}
+    </View>
+  );
 }
 
 function Segment({ state, fill }: { state: 'done' | 'now' | 'next'; fill: SharedValue<number> }) {
@@ -326,114 +370,71 @@ function Segment({ state, fill }: { state: 'done' | 'now' | 'next'; fill: Shared
   return <View style={styles.segment}><Animated.View style={[styles.segmentOn, run]} /></View>;
 }
 
-/** Your most-liked post, whole, or the part its author kept: it grows out of its own day's ball and goes back into it. */
-function Best({ post, cover, shape, open, from, width, height, top }: { post: Post; cover?: string; shape: number; open: boolean; from: { x: number; y: number }; width: number; height: number; top: number }) {
+function End({ data, picture, again, foot }: { data: YearInTennis; /** The picture itself, once its photos are in. */ picture: () => Promise<View | null>; again?: () => void; foot: number }) {
   const styles = useThemedStyles(styleDefinitions);
-  const room = { w: width - spacing.lg * 2, h: height - top - 90 };
-  const w = cover ? Math.min(room.w, room.h * shape) : room.w;
-  const h = cover ? w / shape : undefined;
-  const p = useSharedValue(0);
-  useEffect(() => { p.value = withDelay(open ? 120 : 0, withTiming(open ? 1 : 0, { duration: open ? 620 : 420, easing: open ? Easing.bezier(0.2, 1.05, 0.4, 1) : Easing.bezier(0.6, 0, 0.6, 1) })); }, [open, p]);
-  const mid = { x: width / 2, y: top + (height - top) / 2 - 24 };
-  const style = useAnimatedStyle(() => ({ opacity: Math.min(1, p.value * 6), transform: [{ translateX: (from.x - mid.x) * (1 - p.value) }, { translateY: (from.y - mid.y) * (1 - p.value) }, { scale: 0.05 + 0.95 * p.value }] }));
-  return (
-    <View pointerEvents="none" style={[styles.bestAt, { top: mid.y - height / 2, height }]} accessibilityElementsHidden={!open} importantForAccessibility={open ? 'auto' : 'no-hide-descendants'} aria-hidden={!open}>
-      <Animated.View style={[{ width: w, height: h }, cover ? styles.print : fixed.note, style]}>
-        {cover ? <View style={styles.printImage}><Image source={{ uri: cover }} contentFit="cover" style={cardCropLayer(post)} /></View> : <Text maxFontSizeMultiplier={1.15} numberOfLines={9} style={fixed.quote}>{post.body.trim()}</Text>}
-        <View style={styles.likes}><Ionicons name="heart" size={16} color="#FFFFFF" /><Text maxFontSizeMultiplier={1.15} style={styles.likesText}>{compactNumber(post.likedBy.length)}</Text></View>
-      </Animated.View>
-    </View>
-  );
-}
-
-function End({ data, me, onHeight, again, foot }: { data: YearInTennis; me: User; onHeight: (h: number) => void; again?: () => void; foot: number }) {
-  const styles = useThemedStyles(styleDefinitions);
-  const card = useRef<View>(null);
   const [busy, setBusy] = useState(false);
-  const stage = stageSize();
   // In a browser the picture's drawing kit comes down now, so Share is instant.
   useEffect(() => { warmShareCard(); }, []);
   const share = async () => {
     if (busy) return;
     setBusy(true);
-    try { const said = await shareCard(card.current, `My ${data.year} in tennis`); if (said) showToast({ title: said }); else haptics.commit(); }
+    try { const said = await shareCard(await picture(), `My ${data.year} in tennis`); if (said) showToast({ title: said }); else haptics.commit(); }
     catch (e) { showToast({ title: e instanceof Error && e.message ? e.message : 'The picture could not be made. Try again.', icon: 'alert-circle-outline' }); }
     finally { setBusy(false); }
   };
-  const over = data.year < new Date().getFullYear();
-  const line = [
-    data.hours ? `${data.hours.toLocaleString('en-US')} ${data.hours === 1 ? 'hour' : 'hours'} on court` : null,
-    data.clips ? `${data.clips} ${data.clips === 1 ? 'clip' : 'clips'}${data.views ? ` watched ${compactNumber(data.views)} ${data.views === 1 ? 'time' : 'times'}` : ''}` : null,
-  ].filter(Boolean).join(', ');
+  if (!data.days) {
+    return (
+      <Animated.View entering={FadeIn.duration(320)} style={styles.empty}>
+        <Text accessibilityRole="header" maxFontSizeMultiplier={1.15} style={styles.title}>{data.year < new Date().getFullYear() ? `Nothing logged in ${data.year}` : 'Your year starts here'}</Text>
+        <Text maxFontSizeMultiplier={1.2} style={[styles.line, styles.emptyLine]}>Log a session or post a photo, and it shows up here.</Text>
+        <InkButton label="Log a session" onPress={() => router.push('/log-session')} style={styles.button} />
+      </Animated.View>
+    );
+  }
   return (
     <>
-      {data.days ? (
-        <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.away, stage]}>
-          <View ref={card} collapsable={false} style={stage}><WrappedCard year={data} me={me} width={stage.width} /></View>
-        </View>
-      ) : null}
-      <Animated.View entering={SlideInDown.duration(460).easing(EASE_OUT)} onLayout={(e) => onHeight(Math.round(e.nativeEvent.layout.height))} style={[styles.sheet, { paddingBottom: Math.max(foot, spacing.md) + spacing.xs }]}>
-        <Animated.View entering={FadeInDown.delay(180).duration(360).easing(EASE_OUT)}>
-          {data.days ? (
-            <>
-              <Text accessibilityRole="header" maxFontSizeMultiplier={1.1} style={styles.total}>{data.days} {data.days === 1 ? 'day' : 'days'}</Text>
-              <Text maxFontSizeMultiplier={1.2} style={styles.totalLine}>of tennis in {data.year}{line ? `. ${line[0].toUpperCase()}${line.slice(1)}.` : ''}</Text>
-            </>
-          ) : (
-            <>
-              <Text accessibilityRole="header" maxFontSizeMultiplier={1.15} style={styles.none}>{over ? `Nothing logged in ${data.year}` : 'Your court is empty so far'}</Text>
-              <Text maxFontSizeMultiplier={1.2} style={styles.totalLine}>Every day you play leaves a ball here. Log a session and the first one lands.</Text>
-            </>
-          )}
-        </Animated.View>
-        {data.days ? <InkButton label="Share your year" loading={busy} onPress={() => { void share(); }} style={styles.button} /> : <InkButton label="Log a session" onPress={() => router.push('/log-session')} style={styles.button} />}
+      <Animated.View entering={SlideInDown.delay(200).duration(420).easing(EASE_OUT)} style={[styles.under, { paddingBottom: foot }]}>
+        <InkButton label="Share your year" loading={busy} onPress={() => { void share(); }} />
         {again ? <TextAction label="Watch again" tone="muted" onPress={again} style={styles.again} /> : null}
       </Animated.View>
     </>
   );
 }
 
-// The words over the photo are white in every theme: the photo is the same in all of them.
-const ON = '#FFFFFF';
-const LIFT = { textShadowColor: 'rgba(0, 0, 0, 0.35)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 8 } as const;
-/** White labels and paper over the photo, dark on light on a dark phone too: a themed sheet would turn them over. */
-const fixed = StyleSheet.create({
-  tag: { height: 32, paddingHorizontal: 13, justifyContent: 'center', borderRadius: 11, backgroundColor: ON, boxShadow: '0px 2px 10px rgba(0, 0, 0, 0.2)' },
-  tagText: { ...font('600'), fontSize: 15, color: '#0F1419', fontVariant: ['tabular-nums'] },
-  note: { borderRadius: corner(22), padding: spacing.xl, paddingBottom: spacing.xxl + spacing.md, backgroundColor: '#FFFEFB', boxShadow: '0px 14px 40px rgba(0, 0, 0, 0.36)' },
-  quote: { ...typography.heading, fontSize: 22, lineHeight: 29, color: '#0F1419' },
-});
 const styleDefinitions = StyleSheet.create({
-  page: { flex: 1, backgroundColor: GROUND, alignItems: 'center', overflow: 'hidden', alignSelf: 'stretch' },
+  page: { flex: 1, alignItems: 'center', overflow: 'hidden', alignSelf: 'stretch' },
   middle: { flex: 1, justifyContent: 'center' },
   column: { flex: 1, overflow: 'hidden' },
-  stage: { flex: 1 },
   dim: { opacity: PRESS_DIM },
-  photo: { position: 'absolute' },
+  ink: { color: colors.text },
   bar: { position: 'absolute', left: spacing.lg, right: spacing.lg, flexDirection: 'row', gap: 4 },
-  segment: { flex: 1, height: 3, borderRadius: 2, backgroundColor: 'rgba(255, 255, 255, 0.32)', overflow: 'hidden' },
-  segmentOn: { height: 3, borderRadius: 2, backgroundColor: ON },
+  segment: { flex: 1, height: 3, borderRadius: 2, backgroundColor: colors.border, overflow: 'hidden' },
+  segmentOn: { height: 3, borderRadius: 2, backgroundColor: colors.text },
   close: { position: 'absolute', right: spacing.sm, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  head: { position: 'absolute', left: spacing.lg, right: 56, height: 80 },
-  headRow: { flex: 1, flexDirection: 'row', alignItems: 'flex-end', gap: 9 },
-  headAlone: { flex: 1, justifyContent: 'flex-end', gap: 2, paddingBottom: 8 },
-  beside: { flex: 1, paddingBottom: 13 },
-  number: { ...typography.display, ...font('600'), ...LIFT, fontSize: 72, lineHeight: 80, letterSpacing: -2.8, color: ON, fontVariant: ['tabular-nums'] },
-  title: { ...typography.title, ...LIFT, color: ON },
-  words: { ...typography.bodyStrong, ...LIFT, fontSize: 17, lineHeight: 21, color: ON },
-  line: { ...typography.body, ...LIFT, lineHeight: 20, color: ON },
-  month: { ...typography.smallStrong, ...LIFT, position: 'absolute', lineHeight: 18, color: ON, fontVariant: ['tabular-nums'] },
-  tagRow: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
-  bestAt: { position: 'absolute', left: 0, right: 0, alignItems: 'center', justifyContent: 'center' },
-  print: { borderRadius: corner(18), backgroundColor: 'rgba(255, 255, 255, 0.14)', boxShadow: '0px 14px 40px rgba(0, 0, 0, 0.36)' },
-  printImage: { ...StyleSheet.absoluteFill, borderRadius: corner(18), overflow: 'hidden' },
-  likes: { position: 'absolute', right: 14, bottom: -16, flexDirection: 'row', alignItems: 'center', gap: 6, height: 38, paddingHorizontal: 14, borderRadius: 19, backgroundColor: '#B4553A', boxShadow: '0px 6px 16px rgba(0, 0, 0, 0.3)' },
-  likesText: { ...font('600'), fontSize: 16, color: ON, fontVariant: ['tabular-nums'] },
-  sheet: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: spacing.xl, paddingHorizontal: spacing.xl, borderTopLeftRadius: corner(26), borderTopRightRadius: corner(26), backgroundColor: colors.bg, boxShadow: '0px -8px 32px rgba(0, 0, 0, 0.2)' },
-  total: { ...typography.display, ...font('600'), fontSize: 52, lineHeight: 58, letterSpacing: -1.8, color: colors.text, fontVariant: ['tabular-nums'] },
-  none: { ...typography.title, color: colors.text },
-  totalLine: { ...typography.body, color: colors.textMuted, marginTop: 4 },
-  button: { marginTop: spacing.xl },
+  head: { position: 'absolute', left: spacing.lg, right: 56, height: HEAD, justifyContent: 'center' },
+  month: { ...typography.display, ...font('600'), fontSize: 34, lineHeight: 40, letterSpacing: -1, color: colors.text },
+  title: { ...typography.title, ...font('600'), fontSize: 24, lineHeight: 30, color: colors.text },
+  line: { ...typography.body, lineHeight: 21, color: colors.textMuted },
+  total: { flexDirection: 'row', alignItems: 'baseline', gap: 9 },
+  number: { ...typography.display, ...font('600'), fontSize: 60, lineHeight: 66, letterSpacing: -2.2, color: colors.text, fontVariant: ['tabular-nums'] },
+  words: { ...typography.heading, flex: 1, color: colors.text },
+  photo: { position: 'absolute', left: 0, top: 0, overflow: 'hidden', backgroundColor: colors.border },
+  front: { zIndex: 2 },
+  label: { position: 'absolute', height: LABEL, alignItems: 'center' },
+  labelText: { ...typography.smallStrong, lineHeight: 18, color: colors.text },
+  labelQuiet: { ...font('400'), color: colors.textMuted },
+  likes: { position: 'absolute', zIndex: 3, width: 80, alignItems: 'flex-end' },
+  likesIn: { flexDirection: 'row', alignItems: 'center', gap: 7, height: 42, paddingHorizontal: 15, borderRadius: 21, backgroundColor: '#B4553A' },
+  likesText: { ...font('600'), fontSize: 17, color: '#FFFFFF', fontVariant: ['tabular-nums'] },
+  people: { position: 'absolute', left: spacing.md, right: spacing.md, flexDirection: 'row', justifyContent: 'center' },
+  person: { flex: 1, maxWidth: 140, alignItems: 'center' },
+  personName: { ...typography.heading, marginTop: spacing.md, color: colors.text },
+  card: { position: 'absolute' },
+  cardIn: { borderRadius: corner(22), overflow: 'hidden', boxShadow: '0px 14px 40px rgba(40, 30, 20, 0.16)' },
+  under: { position: 'absolute', left: spacing.lg, right: spacing.lg, bottom: 0 },
   again: { alignSelf: 'center', marginTop: spacing.sm },
+  empty: { position: 'absolute', left: spacing.xl, right: spacing.xl, top: '36%' },
+  emptyLine: { marginTop: spacing.xs },
+  button: { marginTop: spacing.xl },
   away: { position: 'absolute', left: -10000, top: 0 },
 });

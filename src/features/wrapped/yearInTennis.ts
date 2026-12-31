@@ -19,10 +19,29 @@ export interface YearInTennis {
   longestStreak: number;
   /** The people you played with most, and on how many days: tagged in your posts, in the same hits, or on the same logged sessions. */
   partners: { id: ID; days: number }[];
-  /** Each of those days, first to last ("2026-03-14"). */
-  played: string[];
-  /** The days of the longest streak, first to last. */
-  streak: string[];
+  /** Each month, January first: the days with tennis in them, and the hours on court. */
+  months: { days: number; hours: number }[];
+  /** The photos the year is told with, first to last, twelve at most (picked). */
+  photos: YearPhoto[];
+}
+
+/** One of your own photos (a clip's cover is one too), and the words that stand with it. */
+export interface YearPhoto { post: Post; uri: string; /** 0 to 11. */ month: number; day: string }
+
+const MOST = 12;
+/** With photos in fewer months than this, the best of them all are shown rather than one a month. */
+const MONTHS_ENOUGH = 4;
+
+/** The most-liked photo of each month; from only a few months, the most-liked of them all. In the order they were taken. */
+function picked(posts: Post[]): YearPhoto[] {
+  const all = posts.flatMap((post): YearPhoto[] => {
+    // What was shared to one group only stays there: these go on the picture you share.
+    if (post.groupId) return [];
+    const uri = post.videoUrl || post.kind === 'clip' ? post.thumbnailUrl : post.imageUrl || post.thumbnailUrl;
+    return uri ? [{ post, uri, month: new Date(post.createdAt).getMonth(), day: localDay(post.createdAt) }] : [];
+  }).sort((a, b) => b.post.likedBy.length - a.post.likedBy.length || a.post.createdAt.localeCompare(b.post.createdAt));
+  const best = all.filter((p, i) => all.findIndex((q) => q.month === p.month) === i);
+  return (best.length >= MONTHS_ENOUGH ? best : all.slice(0, MOST)).sort((a, b) => a.post.createdAt.localeCompare(b.post.createdAt));
 }
 
 /**
@@ -47,14 +66,14 @@ export function yearInTennis(me: ID, year: number, data: { sessions: PracticeSes
   const onCourt = sessions.filter((s) => s.kind !== 'fitness');
 
   // The longest run of days in a row with something tennis in it.
-  let streak: string[] = [];
-  let run: string[] = [];
+  let longest = 0;
+  let run = 0;
   let before = '';
   for (const d of days) {
     const prev = new Date(`${d}T12:00:00`);
     prev.setDate(prev.getDate() - 1);
-    run = before === localDay(prev) ? [...run, d] : [d];
-    if (run.length > streak.length) streak = run;
+    run = before === localDay(prev) ? run + 1 : 1;
+    longest = Math.max(longest, run);
     before = d;
   }
 
@@ -99,9 +118,12 @@ export function yearInTennis(me: ID, year: number, data: { sessions: PracticeSes
     matchesPlayed: loggedMatches.length + postedMatches.length,
     matchesWon: record.won + postedMatches.filter((p) => p.match?.won === true).length,
     matchesLost: record.lost + postedMatches.filter((p) => p.match?.won === false).length,
-    longestStreak: streak.length,
-    streak,
-    played: days,
+    longestStreak: longest,
+    months: Array.from({ length: 12 }, (_, m) => {
+      const inMonth = (d: string) => Number(d.slice(5, 7)) - 1 === m;
+      return { days: days.filter(inMonth).length, hours: Math.round(onCourt.filter((x) => inMonth(x.day)).reduce((sum, x) => sum + x.minutes, 0) / 60) };
+    }),
+    photos: picked(posts),
     partners: [...partnerDays].map(([id, on]) => ({ id, days: on.size })).sort((a, b) => b.days - a.days).slice(0, 3),
   };
 }

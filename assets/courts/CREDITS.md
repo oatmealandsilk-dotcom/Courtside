@@ -17,5 +17,3 @@ one turned half way round (a tree stands over its other half), and the middle li
 Hard has its two small players painted out with pieces of the same court.
 `stage/` holds the part of the first three that Schedule a hit and Edit your hit stand on (Dec 30): cut so one court fills it with
 its net in the middle. The two small players on the hard court are painted out, as yours and the open spots stand there.
-
-`ball.webp` is our own drawing (the one in `src/components/tennis/court/Ball.tsx`, as a picture), for Your year in tennis.
