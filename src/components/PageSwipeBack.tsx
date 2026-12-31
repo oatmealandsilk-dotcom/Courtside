@@ -21,6 +21,8 @@ const EDGE = 28;
 const ANYWHERE = 100000;
 /** Let go past this share of the width (or flicked), and the page goes back. */
 const COMMIT_AT = 0.35;
+/** A sideways drag this long is told to `sideways`. */
+const SIDEWAYS = 44;
 /** A flick this fast (points per second) toward the right goes back however short. */
 const FLICK = 450;
 /**
@@ -30,6 +32,9 @@ const FLICK = 450;
  * slide takes the page off with the real page below showing.
  */
 const PULL = 60;
+
+/** 1: the finger went left, on to the next. -1: to the right. `from`: how far from the left edge it went down. */
+export type SidewaysSwipe = (by: 1 | -1, from: number) => void;
 
 interface PageSwipeBackProps {
   children: React.ReactNode;
@@ -48,8 +53,12 @@ interface PageSwipeBackProps {
   edge?: number;
   /** Only a drag that starts this close to the left edge is taken (sign-up's courts and map, which are dragged too). */
   within?: number;
-  /** False: no drag is taken at all, so the page's own (a PanResponder's) never has to share the finger. */
-  enabled?: boolean;
+  /**
+   * The page has sideways drags of its own (sign-up's courts): each one, either way, is told to this with where it began,
+   * and the page neither leans nor goes back by itself. One gesture for both: beside a PanResponder an iPhone let neither
+   * have the finger, and failing this one as the finger went down lost the first swipe on the page after.
+   */
+  sideways?: React.RefObject<SidewaysSwipe | null>;
 }
 
 /**
@@ -77,9 +86,9 @@ interface PageSwipeBackProps {
  * The keyboard goes down as the drag starts. Android keeps its own
  * back gesture: nothing changes there either.
  */
-export function PageSwipeBack({ children, onBack, standDown, onStandDown, own = false, edge = EDGE, within, enabled }: PageSwipeBackProps) {
+export function PageSwipeBack({ children, onBack, standDown, onStandDown, own = false, edge = EDGE, within, sideways }: PageSwipeBackProps) {
   if (!OLD_IOS && !(own && Platform.OS === 'ios')) return <>{children}</>;
-  return <DragBack onBack={onBack} standDown={standDown} onStandDown={onStandDown} edge={edge} within={within} enabled={enabled}>{children}</DragBack>;
+  return <DragBack onBack={onBack} standDown={standDown} onStandDown={onStandDown} edge={edge} within={within} sideways={sideways}>{children}</DragBack>;
 }
 
 /**
@@ -91,7 +100,7 @@ export const pageSwipeStrip = OLD_IOS
   ? { onTouchStart: () => lockPageSwipe(true), onTouchEnd: () => lockPageSwipe(false), onTouchCancel: () => lockPageSwipe(false) }
   : {};
 
-function DragBack({ children, onBack, standDown, onStandDown, edge = EDGE, within = ANYWHERE, enabled = true }: PageSwipeBackProps) {
+function DragBack({ children, onBack, standDown, onStandDown, edge = EDGE, within = ANYWHERE, sideways }: PageSwipeBackProps) {
   const navigation = useNavigation();
   const x = useSharedValue(0);
   const width = useSharedValue(Dimensions.get('window').width);
@@ -100,8 +109,10 @@ function DragBack({ children, onBack, standDown, onStandDown, edge = EDGE, withi
   const reach = useSharedValue(within);
   useEffect(() => { reach.value = within; }, [reach, within]);
   // (Read as a finger goes down. Given to the gesture itself, a page just arrived at still had the last page's.)
-  const off = useSharedValue(!enabled);
-  useEffect(() => { off.value = !enabled; }, [off, enabled]);
+  const across = useSharedValue(!!sideways);
+  useEffect(() => { across.value = !!sideways; }, [across, sideways]);
+  /** This drag is told to `sideways`. */
+  const telling = useSharedValue(false);
   /** Not this page's to take: the system's own edge, or past `within`. */
   const notOurs = useSharedValue(false);
   const leaving = useSharedValue(false);
@@ -113,8 +124,8 @@ function DragBack({ children, onBack, standDown, onStandDown, edge = EDGE, withi
     return subscribePageSwipeLock(() => { locked.value = isPageSwipeLocked(); });
   }, [locked]);
 
-  const latest = useRef({ onBack, onStandDown });
-  latest.current = { onBack, onStandDown };
+  const latest = useRef({ onBack, onStandDown, sideways });
+  latest.current = { onBack, onStandDown, sideways };
   const dragging = useRef(false);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => () => {
@@ -130,6 +141,11 @@ function DragBack({ children, onBack, standDown, onStandDown, edge = EDGE, withi
       Keyboard.dismiss();
     };
     const stoodDown = () => latest.current.onStandDown?.();
+    const told = (by: 0 | 1 | -1, from: number) => {
+      dragging.current = false;
+      setPageDragging(false);
+      if (by) latest.current.sideways?.current?.(by, from);
+    };
     const letGo = (commit: boolean) => {
       dragging.current = false;
       setPageDragging(false);
@@ -147,11 +163,12 @@ function DragBack({ children, onBack, standDown, onStandDown, edge = EDGE, withi
         'worklet';
         if (e.state === State.ACTIVE) return;
         // A second finger before the page has the drag: not a back swipe.
-        if (off.value || e.numberOfTouches > 1) { state.fail(); return; }
+        if (e.numberOfTouches > 1) { state.fail(); return; }
         const t = e.changedTouches[0];
         if (!t) return;
         sx.value = t.absoluteX;
         sy.value = t.absoluteY;
+        telling.value = across.value;
         notOurs.value = t.absoluteX < edge || t.absoluteX > reach.value;
       })
       .onTouchesMove((e, state) => {
@@ -161,6 +178,11 @@ function DragBack({ children, onBack, standDown, onStandDown, edge = EDGE, withi
         if (!t) return;
         const dx = t.absoluteX - sx.value;
         const dy = t.absoluteY - sy.value;
+        if (telling.value) {
+          if (Math.abs(dx) > SLOP && Math.abs(dx) > Math.abs(dy) * 1.4) state.activate();
+          else if (Math.abs(dy) > SLOP) state.fail();
+          return;
+        }
         if (dx > SLOP && dx > Math.abs(dy) * 1.4) {
           if (notOurs.value || leaving.value || locked.value) state.fail();
           else if (stand.value) {
@@ -178,12 +200,18 @@ function DragBack({ children, onBack, standDown, onStandDown, edge = EDGE, withi
       })
       .onUpdate((e) => {
         'worklet';
+        if (telling.value) return;
         // Follows the finger at first, then less and less, never past PULL.
         const t = Math.max(0, e.translationX);
         x.value = PULL * (1 - Math.exp(-t / PULL));
       })
       .onEnd((e, success) => {
         'worklet';
+        if (telling.value) {
+          const far = success && Math.abs(e.translationX) > SIDEWAYS;
+          runOnJS(told)(far ? (e.translationX < 0 ? 1 : -1) : 0, sx.value);
+          return;
+        }
         const travel = Math.max(0, e.translationX);
         const commit = success && (travel > width.value * COMMIT_AT || (e.velocityX > FLICK && travel > 30));
         if (commit) leaving.value = true;
