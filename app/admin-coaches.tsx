@@ -20,6 +20,9 @@ import { colors, font, spacing, typography } from '@/theme';
 import { PRESS_DIM } from '@/theme/press';
 import { corner } from '@/theme/look';
 
+/** Goes with an approval sent without a note: the alert alone never said that a coach turns their own page on (Dec 31). */
+const TURN_ON_NOTE = 'One thing left: turn on your page in your Coach studio so players can find you.';
+
 type Payments = { stripe: boolean; live: boolean; webhook: boolean; feePercent: number } | 'off' | 'failed' | null;
 
 /**
@@ -29,7 +32,7 @@ type Payments = { stripe: boolean; live: boolean; webhook: boolean; feePercent: 
  */
 export default function AdminCoaches() {
   const styles = useThemedStyles(styleDefinitions);
-  const { currentUser, actions } = useApp();
+  const { currentUser, actions, coaches } = useApp();
   const [tab, setTab] = useState<'waiting' | 'decided'>('waiting');
   const [apps, setApps] = useState<CoachApplication[] | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -58,7 +61,7 @@ export default function AdminCoaches() {
     setBusy(app.id);
     setError('');
     try {
-      if (approve) await actions.approveCoachApplication(app.id, note.trim() || undefined);
+      if (approve) await actions.approveCoachApplication(app.id, note.trim() || TURN_ON_NOTE);
       else await actions.rejectCoachApplication(app.id, note.trim() || undefined);
       setNote('');
       setOpenId(null);
@@ -82,6 +85,13 @@ export default function AdminCoaches() {
   const waiting = (apps ?? []).filter((a) => a.status === 'submitted' || a.status === 'in-review');
   const decided = (apps ?? []).filter((a) => a.status === 'approved' || a.status === 'rejected');
   const list = tab === 'waiting' ? waiting : decided;
+  // Admins get every coach page, the ones not turned on included: approving makes a coach, and the coach turns their page on.
+  const notShown = (a: CoachApplication) => a.status === 'approved' && coaches.some((c) => c.userId === a.userId && c.listed === false);
+  const missing = (a: CoachApplication) => {
+    const page = coaches.find((c) => c.userId === a.userId);
+    const ready = !!page?.headline.trim() && !!page?.specialties.length;
+    return ready ? 'They need to open their Coach studio and let players find them.' : 'They need to write their page in their Coach studio, then let players find them.';
+  };
 
   const known = payments && payments !== 'off' && payments !== 'failed' ? payments : null;
 
@@ -120,12 +130,13 @@ export default function AdminCoaches() {
                 <Pressable accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => { setOpenId(expanded ? null : a.id); setNote(''); }} style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.surfaceAlt }]}>
                   <View style={{ flex: 1, gap: 2 }}>
                     <Text style={styles.name}>{a.fullName}</Text>
-                    <Text style={styles.meta}>{[a.utr && `UTR ${a.utr}`, a.ntrp && `NTRP ${a.ntrp}`, `${a.yearsCoaching} ${a.yearsCoaching === 1 ? 'yr' : 'yrs'}`].filter(Boolean).join(' · ')} · {relativeTime(a.createdAt)}{a.status === 'approved' ? ' · Approved' : a.status === 'rejected' ? ' · Declined' : ''}</Text>
+                    <Text style={styles.meta}>{[a.utr && `UTR ${a.utr}`, a.ntrp && `NTRP ${a.ntrp}`, `${a.yearsCoaching} ${a.yearsCoaching === 1 ? 'yr' : 'yrs'}`].filter(Boolean).join(' · ')} · {relativeTime(a.createdAt)}{a.status === 'approved' ? (notShown(a) ? ' · Approved, not on Coaching yet' : ' · Approved') : a.status === 'rejected' ? ' · Declined' : ''}</Text>
                   </View>
                   <FoldChevron open={expanded} />
                 </Pressable>
                 <Collapse open={expanded}>
                   <View style={styles.detail}>
+                    {notShown(a) ? <Detail label="Why players can’t see them yet" value={missing(a)} /> : null}
                     <Detail label="Email" value={a.email} />
                     <Detail label="Phone" value={a.phone} />
                     <Detail label="Certifications" value={a.certifications} />
@@ -142,6 +153,7 @@ export default function AdminCoaches() {
                     {a.status === 'submitted' || a.status === 'in-review' ? (
                       <>
                         <Field label="Note to them (optional)" value={note} onChangeText={setNote} multiline minHeight={60} />
+                        <Text style={styles.meta}>Approving opens their Coach studio. Players see them once they turn their page on there.</Text>
                         <View style={styles.buttons}>
                           <View style={{ flex: 1 }}><Button label="Decline" variant="secondary" onPress={() => confirm({ title: 'Decline this application?', message: `${a.fullName} is told it was declined. This can’t be undone.`, confirmLabel: 'Decline', destructive: true, onConfirm: () => decide(a, false) })} disabled={!!busy} full /></View>
                           <View style={{ flex: 1 }}><Button label="Approve" onPress={() => void decide(a, true)} loading={busy === a.id} disabled={!!busy} full /></View>
