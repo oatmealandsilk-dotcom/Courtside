@@ -244,6 +244,8 @@ export function cardLook(theme: ThemeName): CardLook {
       filled: false,
       border: colors.border,
       rim: null,
+      // Night's corners at half (Dec 30, owner: "Cards could have even less gradient"), as the soft ground's.
+      lift: theme === 'night' ? 0.5 : undefined,
       pillFill: colors.brand,
       pillInk: colors.brandInk,
       lines: withAlpha(colors.text, 0.08),

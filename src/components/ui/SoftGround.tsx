@@ -6,7 +6,7 @@ import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
  * What a big card or a full screen of CourtSide's own is laid on in place of solid deep green (Dec 30, 2026, owner: "Big
  * cards though and stuff need to not be green"; green stays on the small things on it, the numbers and the mark): a little
  * peach low on the left and a little green high on the right, over a near-white. The strengths are the owner's too ("just a
- * little less gradient" than the first try). The same in every theme, as the pictures people share are; `dark` is for a
+ * little less gradient" than the first try, then "Cards could have even less gradient": about half). The same in every theme, as the pictures people share are; `dark` is for a
  * whole screen on a phone in dark mode.
  */
 
@@ -16,8 +16,8 @@ export const SOFT = { base: '#FFFEFB', ink: '#0F1419', words: '#46535F', green: 
 export const SOFT_DARK = { base: '#0F1412', ink: '#F1F4F2', words: '#A6B1AB', green: '#7ED492' } as const;
 
 const GLOWS = {
-  light: { peach: '#D98A5B', peachAt: 0.33, green: '#4F9A6B', greenAt: 0.29 },
-  dark: { peach: '#C98A6A', peachAt: 0.16, green: '#6FB483', greenAt: 0.2 },
+  light: { peach: '#D98A5B', peachAt: 0.17, green: '#4F9A6B', greenAt: 0.15 },
+  dark: { peach: '#C98A6A', peachAt: 0.08, green: '#6FB483', greenAt: 0.1 },
 } as const;
 
 /** From full to nothing on a cosine, so neither glow shows where it stops. */
