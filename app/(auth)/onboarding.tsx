@@ -307,6 +307,8 @@ function OnboardingSteps() {
   const townRoom = windowHeight >= 740 ? 3 : windowHeight >= 640 ? 2 : 1;
   const { places: townPlaces, failed: townPlacesFailed, zoom: townZoom } = useTownPlaces(onePage ? mapTown : null, townRoom, Math.max(60, (windowHeight - (townRoom === 3 ? 460 : 410)) / 2 - 44));
   const openTownTyping = () => {
+    // A second tap meant for your name, as it moves off (nameDone).
+    if (settling()) return;
     townTurn.current += 1;
     townBefore.current = { name: location, at: cityAt };
     setTownFinding(false); setTownProblem(''); setPlacePicked(null);
@@ -328,7 +330,7 @@ function OnboardingSteps() {
   // "Done": the box is left first, which finishes half a town's name (LocationField).
   const doneTownTyping = () => { Keyboard.dismiss(); setCardTown(typedTown.current); setTimeout(() => setTownTyping(false), 200); };
   const findTown = async () => {
-    if (townFinding) return;
+    if (townFinding || settling()) return;
     const turn = (townTurn.current += 1);
     setTownFinding(true); setTownProblem('');
     const found = await townHere((near) => { if (townTurn.current === turn) setTownNear(near); });
