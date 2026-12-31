@@ -405,6 +405,7 @@ function OnboardingSteps() {
     haptics.tap();
     setFoundTouched(true);
     setFoundVia((was) => (was === value ? null : value));
+    if (foundVia === 'friend') void dropFriend();
     if (value === 'friend' && foundVia !== 'friend' && inviter?.canSet) setTimeout(() => friendInput.current?.focus(), 280);
   };
   // "A friend": which one (Dec 30, FriendPick), while who invited them can still be said. Only while that is the answer.
@@ -417,6 +418,13 @@ function OnboardingSteps() {
   const asksFriend = asksFoundVia && asksInviter && foundVia === 'friend' && !!inviter?.canSet;
   // The last one Finish tried to save: let go if they are taken out again before setup is over.
   const friendTried = useRef<string | null>(null);
+  /** Taken out again after a save that got no answer: not saved behind their back as the app next opens. */
+  const dropFriend = async () => {
+    const tried = friendTried.current;
+    if (!tried || !currentUserId) return;
+    friendTried.current = null;
+    if ((await peekTyped(currentUserId)) === tried) await forgetTyped(currentUserId);
+  };
   const meNow = useRef(currentUserId);
   meNow.current = currentUserId;
   /** Saves the friend picked, as "Who invited you?" would. True when setup may go on. */
@@ -429,17 +437,17 @@ function OnboardingSteps() {
       setClaiming(false);
       return !answer?.canSet;
     }
-    const me = currentUserId ?? undefined;
     if (asksFriend && friend && !friendAsked.current) {
       const code = friend.code && friend.code === handleFromText(friendText) ? friend.code : friend.handle;
       friendTried.current = handleFromText(code);
+      const back = backs.current;
       if (await claimCode(code)) return true;
-      // Turned down: said once, and the next Finish goes on without.
-      friendAsked.current = true;
+      // Turned down (or saved, with Follow to see): said once, and the next Finish goes on. Not a quick double tap's second,
+      // nor for an answer to one tried before Back.
+      if (backs.current === back) { friendAsked.current = true; movedAt.current = Date.now(); }
       return false;
     }
-    // Taken out again after a save that got no answer: not saved behind their back as the app next opens.
-    if (me && friendTried.current && (await peekTyped(me).catch(() => null)) === friendTried.current) await forgetTyped(me);
+    if (foundVia !== 'friend' || handleFromText(friendText) !== friendTried.current) await dropFriend();
     if (!asksFriend || !friendText.trim() || friendAsked.current) return true;
     friendAsked.current = true;
     // (A quick double tap's second is let go, or the note would never be read.)
@@ -594,7 +602,7 @@ function OnboardingSteps() {
       setBackhand(kept.backhand);
       setSurface((now) => now ?? kept.surface);
       if (kept.foundTouched) { setFoundTouched(true); setFoundVia(kept.foundVia); }
-      if (kept.friendText) setFriendText(kept.friendText);
+      if (kept.friendText) { setFriendText(kept.friendText); friendTried.current = handleFromText(kept.friendText); }
     }
     setKeptFor(currentUserId);
   }, [onePage, currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1199,9 +1207,9 @@ function OnboardingSteps() {
               <FriendPick
                 inputRef={friendInput}
                 text={friendText}
-                onText={(t) => { setFriendText(t); setFriendNote(undefined); friendAsked.current = false; }}
+                onText={(t) => { setFriendText(t); void dropFriend(); setFriendNote(undefined); friendAsked.current = false; }}
                 picked={friend}
-                onPick={(f) => { setFriend(f); setFriendNote(undefined); friendAsked.current = false; }}
+                onPick={(f) => { setFriend(f); if (!f) void dropFriend(); setFriendNote(undefined); friendAsked.current = false; }}
                 note={friendNote}
                 hint={`Which friend? Type their whole @username.${threeAsks(currentUser) ? ' It lets you skip a step later.' : ''}`}
                 busy={claiming}

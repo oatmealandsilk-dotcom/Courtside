@@ -47,6 +47,8 @@ export function FriendPick({ inputRef, text, onText, picked, onPick, note, hint,
   const [matches, setMatches] = useState<InviteMatch[]>([]);
   const [missed, setMissed] = useState<string | null>(null);
   const asked = useRef(0);
+  // Done on the keyboard asks again after a lookup that failed.
+  const [again, setAgain] = useState(0);
 
   // Asked a moment after typing stops; an older answer never overwrites a newer one.
   useEffect(() => {
@@ -71,7 +73,7 @@ export function FriendPick({ inputRef, text, onText, picked, onPick, note, hint,
       if (!whole.length && code.length >= 3) setMissed('No one with that username. It has to be the whole one.');
     }, 320);
     return () => { clearTimeout(t); asked.current += 1; };
-  }, [text, picked]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [text, picked, again]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const row = (m: InviteMatch, on: boolean) => (
     <Animated.View key={`${m.id}${on ? '-on' : ''}`} entering={on ? undefined : still ? FadeIn : FadeInDown.duration(260).easing(Easing.out(Easing.exp))}>
@@ -108,7 +110,7 @@ export function FriendPick({ inputRef, text, onText, picked, onPick, note, hint,
         spellCheck={false}
         editable={!busy}
         returnKeyType="done"
-        onSubmitEditing={onSubmit}
+        onSubmitEditing={() => { if (missed === UNCHECKED) setAgain((n) => n + 1); onSubmit(); }}
         wrong={!!missed}
       />
       {picked ? row(picked, true) : matches.map((m) => row(m, false))}
