@@ -26,6 +26,7 @@ import { PAGE_WASH, PageWashContext, type PageWashFrame } from './pageWash';
 import { useBarInset, useLiveBarSpace } from '@/features/navigation/barInset';
 // Where each page that names itself was left (see scrollMemory).
 import { scrollMemory } from './scrollMemory';
+import { useBrowserTabName } from '@/lib/browserTabName';
 import { TextScale, colors, oneLine, spacing, typography } from '@/theme';
 import { FloatRowContext, FloatTopContext, TOP_FADE_NOW, TopFadeContext, isFloatVersion, type FloatRow, type FloatTop } from '@/features/topBar/topFade';
 import { TopFade } from '@/features/topBar/TopFadeLayer';
@@ -81,7 +82,7 @@ const TITLE_ONE_LINE = { whiteSpace: 'nowrap' } as object;
 /** The smallest a browser draws a tab's title to fit: about the size of the bar's own names. */
 const TITLE_SQUEEZE_MIN = 0.35;
 let backPressedAt = 0;
-const backOnce = (onBack: () => void) => () => {
+export const backOnce = (onBack: () => void) => () => {
   const now = Date.now();
   if (now - backPressedAt < BACK_TWICE_MS) return;
   backPressedAt = now;
@@ -310,6 +311,8 @@ const ScreenBody = React.memo(function ScreenBody({
   const barInset = useBarInset();
   // On a computer the live session's bar floats at the page's foot (LiveBar): its room, kept as the tab bar's is on a phone.
   const liveRoom = useLiveBarSpace();
+  // The website: the browser's tab is named after the page (a page with a way back; the four tabs are named by the shell).
+  useBrowserTabName(onBack ? title : undefined);
   const styles = useThemedStyles(styleDefinitions);
   const insets = useSafeAreaInsets();
   // While a sideways page swipe is under way, this scroller stands down.
@@ -340,7 +343,7 @@ const ScreenBody = React.memo(function ScreenBody({
   // buttons on the right staying on the title's line in round glass, over a thin frost that slides in behind the clock.
   // The page's room under the top (fadeH) and its start are exactly the faded top's.
   const float = fade && isFloatVersion(TOP_FADE_NOW);
-  const [fadeH, setFadeH] = useState(() => insets.top + (fadeRow ? 113 : subtitle ? 92 : 70));
+  const [fadeH, setFadeH] = useState(() => insets.top + (fadeRow ? 113 : subtitle ? 92 : slimRowHold ? 74 : 70));
   const [topH, setTopH] = useState(() => insets.top + (topBelow ? 113 : subtitle ? 92 : 70));
   const [titleBox, setTitleBox] = useState<{ w: number; h: number } | null>(null);
   const [rightW, setRightW] = useState(ROUND);
@@ -366,6 +369,17 @@ const ScreenBody = React.memo(function ScreenBody({
   const floatPageY = floatY ?? floatOwnY;
   const floatUnder = rowMid + ROUND / 2;
   const floatCtx = React.useMemo<FloatTop | null>(() => (float && !floatY ? { y: floatOwnY, under: floatUnder, room: fadeH } : null), [float, floatY, floatOwnY, floatUnder, fadeH]);
+  // In a browser the top is measured before it is first painted: its height is only guessed above, and onLayout answers a
+  // frame late, so the page under it moved as it opened (by 4 where the buttons make the row taller than the title).
+  const topEl = useRef<unknown>(null);
+  const titleBoxEl = useRef<unknown>(null);
+  useLayoutEffect(() => {
+    if (Platform.OS !== 'web' || !fade) return;
+    const h = Math.round((topEl.current as HTMLElement | null)?.offsetHeight ?? 0);
+    if (h > 0) setFadeH(h);
+    const t = titleBoxEl.current as HTMLElement | null;
+    if (t && t.offsetHeight > 0) setTitleBox((was) => was ?? { w: t.offsetWidth, h: t.offsetHeight });
+  }, [fade]);
   // The page's own height. A short page must still be able to scroll past the
   // pull strip, or it rests on the strip and its disc shows for good.
   const [viewH, setViewH] = useState(0);
@@ -785,6 +799,8 @@ const ScreenBody = React.memo(function ScreenBody({
   const titleText = (
     <Text
       ref={titleEl}
+      // Read out as the page's heading, on a phone and in a browser: the first thing a screen reader looks for on a page.
+      accessibilityRole="header"
       // A browser this narrow (a phone at 200% zoom, under ~260 CSS px) has no way to shrink the title to one line, and
       // broke "Community" mid-word: the title steps down there, and a step further under 200. Wider windows unchanged.
       style={[compactTitle || !isPhone ? styles.titleCompact : styles.title, titleSmall ? styles.titleCapped : null, titleTight ? styles.titleCompact : null,
@@ -935,13 +951,13 @@ const ScreenBody = React.memo(function ScreenBody({
     <>
       {/* The title, its line under it (Profile's @handle) and the room of a row of the page's own (fadeRow): part of the
           page, so it takes no touch; a screen reader still reads the title. */}
-      <Reanimated.View testID="float-title" pointerEvents="none" style={[styles.slimLayer, floatTitleMove]} onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== fadeH) setFadeH(h); }}>
+      <Reanimated.View ref={topEl as never} testID="float-title" pointerEvents="none" style={[styles.slimLayer, floatTitleMove]} onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== fadeH) setFadeH(h); }}>
         <View style={{ paddingTop: insets.top }}>
           <View style={[styles.header, headerBelow !== undefined ? { paddingBottom: headerBelow } : null]}>
             {/* At the row's top, not the middle of a row held taller than it (slimRowHold): the buttons are centred on the
                 title from there (rowMid), and on a 320 wide phone its smaller title sat 7 lower than them. */}
             <View style={[styles.headerText, styles.headerTextTop]}>
-              <View style={styles.slimTitle} onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; setTitleBox((was) => (was && was.w === w && was.h === h ? was : { w, h })); }}>{titleText}</View>
+              <View ref={titleBoxEl as never} style={styles.slimTitle} onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; setTitleBox((was) => (was && was.w === w && was.h === h ? was : { w, h })); }}>{titleText}</View>
               {subtitle ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.subtitle}>{subtitle}</Text> : null}
             </View>
             {/* Where the buttons are (they float over this, in their rounds), so a long title keeps clear of them; and
@@ -976,6 +992,16 @@ const ScreenBody = React.memo(function ScreenBody({
     ),
     !scroll || fill,
   );
+
+  // The browser's pull: the disc in the gap it opens. Under a title row that stands above the page it is drawn with the
+  // page, so it starts below the title and never turns beside it; under a floating top it is laid over everything.
+  const webDisc = onRefresh && Platform.OS === 'web' ? (
+    <Reanimated.View pointerEvents="none" style={[styles.webRefresh, underBar, slim ? { top: topH + 10 } : fade ? { top: fadeH + 10 } : null, webDiscStyle]}>
+      {/* REFRESH_LOOK 'new': a plain small spinner in the ring's place (a browser has no pull of its own). */}
+      {WEB_PLAIN_PULL ? (webPullOpen ? <ActivityIndicator size="small" color={colors.textFaint} /> : null)
+        : discIn ? <PullDisc gap={gap} disc={disc} line={WEB_PULL_LINE} /> : null}
+    </Reanimated.View>
+  ) : null;
 
   return (
     <KeyboardScrollContext.Provider value={scroll ? reveal : null}>
@@ -1060,6 +1086,7 @@ const ScreenBody = React.memo(function ScreenBody({
             {discIn ? <PullDisc gap={gap} disc={disc} line={PULL_LINE} /> : null}
           </Reanimated.View>
         ) : null}
+        {slim || fade ? null : webDisc}
         {updatedNote}
         {scrollEdge && !slim && !fade ? <ScrollEdge y={scrollY} top={strip} style={styles.edge} /> : null}
         </View>
@@ -1074,7 +1101,7 @@ const ScreenBody = React.memo(function ScreenBody({
       {slimLayer}
       {floatLayer}
       {fade && !float ? (
-        <View pointerEvents="box-none" style={styles.slimLayer} onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== fadeH) setFadeH(h); }}>
+        <View ref={topEl as never} pointerEvents="box-none" style={styles.slimLayer} onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== fadeH) setFadeH(h); }}>
           <TopFade status={insets.top} top={fadeH} />
           <View pointerEvents="box-none" style={{ paddingTop: insets.top }}>
             {headerWrapper ? headerWrapper(header) : header}
@@ -1082,13 +1109,7 @@ const ScreenBody = React.memo(function ScreenBody({
           </View>
         </View>
       ) : null}
-      {onRefresh && Platform.OS === 'web' ? (
-        <Reanimated.View pointerEvents="none" style={[styles.webRefresh, underBar, slim ? { top: topH + 10 } : fade ? { top: fadeH + 10 } : null, webDiscStyle]}>
-          {/* REFRESH_LOOK 'new': a plain small spinner in the ring's place (a browser has no pull of its own). */}
-          {WEB_PLAIN_PULL ? (webPullOpen ? <ActivityIndicator size="small" color={colors.textFaint} /> : null)
-            : discIn ? <PullDisc gap={gap} disc={disc} line={WEB_PULL_LINE} /> : null}
-        </Reanimated.View>
-      ) : null}
+      {slim || fade ? webDisc : null}
     </KeyboardAvoidingView>
     </FloatTopContext.Provider>
     </TopFadeContext.Provider>

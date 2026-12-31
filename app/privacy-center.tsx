@@ -25,7 +25,7 @@ import { COURT_DETECT_ON } from '@/features/places/courtDetect';
 // reload or a shared link of this page brought the policy up instead (sweep Dec 15, round 2).
 export default function PrivacyCentre() {
   const styles = useThemedStyles(styleDefinitions);
-  const { currentUser, users, blockedIds, mutedIds, actions, mapLive, mapVisibility, teenMap, prefs, contactsFindableLive, cityBoardsVisible, cityBoards, autoLogSharing } = useApp();
+  const { currentUser, users, blockedIds, mutedIds, restComing, actions, mapLive, mapVisibility, teenMap, prefs, contactsFindableLive, cityBoardsVisible, cityBoards, autoLogSharing } = useApp();
   // City boards (migration 196), admins first, once the database has the switch. Your sessions count for your city
   // either way; off, nobody sees your name or clips there. A teen too (migration 197; owner, Oct 28: "Ok it shows
   // mutual"): a teen is named only to friends who follow each other with them, never to anyone else, and can say no.
@@ -35,8 +35,9 @@ export default function PrivacyCentre() {
   const receipts = currentUser?.readReceiptsEnabled !== false;
   const boardsOn = cityBoardsVisible !== false;
   // Counted as their pages list them: the players this device has loaded (a count of 3 opened a list of 2, sweep Dec 15).
-  const blockedCount = blockedIds.filter((id) => users.some((u) => u.id === id)).length;
-  const mutedCount = mutedIds.filter((id) => users.some((u) => u.id === id)).length;
+  // (While most of the players are still on their way, `restComing`, everyone on the list counts: "None" was not true then.)
+  const blockedCount = restComing ? blockedIds.length : blockedIds.filter((id) => users.some((u) => u.id === id)).length;
+  const mutedCount = restComing ? mutedIds.length : mutedIds.filter((id) => users.some((u) => u.id === id)).length;
   // The whole row is the switch, as in Settings: a press anywhere along it flips it, and the switch drawn in it only
   // shows it (tapping the words did nothing, sweep Dec 15).
   // Dec 22 polish: Settings' own row (app/settings.tsx), so the page it opens reads as part of it: the icon in a
@@ -76,7 +77,7 @@ export default function PrivacyCentre() {
   return (
     <Screen title="Privacy center" compactTitle onBack={() => goBack()}>
       {/* A visitor (a public page) has no account for these to change. */}
-      {currentUser ? <Text style={[styles.sectionTitle, styles.firstTitle]}>Your controls</Text> : null}
+      {currentUser ? <Text accessibilityRole="header" style={[styles.sectionTitle, styles.firstTitle]}>Your controls</Text> : null}
       {currentUser ? <View style={styles.card}>
         <View style={styles.row}>
           {lead('lock-closed-outline')}
@@ -127,7 +128,7 @@ export default function PrivacyCentre() {
       </View> : null}
 
       {/* Flyby (migration 130): what "I'm playing here" leaves behind, said plainly. */}
-      <Text style={[styles.sectionTitle, !currentUser && styles.firstTitle]}>Courts</Text>
+      <Text accessibilityRole="header" style={[styles.sectionTitle, !currentUser && styles.firstTitle]}>Courts</Text>
       <View style={styles.card}>
         <View style={styles.row}>
           {/* A paragraph, not a switch: its icon sits level with the first line rather than halfway down the words. */}

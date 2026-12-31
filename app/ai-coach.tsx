@@ -18,8 +18,10 @@ const AI_SECTIONS: ('ask' | 'plan')[] = ['ask', 'plan'];
 import { TipComposer } from '@/components/TipComposer';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { askAiCoach, fetchAiPlan, type AiCoachReply, type CoachOption } from '@/data/api';
+import { upcoming } from '@/components/tennis/PlayerCard';
 import { generatePlan } from '@/features/aiCoach/planGenerator';
-import { keepWeek, keptWeek, keptWeekNow } from '@/features/aiCoach/weekCache';
+import { keepWeek, keptWeek, keptWeekNow, thisMonday } from '@/features/aiCoach/weekCache';
+import { useToday } from '@/components/tennis/month/useDays';
 import { useAiCoachLive, useAiCoachOn } from '@/features/aiCoach/switch';
 import { useAiCoachConsent } from '@/features/aiCoach/consent';
 import { usePaidBooking } from '@/features/coaching/bookings';
@@ -40,6 +42,7 @@ import { forced } from '@/features/noBoxes/demoForce';
 import { useAiTodayLook } from '@/features/inspo/aitoday';
 import { AiToday, todayRows } from '@/features/inspo/CoachToday';
 import { withWebReach } from '@/components/WebHitSlop';
+import { cutWords } from '@/lib/cutWords';
 
 /** No boxes (features/noBoxes): the consent as a plain page of words at the left (same words), Agree one ink button. */
 const PLAIN = noBoxes(37);
@@ -110,11 +113,13 @@ function gameLine(p: PlayerProfile) {
  * none was (setup starts with none picked, Dec 15): word for word as before for anyone who picked one.
  */
 function profileLines(p: PlayerProfile) {
+  // The soonest still to come, as the Tournaments page has it.
+  const next = upcoming({ profile: p })[0];
   return [
-    `Rating: ${p.skillSystem} ${p.rating}. ${gameLine(p)} Fitness: ${p.fitnessLevel ?? 'not given'}. ${p.sessionsPerWeek !== undefined ? `${p.sessionsPerWeek} sessions a week` : 'Sessions a week not given'}, ${yearsLine(p)}.`,
+    `Rating: ${p.rating > 0 ? `${p.skillSystem} ${p.rating}` : 'not given'}. ${gameLine(p)} Fitness: ${p.fitnessLevel ?? 'not given'}. ${p.sessionsPerWeek !== undefined ? `${p.sessionsPerWeek} sessions a week` : 'Sessions a week not given'}, ${yearsLine(p)}.`,
     `Goals: ${p.goals.map((g) => g.label).join('; ') || 'none set'}.`,
     `Injury and schedule notes: ${p.constraints.filter((c) => c.active).map((c) => `${c.kind}: ${c.label}`).join('; ') || 'none'}.`,
-    p.tournaments[0] ? `Next tournament: ${p.tournaments[0].name} on ${formatDate(p.tournaments[0].startsAt)}.` : 'No tournament scheduled.',
+    next ? `Next tournament: ${next.name} on ${formatDate(next.startsAt)}.` : 'No tournament scheduled.',
   ];
 }
 
@@ -271,7 +276,7 @@ function Train() {
   const styles = useThemedStyles(styleDefinitions);
   const live = useAiCoachLive();
   const { fontScale } = useWindowDimensions();
-  const { currentUser, healthHistory, integrations, coaches, users, actions } = useApp();
+  const { currentUser, healthHistory, integrations, coaches, users, blockedIds, blockedMeIds, actions } = useApp();
   // Prices are only given to the coach where paid booking is open; otherwise it suggests coaches without one.
   const paidBooking = usePaidBooking();
   // A morning reminder opens straight onto that day of the plan.
@@ -304,9 +309,12 @@ function Train() {
   const whoopOn = integrations.some((i) => i.provider === 'whoop' && i.connected);
   const about = currentUser ? aboutYou(currentUser.profile, signal, whoopOn) : '';
   const planHash = currentUser ? planKey(currentUser.profile, signal) : '';
-  const standIn = useMemo(() => (currentUser ? generatePlan({ profile: currentUser.profile, health: shared }) : null), [currentUser, shared]);
+  // The page left open into a new week goes on to that week's plan: the day is looked at again at midnight and on coming back.
+  useToday();
+  const week = thisMonday();
+  const standIn = useMemo(() => (currentUser ? generatePlan({ profile: currentUser.profile, health: shared }) : null), [currentUser, shared, week]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The week the coach wrote: asked for once per profile, kept by the server for the week.
+  // The week the coach wrote: asked for once per profile and week, kept by the server for the week.
   // Asked again only when planKey changes, not every time a wearable number moves; the
   // request still carries today's numbers for when a week does get written.
   // The last week it wrote is kept on this phone (weekCache): the page opens on it at once, and the server is still
@@ -334,7 +342,7 @@ function Train() {
       }
     });
     return () => { on = false; asked.current = ''; };
-  }, [live, planHash]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [live, planHash, week]); // eslint-disable-line react-hooks/exhaustive-deps
   const plan = written ?? standIn;
   // The jump to the day (dayJump, above), once the page is there to scroll: opened cold from a link (?day=), the page
   // first draws its loading wheel, with no scroller, and the one try came and went before the week was in (Dec 15 sweep).
@@ -379,9 +387,10 @@ function Train() {
     }
   };
 
-  // Coaches the AI may suggest when a person would help more: real ones only.
+  // Coaches the AI may suggest when a person would help more: real ones the Coaching tab would show you, never your own
+  // page. A service is only needed where it can be booked.
   const options: CoachOption[] = coaches
-    .filter((c) => UUID.test(c.id) && c.services.length)
+    .filter((c) => UUID.test(c.id) && c.listed !== false && c.userId !== currentUser?.id && !blockedIds.includes(c.userId) && !blockedMeIds.includes(c.userId) && (!paidBooking || c.services.length))
     .map((c) => ({ id: c.id, name: users.find((u) => u.id === c.userId)?.name ?? 'Coach', specialties: c.specialties, fromCents: paidBooking ? Math.min(...c.services.map((s) => s.priceCents)) : 0 }));
 
   if (!currentUser || !plan) {
@@ -467,7 +476,7 @@ function Train() {
                   hitSlop={8}
                   style={styles.report}
                   onPress={() => confirmReport('answer', () => {
-                    afterReport(actions.reportUser('ai-coach', `ai-reply:${m.body.slice(0, 180)}`));
+                    afterReport(actions.reportUser('ai-coach', `ai-reply:${cutWords(m.body, 180)}`));
                   })}
                 >
                   {withWebReach(<Text style={styles.reportText}>Report</Text>, 8)}
@@ -519,7 +528,7 @@ function Train() {
                 hitSlop={8}
                 style={styles.report}
                 onPress={() => confirmReport('week', () => {
-                  afterReport(actions.reportUser('ai-coach', `ai-plan:${plan.headline.slice(0, 180)}`));
+                  afterReport(actions.reportUser('ai-coach', `ai-plan:${cutWords(plan.headline, 180)}`));
                 })}
               >
                 {withWebReach(<Text style={styles.reportText}>Report</Text>, 8)}
@@ -610,7 +619,7 @@ function Train() {
                 <Text style={styles.remindTitle}>Morning reminder</Text>
                 <Text style={styles.remindBody}>Today’s session at 8am on training days.</Text>
               </View>
-              <Toggle value={remind} onChange={(v) => { void toggleRemind(v); }} accessibilityLabel="Morning reminder with today’s session" />
+              <Toggle value={remind} haptic onChange={(v) => { void toggleRemind(v); }} accessibilityLabel="Morning reminder with today’s session" />
             </View>
           ) : null}
         </>
@@ -653,10 +662,10 @@ function Stat({ label, value, hint, tint }: { label: string; value: string; hint
 /** The coach's suggestion to take this to a person, with the way to them. */
 function Handoff({ coachId, line }: { coachId: string; line: string }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { coaches, users } = useApp();
+  const { coaches, users, blockedIds } = useApp();
   const coach = coaches.find((c) => c.id === coachId);
   const user = users.find((u) => u.id === coach?.userId);
-  if (!coach) return null;
+  if (!coach || blockedIds.includes(coach.userId)) return null;
   return (
     <Press accessibilityRole="link" onPress={() => router.push(`/coach/${coach.id}`)} style={styles.handoff}>
       <Avatar name={user?.name ?? 'Coach'} seed={user?.avatarSeed ?? coach.id} uri={user?.avatarUrl} size={36} />

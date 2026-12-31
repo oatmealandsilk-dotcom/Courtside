@@ -1,3 +1,4 @@
+import { HoldFace } from '@/components/HoldFace';
 import { PRESS_DIM } from '@/theme/press';
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -31,6 +32,7 @@ import { tagsNotInCaption } from '@/features/feed/tags';
 import { TextScale } from '@/theme/textScale';
 import { OfficialCheck } from '@/components/OfficialCheck';
 import { shownName } from '@/features/people/shownName';
+import { cutWords } from '@/lib/cutWords';
 
 /*
  * Every word over a clip or an Instant follows one set of rules, the ones
@@ -211,9 +213,9 @@ function Who({ author, onAuthor, newHere = false, place = '', court }: { author:
     <>
       <View style={styles.who}>
         {/* The face opens the profile too; the handle beside it is the one a screen reader hears. */}
-        <Pressable accessible={false} importantForAccessibility="no" onPress={onAuthor} hitSlop={6} style={({ pressed }) => [styles.avatarRing, pressed && styles.pressed]}>
+        <HoldFace nested importantForAccessibility="no" onPress={onAuthor} hitSlop={6} style={styles.avatarRing}>
           <Avatar name={author.name} seed={author.avatarSeed} uri={author.avatarUrl} size={32} />
-        </Pressable>
+        </HoldFace>
         <View style={styles.whoWords}>
           <Pressable accessibilityRole="link" accessibilityLabel={`${author.name}${newHere ? ', new to CourtSide' : ''}${streakWords(streak)}, open profile`} onPress={onAuthor} style={({ pressed }) => [styles.nameRow, pressed && styles.pressed]} hitSlop={NAME_SLOP}>
             <Text style={styles.handle} numberOfLines={1} maxFontSizeMultiplier={MAX_GROW}>{shownName(author)}</Text><OfficialCheck userId={author.id} size={13} onMedia style={styles.flame} />
@@ -292,7 +294,7 @@ export function FoldedWords({ text, onPress, hint = 'Opens the comments, with th
     const at = settled ? cut!.lo : Math.min(text.length, Math.round(text.length * 0.55));
     // End on a whole word when one is close, and never on a comma, a dash or a full stop right before the "…" ("shoulder.…" read as four dots).
     const space = text.lastIndexOf(' ', at);
-    return text.slice(0, space > at - 14 && space > 0 ? space : at).trimEnd().replace(/[\s,;:.–—-]+$/u, '');
+    return cutWords(text, space > at - 14 && space > 0 ? space : at).trimEnd().replace(/[\s,;:.–—-]+$/u, '');
   }, [folds, settled, cut, text]);
   const more = <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.more} onPress={onPress && !touring ? press : undefined}>{MORE_TAIL}</Text>;
   return (
@@ -329,7 +331,7 @@ export function FoldedWords({ text, onPress, hint = 'Opens the comments, with th
               });
             }}
           >
-            {text.slice(0, cut.trial).trimEnd()}<Text style={styles.more}>{MORE_TAIL}</Text>
+            {cutWords(text, cut.trial).trimEnd()}<Text style={styles.more}>{MORE_TAIL}</Text>
           </Text>
         ) : null}
       </View>

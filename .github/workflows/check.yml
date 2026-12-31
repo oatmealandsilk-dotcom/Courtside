@@ -50,6 +50,13 @@ jobs:
       - name: Notifications check
         run: npm run where-check
 
+      # The website's kept copy (scripts/kept-copy-check.mjs): someone who has
+      # been before opens it from their own device, never half an old and half a
+      # new version, and it can be taken back. A made-up site, no browser, a
+      # second or two.
+      - name: Kept copy check
+        run: npm run kept-copy-check
+
   # The auto-tester (scripts/smoke.mjs): builds the web app in demo mode (no
   # database), opens it in Chrome at a phone's width and clicks through the
   # main screens: sign-in, each tab, a post and its comments, a chat,

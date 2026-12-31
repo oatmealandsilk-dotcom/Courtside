@@ -12,13 +12,15 @@ import { Avatar, Button, EmptyState, Field, Screen } from '@/components/ui';
 import { Fold } from '@/components/ui/Fold';
 import { HeightGlide } from '@/components/ui/HeightGlide';
 import { FaceLink } from '@/components/FaceLink';
-import type { ID, TakedownKind, TakedownReason } from '@/data/types';
+import type { ID, MediaCrop, TakedownKind, TakedownReason } from '@/data/types';
 import { isCarousel, photosOf } from '@/features/compose/carousel';
 import { KIND_WORD, TAKEDOWN_REASONS, asKind, noticeFor } from '@/features/moderation/reasons';
 import { confirm } from '@/lib/confirm';
-import { goBack } from '@/lib/goBack';
+import { tileCropLayer } from '@/lib/crop';
+import { goBack, useStillInFront } from '@/lib/goBack';
 import { useApp } from '@/store/AppContext';
 import { colors, radius, spacing, typography } from '@/theme';
+import { cutWords } from '@/lib/cutWords';
 
 /** The longest note an admin can leave with "Something else" (the database keeps 200 characters). */
 const NOTE_MAX = 200;
@@ -59,11 +61,12 @@ export default function TakeDown() {
   const [busy, setBusy] = useState(false);
   // Marked down here the moment it is sent, so "already taken down" waits until this page's own try is over.
   const [sent, setSent] = useState(false);
+  const inFront = useStillInFront();
 
   // What is being taken down, as far as this phone holds it: who posted it, a few words, a picture.
-  const item = useMemo((): { held?: boolean; authorId?: ID; words?: string; picture?: string; photos?: string[]; clip?: boolean; down: boolean } => {
+  const item = useMemo((): { held?: boolean; authorId?: ID; words?: string; picture?: string; crop?: MediaCrop; photos?: string[]; clip?: boolean; down: boolean } => {
     switch (kind) {
-      case 'post': { const p = posts.find((x) => x.id === id); return p ? { held: true, authorId: p.authorId, words: p.body, picture: p.thumbnailUrl ?? p.imageUrl, photos: isCarousel(p) ? photosOf(p) : undefined, clip: p.kind === 'clip', down: !!p.removed } : { down: false }; }
+      case 'post': { const p = posts.find((x) => x.id === id); return p ? { held: true, authorId: p.authorId, words: p.body, picture: p.thumbnailUrl ?? p.imageUrl, crop: p.crop, photos: isCarousel(p) ? photosOf(p) : undefined, clip: p.kind === 'clip', down: !!p.removed } : { down: false }; }
       case 'hit': { const st = stories.find((x) => x.id === id); return st ? { held: true, authorId: st.authorId, words: st.caption, picture: st.thumbnailUrl ?? st.imageUrl, down: !!st.removed } : { down: false }; }
       case 'comment': case 'hit-comment': { const c = comments.find((x) => x.id === id); return c ? { held: true, authorId: c.authorId, words: c.body, picture: c.imageUrl, down: !!c.removed } : { down: false }; }
       case 'question': { const q = questions.find((x) => x.id === id); return q ? { held: true, authorId: q.authorId, words: q.title, down: !!q.removed } : { down: false }; }
@@ -101,7 +104,8 @@ export default function TakeDown() {
     });
     setBusy(false);
     // The action says how it went in its own toast ("Taken down · Undo", or why not); this page just closes on yes.
-    if (result === 'done') goBack();
+    // (Left while it was going: the page you went to stays, sweep Dec 29.)
+    if (result === 'done' && inFront()) goBack();
     else setSent(false);
   };
   // The page has said what happens; the question only names who hears what.
@@ -128,7 +132,7 @@ export default function TakeDown() {
           {/* A carousel: every photo, not just the cover, before anyone decides. */}
           <CarouselPhotoRow uris={item.photos} />
         </View>
-        {item.picture ? <TileCover uri={item.picture} style={styles.thumb} accessibilityIgnoresInvertColors /> : null}
+        {item.picture ? <View style={styles.thumb}><TileCover uri={item.picture} style={tileCropLayer(item, 44 / 55)} accessibilityIgnoresInvertColors /></View> : null}
       </View>
 
       {item.down && !sent ? (
@@ -138,7 +142,7 @@ export default function TakeDown() {
         </View>
       ) : (
         <>
-          <Text style={styles.heading}>Which rule does it break?</Text>
+          <Text accessibilityRole="header" style={styles.heading}>Which rule does it break?</Text>
           <View style={styles.list} accessibilityRole="radiogroup">
             {TAKEDOWN_REASONS.map((r) => {
               const on = reason === r.code;
@@ -168,7 +172,7 @@ export default function TakeDown() {
               <Field
                 label="A note for the admins (optional)"
                 value={note}
-                onChangeText={(t) => setNote(t.slice(0, NOTE_MAX))}
+                onChangeText={(t) => setNote(cutWords(t, NOTE_MAX))}
                 placeholder="What it breaks, in a few words"
                 multiline
                 minHeight={72}
@@ -201,7 +205,7 @@ export default function TakeDown() {
 const styleDefinitions = StyleSheet.create({
   target: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: radius.lg, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, marginBottom: spacing.lg },
   noFace: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceAlt },
-  thumb: { width: 44, height: 55, borderRadius: radius.sm, backgroundColor: colors.surfaceAlt },
+  thumb: { width: 44, height: 55, borderRadius: radius.sm, overflow: 'hidden', backgroundColor: colors.surfaceAlt },
   kind: { ...typography.smallStrong, color: colors.textMuted },
   words: { ...typography.body, color: colors.text },
   heading: { ...typography.heading, color: colors.text, marginBottom: spacing.sm },

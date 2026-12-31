@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -16,7 +16,7 @@ import { AdminRewardPicks, pickKey } from '@/features/invite/AdminRewardPicks';
 import type { RewardPick } from '@/data/types';
 import * as demoApi from '@/data/api';
 import { confirm } from '@/lib/confirm';
-import { goBack } from '@/lib/goBack';
+import { goBack, useBrowserBack } from '@/lib/goBack';
 import { useAndroidBack } from '@/lib/androidBack';
 import * as haptics from '@/lib/haptics';
 import { isSupabaseConfigured } from '@/lib/supabase';
@@ -97,14 +97,19 @@ export default function AdminInvites() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [open, setOpen] = useState<InviteSummaryRow | null>(null);
+  // Whose people are open now, for an answer that comes in after they were left.
+  const openNow = useRef<string | null>(null);
+  openNow.current = open?.id ?? null;
   const [people, setPeople] = useState<InviteeRow[] | null>(null);
   // What didn't come, if anything: said with Try again, never as "No invites yet" or "Nobody here".
   const [failed, setFailed] = useState<'list' | 'people' | null>(null);
   // Reward picks by affiliate (migration 244); empty before it runs.
   const [picks, setPicks] = useState<Record<string, RewardPick[]>>({});
   const [sending, setSending] = useState<string | null>(null);
-  // Android's Back: from one person's people back to the list, as the page's back does.
-  useAndroidBack(() => { if (!open) return false; setOpen(null); setPeople(null); return true; });
+  // Android's Back, and the browser's: from one person's people back to the list, as the page's back does.
+  const stepBack = () => { if (!open) return false; setOpen(null); setPeople(null); return true; };
+  useAndroidBack(stepBack);
+  useBrowserBack(stepBack);
 
   const load = useCallback(async () => {
     setError('');
@@ -128,7 +133,12 @@ export default function AdminInvites() {
     setPeople(null);
     setFailed(null);
     if (!isSupabaseConfigured) { setPeople(demoInviteeRows(row.id)); return; }
-    try { setPeople(await remote.fetchInvitees(row.id)); } catch { setFailed('people'); }
+    try {
+      const got = await remote.fetchInvitees(row.id);
+      if (openNow.current === row.id) setPeople(got);
+    } catch {
+      if (openNow.current === row.id) setFailed('people');
+    }
   }, []);
 
   if (!currentUser?.isAdmin) {
@@ -170,7 +180,8 @@ export default function AdminInvites() {
           haptics.commit();
           showToast({ title: `${dollars(total)} to @${row.handle} recorded`, icon: 'checkmark-circle-outline' });
         } catch (e) {
-          setError(e instanceof Error ? e.message : 'That didn’t save. Try again.');
+          // A toast, seen however far down the row is: the line at the top is cleared as the list loads again.
+          showToast({ title: 'Not marked paid', body: e instanceof Error ? e.message : 'Try again.', icon: 'alert-circle-outline', long: true });
         } finally {
           setBusy(null);
           if (isSupabaseConfigured) await load();
@@ -187,7 +198,7 @@ export default function AdminInvites() {
       setSending(pickKey(pick));
       setError('');
       try {
-        const sent = isSupabaseConfigured ? await remote.markRewardPickSent(pick.affiliateId, pick.tier) : await demoApi.markRewardPickSent(pick.affiliateId, pick.tier);
+        const sent = isSupabaseConfigured ? await remote.markRewardPickSent(pick) : await demoApi.markRewardPickSent(pick);
         setPicks((was) => ({ ...was, [sent.affiliateId]: (was[sent.affiliateId] ?? []).map((p) => (p.tier === sent.tier ? sent : p)) }));
         haptics.commit();
         showToast({ title: `Marked sent to @${row.handle}`, icon: 'checkmark-circle-outline' });
@@ -393,7 +404,9 @@ export default function AdminInvites() {
         </>
       )}
 
-      {/* The rules, a paragraph each, each led by what it is about. */}
+      {/* The rules, a paragraph each, each led by what it is about. With the list, not before it: drawn under the wheel
+          they filled the page and were then thrown off it as the list landed. */}
+      {rows === null ? null : <>
       <DottedRule />
       <View style={styles.rules}>
         <Text style={styles.section}>How pay works</Text>
@@ -414,6 +427,7 @@ export default function AdminInvites() {
           Everyone else who has invited people is listed with counts only.
         </Text>
       </View>
+      </>}
     </Screen>
   );
 }
@@ -462,7 +476,7 @@ const styleDefinitions = StyleSheet.create({
   flag: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', marginTop: 2 },
   flagText: { ...typography.smallStrong, color: colors.warning },
   // One width whichever it says, so nothing beside it moves.
-  copy: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minWidth: 104, gap: 4, minHeight: buttonShape.smallHeight, paddingHorizontal: 12, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.surfaceAlt },
+  copy: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minWidth: 104, gap: 4, minHeight: buttonShape.smallHeight, paddingHorizontal: 12, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt },
   copyText: { ...typography.smallStrong, color: colors.text },
   numbers: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: spacing.lg, rowGap: spacing.sm, paddingLeft: AVATAR + spacing.md },
   num: { gap: 0 },

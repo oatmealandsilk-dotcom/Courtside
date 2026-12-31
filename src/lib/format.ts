@@ -1,3 +1,5 @@
+import { firstCharacter } from '@/lib/cutWords';
+
 /**
  * Dates and times in words, from formatters made once and kept: a Date's
  * toLocaleDateString and toLocaleTimeString, given options, make a new
@@ -21,6 +23,19 @@ export const tightClock = (words: string): string => words.replace(/[\s\u202f\u0
 
 /** The clock times inside a sentence the server wrote ("today at 7:00 AM · Alder Park"), the app's way: "today at 7:00am · Alder Park". Nothing else in it changes. */
 export const tightTimes = (words: string): string => words.replace(/(\d{1,2}:\d{2})[\s\u202f\u00a0]?([AP])M\b/g, (_, t: string, m: string) => `${t}${m.toLowerCase()}m`);
+
+/**
+ * "today" or "tomorrow" in a hit's words as they were kept (hit_when, "tomorrow at 9:00 AM · Alder Park"), named by its
+ * day once read on another day than it was written: "Tuesday at 9:00 AM · Alder Park". Nothing else in it changes.
+ */
+export function dayThen(words: string, writtenAt: string, now: Date = new Date()): string {
+  const d = new Date(writtenAt);
+  if (d.toDateString() === now.toDateString()) return words;
+  return words.replace(/\b(today|tomorrow)(?= at \d| anytime)/, (day) => {
+    const on = new Date(d.getFullYear(), d.getMonth(), d.getDate() + (day === 'tomorrow' ? 1 : 0));
+    return on.toLocaleDateString('en-US', { weekday: 'long' });
+  });
+}
 
 export const CLOCK_TIME: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' };
 const keptFormats = new Map<Intl.DateTimeFormatOptions, Intl.DateTimeFormat>();
@@ -121,17 +136,26 @@ export function chatStampParts(iso: string, now: Date = new Date()): { day: stri
 
 export function compactNumber(value: number): string {
   if (value < 1000) return String(value);
-  if (value < 1_000_000) return `${(value / 1000).toFixed(value < 10_000 ? 1 : 0)}k`;
+  // By what it rounds to: 9,950 is "10k", never "10.0k", and 999,500 is "1.0m", never "1000k".
+  if (value < 999_500) return `${(value / 1000).toFixed(value < 9_950 ? 1 : 0)}k`;
   return `${(value / 1_000_000).toFixed(1)}m`;
 }
 
-export function initials(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? '')
-    .join('');
+/**
+ * The letters in place of a photo, by the share card's rule (profile-card/card.ts): the first of the first two words, the
+ * marks between and round them skipped, so "Ben (coach)" is BC and "#1 Player" 1P, never a bracket or half a flag (sweep
+ * Dec 29). A name of nothing but emoji or marks shows its first emoji, whole, or else its first mark. Hawaii's mark and its
+ * like count as letters to a computer, never here: ʻIolani Hitters is IH (it was "ʻH", sweep Dec 30).
+ */
+export function initials(name: string, most = 2): string {
+  const words = name.normalize('NFC').replace(/[\u02b9-\u02bf]/g, '').match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]*/gu) ?? [];
+  return words.length ? words.slice(0, most).map((word) => Array.from(word)[0]).join('').toUpperCase() : firstSign(name);
+}
+
+/** For a name with no letter in it: its first emoji, whole, or else its first mark. */
+export function firstSign(name: string): string {
+  const at = name.search(/[^\p{P}\p{Z}\p{C}\p{M}\p{Sm}\p{Sc}\p{Sk}\s]/u);
+  return firstCharacter(at < 0 ? name.trim() : name.slice(at));
 }
 
 export function money(cents: number): string {
@@ -171,7 +195,8 @@ export function formatDate(iso: string): string {
 export function timeLeft(expiresIso: string, now: Date = new Date()): string {
   const diff = new Date(expiresIso).getTime() - now.getTime();
   if (diff <= 60_000) return 'ending';
-  if (diff < 3_600_000) return `${Math.ceil(diff / 60_000)}m left`;
+  const minutes = Math.ceil(diff / 60_000);
+  if (minutes < 60) return `${minutes}m left`;
   return `${Math.ceil(diff / 3_600_000)}h left`;
 }
 

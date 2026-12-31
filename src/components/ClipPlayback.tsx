@@ -1,6 +1,6 @@
 import React, { useCallback, useContext, useEffect, useRef, useState, memo } from 'react';
 import { useSoundMuted } from '@/features/feed/sound';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { Press } from '@/components/Press';
 import * as haptics from '@/lib/haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -17,7 +17,7 @@ import { noteReelClipReady } from '@/features/feed/reelHandOver';
 import { moveInSwallowsTap } from '@/features/motion/moveIn';
 import { CourtSpinner } from './CourtSpinner';
 import { TOP_SHADE } from './ReelCaption';
-import { cropLayer } from '@/lib/crop';
+import { cropLayer, cropped, inWideBox, WIDE_SHAPE, wideBoxIn } from '@/lib/crop';
 import type { MediaCrop } from '@/data/types';
 import { colors, font } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -138,6 +138,9 @@ function ClipPlaybackInner({ uri, poster, active: wanted, onDeck = false, preloa
   // Under the Feed's top row the disc steps down out of its band (features/feed/topBand).
   const drop = useContext(TopBandContext);
   const styles = useThemedStyles(styleDefinitions);
+  const [upright, setUpright] = useState(false);
+  const [page, setPage] = useState<{ w: number; h: number } | null>(null);
+  const { width: screenW, height: screenH } = useWindowDimensions();
   const [paused, setPaused] = useState(false);
   const onPausedRef = useRef(onPaused);
   onPausedRef.current = onPaused;
@@ -273,6 +276,15 @@ function ClipPlaybackInner({ uri, poster, active: wanted, onDeck = false, preloa
     pending.current = setTimeout(() => { pending.current = null; if (broke.current) tryAgain(); else togglePause(); }, onDoubleTap ? 280 : 0);
   };
 
+  // Landscape: a wide video whole, with black around. An upright one given the wide frame (or one zoomed in the editor) shows
+  // only what that frame kept, as everywhere else it is drawn. Its cover says which it is: a phone can report a wide recording
+  // as an upright one (MediaPostPage's onSize).
+  const boxed = letterbox && inWideBox(upright ? 0.5 : 0, crop);
+  const wideFit = !letterbox ? fit : boxed ? 'cover' as const : 'contain' as const;
+  // A cropped clip is laid out by the shape of the place it fills (lib/crop's clipIn): the screen's until that is measured.
+  const measure = (e: LayoutChangeEvent) => { const { width: w, height: h } = e.nativeEvent.layout; setPage((was) => (was && was.w === w && was.h === h ? was : { w, h })); };
+  const shape = page && page.w > 0 && page.h > 0 ? page.w / page.h : screenW / screenH;
+
   // Pages either side stay mounted so their first frame is ready to go.
   if (!active && !preload) return <View style={StyleSheet.absoluteFill} />;
   // The clip's cover, over the player and under everything else (the caption, the buttons, the
@@ -281,18 +293,18 @@ function ClipPlaybackInner({ uri, poster, active: wanted, onDeck = false, preloa
   // it is already on the phone. Inside the crop, so it sits exactly where the picture will.
   const posterLayer = (!ready || failed) && poster ? (
     <Animated.View key="poster" exiting={POSTER_OUT} pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <ExpoImage accessibilityIgnoresInvertColors source={{ uri: poster }} style={StyleSheet.absoluteFill} contentFit={letterbox ? 'contain' : fit} cachePolicy="memory-disk" />
+      <ExpoImage accessibilityIgnoresInvertColors source={{ uri: poster }} style={StyleSheet.absoluteFill} contentFit={wideFit} cachePolicy="memory-disk" onLoad={letterbox ? (e) => { if (e.source.height > e.source.width) setUpright(true); } : undefined} />
     </Animated.View>
   ) : null;
   return (
-    <View style={StyleSheet.absoluteFill}>
+    <View style={StyleSheet.absoluteFill} onLayout={!letterbox && cropped(crop) ? measure : undefined}>
       {letterbox ? (
-        <View style={styles.wideFrame}><View style={cropLayer(crop)}>
-          <ClipVideo key={attempt} uri={uri} poster={poster} active={active} muted={muted || silent || !active} paused={paused} fit="contain" trimStart={trimStart} trimEnd={trimEnd} speed={(speed ?? 1) * (fast ? 2 : 1)} volume={volume} onProgress={onProgress} onReady={setReady} onGone={gone} onFailed={cannotPlay} held={held} surfaceType={surfaceType} />
+        <View style={styles.wideFrame} onLayout={measure}><View style={boxed && page ? wideBoxIn(page) : StyleSheet.absoluteFill}><View style={cropLayer(crop, boxed && page ? WIDE_SHAPE : undefined)}>
+          <ClipVideo key={attempt} uri={uri} poster={poster} active={active} muted={muted || silent || !active} paused={paused} fit={wideFit} trimStart={trimStart} trimEnd={trimEnd} speed={(speed ?? 1) * (fast ? 2 : 1)} volume={volume} onProgress={onProgress} onReady={setReady} onGone={gone} onFailed={cannotPlay} held={held} surfaceType={surfaceType} />
           {posterLayer}
-        </View></View>
+        </View></View></View>
       ) : (
-        <View style={cropLayer(crop)}>
+        <View style={cropLayer(crop, shape)}>
           <ClipVideo key={attempt} uri={uri} poster={poster} active={active} muted={muted || silent || !active} paused={paused} fit={fit} trimStart={trimStart} trimEnd={trimEnd} speed={(speed ?? 1) * (fast ? 2 : 1)} volume={volume} onProgress={onProgress} onReady={setReady} onGone={gone} onFailed={cannotPlay} held={held} surfaceType={surfaceType} />
           {posterLayer}
         </View>

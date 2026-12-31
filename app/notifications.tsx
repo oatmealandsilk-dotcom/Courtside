@@ -1,35 +1,40 @@
 import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { LESS_AI, LESS_AI_ROUND2 } from '@/theme/look';
 import Animated, { Easing, FadeOut, LayoutAnimationConfig, LinearTransition } from 'react-native-reanimated';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type TextStyle } from 'react-native';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, AppState, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type TextStyle } from 'react-native';
 import { show as showToast } from '@/lib/toast';
 import { requestSection } from '@/features/navigation/swipeOrder';
 import { goToTab } from '@/features/navigation/startTab';
-import { goBack } from '@/lib/goBack';
+import { goBack, useStillInFront } from '@/lib/goBack';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Press } from '@/components/Press';
-import { Avatar, EmptyState, Screen } from '@/components/ui';
+import { Avatar, Button, EmptyState, Screen } from '@/components/ui';
+import { reduceMotionNow } from '@/lib/useReducedMotion';
 import { FaceLink } from '@/components/FaceLink';
 import { FollowPill } from '@/components/FollowPill';
 import { TileCover } from '@/components/TileCover';
 import { BrandMark } from '@/components/BrandMark';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { duration, relativeTime, tightTimes } from '@/lib/format';
+import { dayThen, duration, relativeTime, tightTimes } from '@/lib/format';
 import { fromWho, shortDay } from '@/features/activity/format';
 import { allTennis, foundBursts, foundLine, foundTitle } from '@/features/activity/found';
 import { tagState, yourResult } from '@/features/activity/sessionTags';
+import { FIRST_NOTES } from '@/data/remote';
 import { AppStateLater, useApp } from '@/store/AppContext';
 import { useIsFocused } from '@/lib/useIsFocused';
 import { confirmUnfollow } from '@/lib/confirm';
-import type { DetectedActivity, Notification, NotificationKind, Post, PostKind, User } from '@/data/types';
+import { tileCropLayer } from '@/lib/crop';
+import type { DetectedActivity, MediaCrop, Notification, NotificationKind, Post, PostKind, User } from '@/data/types';
 import { isTennisActivity } from '@/features/activity/workouts';
 import { isOwnAutoPostOf, seenByLine, shownTo, unsureWaiting } from '@/features/activity/autoLogSharing';
 import { fitbitTipAfterYes } from '@/features/activity/watchTip';
 import { useTrackerHelp } from '@/features/activity/trackerHelp';
 import { TextScale, colors, radius, spacing, surfaceColorFor, typography, buttonShape } from '@/theme';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
+import { useToday } from '@/components/tennis/month/useDays';
+import { localDay } from '@/features/practice/stats';
 import Svg, { Line, Rect } from 'react-native-svg';
 import { HitGlyph } from '@/components/HitGlyph';
 import { isSupabaseConfigured } from '@/lib/supabase';
@@ -41,11 +46,14 @@ import { FRIENDS_LINE } from '@/features/invite/friendsWords';
 import { reasonFromLabel } from '@/features/moderation/reasons';
 import { openRules } from '@/features/moderation/RemovedNote';
 import { useInstantsOn, withoutInstantRows } from '@/features/stories/instantsSwitch';
+import { lastWords } from '@/features/notifications/lastWord';
 import { useArrived } from '@/lib/useArrived';
+import { useGoes } from '@/lib/useGoes';
+import { useStillLoading } from '@/lib/useStillLoading';
 import { toastForJoin } from '@/features/groups/GroupInvitesSection';
 import { goTo } from '@/features/notifications/goTo';
 import { held } from '@/features/notifications/held';
-import { isInstantUp, popUp, whereRow } from '@/features/notifications/whereTo';
+import { isCommentLike, isInstantUp, popUp, whereRow, type Facts } from '@/features/notifications/whereTo';
 import { GroupTile } from '@/features/groups/GroupTile';
 import { INVITE_LINE, isSpecial, specialRank } from '@/features/notifications/special';
 import { SpecialTint } from '@/components/SpecialTint';
@@ -191,6 +199,8 @@ interface Group {
   createdAt: string;
   preview?: string;
   unread: boolean;
+  /** Likes on a comment of yours, not on the post (or Instant) it is under. */
+  onComment?: boolean;
   /**
    * More than three workouts found in one go (a watch or a strap catching
    * up): one row for them all, "4 workouts found. Tap to log.", opening
@@ -229,14 +239,18 @@ function reviewAsk(preview: string | undefined): { who: string; thing: string } 
   return m ? { who: m[1], thing: m[2] } : { who: 'Someone', thing: 'post' };
 }
 
+/** The kinds whose words hold a hit's day and time. */
+const SAYS_WHEN: NotificationKind[] = ['hit-called-off', 'hit-left', 'hit-changed', 'hit-match', 'hit-invite', 'court-activity', 'map-new-hit'];
 /**
  * The server says when a hit is the way a sentence does ("today at 8:00 AM ·
  * Alder Park", hit_when), for the phone alert, where it follows the verb. On
- * its own line under the verb here, it starts with a capital.
+ * its own line under the verb here, it starts with a capital. "today" and
+ * "tomorrow" are as of `at`, when it was said.
  */
-function hitWords(kind: NotificationKind, preview: string | undefined): string | undefined {
-  if (!preview || (kind !== 'hit-called-off' && kind !== 'hit-left' && kind !== 'hit-changed')) return preview;
-  return tightTimes(preview.charAt(0).toUpperCase() + preview.slice(1));
+function hitWords(kind: NotificationKind, preview: string | undefined, at: string): string | undefined {
+  if (!preview || !SAYS_WHEN.includes(kind)) return preview;
+  const words = dayThen(preview, at);
+  return tightTimes(words.charAt(0).toUpperCase() + words.slice(1));
 }
 
 /** Which heading a row sits under: new ones first, then by how long ago. */
@@ -256,6 +270,9 @@ const SECTIONS = ['New', 'Today', 'This week', 'This month', 'Earlier'];
 const CREW_FACES = 4;
 /** Rows drawn with the page, a screenful and a half; the rest once it has slid in (see useArrived). */
 const FIRST_ROWS = 18;
+/** Of those, the ones in the page's first go on the website (useGoes; a phone, which slides the whole page in, opens with the screen full), and the least room a row can take, for how many fill the screen. */
+const ROWS_AT_ONCE = 3;
+const SHORTEST_ROW = 64;
 
 /**
  * The server writes a session's length the long way ("1 hr 24 min · from
@@ -360,15 +377,45 @@ const fitStyles = StyleSheet.create({
  */
 export default function Notifications() {
   const focused = useIsFocused();
-  return <AppStateLater hidden={!focused}>{BODY}</AppStateLater>;
+  return (
+    <>
+      <SeenWhileOpen on={focused} />
+      <AppStateLater hidden={!focused}>{BODY}</AppStateLater>
+    </>
+  );
 }
 const BODY = <NotificationsBody />;
+
+/** A new row this long on the open page has been seen. */
+const SEEN_MS = 1500;
+
+/**
+ * A row that comes in while the page is open (a like as you read it, or one from while you were in another app) is seen on
+ * it, like those that were there as it opened: read after a moment, its tint kept until you leave (newWhileOpen). It used
+ * to stay unread, the bell with it, until the page was opened again (sweep Dec 29). Never while another page covers this
+ * one, or the app or its browser tab is away. A part of its own, so no row is drawn again for it.
+ */
+function SeenWhileOpen({ on }: { on: boolean }) {
+  const { notifications, currentUserId, actions } = useApp();
+  const unread = notifications.reduce((n, row) => n + (!row.read && row.userId === currentUserId ? 1 : 0), 0);
+  const [here, setHere] = useState(() => AppState.currentState !== 'background');
+  useEffect(() => {
+    const heard = AppState.addEventListener('change', (state) => setHere(state === 'active'));
+    return () => heard.remove();
+  }, []);
+  useEffect(() => {
+    if (!on || !here || !unread) return undefined;
+    const t = setTimeout(() => actions.markNotificationsRead(), SEEN_MS);
+    return () => clearTimeout(t);
+  }, [on, here, unread, actions]);
+  return null;
+}
 
 function NotificationsBody() {
   const styles = useThemedStyles(styleDefinitions);
   // Join, Accept and Log it at the right of the alert, with a small x (features/inspo/alerts; 'off' is today).
   const onRow = useAlertsLook();
-  const { notifications, users, posts, stories, hitRequests, conversations, questions, currentUserId, currentUser, followRequests, followingIds, followedCourts, sessionTags, detectedActivities, feedGroups, feedGroupsOn, feedGroupInvites, actions, blockedIds, sessions, autoLogSharing } = useApp();
+  const { notifications, users, posts, stories, comments, hitRequests, conversations, questions, currentUserId, currentUser, followRequests, followingIds, followedCourts, sessionTags, detectedActivities, feedGroups, feedGroupsOn, feedGroupInvites, actions, blockedIds, sessions, autoLogSharing, ready } = useApp();
   // Tracker sessions the server logged for you (migration 185), by the tracker session's id.
   const autoLogged = useMemo(() => new Set(sessions.filter((x) => x.autoLogged && x.activityId).map((x) => x.activityId!)), [sessions]);
   // Held back by the server until you choose (Post.autoHeld, migration 193), by the tracker session's id.
@@ -489,6 +536,9 @@ function NotificationsBody() {
       goTo(`/people?ids=${encodeURIComponent(group.actorIds.join(','))}&title=${encodeURIComponent('Friends playing')}`);
       return;
     }
+    // A comment of yours under a post the app doesn't hold: whose post it is came with its picture.
+    const facts: Facts = held();
+    const by = group.onComment && !facts.posts?.some((p) => p.id === group.targetId) ? thumbs[group.targetId]?.by : undefined;
     goTo(whereRow({
       kind: group.kind,
       targetId: group.targetId,
@@ -497,7 +547,7 @@ function NotificationsBody() {
       preview: group.preview,
       createdAt: group.createdAt,
       found: group.found?.activityIds,
-    }, held()));
+    }, by ? { ...facts, posts: [...(facts.posts ?? []), { id: group.targetId, authorId: by, body: '' }] } : facts));
   };
   // A tag of you, for an alert about one: what it was, from your side, and whether you have answered.
   const tagFor = (group: Group) => (group.kind === 'session-tag' ? sessionTags.find((t) => t.taggedId === currentUserId && t.sessionId === group.targetId) : undefined);
@@ -541,12 +591,14 @@ function NotificationsBody() {
     await holdGlide();
     const tag = sessionTags.find((t) => t.id === tagId);
     try {
-      await actions.respondSessionTag(tagId, accept);
+      const asked = actions.respondSessionTag(tagId, accept);
+      // Its row has its answer already (the action shows it at once): the next one can be tapped while this is sent.
+      setAnswering(null);
+      await asked;
       showToast(accept ? { title: 'Tag accepted', body: 'It’s in your sessions too.', icon: 'checkmark-circle-outline', href: tag ? popUp.tagAccepted(tag, true) : popUp.sessionsLogged() } : { title: 'Tag declined', body: 'Your name stays off their posts.', icon: 'close-circle-outline' });
     } catch (e) {
       showToast({ title: 'That didn’t go through', body: e instanceof Error ? e.message : undefined, icon: 'alert-circle-outline' });
     }
-    setAnswering(null);
     releaseGlide();
   };
   // Join / Not now on an invite to a group, while it is still open (migration 181).
@@ -556,8 +608,11 @@ function NotificationsBody() {
     if (answeringInvite) return;
     setAnsweringInvite({ id: groupId, accept });
     await holdGlide();
-    const out = await actions.answerFeedGroupInvite(groupId, accept);
-    setAnsweringInvite(null);
+    const sent = actions.answerFeedGroupInvite(groupId, accept);
+    // Not now is done on the tap; only Join waits for the server's word.
+    if (!accept) setAnsweringInvite(null);
+    const out = await sent;
+    if (accept) setAnsweringInvite(null);
     releaseGlide();
     if (out.ok) toastForJoin(out.outcome, name, groupId);
     else showToast({ title: out.error, icon: out.word === 'group_limit' ? 'people-outline' : 'alert-circle-outline', long: out.word === 'group_limit' });
@@ -625,6 +680,9 @@ function NotificationsBody() {
     if (group.kind === 'session-tag') return `tagged you in a ${group.preview === 'match' ? 'match' : 'practice'}`;
     // "Mira invited you to Silver Lake sunrise" (the name is the row's preview).
     if (group.kind === 'group-invite') return group.preview ? `invited you to ${group.preview}` : VERB['group-invite'];
+    // Up to hit is for one day, the row's own: once that is over (on your clock) they were, no longer "today" (sweep Dec 29).
+    if (group.kind === 'map-friend-hit' && localDay(new Date(group.createdAt)) !== today) return 'was up for a hit';
+    if (group.kind === 'map-new-player' && localDay(new Date(group.createdAt)) !== today) return 'is new to CourtSide';
     // "Robert is playing at Rowena Courts", "Robert and Sam are playing at …" (the court is the row's preview).
     if (group.kind === 'friend-court') return `${group.actorIds.length > 1 ? 'are' : 'is'} playing at ${group.preview ?? 'a court'}`;
     // A workout you have since logged (the tap opens the post for it), hidden or gone: no longer "Tap to log it".
@@ -644,12 +702,15 @@ function NotificationsBody() {
       const thread = questions.find((q) => q.id === group.targetId);
       if (thread && thread.authorId !== currentUserId) return 'replied to your reply';
     }
+    if (group.onComment) return 'liked your comment';
     // A kind this build does not know yet (a newer server) still reads as a sentence.
     if (group.kind !== 'like' && group.kind !== 'comment' && group.kind !== 'share') return VERB[group.kind] ?? 'updated';
     const act = group.kind === 'like' ? 'liked' : group.kind === 'comment' ? 'commented on' : 'shared';
     if (group.targetKind === 'hit') return `${act} your Instant`;
     if (group.targetKind === 'question') return `${act} your thread`;
     const post = postsById.get(group.targetId);
+    // The post has gone, and nobody can say anymore whether it was yours or a comment of yours on it that was liked.
+    if (group.kind === 'like' && !post && thumbs[group.targetId] === null) return 'liked something of yours';
     const thing = !post ? 'post' : post.kind === 'clip' ? 'clip' : post.videoUrl ? 'video' : post.imageUrl ? 'photo' : 'post';
     return `${act} your ${thing}`;
   };
@@ -657,16 +718,20 @@ function NotificationsBody() {
   // Nothing from someone you blocked: their likes, follows and comments go with them.
   // Nothing about an Instant while Instants are hidden (features/stories/instantsSwitch): the row would open nothing.
   const instantsOn = useInstantsOn();
+  // Someone in for your hit and then out of it: one row, their last word.
   const mine = useMemo(
-    () => withoutInstantRows(notifications.filter((n) => n.userId === currentUserId && !blockedIds.includes(n.actorId)), instantsOn),
+    () => lastWords(withoutInstantRows(notifications.filter((n) => n.userId === currentUserId && !blockedIds.includes(n.actorId)), instantsOn)),
     [notifications, currentUserId, blockedIds, instantsOn],
   );
+  // What the rows say, but not whether they are read: one can go, or change where it stands, with as many of them as before.
+  const rowsSay = useMemo(() => mine.map((n) => `${n.id} ${n.kind} ${n.createdAt} ${n.preview ?? ''}`).join('\n'), [mine]);
 
   // Every row that was new while this page has been open keeps its tint until you leave, however
   // often the rows are put together again (more rows coming in, or your sessions loading after them).
   const newWhileOpen = useRef(new Set<string>());
   // A hit-match Message waits on a server check; a second tap meanwhile must not open the chat twice.
   const openingChat = useRef(false);
+  const inFront = useStillInFront();
   for (const n of mine) if (!n.read) newWhileOpen.current.add(n.id);
   const fresh = (n: Notification) => !n.read || newWhileOpen.current.has(n.id);
 
@@ -684,7 +749,20 @@ function NotificationsBody() {
     return false;
   };
 
+  // The post each row is about, small on the right (asked for below), and who posted it.
+  // null: asked, and the post is gone (deleted, or never there), so the row shows no picture. undefined: it could not be asked.
+  const [thumbs, setThumbs] = useState<Record<string, { thumb?: string; kind: PostKind; crop?: MediaCrop; by?: string } | null | undefined>>({});
+  // A like on a comment of yours is filed the way a like on the post is, only with the comment's words (whereTo's
+  // likedComment). The two were one row, "Cat and 1 other liked your post" over the comment's words (sweep Dec 29).
+  const commentLikes = useMemo(() => {
+    const yours = comments.filter((c) => c.authorId === currentUserId);
+    const postOf = (id: string) => { const post = postsById.get(id); const by = thumbs[id]?.by; return post ? [post] : by ? [{ id, authorId: by, body: '' }] : []; };
+    return new Set(mine.filter((n) => n.kind === 'like' && isCommentLike(n, { currentUserId, posts: n.targetKind === 'post' ? postOf(n.targetId) : [], stories, comments: yours })).map((n) => n.id));
+  }, [mine, comments, stories, postsById, thumbs, currentUserId]);
+  const commentLikeIds = [...commentLikes].join();
+
   // Snapshot on first render so rows do not lose their tint as we mark them read.
+  const today = useToday();
   const groups = useMemo<Group[]>(() => {
     const byTarget = new Map<string, Group>();
     // More than three workouts found in one go: one row for them all (features/activity/found).
@@ -719,10 +797,13 @@ function NotificationsBody() {
       // on one thing fold together, but only within the same day, so a post
       // still getting likes keeps turning up fresh.
       const day = new Date(n.createdAt).toDateString();
+      const onComment = commentLikes.has(n.id);
+      // (An upvote on your reply names the thread it is in: two replies of yours there are told apart by their words too.)
+      const about = `${n.targetKind}:${n.targetId}${onComment || n.kind === 'upvote-reply' ? `:comment:${n.preview ?? ''}` : ''}`;
       const key = n.kind === 'follow' || n.kind === 'follow-request' || n.kind === 'follow-accepted'
         ? `${n.kind}:${n.actorId}`
-        : n.kind === 'like' || n.kind === 'upvote' || n.kind === 'share' || n.kind === 'helpful'
-          ? (fresh(n) ? `${n.kind}-new:${n.targetKind}:${n.targetId}:${day}` : `${n.kind}:${n.targetKind}:${n.targetId}:${day}`)
+        : n.kind === 'like' || n.kind === 'upvote' || n.kind === 'upvote-reply' || n.kind === 'share' || n.kind === 'helpful'
+          ? (fresh(n) ? `${n.kind}-new:${about}:${day}` : `${n.kind}:${about}:${day}`)
           // Friends playing at one court that day: one row, "Robert and Sam are playing at …" (migration 208).
           : n.kind === 'friend-court'
             ? `${n.kind}:${n.targetId}:${day}`
@@ -742,8 +823,9 @@ function NotificationsBody() {
         actorIds: [n.actorId],
         createdAt: n.createdAt,
         // The server's stand-in for an Instant with no caption; the row already says what it was.
-        preview: n.preview === 'your hit' ? undefined : n.kind === 'activity' && n.preview ? shortLength(n.preview) : hitWords(n.kind, n.preview),
+        preview: n.preview === 'your hit' ? undefined : n.kind === 'activity' && n.preview ? shortLength(n.preview) : hitWords(n.kind, n.preview, n.createdAt),
         unread: fresh(n),
+        ...(onComment ? { onComment } : {}),
       });
     }
     // Worked out once here, so a row you answer stays where it is.
@@ -754,35 +836,34 @@ function NotificationsBody() {
       || special(b) - special(a)
       || (waiting ? Number(waiting.has(b.key)) - Number(waiting.has(a.key)) : 0)
       || Date.parse(b.createdAt) - Date.parse(a.createdAt));
-    // Deliberately keyed on length only: re-grouping on every row marked read is
-    // not needed (the tint is kept above either way).
+    // Deliberately keyed on what the rows say only: re-grouping on every row marked read is
+    // not needed (the tint is kept above either way). And on the day: "Today" is yesterday's after midnight. And on which
+    // likes are on comments, known once their posts are here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mine.length, followRequests.length, detectedActivities.length, onRow]);
+  }, [rowsSay, followRequests.length, detectedActivities.length, onRow, today, commentLikeIds]);
 
   // The post each row is about, small on the right the way Instagram's inbox
   // shows it, so "liked your clip" says which clip. Posts the app hasn't
   // loaded (older ones) are asked for once, just their picture.
-  // null: asked, and the post is gone (deleted, or never there), so the row shows no picture.
-  const [thumbs, setThumbs] = useState<Record<string, { thumb?: string; kind: PostKind } | null>>({});
   useEffect(() => {
     const missing = [...new Set(groups.filter((g) => g.targetKind === 'post' && !postsById.has(g.targetId) && !(g.targetId in thumbs)).map((g) => g.targetId))];
     if (!missing.length) return;
     let on = true;
     void actions.loadPostThumbs(missing).then((found) => {
-      if (on) setThumbs((t) => ({ ...t, ...Object.fromEntries(missing.map((id) => [id, found[id] ?? null])) }));
+      if (on) setThumbs((t) => ({ ...t, ...Object.fromEntries(missing.map((id) => [id, found ? found[id] ?? null : undefined])) }));
     });
     return () => { on = false; };
   }, [groups, posts, actions]); // eslint-disable-line react-hooks/exhaustive-deps
-  const thumbFor = (group: Group): { uri?: string; clip: boolean; words: boolean; seed: string; pending?: boolean } | null => {
+  const thumbFor = (group: Group): { uri?: string; clip: boolean; words: boolean; seed: string; pending?: boolean; crop?: MediaCrop } | null => {
     const seed = group.targetId;
     if (group.targetKind === 'post') {
       const p = postsById.get(group.targetId);
-      if (p) return { uri: p.thumbnailUrl ?? p.imageUrl, clip: p.kind === 'clip', words: p.kind === 'note' && !p.imageUrl && !p.videoUrl, seed };
+      if (p) return { uri: p.thumbnailUrl ?? p.imageUrl, clip: p.kind === 'clip', words: p.kind === 'note' && !p.imageUrl && !p.videoUrl, seed, crop: p.crop };
       // Still being asked for: its slot is kept, plain, so the row's words don't rewrap when the picture lands (sweep, Nov 30).
       // (A demo build asks nothing: its answer is always none, so it keeps no slot.)
       if (isSupabaseConfigured && !(group.targetId in thumbs)) return { clip: false, words: false, seed, pending: true };
       const t = thumbs[group.targetId];
-      return t ? { uri: t.thumb, clip: t.kind === 'clip', words: t.kind === 'note' && !t.thumb, seed } : null;
+      return t ? { uri: t.thumb, clip: t.kind === 'clip', words: t.kind === 'note' && !t.thumb, seed, crop: t.crop } : null;
     }
     if (group.targetKind === 'hit') {
       const st = stories.find((x) => x.id === group.targetId);
@@ -793,11 +874,15 @@ function NotificationsBody() {
 
   // Anything that came in since the app last asked shows first (as new), then all of it counts as seen.
   // A slow connection never holds up the badge: after a moment it is all marked seen anyway, and again once the ask lands.
+  // Opened by its address, it does the same again once the account is in (`coming`): before that there is nothing to mark.
+  const coming = useStillLoading();
   useEffect(() => {
+    // Nobody is in yet: asked for now, what comes in a moment later was marked as seen before this page had shown it.
+    if (!ready) return undefined;
     const t = setTimeout(() => actions.markNotificationsRead(), 1500);
     void actions.catchUpNotifications().finally(() => { clearTimeout(t); actions.markNotificationsRead(); });
     return () => clearTimeout(t);
-  }, [actions]);
+  }, [actions, coming, ready]);
 
   // Their real name; their @handle when they have none (Dec 15).
   const nameOf = (id: string) => { const u = usersById.get(id); return u ? shownName(u) : 'Someone'; };
@@ -811,7 +896,22 @@ function NotificationsBody() {
   // Rows whose preview and time no longer fit the preview's lines together (FitsWithTime): their time has its own line.
   const [cutTimes, setCutTimes] = useState<Record<string, boolean>>({});
   const noteTimeFit = (key: string, fits: boolean) => setCutTimes((was) => (!!was[key] === !fits ? was : { ...was, [key]: !fits }));
-  const shownGroups = arrived ? groups : groups.slice(0, FIRST_ROWS);
+  const goes = useGoes();
+  const { height: screenHeight } = useWindowDimensions();
+  const shownGroups = arrived ? groups : groups.slice(0, goes || Platform.OS !== 'web' ? Math.min(FIRST_ROWS, Math.ceil(screenHeight / SHORTEST_ROW)) : ROWS_AT_ONCE);
+  // The app opens with the newest FIRST_NOTES of the month: past those, older ones come a page a tap.
+  const [olderEnded, setOlderEnded] = useState(false);
+  const [olderBusy, setOlderBusy] = useState(false);
+  // (A few of a full page can have gone since, a deleted comment's row, so just short of one still counts.)
+  const olderLeft = !olderEnded && notifications.length >= FIRST_NOTES - 20;
+  const showOlder = async () => {
+    if (olderBusy) return;
+    setOlderBusy(true);
+    const more = await actions.loadOlderNotifications();
+    setOlderBusy(false);
+    if (more === null) showToast({ title: 'Couldn’t load older ones', body: 'Check your connection and try again.', icon: 'cloud-offline-outline' });
+    else if (!more) setOlderEnded(true);
+  };
   // A take-down's or a kept review's reason and thing, from the row's own words.
   const reasonOf = (group: Group) => (group.kind === 'removed' ? removedNotice(group.preview).reason : reviewNotice(group.preview).reason);
   const thingOf = (group: Group) => (group.kind === 'removed' ? removedNotice(group.preview).thing : reviewNotice(group.preview).thing);
@@ -991,6 +1091,7 @@ function NotificationsBody() {
                 </Animated.View>
               ) : null,
               <Animated.View key={group.key} layout={glide ? ROW_GLIDE : undefined} exiting={glide ? ROW_OUT : undefined}>
+              <RowHeight still={!glide}>
               <Pressable
                 accessibilityRole="link"
                 accessibilityLabel={`${who} ${group.kind === 'group-recap' ? preview ?? '' : verb}`}
@@ -1087,7 +1188,8 @@ function NotificationsBody() {
                     <Text maxFontSizeMultiplier={TextScale.BODY} style={onRow ? styles.previewOn : styles.preview} numberOfLines={2}>Thanks for asking. It’s back where it was.</Text>
                   ) : group.kind === 'review-request' || group.kind === 'group-invite' || group.kind === 'friend-court' ? null : plainPreview ? (
                     <>
-                    <Text maxFontSizeMultiplier={TextScale.BODY} style={onRow ? styles.previewOn : styles.preview} numberOfLines={onRow ? 2 : 1}>
+                    {/* A hit's time and court beside a button, on a small phone: two lines, or the time itself was cut ("Tomorrow at 10:…", sweep Dec 30). */}
+                    <Text maxFontSizeMultiplier={TextScale.BODY} style={onRow ? styles.previewOn : styles.preview} numberOfLines={onRow || (narrow && SAYS_WHEN.includes(group.kind)) ? 2 : 1}>
                       {/* The words their own piece, the time after them, so the row's words are found as they are. */}
                       {timeInline ? <><Text>{preview}</Text>{after}</> : preview}
                     </Text>
@@ -1210,7 +1312,7 @@ function NotificationsBody() {
                 ) : photoOn ? (
                   <View style={styles.thumb} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                     {photoOn.thumbnailUrl ?? photoOn.imageUrl ?? photoOn.imageUrls?.[0]
-                      ? <TileCover uri={(photoOn.thumbnailUrl ?? photoOn.imageUrl ?? photoOn.imageUrls?.[0])!} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={120} />
+                      ? <TileCover uri={(photoOn.thumbnailUrl ?? photoOn.imageUrl ?? photoOn.imageUrls?.[0])!} style={tileCropLayer(photoOn, 1)} contentFit="cover" cachePolicy="memory-disk" transition={120} />
                       : <View style={[StyleSheet.absoluteFill, styles.thumbTint, { backgroundColor: surfaceColorFor(photoOn.id) }]}><CourtGlyph size={14} color={colors.brandInk} /></View>}
                     {photoOn.videoUrl ? <View style={styles.thumbPlay}><Ionicons name="play" size={8} color={colors.onMedia} /></View> : null}
                   </View>
@@ -1222,6 +1324,8 @@ function NotificationsBody() {
                     openingChat.current = true;
                     try {
                       const lock = await actions.messageLock(first);
+                      // Gone on to another page meanwhile: no chat opens over it.
+                      if (!inFront()) return;
                       if (lock) { showToast({ title: lock, icon: 'lock-closed-outline', long: true }); return; }
                       goTo(popUp.message(actions.openConversationWith(first)));
                     } finally { openingChat.current = false; }
@@ -1233,7 +1337,7 @@ function NotificationsBody() {
                   <FollowPill small soft={LESS_AI_ROUND2} following={followingIds.includes(first)} userId={first} onPress={() => { const who = users.find((u) => u.id === first); if (who && followingIds.includes(first)) confirmUnfollow(who, () => actions.toggleFollow(first)); else actions.toggleFollow(first); }} name={nameOf(first).split(' ')[0]} />
                 ) : thumb ? (
                   <View style={[styles.thumb, !thumb.uri && !thumb.words && !thumb.pending && { backgroundColor: surfaceColorFor(thumb.seed) }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                    {thumb.uri ? <TileCover uri={thumb.uri} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory-disk" transition={120} />
+                    {thumb.uri ? <TileCover uri={thumb.uri} style={tileCropLayer(thumb, 1)} contentFit="cover" cachePolicy="memory-disk" transition={120} />
                       // A post that is only words: a speech mark where a picture would be.
                       : thumb.words ? <Ionicons name="chatbubble-ellipses-outline" size={18} color={colors.textMuted} />
                       : thumb.pending ? null
@@ -1253,12 +1357,18 @@ function NotificationsBody() {
                     </View>
                   ) : group.unread && !onRow ? <View style={styles.dot} /> : null}
               </Pressable>
+              </RowHeight>
               </Animated.View>,
             ];
           })}
         </View>
         </LayoutAnimationConfig>
       )}
+      {olderLeft && arrived ? (
+        <View style={styles.older}>
+          <Button label="Show older" variant="secondary" size="sm" loading={olderBusy} onPress={() => { void showOlder(); }} />
+        </View>
+      ) : null}
     </Screen>
   );
 }
@@ -1283,6 +1393,29 @@ function CourtTile() {
 /** A row changing place glides there; one that goes fades out. */
 const ROW_GLIDE = LinearTransition.duration(240).easing(Easing.bezier(0.25, 0.8, 0.25, 1));
 const ROW_OUT = FadeOut.duration(180);
+
+/**
+ * A row that gets shorter once answered (its buttons go, its words take fewer lines) glides to its new height. In a
+ * browser ROW_GLIDE stretches a box that changes size, words and face and all; here the height itself glides, so the
+ * words stay as they are and the rows below come up with it. `still`: the page is on its way in, and a row takes its
+ * height at once. On a phone the row is as it was.
+ */
+function RowHeight({ still, children }: { still: boolean; children: React.ReactNode }) {
+  const box = useRef<View>(null);
+  const was = useRef(0);
+  // Before the row's own ROW_GLIDE and the rows below look at where they are: they find nothing moved yet.
+  useLayoutEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const el = box.current as unknown as HTMLElement | null;
+    const tall = (el?.firstElementChild as HTMLElement | null)?.offsetHeight ?? 0;
+    const from = was.current;
+    if (!el || tall === from) return;
+    was.current = tall;
+    if (still || !from || !tall || reduceMotionNow()) return;
+    el.animate([{ height: `${from}px`, overflow: 'hidden' }, { height: `${tall}px`, overflow: 'hidden' }], { duration: 240, easing: 'cubic-bezier(0.25, 0.8, 0.25, 1)' });
+  });
+  return Platform.OS === 'web' ? <View ref={box}>{children}</View> : <>{children}</>;
+}
 
 /** Accept, Decline, Message and Chat are 31pt pills: the finger gets 44pt of room above and below them. */
 const PILL_SLOP = { top: 7, bottom: 7, left: 4, right: 4 };
@@ -1366,8 +1499,9 @@ const styleDefinitions = StyleSheet.create({
   // The week's sentence ends in its time, a size down.
   timeAfterOn: { ...typography.small, color: colors.textMuted },
   sideOn: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  yesOn: { minWidth: 56, minHeight: 32, paddingHorizontal: spacing.md, alignItems: 'center', justifyContent: 'center', borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt },
-  yesOnText: { ...typography.bodyStrong, color: colors.text },
+  yesOn: { minWidth: 56, minHeight: buttonShape.smallHeight, paddingHorizontal: spacing.md, alignItems: 'center', justifyContent: 'center', borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt },
+  yesOnText: { ...typography.bodyStrong, fontSize: buttonShape.smallLabel, color: colors.text },
+  older: { alignItems: 'center', paddingTop: spacing.lg },
   noOn: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   hidden: { opacity: 0 },
   spinOver: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' },

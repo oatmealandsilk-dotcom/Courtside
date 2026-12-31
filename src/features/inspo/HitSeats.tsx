@@ -1,27 +1,35 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Reanimated, { FadeIn, LayoutAnimationConfig } from 'react-native-reanimated';
 
+import { HoldFace } from '@/components/HoldFace';
 import { Avatar } from '@/components/ui';
+import { catchSecondTap } from '@/components/ConfirmHost';
 import { FaceLink } from '@/components/FaceLink';
 import { PaneFade } from '@/components/PickEase';
 import { CourtMapThumb } from '@/components/map/CourtMapThumb';
+import { MapCreditDot } from '@/components/map/MapCreditDot';
 import { surfaceTint } from '@/components/place/SurfaceTag';
-import type { HitRequest, User } from '@/data/types';
-import { audienceLine, isHitOpen, joinedCount, savedSpots, spotsFor, spotsWords } from '@/features/hits/audience';
+import type { HitRequest, ID, User } from '@/data/types';
+import { HIT_FRIENDS, audienceLine, hitPlayed, invitesOver, isHitOpen, joinedCount, openNowWords, savedSpots, spotsFor, spotsWords } from '@/features/hits/audience';
 import { groupBars, groupLine, groupWayIn } from '@/features/hits/groupHit';
 import { canEditHit } from '@/features/hits/editHit';
 import { canLeaveHit, useLeaveHit } from '@/features/hits/useLeaveHit';
 import { FLEXIBLE_COURT, FLEXIBLE_LINE, isFlexibleHit } from '@/features/hits/flexible';
-import { FORMAT_LABEL, hitWhen, levelText } from '@/features/hits/format';
+import { dayMoment } from '@/features/hits/anytime';
+import { hitWhenHere } from '@/features/hits/courtClock';
+import { FORMAT_LABEL, daysAhead, levelText } from '@/features/hits/format';
+import { InvitePlayersPage } from '@/features/hits/InvitePlayers';
 import { RepeatLine } from '@/features/hits/RepeatLine';
 import { confirmCallOff } from '@/features/hits/repeat';
 import { afterReport } from '@/features/moderation/reportThanks';
 import { sameCourt } from '@/features/places/court';
 import { courtSurfaceOf, surfaceAdjective, surfaceKind, surfaceLabel, type SurfaceKind } from '@/features/places/courtSurface';
 import { areaOf } from '@/features/places/search';
+import { shownName } from '@/features/people/shownName';
+import { notKnownAdult } from '@/features/players/age';
 import { openCourt } from '@/features/players/courtLink';
 import { fetchCourts, useLoadedSurface, type Court } from '@/features/players/courts';
 import { isOfficial } from '@/features/players/official';
@@ -47,6 +55,8 @@ const SEAT_W = 84;
 const RING = 64;
 /** A seat taken or freed while you look: its face or ring fades in, instead of being there from one frame to the next. */
 const SEAT_IN = FadeIn.duration(180).easing(EASE_OUT);
+/** Nobody was asked for by name before the list opened. */
+const NOBODY: ID[] = [];
 
 /**
  * An open hit's own page with its seats (features/inspo/seat, Round 1 #6): the same hit, the same rules and the
@@ -61,7 +71,7 @@ const SEAT_IN = FadeIn.duration(180).easing(EASE_OUT);
  */
 export function HitSeats({ hit }: { hit: HitRequest }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { users, currentUserId, currentUser, actions, blockedIds, blockedMeIds, feedGroups } = useApp();
+  const { users, conversations, currentUserId, currentUser, actions, blockedIds, blockedMeIds, feedGroups, feedGroupsAsked, feedGroupsOn } = useApp();
   const [busy, setBusy] = useState(false);
   const author = users.find((u) => u.id === hit.authorId);
   const posterFirst = author?.name.split(' ')[0] ?? 'The poster';
@@ -69,6 +79,8 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
   const joined = hit.joinedIds.filter((id) => !blockedIds.includes(id) && !blockedMeIds.includes(id))
     .map((id) => users.find((u) => u.id === id)).filter((u): u is User => !!u);
   const mine = hit.authorId === currentUserId;
+  // Your own hit's chat, while you are in it: you can leave the chat and the hit stays up.
+  const myChat = mine && !!hit.conversationId && conversations.some((c) => c.id === hit.conversationId);
   const inIt = !!currentUserId && hit.joinedIds.includes(currentUserId);
   const canLeave = canLeaveHit(hit, currentUserId);
   const total = joinedCount(hit);
@@ -80,8 +92,9 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
   // For one group alone (features/hits/groupHit): anyone else gets the way into the group instead of I'm in.
   const onlyGroup = groupLine(hit);
   const barred = groupBars(hit, currentUserId, feedGroups);
-  const wayIn = barred && !full ? groupWayIn(hit) : null;
-  const canJoin = !mine && !inIt && !full && !barred;
+  const played = hitPlayed(hit);
+  const wayIn = barred && !full && !played ? groupWayIn(hit, feedGroupsOn ? feedGroupsAsked : null) : null;
+  const canJoin = !mine && !inIt && !full && !barred && !played;
   const unnamed = Math.max(0, total - joined.length);
   const open = isHitOpen(hit);
   const theirs = !mine && !!currentUserId;
@@ -93,6 +106,8 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
   // What the map knows about the court (how many, lights, surface) and its town, as the court's own page asks.
   const [mapCourt, setMapCourt] = useState<Court | null>(null);
   const [town, setTown] = useState<string | null>(null);
+  // The real map is up in the small picture, so it carries the map's credit.
+  const [realMap, setRealMap] = useState(false);
   const placeId = hit.place.id;
   const lat = spot?.lat;
   const lng = spot?.lng;
@@ -113,7 +128,9 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
 
   const scale = author?.profile.skillSystem;
   const level = levelText(hit, scale === 'NTRP' ? undefined : scale);
-  const line = audienceLine(hit, currentUserId);
+  // Not known to be an adult: your hits reach only friends (features/hits/visible), and their words say so.
+  const forFriends = !!currentUser && notKnownAdult(currentUser);
+  const line = audienceLine(hit, currentUserId, forFriends);
   const invited = mine ? (hit.invitedIds ?? []).map((id) => users.find((u) => u.id === id)).filter((u): u is User => !!u) : [];
   const invitedText = invited.length === 0 ? (hit.includeGroups ? 'Your groups are invited' : null)
     : `${invited.length === 1 ? invited[0].name.split(' ')[0] : invited.length === 2 ? `${invited[0].name.split(' ')[0]} and ${invited[1].name.split(' ')[0]}` : `${invited[0].name.split(' ')[0]} and ${invited.length - 1} more`} invited${hit.includeGroups ? ', and your groups' : ''}`;
@@ -125,6 +142,8 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
     learned('join-hit');
     haptics.tap();
     setBusy(true);
+    // Open chat takes this button's place at once: a double tap's second is let go.
+    catchSecondTap();
     const result = await actions.joinHit(hit.id);
     setBusy(false);
     if (result.error) {
@@ -138,6 +157,52 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
   const cantMakeIt = useLeaveHit(hit);
   const callOff = () => confirmCallOff(hit, total, actions);
 
+  // Your own hit, not started: an open spot's + opens the invite list (Dec 29, owner: "Clicking the + should function").
+  // Its spots were saved once already: the server asks nobody more, so the + sends the hit to a chat instead.
+  const canAsk = canEditHit(hit, currentUserId);
+  const [asking, setAsking] = useState(false);
+  const [picked, setPicked] = useState<ID[]>([]);
+  // Which opening of the list is up (0: none). Closed while its invites were still going, an answer of no is said in a note
+  // instead, and a list opened again since stays open.
+  const opening = useRef(0);
+  const openings = useRef(0);
+  const closeList = () => { opening.current = 0; setAsking(false); };
+  const askSomeone = () => {
+    haptics.tap();
+    if (invitesOver(hit)) { router.push({ pathname: '/share', params: { kind: 'hit-request', id: hit.id } }); return; }
+    setPicked([]);
+    openings.current += 1;
+    opening.current = openings.current;
+    setAsking(true);
+  };
+  // A hit for one group asks only the people in it.
+  const onlyIds = useMemo(() => (hit.forGroup ? feedGroups.find((g) => g.id === hit.forGroup?.id)?.members.map((m) => m.id) ?? NOBODY : undefined), [hit.forGroup, feedGroups]);
+  const taken = new Map<ID, string>([...(hit.invitedIds ?? []).map((id): [ID, string] => [id, 'Already invited']), ...hit.joinedIds.map((id): [ID, string] => [id, 'Already in'])]);
+  const sendInvites = async () => {
+    const from = opening.current;
+    const failed = await tryInvites();
+    const same = opening.current === from;
+    if (failed && !same) showToast({ title: failed, icon: 'alert-circle-outline' });
+    if (!failed && same) closeList();
+    return failed;
+  };
+  const tryInvites = async (): Promise<string> => {
+    const to = picked;
+    const names = (ids: ID[]) => { const first = ids.map((id) => users.find((u) => u.id === id)?.name.split(' ')[0] ?? 'A player'); return first.length === 1 ? first[0] : first.length === 2 ? `${first[0]} and ${first[1]}` : `${first.length} players`; };
+    try {
+      const took = await actions.inviteToHit(hit.id, to);
+      if (!took.length) return `${to.length === 1 ? names(to) : 'The people you picked'} can’t be invited to this hit.`;
+      // It lands in your chat with each of them too, as when you schedule one.
+      actions.shareToChats({ userIds: took }, { kind: 'hit-request', id: hit.id });
+      showToast({ title: `${names(took)} invited`, body: took.length < to.length ? `${took.length} of ${to.length} were invited.` : undefined, icon: 'paper-plane-outline' });
+      return '';
+    } catch (e) {
+      // They may have gone and only the answer been lost: the hit is asked for again, so the list says who is invited.
+      void actions.refreshHits().catch(() => false);
+      return e instanceof Error ? e.message : 'The invites didn’t go. Try again.';
+    }
+  };
+
   const seats: User[] = [...(author ? [author] : []), ...joined];
   // Every seat not taken: the free ones, then the ones saved for someone else (an invited player's own is theirs to take).
   const savedSeats = canJoin && !!currentUserId && !!hit.invitedIds?.includes(currentUserId) ? 0 : saved;
@@ -149,7 +214,7 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
       {/* Who posted it, and when; the paper plane sends it to a chat. */}
       <View style={styles.head}>
         <Pressable accessibilityRole={openPoster ? 'link' : undefined} accessibilityLabel={openPoster ? `${author!.name}. Open profile` : undefined} disabled={!openPoster} onPress={openPoster} style={({ pressed }) => [styles.headWho, pressed && openPoster && styles.pressed]}>
-          <Avatar name={author?.name ?? '?'} seed={author?.avatarSeed ?? hit.id} uri={author?.avatarUrl} size={40} />
+          <HoldFace nested onPress={openPoster}><Avatar name={author?.name ?? '?'} seed={author?.avatarSeed ?? hit.id} uri={author?.avatarUrl} size={40} /></HoldFace>
           <View style={styles.headWords}>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.name, mine && styles.nameMine]} numberOfLines={1}>{mine ? 'Your hit' : author?.name ?? 'A player'}</Text>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.small} numberOfLines={1}>Posted {agoInWords(hit.createdAt).replace(/^Just now$/, 'just now')}</Text>
@@ -163,7 +228,7 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
       </View>
 
       {hit.title ? <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={[styles.when, quiet && styles.whenQuiet]}>{hit.title}</Text> : null}
-      <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={[styles.when, !!hit.title && styles.whenUnder, quiet && styles.whenQuiet]}>{hitWhen(hit.startsAt)}</Text>
+      <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={[styles.when, !!hit.title && styles.whenUnder, quiet && styles.whenQuiet]}>{hitWhenHere(hit)}</Text>
       <RepeatLine hit={hit} />
 
       {/* The court, with its small map; a tap opens its page. Your flexible hit: Set court where the map would be.
@@ -176,9 +241,10 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
         </View>
         {spot ? (
           <View style={styles.thumb}>
-            <CourtMapThumb lat={spot.lat} lng={spot.lng} width={THUMB} height={THUMB} />
+            <CourtMapThumb lat={spot.lat} lng={spot.lng} width={THUMB} height={THUMB} onShown={setRealMap} />
             <View pointerEvents="none" style={styles.thumbDot} />
             <View pointerEvents="none" style={styles.thumbEdge} />
+            {realMap ? <MapCreditDot style={styles.thumbCredit} size={10} fontSize={6.5} /> : null}
           </View>
         ) : canSetCourt ? (
           <Pressable accessibilityRole="button" hitSlop={buttonShape.smallSlop} accessibilityLabel="Set court. Pick the court for this hit" onPress={() => router.push({ pathname: '/set-court', params: { id: hit.id } })} style={({ pressed }) => [styles.smallButton, pressed && styles.shrink]}>
@@ -191,7 +257,8 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
       {/* Game | Level | Surface, each a label over its value, hairlines between. No surface known, two columns. */}
       <View style={styles.facts}>
         <Fact label="Game" value={FORMAT_LABEL[hit.format]} first />
-        <Fact label="Level" value={level} />
+        {/* NTRP is said in the label: beside the numbers it is too long for a third of the row. */}
+        <Fact label={scale === 'NTRP' && (hit.levelMin !== undefined || hit.levelMax !== undefined) ? 'NTRP level' : 'Level'} value={level} />
         {surface ? <Fact label="Surface" value={surfaceLabel[surface]} tint={surfaceWord(surfaceTint(surface))} a11y={`Surface: ${surfaceAdjective[surface]} court`} /> : null}
       </View>
 
@@ -220,9 +287,9 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
             </View>
           ) : null}
           {mine && ((hit.audience === 'invite_first' && left > 0) || saved > 0) ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={saved ? 'Let anyone take it now' : 'Open to everyone now'} onPress={() => confirm({ ...(saved ? { title: 'Let anyone take it now?', message: 'The spot is no longer saved. The people you invited can still join if there’s room.', confirmLabel: 'Let anyone take it' } : { title: 'Open to everyone now?', message: 'It shows at its court, in Open hits and on the map, for everyone, not just the people you invited.', confirmLabel: 'Open it' }), onConfirm: () => { void actions.openHitNow(hit.id); } })} style={({ pressed }) => [styles.openNow, pressed && styles.shrink]}>
+            <Pressable accessibilityRole="button" accessibilityLabel={saved ? 'Let anyone take it now' : openNowWords(forFriends)} onPress={() => confirm({ ...(saved ? { title: 'Let anyone take it now?', message: 'The spot is no longer saved. The people you invited can still join if there’s room.', confirmLabel: 'Let anyone take it' } : { title: `${openNowWords(forFriends)}?`, message: `It shows at its court, in Open hits and on the map, for ${forFriends ? HIT_FRIENDS : 'everyone'}, not just the people you invited.`, confirmLabel: 'Open it' }), onConfirm: () => { void actions.openHitNow(hit.id); } })} style={({ pressed }) => [styles.openNow, pressed && styles.shrink]}>
               <Ionicons name="earth-outline" size={15} color={colors.text} />
-              <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.openNowText}>{saved ? 'Let anyone take it now' : 'Open to everyone now'}</Text>
+              <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.openNowText}>{saved ? 'Let anyone take it now' : openNowWords(forFriends)}</Text>
             </Pressable>
           ) : null}
         </View>
@@ -242,10 +309,10 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
           // The level, and whether it is verified on a line of its own: a seat is too narrow for both ("UTR 10.4 · …").
           const level = (between: string) => (isOfficial(user.id) ? '' : levelLabel(user.profile, between));
           return (
-            <Pressable key={user.id} accessibilityRole={you ? undefined : 'link'} accessibilityLabel={you ? undefined : `${user.name}${level('') ? `, ${level(', ')}` : ''}. Open profile`} disabled={you} onPress={() => router.push(`/user/${user.id}`)} style={({ pressed }) => [styles.seat, pressed && styles.pressed]}>
+            <Pressable key={user.id} accessibilityRole={you ? undefined : 'link'} accessibilityLabel={you ? undefined : `${shownName(user)}${level('') ? `, ${level(', ')}` : ''}. Open profile`} disabled={you} onPress={() => router.push(`/user/${user.id}`)} style={({ pressed }) => [styles.seat, pressed && styles.pressed]}>
               <Reanimated.View entering={SEAT_IN} style={styles.seat}>
                 <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={RING} />
-                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.seatName} numberOfLines={1}>{you ? 'You' : user.name.split(' ')[0]}</Text>
+                <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.seatName} numberOfLines={1}>{you ? 'You' : shownName(user).split(' ')[0]}</Text>
                 {level('') ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.seatSub} numberOfLines={2}>{level('\n')}</Text> : null}
               </Reanimated.View>
             </Pressable>
@@ -254,22 +321,29 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
         {Array.from({ length: empty }, (_, i) => {
           const yours = canJoin && i === 0;
           const kept = i >= empty - savedSeats;
+          // By its place in the row: as someone takes one, the spots after it stay as they are.
+          const spot = `open-${seats.length + i}`;
+          // What a tap on it does, whoever you are: take it, join its group first, or (your own hit) invite someone. With nothing
+          // to do, it has no + (Dec 29, owner: "Clicking the + should function").
+          const tap = kept && !yours ? null
+            : canJoin ? { label: yours ? 'You? Open spot. Join this hit' : 'Open spot. Join this hit', go: () => { void join(); } }
+            : canAsk ? { label: 'Open spot. Invite a player', go: askSomeone }
+            : wayIn ? { label: `Open spot. ${wayIn.label}`, go: () => router.push(wayIn.href) } : null;
           const seat = (
             <Reanimated.View entering={SEAT_IN} style={styles.seat}>
               <View style={styles.openRing}>
-                <Ionicons name={kept ? 'bookmark-outline' : 'add'} size={kept ? 22 : 28} color={colors.brand} />
+                <Ionicons name={kept ? 'bookmark-outline' : tap ? 'add' : 'person-outline'} size={kept || !tap ? 22 : 28} color={kept || tap ? colors.brand : colors.textFaint} />
               </View>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.seatName, styles.seatYou, !yours && styles.seatOpen]} numberOfLines={1}>{yours ? 'You?' : kept ? 'Saved' : 'Open spot'}</Text>
               {yours ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.seatSub} numberOfLines={1}>Open spot</Text> : null}
             </Reanimated.View>
           );
-          // Your seat, its green +, joins as I'm in does (Dec 15 sweep loop, #4: it looked tappable and did nothing).
-          return yours ? (
-            <Pressable key={`open-${i}`} accessibilityRole="button" accessibilityLabel="You? Open spot. Join this hit" disabled={busy} onPress={() => { void join(); }} style={({ pressed }) => [styles.seat, pressed && styles.pressed]}>
+          return tap ? (
+            <Pressable key={spot} accessibilityRole="button" accessibilityLabel={tap.label} disabled={busy} onPress={tap.go} style={({ pressed }) => [styles.seat, pressed && styles.pressed]}>
               {seat}
             </Pressable>
           ) : (
-            <View key={`open-${i}`} accessible accessibilityLabel={kept ? 'Spot saved for an invited player' : 'Open spot'} style={styles.seat}>{seat}</View>
+            <View key={spot} accessible accessibilityLabel={kept ? 'Spot saved for an invited player' : 'Open spot'} style={styles.seat}>{seat}</View>
           );
         })}
       </View>
@@ -294,7 +368,7 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
         </View>
       ) : mine ? (
         <View style={styles.pair}>
-          {hit.conversationId ? (
+          {myChat ? (
             <Pressable accessibilityRole="button" accessibilityLabel="Chat with who’s in" onPress={openChat} style={({ pressed }) => [styles.wide, styles.openChat, pressed && styles.shrink]}>
               <Ionicons name="chatbubble-ellipses-outline" size={17} color={colors.bg} />
               <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.openChatText}>Chat</Text>
@@ -329,8 +403,16 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
             <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.secondaryText}>Chat</Text>
           </Pressable>
         </View>
+      ) : played && !inIt ? (
+        <View style={styles.cta}>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.ctaNote}>This hit has already happened.</Text>
+        </View>
       ) : null}
       </PaneFade>
+      {canAsk ? (
+        <InvitePlayersPage visible={asking} focus={false} onClose={closeList} picked={picked} onPicked={setPicked} first={NOBODY} today={daysAhead(dayMoment(hit.startsAt), new Date()) === 0} only={onlyIds}
+          asks={{ send: sendInvites, taken, line: !hit.forGroup && (!hit.audience || hit.audience === 'everyone' || hit.audience === 'save_spot') ? 'Open spots are saved for the players you invite, for up to 3 hours.' : undefined }} />
+      ) : null}
     </View>
   );
 }
@@ -394,7 +476,7 @@ const styleDefinitions = StyleSheet.create({
   name: { ...typography.body, ...font('500'), fontSize: 16, lineHeight: 21, letterSpacing: -0.1, color: colors.text },
   nameMine: { color: colors.brand },
   small: { ...typography.small, lineHeight: 18, color: colors.textMuted },
-  when: { ...typography.display, lineHeight: 36, color: colors.text, marginTop: 18 },
+  when: { ...typography.display, lineHeight: 36, color: colors.text, marginTop: 18, ...font('700'), letterSpacing: -1 },
   // Under a name: the time, a size down.
   whenUnder: { ...typography.title, fontSize: 20, lineHeight: 26, marginTop: 2 },
   whenQuiet: { color: colors.textMuted },
@@ -402,6 +484,7 @@ const styleDefinitions = StyleSheet.create({
   placeWords: { flex: 1, minWidth: 0 },
   thumb: { width: THUMB, height: THUMB, borderRadius: 12, overflow: 'hidden', backgroundColor: colors.surfaceAlt, ...buttonShape.curve },
   thumbDot: { position: 'absolute', left: (THUMB - 18) / 2, top: (THUMB - 18) / 2, width: 18, height: 18, borderRadius: 9, backgroundColor: colors.brand, borderWidth: 2, borderColor: colors.surface },
+  thumbCredit: { position: 'absolute', right: 3, bottom: 3 },
   thumbEdge: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   smallButton: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: buttonShape.smallHeight, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceAlt },
   smallButtonText: { ...typography.bodyStrong, color: colors.text },
@@ -433,17 +516,17 @@ const styleDefinitions = StyleSheet.create({
   seatSub: { ...typography.small, lineHeight: 18, color: colors.textMuted, textAlign: 'center' },
   unnamed: { ...typography.small, color: colors.textMuted, marginTop: spacing.md },
   cta: { marginTop: 26 },
-  join: { height: 50, borderRadius: 12, ...buttonShape.curve, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
+  join: { height: 48, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center' },
   joinBusy: { opacity: 0.6 },
-  joinText: { fontSize: 17, lineHeight: 22, ...font('600'), color: colors.bg },
+  joinText: { ...typography.bodyStrong, fontSize: buttonShape.label, color: colors.bg },
   ctaNote: { ...typography.small, lineHeight: 18, color: colors.textMuted, textAlign: 'center', marginTop: 10 },
   pair: { flexDirection: 'row', gap: spacing.sm, marginTop: 26 },
-  wide: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 50, borderRadius: 12, ...buttonShape.curve, borderWidth: 1 },
+  wide: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 48, borderRadius: buttonShape.radius, ...buttonShape.curve, borderWidth: 1 },
   openChat: { backgroundColor: colors.text, borderColor: colors.text },
-  openChatText: { fontSize: 17, lineHeight: 22, ...font('600'), color: colors.bg },
+  openChatText: { fontSize: buttonShape.label, lineHeight: 20, ...font('600'), color: colors.bg },
   secondary: { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
-  secondaryText: { fontSize: 17, lineHeight: 22, ...font('600'), color: colors.text },
+  secondaryText: { fontSize: buttonShape.label, lineHeight: 20, ...font('600'), color: colors.text },
   // Its words' own width; the chat takes the rest (as the card's foot, HitCard).
   quietButton: { flex: 0, flexGrow: 0, flexBasis: 'auto', paddingHorizontal: 20, backgroundColor: 'transparent', borderColor: 'transparent' },
-  quietText: { fontSize: 17, lineHeight: 22, ...font('600'), color: colors.danger },
+  quietText: { fontSize: buttonShape.label, lineHeight: 20, ...font('600'), color: colors.danger },
 });

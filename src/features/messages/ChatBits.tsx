@@ -18,6 +18,7 @@ import { colors, font, radius, spacing, typography } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { postWord } from '@/features/posts/postWord';
 import { messageSummary } from './groupRules';
+import { SwipeArea } from '@/features/navigation/swipePress';
 import { openPlayer } from '@/features/navigation/openPlayer';
 import { useTappableFaces } from '@/features/people/discoverPeople';
 import { useMyId } from '@/store/AppContext';
@@ -49,7 +50,7 @@ export function quoteWords(m: Message, post?: SharedPost): string {
   if (m.kind === 'voice') return 'Voice message';
   // Named for what it is, as its card in the chat is; "Post" while it is not loaded here.
   if (m.kind === 'post') return post ? postWord(post) : 'Post';
-  if (m.kind === 'question') return 'Discussion';
+  if (m.kind === 'question') return 'Thread';
   if (m.kind === 'profile') return 'Profile';
   if (m.kind === 'hit-request') return 'Hit';
   // Words (a link reads as its title).
@@ -59,17 +60,20 @@ export function quoteWords(m: Message, post?: SharedPost): string {
 const QUOTE_ICON: Partial<Record<Message['kind'], keyof typeof Ionicons.glyphMap>> = {
   photo: 'image-outline', court: 'location-outline', voice: 'mic-outline', question: 'chatbubbles-outline', profile: 'person-outline', 'hit-request': 'tennisball-outline',
 };
+/** Its card's icon for a shared post, by what it is. */
 
 /**
  * The message a reply answers, drawn small inside the reply's bubble (or
  * above a photo or voice note that answers it): a bar, who said it, and its
  * first words. Tapping it goes to the original and lights it up.
- * `original` undefined: it is gone (unsent, or deleted for you). `blocked`:
+ * `original` undefined: it is not here; `gone` when it never will be (unsent,
+ * or deleted for you), else it is still to come from further back. `blocked`:
  * it is from someone you blocked, folded away in the chat, so its words stay
  * hidden here too (the inbox's wording).
  */
-export function ReplyQuote({ original, post, who, mine, onPress, onLongPress, standalone = false, blocked = false, hidden = false }: {
+export function ReplyQuote({ original, gone = false, post, who, mine, onPress, onLongPress, standalone = false, blocked = false, hidden = false }: {
   original?: Message; who: string; mine: boolean; onPress?: () => void;
+  gone?: boolean;
   /** The post `original` shares, when it is one and loaded here. */
   post?: SharedPost;
   /** Inside a bubble: the bubble's own hold, so holding the quote opens the message's menu like the rest of it. */
@@ -83,12 +87,12 @@ export function ReplyQuote({ original, post, who, mine, onPress, onLongPress, st
   const styles = useThemedStyles(styleDefinitions);
   const ink = mine && !standalone;
   const icon = original && !blocked && !hidden ? (original.kind === 'post' ? sharedPostIcon(post) : QUOTE_ICON[original.kind]) : undefined;
-  const words = !original ? 'This message is no longer available' : blocked ? 'Message from someone you blocked' : hidden ? 'Hidden message' : quoteWords(original, post);
+  const words = !original ? (gone ? 'This message is no longer available' : 'An earlier message') : blocked ? 'Message from someone you blocked' : hidden ? 'Hidden message' : quoteWords(original, post);
   return (
     <Pressable
       // Inside a bubble (itself a button) it cannot be a button too: a browser refuses a button in a button.
       accessibilityRole={standalone ? 'button' : undefined}
-      accessibilityLabel={original ? `Replying to ${blocked ? 'someone you blocked' : who}: ${words}. Go to the message` : 'Replying to a message that is gone'}
+      accessibilityLabel={original ? `Replying to ${blocked ? 'someone you blocked' : who}: ${words}. Go to the message` : gone ? 'Replying to a message that is gone' : 'Replying to an earlier message'}
       disabled={!original || !onPress}
       onPress={onPress}
       onLongPress={onLongPress}

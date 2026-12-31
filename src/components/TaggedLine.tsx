@@ -6,6 +6,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 
 import type { Post } from '@/data/types';
 import { useApp } from '@/store/AppContext';
+import { byId } from '@/store/byId';
 import { colors, font, typography } from '@/theme';
 import { Press } from '@/components/Press';
 
@@ -20,7 +21,7 @@ export function TaggedLine({ post, onMedia = false }: { post: Post; onMedia?: bo
   const { users, blockedIds } = useApp();
   const people = (post.taggedUserIds ?? [])
     .filter((id) => !blockedIds.includes(id))
-    .map((id) => users.find((u) => u.id === id))
+    .map((id) => byId(users).get(id))
     .filter((u): u is NonNullable<typeof u> => Boolean(u));
   if (!people.length) return null;
   const first = (name: string) => name.split(' ')[0];

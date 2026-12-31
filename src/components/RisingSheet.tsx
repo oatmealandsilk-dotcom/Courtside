@@ -5,6 +5,7 @@ import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withSpring
 import { HeightGlide } from '@/components/ui/HeightGlide';
 import { SwipeArea } from '@/features/navigation/swipePress';
 import { isDesktopBrowser } from '@/lib/browserDevice';
+import { useStandsAside } from '@/lib/modalOpen';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { colors, spacing } from '@/theme';
 import { corner } from '@/theme/look';
@@ -53,7 +54,15 @@ export function SheetGrabber({ style }: Pick<ViewProps, 'style'>) {
  *
  * With Reduce Motion the sheet only fades. Nothing here is glass.
  */
-export function RisingSheet({ visible, onClose, onBackdropPress, closeLabel = 'Close', sheetStyle, pullWhole = false, children }: {
+export function RisingSheet(props: RisingSheetProps) {
+  // Nothing of it is made until it first opens, then it stays (Dec 30): a page holds up to five of these, and each one,
+  // shut, was still built in the tap that opened the page.
+  const [opened, setOpened] = useState(props.visible);
+  if (props.visible && !opened) setOpened(true);
+  return opened || props.visible ? <Sheet {...props} /> : null;
+}
+
+interface RisingSheetProps {
   visible: boolean;
   /** Android's Back. */
   onClose: () => void;
@@ -65,8 +74,12 @@ export function RisingSheet({ visible, onClose, onBackdropPress, closeLabel = 'C
   sheetStyle?: StyleProp<ViewStyle>;
   /** Pulled down from anywhere on it, not only from its top: nothing in it scrolls. */
   pullWhole?: boolean;
+  /** It holds something half made (times picked, a reward chosen): a tapped alert doesn't put it away (lib/modalOpen). */
+  stays?: boolean;
   children: React.ReactNode;
-}) {
+}
+
+function Sheet({ visible, onClose, onBackdropPress, closeLabel = 'Close', sheetStyle, pullWhole = false, stays = false, children }: RisingSheetProps) {
   useTheme();
   const reduce = useReducedMotion();
   const card = useSheetIsCard();
@@ -89,8 +102,10 @@ export function RisingSheet({ visible, onClose, onBackdropPress, closeLabel = 'C
   // How far a finger has pulled it down from where it sits.
   const pull = useSharedValue(0);
   const tall = useRef(0);
+  const sheetEl = useRef<unknown>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  useStandsAside(visible && !stays, onClose);
   const letGo = (dy: number, vy: number) => {
     const back = () => { pull.value = withSpring(0, { ...SHEET_SPRING, overshootClamping: true }); };
     if (dy > PULL_CLOSE || (dy > 0 && vy > PULL_FLICK)) {
@@ -142,8 +157,11 @@ export function RisingSheet({ visible, onClose, onBackdropPress, closeLabel = 'C
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }, dimStyle, atRest && DIM_AT_REST]} />
         {/* The dimmed page is its own surface beside the sheet, not around it: a
             button may not hold the sheet's buttons in a browser. */}
-        <Pressable accessibilityLabel={closeLabel} onPress={onBackdropPress ?? onClose} style={StyleSheet.absoluteFill} />
+        <Pressable accessibilityLabel={closeLabel} onPress={onBackdropPress ?? onClose} style={StyleSheet.absoluteFill}
+          // On a computer the keyboard starts on the card, not on the dimmed page (a ring round the whole window); Escape closes it.
+          {...(card ? { tabIndex: -1 as const, onFocus: () => toCard(sheetEl.current) } : null)} />
         <Animated.View
+          ref={sheetEl as never}
           pointerEvents={visible ? 'auto' : 'none'}
           onLayout={(e) => { height.value = e.nativeEvent.layout.height; tall.current = e.nativeEvent.layout.height; }}
           {...(card ? null : pan.panHandlers)}
@@ -156,6 +174,15 @@ export function RisingSheet({ visible, onClose, onBackdropPress, closeLabel = 'C
       </View>
     </SwipeArea></Modal>
   );
+}
+
+/** The focus, put on the card itself (it draws no ring): the next Tab is its first row. */
+function toCard(el: unknown) {
+  const box = el as HTMLElement | null;
+  if (!box) return;
+  box.tabIndex = -1;
+  box.style.outline = 'none';
+  box.focus({ preventScroll: true });
 }
 
 /** Where the sheet and the dim rest once up: placed after the animated styles, so they win at rest. */

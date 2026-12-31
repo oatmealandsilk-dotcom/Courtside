@@ -15,13 +15,15 @@ import { CourtSpinner } from '@/components/CourtSpinner';
 import type { Post } from '@/data/types';
 import { remote, type ComebackWeek, type FirstDayStats, type FirstMove, type NewPlayer } from '@/data/remote';
 import { isSupabaseConfigured } from '@/lib/supabase';
-import { goBack } from '@/lib/goBack';
+import { goBack, useStillInFront } from '@/lib/goBack';
 import { relativeAgo, relativeTime } from '@/lib/format';
+import { PaneFade } from '@/components/PickEase';
 import { show as showToast } from '@/lib/toast';
 import { confirmUnfollow } from '@/lib/confirm';
+import { tileCropLayer } from '@/lib/crop';
 import { useApp } from '@/store/AppContext';
 import { buttonShape, colors, radius, spacing, typography } from '@/theme';
-import { corner } from '@/theme/look';
+import { corner, LESS_AI_ROUND2 } from '@/theme/look';
 
 /**
  * Everyone who joined this week (Oct 20 sweep, R4: "Welcome every new
@@ -38,27 +40,30 @@ export default function AdminWelcome() {
   const [failed, setFailed] = useState(false);
   const [stats, setStats] = useState<FirstDayStats | null>(null);
   const [weeks, setWeeks] = useState<ComebackWeek[] | null>(null);
-  const [joined, setJoined] = useState<NewPlayer[] | null>(null);
-  // This week by default; one tap shows the last 30 days.
-  const [longer, setLonger] = useState(false);
+  // The list with how many days it is of, so its heading is always its own.
+  const [joined, setJoined] = useState<{ days: number; players: NewPlayer[] } | null>(null);
+  // This week by default; one tap asks for the last 30 days.
+  const [asked, setAsked] = useState({ days: 7 });
   const load = useCallback(async () => {
     const [got, numbers, comeback, fresh] = await Promise.all([
       actions.loadFirstPosts(),
       actions.loadFirstDayStats(),
       // The demo has no app opens to count.
       isSupabaseConfigured ? remote.fetchComebackWeeks().catch(() => null) : Promise.resolve(null),
-      actions.loadNewPlayers(longer ? 30 : 7),
+      actions.loadNewPlayers(asked.days),
     ]);
     // A first post an admin took down (migration 108) needs no welcome.
     if (got) setPosts(got.filter((p) => !p.removed));
     setFailed(!got);
     setStats(numbers);
     setWeeks(comeback);
-    if (fresh) setJoined(fresh);
-  }, [actions, longer]);
-  useEffect(() => { if (currentUser?.isAdmin) void load(); }, [currentUser?.isAdmin, load]);
+    if (fresh) setJoined({ days: asked.days, players: fresh });
+    else showToast({ title: 'Couldn’t load new players', body: 'Check your connection and try again.', icon: 'alert-circle-outline' });
+  }, [actions, asked]);
+  const isAdmin = !!currentUser?.isAdmin;
+  useEffect(() => { if (isAdmin) void load(); }, [isAdmin, load]);
 
-  if (!currentUser?.isAdmin) {
+  if (!isAdmin) {
     return <AdminsOnly title="Welcome new players" />;
   }
 
@@ -72,8 +77,8 @@ export default function AdminWelcome() {
       </Text>
       {stats ? <Numbers stats={stats} /> : null}
       {weeks?.length ? <Comebacks weeks={weeks} /> : null}
-      {joined ? <NewThisWeek players={joined} longer={longer} onLonger={() => setLonger((l) => !l)} /> : null}
-      {posts !== null ? <Text style={[styles.heading, styles.headingAlone]}>First posts</Text> : null}
+      {joined ? <NewThisWeek players={joined.players} longer={joined.days > 7} onLonger={() => setAsked({ days: joined.days > 7 ? 7 : 30 })} /> : null}
+      {posts !== null ? <Text accessibilityRole="header" style={[styles.heading, styles.headingAlone]}>First posts</Text> : null}
       {posts === null && failed ? (
         <EmptyState icon="cloud-offline-outline" title="Couldn’t load first posts" body="Check your connection and try again." action={{ label: 'Try again', onPress: () => { setFailed(false); void load(); } }} />
       ) : posts === null ? (
@@ -95,7 +100,7 @@ export default function AdminWelcome() {
                   <Text style={styles.meta} numberOfLines={1}>{[author?.handle ? `@${author.handle}` : null, author?.location?.split(',')[0] || null, relativeTime(post.createdAt)].filter(Boolean).join(' · ')}</Text>
                   {post.body ? <Text style={styles.body} numberOfLines={1}>{post.body}</Text> : null}
                 </View>
-                {picture ? <TileCover accessibilityIgnoresInvertColors uri={picture} style={styles.thumb} /> : null}
+                {picture ? <View style={styles.thumb}><TileCover accessibilityIgnoresInvertColors uri={picture} style={tileCropLayer(post, 40 / 50)} /></View> : null}
                 {done ? (
                   <View style={styles.done}><Ionicons name="checkmark" size={14} color={colors.brand} /><Text style={styles.doneText}>Said hi</Text></View>
                 ) : (
@@ -123,6 +128,7 @@ export default function AdminWelcome() {
 function NewThisWeek({ players, longer, onLonger }: { players: NewPlayer[]; longer: boolean; onLonger: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   const { users, followingIds, conversations, messages, currentUserId, actions } = useApp();
+  const inFront = useStillInFront();
   // People you have already sent a message to one-to-one.
   const messaged = new Set<string>();
   for (const c of conversations) {
@@ -139,17 +145,19 @@ function NewThisWeek({ players, longer, onLonger }: { players: NewPlayer[]; long
   };
   const sayHi = async (id: string) => {
     const lock = await actions.messageLock(id);
+    // Gone on to another page meanwhile: no chat opens over it.
+    if (!inFront()) return;
     if (lock) { showToast({ title: lock, icon: 'lock-closed-outline', long: true }); return; }
     router.push(`/messages/${actions.openConversationWith(id)}`);
   };
   return (
     <View style={styles.joined}>
-      <Text style={styles.heading}>{longer ? 'Joined in the last 30 days' : 'Joined this week'}</Text>
+      <Text accessibilityRole="header" style={styles.heading}>{longer ? 'Joined in the last 30 days' : 'Joined this week'}</Text>
       <Text style={styles.sub}>
         {!shown.length ? 'Nobody new yet.' : `${shown.length} new ${shown.length === 1 ? 'player' : 'players'}${!waiting ? '' : waiting < shown.length ? `, ${waiting} you don’t follow yet` : shown.length === 1 ? ' you don’t follow yet' : ', none you follow yet'}. A follow on day one brings people back. Say hi is for adults only; teens and players with no birthday get a follow.`}
       </Text>
       {shown.length ? (
-        <View style={styles.card}>
+        <PaneFade of={longer ? 'month' : 'week'} style={styles.card}>
           {shown.map(({ user, joinedAt, adult, posted }, index) => (
             <Pressable key={user.id} accessibilityRole="link" accessibilityLabel={`${user.name}, open profile`} onPress={() => router.push(`/user/${user.id}`)} style={({ pressed }) => [styles.row, index > 0 && styles.rowLine, pressed && { backgroundColor: colors.surfaceAlt }]}>
               <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={44} />
@@ -159,7 +167,7 @@ function NewThisWeek({ players, longer, onLonger }: { players: NewPlayer[]; long
                 <Text style={styles.body} numberOfLines={1}>{posted ? `Joined ${relativeAgo(joinedAt)} · posted` : `Joined ${relativeAgo(joinedAt)}`}</Text>
               </View>
               <View style={styles.buttons}>
-                <FollowPill small following={followingIds.includes(user.id)} userId={user.id} onPress={() => follow(user.id)} name={user.name.split(' ')[0]} />
+                <FollowPill small soft={LESS_AI_ROUND2} following={followingIds.includes(user.id)} userId={user.id} onPress={() => follow(user.id)} name={user.name.split(' ')[0]} />
                 {!adult ? (
                   // A teen, or no birthday on file: no message from someone they do not follow (teen rules).
                   <Text style={styles.teen} accessibilityLabel="Follow only: teen rules">Follow only</Text>
@@ -173,7 +181,7 @@ function NewThisWeek({ players, longer, onLonger }: { players: NewPlayer[]; long
               </View>
             </Pressable>
           ))}
-        </View>
+        </PaneFade>
       ) : null}
       <Press accessibilityRole="button" onPress={onLonger} hitSlop={13} style={styles.longer}>
         <Text style={styles.longerText}>{longer ? 'Just this week' : 'Show the last 30 days'}</Text>
@@ -222,7 +230,7 @@ const weekName = (week: string) => new Date(`${week}T12:00:00Z`).toLocaleDateStr
 function Comebacks({ weeks }: { weeks: ComebackWeek[] }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
-    <View style={[styles.num, styles.weeks]}>
+    <View style={styles.weeks}>
       <Text style={styles.numLabel}>Came back, by the week they joined (any open of the app)</Text>
       <View style={styles.weekRow}>
         <Text style={[styles.weekCell, styles.weekHead, styles.weekFirst]}>Joined</Text>
@@ -243,7 +251,8 @@ function Comebacks({ weeks }: { weeks: ComebackWeek[] }) {
 }
 
 const styleDefinitions = StyleSheet.create({
-  weeks: { flex: 0, gap: spacing.xs, marginBottom: spacing.lg },
+  // The same card as `num`, as tall as its rows.
+  weeks: { gap: spacing.xs, marginBottom: spacing.lg, padding: spacing.md, borderRadius: corner(16), backgroundColor: colors.surface },
   weekRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   weekCell: { ...typography.small, color: colors.text, flex: 1, textAlign: 'right', fontVariant: ['tabular-nums'] },
   weekFirst: { flex: 1.6, textAlign: 'left' },
@@ -266,7 +275,7 @@ const styleDefinitions = StyleSheet.create({
   name: { ...typography.bodyStrong, color: colors.text },
   meta: { ...typography.small, color: colors.textMuted },
   body: { ...typography.small, color: colors.textFaint },
-  thumb: { width: 40, height: 50, borderRadius: radius.sm, backgroundColor: colors.surfaceAlt },
+  thumb: { width: 40, height: 50, borderRadius: radius.sm, overflow: 'hidden', backgroundColor: colors.surfaceAlt },
   // Dec 22 polish: the section heads, their lines and the 30-days link sat 4pt in from the page's own edge (the lead above
   // them has none), so nothing lined up; they start on the same edge now. Heads take the Heading style, as Invites' do,
   // and a section break is 24pt.
@@ -280,7 +289,7 @@ const styleDefinitions = StyleSheet.create({
   teen: { ...typography.caption, letterSpacing: 0, color: colors.textFaint, height: 28, lineHeight: 28, textAlign: 'center' },
   longer: { alignSelf: 'flex-start', paddingTop: spacing.sm },
   longerText: { ...typography.smallStrong, color: colors.brand },
-  hi: { minHeight: 32, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
+  hi: { minHeight: buttonShape.smallHeight, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve, backgroundColor: colors.surfaceAlt, alignItems: 'center', justifyContent: 'center' },
   hiText: { ...typography.smallStrong, color: colors.text },
   done: { flexDirection: 'row', alignItems: 'center', gap: 3 },
   doneText: { ...typography.smallStrong, color: colors.brand },

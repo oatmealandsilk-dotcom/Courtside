@@ -67,7 +67,7 @@ const GRACE_MS = 250;
  */
 export function ActivitiesStart({ topInset, bottomInset, nearCount, sessions = 0, shown = true, onTop = true, inList = false }: { topInset: number; bottomInset: number; nearCount: number; sessions?: number; shown?: boolean; onTop?: boolean; /** At the head of a scrolling list (the Activities looks, activitiesLook): its own height, and no "Swipe up" line. */ inList?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
-  const { followingIds, actions, sessions: log, posts, currentUserId, liveSession, currentUser, autoLogSharing } = useApp();
+  const { followingIds, actions, sessions: log, yourPosts: posts, currentUserId, liveSession, currentUser, autoLogSharing } = useApp();
   // Anything in your own log, or a session of yours posted with its numbers.
   const logs = log.some((s) => s.userId === currentUserId)
     || posts.some((p) => p.authorId === currentUserId && !p.archived && !p.removed && !!p.session && hasSessionStats(p.session));
@@ -120,7 +120,7 @@ export function ActivitiesStart({ topInset, bottomInset, nearCount, sessions = 0
     <View style={[styles.page, inList && styles.inList, { paddingTop: topInset, paddingBottom: bottomInset }]}>
       <Wash height={300} strength={0.6} />
       <View style={styles.head}>
-        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.title}>{!logs ? 'Start logging' : few ? 'Follow more players' : 'Your activities'}</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.title}>{!logs ? 'Start logging' : few ? (followingIds.length ? 'Follow more players' : 'Follow players') : 'Your activities'}</Text>
         {LESS_AI ? null : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>{logs && few ? 'Their sessions show up here, with yours.' : 'Your sessions and the people you follow show up here.'}</Text>}
       </View>
 
@@ -180,7 +180,7 @@ export function ActivitiesStart({ topInset, bottomInset, nearCount, sessions = 0
                   <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
                     {/* The name has the whole first line; the rating sits with the reason on the second, so names are not cut short. */}
                     <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.personName} numberOfLines={1}>{user.name}</Text>
-                    <View style={styles.personMeta}><LevelPill profile={user.profile} userId={user.id} small /><Text style={styles.reason} numberOfLines={1}>{reason}</Text></View>
+                    <View style={styles.personMeta}><LevelPill profile={user.profile} userId={user.id} small /><Text style={styles.reason} numberOfLines={2}>{reason}</Text></View>
                   </View>
                 </Press>
                 <FollowPill small soft={LESS_AI_ROUND2} following={followingIds.includes(user.id)} userId={user.id} onPress={() => follow(user)} name={user.name.split(' ')[0]} />
@@ -249,7 +249,8 @@ const styleDefinitions = StyleSheet.create({
   person: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 10 },
   personTap: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   personName: { ...typography.bodyStrong, color: colors.text, flexShrink: 1 },
-  personMeta: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  // Why they are here goes under the rating where it does not fit beside it ("L…" said nothing).
+  personMeta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, rowGap: 2 },
   reason: { ...typography.small, color: colors.textMuted, flexShrink: 1 },
   more: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingTop: spacing.sm },
   moreText: { ...typography.small, color: colors.textFaint },

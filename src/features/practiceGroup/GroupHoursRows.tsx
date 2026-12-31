@@ -59,7 +59,7 @@ export function GroupSwitches({ hours, group }: { hours: Hours; group: FeedGroup
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.plain}>{name}</Text>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quiet}>{about}</Text>
       </View>
-      <Toggle value={value} onChange={onChange} accessibilityLabel={name} />
+      <Toggle value={value} haptic onChange={onChange} accessibilityLabel={name} />
     </View>
   );
   return (

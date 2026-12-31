@@ -45,13 +45,16 @@ const waitingFor = (key: string): Asked | null => (left && left.key === key && D
  * (`?at=`), or the one an alert was about, once `find` finds it among what has
  * loaded (`late`: everything should be in by now). Whichever was asked last.
  * `looking`: still on its way. `asked`: changes with each alert that asks, for
- * a page that should read the server again for it (0: none has).
+ * a page that should read the server again for it (0: none has). `missing`: it
+ * should be here by now and is not, and `sure` says that can be told (whereTo's
+ * canMiss): once the page has read the server too, it was deleted.
  */
-export function useAskedAt(key: string, address: string | undefined, find: (look: LookFor, late: boolean) => ID | undefined, loaded: unknown[]): { at: string | undefined; looking: boolean; asked: number } {
+export function useAskedAt(key: string, address: string | undefined, find: (look: LookFor, late: boolean) => ID | undefined, loaded: unknown[], sure: (look: LookFor) => boolean = () => false): { at: string | undefined; looking: boolean; asked: number; missing: boolean } {
   const [asked, setAsked] = useState<Asked | null>(() => waitingFor(key));
   const [found, setFound] = useState<{ id: ID; address: string | undefined } | null>(null);
   const [late, setLate] = useState(false);
   const [over, setOver] = useState(false);
+  const [none, setNone] = useState<Asked | null>(null);
   useEffect(() => {
     // Taken: the next time this page opens, for something else, it opens as usual.
     const taken = left?.key === key ? left : null;
@@ -77,11 +80,13 @@ export function useAskedAt(key: string, address: string | undefined, find: (look
   useEffect(() => {
     if (!asked || over || answered.current === asked) return;
     const id = findRef.current(asked.look, late);
-    if (!id) return;
+    if (!id) { if (late) setNone(asked); return; }
     answered.current = asked;
     setFound({ id, address });
   }, [asked, late, over, address, ...loaded]); // eslint-disable-line react-hooks/exhaustive-deps
   // An address that has changed since (another alert, this one's comment known) wins.
   const at = found && found.address === address ? found.id : address;
-  return { at, looking: !!asked && !over && answered.current !== asked, asked: asked?.at ?? 0 };
+  // (Looked for once more as this draws, so one that has just come in is never called gone for a moment.)
+  const missing = !!asked && none === asked && answered.current !== asked && sure(asked.look) && !find(asked.look, true);
+  return { at, looking: !!asked && !over && answered.current !== asked, asked: asked?.at ?? 0, missing };
 }

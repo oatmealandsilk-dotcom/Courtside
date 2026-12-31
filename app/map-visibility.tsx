@@ -4,7 +4,7 @@ import { PickBox, PickMark } from '@/components/PickEase';
 import { router, useLocalSearchParams } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
-import { goBack } from '@/lib/goBack';
+import { goBack, useOnceInFront, useStillInFront } from '@/lib/goBack';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useAndroidBack } from '@/lib/androidBack';
 
@@ -16,7 +16,7 @@ import { quietTintFor, quietTints } from '@/components/ui/Avatar';
 import { SheetTitle, Submit } from '@/components/sheet/SheetForm';
 import { isDesktopBrowser } from '@/lib/browserDevice';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { InkButton, PlainActions, TextAction, plainDialog, plainFoot, plainSheet, plainText } from '@/components/plain/Plain';
+import { InkButton, PlainActions, TextAction, plainDialog, plainFoot, plainSheet, plainSheetBox, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import type { MapVisibility, User } from '@/data/types';
 import { CONSENT_CHOICES, FIRST_YES, TEEN_NOTICE, onTeenMap, settleWhoSeesYou } from '@/features/players/mapPrivacy';
@@ -144,11 +144,13 @@ function FirstAsk({ upToHit }: { upToHit: boolean }) {
     return () => { clearTimeout(up); clearTimeout(focus); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // (A yes that took its time to save, with another page opened over this by then: that page stays.)
+  const back = useOnceInFront(() => goBack());
   const finish = () => {
     if (done.current) return;
     done.current = true;
     if (fallback.current) clearTimeout(fallback.current);
-    goBack();
+    back();
     settleWhoSeesYou(answer.current);
   };
   const leave = () => {
@@ -195,12 +197,14 @@ function FirstAsk({ upToHit }: { upToHit: boolean }) {
 
   // Android's Back and a computer's Escape are Not now, as a tap outside is (never while the yes is saving).
   useAndroidBack(() => { leave(); return true; });
+  // With another page opened over the card (a message's banner tapped, Create in the side menu), the keys are that page's.
+  const inFront = useStillInFront();
   useEffect(() => {
     if (Platform.OS !== 'web') return undefined;
     // Heard first of all (the window, on the way in) and stopped there, so neither the sheet this was asked
     // from (I'm playing here's, Show friends') nor the shell's own Escape (a plain step back) closes as well.
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || !inFront()) return;
       e.preventDefault();
       e.stopPropagation();
       leave();
@@ -208,7 +212,7 @@ function FirstAsk({ upToHit }: { upToHit: boolean }) {
     // Tab never walks out into the page beneath: focus that leaves the card comes back to Not now.
     const onFocus = (e: FocusEvent) => {
       const box = boxRef.current as unknown as HTMLElement | null;
-      if (box && e.target instanceof Node && !box.contains(e.target)) (notNowRef.current as unknown as HTMLElement | null)?.focus?.({ preventScroll: true });
+      if (box && inFront() && e.target instanceof Node && !box.contains(e.target)) (notNowRef.current as unknown as HTMLElement | null)?.focus?.({ preventScroll: true });
     };
     window.addEventListener('keydown', onKey, true);
     document.addEventListener('focusin', onFocus);
@@ -271,7 +275,7 @@ function FirstAsk({ upToHit }: { upToHit: boolean }) {
         </Animated.View>
       </View>
       {/* A tap outside is Not now. Not a button for a screen reader or the Tab key: Not now on the card says it. */}
-      <Pressable accessible={false} focusable={false} importantForAccessibility="no" style={StyleSheet.absoluteFill} onPressIn={() => { touchAt.current = Date.now(); }} onPress={outsideTap} />
+      <Pressable accessible={false} focusable={false} tabIndex={-1} importantForAccessibility="no" style={StyleSheet.absoluteFill} onPressIn={() => { touchAt.current = Date.now(); }} onPress={outsideTap} />
     </View>
   );
 }
@@ -605,7 +609,7 @@ const styleDefinitions = StyleSheet.create({
   noticeSmall: { ...typography.small, color: colors.textMuted, lineHeight: 18 },
   error: { ...typography.small, color: colors.danger },
   plainLayer: { justifyContent: 'flex-end', alignItems: 'stretch', paddingHorizontal: 0, paddingBottom: 0 },
-  plainBox: { maxWidth: '100%' as unknown as number },
+  plainBox: { ...plainSheetBox },
   plainSheet: { ...plainSheet, overflow: 'visible' },
   plainDialog: { ...plainDialog },
   plainTitle: { ...plainText.titleLg },

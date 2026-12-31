@@ -8,9 +8,11 @@ import { HereTag } from '@/components/place/CourtLife';
 import type { FollowedCourt } from '@/data/types';
 import { HitGlyph } from '@/components/HitGlyph';
 import { hitShort } from '@/features/hits/format';
+import { hitOverAt } from '@/features/hits/visible';
 import { openCourt } from '@/features/players/courtLink';
 import { nowStatus } from '@/features/players/courtSummary';
 import { awayWords, milesBetween } from '@/features/players/geo';
+import { useOpenClock } from '@/features/players/useOpenClock';
 import type { LatLng } from '@/features/players/positions';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -20,11 +22,15 @@ import { FirstReveal } from '@/features/feed/FirstReveal';
 
 const CARD = 168;
 
+/** When the next hit at a court you follow is over: the server's answer may be hours old on a page left open. */
+const hitOver = (c: FollowedCourt) => (c.nextHitAt ? hitOverAt({ startsAt: c.nextHitAt }) : undefined);
+
 /** What is new at a court you follow, as a card's small badges: new posts, the next hit, how it is right now. */
 function whatsNew(c: FollowedCourt): { hit?: string; posts?: string; now?: string } {
   const now = nowStatus(c);
+  const over = hitOver(c);
   return {
-    ...(c.nextHitAt ? { hit: hitShort(c.nextHitAt).replace(/^Tomorrow/, 'Tmrw') } : {}),
+    ...(c.nextHitAt && over && Date.parse(over) > Date.now() ? { hit: hitShort(c.nextHitAt).replace(/^Tomorrow/, 'Tmrw') } : {}),
     ...(c.newPosts ? { posts: `${c.newPosts} new ${c.newPosts === 1 ? 'post' : 'posts'}` } : {}),
     ...(now ? { now: now.line } : {}),
   };
@@ -51,6 +57,8 @@ export function YourCourts({ from = null, revealOrder }: { from?: LatLng | null;
   const styles = useThemedStyles(styleDefinitions);
   const { followedCourts, courtExtras, courtNow, currentUserId, actions } = useApp();
   useEffect(() => { if (currentUserId) void actions.loadFollowedCourts(); }, [currentUserId, actions]);
+  // Drawn again as each of those hits is over, and at midnight ("Tmrw" is "Today" then).
+  useOpenClock((followedCourts ?? []).map(hitOver));
   if (courtExtras === false || !followedCourts?.length) return null;
   const strip = (
     <View style={styles.wrap}>

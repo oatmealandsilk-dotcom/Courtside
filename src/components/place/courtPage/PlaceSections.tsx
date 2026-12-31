@@ -26,6 +26,7 @@ import { corner } from '@/theme/look';
 import { InkButton, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
 import { forced } from '@/features/noBoxes/demoForce';
+import { tileCropLayer } from '@/lib/crop';
 
 /** No boxes (features/noBoxes): an empty section is plain words under its heading, no card or icon tile. */
 const PLAIN = noBoxes(34);
@@ -214,7 +215,7 @@ function GridTile({ post, author, width, height, corners, onPress }: { post: Pos
     >
       {picture ? (
         <>
-          <TileCover accessibilityIgnoresInvertColors uri={picture} style={StyleSheet.absoluteFill} contentFit="cover" recyclingKey={post.id} transition={120} />
+          <TileCover accessibilityIgnoresInvertColors uri={picture} style={tileCropLayer(post, width / height)} contentFit="cover" recyclingKey={post.id} transition={120} />
           {/* A shade at the foot, so who and when read on any picture. A picture, not the page, is the ground: plain black. */}
           <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0)', 'rgba(0,0,0,0.55)']} style={styles.tileShade} />
           {clip ? <View style={styles.playBadge}><Ionicons name="play" size={11} color={colors.onMedia} style={styles.playGlyph} /></View> : null}
@@ -241,7 +242,7 @@ function GridTile({ post, author, width, height, corners, onPress }: { post: Pos
  * The open hits here, opened like every other section ("Open hits 1 …
  * New hit"), the cards themselves the same as Find Players'. None open: the
  * grey line says so and what happens when you post one (a teen's reaches
- * only the people who follow them, so it says that). A members-only or
+ * only the friends who follow them back, so it says that). A members-only or
  * private court is never suggested for a hit: no New hit, and no section
  * at all with none open.
  */
@@ -249,7 +250,7 @@ export function HitsSection({ view, count }: { view: CourtView; count: number })
   const { currentUser } = useApp();
   if (view.closed && !count) return null;
   const forFriends = !!currentUser && notKnownAdult(currentUser);
-  const sub = count ? null : `None here yet. Schedule a time and ${forFriends ? 'friends who follow you' : 'players nearby'} can join.`;
+  const sub = count ? null : `None here yet. Schedule a time and ${forFriends ? 'friends who follow you back' : 'players nearby'} can join.`;
   return (
     <View style={sectionGap}>
       <SectionHead

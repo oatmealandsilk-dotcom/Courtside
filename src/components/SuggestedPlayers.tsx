@@ -4,6 +4,7 @@ import Reanimated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } fro
 import { router } from 'expo-router';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { HoldFace } from '@/components/HoldFace';
 import { Press } from '@/components/Press';
 import { FollowPill } from '@/components/FollowPill';
 import { Avatar } from '@/components/ui';
@@ -48,7 +49,7 @@ export function SuggestedPlayers({ near, exclude, friendsOf, least = 1, onClose,
           return (
             <View key={user.id} style={styles.card}>
               <Press accessibilityRole="link" accessibilityLabel={`${user.name}, ${reason}`} onPress={() => router.push(`/user/${user.id}`)} style={styles.body}>
-                <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={60} ring={user.isCoach} />
+                <HoldFace nested onPress={() => router.push(`/user/${user.id}`)}><Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={60} ring={user.isCoach} /></HoldFace>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.name} numberOfLines={1}>{user.name}</Text>
                 <Text style={styles.reason} numberOfLines={1}>{reason}</Text>
               </Press>

@@ -6,7 +6,7 @@ import { HeightGlide } from '@/components/ui/HeightGlide';
 import { Press } from '@/components/Press';
 import { TextBox } from '@/components/ui/TextBox';
 import { router } from 'expo-router';
-import { goBack } from '@/lib/goBack';
+import { backToPage, goBack } from '@/lib/goBack';
 import { useDragDismiss } from '@/lib/dragDismiss';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
@@ -75,18 +75,24 @@ export default function FindGroups() {
   const next = useRef<string | null>(null);
   const go = (href: string) => { next.current = href; dismiss(); };
   const done = () => {
-    goBack('/groups');
     const href = next.current;
-    if (href) router.push(href as never);
+    // Manage, opened from the Groups page (its "Find a group"): back to it, not a second copy on top.
+    if (href === '/groups' && backToPage((r) => r.name === 'groups')) return;
+    // Opened by its address, with nothing under it: going back is Groups already, and it stood there twice (sweep Dec 30).
+    const onGroups = href === '/groups' && !router.canGoBack();
+    goBack('/groups');
+    if (href && !onGroups) router.push(href as never);
   };
 
   const off = feedGroupsOn === false;
   const full = feedGroups.length >= MAX_GROUPS;
   useEffect(() => { if (currentUserId) void actions.loadFeedGroups(); }, [currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The groups you were already in when this opened are in the slots, not the list.
+  // The groups you were already in when this opened are in the slots, not the list (a search finds them too, as Joined).
   // One you join from here stays in the list, saying Joined.
-  const minedAtOpen = useRef(new Set(feedGroups.map((g) => g.id)));
+  // (Opened from a link: counted once they have come, or yours stood in both.)
+  const minedAtOpen = useRef<Set<ID> | null>(null);
+  if (!minedAtOpen.current && feedGroupsOn) minedAtOpen.current = new Set(feedGroups.map((g) => g.id));
 
   const [search, setSearch] = useState('');
   // The search box is open (from "Find one" or the search icon), typed in or not.
@@ -121,7 +127,7 @@ export default function FindGroups() {
 
   // Where you stand with each group: the app's own copy of your groups and requests wins over the list's.
   const listed = useMemo<Listed[]>(() => (rows ?? [])
-    .filter((r) => !minedAtOpen.current.has(r.id) && !reportedIds.includes(r.id))
+    .filter((r) => (!!search.trim() || !minedAtOpen.current?.has(r.id)) && !reportedIds.includes(r.id))
     // A group you are invited to is in Invites, at the top (not twice); a search lists it like any other.
     .filter((r) => !!search.trim() || !feedGroupInvites.some((i) => i.groupId === r.id))
     .map((r) => {
@@ -150,13 +156,14 @@ export default function FindGroups() {
   const join = (g: DiscoverGroup) => {
     if (busy) return;
     if (full) { showToast({ title: FULL_LINE, icon: 'people-outline' }); return; }
-    setBusy(g.id);
-    void actions.joinFeedGroup(g.id)
+    // One that asks first says Requested on the tap (joinFeedGroup), so nothing is held up for it; an open one is in only once the server says so.
+    if (!g.ask) setBusy(g.id);
+    void actions.joinFeedGroup(g.id, g)
       .then((how) => {
         if (how === 'requested') showToast({ title: `Asked to join ${g.name}`, body: 'You’ll be in once an admin says yes.', icon: 'hourglass-outline', href: popUp.group(g.id) });
       })
       .catch(groupFailed)
-      .finally(() => setBusy(null));
+      .finally(() => setBusy((now) => (now === g.id ? null : now)));
   };
   const cancel = (g: DiscoverGroup) => confirm({
     title: `Cancel your request to join ${g.name}?`,
@@ -244,7 +251,8 @@ export default function FindGroups() {
         {off ? failed : (
           <>
             {/* Invites waiting for you (migration 181) sit above your groups, before the slots. */}
-            <Fold open={!searchOpen && feedGroupInvites.length > 0} gap={spacing.xl}><GroupInvitesSection onOpen={go} invites={feedGroupInvites} /></Fold>
+            {/* (Once your groups are in: they come together, so from a link they are simply there, not pushing the slots down.) */}
+            {feedGroupsOn === null ? null : <Fold open={!searchOpen && feedGroupInvites.length > 0} gap={spacing.xl}><GroupInvitesSection onOpen={go} invites={feedGroupInvites} /></Fold>}
             {!searchOpen ? (
               <Slots
                 groups={feedGroups}
@@ -408,7 +416,7 @@ function RowButton({ g, state, working, full, onPress }: { g: Listed; state: Row
   const joined = state === 'joined';
   const label = working ? (g.ask ? 'Asking…' : 'Joining…')
     : joined ? 'Joined' : state === 'requested' ? 'Requested' : state === 'request' ? 'Ask' : 'Join';
-  const ink = active ? brandOn(colors.bg) : joined ? colors.brandInk : colors.textMuted;
+  const ink = active ? colors.text : joined ? colors.brandInk : colors.textMuted;
   const a11y = joined ? `You’re in ${g.name}. Open it`
     : state === 'requested' ? `You asked to join ${g.name}. Cancel the request`
     : shut ? `${g.ask ? 'Ask to join' : 'Join'} ${g.name}. ${FULL_LINE}`
@@ -485,8 +493,8 @@ const styleDefinitions = StyleSheet.create({
   // The group itself (its tile and words), which a hold reports.
   group: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
 
-  btn: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, height: 30, minWidth: 64, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve },
-  btnRing: { borderWidth: 1, borderColor: colors.brand },
+  btn: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, height: buttonShape.smallHeight, minWidth: 64, paddingHorizontal: 14, borderRadius: buttonShape.smallRadius, ...buttonShape.curve },
+  btnRing: { backgroundColor: colors.surfaceAlt },
   btnShut: { backgroundColor: colors.surfaceAlt },
   btnIn: { backgroundColor: colors.brand },
   btnText: { ...typography.smallStrong },

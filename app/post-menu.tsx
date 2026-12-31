@@ -12,18 +12,20 @@ import { SHEET_CLOSE_CURVE, SHEET_CLOSE_MS, SHEET_DIM_OUT_MS, SHEET_SPRING } fro
 import { useApp } from '@/store/AppContext';
 import { shareOutside } from '@/lib/shareOutside';
 import { downloadMedia } from '@/lib/downloadMedia';
-import { goBack, goHome } from '@/lib/goBack';
+import { goBack, homeInstead, useOnceInFront } from '@/lib/goBack';
 import { isDesktopBrowser } from '@/lib/browserDevice';
+import { usePopUpFocus } from '@/lib/popUpFocus';
 import { colors, font, pageIsDark, radius, spacing, typography, buttonShape } from '@/theme';
 import { shareLink } from '@/lib/shareLink';
 import { postShareText } from '@/features/share/shareText';
 import { REPORT_THANKS, blockQuestion, reportQuestion, useScopedConfirm } from '@/lib/confirm';
+import { show as showToast } from '@/lib/toast';
 import { notKnownAdult } from '@/features/players/age';
 import { seenByLine, shownTo } from '@/features/activity/autoLogSharing';
 import { CourtGlyph } from '@/components/map/CourtGlyph';
 import { removedLine, thingWord } from '@/features/moderation/reasons';
 import { useReviewOf } from '@/features/moderation/RemovedNote';
-import { REPORT_NOT_SENT } from '@/features/moderation/reportThanks';
+import { REPORT_NOT_SENT, reportNotSent, thankForReport } from '@/features/moderation/reportThanks';
 import { canShareMediaStory, shareMediaToStory, type StoryMediaKind } from '@/features/share/mediaStory';
 import { stageSize } from '@/features/share/storyImage';
 import { StoryOverlayCanvas } from '@/components/share/StoryOverlay';
@@ -37,6 +39,7 @@ import type { Post, Story } from '@/data/types';
 import { autoLogPage } from '@/features/activity/autoLogPage';
 import { addPhotoPage } from '@/features/posts/addPhotos';
 import { canAddPhotos } from '@/features/posts/postMedia';
+import { reelIdsOf } from '@/features/feed/reelHandOver';
 import { corner } from '@/theme/look';
 import { InkButton, PlainActions, TextAction, plainFoot, plainText } from '@/components/plain/Plain';
 import { noBoxes } from '@/features/noBoxes/noBoxes';
@@ -185,6 +188,10 @@ export default function PostMenu() {
   const deleted = useRef(false);
   // Blocked from here: their posts leave the app at once, as a report's do, so the pages that only showed them go too.
   const blockedHere = useRef(false);
+  // The step back at the end is this menu's own: with a page opened over it by then, it closed that page and stayed behind,
+  // unseen, taking every click (sweep Dec 30). So it waits until the menu is in front again.
+  const lastStep = useRef<() => void>(() => goBack('/'));
+  const leaveOnce = useOnceInFront(() => lastStep.current());
   const close = () => {
     if (closing.current) return;
     closing.current = true;
@@ -198,29 +205,42 @@ export default function PostMenu() {
     const leaveTheirFeed = takenAway && !!author && under?.name === 'posts/[userId]' && (under.params as { userId?: string } | undefined)?.userId === author.id && router.canDismiss();
     // The post's own page (from a notification or a link), and the post just deleted, reported or its author blocked:
     // nothing is left on it but "not available", so it goes too. Opened cold, with no page under that one, Home instead.
-    const itsPage = !isHit && (deleted.current || takenAway) && under?.name === 'post/[id]' && (under.params as { id?: string } | undefined)?.id === id;
-    const leave = itsPage && routes.length < 3 ? goHome : itsPage || leaveTheirFeed ? () => router.dismiss(2) : () => goBack('/');
+    // Its author blocked from another of their posts, further down that page: the same.
+    const pageOf = under?.name === 'post/[id]' ? (under.params as { id?: string } | undefined)?.id : undefined;
+    const itsPage = !isHit && !!pageOf && (((deleted.current || takenAway) && pageOf === id) || (blockedHere.current && !!author && posts.find((p) => p.id === pageOf)?.authorId === author.id));
+    // The full-screen clips, when the one taken away was the last of them: only an empty page is left, so it goes the same way.
+    const reel = !isHit && (deleted.current || takenAway) && under?.name === 'reel' ? reelIdsOf(under.key) : undefined;
+    const reelEmpty = !!reel && !posts.some((p) => p.id !== id && reel.includes(p.id) && !(blockedHere.current && p.authorId === author?.id));
+    const itGoes = itsPage || reelEmpty;
+    lastStep.current = itGoes && routes.length < 3 ? homeInstead : itGoes || leaveTheirFeed ? () => router.dismiss(2) : () => goBack('/');
     const away = Animated.timing(rise, { toValue: 1, duration: card ? 150 : SHEET_CLOSE_MS, easing: Easing.bezier(...SHEET_CLOSE_CURVE), useNativeDriver: true });
     // The card goes a little before the dim behind it: the page waits for both.
-    (card ? Animated.parallel([away, Animated.delay(SHEET_DIM_OUT_MS)]) : away).start(leave);
+    (card ? Animated.parallel([away, Animated.delay(SHEET_DIM_OUT_MS)]) : away).start(leaveOnce);
   };
   const closeRef = useRef(close);
   closeRef.current = close;
+  // For what closes it once an answer is in (a download, a share): with another page over it by then, it waits and slides
+  // away on the way back, as every other sheet does (DragSheet).
+  const closeOnce = useOnceInFront(() => closeRef.current());
   // Android's Back: the same slide down as a tap outside or a pull on the grabber, rather than the
   // menu vanishing in one frame (as every other sheet does, DragSheet).
   useAndroidBack(() => { closeRef.current(); return true; });
+  // A keyboard on a computer: Tab stays in the card, and the focus goes back to the "…" that opened it.
+  const sheetEl = useRef<unknown>(null);
+  usePopUpFocus(sheetEl, { into: card, keep: card });
   // Escape in a browser: the same close, seen, rather than the shell's plain step back (as DragSheet's web twin).
   useEffect(() => {
     if (Platform.OS !== 'web') return undefined;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      // With a page opened over the menu (a message's banner tapped), Escape is that page's.
+      if (e.key !== 'Escape' || !navigation.isFocused()) return;
       e.preventDefault();
       e.stopPropagation();
       closeRef.current();
     };
     document.addEventListener('keydown', onKey, true);
     return () => document.removeEventListener('keydown', onKey, true);
-  }, []);
+  }, [navigation]);
 
   // The grabber does what it says: pull the sheet down and let go to close it, or it settles back.
   // From the grabber's strip anywhere; on a phone from anywhere on the sheet too, while its list is at the top.
@@ -293,7 +313,7 @@ export default function PostMenu() {
       });
       if (cancelled()) return;
       if (said) say(said, false, () => { void toStory(); });
-      else close();
+      else closeOnce();
     } catch (err) {
       if (cancelled()) return;
       say(err instanceof Error && err.message ? err.message : 'Instagram couldn’t be opened. Try again.', false, () => { void toStory(); });
@@ -320,8 +340,10 @@ export default function PostMenu() {
     setDownloading(true);
     try {
       await downloadMedia(post.videoUrl ?? post.imageUrl!, post.id.slice(0, 8));
-      if (!gone.current) close();
+      closeOnce();
     } catch (err) {
+      // The menu closed meanwhile: said as a note at the top, as a report is.
+      if (gone.current || closing.current) { showToast({ title: 'That didn’t download', body: 'Check your connection and try again.', icon: 'alert-circle-outline' }); return; }
       say(err instanceof Error && err.message ? err.message : 'It couldn’t be downloaded. Check your connection and try again.', false, () => { void download(); });
     } finally {
       if (!gone.current) setDownloading(false);
@@ -332,7 +354,7 @@ export default function PostMenu() {
     try {
       const note = await shareOutside(postShareText(post, users.find((u) => u.id === post.authorId), currentUserId), url);
       if (note) say(note, true);
-      else close();
+      else closeOnce();
     } catch {
       say(`Share this link: ${url}`, true);
     }
@@ -415,7 +437,8 @@ export default function PostMenu() {
       if (post.location && !post.court && !post.groupId && currentUser && !notKnownAdult(currentUser)) {
         rows.push({ key: 'court', icon: 'court', label: 'Add the court', note: 'Shows it on the court’s page', onPress: () => router.replace({ pathname: '/edit-post', params: { id: post.id, kind: 'post', pickPlace: '1' } }) });
       }
-      rows.push({ key: 'pin', icon: 'pin-outline', label: post.pinned ? 'Unpin from profile' : 'Pin to profile', onPress: () => { actions.togglePinPost(post.id); close(); } });
+      // Never on a post shared to one group only: it isn't on your profile, so there is nothing to pin (sweep Dec 29).
+      if (!post.groupId) rows.push({ key: 'pin', icon: 'pin-outline', label: post.pinned ? 'Unpin from profile' : 'Pin to profile', onPress: () => { actions.togglePinPost(post.id); close(); } });
     }
     rows.push({ key: 'archive', icon: 'archive-outline', label: post.archived ? 'Unarchive' : 'Archive', note: post.archived ? undefined : 'Only you can see it', onPress: () => { actions.toggleArchivePost(post.id); close(); } });
     // Asked once, the way other apps ask; the menu stays up behind the question, so Cancel leaves you on it.
@@ -429,7 +452,9 @@ export default function PostMenu() {
     const sendReport = () => {
       reported.current = { post, story };
       void actions.reportUser(author.id, `${isHit ? 'hit' : 'post'}:${item.id}`).then((filed) => {
-        if (filed) { setReportedNow(true); say(REPORT_THANKS, true); return; }
+        if (filed) { setReportedNow(true); if (gone.current || closing.current) thankForReport(author, actions); else say(REPORT_THANKS, true); return; }
+        // The menu closed meanwhile: said as a note at the top, as every other report is (it was not said at all, sweep Dec 30).
+        if (gone.current || closing.current) { reportNotSent(); return; }
         say(`${REPORT_NOT_SENT.title}. ${REPORT_NOT_SENT.body}`, false, sendReport);
       });
     };
@@ -600,8 +625,13 @@ export default function PostMenu() {
     </ScrollView>
   );
 
-  // Which panel the sheet shows; once it has changed, each new one fades in.
-  const bodyKey = !item ? 'gone' : done ? 'done' : working ? 'working' : 'list';
+  // Which panel the sheet shows; once it has changed, each new one fades in. On its way out it keeps the one it had: the
+  // post deleted (or its author blocked) here is out of the app at once, and the menu slid away saying "This post isn’t
+  // available", or with Pin turned to Unpin.
+  const nowKey = !item ? 'gone' : done ? 'done' : working ? 'working' : 'list';
+  const shown = useRef({ key: nowKey, body });
+  if (!leaving && !deleted.current && !blockedHere.current) shown.current = { key: nowKey, body };
+  const bodyKey = shown.current.key;
   const firstBody = useRef(bodyKey);
   const bodyChanged = useRef(false);
   if (bodyKey !== firstBody.current) bodyChanged.current = true;
@@ -612,6 +642,7 @@ export default function PostMenu() {
       {/* onPress too: a browser runs onPressIn for a quick tap only when there is one (as in Tappable). close() runs once. */}
       <Pressable accessibilityRole="button" accessibilityLabel="Close menu" onPressIn={() => { if (!justOpened()) close(); }} onPress={() => { if (!justOpened()) close(); }} style={StyleSheet.absoluteFill} />
       <Animated.View
+        ref={sheetEl as never}
         {...sheetPan.panHandlers}
         onLayout={(e) => { const h = Math.ceil(e.nativeEvent.layout.height); if (h > 0) setSheetH((was) => (Math.abs(was - (h + 24)) > 32 ? h + 24 : was)); }}
         style={[
@@ -654,7 +685,7 @@ export default function PostMenu() {
             sheet's top edge glides to its new height, instead of both changing in one frame (Oct 22). */}
         <HeightGlide duration={260}>
           <Reanimated.View key={bodyKey} entering={bodyChanged.current ? FadeIn.duration(200) : undefined}>
-            {body}
+            {shown.current.body}
           </Reanimated.View>
         </HeightGlide>
       </Animated.View>

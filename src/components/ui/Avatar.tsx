@@ -1,12 +1,14 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { Image as ExpoImage } from 'expo-image';
-import React from 'react';
+import React, { useState } from 'react';
 import { Image, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { useMyId, useUsers } from '@/store/AppContext';
+import { byFace, byId } from '@/store/byId';
 import { SELF_AVATAR_COLOR } from '@/theme/look';
 import { initials } from '@/lib/format';
+import { SMALL_FACE_UP_TO, smallFaceOf } from '@/lib/smallCover';
 import { colors, inkOn, radius, font } from '@/theme';
 import { TextScale } from '@/theme/textScale';
 
@@ -64,6 +66,9 @@ export function quietTints(): string[] {
   return [colors.avatarTint1, colors.avatarTint2, colors.avatarTint3, colors.avatarTint4, colors.avatarTint5, colors.avatarTint6];
 }
 
+/** Small copies of faces found missing this session (taken down since): never asked for twice. */
+const noSmallCopy = new Set<string>();
+
 /** Smaller than this, a face says one letter: two were specks, and the next face in a row sliced the second. */
 const SMALL_FACE = 30;
 
@@ -98,10 +103,10 @@ export const Avatar = React.memo(function Avatar({ uri, name, seed, size = 40, s
   const styles = useThemedStyles(styleDefinitions);
   // Only the people list, not the whole app: a like or a message elsewhere does not redraw every face on screen.
   const users = useUsers();
-  const photo = uri ?? users.find(user => user.avatarSeed === seed || user.id === seed)?.avatarUrl;
+  const photo = uri ?? byFace(users).get(seed)?.avatarUrl;
   // Your own face: the one colour SELF_AVATAR_COLOR says, wherever it is drawn.
   const myId = useMyId();
-  const mySeed = myId ? users.find((user) => user.id === myId)?.avatarSeed : undefined;
+  const mySeed = byId(users).get(myId)?.avatarSeed;
   // 'today' leaves every other picture of you as it was: the colour of whatever seed the page passed.
   const mine = (SELF_AVATAR_COLOR as string) !== 'today' && !!myId && (seed === myId || seed === mySeed);
   const quiet = grey || (quietAsked ?? !mine);
@@ -114,6 +119,11 @@ export const Avatar = React.memo(function Avatar({ uri, name, seed, size = 40, s
   // A quiet face keeps its quiet ink on another of the quiet tones (a row of faces, each its own tone).
   const quietInk = quiet && (typeof drawn !== 'string' || quietTints().includes(drawn));
   const badge = Math.max(14, Math.round(size * 0.36));
+  // A small circle takes the picture's small copy, where it has one (lib/smallCover); a large one shows it until the full one is in.
+  const small = smallFaceOf(photo);
+  const [, setMissed] = useState(0);
+  const hasSmall = !!small && !noSmallCopy.has(small);
+  const fromSmall = hasSmall && size <= SMALL_FACE_UP_TO;
   return (
     <View
       style={[
@@ -128,10 +138,10 @@ export const Avatar = React.memo(function Avatar({ uri, name, seed, size = 40, s
       ]}
     >
       {/* White initials where white reads on the fill, else black: white alone fell to 1.5:1 on New York's yellow. */}
-      {plain ? null : <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.label, quietInk ? { fontSize: size * (size < SMALL_FACE ? 0.44 : 0.36), color: colors.text, ...font('500') } : { fontSize: size * 0.38, color: inkOn(fill) }]}>{size < SMALL_FACE ? initials(name).slice(0, 1) : initials(name)}</Text>}
+      {plain ? null : <Text maxFontSizeMultiplier={TextScale.CHROME} style={[styles.label, quietInk ? { fontSize: size * (size < SMALL_FACE ? 0.44 : 0.36), color: colors.text, ...font('500') } : { fontSize: size * 0.38, color: inkOn(fill) }]}>{size < SMALL_FACE ? Array.from(initials(name))[0] ?? '' : initials(name)}</Text>}
       {/* Kept in memory too ("memory-disk"; the iPhone's own default is the disk alone): a face already seen is drawn at
           once, not read again from the disk with the initials showing meanwhile. A changed photo has a new address. */}
-      {photo && <ExpoImage source={{uri:photo}} accessibilityLabel={`${name} profile photo`} contentFit="cover" cachePolicy="memory-disk" recyclingKey={photo} style={{position:"absolute",width:size,height:size,borderRadius:size/2}}/>}
+      {photo && <ExpoImage key={fromSmall ? 'small' : 'full'} source={{uri:fromSmall ? small : photo}} placeholder={hasSmall && !fromSmall ? {uri:small} : undefined} placeholderContentFit="cover" onError={fromSmall ? () => { noSmallCopy.add(small); setMissed((n) => n + 1); } : undefined} accessibilityLabel={`${name} profile photo`} contentFit="cover" cachePolicy="memory-disk" recyclingKey={photo} style={{position:"absolute",width:size,height:size,borderRadius:size/2}}/>}
       {ring ? (
         <View
           accessibilityLabel="Coach"

@@ -3,7 +3,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Reanimated, { Easing, FadeIn, ReduceMotion, interpolateColor, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { goBack } from '@/lib/goBack';
+import { goBack, useOnceInFront } from '@/lib/goBack';
 // The app's own answer (always no, like every other page), not the animation library's: with the phone's Reduce Motion on,
 // this page rises as it does for everyone instead of fading in (Dec 15 sweep).
 import { useReducedMotion } from '@/lib/useReducedMotion';
@@ -18,6 +18,7 @@ import { MediaPicker, pickFromDevice, type PickedMedia } from '@/components/Medi
 import { GlideHeight, Screen } from '@/components/ui';
 import { useRestKey } from '@/components/ui/restMotion';
 import { BLOCKED_WORDS_NOTE } from '@/features/hiddenWords/hiddenWords';
+import { refusedAsTyped } from '@/features/hiddenWords/refusedAsTyped';
 import { clearUnsentCoachQuestion, keepUnsentCoachQuestion, noteCoachQuestionAsked, peekUnsentCoachQuestion } from '@/features/coaching/unsentQuestion';
 import { grownFrom, hintOf } from '@/features/coaching/coachesFirst/askBox';
 import * as haptics from '@/lib/haptics';
@@ -221,6 +222,8 @@ export default function AskCoach() {
   const ghost = useAnimatedStyle(() => ({ opacity: hero && !web ? Math.max(0, 1 - grow.value * 2.5) : web ? 1 : 0 }));
   const veil = useAnimatedStyle(() => ({ opacity: slide ? 0 : hero && !web ? grow.value : 1 }));
   const closing = useRef(false);
+  // The step back once it has closed is this page's own: with another page opened over it meanwhile, once it is in front again.
+  const leaveOnce = useOnceInFront(leave);
   const close = () => {
     // Once: a second tap while it goes would go back a page further.
     if (closing.current) return;
@@ -230,23 +233,24 @@ export default function AskCoach() {
     if (web) barBackWith('/ask-coach');
     if (slide) {
       Keyboard.dismiss();
-      const back = (done?: boolean) => { 'worklet'; if (done) runOnJS(leave)(); };
+      const back = (done?: boolean) => { 'worklet'; if (done) runOnJS(leaveOnce)(); };
       if (still) cover.value = withTiming(1, { duration: 160, easing: Easing.bezier(0.4, 0, 1, 1), reduceMotion: ReduceMotion.Never }, back);
       else rise.value = withTiming(0, { duration: 260, easing: Easing.bezier(0.4, 0, 0.6, 1) }, back);
       return;
     }
-    if (!hero) { leave(); return; }
+    if (!hero) { leaveOnce(); return; }
     // Whichever box has the cursor, the keys go down as the page shrinks away.
     Keyboard.dismiss();
     if (web && startRect) {
-      root.current?.measureInWindow((_rx, _ry, rw, rh) => playWeb(startRect, rw, rh, true, leave));
+      root.current?.measureInWindow((_rx, _ry, rw, rh) => playWeb(startRect, rw, rh, true, leaveOnce));
       return;
     }
-    grow.value = withTiming(0, { duration: 300, easing: Easing.bezier(0.4, 0, 0.6, 1) }, (done) => { if (done) runOnJS(leave)(); });
+    grow.value = withTiming(0, { duration: 300, easing: Easing.bezier(0.4, 0, 0.6, 1) }, (done) => { if (done) runOnJS(leaveOnce)(); });
   };
   // Android's Back closes it the same way, shrinking back into the box it grew from.
   useAndroidBack(() => { close(); return true; });
-  const canSubmit = title.trim().length > 10 && body.trim().length > 25;
+  const longEnough = (q: { title: string; body: string }) => q.title.trim().length > 10 && q.body.trim().length > 25;
+  const canSubmit = longEnough({ title, body });
   // Post turns from grey to green (and back) over a moment, not in one frame (Oct 22 sweep).
   const ready = useSharedValue(canSubmit ? 1 : 0);
   // Built afresh each time it lands, on a phone, so an iPhone that drops a settled animation value can
@@ -279,12 +283,15 @@ export default function AskCoach() {
     gone.current = false;
     return () => { gone.current = true; if (!sent.current) keepWords(); };
   }, [keepWords]);
+  // On to the question once it is asked, in this page's own place: with another page opened over it by then, that one was replaced.
+  const asked = useRef<string | null>(null);
+  const toQuestion = useOnceInFront(() => { if (asked.current) router.replace(`/coach-question/${asked.current}`); });
   const submit = () => {
     if (!canSubmit || sent.current) return;
     sent.current = true;
     // Words CourtSide refuses (migration 117) are said here, before a clip
     // starts going up, and the question stays as you wrote it.
-    void actions.wordsRefused([title, body]).then((refused) => {
+    void refusedAsTyped(actions.wordsRefused, () => [words.current.title, words.current.body]).then((refused) => {
       if (refused) {
         sent.current = false;
         // Left while this was being asked: the words wait for Ask a coach to open again.
@@ -293,14 +300,18 @@ export default function AskCoach() {
         showToast({ title: BLOCKED_WORDS_NOTE, body: 'Change them and post again.', icon: 'alert-circle-outline', long: true });
         return;
       }
+      // As it is by now: a typo put right while it was being looked at goes with it (sweep Dec 29). Cut too short to post, it stays.
+      const now = words.current;
+      if (!longEnough(now)) { sent.current = false; if (gone.current) keepWords(); return; }
       // Only a video goes with the question (coaches see clips, not photos), and its name only with it.
       const clip = media?.kind === 'video' ? media : null;
-      const id = actions.askCoach({ title: title.trim(), body: body.trim(), specialty, videoUrl: clip?.uri, mediaLabel: clip?.label, clipSeconds: clip ? secondsOf(clip) : undefined });
+      const id = actions.askCoach({ title: now.title.trim(), body: now.body.trim(), specialty: now.specialty, videoUrl: clip?.uri, mediaLabel: clip?.label, clipSeconds: clip ? secondsOf(clip) : undefined });
       noteCoachQuestionAsked(id);
       // The success tick a post gives, as the page hands over to the question.
       haptics.reward();
       // Left while the words were being looked at: it posts, and the page you went to stays.
-      if (!gone.current) router.replace(`/coach-question/${id}`);
+      asked.current = id;
+      toQuestion();
     });
   };
   // Only coaches players can find count (a coach also holds their own page before it is listed).

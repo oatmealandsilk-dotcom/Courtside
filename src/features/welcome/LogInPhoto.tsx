@@ -1,10 +1,10 @@
 import React from 'react';
 import { StyleSheet, View, type ViewStyle } from 'react-native';
-import { Image } from 'expo-image';
 import Svg, { Path } from 'react-native-svg';
 
 import { OPENING_PHOTO } from '@/features/onboarding/ask/openingPhoto';
 import { ASK_PAGES } from '@/features/onboarding/ask/switch';
+import { OpeningPicture } from '@/features/welcome/OpeningPicture';
 import { barEdges } from '@/lib/barTint';
 import { colors, radius } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -51,7 +51,7 @@ function Players({ w, drawn, up = 0, style }: { w: number; drawn: number; up?: n
   const left = -Math.max(0, Math.min(across - w, across * PHOTO.players - w / 2));
   return (
     <View pointerEvents="none" style={[styles.clip, { backgroundColor: PHOTO.ground }, style]} accessible accessibilityRole="image" accessibilityLabel={PHOTO.says}>
-      <Image source={PHOTO.source} style={{ position: 'absolute', top: -up, left, width: across, height: drawn }} contentFit="cover" priority="high" />
+      <OpeningPicture photo={PHOTO} top={-up} left={left} across={across} drawn={drawn} />
     </View>
   );
 }

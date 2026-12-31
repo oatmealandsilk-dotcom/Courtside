@@ -57,14 +57,17 @@ export function TipComposer({ onSubmit, onSent, initial = '', placeholder = 'You
     box.style.height = `${box.scrollHeight}px`;
   }, [body, line]);
   useEffect(() => { onText?.(body); }, [body, onText]);
+  const typedNow = useRef(body);
+  typedNow.current = body;
   const send = async () => {
     if (!ready) return;
     setBusy(true);
     setError('');
     try {
       await onSubmit(text);
-      setBody('');
-      input.current?.blur();
+      // Emptied of what went; words typed while it was going stay (sweep Dec 30).
+      setBody((now) => (now.trim() === text ? '' : now));
+      if (typedNow.current.trim() === text) input.current?.blur();
       onSent?.();
     } catch (e) {
       setError(e instanceof Error && e.message ? e.message : 'That did not send. Check your connection and try again.');
@@ -87,8 +90,9 @@ export function TipComposer({ onSubmit, onSent, initial = '', placeholder = 'You
           {...(Platform.OS === 'web' ? ({ rows: 1 } as object) : null)}
           // Return sends in a browser, Shift and Return starts a new line, as in Messages.
           onKeyPress={Platform.OS === 'web' ? (e) => {
-            const key = e.nativeEvent as unknown as { key: string; shiftKey?: boolean; isComposing?: boolean };
-            if (key.key !== 'Enter' || key.shiftKey || key.isComposing) return;
+            const key = e.nativeEvent as unknown as { key: string; keyCode?: number; shiftKey?: boolean; isComposing?: boolean };
+            // Not the Enter that picks a Chinese, Japanese or Korean word (Safari marks that one only by 229).
+            if (key.key !== 'Enter' || key.shiftKey || key.isComposing || key.keyCode === 229) return;
             (e as unknown as { preventDefault: () => void }).preventDefault();
             void send();
           } : undefined}

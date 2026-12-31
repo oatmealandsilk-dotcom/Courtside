@@ -1,3 +1,16 @@
+diff --git a/node_modules/expo-router/_ctx.web.js b/node_modules/expo-router/_ctx.web.js
+index 8061699..eb82f83 100644
+--- a/node_modules/expo-router/_ctx.web.js
++++ b/node_modules/expo-router/_ctx.web.js
+@@ -1,6 +1,2 @@
+-export const ctx = require.context(
+-  process.env.EXPO_ROUTER_APP_ROOT,
+-  true,
+-  /^(?:\.\/)(?!(?:(?:(?:.*\+api)|(?:\+middleware)|(?:\+(html|native-intent))))\.[tj]sx?$).*(?:\.android|\.ios|\.native)?\.[tj]sx?$/,
+-  process.env.EXPO_ROUTER_IMPORT_MODE
+-);
++// CourtSide: the website's pages come in two files, so the first page shows sooner. The list is the app's own.
++export { ctx } from '../../src/features/navigation/webPages';
 diff --git a/node_modules/expo-router/build/fork/createMemoryHistory.js b/node_modules/expo-router/build/fork/createMemoryHistory.js
 index c26fcb9..ab45025 100644
 --- a/node_modules/expo-router/build/fork/createMemoryHistory.js

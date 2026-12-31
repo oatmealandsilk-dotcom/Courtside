@@ -42,7 +42,7 @@ const CHIP_REACH = { top: 7, bottom: 7, left: 6, right: 6 } as const;
  * One file for phones and browsers: a sideways scroll that stops on each photo (snapToInterval on a phone; in a
  * browser, react-native-web's pagingEnabled is CSS scroll-snap, each page stopping at its start).
  */
-export function PhotosStep({ photos, startAt = 0, max, adding, onBack, onNext, onCrop, onRemove, onCover, onAdd, title = 'New post', nextLabel = 'Next', canCrop, onMove }: {
+export function PhotosStep({ photos, startAt = 0, max, adding, onBack, onNext, onCrop, onRemove, onCover, onAdd, title = 'New post', nextLabel = 'Next', canCrop, onMove, addsPhotosOnly = false }: {
   /** The post's photos in order, the cover first. */
   photos: PickedMedia[];
   /** The photo to open on (Edit on step 2's photo in view). */
@@ -62,6 +62,8 @@ export function PhotosStep({ photos, startAt = 0, max, adding, onBack, onNext, o
   canCrop?: (index: number) => boolean;
   /** Moves a photo one place along (adding photos to a post already up): a pair of arrows under each photo. */
   onMove?: (from: number, to: number) => void;
+  /** The + brings photos only, though there are videos here (a post already up). */
+  addsPhotosOnly?: boolean;
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const insets = useSafeAreaInsets();
@@ -188,7 +190,7 @@ export function PhotosStep({ photos, startAt = 0, max, adding, onBack, onNext, o
             <View style={{ paddingLeft: GAP, height: photoH, justifyContent: 'center' }}>
               <Press
                 accessibilityRole="button"
-                accessibilityLabel={anyVideo ? 'Add more photos or videos' : 'Add more photos'}
+                accessibilityLabel={anyVideo && !addsPhotosOnly ? 'Add more photos or videos' : 'Add more photos'}
                 accessibilityState={{ busy: adding }}
                 onPress={onAdd}
                 style={[styles.add, { width: ADD_W, height: photoH }]}

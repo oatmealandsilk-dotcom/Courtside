@@ -5,11 +5,13 @@ import { liveSpan } from '@/features/activity/liveSession';
 import { sourceOn } from '@/features/activity/recent';
 import { isTennisActivity } from '@/features/activity/workouts';
 import type { TennisFlags } from '@/features/activity/flags';
-import { localDay } from '@/features/practice/stats';
+import { localDay, previous } from '@/features/practice/stats';
 import { isMapCourtId } from '@/features/places/courtName';
 import { dayMoment, earliestStart, isAnytime } from '@/features/hits/anytime';
 import { placeForLog } from '@/features/hits/flexible';
 import { clockShort } from '@/lib/format';
+import { shorten } from '@/lib/cutWords';
+import { isoOrder } from '@/lib/isoOrder';
 
 /*
  * "How was the hit?": once a hit you posted or joined is over, the next
@@ -67,7 +69,7 @@ export function liveCovers(h: HitRequest, live: LiveSession | null | undefined, 
  * timed by a live session of yours that is still waiting to be logged.
  */
 export function dueHits(hits: HitRequest[], { me, sessions, activities, flags, asked, live, now = Date.now() }: { me: ID; sessions: PracticeSession[]; activities: DetectedActivity[]; flags: TennisFlags; asked: Set<ID>; live?: LiveSession | null; now?: number }): HitRequest[] {
-  const days = [localDay(now), localDay(now - 86_400_000)];
+  const days = [localDay(now), previous(localDay(now))];
   return hits
     .filter((h) => {
       if (h.cancelled || asked.has(h.id) || !played(h, me)) return false;
@@ -82,7 +84,7 @@ export function dueHits(hits: HitRequest[], { me, sessions, activities, flags, a
       if (liveCovers(h, live, me, now)) return false;
       return !sessions.some((s) => s.userId === me && s.day === day && s !== auto && Date.parse(s.createdAt) >= earliestStart(h.startsAt));
     })
-    .sort((a, b) => b.startsAt.localeCompare(a.startsAt));
+    .sort((a, b) => isoOrder(b.startsAt, a.startsAt));
 }
 
 /** When the next of your hits ends within a few hours, to look again then; null when none does. */
@@ -180,7 +182,7 @@ export function namesLeft(hit: HitPrefill, tagged: { id: ID }[], users: User[]):
 /** A place name short enough for one line of a note at the top of the screen: "Riverside Park Tennis C…". */
 export function shortPlace(name: string, max = 26): string {
   const first = name.split(/\s[-–—]\s|,/)[0].trim() || name;
-  return first.length > max ? `${first.slice(0, max - 1).trimEnd()}…` : first;
+  return shorten(first, max);
 }
 
 // The prompt hands the log sheet its words here, not through the address

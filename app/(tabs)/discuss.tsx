@@ -1,3 +1,4 @@
+import { HoldFace } from '@/components/HoldFace';
 import { useSimTrace } from '@/lib/simTrace';
 import { useFloatTopOn, useTopFadeOn } from '@/features/topBar/topFade';
 import { PRESS_DIM } from '@/theme/press';
@@ -36,6 +37,7 @@ import { GuestFindPlayers } from '@/features/guest/GuestFindPlayers';
 import { GuestSignIn } from '@/features/guest/GuestSignIn';
 import { UpToday, useUpToday } from '@/components/UpToday';
 import { PostHitField } from '@/components/PostHitField';
+import { StillComing } from '@/components/StillComing';
 import { useCheckIn, useLocationToggle, useOpenToHitToggle } from '@/features/players/useLocationToggle';
 import { DayHeading } from '@/features/hits/DayHeading';
 import { byDay } from '@/features/hits/byDay';
@@ -55,14 +57,14 @@ import { DISCUSSIONS_IN_FEED } from '@/features/feed/webNewFeed';
 import { FEWER_FACES, HEADING_FEWER_FACES, HEADING_NO_FACES, HEADING_NONE, HEADING_NO_GAP, HEADING_PEEK, HEADING_PEEK_ON, LEAD_PICTURE_FIRST, MAP_OLD_MIDDLE, NEAR_YOU_OFF, ONE_BETWEEN_PHOTOS, OPEN_TO_HIT_CALM, PICTURES_FIRST, PYMK_AFTER_PICTURE, PYMK_INSTAGRAM, TOP_TIGHT_ON, WEEK_BUNDLE } from '@/features/community/headingTweaks';
 import { HEADING_MAP_MIN, useBarTop, useHomeMap, useTallMap } from '@/features/community/tallMap';
 import { GALLERY, galleryTitleOf, useGalleryInPage, type FeedSlot, type InPageRow } from '@/features/activity/feedLooks/ActivitiesList';
-import { useGalleryPosts } from '@/features/activity/feedLooks/galleryPosts';
+import { useGalleryPosts, type GalleryPosts } from '@/features/activity/feedLooks/galleryPosts';
 import { ActivitiesStart } from '@/components/ActivitiesStart';
 import { SIM_DRIVER, simAction, simLog } from '@/lib/simDriver';
 import { CourtsNearSnapshots } from '@/components/place/CourtsNearPeek';
 import { YourCourts } from '@/components/place/YourCourts';
 import { EarlyInvite } from '@/components/EarlyInvite';
 import { CityBoardPreview } from '@/components/CityBoardPreview';
-import { PeopleYouMayKnow, usePeopleYouMayKnow } from '@/features/people/PeopleYouMayKnow';
+import { PeopleYouMayKnow, usePeopleYouMayKnow, type PymkModel } from '@/features/people/PeopleYouMayKnow';
 import { useCityBoard, useCityPage } from '@/features/cityBoard/useCityBoard';
 import { useCityFill } from '@/features/cityBoard/fill';
 import { FollowPill } from '@/components/FollowPill';
@@ -76,6 +78,7 @@ import { checkInMinute } from '@/features/players/checkIn';
 import { IN_TOWN_MILES, measureFrom } from '@/features/players/mapModel';
 import { agoLabel } from '@/components/map/markers';
 import { confirmUnfollow } from '@/lib/confirm';
+import { useHitsClock } from '@/features/hits/useHitsClock';
 import { canSeeHitAt, openHits as openHitsOf } from '@/features/hits/visible';
 import { inListOrder, nearAndFurther } from '@/features/hits/listed';
 import { hitTipCard, useJustPosted } from '@/features/hits/hitTips';
@@ -86,18 +89,20 @@ import { usePlaceSearch } from '@/features/places/usePlaceSearch';
 import { openCourt, playHere } from '@/features/players/courtLink';
 import { formatMiles, formatSpotMiles, milesBetween, spotMilesKey } from '@/features/players/geo';
 import { isRoughSpot } from '@/features/players/positions';
+import { townNameAt } from '@/features/places/search';
 import { nearestPlace } from '@/data/locations';
 import { useMyCity } from '@/features/players/useMyCity';
 import { useTownPlayers } from '@/features/players/nearMe';
 import { useFindable } from '@/features/people/findable';
 import { isOpenToHit as isOpenToHitNow } from '@/features/players/openToHit';
-import { plain } from '@/features/search/words';
+import { holds, plain, sought } from '@/features/search/words';
 import { askedSection, reportSection, subscribeSectionRequest, takeAskedSection } from '@/features/navigation/swipeOrder';
 import { START_SECTION, START_TAB } from '@/features/navigation/startTab';
 import { AddPhotoCard, useAddPhotoPrompt } from '@/features/posts/AddPhotoPrompt';
 import { setStartDrawn, useOpenSettled } from '@/features/feed/warmup';
 import { FirstReveal } from '@/features/feed/FirstReveal';
 import { useApp } from '@/store/AppContext';
+import { byId } from '@/store/byId';
 import { useAndroidBack } from '@/lib/androidBack';
 import { TextScale, colors, oneLine, radius, spacing, typography, font, useLargeText } from '@/theme';
 import { isDesktopBrowser } from '@/lib/browserDevice';
@@ -218,7 +223,17 @@ const joinedLabel = (iso: string) => {
   return days <= 0 ? 'Joined today' : days === 1 ? 'Joined yesterday' : `Joined ${days} days ago`;
 };
 
+/**
+ * Community, with People you may know asked for up here (Dec 30): who has done something with you changes with a like, and
+ * the page itself, everything on it, is drawn again only when the people on that row do.
+ */
 function Discuss({ previewSection }: { previewSection?: string } = {}) {
+  // People you may know (admins first, PYMK_FOR_EVERYONE): null when off, resting or with nobody to show.
+  const pymk = usePeopleYouMayKnow();
+  return <DiscussPage previewSection={previewSection} pymk={pymk} />;
+}
+
+const DiscussPage = React.memo(function DiscussPage({ previewSection, pymk }: { previewSection?: string; pymk: PymkModel | null }) {
   useSimTrace(previewSection ? 'DiscussPreview' : 'Discuss');
   // A picture of the page (a thread's swipe back), with taps that answer sooner (admins first): it loads nothing and
   // leaves out what is never in sight. The real tab under the thread already loaded it all (Nov 3 review).
@@ -227,7 +242,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   const tapFast = useTapFast();
   const pictureOnly = !!previewSection && previewSection !== 'players' && tapFast;
   const styles = useThemedStyles(styleDefinitions);
-  const { questions, users, currentUserId, currentUser, blockedIds, blockedMeIds, mutedIds, followingIds, saved, actions, detectedCoords, locationEnabled, hitRequests, lastSeen, lastSeenLoaded, onboardingComplete, mapLive, newOnCourtside, mapVisibility, teenMap, seeing, ageSaysAdult, isGuest, guestLoaded, pinnedQuestion, remoteLoaded, followedCourts, courtExtras } = useApp();
+  const { questions, users, currentUserId, currentUser, blockedIds, blockedMeIds, mutedIds, followingIds, saved, actions, detectedCoords, locationEnabled, hitRequests, lastSeen, lastSeenLoaded, restComing, onboardingComplete, mapLive, newOnCourtside, mapVisibility, teenMap, seeing, ageSaysAdult, isGuest, guestLoaded, pinnedQuestion, remoteLoaded, followedCourts, courtExtras } = useApp();
   // The iPhone's Community list under the map (HOME_FEED: the friends' activity with the page's parts as rows among it):
   // the iPhone's, or under the website's own top, signed in, with communityMapLook's WEB_COMMUNITY_ORDER 'iphone' (Dec
   // 17, owner: "when you scroll from under the map, you should see a couple pictures and then the leaderboard and then
@@ -356,7 +371,9 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
     const at = Math.max(0, Math.min(1, lineBase.value + lineProgress.value));
     return { color: interpolateColor(at, [0, 1], [textOff, textOn]) };
   });
-  const [search, setSearch] = useState('');
+  const [typedSearch, setSearch] = useState('');
+  // Only spaces in the box is no search: the page stays as it is.
+  const search = typedSearch.trim() ? typedSearch : '';
   const [searching, setSearching] = useState(false);
   const searchInput = useRef<TextInput | null>(null);
   // At a large phone text size, or on the smallest phones, the full example would be cut off in the box: a shorter one then.
@@ -389,10 +406,12 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // nothing it is made from changes: a new list each time this tab drew made
   // the map work out and send every pin again (Oct 10, owner: "the buttons
   // like the settings. msg notifications, etc respond too slow").
+  // Handles are kept without their '@', so '@miraplays' looks for 'miraplays'.
+  const who = sought(search);
   const players = useMemo(() => users
-    .filter(u => u.id !== currentUserId && !blockedIds.includes(u.id) && `${u.name} ${u.handle} ${u.location}`.toLowerCase().includes(search.toLowerCase()))
+    .filter(u => u.id !== currentUserId && !blockedIds.includes(u.id) && holds(`${u.name} ${u.handle} ${u.location}`, who))
     .sort((a, b) => Number(sameCity(b)) - Number(sameCity(a))),
-  [users, currentUserId, blockedIds, search, myCity]); // eslint-disable-line react-hooks/exhaustive-deps
+  [users, currentUserId, blockedIds, who, myCity]); // eslint-disable-line react-hooks/exhaustive-deps
   // The players a search lists: search's own rule for every account (teens
   // like anyone; never someone blocked either way or a suspended account),
   // found by name or @handle only, never by town, and never sorted or
@@ -400,10 +419,8 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // is. A town typed here still finds places and courts (below). The map
   // keeps its own list above, and its own server rules.
   const { findable } = useFindable();
-  // Handles are kept without their '@', so '@miraplays' looks for 'miraplays'.
-  const who = search.trim().replace(/^@/, '').toLowerCase();
   const foundPlayers = who
-    ? users.filter((u) => findable(u) && `${u.name} ${u.handle}`.toLowerCase().includes(who))
+    ? users.filter((u) => findable(u) && holds(`${u.name} ${u.handle}`, who))
     : [];
   // One spot for every distance on Find Players (Courts near you, which hits
   // are near and how far, Your courts, the court search): where you are
@@ -423,10 +440,11 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   const nearCourts = useNearCourts(youAt);
   // Hits still ahead (or just started), not called off, not from anyone blocked
   // or muted, and only those the teen rule lets you see (as on court pages and the map).
+  const hitsClock = useHitsClock(hitRequests);
   const seenHits = useMemo(() => {
-    const usersById = new Map(users.map((u) => [u.id, u]));
+    const usersById = byId(users);
     return openHitsOf(hitRequests, { blockedIds, mutedIds }).filter((h) => canSeeHitAt(h, { usersById, followingIds, currentUserId, seeing }));
-  }, [hitRequests, users, blockedIds, mutedIds, followingIds, currentUserId, seeing]);
+  }, [hitRequests, users, blockedIds, mutedIds, followingIds, currentUserId, seeing, hitsClock]); // eslint-disable-line react-hooks/exhaustive-deps
   // Near first (within 25 km, the reach of hit matches), soonest first, with how far:
   // everything that close is near, so today's game beats next week's a mile closer.
   // A place only typed has no spot, so it follows by time when its poster is near (their shared spot,
@@ -534,7 +552,17 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // and Near you used to disagree (Oct 5): the row said nobody was up while Near you, a few
   // rows down, marked five people "open to hit".
   const ownSpot = detectedCoords ?? ownLastSpot;
-  const upToday = useUpToday({ users, lastSeen, me: currentUserId, from: nearFrom, blockedIds, myTown: (currentUser?.location ?? '').split(',')[0], friendsOnly: onTeenMap(currentUser, teenMap) || (!!currentUser && notKnownAdult(currentUser)) });
+  // Away from your own town: the name of the one you stand in (the map card asks for the same one, so they share the answer).
+  const awayAt = ownSpot && myCityAt && milesBetween(ownSpot, myCityAt) > IN_TOWN_MILES ? ownSpot : null;
+  const [townHere, setTownHere] = useState('');
+  useEffect(() => {
+    setTownHere('');
+    if (!awayAt) return undefined;
+    let on = true;
+    void townNameAt(awayAt).then((name) => { if (on && name) setTownHere(name); });
+    return () => { on = false; };
+  }, [awayAt?.lat.toFixed(2), awayAt?.lng.toFixed(2)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const upToday = useUpToday({ users, lastSeen, me: currentUserId, from: nearFrom, blockedIds, myTown: (currentUser?.location ?? '').split(',')[0], myTownAt: myCityAt, townHere, friendsOnly: onTeenMap(currentUser, teenMap) || (!!currentUser && notKnownAdult(currentUser)) });
   // A teen (migration 78) has it too: only friends who follow each other with
   // them are in it, and only those friends see theirs. Under 16s too (migration 119), the same way.
   const teen = onTeenMap(currentUser, teenMap);
@@ -555,10 +583,8 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // while there is a board to show (on its way, or your city on it or waiting for players). Off, not open
   // to you, or not loaded: the page is exactly as before.
   const cityBoard = useCityBoard();
-  // People you may know (admins first, PYMK_FOR_EVERYONE): null when off, resting or with nobody to show.
-  const pymk = usePeopleYouMayKnow();
   // The iPhone's first page (HOME_FEED): People you may know as the activity's follow block, kept as it is between
-  // unrelated draws (the model is new each time; its parts are not), so the activity's rows are not all drawn again.
+  // unrelated draws, so the activity's rows are not all drawn again.
   const pymkCards = pymk?.cards;
   const pymkFollow = pymk?.follow;
   const pymkHide = pymk?.hide;
@@ -573,7 +599,8 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // With every board city listed (the ones not ranked at 0), there is always a list; with your town it leads it,
   // even in a month with none ranked yet. With no town and none ranked, only an A to Z of zeros: "You're early" keeps its place.
   const boardShown = cityBoard.status === 'loading' || (cityBoard.status === 'ready' && (cityBoard.cities.length > 0 || !!cityBoard.board?.me.cityId));
-  const early = (!boardShown || forced('early')) && !!currentUser && !notKnownAdult(currentUser) && !!nearFrom && (lastSeenLoaded || !isSupabaseConfigured) && (nearPlayers.length === 0 || forced('early'));
+  // (Nor while most of the players are still on their way, `restComing`: nobody near you yet is not nobody.)
+  const early = (!boardShown || forced('early')) && !!currentUser && !notKnownAdult(currentUser) && !!nearFrom && (lastSeenLoaded || !isSupabaseConfigured) && !restComing && (nearPlayers.length === 0 || forced('early'));
   // Round 3 (owner, Oct 28: "fill the rest with more circles without the ring"): after who is up, your home
   // city's regulars (by the town on their profile, never where they are), as the server picked them for you.
   const homeCityId = boardShown ? cityBoard.board?.me.cityId ?? null : null;
@@ -588,7 +615,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // A friend on the map is one anywhere (map_players sends friends who follow each other from
   // anywhere in the world, migration 98), not just within 30 miles, and needs no city of your own.
   const friendOnMap = Object.entries(lastSeen).some(([id, seen]) => id !== currentUserId && !!seen.mutual && !blockedIds.includes(id));
-  const friendsEarly = !!currentUser && notKnownAdult(currentUser) && (lastSeenLoaded || !isSupabaseConfigured) && nearPlayers.length === 0 && !friendOnMap;
+  const friendsEarly = !!currentUser && notKnownAdult(currentUser) && (lastSeenLoaded || !isSupabaseConfigured) && !restComing && nearPlayers.length === 0 && !friendOnMap;
   // The one thing this page leads with, for the tutorial's first tip to light (mapLead.ts).
   const lead: MapLead | null = early ? 'invite' : friendsEarly ? 'friends' : showUpToday ? (teen ? 'free-friends' : 'free') : null;
   useEffect(() => { if (!previewSection) setMapLead(lead); }, [lead, previewSection]);
@@ -626,7 +653,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
     return () => { on = false; };
   }, [previewSection, currentUserId, onboardingComplete]);
   const followRow = (id: string) => {
-    const who = users.find((u) => u.id === id);
+    const who = byId(users).get(id);
     if (who && followingIds.includes(id)) confirmUnfollow(who, () => actions.toggleFollow(id));
     else actions.toggleFollow(id);
   };
@@ -652,7 +679,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // Cancel does), then the sort menu (Discussions' own), then from Discussions to Find Players.
   // Only then does it leave the app. Not for a picture of this tab sliding in.
   useAndroidBack(() => {
-    if (search || searching) { cancelSearch(); return true; }
+    if (typedSearch || searching) { cancelSearch(); return true; }
     if (section !== 'players') { setSection('players'); return true; }
     return false;
   }, !previewSection);
@@ -872,7 +899,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
           elsewhere is a photo or clip. */}
       {(() => {
         const court = !listedHits.length ? promptCourt : null;
-        const who = hitsForFriends ? 'Friends who follow you' : 'Players';
+        const who = hitsForFriends ? 'Friends who follow you back' : 'Players';
         return (
           <PostHitField
             label={court ? `Play at ${labelOf(court)}?` : 'Schedule a hit'}
@@ -953,7 +980,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
     const behind = homeHitsOpen ? [] : [...listedHits.slice(near.length), ...listedFurther.slice(far.length)];
     const inThem = [...new Set(behind.flatMap(({ hit }) => [hit.authorId, ...hit.joinedIds]))]
       .filter((id) => id !== currentUserId && !blockedIds.includes(id) && !blockedMeIds.includes(id))
-      .flatMap((id) => { const u = users.find((x) => x.id === id); return u ? [u] : []; });
+      .flatMap((id) => { const u = byId(users).get(id); return u ? [u] : []; });
     const firsts = inThem.slice(0, 2).map((u) => u.name.split(' ')[0]);
     const more = inThem.length - firsts.length;
     const whoPlays = !inThem.length ? null : more ? `${firsts.join(', ')} and ${more} more` : firsts.join(' and ');
@@ -971,7 +998,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
           <Pressable accessibilityRole="button" accessibilityState={{ expanded: homeHitsOpen }} onPress={toggleHomeHits} style={({ pressed }) => [styles.homeMore, homeHitsOpen && styles.homeFewer, pressed && styles.playerPressed]}>
             {inThem.length ? (
               <View style={styles.homeMoreFaces}>
-                {inThem.slice(0, 3).map((u, i) => <View key={u.id} style={{ marginLeft: i ? -12 : 0, zIndex: 3 - i }}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={40} style={styles.homeMoreFace} /></View>)}
+                {inThem.slice(0, 3).map((u, i) => <View key={u.id} style={{ marginLeft: i ? -12 : 0, zIndex: 3 - i }}><Avatar grey name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={40} style={styles.homeMoreFace} /></View>)}
               </View>
             ) : null}
             <View style={homeHitsOpen ? undefined : styles.homeMoreWords}>
@@ -994,7 +1021,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
       </View>
       {nearPlayers.map(({ user, miles, seenAt, rough }, index) => (
         <Pressable key={user.id} accessibilityRole="link" accessibilityLabel={`${user.name}, ${formatSpotMiles(miles, rough)}, open profile`} onPress={() => router.push(`/user/${user.id}`)} style={({ pressed }) => [styles.player, pressed && styles.playerPressed]}>
-          <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={52} ring={user.isCoach} />
+          <HoldFace nested onPress={() => router.push(`/user/${user.id}`)}><Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={52} ring={user.isCoach} /></HoldFace>
           <View style={[styles.playerBody, styles.playerFollowBody, index > 0 && styles.playerLine]}>
             <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
               <View style={styles.playerTop}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playerName} numberOfLines={1}>{user.name}</Text><OfficialCheck userId={user.id} size={14} style={{ marginLeft: -4 }} /><LevelPill profile={user.profile} userId={user.id} small /></View>
@@ -1007,7 +1034,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
       {/* In your town by their profile: the town where a friend's row says how far; Show all unfolds the rest. */}
       <FoldList items={nearOpen ? townNear : townNear.slice(0, NEW_SHOWN)} keyOf={townRowKey} render={({ user, town }, index) => (
         <Pressable accessibilityRole="link" accessibilityLabel={`${user.name}, ${town}, open profile`} onPress={() => router.push(`/user/${user.id}`)} style={({ pressed }) => [styles.player, pressed && styles.playerPressed]}>
-          <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={52} ring={user.isCoach} />
+          <HoldFace nested onPress={() => router.push(`/user/${user.id}`)}><Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={52} ring={user.isCoach} /></HoldFace>
           <View style={[styles.playerBody, styles.playerFollowBody, (index > 0 || nearPlayers.length > 0) && styles.playerLine]}>
             <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
               <View style={styles.playerTop}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playerName} numberOfLines={1}>{user.name}</Text><OfficialCheck userId={user.id} size={14} style={{ marginLeft: -4 }} /><LevelPill profile={user.profile} userId={user.id} small /></View>
@@ -1044,7 +1071,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
           {/* Show all unfolds the rest, Fewer folds them away (Oct 22 sweep, item 7). */}
           <FoldList items={newOpen ? newPlayers : newPlayers.slice(0, NEW_SHOWN)} keyOf={userKey} render={(user, index) => (
             <Pressable accessibilityRole="link" accessibilityLabel={`${user.name}, ${joinedLabel(user.joinedAt).toLowerCase()}, open profile`} onPress={() => router.push(`/user/${user.id}`)} style={({ pressed }) => [styles.player, pressed && styles.playerPressed]}>
-              <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={52} ring={user.isCoach} />
+              <HoldFace nested onPress={() => router.push(`/user/${user.id}`)}><Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={52} ring={user.isCoach} /></HoldFace>
               <View style={[styles.playerBody, styles.playerFollowBody, index > 0 && styles.playerLine]}>
                 <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
                   <View style={styles.playerTop}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playerName} numberOfLines={1}>{user.name}</Text><OfficialCheck userId={user.id} size={14} style={{ marginLeft: -4 }} /><LevelPill profile={user.profile} userId={user.id} small /></View>
@@ -1067,8 +1094,13 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
   // The iPhone's first page (HOME_FEED): the parts that sat under the map, as occasional rows among the activity, each
   // only when it has something to show (useGalleryInPage places them; the follow block is People you may know).
   const courtsShown = (!!youAt && nearCourts.rows.length > 0) || (courtExtras !== false && !!followedCourts?.length);
+  // Open hits, kept as it is while nothing it shows changes: this page is drawn again with every page of posts that lands
+  // while you scroll, and the row with its cards was laid out afresh each time.
+  const hitsInHome = home && !search && listedHits.length + listedFurther.length > 0;
+  const homeHitsNode = useMemo(() => (hitsInHome ? homeHitsRow() : null),
+    [hitsInHome, homeHitsOpen, listedHits, listedFurther, users, currentUserId, blockedIds, blockedMeIds, insets.top, styles, colors]); // eslint-disable-line react-hooks/exhaustive-deps
   const homeSlots: FeedSlot[] = home && !search ? [
-    ...(listedHits.length || listedFurther.length ? [{ key: 'hits', after: HOME_SLOT_AFTER.hits, first: OPEN_HITS_FIRST && listedHits.length > 0, node: homeHitsRow() }] : []),
+    ...(homeHitsNode ? [{ key: 'hits', after: HOME_SLOT_AFTER.hits, first: OPEN_HITS_FIRST && listedHits.length > 0, node: homeHitsNode }] : []),
     ...(courtsShown ? [{ key: 'courts', after: HOME_SLOT_AFTER.courts, node: <View style={styles.courtsPair}>{yourCourts(0)}{courtsBlock(0)}</View> }] : []),
     ...(boardShown ? [{ key: 'board', after: HOME_SLOT_AFTER.board, node: <CityBoardPreview /> }] : []),
     // (headingTweaks 6 'off', Nov 30, owner: "You can also remove near me for players on the community tab": not here.)
@@ -1081,9 +1113,9 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
         <View style={[styles.searchRow, searchOnMap && styles.searchOnMap]} onLayout={searchOnMap ? (e) => { const h = Math.round(e.nativeEvent.layout.height); if (h > 0 && h !== searchH) setSearchH(h); } : undefined}>
           <View style={styles.searchWrap}>
             <Ionicons name="search" size={17} color={colors.textFaint} style={styles.searchIcon} />
-            <TextBox maxFontSizeMultiplier={TextScale.TITLE} ref={searchInput} accessibilityLabel="Search players, courts or places" placeholder={largeText ? 'Search players or courts' : 'Search players, courts or places'} placeholderTextColor={colors.textFaint} value={search} onChangeText={setSearch} onFocus={() => setSearching(true)} onBlur={() => setSearching(false)} returnKeyType="search" style={[styles.search, search ? styles.searchWithClear : null]} />
+            <TextBox maxFontSizeMultiplier={TextScale.TITLE} ref={searchInput} accessibilityLabel="Search players, courts or places" placeholder={largeText ? 'Search players or courts' : 'Search players, courts or places'} placeholderTextColor={colors.textFaint} value={typedSearch} onChangeText={setSearch} onFocus={() => setSearching(true)} onBlur={() => setSearching(false)} returnKeyType="search" style={[styles.search, typedSearch ? styles.searchWithClear : null]} />
             {/* The (x) fades in and out rather than snapping (Oct 22 sweep, item 46). */}
-            {search ? (
+            {typedSearch ? (
               <Reanimated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)} style={styles.searchClear}>
                 <Pressable accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={13} onPress={() => setSearch('')} style={({ pressed }) => pressed && { opacity: PRESS_DIM }} {...KEEP_FOCUS}>
                   <Ionicons name="close-circle" size={18} color={colors.textFaint} />
@@ -1092,7 +1124,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
             ) : null}
           </View>
           {/* Cancel slides in beside the box as the box narrows, and out again (Oct 22 sweep, item 46: it popped in and the box jumped). */}
-          <SearchCancel shown={searching || !!search} onPress={cancelSearch} />
+          <SearchCancel shown={searching || !!typedSearch} onPress={cancelSearch} />
         </View>
         {currentUser ? (pane === 'players'
           // Live while the tab is on show, beside Discussions too, so it is already drawn when it slides in.
@@ -1188,10 +1220,10 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
         {search && (foundPlayers.length || courtMatches.length || placeMatches.length) ? <SearchPanel on={frosted} gap={HEAD_GAP}><View style={styles.playersHead}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playersTitle}>Players</Text>
           {/* Players first (Oct 22 sweep, item 6): they are known the moment you type, so nothing that arrives later lands above them. A court matched but no one did: one quiet line, not a big empty state under the court that was found. */}
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playersBody}>{foundPlayers.length ? `${foundPlayers.length} ${foundPlayers.length === 1 ? 'match' : 'matches'}` : `No players named “${search.trim()}”`}</Text>
+          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playersBody}>{foundPlayers.length ? `${foundPlayers.length} ${foundPlayers.length === 1 ? 'match' : 'matches'}` : restComing ? '' : `No players named “${search.trim()}”`}</Text>
         </View>
         {foundPlayers.map((user, index) => <Pressable key={user.id} accessibilityRole="link" onPress={() => router.push(`/user/${user.id}`)} style={({ pressed }) => [styles.player, pressed && styles.playerPressed]}>
-          <Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={52} ring={user.isCoach} />
+          <HoldFace nested onPress={() => router.push(`/user/${user.id}`)}><Avatar name={user.name} seed={user.avatarSeed} uri={user.avatarUrl} size={52} ring={user.isCoach} /></HoldFace>
           <View style={[styles.playerBody, index > 0 && styles.playerLine]}>
             <View style={styles.playerTop}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playerName} numberOfLines={1}>{user.name}</Text><OfficialCheck userId={user.id} size={14} style={{ marginLeft: -4 }} /><LevelPill profile={user.profile} userId={user.id} small /></View>
             <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.playerMeta} numberOfLines={1}>@{user.handle}</Text>
@@ -1241,7 +1273,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
             ))}
           </SearchPanel>
         </Fold>
-        {search && !foundPlayers.length && !courtMatches.length && !placeMatches.length && !placeSearch.searching ? <SearchPanel on={frosted}><EmptyState title={`Nothing matches “${search.trim()}”`} body={placeSearch.failed ? 'Places can’t be searched right now. Try a player’s or a court’s name.' : 'No players, courts or places found. Try a name, a city or a park.'} /></SearchPanel> : null}
+        {search && !foundPlayers.length && !courtMatches.length && !placeMatches.length && !placeSearch.searching ? <SearchPanel on={frosted}>{restComing ? <StillComing /> : <EmptyState title={`Nothing matches “${search.trim()}”`} body={placeSearch.failed ? 'Places can’t be searched right now. Try a player’s or a court’s name.' : 'No players, courts or places found. Try a name, a city or a park.'} />}</SearchPanel> : null}
         {/* Near you: friends checked in within 30 miles (only friends since migration 189), with how far, then the players
             whose profile town is yours (migration 190), by their town only: the same "near" as the map's Near me. */}
         {!search && !home && (nearPlayers.length || townNear.length) ? nearSection() : null}
@@ -1356,7 +1388,7 @@ function Discuss({ previewSection }: { previewSection?: string } = {}) {
     </View>
     </Reanimated.View>
   );
-}
+});
 
 /** The app's ease-out for things settling into place (the same curve as Fold and Collapse). */
 const SETTLE = Easing.bezier(0.22, 0.61, 0.36, 1);
@@ -1393,7 +1425,7 @@ function SearchCancel({ shown, onPress }: { shown: boolean; onPress: () => void 
   return (
     <Reanimated.View key={restKey} style={[styles.cancelWrap, style]} pointerEvents={shown ? 'box-none' : 'none'} accessibilityElementsHidden={!shown} importantForAccessibility={shown ? 'auto' : 'no-hide-descendants'} aria-hidden={!shown}>
       <View style={styles.cancelInner} pointerEvents="box-none">
-        <Pressable accessibilityRole="button" accessibilityLabel="Cancel search" hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }} onPress={onPress} focusable={shown} onLayout={(e) => { width.value = e.nativeEvent.layout.width; }} style={({ pressed }) => [styles.cancelButton, pressed && { opacity: PRESS_DIM }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Cancel search" hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }} onPress={onPress} focusable={shown} tabIndex={shown ? 0 : -1} onLayout={(e) => { width.value = e.nativeEvent.layout.width; }} style={({ pressed }) => [styles.cancelButton, pressed && { opacity: PRESS_DIM }]}>
           <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.searchCancel} numberOfLines={1}>Cancel</Text>
         </Pressable>
       </View>
@@ -1412,15 +1444,23 @@ function SearchCancel({ shown, onPress }: { shown: boolean; onPress: () => void 
  * show, or a picture of this tab): nothing marked seen, no pages asked for. A pull refreshes the page as before (the
  * map's players and hits, the posts) and lets the activity ask for older pages again.
  */
-function HomePane({ feedOn, paused, follow, followLeaving, onFollowGone, slots, leadFlush, onRefresh, children, ...pane }: Omit<PaneScrollerProps, 'list'> & { feedOn: boolean; paused: boolean; follow: React.ReactNode;
-  /** The first row right under Open to hit, flush (useGalleryInPage's leadFlush: headingTweaks OPEN_TO_HIT_POLISH). */
-  leadFlush: boolean;
-  /** People you may know folding shut (Not now), and told once it has: then it goes, with nothing left to move. */
-  followLeaving: boolean; onFollowGone?: () => void; slots: FeedSlot[] }) {
+function HomePane(props: HomePaneProps) {
   const { remoteLoaded } = useApp();
   // Always 'gallery-rollup' here (Nov 28, owner: "Gallaty+ friends played"), whatever the Feed tab's Activities shows.
   // Sessions only (Dec 19, owner: "Keep community only activities"): photos and clips are Posts'.
-  const { list, showStart, nearCount, nearAuthors, ready, nearIn } = useGalleryPosts(true);
+  const gallery = useGalleryPosts(true);
+  return <HomePaneBody {...props} remoteLoaded={remoteLoaded} gallery={gallery} />;
+}
+
+type HomePaneProps = Omit<PaneScrollerProps, 'list'> & { feedOn: boolean; paused: boolean; follow: React.ReactNode;
+  /** The first row right under Open to hit, flush (useGalleryInPage's leadFlush: headingTweaks OPEN_TO_HIT_POLISH). */
+  leadFlush: boolean;
+  /** People you may know folding shut (Not now), and told once it has: then it goes, with nothing left to move. */
+  followLeaving: boolean; onFollowGone?: () => void; slots: FeedSlot[] };
+
+/** The list itself, on its own (Dec 30): the part above follows every post in the app to find its few, and this is drawn again only when those change. */
+const HomePaneBody = React.memo(function HomePaneBody({ feedOn, paused, follow, followLeaving, onFollowGone, slots, leadFlush, onRefresh, children, remoteLoaded, gallery, ...pane }: HomePaneProps & { remoteLoaded: boolean; gallery: GalleryPosts }) {
+  const { list, showStart, nearCount, nearAuthors, ready, nearIn } = gallery;
   const sessions = list.length;
   const startShown = !paused && feedOn;
   // Kept as it is between unrelated draws, so the activity's rows are not all drawn again for nothing.
@@ -1461,7 +1501,7 @@ function HomePane({ feedOn, paused, follow, followLeaving, onFollowGone, slots, 
   // A photo tapped full screen (the gallery's viewer, its own full-screen layer) beside the list, which never moves under it.
   // (Its posts for the "Friends' activity" heading in the head, one page: HomeListContext.)
   return <HomeListContext.Provider value={list}><PaneScroller {...pane} onRefresh={pull} list={rows}>{children}</PaneScroller>{feed.viewerNode}</HomeListContext.Provider>;
-}
+});
 
 /** How many friends' faces the "Friends' activity" heading shows. */
 const HEADING_FACES = 3;

@@ -4,7 +4,7 @@ import { Image } from 'expo-image';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 
 import { barEdges } from '@/lib/barTint';
-import { COURT_EDGES, COURT_FOCUS, COURT_PHOTOS, COURT_SOFT } from '@/features/onboarding/ask/courtPhotos';
+import { COURT_EDGES, COURT_FOCUS, COURT_PHOTOS, COURT_SOFT, restOfCourtsToo } from '@/features/onboarding/ask/courtPhotos';
 import type { SurfacePreference } from '@/data/types';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { colors } from '@/theme';
@@ -46,11 +46,13 @@ export function useCourtNear(to: number) {
  * court is `over`; one asked on a plain page is `page`. Each comes in from the right, and going back they come from
  * the left (owner, Dec 28, of three shown: "Sideways is better"; before, plain pages slid up and down). A `page` covers the court even when `over` is given too; the other stays drawn until it is out of sight.
  */
-export function CourtStage({ surface, surfaces, over, page, at, wait }: {
+export function CourtStage({ surface, surfaces, over, page, at, wait, returned = false }: {
   /** Whether a question before the first may still turn up: the court is not shown until that is known. */
   wait: boolean;
   /** Which question this is, in order: a higher one is on, a lower one is back. Below 0: asked before the first. */
   at: number;
+  /** The question before the first was gone back to, rather than turning up late: it comes from the left. */
+  returned?: boolean;
   surface: SurfacePreference;
   /** Drawn ready, so picking another fades straight to it. */
   surfaces: SurfacePreference[];
@@ -62,6 +64,10 @@ export function CourtStage({ surface, surfaces, over, page, at, wait }: {
   // The page before this one left the plain ground behind (useLeave): it stays until the court is ready, then moves off to
   // show it, as any page does.
   const [ready, setReady] = useState(false);
+  // The courts drawn: the one on show, those picked before, and the rest once the first is in (restOfCourtsToo).
+  const [rest, setRest] = useState(false);
+  const picked = useRef(new Set<SurfacePreference>());
+  picked.current.add(surface);
   const [arrived, setArrived] = useState(!!page);
   const [waited, setWaited] = useState(false);
   const asked = !!page;
@@ -83,7 +89,7 @@ export function CourtStage({ surface, surfaces, over, page, at, wait }: {
   const [width, setWidth] = useState(0);
   const lastAt = useRef(at);
   const way = useRef<1 | -1>(1);
-  if (lastAt.current !== at) { way.current = at < 0 || at > lastAt.current ? 1 : -1; lastAt.current = at; }
+  if (lastAt.current !== at) { way.current = (at < 0 && !returned) || at > lastAt.current ? 1 : -1; lastAt.current = at; }
   /** The side the page is on while it is not over the court: 1 the right, -1 the left. */
   const side = useSharedValue(1);
 
@@ -110,7 +116,7 @@ export function CourtStage({ surface, surfaces, over, page, at, wait }: {
         <View style={[StyleSheet.absoluteFill, styles.clip]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
           <Animated.View style={[StyleSheet.absoluteFill, court]}>
             {/* The one on show first; the rest are fetched once it is in. */}
-            {(ready ? surfaces : [surface]).map((s) => <Place key={s} surface={s} on={s === surface} onReady={s === surface ? () => setReady(true) : undefined} />)}
+            {surfaces.filter((s) => (ready && rest) || picked.current.has(s)).map((s) => <Place key={s} surface={s} on={s === surface} onReady={s === surface ? () => { if (!ready) setRest(restOfCourtsToo(s)); setReady(true); } : undefined} />)}
           </Animated.View>
         </View>
         {showOver ? (
