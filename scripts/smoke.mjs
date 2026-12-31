@@ -3606,7 +3606,7 @@ const STEPS = [
       await page.tap({ label: 'Next' });
       await page.waitFor({ text: 'Share your year' });
     },
-    expect: [{ text: 'Share your year' }, { text: 'Watch again' }],
+    expect: [{ text: 'Share your year' }, { text: { re: '^My 20' } }],
     after: async (page) => { await page.eval("sessionStorage.removeItem('courtside-demo-year'); true"); },
   },
   {

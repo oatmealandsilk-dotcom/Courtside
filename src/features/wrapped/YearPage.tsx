@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { Easing, FadeIn, FadeInDown, FadeOut, cancelAnimation, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 
 import { CourtSpinner } from '@/components/CourtSpinner';
-import { InkButton, TextAction } from '@/components/plain/Plain';
+import { InkButton } from '@/components/plain/Plain';
 import { Avatar } from '@/components/ui';
 import { SOFT, SOFT_DARK, SoftGround } from '@/components/ui/SoftGround';
 import { WrappedCard } from '@/components/WrappedCard';
@@ -110,7 +110,7 @@ const count = (n: number, one: string) => `${n.toLocaleString('en-US')} ${n === 
 function Playing({ data, me, shapes }: { data: YearInTennis; me: User; shapes: number[] }) {
   const styles = useThemedStyles(styleDefinitions);
   const insets = useSafeAreaInsets();
-  const { users } = useApp();
+  const { users, blockedIds } = useApp();
   const [size, setSize] = useState({ w: 0, h: 0 });
   const photos = data.photos;
   const n = photos.length;
@@ -189,7 +189,7 @@ function Playing({ data, me, shapes }: { data: YearInTennis; me: User; shapes: n
       return whole(s, { ...room, y, h: base - y }, true);
     });
     // The end: the card the photos make, and Share under it.
-    const buttons = 118 + foot;
+    const buttons = 78 + foot;
     const cardTop = insets.top + 58;
     const cardW = Math.min(W - 40, ((H - buttons - cardTop) * CARD.w) / CARD.h);
     const u = cardW / CARD.w;
@@ -217,6 +217,9 @@ function Playing({ data, me, shapes }: { data: YearInTennis; me: User; shapes: n
   const under = (i: number) => (part === 'photos' && i < step.i ? lay.cells[i] : part === 'all' ? lay.all[i] : null);
 
   const now = photos[step.i];
+  const tagged = now?.post.taggedUserIds?.find((id) => id !== me.id && !blockedIds.includes(id));
+  const mate = tagged ? users.find((u) => u.id === tagged) : undefined;
+  const withWho = mate ? shownName(mate).split(' ')[0] : '';
   const month = now ? data.months[now.month] : undefined;
   return (
     <View style={styles.page} onLayout={(e) => { const { width, height } = e.nativeEvent.layout; setSize({ w: width, h: height }); }}>
@@ -263,13 +266,13 @@ function Playing({ data, me, shapes }: { data: YearInTennis; me: User; shapes: n
               <View pointerEvents="none" style={[styles.head, { top }]}>
                 {part === 'photos' && now && month ? <Head big={name(now)} line={monthly ? [count(month.days, 'day'), month.hours ? count(month.hours, 'hour') : ''].filter(Boolean).join(', ') : ''} />
                   : part === 'all' ? <Total key={turn} n={data.days} year={data.year} short={W < 360} />
-                    : <Animated.View key={part} entering={FadeIn.duration(260)}><Head big={part === 'liked' ? 'Your most-liked photo' : 'Who you played with'} line={part === 'liked' && now ? longDay(now.day) : ''} small /></Animated.View>}
+                    : <Animated.View key={part} entering={FadeIn.duration(260)}><Head big={part === 'liked' ? 'Your most-liked photo' : 'Who you played with'} line={part === 'liked' && now ? `${MONTHS[now.month]}${withWho ? `, with ${withWho}` : ''}` : ''} small /></Animated.View>}
               </View>
               <Animated.View pointerEvents="none" exiting={FadeOut.duration(200)} style={[styles.bar, { top: insets.top + spacing.sm }]}>
                 {parts.map((p, i) => <Segment key={p} state={i < parts.indexOf(part) ? 'done' : p === part ? 'now' : 'next'} fill={fill} />)}
               </Animated.View>
             </>
-          ) : <End data={data} picture={picture} again={steps.length > 1 ? () => to(0) : undefined} foot={foot} />}
+          ) : <End data={data} picture={picture} foot={foot} />}
 
           <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={8} onPress={() => goBack('/')} style={({ pressed: down }) => [styles.close, { top: insets.top + 14 }, down && styles.dim]}>
             <Ionicons name="close" size={26} color={styles.ink.color} />
@@ -401,10 +404,10 @@ function People({ people, y, width }: { people: { user: User; days: number }[]; 
     <View pointerEvents="none" style={[styles.people, { top: y - 70 }]}>
       {people.map((p, i) => (
         <Animated.View key={p.user.id} exiting={FadeOut.duration(250)} style={styles.person}>
-          <Pop wait={150 + i * 160} ms={550} from={0.6} rise={50}><Avatar name={p.user.name} seed={p.user.avatarSeed} uri={p.user.avatarUrl} size={Math.min(96, (width - spacing.md * 2) / 3 - 12)} /></Pop>
+          <Pop wait={150 + i * 160} ms={550} from={0.6} rise={50}><View style={styles.ring}><Avatar name={p.user.name} seed={p.user.avatarSeed} uri={p.user.avatarUrl} size={Math.min(96, (width - spacing.md * 2) / 3 - 17)} /></View></Pop>
           <Animated.View entering={FadeIn.delay(500 + i * 160).duration(300)} style={styles.personWords}>
             <Text numberOfLines={1} maxFontSizeMultiplier={1.15} style={styles.personName}>{shownName(p.user).split(' ')[0]}</Text>
-            <Text maxFontSizeMultiplier={1.15} style={styles.line}>{count(p.days, 'day')}</Text>
+            <Text maxFontSizeMultiplier={1.15} style={styles.line}>{count(p.days, 'time')}</Text>
           </Animated.View>
         </Animated.View>
       ))}
@@ -418,7 +421,7 @@ function Segment({ state, fill }: { state: 'done' | 'now' | 'next'; fill: Shared
   return <View style={styles.segment}><Animated.View style={[styles.segmentOn, run]} /></View>;
 }
 
-function End({ data, picture, again, foot }: { data: YearInTennis; /** The picture itself, once its photos are in. */ picture: () => Promise<View | null>; again?: () => void; foot: number }) {
+function End({ data, picture, foot }: { data: YearInTennis; /** The picture itself, once its photos are in. */ picture: () => Promise<View | null>; foot: number }) {
   const styles = useThemedStyles(styleDefinitions);
   const [busy, setBusy] = useState(false);
   // In a browser the picture's drawing kit comes down now, so Share is instant.
@@ -443,7 +446,6 @@ function End({ data, picture, again, foot }: { data: YearInTennis; /** The pictu
     <>
       <Animated.View entering={FadeInDown.delay(700).duration(450).easing(EASE_OUT)} style={[styles.under, { paddingBottom: foot }]}>
         <InkButton label="Share your year" loading={busy} onPress={() => { void share(); }} />
-        {again ? <TextAction label="Watch again" tone="muted" onPress={again} style={styles.again} /> : null}
       </Animated.View>
     </>
   );
@@ -477,12 +479,13 @@ const styleDefinitions = StyleSheet.create({
   likesText: { ...font('600'), fontSize: 17, color: '#FFFFFF', fontVariant: ['tabular-nums'] },
   people: { position: 'absolute', left: spacing.md, right: spacing.md, flexDirection: 'row', justifyContent: 'center' },
   person: { flex: 1, maxWidth: 140, alignItems: 'center' },
+  // A white rim, as a print has, in every theme.
+  ring: { padding: 2.5, borderRadius: 60, backgroundColor: 'rgba(255, 255, 255, 1)', boxShadow: '0px 3px 10px rgba(15, 20, 25, 0.22)' },
   personWords: { alignItems: 'center', marginTop: 14 },
   personName: { ...typography.heading, color: colors.text },
   card: { position: 'absolute' },
   cardIn: { borderRadius: corner(22), overflow: 'hidden', boxShadow: '0px 14px 40px rgba(40, 30, 20, 0.16)' },
   under: { position: 'absolute', left: spacing.lg, right: spacing.lg, bottom: 0 },
-  again: { alignSelf: 'center', marginTop: spacing.sm },
   empty: { position: 'absolute', left: spacing.xl, right: spacing.xl, top: '36%' },
   emptyLine: { marginTop: spacing.xs },
   button: { marginTop: spacing.xl },

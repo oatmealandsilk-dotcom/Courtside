@@ -66,7 +66,7 @@ export function demoYear(was: { sessions: PracticeSession[]; sessionTags: Sessio
     const days = on(m);
     if (!days.length) return [];
     const uri = kind === 'photos' ? `${window.location.origin}/demo-year/${m + 1}.jpg` : drawn[i % 3];
-    return [{ id: `p-year-${m}`, authorId: CURRENT_USER_ID, kind: 'note', createdAt: noon(m, days[Math.floor(days.length / 2)]), body: '', imageUrl: uri, thumbnailUrl: uri, likedBy: fans.slice(0, m === 6 ? 7 : 1 + (m % 5)), commentIds: [], tags: [] }];
+    return [{ id: `p-year-${m}`, authorId: CURRENT_USER_ID, kind: 'note', createdAt: noon(m, days[Math.floor(days.length / 2)]), body: '', imageUrl: uri, thumbnailUrl: uri, likedBy: fans.slice(0, m === 6 ? 7 : 1 + (m % 5)), commentIds: [], tags: [], ...(m === 6 ? { taggedUserIds: ['u-dev'] } : null) }];
   });
   return { sessions, sessionTags, posts: [...mine, ...posts] };
 }
