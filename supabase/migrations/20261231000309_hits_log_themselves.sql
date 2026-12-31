@@ -296,7 +296,9 @@ begin
   if now() < coalesce(c.started_at, private.hit_from(h.starts_at)) then raise exception 'not_yet'; end if;
   if now() > h.starts_at + interval '7 days' then raise exception 'too_late'; end if;
   t0 := coalesce(c.started_at, private.hit_from(h.starts_at) - interval '30 minutes');
-  t1 := case when c.hit_id is null then private.hit_until(h.starts_at) else greatest(coalesce(c.ended_at, now()), c.started_at + interval '5 minutes') end;
+  -- (A clock nobody stopped, as the others only ended their own: over an hour after its length, for pauses, or six hours in.)
+  t1 := case when c.hit_id is null then private.hit_until(h.starts_at)
+    else greatest(coalesce(c.ended_at, least(now(), c.started_at + make_interval(mins => coalesce(c.minutes, 300) + 60))), c.started_at + interval '5 minutes') end;
   -- The caller's day, when it can be the hit's; else worked out from the poster's own clock (an Anytime hit's from its noon).
   d := public.activity_day(h.author_id, case when private.hit_from(h.starts_at) = h.starts_at then coalesce(c.started_at, h.starts_at) else h.starts_at - interval '12 hours' end, null);
   if abs(on_day - d) <= 1 then d := on_day; end if;

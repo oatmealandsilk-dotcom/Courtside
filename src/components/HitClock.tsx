@@ -71,11 +71,11 @@ export function HitClock({ enabled }: { enabled: boolean }) {
     if (live?.hitId) {
       const play: HitPlay | undefined = hitPlays[live.hitId];
       if (!play) { if (live.startedBy) actions.endLiveSession(); return; }
-      // Finished by someone else (your session of it is in your log), or its starter threw it away.
+      // Finished by someone else, or ended by you on another device (your session of it is in your log), or its starter threw it away.
       // (Finished without you in it: your time stays on your own clock, for you to log.)
-      if (state !== 'finished' && ((play.finished && play.sessionId) || (live.startedBy && (!play.clock || notMine(play))))) {
+      if (state !== 'finished' && (((play.finished || play.said === 'yes') && play.sessionId) || (live.startedBy && (!play.clock || notMine(play))))) {
         // Ended for all of you while its page is up: straight on to "Good hit".
-        if (play.finished && play.sessionId && pathname === '/hit-clock') {
+        if ((play.finished || play.said === 'yes') && play.sessionId && pathname === '/hit-clock') {
           const id = live.hitId;
           setMarks((was) => new Set([...(was ?? []), toldLogged(id)]));
           void markAsked(me, [toldLogged(id)]);
@@ -141,6 +141,8 @@ export function HitClock({ enabled }: { enabled: boolean }) {
           if (!now.sessionId && !(live.startedBy && notMine(now))) actions.finishLiveSession(new Date(ends).toISOString());
           return;
         }
+        // You ended yours on another device: nothing more to log, and nobody else's to stop.
+        if (now?.said === 'yes') { actions.endLiveSession(); return; }
         if (length !== minutes) return;
         if (live.startedBy) {
           // Someone else's clock says nothing about you: it stops here, and you are asked.

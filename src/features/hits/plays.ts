@@ -36,9 +36,11 @@ export const inHit = (h: HitRequest, me: ID | null): boolean => !!me && !h.cance
 export const hitBegun = (h: Pick<HitRequest, 'startsAt'>, now = Date.now()) => earliestStart(h.startsAt) <= now;
 /** The clock can be started: from half an hour before to three hours after the start, or all day for Anytime. */
 export const clockOpen = (h: Pick<HitRequest, 'startsAt'>, now = Date.now()) => now >= earliestStart(h.startsAt) - EARLY && now <= Date.parse(h.startsAt) + (isAnytime(h.startsAt) ? 0 : 3 * HOUR);
+/** A clock with no limit that nobody stopped says nothing after this many minutes: it is not picked up, and you are asked instead. */
+const NO_LIMIT_OVER = 300;
 /** A clock that is going for you: not stopped, its length not up, the hit not finished, and you haven't ended yours. */
 export const clockGoing = (p: HitPlay | undefined, now = Date.now()): boolean => !!p?.clock && !p.clock.endedAt && !p.finished && p.said !== 'yes'
-  && (!p.clock.minutes || now < Date.parse(p.clock.startedAt) + p.clock.minutes * 60_000);
+  && now < Date.parse(p.clock.startedAt) + (p.clock.minutes ?? NO_LIMIT_OVER) * 60_000;
 /** You said it didn't happen, or someone said you didn't come: its clock is not yours. */
 export const notMine = (p: HitPlay | undefined) => p?.said === 'no' || p?.said === 'out';
 /** The hit a session started now would be: on at a set time (never Anytime, which is all day), not finished, and yours. */
@@ -77,7 +79,7 @@ export function guessMinutes(h: Pick<HitRequest, 'startsAt'>, play: HitPlay | un
   const from = clock ? Date.parse(clock.startedAt) : isAnytime(h.startsAt) ? NaN : Date.parse(h.startsAt);
   const since = Math.round((now - from) / 60_000);
   // (One with no limit left running since long ago says nothing about how long you played.)
-  if (clock && (clock.minutes || since <= 300)) return Math.max(5, Math.min(clock.minutes ?? 600, since));
+  if (clock && (clock.minutes || since <= NO_LIMIT_OVER)) return Math.max(5, Math.min(clock.minutes ?? 600, since));
   if (clock) return HIT_MINUTES;
   return since >= 20 && since <= 180 ? Math.round(since / 5) * 5 : HIT_MINUTES;
 }

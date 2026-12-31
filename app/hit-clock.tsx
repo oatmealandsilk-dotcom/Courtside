@@ -43,6 +43,8 @@ export default function HitClockPage() {
   const dark = pageIsDark();
   const ink = dark ? SOFT_DARK : SOFT;
   const focused = useIsFocused();
+  const focusedRef = useRef(focused);
+  focusedRef.current = focused;
   // Ended: the clock stays in place while "Good hit" comes up over it.
   const last = useRef(live);
   if (live) last.current = live;
@@ -89,7 +91,8 @@ export default function HitClockPage() {
       if (!tooShort(s)) { setEnding(alone ? 'me' : 'all'); leaving.current = true; }
       finishLive(s, actions, {
         alone,
-        openHit: (id) => router.replace(goodHit(id)),
+        // (Android's own back can still leave while it saves: never in place of the page they went to.)
+        openHit: (id) => (focusedRef.current ? router.replace(goodHit(id)) : router.push(goodHit(id))),
         open: () => openLiveLog('replace'),
         onDiscard: () => { leaving.current = true; goBack(); },
         onStay: () => { leaving.current = false; setEnding(null); },
@@ -116,11 +119,11 @@ export default function HitClockPage() {
     <View style={styles.page}>
       <SoftGround dark={dark} strength={0.5} />
       <View style={[styles.top, { paddingTop: insets.top + 6 }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Back to app. The clock keeps going" hitSlop={8} onPress={() => goBack()} style={({ pressed }) => [styles.topButton, pressed && styles.pressed]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back to app. The clock keeps going" hitSlop={8} disabled={!!ending} onPress={() => goBack()} style={({ pressed }) => [styles.topButton, pressed && styles.pressed]}>
           <Ionicons name="chevron-down" size={20} color={ink.words} />
           <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.topText, { color: ink.words }]}>Back to app</Text>
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Discard session" hitSlop={8} onPress={discard} style={({ pressed }) => [styles.topButton, pressed && styles.pressed]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Discard session" hitSlop={8} disabled={!!ending} onPress={discard} style={({ pressed }) => [styles.topButton, pressed && styles.pressed]}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.topText, { color: ink.words }]}>Discard</Text>
         </Pressable>
       </View>
