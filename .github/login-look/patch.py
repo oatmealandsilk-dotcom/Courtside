@@ -1,0 +1,74 @@
+"""For the test's own build only: a new account is pretended, so the first page opens by itself after the tutorial."""
+def ed(p, a, b):
+    s = open(p).read(); assert s.count(a) == 1, (p, a, s.count(a)); open(p, 'w').write(s.replace(a, b))
+ed('src/features/dayOne/DayOneStarter.tsx', "if (isSupabaseConfigured || Platform.OS !== 'web' || typeof window === 'undefined') return false;", "if (!isSupabaseConfigured) return true;")
+ed('src/components/AppShell.tsx', '<DayOneStarter enabled={!SIM_DRIVER && ', '<DayOneStarter enabled={')
+ed('src/components/SimDriverHost.tsx', "'tab-profile', 'create'] as const) simLog", "'tab-profile', 'create', 'map-lead'] as const) simLog")
+
+# "press t=words": presses the button with those words or that label on the page in front, through its own code.
+p = 'src/components/SimDriverHost.tsx'
+s = open(p).read(); i = s.rindex('  return null;\n}')
+s = s[:i] + '  return <SimPress />;\n}' + s[i + len('  return null;\n}'):]
+s = s.replace("      simAction('launchlook',", "      simAction('press', (q) => simPress(q.t ?? '')),\n      simAction('launchlook',", 1)
+s += """
+let simRoot: any = null;
+class SimPress extends React.Component { componentDidMount() { simRoot = this; } render() { return null; } }
+function simPress(want: string) {
+  const re = new RegExp('^(' + want + ')$');
+  let f = simRoot?._reactInternals; while (f?.return) f = f.return;
+  let hit: any = null; let said = '';
+  const visit = (n: any, press: any) => {
+    for (; n; n = n.sibling) {
+      const p = n.memoizedProps; let up = press;
+      if (p && typeof p === 'object') {
+        if (typeof p.onPress === 'function' && !p.disabled) up = p;
+        const text = typeof p.children === 'string' ? p.children : Array.isArray(p.children) && p.children.every((c: any) => typeof c === 'string' || typeof c === 'number') ? p.children.join('') : '';
+        const label = typeof p.accessibilityLabel === 'string' ? p.accessibilityLabel : '';
+        if (up && (re.test(text) || (up === p && re.test(label)))) { hit = up; said = text || label; }
+      }
+      if (n.child) visit(n.child, up);
+    }
+  };
+  visit(f?.stateNode?.current?.child ?? f?.child, null);
+  simLog('[press] ' + (hit ? 'pressed ' + said : 'NOT FOUND ' + want));
+  if (hit) hit.onPress({ nativeEvent: { pageX: 0, pageY: 0, locationX: 0, locationY: 0 }, stopPropagation() {}, preventDefault() {}, persist() {} });
+}
+"""
+if 'import React' not in s: s = "import React from 'react';\n" + s
+open(p, 'w').write(s)
+
+# Signed out: the real log in form (the demo has one of its own), with an email and a password typed.
+import os
+if os.environ['WHICH'].startswith('out'):
+    ed('app/(auth)/sign-in.tsx', "import { isSupabaseConfigured } from '@/lib/supabase';", "const isSupabaseConfigured = true;")
+    ed('app/(auth)/sign-in.tsx', "const [email, setEmail] = useState('');", "const [email, setEmail] = useState('player@example.com');")
+    ed('app/(auth)/sign-in.tsx', "const [password, setPassword] = useState('');", "const [password, setPassword] = useState('tennis123');")
+
+# Sign-up: "Who invited you?" is asked in the demo on a phone too.
+if os.environ['WHICH'].startswith('up'):
+    ed('src/data/api.ts', "export function demoInviteOpen(): boolean {\n  try {", "export function demoInviteOpen(): boolean {\n  if (typeof window !== 'object' || !('localStorage' in window)) return true;\n  try {")
+
+# Profile as it is in an account's first week.
+ed('src/features/onboarding/FirstWeek.tsx', "const firstWeek = Number.isFinite(joined) &&", "const firstWeek = true || Number.isFinite(joined) &&")
+
+
+# A post with a video, a photo and another video, from files a small server on this Mac hands out.
+ed('src/lib/simSeed.ts', "  return Array.from({ length: 6 }, (_, i): Post => {", """  if (base) return [{ id: 'p-sim-carousel', authorId: 'u-june', kind: 'note', createdAt: at(0.01), body: 'Demo carousel.', mediaLabel: 'Demo carousel', likedBy: [], commentIds: [], tags: [], session: { focus: 'Practice', minutes: 45, drills: [], kind: 'practice', day: day(0.01) },
+    imageUrl: `${base}/car-a.jpg`, imageUrls: [`${base}/car-a.jpg`, `${base}/car-p.jpg`, `${base}/car-b.jpg`], slideVideos: [`${base}/car-a.mp4`, '', `${base}/car-b.mp4`] } as Post];
+  return Array.from({ length: 6 }, (_, i): Post => {""")
+
+
+# Ivy: a player who only gave a level, joined this month.
+import re
+q = 'src/data/mock/users.ts'; u = open(q).read(); i = u.index("bio: 'Drop shots and dad jokes.'"); j = u.index("tournaments: [],\n    },", i)
+b = u[i:j]
+b = re.sub(r"isoDaysAgo\(310\)", "isoDaysAgo(3)", b); b = re.sub(r"stats: \{[^}]*\}", "stats: { sessionsLogged: 0, matchesPlayed: 0, matchesWon: 0, hoursOnCourt: 0, currentStreakDays: 0, longestStreakDays: 0 }", b)
+for k in ('playStyle', 'handedness', 'backhand', 'fitnessLevel', 'preferredSurface'): b = re.sub(k + r": '[^']*',\s*", '', b)
+b = re.sub(r"sessionsPerWeek: 3, yearsPlaying: 3, ", '', b)
+assert b != u[i:j]; u = u[:i] + b + u[j:]; m = re.findall(r"id: '(u-[a-z]+)'", u[:i])[-1]; print('new player', m); open(q, 'w').write(u)
+
+if os.environ.get('TAG', '').startswith('own'):
+    ed('app/messages/[id].tsx', "<PageSwipeBack onBack={() => goBack('/messages')} standDown={stand}>", "<PageSwipeBack own onBack={() => goBack('/messages')} standDown={stand}>")
+if os.environ.get('TAG', '').startswith('letgo'):
+    import subprocess
+    subprocess.run(['git', 'apply', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'letgo.patch')], check=True)

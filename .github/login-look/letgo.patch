@@ -1,0 +1,57 @@
+diff --git a/src/features/messages/MessageTimes.tsx b/src/features/messages/MessageTimes.tsx
+index a5ad2a1b..9f6fb5e6 100644
+--- a/src/features/messages/MessageTimes.tsx
++++ b/src/features/messages/MessageTimes.tsx
+@@ -56,37 +56,18 @@ export function TimeSwipeArea({ enabled = true, children }: { enabled?: boolean;
+   const slide = useSharedValue(0);
+   const idle = useSharedValue(0);
+   const still = useReducedMotion();
+-  const startX = useSharedValue(0);
+-  const startY = useSharedValue(0);
+   // Where the finger was when the slide took it, so the messages start from where they are, with no jump.
+   const from = useSharedValue(0);
+-  const taken = useSharedValue(false);
+   const pan = useMemo(() => Gesture.Pan()
+     // Turning it off mid-slide cancels the slide, and the messages go back.
+     .enabled(enabled)
+-    .manualActivation(true)
+-    .onTouchesDown((e) => {
+-      'worklet';
+-      const touch = e.allTouches[0];
+-      if (!touch) return;
+-      startX.value = touch.absoluteX;
+-      startY.value = touch.absoluteY;
+-      taken.value = false;
+-    })
+-    .onTouchesMove((e, state) => {
+-      'worklet';
+-      if (taken.value) return;
+-      const touch = e.allTouches[0];
+-      if (!touch) return;
+-      // Two fingers are a pinch or a zoom, never this.
+-      if (e.numberOfTouches > 1) { state.fail(); return; }
+-      const dx = touch.absoluteX - startX.value;
+-      const dy = touch.absoluteY - startY.value;
+-      // Mostly sideways, to the left: the slide takes it. Up, down or to the
+-      // right first: the list scrolls, or the page's back swipe has it.
+-      if (dx < -TIME_SLOP && -dx > Math.abs(dy) * 1.4) { taken.value = true; state.activate(); }
+-      else if (dx > TIME_SLOP || Math.abs(dy) > TIME_SLOP) state.fail();
+-    })
++    // One finger, to the left: the slide takes it. To the right, up or down first, or a second finger: it lets go at
++    // once. Said as distances, which the phone's own recognizer reads, not decided here with manualActivation: held
++    // that way it stays in the running on a drag to the right, which is the phone's own swipe back (iOS 26).
++    .maxPointers(1)
++    .activeOffsetX(-TIME_SLOP)
++    .failOffsetX(TIME_SLOP)
++    .failOffsetY([-TIME_SLOP, TIME_SLOP])
+     .onStart((e) => {
+       'worklet';
+       cancelAnimation(slide);
+@@ -98,7 +79,6 @@ export function TimeSwipeArea({ enabled = true, children }: { enabled?: boolean;
+     })
+     .onFinalize(() => {
+       'worklet';
+-      taken.value = false;
+       if (slide.value !== 0) slide.value = still ? withTiming(0, FADE_BACK) : withSpring(0, SPRING_BACK);
+     }),
+   // The shared values are the same objects for the life of the chat.
