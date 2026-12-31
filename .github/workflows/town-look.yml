@@ -16,7 +16,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { what: pro, phone: iPhone 17 Pro }
           - { what: small, phone: iPhone SE (3rd generation) }
     runs-on: macos-26
     timeout-minutes: 90

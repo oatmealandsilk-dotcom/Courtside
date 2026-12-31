@@ -42,8 +42,12 @@ def to_town(tag, real=False):
     time.sleep(25 if real else 12); cmd('mapvis v=none', 2); cmd('go to=/onboarding', 5); press('No one invited me', 3); press('Continue', 3)
     if real:
         flow('name typed with the keyboard', '- tapOn: "Name"\n- eraseText: 40\n- inputText: "Robert"\n'); shot(tag + '-name-keys')
-        with film(tag + '-name-to-town'):
-            flow('Continue with the keyboard up', '- tapOn: "Continue"\n- extendedWaitUntil:\n    visible: "Use my location"\n    timeout: 9000\n'); time.sleep(4)
+        ink = lambda m: note(' | '.join(l.split(' ', 1)[1] for l in log()[m:] if '[ink]' in l))
+        go = '- tapOn: "Continue"\n- extendedWaitUntil:\n    visible: "Use my location"\n    timeout: 5000\n'
+        with film(tag + '-name-to-town'): m = len(log()); flow('Continue with the keyboard up', go); ink(m)
+        for i in range(5):
+            press('Back', 3); m = len(log()); flow(f'again {i}', '- tapOn: "Name"\n' + go); ink(m)
+        if any('[press] pressed Back' in l for l in log()[-3:]) or 'WRONG' in notes[-2]: press('Continue', 6)
     else: press('Continue', 7)
     shot(tag + '-ask')
 U = sh('xcrun', 'simctl', 'create', 'Town', os.environ['PHONE']).stdout.strip(); note(f"phone {os.environ['PHONE']} {U}")
@@ -56,7 +60,7 @@ try:
     with film('zoom'): cmd('fwatch ms=11000', 0); press('Use my location', 13)
     frames(m); shot('b-town'); say('the ride')
     m = len(log())
-    with film('place'): press('.*Test Park.*court.*', 4)
+    with film('place'): press('[^,]+, [0-9]+ courts?[.] Show on the map', 4)
     frames(m); shot('c-place'); say('a place')
     typed = lambda w: cmd('type to=Town&t=' + quote(w), 3)
     press('Change your town', 3); shot('d-typing'); typed('Ralei'); shot('e-list'); press('Use Raleigh, NC', 6); shot('f-picked')

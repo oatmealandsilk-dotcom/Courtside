@@ -2,7 +2,10 @@
 def ed(p, a, b, n=1):
     s = open(p).read(); assert s.count(a) >= 1, (p, a, s.count(a)); open(p, 'w').write(s.replace(a, b, n))
 ed('src/data/mock/users.ts', "location: 'Los Angeles, CA',", "location: '',")
-ed('src/features/onboarding/ask/TownMap.tsx', "c.name === 'Tennis courts' ? '' : c.name", "c.name === 'Tennis courts' ? 'Test Park ' + c.id.slice(-2) : c.name")
+# Every real touch of the one filled button, written down: does a tap with the keyboard up always count?
+P = 'src/components/plain/Plain.tsx'
+ed(P, "      onPress={onPress}\n      onPressIn={onPressIn}\n      hitSlop={small ? buttonShape", "      onTouchCancel={() => simLog('[ink] cancel ' + label)}\n      onPressOut={() => simLog('[ink] out ' + label)}\n      onPress={() => { simLog('[ink] PRESS ' + label); onPress(); }}\n      onPressIn={() => { simLog('[ink] in ' + label); onPressIn?.(); }}\n      hitSlop={small ? buttonShape")
+s = open(P).read(); open(P, 'w').write("import { simLog } from '@/lib/simDriver';\n" + s)
 ed('src/data/api.ts', "export function demoInviteOpen(): boolean {\n  try {", "export function demoInviteOpen(): boolean {\n  if (typeof window !== 'object' || !('localStorage' in window)) return true;\n  try {")
 T = 'src/components/map/TownFlight.tsx'
 ed(T, "api=null;\n", "api=null;window.__csSwoopTrace=[];var G=[],L=0,N=0;(function f(t){if(L){N++;if(t-L>24)G.push(Math.round(t-L))}L=t;requestAnimationFrame(f)})(0);setInterval(function(){var c=window.__csSwoopTrace;window.__csSwoopTrace=[];var z=0,w=0;for(var i=1;i<c.length;i++){z=Math.max(z,Math.abs(c[i][1]-c[i-1][1]));w=Math.max(w,c[i][0]-c[i-1][0])}post({type:'gaps',n:N,gaps:G,ride:c.length,step:z,wait:w,from:c.length?c[0]:0,to:c.length?c[c.length-1]:0});G=[];N=0},2000);\n")
