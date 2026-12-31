@@ -25,7 +25,6 @@ import { TextScale } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { CourtPicture } from './CourtPicture';
 import { CourtScreen } from './CourtScreen';
-import { GameBand } from './GameBand';
 import { LevelLine } from './LevelLine';
 
 /** A browser never shrinks a long name to fit, so there it takes a second line. */
@@ -87,7 +86,7 @@ export function TheirCourt({ user }: { user: User }) {
     >
       {mayAsk ? <View style={styles.button}><Button label={`Ask ${first} to hit`} onPress={() => askToHit([user.id])} full style={{ backgroundColor: colors.brand }} /></View> : null}
       {plays || numbers.length ? (
-        <GameBand>
+        <View style={styles.how}>
           {plays ? (
             <Section title={`How ${first} plays`} first>
               {level ? <LevelLine profile={p} level={level} beside={currentUser?.profile} /> : null}
@@ -97,7 +96,7 @@ export function TheirCourt({ user }: { user: User }) {
             </Section>
           ) : null}
           {numbers.length ? <View style={styles.numbers}><NumbersLine numbers={numbers} large /></View> : null}
-        </GameBand>
+        </View>
       ) : null}
       <TheirParts user={user} />
     </CourtScreen>
@@ -114,5 +113,6 @@ const styleDefinitions = StyleSheet.create({
   from: { fontSize: 14, lineHeight: 19, textAlign: 'center', color: '#FFFFFF', ...SHADE },
   button: { marginTop: spacing.sm, marginBottom: spacing.sm },
   numbers: { marginTop: spacing.sm },
+  how: { marginTop: spacing.lg, paddingBottom: spacing.sm },
   game: { ...typography.body, lineHeight: 22, color: colors.textMuted, marginTop: 2 },
 });

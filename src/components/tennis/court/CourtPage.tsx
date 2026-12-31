@@ -36,7 +36,6 @@ import { TextScale } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { CourtDays } from './CourtDays';
 import { CourtScreen } from './CourtScreen';
-import { GameBand } from './GameBand';
 import { LevelLine } from './LevelLine';
 import { Medals } from './Medals';
 import { ToAdd, type AddItem } from './ToAdd';
@@ -127,7 +126,7 @@ export function CourtPage({ user, asked }: { user: User; /** A day to open on (t
       {older ? <><GoRow name={older.name} value={older.value} onPress={go('/your-sessions')} /><Hairline /></> : null}
 
       {asksLevel || numbers.length ? (
-        <GameBand>
+        <View style={styles.how}>
           {asksLevel ? (
             <Section title="How you play" first>
               {level ? <LevelLine mine profile={p} level={level} /> : <LevelBlock level={null} />}
@@ -135,7 +134,7 @@ export function CourtPage({ user, asked }: { user: User; /** A day to open on (t
             </Section>
           ) : null}
           {numbers.length ? <View style={styles.numbers}><NumbersLine numbers={numbers} onPress={go('/your-sessions')} large /></View> : null}
-        </GameBand>
+        </View>
       ) : null}
 
       {week.times ? (
@@ -171,6 +170,7 @@ export function CourtPage({ user, asked }: { user: User; /** A day to open on (t
 const styleDefinitions = StyleSheet.create({
   help: { marginTop: spacing.md },
   button: { marginTop: spacing.sm, marginBottom: spacing.md },
+  how: { marginTop: spacing.lg, paddingBottom: spacing.sm },
   game: { ...typography.body, lineHeight: 21, color: colors.textMuted, marginTop: 2 },
   week: { ...typography.body, lineHeight: 20, color: colors.textMuted },
   weekFigure: { ...font('600') },
