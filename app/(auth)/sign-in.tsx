@@ -32,6 +32,7 @@ import { KeyboardScrollContext, useKeyboardReveal, useRevealOnFocus } from '@/li
 import { KEYBOARD_ROOM, useKeyboardRoom } from '@/lib/keyboardRoom';
 import { useAndroidBack } from '@/lib/androidBack';
 import { useBrowserBack } from '@/lib/goBack';
+import { NAME_NOT_EMAIL, badName, hasEmail } from '@/lib/shownName';
 import { looksEmpty } from '@/lib/looksEmpty';
 import { authErrorKept, forgetAuthError } from '@/lib/authError';
 import { StatusShade } from '@/components/StatusShade';
@@ -251,7 +252,7 @@ export default function SignIn() {
     : handleStatus === 'words' ? BLOCKED_WORDS_NOTE
     : null;
   const ready = isSupabaseConfigured
-    ? email.includes('@') && password.length >= 6 && (mode === 'sign-in' || (!looksEmpty(name) && handleFits && !handleGone && (!!birthDate || (birthBlank && over13)) && !ageBlocked && agreed))
+    ? email.includes('@') && password.length >= 6 && (mode === 'sign-in' || (!badName(name) && handleFits && !handleGone && (!!birthDate || (birthBlank && over13)) && !ageBlocked && agreed))
     : demoHandle.trim().length > 0;
 
   // What a new account still needs, said on the grey button itself once something has been typed, in the form's own
@@ -267,6 +268,7 @@ export default function SignIn() {
   const anyTyped = !!name || handleTyped || !birthBlank || over13 || !!email || !!password || agreed;
   const missing = !isSupabaseConfigured || mode !== 'sign-up' || ageBlocked || !anyTyped ? undefined
     : looksEmpty(name) ? 'Add your name'
+    : hasEmail(name) ? 'Use your name, not your email'
     : !cleanHandle ? 'Pick a username'
     : cleanHandle.length < 3 ? 'Username needs 3 characters'
     : !handleFits || handleGone ? 'Pick another username'
@@ -941,7 +943,7 @@ export default function SignIn() {
                       )}
               {secondHalf ? (
                 <Animated.View key="new" entering={BOXES_IN} exiting={BOXES_OUT} style={styles.form}>
-                  <Field soft edged value={name} onChangeText={setName} placeholder="Name" autoCapitalize="words" autoComplete={fill('name')} />
+                  <Field soft edged value={name} onChangeText={setName} placeholder="Name" autoCapitalize="words" autoComplete={fill('name')} hint={hasEmail(name) ? NAME_NOT_EMAIL : undefined} />
                   <Field
                     soft
                     edged
