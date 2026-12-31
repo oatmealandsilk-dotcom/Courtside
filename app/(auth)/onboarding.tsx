@@ -1209,7 +1209,8 @@ function OnboardingSteps() {
           title={words.title}
           lead={words.lead}
           onBack={beat > 0 ? beatBack : undefined}
-          behind={page === 'town' ? (top, foot) => <TownMap top={top} foot={foot} at={mapTown} courts={townCourts} picker={townPicker} onReady={() => setTownMapUp(true)} /> : undefined}
+          // The map waits for your name to have moved off: starting it held that up for half a second.
+          behind={page === 'town' && nameMove !== 'on' ? (top, foot) => <TownMap top={top} foot={foot} at={mapTown} courts={townCourts} picker={townPicker} onReady={() => setTownMapUp(true)} /> : undefined}
           bleed={page === 'town' ? <TownTaps picker={townPicker} asks={!location.trim()} onPick={changeTown} /> : undefined}
           foot={(under) => (
             <SetupFooter
