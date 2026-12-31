@@ -221,8 +221,8 @@ const styleDefinitions = StyleSheet.create({
   cardFlat: { borderWidth: 0, borderRadius: 0, backgroundColor: 'transparent', shadowOpacity: 0, elevation: 0, paddingHorizontal: 0, paddingVertical: 18 },
   // `fill`: the slot's full height, the foot held to the bottom.
   cardFill: { flex: 1 },
-  // Wide enough for "12:30pm", so every card's words start on the same line down the list.
-  when: { minWidth: 82, alignItems: 'flex-start' },
+  // Wide enough for "12:30pm" and "Anytime", so every card's words start on the same line down the list.
+  when: { minWidth: 84, alignItems: 'flex-start' },
   day: { ...typography.small, fontSize: 13, lineHeight: 17, color: colors.textMuted },
   time: { ...font('700'), fontSize: 22, lineHeight: 26, letterSpacing: -1, color: colors.text },
   half: { ...font('500'), fontSize: 13, letterSpacing: -0.1, color: colors.textMuted },
