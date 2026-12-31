@@ -11,6 +11,7 @@ import { plainFoot } from '@/components/plain/Plain';
 import { InvitedBy } from '@/components/setup/InvitedBy';
 import { Avatar } from '@/components/ui';
 import type { ID } from '@/data/types';
+import { useStaysPut } from '@/components/setup/StepSwipe';
 import { inviteLink } from '@/features/invite/referral';
 import { replaceWithStart } from '@/features/navigation/startTab';
 import { ASK_MEASURE } from '@/features/onboarding/ask/AskPage';
@@ -105,6 +106,7 @@ export default function ThreePage() {
   };
 
   const left = useRef(false);
+  useStaysPut();
   const go = () => { if (left.current) return; left.current = true; replaceWithStart(); };
   const leave = () => {
     // The group made for a link that was never sent goes with it: one still being made as soon as it is there, and one

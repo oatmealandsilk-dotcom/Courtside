@@ -30,6 +30,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useGateSpace } from '@/lib/useGateSpace';
 import { KeyboardScrollContext, useKeyboardReveal, useRevealOnFocus } from '@/lib/keyboardScroll';
 import { KEYBOARD_ROOM, useKeyboardRoom } from '@/lib/keyboardRoom';
+import { StepSwipe, useStaysPut } from '@/components/setup/StepSwipe';
 import { useAndroidBack } from '@/lib/androidBack';
 import { useBrowserBack } from '@/lib/goBack';
 import { looksEmpty } from '@/lib/looksEmpty';
@@ -615,6 +616,11 @@ export default function SignIn() {
     if (sent) backToForm(); else goBackHere();
     return true;
   });
+  // An iPhone's swipe: the arrow's step back, what was typed kept. Opened over a shared page, the form's first page is still
+  // closed by the phone's own swipe, back to that page.
+  const overShared = !!asked && !sent && !secondHalf;
+  useStaysPut(!overShared);
+  const swipeBack = busy || resetting || via || switching || overShared ? undefined : sent ? backToForm : showBack ? goBackHere : undefined;
   // Autofill hints for Android's password manager (an iPhone keeps its own way; see Field).
   const fill = (hint: NonNullable<React.ComponentProps<typeof Field>['autoComplete']>) => (Platform.OS === 'android' ? hint : undefined);
   const begin = (next: Mode) => {
@@ -701,6 +707,7 @@ export default function SignIn() {
   // The first visit: one big court with the name on it, one line, two ways in (src/features/welcome).
   // Each is a layer of its own, so one fades out while the other fades in.
   return (
+    <StepSwipe onBack={swipeBack}>
     <View style={styles.root}>
       {welcome || (WEB && leaving) ? (
         <Animated.View
@@ -1045,6 +1052,7 @@ export default function SignIn() {
       <Lingering value={switchingAccount}>{(a) => <SigningInAs name={a.name} handle={a.handle} avatarUrl={a.avatarUrl} seed={a.id} />}</Lingering>
       {curtain}
     </View>
+    </StepSwipe>
   );
 }
 

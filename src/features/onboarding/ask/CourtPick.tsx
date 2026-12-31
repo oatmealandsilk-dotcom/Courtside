@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
@@ -45,6 +45,8 @@ export function CourtPick({ count, title, lead, options, value, onChange, onCont
   go.current = (by) => {
     const next = options[options.findIndex((o) => o.value === shown) + by];
     if (next) onChange(next.value);
+    // An iPhone: a swipe to the right with no court before this one is the way back, as on the pages after it.
+    else if (by < 0 && Platform.OS === 'ios') onBack?.();
   };
   const drag = useRef(PanResponder.create({
     onMoveShouldSetPanResponder: (_e, g) => Math.abs(g.dx) > 12 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
