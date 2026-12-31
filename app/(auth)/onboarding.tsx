@@ -320,6 +320,8 @@ function OnboardingSteps() {
     changeTown(was.name, was.at);
     setCardTown(was.name);
     setTownTyping(false);
+    // Half a name, left before it could be finished: finished now, unless it has been changed by then.
+    if (was.name && !was.at) void finishTown(was.name, detectedCoords).then((hit) => { if (hit && typedTown.current === was.name) changeTown(hit.name, { lat: hit.lat, lng: hit.lng }); });
   };
   // "Done": the box is left first, which finishes half a town's name (LocationField).
   const doneTownTyping = () => { Keyboard.dismiss(); setCardTown(typedTown.current); setTimeout(() => setTownTyping(false), 200); };
@@ -1223,7 +1225,7 @@ function OnboardingSteps() {
           count={setupCount}
           step={page}
           part={townPart}
-          hello={townPart === 'town' ? words.title : townPart === 'ask' && hi ? hi : undefined}
+          hello={townPart === 'town' ? 'Your town' : townPart === 'ask' && hi ? hi : undefined}
           title={townPart === 'town' ? location.trim() : words.title}
           aside={townPart === 'town' ? { label: 'Change', accessibilityLabel: 'Change your town', onPress: openTownTyping } : undefined}
           lead={townPart === 'town' ? placesSaid : townPart === 'typing' ? townProblem || undefined : words.lead}
