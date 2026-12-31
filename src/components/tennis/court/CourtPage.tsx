@@ -36,6 +36,7 @@ import { TextScale } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { CourtDays } from './CourtDays';
 import { CourtScreen } from './CourtScreen';
+import { GameBand } from './GameBand';
 import { LevelLine } from './LevelLine';
 import { Medals } from './Medals';
 import { ToAdd, type AddItem } from './ToAdd';
@@ -90,6 +91,7 @@ export function CourtPage({ user, asked }: { user: User; /** A day to open on (t
   const game = [styleWord(p), surface ? surfaceWord[surface] : ''].filter(Boolean).join(' · ');
   // A level already here shows at once; only the question for one waits for the account.
   const level = levelWords(p);
+  const asksLevel = !isOfficial(user.id) && !(loading && !level);
   const year = wrappedYear();
   const court = courtOf(user);
   const next = upcoming(user)[0];
@@ -123,14 +125,18 @@ export function CourtPage({ user, asked }: { user: User; /** A day to open on (t
       {chosen ? <HeightGlide><DayPart key={chosen} day={chosen} today={today} days={days} tones={tones} checked={checked} lead /></HeightGlide> : null}
       <View style={styles.button}><Button label="Log a session" onPress={() => logOn()} full style={{ backgroundColor: colors.brand }} /></View>
       {older ? <><GoRow name={older.name} value={older.value} onPress={go('/your-sessions')} /><Hairline /></> : null}
-      {numbers.length ? <NumbersLine numbers={numbers} onPress={go('/your-sessions')} large /> : null}
 
-      {isOfficial(user.id) || (loading && !level) ? null : (
-        <Section title="How you play" first>
-          {level ? <LevelLine profile={p} level={level} /> : <LevelBlock level={null} />}
-          {game ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.game}>{game}</Text> : null}
-        </Section>
-      )}
+      {asksLevel || numbers.length ? (
+        <GameBand>
+          {asksLevel ? (
+            <Section title="How you play" first>
+              {level ? <LevelLine profile={p} level={level} /> : <LevelBlock level={null} />}
+              {game ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.game}>{game}</Text> : null}
+            </Section>
+          ) : null}
+          {numbers.length ? <View style={styles.numbers}><NumbersLine numbers={numbers} onPress={go('/your-sessions')} large /></View> : null}
+        </GameBand>
+      ) : null}
 
       {week.times ? (
         <Section title="This week" right={<Text maxFontSizeMultiplier={TextScale.CARD} style={styles.week}><Text style={[styles.weekFigure, { color: tones.link }]}>{shortLength(week.minutes)}</Text> on court</Text>}>
@@ -168,6 +174,7 @@ const styleDefinitions = StyleSheet.create({
   game: { ...typography.body, lineHeight: 21, color: colors.textMuted, marginTop: 2 },
   week: { ...typography.body, lineHeight: 20, color: colors.textMuted },
   weekFigure: { ...font('600') },
+  numbers: { marginTop: spacing.sm },
   trip: { borderRadius: 16, borderCurve: 'continuous', paddingHorizontal: 14, paddingVertical: 4, marginTop: 4 },
   rows: { marginTop: spacing.xl },
   year: { marginTop: spacing.xl },
