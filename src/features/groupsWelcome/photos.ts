@@ -1,12 +1,23 @@
 import type { ImageSourcePropType } from 'react-native';
 
-/** Robert's own photos (his photo bank, whole and uncropped). The first is the welcome's, whole screen; the rest are the example group's memories. */
-export const HELLO: ImageSourcePropType = require('../../../assets/groups/hello.webp');
+/** Robert's own photos (his photo bank). The one that grows on the welcome's first page, whole; the rest are the example group's days, small (assets/groups/wall). */
+export const STILL_TALKED_ABOUT: ImageSourcePropType = require('../../../assets/groups/legendary.webp');
 
-export const EXAMPLE_MEMORIES: { photo: ImageSourcePropType; words: string; when: string; /** The week of the eight it was in, from 0. */ week: number }[] = [
-  { photo: require('../../../assets/groups/first-hit.webp'), words: 'The first hit', when: 'Week 1, Tuesday', week: 0 },
-  { photo: require('../../../assets/groups/doubles.webp'), words: 'Doubles, finally', when: 'Week 3, Saturday', week: 2 },
-  { photo: require('../../../assets/groups/water-break.webp'), words: 'The longest water break', when: 'Week 5, Thursday', week: 4 },
-  { photo: require('../../../assets/groups/stretch.webp'), words: 'How did that go in', when: 'Week 6, Sunday', week: 5 },
-  { photo: require('../../../assets/groups/legendary.webp'), words: 'The legendary one', when: 'Week 8, Saturday', week: 7 },
+export const WALL: ImageSourcePropType[] = [
+  require('../../../assets/groups/wall/01.webp'),
+  require('../../../assets/groups/wall/02.webp'),
+  require('../../../assets/groups/wall/03.webp'),
+  require('../../../assets/groups/wall/04.webp'),
+  require('../../../assets/groups/wall/05.webp'),
+  require('../../../assets/groups/wall/06.webp'),
+  require('../../../assets/groups/wall/09.webp'),
+  require('../../../assets/groups/wall/13.webp'),
+  require('../../../assets/groups/wall/14.webp'),
+  require('../../../assets/groups/wall/20.webp'),
+  require('../../../assets/groups/wall/21.webp'),
+  require('../../../assets/groups/wall/22.webp'),
+  require('../../../assets/groups/wall/26.webp'),
+  require('../../../assets/groups/wall/37.webp'),
+  require('../../../assets/groups/wall/28.webp'),
+  require('../../../assets/groups/wall/39.webp'),
 ];

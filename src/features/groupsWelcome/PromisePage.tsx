@@ -1,9 +1,11 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import Animated, { FadeIn, ZoomIn, interpolateColor, useAnimatedStyle } from 'react-native-reanimated';
+import Animated, { FadeIn, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
 
 import { TextAction } from '@/components/plain/Plain';
+import { Avatar } from '@/components/ui';
 import type { FeedGroup } from '@/data/types';
 import { ASK_MEASURE, AskProgress } from '@/features/onboarding/ask/AskPage';
 import type { SetupCount } from '@/features/onboarding/setupCount';
@@ -11,22 +13,29 @@ import { DAYS_MAX, daysWords } from '@/features/practiceGroup/practiceGroup';
 import { WEB_HOLD, useHold } from '@/features/practiceGroup/useHold';
 import { show as showToast } from '@/lib/toast';
 import { useGateSpace } from '@/lib/useGateSpace';
-import { useReducedMotion } from '@/lib/useReducedMotion';
+import { useApp } from '@/store/AppContext';
 import { colors, spacing, typography } from '@/theme';
 import { EASE_OUT } from '@/theme/motion';
 import { PRESS_DIM } from '@/theme/press';
 import { TextScale } from '@/theme/textScale';
-import { useThemedStyles } from '@/theme/ThemeProvider';
+import { useTheme, useThemedStyles } from '@/theme/ThemeProvider';
 
+const ACircle = Animated.createAnimatedComponent(Circle);
+/** Your face, the ring round it, and the box both are held by. */
+const FACE = 128;
 const HOLD = 200;
-/** The green disc at rest, and by the time the last quarter of the hold starts. */
-const REST = 112;
-const NEAR = 1.79;
+const RING = FACE / 2 + 20;
+const LAP = 2 * Math.PI * RING;
+const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
-/** The promise, held: the green grows under the finger a day at a time, then takes the whole screen. */
-export function PromisePage({ count, days, week, group, crew, waiting, onPromise, onBack, onDone }: {
+/** "Tuesday and Saturday", "Every day", "4 days a week". */
+const daysSaid = (days: number[]) => (days.length === DAYS_MAX ? 'Every day' : days.length > 3 ? `${days.length} days a week` : days.length === 1 ? DAY_NAMES[days[0] - 1] : `${days.slice(0, -1).map((d) => DAY_NAMES[d - 1]).join(', ')} and ${DAY_NAMES[days[days.length - 1] - 1]}`);
+
+/** The promise, held: the ring closes round your own face, and a soft warm light spreads from it as it does. */
+export function PromisePage({ count, picked, week, group, crew, waiting, onPromise, onBack, onDone }: {
   count: SetupCount | null;
-  days: number;
+  /** The days, 1 to 7. */
+  picked: number[];
   week: 'now' | 'next';
   group: FeedGroup;
   /** First names of who it is for. */
@@ -40,13 +49,14 @@ export function PromisePage({ count, days, week, group, crew, waiting, onPromise
 }) {
   const styles = useThemedStyles(styleDefinitions);
   const space = useGateSpace();
-  const still = useReducedMotion();
-  const { width, height } = useWindowDimensions();
+  const { currentUser } = useApp();
+  const { theme } = useTheme();
+  const { width } = useWindowDimensions();
   const [starts, setStarts] = useState(week);
-  const [middle, setMiddle] = useState<number | null>(null);
+  const days = picked.length;
   const done = useRef(onDone);
   done.current = onDone;
-  const { state, count: held, short, fill, press, make, handlers } = useHold({
+  const { state, burst, short, fill, press, make, handlers } = useHold({
     days,
     onPromise: async () => {
       try { setStarts(await onPromise()); return true; } catch (e) {
@@ -59,74 +69,85 @@ export function PromisePage({ count, days, week, group, crew, waiting, onPromise
   const made = state === 'made';
   const closed = made || state === 'saving';
 
-  // Drawn at the size that covers the screen and scaled down from it, so its edge is sharp at every size.
-  const full = Math.ceil(Math.hypot(width, height) * 1.25);
-  const rest = REST / full;
-  const flood = useAnimatedStyle(() => {
-    const f = fill.value;
-    const late = Math.max(0, (f - 0.75) / 0.25);
-    const near = rest * (1 + Math.min(f, 0.75) * ((NEAR - 1) / 0.75));
-    return { transform: [{ scale: near + (1 - near) * late * late }] };
-  });
-  const ink = colors.text;
-  const muted = colors.textMuted;
-  const over = colors.brandInk;
-  const title = useAnimatedStyle(() => ({ color: interpolateColor(fill.value, [0.9, 0.96], [ink, over]) }));
-  const lead = useAnimatedStyle(() => ({ color: interpolateColor(fill.value, [0.9, 0.96], [muted, over]) }));
-  const top = useAnimatedStyle(() => ({ opacity: 1 - fill.value }));
-  const disc = useAnimatedStyle(() => ({ transform: [{ scale: press.value }] }));
+  // The light: drawn once, large, and scaled, so its soft edge stays soft.
+  const spread = useSharedValue(0);
+  useEffect(() => { spread.value = withTiming(made ? 1 : 0, { duration: 900, easing: EASE_OUT }); }, [made, spread]);
+  const light = Math.round(Math.min(width, 520) * 2.4);
+  const warm = useAnimatedStyle(() => ({ opacity: Math.min(1, fill.value * 4), transform: [{ scale: 0.16 + 0.3 * fill.value + 0.54 * spread.value }] }));
+  const ring = useAnimatedProps(() => ({ strokeDasharray: [LAP * fill.value + 0.01, LAP], opacity: fill.value > 0.01 ? 1 : 0 }));
+  const top = useAnimatedStyle(() => ({ opacity: 1 - spread.value }));
+  const face = useAnimatedStyle(() => ({ transform: [{ scale: press.value + 0.06 * spread.value }] }));
+  const glow = `promise-${theme.replace(/[^a-zA-Z0-9]/g, '')}`;
 
-  const words = `I’ll play ${days === DAYS_MAX ? 'every day' : daysWords(days)} ${week === 'now' ? 'this week' : 'next week'}`;
-  const who = !crew.length ? 'For your group.' : crew.length > 3 ? `For ${crew[0]}, ${crew[1]} and ${crew.length - 2} more.` : `For ${crew.length === 1 ? crew[0] : `${crew.slice(0, -1).join(', ')} and ${crew[crew.length - 1]}`}.`;
+  const names = !crew.length ? '' : crew.length > 3 ? `${crew[0]}, ${crew[1]} and ${crew.length - 2} more` : crew.length === 1 ? crew[0] : `${crew.slice(0, -1).join(', ')} and ${crew[crew.length - 1]}`;
   const label = `Hold to promise ${daysWords(days)}`;
   return (
     <View style={styles.root}>
-      {middle === null ? null : (
-        <>
-          <Animated.View pointerEvents="none" style={[styles.pale, { top: middle - HOLD / 2 }, disc]} />
-          <Animated.View pointerEvents="none" style={[styles.flood, { width: full, height: full, borderRadius: full / 2, left: (width - full) / 2, top: middle - full / 2 }, flood]} />
-        </>
-      )}
       <Animated.View pointerEvents={closed ? 'none' : 'auto'} style={[styles.bar, { paddingTop: space.header - spacing.sm }, top]}>
         <View style={styles.side}><Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={8} disabled={closed} onPress={onBack} style={({ pressed }) => [styles.back, pressed && { opacity: PRESS_DIM }]}><Ionicons name="chevron-back" size={24} color={colors.text} /></Pressable></View>
         {count ? <AskProgress count={count} /> : null}
         <View style={styles.side} />
       </Animated.View>
       <View style={styles.words} accessibilityLiveRegion="polite">
-        <Animated.Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={[styles.title, title]}>{made ? 'Promise made' : words}</Animated.Text>
-        <Animated.Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.lead, lead]}>{made ? (waiting ? 'Your group sees it when they join.' : `${group.name} can see it.`) : who}</Animated.Text>
+        <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>{made ? 'Promised' : daysSaid(picked)}</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>{made ? (waiting || !names ? 'Your group sees it when they join.' : `${names} can see it.`) : names ? `Hold to promise ${names}.` : 'Hold to promise your group.'}</Text>
       </View>
-      <View style={styles.middle} onLayout={(e) => setMiddle(e.nativeEvent.layout.y + e.nativeEvent.layout.height / 2)}>
+      <View style={styles.middle}>
+        <Animated.View pointerEvents="none" style={[styles.light, { width: light, height: light, marginLeft: -light / 2, marginTop: -light / 2 }, warm]}>
+          <Svg width={light} height={light} viewBox="0 0 100 100">
+            <Defs>
+              <RadialGradient id={glow} cx="50" cy="50" r="50" gradientUnits="userSpaceOnUse">
+                <Stop offset="0" stopColor={colors.clay} stopOpacity={0.28} />
+                <Stop offset="0.4" stopColor={colors.clay} stopOpacity={0.18} />
+                <Stop offset="0.68" stopColor={colors.brand} stopOpacity={0.1} />
+                <Stop offset="1" stopColor={colors.brand} stopOpacity={0} />
+              </RadialGradient>
+            </Defs>
+            <Circle cx="50" cy="50" r="50" fill={`url(#${glow})`} />
+          </Svg>
+        </Animated.View>
+        {burst ? [0, 1].map((i) => <Wave key={`${burst}-${i}`} wait={i * 140} />) : null}
         <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ busy: state === 'saving', disabled: made }} accessibilityActions={[{ name: 'activate', label }]} onAccessibilityAction={(e) => { if (e.nativeEvent.actionName === 'activate') void make(); }} {...handlers} style={[styles.hold, WEB_HOLD]}>
-          {made ? <Animated.View key="made" entering={still ? FadeIn : ZoomIn.duration(520).easing(EASE_OUT)}><Text maxFontSizeMultiplier={1} style={styles.madeNumber}>{days}</Text></Animated.View>
-            : held ? <Text maxFontSizeMultiplier={1} style={styles.number}>{held}</Text>
-              : <Ionicons name="flame" size={44} color={colors.brandInk} />}
+          <Animated.View pointerEvents="none" style={[styles.hold, face]}>
+            <Svg width={HOLD} height={HOLD} style={StyleSheet.absoluteFill}>
+              <Circle cx={HOLD / 2} cy={HOLD / 2} r={RING} fill="none" stroke={colors.border} strokeWidth={7} />
+              <ACircle cx={HOLD / 2} cy={HOLD / 2} r={RING} fill="none" stroke={colors.brand} strokeWidth={7} strokeLinecap="round" transform={`rotate(-90 ${HOLD / 2} ${HOLD / 2})`} animatedProps={ring} />
+            </Svg>
+            <Avatar uri={currentUser?.avatarUrl} name={currentUser?.name ?? 'You'} seed={currentUser?.avatarSeed ?? 'you'} size={FACE} />
+          </Animated.View>
         </Pressable>
       </View>
       <View style={[styles.foot, { paddingBottom: space.bottom }]}>
-        <Animated.Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={TextScale.CARD} style={[styles.hint, title]}>
-          {made ? (starts === 'now' ? 'This week counts' : 'It starts Monday') : state === 'saving' ? 'Saving…' : state === 'holding' ? 'Keep holding…' : 'Hold to keep your promise'}
-        </Animated.Text>
+        <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={TextScale.CARD} style={styles.hint}>
+          {made ? (starts === 'now' ? 'This week counts' : 'It starts Monday') : state === 'saving' ? 'Saving…' : state === 'holding' ? 'Keep holding…' : ''}
+        </Text>
         {short && state === 'idle' ? <Animated.View entering={FadeIn.duration(180)}><TextAction small tone="muted" label="Can’t hold? Promise with a tap" onPress={() => { void make(); }} /></Animated.View> : null}
       </View>
     </View>
   );
 }
 
+/** One thin ring leaving the face as the promise is made. */
+function Wave({ wait }: { wait: number }) {
+  const styles = useThemedStyles(styleDefinitions);
+  const go = useSharedValue(0);
+  useEffect(() => { go.value = withDelay(wait, withTiming(1, { duration: 850, easing: EASE_OUT })); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const look = useAnimatedStyle(() => ({ opacity: go.value ? 0.7 * (1 - go.value) : 0, transform: [{ scale: 1 + go.value * 1.6 }] }));
+  return <Animated.View pointerEvents="none" style={[styles.wave, look]} />;
+}
+
 const styleDefinitions = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg, overflow: 'hidden' },
-  pale: { position: 'absolute', left: '50%', width: HOLD, height: HOLD, marginLeft: -HOLD / 2, borderRadius: HOLD / 2, backgroundColor: colors.brandDim },
-  flood: { position: 'absolute', backgroundColor: colors.brand },
   bar: { flexDirection: 'row', alignItems: 'center', width: '100%', maxWidth: ASK_MEASURE, alignSelf: 'center', paddingHorizontal: spacing.xl },
   side: { width: 44, height: 40, justifyContent: 'center' },
   back: { width: 44, height: 40, marginLeft: -9, justifyContent: 'center' },
   words: { width: '100%', maxWidth: ASK_MEASURE, alignSelf: 'center', paddingHorizontal: spacing.xl, paddingTop: spacing.xl },
-  title: { ...typography.display, fontSize: 30, lineHeight: 36, textAlign: 'center' },
-  lead: { ...typography.body, fontSize: 16, lineHeight: 23, textAlign: 'center', marginTop: spacing.sm },
+  title: { ...typography.display, fontSize: 28, lineHeight: 34, color: colors.text, textAlign: 'center' },
+  lead: { ...typography.body, fontSize: 16, lineHeight: 23, color: colors.textMuted, textAlign: 'center', marginTop: spacing.sm },
   middle: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   hold: { width: HOLD, height: HOLD, borderRadius: HOLD / 2, alignItems: 'center', justifyContent: 'center' },
-  number: { ...typography.display, fontSize: 64, lineHeight: 72, color: colors.brandInk, fontVariant: ['tabular-nums'] },
-  madeNumber: { ...typography.display, fontSize: 128, lineHeight: 140, color: colors.brandInk, fontVariant: ['tabular-nums'] },
   foot: { minHeight: 120, alignItems: 'center', gap: spacing.sm },
-  hint: { ...typography.bodyStrong, textAlign: 'center' },
+  light: { position: 'absolute', left: '50%', top: '50%' },
+  wave: { position: 'absolute', width: RING * 2, height: RING * 2, borderRadius: RING, borderWidth: 2.5, borderColor: colors.brand },
+  hint: { ...typography.body, color: colors.textMuted, textAlign: 'center' },
 });

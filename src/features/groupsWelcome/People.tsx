@@ -1,7 +1,7 @@
-import React, { useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useLayoutEffect, useRef, useState } from 'react';
+import { Platform, Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import Animated, { ZoomIn } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 
 import { PickGlyph } from '@/components/PickEase';
 import { TextAction } from '@/components/plain/Plain';
@@ -20,11 +20,9 @@ import * as haptics from '@/lib/haptics';
 import { shareLink } from '@/lib/shareLink';
 import { shareOutside } from '@/lib/shareOutside';
 import { show as showToast } from '@/lib/toast';
-import { useReducedMotion } from '@/lib/useReducedMotion';
 import { MAX_GROUPS, NAME_MAX, tidyGroupName } from '@/store/feedGroups';
 import { useApp } from '@/store/AppContext';
 import { buttonShape, colors, spacing, typography } from '@/theme';
-import { EASE_OUT } from '@/theme/motion';
 import { PRESS_DIM } from '@/theme/press';
 import { TextScale } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -50,7 +48,6 @@ export function People({ count, groupId, onGroup, links, onLink, onBack, onNext,
   onNobody: () => void;
 }) {
   const styles = useThemedStyles(styleDefinitions);
-  const still = useReducedMotion();
   const { currentUser, users, feedGroups, feedGroupInvites, feedGroupSentInvites, practiceGroup, actions } = useApp();
   const practising = practiceGroup && practiceGroup !== 'off' ? feedGroups.find((g) => g.id === practiceGroup.groupId) : undefined;
   // Until they choose: their practice group, else the first one with someone else in it, else a new one.
@@ -89,6 +86,8 @@ export function People({ count, groupId, onGroup, links, onLink, onBack, onNext,
     return { id, name: wanted };
   };
 
+  /** Where each person's row was tapped, for their face to set off from. */
+  const tapped = useRef(new Map<ID, number>());
   const toggle = async (u: User) => {
     setNote(null);
     if (picked.includes(u.id)) { haptics.untap(); setPicked((now) => now.filter((x) => x !== u.id)); return; }
@@ -164,9 +163,9 @@ export function People({ count, groupId, onGroup, links, onLink, onBack, onNext,
         <View style={styles.seats}>
           <Seat words="You"><Avatar uri={currentUser?.avatarUrl} name={currentUser?.name ?? 'You'} seed={currentUser?.avatarSeed ?? 'you'} size={SEAT} /></Seat>
           {seats.map((s) => (
-            <Animated.View key={s.key} entering={still ? undefined : ZoomIn.duration(360).easing(EASE_OUT)}>
+            <Fly key={s.key} fromY={tapped.current.get(s.key)}>
               <Seat words={s.words}>{s.who ? <Avatar uri={s.who.avatarUrl} name={s.who.name} seed={s.who.avatarSeed} size={SEAT} /> : <View style={[styles.hole, styles.sent]}><Ionicons name="paper-plane" size={22} color={colors.brand} /></View>}</Seat>
-            </Animated.View>
+            </Fly>
           ))}
           {Array.from({ length: Math.max(0, PEOPLE_NEEDED - seats.length) }, (_, i) => <Seat key={`hole-${i}`} words=" "><View style={styles.hole}><Ionicons name="add" size={26} color={colors.brand} /></View></Seat>)}
         </View>
@@ -205,7 +204,7 @@ export function People({ count, groupId, onGroup, links, onLink, onBack, onNext,
                   <Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CARD} style={styles.quiet}>@{u.handle}</Text>
                 </View>
                 {sent ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quiet}>Invited</Text>
-                  : <Small label={on ? 'Added' : 'Add'} said={`${on ? 'Take out' : 'Add'} ${u.name}`} tone={on ? 'on' : 'gray'} onPress={() => { void toggle(u); }} />}
+                  : <Small label={on ? 'Added' : 'Add'} said={`${on ? 'Take out' : 'Add'} ${u.name}`} tone={on ? 'on' : 'gray'} onPress={(e) => { tapped.current.set(u.id, e.nativeEvent.pageY); void toggle(u); }} />}
               </View>
             );
           })}
@@ -222,6 +221,31 @@ export function People({ count, groupId, onGroup, links, onLink, onBack, onNext,
     </AskPage>
   );
 }
+
+/** Someone just added: their face leaves their row and lands beside yours. Already there as the page opens, or a link: it only grows in. */
+function Fly({ fromY, children }: { fromY?: number; children: React.ReactNode }) {
+  const box = useRef<View>(null);
+  const x = useSharedValue(0);
+  const y = useSharedValue(0);
+  const size = useSharedValue(fromY === undefined ? 0.4 : 0.58);
+  const seen = useSharedValue(0);
+  useLayoutEffect(() => {
+    const settle = () => { size.value = withSpring(1, { damping: 13, stiffness: 170, mass: 1 }); };
+    if (fromY === undefined) { seen.value = withTiming(1, { duration: 160 }); settle(); return; }
+    box.current?.measureInWindow((left, top) => {
+      // (The row's face: 42 wide, at the page's own margin.)
+      x.value = spacing.xl + 21 - (left + SEAT / 2);
+      y.value = fromY - (top + SEAT / 2);
+      seen.value = 1;
+      x.value = withTiming(0, { duration: 460, easing: Easing.inOut(Easing.cubic) });
+      y.value = withTiming(0, { duration: 460, easing: Easing.bezier(0.3, 0, 0.1, 1) });
+      size.value = withDelay(160, withSpring(1, { damping: 12, stiffness: 150, mass: 1 }));
+    });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const look = useAnimatedStyle(() => ({ opacity: seen.value, transform: [{ translateX: x.value }, { translateY: y.value }, { scale: size.value }] }));
+  return <View ref={box} style={OVER_ROWS}><Animated.View style={look}>{children}</Animated.View></View>;
+}
+const OVER_ROWS = { zIndex: 2 } as const;
 
 function Seat({ words, children }: { words: string; children: React.ReactNode }) {
   const styles = useThemedStyles(styleDefinitions);
@@ -243,7 +267,7 @@ function Choice({ on, name, words, tile, first = false, onPress }: { on: boolean
 }
 
 /** The small button at a row's end. */
-function Small({ label, said: spoken, tone, busy = false, onPress }: { label: string; said?: string; tone: 'gray' | 'on' | 'green'; busy?: boolean; onPress: () => void }) {
+function Small({ label, said: spoken, tone, busy = false, onPress }: { label: string; said?: string; tone: 'gray' | 'on' | 'green'; busy?: boolean; onPress: (e: GestureResponderEvent) => void }) {
   const styles = useThemedStyles(styleDefinitions);
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={spoken ?? label} accessibilityState={{ busy }} disabled={busy} hitSlop={6} onPress={onPress} style={({ pressed }) => [styles.small, tone === 'on' && styles.smallOn, tone === 'green' && styles.smallGreen, (pressed || busy) && styles.dim]}>
@@ -255,7 +279,7 @@ function Small({ label, said: spoken, tone, busy = false, onPress }: { label: st
 const SEAT = 72;
 const styleDefinitions = StyleSheet.create({
   page: { gap: spacing.lg },
-  seats: { flexDirection: 'row', gap: spacing.md },
+  seats: { flexDirection: 'row', gap: spacing.md, zIndex: 2 },
   seat: { width: SEAT, alignItems: 'center', gap: 6 },
   hole: { width: SEAT, height: SEAT, borderRadius: SEAT / 2, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
   sent: { borderWidth: 0, backgroundColor: colors.brandDim },

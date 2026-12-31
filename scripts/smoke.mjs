@@ -3582,7 +3582,8 @@ const STEPS = [
     async run(page) {
       await page.goto('/discuss?as=you&groups=welcome');
       await page.waitUntil(() => page.call(() => location.pathname === '/groups-welcome'), 45000, 'the welcome to Groups in place of the app');
-      await page.tap({ label: 'Start' });
+      await page.waitFor({ label: 'Start my group' }, 20000); // the eight weeks play first
+      await page.tap({ label: 'Start my group' });
       await page.tap({ label: 'Start a new group' });
       await page.waitFor({ text: 'Add two people' });
       await page.reveal({ label: 'Add Sam Ortiz' });
@@ -3590,19 +3591,15 @@ const STEPS = [
       await page.reveal({ label: 'Add Marcus Lee' });
       await page.tap({ label: 'Add Marcus Lee' });
       await page.tap({ label: 'Next' });
-      await page.waitFor({ text: 'Which days are you playing?' }, 15000);
+      await page.waitFor({ text: 'Which days will you play?' }, 15000);
       await page.tap({ label: { re: '^Tuesday' } });
       await page.tap({ label: { re: '^Saturday' } });
       await page.tap({ label: 'Next' });
       await page.hold({ label: 'Hold to promise 2 days' }, 2500);
-      await page.waitFor({ text: 'Promise made' }, 10000);
-      await page.tap({ label: 'I won’t break it' }, 15000);
-      await page.waitFor({ text: 'Watch your weeks add up' });
-      await page.tap({ label: 'Next' });
-      await page.tap({ label: 'Go make some' });
-      await page.waitFor({ text: 'days you promised' });
+      await page.waitFor({ text: 'Promised' }, 10000);
+      await page.waitFor({ text: 'Your group’s first week' }, 15000);
     },
-    expect: [{ text: 'days you promised' }, { text: 'Memories' }],
+    expect: [{ text: 'Your group’s first week' }, { label: 'Set up the first hit' }],
     after: async (page) => { await page.eval("sessionStorage.removeItem('courtside-groups-welcome'); true"); },
   },
   {
@@ -3612,8 +3609,7 @@ const STEPS = [
     async run(page) {
       await page.goto('/discuss?as=you&groups=welcome');
       await page.waitUntil(() => page.call(() => location.pathname === '/groups-welcome'), 45000, 'the welcome to Groups in place of the app');
-      await page.tap({ label: 'Start' });
-      await page.tap({ label: 'Start a new group' });
+      await page.waitFor({ label: 'I don’t have anyone yet' }, 20000);
       await page.tap({ label: 'I don’t have anyone yet' });
       await page.tap({ label: 'Not now, open CourtSide' });
       await page.waitUntil(() => page.call(() => location.pathname === '/discuss'), 15000, 'the app to open');

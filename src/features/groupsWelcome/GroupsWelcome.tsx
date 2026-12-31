@@ -1,23 +1,21 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Image } from 'expo-image';
-import { StatusBar } from 'expo-status-bar';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { CourtSpinner } from '@/components/CourtSpinner';
+import { InkButton } from '@/components/plain/Plain';
 import { SetupFooter } from '@/components/setup/SetupBits';
 import type { ID } from '@/data/types';
 import { SHORT_DATE, inWords } from '@/lib/format';
 import { weekStart } from '@/features/commit/week';
 import { replaceWithStart } from '@/features/navigation/startTab';
-import { ASK_MEASURE, AskPage } from '@/features/onboarding/ask/AskPage';
+import { AskPage } from '@/features/onboarding/ask/AskPage';
 import { startsIn } from '@/features/practiceGroup/practiceGroup';
 import { goBack } from '@/lib/goBack';
-import { useGateSpace } from '@/lib/useGateSpace';
-import { useReducedMotion } from '@/lib/useReducedMotion';
 import { useApp } from '@/store/AppContext';
-import { buttonShape, colors, spacing, typography } from '@/theme';
+import { colors, spacing, typography } from '@/theme';
+import { corner } from '@/theme/look';
 import { EASE_OUT } from '@/theme/motion';
 import { PRESS_DIM } from '@/theme/press';
 import { TextScale } from '@/theme/textScale';
@@ -25,26 +23,29 @@ import { useThemedStyles } from '@/theme/ThemeProvider';
 import { DayColumns } from './DayColumns';
 import { PEOPLE_NEEDED, welcomeDone } from './groupsWelcome';
 import { People } from './People';
-import { HELLO } from './photos';
 import { PromisePage } from './PromisePage';
-import { Memories, Streak, Weeks } from './Story';
+import { WeeksWall } from './WeeksWall';
 
-type Step = 'hello' | 'people' | 'days' | 'promise' | 'streak' | 'weeks' | 'memories' | 'home' | 'none';
+type Step = 'hello' | 'people' | 'days' | 'promise' | 'home' | 'none';
 /** The pages the line at the top counts. */
-const COUNTED: Step[] = ['people', 'days', 'promise', 'streak', 'weeks', 'memories'];
+const COUNTED: Step[] = ['people', 'days', 'promise'];
 
 const list = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+const NUMBER: Record<number, string> = { 3: 'three', 4: 'four', 5: 'five', 6: 'six' };
 const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 /**
- * The welcome to Groups (features/groupsWelcome): your people, the days you will play, the promise held until it fills the
- * screen, then what keeping it leads to, and your group's own page. With `days` (a group's id) it is only the picking of
+ * The welcome to Groups (features/groupsWelcome): eight weeks of an example group, played fast; your people; the days you
+ * will play; the promise, held until the ring closes round your face; then your group's own first week. With `days` (a group's id) it is only the picking of
  * days, from the week board on that group's page.
  */
 export default function GroupsWelcome() {
   const { days: editing } = useLocalSearchParams<{ days?: string }>();
   const { currentUserId: me, currentUser, users, feedGroups, feedGroupsOn, practiceGroup, practicePlans, feedGroupSentInvites, actions } = useApp();
   const styles = useThemedStyles(styleDefinitions);
+  const { height } = useWindowDimensions();
+  /** How high the days stand: what a phone's screen has over. */
+  const tall = Math.round(Math.max(170, Math.min(360, height - 470)));
   const [step, setStep] = useState<Step>(editing ? 'days' : 'hello');
   const [groupId, setGroupId] = useState<ID | null>(editing ?? null);
   /** Who a link or an invite went to from here, for their faces before they answer. */
@@ -52,6 +53,8 @@ export default function GroupsWelcome() {
   const [picked, setPicked] = useState<number[] | null>(null);
   const [when, setWhen] = useState<'now' | 'next'>('next');
   const left = useRef(false);
+  /** "I don’t have anyone yet" was tapped on the first page: Back goes there. */
+  const fromWall = useRef(false);
 
   useEffect(() => { if (me) { void actions.loadFeedGroups(); void actions.loadPracticeGroup(); } }, [me]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (groupId) void actions.loadPracticePlans(groupId); }, [groupId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -78,11 +81,11 @@ export default function GroupsWelcome() {
   const count = !editing && COUNTED.includes(step) ? { index: COUNTED.indexOf(step), total: COUNTED.length } : null;
   const go = (to: Step) => () => setStep(to);
 
-  if (step === 'hello') return <Hello onStart={go('people')} />;
+  if (step === 'hello') return <WeeksWall onStart={go('people')} onNobody={() => { fromWall.current = true; setStep('none'); }} />;
   if (step === 'none') {
     return (
-      <AskPage count={null} step={step} title="No group yet? Start here" lead={`You don’t need ${PEOPLE_NEEDED === 2 ? 'two people' : 'people'} today. You can add them any time.`} onBack={go('people')}
-        foot={(edge) => <SetupFooter edge={edge} primary={{ label: 'Not now, open CourtSide', onPress: () => enter() }} link={{ label: 'Back to adding people', onPress: go('people') }} />}>
+      <AskPage count={null} step={step} title="No group yet? Start here" lead={`You don’t need ${PEOPLE_NEEDED === 2 ? 'two people' : 'people'} today. You can add them any time.`} onBack={fromWall.current ? go('hello') : go('people')}
+        foot={(edge) => <SetupFooter edge={edge} primary={{ label: 'Not now, open CourtSide', onPress: () => enter() }} link={{ label: 'Add people instead', onPress: go('people') }} />}>
         <View>
           <Way first title="Find a group near you" words="See the groups looking for more players" onPress={() => enter('/find-groups')} />
           <Way title="Meet people first" words="Join an open hit, then add who you liked playing with" onPress={() => enter()} />
@@ -92,7 +95,7 @@ export default function GroupsWelcome() {
     );
   }
   if (step === 'people') {
-    return <People count={count} groupId={groupId} onGroup={setGroupId} links={links} onLink={() => setLinks((n) => n + 1)} onBack={go('hello')} onNext={go('days')} onNobody={go('none')} />;
+    return <People count={count} groupId={groupId} onGroup={setGroupId} links={links} onLink={() => setLinks((n) => n + 1)} onBack={go('hello')} onNext={go('days')} onNobody={() => { fromWall.current = false; setStep('none'); }} />;
   }
 
   // A group opened from its own page may still be on its way.
@@ -115,82 +118,50 @@ export default function GroupsWelcome() {
     const shared = days.map((d) => ({ d, who: others.filter((o) => o.days.includes(d)).map((o) => first(o.id)) })).filter((x) => x.who.length).sort((a, b) => b.who.length - a.who.length)[0];
     const seen = currentUser.ageGroup === 'adult' ? `People in ${group.name} can see your days.` : 'Only people you follow who follow you back can see your days.';
     return (
-      <AskPage count={count} step={step} title="Which days are you playing?"
-        lead={`Tap your days, from Monday ${inWords(monday, SHORT_DATE)}. ${others.length ? 'Your group’s are already in.' : 'Your group picks theirs too.'}`}
+      <AskPage count={count} step={step} title="Which days will you play?"
+        lead="Rain on Tuesday? Any other day counts."
         onBack={editing ? () => goBack('/practice-group') : go('people')}
         foot={(edge) => <SetupFooter edge={edge} primary={{ label: 'Next', onPress: go('promise'), disabled: !days.length }} />}>
         <View style={styles.daysPage}>
-          <DayColumns week={week} days={days} who={others} onToggle={(d) => setPicked(days.includes(d) ? days.filter((x) => x !== d) : [...days, d].sort((a, b) => a - b))} />
-          <View accessible accessibilityLiveRegion="polite" accessibilityLabel={`${days.length} ${days.length === 1 ? 'day' : 'days'} on court`} style={styles.say}>
-            <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.big}>{days.length}</Text>
-            <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.bigWord}>{days.length === 1 ? 'day on court' : 'days on court'}</Text>
-          </View>
-          {shared ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.shared}>{list(shared.who)} {shared.who.length > 1 ? 'are' : 'is'} playing {DAY_NAMES[shared.d - 1]} too.</Text> : null}
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quiet}>Rain on Tuesday? Play Wednesday. It’s the number of days that counts. {seen}</Text>
+          <DayColumns week={week} days={days} who={others} tall={tall} onToggle={(d) => setPicked(days.includes(d) ? days.filter((x) => x !== d) : [...days, d].sort((a, b) => a - b))} />
+          <Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={TextScale.CARD} style={styles.quiet}>
+            {shared ? `${list(shared.who)} ${shared.who.length > 1 ? 'are' : 'is'} playing ${DAY_NAMES[shared.d - 1]} too. ` : `From Monday ${inWords(monday, SHORT_DATE)}. `}{seen}
+          </Text>
         </View>
       </AskPage>
     );
   }
   if (step === 'promise') {
     return (
-      <PromisePage key={days.join()} count={count} days={days.length} week={week} group={group} crew={crew.map(first)} waiting={!members.length}
+      <PromisePage key={days.join()} count={count} picked={days} week={week} group={group} crew={crew.map(first)} waiting={!members.length}
         onPromise={async () => { const got = await actions.setPracticePlan(group.id, days); setWhen(got); welcomeDone(me); return got; }}
-        onBack={go('days')} onDone={() => { if (editing) goBack('/practice-group'); else setStep('streak'); }} />
+        onBack={go('days')} onDone={() => { if (editing) goBack('/practice-group'); else setStep('home'); }} />
     );
   }
-  if (step === 'streak') return <Streak count={count} me={currentUser} others={crew.map((id) => users.find((u) => u.id === id)).filter((u) => !!u).slice(0, 2)} onBack={go('days')} onNext={go('weeks')} />;
-  if (step === 'weeks') return <Weeks count={count} onBack={go('streak')} onNext={go('memories')} />;
-  if (step === 'memories') return <Memories count={count} onBack={go('weeks')} onNext={go('home')} />;
-
   const streak = practiceGroup && practiceGroup !== 'off' && practiceGroup.groupId === group.id ? practiceGroup.streak : 0;
   const quiet = members.filter((id) => !rows.some((r) => r.id === id && r[when]?.length)).concat(invited).map(first);
+  const board = [...rows.flatMap((r) => { const d = r.id === me ? null : r[when]; return d?.length ? [{ id: r.id, days: d }] : []; }), { id: me, days }];
+  // The day the most of them said, two at least: that is the first hit.
+  const best = [1, 2, 3, 4, 5, 6, 7].map((d) => ({ d, n: board.filter((b) => b.days.includes(d)).length })).filter((x) => x.n > 1 && days.includes(x.d)).sort((a, b) => b.n - a.n)[0];
+  const setUp = () => enter({ pathname: '/hit-request/new', params: { group: group.id } });
   return (
-    <AskPage count={null} step={step} title={group.name}
-      foot={(edge) => <SetupFooter edge={edge} primary={{ label: 'Set up the first hit', onPress: () => enter({ pathname: '/hit-request/new', params: { group: group.id } }) }} secondary={{ label: 'Open CourtSide', onPress: () => enter() }} />}>
-      <View style={styles.home}>
-        <View style={styles.stats}>
-          <Stat n={streak} words="week streak" />
-          <Stat n={group.members.length} words={group.members.length === 1 ? 'player' : 'players'} />
-          <Stat n={days.length} words={days.length === 1 ? 'day you promised' : 'days you promised'} />
-        </View>
-        <View style={styles.part}>
-          <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.section}>{when === 'now' ? 'This week' : 'Next week'}</Text>
-          <DayColumns week={when} who={[{ id: me, days }, ...rows.flatMap((r) => { const d = r.id === me ? null : r[when]; return d?.length ? [{ id: r.id, days: d }] : []; })]} />
-          {quiet.length ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quiet}>Waiting for {quiet.length > 3 ? `${quiet.length} people` : list(quiet)} to pick their days.</Text> : null}
-        </View>
-        <View style={styles.part}>
-          <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.section}>Memories</Text>
-          <View style={styles.slot}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quiet}>Your next hit goes here</Text></View>
-        </View>
+    <AskPage count={null} step={step} title={streak ? `${group.name}’s next week` : 'Your group’s first week'} lead={board.length > 1 ? (when === 'now' ? 'It counts from today.' : 'It starts Monday.') : 'Everyone picks their days here.'}
+      foot={(edge) => <SetupFooter edge={edge} primary={best ? { label: 'Open CourtSide', onPress: () => enter() } : { label: 'Set up the first hit', onPress: setUp }} link={best ? undefined : { label: 'Open CourtSide', onPress: () => enter() }} />}>
+      <View style={styles.daysPage}>
+        <DayColumns week={when} who={board} tall={tall} lit={best?.d} />
+        {best ? (
+          <Animated.View entering={FadeInDown.delay(board.length * 420 + 350).duration(420).easing(EASE_OUT)} style={styles.match}>
+            <View style={styles.matchWords}>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.section}>{DAY_NAMES[best.d - 1]} works for {best.n === group.members.length && best.n > 2 ? `all ${NUMBER[best.n] ?? best.n}` : best.n === 2 ? 'two of you' : `${NUMBER[best.n] ?? best.n} of you`}</Text>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quiet}>Make it a hit</Text>
+            </View>
+            <InkButton small label="Set up" accessibilityLabel="Set up the first hit" onPress={setUp} />
+          </Animated.View>
+        ) : null}
+        {quiet.length ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.quiet}>Waiting for {quiet.length > 3 ? `${quiet.length} people` : list(quiet)} to pick their days.</Text> : null}
       </View>
     </AskPage>
   );
-}
-
-/** The first page: two players walking on, whole, and one button. */
-function Hello({ onStart }: { onStart: () => void }) {
-  const styles = useThemedStyles(styleDefinitions);
-  const space = useGateSpace();
-  const still = useReducedMotion();
-  const rise = (i: number) => (still ? undefined : FadeInDown.delay(120 + i * 110).duration(620).easing(EASE_OUT));
-  return (
-    <View style={styles.photoPage}>
-      <StatusBar style="light" animated />
-      <Image source={HELLO} accessibilityLabel="Two players walking onto an indoor court" style={StyleSheet.absoluteFill} contentFit="cover" contentPosition={{ left: '38%', top: '100%' }} priority="high" />
-      <View style={[styles.helloWords, { paddingTop: space.top + spacing.sm }]}>
-        <Animated.View entering={rise(0)}><Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CHROME} style={styles.hello}>Welcome{'\n'}to Groups</Text></Animated.View>
-        <Animated.View entering={rise(1)}><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.helloLead}>Keep your people coming back.</Text></Animated.View>
-      </View>
-      <View style={[styles.helloFoot, { paddingBottom: space.footer }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Start" onPress={onStart} style={({ pressed }) => [styles.white, pressed && styles.dim]}><Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.whiteWords}>Start</Text></Pressable>
-      </View>
-    </View>
-  );
-}
-
-function Stat({ n, words }: { n: number; words: string }) {
-  const styles = useThemedStyles(styleDefinitions);
-  return <View accessible style={styles.stat}><Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.statNumber}>{n}</Text><Text maxFontSizeMultiplier={TextScale.CARD} style={styles.statWords}>{words}</Text></View>;
 }
 
 function Way({ title, words, first = false, onPress }: { title: string; words: string; first?: boolean; onPress: () => void }) {
@@ -207,28 +178,11 @@ const styleDefinitions = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   middle: { alignItems: 'center', justifyContent: 'center' },
   daysPage: { gap: spacing.lg },
-  say: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
-  big: { ...typography.display, fontSize: 64, lineHeight: 70, color: colors.brand, fontVariant: ['tabular-nums'] },
-  bigWord: { ...typography.display, fontSize: 20, lineHeight: 26, color: colors.brand },
-  shared: { ...typography.body, fontSize: 16, lineHeight: 23, color: colors.text },
   quiet: { ...typography.small, lineHeight: 19, color: colors.textMuted },
-  home: { gap: spacing.xl },
-  stats: { flexDirection: 'row', gap: spacing.xl },
-  stat: { flexShrink: 1 },
-  statNumber: { ...typography.display, fontSize: 32, lineHeight: 38, color: colors.brand, fontVariant: ['tabular-nums'] },
-  statWords: { ...typography.small, color: colors.brand },
-  part: { gap: spacing.md },
   section: { ...typography.bodyStrong, color: colors.text },
-  slot: { minHeight: 84, borderRadius: 12, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.borderStrong, alignItems: 'center', justifyContent: 'center' },
+  match: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.lg, borderRadius: corner(18), backgroundColor: colors.surface, boxShadow: '0px 6px 24px rgba(60, 40, 20, 0.12)' },
+  matchWords: { flex: 1, minWidth: 0, gap: 2 },
   way: { paddingVertical: spacing.lg, gap: 2 },
   line: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   dim: { opacity: PRESS_DIM },
-  // On the photo: its own blue while it loads, and white words, on every theme.
-  photoPage: { flex: 1, backgroundColor: '#2F5F73', justifyContent: 'space-between' },
-  helloWords: { width: '100%', maxWidth: ASK_MEASURE, alignSelf: 'center', paddingHorizontal: spacing.xl },
-  hello: { ...typography.display, fontSize: 40, lineHeight: 43, color: '#FFFFFF' },
-  helloLead: { ...typography.body, fontSize: 17, lineHeight: 24, color: '#FFFFFF', marginTop: spacing.sm },
-  helloFoot: { width: '100%', maxWidth: ASK_MEASURE, alignSelf: 'center', paddingHorizontal: spacing.xl },
-  white: { height: 48, borderRadius: buttonShape.radius, ...buttonShape.curve, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
-  whiteWords: { ...typography.bodyStrong, color: '#1C5835' },
 });
