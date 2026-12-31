@@ -20,8 +20,9 @@ export const PRACTICE_LANDS_MS = 780;
 
 /** Where it is set down: on the map, with the tip's card under it pointing at it where there is room for both. */
 export function practiceSpot(hole: { y: number }, width: number): { x: number; y: number; /** The tip's card fits under it, over the row's own heading. */ under: boolean } {
+  // To the side of the town's name and its lines, which stand in the map's middle.
   const y = hole.y - HEADING - CARD - R - 14;
-  return y >= 130 ? { x: width * 0.6, y, under: true } : { x: width * 0.6, y: Math.max(150, Math.min(hole.y * 0.7, hole.y - 184)), under: false };
+  return y >= 130 ? { x: width * 0.8, y, under: true } : { x: width * 0.6, y: Math.max(150, Math.min(hole.y * 0.7, hole.y - 184)), under: false };
 }
 
 /**
