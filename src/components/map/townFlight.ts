@@ -17,6 +17,8 @@ import { SWOOP_JS } from '@/components/map/swoop';
  */
 
 export interface Spot { lat: number; lng: number }
+/** A town, and how close in on it where that is not the setup's own `zoom`. */
+export interface TownSpot extends Spot { zoom?: number }
 /** A place to play, as the map needs it. */
 export interface TownCourt extends Spot { name: string; count: number; /** One of the few the page lists: full size, and named. */ top: boolean }
 export interface TownPad { top: number; bottom: number }
@@ -29,7 +31,7 @@ export interface TownFlightSetup {
   /** What the page's words and its button cover: the camera looks at the middle of what is left. */
   pad: TownPad;
   /** The town to open on, if one is already picked. */
-  at: Spot | null;
+  at: TownSpot | null;
   colors: { dot: string; edge: string; ink: string; quiet: string };
   /** Reduce Motion: every move is simply there. */
   still: boolean;
@@ -37,7 +39,7 @@ export interface TownFlightSetup {
 
 /** The running map. */
 export interface TownFlightApi {
-  go: (at: Spot | null) => void;
+  go: (at: TownSpot | null) => void;
   courts: (list: TownCourt[]) => void;
   pad: (pad: TownPad) => void;
   /** Where a town may be picked next: the streets on the way there are asked for ahead. */
@@ -52,6 +54,8 @@ export interface TownFlightApi {
 
 /** `function(map, setup, tell)`: run as the map is made. `tell('ready')` once it has drawn what is on screen. */
 export const TOWN_FLIGHT_JS = `function(map,o,tell){
+// How close in: the setup's own, or the town's.
+var base=o.zoom;function close(){o.zoom=o.at&&o.at.zoom||base}close();
 var swoop=${SWOOP_JS},at=o.at,list=[],up=false,landed=!!o.at,run=null,raf={},told=false,dead=false,shown=[],on=-1,want=-1,words=null;
 function look(l){for(var id in l){if(!map.getLayer(id))continue;var r=l[id];
   var paint=function(n,v){map.setPaintProperty(id,n+'-transition',{duration:0,delay:0});map.setPaintProperty(id,n,v)};
@@ -98,7 +102,7 @@ function build(){
   // Unseen, over every court, and placed before the courts' names: one is laid where no court is. Both after the cities' own, which never give way.
   map.addImage('cs-none',{width:14,height:16,data:new Uint8Array(14*16*4)});
   map.addLayer({id:'cs-court-room',type:'symbol',source:'cs-courts',layout:{'icon-image':'cs-none','icon-size':['get','size'],'icon-allow-overlap':true,'icon-padding':0}},map.getLayer('label_city')?'label_city':undefined);
-  map.addLayer({id:'cs-court-name',type:'symbol',source:'cs-courts',filter:['has','label'],layout:{'text-field':['format',['get','label'],{},['get','sub'],{'font-scale':0.86,'text-color':o.colors.quiet}],'text-font':font,'text-size':12.5,'text-max-width':10,'text-line-height':1.25,'text-variable-anchor':['top','bottom'],'text-radial-offset':['get','off'],'text-justify':'auto','text-padding':2,'symbol-sort-key':['get','rank']},
+  map.addLayer({id:'cs-court-name',type:'symbol',source:'cs-courts',filter:['has','label'],layout:{'text-field':['format',['get','label'],{},['get','sub'],{'font-scale':0.86,'text-color':o.colors.quiet}],'text-font':font,'text-size':12.5,'text-max-width':10,'text-line-height':1.25,'text-variable-anchor':['top','bottom','left','right'],'text-radial-offset':['get','off'],'text-justify':'auto','text-padding':2,'symbol-sort-key':['get','rank']},
     paint:{'text-color':o.colors.ink,'text-halo-color':o.colors.edge,'text-halo-width':1.6,'text-opacity':0,'text-opacity-transition':{duration:o.still?0:420,delay:0}}},'cs-court-room');
   // One of each drawn, unseen, while the map is still coming up: a phone readies its drawing of a new kind of thing the first
   // time it is asked to, which held the camera still in the middle of the ride.
@@ -118,8 +122,8 @@ function draw(){map.getSource('cs-courts').setData(shapes(shown,function(d,i){va
 // The town's courts, from its middle outward, the few the page lists by name.
 function show(){
   if(dead||!up||!landed||!at||!list.length)return;
-  // The listed first: a court beside one of them is under it.
-  var a=apart(list.map(function(c,k){return{lat:c.lat,lng:c.lng,name:c.name,count:c.count,top:c.top,k:k}}).sort(function(p,q){return (q.top?1:0)-(p.top?1:0)||q.count-p.count}),o.zoom,24,40),c=flat(at,o.zoom),far=1;
+  // The listed first, in the page's order: a court beside one of them is under it.
+  var a=apart(list.map(function(c,k){return{lat:c.lat,lng:c.lng,name:c.name,count:c.count,top:c.top,k:k}}).sort(function(p,q){return (q.top?1:0)-(p.top?1:0)||(p.top?p.k-q.k:q.count-p.count)}),o.zoom,24,40),c=flat(at,o.zoom),far=1;
   a.forEach(function(d){d.n=list[d.k].count;d.d=Math.sqrt(Math.pow(d.x-c.x,2)+Math.pow(d.y-c.y,2));if(d.d>far)far=d.d});
   // Only those the map is clear at: none half faded into the page, or cut by the screen's side.
   var bx=map.getContainer(),hw=bx.clientWidth/2-14,hh=(bx.clientHeight-o.pad.top-o.pad.bottom)/2;
@@ -131,7 +135,7 @@ function show(){
   if(want>=0)setTimeout(function(){var w=want;want=-1;if(w>=0&&!dead)closer(w)},o.still?0:700);
 }
 function closer(i){if(!up||!landed||!at||!shown.length){want=i;return}want=-1;if(i===on)return;var c=i<0?null:list[i];on=c?i:-1;if(run){var old=run;run=null;old.stop()}draw();
-  var to=c?{center:[c.lng,c.lat],zoom:o.zoom+1.6}:{center:[at.lng,at.lat],zoom:o.zoom};to.padding=room();if(o.still)map.jumpTo(to);else{to.duration=900;to.essential=true;to.easing=function(t){return 1-Math.pow(1-t,3)};map.easeTo(to)}}
+  var to=c?{center:[c.lng,c.lat],zoom:base+1.6}:{center:[at.lng,at.lat],zoom:o.zoom};to.padding=room();if(o.still)map.jumpTo(to);else{to.duration=900;to.essential=true;to.easing=function(t){return 1-Math.pow(1-t,3)};map.easeTo(to)}}
 function clear(){cancelAnimationFrame(raf['cs-courts']);names(false);list=[];shown=[];on=-1;try{map.getSource('cs-courts').setData(shapes([],null));map.removeFeatureState({source:'cs-courts'})}catch(e){}}
 // The ground on the way down, drawn before the ride: under a still of the map as it stands, the camera stops at the zooms over
 // the spot until their streets are in, and goes back. The map keeps what it has drawn, so the ride has it at once; asked for
@@ -184,7 +188,7 @@ function fly(){
   setTimeout(function(){if(run===h&&!dead){landed=true;been=at;aim(false);quiet(false);show()}},o.still?0:ms*0.74);
 }
 function room(){return{top:o.pad.top,bottom:o.pad.bottom,left:0,right:0}}
-function same(a,b){return a===b||(!!a&&!!b&&a.lat===b.lat&&a.lng===b.lng)}
+function same(a,b){return a===b||(!!a&&!!b&&a.lat===b.lat&&a.lng===b.lng&&(a.zoom||0)===(b.zoom||0))}
 map.setPadding(room());
 map.jumpTo(at?{center:[at.lng,at.lat],zoom:o.zoom}:{center:[o.wide.center.lng,o.wide.center.lat],zoom:o.wide.zoom});
 function ready(){if(told||dead)return;told=true;
@@ -193,7 +197,7 @@ function ready(){if(told||dead)return;told=true;
   tell('ready');show()}
 map.on('style.load',function(){if(up)return;look(o.look);try{build()}catch(e){}up=true;map.once('idle',ready);setTimeout(ready,4000);if(!landed&&at)fly()});
 return{
-  go:function(to){if(same(to,at))return;at=to;list=[];want=-1;if(up){if(trip&&!(at&&by(trip.p,at)))trip.stop();if(!at)fly();else{var me=at;if(run){var old=run;run=null;old.stop()}landed=false;clear();ahead(at,function(){if(at===me)fly()})}}else{landed=!!at;map.jumpTo(at?{center:[at.lng,at.lat],zoom:o.zoom}:{center:[o.wide.center.lng,o.wide.center.lat],zoom:o.wide.zoom})}},
+  go:function(to){if(same(to,at))return;at=o.at=to;close();list=[];want=-1;if(up){if(trip&&!(at&&by(trip.p,at)))trip.stop();if(!at)fly();else{var me=at;if(run){var old=run;run=null;old.stop()}landed=false;clear();ahead(at,function(){if(at===me)fly()})}}else{landed=!!at;map.jumpTo(at?{center:[at.lng,at.lat],zoom:o.zoom}:{center:[o.wide.center.lng,o.wide.center.lat],zoom:o.wide.zoom})}},
   courts:function(l){list=l||[];if(told)show()},
   pad:function(p){if(p.top===o.pad.top&&p.bottom===o.pad.bottom)return;o.pad=p;if(!trip&&!map.isMoving())map.easeTo({padding:room(),duration:o.still||!told?0:300,essential:true})},
   look:closer,

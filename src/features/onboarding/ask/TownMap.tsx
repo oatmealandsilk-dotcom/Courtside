@@ -7,7 +7,9 @@ import { TownFlight } from '@/components/map/TownFlight';
 import { MapCreditDot } from '@/components/map/MapCreditDot';
 import { townLook } from '@/components/map/look';
 import type { TownPad } from '@/components/map/townFlight';
+import { bestCourts } from '@/features/places/bestCourts';
 import { courtRows, fetchCourts, isClosedCourt } from '@/features/players/courts';
+import { milesBetween } from '@/features/players/geo';
 import { wideOn, type LatLng } from '@/features/players/positions';
 import { useReducedMotion } from '@/lib/useReducedMotion';
 import { colors, spacing, withAlpha } from '@/theme';
@@ -31,8 +33,17 @@ const LISTED_X = 150;
 /** A point of the map in degrees, at the town's zoom. */
 const POINT = 360 / (512 * 2 ** TOWN_ZOOM);
 
-/** The places to play within reach of the town, its few biggest marked `top` (`most` at most, none further up or down than `reach` points). Null while they are on their way. */
-export function useTownPlaces(at: LatLng | null, most: number, reach: number): { places: TownPlace[] | null; failed: boolean } {
+/** The map never opens wider than this on a town: past it the streets say nothing. */
+const WIDEST_ZOOM = 9.3;
+/** A place of the courts database this near a listed one is the same place. */
+const SAME_PLACE_MILES = 0.3;
+
+/**
+ * The places to play round the town, its few best marked `top` (`most` at most) and in the order the page lists them: the
+ * best known first (bestCourts), the map open wide enough for them (`zoom`), then the town's biggest that are on the map,
+ * none further up or down than `reach` points. Places are null while they are on their way.
+ */
+export function useTownPlaces(at: LatLng | null, most: number, reach: number): { places: TownPlace[] | null; failed: boolean; zoom: number } {
   const [got, setGot] = useState<{ key: string; all: Omit<TownPlace, 'top'>[] | null } | null>(null);
   const key = at ? `${at.lat.toFixed(2)},${at.lng.toFixed(2)}` : '';
   useEffect(() => {
@@ -40,17 +51,29 @@ export function useTownPlaces(at: LatLng | null, most: number, reach: number): {
     let on = true;
     fetchCourts(at, REACH)
       .then((all) => { if (on) setGot({ key, all: courtRows(all.filter((c) => !isClosedCourt(c)), at).map(({ c }) => ({ id: c.id, name: c.name === 'Tennis courts' ? '' : c.name, lat: c.lat, lng: c.lng, count: Math.max(1, c.count) })) }); })
-      // No signal: the town still shows, just without its courts.
+      // No signal: the town still shows, with only the places the app itself lists.
       .catch(() => { if (on) setGot({ key, all: null }); });
     return () => { on = false; };
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   const now = got && got.key === key ? got : null;
+  const best = useMemo(() => (at ? bestCourts(at) : null), [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const zoom = useMemo(() => {
+    if (!at || !best?.length) return TOWN_ZOOM;
+    // Degrees a point of the map must cover for the first few to be on it.
+    const need = Math.max(...best.slice(0, most).map((c) => Math.max(Math.abs(c.lng - at.lng) / LISTED_X, Math.abs(c.lat - at.lat) / Math.cos((at.lat * Math.PI) / 180) / reach)));
+    return need > 0 ? Math.max(WIDEST_ZOOM, Math.min(TOWN_ZOOM, Math.log2(360 / (512 * need)))) : TOWN_ZOOM;
+  }, [key, best, most, reach]); // eslint-disable-line react-hooks/exhaustive-deps
   const places = useMemo(() => {
-    if (!now?.all || !at) return null;
-    const tops = new Set(now.all.filter((p) => p.name && Math.abs(p.lng - at.lng) < LISTED_X * POINT && Math.abs(p.lat - at.lat) < reach * POINT * Math.cos((at.lat * Math.PI) / 180)).sort((a, b) => b.count - a.count).slice(0, most).map((p) => p.id));
-    return now.all.map((p) => ({ ...p, top: tops.has(p.id) }));
-  }, [now, most, reach]); // eslint-disable-line react-hooks/exhaustive-deps
-  return { places, failed: !!now && !now.all };
+    if (!now || !at || !best || (!now.all && !best.length)) return null;
+    const others = (now.all ?? []).filter((p) => !best.some((c) => milesBetween(c, p) <= SAME_PLACE_MILES));
+    const onMap = others.filter((p) => p.name && Math.abs(p.lng - at.lng) < LISTED_X * POINT && Math.abs(p.lat - at.lat) < reach * POINT * Math.cos((at.lat * Math.PI) / 180)).sort((a, b) => b.count - a.count);
+    const all = [...best, ...others];
+    const listed = [...best, ...onMap];
+    const tops = listed.slice(0, most);
+    const ids = new Set(tops.map((p) => p.id));
+    return [...tops.map((p) => ({ ...p, top: true })), ...all.filter((p) => !ids.has(p.id)).map((p) => ({ ...p, top: false }))];
+  }, [now, best, most, reach]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { places, failed: !!now && !now.all && !places, zoom };
 }
 
 /** Which place is under a tap, asked of the map behind the page. */
@@ -62,7 +85,7 @@ export type PlacePicker = React.RefObject<((x: number, y: number, got: (place: n
  * `covered`: a town is being typed, on the plain page (Dec 31, owner: "This experience and screen could be better"; the
  * keyboard and the buttons stood on the map).
  */
-export function TownMap({ top, foot, at, near, places, picked, covered, picker }: { top: number; foot: number; at: LatLng | null; near: LatLng | null; places: TownPlace[] | null; picked: string | null; covered: boolean; picker: PlacePicker }) {
+export function TownMap({ top, foot, at, zoom, near, places, picked, covered, picker }: { top: number; foot: number; at: LatLng | null; /** How close in on the town. */ zoom: number; near: LatLng | null; places: TownPlace[] | null; picked: string | null; covered: boolean; picker: PlacePicker }) {
   const still = useReducedMotion();
   const { theme } = useTheme();
   const { width } = useWindowDimensions();
@@ -73,12 +96,12 @@ export function TownMap({ top, foot, at, near, places, picked, covered, picker }
   // The flight sets off once the page has laid out its new words and foot, so it lands in the middle of the room they leave.
   const lat = at?.lat;
   const lng = at?.lng;
-  const [spot, setSpot] = useState(at);
+  const [spot, setSpot] = useState(at && { ...at, zoom });
   useEffect(() => {
     if (covered) return undefined;
-    const go = setTimeout(() => setSpot(lat === undefined || lng === undefined ? null : { lat, lng }), SETTLE_MS);
+    const go = setTimeout(() => setSpot(lat === undefined || lng === undefined ? null : { lat, lng, zoom }), SETTLE_MS);
     return () => clearTimeout(go);
-  }, [lat, lng, covered]);
+  }, [lat, lng, zoom, covered]);
   // Behind the typing the map keeps the room it had.
   const [pad, setPad] = useState<TownPad>({ top, bottom: foot });
   useEffect(() => { if (!covered) setPad({ top, bottom: foot }); }, [top, foot, covered]);

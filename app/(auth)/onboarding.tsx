@@ -303,7 +303,7 @@ function OnboardingSteps() {
   const townTurn = useRef(0);
   const { city: mapTown, pending: townPending } = useMyCity(onePage && currentUser && cardTown.trim() ? { ...currentUser, location: cardTown.trim(), cityAt: townAt.name === cardTown ? townAt.at ?? undefined : undefined } : null);
   const townRoom = windowHeight >= 740 ? 3 : windowHeight >= 640 ? 2 : 1;
-  const { places: townPlaces, failed: townPlacesFailed } = useTownPlaces(onePage ? mapTown : null, townRoom, Math.max(60, (windowHeight - (townRoom === 3 ? 460 : 410)) / 2 - 44));
+  const { places: townPlaces, failed: townPlacesFailed, zoom: townZoom } = useTownPlaces(onePage ? mapTown : null, townRoom, Math.max(60, (windowHeight - (townRoom === 3 ? 460 : 410)) / 2 - 44));
   const openTownTyping = () => {
     townTurn.current += 1;
     townBefore.current = { name: location, at: cityAt };
@@ -1232,11 +1232,11 @@ function OnboardingSteps() {
           // Asked for, never required.
           onSkip={townPart === 'ask' || townPart === 'typing' ? () => { if (townPart === 'typing') leaveTownTyping(); void beatOn(); } : undefined}
           onBack={beat > 0 ? beatBack : undefined}
-          behind={page === 'town' ? (top, foot) => <TownMap top={top} foot={foot} at={mapTown} near={townNear} places={townPlaces} picked={placePicked} covered={townTyping} picker={townPicker} /> : undefined}
+          behind={page === 'town' ? (top, foot) => <TownMap top={top} foot={foot} at={mapTown} zoom={townZoom} near={townNear} places={townPlaces} picked={placePicked} covered={townTyping} picker={townPicker} /> : undefined}
           bleed={townPart === 'town' || townPart === 'ask' ? <TownTaps picker={townPicker} onPick={(i) => { const p = townPlaces?.[i]; if (p) lookAt(p.id); else if (placePicked) lookAt(null); }} /> : undefined}
           foot={(under) => (townPart === 'ask' ? <TownFoot ask={{ finding: townFinding, onLocate: () => void findTown(), onSearch: openTownTyping }} />
             : townPart === 'typing' ? <TownFoot typing={{ ready: !!location.trim(), onDone: doneTownTyping }} />
-            : townPart === 'town' ? <TownFoot town={{ waiting: !townPlaces && !townPlacesFailed && (!!mapTown || townPending), rows: (townPlaces ?? []).filter((p) => p.top).sort((a, b) => b.count - a.count), room: townRoom, picked: placePicked, onPick: lookAt, onContinue: () => void beatOn() }} />
+            : townPart === 'town' ? <TownFoot town={{ waiting: !townPlaces && !townPlacesFailed && (!!mapTown || townPending), rows: (townPlaces ?? []).filter((p) => p.top), room: townRoom, picked: placePicked, onPick: lookAt, onContinue: () => void beatOn() }} />
             : <SetupFooter
               edge={under}
               primary={{ label: page === 'game' && (!setupCount || setupCount.index === setupCount.total - 1) ? 'Finish' : 'Continue', disabled: !ready, loading: claiming, onPress: () => void beatOn() }}

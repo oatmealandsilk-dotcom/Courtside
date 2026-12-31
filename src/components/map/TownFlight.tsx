@@ -4,12 +4,12 @@ import { WebView } from 'react-native-webview';
 
 import { ENGINE_JS, PAINT_WATCH_JS } from '@/components/map/engineLoader';
 import { STYLE } from '@/components/map/look';
-import { TOWN_FLIGHT_JS, type Spot, type TownCourt, type TownFlightSetup, type TownPad } from '@/components/map/townFlight';
+import { TOWN_FLIGHT_JS, type Spot, type TownCourt, type TownFlightSetup, type TownPad, type TownSpot } from '@/components/map/townFlight';
 
 export interface TownFlightProps {
   /** Read once, as the map is made. */
   setup: Omit<TownFlightSetup, 'at' | 'pad'>;
-  at: Spot | null;
+  at: TownSpot | null;
   courts: TownCourt[] | null;
   pad: TownPad;
   /** Where the next town is likely to be, before it has a name. */
