@@ -27,9 +27,11 @@ import { TownFoot } from '@/features/onboarding/ask/TownFoot';
 import { townHere } from '@/features/onboarding/ask/townHere';
 import { TownMap, TownTaps, useTownPlaces } from '@/features/onboarding/ask/TownMap';
 import { useMyCity } from '@/features/players/useMyCity';
-import { AskInput, AskRow, AskWords } from '@/features/onboarding/ask/AskBits';
+import { AskRow, AskWords } from '@/features/onboarding/ask/AskBits';
 import { CourtStage } from '@/features/onboarding/ask/CourtStage';
 import { TapPick, yearsRangeOf } from '@/features/onboarding/ask/TapPick';
+import { NameExtras, NamePage } from '@/features/onboarding/ask/NamePage';
+import { boardAhead } from '@/features/onboarding/ask/board/boardFiles';
 import { ASK_PAGES } from '@/features/onboarding/ask/switch';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { SCALES } from '@/features/players/ratingScales';
@@ -792,15 +794,11 @@ function OnboardingSteps() {
     }
   };
   /** Setup on the court: on to the next question, saving as the old steps did once each is left. */
-  const beatOn = async () => {
+  const beatOn = () => {
     if (settling() || askToJoin()) return;
     if (beat === BEATS.length - 1) { finish(); return; }
     moving.current = true;
     try {
-      if (BEATS[beat] === 'about' && asksInviter && !(await claimCode())) return;
-      // Back was tapped while the friend's username was looked up: it stays where that led, instead of jumping on a few
-      // seconds later (sweep Dec 30).
-      if (beatNow.current !== beat) return;
       haptics.tap();
       cameBack.current = false;
       // The name's keyboard goes with its page (Dec 31: the town's map came up behind it), and a search for where they are is let go.
@@ -814,8 +812,42 @@ function OnboardingSteps() {
     }
   };
   const cameBack = useRef(false);
+  // Your name moves over the page after it, going on and coming back (NamePage). Each visit is a page of its own.
+  const [nameMove, setNameMove] = useState<'on' | 'back' | null>(null);
+  const [nameVisit, setNameVisit] = useState(0);
+  const townPage = useRef<React.ReactNode>(null);
+  const nameCount = useRef<typeof setupCount | undefined>(undefined);
+  // Its video, one for each court, is fetched while the court is being picked.
+  const onCourtNow = onePage && BEATS[beat] === 'court';
+  const courtPicked = surface ?? existing?.preferredSurface ?? 'hard';
+  useEffect(() => { if (!onCourtNow) return; const t = setTimeout(() => boardAhead(courtPicked), surface ? 500 : 2500); return () => clearTimeout(t); }, [onCourtNow, courtPicked, surface]);
+  /** The name last shown on the scoreboard: come back to and left as it was, it is not shown again. */
+  const nameRolled = useRef('');
+  /** What Continue waits for on your name, before the camera goes down. */
+  const nameCheck = async () => {
+    if (settling() || askToJoin()) return false;
+    moving.current = true;
+    try {
+      if (asksInviter && !(await claimCode())) return false;
+      // Back was tapped while the friend's username was looked up so it stays where that led (sweep Dec 30).
+      if (beatNow.current !== beat) return false;
+      haptics.tap();
+      return true;
+    } finally {
+      moving.current = false;
+    }
+  };
+  const nameDone = () => {
+    if (beatNow.current !== beat) return;
+    nameRolled.current = `${courtPicked} ${name.trim()}`;
+    cameBack.current = false;
+    movedAt.current = Date.now();
+    setNameMove('on');
+    setBeat(beat + 1);
+    moveTo(0);
+  };
   // (Continue on the page it leads to works at once, whatever the one left behind still waits for.)
-  const beatBack = () => { if (BEATS[beat] === 'town') { if (townTyping) { leaveTownTyping(); return; } townTurn.current += 1; setTownFinding(false); } if (beat === 1) cameToCourtAt.current = Date.now(); cameBack.current = true; moving.current = false; setClaiming(false); setBeat(beat - 1); setStep(0); };
+  const beatBack = () => { if (BEATS[beat] === 'town') { if (townTyping) { leaveTownTyping(); return; } townTurn.current += 1; setTownFinding(false); } if (beat === 1) cameToCourtAt.current = Date.now(); cameBack.current = true; moving.current = false; movedAt.current = Date.now(); setClaiming(false); setNameMove(BEATS[beat - 1] === 'about' ? 'back' : null); setNameVisit((n) => n + 1); setBeat(beat - 1); setStep(0); };
   const back = () => setStep(order[position - 1] ?? step - 1);
   // Android's Back goes back a step, as the Back button on the page does. At
   // sign-up this is the only page, so before, it left the app and lost the steps.
@@ -1118,9 +1150,10 @@ function OnboardingSteps() {
     // By the name just given, on a line of its own from the page after it (left out where it would crowd the map: a very long one, the smallest phones).
     const first = name.trim().split(/\s+/)[0] ?? '';
     const hi = first && first.length <= (windowWidth >= 375 ? 11 : 8) && windowWidth >= 350 ? `Welcome, ${first}.` : '';
+    const nameLead = teen ? 'Your friends find you by it.' : 'It’s how other players know you.';
     const words = [
       { title: 'Pick your court', lead: 'The surface you play on most.' },
-      { title: 'What’s your name?', lead: teen ? 'Your friends find you by it.' : 'It’s how other players know you.' },
+      { title: 'What’s your name?', lead: nameLead },
       // The town on a map, with its courts, as it is asked for (Dec 25, owner: "push the city more in the sign up to show the map").
       { title: 'Where do you play?', lead: townProblem || (teen ? 'So your courts are close by.' : 'So your courts and players are close by.') },
       { title: 'What’s your level?', lead: '' },
@@ -1128,14 +1161,13 @@ function OnboardingSteps() {
     ][beat];
     const page = BEATS[beat];
     const typingTurn = townTurn.current;
-    const ready = page === 'about' ? !looksEmpty(name) && !claiming : true;
     // Asked, being typed, or answered: the answer takes the question's place, with what is there to play on under it.
     const townPart = page !== 'town' ? '' : townTyping ? 'typing' : location.trim() ? 'town' : 'ask';
     const placesSaid = townPlaces?.length ? `${townPlaces.length === 1 ? '1 place' : `${townPlaces.length} places`} to play nearby` : mapTown || townPending ? townPlaces || townPlacesFailed ? 'Your map opens here' : 'Finding its courts…' : 'We couldn’t find that town. Check the spelling.';
     const lookAt = (id: string | null) => { haptics.tap(); setPlacePicked((was) => (was === id ? null : id)); };
-    const nameAnswer = (
-      <View style={styles.askGroups}>
-        <AskInput accessibilityLabel="Name" placeholder="Your name" value={name} onChangeText={setName} autoCapitalize="words" autoCorrect={false} autoComplete="name" maxLength={60} returnKeyType="next" onSubmitEditing={() => { if (ready) void beatOn(); }} />
+    if (page === 'about') nameCount.current = setupCount;
+    const nameExtras = currentUser?.ageGroup === 'teen' || (asksInviter && (inviter?.canSet || inviter?.handle)) ? (
+      <NameExtras headed={currentUser?.ageGroup === 'teen'}>
         {currentUser?.ageGroup === 'teen' ? (
           <View style={styles.askSwitch}>
             <View style={{ flex: 1, gap: 2 }}>
@@ -1146,8 +1178,8 @@ function OnboardingSteps() {
           </View>
         ) : null}
         {invitedBlock}
-      </View>
-    );
+      </NameExtras>
+    ) : null;
     const system = skillSystem === 'UTR' ? 'UTR' as const : 'NTRP' as const;
     const giveRating = (v: number) => { setRating(v); setRatingText(v.toFixed(1)); };
     // The range the exact year saved before is in: that year stays.
@@ -1198,9 +1230,9 @@ function OnboardingSteps() {
     );
     // Hard is picked from the start, as the picture behind shows it (Dec 28, owner: "it starts on hard even though it’s not
     // selected"); Continue is what saves it.
-    const courtNow = surface ?? existing?.preferredSurface ?? 'hard';
+    const courtNow = courtPicked;
     const over = page === 'court' ? (
-      <CourtPick count={setupCount} title={words.title} lead={words.lead} options={SURFACES} value={courtNow} onChange={pick(setSurface)} onContinue={() => { if (!surface) setSurface(courtNow); void beatOn(); }} onBack={canReturnToWho ? returnToWho : undefined} />
+      <CourtPick count={setupCount} title={words.title} lead={words.lead} options={SURFACES} value={courtNow} onChange={pick(setSurface)} onContinue={() => { if (!surface) setSurface(courtNow); beatOn(); }} onBack={canReturnToWho ? returnToWho : undefined} />
     ) : page === 'level' ? (
       <TapPick
         count={setupCount}
@@ -1216,11 +1248,10 @@ function OnboardingSteps() {
         onYears={giveYears}
         onBack={beatBack}
         backRef={levelBack}
-        onDone={() => void beatOn()}
+        onDone={() => beatOn()}
       />
     ) : null;
-    const plain = over ? null : (
-      <>
+    const asked = over || page === 'about' ? null : (
         <AskPage
           count={setupCount}
           step={page}
@@ -1232,19 +1263,19 @@ function OnboardingSteps() {
           // Asked for, never required.
           onSkip={townPart === 'ask' || townPart === 'typing' ? () => { if (townPart === 'typing') leaveTownTyping(); void beatOn(); } : undefined}
           onBack={beat > 0 ? beatBack : undefined}
-          behind={page === 'town' ? (top, foot) => <TownMap top={top} foot={foot} at={mapTown} zoom={townZoom} near={townNear} places={townPlaces} picked={placePicked} covered={townTyping} picker={townPicker} /> : undefined}
+          // The map waits for your name to have moved off: starting it held that up for half a second.
+          behind={page === 'town' && nameMove !== 'on' ? (top, foot) => <TownMap top={top} foot={foot} at={mapTown} zoom={townZoom} near={townNear} places={townPlaces} picked={placePicked} covered={townTyping} picker={townPicker} /> : undefined}
           bleed={townPart === 'town' || townPart === 'ask' ? <TownTaps picker={townPicker} onPick={(i) => { const p = townPlaces?.[i]; if (p) lookAt(p.id); else if (placePicked) lookAt(null); }} /> : undefined}
           foot={(under) => (townPart === 'ask' ? <TownFoot ask={{ finding: townFinding, onLocate: () => void findTown(), onSearch: openTownTyping }} />
             : townPart === 'typing' ? <TownFoot typing={{ ready: !!location.trim(), onDone: doneTownTyping }} />
             : townPart === 'town' ? <TownFoot town={{ waiting: !townPlaces && !townPlacesFailed && (!!mapTown || townPending), rows: (townPlaces ?? []).filter((p) => p.top), room: townRoom, picked: placePicked, onPick: lookAt, onContinue: () => void beatOn() }} />
             : <SetupFooter
               edge={under}
-              primary={{ label: page === 'game' && (!setupCount || setupCount.index === setupCount.total - 1) ? 'Finish' : 'Continue', disabled: !ready, loading: claiming, onPress: () => void beatOn() }}
+              primary={{ label: page === 'game' && (!setupCount || setupCount.index === setupCount.total - 1) ? 'Finish' : 'Continue', loading: claiming, onPress: () => void beatOn() }}
             />
           )}
         >
-          {page === 'about' ? nameAnswer
-            : townPart === 'typing' ? (
+          {townPart === 'typing' ? (
               <View>
                 <LocationField big openAtOnce value={location} onSettle={() => setCardTown(typedTown.current)} onChange={(next, at) => {
                   // The page has moved on: only the rest of the half name it was left with is still wanted.
@@ -1264,6 +1295,34 @@ function OnboardingSteps() {
             : page === 'town' ? null
             : gameAnswer}
         </AskPage>
+    );
+    if (page === 'town') townPage.current = asked;
+    const naming = page === 'about' || (page === 'town' && nameMove === 'on');
+    const plain = over ? null : (
+      <>
+        {page === 'about' && nameMove === 'back' ? townPage.current : asked}
+        {naming ? (
+          <NamePage
+            key={`name${nameVisit}`}
+            court={courtPicked}
+            count={nameCount.current ?? setupCount}
+            title="What’s your name?"
+            lead={nameLead}
+            value={name}
+            onChange={setName}
+            ready={!looksEmpty(name) && !claiming}
+            busy={claiming}
+            rolledFor={nameRolled.current.startsWith(`${courtPicked} `) ? nameRolled.current.slice(courtPicked.length + 1) : ''}
+            check={nameCheck}
+            onDone={nameDone}
+            onBack={beatBack}
+            coming={nameMove === 'back'}
+            leaving={page !== 'about'}
+            onMoved={() => setNameMove(null)}
+          >
+            {nameExtras}
+          </NamePage>
+        ) : null}
       </>
     );
     // "Who invited you?" is a page over the court like the rest, so it moves off to show the court under it (Dec 28, owner:
@@ -1712,7 +1771,6 @@ const styleDefinitions = StyleSheet.create({
   skipText: { ...typography.smallStrong, color: colors.textMuted },
 
   // One question a page (ASK_PAGES).
-  askGroups: { gap: spacing.lg },
   townHere: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 52 },
   askSwitch: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 56 },
   askLabel: { ...typography.body, fontSize: 16, lineHeight: 22, color: colors.text },

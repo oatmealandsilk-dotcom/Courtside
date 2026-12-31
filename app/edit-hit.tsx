@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, ScrollView, StyleSheet, Text, View, type TextInput } from 'react-native';
+import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View, type TextInput } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 
 import { CourtSearch, type CourtsState } from '@/components/CourtSearch';
@@ -20,6 +20,7 @@ import { HIT_FRIENDS, joinedCount, opensAtFor, savedSpots } from '@/features/hit
 import { canEditHit, tellsPlayers, type HitChanges } from '@/features/hits/editHit';
 import { FLEXIBLE_LINE, FLEXIBLE_TITLE } from '@/features/hits/flexible';
 import { daysAhead, levelText } from '@/features/hits/format';
+import { confirmCallOff } from '@/features/hits/repeat';
 import { cleanHitName } from '@/features/hits/hitName';
 import { popUp } from '@/features/notifications/whereTo';
 import { labelOf } from '@/features/places/courtName';
@@ -39,7 +40,8 @@ import { KeyboardScrollContext, useFormKeyboard } from '@/lib/keyboardScroll';
 import { show as showToast } from '@/lib/toast';
 import { useApp } from '@/store/AppContext';
 import { useThemedStyles } from '@/theme/ThemeProvider';
-import { colors, spacing, typography } from '@/theme';
+import { TextScale, colors, font, spacing, typography } from '@/theme';
+import { PRESS_DIM } from '@/theme/press';
 import { cutWords } from '@/lib/cutWords';
 
 // The same days and times Schedule a hit offers (app/hit-request/new.tsx).
@@ -306,6 +308,14 @@ function EditSheet({ hit, live, inIt }: { hit: HitRequest; live?: HitRequest; in
   // A click on a tab in the side menu (a computer) asks the same, and Discard goes on to that tab (useTabLeave).
   useTabLeave((go) => !guard.current(go));
 
+  // Deleting it is calling it off, as on its card: it asks first, and whoever is in gets a note. The sheet goes with it,
+  // whatever was changed and not saved.
+  const remove = () => {
+    if (saving || over.current) return;
+    Keyboard.dismiss();
+    confirmCallOff(live ?? hit, inIt, actions, { deleting: true, then: () => { over.current = true; saved.current = null; close(); } });
+  };
+
   // ---- The lines, one open at a time ----
   const [openLine, setOpenLine] = useState<LineName | null>(null);
   const lineState = (l: LineName): LineState => (openLine === l ? 'open' : openLine ? 'small' : 'rest');
@@ -367,6 +377,9 @@ function EditSheet({ hit, live, inIt }: { hit: HitRequest; live?: HitRequest; in
                 <Field inputRef={noteRef} value={note} onChangeText={(v) => setNote(cutWords(v, 280))} maxLength={280} accessibilityLabel="Note" placeholder="Pace, match play, who brings balls" multiline minHeight={76} />
               </WordsRow>
             </View>
+            <Pressable accessibilityRole="button" accessibilityLabel="Delete this hit" disabled={saving} onPress={remove} style={({ pressed }) => [styles.remove, pressed && { opacity: PRESS_DIM }]}>
+              <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.removeText}>Delete hit</Text>
+            </Pressable>
           </ScrollView>
         </KeyboardScrollContext.Provider>
         <View style={styles.footer}>
@@ -382,13 +395,16 @@ function EditSheet({ hit, live, inIt }: { hit: HitRequest; live?: HitRequest; in
 }
 
 /** The lines at rest, the button and the line under it. */
-const LINES = 340;
+const LINES = 388;
 
 const styleDefinitions = StyleSheet.create({
   body: { flex: 1, minHeight: 0 },
   scroll: { flex: 1, minHeight: 0 },
   form: { ...formBody, paddingTop: 0, paddingBottom: spacing.sm, gap: 0 },
   rows: { marginTop: spacing.xs },
+  // Quiet, away from Save: red words, no box. Save stays the one button.
+  remove: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.lg, marginTop: spacing.xs },
+  removeText: { ...typography.small, ...font('600'), color: colors.danger },
   footer: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.sm, gap: spacing.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, backgroundColor: colors.bg },
   error: { ...typography.small, color: colors.danger, textAlign: 'center' },
 });

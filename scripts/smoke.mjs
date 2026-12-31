@@ -1176,7 +1176,7 @@ const ASK_WORDS = JOIN_LOOK === 'plain'
 /** Guest mode shows nobody but public adults: none of the demo's teens, private or no-age players appear anywhere on the page. */
 async function guestShowsOnlyAdults(page) {
   const words = await page.eval('document.body.innerText');
-  const seen = ['Ella', 'Leo Tanaka', 'Tomás', 'Mira', 'June Park', 'Dev Sharma', 'Nadia', '@junevolley'].filter((n) => String(words).includes(n));
+  const seen = ['Ella', 'Leo Tanaka', 'Mira', 'June Park', 'Dev Sharma', 'Nadia', '@junevolley'].filter((n) => String(words).includes(n));
   if (seen.length) throw new Error(`a guest sees ${seen.join(', ')} (only public adults may show)`);
 }
 
@@ -1435,16 +1435,16 @@ const STEPS = [
   // adults' posts, threads and replies show: never Ella or Leo (teens, private), never Tomás, Mira,
   // June, Dev or Nadia (no age on file).
   // A thread link opened straight away, signed out (found in review, Oct 17): the guest's first
-  // page lands after the thread and used to wipe its replies. Marcus's reply must still be there
+  // page lands after the thread and used to wipe its replies. Tomás's reply must still be there
   // once that page is in (the demo's two delays, with room to spare).
   {
     name: 'guest-thread-link',
     title: 'Guest mode: a thread link, opened straight away',
     async run(page) {
       await page.goto('/question/q1');
-      await page.waitFor({ text: /^I made the switch at 4\.0/ }, 45000);
+      await page.waitFor({ text: /^Tomás/ }, 45000);
       await sleep(2500);
-      await page.waitFor({ text: /^I made the switch at 4\.0/ }, 2000);
+      await page.waitFor({ text: /^Tomás/ }, 2000);
       if (await page.find({ text: 'Join CourtSide to see this' })) throw new Error('the thread fell back to the locked card');
       await guestShowsOnlyAdults(page);
     },
@@ -1529,6 +1529,30 @@ const STEPS = [
       await page.waitFor({ label: FEED_LIKE }, 45000);
     },
   },
+  // A coach's link opened signed out (Dec 30): the open times to read, the ask at Book, and the picked time kept through it.
+  {
+    name: 'guest-lesson',
+    title: 'Guest mode: a coach’s open times, and Book asks to join',
+    async run(page) {
+      await page.goto('/coach/co-tomas');
+      await page.waitFor({ label: /^Book \w+, \w+ \d+ at / }, 45000);
+      await page.reveal({ label: /^Book \w+, \w+ \d+ at / });
+      await page.tap({ label: /^Book \w+, \w+ \d+ at / });
+      await page.waitFor({ text: 'Pick a day' });
+      if (await page.find({ text: 'It’s for my child' })) throw new Error('a guest sees the questions for the coach');
+      await page.tap({ label: /^Book it, / });
+    },
+    expect: [{ label: ASK_WORDS.join }, { label: 'Log in' }, { label: 'Close' }],
+    after: async (page) => {
+      await page.tap({ label: 'Log in' });
+      await page.waitUntil(() => page.call(() => location.pathname === '/sign-in'), 15000, 'Log in to open the sign-in page');
+      const back = await page.call(() => { try { return JSON.parse(localStorage.getItem('courtside-share-target') || 'null')?.href ?? null; } catch { return null; } });
+      if (!/^\/book-lesson\?coach=.+&start=.+&minutes=\d+&people=1$/.test(back ?? '')) throw new Error(`Log in did not remember the lesson time (remembered ${back ?? 'nothing'})`);
+      await page.call(() => { localStorage.removeItem('courtside-share-target'); });
+      await page.goto('/');
+      await page.waitFor({ label: FEED_LIKE }, 45000);
+    },
+  },
   // The plain letter over a clip's comments (review, Nov 28). Only while it is the look: X's prompt, rolled back, is as it was.
   ...(JOIN_LOOK === 'plain' ? [{
     name: 'guest-comments-ask',
@@ -1568,7 +1592,7 @@ const STEPS = [
         await page.tap({ text: 'Discussions' });
       }
       await page.tap({ text: /^Full poly at 4\.0/ });
-      await page.waitFor({ text: /^I made the switch at 4\.0/ }, 30000);
+      await page.waitFor({ text: /^Tomás/ }, 30000);
       await guestShowsOnlyAdults(page);
       await page.tap({ label: 'Reply to this thread' });
       await page.waitFor({ text: ASK_WORDS.reply });
@@ -2163,8 +2187,38 @@ const STEPS = [
     async run(page) {
       await page.tap({ label: /^Tomás Herrera, / });
     },
-    expect: [{ label: 'Ask for free' }, { label: 'Message Tomás' }, { text: /^Teaches / }, { text: 'Results' }],
-    after: async (page) => { await page.tap({ label: 'Go back' }); await page.waitFor({ label: 'Ask a coach a question' }); },
+    expect: [{ label: 'Ask for free' }, { label: 'Message Tomás' }, { text: /^Teaches / }, { text: 'Book a lesson' }],
+    // Their results stand under the lesson times: a scroll down, as a thumb would.
+    after: async (page) => { await page.reveal({ text: 'Results' }); await page.tap({ label: 'Go back' }); await page.waitFor({ label: 'Ask a coach a question' }); },
+  },
+  {
+    // Private lessons (migration 290): a free time on the coach's page, then the page it is booked on (that time picked
+    // already, said back beside Book), booked, then the lesson itself.
+    name: 'lesson-book',
+    title: 'Coaching: book a lesson',
+    async run(page) {
+      await page.tap({ label: /^Tomás Herrera, / });
+      await page.reveal({ label: /^Book \w+, \w+ \d+ at / });
+      await page.tap({ label: /^Book \w+, \w+ \d+ at / });
+      await page.waitFor({ text: 'Pick a day' });
+      await page.tap({ text: 'With a friend' });
+      await page.waitFor({ text: /in all, in person/ });
+      await page.tap({ label: /^Book it, / });
+      await page.waitFor({ text: 'Add to calendar' });
+    },
+    expect: [{ text: 'You’re booked' }, { text: 'Message Tomás' }],
+    // Then the lesson's own sheet, from the coach's page: it can be cancelled there.
+    after: async (page) => {
+      await page.tap({ label: 'Go back' });
+      await page.gone({ text: 'You’re booked' });
+      await page.reveal({ label: /^Lesson, / });
+      await page.tap({ label: /^Lesson, / });
+      await page.waitFor({ text: 'Cancel lesson' });
+      await page.tap({ label: 'Close' });
+      await page.gone({ text: 'Cancel lesson' });
+      await page.tap({ label: 'Go back' });
+      await page.waitFor({ label: 'Ask a coach a question' });
+    },
   },
   {
     name: 'coach-ask',
@@ -2815,6 +2869,27 @@ const STEPS = [
     expect: [{ text: 'Your hit is changed' }, { text: /(^| )night$/ }, { text: 'No one in yet' }],
     },
     {
+    // Dec 31, owner: "You can also delete a hit when you edit it": Delete asks first, and Cancel leaves the hit and the page.
+    name: 'edit-hit-delete',
+    title: 'Your hit: Delete asks first',
+    async run(page) {
+      await page.reveal({ label: 'Edit this hit' }, 20000);
+      await page.tap({ label: 'Edit this hit' });
+      await page.waitFor({ label: 'Edit your hit' });
+      await sheetSettled(page);
+      await page.reveal({ label: 'Delete this hit' }, 20000);
+      await page.tap({ label: 'Delete this hit' });
+      await page.waitFor({ text: 'Delete this hit?' });
+      await sleep(500); // a tap in the question's first moments is ignored as the second half of a double tap
+      await page.tap({ text: 'Cancel' });
+      await page.gone({ text: 'Delete this hit?' });
+      await page.waitFor({ label: 'Edit your hit' });
+      await page.tap({ label: 'Close' });
+      await page.gone({ label: 'Edit your hit' });
+    },
+    expect: [{ text: /(^| )night$/ }],
+    },
+    {
     // Dec 28, owner: "I have an rrc group I should be able to send a hit to a groupchat": a group whose chat you are not in
     // yet (the demo's JV team) is offered all the same, and the hit goes to its chat.
     name: 'hit-to-group',
@@ -3246,7 +3321,8 @@ const STEPS = [
       if (!(await page.eval("[...document.querySelectorAll('input')].some((i) => i.value.trim().length > 1)"))) { await page.tap({ label: 'Name' }); await page.type('Alex Rivera'); }
       await page.tap({ text: 'Continue' });
       // The town has its own page, on the map (Dec 25, owner: "push the city more in the sign up to show the map").
-      await page.waitFor({ text: /Where do you play\?$|^Your town$/ });
+      // The camera comes down to the scoreboard with the name on it first (Dec 31, features/onboarding/ask/NamePage), about 5 seconds.
+      await page.waitFor({ text: /Where do you play\?$|^Your town$/ }, 20000);
       await sleep(600);
       // Asked on the map, typed on a page of its own, then the town takes the question's place with its courts counted under it.
       await page.tap({ label: (await page.eval("!!document.querySelector('[aria-label=\"Change your town\"]')")) ? 'Change your town' : 'Search for a town' });
@@ -3642,9 +3718,26 @@ const STEPS = [
       await page.tap({ text: 'Ask' });
       await page.gone({ text: 'Pick 2 to 4 times. Everyone here votes on one.' });
       await page.tap({ label: 'Group details' });
-      await page.waitFor({ text: 'Next hit' }, 15000);
+      // Under the group's practice (migration 289).
+      await page.reveal({ text: 'Next hit' }, 15000);
     },
-    expect: [{ text: 'Photos and clips' }, { text: 'Next hit' }],
+    expect: [{ text: 'Next hit' }],
+  },
+  {
+    // Practices (Dec 29, owner: "a whole system where a coach can see who's coming to practice"; app/team-practice): the
+    // coach answers for a player who told them in person, and the count follows. The demo's Wakefield crew has 3 players.
+    name: 'team-practice',
+    title: 'Practice: who’s coming, and answering for a player',
+    async run(page) {
+      await page.goto('/team-practices?group=g-wakefield&as=you');
+      await page.waitFor({ text: 'Next practice' }, 45000);
+      await page.tap({ text: 'See who’s coming' });
+      await page.waitFor({ text: '1 of 3' });
+      await page.waitFor({ text: 'Waiting on 1' }, 15000);
+      await page.tap({ label: 'June is coming' });
+      await page.gone({ text: 'Waiting on 1' });
+    },
+    expect: [{ text: '2 of 3' }, { text: 'Message the team' }],
   },
   {
     // Your group's week (Dec 30, owner: "weekly recap with the group"; features/groupWeek): its card in the Feed's
@@ -3808,6 +3901,7 @@ const STEPS = [
       await page.waitFor({ text: 'No hit yet? Start here' }, 15000);
       for (const [answer, there] of [
         ['Meet tennis people', /^Players (around|worth)/],
+        ['Keep my tennis memories', 'Every day you play, kept'],
       ]) {
         await page.tap({ label: answer });
         await page.waitFor({ text: there }, 15000);

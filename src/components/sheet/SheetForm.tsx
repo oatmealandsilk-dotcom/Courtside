@@ -1,9 +1,10 @@
 import { PRESS_DIM } from '@/theme/press';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent, type TextStyle } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 
+import { useFormInk } from '@/components/hits/formTone';
 import { PickBox, PickFill, PickMark, PickWords } from '@/components/PickEase';
 import { Press } from '@/components/Press';
 import { Chip, BrandWash } from '@/components/ui';
@@ -241,27 +242,30 @@ export function Submit({ label, onPress, disabled = false, busy = false, waiting
   done?: boolean }) {
   const styles = useThemedStyles(styleDefinitions);
   const off = disabled || busy;
+  const tone = useFormInk();
+  const toneFill = tone.green ? { backgroundColor: tone.fill } : null;
+  const toneInk = tone.green ? { color: tone.ink } : null;
   // Waiting with somewhere to send you: pressable, and says what it does.
   const guides = disabled && !busy && !!onWaiting;
   const press = guides ? onWaiting! : onPress;
   const shut = off && !guides;
   const hint = guides ? 'Shows what is still missing' : undefined;
   const pathname = usePathname();
-  if (done) return <SubmitDone label={label} />;
+  if (done) return <SubmitDone label={label} radius={corner} />;
   // No boxes: today's arrangement kept, the full-width button at the sheet's foot (owner, Nov 28: "keep 42
   // but optimize again"), in ink instead of green: no wash, no green glow, the ink button's smaller corner. While it
   // waits for the form it is today's quiet grey with its hint, so a black slab never reads as pressable when it is not.
   if (noBoxes(42) && !page && !KEEP_SUBMIT.test(pathname)) {
     return (
       <Press dip reach={false} accessibilityRole="button" accessibilityState={{ disabled: shut, busy }} accessibilityHint={hint} disabled={shut} onPress={press} style={[styles.submit, short && styles.submitShort, busy && styles.submitBusy]}>
-        <PickBox pointerEvents="none" style={[styles.submitFill, styles.plainSubmit, corner != null && { borderRadius: corner }, off && !busy ? styles.submitOff : styles.plainSubmitOn]} />
+        <PickBox pointerEvents="none" style={[styles.submitFill, styles.plainSubmit, corner != null && { borderRadius: corner }, off && !busy ? styles.submitOff : [styles.plainSubmitOn, toneFill]]} />
         {busy ? (
           <View style={styles.submitRow}>
-            <ActivityIndicator size="small" color={colors.bg} />
-            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.submitText, styles.plainSubmitText]}>{busyLabel ?? label}</Text>
+            <ActivityIndicator size="small" color={tone.ink} />
+            <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.submitText, styles.plainSubmitText, toneInk]}>{busyLabel ?? label}</Text>
           </View>
         ) : (
-          <PickWords maxFontSizeMultiplier={TextScale.CARD} style={[styles.submitText, off ? styles.submitTextOff : styles.plainSubmitText]}>{disabled && waiting ? waiting : label}</PickWords>
+          <PickWords maxFontSizeMultiplier={TextScale.CARD} style={[styles.submitText, off ? styles.submitTextOff : [styles.plainSubmitText, toneInk]]}>{disabled && waiting ? waiting : label}</PickWords>
         )}
       </Press>
     );
@@ -285,14 +289,14 @@ export function Submit({ label, onPress, disabled = false, busy = false, waiting
 }
 
 /** Submit once it went through: the ready look with a tick before its words, a moment before the sheet goes. */
-function SubmitDone({ label }: { label: string }) {
+function SubmitDone({ label, radius: corner }: { label: string; /** As the button it stands in for. */ radius?: number }) {
   const styles = useThemedStyles(styleDefinitions);
   const pathname = usePathname();
   const plain = noBoxes(42) && !KEEP_SUBMIT.test(pathname);
   const ink = plain ? colors.bg : colors.brandInk;
   return (
     <View accessible accessibilityRole="button" accessibilityState={{ disabled: true }} accessibilityLabel={label} accessibilityLiveRegion="polite"
-      style={[styles.submit, plain ? [styles.plainSubmit, styles.plainSubmitOn] : styles.submitOn]}>
+      style={[styles.submit, plain ? [styles.plainSubmit, styles.plainSubmitOn] : styles.submitOn, corner != null && { borderRadius: corner }]}>
       <View style={styles.submitRow}>
         <Ionicons name="checkmark-circle" size={20} color={ink} />
         <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.submitText, { color: ink }]}>{label}</Text>
@@ -301,10 +305,13 @@ function SubmitDone({ label }: { label: string }) {
   );
 }
 
+/** A browser evens out its lines, so the small print never ends on one word alone. */
+const EVEN_LINES = Platform.OS === 'web' ? ({ textWrap: 'balance' } as unknown as TextStyle) : null;
+
 /** The small print under the button. */
 export function Fine({ children }: { children: React.ReactNode }) {
   const styles = useThemedStyles(styleDefinitions);
-  return <Text style={styles.fine}>{children}</Text>;
+  return <Text style={[styles.fine, EVEN_LINES]}>{children}</Text>;
 }
 
 /** The body of a sheet's form: its padding and the rhythm between parts. */
