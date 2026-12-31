@@ -410,6 +410,8 @@ export function whereRow(row: Row, f: Facts, now: number = Date.now()): Place {
   const who: LookFor = { ...(row.actorId ? { by: [row.actorId] } : row.actorName ? { byName: row.actorName } : {}), said: row.preview, when };
   const person = row.actorId ?? (row.actorName ? named(row.actorName, f.users)[0] : undefined);
   const me: LookFor = { ...(f.currentUserId ? { by: [f.currentUserId] } : {}), said: row.preview, exact: true };
+  // A private lesson, booked or cancelled (migration 290): the lesson itself, for its player and its coach alike.
+  if (on === 'lesson') return { href: `/lesson?id=${q(id)}` };
   switch (row.kind) {
     // ---------------------------------------- comments, replies and likes
     case 'comment':
@@ -491,7 +493,7 @@ export function whereRow(row: Row, f: Facts, now: number = Date.now()): Place {
     case 'weekly-recap': return { href: toRecap(id) };
     // ---------------------------------------- groups, coaching, CourtSide
     case 'group-invite': return { href: toGroup(id) };
-    case 'group-recap': return { href: '/practice-group' }; // the one you are in now, never an old one to switch back to
+    case 'group-recap': return { href: '/practice-group' }; // the one you are in now, never an old one to switch back to; '/group-week' once it is switched on (features/groupWeek/on)
     case 'coach-application': return { href: '/coach-apply' };
     case 'report': return { href: '/admin-reports' };
     case 'review-request': return { href: '/admin-removed' };

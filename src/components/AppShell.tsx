@@ -1,4 +1,5 @@
 import { useTheme } from '@/theme/ThemeProvider';
+import { WELCOME_PATH, useGroupsWelcome } from '@/features/groupsWelcome/groupsWelcome';
 import { useNeedsGroup } from '@/features/practiceGroup/usePracticeGroup';
 import { THREE_LOCKS, groupLinkWaiting, openWhileWaiting, useThree } from '@/features/three/three';
 import { needGroupOn, openWithoutGroup } from '@/features/practiceGroup/practiceGroup';
@@ -16,6 +17,8 @@ import { LiveBar } from '@/components/session/LiveBar';
 import { StillPlaying } from '@/components/session/StillPlaying';
 import { WarmCurtain } from '@/components/WarmCurtain';
 import { TourOverlay } from '@/components/TourOverlay';
+import { DayOneStarter } from '@/features/dayOne/DayOneStarter';
+import { useDayOneComing } from '@/features/dayOne/dayOne';
 import { isTourOpen, useTourOpen } from '@/features/tour/tourStore';
 import { Toast } from './Toast';
 import { MessageBanner } from './MessageBanner';
@@ -95,9 +98,9 @@ const routes = Object.keys(paths).map(name => ({ key: name, name }));
  * The comments close themselves on Escape, with their own animation (see
  * DragSheet.web), so they are not here: a second step back closed the page under them too.
  */
-const SHEETS = new Set(['/compose', '/share', '/pick-group', '/find-groups', '/group-form', '/group-invite', '/pick-court', '/set-court', '/edit-hit', '/ask', '/post-menu', '/edit-post', '/messages/new', '/log-session', '/pick-session', '/session-tag', '/hit-request/new', '/court-report', '/court-now', '/map-visibility', '/auto-log-ask', '/open-to-hit', '/hit-note', '/tennis-sheet', '/review-request', '/start-session', '/live-session', '/new-session']);
+const SHEETS = new Set(['/compose', '/share', '/pick-group', '/find-groups', '/group-form', '/group-invite', '/pick-court', '/set-court', '/edit-hit', '/lesson', '/lesson-hours', '/add-lesson', '/ask', '/post-menu', '/edit-post', '/messages/new', '/log-session', '/pick-session', '/session-tag', '/hit-request/new', '/court-report', '/court-now', '/map-visibility', '/auto-log-ask', '/open-to-hit', '/hit-note', '/tennis-sheet', '/review-request', '/start-session', '/live-session', '/new-session', '/schedule-practice']);
 /** The sheets that close themselves on Escape. They rise over the phone's bar the same way (risesOverBar). */
-const OWN_SHEETS = new Set(['/comments', '/session-stats', '/who-played', '/invite', '/flyby', '/health-share', '/shop-item']);
+const OWN_SHEETS = new Set(['/comments', '/session-stats', '/who-played', '/invite', '/share-app', '/flyby', '/health-share', '/shop-item']);
 const TAB_ORDER: string[] = Object.values(paths);
 /** What the browser's own tab says on each, the names the bar has (NavBar). */
 const TAB_NAMES: Record<string, string> = { [paths.discuss]: 'Community', [paths.index]: 'Feed', [paths.coaches]: 'Coaching', [paths.profile]: 'Profile' };
@@ -109,7 +112,7 @@ const LIVE_LOOK_MS = 125_000;
 const ToastLayer = React.memo(Toast);
 const UploadLayer = React.memo(UploadBar);
 /** Setup's own pages (app/(auth)): a new account goes through them by itself, so a visitor's old link to one is not kept to come back to. */
-const SETUP_PAGES = /^\/(sign-in|onboarding|birthday|agree|look|photo|three|first-move|auto-log|need-group)$/;
+const SETUP_PAGES = /^\/(sign-in|onboarding|birthday|agree|look|photo|three|first-move|auto-log|need-group|groups-welcome)$/;
 /** The pages a link opens on (publicPaths), a coach's too. */
 const LINKED_PAGE = /^\/(post|user|question|court|g|coach|hit-request)\/[^/]+\/?$/;
 /** A page's own words on the browser's address ("?id=…"), without who sent it (that is kept apart, as in JoinPlain). */
@@ -375,7 +378,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // hide it everywhere.
   // The full map (owner, Oct 8: "without the feed community profile etc.") runs without it too:
   // the map fills the screen and its own Back (or the edge swipe) leaves it.
-  const phoneOnlyHide = ['/map', '/compose', '/edit-post', '/post-photos', '/group-memory', '/ask', '/ask-coach', '/coach-apply', '/pick-location', '/pick-court', '/set-court', '/edit-hit', '/invite', '/comments', '/session-stats', '/who-played', '/share', '/pick-group', '/find-groups', '/group-form', '/group-invite', '/likes', '/post-menu', '/log-session', '/pick-session', '/session-tag', '/hit-request/new', '/court-report', '/court-now', '/map-visibility', '/auto-log-ask', '/open-to-hit', '/hit-note', '/wrapped', '/health-share', '/share-session', '/share-card', '/tennis-sheet', '/flyby', '/weekly-recap', '/review-request', '/start-session', '/live-session', '/new-session', '/watch-nudge', '/shop-item'].includes(pathname) || pathname === '/messages' || pathname.startsWith('/messages/');
+  const phoneOnlyHide = ['/map', '/group-week', '/team-practice', '/schedule-practice', '/compose', '/edit-post', '/post-photos', '/group-memory', '/ask', '/ask-coach', '/coach-apply', '/pick-location', '/pick-court', '/set-court', '/edit-hit', '/book-lesson', '/lesson', '/lesson-hours', '/add-lesson', '/invite', '/share-app', '/comments', '/session-stats', '/who-played', '/share', '/pick-group', '/find-groups', '/group-form', '/group-invite', '/likes', '/post-menu', '/log-session', '/pick-session', '/session-tag', '/hit-request/new', '/court-report', '/court-now', '/map-visibility', '/auto-log-ask', '/open-to-hit', '/hit-note', '/wrapped', '/health-share', '/share-session', '/share-card', '/tennis-sheet', '/flyby', '/weekly-recap', '/review-request', '/start-session', '/live-session', '/new-session', '/watch-nudge', '/shop-item'].includes(pathname) || pathname === '/messages' || pathname.startsWith('/messages/');
   // The page the phone's bar sits over: the one on show, or, while a page that takes the bar away is
   // up (the Create box and a clip's comments among them, which leave the bar under them), the one it
   // was over. The quiet pill turns dark over a clip only on the Feed itself (TabBarLooks): a page
@@ -385,7 +388,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Arriving from the password-reset email is its own calm page, with no app around it yet.
   // (The comments' own address says which clip they are about, for the stage below.)
   const { reset, kind: routeKind, id: routeId, stage: routeStage, from: routeFrom } = useGlobalSearchParams<{ reset?: string; kind?: string; id?: string; stage?: string; from?: string }>();
-  const hideEverywhere = ['/sign-in', '/onboarding', '/agree', '/birthday', '/auto-log', '/first-move', '/three', '/need-group', '/hit'].includes(pathname) || pathname.startsWith('/story/') || (pathname === '/account' && !!reset)
+  const hideEverywhere = ['/sign-in', '/onboarding', '/agree', '/birthday', '/auto-log', '/first-move', '/day-one', '/three', '/need-group', WELCOME_PATH, '/hit'].includes(pathname) || pathname.startsWith('/story/') || (pathname === '/account' && !!reset)
     // A page opened from setup itself (Find friends, the guidelines before I agree): still setup, until its own Back.
     || (!!currentUserId && openedFromSetup());
   // The splash shares Home's address ('/'); only the route's segments tell
@@ -573,6 +576,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Two links to get in (features/three): a new account sends its link to two friends first, on the website; someone
   // invited may skip. A friend's group link they signed up from opens before it, so they join that group.
   const three = useThree();
+  const dayOneComing = useDayOneComing();
   // Asked on every draw, not only once the wait is known: the link is used up before then.
   const linkFirst = groupLinkWaiting(pathname);
   const needsThree = THREE_LOCKS && !!currentUserId && !isGuest && three.waiting === true && !linkFirst && !openWhileWaiting(pathname, feedGroups, three.invited);
@@ -581,7 +585,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Setup not done, on one of the tabs (the browser's Back out of setup, a tab's address opened): back to setup, by the very
   // rule the start page goes by. Only the server's own answer counts, never a saved copy, and only over the tabs.
   const needsSetup = segments[0] === '(tabs)' && !!currentUserId && !!currentUser && (remoteLoaded || !isSupabaseConfigured) && !onboardingComplete;
-  const detour = mustSignIn ? '/sign-in' : needsBirthday ? '/birthday' : needsTerms ? '/agree' : needsSetup ? '/onboarding' : needsThree ? '/three' : lacksGroup ? '/need-group' : null;
+  // The welcome to Groups, once, as the app opens (features/groupsWelcome): after everything that has to be answered, never over a link.
+  const welcoming = useGroupsWelcome(!mustSignIn && !needsBirthday && !needsTerms && !needsSetup && !needsThree && !lacksGroup && !!currentUserId && !isGuest && onboardingComplete && three.waiting === false && !linkFirst && !onSplash, pathname);
+  const detour = mustSignIn ? '/sign-in' : needsBirthday ? '/birthday' : needsTerms ? '/agree' : needsSetup ? '/onboarding' : needsThree ? '/three' : lacksGroup ? '/need-group' : welcoming ? WELCOME_PATH : null;
   // Signed in, with nothing of the account here yet: a page opened from a link or an alert, or reloaded, on a device with no
   // saved copy. Every page would read as empty ("No messages yet", "No sessions yet") about things not read yet, so the wheel
   // stands over it, or "Couldn't load this" with Try again (sweep, Dec 29). Not over sign-up and the pages kept to themselves,
@@ -730,10 +736,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     {!curtainDown && !!currentUserId && !hideEverywhere && (onSplash || isStartTab(pathname)) ? <WarmCurtain /> : null}
     {/* The first-run tour: over the bar, so it can light the bar's own buttons. */}
     {currentUserId ? <TourOverlay eligible={showNav && !detour && !onSplash} /> : null}
+    {/* "What brings you to CourtSide?", once, after the tour (features/dayOne). */}
+    <DayOneStarter enabled={!SIM_DRIVER && !!currentUserId && !isGuest && three.waiting === false && onboardingComplete && (remoteLoaded || !isSupabaseConfigured) && !hideEverywhere && !onSplash && !detour} />
     {/* On its way to a gate (sign-in, birthday, terms): the page underneath is covered for the moment it takes. */}
     {detour ? <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.bg }} /> : null}
     {/* The website: "Get CourtSide on your iPhone", once, just after signing up here (R3). Nothing in the phone apps. */}
-    {currentUserId && !isGuest ? <PhoneAppWelcome calm={calmPage} /> : null}
+    {currentUserId && !isGuest ? <PhoneAppWelcome calm={calmPage && !dayOneComing} /> : null}
     {/* Guest mode's one "Join CourtSide to …" ask, over everything, the bar too. */}
     {isGuest ? <JoinSheet /> : null}
     {/* The iPhone Simulator's proof harness (demo builds bundled with EXPO_PUBLIC_SIM_DRIVER only: simDriver). */}

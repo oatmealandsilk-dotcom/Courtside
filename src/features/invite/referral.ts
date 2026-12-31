@@ -78,6 +78,8 @@ export function handleFromText(text: string): string {
  */
 const TRACKED_CODES: readonly string[] = ['muse', 'robertzchen'];
 export const isTrackedCode = (code: string) => TRACKED_CODES.includes(code);
+/** A tracked code that is only a code: robertzchen is a person's username as well. */
+export const isBatchCode = (code: string) => isTrackedCode(code) && code !== 'robertzchen';
 
 const TRACKED_KEY = 'courtside-ref-tracked';
 /** A tracked code's link was opened here: invited, whatever became of the credit. */

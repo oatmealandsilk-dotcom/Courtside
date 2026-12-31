@@ -3,6 +3,7 @@ import { Keyboard, Platform, StyleSheet, View, type ViewStyle } from 'react-nati
 import { Image } from 'expo-image';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 
+import { CourtSpinner } from '@/components/CourtSpinner';
 import { barEdges } from '@/lib/barTint';
 import { COURT_EDGES, COURT_FOCUS, COURT_PHOTOS, COURT_SOFT, restOfCourtsToo } from '@/features/onboarding/ask/courtPhotos';
 import type { SurfacePreference } from '@/data/types';
@@ -18,9 +19,15 @@ const CLOSER = 1.05;
 const TURN = { duration: 460, easing: Easing.bezier(0.32, 0.72, 0, 1) } as const;
 /** How far the court moves the same way under the page, as a share of the screen. */
 const TRAIL = 0.3;
-/** The longest the first court's photo is waited for (its soft copy shows after that), and the longest anything is. */
+/** The longest the first court's photo is waited for (its soft copy shows after that). */
 const PHOTO_WAIT_MS = 350;
-const WAIT_MS = 900;
+/**
+ * The longest "Who invited you?" is waited for: only so a dead connection never holds anyone. It was 0.9 seconds, and on
+ * a slower answer the court showed for a moment, then that question came over it (Dec 31, owner: "There's a blip of a
+ * court before this screen"). A wait longer than SIGN_MS shows the loading sign.
+ */
+const WAIT_MS = 8000;
+const SIGN_MS = 900;
 
 /** How close the camera is to the court. */
 const Near = createContext<SharedValue<number> | null>(null);
@@ -46,11 +53,13 @@ export function useCourtNear(to: number) {
  * court is `over`; one asked on a plain page is `page`. Each comes in from the right, and going back they come from
  * the left (owner, Dec 28, of three shown: "Sideways is better"; before, plain pages slid up and down). A `page` covers the court even when `over` is given too; the other stays drawn until it is out of sight.
  */
-export function CourtStage({ surface, surfaces, over, page, at, wait }: {
+export function CourtStage({ surface, surfaces, over, page, at, wait, returned = false }: {
   /** Whether a question before the first may still turn up: the court is not shown until that is known. */
   wait: boolean;
   /** Which question this is, in order: a higher one is on, a lower one is back. Below 0: asked before the first. */
   at: number;
+  /** The question before the first was gone back to, rather than turning up late: it comes from the left. */
+  returned?: boolean;
   surface: SurfacePreference;
   /** Drawn ready, so picking another fades straight to it. */
   surfaces: SurfacePreference[];
@@ -68,12 +77,14 @@ export function CourtStage({ surface, surfaces, over, page, at, wait }: {
   picked.current.add(surface);
   const [arrived, setArrived] = useState(!!page);
   const [waited, setWaited] = useState(false);
+  const [slow, setSlow] = useState(false);
   const asked = !!page;
   useEffect(() => { if (asked || (!wait && (ready || waited))) setArrived(true); }, [asked, wait, ready, waited]);
   useEffect(() => {
     const photo = setTimeout(() => setWaited(true), PHOTO_WAIT_MS);
+    const sign = setTimeout(() => setSlow(true), SIGN_MS);
     const all = setTimeout(() => setArrived(true), WAIT_MS);
-    return () => { clearTimeout(photo); clearTimeout(all); };
+    return () => { clearTimeout(photo); clearTimeout(sign); clearTimeout(all); };
   }, []);
   const covered = !!page || !arrived;
   const up = useSharedValue(covered ? 1 : 0);
@@ -87,7 +98,7 @@ export function CourtStage({ surface, surfaces, over, page, at, wait }: {
   const [width, setWidth] = useState(0);
   const lastAt = useRef(at);
   const way = useRef<1 | -1>(1);
-  if (lastAt.current !== at) { way.current = at < 0 || at > lastAt.current ? 1 : -1; lastAt.current = at; }
+  if (lastAt.current !== at) { way.current = (at < 0 && !returned) || at > lastAt.current ? 1 : -1; lastAt.current = at; }
   /** The side the page is on while it is not over the court: 1 the right, -1 the left. */
   const side = useSharedValue(1);
 
@@ -124,7 +135,7 @@ export function CourtStage({ surface, surfaces, over, page, at, wait }: {
         ) : null}
         {showPage ? (
           <Animated.View style={[StyleSheet.absoluteFill, styles.sheet, sheet]} pointerEvents={covered ? 'auto' : 'none'} accessibilityElementsHidden={!covered} importantForAccessibility={covered ? 'auto' : 'no-hide-descendants'} aria-hidden={!covered}>
-            <Way.Provider value={way.current}>{page ?? last.current.page ?? <View style={[styles.photo, { backgroundColor: colors.bg }]} />}</Way.Provider>
+            <Way.Provider value={way.current}>{page ?? last.current.page ?? <View style={[styles.photo, styles.blank, { backgroundColor: colors.bg }]}>{slow && !arrived ? <CourtSpinner size={28} /> : null}</View>}</Way.Provider>
           </Animated.View>
         ) : null}
       </View>
@@ -168,4 +179,5 @@ const styles = StyleSheet.create({
   clip: { overflow: 'hidden' },
   photo: { width: '100%', height: '100%' },
   sheet: { overflow: 'hidden' },
+  blank: { alignItems: 'center', justifyContent: 'center' },
 });

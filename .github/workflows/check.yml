@@ -35,8 +35,12 @@ jobs:
       - name: Install
         run: npm install --legacy-peer-deps
 
+      # Needs about 2.6 GB by now, more than Node takes by itself here (2 GB):
+      # it stopped halfway, "heap out of memory", now and then.
       - name: Type-check
         run: npm run typecheck
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
 
       # For you's order (scripts/rank-check.mjs): nothing you have seen above
       # anything you have not, no author twice within five pages, the same
@@ -57,6 +61,12 @@ jobs:
       - name: Kept copy check
         run: npm run kept-copy-check
 
+      # Animations on a phone (scripts/phone-motion-check.mjs): one calling a
+      # function the phone's drawing thread cannot run closes the whole app,
+      # and only there; the website plays it fine. A few seconds, no phone.
+      - name: Phone motion check
+        run: npm run phone-motion-check
+
   # The auto-tester (scripts/smoke.mjs): builds the web app in demo mode (no
   # database), opens it in Chrome at a phone's width and clicks through the
   # main screens: sign-in, each tab, a post and its comments, a chat,
@@ -70,7 +80,7 @@ jobs:
     needs: typecheck
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 16
     steps:
       - name: Check out
         uses: actions/checkout@v4
@@ -93,11 +103,11 @@ jobs:
           path: ${{ runner.temp }}/courtside-smoke
           key: smoke-build-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
 
-      # Chrome comes installed on GitHub's Ubuntu machines. Stopped after 7
+      # Chrome comes installed on GitHub's Ubuntu machines. Stopped after 12
       # minutes, so a stuck run still counts as failed and keeps its screenshots.
       - name: Click through the app
         run: npm run smoke
-        timeout-minutes: 9
+        timeout-minutes: 12
         env:
           SMOKE_CACHE_DIR: ${{ runner.temp }}/courtside-smoke
 
