@@ -3744,9 +3744,26 @@ const STEPS = [
       await page.tap({ text: 'Ask' });
       await page.gone({ text: 'Pick 2 to 4 times. Everyone here votes on one.' });
       await page.tap({ label: 'Group details' });
-      await page.waitFor({ text: 'Next hit' }, 15000);
+      // Under the group's practice (migration 289).
+      await page.reveal({ text: 'Next hit' }, 15000);
     },
-    expect: [{ text: 'Photos and clips' }, { text: 'Next hit' }],
+    expect: [{ text: 'Next hit' }],
+  },
+  {
+    // Practices (Dec 29, owner: "a whole system where a coach can see who's coming to practice"; app/team-practice): the
+    // coach answers for a player who told them in person, and the count follows. The demo's Wakefield crew has 3 players.
+    name: 'team-practice',
+    title: 'Practice: who’s coming, and answering for a player',
+    async run(page) {
+      await page.goto('/team-practices?group=g-wakefield&as=you');
+      await page.waitFor({ text: 'Next practice' }, 45000);
+      await page.tap({ text: 'See who’s coming' });
+      await page.waitFor({ text: '1 of 3' });
+      await page.waitFor({ text: 'Waiting on 1' }, 15000);
+      await page.tap({ label: 'June is coming' });
+      await page.gone({ text: 'Waiting on 1' });
+    },
+    expect: [{ text: '2 of 3' }, { text: 'Message the team' }],
   },
   {
     // Your group's week (Dec 30, owner: "weekly recap with the group"; features/groupWeek): its card in the Feed's
