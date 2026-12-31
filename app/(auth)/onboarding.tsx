@@ -523,7 +523,9 @@ function OnboardingSteps() {
   const [whoReturned, setWhoReturned] = useState(false);
   const [whoClosed, setWhoClosed] = useState(false);
   const canReturnToWho = onePage && asksInviter && !!inviter?.canSet && whoAnswered && !whoClosed;
-  const returnToWho = () => { setPrefilled(linkName.current); setWhoReturned(true); setWhoAnswered(false); };
+  // When Back last led to the court: the second tap of a quick double tap stays there.
+  const cameToCourtAt = useRef(0);
+  const returnToWho = () => { if (Date.now() - cameToCourtAt.current < STEP_GUARD_MS) return; setPrefilled(handleFromText(inviteCode) || linkName.current); setWhoReturned(true); setWhoAnswered(false); };
   // Reloaded part way (a phone drops a tab left in the background, while they are in their mail app): on from the question
   // they were on, with their answers, as soon as the account is known and before anything of the start is shown
   // (setupKept). Something tapped in the meantime stays. Once, for the account this page opened for: these are its boxes. Not
@@ -766,7 +768,7 @@ function OnboardingSteps() {
   };
   const cameBack = useRef(false);
   // (Continue on the page it leads to works at once, whatever the one left behind still waits for.)
-  const beatBack = () => { cameBack.current = true; moving.current = false; setClaiming(false); setBeat(beat - 1); setStep(0); };
+  const beatBack = () => { if (beat === 1) cameToCourtAt.current = Date.now(); cameBack.current = true; moving.current = false; setClaiming(false); setBeat(beat - 1); setStep(0); };
   const back = () => setStep(order[position - 1] ?? step - 1);
   // Android's Back goes back a step, as the Back button on the page does. At
   // sign-up this is the only page, so before, it left the app and lost the steps.
