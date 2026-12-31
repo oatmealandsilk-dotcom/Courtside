@@ -113,7 +113,7 @@ if os.environ['WHICH'] == 'up-share':
 def at(x, y): return f'- tapOn:\n    point: "{x}%,{y}%"\n'
 SHUT = see('Your groups.*')
 cmd('go to=/user/u-ivy', 8); say('a new player', '', burst('n', 1)); flow('further down their page', drag(50, 80, 50, 35)); say('their empty posts', '', burst('q', 1)); 
-cmd('go to=/feed', 8); time.sleep(6); say('it plays in the post', '', burst('a', 2, 1.5))
+cmd('go to=/', 8); time.sleep(6); say('it plays in the post', '', burst('a', 2, 1.5))
 flow('a tap opens it full screen', at(50, 65) + see('Turn sound .*')); say('full screen', '', burst('w', 2, 1.5))
 flow('a tap pauses', at(50, 50) + see('.*Play it')); say('stands still', '', burst('x', 2, 1.5)); flow('a tap plays', at(50, 50) + see('.*Pause it'))
 flow('the speaker', tap('Turn sound off|Turn sound on')); say('the speaker after', '', burst('s', 1))
