@@ -1,12 +1,16 @@
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { PickBox, PickMark } from '@/components/PickEase';
+import { Press } from '@/components/Press';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
-import { goBack } from '@/lib/goBack';
+import { goBack, useBrowserBack } from '@/lib/goBack';
 import { useAndroidBack } from '@/lib/androidBack';
 
+import { catchSecondTap } from '@/components/ConfirmHost';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { LocationField } from '@/components/LocationField';
+import { finishTown } from '@/features/places/search';
 import { PermissionRows } from '@/components/PermissionRows';
 import { Button, Collapse, Field, SegmentedControl, Toggle } from '@/components/ui';
 import { SetupFooter, SetupProgress, setupLook, useFootEdge } from '@/components/setup/SetupBits';
@@ -14,31 +18,36 @@ import { PlayerCard } from '@/components/tennis/PlayerCard';
 import { StatusShade } from '@/components/StatusShade';
 import { Wash } from '@/components/Wash';
 import { InvitedBy } from '@/components/setup/InvitedBy';
+import { threeAsks } from '@/features/three/three';
 import { useSetupCount } from '@/features/onboarding/setupCount';
 import { ONBOARDING_V2 } from '@/features/onboarding/onboardingV2';
-import { CourtMapSnapshots } from '@/components/map/CourtMapThumb';
 import { AskPage } from '@/features/onboarding/ask/AskPage';
 import { CourtPick } from '@/features/onboarding/ask/CourtPick';
-import { TownMap, useTownCourts } from '@/features/onboarding/ask/TownMap';
+import { TownMap, TownTaps, useTownCourts } from '@/features/onboarding/ask/TownMap';
 import { useMyCity } from '@/features/players/useMyCity';
-import { AskInput, AskRow, AskWords, LevelList } from '@/features/onboarding/ask/AskBits';
+import { AskInput, AskRow, AskWords } from '@/features/onboarding/ask/AskBits';
+import { CourtStage } from '@/features/onboarding/ask/CourtStage';
+import { TapPick, yearsRangeOf } from '@/features/onboarding/ask/TapPick';
 import { ASK_PAGES } from '@/features/onboarding/ask/switch';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { SCALES } from '@/features/players/ratingScales';
-import { linkNeededFor, proofLinkOk } from '@/features/players/ratingProof';
+import { linkNeededFor, linkOnScale, proofLater, proofLinkOk } from '@/features/players/ratingProof';
 import { RatingProofField } from '@/components/RatingProofField';
 import { notKnownAdult } from '@/features/players/age';
-import { perWeekText, playingFor, startedYearBounds, yearsFromStarted, yearsWords } from '@/features/players/tennisProfile';
+import { daysUntil, perWeekText, playingFor, startedYearBounds, yearsFromStarted, yearsWords } from '@/features/players/tennisProfile';
 import { useTrackerPerWeek } from '@/features/players/usePerWeek';
 import { experienceLabel } from '@/lib/format';
 import { writeSkipped, type SetupStep } from '@/features/onboarding/setupProgress';
+import { forgetSetupKept, keepSetup, readSetupKept } from '@/features/onboarding/setupKept';
 import { replaceWithStart } from '@/features/navigation/startTab';
-import { handleFromText, isWaitlistCode, peekReferrer, peekShareTarget } from '@/features/invite/referral';
+import { sayNobodyInvited } from '@/features/invite/nobodyInvited';
+import { forgetTyped, handleFromText, isWaitlistCode, peekReferrer, peekShareTarget, peekTyped, rememberTyped } from '@/features/invite/referral';
 import { FOUND_VIA, guessFoundVia } from '@/features/onboarding/foundVia';
 import { campaignThisVisit } from '@/features/guest/campaignLabel';
 import { openJoinSheet } from '@/features/guest/joinAsk';
 import type { InviteCodeResult, MyInviter } from '@/data/remote';
 import * as haptics from '@/lib/haptics';
+import { looksEmpty } from '@/lib/looksEmpty';
 import { useApp } from '@/store/AppContext';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useGateSpace } from '@/lib/useGateSpace';
@@ -152,11 +161,11 @@ const FOUND_VIA_STEP: number = 1;
 /** Sign-up's questions, one a page (ASK_PAGES), in order. */
 const BEATS = ['court', 'about', 'town', 'level', 'game'] as const;
 
-/** Drawn this much taller than its room, so the room growing a little (Skip for now going) never has the map drawn again. */
-const MAP_SPARE = 72;
-
 const round = (n: number, decimals: number) => Number(n.toFixed(decimals));
 
+/** How long Continue waits for each answer about an inviter: whether one can still be given, and who (claimCode). Then it goes on without. */
+const INVITER_WAIT_MS = 5000;
+const inviterWait = () => new Promise<undefined>((late) => setTimeout(() => late(undefined), INVITER_WAIT_MS));
 /** How long after Continue, Finish or Skip moves on that another tap on them is let go (a double tap's second). */
 const STEP_GUARD_MS = 400;
 /** What the "Join CourtSide to …" pop-up says to a visitor with no account who taps Continue, Finish or Skip here (askToJoin). */
@@ -201,7 +210,7 @@ export default function Onboarding() {
 
 function OnboardingSteps() {
   const styles = useThemedStyles(styleDefinitions);
-  const { currentUser, currentUserId, posts, questions, answers, actions, onboardingComplete, remoteLoaded, isGuest } = useApp();
+  const { currentUser, currentUserId, posts, questions, answers, actions, onboardingComplete, remoteLoaded, isGuest, detectedCoords } = useApp();
   // The progress bar sits a calm step below the status bar; the buttons clear the home bar.
   const space = useGateSpace();
   // The box you tap is scrolled clear of the keyboard, on every step. Android:
@@ -230,6 +239,8 @@ function OnboardingSteps() {
   // is where this visit starts, so it offers Cancel as the first step does, not Back to a step never come through
   // (sweep Dec 15). Steps reached from it with Next keep Back.
   const [openedOn] = useState(step);
+  // Come from the Tournaments page to change that one thing: it is named for it, with no count of steps never asked for.
+  const tournamentOnly = editing && openedOn === 4 && step === 4;
   const firstHere = position <= 0 || (editing && step === openedOn);
   // Joining (not changing saved answers): one step count across all of setup, and setup's shared buttons (Oct 20 sweep).
   const setupRun = !editing && !forCoach && params.from !== 'profile';
@@ -237,6 +248,8 @@ function OnboardingSteps() {
   // About you's, the last is Your game's.
   const onePage = ASK_PAGES && ONBOARDING_V2 && setupRun;
   const [beat, setBeat] = useState(0);
+  const beatNow = useRef(beat);
+  beatNow.current = beat;
   const setupCount = useSetupCount(onePage ? BEATS[beat] : step === 0 ? 'about' : 'game', setupRun);
   // The sign-up redraw (ONBOARDING_V2): only while joining. Game details, Edit rating, the coach's
   // setup and the profile's "finish setting up" stay exactly as they are.
@@ -273,10 +286,13 @@ function OnboardingSteps() {
   // The narrowest phones (320): "Your game"'s switches keep the plain look's smaller words, and Hand and Backhand share
   // the row evenly, or a browser cuts them short ("Ri…", "Indo…").
   const narrow = windowWidth < 350;
-  const changeTown = (next: string, at: { lat: number; lng: number } | null) => { setLocation(next); setCityAt(at); typedTown.current = next; if (at) { setCardTown(next); if (onePage) Keyboard.dismiss(); } };
-  // The town's own page has a map under the box, as tall as the page leaves it.
-  const [mapTall, setMapTall] = useState(0);
-  const { city: mapTown } = useMyCity(onePage && currentUser && cardTown.trim() ? { ...currentUser, location: cardTown.trim(), cityAt: cityAt && location === cardTown ? cityAt : undefined } : null);
+  // Where the town on the card is, kept while its name is being edited: the map stays on it until the box is left.
+  const [townAt, setTownAt] = useState({ name: location, at: cityAt });
+  const changeTown = (next: string, at: { lat: number; lng: number } | null) => { setLocation(next); setCityAt(at); typedTown.current = next; if (at) { setCardTown(next); setTownAt({ name: next, at }); if (onePage) Keyboard.dismiss(); } };
+  // The town's own page stands on a map, which answers for a tap on it.
+  const [townMapUp, setTownMapUp] = useState(false);
+  const townPicker = useRef<((x: number, y: number, got: (town: number) => void) => void) | null>(null);
+  const { city: mapTown, pending: townPending } = useMyCity(onePage && currentUser && cardTown.trim() ? { ...currentUser, location: cardTown.trim(), cityAt: townAt.name === cardTown ? townAt.at ?? undefined : undefined } : null);
   const townCourts = useTownCourts(onePage ? mapTown : null);
   const [skillSystem, setSkillSystem] = useState<'NTRP' | 'UTR'>(existing?.skillSystem === 'UTR' ? 'UTR' : 'NTRP');
   // Joining, the rating starts empty (Oct 5): it used to start at 3.5, and
@@ -285,7 +301,7 @@ function OnboardingSteps() {
   // from what you have.
   const joining = !editing && !forCoach && params.from !== 'profile' && !existing?.onboardedAt;
   const [rating, setRating] = useState(existing?.rating && existing.skillSystem !== 'ITF' ? existing.rating : 3.5);
-  const [ratingText, setRatingText] = useState(joining ? '' : String(existing?.rating && existing.skillSystem !== 'ITF' ? existing.rating : '3.5'));
+  const [ratingText, setRatingText] = useState(joining || !existing?.rating ? '' : String(existing.skillSystem !== 'ITF' ? existing.rating : '3.5'));
   const [levelsOpen, setLevelsOpen] = useState(false);
   // A rating above the line needs a UTR or USTA profile link (Dec 16, owner; features/players/ratingProof): the box
   // shows under the rating, starting with the link already sent for it.
@@ -320,38 +336,53 @@ function OnboardingSteps() {
   const [tournamentName, setTournamentName] = useState(existing?.tournaments[0]?.name ?? '');
   // Back in setup with a tournament already saved: count from its real date, not a fresh 30 days.
   const savedTournament = existing?.tournaments[0];
-  const [tournamentDays, setTournamentDays] = useState(savedTournament ? Math.max(1, Math.round((Date.parse(savedTournament.startsAt) - Date.now()) / 86_400_000)) : 30);
+  const [tournamentDays, setTournamentDays] = useState(savedTournament ? Math.max(1, daysUntil(savedTournament.startsAt)) : 30);
 
   // "Invited by?": only while joining, and only while no invite link has set it.
   const asksInviter = !editing && !forCoach;
   const [inviter, setInviter] = useState<MyInviter | null>(null);
+  // Whether that has been answered (or there is nothing to ask): "Who invited you?" may still turn up until then.
+  const [inviterKnown, setInviterKnown] = useState(!asksInviter);
   // One adult and one teen: no automatic follow; a Follow button instead (Oct 4, owner).
   const [followOffer, setFollowOffer] = useState<{ id: string; handle: string } | null>(null);
   const [inviteCode, setInviteCode] = useState('');
+  const inviteNow = useRef(inviteCode);
+  inviteNow.current = inviteCode;
   // The handle filled in for them, so the hint names what is actually in the box.
   const [prefilled, setPrefilled] = useState<string | null>(null);
   const [inviteNote, setInviteNote] = useState<string | undefined>();
   const [claiming, setClaiming] = useState(false);
+  const whoKept = useRef(false);
+  // The name a link (or the waitlist) gave, for "Who invited you?" gone back to after "No one invited me" emptied its box.
+  const linkName = useRef<string | null>(null);
+  // That question on its way, for a Continue tapped before its answer (claimCode).
+  const inviterAsk = useRef<Promise<MyInviter | null> | null>(null);
   useEffect(() => {
-    if (!asksInviter) return;
+    // Opened by a reload, the page is up before the account is: asked then, "nobody" came back and the question was gone for good.
+    if (!asksInviter || !currentUserId) return;
     let live = true;
     void (async () => {
-      const r = await actions.myInviter();
+      inviterAsk.current = actions.myInviter().catch(() => null);
+      const r = await inviterAsk.current;
       if (!live) return;
-      setInviter(r);
-      if (!r?.canSet) return;
-      // Filled in for them, still theirs to change: first the invite link this
+      if (!r?.canSet) { setInviter(r); setInviterKnown(true); return; }
+      // Filled in for them, still theirs to change: first a name they typed
+      // here with no answer yet, then the invite link this
       // phone opened (kept only when its claim did not get through), then the
       // waitlist's guess (a credit made from it, or a match only offered:
       // nothing counts until they press Continue).
-      const kept = await peekReferrer().catch(() => null);
+      const kept = (await peekTyped(currentUserId)) ?? (await peekReferrer().catch(() => null));
       const suggested = kept ?? r.handle ?? r.suggested ?? null;
-      if (!live || !suggested) return;
-      setInviteCode((typed) => typed || suggested);
-      setPrefilled(suggested);
+      if (!live) return;
+      linkName.current = suggested;
+      // Known before "Who invited you?" is drawn: its box is filled as it opens, never after. Not where it was answered
+      // before a reload (below): "No one invited me" stays so.
+      if (suggested && !whoKept.current) { setInviteCode((typed) => typed || suggested); setPrefilled(suggested); }
+      setInviter(r);
+      setInviterKnown(true);
     })();
     return () => { live = false; };
-  }, [asksInviter, actions]);
+  }, [asksInviter, actions, currentUserId]);
   // "How did you find CourtSide?" (Oct 18): asked once, while joining, and never required:
   // Continue and Finish work with no answer. A link they came through picks its chip for them
   // (our Facebook link picks Facebook, a friend's invite picks A friend); theirs to change or clear.
@@ -389,16 +420,46 @@ function OnboardingSteps() {
     self: "That’s you. Enter the username of whoever invited you.",
     already: 'Someone is already saved as your inviter.',
     'too-late': 'Codes can only be added on the day you join.',
-    offline: 'Could not check that code. Try again.',
+    offline: 'Couldn’t check that code. Try again.',
   };
   /** Claims a typed code. True when there is nothing left to claim (so setup may go on). */
   const claimCode = async (): Promise<boolean> => {
     // A pasted invite link, spaces or an @ all come down to the handle.
     const code = handleFromText(inviteCode);
-    if (!code || !inviter?.canSet) return true;
+    if (inviter && !inviter.canSet) return true;
+    // Kept here for this account alone until the server has answered (referral.ts). Without an answer setup goes on, and the
+    // name is claimed as soon as it can be, or as the app next opens. (Kept before the waiting: a log out meanwhile takes it.)
+    const me = currentUserId ?? undefined;
+    if (me && isSupabaseConfigured) await rememberTyped(me, code);
+    if (!code) return true;
+    const lateAnswer = (r: InviteCodeResult | null) => {
+      if (r?.ok) setInviter({ id: r.id, handle: r.handle, canSet: false });
+      // Nobody by that name: said in a note, as setup has gone on and the box may be behind you (it was dropped without a word).
+      else sayNobodyInvited(r?.error, code);
+    };
     setClaiming(true);
-    const r = await actions.claimInviteCode(code);
+    if (!inviter) {
+      // Reloaded with a friend's username typed, and Continue tapped before the server had said whether one can still be
+      // given: that is waited for, but never for good. It went on as if nothing had been typed, and the friend was never
+      // credited (sweep Dec 29).
+      const ask = inviterAsk.current;
+      const answer = inviterKnown ? null : await Promise.race([ask, inviterWait()]);
+      if (!answer) {
+        setClaiming(false);
+        void ask?.then((late) => {
+          if (late && !late.canSet) void forgetTyped(me);
+          // (Not one taken out of the box, or changed, since.)
+          return late?.canSet && handleFromText(inviteNow.current) === code ? actions.claimInviteCode(code, false, me) : null;
+        }).then(lateAnswer).catch(() => undefined);
+        return true;
+      }
+      if (!answer.canSet) { setClaiming(false); void forgetTyped(me); return true; }
+    }
+    // The claim itself is not waited for without end either: Continue stayed a wheel until a reload (sweep Dec 30).
+    const asked = actions.claimInviteCode(code, false, me);
+    const r = await Promise.race([asked, inviterWait()]);
     setClaiming(false);
+    if (!r) { void asked.then(lateAnswer).catch(() => undefined); return true; }
     if (r.ok) {
       haptics.commit();
       setInviter({ id: r.id, handle: r.handle, canSet: false });
@@ -426,9 +487,8 @@ function OnboardingSteps() {
   // Above the line (and not the number already approved): the link box shows. A new number there can't be saved without
   // a link; the number already saved and waiting for its link can (the Profile card asks for it).
   const proofShown = ratingValid && linkNeededFor(existing, skillSystem, rating);
-  const ratingNew = !existing?.onboardedAt || rating !== existing.rating || skillSystem !== existing.skillSystem;
   const proofTyped = proofLink.trim() !== '';
-  const proofHolds = !proofShown || (proofTyped ? proofLinkOk(proofLink) : !ratingNew);
+  const proofHolds = !proofShown || !proofTyped || proofLinkOk(proofLink);
   const proofSent = proofShown && proofTyped && proofLinkOk(proofLink) ? proofLink : undefined;
 
   // Years played: empty (not said), or a whole number from 0 (less than a year) to 80 (15 for a teen).
@@ -444,7 +504,9 @@ function OnboardingSteps() {
   const savedYears = existing?.startedYear != null ? yearsFromStarted(Number(existing.startedYear)) : undefined;
   const startedYear = yearsOk ? (typedYears === savedYears ? existing?.startedYear : years.max - typedYears) : yearsText === '' ? undefined : existing?.startedYear;
   const oldRange = existing?.startedYear == null ? existing?.yearsPlaying : undefined;
-  const yearsPlaying = startedYear !== undefined ? yearsFromStarted(startedYear) : yearsText === '' && existing?.startedYear != null ? undefined : oldRange;
+  // Sign-up asks for a range, tapped (TapPick): kept as the range alone, never turned into a year nobody gave.
+  const [yearsRange, setYearsRange] = useState(oldRange);
+  const yearsPlaying = startedYear !== undefined ? yearsFromStarted(startedYear) : yearsRange;
   const playing = playingFor({ startedYear, yearsPlaying });
   const yearNote = yearsText !== '' && !yearsOk ? `Enter a number from 0 to ${maxYears}`
     : playing ? (playing.since !== undefined ? yearsWords(playing) : `Your profile says ${experienceLabel(playing.years).toLowerCase()}. Add how many years you’ve played.`)
@@ -456,6 +518,58 @@ function OnboardingSteps() {
   // "Who invited you?" as a whole screen first (InvitedBy, Dec 22), while joining and while it can still be said.
   const [whoAnswered, setWhoAnswered] = useState(false);
   const asksWhoFirst = setupRun && asksInviter && !!inviter?.canSet && !whoAnswered;
+  // Back to it from the court, while a name can still be given (Dec 30, owner: "Should be small button to go back to
+  // previous page for the code thing"). Once one is saved it can't be changed, so there is no way back to it.
+  const [whoReturned, setWhoReturned] = useState(false);
+  const [whoClosed, setWhoClosed] = useState(false);
+  const canReturnToWho = onePage && asksInviter && !!inviter?.canSet && whoAnswered && !whoClosed;
+  // When Back last led to the court: the second tap of a quick double tap stays there.
+  const cameToCourtAt = useRef(0);
+  const returnToWho = () => { if (Date.now() - cameToCourtAt.current < STEP_GUARD_MS) return; setPrefilled(handleFromText(inviteCode) || linkName.current); setWhoReturned(true); setWhoAnswered(false); };
+  // Reloaded part way (a phone drops a tab left in the background, while they are in their mail app): on from the question
+  // they were on, with their answers, as soon as the account is known and before anything of the start is shown
+  // (setupKept). Something tapped in the meantime stays. Once, for the account this page opened for: these are its boxes. Not
+  // in the demo, which has no account to keep them for and opens on the first question each time (the auto-tester counts on it).
+  const [keptFor, setKeptFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (!onePage || !isSupabaseConfigured || !currentUserId || keptFor) return;
+    const kept = readSetupKept(currentUserId);
+    if (kept) {
+      whoKept.current = kept.who;
+      if (kept.who) { setWhoAnswered(true); setInviteCode(kept.inviteCode); }
+      // Never past the name with none given: it is the one question here that has to be answered.
+      const at = Math.min(Math.max(0, BEATS.findIndex((b) => b === kept.page)), looksEmpty(kept.name) ? BEATS.indexOf('about') : BEATS.length - 1);
+      setBeat((now) => now || at);
+      setStep((now) => now || (BEATS[at] === 'game' ? 1 : 0));
+      if (!looksEmpty(kept.name)) { named.current = true; setName(kept.name); }
+      if (kept.location.trim()) {
+        changeTown(kept.location, kept.cityAt);
+        setCardTown(kept.location);
+        // Half a town's name is finished as its box is left (LocationField), and nobody is in it now to leave it: "Raleig"
+        // was saved so, with no place on the map (sweep Dec 29). Unless it has been changed by the time the answer is in.
+        if (!kept.cityAt) void finishTown(kept.location, detectedCoords).then((hit) => { if (hit && typedTown.current === kept.location) changeTown(hit.name, { lat: hit.lat, lng: hit.lng }); });
+      }
+      setSkillSystem(kept.system === 'UTR' ? 'UTR' : 'NTRP');
+      setRating(kept.rating);
+      setRatingText(kept.ratingText);
+      setYearsText(kept.yearsText);
+      setYearsRange(kept.yearsRange);
+      setPlayStyle(kept.playStyle);
+      setHandedness(kept.handedness);
+      setBackhand(kept.backhand);
+      setSurface((now) => now ?? kept.surface);
+      if (kept.foundTouched) { setFoundTouched(true); setFoundVia(kept.foundVia); }
+    }
+    setKeptFor(currentUserId);
+  }, [onePage, currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    // Not before they were put back, or the page's empty start would be written over them; nor once Finish is pressed.
+    if (!onePage || !keptFor || keptFor !== currentUserId || leaving.current) return;
+    keepSetup(keptFor, {
+      who: whoAnswered, page: BEATS[beat], inviteCode, name, location, cityAt, system: skillSystem, rating, ratingText, yearsText, yearsRange,
+      playStyle, handedness, backhand, surface, foundVia, foundTouched,
+    });
+  }, [onePage, keptFor, currentUserId, whoAnswered, beat, inviteCode, name, location, cityAt, skillSystem, rating, ratingText, yearsText, yearsRange, playStyle, handedness, backhand, surface, foundVia, foundTouched]);
   // Opened by the link tap (never when a link filled it in): the box takes the caret once the fold has opened, so one tap is enough to start typing.
   const inviteInput = useRef<TextInput>(null);
   useEffect(() => {
@@ -498,6 +612,7 @@ function OnboardingSteps() {
     if (ratingText.trim()) onScale.current[skillSystem] = { rating, text: ratingText };
     else delete onScale.current[skillSystem];
     setSkillSystem(next);
+    setProofLink((was) => linkOnScale(was, existing, next));
     const kept = onScale.current[next];
     if (kept) {
       setRating(kept.rating);
@@ -521,6 +636,8 @@ function OnboardingSteps() {
 
   /* -------------------------------- Profile ------------------------------- */
 
+  // Never asked on the pages of this visit, or left empty: the rating stays what it was (none stays none).
+  const rated = order.includes(0) && !!ratingText.trim();
   const profile = useMemo<PlayerProfile>(() => {
     const { onboardedAt: _joined, ...kept } = existing ?? {};
     // A goal or tournament that did not change keeps everything it had (done, a target date, its id).
@@ -541,7 +658,7 @@ function OnboardingSteps() {
           startsAt: new Date(Date.now() + Math.max(1, tournamentDays) * 86_400_000).toISOString(),
           // The court picked under Your game; with none picked, the plan has none either.
           ...(surface ? { surface } : {}),
-          level: `${skillSystem} ${rating}`,
+          level: rated ? `${skillSystem} ${rating}` : existing?.rating ? `${existing.skillSystem} ${existing.rating}` : '',
           location: location.trim(),
           registered: true,
         }, ...otherTournaments]
@@ -551,7 +668,7 @@ function OnboardingSteps() {
       // the steps once dropped the gear bag. Everything below is what the steps hold now; when you
       // joined is stamped by the caller, as before.
       ...kept,
-      skillSystem: skillSystem as SkillSystem, rating,
+      ...(rated ? { skillSystem: skillSystem as SkillSystem, rating } : { skillSystem: existing?.skillSystem ?? 'NTRP', rating: existing?.rating ?? 0 }),
       // Only what was picked (here or before): one never picked is left out, not saved as a guess.
       ...(fitnessLevel ? { fitnessLevel } : {}),
       ...(playStyle ? { playStyle } : {}),
@@ -566,14 +683,14 @@ function OnboardingSteps() {
       constraints: existing?.constraints ?? [],
       tournaments,
     };
-  }, [skillSystem, rating, playStyle, handedness, backhand, fitnessLevel, surface, sessionsPerWeek, yearsPlaying, startedYear, goalOne, tournamentName, tournamentDays, location, existing, savedTournament]);
+  }, [skillSystem, rating, rated, playStyle, handedness, backhand, fitnessLevel, surface, sessionsPerWeek, yearsPlaying, startedYear, goalOne, tournamentName, tournamentDays, location, existing, savedTournament]);
 
   const finish = () => {
     if (leaving.current || settling() || askToJoin()) return;
     leaving.current = true;
     haptics.commit();
     if (currentUser && (name.trim() !== currentUser.name || location.trim() !== currentUser.location)) {
-      actions.updateIdentity({ name: name.trim() || currentUser.name, bio: currentUser.bio, location: location.trim(), cityAt: location.trim() ? cityAt : null });
+      actions.updateIdentity({ name: looksEmpty(name) ? currentUser.name : name.trim(), bio: currentUser.bio, location: location.trim(), cityAt: !location.trim() ? null : cityAt ?? (location.trim() === currentUser.location ? currentUser.cityAt ?? null : null) });
     }
     if (editing) {
       // Changing answers later: keep when you first joined, leave the setup reminders alone, and go back.
@@ -591,6 +708,7 @@ function OnboardingSteps() {
     }
     if (step === FOUND_VIA_STEP) sendFoundVia();
     actions.completeOnboarding(profile, proofSent);
+    forgetSetupKept();
     if (currentUserId) void writeSkipped(currentUserId, [...skipped.current]);
     // Came here from the profile's "finish setting up"? Back down to the profile underneath (never a second copy of the tabs on top), not to where the app opens.
     // A new player with nothing posted yet goes on to their first move; anyone
@@ -602,6 +720,8 @@ function OnboardingSteps() {
     // The photo page first (Dec 22, owner: "push for pfp"), then Log your tennis automatically, which steps on to
     // the first-move page itself. The photo page steps straight past itself for anyone who already has a photo.
     else router.replace('/photo');
+    // The next page has its own button right where Continue was: a double tap's second is let go.
+    catchSecondTap();
   };
 
   // Skip moves on along this page's own steps, the same as Continue. The
@@ -635,31 +755,42 @@ function OnboardingSteps() {
     moving.current = true;
     try {
       if (BEATS[beat] === 'about' && asksInviter && !(await claimCode())) return;
+      // Back was tapped while the friend's username was looked up: it stays where that led, instead of jumping on a few
+      // seconds later (sweep Dec 30).
+      if (beatNow.current !== beat) return;
       haptics.tap();
+      cameBack.current = false;
       setBeat(beat + 1);
       moveTo(BEATS[beat + 1] === 'game' ? 1 : 0);
     } finally {
       moving.current = false;
     }
   };
-  const beatBack = () => { setBeat(beat - 1); setStep(0); };
+  const cameBack = useRef(false);
+  // (Continue on the page it leads to works at once, whatever the one left behind still waits for.)
+  const beatBack = () => { if (beat === 1) cameToCourtAt.current = Date.now(); cameBack.current = true; moving.current = false; setClaiming(false); setBeat(beat - 1); setStep(0); };
   const back = () => setStep(order[position - 1] ?? step - 1);
   // Android's Back goes back a step, as the Back button on the page does. At
   // sign-up this is the only page, so before, it left the app and lost the steps.
-  useAndroidBack(() => { if (onePage) { if (!beat) return false; beatBack(); return true; } if (firstHere) return false; back(); return true; });
+  const stepBack = () => { if (onePage) { if (beat) beatBack(); else if (canReturnToWho) returnToWho(); else return false; return true; } if (firstHere) return false; back(); return true; };
+  useAndroidBack(stepBack);
+  // The website's Back does the same while joining (changing saved answers, it closes the page as before). Your level is two
+  // questions on one page, with a way back of its own, as it has for Android's.
+  const levelBack = useRef<(() => void) | null>(null);
+  useBrowserBack(() => { if (onePage && BEATS[beat] === 'level' && levelBack.current) { levelBack.current(); return true; } return stepBack(); }, setupRun);
   // Setup for joining, open for an account the server says is set up already (owner, Oct 20: "It's
   // making me reinput everything and my account basically got reset"): it leaves for the start page,
   // in place of this one, and the form is never shown, so its blank boxes can never be saved over
   // the real profile. Changing your answers (Game details, the coach, the profile's card) is not joining.
   const joiningHere = !editing && !forCoach && params.from !== 'profile';
   const setUpAlready = joiningHere && isSupabaseConfigured && remoteLoaded && onboardingComplete && !leaving.current;
-  useEffect(() => { if (setUpAlready) replaceWithStart(); }, [setUpAlready]);
+  useEffect(() => { if (setUpAlready) { forgetSetupKept(); replaceWithStart(); } }, [setUpAlready]);
 
   const last = position === order.length - 1;
-  const canContinue = step === 0 ? (ratingOnly ? ratingValid && proofHolds : name.trim().length > 0 && ratingValid && proofHolds && yearValid && !claiming) : true;
+  const canContinue = step === 0 ? (ratingOnly ? ratingValid && proofHolds : !looksEmpty(name) && ratingValid && proofHolds && yearValid && !claiming) : true;
   // Everything else is in and only the rating is still empty: Continue stays greyed, but a tap
   // on it opens "Not sure?" (the levels in plain words) rather than doing nothing.
-  const ratingMissing = step === 0 && !canContinue && !ratingText.trim() && (ratingOnly || (name.trim().length > 0 && !claiming));
+  const ratingMissing = step === 0 && !canContinue && !ratingText.trim() && (ratingOnly || (!looksEmpty(name) && !claiming));
   const askLevel = () => { haptics.tap(); setLevelsOpen(true); };
 
   // One quiet row of chips under a hairline, marked optional; one tap picks, a second tap clears.
@@ -673,9 +804,9 @@ function OnboardingSteps() {
         {FOUND_VIA.map((o) => {
           const on = foundVia === o.value;
           return (
-            <Pressable key={o.value} accessibilityRole="radio" accessibilityState={{ selected: on, checked: on }} accessibilityLabel={o.label} onPress={() => pickFoundVia(o.value)} style={[styles.chip, on && styles.chipOn]}>
+            <Press key={o.value} accessibilityRole="radio" accessibilityState={{ selected: on, checked: on }} accessibilityLabel={o.label} onPress={() => pickFoundVia(o.value)} style={[styles.chip, on && styles.chipOn]}>
               <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.chipText, on && { color: colors.brandInk }]}>{o.label}</Text>
-            </Pressable>
+            </Press>
           );
         })}
       </View>
@@ -696,9 +827,9 @@ function OnboardingSteps() {
         {FOUND_VIA.map((o) => {
           const on = foundVia === o.value;
           return (
-            <Pressable key={o.value} accessibilityRole="radio" accessibilityState={{ selected: on, checked: on }} accessibilityLabel={o.label} onPress={() => pickFoundVia(o.value)} style={[styles.v2Chip, styles.v2GridChip, on && styles.v2ChipOn]}>
+            <Press key={o.value} accessibilityRole="radio" accessibilityState={{ selected: on, checked: on }} accessibilityLabel={o.label} onPress={() => pickFoundVia(o.value)} style={[styles.v2Chip, styles.v2GridChip, on && styles.v2ChipOn]}>
               <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.v2ChipText, styles.v2GridText, on && { color: colors.brandInk }]}>{o.label}</Text>
-            </Pressable>
+            </Press>
           );
         })}
       </View>
@@ -769,9 +900,9 @@ function OnboardingSteps() {
       </View>
       <View style={styles.v2NoteRow}>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.v2Note, { flex: 1 }]}>{ratingValid ? band.label : ratingText.trim() ? `Enter ${scale.min.toFixed(1)}–${scale.max.toFixed(1)}` : ''}</Text>
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: levelsOpen }} accessibilityLabel="Not sure of your rating? Pick your level" hitSlop={NOT_SURE_SLOP} style={NOT_SURE_HIT} onPress={() => { haptics.tap(); setLevelsOpen((o) => !o); }}>
+        <Press reach={false} accessibilityRole="button" accessibilityState={{ expanded: levelsOpen }} accessibilityLabel="Not sure of your rating? Pick your level" hitSlop={NOT_SURE_SLOP} style={NOT_SURE_HIT} onPress={() => { haptics.tap(); setLevelsOpen((o) => !o); }}>
           <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2NotSure}>{levelsOpen ? 'Close' : 'Not sure?'}</Text>
-        </Pressable>
+        </Press>
       </View>
       {/* Dec 22 polish: a shut Collapse still takes the section's 8pt gap, so the two shut ones under "Not sure?"
           left 16pt of air nobody could see the reason for (Years playing sat further down than Rating sat under
@@ -802,9 +933,9 @@ function OnboardingSteps() {
         <View style={styles.v2YearBox}>
           <Field accessibilityLabel="How many years have you played?" placeholder="e.g. 5" value={yearsText} onChangeText={typeYears} keyboardType="number-pad" selectTextOnFocus />
         </View>
-        <Pressable accessibilityRole="button" accessibilityState={{ selected: underOne }} accessibilityLabel="Less than 1 year" onPress={pickUnderOne} style={[styles.v2Chip, underOne && styles.v2ChipOn]}>
+        <Press accessibilityRole="button" accessibilityState={{ selected: underOne }} accessibilityLabel="Less than 1 year" onPress={pickUnderOne} style={[styles.v2Chip, underOne && styles.v2ChipOn]}>
           <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.v2ChipText, underOne && { color: colors.brandInk }]}>Less than 1</Text>
-        </Pressable>
+        </Press>
       </View>
       {yearNoteV2 ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2Note} accessibilityLiveRegion="polite">{yearNoteV2}</Text> : null}
     </View>
@@ -825,9 +956,9 @@ function OnboardingSteps() {
       ) : asksInviter && inviter?.canSet ? (
         <View style={styles.v2Section}>
           {inviteShown ? null : (
-            <Pressable accessibilityRole="button" accessibilityLabel="Invited by someone?" hitSlop={8} onPress={() => { haptics.tap(); setInviteOpen(true); }} style={[styles.v2InviteLink, INVITE_HIT]}>
+            <Press reach={false} accessibilityRole="button" accessibilityLabel="Invited by someone?" hitSlop={8} onPress={() => { haptics.tap(); setInviteOpen(true); }} style={[styles.v2InviteLink, INVITE_HIT]}>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2QuietLink}>Invited by someone?</Text>
-            </Pressable>
+            </Press>
           )}
           <Collapse open={inviteShown}>
             <Field
@@ -909,11 +1040,16 @@ function OnboardingSteps() {
   if (setUpAlready) return <View style={[styles.root, styles.waiting]}><CourtSpinner size={28} /></View>;
   const invitedBy = asksWhoFirst ? (
     <InvitedBy
+      // Naming someone lets them skip the two invites at the end (features/three). Said as a plus here, not as a rule, so
+      // nobody who came on their own is put off this early.
+      lead={threeAsks(currentUser) ? 'Add their code or @username. It lets you skip a step later.' : undefined}
       initial={prefilled}
       search={actions.searchInviteCodes}
       preview={actions.previewInviteCode}
-      claim={actions.claimInviteCode}
-      onDone={(claimed) => {
+      claim={(code) => actions.claimInviteCode(code, true)}
+      onDone={(claimed, late) => {
+        // A second tap lands on the court coming in: its Continue waits for the move, as after any page.
+        movedAt.current = Date.now();
         setWhoAnswered(true);
         if (claimed) {
           setInviter({ id: claimed.id, handle: claimed.handle, canSet: false });
@@ -924,6 +1060,8 @@ function OnboardingSteps() {
           // "No one invited me": nothing is saved for them on Continue either.
           setInviteCode('');
           setPrefilled(null);
+          // Too late to save one, or one is saved already: nothing to come back for.
+          if (late) setWhoClosed(true);
         }
       }}
     />
@@ -933,18 +1071,18 @@ function OnboardingSteps() {
     const near = cardTown.split(',')[0].trim();
     // By the name just given, on a line of its own from the page after it (left out where it would crowd the map: a very long one, the smallest phones).
     const first = name.trim().split(/\s+/)[0] ?? '';
-    const hi = first && first.length <= 14 && windowWidth >= 350 ? `Hi ${first}.\n` : '';
+    const hi = first && first.length <= (windowWidth >= 375 ? 11 : 8) && windowWidth >= 350 ? `Welcome, ${first}.` : '';
     const words = [
       { title: 'Pick your court', lead: 'The surface you play on most.' },
       { title: 'What’s your name?', lead: teen ? 'Your friends find you by it.' : 'It’s how other players know you.' },
       // The town on a map, with its courts, as it is asked for (Dec 25, owner: "push the city more in the sign up to show the map").
-      { title: `${hi}Where do you play?`, lead: !near ? 'See the courts and players near you.' : townCourts?.length ? `${townCourts.length === 1 ? '1 place' : `${townCourts.length} places`} to play around ${near}.` : `Your map opens on ${near}.` },
-      { title: 'What’s your level?', lead: teen ? 'Your friends see it on your profile.' : 'We match you with players around it.' },
+      { title: 'Where do you play?', lead: !near ? townMapUp ? 'Search your town, or tap a dot.' : 'Search your town.' : townCourts?.length ? `${townCourts.length === 1 ? '1 place' : `${townCourts.length} places`} to play around ${near}.` : mapTown || townPending ? `Your map opens on ${near}.` : 'We couldn’t find that town. Check the spelling.' },
+      { title: 'What’s your level?', lead: '' },
       { title: 'How do you play?', lead: 'All optional. It shows on your profile.' },
     ][beat];
     const page = BEATS[beat];
     const noTown = page === 'town' && !location.trim();
-    const ready = page === 'about' ? name.trim().length > 0 && !claiming : page === 'town' ? !noTown : page === 'level' ? ratingValid && proofHolds : yearValid;
+    const ready = page === 'about' ? !looksEmpty(name) && !claiming : page === 'town' ? !noTown : true;
     const nameAnswer = (
       <View style={styles.askGroups}>
         <AskInput accessibilityLabel="Name" placeholder="Your name" value={name} onChangeText={setName} autoCapitalize="words" autoCorrect={false} autoComplete="name" maxLength={60} returnKeyType="next" onSubmitEditing={() => { if (ready) void beatOn(); }} />
@@ -960,33 +1098,14 @@ function OnboardingSteps() {
         {invitedBlock}
       </View>
     );
-    const levelAnswer = (
-      <View>
-        <View style={styles.askScale}>
-          <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.v2Note}>Pick the one that sounds like you</Text>
-          <AskWords<'NTRP' | 'UTR'> label="Rating system" value={skillSystem} onChange={changeSystem} options={[{ value: 'NTRP', label: 'NTRP' }, { value: 'UTR', label: 'UTR' }]} />
-        </View>
-        <LevelList levels={levels} value={ratingValid ? rating : null} system={skillSystem} onChange={pickLevel} />
-        <AskRow label={`Your exact ${skillSystem}`}>
-          <TextInput accessibilityLabel="Rating" value={ratingText} onChangeText={typeRating} placeholder="Type it" placeholderTextColor={colors.textMuted} keyboardType="decimal-pad" selectTextOnFocus maxLength={5} maxFontSizeMultiplier={TextScale.CARD} selectionColor={colors.brand} style={[styles.askNumber, ratingText.trim() !== '' && !ratingValid && styles.askWrong]} />
-        </AskRow>
-        {ratingText.trim() && !ratingValid ? <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityLiveRegion="polite" style={styles.askProblem}>{`Enter ${scale.min.toFixed(1)}–${scale.max.toFixed(1)}`}</Text> : null}
-        <Collapse open={proofShown}>
-          <View style={styles.askProof}>
-            <RatingProofField value={proofLink} onChangeText={setProofLink} claim={existing?.ratingClaim} />
-          </View>
-        </Collapse>
-      </View>
-    );
+    const system = skillSystem === 'UTR' ? 'UTR' as const : 'NTRP' as const;
+    const giveRating = (v: number) => { setRating(v); setRatingText(v.toFixed(1)); };
+    // The range the exact year saved before is in: that year stays.
+    const giveYears = (v: number) => { setYearsText(savedYears !== undefined && yearsRangeOf(savedYears) === v ? String(savedYears) : ''); setYearsRange(v); };
     const gameAnswer = (
       <View>
         <AskRow first label="Hand"><AskWords<Handedness> label="Hand" value={handedness} onChange={pick(setHandedness)} options={[{ value: 'right', label: 'Right' }, { value: 'left', label: 'Left' }]} /></AskRow>
         <AskRow label="Backhand"><AskWords<Backhand> label="Backhand" value={backhand} onChange={pick(setBackhand)} options={[{ value: 'two-handed', label: 'Two hands' }, { value: 'one-handed', label: 'One' }]} /></AskRow>
-        <AskRow label="Years playing">
-          <AskWords<'0'> label="Years playing" value={underOne ? '0' : undefined} onChange={pickUnderOne} options={[{ value: '0', label: 'Under 1' }]} />
-          <TextInput accessibilityLabel="How many years have you played?" value={underOne ? '' : yearsText} onChangeText={typeYears} placeholder="Add" placeholderTextColor={colors.textMuted} keyboardType="number-pad" selectTextOnFocus maxFontSizeMultiplier={TextScale.CARD} selectionColor={colors.brand} style={[styles.askNumber, styles.askYears, !yearValid && styles.askWrong]} />
-        </AskRow>
-        {!yearValid ? <Text maxFontSizeMultiplier={TextScale.CARD} accessibilityLiveRegion="polite" style={styles.askProblem}>{yearNote}</Text> : null}
         <Pressable accessibilityRole="button" accessibilityState={{ expanded: styleOpen }} accessibilityLabel={`Style of play, ${styleNow ? styleNow.label : 'not set'}`} onPress={() => setStyleOpen((o) => !o)} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}>
           <AskRow label="Style">
             <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.askLabel, styleNow ? styles.askPicked : styles.askQuiet]} numberOfLines={1}>{styleNow ? styleNow.label : 'Choose'}</Text>
@@ -1005,6 +1124,7 @@ function OnboardingSteps() {
               {p.value === playStyle ? <Ionicons name="checkmark" size={20} color={colors.brand} /> : null}
             </Pressable>
           ))}
+          <View style={styles.askStylesEnd} />
         </Collapse>
         {asksFoundVia ? (
           <View style={styles.askFound} accessibilityRole="radiogroup" accessibilityLabel="How did you find CourtSide? Optional">
@@ -1026,32 +1146,43 @@ function OnboardingSteps() {
         ) : null}
       </View>
     );
-    if (page === 'court') {
-      return (
-        <View style={styles.root}>
-          <CourtPick count={setupCount} title={words.title} lead={words.lead} options={SURFACES} value={surface} onChange={pick(setSurface)} onContinue={() => void beatOn()} />
-          {invitedBy}
-        </View>
-      );
-    }
-    return (
-      <View style={styles.root}>
-        {/* Where a phone draws the town page's map pictures: first, so the page covers it. */}
-        {page === 'town' ? <CourtMapSnapshots /> : null}
+    // Hard is picked from the start, as the picture behind shows it (Dec 28, owner: "it starts on hard even though it’s not
+    // selected"); Continue is what saves it.
+    const courtNow = surface ?? existing?.preferredSurface ?? 'hard';
+    const over = page === 'court' ? (
+      <CourtPick count={setupCount} title={words.title} lead={words.lead} options={SURFACES} value={courtNow} onChange={pick(setSurface)} onContinue={() => { if (!surface) setSurface(courtNow); void beatOn(); }} onBack={canReturnToWho ? returnToWho : undefined} />
+    ) : page === 'level' ? (
+      <TapPick
+        count={setupCount}
+        title={words.title}
+        startAt={cameBack.current ? 'years' : 'level'}
+        system={system}
+        rating={rating}
+        picked={ratingValid}
+        years={yearsPlaying === undefined ? undefined : yearsRangeOf(yearsPlaying)}
+        note={proofShown ? proofLater(skillSystem) : undefined}
+        onSystem={changeSystem}
+        onRating={giveRating}
+        onYears={giveYears}
+        onBack={beatBack}
+        backRef={levelBack}
+        onDone={() => void beatOn()}
+      />
+    ) : null;
+    const plain = over ? null : (
+      <>
         <AskPage
           count={setupCount}
           step={page}
+          hello={page === 'town' && hi ? hi : undefined}
           title={words.title}
           lead={words.lead}
           onBack={beat > 0 ? beatBack : undefined}
-          bleed={page === 'town' ? (
-            <View style={styles.askMap} onLayout={(e) => { const h = Math.round(e.nativeEvent.layout.height); setMapTall((was) => (h > was ? h + MAP_SPARE : was)); }}>
-              {mapTall > 0 ? <TownMap height={mapTall} at={mapTown} courts={townCourts} /> : null}
-            </View>
-          ) : undefined}
+          behind={page === 'town' ? (top, foot) => <TownMap top={top} foot={foot} at={mapTown} courts={townCourts} picker={townPicker} onReady={() => setTownMapUp(true)} /> : undefined}
+          bleed={page === 'town' ? <TownTaps picker={townPicker} asks={!location.trim()} onPick={changeTown} /> : undefined}
           foot={(under) => (
             <SetupFooter
-              edge={under || page === 'town'}
+              edge={under && page !== 'town'}
               primary={{ label: page === 'game' && (!setupCount || setupCount.index === setupCount.total - 1) ? 'Finish' : 'Continue', disabled: !ready, loading: claiming, onPress: () => void beatOn() }}
               // Asked for, never required: with no town yet the way past it is its own words, and Continue waits for one.
               link={noTown ? { label: 'Skip for now', onPress: () => void beatOn() } : undefined}
@@ -1060,10 +1191,16 @@ function OnboardingSteps() {
         >
           {page === 'about' ? nameAnswer
             : page === 'town' ? <LocationField big value={location} onChange={changeTown} onSettle={() => setCardTown(typedTown.current)} />
-            : page === 'level' ? levelAnswer
             : gameAnswer}
         </AskPage>
-        {invitedBy}
+      </>
+    );
+    // "Who invited you?" is a page over the court like the rest, so it moves off to show the court under it (Dec 28, owner:
+    // "The transition from that screen to this is not smooth"; it was laid on top, and gone in one frame).
+    // The court waits only where that question may still turn up: not once it is answered, nor for someone signed out.
+    return (
+      <View style={styles.root}>
+        <CourtStage surface={courtNow} surfaces={page === 'court' ? SURFACES.map((o) => o.value) : [courtNow]} over={over} page={invitedBy ?? plain} at={invitedBy ? -1 : beat} wait={!inviterKnown && !whoAnswered && !isGuest} returned={whoReturned} />
       </View>
     );
   }
@@ -1073,17 +1210,18 @@ function OnboardingSteps() {
       {/* Setup's faint court wash (round 2), drawn once behind the whole page: it stays still while the steps move over it. */}
       {setupRun && ONBOARDING_V2 ? <Wash height={setupLook.wash.height} strength={setupLook.wash.strength} /> : null}
       <View style={[styles.head, v2 && styles.v2Narrow]}>
-        {setupRun ? <View style={v2 ? styles.v2Progress : styles.progress}><SetupProgress count={setupCount} /></View> : ratingOnly ? null : (
+        {setupRun ? <View style={v2 ? styles.v2Progress : styles.progress}><SetupProgress count={setupCount} /></View> : ratingOnly || tournamentOnly ? null : (
           <View style={styles.track}>
             <Animated.View style={[styles.fill, { transform: [{ scaleX: progress }] }]} />
           </View>
         )}
         <View style={styles.headRow}>
-          <Reanimated.Text key={ratingOnly ? 'rating' : STEPS[step].title} entering={stepIn} exiting={STEP_OUT} maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>{ratingOnly ? 'Your rating' : STEPS[step].title}</Reanimated.Text>
-          {ratingOnly || setupRun ? null : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.stepLabel}>{position + 1} / {order.length}</Text>}
+          <Reanimated.Text key={ratingOnly ? 'rating' : tournamentOnly ? 'tournament' : STEPS[step].title} entering={stepIn} exiting={STEP_OUT} maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>{ratingOnly ? 'Your rating' : tournamentOnly ? 'Next tournament' : STEPS[step].title}</Reanimated.Text>
+          {ratingOnly || tournamentOnly || setupRun ? null : <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.stepLabel}>{position + 1} / {order.length}</Text>}
         </View>
         {v2 && v2Leads[step] ? <Reanimated.Text key={v2Leads[step]} entering={stepIn} exiting={STEP_OUT} maxFontSizeMultiplier={TextScale.CARD} style={styles.v2Lead}>{v2Leads[step]}</Reanimated.Text>
           : ratingOnly ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>NTRP or UTR, whichever you know. It shows on your profile.</Text>
+          : tournamentOnly ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>Your training plan builds up to it.</Text>
           : STEPS[step].lead ? <Reanimated.Text key={STEPS[step].lead} entering={stepIn} exiting={STEP_OUT} maxFontSizeMultiplier={TextScale.CARD} style={styles.lead}>{STEPS[step].lead}</Reanimated.Text> : null}
       </View>
 
@@ -1145,9 +1283,9 @@ function OnboardingSteps() {
               </View>
               <View style={styles.noteRow}>
                 <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.note, { flex: 1 }]}>{ratingValid ? band.label : ratingText.trim() ? `Enter ${scale.min.toFixed(1)}–${scale.max.toFixed(1)}` : 'Add your rating to continue.'}</Text>
-                <Pressable accessibilityRole="button" accessibilityState={{ expanded: levelsOpen }} accessibilityLabel="Not sure of your rating? Pick your level" hitSlop={OLD_NOT_SURE_SLOP} style={OLD_NOT_SURE_HIT} onPress={() => { haptics.tap(); setLevelsOpen((o) => !o); }}>
+                <Press reach={false} accessibilityRole="button" accessibilityState={{ expanded: levelsOpen }} accessibilityLabel="Not sure of your rating? Pick your level" hitSlop={OLD_NOT_SURE_SLOP} style={OLD_NOT_SURE_HIT} onPress={() => { haptics.tap(); setLevelsOpen((o) => !o); }}>
                   <Text style={styles.notSure}>{levelsOpen ? 'Close' : 'Not sure?'}</Text>
-                </Pressable>
+                </Press>
               </View>
               {/* Dec 22 polish: the two shut folds took the step's 16pt gap each (32pt of empty page between "Not sure?" and
                   the years). Held together with the gap taken back, each carries its own 16 inside: open, as before. */}
@@ -1182,9 +1320,9 @@ function OnboardingSteps() {
                       selectTextOnFocus
                     />
                   </View>
-                  <Pressable accessibilityRole="button" accessibilityState={{ selected: underOne }} accessibilityLabel="Less than 1 year" onPress={pickUnderOne} style={[styles.chip, underOne && styles.chipOn]}>
+                  <Press accessibilityRole="button" accessibilityState={{ selected: underOne }} accessibilityLabel="Less than 1 year" onPress={pickUnderOne} style={[styles.chip, underOne && styles.chipOn]}>
                     <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.chipText, underOne && { color: colors.brandInk }]}>Less than 1</Text>
-                  </Pressable>
+                  </Press>
                 </View>
               </Group>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.note} accessibilityLiveRegion="polite">{yearNote}</Text>
@@ -1217,7 +1355,7 @@ function OnboardingSteps() {
             <>
               <Group label="Style of play">
                 <View style={styles.list}>
-                  <Pressable accessibilityRole="button" accessibilityState={{ expanded: styleOpen }} accessibilityLabel="Style of play" onPress={() => setStyleOpen((o) => !o)} style={styles.dropdown}>
+                  <Press accessibilityRole="button" accessibilityState={{ expanded: styleOpen }} accessibilityLabel="Style of play" onPress={() => setStyleOpen((o) => !o)} style={styles.dropdown}>
                     <View style={{ flex: 1 }}>
                       {styleNow ? (
                         <>
@@ -1230,7 +1368,7 @@ function OnboardingSteps() {
                     <Animated.View style={{ transform: [{ rotate: chevronTurn.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '180deg'] }) }] }}>
                       <Ionicons name="chevron-down" size={16} color={colors.textMuted} />
                     </Animated.View>
-                  </Pressable>
+                  </Press>
                   {/* The other styles ease open underneath rather than popping in. */}
                   <Collapse open={styleOpen}>
                     {PLAY_STYLES.filter((p) => p.value !== playStyle).map((p) => (
@@ -1280,9 +1418,9 @@ function OnboardingSteps() {
                 {GOAL_IDEAS.map((idea) => {
                   const on = goalOne === idea;
                   return (
-                    <Pressable key={idea} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => { haptics.tap(); setGoalOne(on ? '' : idea); }} style={[styles.chip, on && styles.chipOn]}>
+                    <Press key={idea} accessibilityRole="button" accessibilityState={{ selected: on }} onPress={() => { haptics.tap(); setGoalOne(on ? '' : idea); }} style={[styles.chip, on && styles.chipOn]}>
                       <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.chipText, on && { color: colors.brandInk }]}>{idea}</Text>
-                    </Pressable>
+                    </Press>
                   );
                 })}
               </View>
@@ -1291,7 +1429,7 @@ function OnboardingSteps() {
 
           {step === 4 ? (
             <>
-              <Field label="Next tournament" value={tournamentName} onChangeText={setTournamentName} />
+              <Field label={tournamentOnly ? 'Name' : 'Next tournament'} value={tournamentName} onChangeText={setTournamentName} />
               <Group label="Starts in">
                 {/* The smaller words: the calm look's own cut "2 months" short in a phone's browser. */}
                 <SegmentedControl<string> calm small
@@ -1324,7 +1462,7 @@ function OnboardingSteps() {
                 {[
                   ['Name', name.trim() || currentUser?.name || ''],
                   ['From', location.trim() || '—'],
-                  ['Rating', `${skillSystem} ${rating.toFixed(1)} · ${band.label}`],
+                  ['Rating', rated ? `${skillSystem} ${rating.toFixed(1)} · ${band.label}` : 'Not set'],
                   ['Experience', playing ? yearsWords(playing) : 'Not set'],
                   // Style, hand, court and fitness only as picked: one never picked says so, as Experience and Goal do.
                   ['Style', styleNow?.label ?? 'Not set'],
@@ -1360,22 +1498,24 @@ function OnboardingSteps() {
         />
       ) : (
       <View style={[styles.footer, { paddingBottom: space.footer }]}>
-        {!firstHere ? <Button label="Back" variant="ghost" onPress={back} />
-          : editing ? <Button label="Cancel" variant="ghost" onPress={() => goBack(ratingOnly ? '/edit-profile' : '/profile-details')} /> : <View />}
+        <View style={styles.footerLeft}>
+          {!firstHere ? <Button label="Back" variant="ghost" onPress={back} />
+            : editing ? <Button label="Cancel" variant="ghost" onPress={() => goBack(ratingOnly ? '/edit-profile' : '/profile-details')} /> : null}
+        </View>
         <View style={styles.footerRight}>
           {editing ? (
             <>
               {!last ? (
-                <Pressable accessibilityRole="button" accessibilityLabel="Next step" onPress={() => void next()} style={styles.skip}>
+                <Press accessibilityRole="button" accessibilityLabel="Next step" onPress={() => void next()} style={styles.skip}>
                   <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.skipText}>Next</Text>
-                </Pressable>
+                </Press>
               ) : null}
               <Button label="Save" disabled={!canContinue && !ratingMissing} dim={ratingMissing} onPress={ratingMissing ? askLevel : finish} />
             </>
           ) : STEPS[step].skip ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Skip this step" onPress={skipStep} style={styles.skip}>
+            <Press accessibilityRole="button" accessibilityLabel="Skip this step" onPress={skipStep} style={styles.skip}>
               <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.skipText}>Skip</Text>
-            </Pressable>
+            </Press>
           ) : null}
           {editing ? null : <Button label={last ? 'Finish' : 'Continue'} disabled={!canContinue && !ratingMissing} dim={ratingMissing} onPress={() => (ratingMissing ? askLevel() : last ? finish() : void next())} />}
         </View>
@@ -1415,9 +1555,9 @@ function Row({ label, detail, selected, first, onPress, check }: { label: string
         {detail ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.rowDetail}>{detail}</Text> : null}
       </View>
       {check ? (selected ? <Ionicons name="checkmark" size={20} color={colors.brand} /> : null) : (
-        <View style={[styles.radio, selected && styles.radioOn]}>
-          {selected ? <View style={styles.radioDot} /> : null}
-        </View>
+        <PickBox style={[styles.radio, selected && styles.radioOn]}>
+          <PickMark on={selected}><View style={styles.radioDot} /></PickMark>
+        </PickBox>
       )}
     </Pressable>
   );
@@ -1494,6 +1634,8 @@ const styleDefinitions = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
   },
+  // Words with no box: they start on the page's own left edge, not the button's padding in from it.
+  footerLeft: { marginLeft: -spacing.xl },
   footerRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   skip: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
   skipText: { ...typography.smallStrong, color: colors.textMuted },
@@ -1504,12 +1646,8 @@ const styleDefinitions = StyleSheet.create({
   askLabel: { ...typography.body, fontSize: 16, lineHeight: 22, color: colors.text },
   askPicked: { ...font('600'), color: colors.text },
   askQuiet: { color: colors.textMuted },
-  askScale: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', marginTop: -spacing.md },
-  askNumber: { ...font('500'), fontSize: 16, width: 72, height: 44, padding: 0, textAlign: 'right', color: colors.text, fontVariant: ['tabular-nums'], ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null) },
-  askYears: { width: 36, marginLeft: spacing.md },
-  askWrong: { color: colors.danger },
-  askProblem: { ...typography.small, color: colors.danger, textAlign: 'right', paddingBottom: spacing.sm },
-  askProof: { paddingTop: spacing.sm },
+  // The last style keeps clear of the hairline under the open list.
+  askStylesEnd: { height: spacing.sm },
   askStyle: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 56, paddingVertical: spacing.sm },
   askFound: { gap: spacing.md, paddingTop: spacing.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   askChips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
@@ -1518,7 +1656,6 @@ const styleDefinitions = StyleSheet.create({
   askChipText: { ...typography.body, lineHeight: 20, color: colors.textMuted },
   askFollow: { minHeight: 36, minWidth: 92, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', borderRadius: buttonShape.smallRadius, borderWidth: 1, borderColor: colors.borderStrong },
   askFollowText: { ...typography.smallStrong, fontSize: 14, color: colors.text },
-  askMap: { flex: 1, overflow: 'hidden' },
   // The sign-up redraw (ONBOARDING_V2), joining only.
   v2Narrow: { maxWidth: 460 },
   // The title 24pt under the bar (the head's own 4pt gap and this).

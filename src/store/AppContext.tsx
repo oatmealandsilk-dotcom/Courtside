@@ -58,7 +58,9 @@ import { canSetLength, statsWithLength, withLength } from '@/features/activity/s
 import { keptAvgHr, keptKcal } from '@/features/activity/manualStats';
 import { OPPONENT_MAX, REFUSALS, maxTagsFor, canTagKind, firstName, isActive, localRefusal, mirrorCopy, nameFor, patchWith, reconcileWith, refusalWords, roleOn, tagsOnSession, withEntry, withOnNewPost } from '@/features/activity/sessionTags';
 import { duration } from '@/lib/format';
-import { forgetReferrer, handleFromText, isTrackedCode, isWaitlistCode, peekReferrer } from '@/features/invite/referral';
+import { sayNobodyInvited } from '@/features/invite/nobodyInvited';
+import { forgetSetupKept } from '@/features/onboarding/setupKept';
+import { forgetReferrer, forgetTyped, handleFromText, isTrackedCode, isWaitlistCode, peekReferrer, peekTyped } from '@/features/invite/referral';
 import { cleanHitNote, youAreUp, type HitNoteSaved } from '@/features/players/hitNote';
 import { asHitMiles, endOfToday, isOpenToHit } from '@/features/players/openToHit';
 import { proofLinkKept, proofLinkOk, shownUnverified, withClaim } from '@/features/players/ratingProof';
@@ -1429,7 +1431,8 @@ interface AppActions extends CourtLifeActions, FeedGroupsActions, LiveSessionAct
   /** Who invited me (after any invite link has been claimed), or null offline / in the demo. */
   myInviter: () => Promise<MyInviter | null>;
   /** "Invited by?" at setup: the inviter's @handle. Set once, never changed. */
-  claimInviteCode: (code: string) => Promise<InviteCodeResult>;
+  /** `quiet`: the page says the follow itself. `as`: only while this account is the one signed in. */
+  claimInviteCode: (code: string, quiet?: boolean, as?: ID) => Promise<InviteCodeResult>;
   /** "Who invited you?": who a code would credit, before it is saved (migration 261). Null: no preview (an older server). */
   previewInviteCode: (code: string) => Promise<InvitePreview | null>;
   /** "Who invited you?": the players the letters could mean, to tap (migration 262). Null: no list (an older server). */
@@ -3670,7 +3673,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   keepCopyRef.current = keepCopy;
   /** The copy goes (logging out, the account deleted), and the next one is written whatever was kept before. */
   // (And setup's answers still waiting for the server, setupUnsaved: nothing of the account stays on the device.)
-  const dropCopy = useCallback((me: ID) => { copyKept.current = null; void clearSnapshot(me); void forgetSetupUnsaved(me); }, []);
+  const dropCopy = useCallback((me: ID) => { copyKept.current = null; void clearSnapshot(me); void forgetSetupUnsaved(me); forgetSetupKept(); void forgetTyped(); }, []);
 
   // The newest notification time the server itself gave (the open's load and
   // the catch-ups below), for catching up from. Never one this phone filed for
@@ -11253,6 +11256,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const me = stateRef.current.currentUserId;
     if (!live(me)) return;
     const run = (async () => {
+      // A friend's name this account typed in setup, with no answer yet: its own words, so before any link's.
+      const typed = await peekTyped(me!);
+      if (typed) {
+        const { error } = await claimInviteCode(typed, false, me!);
+        if (error === 'offline') return;
+        sayNobodyInvited(error, typed);
+      }
       const handle = await peekReferrer();
       if (!handle) return;
       // A friend's waitlist code (r=<code>, carried by the website's web-app
@@ -11288,13 +11298,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
     await referralClaim.current?.catch(() => undefined);
     return remote.myInviter().catch(() => null);
   }, []);
-  const claimInviteCode = useCallback(async (code: string): Promise<InviteCodeResult> => {
-    if (!live(stateRef.current.currentUserId)) return demoApi.demoInviteOpen() ? demoApi.demoClaimInvite(code) : { error: 'offline' };
+  const claimInviteCode = useCallback(async (code: string, quiet?: boolean, as?: ID): Promise<InviteCodeResult> => {
+    const me = stateRef.current.currentUserId;
+    if (as && as !== me) return { error: 'offline' };
+    if (!live(me)) return demoApi.demoInviteOpen() ? demoApi.demoClaimInvite(code) : { error: 'offline' };
     const r = await remote.claimInviteCode(code).catch((): InviteCodeResult => ({ error: 'offline' }));
+    // Answered, whatever it was: a name of theirs still kept for this (referral.ts) is done with.
+    if (r.error !== 'offline') void forgetTyped(me!);
+    // Somebody else is in by now: neither the follow nor the words are for them.
+    if (stateRef.current.currentUserId !== me) return { error: 'offline' };
     // A code counted on its own (referral.ts), typed rather than tapped: its sign-up counted too, once per account.
     const typed = handleFromText(code);
     if (r.ok && isTrackedCode(typed)) void remote.noteSignupSource(typed);
-    if (r.ok && r.followed) showInviterFollow(r.id, r.handle);
+    if (r.ok && r.followed) return { ...r, asked: showInviterFollow(r.id, r.handle, quiet) };
     return r;
   }, []);
   const previewInviteCode = useCallback(async (code: string): Promise<InvitePreview | null> => {
@@ -11343,17 +11359,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
   // You follow whoever invited you (or, if their account is private, ask
   // to); they are never made to follow you back without saying so.
-  const showInviterFollow = (who: ID, handle?: string) => {
+  const showInviterFollow = (who: ID, handle?: string, quiet?: boolean): boolean | undefined => {
     const me = stateRef.current.currentUserId;
     const them = stateRef.current.users.find((u) => u.id === who);
     if (them?.isPrivate) {
       setState((prev) => ({ ...prev, followRequests: prev.followRequests.some((r) => r.fromId === me && r.toId === who) ? prev.followRequests : [...prev.followRequests, { fromId: me!, toId: who, createdAt: new Date().toISOString() }] }));
       // By their real name, as everywhere (Dec 15); their @handle when that is all this phone knows.
-      showToast({ title: `Asked to follow ${shownName(them)}`, body: 'They invited you. Once they say yes, you will see their posts.', icon: 'people-outline', href: popUp.person(who) });
+      if (!quiet) showToast({ title: `Asked to follow ${shownName(them)}`, body: 'They invited you. Once they say yes, you will see their posts.', icon: 'people-outline', href: popUp.person(who) });
     } else {
       setState((prev) => ({ ...prev, followingIds: prev.followingIds.includes(who) ? prev.followingIds : [...prev.followingIds, who] }));
-      showToast({ title: them ? `You’re following ${shownName(them)}` : handle ? `You’re following @${handle}` : "You’re following who invited you", body: 'They invited you to CourtSide.', icon: 'people-outline', href: popUp.person(who) });
+      if (!quiet) showToast({ title: them ? `You’re following ${shownName(them)}` : handle ? `You’re following @${handle}` : "You’re following who invited you", body: 'They invited you to CourtSide.', icon: 'people-outline', href: popUp.person(who) });
     }
+    // (Not known yet whether they are private: neither is said.)
+    return them && !!them.isPrivate;
   };
   const followInviter = async () => {
     const me = stateRef.current.currentUserId;

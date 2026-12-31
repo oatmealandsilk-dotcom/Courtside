@@ -24,6 +24,11 @@ export const PROOF_LINE = { UTR: 10, NTRP: 4.5 } as const;
 /** The one plain line under the link box, everywhere it shows. */
 export const PROOF_NOTE = `Ratings above UTR ${PROOF_LINE.UTR} or NTRP ${PROOF_LINE.NTRP} need your UTR or USTA profile link. We’ll check it, then it shows on your profile.`;
 
+/** The same said in sign-up, which asks for no link: the Profile card (RatingProofCard) asks for it later. */
+export const proofLater = (system: string | undefined) => (system === 'UTR'
+  ? `Above ${PROOF_LINE.UTR}, it shows as “Not verified”. You can add your UTR link later, on your profile.`
+  : `Above ${PROOF_LINE.NTRP}, your profile won’t show the number yet. Add your USTA or UTR link there later to show it.`);
+
 /** The longest link kept (the server keeps no longer). */
 export const PROOF_LINK_MAX = 300;
 
@@ -148,6 +153,18 @@ export function withClaim(next: PlayerProfile, saved: PlayerProfile | undefined,
   // A high UTR is shown to everyone meanwhile, marked Not verified (250); another scale's is shown to nobody else.
   if (shownUnverified(profile.skillSystem, profile.rating)) return { ...profile, ratingClaim: claim, ratingCheck: true, ratingUnverified: true };
   return { ...profile, ratingClaim: claim, ...(profile.ratingApproved ? {} : { ratingCheck: true }) };
+}
+
+/**
+ * What the link box holds once the scale is changed: the link waiting with your rating goes with the scale it was sent for, so
+ * the other scale starts with an empty box, and coming back finds it again. One typed here stays as typed. (NTRP 5.5 with a
+ * usta.com link, changed to UTR 12, was checked by the USTA page, sweep Dec 30.)
+ */
+export function linkOnScale(typed: string, saved: Pick<PlayerProfile, 'skillSystem' | 'ratingClaim'> | undefined, next: string): string {
+  const waiting = saved?.ratingClaim?.status === 'pending' ? saved.ratingClaim.link ?? '' : '';
+  if (!waiting) return typed;
+  if (next === saved!.skillSystem) return typed.trim() ? typed : waiting;
+  return typed === waiting ? '' : typed;
 }
 
 /** An admin's decline note as one sentence (ends with one full stop, whatever was typed), then what to do next. */

@@ -1,3 +1,5 @@
+import { LinearGradient } from 'expo-linear-gradient';
+import { isAppleMobileBrowser } from '@/lib/browserDevice';
 import React from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
@@ -40,8 +42,10 @@ export function AskGlow({ strength = 1 }: { /** Times as strong: a page that is 
         <Rect x="0" y="0" width="100" height="100" fill={`url(#ask-peach-${id})`} />
         <Rect x="0" y="0" width="100" height="100" fill={`url(#ask-green-${id})`} />
       </Svg>
+      {/* An iPhone's browser has the plain page's colour behind its clock: the light starts from that, not at a line. */}
+      {isAppleMobileBrowser() ? <LinearGradient colors={[colors.bg, `${colors.bg}00`]} style={styles.start} /> : null}
     </View>
   );
 }
 
-const styles = StyleSheet.create({ top: { position: 'absolute', top: 0, left: 0, right: 0, height: HEIGHT } });
+const styles = StyleSheet.create({ top: { position: 'absolute', top: 0, left: 0, right: 0, height: HEIGHT }, start: { position: 'absolute', top: 0, left: 0, right: 0, height: 72 } });
