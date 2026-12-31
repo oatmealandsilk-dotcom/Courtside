@@ -6,6 +6,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
 import Animated, { Easing, FadeInDown, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
+import { CourtSpinner } from '@/components/CourtSpinner';
 import type { SurfacePreference } from '@/data/types';
 import type { SetupCount } from '@/features/onboarding/setupCount';
 import { barEdges } from '@/lib/barTint';
@@ -67,9 +68,9 @@ export function NamePage({ court, count, title, lead, value, onChange, ready, bu
   const keyboard = useKeyboardReveal();
   const screen = useWindowDimensions();
   const [size, setSize] = useState({ width: screen.width, height: screen.height });
-  // The picture keeps the page's full size while an Android keyboard makes the page shorter.
+  // The picture keeps the page's full size while an Android keyboard makes the page shorter; a computer's window has none.
   const full = useRef(size);
-  if (size.width !== full.current.width || size.height > full.current.height) full.current = size;
+  if (size.width !== full.current.width || size.height > full.current.height || (Platform.OS === 'web' && size.width > 900)) full.current = size;
   const { width, height } = full.current;
   const [rolling, setRolling] = useState(false);
   const went = useRef(false);
@@ -186,7 +187,7 @@ export function NamePage({ court, count, title, lead, value, onChange, ready, bu
             </ScrollView>
             <View style={[styles.foot, { paddingBottom: space.footer }]}>
               <Pressable accessibilityRole="button" accessibilityLabel="Continue" accessibilityState={{ disabled: !ready, busy }} disabled={!ready || busy} onPress={() => void go()} style={({ pressed }) => [styles.go, !ready && styles.goQuiet, (pressed || busy) && { opacity: PRESS_DIM }]}>
-                <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.goText, !ready && styles.goTextQuiet]}>Continue</Text>
+                {busy ? <CourtSpinner size={22} ink={DEEP} /> : <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.goText, !ready && styles.goTextQuiet]}>Continue</Text>}
               </Pressable>
             </View>
           </KeyboardAvoidingView>
