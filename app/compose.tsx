@@ -230,7 +230,7 @@ function Compose() {
   const { actions, posts, stories, currentUserId, currentUser, detectedCoords, lastSeen, locationEnabled, detectedActivities, sessions, sessionTags, users, hitRequests, blockedIds, feedGroups, feedGroupsOn, liveSession, manualStatsReady, autoLogSharing } = useApp();
 
   // The story rail opens this straight at the library with ?mode=story.
-  const params = useLocalSearchParams<{ /** 'hit': a new player's first page, where a hit comes first. */ first?: string; mode?: string; shot?: string; challenge?: string; courtId?: string; courtName?: string; lat?: string; lng?: string; activity?: string; session?: string; hit?: string; group?: string; trim?: string; live?: string; photo?: string; hand?: string; day?: string }>();
+  const params = useLocalSearchParams<{ mode?: string; shot?: string; challenge?: string; courtId?: string; courtName?: string; lat?: string; lng?: string; activity?: string; session?: string; hit?: string; group?: string; trim?: string; live?: string; photo?: string; hand?: string; day?: string }>();
   /*
    * From Finish on a live session (?live=1, Oct 7, owner: "This should
    * function exactly like how our current sessions are logged once you click
@@ -303,7 +303,6 @@ function Compose() {
   // Opened by a group's Post (g/[id]): the Create box offers only what goes to that group, a clip or a post (Dec 15
   // sweep loop, #8). Session and Thread open pages of their own that post to everyone, so they stay on the + button.
   const fromGroup = !!params.group;
-  const firstThing = params.first;
   // The session being posted, held from the moment it is known so a
   // refresh of your sessions in the meantime cannot change what is posted.
   const [opened, setOpened] = useState<SessionPick | undefined>(() => {
@@ -1714,28 +1713,19 @@ function Compose() {
   if (stage === 'choose') stageBack.current = () => { closeMenu(); return true; };
   // A choice (Dec 28, owner: "The create page could use a little bit of polishing on UI"): the same cards in the same order,
   // each with its icon in a round tile beside its words, one short line under the name, so all are the same height.
-  const later = firstThing === 'hit' && !entering && !fromGroup;
-  const choiceTile = (icon: React.ReactNode, on = false) => <View style={[styles.choiceTile, later && styles.choiceTileLater, on && styles.choiceTileOn]}>{icon}</View>;
-  const choiceWords = (label: string, note: string) => <View style={styles.choiceWords}><Text style={[styles.choiceLabel, later && styles.choiceLabelLater]}>{label}</Text>{later ? null : <Text style={styles.choiceNote}>{note}</Text>}</View>;
-  // From a new player's first page (features/dayOne): their next hit is what the + is for there, so it is the one button and
-  // the rest wait under it, smaller (owner, Dec 31: "when they click + they should be pushed to click the hits not posting").
-  const optionStyle = [styles.choiceOption, later && styles.choiceLater];
+  const choiceTile = (icon: React.ReactNode, on = false) => <View style={[styles.choiceTile, on && styles.choiceTileOn]}>{icon}</View>;
+  const choiceWords = (label: string, note: string) => <View style={styles.choiceWords}><Text style={styles.choiceLabel}>{label}</Text><Text style={styles.choiceNote}>{note}</Text></View>;
   if (stage === 'choose') return <View style={styles.choiceBackdrop}>
     <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, dimStyle]}><SheetBackdrop /></Reanimated.View>
     <Pressable accessibilityRole="button" accessibilityLabel="Close create menu" onPress={closeMenu} style={StyleSheet.absoluteFill}/>
     <Reanimated.View style={[styles.choiceSheet, { maxHeight: menuMaxH }, popStyle]}>
-      <View style={styles.choiceHeader}><Text style={styles.choiceTitle}>{entering ? challenge.title : later ? 'Set up your next hit' : 'Create'}</Text><Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={closeMenu} hitSlop={11} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}><Ionicons name="close" size={22} color={colors.textMuted}/></Pressable></View>
+      <View style={styles.choiceHeader}><Text style={styles.choiceTitle}>{entering ? challenge.title : 'Create'}</Text><Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={closeMenu} hitSlop={11} style={({ pressed }) => pressed && { opacity: PRESS_DIM }}><Ionicons name="close" size={22} color={colors.textMuted}/></Pressable></View>
       <ScrollView style={styles.choiceScroll} contentContainerStyle={styles.choiceList} bounces={false} showsVerticalScrollIndicator={false}>
       {/* Schedule a hit (Dec 28, owner: "The plus button should also have another thing which allows you to add a hit or
           schedule a hit"): the same sheet Community opens. Not from a group: its page has its own "Set up a hit". */}
-      {entering || fromGroup ? null : <Reanimated.View entering={arrive(0)}><Pressable accessibilityRole="button" accessibilityLabel="Schedule a hit" onPress={() => router.replace('/hit-request/new')} style={[styles.choiceOption, later && styles.choiceMain]}>
-        {later ? <>
-          <Ionicons name="calendar-outline" size={26} color={colors.bg} />
-          <View style={styles.choiceWords}><Text style={[styles.choiceLabel, styles.choiceMainWord]}>Schedule a hit</Text><Text style={[styles.choiceNote, styles.choiceMainNote]}>Pick a time and find a player.</Text></View>
-          <Ionicons name="arrow-forward" size={22} color={colors.bg} />
-        </> : <>{choiceTile(<Ionicons name="calendar-outline" size={CHOICE_ICON} color={colors.text}/>)}{choiceWords('Schedule a hit', 'Pick a time and find a player.')}</>}
+      {entering || fromGroup ? null : <Reanimated.View entering={arrive(0)}><Pressable accessibilityRole="button" accessibilityLabel="Schedule a hit" onPress={() => router.replace('/hit-request/new')} style={styles.choiceOption}>
+        {choiceTile(<Ionicons name="calendar-outline" size={CHOICE_ICON} color={colors.text}/>)}{choiceWords('Schedule a hit', 'Pick a time and find a player.')}
       </Pressable></Reanimated.View>}
-      {later ? <Reanimated.View entering={arrive(1)}><Text style={styles.choiceOr}>Or something else</Text></Reanimated.View> : null}
       {/* Session (Oct 6, owner chose "A": one card for both, so the menu stays five cards): a card like the
           others. Tapped, it opens the Session sheet (new-session.tsx; Oct 16, owner: "do a with week strip"):
           your week, Start a session, your tracker's sessions waiting to log, and Log one yourself. It took the
@@ -1745,7 +1735,7 @@ function Compose() {
         accessibilityRole="button"
         accessibilityLabel={!liveSession ? 'Session. Start one now, or log one you’ve played' : liveState(liveSession) === 'finished' ? 'Log your finished session' : 'Session in progress. Open it'}
         onPress={() => (!liveSession ? router.replace('/new-session') : liveState(liveSession) === 'finished' ? finishLive(liveSession, actions, { open: () => openLiveLog('replace') }) : router.replace('/live-session'))}
-        style={optionStyle}
+        style={styles.choiceOption}
       >
         {choiceTile(<Ionicons name={liveSession ? 'radio-button-on' : 'stopwatch-outline'} size={CHOICE_ICON} color={liveSession ? colors.open : colors.text}/>, !!liveSession)}
         {(() => {
@@ -1760,18 +1750,18 @@ function Compose() {
         {choiceTile(preparing === 'video' ? <PreparingRing size={CHOICE_ICON} done={prepDone} /> : <Ionicons name={entering ? 'trophy-outline' : 'videocam-outline'} size={CHOICE_ICON} color={entering ? colors.brand : colors.text}/>)}{choiceWords(entering ? 'Choose your clip' : 'Clip', preparing === 'video' ? 'Getting your video ready — shrinking it so it posts fast.' : entering ? `A video from your phone. #${challenge.tag} is already in the caption.` : 'Share a video from your device.')}
       </Pressable></Reanimated.View>}
       {/* Entering the challenge: the clip is the only way in, so nothing else is offered. */}
-      {entering ? null : <Reanimated.View entering={arrive(fromGroup ? 0 : 2)}><Pressable accessibilityRole="button" accessibilityLabel="Create a post" onPress={() => { setMode('post'); if (steps) setStage('form'); else void openDevice('all', true); }} style={optionStyle}>
+      {entering ? null : <Reanimated.View entering={arrive(fromGroup ? 0 : 2)}><Pressable accessibilityRole="button" accessibilityLabel="Create a post" onPress={() => { setMode('post'); if (steps) setStage('form'); else void openDevice('all', true); }} style={styles.choiceOption}>
         {choiceTile(preparing === 'all' ? <PreparingRing size={CHOICE_ICON} done={prepDone} /> : <Ionicons name="images-outline" size={CHOICE_ICON} color={colors.text}/>)}{choiceWords('Post', preparing === 'all' || preparing === 'video' ? 'Getting it ready…' : 'Share a photo or a video.')}
       </Pressable></Reanimated.View>}
       {pickError ? <Text style={styles.pickError}>{pickError}</Text> : null}
       {/* Order (Dec 28, owner: "Maybe orient the order better too"): plan it, play it, share it, talk about it — a hit, a
           session, a post, a thread, then an Instant. */}
       {/* From a group: no Thread or Instant either (they post to everyone; fromGroup above). */}
-      {entering || fromGroup ? null : <Reanimated.View entering={arrive(3)}><Pressable accessibilityRole="button" accessibilityLabel="Create a thread or question" onPress={() => router.replace('/ask')} style={optionStyle}>
+      {entering || fromGroup ? null : <Reanimated.View entering={arrive(3)}><Pressable accessibilityRole="button" accessibilityLabel="Create a thread or question" onPress={() => router.replace('/ask')} style={styles.choiceOption}>
         {choiceTile(<Ionicons name="chatbubbles-outline" size={CHOICE_ICON} color={colors.text}/>)}{choiceWords('Thread or question', 'Ask the community anything.')}
       </Pressable></Reanimated.View>}
       {/* Instants are held back until the server's flag:instants says so (features/stories/instantsSwitch, owner Oct 8): no card, and no gap where it was. */}
-      {entering || fromGroup || !flagsOn.instants ? null : <Reanimated.View entering={arrive(4)}><Pressable accessibilityRole="button" accessibilityLabel="Take an Instant" onPress={() => router.replace('/hit')} style={optionStyle}>
+      {entering || fromGroup || !flagsOn.instants ? null : <Reanimated.View entering={arrive(4)}><Pressable accessibilityRole="button" accessibilityLabel="Take an Instant" onPress={() => router.replace('/hit')} style={styles.choiceOption}>
         {choiceTile(<Ionicons name="camera-outline" size={CHOICE_ICON} color={colors.text}/>)}{choiceWords('Instant', 'A photo that stays up for a day.')}
       </Pressable></Reanimated.View>}
       </ScrollView>
@@ -2562,14 +2552,6 @@ const styleDefinitions = StyleSheet.create({
   // A sheet's title: medium, not bold (DESIGN.md, the Medium Top Rule).
   choiceTitle: { ...typography.title, color: colors.text },
   choiceOption: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 76, paddingVertical: 14, paddingHorizontal: 14, borderRadius: corner(16), backgroundColor: colors.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-  // The one thing to do, as the app's own main button.
-  choiceMain: { minHeight: 84, paddingHorizontal: 18, backgroundColor: colors.text, borderColor: colors.text },
-  choiceMainWord: { fontSize: 18, lineHeight: 23, color: colors.bg },
-  choiceMainNote: { color: colors.bg, opacity: 0.72 },
-  choiceOr: { ...typography.small, color: colors.textMuted, paddingHorizontal: 4, paddingTop: 10, paddingBottom: 2 },
-  choiceLater: { minHeight: 48, paddingVertical: 2, paddingHorizontal: 4, gap: 10, backgroundColor: 'transparent', borderWidth: 0 },
-  choiceTileLater: { width: 32, height: 32, backgroundColor: 'transparent' },
-  choiceLabelLater: { fontSize: 15, lineHeight: 20, ...font('500') },
   choiceTile: { width: 44, height: 44, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceAlt },
   choiceTileOn: { backgroundColor: colors.brandDim },
   choiceChallenge: { borderWidth: 1, borderColor: colors.brand },

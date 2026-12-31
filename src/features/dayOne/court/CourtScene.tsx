@@ -5,7 +5,6 @@ import { Image } from 'expo-image';
 import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import Svg, { Circle } from 'react-native-svg';
 
-import { Press } from '@/components/Press';
 import { Avatar } from '@/components/ui';
 import { Ball } from '@/components/tennis/court/Ball';
 import type { SurfacePreference, User } from '@/data/types';
@@ -35,7 +34,7 @@ const MOVE = Easing.inOut(Easing.cubic);
  * end stands empty, waiting for whoever your next hit is with. They fly there when asked, the ball is served to them, and
  * the rally starts once they are in. `foot`: where the panel over the court's near end begins.
  */
-export function CourtScene({ surface, width, top, foot, me, near, across, isIn, paused, onOpen, onAdd }: {
+export function CourtScene({ surface, width, top, foot, me, near, across, isIn, paused, onOpen }: {
   surface: SurfacePreference;
   width: number;
   top: number;
@@ -48,8 +47,6 @@ export function CourtScene({ surface, width, top, foot, me, near, across, isIn, 
   paused: boolean;
   /** The other end stands empty: the + may ask to be tapped. */
   onOpen: () => void;
-  /** The empty end, tapped: add someone. */
-  onAdd?: () => void;
 }) {
   const photo = OPEN_COURTS[surface] ?? OPEN_COURTS.hard;
   const at = useMemo(() => layOpenCourt(photo, width, top, foot), [photo, width, top, foot]);
@@ -155,21 +152,21 @@ export function CourtScene({ surface, width, top, foot, me, near, across, isIn, 
   const camera = useAnimatedStyle(() => ({ transform: [{ scale: zoom.value }] }));
 
   return (
-    <View style={[StyleSheet.absoluteFill, styles.stage]} pointerEvents="box-none">
-      <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { transformOrigin: `${width / 2}px ${at.net}px` }, camera]}>
+    <View style={[StyleSheet.absoluteFill, styles.stage]} pointerEvents="none">
+      <Animated.View style={[StyleSheet.absoluteFill, { transformOrigin: `${width / 2}px ${at.net}px` }, camera]}>
         <Image source={photo.source} style={[styles.photo, at.photo]} contentFit="fill" priority="high" accessible={false} />
+        <Slot at={spot('far', 0)} on={empty && !across} />
         {near?.map((n, i) => <Player key={n.user?.id ?? i} who={n} at={guest === i ? theirs : spot('far', 0)} on={guest === i && !across} />)}
         {across ? <Player key={`across-${across.user?.id ?? 'link'}`} who={across} at={theirs} on flyFrom={{ x: 42, y: foot + 90 }} ring={isIn ? 'full' : 'waiting'} said={landed} /> : null}
         <Player who={{ user: me, name: 'You', line: '' }} at={mine} on drop said={false} />
-        <Animated.View pointerEvents="none" style={[styles.ball, flying]}><Ball size={BALL} /></Animated.View>
-        <Slot at={spot('far', 0)} on={empty && !across} onAdd={onAdd} />
+        <Animated.View style={[styles.ball, flying]}><Ball size={BALL} /></Animated.View>
       </Animated.View>
     </View>
   );
 }
 
-/** The empty end: a dashed ring with a +, breathing, that adds someone (owner, Dec 31). What it does is said over it, where the players' names were. */
-function Slot({ at, on, onAdd }: { at: Spot; on: boolean; onAdd?: () => void }) {
+/** The empty end: a dashed ring, breathing. */
+function Slot({ at, on }: { at: Spot; on: boolean }) {
   const there = useSharedValue(0);
   const beat = useSharedValue(0);
   useEffect(() => { there.value = withTiming(on ? 1 : 0, { duration: 320, easing: EASE_OUT }); }, [on, there]);
@@ -179,21 +176,10 @@ function Slot({ at, on, onAdd }: { at: Spot; on: boolean; onAdd?: () => void }) 
     return () => cancelAnimation(beat);
   }, [on, beat]);
   const look = useAnimatedStyle(() => ({ opacity: there.value, transform: [{ scale: there.value * (1 + beat.value * 0.07) }] }));
-  const said = useAnimatedStyle(() => ({ opacity: there.value }));
-  // It can be tapped from the start: while players take turns there too.
-  const can = !!onAdd;
   return (
-    <>
-      {onAdd ? <Animated.View pointerEvents="none" style={[styles.tag, { left: at.x - 110, top: at.y - FACE / 2 - 42 }, said]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><View style={styles.pill}><Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CHROME} style={styles.name}>Add someone</Text></View></Animated.View> : null}
-      <View pointerEvents={can ? 'auto' : 'none'} style={[styles.slot, { left: at.x - 32, top: at.y - 32 }]}>
-        <Press dip accessibilityRole="button" accessibilityLabel="Add someone to hit with" accessibilityElementsHidden={!can} importantForAccessibility={can ? 'auto' : 'no-hide-descendants'} disabled={!can} hitSlop={14} onPress={onAdd} style={styles.slotIn}>
-          <Animated.View style={[styles.slotIn, look]}>
-          <Svg width={64} height={64} style={StyleSheet.absoluteFill}><Circle cx={32} cy={32} r={29} fill="rgba(255,255,255,0.2)" stroke="#FFFFFF" strokeWidth={2} strokeDasharray="6 5.4" strokeLinecap="round" /></Svg>
-          <Ionicons name="add" size={30} color="#FFFFFF" />
-          </Animated.View>
-        </Press>
-      </View>
-    </>
+    <Animated.View style={[styles.slot, { left: at.x - 32, top: at.y - 32 }, look]}>
+      <Svg width={64} height={64}><Circle cx={32} cy={32} r={29} fill="rgba(255,255,255,0.16)" stroke="#FFFFFF" strokeWidth={2} strokeDasharray="6 5.4" strokeLinecap="round" /></Svg>
+    </Animated.View>
   );
 }
 
@@ -234,15 +220,15 @@ function Player({ who, at, on, drop = false, flyFrom, ring, said = true }: { who
   const full = ring === 'full';
   return (
     <>
-      {drop ? <Animated.View pointerEvents="none" style={[styles.face, styles.under, under]} /> : null}
-      <Animated.View pointerEvents="none" style={[styles.face, face]}>
+      {drop ? <Animated.View style={[styles.face, styles.under, under]} /> : null}
+      <Animated.View style={[styles.face, face]}>
         {who.user ? <Avatar uri={who.user.avatarUrl} name={who.user.name} seed={who.user.avatarSeed} size={FACE} /> : <View style={styles.link}><Ionicons name="paper-plane" size={22} color="#0F1419" /></View>}
         {ring ? (
           <View style={styles.ring}><Svg width={FACE + 16} height={FACE + 16}><Circle cx={(FACE + 16) / 2} cy={(FACE + 16) / 2} r={FACE / 2 + 5} fill="none" stroke={full ? '#7BE0A0' : '#FFFFFF'} strokeWidth={full ? 3 : 2.5} strokeDasharray={full ? undefined : '7 6'} strokeLinecap="round" /></Svg></View>
         ) : <View style={styles.rim} />}
       </Animated.View>
       {who.name && who.name !== 'You' ? (
-        <Animated.View pointerEvents="none" style={[styles.tag, label]}>
+        <Animated.View style={[styles.tag, label]}>
           <View style={styles.pill}><Text numberOfLines={1} maxFontSizeMultiplier={TextScale.CHROME} style={styles.name}>{who.name}{who.line ? <Text style={styles.line}>{`  ${who.line}`}</Text> : null}</Text></View>
         </Animated.View>
       ) : null}
@@ -255,7 +241,6 @@ const styles = StyleSheet.create({
   stage: { overflow: 'hidden', backgroundColor: '#2E4A3C' },
   photo: { position: 'absolute' },
   slot: { position: 'absolute', width: 64, height: 64 },
-  slotIn: { width: 64, height: 64, alignItems: 'center', justifyContent: 'center' },
   face: { position: 'absolute', left: -FACE / 2, top: -FACE / 2, width: FACE, height: FACE },
   rim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: FACE / 2 + 2, margin: -2, borderWidth: 2.5, borderColor: '#FFFFFF' },
   ring: { position: 'absolute', left: -8, top: -8 },

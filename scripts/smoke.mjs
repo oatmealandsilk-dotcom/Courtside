@@ -2990,14 +2990,10 @@ const STEPS = [
       if (!(await page.eval("[...document.querySelectorAll('input')].some((i) => i.value.trim().length > 1)"))) { await page.tap({ label: 'Name' }); await page.type('Alex Rivera'); }
       await page.tap({ text: 'Continue' });
       // The town has its own page, on the map (Dec 25, owner: "push the city more in the sign up to show the map").
-      await page.waitFor({ text: /Where do you play\?$|^Your town$/ });
-      await sleep(600);
-      // Asked on the map, typed on a page of its own, then the town takes the question's place with its courts counted under it.
-      await page.tap({ label: (await page.eval("!!document.querySelector('[aria-label=\"Change your town\"]')")) ? 'Change your town' : 'Search for a town' });
-      await page.waitFor({ label: 'Town' });
-      await sleep(400);
-      await page.tap({ label: 'Town' }); await page.type('Los Ang'); await page.waitFor({ label: 'Use Los Angeles, CA' }); await page.tap({ label: 'Use Los Angeles, CA' });
-      await page.waitFor({ text: /places to play nearby/ }, 15000);
+      await page.waitFor({ text: /Where do you play\?$/ });
+      if (!(await page.eval("[...document.querySelectorAll('input')].some((i) => i.value.includes('Los Angeles'))"))) { await page.tap({ label: 'Town' }); await page.type('Los Ang'); await page.waitFor({ label: 'Use Los Angeles, CA' }); await page.tap({ label: 'Use Los Angeles, CA' }); }
+      // Its courts are counted under the question.
+      await page.waitFor({ text: /places to play around Los Angeles/ }, 15000);
       await sleep(600);
       await page.tap({ text: 'Continue' });
       await page.waitFor({ text: 'What’s your level?' });
@@ -3315,7 +3311,8 @@ const STEPS = [
       await page.tap({ label: 'Who invited you' });
       await page.type('mira');
       await page.tap({ label: /^Pick Mira/ });
-      await page.tap({ label: 'Continue' });
+      await page.waitFor({ label: /^Mira Okafor, @/ });
+      await page.tap({ text: 'Continue' });
       await page.waitUntil(() => page.call(() => location.pathname === '/discuss'), 15000, 'the app to open after a code');
       await page.eval("sessionStorage.removeItem('courtside-demo-invite'); true");
     },
@@ -3379,17 +3376,17 @@ const STEPS = [
       await sleep(1100); // a tip lets a tap go by for its first moment, so a stray one never skips it
       // The first tap on "Free to play? Tap your face" is a practice: the face hops onto the map, and nothing is turned on.
       await page.tap({ label: 'Next tip' });
-      await page.waitFor({ text: 'This was just practice. Tap your face any time you’re up to hit.' }, 15000);
+      await page.waitFor({ text: 'Just practice. Nobody saw that one.' }, 15000);
       await sleep(1300);
       await page.tap({ label: 'Next tip' });
-      await page.waitFor({ text: 'Swipe left for your Feed' }, 15000);
+      await page.waitFor({ text: 'Swipe to your Feed' }, 15000);
       await page.waitUntil(() => page.call(() => location.pathname === '/'), 15000, 'the pages to slide to the Feed');
       await sleep(900); // the tip holds its taps until its slide has played
       await page.tap({ label: 'Next tip' });
-      await page.waitFor({ text: 'Start anything with +' }, 15000);
+      await page.waitFor({ text: 'Share your tennis' }, 15000);
       await sleep(600);
       await page.tap({ label: 'Previous tip' });
-      await page.waitFor({ text: 'Swipe left for your Feed' }, 15000);
+      await page.waitFor({ text: 'Swipe to your Feed' }, 15000);
       await sleep(1100);
       await page.tap({ label: 'Next tip' });
       await sleep(600);
@@ -3401,10 +3398,10 @@ const STEPS = [
   },
   {
     // Dec 30 (owner: "schedule his next hit … in the + button like we got"): a new account's first page (features/dayOne)
-    // opens by itself once the tutorial is over. The + schedules a hit, then asks who it is with; "Skip for now" offers
+    // opens by itself once the tutorial is over. The + schedules a hit, then asks who it is with; "Not yet" offers four
     // other things to start with.
     name: 'day-one',
-    title: 'First login: the next hit behind the +, who it is with, and Skip for now',
+    title: 'First login: the next hit behind the +, who it is with, and Not yet',
     async run(page) {
       const first = async () => {
         await page.goto('/discuss?as=you&tour=new');
@@ -3415,7 +3412,7 @@ const STEPS = [
         await page.waitUntil(() => page.call(() => location.pathname === '/day-one'), 15000, 'the first page to open');
       };
       await first();
-      await page.tap({ label: 'Skip for now' });
+      await page.tap({ label: 'Not yet' });
       await page.waitFor({ text: 'No hit yet? Start here' }, 15000);
       for (const [answer, there] of [
         ['Meet tennis people', /^Players (around|worth)/],

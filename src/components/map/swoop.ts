@@ -62,8 +62,6 @@ export interface SwoopAsk extends SwoopShape {
    * what is on screen and the move is already under way, so waiting for the rest held the camera still a moment (v4).
    */
   now?: boolean;
-  /** What the page covers of the map from here on: the move ends in the middle of what is left. */
-  room?: { top: number; bottom: number; left: number; right: number };
 }
 
 /** Runs a swoop on a map: `SWOOP_FN(map, ask, done)`; `done(true)` once it has arrived, `done(false)` if it was stopped part way. */
@@ -128,7 +126,7 @@ return function(map,o,done){
       var tr=window.__csSwoopTrace;if(tr&&tr.push)tr.push([Math.round(now()-t0),Math.round((r.zoom!=null?r.zoom:c.zoom)*1000)/1000,Math.round(r.pitch*10)/10,Math.round(r.bearing*10)/10]);
       return r});
     t0=now();
-    var way={center:[o.lng,o.lat],zoom:o.zoom,pitch:0,bearing:0,duration:D,easing:ease,essential:true};if(o.room)way.padding=o.room;map.flyTo(way);
+    map.flyTo({center:[o.lng,o.lat],zoom:o.zoom,pitch:0,bearing:0,duration:D,easing:ease,essential:true});
     // Listened for after the flyTo has begun: a move it stopped says it ended, and that is not this one.
     map.on('moveend',onEnd)}
   // A map just opened starts once it has drawn where it is (its first full drawing, 'load'), or after o.wait at most: a

@@ -345,9 +345,7 @@ function ShownCard({ user, variant, onPress, quiet = false, between, wash = fals
   // A high UTR shows to everyone with its mark (migration 250): "Not verified" until an admin approves it, then
   // "✓ Verified". Lower ratings, and NTRP, show as before.
   const noFigure = official || ratingHidden(p);
-  // (Your own "Needs link" is said once, on the tag under your name just above, Dec 31.)
-  const said = ratingMark(p);
-  const mark = variant === 'banner' && said === 'Needs link' ? '' : said;
+  const mark = ratingMark(p);
   const rated = noFigure ? '' : ` ${system} ${ratingText(p)}${mark ? `, ${markSaid(mark)}` : ''}`;
   const markText = mark ? <Text style={[styles.claimMark, { color: colors.textMuted }]}>{'  ·  '}{markWords(mark, 11, colors.textMuted)}</Text> : null;
   // The system's name in the card's small ink (the deeper green on cream, the muted ink on a dark page): the level pill

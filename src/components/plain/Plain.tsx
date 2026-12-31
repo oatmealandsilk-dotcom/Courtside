@@ -2,7 +2,6 @@ import { PRESS_DIM, PRESS_SHRINK } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import React from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
-import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { buttonShape, colors, font, radius, spacing, typography } from '@/theme';
 import { TextScale } from '@/theme/textScale';
@@ -32,10 +31,8 @@ const ActionsSide = React.createContext<'end' | 'start' | null>(null);
 type Tone = 'ink' | 'danger' | 'brand' | 'quiet';
 
 /** The one filled button: ink, sized to its word. `danger` for an answer that deletes or cuts someone off; `brand` is the app's green; `quiet` for one that repeats down a list. */
-export function InkButton({ label, icon, onPress, onPressIn, tone = 'ink', small = false, loading = false, disabled = false, quietOff = false, accessibilityLabel, style, nativeRef }: {
+export function InkButton({ label, onPress, onPressIn, tone = 'ink', small = false, loading = false, disabled = false, quietOff = false, accessibilityLabel, style, nativeRef }: {
   label: string;
-  /** A small mark before the word. */
-  icon?: React.ComponentProps<typeof Ionicons>['name'];
   onPress: () => void;
   onPressIn?: () => void;
   tone?: Tone;
@@ -67,7 +64,7 @@ export function InkButton({ label, icon, onPress, onPressIn, tone = 'ink', small
     >
       {loading ? <ActivityIndicator size="small" color={tone === 'danger' ? colors.onDanger : tone === 'brand' ? colors.brandInk : tone === 'quiet' ? colors.text : colors.bg} /> : (
         // Two lines before it ever cuts a word off (a long label, a small phone, large text).
-        icon ? <View style={styles.inkWithIcon}><Ionicons name={icon} size={16} color={labelColor?.color ?? colors.bg} /><Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={2} style={[styles.inkText, small && styles.inkTextSmall, labelColor, light && styles.lightOffText]}>{label}</Text></View> : <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={2} style={[styles.inkText, small && styles.inkTextSmall, labelColor, light && styles.lightOffText]}>{label}</Text>
+        <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={2} style={[styles.inkText, small && styles.inkTextSmall, labelColor, light && styles.lightOffText]}>{label}</Text>
       )}
     </Pressable>
   );
@@ -315,7 +312,6 @@ const styleDefinitions = StyleSheet.create({
   green: { backgroundColor: colors.brand },
   quiet: { backgroundColor: colors.surfaceAlt },
   inkText: { ...font('600'), fontSize: buttonShape.label, color: colors.bg, textAlign: 'center' },
-  inkWithIcon: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   inkTextSmall: { fontSize: buttonShape.smallLabel },
   link: { flexShrink: 1, alignItems: 'center', justifyContent: 'center' },
   linkFull: { minHeight: buttonShape.height, paddingHorizontal: spacing.md },
