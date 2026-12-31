@@ -17,9 +17,9 @@ export function daysAhead(d: Date, now: Date): number {
 /** "6:30pm", or "Anytime": a hit's time alone, on a card under its day's heading. */
 export const hitTime = (startsAt: string): string => (isAnytime(startsAt) ? 'Anytime' : clockShort(dayMoment(startsAt)));
 
-/** A hit's time in two parts, one over the other on its card: "6:30" and "pm", or "Any" and "time". */
-export function hitTimeParts(startsAt: string): [time: string, half: string] {
-  if (isAnytime(startsAt)) return ['Any', 'time'];
+/** A hit's time in two parts, the second small beside the first on its card: "6:30" and "pm"; "Anytime" is one word, whole, with no second part. */
+export function hitTimeParts(startsAt: string): [time: string, half?: string] {
+  if (isAnytime(startsAt)) return ['Anytime'];
   const time = hitTime(startsAt);
   return [time.slice(0, -2), time.slice(-2)];
 }
