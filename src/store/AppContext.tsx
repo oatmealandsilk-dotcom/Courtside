@@ -9316,7 +9316,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
   const noteDayOne = useCallback((answer: DayOneAnswer) => {
     const me = stateRef.current.currentUserId;
-    if (live(me)) void remote.updateProfile(me!, { firstMove: answer }).catch(() => undefined);
+    // Tapped, not done yet: 'ask' and 'post' would count as asked and posted in the admins' numbers.
+    if (live(me) && answer !== 'ask' && answer !== 'post') void remote.updateProfile(me!, { firstMove: answer }).catch(() => undefined);
   }, []);
   const keepPhoto = useCallback(async ({ uri, label, orientation }: { uri: string; label: string; orientation?: Post['orientation'] }, day: Date): Promise<ID | null> => {
     const me = requireUser();
