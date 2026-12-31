@@ -90,15 +90,18 @@ const netAt = (tall: number) => 12 + (tall - LIP) / 2;
  * spot is a button (the invite list); without it (Edit your hit) they only show. `up`: the hit went up, so the open spots
  * stop asking and a ball goes over the net. `locked`: it is being posted as it stood, so nothing on it changes now.
  */
-export function HitCourt({ title, place, me, asked, unnamed = 0, saved = 0, spots, fewest = 1, onSpots, onSpot, room, up = false, locked = false, onClose }: {
+export function HitCourt({ title, place, me, asked: players0, texted, unnamed = 0, saved = 0, spots, fewest = 1, onSpots, onSpot, room, up = false, locked = false, onClose }: {
   /** For a screen reader ("Schedule a hit"): the photo stands where a title would. */
   title: string;
-  place?: HitRequest['place'] | null; me?: User | null; asked: User[];
+  place?: HitRequest['place'] | null; me?: User | null; asked: Face[];
+  /** People who aren't on CourtSide, who get your text once it is up: after everyone asked here. */
+  texted?: Face[];
   /** Edit your hit: who is in but can't be named here (blocked, or not shown to you), and spots kept for someone invited. */
   unnamed?: number; saved?: number;
   spots: number; fewest?: number; onSpots: (n: number) => void; onSpot?: () => void;
   room: ReturnType<typeof useCourtRoom>; up?: boolean; locked?: boolean; onClose: () => void;
 }) {
+  const asked: Face[] = texted?.length ? [...players0, ...texted] : players0;
   const kind = photoFor(useLoadedSurface(place?.flexible ? undefined : place?.id));
   const court = COURTS[kind];
   const { now, tall, width, photoW, small } = room;
@@ -128,7 +131,7 @@ export function HitCourt({ title, place, me, asked, unnamed = 0, saved = 0, spot
           const after = i - asked.length;
           const taken = !user && after < unnamed;
           const kept = !user && !taken && after < unnamed + saved;
-          const say = user ? `${user.name}${onSpot ? (up ? ', invited' : ', will be invited') : ', in'}${extra ? `, and ${extra} more` : ''}`
+          const say = user ? `${user.name}${onSpot ? (texted?.includes(user) ? ', gets your text' : up ? ', invited' : ', will be invited') : ', in'}${extra ? `, and ${extra} more` : ''}`
             : taken ? 'A player who’s in' : kept ? 'Spot saved for an invited player' : onSpot && !up ? 'Open spot. Invite a player' : 'Open spot';
           const words = tight ? (extra ? `+${extra}` : undefined) : user ? `${user.name.split(' ')[0]}${extra ? ` +${extra}` : ''}` : kept ? 'Saved' : after === 0 && onSpot && !up ? 'Invite' : undefined;
           return <Spot key={i} at={at} size={size} user={user} taken={taken} words={words} over={tight} say={say} onPress={onSpot} off={off} plus={!!onSpot && !up} />;
@@ -162,8 +165,10 @@ function Step({ label, icon, off, locked, onPress }: { label: string; icon: 'add
 }
 
 /** One player's place: a face, or an open spot. It glides to its new place as players are added, taken away or the game changes. */
+type Face = Pick<User, 'id' | 'name' | 'avatarSeed' | 'avatarUrl'>;
+
 function Spot({ at, size, user, mine = false, taken = false, words, over = false, say, plus = false, off = false, onPress }: {
-  at: { x: number; y: number }; size: number; user?: User; /** You. */ mine?: boolean; /** Someone's, without a face or a name. */ taken?: boolean;
+  at: { x: number; y: number }; size: number; user?: Face; /** You. */ mine?: boolean; /** Someone's, without a face or a name. */ taken?: boolean;
   /** Under it, or over its foot where there is no room (`over`). */
   words?: string; over?: boolean; /** For a screen reader. */ say: string; plus?: boolean; off?: boolean; onPress?: () => void;
 }) {

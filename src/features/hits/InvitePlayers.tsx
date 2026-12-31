@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type TextInput } from 'react-native';
+import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type TextInput } from 'react-native';
 import { PickBox, PickMark } from '@/components/PickEase';
 import { Press } from '@/components/Press';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -11,6 +11,8 @@ import { SearchField } from '@/components/SearchField';
 import { StillComing } from '@/components/StillComing';
 import { Avatar } from '@/components/ui';
 import type { FeedGroup, HitAudience, ID, User } from '@/data/types';
+import { canLookInContacts, type PhoneContact } from '@/features/contacts/phoneContacts';
+import { useContacts } from '@/features/contacts/useContacts';
 import { GroupTile } from '@/features/groups/GroupTile';
 import { chatLockNote, named } from '@/features/messages/groups';
 import { useFindable } from '@/features/people/findable';
@@ -25,6 +27,7 @@ import { TextScale, buttonShape, colors, font, radius, spacing, typography } fro
 import { PRESS_DIM } from '@/theme/press';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { AUDIENCES, EVERYONE_FRIENDS_LINE, INVITE_FIRST_FRIENDS_LINE } from './audience';
+import { FoundPane, PaneSlide, WhyPane, type Pane, type TextInvites } from './ContactPanes';
 import { groupPeople, inviteChoices, type InviteChoice } from './inviteSuggest';
 import { HIT_INVITE_MAX } from './WhoSeesFirst';
 
@@ -129,10 +132,13 @@ function PersonRow({ choice, on, locked, onPress, children }: { choice: InviteCh
  * the list itself), or why they didn't. `taken`: who can't be picked again, and why ("Already in"). `line`: what an
  * invite does, over the button.
  */
-export type InviteSend = { send: () => Promise<string>; taken: Map<ID, string>; line?: string; /** Sends the hit's link outside the app, for someone who isn't on CourtSide. */ link?: () => void };
+export type InviteSend = { send: () => Promise<string>; taken: Map<ID, string>; line?: string; /** Sends the hit's link outside the app, for someone who isn't on CourtSide. */ link?: () => void; /** Opens your text to someone in your contacts who isn't on CourtSide, with the hit's link. */ text?: (c: PhoneContact) => void };
+
+/** A hit not up yet: who in your contacts gets a text once it is. `can`: whether someone new could join it at all. */
+export type LaterTexts = { picked: PhoneContact[]; onPicked: React.Dispatch<React.SetStateAction<PhoneContact[]>>; can: boolean };
 
 /** The whole list, over the sheet. What you tick counts at once; the button only closes it (or, with `asks`, sends them). */
-export function InvitePlayersPage({ visible, focus, onClose, picked, onPicked, first, today, only, asks }: Picks & { asks?: InviteSend; visible: boolean; /** Opened from the search box: the keyboard comes up with it. */ focus: boolean; onClose: () => void; first: ID[]; today: boolean; only?: ID[] }) {
+export function InvitePlayersPage({ visible, focus, onClose, picked, onPicked, first, today, only, asks, texts }: Picks & { asks?: InviteSend; texts?: LaterTexts; visible: boolean; /** Opened from the search box: the keyboard comes up with it. */ focus: boolean; onClose: () => void; first: ID[]; today: boolean; only?: ID[] }) {
   const styles = useThemedStyles(styleDefinitions);
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -141,13 +147,13 @@ export function InvitePlayersPage({ visible, focus, onClose, picked, onPicked, f
   return (
     <RisingSheet visible={visible} onClose={close} closeLabel="Close invite players" sheetStyle={styles.sheet}>
       <View style={{ height: height - insets.top - spacing.md, paddingBottom: bottom }}>
-        <InviteList key={String(visible)} focus={visible && focus} onClose={close} picked={picked} onPicked={onPicked} first={first} today={today} only={only} asks={asks} />
+        <InviteList key={String(visible)} focus={visible && focus} onClose={close} picked={picked} onPicked={onPicked} first={first} today={today} only={only} asks={asks} texts={texts} />
       </View>
     </RisingSheet>
   );
 }
 
-function InviteList({ focus, onClose, picked, onPicked, first, today, only, asks }: Picks & { asks?: InviteSend; focus: boolean; onClose: () => void; first: ID[]; today: boolean; only?: ID[] }) {
+function InviteList({ focus, onClose, picked, onPicked, first, today, only, asks, texts }: Picks & { asks?: InviteSend; texts?: LaterTexts; focus: boolean; onClose: () => void; first: ID[]; today: boolean; only?: ID[] }) {
   const styles = useThemedStyles(styleDefinitions);
   const { findable, hidden } = useFindable();
   const { users, currentUserId, feedGroups, feedGroupsOn, restComing, actions } = useApp();
@@ -238,8 +244,59 @@ function InviteList({ focus, onClose, picked, onPicked, first, today, only, asks
       </Pressable>
     );
   };
+  // Your phone's contacts (ContactPanes): a phone only, and never for a hit that only one group can join.
+  const contacts = useContacts('start');
+  const [pane, setPane] = useState<Pane>('list');
+  // A page is made as it first comes in, and stays while it slides away.
+  const seen = useRef(new Set<Pane>());
+  seen.current.add(pane);
+  const lookable = canLookInContacts() && !only;
+  const opening = useRef(false);
+  const look = async () => {
+    if (opening.current) return;
+    haptics.tap();
+    Keyboard.dismiss();
+    setNote(null);
+    if (contacts.recall()) { setPane('found'); return; }
+    // An iPhone: Apple's own question comes straight from this tap, before any page of ours (Apple's 5.1.1(iv)).
+    if (Platform.OS === 'ios') { opening.current = true; await contacts.ask(); opening.current = false; }
+    setPane('why');
+  };
+  // Checked (or, back from adding more people, not): the page that has the answer.
+  const { phase } = contacts;
+  useEffect(() => { setPane((p) => (p === 'why' && phase === 'done' ? 'found' : p === 'found' && phase !== 'done' && phase !== 'reading' ? 'why' : p)); }, [phase]);
+  const back = () => { haptics.untap(); setNote(null); setPane('list'); };
+  const later = texts?.can ? texts.picked : [];
+  const toggleText = (c: PhoneContact) => {
+    setNote(null);
+    const on = later.some((x) => x.id === c.id);
+    if (!on && later.length >= HIT_INVITE_MAX) { setNote(`You can text up to ${HIT_INVITE_MAX} people about a hit.`); return; }
+    if (on) haptics.untap(); else haptics.tap();
+    texts?.onPicked((p) => (on ? p.filter((x) => x.id !== c.id) : [...p, c]));
+  };
+  const textInvites: TextInvites | undefined = texts?.can ? { picked: later, toggle: toggleText } : asks?.text ? { send: (c) => { haptics.tap(); asks.text?.(c); } } : undefined;
+  const added = picked.length + later.length;
+  const contactsRow = lookable ? (
+    <Pressable accessibilityRole="button" accessibilityLabel="Look in my contacts" onPress={() => { void look(); }} style={({ pressed }) => [styles.row, pressed && styles.dim]}>
+      <View style={styles.linkDisc}><Ionicons name="people-outline" size={21} color={colors.text} /></View>
+      <View style={styles.words}>
+        <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.name}>Look in my contacts</Text>
+        <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.line}>{term ? 'Invite someone who isn’t here yet' : 'See which friends are already here'}</Text>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
+    </Pressable>
+  ) : null;
   const nothing = !groups.length && (term ? !found.length : !known.length);
-  return (
+  const noteBox = note ? (
+    <Press accessibilityRole="button" accessibilityLabel={`${note} Dismiss`} onPress={() => setNote(null)} style={styles.note}><Text accessibilityLiveRegion="polite" style={styles.noteText}>{note}</Text></Press>
+  ) : null;
+  const foot = asks ? (
+    <>
+      {asks.line ? <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.quiet, styles.sendLine]}>{asks.line}</Text> : null}
+      <InkButton label={sending ? 'Inviting…' : picked.length ? `Invite ${picked.length} ${picked.length === 1 ? 'player' : 'players'}` : 'Invite'} disabled={!picked.length} loading={sending} onPress={() => { void send(); }} />
+    </>
+  ) : <InkButton label={added ? `Done · ${added} added` : 'Done'} onPress={onClose} />;
+  const list = (
     <View style={styles.page}>
       <View style={styles.pageHead}>
         <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.TITLE} style={styles.pageTitle}>Invite players</Text>
@@ -248,7 +305,8 @@ function InviteList({ focus, onClose, picked, onPicked, first, today, only, asks
         </Pressable>
       </View>
       <SearchField ref={box} value={query} onChangeText={setQuery} placeholder="Search players" accessibilityLabel="Find players to invite" />
-      {pickedUsers.length ? (
+      {term ? null : contactsRow}
+      {added ? (
         <View>
           <ScrollView horizontal pointerEvents={sending ? 'none' : 'auto'} showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.chips}>
             {pickedUsers.map((u) => (
@@ -260,12 +318,19 @@ function InviteList({ focus, onClose, picked, onPicked, first, today, only, asks
                 <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.chipName} numberOfLines={1}>{u.name.split(' ')[0]}</Text>
               </Pressable>
             ))}
+            {later.map((c) => (
+              <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={`Take ${c.name} out`} onPress={() => toggleText(c)} style={({ pressed }) => [styles.chip, pressed && styles.dim]}>
+                <View>
+                  <Avatar name={c.name} seed={c.id} size={48} grey />
+                  <View style={styles.chipX}><Ionicons name="close" size={12} color={colors.bg} /></View>
+                </View>
+                <Text maxFontSizeMultiplier={TextScale.CHROME} style={styles.chipName} numberOfLines={1}>{c.name.split(' ')[0]}</Text>
+              </Pressable>
+            ))}
           </ScrollView>
         </View>
       ) : null}
-      {note ? (
-        <Press accessibilityRole="button" accessibilityLabel={`${note} Dismiss`} onPress={() => setNote(null)} style={styles.note}><Text accessibilityLiveRegion="polite" style={styles.noteText}>{note}</Text></Press>
-      ) : null}
+      {noteBox}
       <ScrollView pointerEvents={sending ? 'none' : 'auto'} style={styles.list} contentContainerStyle={styles.listIn} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         {groups.length ? (
           <View>
@@ -275,6 +340,7 @@ function InviteList({ focus, onClose, picked, onPicked, first, today, only, asks
         ) : null}
         {term ? part('Players', found) : <>{part('People you play with', playWith)}{part(only ? 'In the group' : 'People you follow', following)}</>}
         {nothing && restComing ? <StillComing /> : nothing ? <Text style={[styles.quiet, styles.none]}>{term ? `Nobody matches “${query.trim()}”.` : only ? 'Nobody else is in this group yet.' : noneFound}</Text> : null}
+        {term ? contactsRow : null}
         {asks?.link ? (
           <Pressable accessibilityRole="button" accessibilityLabel="Not on CourtSide yet? Send them a link to this hit" onPress={asks.link} style={({ pressed }) => [styles.row, pressed && styles.dim]}>
             <View style={styles.linkDisc}><Ionicons name="paper-plane-outline" size={20} color={colors.text} /></View>
@@ -286,12 +352,15 @@ function InviteList({ focus, onClose, picked, onPicked, first, today, only, asks
           </Pressable>
         ) : null}
       </ScrollView>
-      {asks ? (
-        <>
-          {asks.line ? <Text maxFontSizeMultiplier={TextScale.CARD} style={[styles.quiet, styles.sendLine]}>{asks.line}</Text> : null}
-          <InkButton label={sending ? 'Inviting…' : picked.length ? `Invite ${picked.length} ${picked.length === 1 ? 'player' : 'players'}` : 'Invite'} disabled={!picked.length} loading={sending} onPress={() => { void send(); }} />
-        </>
-      ) : <InkButton label={picked.length ? `Done · ${picked.length} added` : 'Done'} onPress={onClose} />}
+      {foot}
+    </View>
+  );
+  if (!lookable) return list;
+  return (
+    <View style={styles.panes}>
+      <PaneSlide of="list" now={pane}>{list}</PaneSlide>
+      <PaneSlide of="why" now={pane}>{!seen.current.has('why') ? null : <WhyPane contacts={contacts} onBack={back} />}</PaneSlide>
+      <PaneSlide of="found" now={pane}>{!seen.current.has('found') ? null : <FoundPane contacts={contacts} texts={textInvites} row={row} note={noteBox} foot={foot} onBack={back} onLeave={onClose} />}</PaneSlide>
     </View>
   );
 }
@@ -343,6 +412,8 @@ const styleDefinitions = StyleSheet.create({
   // The whole list.
   sheet: { backgroundColor: colors.bg, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, paddingHorizontal: spacing.lg, paddingTop: spacing.lg },
   page: { flex: 1, gap: spacing.md },
+  // The contacts pages come in from the sheet's own edge, not from inside its margins.
+  panes: { flex: 1, marginHorizontal: -spacing.lg, overflow: 'hidden' },
   pageHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
   pageTitle: { ...font('500'), fontSize: 22, lineHeight: 28, letterSpacing: -0.5, color: colors.text },
   chips: { gap: spacing.md, paddingTop: 4 },

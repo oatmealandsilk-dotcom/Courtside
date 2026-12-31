@@ -10,6 +10,8 @@ import { DottedRule, Field } from '@/components/ui';
 import { ChipStrip, Chips, Fine, Section, SheetTitle, Submit, Tiles, formBody } from '@/components/sheet/SheetForm';
 import type { HitAudience, HitRequest, ID, User } from '@/data/types';
 import { firstDaySays } from '@/features/dayOne/dayOne';
+import type { PhoneContact } from '@/features/contacts/phoneContacts';
+import { firstName, textToHit } from '@/features/contacts/textContact';
 import { EVERYONE_FRIENDS_LINE, HIT_FRIENDS, MAX_SPOTS, opensAtFor, savedUntilFor, spotsFor } from '@/features/hits/audience';
 import { FLEXIBLE_COURT, FLEXIBLE_LINE, FLEXIBLE_TITLE, flexiblePlace, nearWord } from '@/features/hits/flexible';
 import { groupBars } from '@/features/hits/groupHit';
@@ -245,6 +247,11 @@ export default function NewHit() {
   // The players from "Ask to hit" start ticked, once they are known.
   const seeded = useRef(false);
   useEffect(() => { if (!seeded.current && askedIds.length) { seeded.current = true; setPicked((p) => [...askedIds, ...p.filter((id) => !askedIds.includes(id))].slice(0, HIT_INVITE_MAX)); } }, [askedIds]);
+  // People in your contacts who aren't on CourtSide: each gets a text you send, once the hit is up (features/hits/ContactPanes).
+  // Only on a hit anyone can join: a link to one for invites, or for a group, would let nobody new in. They come back if it opens up again.
+  const [textPicks, setTexts] = useState<PhoneContact[]>([]);
+  const canText = look === '1' && !forChat && !forGroup && !groupOnly && (audience === 'everyone' || audience === 'save_spot');
+  const texting = canText ? textPicks : [];
   const pickedUsers = picked.flatMap((id) => { const u = users.find((x) => x.id === id); return u ? [u] : []; });
   const [withGroups, setWithGroups] = useState(false);
   // "My groups" is for someone known to be an adult. Groups are for everyone
@@ -430,7 +437,8 @@ export default function NewHit() {
     if ((look === 'E' || look === '1') && posted.current) {
       setScheduled(true);
       haptics.reward();
-      scheduledTimer.current = setTimeout(() => setCloseSignal((n) => n + 1), look === '1' ? HIT_UP_MS : 560);
+      // More than one text to send: it stays, with a button for each.
+      if (texting.length < 2) scheduledTimer.current = setTimeout(() => setCloseSignal((n) => n + 1), look === '1' ? HIT_UP_MS : 560);
       return;
     }
     setCloseSignal((n) => n + 1);
@@ -460,7 +468,10 @@ export default function NewHit() {
   };
 
   // "Your hit is scheduled" (or "Sent to Sam"), with a way on: Send to a chat, or Open chat.
+  const textAbout = (c: PhoneContact, id: string) => { if (currentUser) void textToHit(c, { id, startsAt: start.toISOString() }, currentUser.handle, notKnownAdult(currentUser)); };
   const noteUp = (id: string) => {
+    // The one text you asked for opens as the sheet goes, ready for you to send.
+    if (texting.length === 1) textAbout(texting[0], id);
     // Its card, back on the list, may say "We'll tell you when someone's in" (the first hit only: features/hits/hitTips).
     markJustPosted(id);
     const to = sentTo.current;
@@ -517,7 +528,7 @@ export default function NewHit() {
   // Closing with a name or a note written, or people picked to invite, asks before it is thrown away (as Ask the room does).
   // Nothing of yours in it, already posting or up, it closes at once.
   const mayClose = (then: () => void = () => setCloseSignal((n) => n + 1)): boolean => {
-    const written = !!hitTitle.trim() || note.trim() !== cutWords(params.note ?? '', 280).trim() || picked.some((id) => !askedIds.includes(id));
+    const written = !!hitTitle.trim() || note.trim() !== cutWords(params.note ?? '', 280).trim() || picked.some((id) => !askedIds.includes(id)) || textPicks.length > 0;
     if (!written || saving || scheduled || posted.current || posting.current) return true;
     confirm({ title: 'Discard this hit?', message: 'It hasn’t been scheduled yet, so what you’ve filled in will be lost.', confirmLabel: 'Discard', cancelLabel: 'Keep editing', destructive: true, onConfirm: then });
     return false;
@@ -809,9 +820,11 @@ export default function NewHit() {
 
     // Under the button, only what picking someone adds: the spot kept for them.
     const kept = Math.min(spots, picked.length);
+    const invites = picked.length + texting.length;
+    const textLine = texting.length === 1 ? `Your text to ${firstName(texting[0])} opens next.` : texting.length ? 'You send each text yourself, right after.' : textPicks.length ? `Only people on CourtSide can join this one, so ${textPicks.length === 1 ? `${firstName(textPicks[0])} gets no text` : 'nobody gets a text'}.` : '';
     const savedLine = audience === 'everyone' || audience === 'save_spot' ? (groupOnly ? `Everyone sees it. Only ${groupOnly.name} can join.` : kept ? `${kept === 1 ? 'A spot is' : `${kept} spots are`} saved for ${recipientNames} until ${savedText}.` : '') : fine;
     // How it reaches the people picked (a card in your chat with each), or the chat it was started from.
-    const fine1 = forChat ? alsoSent : groupOnlyChat ? 'It goes in the group’s chat too.' : picked.length && !forGroup ? (picked.length === 1 ? `${recipientNames} gets it in your chat.` : 'Each of them gets it in your chat.')
+    const fine1 = textLine ? textLine : forChat ? alsoSent : groupOnlyChat ? 'It goes in the group’s chat too.' : picked.length && !forGroup ? (picked.length === 1 ? `${recipientNames} gets it in your chat.` : 'Each of them gets it in your chat.')
       : audience === 'everyone' && where?.flexible ? fine : '';
 
     // Someone's hit already up at this court within an hour of the time picked (or that day, when either is Anytime), the
@@ -847,10 +860,11 @@ export default function NewHit() {
     const groupsAsked = inviting && !!groupCount && audience !== 'save_spot';
     return (
       <DragSheet closeSignal={closeSignal} beforeClose={() => guard.current()} onDismissed={done} peekFraction={1} slideOpen coverHeader
-        header={<Court1 title={title} place={place} me={currentUser} asked={scheduled ? pickedUsers.filter((u) => invited.current?.includes(u.id)) : pickedUsers} spots={spots} onSpots={pickSpots}
+        header={<Court1 title={title} place={place} me={currentUser} asked={scheduled ? pickedUsers.filter((u) => invited.current?.includes(u.id)) : pickedUsers} texted={texting.map((c) => ({ id: c.id, name: c.name, avatarSeed: c.id }))} spots={spots} onSpots={pickSpots}
           onSpot={() => { haptics.untap(); Keyboard.dismiss(); setInvitePage(true); }} small={!!openLine && !scheduled} up={scheduled} locked={saving} onClose={askClose}
           more={(showJoin ? 84 : 0) + (savedLine ? 28 : 0) + (fine1 ? 22 : 0) + (otherClockLine(start.toISOString(), place) ? 20 : 0) + (past || error ? 34 : 0) + (repeats ? 72 : 0) + (groupsAsked ? 64 : 0)} />}>
-        <View style={styles.body} pointerEvents={saving ? 'none' : 'auto'}>
+        {/* (Up: "Your hit is up" covers the form, and its own taps count.) */}
+        <View style={styles.body} pointerEvents={saving && !scheduled ? 'none' : 'auto'}>
           {scroller(filled ? (
             <>
               <View onLayout={inGroup('head')}>
@@ -898,14 +912,14 @@ export default function NewHit() {
             </Fold>
             {past ? <Text style={styles.error}>That time has passed. Pick a later one.</Text> : null}
             {error ? <Text style={styles.error}>{error}</Text> : null}
-            <Submit radius={28} label={scheduled ? 'Scheduled' : showJoin ? 'Schedule mine' : picked.length ? `Schedule and invite ${picked.length}` : 'Schedule'} onPress={post} done={scheduled}
+            <Submit radius={28} label={scheduled ? 'Scheduled' : showJoin ? 'Schedule mine' : !picked.length && texting.length === 1 ? `Schedule and invite ${firstName(texting[0])}` : invites ? `Schedule and invite ${invites}` : 'Schedule'} onPress={post} done={scheduled}
               disabled={(!ready || !filled) && !scheduled} busy={saving && !scheduled} waiting={waiting1} onWaiting={guide1} />
             {savedLine ? <Fine>{savedLine}</Fine> : null}
             {fine1 ? <Fine>{fine1}</Fine> : null}
           </View>
-          {scheduled ? <HitUp name={cleanHitName(hitTitle)} invited={pickedUsers.filter((u) => invited.current?.includes(u.id))} waits={audience !== 'invite_only' || groupsOn || !!invited.current?.length || !pickedUsers.length} when={whenTitle} where={whereTitle} onDone={() => { clearTimeout(scheduledTimer.current); setCloseSignal((n) => n + 1); }} /> : null}
+          {scheduled ? <HitUp name={cleanHitName(hitTitle)} invited={pickedUsers.filter((u) => invited.current?.includes(u.id))} waits={audience !== 'invite_only' || groupsOn || !!invited.current?.length || !pickedUsers.length} when={whenTitle} where={whereTitle} said={texting.length === 1 && !pickedUsers.length ? `Your text to ${firstName(texting[0])} opens now.` : undefined} texts={texting.length > 1 ? { list: texting, onText: (c) => { if (posted.current) textAbout(c, posted.current); } } : undefined} onDone={() => { clearTimeout(scheduledTimer.current); setCloseSignal((n) => n + 1); }} /> : null}
         </View>
-        <InvitePlayersPage visible={invitePage && !saving} focus={false} onClose={() => { setInvitePage(false); setNudged(null); }} picked={picked} onPicked={setPicked} first={askedIds} today={day === 0} only={groupOnlyIds} />
+        <InvitePlayersPage visible={invitePage && !saving} focus={false} onClose={() => { setInvitePage(false); setNudged(null); }} picked={picked} onPicked={setPicked} first={askedIds} today={day === 0} only={groupOnlyIds} texts={{ picked: textPicks, onPicked: setTexts, can: canText }} />
       </DragSheet>
     );
   }

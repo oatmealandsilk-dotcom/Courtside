@@ -7,6 +7,7 @@ import { Redirect, router } from 'expo-router';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { Button, Screen } from '@/components/ui';
 import { showPhone, toE164 } from '@/features/contacts/phoneNumber';
+import { notKnownAdult } from '@/features/players/age';
 import { confirm } from '@/lib/confirm';
 import { goBack, useStillInFront } from '@/lib/goBack';
 import { show as showToast } from '@/lib/toast';
@@ -25,7 +26,14 @@ export default function LinkPhone() {
   // Texting codes is off (lib/phoneLinking), so Settings has no row here: an old link or a typed address goes to
   // Settings rather than a page whose code never comes (sweep Dec 15).
   if (!PHONE_LINKING) return <Redirect href="/settings" />;
-  return <LinkPhonePage />;
+  return <AdultsOnly />;
+}
+
+/** Only for someone known to be 18 or over: a number is how someone outside CourtSide finds you. The server holds the same line (migration 311). */
+function AdultsOnly() {
+  const { currentUser } = useApp();
+  if (!currentUser) return <Screen title="Phone number" compactTitle onBack={() => goBack()}><View /></Screen>;
+  return notKnownAdult(currentUser) ? <Redirect href="/settings" /> : <LinkPhonePage />;
 }
 
 function LinkPhonePage() {

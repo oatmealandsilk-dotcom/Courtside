@@ -44,6 +44,7 @@ import { TextScale } from '@/theme/textScale';
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import { CourtScene, type Across } from './court/CourtScene';
 import { DayOnePage, type PathProps } from './DayOnePage';
+import { textToHit } from '@/features/contacts/textContact';
 import { JoinedHit, soonDay, useNearHits } from './HitsPath';
 
 const NOBODY: ID[] = [];
@@ -306,7 +307,7 @@ function WhoWords({ hit, teen, near, onSent, onNobody, onLater }: { hit: HitRequ
       <View style={styles.quietWay}>{teen ? <TextAction label="Not sure yet" tone="muted" onPress={onLater} /> : <TextAction label="Nobody in mind? See who’s near" tone="muted" onPress={onNobody} />}</View>
       <InvitePlayersPage
         visible={open} focus onClose={() => setOpen(false)} picked={picked} onPicked={setPicked} first={NOBODY} today={soonDay(hit.startsAt) === 'today'}
-        asks={{ send, taken, link: canLink ? () => { void link(); } : undefined }}
+        asks={{ send, taken, text: canLink && currentUser ? (c) => { void textToHit(c, hit, currentUser.handle, teen); } : undefined, link: canLink ? () => { void link(); } : undefined }}
       />
     </View>
   );

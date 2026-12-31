@@ -3008,6 +3008,38 @@ const STEPS = [
     },
   },
   {
+    // Dec 31, owner: "Yes, plus phone numbers": Look in my contacts, in Invite players. The demo's own made-up contacts: Theo
+    // is a player here, Ben isn't and gets a text once the hit is up. Closed again, nothing posted, no text opened.
+    name: 'hit-contacts',
+    title: 'Schedule a hit: look in my contacts',
+    async run(page) {
+      await openHitSheet(page);
+      await page.waitFor({ text: /^Schedule$/ });
+      await sheetSettled(page);
+      await page.tap({ label: 'Open spot. Invite a player' });
+      await page.tap({ label: 'Look in my contacts' });
+      await page.waitFor({ text: 'See who’s already here' });
+      await sleep(600); // the page slides in
+      await page.tap({ label: 'Check my contacts' });
+      await page.waitFor({ text: 'Not on CourtSide yet' });
+      await sleep(600);
+      await page.tap({ label: /^Invite Theo Park, / });
+      await page.tap({ label: 'Invite Ben Holt by text' });
+      await page.waitFor({ text: 'Gets your text once it’s up' });
+      await page.tap({ text: 'Done · 2 added' });
+      await page.gone({ text: 'Done · 2 added' });
+    },
+    expect: [{ text: 'Schedule and invite 2' }, { text: 'Your text to Ben opens next.' }, { label: 'Ben Holt, gets your text' }],
+    after: async (page) => {
+      await page.tap({ label: 'Close' });
+      await page.waitFor({ text: 'Discard this hit?' });
+      await page.tap({ text: 'Discard' });
+      await page.gone({ text: 'Schedule and invite 2' });
+      if (PHONE_COMMUNITY) await page.tap({ label: 'Go back' });
+      await page.waitFor({ label: 'Community' });
+    },
+  },
+  {
     // Dec 28, owner: "The plus button should also have another thing which allows you to add a hit or schedule a hit":
     // + → Schedule a hit opens the same sheet, filled in. Closed again, nothing posted.
     name: 'create-hit',

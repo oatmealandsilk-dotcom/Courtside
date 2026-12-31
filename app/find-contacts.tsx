@@ -1,13 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AppState, Linking, Platform, StyleSheet, Text, View } from 'react-native';
+import { Linking, Platform, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 
 import { Press } from '@/components/Press';
 import { CourtSpinner } from '@/components/CourtSpinner';
 import { Avatar, Button, EmptyState, Screen } from '@/components/ui';
-import type { ContactMatch } from '@/data/types';
-import { askContacts, canReadContacts, readContacts, type PhoneContact } from '@/features/contacts/phoneContacts';
+import { canReadContacts, type PhoneContact } from '@/features/contacts/phoneContacts';
+import { textContact } from '@/features/contacts/textContact';
+import { useContacts } from '@/features/contacts/useContacts';
+import { SETTINGS_LINE } from '@/features/contacts/words';
+import { notKnownAdult } from '@/features/players/age';
 import { inviteLink } from '@/features/invite/referral';
 import { goBack } from '@/lib/goBack';
 import * as haptics from '@/lib/haptics';
@@ -20,20 +23,12 @@ import { PHONE_LINKING } from '@/lib/phoneLinking';
 import { LESS_AI_ROUND2, corner } from '@/theme/look';
 import { shownName } from '@/features/people/shownName';
 
-type Found = { match: ContactMatch; contactName?: string };
-type Phase = 'asking' | 'start' | 'reading' | 'done' | 'denied' | 'ask-again' | 'unavailable' | 'limit' | 'failed';
-
 /**
  * A plain, up-front word, before the phone's own question, whenever contacts
  * leave the phone: what goes, where, and what happens to it. Google Play asks
  * for it, and Apple's rules want the same clarity, so both phones say it (Oct 5).
  */
 const INTRO = 'To find friends, CourtSide sends the phone numbers and emails in your contacts to its server, checks them against CourtSide accounts, then deletes them. Nothing from your contacts is saved or shown to anyone.';
-
-/** Where the switch is, in the words of the phone in hand (Android keeps Contacts one step deeper, under Permissions). */
-const SETTINGS_LINE = Platform.OS === 'android'
-  ? 'Open Settings, tap Permissions, then Contacts, then Allow. Then come back.'
-  : 'Turn on Contacts for CourtSide in your phone’s Settings, then come back.';
 
 const PAGE = 40;
 
@@ -49,60 +44,16 @@ export default function FindContacts() {
   // An iPhone or iPad (Apple's 5.1.1(iv), build 22 review, Nov 12): opening this page is the ask, so Apple's Contacts
   // question comes first, with nothing of CourtSide's own on the page before or behind it ('asking'). Allowed: the
   // word about what goes to the server and the button, as before, so nothing leaves the phone until that tap.
-  const [phase, setPhase] = useState<Phase>(!canReadContacts() ? 'unavailable' : Platform.OS === 'ios' ? 'asking' : 'start');
-  useEffect(() => {
-    if (phase !== 'asking') return undefined;
-    let on = true;
-    void askContacts().then((got) => { if (on) setPhase(got === 'granted' ? 'start' : got); });
-    return () => { on = false; };
-  }, [phase]);
-  const [found, setFound] = useState<Found[]>([]);
-  const [others, setOthers] = useState<PhoneContact[]>([]);
+  const { phase, found, others, shared, run, ask, more } = useContacts(!canReadContacts() ? 'unavailable' : Platform.OS === 'ios' ? 'asking' : 'start');
+  useEffect(() => { if (phase === 'asking') void ask(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [shown, setShown] = useState(PAGE);
   const [hasPhone, setHasPhone] = useState(true);
   useEffect(() => { if (currentUserId) void actions.myPhone().then((p) => setHasPhone(!!p)).catch(() => undefined); }, [actions, currentUserId]);
 
-  const run = async () => {
-    setPhase('reading');
-    try {
-      const contacts = await readContacts();
-      if (contacts === 'denied' || contacts === 'ask-again' || contacts === 'unavailable') { setPhase(contacts); return; }
-      const phones = [...new Set(contacts.flatMap((c) => c.phones))];
-      const emails = [...new Set(contacts.flatMap((c) => c.emails.map((e) => e.trim().toLowerCase())))];
-      const matches = await actions.matchContacts(phones, emails);
-      if (matches === 'limit') { setPhase('limit'); return; }
-      if (!matches) { setPhase('failed'); return; }
-      // Which contact each player came from, so the row can say "Mum" as well as @handle.
-      const byDetail = new Map<string, PhoneContact>();
-      contacts.forEach((c) => { c.phones.forEach((p) => byDetail.set(p, c)); c.emails.forEach((e) => byDetail.set(e.trim().toLowerCase(), c)); });
-      const matchedIds = new Set<string>();
-      const list = matches.map((m) => {
-        const contact = (m.phone && byDetail.get(m.phone)) || (m.email && byDetail.get(m.email.toLowerCase())) || undefined;
-        if (contact) matchedIds.add(contact.id);
-        return { match: m, contactName: contact?.name };
-      });
-      setFound(list);
-      setOthers(contacts.filter((c) => !matchedIds.has(c.id) && c.phones.length).sort((a, b) => a.name.localeCompare(b.name)));
-      setPhase('done');
-      haptics.commit();
-    } catch {
-      setPhase('failed');
-    }
-  };
-
-  // Back from the phone's Settings with Contacts now allowed: carry straight on (Android; harmless elsewhere).
-  useEffect(() => {
-    if (phase !== 'denied' || Platform.OS !== 'android') return undefined;
-    const sub = AppState.addEventListener('change', (state) => { if (state === 'active') void run(); });
-    return () => sub.remove();
-  }, [phase]); // eslint-disable-line react-hooks/exhaustive-deps
-
   const link = currentUser ? inviteLink(currentUser.handle) : '';
   const invite = (contact: PhoneContact) => {
-    const body = encodeURIComponent(`Come hit with me on CourtSide 🎾 ${link}`);
-    const to = contact.phones[0].replace(/[^\d+]/g, '');
     haptics.tap();
-    void Linking.openURL(Platform.OS === 'ios' ? `sms:${to}&body=${body}` : `sms:${to}?body=${body}`);
+    void textContact(contact, 'Come hit with me on CourtSide 🎾', link);
   };
   const following = useMemo(() => new Set(followingIds), [followingIds]);
 
@@ -132,10 +83,19 @@ export default function FindContacts() {
       ) : (
         <View style={styles.results}>
           {/* Not when "Let people find me from their contacts" is off (migration 89): a number would find no one to you. */}
-          {PHONE_LINKING && !hasPhone && prefs.contactsFindable ? (
+          {PHONE_LINKING && !hasPhone && prefs.contactsFindable && currentUser && !notKnownAdult(currentUser) ? (
             <Press accessibilityRole="link" onPress={() => router.push('/link-phone')} style={styles.nudge}>
               <Ionicons name="call-outline" size={18} color={colors.brand} />
               <Text style={styles.nudgeText}>Link your phone number so friends can find you too</Text>
+              <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
+            </Press>
+          ) : null}
+
+          {/* An iPhone shares only the people you choose, if you say so there: said, or the rest would read as not on CourtSide. */}
+          {shared !== null ? (
+            <Press accessibilityRole="button" onPress={() => void more()} style={styles.nudge}>
+              <Ionicons name="person-add-outline" size={18} color={colors.brand} />
+              <Text style={styles.nudgeText}>{`You shared ${shared} ${shared === 1 ? 'contact' : 'contacts'}. Add more`}</Text>
               <Ionicons name="chevron-forward" size={16} color={colors.textFaint} />
             </Press>
           ) : null}

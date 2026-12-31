@@ -4,6 +4,8 @@ import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 
 import { Avatar } from '@/components/ui';
 import type { User } from '@/data/types';
+import { InkButton } from '@/components/plain/Plain';
+import { TextsToSend } from '@/features/hits/ContactPanes';
 import { useFormInk } from './formTone';
 import { TextScale, colors, font, spacing, typography } from '@/theme';
 import { useThemedStyles } from '@/theme/ThemeProvider';
@@ -20,7 +22,7 @@ const FACES = 7;
  * up" (Dec 28, owner: "I want to feel like a rewarding experience a little bit … crazy rewarding" but
  * not "homework"; then, of a tick in a disc and dashed seats: "seems too AI"). Nothing bounces, no confetti.
  */
-export function HitUp({ title = 'Your hit is up.', said, name, invited, faces = false, waits, when, where, onDone }: { /** What went up, when it isn't a hit ("Practice is scheduled."). */ title?: string; /** The line under it, in place of who we'll hear from. */ said?: string; name?: string; /** The people the server really invited. */ invited: User[]; /** Shows them here: a coach's sheet has no court for them to stand on. */ faces?: boolean; /** Somebody can join: false when it is for invites only and none went. */ waits: boolean; when: string; where: string; onDone: () => void }) {
+export function HitUp({ title = 'Your hit is up.', said, name, invited, faces = false, waits, when, where, texts, onDone }: { /** What went up, when it isn't a hit ("Practice is scheduled."). */ title?: string; /** The line under it, in place of who we'll hear from. */ said?: string; name?: string; /** The people the server really invited. */ invited: User[]; /** Shows them here: a coach's sheet has no court for them to stand on. */ faces?: boolean; /** Somebody can join: false when it is for invites only and none went. */ waits: boolean; when: string; where: string; /** More than one person to text about it: a button for each, and it stays until Done. */ texts?: React.ComponentProps<typeof TextsToSend>; onDone: () => void }) {
   const styles = useThemedStyles(styleDefinitions);
   // On a coach's sheet it is green, and the sheet's own glow shows behind it.
   const tone = useFormInk();
@@ -28,25 +30,31 @@ export function HitUp({ title = 'Your hit is up.', said, name, invited, faces = 
   const coming = invited;
   const names = coming.map((u) => u.name.split(' ')[0]);
   const who = names.length > 2 ? `${names[0]} and ${names.length - 1} others` : names.join(' and ');
-  const line = said ?? (coming.length ? `We’ll tell you when ${who} ${names.length === 1 ? 'answers' : 'answer'}.` : 'We’ll tell you when someone’s in.');
+  const line = said ?? (texts ? 'Now send your texts, one tap each.' : coming.length ? `We’ll tell you when ${who} ${names.length === 1 ? 'answers' : 'answer'}.` : 'We’ll tell you when someone’s in.');
   useEffect(() => { AccessibilityInfo.announceForAccessibility(`${title} ${name ? `${name}. ` : ''}${when}. ${where}.`); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const seat = (i: number) => FadeIn.duration(240).delay(260 + i * SEAT_MS);
+  const inside = (
+    <>
+      {name ? <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={1} style={styles.name}>{name}</Text> : null}
+      <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.when, { color: tone.fill }]}>{when.replace(' at ', ', ')}</Text>
+      <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={2} style={styles.where}>{where}</Text>
+      <Animated.View entering={FadeInDown.duration(320).delay(140)} style={styles.up}>
+        <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>{title}</Text>
+        {waits || texts ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.line}>{line}</Text> : null}
+      </Animated.View>
+      {faces ? (
+        <View style={styles.seats}>
+          {coming.slice(0, FACES).map((u, i) => <Animated.View key={u.id} entering={seat(i)}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={52} grey={!tone.green} /></Animated.View>)}
+        </View>
+      ) : null}
+      {texts ? <><TextsToSend {...texts} /><InkButton label="Done" onPress={onDone} style={styles.done} /></> : null}
+    </>
+  );
   return (
     <Animated.View entering={FadeIn.duration(220)} style={[styles.cover, tone.green && styles.clear]}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`${title} ${name ? `${name}. ` : ''}${when}. ${where}. Close`} onPress={onDone} style={[styles.page, tone.green && styles.pageGreen]}>
-        {name ? <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={1} style={styles.name}>{name}</Text> : null}
-        <Text maxFontSizeMultiplier={TextScale.TITLE} style={[styles.when, { color: tone.fill }]}>{when.replace(' at ', ', ')}</Text>
-        <Text maxFontSizeMultiplier={TextScale.TITLE} numberOfLines={2} style={styles.where}>{where}</Text>
-        <Animated.View entering={FadeInDown.duration(320).delay(140)} style={styles.up}>
-          <Text maxFontSizeMultiplier={TextScale.TITLE} style={styles.title}>{title}</Text>
-          {waits ? <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.line}>{line}</Text> : null}
-        </Animated.View>
-        {faces ? (
-          <View style={styles.seats}>
-            {coming.slice(0, FACES).map((u, i) => <Animated.View key={u.id} entering={seat(i)}><Avatar name={u.name} seed={u.avatarSeed} uri={u.avatarUrl} size={52} grey={!tone.green} /></Animated.View>)}
-          </View>
-        ) : null}
-      </Pressable>
+      {texts ? <View style={[styles.page, tone.green && styles.pageGreen]}>{inside}</View> : (
+        <Pressable accessibilityRole="button" accessibilityLabel={`${title} ${name ? `${name}. ` : ''}${when}. ${where}. Close`} onPress={onDone} style={[styles.page, tone.green && styles.pageGreen]}>{inside}</Pressable>
+      )}
     </Animated.View>
   );
 }
@@ -61,6 +69,7 @@ const styleDefinitions = StyleSheet.create({
   when: { ...font('700'), fontSize: 30, lineHeight: 36, letterSpacing: -1.2, color: colors.text },
   where: { ...typography.body, fontSize: 17, lineHeight: 22, letterSpacing: -0.3, color: colors.text, marginTop: 16 },
   seats: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.lg },
+  done: { marginBottom: spacing.sm },
   up: { marginTop: spacing.xxl, gap: 4 },
   title: { ...font('500'), fontSize: 28, lineHeight: 34, letterSpacing: -0.9, color: colors.text },
   line: { ...typography.body, fontSize: 16, lineHeight: 22, color: colors.textMuted },

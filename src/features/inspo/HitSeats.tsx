@@ -30,6 +30,7 @@ import { sameCourt } from '@/features/places/court';
 import { courtSurfaceOf, surfaceAdjective, surfaceKind, surfaceLabel, type SurfaceKind } from '@/features/places/courtSurface';
 import { areaOf } from '@/features/places/search';
 import { shownName } from '@/features/people/shownName';
+import { textToHit } from '@/features/contacts/textContact';
 import { notKnownAdult } from '@/features/players/age';
 import { openCourt } from '@/features/players/courtLink';
 import { fetchCourts, useLoadedSurface, type Court } from '@/features/players/courts';
@@ -397,7 +398,7 @@ export function HitSeats({ hit }: { hit: HitRequest }) {
       </PaneFade>
       {canAsk ? (
         <InvitePlayersPage visible={asking} focus={false} onClose={closeList} picked={picked} onPicked={setPicked} first={NOBODY} today={daysAhead(dayMoment(hit.startsAt), new Date()) === 0} only={onlyIds}
-          asks={{ send: sendInvites, taken, line: !hit.forGroup && (!hit.audience || hit.audience === 'everyone' || hit.audience === 'save_spot') ? 'Open spots are saved for the players you invite, for up to 3 hours.' : undefined }} />
+          asks={{ send: sendInvites, taken, text: isHitOpen(hit) && !hit.forGroup && currentUser ? (c) => { void textToHit(c, hit, currentUser.handle, notKnownAdult(currentUser)); } : undefined, line: !hit.forGroup && (!hit.audience || hit.audience === 'everyone' || hit.audience === 'save_spot') ? 'Open spots are saved for the players you invite, for up to 3 hours.' : undefined }} />
       ) : null}
     </View>
   );
