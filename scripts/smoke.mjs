@@ -3132,6 +3132,13 @@ const STEPS = [
       await page.goto('/onboarding?as=you&invite=1');
       await page.waitFor({ text: 'Who invited you?' }, 45000);
       await sleep(700);
+      // Passed by, the court has a small way back to it (Dec 30, owner: "Should be small button to go back").
+      await page.tap({ text: 'No one invited me' });
+      await page.waitFor({ text: 'Pick your court' }, 15000);
+      await sleep(900);
+      await page.tap({ label: 'Back' });
+      await page.waitFor({ text: 'Who invited you?' }, 15000);
+      await sleep(900);
       await page.tap({ label: 'Who invited you' });
       await page.type('samhits');
       // A list drops down of who it could be; only a tap picks (owner: "That way randoms won't get credits").

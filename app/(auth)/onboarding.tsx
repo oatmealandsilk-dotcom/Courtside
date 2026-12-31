@@ -354,6 +354,8 @@ function OnboardingSteps() {
   const [inviteNote, setInviteNote] = useState<string | undefined>();
   const [claiming, setClaiming] = useState(false);
   const whoKept = useRef(false);
+  // The name a link (or the waitlist) gave, for "Who invited you?" gone back to after "No one invited me" emptied its box.
+  const linkName = useRef<string | null>(null);
   // That question on its way, for a Continue tapped before its answer (claimCode).
   const inviterAsk = useRef<Promise<MyInviter | null> | null>(null);
   useEffect(() => {
@@ -373,6 +375,7 @@ function OnboardingSteps() {
       const kept = (await peekTyped(currentUserId)) ?? (await peekReferrer().catch(() => null));
       const suggested = kept ?? r.handle ?? r.suggested ?? null;
       if (!live) return;
+      linkName.current = suggested;
       // Known before "Who invited you?" is drawn: its box is filled as it opens, never after. Not where it was answered
       // before a reload (below): "No one invited me" stays so.
       if (suggested && !whoKept.current) { setInviteCode((typed) => typed || suggested); setPrefilled(suggested); }
@@ -569,6 +572,14 @@ function OnboardingSteps() {
   // "Who invited you?" as a whole screen first (InvitedBy, Dec 22), while joining and while it can still be said.
   const [whoAnswered, setWhoAnswered] = useState(false);
   const asksWhoFirst = setupRun && asksInviter && !!inviter?.canSet && !whoAnswered;
+  // Back to it from the court, while a name can still be given (Dec 30, owner: "Should be small button to go back to
+  // previous page for the code thing"). Once one is saved it can't be changed, so there is no way back to it.
+  const [whoReturned, setWhoReturned] = useState(false);
+  const [whoClosed, setWhoClosed] = useState(false);
+  const canReturnToWho = onePage && asksInviter && !!inviter?.canSet && whoAnswered && !whoClosed;
+  // When Back last led to the court: the second tap of a quick double tap stays there.
+  const cameToCourtAt = useRef(0);
+  const returnToWho = () => { if (Date.now() - cameToCourtAt.current < STEP_GUARD_MS) return; setPrefilled(handleFromText(inviteCode) || linkName.current); setWhoReturned(true); setWhoAnswered(false); };
   // Reloaded part way (a phone drops a tab left in the background, while they are in their mail app): on from the question
   // they were on, with their answers, as soon as the account is known and before anything of the start is shown
   // (setupKept). Something tapped in the meantime stays. Once, for the account this page opened for: these are its boxes. Not
@@ -827,16 +838,16 @@ function OnboardingSteps() {
   };
   const cameBack = useRef(false);
   // (Continue on the page it leads to works at once, whatever the one left behind still waits for.)
-  const beatBack = () => { backs.current += 1; cameBack.current = true; moving.current = false; setClaiming(false); setBeat(beat - 1); setStep(0); };
+  const beatBack = () => { backs.current += 1; if (beat === 1) cameToCourtAt.current = Date.now(); cameBack.current = true; moving.current = false; setClaiming(false); setBeat(beat - 1); setStep(0); };
   const back = () => setStep(order[position - 1] ?? step - 1);
   // Android's Back goes back a step, as the Back button on the page does. At
   // sign-up this is the only page, so before, it left the app and lost the steps.
-  const stepBack = () => { if (onePage) { if (!beat) return false; beatBack(); return true; } if (firstHere) return false; back(); return true; };
+  const stepBack = () => { if (onePage) { if (beat) beatBack(); else if (canReturnToWho) returnToWho(); else return false; return true; } if (firstHere) return false; back(); return true; };
   useAndroidBack(stepBack);
   // The website's Back does the same while joining (changing saved answers, it closes the page as before). Your level is two
   // questions on one page, with a way back of its own, as it has for Android's.
   const levelBack = useRef<(() => void) | null>(null);
-  useBrowserBack(() => { if (onePage && BEATS[beat] === 'level' && levelBack.current) { levelBack.current(); return true; } return stepBack(); }, setupRun, setupRun && onePage && beat > 0);
+  useBrowserBack(() => { if (onePage && BEATS[beat] === 'level' && levelBack.current) { levelBack.current(); return true; } return stepBack(); }, setupRun, setupRun && onePage && (beat > 0 || canReturnToWho));
   // Setup for joining, open for an account the server says is set up already (owner, Oct 20: "It's
   // making me reinput everything and my account basically got reset"): it leaves for the start page,
   // in place of this one, and the form is never shown, so its blank boxes can never be saved over
@@ -1108,7 +1119,7 @@ function OnboardingSteps() {
       search={actions.searchInviteCodes}
       preview={actions.previewInviteCode}
       claim={(code) => actions.claimInviteCode(code, true)}
-      onDone={(claimed) => {
+      onDone={(claimed, late) => {
         // A second tap lands on the court coming in: its Continue waits for the move, as after any page.
         movedAt.current = Date.now();
         setWhoAnswered(true);
@@ -1121,6 +1132,8 @@ function OnboardingSteps() {
           // "No one invited me": nothing is saved for them on Continue either.
           setInviteCode('');
           setPrefilled(null);
+          // Too late to save one, or one is saved already: nothing to come back for.
+          if (late) setWhoClosed(true);
         }
       }}
     />
@@ -1226,7 +1239,7 @@ function OnboardingSteps() {
     // selected"); Continue is what saves it.
     const courtNow = surface ?? existing?.preferredSurface ?? 'hard';
     const over = page === 'court' ? (
-      <CourtPick count={setupCount} title={words.title} lead={words.lead} options={SURFACES} value={courtNow} onChange={pick(setSurface)} onContinue={() => { if (!surface) setSurface(courtNow); void beatOn(); }} />
+      <CourtPick count={setupCount} title={words.title} lead={words.lead} options={SURFACES} value={courtNow} onChange={pick(setSurface)} onContinue={() => { if (!surface) setSurface(courtNow); void beatOn(); }} onBack={canReturnToWho ? returnToWho : undefined} />
     ) : page === 'level' ? (
       <TapPick
         count={setupCount}
@@ -1275,7 +1288,7 @@ function OnboardingSteps() {
     // "The transition from that screen to this is not smooth"; it was laid on top, and gone in one frame).
     return (
       <View style={styles.root}>
-        <CourtStage surface={courtNow} surfaces={page === 'court' ? SURFACES.map((o) => o.value) : [courtNow]} over={over} page={invitedBy ?? plain} at={invitedBy ? -1 : beat} wait={!inviterKnown} />
+        <CourtStage surface={courtNow} surfaces={page === 'court' ? SURFACES.map((o) => o.value) : [courtNow]} over={over} page={invitedBy ?? plain} at={invitedBy ? -1 : beat} wait={!inviterKnown} returned={whoReturned} />
       </View>
     );
   }
