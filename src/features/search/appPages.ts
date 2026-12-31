@@ -3,7 +3,8 @@ import { router, type Href } from 'expo-router';
 
 import { cityBoardOn } from '@/features/cityBoard/flag';
 import { canReadContacts } from '@/features/contacts/phoneContacts';
-import { useMerch } from '@/features/merch/merch';
+import { useMerchKnown } from '@/features/merch/merch';
+import { askWhoSeesYou, canChooseVisibility } from '@/features/players/mapPrivacy';
 import { startsWord, plain } from '@/features/search/words';
 import { useApp } from '@/store/AppContext';
 
@@ -24,11 +25,13 @@ export interface AppPage {
   /** What else people call it: whole words or short phrases, matched from the start of a word. */
   words: string;
   to: Href;
+  /** Opened this way instead, where the address alone isn't enough. */
+  open?: () => void;
   /** Left out where it isn't there for this person or on this device. */
   when?: (can: Can) => boolean;
 }
 
-interface Can { shop: boolean; contacts: boolean; cityBoards: boolean; coach: boolean }
+interface Can { shop: boolean; contacts: boolean; cityBoards: boolean; coach: boolean; mapChoice: boolean }
 
 const PAGES: AppPage[] = [
   /* Playing */
@@ -53,6 +56,7 @@ const PAGES: AppPage[] = [
   { key: 'contacts', label: 'Find friends from contacts', where: 'Profile, menu, Settings', icon: 'person-add-outline', words: 'phone people address book add', to: '/find-contacts', when: (c) => c.contacts },
   /* Asking and coaching */
   { key: 'ask', label: 'Ask the community', where: '+ button, Thread or question', icon: 'chatbubbles-outline', words: 'question thread discussion post forum advice help tips', to: '/ask' },
+  { key: 'coaching', label: 'Coaching', where: 'Bottom bar', icon: 'school-outline', words: 'find a coach coaches lessons book private clinic teacher near me', to: '/coaches' },
   { key: 'ask-coach', label: 'Ask a coach', where: 'Coaching', icon: 'school-outline', words: 'question lesson video review free coaching advice', to: '/ask-coach' },
   { key: 'be-coach', label: 'Apply to be a coach', where: 'Coaching, at the end', icon: 'ribbon-outline', words: 'become teach teaching lessons pro', to: '/coach-apply?from=app' as Href, when: (c) => !c.coach },
   { key: 'studio', label: 'Coach studio', where: 'Coaching', icon: 'briefcase-outline', words: 'lessons bookings clients schedule prices practice hours', to: '/coach-studio', when: (c) => c.coach },
@@ -65,30 +69,45 @@ const PAGES: AppPage[] = [
   { key: 'shop', label: 'Shop', where: 'Profile, menu', icon: 'shirt-outline', words: 'merch clothes store buy tee hoodie hat cap', to: '/shop', when: (c) => c.shop },
   /* Settings */
   { key: 'settings', label: 'Settings', where: 'Profile, menu', icon: 'settings-outline', words: 'options preferences log out logout sign out turn off notifications alerts location', to: '/settings' },
-  { key: 'account', label: 'Account center', where: 'Profile, menu, Settings', icon: 'person-circle-outline', words: 'password email login birthday delete my account remove close deactivate download data', to: '/account' },
+  { key: 'account', label: 'Account center', where: 'Profile, menu, Settings', icon: 'person-circle-outline', words: 'change password reset email login birthday delete my account remove close deactivate download data', to: '/account' },
+  { key: 'accounts', label: 'Switch account', where: 'Profile, menu, Settings', icon: 'swap-horizontal-outline', words: 'another accounts add login', to: '/accounts' },
   { key: 'privacy', label: 'Privacy center', where: 'Profile, menu, Settings', icon: 'shield-checkmark-outline', words: 'private account hide who can see read receipts', to: '/privacy-center' },
-  { key: 'map-see', label: 'Who can see you on the map', where: 'Settings, Privacy center', icon: 'location-outline', words: 'location hide sharing visible ghost private', to: '/map-visibility' },
+  { key: 'map-see', label: 'Who can see you on the map', where: 'Settings, Privacy center', icon: 'location-outline', words: 'location hide sharing visible ghost private', to: '/map-visibility', open: () => { void askWhoSeesYou('manage'); }, when: (c) => c.mapChoice },
   { key: 'blocked', label: 'Blocked players', where: 'Settings, Privacy center', icon: 'ban-outline', words: 'block unblock list', to: '/blocked' },
   { key: 'muted', label: 'Muted players', where: 'Settings, Privacy center', icon: 'volume-mute-outline', words: 'mute unmute list', to: '/muted' },
   { key: 'words', label: 'Hidden words', where: 'Profile, menu, Settings', icon: 'eye-off-outline', words: 'offensive comments filter swear block', to: '/hidden-words' },
   { key: 'health', label: 'Watch, health and nutrition', where: 'Profile, menu, Settings', icon: 'watch-outline', words: 'connect apple watch whoop garmin fitbit oura polar tracker strava sleep recovery injury', to: '/health' },
-  { key: 'help', label: 'Help', where: 'Profile, menu', icon: 'help-circle-outline', words: 'support contact us email problem bug report how tutorial faq', to: '/help' },
-  { key: 'guidelines', label: 'Community Guidelines', where: 'Profile, menu, Settings', icon: 'book-outline', words: 'rules report', to: '/guidelines' },
+  { key: 'help', label: 'Help', where: 'Profile, menu', icon: 'help-circle-outline', words: 'support contact us email problem bug report block player how tutorial faq', to: '/help' },
+  { key: 'guidelines', label: 'Community Guidelines', where: 'Profile, menu, Settings', icon: 'book-outline', words: 'rules safety', to: '/guidelines' },
 ];
 
 /** Words of a question that say nothing about which page is meant ("how do I change my username"). */
 const FILLER = new Set(['how', 'do', 'i', 'my', 'the', 'a', 'an', 'to', 'can', 'you', 'is', 'are', 'where', 'whats', 'what', 'of', 'in', 'on', 'for', 'me', 'it', 'and',
+  'when', 'want', 'with', 'someone', 'somebody', 'would', 'like', 'need', 'get', 'see', 'go', 'im', 'turn', 'off', 'does', 'this', 'at', 'up',
   // (What everything here is about: on their own they mean a court or a club, not a page.)
   'tennis', 'court', 'courts', 'club', 'courtside']);
 /** Fewer letters than this find people and courts, never a page. */
 const LETTERS = 3;
 
-/** The pages that answer what was typed: those named so first, then those also called so. Every word typed has to be found. */
-function matching(typed: string, can: Can, most: number): AppPage[] {
-  const text = plain(typed).replace(/[?!.,']/g, '');
+/** The words typed that say what is wanted, or none when there is too little to go by (or it is a @name or a #tag). */
+function wanted(typed: string): string[] {
+  const text = plain(typed).replace(/[-_/]/g, ' ').replace(/[?!.,']/g, '');
   if (text.length < LETTERS || text.startsWith('@') || text.startsWith('#')) return [];
   const asked = text.split(' ').filter((w) => w && !FILLER.has(w));
-  if (!asked.length || asked.join('').length < LETTERS) return [];
+  return asked.join('').length < LETTERS ? [] : asked;
+}
+
+/** Whether something called `all` (its name and what else it is called) answers what was typed. */
+export function answers(typed: string, all: string): boolean {
+  const asked = wanted(typed);
+  const hay = plain(all);
+  return asked.length > 0 && asked.every((w) => startsWord(hay, w));
+}
+
+/** The pages that answer what was typed: those named so first, then those also called so. Every word typed has to be found. */
+function matching(typed: string, can: Can, most: number): AppPage[] {
+  const asked = wanted(typed);
+  if (!asked.length) return [];
   const phrase = asked.join(' ');
   const found: { page: AppPage; rank: number; at: number }[] = [];
   PAGES.forEach((page, at) => {
@@ -103,10 +122,10 @@ function matching(typed: string, can: Can, most: number): AppPage[] {
 
 /** The app's own pages that answer `typed`, for this person on this device. None for a guest: they are an account's. */
 export function useAppPages(typed: string, most = 3): AppPage[] {
-  const { currentUser } = useApp();
-  const shop = !!useMerch().items?.length;
+  const { currentUser, mapLive, teenMap } = useApp();
+  const shop = useMerchKnown();
   if (!currentUser || !typed.trim()) return [];
-  return matching(typed, { shop, contacts: canReadContacts(), cityBoards: cityBoardOn(currentUser), coach: !!currentUser.isCoach }, most);
+  return matching(typed, { shop, contacts: canReadContacts(), cityBoards: cityBoardOn(currentUser), coach: !!currentUser.isCoach, mapChoice: canChooseVisibility(mapLive, currentUser, teenMap) }, most);
 }
 
-export const openAppPage = (page: AppPage) => router.push(page.to);
+export const openAppPage = (page: AppPage) => (page.open ? page.open() : router.push(page.to));

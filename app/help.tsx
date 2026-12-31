@@ -40,7 +40,7 @@ function topicsFor({ aiCoachOn, paidBooking, instantsOn }: { aiCoachOn: boolean;
   },
   {
     title: 'Where are the hits I’m in?',
-    body: 'Community, under the map: the ones you posted or joined come first in Open hits. Each hit has its own chat in Messages too.',
+    body: 'Community, under the map: the ones you posted or joined come first in Open hits. Once someone joins, the hit has its own chat in Messages too.',
     go: { label: 'Open Messages', to: '/messages' },
   },
   {

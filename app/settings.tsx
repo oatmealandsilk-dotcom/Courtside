@@ -20,7 +20,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { SearchField } from '@/components/SearchField';
 import { Avatar, EmptyState, Screen, Toggle } from '@/components/ui';
 import { AppPageRows } from '@/features/search/AppPageRows';
-import { useAppPages } from '@/features/search/appPages';
+import { answers, useAppPages } from '@/features/search/appPages';
 import { Fold } from '@/components/ui/Fold';
 import { plainList } from '@/components/plain/settingsCard';
 import { useApp } from '@/store/AppContext';
@@ -96,7 +96,7 @@ export default function Settings() {
   const { currentUser, currentUserId, locationEnabled, detectedLocation, actions, prefs, courtExtras, mapLive, mapVisibility, teenMap, contactsFindableLive, joinAlertsLive, questionAlertsLive, hitNudgeAlertsLive, partnerStreakAlertsLive, catchUpAlertsLive, addPhotoAlertsLive, trackerHelpAlertsLive, autoLogLive, autoLogSharing, integrations } = useApp();
   const whole = useGoes(1, true, true) > 0;
   const [looking, setLooking] = useState('');
-  const found = useAppPages(looking, 6);
+  const pagesFound = useAppPages(looking, 7);
   const finding = looking.trim().length > 2;
   const [locationNote, setLocationNote] = useState('');
   const toggleLocation = async (next: boolean) => {
@@ -322,6 +322,12 @@ export default function Settings() {
   ];
 
 
+  // What the search box finds: this page's own rows first, as they are (a switch still switches), then the app's other pages.
+  const ownFound = finding ? sections.map((s) => ({ ...s, note: undefined, rows: s.rows.filter((r) => r.open !== false && answers(looking, `${r.label} ${r.detail ?? ''} ${s.title}`)) })).filter((s) => s.rows.length) : [];
+  const shownLabels = new Set(ownFound.flatMap((s) => s.rows.map((r) => r.label)));
+  const found = finding ? pagesFound.filter((p) => p.key !== 'settings' && !shownLabels.has(p.label)) : [];
+  const logOutFound = finding && answers(looking, 'log out logout sign out signout');
+
   return (
     <Screen title="Settings" compactTitle onBack={() => goBack()}>
       {currentUser ? (
@@ -341,11 +347,10 @@ export default function Settings() {
       {/* The phone's own Settings has one: type what you want ("dark mode", "blocked") rather than read every row (Dec 31, owner:
           a first-time player "should be able to find everything"). Anything of CourtSide's answers, not only what is on this page. */}
       <SearchField value={looking} onChangeText={setLooking} placeholder="Search settings" accessibilityLabel="Search settings" style={styles.find} />
-      {finding ? (found.length ? <View style={styles.section}><AppPageRows pages={found} /></View>
-        : <EmptyState icon="search-outline" title={`Nothing called “${looking.trim()}”`} body="Try another word, or look in Help." action={{ label: 'Open Help', onPress: () => router.push('/help') }} />) : null}
+      {finding && !ownFound.length && !found.length && !logOutFound ? <EmptyState icon="search-outline" title={`Nothing called “${looking.trim()}”`} body="Try another word, or look in Help." action={{ label: 'Open Help', onPress: () => router.push('/help') }} /> : null}
 
       {/* The groups that fill the first screen with the page, the rest just after (useGoes). */}
-      {finding ? null : (whole ? sections : sections.slice(0, Platform.OS === 'web' ? 2 : 3)).map((section) => (
+      {(finding ? ownFound : whole ? sections : sections.slice(0, Platform.OS === 'web' ? 2 : 3)).map((section) => (
         <View key={section.title} style={styles.section}>
           <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>{section.title}</Text>
           <View style={styles.card}>
@@ -391,7 +396,8 @@ export default function Settings() {
       ))}
 
       {/* Signing out leaves this page too: it sits above the tabs, so nothing else would send you to sign in. */}
-      {whole && !finding ? <><Pressable accessibilityRole="button" accessibilityLabel="Log out" onPress={() => confirm({ title: 'Log out?', message: 'You can log back in any time.', confirmLabel: 'Log out', destructive: true, onConfirm: () => leaveGently(() => { leaveOnPurpose('/sign-in'); actions.signOut(); router.replace('/sign-in'); }, actions.loginOff) })} style={({ pressed }) => [styles.card, styles.logout, pressed && styles.rowPressed]}>
+      {found.length ? <View style={styles.section}>{ownFound.length ? <Text accessibilityRole="header" maxFontSizeMultiplier={TextScale.CARD} style={styles.sectionTitle}>In the app</Text> : null}<AppPageRows pages={found} /></View> : null}
+      {(finding ? logOutFound : whole) ? <><Pressable accessibilityRole="button" accessibilityLabel="Log out" onPress={() => confirm({ title: 'Log out?', message: 'You can log back in any time.', confirmLabel: 'Log out', destructive: true, onConfirm: () => leaveGently(() => { leaveOnPurpose('/sign-in'); actions.signOut(); router.replace('/sign-in'); }, actions.loginOff) })} style={({ pressed }) => [styles.card, styles.logout, pressed && styles.rowPressed]}>
         <Text maxFontSizeMultiplier={TextScale.CARD} style={styles.logoutText}>Log out</Text>
       </Pressable>
       <Text style={styles.version}>CourtSide · Version {Constants.expoConfig?.version ?? '1.0.0'}</Text></> : null}
