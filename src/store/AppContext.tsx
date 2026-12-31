@@ -32,7 +32,7 @@ import { BLOCKED_WORDS_NOTE, CHAT_PHOTO_UNREADABLE, REVIEW_NOTE_MAX, UPLOAD_LIMI
 import { clearCardShots, dropPeopleShots, forgetPlaces } from '@/components/map/cardShot';
 import { clearSnapshot, markSnapshotOpened, markSnapshotOpening, readMapCopy, readSnapshot, saveMapCopy, saveSnapshot, snapshotFailedBefore } from '@/data/snapshot';
 import { comingBack } from '@/store/comingBack';
-import { Doing, coachThreadOver, copiedDrafts, heldNow, keepDoneHere, settleCopied, type Held } from '@/store/sinceLoad';
+import { Doing, SENT_AGAIN_MS, coachThreadOver, copiedDrafts, heldNow, keepDoneHere, settleCopied, type Held } from '@/store/sinceLoad';
 import { forgetAccount, listSavedAccounts, rememberAccount, type SavedAccount } from '@/features/accounts/savedAccounts';
 import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import { gaveUpWaiting, isSupabaseConfigured, storedLoginId, supabase } from '@/lib/supabase';
@@ -2972,9 +2972,6 @@ function activityToast(count: number, newestFirst: DetectedActivity[], holdMs?: 
 
 /** The oldest of these threads' times (guest mode's Discussions page back from it), or null for none. */
 const oldestAt = (xs: { createdAt: string }[]) => xs.reduce<string | null>((o, x) => (!o || Date.parse(x.createdAt) < Date.parse(o) ? x.createdAt : o), null);
-
-/** How long something whose save had no clear answer is sent again under the same id. */
-const SENT_AGAIN_MS = 60 * 60_000;
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AppState>({

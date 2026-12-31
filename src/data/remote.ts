@@ -5436,6 +5436,12 @@ export const remote = {
     });
     // Sent again under the same id after an answer that was lost: it is up.
     if (error?.code === '23505') return;
+    // A group's hit is checked before that (guard_hit_group, migration 280), and its id being taken reads as "not in the
+    // group": so whether it is up already is looked at first.
+    if (error && h.forGroup && /not_in_group/.test(error.message)) {
+      const { data } = await need().from('hit_requests').select('id').eq('id', h.id).eq('author_id', h.authorId).eq('cancelled', false).maybeSingle();
+      if (data) return;
+    }
     if (error) {
       // A note refused for its words (migration 117): saying so is the whole message.
       if (isBlockedWords(error)) throw new Error(BLOCKED_WORDS_NOTE);
