@@ -17,7 +17,6 @@ jobs:
       matrix:
         include:
           - { mac: macos-26, what: rows, ref: 05ba24c420252f873cf4fdbb1bd3e12d38e6870b, phone: iPhone 17 Pro, in: '1', tag: before- }
-          - { mac: macos-26, what: rows, ref: 05ba24c420252f873cf4fdbb1bd3e12d38e6870b, phone: iPhone 17 Pro, in: '1', tag: after- }
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 150
     env:

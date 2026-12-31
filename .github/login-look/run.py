@@ -90,38 +90,46 @@ time.sleep(30); cmd('mapvis v=none', 2)
 def drag(x1, y1, x2, y2, ms=400): return f'- swipe:\n    start: {x1}%, {y1}%\n    end: {x2}%, {y2}%\n    duration: {ms}\n'
 gone = lambda t, ms=9000: f'- extendedWaitUntil:\n    notVisible: "{t}"\n    timeout: {ms}\n'
 
+
 WHO, LOC = 'Who was there.*', 'Add location'
+NEW = 'go to=' + quote('/compose?activity=act-demo-2')
 def path():
     p = [l for l in log() if '[path]' in l]; return p[-1].split('[path] ')[-1] if p else ''
 def rows(name):
-    """The two rows, by a still tap and by a finger that drifts two points, and whether their page came."""
+    """Each row tapped by a finger, then its page must really be on the screen (not only in the address)."""
     part(name)
-    for label, want in ((WHO, '/who-played'), (LOC, '/pick-location')):
-        for how in ('tap', 'drift'):
-            m = len(log())
-            if how == 'tap':
-                r = sh('maestro', '--udid', U, 'test', '/tmp/a.yaml', t=200) if put(tap(label)) else None
-            else:
-                ys = [l for l in log() if '[row] in' in l and label[:8] in l]
-                if not ys: say(f'{name}: {how} {label} NO ROW LINE', ''); continue
-                y = float(ys[-1].split('touchY=')[1].split()[0]) / 874 * 100
-                put(f'- swipe:\n    start: 40%, {y:.0f}%\n    end: 41%, {y:.0f}%\n    duration: 150\n'); r = sh('maestro', '--udid', U, 'test', '/tmp/a.yaml', t=200)
-            time.sleep(3); shot('r'); got = path()
-            say(f"{name}: {how} {label} {'RIGHT' if got == want else 'WRONG'}", f'maestro {r.returncode} path {got}\n' + '\n'.join(log()[m:])[-2500:] + ('' if r.returncode == 0 else r.stdout[-600:]), ['r'])
-            if got == want: cmd('back', 3)
-def put(steps): open('/tmp/a.yaml', 'w').write('appId: co.courtside.app\n---\n' + steps); return True
-def down(): flow('scrolled to the rows', '- swipe:\n    start: 90%, 70%\n    end: 90%, 25%\n    duration: 500\n- swipe:\n    start: 90%, 70%\n    end: 90%, 25%\n    duration: 500\n')
+    for label, want, seen in ((WHO, '/who-played', '.*Diego Ruiz.*'), (LOC, '/pick-location', '.*Courts near you.*')):
+        m = len(log())
+        open('/tmp/a.yaml', 'w').write('appId: co.courtside.app\n---\n' + tap(label) + see(seen, 8000))
+        r = sh('maestro', '--udid', U, 'test', '/tmp/a.yaml', t=240); shot('r'); got = path()
+        say(f"{name}: {label} {'RIGHT' if got == want and r.returncode == 0 else 'WRONG'}", f'maestro {r.returncode} path {got}\n' + '\n'.join(l for l in log()[m:] if '[row]' in l or '[path]' in l)[-1500:] + ('' if r.returncode == 0 else '\n' + r.stdout[-600:]), ['r'])
+        if got == want: cmd('back', 3)
+def down(): flow('scrolled to the rows', '- swipe:\n    start: 90%, 70%\n    end: 90%, 25%\n    duration: 500\n- swipe:\n    start: 90%, 70%\n    end: 90%, 25%\n    duration: 500\n', False)
+def fast(*steps):
+    """Commands one right after another, so a page opens while another is still coming or going."""
+    for c, w in steps: cmd(c, w)
+    time.sleep(6)
+def home():
+    for _ in range(4):
+        if path() in ('/', '/discuss', '/profile'): return
+        cmd('back', 2)
 sh('xcrun', 'simctl', 'addmedia', U, '/tmp/test/car-p.jpg')
-cmd('go to=' + quote('/compose?activity=act-demo-2'), 8); say('New post', path(), burst('a', 1))
-down(); rows('no photo')
-flow('up again', '- swipe:\n    start: 90%, 30%\n    end: 90%, 80%\n    duration: 300\n- swipe:\n    start: 90%, 30%\n    end: 90%, 80%\n    duration: 300\n')
-flow('Add a photo asks', tap('Add a photo or video') + tap('Choose from library')); time.sleep(8); say('the library', '', burst('b', 1))
-flow('a photo picked', '- tapOn:\n    point: "17%,40%"\n'); time.sleep(2); say('picked', '', burst('c', 1))
-flow('Add', '- tapOn:\n    text: "Add|Done"\n    optional: true\n'); time.sleep(6); say('the edit page', '', burst('d', 1))
-flow('Next', tap('Next')); time.sleep(3); say('back on New post', path(), burst('e', 1))
-down(); rows('with a photo')
-flow('words with an @', '- swipe:\n    start: 90%, 40%\n    end: 90%, 60%\n    duration: 400\n' + tap('Description') + '- inputText: "Double up with @"\n'); time.sleep(2); say('names', '', burst('g', 1))
-flow('a name picked', '- tapOn:\n    text: ".*@.*"\n    index: 1\n    optional: true\n'); say('picked name', '', burst('h', 1))
-flow('Done writing', tap('Done')); time.sleep(3); rows('after writing')
-sh('xcrun', 'simctl', 'launch', U, 'com.apple.Preferences'); time.sleep(8); sh('xcrun', 'simctl', 'launch', U, 'co.courtside.app'); time.sleep(5); rows('after being away')
+ways = [
+    ('a sheet closing as New post opens', [('go to=/new-session', 3), ('back', 0.16), (NEW, 0)]),
+    ('a sheet opening as New post opens', [('go to=/new-session', 0.16), (NEW, 0)]),
+    ('sheet closed and New post in the same moment', [('go to=/new-session', 3), ('back\n' + NEW, 0)]),
+    ('opened by the How was the hit page', [('go to=' + quote('/log-session?activity=act-demo-2'), 0)]),
+    ('over a page that is still sliding in', [('go to=/your-sessions', 0.16), (NEW, 0)]),
+    ('over Add location closing', [('go to=/pick-location', 3), ('back', 0.16), (NEW, 0)]),
+]
+for name, steps in ways:
+    home(); fast(*steps); shot('w'); say(f'opened: {name}', path(), ['w'])
+    if path() != '/compose': continue
+    down(); rows(name)
+home(); cmd(NEW, 8); down(); rows('plain')
+flow('up again', '- swipe:\n    start: 90%, 30%\n    end: 90%, 80%\n    duration: 300\n- swipe:\n    start: 90%, 30%\n    end: 90%, 80%\n    duration: 300\n', False)
+flow('Add a photo asks', tap('Add a photo or video') + tap('Choose from library')); time.sleep(8)
+flow('a photo picked', '- tapOn:\n    point: "17%,42%"\n- tapOn:\n    point: "92%,14%"\n'); time.sleep(6)
+flow('Next', tap('Next')); time.sleep(3); down(); rows('with a photo')
+sh('xcrun', 'simctl', 'launch', U, 'com.apple.Preferences'); time.sleep(8); sh('xcrun', 'simctl', 'launch', U, 'co.courtside.app'); time.sleep(5); rows('with a photo, after being away')
 end()
