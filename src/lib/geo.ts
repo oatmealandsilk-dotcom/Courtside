@@ -9,7 +9,7 @@ import * as Location from 'expo-location';
  * revoking — nothing is stored here.
  */
 export type GeoResult =
-  | { ok: true; lat: number; lng: number }
+  | { ok: true; lat: number; lng: number; accuracy?: number }
   | { ok: false; reason: 'unavailable' | 'denied' | 'timeout' };
 
 /**
@@ -40,9 +40,9 @@ async function fromDevice({ recentMs, quiet, onAllowed }: Ask): Promise<GeoResul
     if (!fix) {
       const last = await Location.getLastKnownPositionAsync(recentMs ? { maxAge: recentMs } : undefined);
       if (!last) return { ok: false, reason: 'timeout' };
-      return { ok: true, lat: last.coords.latitude, lng: last.coords.longitude };
+      return { ok: true, lat: last.coords.latitude, lng: last.coords.longitude, accuracy: last.coords.accuracy ?? undefined };
     }
-    return { ok: true, lat: fix.coords.latitude, lng: fix.coords.longitude };
+    return { ok: true, lat: fix.coords.latitude, lng: fix.coords.longitude, accuracy: fix.coords.accuracy ?? undefined };
   } catch {
     return { ok: false, reason: 'unavailable' };
   }
@@ -75,7 +75,7 @@ async function fromBrowser({ recentMs, quiet }: Ask): Promise<GeoResult> {
     };
     try {
       geo.getCurrentPosition(
-        (position) => done({ ok: true, lat: position.coords.latitude, lng: position.coords.longitude }),
+        (position) => done({ ok: true, lat: position.coords.latitude, lng: position.coords.longitude, accuracy: position.coords.accuracy }),
         (error) => done({ ok: false, reason: error.code === 1 ? 'denied' : 'timeout' }),
         { enableHighAccuracy: false, timeout: 8000, maximumAge: recentMs ?? 300000 },
       );
@@ -85,6 +85,10 @@ async function fromBrowser({ recentMs, quiet }: Ask): Promise<GeoResult> {
     setTimeout(() => done({ ok: false, reason: 'timeout' }), 9000);
   });
 }
+
+/** How far off (metres) a spot is no place at all: miles out, or a computer's guess from its internet. */
+const VERY_ROUGH_M = 5000;
+export const isVeryRoughFix = (at: { accuracy?: number } | null | undefined): boolean => (at?.accuracy ?? 0) > VERY_ROUGH_M;
 
 /** The last place the device answered with this session, and when (only in memory, never kept or sent). */
 let lastFix: { lat: number; lng: number; at: number } | null = null;
