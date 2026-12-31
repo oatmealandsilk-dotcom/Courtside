@@ -122,7 +122,8 @@ export function CourtScene({ surface, width, top, foot, me, near, across, isIn, 
       }
     } else {
       setLanded(false);
-      seen.value = withDelay(500, withTiming(1, { duration: 200 }));
+      // After you: the ball is there to be served once you have landed.
+      seen.value = withDelay(920, withTiming(1, { duration: 160 }));
       const open = () => { toured.current = true; setGuest(null); setEmpty(true); setMine(home); rest(home, 24); onOpen(); };
       if (toured.current) { open(); }
       else if (near === null) { later(500, () => rest(home, 12)); }
@@ -185,10 +186,12 @@ function Slot({ at, on }: { at: Spot; on: boolean }) {
 function Player({ who, at, on, drop = false, flyFrom, ring, said = true }: { who: Across; at: Spot; on: boolean; /** You: down onto the court from above. */ drop?: boolean; /** From their row in the panel, over the net. */ flyFrom?: Spot; ring?: 'waiting' | 'full'; /** Their name over them. */ said?: boolean }) {
   const x = useSharedValue(flyFrom?.x ?? at.x);
   const y = useSharedValue(flyFrom?.y ?? at.y);
-  const size = useSharedValue(drop ? 2.6 : flyFrom ? 0.72 : 0);
+  const size = useSharedValue(drop ? 2.1 : flyFrom ? 0.72 : 0);
   const there = useSharedValue(flyFrom ? 1 : 0);
   const words = useSharedValue(0);
   const hit = useSharedValue(0);
+  /** How far up the court it still is, coming down. */
+  const high = useSharedValue(drop ? -190 : 0);
   const flew = useRef(false);
   useEffect(() => {
     const t = flyFrom && !flew.current ? 560 : 600;
@@ -206,6 +209,7 @@ function Player({ who, at, on, drop = false, flyFrom, ring, said = true }: { who
         withTiming(1.2, { duration: 130, easing: Easing.out(Easing.quad) }), withTiming(1, { duration: 130, easing: Easing.in(Easing.quad) }),
         withTiming(1.05, { duration: 70, easing: Easing.out(Easing.quad) }), withTiming(1, { duration: 70, easing: Easing.in(Easing.quad) }),
       ));
+      high.value = withDelay(250, withTiming(0, { duration: 380, easing: Easing.in(Easing.quad) }));
       hit.value = withDelay(630, withTiming(1, { duration: 800, easing: EASE_OUT }));
       const thud = setTimeout(() => haptics.landed(), 630);
       return () => clearTimeout(thud);
@@ -215,13 +219,14 @@ function Player({ who, at, on, drop = false, flyFrom, ring, said = true }: { who
     return undefined;
   }, [on]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { words.value = withDelay(on && said ? 120 : 0, withTiming(on && said ? 1 : 0, { duration: 200 })); }, [on, said, words]);
-  const face = useAnimatedStyle(() => ({ opacity: there.value, transform: [{ translateX: x.value }, { translateY: y.value }, { scale: size.value }] }));
+  const face = useAnimatedStyle(() => ({ opacity: there.value, transform: [{ translateX: x.value }, { translateY: y.value + high.value }, { scale: size.value }] }));
+  const under = useAnimatedStyle(() => ({ opacity: there.value * 0.4 * (1 + high.value / 190), transform: [{ translateX: x.value }, { translateY: y.value + 5 }, { scale: 1.02 - high.value / 380 }] }));
   const label = useAnimatedStyle(() => ({ opacity: words.value, transform: [{ translateX: x.value }, { translateY: y.value + (1 - words.value) * 6 }] }));
   const wave = useAnimatedStyle(() => ({ opacity: hit.value ? 0.8 * (1 - hit.value) : 0, transform: [{ translateX: x.value }, { translateY: y.value }, { scale: 0.7 + hit.value * 1.7 }] }));
   const full = ring === 'full';
   return (
     <>
-      {drop ? <Animated.View style={[styles.face, styles.wave, wave]} /> : null}
+      {drop ? <><Animated.View style={[styles.face, styles.under, under]} /><Animated.View style={[styles.face, styles.wave, wave]} /></> : null}
       <Animated.View style={[styles.face, face]}>
         {who.user ? <Avatar uri={who.user.avatarUrl} name={who.user.name} seed={who.user.avatarSeed} size={FACE} /> : <View style={styles.link}><Ionicons name="paper-plane" size={22} color="#0F1419" /></View>}
         {ring ? (
@@ -245,6 +250,7 @@ const styles = StyleSheet.create({
   face: { position: 'absolute', left: -FACE / 2, top: -FACE / 2, width: FACE, height: FACE },
   rim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: FACE / 2 + 2, margin: -2, borderWidth: 2.5, borderColor: '#FFFFFF' },
   ring: { position: 'absolute', left: -8, top: -8 },
+  under: { borderRadius: FACE / 2, backgroundColor: 'rgba(0, 0, 0, 0.8)', boxShadow: '0px 0px 10px 3px rgba(0, 0, 0, 0.8)' },
   wave: { borderRadius: FACE / 2, borderWidth: 2, borderColor: '#FFFFFF' },
   link: { width: FACE, height: FACE, borderRadius: FACE / 2, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
   tag: { position: 'absolute', left: -110, top: -FACE / 2 - 42, width: 220, alignItems: 'center' },
