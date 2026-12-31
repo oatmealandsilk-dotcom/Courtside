@@ -1,7 +1,9 @@
 import React from 'react';
 
+import type { SidewaysSwipe } from '@/components/PageSwipeBack';
+
 /** The iPhone app's only (StepSwipe.tsx): a browser's own Back is the page's (useBrowserBack). */
-export function StepSwipe({ children }: { onBack?: () => void; edgeOnly?: boolean; off?: boolean; ground?: string; children: React.ReactNode }) {
+export function StepSwipe({ children }: { onBack?: () => void; edgeOnly?: boolean; sideways?: React.RefObject<SidewaysSwipe | null>; ground?: string; children: React.ReactNode }) {
   return <>{children}</>;
 }
 
