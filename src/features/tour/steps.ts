@@ -106,7 +106,7 @@ export const TOUR_STEPS: TourStep[] = [
       friends: { title: 'Start here', body: 'Share your link, or find a friend by @username.' },
       // A tap here turns the ring on as a practice, and says so (PRACTISED): on Oct 5 it only moved the tutorial on, and a
       // new player thought they had turned it on.
-      free: { title: 'Free to play? Tap your face', body: seenWords('Friends see you on the map.', 'Friends can see it.') },
+      free: { title: 'Free to play? Tap your face', body: seenWords('It puts you on your friends’ map.', 'It tells your friends.') },
       'free-friends': { title: 'Free to play? Tap your face', body: 'Friends who follow you back see it.' },
     },
   },
@@ -122,9 +122,9 @@ export const TOUR_STEPS: TourStep[] = [
     slidesTo: DISCUSSIONS_IN_FEED ? POSTS : THREADS,
     // True before the pages slide and after: they move while the tip is up.
     phone: DISCOVER
-      ? { title: 'Swipe to Discover', body: 'Swipe left from the map for players’ posts and discussions.' }
+      ? { title: 'Swipe left for Discover', body: 'Posts and discussions from other players.' }
       : DISCUSSIONS_IN_FEED
-        ? { title: 'Swipe to your Feed', body: 'Swipe left from the map for players’ posts and discussions.' }
+        ? { title: 'Swipe left for your Feed', body: 'Posts and discussions from other players.' }
         : { title: 'Swipe for more', body: 'Swipe sideways between the map, Discussions and your Feed.' },
     // A computer has no swipe: its sidebar already names every page.
     wide: null,
@@ -137,7 +137,7 @@ export const TOUR_STEPS: TourStep[] = [
     key: 'create',
     target: { phone: { id: 'create', shape: 'circle' }, wide: { id: 'create', shape: 'row' } },
     page: DISCOVER_FEED ? POSTS : FEED,
-    phone: { title: 'Share your tennis', body: 'Tap + to post a clip, log a session or ask a question.' },
+    phone: { title: 'Start anything with +', body: 'Schedule a hit, post a clip or ask a question.' },
     wide: { title: 'Share your tennis', body: 'Post a clip, log a session or ask a question, all from Create.' },
   },
 ];
@@ -156,7 +156,7 @@ export function tourPageAt(steps: TourStep[], at: number): PageStop | null {
 }
 
 /** The map tip once its practice tap is done: nothing was sent, and it says so. */
-export const PRACTISED: Words = { title: 'That’s how friends find you', body: 'Just practice. Nobody saw that one.' };
+export const PRACTISED: Words = { title: 'Friends see you here', body: 'This was just practice. Tap your face any time you’re up to hit.' };
 
 /** The last tip's button: a plain "Got it", and the pages glide back to the map the app opens on. */
 export const LAST_BUTTON = 'Got it';
