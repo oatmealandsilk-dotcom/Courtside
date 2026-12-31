@@ -18,11 +18,13 @@ import { PlayerCard } from '@/components/tennis/PlayerCard';
 import { StatusShade } from '@/components/StatusShade';
 import { Wash } from '@/components/Wash';
 import { InvitedBy } from '@/components/setup/InvitedBy';
+import type { SidewaysSwipe } from '@/components/PageSwipeBack';
+import { StepSwipe, useStaysPut } from '@/components/setup/StepSwipe';
 import { threeAsks } from '@/features/three/three';
 import { useSetupCount } from '@/features/onboarding/setupCount';
 import { ONBOARDING_V2 } from '@/features/onboarding/onboardingV2';
 import { AskPage } from '@/features/onboarding/ask/AskPage';
-import { CourtPick } from '@/features/onboarding/ask/CourtPick';
+import { CourtPick, DEEP } from '@/features/onboarding/ask/CourtPick';
 import { TownFoot } from '@/features/onboarding/ask/TownFoot';
 import { townHere } from '@/features/onboarding/ask/townHere';
 import { TownMap, TownTaps, useTownPlaces } from '@/features/onboarding/ask/TownMap';
@@ -42,7 +44,7 @@ import { daysUntil, perWeekText, playingFor, startedYearBounds, yearsFromStarted
 import { useTrackerPerWeek } from '@/features/players/usePerWeek';
 import { experienceLabel } from '@/lib/format';
 import { writeSkipped, type SetupStep } from '@/features/onboarding/setupProgress';
-import { forgetSetupKept, keepSetup, readSetupKept } from '@/features/onboarding/setupKept';
+import { forgetSetupKept, keepSetup, readSetupKept, type SetupKept } from '@/features/onboarding/setupKept';
 import { replaceWithStart } from '@/features/navigation/startTab';
 import { sayNobodyInvited } from '@/features/invite/nobodyInvited';
 import { forgetTyped, handleFromText, isWaitlistCode, peekReferrer, peekShareTarget, peekTyped, rememberTyped } from '@/features/invite/referral';
@@ -577,35 +579,42 @@ function OnboardingSteps() {
   // in the demo, which has no account to keep them for and opens on the first question each time (the auto-tester counts on it).
   const [keptFor, setKeptFor] = useState<string | null>(null);
   useEffect(() => {
-    if (!onePage || !isSupabaseConfigured || !currentUserId || keptFor) return;
-    const kept = readSetupKept(currentUserId);
-    if (kept) {
-      whoKept.current = kept.who;
-      if (kept.who) { setWhoAnswered(true); setInviteCode(kept.inviteCode); }
-      // Never past the name with none given: it is the one question here that has to be answered.
-      const at = Math.min(Math.max(0, BEATS.findIndex((b) => b === kept.page)), badName(kept.name) ? BEATS.indexOf('about') : BEATS.length - 1);
-      setBeat((now) => now || at);
-      setStep((now) => now || (BEATS[at] === 'game' ? 1 : 0));
-      if (!badName(kept.name)) { named.current = true; setName(kept.name); }
-      if (kept.location.trim()) {
-        changeTown(kept.location, kept.cityAt);
-        setCardTown(kept.location);
-        // Half a town's name is finished as its box is left (LocationField), and nobody is in it now to leave it: "Raleig"
-        // was saved so, with no place on the map (sweep Dec 29). Unless it has been changed by the time the answer is in.
-        if (!kept.cityAt) void finishTown(kept.location, detectedCoords).then((hit) => { if (hit && typedTown.current === kept.location) changeTown(hit.name, { lat: hit.lat, lng: hit.lng }); });
+    if (!onePage || !isSupabaseConfigured || !currentUserId || keptFor) return undefined;
+    const putBack = (kept: SetupKept | null) => {
+      if (kept) {
+        whoKept.current = kept.who;
+        if (kept.who) { setWhoAnswered(true); setInviteCode(kept.inviteCode); }
+        // Never past the name with none given: it is the one question here that has to be answered.
+        const at = Math.min(Math.max(0, BEATS.findIndex((b) => b === kept.page)), badName(kept.name) ? BEATS.indexOf('about') : BEATS.length - 1);
+        setBeat((now) => now || at);
+        setStep((now) => now || (BEATS[at] === 'game' ? 1 : 0));
+        if (!badName(kept.name)) { named.current = true; setName(kept.name); }
+        if (kept.location.trim()) {
+          changeTown(kept.location, kept.cityAt);
+          setCardTown(kept.location);
+          // Half a town's name is finished as its box is left (LocationField), and nobody is in it now to leave it: "Raleig"
+          // was saved so, with no place on the map (sweep Dec 29). Unless it has been changed by the time the answer is in.
+          if (!kept.cityAt) void finishTown(kept.location, detectedCoords).then((hit) => { if (hit && typedTown.current === kept.location) changeTown(hit.name, { lat: hit.lat, lng: hit.lng }); });
+        }
+        setSkillSystem(kept.system === 'UTR' ? 'UTR' : 'NTRP');
+        setRating(kept.rating);
+        setRatingText(kept.ratingText);
+        setYearsText(kept.yearsText);
+        setYearsRange(kept.yearsRange);
+        setPlayStyle(kept.playStyle);
+        setHandedness(kept.handedness);
+        setBackhand(kept.backhand);
+        setSurface((now) => now ?? kept.surface);
+        if (kept.foundTouched) { setFoundTouched(true); setFoundVia(kept.foundVia); }
       }
-      setSkillSystem(kept.system === 'UTR' ? 'UTR' : 'NTRP');
-      setRating(kept.rating);
-      setRatingText(kept.ratingText);
-      setYearsText(kept.yearsText);
-      setYearsRange(kept.yearsRange);
-      setPlayStyle(kept.playStyle);
-      setHandedness(kept.handedness);
-      setBackhand(kept.backhand);
-      setSurface((now) => now ?? kept.surface);
-      if (kept.foundTouched) { setFoundTouched(true); setFoundVia(kept.foundVia); }
-    }
-    setKeptFor(currentUserId);
+      setKeptFor(currentUserId);
+    };
+    // The app reads its own from the phone the first time after it opens, a moment later; the website has it at once.
+    const kept = readSetupKept(currentUserId);
+    if (!(kept instanceof Promise)) { putBack(kept); return undefined; }
+    let live = true;
+    void kept.then((k) => { if (live) putBack(k); });
+    return () => { live = false; };
   }, [onePage, currentUserId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     // Not before they were put back, or the page's empty start would be written over them; nor once Finish is pressed.
@@ -861,6 +870,12 @@ function OnboardingSteps() {
   // questions on one page, with a way back of its own, as it has for Android's.
   const levelBack = useRef<(() => void) | null>(null);
   useBrowserBack(() => { if (onePage && BEATS[beat] === 'level' && levelBack.current) { levelBack.current(); return true; } return stepBack(); }, setupRun, setupRun && onePage && (beat > 0 || canReturnToWho));
+  // An iPhone's swipe back, the same (Dec 31, owner: "it just took me out of the sign up"): one question back, never out of
+  // sign-up. The courts and the map have sideways drags of their own, so there it starts at the screen's left edge
+  // (the courts take it themselves, CourtPick).
+  useStaysPut(setupRun);
+  const courtSwipe = useRef<SidewaysSwipe | null>(null);
+  const swipeBack = !onePage || asksWhoFirst ? undefined : beat > 0 ? () => { if (BEATS[beat] === 'level' && levelBack.current) levelBack.current(); else beatBack(); } : canReturnToWho ? returnToWho : undefined;
   // Setup for joining, open for an account the server says is set up already (owner, Oct 20: "It's
   // making me reinput everything and my account basically got reset"): it leaves for the start page,
   // in place of this one, and the form is never shown, so its blank boxes can never be saved over
@@ -1237,7 +1252,7 @@ function OnboardingSteps() {
     // selected"); Continue is what saves it.
     const courtNow = courtPicked;
     const over = page === 'court' ? (
-      <CourtPick count={setupCount} title={words.title} lead={words.lead} options={SURFACES} value={courtNow} onChange={pick(setSurface)} onContinue={() => { if (!surface) setSurface(courtNow); beatOn(); }} onBack={canReturnToWho ? returnToWho : undefined} />
+      <CourtPick count={setupCount} title={words.title} lead={words.lead} options={SURFACES} value={courtNow} onChange={pick(setSurface)} onContinue={() => { if (!surface) setSurface(courtNow); beatOn(); }} onBack={canReturnToWho ? returnToWho : undefined} swipe={courtSwipe} />
     ) : page === 'level' ? (
       <TapPick
         count={setupCount}
@@ -1334,9 +1349,11 @@ function OnboardingSteps() {
     // "The transition from that screen to this is not smooth"; it was laid on top, and gone in one frame).
     // The court waits only where that question may still turn up: not once it is answered, nor for someone signed out.
     return (
+      <StepSwipe onBack={swipeBack} edgeOnly={page === 'town'} sideways={page === 'court' && !invitedBy ? courtSwipe : undefined} ground={over && !invitedBy ? DEEP : undefined}>
       <View style={styles.root}>
         <CourtStage surface={courtNow} surfaces={page === 'court' ? SURFACES.map((o) => o.value) : [courtNow]} over={over} page={invitedBy ?? plain} at={invitedBy ? -1 : beat} wait={!inviterKnown && !whoAnswered && !isGuest} returned={whoReturned} />
       </View>
+      </StepSwipe>
     );
   }
   return (
