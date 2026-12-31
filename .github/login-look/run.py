@@ -65,15 +65,23 @@ def part(name):
     global ok
     if app_dead():
         ok = False; say(f'CRASH before {name}', why()); sh('xcrun', 'simctl', 'launch', U, 'co.courtside.app'); time.sleep(25); cmd('mapvis v=none', 2)
-time.sleep(45); cmd('mapvis v=none', 2); shot('s'); say('opened', '\n'.join(log()[-15:]), ['s'])
-cmd('go to=/discuss', 5); cmd('tour', 6); names = burst('t', 1)
-for k in range(2): cmd('tour do=next', 5); names += burst(f'u{k}', 1)
-say('tutorial, three tips', '', names)
-part('first page by itself')
-cmd('tour do=next', 3); names = burst('d', 4, 1.5); say('after the tutorial, on its own', '\n'.join(log()[-12:]), names)
-part('still'); time.sleep(5); cmd('fwatch ms=6000', 8); say('still going', frames('d'), burst('e', 1))
-cmd('go to=/hit-request/new', 8); names = burst('h', 1); cmd('back', 5); say('Schedule a hit and back', '', names + burst('i', 1))
-part('dark'); cmd('theme name=night', 1); cmd('go to=/discuss', 5); cmd('go to=/day-one', 8); say('dark', '', burst('k', 1))
+from urllib.parse import quote
+def press(t, wait=4, name=None):
+    """One button pressed through the app's own code, then a picture of what came."""
+    global ok, n
+    m = len(log()); cmd('press t=' + quote(t), wait); n += 1; shot(f'p{n}')
+    got = [l for l in log()[m:] if '[press]' in l]; good = bool(got) and 'NOT FOUND' not in got[-1] and not app_dead(); ok &= good
+    say(f"press {t} {'RIGHT' if good else 'WRONG'}", '\n'.join(log()[m:])[-1500:], [f'p{n}'])
+time.sleep(45); cmd('mapvis v=none', 2)
+cmd('go to=/discuss', 5); cmd('tour', 6)
+press('Next tip', 1.2); say('practice, the face landing', '', burst('f', 3, .6)); part('after practice')
+press('Next tip', 5); press('Next tip', 5); press('Next tip|Got it', 6)
+part('first page by itself'); say('first page by itself', '', burst('d', 2, 1.5))
+press('Not yet'); press('Meet tennis people', 6); press('Back'); press('Back'); press('See open hits near you', 5); press('Back')
+part('schedule'); press('Create', 3); press('Schedule a hit.*', 6); press('Schedule · .*', 8)
+press('Ask .*', 1); say('a friend asked', '', burst('g', 3, 1)); part('after asking')
+press('See my hit', 6)
+cmd('go to=/discuss', 4); cmd('go to=/day-one', 6); press('Not yet'); press('Ask a question', 6)
 part('the end'); alive = not app_dead(); ok &= alive
 say(f"finished {'RIGHT' if ok else 'WRONG'}", f'app still running: {alive}\n' + '\n'.join(log()[-30:]))
 raise SystemExit(0 if ok else 1)

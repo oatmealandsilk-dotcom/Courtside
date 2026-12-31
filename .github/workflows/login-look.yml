@@ -17,6 +17,7 @@ jobs:
       matrix:
         include:
           - { mac: macos-26, what: pro, phone: iPhone 17 Pro }
+          - { mac: macos-26, what: small, phone: iPhone 16e }
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 120
     env:
