@@ -3,6 +3,7 @@ import { Keyboard, Platform, StyleSheet, View, type ViewStyle } from 'react-nati
 import { Image } from 'expo-image';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 
+import { CourtSpinner } from '@/components/CourtSpinner';
 import { barEdges } from '@/lib/barTint';
 import { COURT_EDGES, COURT_FOCUS, COURT_PHOTOS, COURT_SOFT, restOfCourtsToo } from '@/features/onboarding/ask/courtPhotos';
 import type { SurfacePreference } from '@/data/types';
@@ -18,9 +19,15 @@ const CLOSER = 1.05;
 const TURN = { duration: 460, easing: Easing.bezier(0.32, 0.72, 0, 1) } as const;
 /** How far the court moves the same way under the page, as a share of the screen. */
 const TRAIL = 0.3;
-/** The longest the first court's photo is waited for (its soft copy shows after that), and the longest anything is. */
+/** The longest the first court's photo is waited for (its soft copy shows after that). */
 const PHOTO_WAIT_MS = 350;
-const WAIT_MS = 900;
+/**
+ * The longest "Who invited you?" is waited for: only so a dead connection never holds anyone. It was 0.9 seconds, and on
+ * a slower answer the court showed for a moment, then that question came over it (Dec 31, owner: "There's a blip of a
+ * court before this screen"). A wait longer than SIGN_MS shows the loading sign.
+ */
+const WAIT_MS = 8000;
+const SIGN_MS = 900;
 
 /** How close the camera is to the court. */
 const Near = createContext<SharedValue<number> | null>(null);
@@ -70,12 +77,14 @@ export function CourtStage({ surface, surfaces, over, page, at, wait, returned =
   picked.current.add(surface);
   const [arrived, setArrived] = useState(!!page);
   const [waited, setWaited] = useState(false);
+  const [slow, setSlow] = useState(false);
   const asked = !!page;
   useEffect(() => { if (asked || (!wait && (ready || waited))) setArrived(true); }, [asked, wait, ready, waited]);
   useEffect(() => {
     const photo = setTimeout(() => setWaited(true), PHOTO_WAIT_MS);
+    const sign = setTimeout(() => setSlow(true), SIGN_MS);
     const all = setTimeout(() => setArrived(true), WAIT_MS);
-    return () => { clearTimeout(photo); clearTimeout(all); };
+    return () => { clearTimeout(photo); clearTimeout(sign); clearTimeout(all); };
   }, []);
   const covered = !!page || !arrived;
   const up = useSharedValue(covered ? 1 : 0);
@@ -126,7 +135,7 @@ export function CourtStage({ surface, surfaces, over, page, at, wait, returned =
         ) : null}
         {showPage ? (
           <Animated.View style={[StyleSheet.absoluteFill, styles.sheet, sheet]} pointerEvents={covered ? 'auto' : 'none'} accessibilityElementsHidden={!covered} importantForAccessibility={covered ? 'auto' : 'no-hide-descendants'} aria-hidden={!covered}>
-            <Way.Provider value={way.current}>{page ?? last.current.page ?? <View style={[styles.photo, { backgroundColor: colors.bg }]} />}</Way.Provider>
+            <Way.Provider value={way.current}>{page ?? last.current.page ?? <View style={[styles.photo, styles.blank, { backgroundColor: colors.bg }]}>{slow && !arrived ? <CourtSpinner size={28} /> : null}</View>}</Way.Provider>
           </Animated.View>
         ) : null}
       </View>
@@ -170,4 +179,5 @@ const styles = StyleSheet.create({
   clip: { overflow: 'hidden' },
   photo: { width: '100%', height: '100%' },
   sheet: { overflow: 'hidden' },
+  blank: { alignItems: 'center', justifyContent: 'center' },
 });
