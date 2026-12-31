@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 
 import type { FeedGroup, ID, User } from '@/data/types';
@@ -38,8 +38,13 @@ export const THREE_ON: boolean = true;
  */
 export const THREE_SINCE = '2026-12-27T05:03:00Z';
 
-/** The phone apps too. Off while version 1.0.1 is with Apple; it reaches them with a phone update once this is on. */
-export const THREE_ON_PHONES: boolean = false;
+/**
+ * The phone apps too (Dec 31, owner: "We can show the invite two friends to a group page", then "just send it"): always
+ * with Skip, see above. Accounts made from THREE_SINCE_PHONES on see it once, as sign-up's last page; or, for someone who
+ * signed up on the code a new download comes with (older than the newest update), as the app next opens (useThreeOnOpen).
+ */
+export const THREE_ON_PHONES: boolean = true;
+export const THREE_SINCE_PHONES = '2027-01-01T02:00:00Z';
 
 /** How many links have to be sent. */
 export const FRIENDS_NEEDED = 2;
@@ -49,15 +54,21 @@ const OPENED = Date.now();
 function forced(): boolean {
   if (isSupabaseConfigured || Platform.OS !== 'web' || typeof window === 'undefined') return false;
   try {
-    if (new URLSearchParams(window.location.search).get('three') === '1') sessionStorage.setItem('courtside-three', '1');
-    return sessionStorage.getItem('courtside-three') === '1';
+    const asked = new URLSearchParams(window.location.search).get('three');
+    if (asked === '1' || asked === 'phone') sessionStorage.setItem('courtside-three', asked);
+    return !!sessionStorage.getItem('courtside-three');
   } catch { return false; }
 }
+/** The demo's ?three=phone: the page as the phone apps have it, with Skip and never in the way. */
+function asOnPhone(): boolean {
+  if (!forced()) return false;
+  try { return sessionStorage.getItem('courtside-three') === 'phone'; } catch { return false; }
+}
 /** Read once as the app's code loads, while the address still has it. */
-const FORCED = forced();
+export const FORCED = forced();
 
 /** Whether the page has no way past it here. */
-export const THREE_LOCKS = Platform.OS === 'web';
+export const THREE_LOCKS = Platform.OS === 'web' && !asOnPhone();
 
 /** Whether this account is one that is asked for two friends. */
 export function threeAsks(user: Pick<User, 'joinedAt'> | null | undefined): boolean {
@@ -65,7 +76,7 @@ export function threeAsks(user: Pick<User, 'joinedAt'> | null | undefined): bool
   if (FORCED) return true;
   if (!THREE_ON || (Platform.OS !== 'web' && !THREE_ON_PHONES)) return false;
   const joined = Date.parse(user.joinedAt);
-  return Number.isFinite(joined) && joined >= Date.parse(THREE_SINCE);
+  return Number.isFinite(joined) && joined >= Date.parse(Platform.OS === 'web' ? THREE_SINCE : THREE_SINCE_PHONES);
 }
 
 const OPEN_PAGES = new Set([
@@ -132,6 +143,41 @@ function useLetIn(me: ID | null): boolean | undefined {
     return () => { listeners.delete(l); };
   }, [me]);
   return me ? letIn.get(me) : undefined;
+}
+
+/* ------------------------------ In the phone apps, on opening ------------------------------ */
+
+const askedKey = (me: ID) => `courtside-three-asked-${me}`;
+const OPENING_MS = 8000;
+const askedNow = new Set<ID>();
+
+/**
+ * Whether the phone app should open on the page: once, for a new account that has not met it in sign-up. Only as the app
+ * opens on one of the tabs, so nobody is pulled off a page they are using; an answer later than that waits for the next open.
+ */
+export function useThreeOnOpen(able: boolean, waiting: boolean | undefined, pathname: string, onTab: boolean): boolean {
+  const { currentUserId: me } = useApp();
+  const [due, setDue] = useState<ID | null>(null);
+  const since = useRef(0);
+  if (!since.current && able) since.current = Date.now();
+  const where = useRef(onTab);
+  where.current = onTab;
+  const here = pathname === '/three';
+  useEffect(() => {
+    if (THREE_LOCKS || !here || !me) return;
+    askedNow.add(me);
+    void AsyncStorage.setItem(askedKey(me), '1').catch(() => undefined);
+  }, [here, me]);
+  useEffect(() => {
+    if (THREE_LOCKS || !able || waiting !== true || !me || askedNow.has(me)) return undefined;
+    let live = true;
+    void AsyncStorage.getItem(askedKey(me)).catch(() => '1').then((seen) => {
+      if (live && !seen && where.current && Date.now() - since.current < OPENING_MS) setDue(me);
+      else if (live) askedNow.add(me);
+    });
+    return () => { live = false; };
+  }, [able, waiting, me]);
+  return !THREE_LOCKS && able && waiting === true && !!me && due === me && !askedNow.has(me) && !here && onTab;
 }
 
 /* ------------------------------ Links sent ------------------------------ */
@@ -232,7 +278,9 @@ export interface ThreeView {
   friends: ID[];
   /** How many of the two places are taken: by a link sent, or a friend who joined. */
   filled: number;
-  /** Both are. */
+  /** How many are asked for: two, or one more in a friend's group. */
+  needed: number;
+  /** All of them are. */
   full: boolean;
   /** Someone brought them: they may skip. */
   invited: boolean;
@@ -242,6 +290,9 @@ export interface ThreeView {
   waiting: boolean | undefined;
   skip: () => void;
 }
+
+/** The groups the demo's player came with (?three=). */
+let startedWith: Set<ID> | null = null;
 
 export function useThree(): ThreeView {
   const app = useApp();
@@ -258,8 +309,8 @@ export function useThree(): ThreeView {
     if (asks && already === false && feedGroupsOn === null) void actions.loadFeedGroups();
   }, [asks, already, feedGroupsOn]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const [startedWith, setStartedWith] = useState<Set<ID> | null>(null);
-  useEffect(() => { if (FORCED && feedGroupsOn === true && !startedWith) setStartedWith(new Set(feedGroups.map((g) => g.id))); }, [feedGroupsOn]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [, seen] = useState(0);
+  useEffect(() => { if (FORCED && feedGroupsOn === true && !startedWith) { startedWith = new Set(feedGroups.map((g) => g.id)); seen((n) => n + 1); } }, [feedGroupsOn]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Their own, the fullest first; else one a friend runs, joined from its link. (?three=1: the demo's player is in groups
   // already, so only one made or joined in this visit counts.)
@@ -268,7 +319,9 @@ export function useThree(): ThreeView {
   const theirs = asks ? feedGroups.find((g) => !runs(g) && g.members.some((m) => m.id === currentUserId) && g.members.length > 1 && (!FORCED || (!!startedWith && !startedWith.has(g.id)))) ?? null : null;
   const friends = own ? own.members.map((m) => m.id).filter((id) => id !== currentUserId) : [];
   const filled = Math.min(FRIENDS_NEEDED, Math.max(sent, friends.length));
-  const full = filled >= FRIENDS_NEEDED;
+  // In a friend's group they came with someone: one more is asked for.
+  const needed = !own && theirs ? 1 : FRIENDS_NEEDED;
+  const full = filled >= needed;
   // Someone who has posted or logged tennis was in before: on a new phone or browser, whatever they sent from the old one.
   const usedIt = useMemo(() => !FORCED && asks && (posts.some((p) => p.authorId === currentUserId && !p.autoLogged) || sessions.some((s) => s.userId === currentUserId)), [asks, posts, sessions, currentUserId]);
 
@@ -289,5 +342,5 @@ export function useThree(): ThreeView {
   const skip = useCallback(() => { if (currentUserId) void remember(currentUserId); }, [currentUserId]);
 
   const waiting = !asks || inNow || already ? false : already === undefined || brought === undefined || feedGroupsOn === null || (isSupabaseConfigured && !remoteLoaded) ? undefined : true;
-  return { group: own ?? theirs, friends, filled, full, invited: brought?.invited === true || !!theirs, canSay: brought?.canSay !== false, waiting, skip };
+  return { group: own ?? theirs, friends, filled, needed, full, invited: brought?.invited === true || !!theirs, canSay: brought?.canSay !== false, waiting, skip };
 }

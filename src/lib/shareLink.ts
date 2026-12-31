@@ -23,11 +23,19 @@ const withRef = (url: string, ref?: string | null) => {
  * thread, a "Looking for a hit" or a group's invite (/g/<id>). It opens for anyone: signed in, the page
  * itself; with no account, a public look at it and a way in (see
  * SharedPage), which lands them back on it once they have joined. `ref` is
- * the sharer's handle: whoever joins through the link is counted as theirs.
+ * the sharer's handle: whoever joins through the link is counted as theirs. `code`: a group's short code (migration 311),
+ * for its page to show someone who gets the iPhone app: the App Store tells the app nothing about the link.
  */
-export function shareLink(kind: 'post' | 'profile' | 'question' | 'hit-request' | 'group', id: string, ref?: string | null): string {
-  return withRef(`${PREVIEWS_LIVE && PREVIEWED.has(kind) ? SHARE : APP}/${kind === 'profile' ? 'user' : kind === 'group' ? 'g' : kind}/${encodeURIComponent(id)}`, ref);
+export function shareLink(kind: 'post' | 'profile' | 'question' | 'hit-request' | 'group', id: string, ref?: string | null, code?: string | null): string {
+  const url = withRef(`${PREVIEWS_LIVE && PREVIEWED.has(kind) ? SHARE : APP}/${kind === 'profile' ? 'user' : kind === 'group' ? 'g' : kind}/${encodeURIComponent(id)}`, ref);
+  return kind === 'group' && code ? `${url}${url.includes('?') ? '&' : '?'}code=${encodeURIComponent(code)}` : url;
 }
+
+/** A group's code as its link carries it, or null for anything that isn't one. */
+export const groupCodeIn = (code: unknown): string | null => {
+  const c = typeof code === 'string' ? code.trim().toLowerCase() : '';
+  return /^[a-hjkmnp-z2-9]{5}$/.test(c) ? c : null;
+};
 
 /**
  * A court, shared outside the app: its page when the map knows it (anyone can
