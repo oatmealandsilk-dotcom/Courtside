@@ -45,9 +45,11 @@ def to_town(tag, real=False):
         ink = lambda m: note(' | '.join(l.split(' ', 1)[1] for l in log()[m:] if '[ink]' in l))
         go = '- tapOn: "Continue"\n- extendedWaitUntil:\n    visible: "Use my location"\n    timeout: 5000\n'
         with film(tag + '-name-to-town'): m = len(log()); flow('Continue with the keyboard up', go); ink(m)
+        def on():
+            if 'WRONG' in notes[-2]: press('Continue', 5)
+        on()
         for i in range(5):
-            press('Back', 3); m = len(log()); flow(f'again {i}', '- tapOn: "Name"\n' + go); ink(m)
-        if any('[press] pressed Back' in l for l in log()[-3:]) or 'WRONG' in notes[-2]: press('Continue', 6)
+            press('Back', 3); m = len(log()); flow(f'again {i}', '- tapOn: "Name"\n' + go); ink(m); on()
     else: press('Continue', 7)
     shot(tag + '-ask')
 U = sh('xcrun', 'simctl', 'create', 'Town', os.environ['PHONE']).stdout.strip(); note(f"phone {os.environ['PHONE']} {U}")
