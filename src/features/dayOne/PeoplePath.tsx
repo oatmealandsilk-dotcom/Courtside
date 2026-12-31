@@ -91,7 +91,7 @@ export function PeoplePath({ onBack, onDone }: PathProps) {
     <DayOnePage
       step={picks ? 'people' : 'people-wait'} onBack={onBack}
       title={!adult ? 'Find your friends' : local && town ? `Players around ${town}` : 'Players worth following'}
-      lead={!adult ? 'Search a @username, or follow other players your age.' : local || !town ? 'Follow a few and your feed is their tennis.' : `You’re early in ${town}, so here’s who plays elsewhere.`}
+      lead={!adult ? 'Search a @username, or follow players here.' : local || !town ? 'Follow a few and your feed is their tennis.' : `You’re early in ${town}, so here’s who plays elsewhere.`}
       main={{ label: 'See their posts', onPress: see, disabled: !any }}
       quiet={{ label: 'Skip', onPress: () => onDone() }}
     >
