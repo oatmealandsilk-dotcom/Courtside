@@ -1,4 +1,4 @@
-import React, { startTransition, useEffect, useMemo, useRef, useState } from 'react';
+import React, { startTransition, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { requestScrollToTop } from '@/features/navigation/scrollToTop';
 import { View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -9,7 +9,8 @@ import { TabFocus } from '@/features/navigation/tabFocus';
 import { DISCOVER } from '@/features/community/communityMapLook';
 import { askDiscoverPosts, askDiscussions } from '@/features/navigation/discussionsTab';
 import { catchUpNow } from '@/theme/catchUp';
-import { activationDistance, claimedDepth, tabRowPan, waitsForDeeper } from '@/features/navigation/gestureClaim';
+import { activationDistance, claimedDepth, onStrip, tabRowPan, waitsForDeeper } from '@/features/navigation/gestureClaim';
+import { PageSwipes } from '@/features/navigation/pageSwipes';
 import { setPendingTab } from '@/features/navigation/pendingTab';
 import { askedSection, requestSection } from '@/features/navigation/swipeOrder';
 import { isPageSwipeLocked, setPageDragging, subscribePageSwipeLock } from '@/features/navigation/swipeLock';
@@ -298,6 +299,8 @@ export function TabsPager({ pathname }: { pathname: string }) {
   // frozen copy of a plain variable, so nothing set on touch-down would survive.
   const startX = useSharedValue(0);
   const armed = useSharedValue(false);
+  // Where on the screen the finger came down, and when, to know a finger on a post's photos (onStrip).
+  const down = useSharedValue({ x: 0, y: 0, at: 0 });
   const settled = useSharedValue(true);
   const startY = useSharedValue(0);
   const startPosition = useSharedValue(0);
@@ -312,19 +315,24 @@ export function TabsPager({ pathname }: { pathname: string }) {
   const pan = useMemo(() => {
     const swipe = Gesture.Pan()
       .manualActivation(true)
-      .onTouchesDown((e) => {
+      .onTouchesDown((e, state) => {
         'worklet';
         const t = e.allTouches[0];
         if (!t) return;
         startX.value = t.x;
         armed.value = false;
         startY.value = t.y;
+        down.value = { x: t.absoluteX, y: t.absoluteY, at: Date.now() };
         runOnJS(nearCaughtUp)();
+        if (onStrip(t.absoluteX, t.absoluteY, down.value.at)) state.fail();
       })
       .onTouchesMove((e, state) => {
         'worklet';
         const t = e.allTouches[0];
         if (!t) return;
+        // On a post's photos: theirs, given up before the finger has gone the 10 points or so at which iPhone would call
+        // this a drag and shut the photos' own scrolling out (so not left to the distance below).
+        if (onStrip(down.value.x, down.value.y, down.value.at)) { state.fail(); return; }
         const dx = t.x - startX.value;
         const dy = t.y - startY.value;
         if (Math.abs(dx) > activationDistance(0) && Math.abs(dx) > Math.abs(dy) * 1.4) {
@@ -421,6 +429,10 @@ export function TabsPager({ pathname }: { pathname: string }) {
     return pane;
   };
 
+  // This swipe, for photos inside it that swipe sideways themselves (PageSwipes).
+  const around = useContext(PageSwipes);
+  const swipes = useMemo(() => [...around, { current: pan }], [around, pan]);
+
   return (
     <GestureDetector gesture={pan}>
       <View style={{ flex: 1, overflow: 'hidden' }}>
@@ -429,7 +441,7 @@ export function TabsPager({ pathname }: { pathname: string }) {
           <SwipeArea on={isPhone}>
             {TAB_PATHS.map((path, i) => (
               <TabSlot key={path} index={i} width={width} jumpTab={jumpTab} jumpOffset={jumpOffset}>
-                <TabFocus active={active === i}>{paneOf(i)}</TabFocus>
+                <PageSwipes.Provider value={swipes}><TabFocus active={active === i}>{paneOf(i)}</TabFocus></PageSwipes.Provider>
               </TabSlot>
             ))}
           </SwipeArea>

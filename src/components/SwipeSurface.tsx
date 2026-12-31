@@ -1,11 +1,12 @@
-import React, { startTransition, useEffect, useMemo, useState } from 'react';
+import React, { startTransition, useContext, useEffect, useMemo, useState } from 'react';
 import type { KeptPage } from '@/features/navigation/keptTabs';
 import { View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useResponsive } from '@/lib/useResponsive';
 import { isPageSwipeLocked, setPageDragging, subscribePageSwipeLock } from '@/features/navigation/swipeLock';
-import { activationDistance, claimedDepth, waitsForDeeper } from '@/features/navigation/gestureClaim';
+import { activationDistance, claimedDepth, onStrip, waitsForDeeper } from '@/features/navigation/gestureClaim';
+import { PageSwipes } from '@/features/navigation/pageSwipes';
 import { SwipeArea } from '@/features/navigation/swipePress';
 import { tapFastOn } from '@/features/navigation/pressV2';
 import { pagesStillFor } from '@/features/navigation/scrollQuiet';
@@ -148,24 +149,31 @@ export function SwipeSurface({ children, onSwipe, onCommit, onDragTo, onProgress
   // of a plain variable, so the touch-down point would never reach touch-move.
   const startX = useSharedValue(0);
   const armed = useSharedValue(false);
+  // Where on the screen the finger came down, and when, to know a finger on a post's photos (onStrip).
+  const down = useSharedValue({ x: 0, y: 0, at: 0 });
   const startY = useSharedValue(0);
   const lastDirection = useSharedValue(0);
   const pan = useMemo(() => {
     return Gesture.Pan()
       .manualActivation(true)
-      .onTouchesDown((e) => {
+      .onTouchesDown((e, state) => {
         'worklet';
         const touch = e.allTouches[0];
         if (!touch) return;
         startX.value = touch.x;
         armed.value = false;
         startY.value = touch.y;
+        down.value = { x: touch.absoluteX, y: touch.absoluteY, at: Date.now() };
         lastDirection.value = 0;
+        if (onStrip(touch.absoluteX, touch.absoluteY, down.value.at)) state.fail();
       })
       .onTouchesMove((e, state) => {
         'worklet';
         const touch = e.allTouches[0];
         if (!touch) return;
+        // On a post's photos: theirs, given up before the finger has gone the 10 points or so at which iPhone would call
+        // this a drag and shut the photos' own scrolling out (so not left to the distance below).
+        if (onStrip(down.value.x, down.value.y, down.value.at)) { state.fail(); return; }
         const dx = touch.x - startX.value;
         const dy = touch.y - startY.value;
         const c = config.value;
@@ -277,11 +285,15 @@ export function SwipeSurface({ children, onSwipe, onCommit, onDragTo, onProgress
   const dragPreview = dragSide !== undefined ? renderPreview?.(dragSide) : null;
   const frame = (side: 1 | -1) => [{ position: 'absolute' as const, top: 0, bottom: 0, width: '100%' as const, left: `${side * 100}%` as const, marginLeft: side * gap }, previewStyle];
 
+  // This swipe, for photos inside it that swipe sideways themselves (PageSwipes).
+  const around = useContext(PageSwipes);
+  const swipes = useMemo(() => [...around, { current: pan }], [around, pan]);
+
   return (
     <GestureDetector gesture={pan}>
       <View onLayout={(event) => { width.value = event.nativeEvent.layout.width; }} style={{ flex: fill ? 1 : undefined, overflow: 'hidden' }}>
         {/* A press on the page waits a beat before it shows, so a finger that is swiping never dips a card (swipePress). */}
-        <Animated.View style={[{ flex: fill ? 1 : undefined }, pageStyle]}><SwipeArea on={enabled}>{children}</SwipeArea></Animated.View>
+        <Animated.View style={[{ flex: fill ? 1 : undefined }, pageStyle]}><PageSwipes.Provider value={swipes}><SwipeArea on={enabled}>{children}</SwipeArea></PageSwipes.Provider></Animated.View>
         {warmPreview && warmSide !== undefined ? (
           <Animated.View key={warmSide} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={frame(warmSide)}>
             {/* Built ahead: a picture of the page, never "on show" (its map and videos stay asleep, and it keeps up with the
